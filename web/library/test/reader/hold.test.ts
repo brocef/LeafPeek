@@ -10,11 +10,12 @@ class MadeUpLocks {
   line: Asked[] = [];
 
   request = ((name: string, ...rest: unknown[]) => {
-    const [options, callback] = (rest.length === 2 ? rest : [{}, rest[0]]) as [LockOptions, () => unknown];
+    const [options, callback] = (rest.length === 2 ? rest : [{}, rest[0]]) as [LockOptions, (lock: unknown) => unknown];
+    if (options.ifAvailable && [...this.held, ...this.line].some((other) => other.name === name)) return Promise.resolve(callback(null)) as Promise<never>;
     return new Promise<never>((done, fail) => {
       const one: Asked = {
         name, shared: options.mode === "shared",
-        run: () => void Promise.resolve(callback() as never).then(done, fail).then(() => {
+        run: () => void Promise.resolve(callback(one) as never).then(done, fail).then(() => {
           this.held = this.held.filter((other) => other !== one);
           this.next();
         }),
@@ -54,12 +55,12 @@ const channel = (name: string): Channel => {
   return own;
 };
 
-/** A reader that asks for this part, and whether it has it, and how often it said that another one does. */
-function asks(part: string) {
-  const elsewhere = vi.fn();
-  const hold = new Hold(part, elsewhere, locks, channel);
-  const one = { hold, elsewhere, has: false };
-  void hold.take().then(() => (one.has = true));
+/** A reader that waits for this part, and whether it has it, and how often it said that another one does. With `asking`, it asks that one to let go. It lets go itself only when a test says so. */
+function asks(part: string, asking = false) {
+  const told = { elsewhere: vi.fn(), unanswered: vi.fn(), letGo: vi.fn() };
+  const hold = new Hold(part, told, locks, channel);
+  const one = { hold, ...told, has: false };
+  void hold.take(asking).then(() => (one.has = true));
   return one;
 }
 const pass = (milliseconds: number) => vi.advanceTimersByTimeAsync(milliseconds);
@@ -118,17 +119,102 @@ describe("the lock", () => {
   });
 
   it("a refusal of the browser is passed on, and nothing is told later", async () => {
-    const elsewhere = vi.fn();
+    const told = { elsewhere: vi.fn(), unanswered: vi.fn(), letGo: vi.fn() };
     const refused = { query: locks.query, request: (() => Promise.reject(new Error("refused"))) as unknown as Locks["request"] };
-    await expect(new Hold("a", elsewhere, refused, channel).take()).rejects.toThrow("refused");
+    await expect(new Hold("a", told, refused, channel).take()).rejects.toThrow("refused");
     await pass(60_000);
-    expect(elsewhere).not.toHaveBeenCalled();
+    expect(told.elsewhere).not.toHaveBeenCalled();
   });
 
   it("a browser without locks is told in words", () => {
     vi.stubGlobal("navigator", {});
-    expect(() => new Hold("a", () => undefined)).toThrow("This browser cannot keep two tabs apart: it has no Web Locks, or the page is not at https.");
+    expect(() => new Hold("a", { elsewhere() {}, unanswered() {}, letGo() {} })).toThrow("This browser cannot keep two tabs apart: it has no Web Locks, or the page is not at https.");
     vi.unstubAllGlobals();
+  });
+});
+
+describe("asking for the part", () => {
+  it("reaches the one that has it, which keeps it until it lets go by itself", async () => {
+    const first = asks("a"), other = asks("b");
+    await pass(0);
+    const second = asks("a", true);
+    await pass(9999);
+    expect([first.letGo.mock.calls.length, other.letGo.mock.calls.length, second.has]).toEqual([1, 0, false]);
+    first.hold.free();
+    await pass(0);
+    expect([second.has, second.unanswered.mock.calls.length, second.elsewhere.mock.calls.length]).toEqual([true, 0, 0]);
+  });
+
+  it("without an answer is told after 10 seconds, once, and the waiting goes on until the part is free", async () => {
+    const first = asks("a");
+    await pass(0);
+    const second = asks("a", true);
+    await pass(9999);
+    expect(second.unanswered).not.toHaveBeenCalled();
+    await pass(1);
+    expect(second.unanswered).toHaveBeenCalledOnce();
+    await pass(600_000);
+    expect([second.has, second.unanswered.mock.calls.length, second.elsewhere.mock.calls.length]).toEqual([false, 1, 0]);
+    first.hold.free();
+    await pass(0);
+    expect(second.has).toBe(true);
+  });
+
+  it("two at once: the first one gets it, the second is told at once, and nobody is asked twice", async () => {
+    const first = asks("a");
+    await pass(0);
+    const [second, third] = [asks("a", true), asks("a", true)];
+    await pass(0);
+    expect([second.elsewhere.mock.calls.length, third.elsewhere.mock.calls.length, first.letGo.mock.calls.length]).toEqual([0, 1, 1]);
+    first.hold.free();
+    await pass(0);
+    expect([second.has, third.has, second.letGo.mock.calls.length]).toEqual([true, false, 0]);
+  });
+
+  it("one that asks after that is heard by the new one", async () => {
+    const first = asks("a");
+    await pass(0);
+    const second = asks("a", true);
+    await pass(0);
+    first.hold.free();
+    await pass(0);
+    const third = asks("a", true);
+    await pass(0);
+    expect([first.letGo.mock.calls.length, second.letGo.mock.calls.length, third.elsewhere.mock.calls.length]).toEqual([1, 1, 0]);
+    second.hold.free();
+    await pass(0);
+    expect(third.has).toBe(true);
+  });
+
+  it("goes on when a reader that stood in line before gets the part first: that one is asked too", async () => {
+    const [first, between] = [asks("a"), asks("a")];
+    await pass(0);
+    const last = asks("a", true);
+    await pass(0);
+    first.hold.free();
+    await pass(0);
+    expect([between.has, between.letGo.mock.calls.length, last.has]).toEqual([true, 1, false]);
+    between.hold.free();
+    await pass(0);
+    expect(last.has).toBe(true);
+  });
+
+  it("is heard by nobody who only waits, or has let it go", async () => {
+    const [first, second] = [asks("a"), asks("a")];
+    await pass(0);
+    channel("leafpeek:a").postMessage("let go");
+    channel("leafpeek:a").postMessage("another word");
+    expect([first.letGo.mock.calls.length, second.letGo.mock.calls.length]).toEqual([1, 0]);
+    first.hold.free();
+    await pass(0);
+    channel("leafpeek:a").postMessage("let go");
+    expect([first.letGo.mock.calls.length, second.letGo.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it("of a free part takes it at once", async () => {
+    const one = asks("a", true);
+    await pass(60_000);
+    expect([one.has, one.elsewhere.mock.calls.length, one.unanswered.mock.calls.length]).toEqual([true, 0, 0]);
   });
 });
 

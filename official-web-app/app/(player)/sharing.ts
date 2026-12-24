@@ -9,12 +9,14 @@ import { Quiet } from "./quiet.ts";
 /** What is needed of the library's `BrowserReader`. */
 export interface Reader {
   readonly connection: Connection;
-  current(): { stage: "loading" | "ready" | "failed" | "ended"; loading: Loading; why: string | null; keeping: Keeping | null; look: { problem: string | null; slow: Slow | null } | null };
+  current(): { stage: "loading" | "ready" | "failed" | "ended"; loading: Loading; why: string | null; keeping: Keeping | null; leaving: boolean; look: { problem: string | null; slow: Slow | null } | null };
   subscribe(listener: () => void): () => void;
   /** Settled when the share is over and nothing of it is read any more. */
   read(share: Share): Promise<string | null>;
   /** Lets the plugins start. */
   begin(): void;
+  /** Asks the reader of the other tab to let go. For a reader that was made with `waits`. */
+  take(): void;
   /** The player's answer to what is newer or damaged. */
   goOn(answer: Answer): void;
   /** Ends LeafPeek, saves for the last time, and ends the reader: null, or why it could not be saved. */
@@ -51,8 +53,12 @@ export type SharingState = {
   stage: (typeof STAGES)[number];
   /** Why no game can be shared here at all. */
   cannot: "browser" | "site" | null;
-  /** Whether LeafPeek runs in another tab of this browser, so that it cannot run here. */
+  /** Whether LeafPeek runs in another tab of this browser. A press brings it here. */
   elsewhere: boolean;
+  /** Whether this tab let it go for another one, until a reader of its own has it again. Without `elsewhere` it does not run there either. */
+  tookOver: boolean;
+  /** What a reader that is to take over waits for: that the other tab has saved, or, when that one does not answer, that the player closes it. */
+  waitsFor: "the save" | "the player" | null;
   /** Whether the browser's chooser is open. */
   choosing: boolean;
   loading: Loading;
@@ -76,9 +82,14 @@ export type SharingState = {
   deleted: boolean;
   /** Set once the page is about to be left: it saves, or it asks what to do, because the last save failed (`why`) or gives no answer (`why` is null). */
   leaving: { asks: boolean; why: string | null } | null;
+  /** Whether that is for another tab, which takes over, and the page stays. */
+  handsOver: boolean;
   /** Whether there is a log to save. */
   hasLog: boolean;
 };
+
+/** Whether the page asks something before it is left. Then it draws nothing of the game any more, and must be seen, also as another account's page. One that asks for another tab still draws the last values. */
+export const mustBeSeen = ({ leaving, handsOver }: Pick<SharingState, "leaving" | "handsOver">): boolean => leaving !== null && leaving.asks && !handsOver;
 
 type Given = {
   /** Of the reader's files on this site, or null when it has none. */
@@ -88,8 +99,8 @@ type Given = {
   /** What the library says of who holds a part. This page's own reader counts too. */
   tabs: { heldElsewhere(part: string): Promise<boolean>; whenFree(part: string, signal: AbortSignal): Promise<void>; onTaken(part: string, listener: () => void): () => void };
   /** Whether something was once kept here for this player (mark-of-data.ts). */
-  mark: { isThere(part: string): boolean; set(part: string): void };
-  make: (address: string, options: { checking: true; keep: string }) => Reader;
+  mark: { isThere(part: string): boolean | undefined; set(part: string): void };
+  make: (address: string, options: { checking: true; keep: string; marked: () => boolean | undefined; waits?: true }) => Reader;
   /** Opens the browser's chooser. */
   choose: () => Promise<Share>;
   /** What this browser lacks for sharing. */
@@ -103,6 +114,8 @@ const LET_GO = 3000; // milliseconds until a reader that has ended has let go of
 const PATIENCE = 10_000; // milliseconds for the last save, before the player is asked
 /** In these something is not kept. */
 const NOT_KEPT = new Set<Keeping["state"]>(["failing", "full", "off"]);
+/** In these a reader has not got the part yet, and is to take it over. */
+const WITHOUT_THE_PART = new Set<Keeping["state"] | undefined>(["waiting", "asking", "unanswered"]);
 const NOT_SHARED: Snapshot = { view: null, state: "not_shared", failures: 0 };
 
 const words = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -175,9 +188,10 @@ export class Sharing {
   #next: Share | null = null; // the window that takes the place of the one that is read, until nothing of that is read any more
   #choosing = false;
   #elsewhere = false;
+  #tookOver = false;
   #trouble: Trouble | null = null;
   #left: Promise<void> | null = null; // set when the page is about to be left, and settled when it may go
-  #leaving: SharingState["leaving"] = null;
+  #leaving: SharingState["leaving"] = null; // without #left, the reader goes and the page stays
   #go: () => void = () => undefined;
   #deleted = false;
   #late: ReturnType<typeof setTimeout> | undefined;
@@ -241,16 +255,18 @@ export class Sharing {
     };
   }
 
-  /** The press of "Share the game", "Choose another window" and "Share again". The browser opens its chooser only shortly after a press, so nothing is
-   * waited for before it; and the reader is made first, so that it loads meanwhile. `plugins` is for a reader that is made now: whether Start starts them. */
+  /** The press of "Share the game", "Choose another window", "Share again" and "Use it here". The browser opens its chooser only shortly after a press, so nothing is
+   * waited for before it; and the reader is made first, so that it loads meanwhile. The other tab notices nothing of "Use it here" before a window was chosen.
+   * `plugins` is for a reader that is made now: whether Start starts them. */
   async share(plugins = true): Promise<void> {
-    if (this.#cannot || this.#elsewhere || this.#choosing || this.#left) return;
+    if (this.#cannot || this.#choosing || this.#left || this.#leaving) return;
+    const takes = this.#elsewhere;
     const pressedAt = this.#given.now();
     this.#trouble = null;
     let run: Run;
     let chosen: Promise<Share>;
     try {
-      run = this.#run && !this.#run.gone ? this.#run : this.#make(plugins);
+      run = this.#run && !this.#run.gone ? this.#run : this.#make({ plugins, takes });
     } catch (error) {
       this.#trouble = { what: "not loaded", why: words(error) };
       return this.#update();
@@ -269,6 +285,7 @@ export class Sharing {
       this.#choosing = false;
       // The browser says the same when the player closes the chooser and when the system refuses. A reader that failed meanwhile is the worse news.
       if (!run.gone) this.#trouble = (error as Error | null)?.name === "NotAllowedError" ? { what: "no window" } : { what: "not shared", why: words(error) };
+      if (takes && !run.gone) this.#giveUp(run);
       return this.#update();
     }
     const chosenAt = this.#given.now();
@@ -282,10 +299,11 @@ export class Sharing {
     }
     const wanted = this.#next === share; // the player can have pressed Stop meanwhile
     if (wanted) this.#next = null;
-    if (run.gone || !wanted) share.stop(); // gone: it failed meanwhile, or the player left
+    if (run.gone || !wanted || this.#leaving) share.stop(); // gone: it failed meanwhile, or the player left
     else {
       this.#trouble = null;
       this.#follow(run, share, pressedAt, chosenAt);
+      if (takes) run.reader.take();
     }
     this.#update();
   }
@@ -338,7 +356,7 @@ export class Sharing {
 
   /** Ends the reader, whatever it does, and begins with a new one, which reads what is kept once more. The browser opens its chooser again, since the window was handed to the one before. */
   async again(plugins = true): Promise<void> {
-    if (this.#choosing || this.#left || !this.#runs) return;
+    if (this.#choosing || this.#left || this.#leaving || !this.#runs) return;
     this.#end(this.#run!);
     await this.share(plugins);
   }
@@ -361,7 +379,7 @@ export class Sharing {
     return this.#left;
   }
 
-  /** The last save before the page is left, also once more after one that failed. */
+  /** The last save before the page is left or another tab goes on, also once more after one that failed. */
   save(): void {
     const run = this.#run!;
     this.#leaving = { asks: false, why: null };
@@ -379,11 +397,17 @@ export class Sharing {
     this.#update();
   }
 
-  /** Leaves with whatever is not saved. */
+  /** Leaves, or lets the other tab go on, with whatever is not saved. */
   leaveNow(): void {
+    if (!this.#left && !this.#leaving) return; // the other tab goes on already
     clearTimeout(this.#late);
     if (this.#runs) this.#end(this.#run!);
-    this.#go();
+    if (this.#left) this.#go();
+    else {
+      this.#leaving = this.#trouble = null;
+      this.#elsewhere = this.#tookOver = true;
+      this.#lookAgain();
+    }
     this.#update();
   }
 
@@ -420,8 +444,10 @@ export class Sharing {
     this.#update();
   }
 
-  #make(plugins: boolean): Run {
-    const reader = this.#given.make(`/reader/${this.#given.version}/worker.js`, { checking: true, keep: this.#given.part });
+  /** @param how `plugins`: whether Start starts them. `takes`: whether it is to take the part over from another tab */
+  #make({ plugins, takes }: { plugins: boolean; takes: boolean }): Run {
+    const { version, part, mark } = this.#given;
+    const reader = this.#given.make(`/reader/${version}/worker.js`, { checking: true, keep: part, marked: () => mark.isThere(part), ...(takes && { waits: true }) });
     const run: Run = { reader, began: false, plugins, gone: false, readyAt: null, start: null, looked: false, marked: false, broken: [] };
     this.#run = run;
     reader.subscribe(() => this.#hear(run));
@@ -441,6 +467,7 @@ export class Sharing {
       this.#read = null;
       if (error !== null) run.broken.push(`A share ended with an error: ${error}`);
       if (!run.gone && !run.began && !this.#next) this.#trouble = { what: "ended before Start" };
+      if (!run.gone && WITHOUT_THE_PART.has(run.reader.current().keeping?.state)) this.#giveUp(run); // else it would have the part some day, and no window
       this.#update();
     });
   }
@@ -449,14 +476,18 @@ export class Sharing {
   #hear(run: Run): void {
     if (run.gone) return;
     this.#silent = null;
-    const { stage, why, look, keeping } = run.reader.current();
+    const { stage, why, look, keeping, leaving } = run.reader.current();
     if (keeping?.state === "elsewhere") return this.#giveWay(run);
+    if (leaving && !this.#leaving && stage !== "failed" && stage !== "ended") return this.#handOver();
+    if (!WITHOUT_THE_PART.has(keeping?.state)) this.#elsewhere = this.#tookOver = false;
     const now = this.#given.now();
     if (stage === "failed" || stage === "ended") {
       run.gone = true;
-      if (this.#left) return this.#update(); // it has finished
+      if (this.#left || (this.#leaving && stage === "ended")) return this.leaveNow(); // it has finished
+      clearTimeout(this.#late);
+      this.#leaving = null;
       this.#trouble = { what: run.readyAt === null ? "not loaded" : "reader stopped", why: why ?? "" };
-      if (keeping?.state === "opening") this.#lookAgain(); // it never had the part, so perhaps another tab has it, of which this one heard nothing while it had a reader
+      if (keeping?.state === "opening" || WITHOUT_THE_PART.has(keeping?.state)) this.#lookAgain(); // it never had the part, so perhaps another tab has it, of which this one heard nothing while it had a reader
       else this.#lets = setTimeout(() => this.#lookAgain(), LET_GO); // a tab that stood in line can have got it before this one heard of the end. At once this reader could still be found itself
     } else if (stage === "ready") {
       run.readyAt ??= now;
@@ -464,7 +495,7 @@ export class Sharing {
     }
     if (keeping?.state === "on" && !run.marked) {
       const { mark, part } = this.#given;
-      if (!run.looked && keeping.empty && keeping.savedAt === null) this.#deleted ||= mark.isThere(part);
+      if (!run.looked && keeping.empty && keeping.savedAt === null) this.#deleted ||= mark.isThere(part) === true;
       run.looked = true;
       if (!keeping.empty || keeping.savedAt !== null) {
         run.marked = true;
@@ -493,6 +524,23 @@ export class Sharing {
     this.#trouble = null;
     this.#update();
     this.#lookAgain();
+  }
+
+  /** This reader is not to take over any more. The other tab goes on, or lets go for nobody. */
+  #giveUp(run: Run): void {
+    this.#end(run);
+    this.#lookAgain();
+  }
+
+  /** Another tab asks for what this one's reader holds. That one ends the share and saves by itself. */
+  #handOver(): void {
+    this.#next?.stop();
+    this.#next = null;
+    this.save();
+  }
+
+  get #handsOver(): boolean {
+    return this.#leaving !== null && !this.#left;
   }
 
   /** Looks each second, while a share is read, whether the reader still speaks. */
@@ -526,11 +574,17 @@ export class Sharing {
     const blind = left !== null && left <= 0;
     const stage = !run || this.#left ? "before" : run.began ? (read || this.#next ? "reading" : "ended") : !(read || this.#next) ? "before" : run.readyAt === null ? "loading" : "checking";
     return {
-      stage, cannot: this.#cannot, elsewhere: this.#elsewhere, choosing: this.#choosing, loading: run?.reader.current().loading ?? "python", trouble: this.#trouble,
-      keeping: this.#keeping(run), deleted: this.#deleted, leaving: this.#leaving, seen: read?.seen ?? NOTHING_SEEN, blind, canBegin: stage === "checking" && !this.#choosing && !this.#next && read !== null && read.seenAt !== null && !blind,
+      stage, cannot: this.#cannot, elsewhere: this.#elsewhere, tookOver: this.#tookOver, waitsFor: this.#waitsFor(run), choosing: this.#choosing, loading: run?.reader.current().loading ?? "python", trouble: this.#trouble,
+      keeping: this.#keeping(run), deleted: this.#deleted, leaving: this.#leaving, handsOver: this.#handsOver, seen: read?.seen ?? NOTHING_SEEN, blind,
+      canBegin: stage === "checking" && !this.#choosing && !this.#next && read !== null && read.seenAt !== null && !blind,
       problem: (read && run.reader.current().look?.problem) ?? null, slow: (read && run.reader.current().look?.slow) ?? null, silent: this.#silent, withoutPlugins: run !== null && !this.#left && run.began && !run.plugins,
       hasLog: this.#run !== null,
     };
+  }
+
+  #waitsFor(run: Run | null): SharingState["waitsFor"] {
+    const state = run?.reader.current().keeping?.state;
+    return state === "asking" ? "the save" : state === "unanswered" ? "the player" : null;
   }
 
   #keeping(run: Run | null): SharingState["keeping"] {
@@ -546,9 +600,9 @@ export class Sharing {
     const left = this.#left ? null : this.#untilBlind();
     if (left !== null && left > 0) this.#timer = setTimeout(() => this.#update(), left); // for the case that no picture comes
     const state = this.#look();
-    // Only while something is not kept: else a page that is closed loses seconds, and a question each time teaches players to press it away. A listener that always stands would also keep browsers from
-    // storing the page.
-    const asks = this.#runs && this.#run!.readyAt !== null && state.keeping !== null && NOT_KEPT.has(state.keeping.state);
+    // Only while something is not kept, or while the last save for another tab goes on: else a page that is closed loses seconds, and a question each time teaches players to press it away.
+    // A listener that always stands would also keep browsers from storing the page.
+    const asks = this.#runs && this.#run!.readyAt !== null && (this.#handsOver || (state.keeping !== null && NOT_KEPT.has(state.keeping.state)));
     if (asks !== this.#asks) (asks ? addEventListener : removeEventListener)("beforeunload", askFirst);
     this.#asks = asks;
     if (JSON.stringify(state) !== JSON.stringify(this.#state)) this.#state = state;

@@ -1,5 +1,8 @@
 // Says what the last save left, and then saves without a pause: three files of 2 MB, each filled with the save's number, so that a mixture of two saves shows at once.
-import { findStore, openStore } from "/lib/store.js";
+// With two copies the page's mark counts as gone, as when a crash took it too. Then only the small database `leafpeek-had:` keeps a damage from being taken for a deletion, so it must go with the first copy.
+// The worker's name says how: "one copy", or "two copies" as LeafPeek's reader has them, or "two copies, <n> saves".
+import { Pair } from "/lib/pair.js";
+import { copiesOf, findStore, openStore } from "/lib/store.js";
 
 const post = (path, what) => fetch(path, { method: "POST", body: JSON.stringify(what) });
 const PATHS = ["a", "folder/b", "folder/c"];
@@ -13,6 +16,13 @@ async function left(store) {
   }));
   return { number: list.savedAt, files };
 }
+
+/** Of each of the two copies, the number of its save, or null where it holds none. */
+const each = () => Promise.all(copiesOf("killed").map(async (copy) => {
+  const store = await copy.find(), number = (await store?.list())?.savedAt ?? null;
+  store?.close();
+  return number;
+}));
 
 /** What a save does of which one file cannot be stored, and a database that is taken away. */
 async function refusals() {
@@ -36,13 +46,17 @@ async function refusals() {
 }
 
 try {
-  const store = await openStore("killed");
+  const two = self.name !== "one copy", copies = two ? await each() : null;
+  const store = two ? await new Pair(copiesOf("killed"), { marked: async () => false }).open() : await openStore("killed");
   const found = await left(store);
-  await post("/left", { ...found, refusals: found.number === 0 ? await refusals() : null });
-  for (let number = found.number + 1; ; number++) {
+  await post("/left", { ...found, copies, refusals: found.number === 0 && !two ? await refusals() : null });
+  const last = found.number + Number(/, (\d+) saves$/.exec(self.name)?.[1] ?? Infinity);
+  for (let number = found.number + 1; number <= last; number++) {
     const files = new Map(PATHS.map((path) => [path, new Uint8Array(2_000_000).fill(number % 251)]));
     await store.save(files, [], { format: 1, savedAt: number, files: new Map([...files].map(([path, { length }]) => [path, length])) });
     void post("/saved", number);
+    // When the test may kill the browser: at any moment of the next save, and not only at its beginning. Right after a save hardly any kill does damage.
+    if (last === Infinity) setTimeout(() => post("/moment", number), Math.random() * 20);
   }
 } catch (error) {
   await post("/failed", String(error));

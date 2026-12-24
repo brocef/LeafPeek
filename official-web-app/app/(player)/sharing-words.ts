@@ -27,15 +27,26 @@ export const CANNOT: Record<"browser" | "site", string> = {
   site: "This site was set up without LeafPeek's reader, so no game can be shared here.",
 };
 
-/** In the button's place while LeafPeek runs in another tab. */
-export const ELSEWHERE = "LeafPeek runs in another tab of this browser. Close that tab, and you can share the game here.";
+/** Above the button, while LeafPeek runs in another tab, or was let go here for one in which it does not run: that tab was closed, or its share ended. */
+export function elsewhereWords({ elsewhere, tookOver }: Pick<SharingState, "elsewhere" | "tookOver">): string | null {
+  if (elsewhere) return `LeafPeek runs in another tab of this browser${tookOver ? " now" : ""}.`;
+  return tookOver ? "LeafPeek stopped here to go on in another tab of this browser, but it does not run there now." : null;
+}
+export const USE_IT_HERE = "Use it here";
+export const BEFORE_TAKING_OVER = "You choose the game's window again. Then the other tab saves and stops, and LeafPeek goes on here.";
+export const WAITS_FOR_THE_SAVE = "The other tab saves what it has read. Then LeafPeek goes on here.";
+export const NO_ANSWER = "The other tab does not answer. It may not be able to save; look there first. Close it, and LeafPeek goes on here by itself.";
+/** In the other tab, which could not save yet. It does not know whether the tab that asked is still there, so both are true in either case. */
+export const HANDS_OVER = "Another tab of this browser has asked for LeafPeek, so this one does not read the game any more.";
+export const LET_GO_UNSAVED = "End it here without saving";
 
 const LOADS: Record<Loading, string> = { python: "Python (1 of 3)", packages: "its packages (2 of 3)", leafpeek: "LeafPeek itself (3 of 3)" };
 export const loadingWords = (loading: Loading): string => `LeafPeek is loading: ${LOADS[loading]}`;
 
 /** What the side bar says in place of the library's own sentence; null where that one is right. */
-export function sideBarSays({ stage, leaving }: Pick<SharingState, "stage" | "leaving">): Sentence | null {
+export function sideBarSays({ stage, leaving, waitsFor }: Pick<SharingState, "stage" | "leaving" | "waitsFor">): Sentence | null {
   if (leaving) return { text: SAVING, tone: "info", banner: false };
+  if (waitsFor === "the player") return { text: "The other tab does not answer", tone: "warning", banner: false };
   switch (stage) {
     case "loading": return { text: "LeafPeek is loading", tone: "info", banner: false };
     case "checking": return { text: "Checking the window", tone: "info", banner: false };

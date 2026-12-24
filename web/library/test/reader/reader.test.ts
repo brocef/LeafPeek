@@ -32,7 +32,7 @@ describe("BrowserReader", () => {
     expect(sent("load")).toEqual([{ type: "load", checking: false }]);
     expect(sent("hidden")).toEqual([{ type: "hidden", hidden: false }]);
     tell({ type: "loading", part: "packages" });
-    expect(reader.current()).toEqual({ stage: "loading", loading: "packages", why: null, sharing: false, keeping: null, look: null });
+    expect(reader.current()).toEqual({ stage: "loading", loading: "packages", why: null, sharing: false, keeping: null, leaving: false, look: null });
     tell({ type: "ready" }, { type: "view", view: '{"plugins": []}' });
     expect([reader.current().stage, reader.connection.current()]).toEqual(["ready", { view: null, state: "not_shared", failures: 0 }]);
     expect(heard).toHaveBeenCalledTimes(2);
@@ -46,6 +46,17 @@ describe("BrowserReader", () => {
     expect(reader.current()).toMatchObject({ stage: "loading", loading: "leafpeek", keeping: { state: "elsewhere" } });
     tell({ type: "keeping", ...OPENING, state: "on" }, { type: "ready" });
     expect(reader.current()).toMatchObject({ stage: "ready", keeping: { state: "on" } });
+  });
+
+  it("asks the page for its mark whenever the worker does, and not before", () => {
+    let is: boolean | undefined = true;
+    const marked = vi.fn(() => is), { tell, sent } = started({ keep: "a-part", marked });
+    expect([marked.mock.calls.length, sent("load")]).toEqual([0, [{ type: "load", checking: false, keep: "a-part" }]]);
+    for (is of [false, undefined]) tell({ type: "marked" });
+    expect(sent("marked")).toEqual([{ type: "marked", is: false }, { type: "marked", is: undefined }]);
+    const none = started({ keep: "a-part" });
+    none.tell({ type: "marked" });
+    expect(none.sent("marked")).toEqual([{ type: "marked", is: undefined }]); // a page without a mark
   });
 
   it("finishes: the last save is waited for, nothing is taken meanwhile, and then the reader has ended", async () => {
@@ -77,6 +88,52 @@ describe("BrowserReader", () => {
     expect(sent("finish")).toHaveLength(2);
     reader.end();
     expect(await second).toBe("LeafPeek is not running.");
+  });
+
+  it("with `waits` loads and leaves the part where it is, until `take` asks for it, once", () => {
+    const { reader, sent } = started({ keep: "a-part", waits: true });
+    expect(sent("load")).toEqual([{ type: "load", checking: false, keep: "a-part", waits: true }]);
+    expect([reader.current().keeping, sent("take").length]).toEqual([{ ...OPENING, state: "waiting" }, 0]);
+    reader.take(); // also while it loads
+    expect(sent("take")).toEqual([{ type: "take" }]);
+    expect(() => reader.take()).toThrow("LeafPeek does not wait to take over.");
+    expect(() => started({ keep: "a-part" }).reader.take()).toThrow("LeafPeek does not wait to take over.");
+    const over = started({ keep: "a-part", waits: true });
+    over.reader.end();
+    expect(() => over.reader.take()).toThrow("LeafPeek is not running.");
+    expect(over.sent("take")).toEqual([]);
+  });
+
+  it("asked by another tab, it says so at once, takes nothing any more, and has ended once all is saved", async () => {
+    const { reader, tell, sent, worker } = started({ keep: "a-part" });
+    tell({ type: "ready" });
+    const over = reader.read(share());
+    expect(reader.current().leaving).toBe(false);
+    tell({ type: "leaving" });
+    expect(reader.current()).toMatchObject({ stage: "ready", leaving: true });
+    expect(await reader.connection.send({ turn: "x" })).toEqual({ taken: false, reason: "LeafPeek is not running." });
+    await expect(reader.read(share())).rejects.toThrow("LeafPeek is not running.");
+    const finished = reader.finish(); // the same save, and not another one
+    expect(sent("finish")).toEqual([]);
+    tell({ type: "ended", error: null });
+    expect(await over).toBeNull();
+    expect([await settled(finished), worker.terminate.mock.calls.length]).toEqual([false, 0]);
+    tell({ type: "finished", why: null });
+    expect([await finished, worker.terminate.mock.calls.length, reader.current().stage]).toEqual([null, 1, "ended"]);
+  });
+
+  it("asked by another tab while it cannot save, it stays, and tries again when the page or a tab asks once more", async () => {
+    const { reader, tell, sent, worker } = started({ keep: "a-part" });
+    tell({ type: "ready" }, { type: "leaving" });
+    const first = reader.finish();
+    tell({ type: "finished", why: "the disk is full" });
+    expect([await first, worker.terminate.mock.calls.length, reader.current().stage]).toEqual(["the disk is full", 0, "ready"]);
+    const second = reader.finish();
+    expect(sent("finish")).toHaveLength(1);
+    tell({ type: "leaving" }); // another tab at the same moment: one save answers both
+    expect(reader.finish()).toBe(second);
+    tell({ type: "finished", why: null });
+    expect([await second, reader.current().stage]).toEqual([null, "ended"]);
   });
 
   it("hands on the player's answer", () => {

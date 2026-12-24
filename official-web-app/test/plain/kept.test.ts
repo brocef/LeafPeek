@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 
 const APP = fileURLToPath(new URL("../../", import.meta.url));
 const LOOK = "Look at /privacy first (app/privacy/Notice.tsx): does it still say all that is kept? Then change the list here.";
-const KEEPS = /\b(localStorage|sessionStorage|indexedDB|cookieStore|caches|openDatabase)\b|\bdocument\s*\.\s*cookie\b|\bnavigator\s*\.\s*storage\b/;
+const KEEPS = /\b(localStorage|sessionStorage|indexedDB|cookieStore|caches|openDatabase|storageBuckets)\b|\bdocument\s*\.\s*cookie\b|\bnavigator\s*\.\s*storage\b/;
 
 /** What of the app and of the library as it is built reaches a browser, or could. */
 const files = ["app", "shared", "node_modules/@leafpeek/web/dist"].flatMap((folder) => readdirSync(join(APP, folder), { recursive: true, encoding: "utf8" })
@@ -15,7 +15,7 @@ const files = ["app", "shared", "node_modules/@leafpeek/web/dist"].flatMap((fold
 const code = (path: string) => readFileSync(join(APP, path), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*/g, "");
 
 it("finds each way to keep something in a browser", () => {
-  for (const line of ["localStorage.setItem(a, b)", "window.sessionStorage", "indexedDB.open(name)", "document.cookie = a", "await cookieStore.set(a)", 'caches.open("a")', "navigator.storage.getDirectory()"]) {
+  for (const line of ["localStorage.setItem(a, b)", "window.sessionStorage", "indexedDB.open(name)", "document.cookie = a", "await cookieStore.set(a)", 'caches.open("a")', "navigator.storage.getDirectory()", "navigator.storageBuckets.open(name)"]) {
     expect(KEEPS.test(line), line).toBe(true);
   }
   for (const folder of ["app/", "shared/", "node_modules/"]) expect(files.some((path) => path.startsWith(folder)), folder).toBe(true);

@@ -1,5 +1,6 @@
 // What of LeafPeek's folder is kept in the browser, when it is saved, and what is done when that goes wrong. The folder, the store and the clock are given to it.
 import type { Keeping as Told } from "./messages.js";
+import { unlessSilent } from "./silent.js";
 import type { List, Store } from "./store.js";
 
 /** A file of LeafPeek's folder: its path below it, its size, and when it was last changed, in milliseconds since 1970. */
@@ -64,6 +65,8 @@ export class Keeping {
   /** Why the last save was not made, when nothing can be kept any more. */
   private missed: string | null = null;
   private answer: ((answer: Answer) => void) | null = null;
+  /** What is still being deleted, because somebody has deleted a part of it. */
+  private clearing: Promise<void> = Promise.resolve();
 
   /** @param stores is used once the lock is held
    * @param format the number of what this LeafPeek keeps
@@ -89,15 +92,21 @@ export class Keeping {
     const listed = list?.files ?? new Map<string, number>(), whole = new Map<string, Uint8Array>();
     // Of a file that is not listed nobody can say whether it belongs to the others, so it is not taken for good. Without a list that is each of them.
     const lost = paths.filter((path) => !listed.has(path)), all = listed.size + lost.length;
-    for (const [path, size] of listed) {
-      const bytes = await this.store.read(path).catch(() => undefined);
-      if (bytes instanceof Uint8Array && bytes.length === size) whole.set(path, bytes);
-      else lost.push(path);
+    try {
+      for (const [path, size] of listed) {
+        const bytes = await this.store.read(path).catch(unlessSilent);
+        if (bytes instanceof Uint8Array && bytes.length === size) whole.set(path, bytes);
+        else lost.push(path);
+      }
+    } catch (error) {
+      return this.stop(notLoaded(error));
     }
-    if (lost.length > 0) {
+    if (lost.length > 0 && this.store.lost() !== "deleted") {
       const answer = await this.ask({ state: "damaged", lost, files: all });
       if (answer === "keep nothing") return this.stop("you chose so");
     }
+    // Somebody can have deleted it meanwhile, as in a tab of an earlier version that this one takes over from. Then none of it may come back, and the page must not mark it as kept again.
+    if (this.store.lost() === "deleted") return this.stop(TAKEN_AWAY);
     try {
       for (const [path, bytes] of whole) this.folder.write(path, bytes);
       this.saved = new Map([...paths, ...listed.keys()].map((path) => [path, null]));
@@ -130,6 +139,12 @@ export class Keeping {
   /** Saves whatever is not saved yet, for the last time: LeafPeek must have ended. Null when nothing is left to save, also when nothing was kept before this call, as the page has said then.
    * Null too when somebody has deleted what was kept: that is what was wanted. Else why it could not be. Then it can be called again. */
   async last(): Promise<string | null> {
+    const why = await this.lastSave();
+    await this.clearing; // the reader ends after this
+    return why;
+  }
+
+  private async lastSave(): Promise<string | null> {
     if (!this.saves) return this.missed;
     await this.saving;
     if (this.store?.lost() === "closed") {
@@ -165,7 +180,7 @@ export class Keeping {
       }
       const changed = found.filter((file) => !same(file, this.saved.get(file.path)));
       const there = new Set(found.map(({ path }) => path)), gone = [...this.saved.keys()].filter((path) => !there.has(path));
-      if (changed.length === 0 && gone.length === 0) return this.say({ state: "on", why: null, ...size });
+      if (changed.length === 0 && gone.length === 0 && !this.store!.behind()) return this.say({ state: "on", why: null, ...size });
       const copies = new Map(changed.map(({ path }) => [path, this.folder.read(path)]));
       const list: List = { format: this.format, savedAt: now, files: new Map(found.map((file) => [file.path, copies.get(file.path)?.length ?? file.size])) };
       this.tried.add(now);
@@ -199,24 +214,28 @@ export class Keeping {
 
   /** Whether the store is there and holds the newest save. Then it takes the place of the lost one. */
   private async found(): Promise<boolean> {
-    const store = await this.stores.find();
-    if (!store) return false;
+    const store = await this.stores.find(), before = this.store!;
+    let goesOn = false;
     try {
-      const savedAt = (await store.list())?.savedAt ?? null;
-      if (savedAt !== this.told.savedAt) {
-        if (savedAt === null || !this.tried.has(savedAt)) {
-          store.close();
-          return false;
-        }
-        // The save that failed for us is there, whole. What its files were like is not known any more, so all are written anew.
-        this.saved = new Map((await store.paths()).map((path) => [path, null]));
-        this.say({ empty: false, savedAt });
-      }
-    } catch (error) {
-      store.close();
-      throw error;
+      goesOn = store !== null && await this.isNewest(store);
+    } finally {
+      // It can have been deleted during the search. The question also has the other copy deleted (pair.ts), so it is asked whatever was found.
+      if (before.lost() === "deleted") goesOn = false;
+      if (!goesOn) store?.close();
     }
+    if (!goesOn) return false;
     this.store = store;
+    before.close();
+    return true;
+  }
+
+  private async isNewest(store: Store): Promise<boolean> {
+    const savedAt = (await store.list())?.savedAt ?? null;
+    if (savedAt === this.told.savedAt) return true;
+    if (savedAt === null || !this.tried.has(savedAt)) return false;
+    // The save that failed for us is there, whole. What its files were like is not known any more, so all are written anew.
+    this.saved = new Map((await store.paths()).map((path) => [path, null]));
+    this.say({ empty: false, savedAt });
     return true;
   }
 
@@ -232,6 +251,7 @@ export class Keeping {
 
   /** From here on nothing is kept, and what the store holds stays as it is. */
   private stop(why: string): void {
+    this.clearing = this.store?.cleared() ?? this.clearing;
     this.close();
     this.say({ state: "off", why, lost: [] });
   }
