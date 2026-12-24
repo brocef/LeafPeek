@@ -729,7 +729,7 @@ describe("what LeafPeek keeps in this browser", () => {
     await says(page, STUCK);
     expect(await button(page, "Try again").count()).toBe(0);
     await press(page, "Leave without saving");
-    await page.waitForURL(SIGN_IN);
+    await page.waitForURL(`${SIGN_IN}?problem=already_signed_out`); // it says that other devices may still be signed in
     expect(left.filter((url) => url.includes("/sign-out")).map((url) => new URL(url).pathname)).toEqual(["/sign-out/everywhere"]);
   }, 90_000);
 });
