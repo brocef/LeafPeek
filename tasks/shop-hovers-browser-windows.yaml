@@ -1,0 +1,14 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The recording goes to tasks/shop-hovers-browser-windows/ in the data folder: the game's own pictures, to compare with. The browser's
+# pictures of the same minutes, which the work needs, are kept by `leafpeek browser-check --shared` in browser-check/ in the data folder.
+# Wanted: why hovers fail in ordinary shopping. The 495 pictures of 2026-12-19 were taken in haste, to test the reader.
+title: Ordinary shopping in players' shops, through the browser
+work: leafpeek.work/2026-12-23-leafpeek-says-what-it-is-reading-now-and-exactly-which-part-of-it-cannot-be-read-and-why-on-the-web-page-and
+kind: recording        # recording or capture
+platform: windows      # mac, windows or any
+amount: 1              # how many results finish the task
+seconds: 180           # the longest one recording lasts
+instructions: |
+  Record yourself looking at equipment in several players' shops as you usually do, while the game is shared with the browser.
+  1. Run .venv\Scripts\leafpeek browser-share in a terminal, share the game's window on its page, and keep the page open.
+  2. Press Start Recording, then run .venv\Scripts\leafpeek browser-check --shared --seconds 180 in a second terminal.
