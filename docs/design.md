@@ -951,6 +951,16 @@ missing, and one reason. Beside it, a reader can name each part that failed: `Re
 
 So far the item descriptions and the rows of a player's shop name their parts (docs/plugins.md, "Parts that do not read").
 
+**The host says it in one line for each panel** (2026-12-24, `leafpeek/host/now.py`, the view's `now`), whichever plugins are on:
+
+- **One place for the words,** `leafpeek/reasons.yaml`, for every display. A test asks for a sentence for each code that a built-in reader declares.
+- **It says that something reads only where it is checked:** the item's name and stats, a shop's seller and rows, and the map's name. Of the other panels it says only that they are in the picture.
+- **Calm.** A sentence comes after it has held for a second, over at least two pictures, and goes with the first picture in which it is not true. A panel that is not open says nothing.
+- **Not twice.** A plugin names in its `plugin.yaml` what it says itself (`explains`), so the host knows no plugin by name. The overlay's line gives way to that plugin's open card. The page has the host's sentences on the Overview alone,
+  and leaves the plugin's own out of its card there. A plugin's own page keeps its own words.
+- **The overlay's line is no notice,** since nothing is wrong with LeafPeek. It is placed last and moves nothing: under the dock, else under the notices, right of the dock or above it, else nowhere.
+- **A row that something covers, and an unknown map, are said on the page only.** The item details cover rows whenever the player opens them.
+
 **The Debugger shows every one of them** (2026-12-24, `leafpeek/plugins/debugger/unread.py`), in each picture as it is:
 
 - **An outline at its place and a line beside it,** in the drawing group of its reader: the part, the reason and how far the reading came in plain words, then the reader's own words in brackets, as in
@@ -2258,7 +2268,7 @@ when no picture is certain, so no display guesses or holds a table of names.
 
 **The status bar's values are the core's** (decided 2026-12-18). The view holds the level, EXP, HP, MP, name and job (`values`,
 `docs/displays.md`), each with an age unless it is current (section 7.3), and the web page's Overview shows them in a card of its
-own, first. They are not in the Debugger's panel, for two reasons: a player who turns the Debugger off would lose them, and a
+own, first, with "What is read" beside it. They are not in the Debugger's panel, for two reasons: a player who turns the Debugger off would lose them, and a
 panel is also drawn on the game, where they would repeat the game's own text and push out other lines. A computer named with
 `--network` sees them too, the character's name included, since it can already do everything else on the page.
 
@@ -3860,6 +3870,10 @@ asked for a hover. It also wanted a row read before the hover to count; five mad
 
 **Which part did not read, first readers (2026-12-24)**: the first test for the hand took two names on two lines for covered ones, since the hand stands near every name. It now asks whether the hand lies on the dot's own place, worked out from
 the box's top. A code for "no line of stats was found" was dropped: seven items of the Cash Shop show none, and nothing was missing there (section 6.4).
+
+**The host's line for each panel (2026-12-24)**: the first form was one text for each panel. A display could then not leave out one sentence of it that a plugin says already, so each sentence stands by itself. Drawn on made-up pictures, the
+page's cards below moved when a sentence took a second line, and a row under the item details was marked as a fault. The card now keeps room, and only a fault has the mark. The line also gave way to a plugin whose group the player had hidden,
+so that nobody said it (section 6.4).
 
 **The Debugger's lines, code review (2026-12-24)**: a line said "label read" where the reader had not looked at the label, and "of 5" where a hidden line is not counted. The lines of a shop's rows lay over the item details in a small window. The fact `box` of another reader
 was taken for LeafPeek's own, and one of -1 lost the whole drawing. All are mended (section 6.4), and every code's words are now tested on a picture that gives it.

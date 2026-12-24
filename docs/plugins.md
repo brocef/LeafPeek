@@ -529,6 +529,28 @@ the combinations it belongs to. The Market Analyzer does so for its four groups 
 **From a setting to a group.** Plugins that declare `show_...` settings of their own go on working as before. Where a plugin turns a setting
 `show_details` into a group `details`, the overlay takes over what the player had chosen in the plugin's settings file, once.
 
+## Saying yourself what does not read
+
+LeafPeek itself says which part of a panel does not read, on the web page's Overview and in one line on the overlay (docs/displays.md, "What is read now"). A plugin that says the same in its own words
+declares it in `plugin.yaml`, so that the player does not read it twice:
+
+```yaml
+explains:
+  - {panel: player_shop, part: seller}
+  - {panel: descriptions, beside: player_shop, group: checks}
+```
+
+| Key | |
+|---|---|
+| `panel` | required: the name of the panel, such as `descriptions`, `player_shop` or `minimap` |
+| `part` | one part of it, as in `state.unread`, or `seller` (a player shop's) or `map` (the minimap's name). Without it, all its parts |
+| `beside` | only while this other panel is in the picture too, and nothing fails there that the plugin explains |
+| `group` | the group of drawings in which it says it. While the player hides that group, LeafPeek's line stands. The Overview leaves the group out of the plugin's card |
+
+- **Declare only what your panel says each time.** Where it stays silent, nobody says it on the overlay.
+- LeafPeek's line gives way only to a plugin that runs and whose card is open.
+- An entry that breaks a rule is left out, with a line in the log.
+
 ## On a web page, and for other programs
 
 A plugin does not know who shows it. Its panel also works on a web page without extra work (docs/displays.md). On
