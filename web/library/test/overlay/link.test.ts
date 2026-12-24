@@ -249,6 +249,17 @@ describe("a stranger at the port (criterion 3)", () => {
     page.socket.says({ type: "send", message: { type: "click", plugin: "a", id: "b" } });
     expect([await why(page.link), page.toHost.mock.calls.length, page.socket.sent.length]).toEqual(["stranger", 0, 2]);
   });
+
+  it("has not joined by any other word than that one after the page's proof, and the page keeps no key", async () => {
+    for (const other of [{ type: "hello", link: 1 }, { type: "proof" }, { type: "replaced" }, { type: "later" }, { type: "Joined" }, { type: ["joined"] }, { leafpeek: "0.9.0" }, "no JSON", '"joined"', "[]"]) {
+      const page = plays("code");
+      page.link.connect();
+      await page.greets();
+      await page.socket.message(1);
+      page.socket.says(other);
+      expect([await why(page.link), page.socket.closed, page.kept, page.socket.sent.length], JSON.stringify(other)).toEqual(["stranger", true, [], 2]);
+    }
+  });
 });
 
 it("says which of the two is too old, once both have proved themselves, and does not join (criterion 16)", async () => {
@@ -552,6 +563,13 @@ describe("the end", () => {
     expect(vi.mocked(removeEventListener).mock.calls).toEqual([["pagehide", hidden]]);
   });
 
+  it("by a listener that hears of the connecting comes before anything is connected", () => {
+    const page = plays();
+    page.link.subscribe(() => page.link.end());
+    page.link.connect();
+    expect([page.sockets.length, page.link.current().stage]).toEqual([0, "ended"]);
+  });
+
   it("while a proof is made leaves nothing behind", async () => {
     const page = plays("code");
     page.link.connect();
@@ -581,6 +599,13 @@ describe("one connection of a page", () => {
     await page.joins();
     page.link.connect();
     expect(await tries(page)).toBe(1);
+  });
+
+  it("is one also when a listener presses once more as it hears of the connecting", () => {
+    const page = plays();
+    page.link.subscribe(() => page.link.connect());
+    page.link.connect();
+    expect(page.sockets).toHaveLength(1);
   });
 
   it("is that of the link that connected last: the one before is ended", async () => {

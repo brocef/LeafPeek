@@ -127,7 +127,7 @@ export class OverlayLink {
   connect(): void {
     if (this.state.stage === "ended" || this.socket) return;
     this.set({ stage: "connecting", why: null });
-    this.open();
+    if (this.state.stage === "connecting" && !this.socket) this.open(); // else a listener has ended the link, or connected it, as it heard that
   }
 
   /** Call it once for each **new** look at the shared window, and for nothing else: the overlay takes it as the sign that the view holds. Sends the view when it is another one than last, else that it still
