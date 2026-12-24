@@ -1,10 +1,11 @@
 """How long a player at the most gives no sign of themselves, over recordings: for "the Progression Tracker pauses by itself while the player is away".
 
-    python tools/measure_silences.py RECORDING...
+    python tools/measure_silences.py [--away SECONDS] RECORDING...
 
-Each RECORDING is the name of a recording in the data folder, or its folder. Prints for each the longest time in seconds without each sign, and without any,
-and how often the player's yellow dot was found on the open minimap. Only codes and times: no name, no map and no other text read from the game.
-The recordings are only read. The signs are those of the item's spec, decision 1, but for another page of a shop."""
+Each RECORDING is the name of a recording in the data folder, or its folder. Each unbroken stretch of it is measured by itself with `leafpeek.helpers.presence`, as the
+tracker uses it. Prints the longest time without a sign, with every sign and with those alone that are read whatever the player has turned on (the status bar and the gain
+messages), how often each sign came, and for how long the player was taken to be away with so many SECONDS (60, half of what the tracker takes).
+Only seconds and the signs' fixed words: no name, no map and no other text read from the game. The recordings are only read."""
 
 from __future__ import annotations
 
@@ -14,16 +15,17 @@ from collections import Counter
 from pathlib import Path
 
 import cv2
-import numpy as np
 
 from leafpeek.engine.inputs import FrameInput, Observation
 from leafpeek.engine.loop import Engine
 from leafpeek.frames import data, pictures
+from leafpeek.helpers import BUILT_IN
+from leafpeek.helpers.presence import GAP, Presence
+from leafpeek.host.plugins import areas_for_plugins, plain
 from leafpeek.platform.base import GameWindow, Rect, Size
+from leafpeek.plugin import Area, Event, State, Value
 
-YELLOWS = (34, 238, 255), (68, 221, 255)  # blue, green, red, as `pictures.read` gives them
-CORNER = 420, 330  # interface pixels from the picture's top left in which the open minimap is looked for
-BREAK = 3.0  # seconds between two pictures after which the count begins again
+ALWAYS = "exp", "hp", "mp"  # the values that are read whatever is turned on; the gain messages come as events
 
 
 class Recorded(FrameInput):
@@ -34,68 +36,63 @@ class Recorded(FrameInput):
         return None
 
 
-def dots(pixels: np.ndarray, scale: int) -> list[tuple[float, float]]:
-    """The middles of the yellow dots in the picture's corner, in interface pixels."""
-    corner = pixels[:CORNER[1] * scale:scale, :CORNER[0] * scale:scale].astype(np.int16)
-    yellow = np.logical_or.reduce([np.abs(corner - colour).max(axis=2) <= 12 for colour in YELLOWS])
-    count, _, found, middles = cv2.connectedComponentsWithStats(yellow.astype(np.uint8), connectivity=8)
-    return [tuple(middles[i]) for i in range(1, count) if 12 <= found[i][4] <= 60 and max(found[i][2], found[i][3]) <= 9]
+class Measured:
+    """One choice of signs."""
+
+    def __init__(self, away_after: float, every_sign: bool) -> None:
+        self.away_after, self.every_sign, self.longest, self.away, self.count = away_after, every_sign, 0.0, 0.0, Counter()
+
+    def begin(self, time: float) -> None:
+        self.presence, self.since = Presence(time, self.away_after), time
+
+    def take(self, events: list[Event], state: State, step: float) -> None:
+        if not self.every_sign:
+            state = State(state.time, {name: value for name, value in state.values.items() if name in ALWAYS}, {}, picture_time=state.picture_time)
+        for silence in [*map(self.presence.hear, events), self.presence.see(state)]:
+            if silence is not None:
+                self.count[silence.sign] += 1
+                self.since = silence.end
+        self.longest = max(self.longest, state.time - self.since)
+        self.away += step if self.presence.away_since is not None else 0
 
 
-def signs(old: dict, new: dict, before: set[str], after: set[str]) -> set[str]:
-    """What of the newer picture is a sign, by its values and open panels against the ones before."""
-    both = {name for name in old.keys() & new.keys() if old[name].visible and new[name].visible}
-    found = {name for name in ("gain_lines", "map", "descriptions") if name in both and old[name].value != new[name].value}
-    if "exp" in both and new["exp"].value > old["exp"].value:
-        found.add("exp")
-    if "mp" in both and new["mp"].value < old["mp"].value:
-        found.add("mp falls")
-    if (before ^ after) - {"gain_messages", "minimap", "status_bar"}:
-        found.add("window")
-    return found
-
-
-def measure(folder: Path) -> str:
+def measure(folder: Path, away_after: float) -> str:
     lines = [json.loads(line) for line in (folder / "recording.jsonl").read_text(encoding="utf-8").splitlines()]
     system = next(line.get("platform", "windows") for line in lines if line["type"] == "header")
-    kinds = "exp", "mp falls", "gain_lines", "map", "window", "descriptions", "dot", "any", "any but dot"
-    longest, count, dotted = dict.fromkeys(kinds, 0.0), Counter(), Counter()
-    engine = last = since = place = None
-    seconds = 0.0
+    kinds = {"every sign": Measured(away_after, True), "status bar and messages": Measured(away_after, False)}
+    engine = last = None
+    seconds, number = 0.0, 0
     for line in (line for line in lines if line["type"] == "frame"):
         pixels, now = pictures.read(str(folder / line["file"])), line["t"]
         if pixels is None:
             continue
-        if last is None or not 0 <= now - last[0] < BREAK:
-            engine, last, since, place = Engine(Recorded(system)), None, dict.fromkeys(kinds, now), None
+        begins = last is None or not 0 <= now - last <= GAP
+        if begins:
+            engine, last = Engine(Recorded(system), helpers=BUILT_IN), now
+            for one in kinds.values():
+                one.begin(now)
         height, width = pixels.shape[:2]
-        engine.process(Observation(now, GameWindow(1, "", "", Rect(0, 0, width, height), Size(width, height)), pixels, None))
+        told = engine.process(Observation(now, GameWindow(1, "", "", Rect(0, 0, width, height), Size(width, height)), pixels, None))
+        events = [] if begins else [Event(event.kind, event.stint, event.time, event.sequence, event.data) for event in told]
         values, looked = engine.state._of_one_picture()
-        panels, scale = set(looked.areas), max((area.scale for area in looked.areas.values()), default=1)
-        seen = set() if last is None else signs(last[1], values, last[2], panels)
-        yellow = dots(pixels, scale)
-        dotted[min(len(yellow), 2)] += 1
-        if len(yellow) == 1:
-            if place is not None and max(abs(yellow[0][0] - place[0]), abs(yellow[0][1] - place[1])) >= 0.9:
-                seen.add("dot")
-            place = yellow[0]
-        seconds += 0 if last is None else now - last[0]
-        seen |= ({"any"} if seen else set()) | ({"any but dot"} if seen - {"dot"} else set())
-        for kind in kinds:
-            longest[kind] = max(longest[kind], now - since[kind])
-            if kind in seen:
-                since[kind], count[kind] = now, count[kind] + 1
-        last = now, dict(values), panels
-    return (f"{folder.name}: {seconds:.0f} s, {sum(dotted.values())} pictures; one dot in {dotted[1]}, none in {dotted[0]}, more in {dotted[2]}\n"
-            + "\n".join(f"  {kind:13} {count[kind]:5} times, longest without {longest[kind]:6.1f} s" for kind in kinds))
+        state = State(now, {name: Value(plain(value.value), value.read_at, value.visible) for name, value in values.items()},
+                      {name: Area(**area) for name, area in areas_for_plugins(looked.areas).items()}, picture_time=now)
+        for one in kinds.values():
+            one.take(events, state, now - last)
+        seconds, last, number = seconds + now - last, now, number + 1
+    return f"{folder.name}: {seconds:.0f} s, {number} pictures\n" + "\n".join(
+        f"  {kind}: longest without one {one.longest:.1f} s, away for {one.away:.0f} s; " + ", ".join(f"{sign} {count}" for sign, count in one.count.most_common())
+        for kind, one in kinds.items())
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="The longest time without a sign of the player, over recordings.")
+    parser.add_argument("--away", type=float, default=60.0, metavar="SECONDS")
     parser.add_argument("recording", nargs="+")
     cv2.setNumThreads(1)
-    for name in parser.parse_args().recording:
-        print(measure(Path(data.recording_path(name))), flush=True)
+    given = parser.parse_args()
+    for name in given.recording:
+        print(measure(Path(data.recording_path(name)), given.away), flush=True)
 
 
 if __name__ == "__main__":
