@@ -1,0 +1,4 @@
+tcw-version: 4.4.2
+title: 'Tests: a run that passed clears its own folder at once'
+stage: request
+priority: low

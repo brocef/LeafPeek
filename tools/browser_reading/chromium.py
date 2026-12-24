@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import weakref
 from collections.abc import Mapping, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -57,12 +58,31 @@ def program() -> Path | None:
 
 
 def start(chromium: Path, profile: Path, address: str, log: IO[bytes] | None = None, more: Sequence[str] = ()) -> subprocess.Popen[bytes]:
-    """A browser without a window at this address, with a new and empty `profile`. It reaches this computer only. Its own messages go into `log`. `more`: other options."""
-    return subprocess.Popen([
+    """A browser without a window at this address, with a new and empty `profile`. It reaches this computer only. Its own messages go into `log`. `more`: other options.
+    On Windows it ends with this program, however that ends: a worker of a parallel test run can be killed, and then no `finally` ends its browser.
+    Elsewhere the one who starts it has to end it."""
+    browser = subprocess.Popen([
         str(chromium), "--headless", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-sync",
         "--use-mock-keychain", "--password-store=basic",  # the profile is thrown away, so the system's store of passwords is not asked
         "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", *(["--enable-logging=stderr"] if log else []), *more, address],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=log or subprocess.DEVNULL)
+    if sys.platform == "win32":
+        _tied(browser)
+    return browser
+
+
+def _tied(browser: subprocess.Popen[bytes]) -> None:
+    """Windows ends all of the browser's programs when the last handle of their job closes: with `browser`, or with this program."""
+    from leafpeek.platform.win import _jobs
+
+    job = _jobs.new_job()
+    weakref.finalize(browser, _jobs.close, job)
+    try:
+        _jobs.assign(job, int(browser._handle))  # type: ignore[attr-defined]  # the handle that subprocess keeps
+    except OSError:
+        browser.kill()
+        browser.wait()
+        raise
 
 
 class _Server(ThreadingHTTPServer):

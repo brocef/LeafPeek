@@ -8,6 +8,8 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import threading
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 import cv2
@@ -20,6 +22,8 @@ sys.path.insert(0, str(TREE / "tools"))
 
 import build_reader  # noqa: E402
 from browser_reading import chromium, reading  # noqa: E402
+
+from leafpeek.host import quiet_server  # noqa: E402
 
 SCENES = {
     "a player shop": scene(WITH_A_PLAYER_SHOP, exp="244,913[75.53%]"),
@@ -227,3 +231,47 @@ def test_the_kept_pictures_are_compared_and_only_counts_are_told(tool, tmp_path)
     assert told[0] == f"recorded: 4 pictures, {2 * len(values)} values read" and len(values) > 10
     assert told[1:] == ["  different, value: 4 (exp 4)", "  different, reason: 0", "  different, area: 1 (exp_text 1)", "  different, accepted: 0", "  different, events: 4", "  different, unread: 0"]
     assert "Secretname" not in "\n".join(told)
+
+
+STARTS = """
+import sys, threading
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from browser_reading import chromium
+browser = chromium.start(Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4], log=sys.stdout.buffer)
+Path(sys.argv[5]).write_text(str(browser.pid), encoding="utf-8")
+threading.Event().wait()
+"""
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows ends a program's programs with it (tools/browser_reading/chromium.py, `start`)")
+def test_a_browser_ends_with_the_program_that_started_it_even_when_that_one_is_killed(tmp_path):
+    """As the workers of a parallel test run are when one of them fails badly: no `finally` of theirs runs then."""
+    asked = threading.Event()
+
+    class Asked(BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.set()
+            self.send_error(404)
+
+        def log_message(self, *_):
+            pass
+
+    server = quiet_server.bound(0, Asked)
+    serving = threading.Thread(target=server.serve_forever)
+    serving.start()
+    number = tmp_path / "browser.txt"
+    starter = subprocess.Popen([sys.executable, "-c", STARTS, str(TREE / "tools"), str(chromium_or_skip()), str(tmp_path / "profile"),
+                                f"http://127.0.0.1:{server.server_port}/", str(number)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+    try:
+        assert asked.wait(60)
+        starter.kill()
+        starter.communicate(timeout=20)  # the browser holds the other end of this pipe too, so it closes when both have ended
+    finally:
+        starter.kill()
+        if number.exists():  # nothing is left to end, unless the test fails
+            subprocess.run(["taskkill", "/F", "/T", "/PID", number.read_text(encoding="utf-8")], capture_output=True, timeout=30)
+        starter.communicate(timeout=20)
+        server.shutdown()
+        serving.join()
+        server.server_close()
