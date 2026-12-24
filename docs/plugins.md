@@ -214,7 +214,7 @@ for one in state.unread:
 - **For showing only.** It changes no value: go by `state.values` for what was read.
 - **A browser can send parts of a picture.** What was said of a panel that was not looked for stays, as long as its place is known. A `box` has none, so it is said only by a picture that looked.
 - **More codes will come.** Say something general for one you do not know.
-- **To see them,** turn on the Debugger. It outlines each part, also those of your own reader, and says its part, code and facts.
+- **To see them,** turn on the Debugger. It outlines each part, also those of your own reader, and says its part, code and facts. It leaves out what the host could not draw, such as a place farther than 20,000 pixels from 0, and says how many.
 
 **The item descriptions** (`descriptions`). The fact `box` is 1 for the item under the mouse, 2 for the worn one beside it.
 

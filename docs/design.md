@@ -954,10 +954,15 @@ So far the item descriptions and the rows of a player's shop name their parts (d
 **The Debugger shows every one of them** (2026-12-24, `leafpeek/plugins/debugger/unread.py`), in each picture as it is:
 
 - **An outline at its place and a line beside it,** in the drawing group of its reader: the part, the reason and how far the reading came in plain words, then the reader's own words in brackets, as in
-  `a. line 3 (Weapon Def.) of 5: label read, value not [stat value_unread]`. An agent finds the code by them.
-- **Parts of one kind that fail for one reason share a line,** and each keeps its outline. At most 6 lines of a reader stand on the game, and the last says how many more the panel has, which holds all of them.
-- **No line lies over what it is about:** the lines stand right or left of the item details, else below or above them, and beside the shop's window. Letters join a line to its part where the two are not level.
-- **A row that is remembered** stays violet, and its line says how old it is.
+  `a. line 3 (Weapon Def.) of 5 found: label read, value not [stat value_unread]`. An agent finds the code by them.
+- **The words say what the reader saw where it gives the code, and no more.** A line without white ink says `nothing white in it, so no value; label not tried`, since the reader looks for the value first. A test has a picture for each code.
+- **Parts of one kind that fail for one reason share a line,** and each keeps its outline. At most 6 lines of a reader stand on the game, and the last says how many more the panel has.
+- **No line lies over the item details, over another line or beyond the picture.** The lines of the details stand right of them, else left, else below or above. Those of a shop's rows are placed after them: left of its window, else right.
+  Letters join a line to its part where the two are not level.
+- **Without room a line is shortened before it changes sides:** first the reader's own words go, then its age, then what did read. Only when no line with its reason fits on either side does the short word stand alone, as in `3. covered`. Where not even that fits, a row has its number alone, and another part its letter. The panel has the whole line.
+- **A row that is remembered** stays violet, and its line says how old it is. It adds `page perhaps left since` where the helper says `left` (8.4).
+- **Only in `descriptions` does the fact `box` say which item a part is of.** For any other reader it is a fact like the others. No fact breaks the drawing: a place farther than 20,000 pixels from 0, and what would make the drawing too large for the host,
+  is left out, and the panel says how many.
 - **Nothing drawn changes what is read,** since the overlay is not in LeafPeek's pictures (12.5).
 
 **Every reader runs on every pass, and slow steps keep their answers** (work item `2026-12-22-read-each-picture-faster-second-round-skip-what-did-not-change-and-make-npc-shops-cheap-enough-for-a-browser`). No reader is ever skipped. But much of what readers look at is the same as before: of an NPC shop's rows 73 to 97% are the same as in the picture
@@ -1762,7 +1767,8 @@ every page seen since the shop was opened. In doubt it shows nothing old, and wh
 - **A row taken out or put in on any page** forgets them all. Rows read without the bar have no page's name until the bar reads together with one of them.
 - **Another shop:** another seller or title, or 2 seconds and two pictures without one. While a seller that was read is covered, the title and a row must both agree, and what is shown is marked from the first such picture on.
   In a shop whose seller never read, each picture can be of another shop with the same title (2 of 58 titles belonged to two sellers): a row must agree each time, and rows that others replaced are given up.
-- **The Debugger goes by it too** (2026-12-24), and says of a place past the list's end that the list ends before it. The numbers of its rows still come from `ShopSlots`, by which the checks go.
+- **The Debugger goes by it too** (2026-12-24), and says of a place past the list's end that the list ended before it when last seen. The numbers of its rows still come from `ShopSlots`, by which the checks go.
+  While the seller is covered and the title and a row agree, it shows the old rows with `page perhaps left since`, and the Market Analyzer shows none. That is meant: a display for finding faults shows what the helper holds and that it is in doubt, and a price beside a row must be of this shop.
 - **On 495 of Chrome's pictures from Windows** (`tools/count_remembered.py`), of the covered rows that were read before the web page kept 248 of 300 in other players' shops (172
   of 301 before) and 118 of 121 in the own shop (44 before). None was wrong. For 37 only the rule's own signs say which page it was. Of the 15 lost, 13 are in shops whose seller never reads.
 
@@ -3853,3 +3859,6 @@ asked for a hover. It also wanted a row read before the hover to count; five mad
 
 **Which part did not read, first readers (2026-12-24)**: the first test for the hand took two names on two lines for covered ones, since the hand stands near every name. It now asks whether the hand lies on the dot's own place, worked out from
 the box's top. A code for "no line of stats was found" was dropped: seven items of the Cash Shop show none, and nothing was missing there (section 6.4).
+
+**The Debugger's lines, code review (2026-12-24)**: a line said "label read" where the reader had not looked at the label, and "of 5" where a hidden line is not counted. The lines of a shop's rows lay over the item details in a small window. The fact `box` of another reader
+was taken for LeafPeek's own, and one of -1 lost the whole drawing. All are mended (section 6.4), and every code's words are now tested on a picture that gives it.

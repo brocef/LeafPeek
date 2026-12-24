@@ -283,7 +283,7 @@ def unread_rows(state: State, memory: Remembered | None = None, others: Iterable
             yield Box(place[0], place[1], place[2] - place[0], place[3] - place[1], RED)
     window = parts.edges((area.x, area.y, area.width, area.height)) if area is not None else lines[0].place
     drawn = [shape for one in (unread(state) if others is None else others) for shape in one.items]
-    yield from parts.rows_beside(lines, window, state, [*parts.details(state), *parts.texts(drawn)])
+    yield from parts.rows_beside(lines, window, state, [*parts.details(parts.boxes(state), state.scale), *parts.texts(drawn)])
     for (words, code), its in together.items():
         numbers, old = [number for number, _ in its], {}
         for number, how in its:
@@ -301,7 +301,8 @@ def unread(state: State) -> Iterator[When]:
             readers.setdefault(one.reader, []).append(one)
     if not readers:
         return
-    around, letters, outlines, left, others = parts.boxes(state), parts.MOST_LETTERS, parts.MOST_DRAWN, {}, parts.details(state)
+    around, letters, outlines, left = parts.boxes(state), parts.MOST_LETTERS, parts.MOST_DRAWN, {}
+    others = parts.details(around, state.scale)
     for reader, its in sorted(readers.items(), key=lambda one: one[0] != "descriptions"):
         every = parts.said(its, outlines)
         lines, letters = parts.within(every, letters)

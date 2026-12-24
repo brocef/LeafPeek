@@ -263,6 +263,8 @@ def test_the_outline_of_a_whole_area_gives_way_to_its_parts():
     assert "unreadable" in [one.text for one in on_display(main.boxes(replace(state, unread=()))) if isinstance(one, Text)]
     without_place = replace(state, unread=(Unread("descriptions", "box", "normal_size", {}, None),))
     assert "unreadable" in [one.text for one in on_display(main.boxes(without_place)) if isinstance(one, Text)]
+    far = replace(state, unread=(Unread("descriptions", "name", "no_ink", {"box": 1}, (30000, 0, 5, 5)),))
+    assert "unreadable" in [one.text for one in on_display(main.boxes(far)) if isinstance(one, Text)]
 
 
 # --- many at once ------------------------------------------------------------------------------------------------------------------
@@ -311,6 +313,11 @@ def _meet(a, b):
     return a[0] < b[2] - 0.01 and b[0] < a[2] - 0.01 and a[1] < b[3] - 0.01 and b[1] < a[3] - 0.01
 
 
+def _whole(box, scale=1):
+    """A box of item details with the margins that the game draws: 4 columns left of its white line, 13 rows above its name and 3 columns right of its width."""
+    return box[0] - 4 * scale, box[1] - 13 * scale, box[2] + 3 * scale, box[3]
+
+
 def _inside(at, size, scale=1):
     return at[0] >= 0 and at[1] >= 0 and at[2] <= scale * size[0] + 0.02 and at[3] <= scale * size[1] + 0.02
 
@@ -328,7 +335,7 @@ def test_no_line_lies_over_a_box_or_another_line(scale, text_size, two):
         lines = [_rect(one) for one in texts if len(one.text) > 3]
         boxes = words.boxes(state)
         assert lines and not any(_meet(a, b) for a, b in combinations(lines, 2)), (left, top, count)
-        assert not any(_meet(line, box) for line in lines for box in boxes), (left, top, count)
+        assert not any(_meet(line, _whole(box, scale)) for line in lines for box in boxes), (left, top, count)
         assert all(line[0] >= 0 and line[1] >= 0 and line[2] <= scale * SIZE[0] and line[3] <= scale * SIZE[1] for line in lines), (left, top, count)
         tags = [_rect(one) for one in texts if len(one.text) <= 3]
         parts = [words.edges(one.place) for one in state.unread]
@@ -492,12 +499,12 @@ def of_rows(state, memory):
 
 
 @pytest.mark.parametrize("size, left", [((1024, 768), None), ((1024, 768), 0), ((1024, 768), 512), ((1280, 720), None), ((1280, 720), 330), ((800, 600), None), ((1366, 768), None)])
-@pytest.mark.parametrize("scale, text_size", [(1, 1.0), (2, 1.0), (1, 1.4), (1, 2.0), (2, 0.6)])
+@pytest.mark.parametrize("scale, text_size", [(1, 1.0), (2, 1.0), (1, 1.4), (1, 2.5), (2, 0.6)])
 def test_no_row_s_line_lies_over_the_item_details_or_their_lines(size, left, scale, text_size):
     for row, facts, parts, remembered in product((1, 2, 3, 4), (NOTHING, NO_PRICE, NO_COUNT), (1, 3, 9), (True, False)):
         rows = [(row, facts), *((n, NOTHING) for n in range(row + 1, min(row + 4, 7)))]
         state, memory = shop_and_details(size, *rows, left=left, mouse=(29, row), text_size=text_size, scale=scale, parts=parts, remembered=remembered)
-        case, box = (row, facts, parts, remembered), words.boxes(state)[0]
+        case, box = (row, facts, parts, remembered), _whole(words.boxes(state)[0], scale)
         lines = {n: _rect(one) for n, one in of_rows(state, memory).items() if "." in one.text}
         others = [_rect(one) for one in on_display(main.unread(state)) if isinstance(one, Text)]
         assert all(_inside(line, size, scale) for line in [*lines.values(), *others]), case
@@ -528,7 +535,25 @@ def test_a_line_is_shortened_as_far_as_it_must_be(room, said):
     assert (found[2].text if 2 in found else None) == said
     drawn = on_display(main.items(state, memory=memory))
     assert "row 2: covered: name and price read, count not read; from 1 s ago [player_shop row covered]" in [one.parts[0] for one in drawn if isinstance(one, Row)]
-    assert said is not None or ("2", main.REMEMBERED) in [(one.text, one.colour) for one in drawn if isinstance(one, Text)]
+    assert [(one.text, one.colour) for one in drawn if isinstance(one, Text) and one.text == "2"] == [("2", main.REMEMBERED)]
+
+
+def test_a_line_moves_within_its_row_before_it_is_shortened():
+    """Another line may cross the row's middle."""
+    one = Unread("player_shop", "row", "covered", {"row": 1, **NOTHING}, (505, 256, 199, 36))
+    row = words.ShopRow((505, 256, 704, 292), "1", one, "covered, nothing read", main.RED)
+    state = State(1.0, {}, {"exp_text": Area(0, 0, 1280, 720, "", 1)})
+    for crossing, top in ((None, 256 + (36 - 10 * words.LINE) / 2), ((0, 270, 1280, 275), 256), ((0, 256, 1280, 272), 292 - 10 * words.LINE)):
+        text, = words.rows_beside([row], (500, 100, 1012, 500), state, [] if crossing is None else [crossing])
+        assert text.text == "1. covered, nothing read [row covered]" and text.y == pytest.approx(top) and text.right
+
+
+def test_a_row_whose_page_was_perhaps_left_says_so_on_the_game_too():
+    memory = main.Remembered()
+    list(main.items(shop_state(SIX_ROWS, 1.0, area=FAR), memory=memory))
+    game, panel, _ = rows_said(shop_state(_covered(SIX_ROWS, 2), 5.0, area=FAR), memory)
+    assert game == [("3. covered, nothing read; from 4 s ago, page perhaps left since [row covered]", main.REMEMBERED)]
+    assert panel == ["row 3: covered, nothing read; from 4 s ago, page perhaps left since [player_shop row covered]"]
 
 
 def test_the_reason_is_worth_the_other_side():
@@ -557,6 +582,20 @@ def test_the_lines_of_a_box_that_nothing_reads_of_and_a_shop_s_rows():
     assert box == (x, y, x + d.WIDTH, y + words.TALLEST)
     lines = [_rect(one) for one in [*of_rows(state, memory).values(), *(one for one in on_display(main.unread(state)) if isinstance(one, Text))]]
     assert len(lines) >= 3 and not any(_meet(line, box) for line in lines) and not any(_meet(a, b) for a, b in combinations(lines, 2))
+
+
+def test_lines_that_would_go_past_the_picture_s_end_stand_higher():
+    parts = [radar((300, 700 + 5 * n, 40, 4), code=code) for n, code in enumerate(("torn", "dark", "lost"))]
+    state = State(1.0, {}, {"exp_text": Area(0, 0, 1280, 720, "", 1)}, unread=tuple(parts))
+    lines = [_rect(one) for one in on_display(main.unread(state)) if isinstance(one, Text) and len(one.text) > 3]
+    assert len(lines) == 3 and all(_inside(line, SIZE) and line[0] > 340 for line in lines) and not any(_meet(a, b) for a, b in combinations(lines, 2))
+
+
+def test_a_box_of_another_item_is_wider():
+    """Only equipment has a worn one beside it, and a part that no other item has says so too."""
+    def widths(*lefts, count):
+        return [right - left for left, _, right, _ in words.boxes(with_boxes(*lefts, count=count))]
+    assert widths(300, count=1) == [d.WIDEST] and widths(300, count=2) == [d.WIDTH] and widths(300, 300 + d.BESIDE, count=1) == [d.WIDTH] * 2
 
 
 def test_two_long_lines_on_a_small_screen_are_cut_to_it():
@@ -640,6 +679,13 @@ def test_no_fact_breaks_the_drawing(facts):
             assert outlined == 2 and len(panel) == 1 and f"[{reader} {part} {code}]" in panel[0] or "…" in panel[0], (reader, part, its)
 
 
+def test_a_long_fact_leaves_room_for_the_others_and_a_row_that_no_shop_has_is_no_row():
+    _, panel = drawn_for_others(radar((300, 300, 50, 20), {"text": "x" * 5000, "dot": 3}))
+    assert panel == [f"a. dot does not read; text {'x' * 39}…; dot 3 [somebody.radar dot torn]"]
+    _, panel = drawn_for_others(radar((300, 300, 50, 20), {"row": 9}, "row", "covered", "player_shop"))
+    assert panel == ["a. row does not read; row 9 [player_shop row covered]"]
+
+
 @pytest.mark.parametrize("place", [(30000, 10, 5, 5), (10, -20001, 5, 5), (10, 10, 25000, 5), (10, 10, -4, 5)])
 def test_a_place_that_cannot_be_drawn_is_left_out_and_counted(place):
     outlined, panel = drawn_for_others(radar(place), radar((300, 300, 50, 20)))
@@ -659,6 +705,12 @@ def test_more_parts_than_a_drawing_holds():
         left = int(panel[-1].split()[0])
         said = sum(int(text.split(" in ")[1].split()[0]) if " in " in text else 1 for text in panel[:-1] if "radar" in text)
         assert left + said == len(parts)
+
+
+def test_the_outlines_of_all_readers_together_have_a_limit():
+    parts = [radar((n * 20, 300, 5, 5), reader=f"somebody.radar{k}", code=code) for k in range(10) for code in ("torn", "dark") for n in range(60)]
+    outlined, panel = drawn_for_others(*parts)
+    assert outlined == 1 + words.MOST_DRAWN and sum("60 of its 60 places not outlined" in text for text in panel) == 13 and any("20 of its 60 places" in text for text in panel)
 
 
 def test_the_lines_of_two_readers_do_not_lie_over_each_other():

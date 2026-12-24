@@ -20,7 +20,6 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import product
-from math import isfinite
 from string import ascii_lowercase
 from typing import Any
 
@@ -99,7 +98,10 @@ class Said:
 
 def drawable(place: Any) -> bool:
     """Whether the host takes an outline there."""
-    return place is not None and all(isfinite(n) and abs(n) <= FARTHEST for n in place) and place[2] >= 0 and place[3] >= 0
+    if place is None:
+        return False
+    x, y, width, height = place
+    return -FARTHEST <= x <= FARTHEST and -FARTHEST <= y <= FARTHEST and 0 <= width <= FARTHEST and 0 <= height <= FARTHEST
 
 
 def edges(place: Sequence[float]) -> Edges:
@@ -279,9 +281,9 @@ def _whole(box: Edges, unit: float) -> Edges:
     return left - SIDE * unit, top - ABOVE_NAME * unit, right + RIM * unit, bottom
 
 
-def details(state: State) -> list[Edges]:
-    """The open item details with their margins, over which no line may lie."""
-    return [_whole(box, state.scale) for box in boxes(state)]
+def details(around: Iterable[Edges], unit: float) -> list[Edges]:
+    """The open item details (`boxes`) with their margins, over which no line may lie."""
+    return [_whole(box, unit) for box in around]
 
 
 def texts(drawn: Iterable[Any]) -> list[Edges]:
@@ -316,7 +318,7 @@ def beside(lines: Sequence[Said], around: Sequence[Edges], state: State, colour:
     for n, (number, line) in enumerate(placed):
         own = _box_of(line, around)
         beside_it = side == "right" and own[2] >= right - 1 or side == "left" and own[0] <= left + 1
-        if n >= min(len(shown), len(column)) or len(line.places) > 1 or not beside_it or abs(column[n][1] - wanted[n]) > unit:
+        if n >= len(shown) or len(line.places) > 1 or not beside_it or abs(column[n][1] - wanted[n]) > unit:
             for place in line.places:
                 letter = _letter(tag(number), place, own, unit, colour, end, drawn)
                 yield letter
@@ -396,7 +398,7 @@ def rows_beside(rows: Sequence[ShopRow], window: Edges, state: State, others: Se
     of it. A line is shortened before it changes sides, as long as it keeps its reason. Then comes the short word alone, then a place inside the window beside the rows, and at
     last the row's number, which a remembered row has already."""
     unit, size, end = state.scale, 10 * state.scale * state.text_size, picture_end(state)
-    gap, height, drawn = GAP * unit, size * LINE, list(others)
+    gap, height = GAP * unit, size * LINE  # at the largest text size a line is lower than a row, so no two lines meet
     left, right = (window[0] - gap, True), (window[2] + gap, False)
     inside = max((row.place[2] for row in rows), default=0) + gap, False
     for row in rows:
@@ -404,13 +406,12 @@ def rows_beside(rows: Sequence[ShopRow], window: Edges, state: State, others: Se
         middle, small = (top + bottom - height) / 2, 8 * unit
         levels = (middle, top, bottom - height) if height < bottom - top else (middle,)
         tries = [*product((left, right), row.forms, levels), *product((left, right), (row.short,), levels), *product((inside,), (*row.forms, row.short), levels)]
-        found = next((Text(x, y, text, row.colour, size, right=over) for (x, over), text, y in tries if free(rect(x, y, text, size, over), end, drawn)), None)
+        found = next((Text(x, y, text, row.colour, size, right=over) for (x, over), text, y in tries if free(rect(x, y, text, size, over), end, others)), None)
         if found is None:
             if row.since:
                 continue
             spots = (row.place[0] - unit, True), left, right, (row.place[2] + unit, False)
             y = max(0, min(top + unit, end[1] - small * LINE))
-            x, over = next(((x, over) for x, over in spots if free(rect(x, y, row.number, small, over), end, drawn)), (row.place[0] + unit, False))
+            x, over = next(((x, over) for x, over in spots if free(rect(x, y, row.number, small, over), end, others)), (row.place[0] + unit, False))
             found = Text(x, y, row.number, row.colour, small, right=over)
         yield found
-        drawn.append(rect(found.x, found.y, found.text, found.size, found.right))
