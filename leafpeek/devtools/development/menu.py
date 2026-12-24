@@ -12,7 +12,7 @@ from leafpeek.plugin import Button, Row
 # Each kind: its id (sent as `about`), its button's text, and the readers it concerns (sent as `readers`). Every reader that
 # comes with LeafPeek is named by some kind; a test fails when a new one is not.
 KINDS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    ("item", "Item", ("inventory", "shop", "player_shop", "descriptions")),
+    ("item", "Item", ("inventory", "inventory_part", "shop", "player_shop", "descriptions")),
     ("map", "Map", ("minimap",)),
     ("level", "Level", ("level_badge",)),
     ("hp-mp", "HP or MP", ("hp_text", "mp_text")),

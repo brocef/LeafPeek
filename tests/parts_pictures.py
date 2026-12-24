@@ -13,7 +13,7 @@ from leafpeek.engine.analysis import ReadArea, corner
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
 from test_descriptions import picture as described
 from test_gain_messages import write as write_message
-from test_inventory import window as inventory_window
+from test_inventory import with_bar as inventory_window
 from test_minimap import bar as minimap_bar
 from test_player_shop_browser import drawn, row
 from test_shop_row_covered import AT, npc
@@ -49,7 +49,7 @@ def scene(shown: Iterable[str], bar: str = "level-41", exp: str | None = None, r
     if "minimap" in shown:
         paste(pixels, minimap_bar("Victoria Road", "Kerning City")[:24, :330], (0, 0))
     if "inventory" in shown:
-        window = inventory_window({0: "1", 6: "44", 12: "700"} if counts is None else counts, (0, 0))[:276, :184]
+        window = inventory_window("middle", (0, 0), {0: "1", 6: "44", 12: "700"} if counts is None else counts)[:276, :194]
         paste(pixels, window, inventory_at)
     if "player_shop" in shown:
         paste(pixels, drawn(*rows)[AT[1]:AT[1] + 400, AT[0]:AT[0] + 512], shop_at)

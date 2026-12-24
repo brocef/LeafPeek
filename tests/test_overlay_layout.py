@@ -1720,7 +1720,7 @@ def entry(name, drawing, short_title=None, **more):
             **Drawing.of(drawing).to_json(), **more}
 
 
-def built_in_plugins(folder, on_the_game=True):
+def built_in_plugins(folder, on_the_game=True, asks=False):
     """The three built-in plugins' drawings, made by their own tests' fakes, and a fourth plugin of 30 lines of 20 letters.
     Without `on_the_game`, their shapes on the game are left out: those are drawn where the plugin says, not placed, and the
     Debugger's labels are glass surfaces too."""
@@ -1729,6 +1729,8 @@ def built_in_plugins(folder, on_the_game=True):
     folder.mkdir(parents=True, exist_ok=True)
     player = Player(folder)
     player.press("Start session")
+    if not asks:  # as for most of a session: it asks for the inventory for five minutes at most
+        player.press("Not now")
     player.after(60, exp=1000, mesos=50, item="Charm of the Undead", id=4000020)
     market = Game().show(shop([row("Leaf", 100, 3), row("Opal", 800), row("Garnet", 1200, 2), row("Red Potion", 50, 100)]))
     long = [{"colour": "#ffffff", "parts": [{"text": f"line {i:02} " + "x" * 12}]} for i in range(30)]
@@ -1778,9 +1780,10 @@ def overlaps(a, b):
     return a.x < b.right and b.x < a.right and a.y < b.bottom and b.y < a.bottom
 
 
+@pytest.mark.parametrize("asks", [False, True], ids=["", "the tracker asks"])
 @pytest.mark.parametrize("text_size", [1, 1.5])
 @pytest.mark.parametrize("window", WINDOWS)
-def test_with_every_built_in_plugin_on_nothing_covers_what_is_read(tmp_path, window, text_size):
+def test_with_every_built_in_plugin_on_nothing_covers_what_is_read(tmp_path, window, text_size, asks):
     """Criterion 1: at every size and text size, no rectangle of the dock, a card or a notice meets the status bar's band, the
     minimap cut at its edge, or any other area grown by 4 u; every item lies inside the picture; none is dimmed. Checked at 1 s,
     once every area has settled. At 150% the Debugger's card has no free place open, so it is folded to its title bar (review
@@ -1793,7 +1796,7 @@ def test_with_every_built_in_plugin_on_nothing_covers_what_is_read(tmp_path, win
     column = WINDOWS.index(window)
     areas = {name: list(at[column]) for name, at in SPEC_AREAS.items() if at[column] is not None}
     status_bar = areas["exp_text"][1]
-    screen, now = screen_for(built_in_plugins(tmp_path / "tracker", on_the_game=False), status_bar=status_bar, chosen={"text_size": text_size})
+    screen, now = screen_for(built_in_plugins(tmp_path / "tracker", on_the_game=False, asks=asks), status_bar=status_bar, chosen={"text_size": text_size})
     screen.view.update(areas=areas, minimap_right=MINIMAP_RIGHT,
                        notices=[{"text": "The game's window is partly covered", "tone": "warning"}, {"text": "Saved a picture", "tone": "info"}])
     screen.now(picture=window)
@@ -1813,7 +1816,9 @@ def test_with_every_built_in_plugin_on_nothing_covers_what_is_read(tmp_path, win
         assert any(r.holds((text.x, text.y)) and text.y + text.line <= r.bottom + 1e-6 for r in on_surfaces), text
     bar = Sizes(1, text_size).bar
     folded = {name for name, surface in cards.items() if surface.height == bar}
-    if text_size == 1.5:
+    if asks:  # its card is 3 lines higher then, so that others can fold for want of room, and it never does
+        assert "Progression Tracker" not in folded
+    elif text_size == 1.5:
         assert folded == ({"Debugger", "Long"} if window == (1366, 768) else {"Debugger"}), folded
         now[0] = 4.0
         assert {name for name, surface in card_surfaces(screen.now(picture=window)).items() if surface.height == bar} == {"Debugger"}

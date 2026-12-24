@@ -701,7 +701,7 @@ def test_a_player_s_times_are_in_the_time_zone_the_process_was_given(tmp_path, m
         running.send(b"P", picture)
         running.wait_for(b"V", ready)
         running.send(b"M", {"type": "click", "plugin": "progression_tracker", "id": "Start session"})
-        running.wait_for(b"V", lambda view: buttons(view) == ["Pause", "End"])
+        running.wait_for(b"V", lambda view: buttons(view) == ["Pause", "End", "Not now"])
         running.program.stdin.close()
         assert running.program.wait(10) == 0
     finally:

@@ -72,7 +72,7 @@ def test_the_browser_reads_what_the_desktop_reads(tmp_path):
                 wrong += [f"{name}, {way}: {what} is {ours.get(what)} on the desktop and {theirs.get(what)} in the browser" for what in reading.differences(ours, theirs)]
                 seen |= {what.removeprefix("value ") for what, text in ours.items() if what.startswith("value ") and text != "None"}
                 events += ours["events"]
-            wanted = {"exp", "hp", "level", "mp", *PANELS.values()}
+            wanted = {"exp", "hp", "level", "mp", "inventory_part", *PANELS.values()}
             if computer == "windows":  # the made pictures hold a Mac's letters, by which these two are not found there
                 wanted -= {"descriptions", "map"}
             else:

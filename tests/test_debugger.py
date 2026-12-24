@@ -645,6 +645,16 @@ def test_a_covered_inventory_slot_is_remembered():
     assert not _remembered_rows(other_tab)
 
 
+def test_the_inventory_s_row_says_which_part_is_in_sight():
+    def row(part):
+        state = _inventory(SLOTS, 1.0)
+        state.values["inventory_part"] = part
+        return next(r for r in items(state) if isinstance(r, Row)).parts[0]
+
+    assert row(Value("whole", 1.0, True)) == "inventory: use, 1,234 mesos, part whole" and row(Value(90, 1.0, True)).endswith(", part 90")
+    assert row(Value(90, 0.5, False)) == "inventory: use, 1,234 mesos"  # not read in the newest picture
+
+
 def test_the_inventory_considers_only_shifts_by_whole_rows():
     """Criterion 9: its slots scroll by rows of 5. Here a shift of one slot matches every slot read (the same item in the whole
     first row), which a shop's every-shift rule would refuse; no shift by a whole row compares a read slot with another."""
