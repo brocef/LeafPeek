@@ -209,6 +209,16 @@ Decided by the owner on 2026-12-23: Supabase signs players in. The more that Sup
 - **Outside Supabase's cloud the server takes `/auth/v1` off each address,** which their gateway does there.
 - **Supabase's library writes into the log by itself** when a sign-in has ended or a cookie is none: an error with its stack. It holds nothing of a player.
 
+## Deleting an account
+
+`POST /delete-account` (`app/delete-account/route.ts`, `deleteAccount` in `shared/sign-in.ts`). The button for it is not there yet.
+
+- **Whose account it is, Supabase says, and never the page.** The app asks who the cookies are of, and deletes that account with its own key. A player's pass opens no such address at Supabase.
+- **The form names the account that the page shows,** which can only stop a deletion. When the browser's cookie is another account's by now, both stay, and the answer is 409.
+- **Only a POST from our own pages counts,** as for signing out. No link and no other site can delete anything.
+- **204 means that the account is gone,** also when it was gone before: an answer can get lost, and the player presses again. **401** means that nobody is signed in, and **503** that nobody can say. With 401 and 409 nothing was deleted by this press. With 503 no cookie changes, so that the next press can find out.
+- **Everything that names a player must hang on the account,** so that it goes with it. `test/database/delete-account.test.ts` looks for the player in every table of both databases afterwards. The note of a sign-in that was broken off is the one exception.
+
 ## The privacy notice
 
 - **`/privacy` asks nothing but the settings:** neither Supabase nor who is signed in, and `proxy.ts` renews no sign-in for it. So it opens while Supabase is away, and sets no cookie.
@@ -305,7 +315,8 @@ Decided by the owner on 2026-12-22.
 - **Only the proxy's ports 80 and 443 are open to the outside.** It holds the certificate, and gives all but the reader's files to Next.js.
 - **Of the sign-in program one address is open to the outside,** `/auth/v1/callback`, to which Discord sends a player back. The proxy answers every other one under `/auth/` with 404.
 - **Two networks.** The proxy shares one with the server and the sign-in program. These two share the other with the database, and it has no way out. The proxy cannot reach the database.
-- **`LEAFPEEK_SECRET` signs the passes** of the sign-in program. The app itself has no secret but the database's password.
+- **`LEAFPEEK_SECRET` signs the passes** of the sign-in program. The app itself gets the database's password, and a key with which it deletes accounts: `container/start.ts` makes that out of `LEAFPEEK_SECRET`, and takes the secret
+  away before Next.js starts.
 - **Its database user is `postgres`,** as at Supabase, since the program's own steps ask for that. `database/sign-in-program.sql` prepares a new database for it.
 - **The proxy has a fixed address**, 172.31.250.2, so that the app will know whose word about a player's address to take. No part reads it yet. A person whose
   computer uses these addresses for something else changes them with `LEAFPEEK_NETWORK`.

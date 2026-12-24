@@ -189,6 +189,15 @@ describe("with good settings", () => {
     expect(await app.knows(await app.signedIn())).toBe(true);
   });
 
+  it("a player can delete their account, with the key that the container made", async () => {
+    const visitor = await app.signedIn();
+    const form = { method: "POST", origin: ORIGIN, headers: { "content-type": "application/x-www-form-urlencoded" }, body: `account=${accountOn(await visitor.go("/"))}` };
+    const { session } = visitor;
+    expect(await visitor.go("/delete-account", form)).toMatchObject({ status: 204 });
+    visitor.session = session;
+    expect((await visitor.go("/news", { method: "POST", origin: ORIGIN })).status).toBe(401);
+  });
+
   it("whoever puts the e-mail address back into what Discord is asked for gets into nobody else's account", () => nobodyGetsInByAnAddress(app.discord, app.visitor));
 
   it("of the sign-in program only the address that Discord sends a player back to is open to the outside", async () => {
