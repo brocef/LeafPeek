@@ -183,9 +183,9 @@ export async function deleteKept(part: string, copies: readonly Copy[] = copiesO
       store?.close();
     }
   }));
-  await allRemoved(copies.filter((_, n) => !emptied[n]));
-  // All that is left is empty, so nobody needs to know any more that something was deleted. Left alone, that would make a later loss of the first copy look like a deletion.
+  // Before any copy goes: the empty save tells of the deletion now. If the browser is killed and this is left over, a later save that only the second copy took looks deleted.
   await Promise.all(copies.map((copy) => answered(copy.forget(), after).catch(() => undefined)));
+  await allRemoved(copies.filter((_, n) => !emptied[n]));
   await allRemoved(copies.filter((_, n) => emptied[n]));
 }
 

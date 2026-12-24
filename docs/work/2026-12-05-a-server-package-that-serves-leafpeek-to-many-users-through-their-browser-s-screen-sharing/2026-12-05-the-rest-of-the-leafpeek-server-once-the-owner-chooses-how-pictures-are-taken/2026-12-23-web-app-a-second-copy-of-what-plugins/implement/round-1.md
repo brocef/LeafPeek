@@ -39,7 +39,7 @@ Added after it, each with a test that fails without it:
 - **Lists without a count** are of that version. Then the time of the save decides.
 - **`deleteKept` and `keptParts`** know both storages. An empty save goes into each copy first, so a deletion that breaks off brings nothing back.
 - **What a page of that version deletes** goes out of the second copy too (spec, section 5). The page's mark and a small database beside the first copy tell it from a damage. Both are needed: each alone was tried or thought through, and has a case where the only whole copy would be deleted.
-- **A small database that is left over** is taken away by the deletion, and by a reader that finds neither copy.
+- **A small database that is left over** is taken away by the deletion, and by a reader that finds neither copy. A test kills the deletion after each step, and then lets only the second copy take the next save. It found one step where that save would have been lost, which is mended.
 - **A fault of this change, found by `test_kept_in_browser.py`:** the reader's end cut off the deletion of the other copy. Now it waits for it.
 
 Each new rule was broken on purpose, and a test noticed each. The deletion by an old page was also tried with the worker and the `deleteKept` of the version that was online (5926d27a).

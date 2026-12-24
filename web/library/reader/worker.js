@@ -6,7 +6,7 @@
 // 91d1a734e8fe5a479c15eca8fbcb6a9ef5affc13d3375e4a78c8ddf575a9b0e2 web/library/src/reader/pair.ts
 // 85068117923b750fa635b647e1da76cde0f0ce2b3ee20c4b4828d89dd9db49fe web/library/src/reader/reading.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
-// 00f25d01b9bc913d4a8cb45b036636661ba5b716707f3f438a188597748943e2 web/library/src/reader/store.ts
+// 3a6893e39366bc12d00fa34b6886f9c95c72b813d31ff27f949a95d80d5f484b web/library/src/reader/store.ts
 // 401a052a242790b21b6e29fa0e1453a11982f0122839069d1e389845c8ae6d54 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts

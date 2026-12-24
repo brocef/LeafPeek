@@ -123,6 +123,51 @@ describe.each([["first", () => [first, second]], ["second", () => [second, first
   });
 });
 
+describe("what is left over never makes a later save look like a deletion, when only the second copy takes that save", () => {
+  const files = new Map([["a", new Uint8Array([1])]]), list = { format: 1, savedAt: 9, files: new Map([["a", 1]]) };
+  const start = (marked: boolean) => new Pair([first, second], { after, marked, warn: () => undefined }).open();
+  const MARKS: [boolean, boolean][] = [[true, true], [false, false], [true, false]];
+  async function savedAndThere([before, then]: [boolean, boolean]) {
+    const store = await start(before);
+    expect(await store.paths()).toEqual([]);
+    first.there!.refuses = new Error("the disk is full");
+    await store.save(files, [], list);
+    return (await start(then)).paths();
+  }
+
+  it.each(MARKS)("with the small database alone (the page's mark at the two starts: %s, %s)", async (...marks) => {
+    [first.there, second.there, first.had] = [null, null, true];
+    expect(await savedAndThere(marks)).toEqual(["a"]);
+  });
+
+  /** Each step of the browser's is one: a database deleted, or the small one. After so many of them the browser is killed. */
+  const killed = async (steps: number) => {
+    const step = (what: () => void) => async () => { if (steps-- <= 0) return never(); what(); };
+    for (const place of [first, second]) {
+      const [copy, small] = [step(() => { place.there = null; }), step(() => { place.had = false; })];
+      place.remove.mockImplementation(async () => { await copy(); await small(); });
+      place.forget.mockImplementation(small);
+    }
+    void go();
+    await settled();
+    await tooLate();
+    for (const place of [first, second]) {
+      place.remove.mockImplementation(async () => { [place.there, place.had] = [null, false]; });
+      place.forget.mockImplementation(async () => { place.had = false; });
+      if (place.there) place.there.refuses = null;
+    }
+  };
+  const NOT_EMPTIED: [string, () => void][] = [["both take the empty save", () => undefined], ["the first refuses it", () => void (first.there!.refuses = new Error("no"))], ["the second refuses it", () => void (second.there!.refuses = new Error("no"))]];
+  describe.each(NOT_EMPTIED)("with a deletion that was killed, where %s", (_, make) => {
+    it.each(MARKS.flatMap((marks) => [0, 1, 2, 3, 4, 5, 6].map((steps) => [steps, ...marks] as const)))("after %i steps (the mark: %s, %s)", async (steps, ...marks) => {
+      first.had = true;
+      make();
+      await killed(steps);
+      expect(await savedAndThere([...marks])).toEqual(["a"]);
+    });
+  });
+});
+
 it("closes a copy that opens only after the time limit", async () => {
   let arrive: (store: MadeUpStore) => void = () => undefined;
   const late = first.there!;
