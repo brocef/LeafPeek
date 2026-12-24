@@ -223,7 +223,7 @@ It stays until the account is deleted. The operator's command deletes nothing. *
 11. After all migrations nothing is open to Supabase's web access (`whatIsOpen`), on Supabase's own Postgres and as the app's user, who can insert, read and change rows of `feedback`.
 12. When Supabase's sign-in program deletes an account, no row of `players` or `feedback` names it, and the others' are there. A send for it afterwards adds nothing. A migration at Supabase without `players`, or with one that has no pointer, a pointer without the cascade, or too few rights for our user, stops, says what to do, and leaves the database as it was.
 13. The command lists, shows and sets as section 5 says. An unknown id or state changes nothing and says so. Words and a browser's name with a zero-width, a direction or an escape character are shown with `·`, and a second line of words behind `| `.
-14. Neither the server's output nor any address holds an account, words or details, whatever is refused. The same for the log of Postgres, started **without** the two settings that shorten it, for each refusal of section 4, and for a send whose account is deleted meanwhile.
+14. Neither the server's output nor any address holds an account, words or details, whatever is refused. The same for the log of Postgres, started **without** the two settings that shorten it, for each refusal of section 4, and for a send whose account is deleted meanwhile. There Postgres itself names the number of the account that is gone, and nothing else.
 15. `npm test`, `npm run test:full` and `tcw validate` pass.
 
 ## Risks

@@ -23,7 +23,7 @@ function isReadable(path: string, shown: string | string[] | undefined): boolean
 }
 
 /** Bytes that a request may bring. Since there is a proxy.ts, Next.js reads the whole of a body into its memory before any route is asked, and
- * writes a line with the address into the log for one of more than 10 MB. The largest form of ours has 1,000 bytes (form.ts); what
+ * writes a line with the address into the log for one of more than 10 MB. The largest form of ours has 60,000 bytes (feedback/route.ts); what
  * Next.js's development tools send is larger. */
 const MOST = 100_000;
 
