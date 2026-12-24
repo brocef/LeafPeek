@@ -359,10 +359,11 @@ def test_an_alike_piece_in_the_next_row_does_not_get_the_line_of_the_one_before(
 @pytest.mark.parametrize("read", [True, False])
 def test_ten_items_quickly(game, pictures, read):
     """No sentence ever stands under another item's name; one that has two pictures gets its own with the second."""
-    pieces = [(mouse(k, **piece), said) for k, (piece, said) in enumerate([({}, AVENGER), (BAZLUD, BAZLUD_READ), (SHIELD, SHIELD_READ), ({"stats": CLEAN, "slots": 10}, None), (BAZLUD, BAZLUD_READ)])]
+    five = [({}, AVENGER), (BAZLUD, BAZLUD_READ), (SHIELD, SHIELD_READ), ({"stats": CLEAN, "slots": 10}, None), (BAZLUD, BAZLUD_READ)]
+    pieces = [(mouse(k, **piece), said) for k, (piece, said) in enumerate(five)]
     rows = [row(one["name"], 1000 + n, category="Equip") for n, (one, _) in enumerate(pieces)]
     game.see(rows)
-    for k, (hover, item) in [(k, pieces[k]) for k in (0, 1, 2, 3, 4) * 2][:10]:
+    for k, (hover, item) in [*enumerate(pieces)] * 2:
         shown = rows if read else under(rows, *range(k, 5))
         for n in range(pictures):
             lines, line = game.see(shown, hover)
@@ -433,7 +434,8 @@ def test_a_description_that_is_only_not_seen_is_told_as_closed(game):
     says(game.tell(state), UNREAD, AVENGER[:1])
 
 
-@pytest.mark.parametrize("sentence, rows, hover", [(COVERED, under(THREE, 2, 3), mouse(2)), (UNSURE, [avenger(), avenger(9), *OTHERS[:4]], mouse(0, 34)), (EDGE, THREE, mouse(2, at_edge=True))])
+@pytest.mark.parametrize("sentence, rows, hover", [
+    (COVERED, under(THREE, 2, 3), mouse(2)), (UNSURE, [avenger(), avenger(9), *OTHERS[:4]], mouse(0, 34)), (EDGE, THREE, mouse(2, at_edge=True))])
 def test_a_box_that_one_picture_missed_keeps_its_line(game, sentence, rows, hover):
     says(game.rest(rows, hover), sentence)
     for given in (None, hover, hover):

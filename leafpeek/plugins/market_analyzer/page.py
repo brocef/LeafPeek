@@ -374,8 +374,8 @@ class Page:
     def parts(self, problems: Iterable[str] = (), good: int = -10, bad: int = 10, shop: Mapping[str, Any] | None = None,
               verdict: str | None = None, under: Sequence[str] = ()) -> list[Part]:
         """The page. `problems` are the ones the panel says, `good` and `bad` the thresholds of a deal in percent, `shop` the shop open now
-        (`Analyzer._page_shop`), `verdict` what the panel says of the item under the mouse, and `under` the lines about its reading (`UnderMouse.lines`). Each section is built again only after a write
-        to the store, something the player did, a change of what it is given, or `KEPT` seconds, with as many lines as the page has room for (`LINES`)."""
+        (`Analyzer._page_shop`), `verdict` what the panel says of the item under the mouse, and `under` the lines about its reading
+        (`UnderMouse.lines`). Each section is built again only after a write to the store, something the player did, a change of what it is given, or `KEPT` seconds, with as many lines as the page has room for (`LINES`)."""
         problems, now = tuple(problems), (self.store.changes, self._done, good, bad)
         search = Input("search", "Search", self.search, placeholder="Search an item, for example Meat", value=self.asked)
         if shop is None or not shop["open"]:

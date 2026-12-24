@@ -2170,7 +2170,7 @@ a plugin's web page draws it in place of `panel`.
 - **Turned down:** a "web only" mark on each part (a new field on ten parts, and rules for parts inside parts), and folded sections in the
   panel (their titles would still fill the card, and the page would start folded).
 - **The Market Analyzer's page** (`leafpeek/plugins/market_analyzer/page.py`) is made of them. A row opens its item under itself, since the
-  grid cannot place a table beside another. Its sections always stand in the same places, "Shop open now" too while no shop is open, since a
+  grid cannot place a table beside another. Its sections always stand in the same places, "Under the mouse" and "Shop open now" too while no shop is open, since a
   page keeps typed text and open rows only while a part's place stays. In the player's own shop no deal is marked: good and bad are the buyer's view.
 
 **A table's cell can name an item** (`item`, decided 2026-12-22), so that a display can show its icon beside the text. It is an ID or a name and
@@ -2368,6 +2368,16 @@ is kept with the shop's visit and shown on the web page. It says in which price 
     the page is not known, only rows read alike in both of the hover's own pictures count.
   - No row well above may be unread, since another window may lie over the list then.
   - All is forgotten with another seller or title, another number of rows on a page, a row that reads otherwise at its place, or a shop out of sight.
+- **What the player is told of a hover** (`under_mouse.py`; decided 2026-12-24). The page's section "Under the mouse" has the item's name, its stats and one sentence; the overlay's panel has a line only while something is
+  missing. The sentences and the rules are in section 2 of the spec of `2026-12-23-leafpeek-says-what-it-is-reading-now-and-exactly-which-part-of-it-cannot-be-read-and-why-on-the-web-page-and`.
+  - **It decides nothing.** `Places` says beside its ties why there is none (`why`), and what is told changes no check and nothing stored.
+  - **A reason is given only where a row in question can be the hovered item.** Else the item can be one of the player's own inventory, and to do as told would change nothing. An edge moves a box only up and to the left, so rows
+    above or left of it are in no question.
+  - **Numbers that cannot be kept come first:** stats that did not read, or that fit no such item. Whatever is done about the row, nothing would be kept.
+  - **"Kept" is asked of the row and not of the tie.** With alike rows and an unknown page a check of no slot is made, and the row still asks for a hover.
+  - **The advice for an unknown page is the right end of the row,** after a moment off the list. The box begins 6 pixels right of the mouse, so there it lies beside the rows. In 495 pictures from Chrome the hovered row read in 33 of
+    36 hovers 180 pixels or more from the window's left, and in 3 of 78 under 150. To hover the first row again as before fails each time, since the box covers the whole list.
+  - **A line comes with the second picture and belongs to its item:** it goes with the first picture of another one, or of the same one over other rows. It stays for 2 seconds after the box has closed.
 - **How long a check holds** (`checks.py`): for the visit, also when the shop is opened again within a minute, and into the next part of the own shop's visit. It
   belongs to a **slot** of the shop, a page and a row on it, while that shows the same item, price and bundle; when the piece sells there, the check goes with it. Two
   rows alike in all three are two pieces and each needs its own hover (the owner, 2026-12-22).
@@ -3767,3 +3777,6 @@ looks whether the newest save is still there. The pause after a save has a bound
 **The game's place in a browser's picture, spec review (2026-12-23)**: a share that has no place leaves the overlay's dock alone. The review of 2026-12-15 had kept the cards, and the item on whole-screen sharing then found that they
 move back and forth without end. A picture that the browser made smaller gets no sentence of its own, and `host-process` no message for the kind of share: the pages ask for the largest size, and a server of one's own can write
 `share` into the view (section 12.8).
+
+**What the player is told of the item under the mouse, spec review (2026-12-23)**: the first draft would have said "move the mouse off the list" over the player's own inventory and where the stats did not read, and "kept" for a row that still
+asked for a hover. It also wanted a row read before the hover to count; five made-up shops then stored a wrong price, so that waits for an item of its own (section 12.5, "Checks of equipment").
