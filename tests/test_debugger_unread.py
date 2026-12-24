@@ -709,6 +709,16 @@ def test_two_long_lines_on_a_small_screen_are_cut_to_it():
         assert any(len(one.text) > 3 for one in texts)
 
 
+def test_a_line_that_is_cut_loses_the_names_of_its_stats_before_its_end():
+    """What failed stands there. The panel has the names."""
+    parts = [Unread("descriptions", "stat", "value_unread", {"box": 1, "line": n, "lines": 6, "read": 4, "stat": stat}, (108, 60 + 110 + 16 * n, 216, 11)) for n, stat in ((2, "Knockback Chance"), (3, "Weapon Def."))]
+    named, short = "lines 2 (Knockback Chance) and 3 (Weapon Def.) of 6 found: label read, value not", "lines 2 and 3 of 6 found: label read, value not"
+    for wide, said in ((520, f"a. {named}"), (400, f"a. {short}")):
+        state = replace(with_boxes(100, top=60, size=(wide, 600)), unread=tuple(parts))
+        game, panel, _ = said_of(state)
+        assert game == [said] and panel == [f"a. under the mouse, {named} (4 of the 6 read) [descriptions stat value_unread]"]
+
+
 def test_where_the_details_fill_the_picture_each_part_has_its_letter_alone():
     state = with_boxes(5, 5 + d.BESIDE, top=20, count=3, size=(480, 290))
     texts = [one.text for one in on_display(main.unread(state)) if isinstance(one, Text)]
