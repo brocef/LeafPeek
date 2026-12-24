@@ -51,7 +51,7 @@ Paths are in `official-web-app/`, unless they begin with `docs/`, `tools/` or `t
 
 - **`tools/reader-licences/`** (new): one text file for each part of `tools/reader-packages.json` whose text is in none of the packages, taken from the source at the version that the list names. The list itself does not change, so no dependency does.
 - **`tools/build_reader.py`:** `licences.txt`: each part's name, version and licence, then its text, from the packages (`*.dist-info`) or the folder. A part without a text stops the command, but for those in the public domain.
-- **`shared/reader-files.ts`** and **`Caddyfile`:** the type of `.txt`, where it is missing.
+- **`shared/reader-files.ts`** and **`Caddyfile`:** the type of `.txt`, where it is missing. *(It is missing in neither, so both stay as they are.)*
 - **Tests:** `tests/test_build_reader.py`: a part without a text stops it; the texts of FFmpeg, Pyodide and Python are in. Then `tests/test_reader_in_browser.py`, which must run and not be skipped (`-rs`).
 
 ## Step 7: the page (criteria 1, 7)

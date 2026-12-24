@@ -67,10 +67,10 @@ export type Vercel = (args: string[], options?: Omit<Options, "env"> & { env?: E
 
 export type Api = (path: string) => unknown;
 
-/** Asks Vercel's own interface for programs (vercel.com/docs/rest-api), for the site's team. An answer can hold secrets, so nothing of it is shown, not
+/** Asks Vercel's own interface for programs (vercel.com/docs/rest-api), for the site's team. The path may hold a `?` already. An answer can hold secrets, so nothing of it is shown, not
  * even when it cannot be read. */
 export const apiFor = (vercel: Vercel, { VERCEL_ORG_ID }: Environment): Api => (path) => {
-  const said = vercel(["api", `${path}?teamId=${VERCEL_ORG_ID}`, "--raw"], { silent: true });
+  const said = vercel(["api", `${path}${path.includes("?") ? "&" : "?"}teamId=${VERCEL_ORG_ID}`, "--raw"], { silent: true });
   try {
     return JSON.parse(said);
   } catch {

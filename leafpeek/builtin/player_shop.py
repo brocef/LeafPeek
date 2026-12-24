@@ -16,8 +16,8 @@ the line then cannot be read is it taken as text, where only a name ending in ".
 shortened name's last dot, or a price's last "s", right against a cover with no outline is read, while a whole name's last
 letter right against any cover leaves the line unread. The title (black on white) and
 the seller's name (white, centred, on a blue that darkens down the line) are read the same way: anything but their ink and
-background, or ink at the end of their box (and, for the centred name, its start; for the title, anywhere in its last
-`TITLE_END` columns, as its white goes on past the part read), leaves them unread (None). A cover of exactly the background's
+background, or ink at the end of their box (and, for the centred name, its start, but see `LONGEST_NAME`; for the title, anywhere in its
+last `TITLE_END` columns, as its white goes on past the part read), leaves them unread (None). A cover of exactly the background's
 colour cannot be seen that way, so each must also begin where the game puts it: the title's first letter at `TITLE_PEN`, the
 seller's name centred as the game centres it (see `SELLER`), and a row's two lines at `ROW_PEN`, whether or not something covers
 them further on: "690 for 49 mesos" with its first digit hidden is a whole line too, "90 for 49 mesos". Nothing shows that the
@@ -117,6 +117,12 @@ SELLER = (137, 13, 85)  # its top, left and width: white text, centred, on dark 
 # allowed, as nothing shows whether a character name can hold them. A name where `with_capital_i` cannot choose between I and l
 # is read with l, as the font reads it: the Market Analyzer compares sellers exactly, and the same pixels always give the same
 # reading, so the shop is recorded under one name.
+# A name with ink in the box's first or last two columns could go on past the box, and what is in view would be another name. Only when all the
+# letters that a character's name can have are in view, and the box's last column is empty, so that the last one is whole, is nothing hidden.
+# They must be letters and digits, since a shortened name could end in "...". So a name that ends in ".." is not read anywhere in the box; none of
+# the 704 sellers read in stored pictures holds a sign. The first shop with such a wide name was seen on 2026-12-23: its name has advance 84,
+# and nothing of it is cut off.
+LONGEST_NAME = 12
 # Anything else in the box leaves the seller unread, and with it the shop unrecorded. The seller's own character stands above the box, and what
 # it holds or wears (a bag, a weapon, a sparkle) can hang down over the name in every picture of the shop: 4 of 64 shops on 2026-12-19. Such
 # a name is not worked out from the part in view, since one wrong pixel can make it another player's (work item 2026-12-21-player-shops-
@@ -373,10 +379,12 @@ def _only(ink: np.ndarray, background: np.ndarray, centred: bool = False, end: i
     """The text with this ink, "" when there is none, or None when any pixel is neither ink nor background, or there is ink in
     the area's last `end` columns (it may go on past them), or, with `start`, its first letter's space does not begin at that
     column (its beginning may be covered by something of the background's colour). Centred text (the seller's name) must also
-    keep its first two columns empty, begin where the game centres it and hold no space (see `SELLER`); when `with_capital_i`
+    keep its first two columns empty, or have `LONGEST_NAME` letters or digits and only the last column empty, begin where the game centres
+    it, hold no space and not end in ".." (see `SELLER`); when `with_capital_i`
     cannot choose between I and l in it, it is returned as the font reads it, with l, where other text is None. With
     `as_read`, the text is returned as the font reads it, every capital I as l, for the caller to decide (`_row_line`)."""
-    if not (ink | background).all() or ink[:, -end:].any() or (centred and ink[:, :2].any()):
+    at_an_edge = bool(ink[:, -end:].any() or (centred and ink[:, :2].any()))
+    if not (ink | background).all() or (at_an_edge and (not centred or ink[:, -1].any())):
         return None
     if not ink.any():
         return ""
@@ -386,6 +394,10 @@ def _only(ink: np.ndarray, background: np.ndarray, centred: bool = False, end: i
     if found is None or (start is not None and found[1] != start):
         return None
     raw, begins = found
+    if at_an_edge and not (len(raw) == LONGEST_NAME and raw.isalnum()):
+        return None
+    if centred and raw.endswith(".."):  # perhaps a name that the game shortened, and so not the whole of it
+        return None
     if as_read:
         return raw
     if centred and (begins != (ink.shape[1] - font().advance(raw)) // 2 or " " in raw):

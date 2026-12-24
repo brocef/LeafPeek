@@ -10,5 +10,10 @@ export const metadata: Metadata = { title: "Privacy · LeafPeek" };
 export default async function Privacy() {
   await connection(); // drawn for each request, as every page (app/not-found.tsx), and with the settings of the program that answers
   const { address, contact } = readSettings(process.env);
-  return <TextPage title="Privacy"><Notice official={address === SITE} contact={contact} /></TextPage>;
+  return (
+    <TextPage title="Privacy">
+      <Notice official={address === SITE} contact={contact} />
+      <p>Which programs by others LeafPeek uses: <a href="/licences">Licences</a></p>
+    </TextPage>
+  );
 }

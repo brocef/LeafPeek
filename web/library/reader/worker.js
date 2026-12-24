@@ -1,18 +1,22 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
-// 36d68c00e25fe91d28076cd25301c1b673669001f56d88bf5eefa07fbb0855c9 web/library/src/reader/hold.ts
-// b8ff6acdaecdca372f4bcb7ad3f6a71f9c5b9e65e020ee1582ad84b525fe2eac web/library/src/reader/keeping.ts
+// 273f40140dea99874fd3d5848cf6da43272383e5d2804dc209146d0f850aa62c web/library/src/reader/hold.ts
+// 5b5816587cf91010efdfddf9645f809e3fc4237317d44e7af99640a7b969eba1 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
+// c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
 // bea4f192a52b2897949fdbcd2b961f7d04bb66f978fd94157057d8a1aaf74f3c web/library/src/reader/reading.ts
-// c2a4fb81c660adf7e337a0380572ef29812b998aaab4a86425986d08afa795fe web/library/src/reader/store.ts
-// 0506ff0df63cbf40ea9f625de056a1172cfba0ab12b81f1150e27416e8496857 web/library/src/reader/worker.ts
+// 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
+// 578173de0ddff791f875e103f51e7033d3dadb74ae354cbe3075dd65a07d1a5b web/library/src/reader/store.ts
+// af7a5a75c532e8f7255f9375bbfd7aad94ed2e5e7a907e51533fc10ae14c1ef2 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// 70ebf874db02d7e439f93f5208fd92e7e2e141b471ee54718acda0662e916a7f the rest of this file
+// 060b11ed1dc5a7c51274953a67aa745b90f5dbe0024663d53a23cbcc2ce965c1 the rest of this file
 // ../library/src/reader/hold.ts
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
-var PATIENCE = 5e3;
-/** The name of the lock, and of the channel on which whoever has got it says so to the other tabs. */
+var PATIENCE$1 = 5e3;
+/** How long one that asks for the lock waits before it says that the other one does not answer. */
+var ANSWER = 1e4;
+/** The name of the lock, and of the channel on which the tabs speak about it. */
 var nameOf = (part) => `leafpeek:${part}`;
 function browsersLocks() {
 	const { locks } = navigator;
@@ -20,52 +24,112 @@ function browsersLocks() {
 	return locks;
 }
 var browsersChannel = (name) => new BroadcastChannel(name);
-/** The lock, for the one that holds it. */
+/** The lock, for the one that holds it. The readers say two words to each other: "let go" by one that wants the part, and "mine" by one that has got it. */
 var Hold = class {
 	part;
-	elsewhere;
+	told;
 	locks;
 	channel;
 	release = null;
-	/** `elsewhere` is called when another reader has the lock and does not let it go. This one stays in line for it. */
-	constructor(part, elsewhere, locks = browsersLocks(), channel = browsersChannel) {
+	constructor(part, told, locks = browsersLocks(), channel = browsersChannel) {
 		this.part = part;
-		this.elsewhere = elsewhere;
+		this.told = told;
 		this.locks = locks;
 		this.channel = channel;
 	}
-	/** Settled as soon as it holds the lock, however long that takes. */
-	take() {
-		return new Promise((got, fail) => {
-			let mine = false;
-			const late = setTimeout(() => void heldElsewhere(this.part, this.locks).then((held) => {
-				if (held && !mine) this.elsewhere();
-			}, () => void 0), PATIENCE);
-			this.locks.request(nameOf(this.part), () => {
-				mine = true;
-				clearTimeout(late);
-				const channel = this.channel(nameOf(this.part));
-				channel.postMessage("mine");
-				channel.close();
-				const until = new Promise((release) => this.release = release);
-				got();
-				return until;
-			}).catch((error) => {
-				clearTimeout(late);
-				fail(error);
+	/** Settled as soon as it holds the lock, however long that takes. With `asking`, whoever has it is asked to let it go. */
+	async take(asking = false) {
+		const enough = asking ? await this.alone() : null;
+		const late = enough ? this.told.unanswered : this.told.elsewhere;
+		if (asking && !enough) this.told.elsewhere();
+		const channel = this.channel(nameOf(this.part));
+		let mine = false, timer;
+		try {
+			await new Promise((got, fail) => {
+				const tell = () => void heldElsewhere(this.part, this.locks).then((held) => {
+					if (held && !mine) late();
+				}, () => void 0);
+				if (enough || !asking) timer = setTimeout(tell, enough ? ANSWER : PATIENCE$1);
+				channel.onmessage = ({ data }) => {
+					if (mine && data === "let go") this.told.letGo();
+					if (!mine && enough && data === "mine") channel.postMessage("let go");
+				};
+				this.locks.request(nameOf(this.part), () => {
+					mine = true;
+					channel.postMessage("mine");
+					const until = new Promise((release) => {
+						this.release = () => {
+							channel.close();
+							release();
+						};
+					});
+					got();
+					return until;
+				}).catch(fail);
+				if (enough) channel.postMessage("let go");
 			});
-		});
+		} catch (error) {
+			channel.close();
+			throw error;
+		} finally {
+			clearTimeout(timer);
+			enough?.();
+		}
 	}
 	/** Lets the lock go. */
 	free() {
 		this.release?.();
 		this.release = null;
 	}
+	/** Whether no other reader asks for the part now: gives what ends the asking, or null. A lock of its own decides, since two that ask each other over the channel could both give way, or both go on. */
+	alone() {
+		return new Promise((is, fail) => {
+			this.locks.request(`leafpeek-asks:${this.part}`, { ifAvailable: true }, (lock) => {
+				if (lock) return new Promise((over) => is(over));
+				is(null);
+			}).catch(fail);
+		});
+	}
 };
 /** Whether a reader of this browser holds this part now, this page's own too. */
 async function heldElsewhere(part, locks = browsersLocks()) {
 	const { held = [] } = await locks.query();
 	return held.some(({ name, mode }) => name === nameOf(part) && mode === "exclusive");
+}
+// ../library/src/reader/silent.ts
+/** Milliseconds for the answer to one question: an opening, a list, the paths. */
+var PATIENCE = 1e4;
+/** The browser gave no answer to a question. Whether it still will is not known. */
+var Silent = class extends Error {
+	constructor(milliseconds = PATIENCE) {
+		super(`the browser gave no answer for ${milliseconds / 1e3} seconds`);
+	}
+};
+var timer = (milliseconds, call) => {
+	const id = setTimeout(call, milliseconds);
+	return () => clearTimeout(id);
+};
+/** What was asked, or `Silent` after the time limit. `late` gets an answer that comes after that. */
+function answered(asked, after, limit = PATIENCE, late = () => void 0) {
+	return new Promise((done, fail) => {
+		let over = false;
+		const stop = after(limit, () => {
+			over = true;
+			fail(new Silent(limit));
+		});
+		asked.then((what) => {
+			if (over) return late(what);
+			stop();
+			done(what);
+		}, (error) => {
+			stop();
+			fail(error);
+		});
+	});
+}
+/** For a file that cannot be read: it counts as not there. But when the browser says nothing any more, nobody knows what is there. */
+function unlessSilent(error) {
+	if (error instanceof Silent) throw error;
 }
 // ../library/src/reader/keeping.ts
 /** The most that is kept for one player. A page can say so before it is reached. */
@@ -86,7 +150,7 @@ var EVERY = 1e3;
 var TIMES = 10;
 var LONGEST = 3e4;
 var STUCK = 3e4;
-var AGAIN = 1e4;
+var AGAIN$1 = 1e4;
 var LEFT_OUT = "logs/";
 var words$1 = (error) => {
 	const { name, message } = error ?? {};
@@ -117,6 +181,8 @@ var Keeping = class {
 	/** Why the last save was not made, when nothing can be kept any more. */
 	missed = null;
 	answer = null;
+	/** What is still being deleted, because somebody has deleted a part of it. */
+	clearing = Promise.resolve();
 	/** @param stores is used once the lock is held
 	* @param format the number of what this LeafPeek keeps
 	* @param tell is called with each change */
@@ -145,18 +211,23 @@ var Keeping = class {
 		}
 		const listed = list?.files ?? /* @__PURE__ */ new Map(), whole = /* @__PURE__ */ new Map();
 		const lost = paths.filter((path) => !listed.has(path)), all = listed.size + lost.length;
-		for (const [path, size] of listed) {
-			const bytes = await this.store.read(path).catch(() => void 0);
-			if (bytes instanceof Uint8Array && bytes.length === size) whole.set(path, bytes);
-			else lost.push(path);
+		try {
+			for (const [path, size] of listed) {
+				const bytes = await this.store.read(path).catch(unlessSilent);
+				if (bytes instanceof Uint8Array && bytes.length === size) whole.set(path, bytes);
+				else lost.push(path);
+			}
+		} catch (error) {
+			return this.stop(notLoaded(error));
 		}
-		if (lost.length > 0) {
+		if (lost.length > 0 && this.store.lost() !== "deleted") {
 			if (await this.ask({
 				state: "damaged",
 				lost,
 				files: all
 			}) === "keep nothing") return this.stop("you chose so");
 		}
+		if (this.store.lost() === "deleted") return this.stop(TAKEN_AWAY);
 		try {
 			for (const [path, bytes] of whole) this.folder.write(path, bytes);
 			this.saved = new Map([...paths, ...listed.keys()].map((path) => [path, null]));
@@ -195,6 +266,11 @@ var Keeping = class {
 	/** Saves whatever is not saved yet, for the last time: LeafPeek must have ended. Null when nothing is left to save, also when nothing was kept before this call, as the page has said then.
 	* Null too when somebody has deleted what was kept: that is what was wanted. Else why it could not be. Then it can be called again. */
 	async last() {
+		const why = await this.lastSave();
+		await this.clearing;
+		return why;
+	}
+	async lastSave() {
 		if (!this.saves) return this.missed;
 		await this.saving;
 		if (this.store?.lost() === "closed") {
@@ -235,7 +311,7 @@ var Keeping = class {
 			}
 			const changed = found.filter((file) => !same(file, this.saved.get(file.path)));
 			const there = new Set(found.map(({ path }) => path)), gone = [...this.saved.keys()].filter((path) => !there.has(path));
-			if (changed.length === 0 && gone.length === 0) return this.say({
+			if (changed.length === 0 && gone.length === 0 && !this.store.behind()) return this.say({
 				state: "on",
 				why: null,
 				...size
@@ -266,7 +342,7 @@ var Keeping = class {
 	}
 	/** The state before stays in the store, whole. */
 	failed(error) {
-		this.due = this.clock() + AGAIN;
+		this.due = this.clock() + AGAIN$1;
 		this.say({
 			state: "failing",
 			why: words$1(error)
@@ -279,32 +355,34 @@ var Keeping = class {
 		this.saving = this.found().then((found) => {
 			if (!found) this.stop(TAKEN_AWAY);
 		}).catch((error) => {
-			this.searchDue = this.clock() + AGAIN;
+			this.searchDue = this.clock() + AGAIN$1;
 			this.failed(error);
 		}).then(() => void (this.saving = null));
 	}
 	/** Whether the store is there and holds the newest save. Then it takes the place of the lost one. */
 	async found() {
-		const store = await this.stores.find();
-		if (!store) return false;
+		const store = await this.stores.find(), before = this.store;
+		let goesOn = false;
 		try {
-			const savedAt = (await store.list())?.savedAt ?? null;
-			if (savedAt !== this.told.savedAt) {
-				if (savedAt === null || !this.tried.has(savedAt)) {
-					store.close();
-					return false;
-				}
-				this.saved = new Map((await store.paths()).map((path) => [path, null]));
-				this.say({
-					empty: false,
-					savedAt
-				});
-			}
-		} catch (error) {
-			store.close();
-			throw error;
+			goesOn = store !== null && await this.isNewest(store);
+		} finally {
+			if (before.lost() === "deleted") goesOn = false;
+			if (!goesOn) store?.close();
 		}
+		if (!goesOn) return false;
 		this.store = store;
+		before.close();
+		return true;
+	}
+	async isNewest(store) {
+		const savedAt = (await store.list())?.savedAt ?? null;
+		if (savedAt === this.told.savedAt) return true;
+		if (savedAt === null || !this.tried.has(savedAt)) return false;
+		this.saved = new Map((await store.paths()).map((path) => [path, null]));
+		this.say({
+			empty: false,
+			savedAt
+		});
 		return true;
 	}
 	kept() {
@@ -317,6 +395,7 @@ var Keeping = class {
 	}
 	/** From here on nothing is kept, and what the store holds stays as it is. */
 	stop(why) {
+		this.clearing = this.store?.cleared() ?? this.clearing;
 		this.close();
 		this.say({
 			state: "off",
@@ -362,6 +441,327 @@ function tellLines(to, tell) {
 			});
 		};
 	}
+}
+// ../library/src/reader/store.ts
+var NAME = "leafpeek:";
+/** Before the part's, for an empty database that says that the part's own held something. The version that knew one copy only neither counts nor deletes it. */
+var HAD = "leafpeek-had:";
+var FILES = "files";
+var LIST = "/list";
+/** What a count jumps by where the other copy can hold a higher one than is known. */
+var FAR_AHEAD = 1e6;
+var SECOND = "leafpeek-second";
+/** Each bucket that was opened, for as long as this worker lives. When only its `indexedDB` is held, no save into it is ever settled after some 60 MB (Chromium 140 and 159). */
+var held = /* @__PURE__ */ new Set();
+/** The storages that parts lie in, first the browser's usual one. Each gives its databases, or null when it is not there and must not be made. Only the usual one where the browser has no buckets.
+* Nothing else knows them, so whoever opens, counts or deletes what is kept asks here. */
+function storages() {
+	const { storageBuckets: buckets } = navigator;
+	const usual = async () => indexedDB;
+	if (!buckets) return [usual];
+	return [usual, async (make) => {
+		if (!make && !(await buckets.keys()).includes(SECOND)) return null;
+		const bucket = await buckets.open(SECOND, { durability: "strict" });
+		held.add(bucket);
+		return bucket.indexedDB;
+	}];
+}
+/** The places of a part's copies. */
+function copiesOf(part) {
+	return storages().map((browsers) => {
+		const gone = async (name) => {
+			const there = await browsers(false);
+			if (there) await settledBy(there.deleteDatabase(name));
+		};
+		return {
+			open: async () => openStore(part, await browsers(true)),
+			find: async () => {
+				const there = await browsers(false);
+				return there && findStore(part, there);
+			},
+			remove: async () => {
+				await gone(NAME + part);
+				await gone(HAD + part);
+			},
+			remember: async () => settledBy((await browsers(true)).open(HAD + part, 1)).then((database) => database.close()),
+			remembers: async () => (await (await browsers(false))?.databases() ?? []).some(({ name }) => name === HAD + part),
+			forget: () => gone(HAD + part)
+		};
+	});
+}
+function settledBy(request) {
+	return new Promise((done, fail) => {
+		request.onsuccess = () => done(request.result);
+		request.onerror = () => fail(request.error);
+	});
+}
+/** Opens a part's database, and makes it when there is none. */
+async function openStore(part, browsers = indexedDB) {
+	return await opened(part, true, browsers);
+}
+/** Opens a part's database, and gives null when there is none. It makes none. */
+function findStore(part, browsers = indexedDB) {
+	return opened(part, false, browsers);
+}
+function opened(part, make, browsers) {
+	return new Promise((done, fail) => {
+		let none = false;
+		const opening = browsers.open(NAME + part, 1);
+		opening.onupgradeneeded = () => {
+			if (make) return void opening.result.createObjectStore(FILES);
+			none = true;
+			opening.transaction.abort();
+		};
+		opening.onerror = () => none ? done(null) : fail(opening.error);
+		opening.onsuccess = () => done(storeOf(opening.result));
+	});
+}
+function storeOf(database) {
+	let lost = null;
+	database.onclose = () => lost = "closed";
+	database.onversionchange = ({ newVersion }) => {
+		lost = newVersion === null ? "deleted" : "closed";
+		database.close();
+	};
+	const asked = (ask) => new Promise((done, fail) => {
+		const request = ask(database.transaction(FILES, "readonly").objectStore(FILES));
+		request.onsuccess = () => done(request.result);
+		request.onerror = () => fail(request.error);
+	});
+	return {
+		list: async () => await asked((files) => files.get(LIST)) ?? null,
+		paths: async () => (await asked((files) => files.getAllKeys())).map(String).filter((path) => path !== LIST),
+		read: (path) => asked((files) => files.get(path)),
+		save: (changed, gone, list) => new Promise((done, fail) => {
+			const change = database.transaction(FILES, "readwrite", { durability: "strict" });
+			let refused = null;
+			change.oncomplete = () => done();
+			change.onabort = () => fail(refused ?? change.error ?? /* @__PURE__ */ new Error("the browser broke off the save"));
+			try {
+				const files = change.objectStore(FILES);
+				for (const [path, bytes] of changed) files.put(bytes, path);
+				for (const path of gone) files.delete(path);
+				files.put(list, LIST);
+				change.commit();
+			} catch (error) {
+				refused = error;
+				change.abort();
+			}
+		}),
+		lost: () => lost,
+		behind: () => false,
+		cleared: async () => void 0,
+		close: () => database.close()
+	};
+}
+// ../library/src/reader/pair.ts
+var AGAIN = 6e4;
+var FOR_A_FILE = 3e4;
+var FOR_THE_PAGE = 3e3;
+var NOTHING = -2;
+var Pair = class {
+	copies;
+	/** When a copy that could not be written may be written again. */
+	due = /* @__PURE__ */ new Map();
+	told = false;
+	remembered = false;
+	marked;
+	clock;
+	after;
+	warn;
+	/** @param copies the first is taken where both are alike. With one alone, this is only that one.
+	* @param given `marked` asks the page whether its own mark that something is kept is there now; undefined when it cannot say. The others are for a test */
+	constructor(copies, given = {}) {
+		this.copies = copies;
+		this.marked = given.marked ?? (async () => void 0);
+		this.clock = given.clock ?? (() => performance.now());
+		this.after = given.after ?? timer;
+		this.warn = given.warn ?? ((line) => console.warn(line));
+	}
+	/** Makes the copies that are not there, and writes nothing into any. Only what somebody has deleted in the first copy alone is deleted in the second one too. */
+	async open() {
+		return await this.both((copy) => copy.open(), true);
+	}
+	/** Null when there is none. It makes none. */
+	find() {
+		return this.both((copy) => copy.find());
+	}
+	/** @param starts whether it is the start of a visit, where it may be that somebody has deleted the first copy alone */
+	async both(ask, starts = false) {
+		const get = async (copy, how = ask) => {
+			const store = await answered(how(copy), this.after, PATIENCE, (late) => late?.close());
+			return store && this.patient(store);
+		};
+		/** Surely nothing lies there, as in a browser that refuses buckets. */
+		const isMissing = async (copy) => {
+			try {
+				const store = await get(copy, () => copy.find());
+				store?.close();
+				return store === null;
+			} catch {
+				return false;
+			}
+		};
+		if (this.copies.length === 1) return get(this.copies[0]);
+		const ones = this.copies.map((copy) => ({
+			copy,
+			store: null,
+			behind: false
+		})), [first, second] = ones;
+		let one, two, ahead = 0;
+		try {
+			first.store = await get(first.copy);
+			one = await lookAt(first.store);
+			try {
+				second.store = await get(second.copy);
+				two = await lookAt(second.store);
+			} catch (error) {
+				if (one.count === NOTHING && !await isMissing(second.copy)) throw error;
+				second.store?.close();
+				second.store = null;
+				two = await lookAt(null);
+				ahead = FAR_AHEAD;
+				this.say(error);
+			}
+		} catch (error) {
+			for (const { store } of ones) store?.close();
+			throw error;
+		}
+		if (starts && one.count === NOTHING && two.count !== NOTHING && await this.wasDeleted(first.copy)) {
+			for (const { store } of ones) store?.close();
+			await answered(second.copy.remove(), this.after);
+			await answered(first.copy.remove(), this.after);
+			return this.both(ask);
+		}
+		if (starts && one.count === NOTHING && two.count === NOTHING) await answered(first.copy.forget(), this.after).catch(() => void 0);
+		if (!first.store && !second.store) return null;
+		const byTime = one.count >= 0 && two.count >= 0 && one.uncounted !== two.uncounted;
+		let taken = !first.store || (byTime ? two.savedAt > one.savedAt : two.count > one.count) ? second : first;
+		const [its, others] = taken === first ? [one, two] : [two, one];
+		if (!byTime && !its.whole && others.whole && others.count >= its.count - 1 && others.format === its.format) taken = taken === first ? second : first;
+		for (const each of ones) each.behind = each !== taken && !(!byTime && one.count === two.count && (one.whole && two.whole || one.count === NOTHING));
+		return this.storeOf(ones, Math.max(one.count, two.count, 0) + ahead);
+	}
+	/** A page of the version that knew one copy only, which was online from 2026-12-23, deletes the first copy and takes the page's mark. That can stand in a tab for long.
+	* The mark alone does not tell it from a damage: it reaches the disk only some 5 seconds after a save, so a crash can lose it together with the first copy.
+	* What the first copy remembers alone does not either: Chromium 159 can already keep each database in a file of its own (`IdbSqliteBackingStore`, not on yet), and then a damage takes the first copy only.
+	* The page is asked only now, after the first copy was found empty: it can have been deleted while this page loaded its reader, and the mark goes after it. */
+	async wasDeleted(first) {
+		try {
+			return await answered(first.remembers(), this.after) && await answered(this.marked(), this.after, FOR_THE_PAGE) === false;
+		} catch {
+			return false;
+		}
+	}
+	/** The same store, whose questions have the time limit. Once it was silent it is not asked again: with 2,000 files that would take hours. */
+	patient(store) {
+		let silent = null;
+		const within = async (ask, limit = PATIENCE) => {
+			if (silent) throw silent;
+			try {
+				return await answered(ask(), this.after, limit);
+			} catch (error) {
+				if (error instanceof Silent) silent = error;
+				throw error;
+			}
+		};
+		return {
+			list: () => within(() => store.list()),
+			paths: () => within(() => store.paths()),
+			read: (path) => within(() => store.read(path), FOR_A_FILE),
+			save: (changed, gone, list) => store.save(changed, gone, list),
+			lost: () => store.lost(),
+			behind: () => store.behind(),
+			cleared: () => store.cleared(),
+			close: () => store.close()
+		};
+	}
+	storeOf(ones, count) {
+		const there = ones.filter((one) => one.store !== null);
+		const newest = () => there.find((one) => !one.behind).store;
+		const late = () => there.filter((one) => one.behind && this.clock() >= (this.due.get(one.copy) ?? 0));
+		let deleting = null;
+		/** Everything, for a copy of which it does not matter what it holds. */
+		async function whole(into, changed, list) {
+			const files = new Map(changed), from = newest();
+			for (const [path, size] of list.files) {
+				if (files.has(path)) continue;
+				const bytes = await from.read(path);
+				if (bytes?.length !== size) throw new Error(`${path} could not be read`);
+				files.set(path, bytes);
+			}
+			await into.save(files, (await into.paths()).filter((path) => !list.files.has(path)), list);
+		}
+		return {
+			list: () => newest().list(),
+			paths: () => newest().paths(),
+			read: (path) => newest().read(path),
+			behind: () => late().length > 0,
+			save: async (changed, gone, list) => {
+				const next = {
+					...list,
+					count: ++count
+				}, failed = [], done = [];
+				let why;
+				for (const one of [...late(), ...there.filter(({ behind }) => !behind)]) try {
+					await (one.behind ? whole(one.store, changed, next) : one.store.save(changed, gone, next));
+					if (one.copy === this.copies[0] && !this.remembered) {
+						this.remembered = true;
+						await answered(one.copy.remember(), this.after).catch(() => void 0);
+					}
+					done.push(one);
+				} catch (error) {
+					failed.push(one);
+					why = error;
+				}
+				if (done.length === 0) throw why;
+				for (const one of done) one.behind = false;
+				for (const one of failed) {
+					one.behind = true;
+					this.due.set(one.copy, this.clock() + AGAIN);
+				}
+				if (failed.length > 0) this.say(why);
+			},
+			lost: () => {
+				const how = there.map(({ store }) => store.lost());
+				if (!how.includes("deleted")) return how.includes("closed") ? "closed" : null;
+				if (!deleting) {
+					for (const { store } of there) store.close();
+					deleting = answered(ones.reduceRight((before, { copy }) => before.then(() => copy.remove()), Promise.resolve()), this.after).catch((error) => this.warn(`LeafPeek could not delete a copy of what it kept: ${String(error)}`));
+				}
+				return "deleted";
+			},
+			cleared: async () => {
+				await deleting;
+			},
+			close: () => there.forEach(({ store }) => store.close())
+		};
+	}
+	say(error) {
+		if (this.told) return;
+		this.told = true;
+		this.warn(`LeafPeek keeps only one copy of its files in this browser for now, since the other one failed: ${String(error)}`);
+	}
+};
+async function lookAt(store) {
+	const list = await store?.list() ?? null, paths = await store?.paths() ?? [];
+	if (list === null) return {
+		count: paths.length === 0 ? NOTHING : -1,
+		uncounted: false,
+		savedAt: 0,
+		format: void 0,
+		whole: false
+	};
+	const files = list.files;
+	let whole = files instanceof Map && files.size === paths.length;
+	for (const path of whole ? paths : []) whole &&= (await store.read(path).catch(unlessSilent))?.length === list.files.get(path);
+	return {
+		count: list.count ?? 0,
+		uncounted: list.count === void 0,
+		savedAt: list.savedAt,
+		format: list.format,
+		whole
+	};
 }
 // ../library/src/share/newest.ts
 /** Reads every picture of a share as it comes, keeps the newest and closes the others: pictures left open would make the browser stop giving new ones.
@@ -716,67 +1116,6 @@ var Reading = class {
 		};
 	}
 };
-// ../library/src/reader/store.ts
-var NAME = "leafpeek:";
-var FILES = "files";
-var LIST = "/list";
-/** Opens a part's database, and makes it when there is none. */
-async function openStore(part, browsers = indexedDB) {
-	return await opened(part, true, browsers);
-}
-/** Opens a part's database, and gives null when there is none. It makes none. */
-function findStore(part, browsers = indexedDB) {
-	return opened(part, false, browsers);
-}
-function opened(part, make, browsers) {
-	return new Promise((done, fail) => {
-		let none = false;
-		const opening = browsers.open(NAME + part, 1);
-		opening.onupgradeneeded = () => {
-			if (make) return void opening.result.createObjectStore(FILES);
-			none = true;
-			opening.transaction.abort();
-		};
-		opening.onerror = () => none ? done(null) : fail(opening.error);
-		opening.onsuccess = () => done(storeOf(opening.result));
-	});
-}
-function storeOf(database) {
-	let lost = null;
-	database.onclose = () => lost = "closed";
-	database.onversionchange = () => {
-		lost = "deleted";
-		database.close();
-	};
-	const asked = (ask) => new Promise((done, fail) => {
-		const request = ask(database.transaction(FILES, "readonly").objectStore(FILES));
-		request.onsuccess = () => done(request.result);
-		request.onerror = () => fail(request.error);
-	});
-	return {
-		list: async () => await asked((files) => files.get(LIST)) ?? null,
-		paths: async () => (await asked((files) => files.getAllKeys())).map(String).filter((path) => path !== LIST),
-		read: (path) => asked((files) => files.get(path)),
-		save: (changed, gone, list) => new Promise((done, fail) => {
-			const change = database.transaction(FILES, "readwrite", { durability: "strict" });
-			let refused = null;
-			change.oncomplete = () => done();
-			change.onabort = () => fail(refused ?? change.error ?? /* @__PURE__ */ new Error("the browser broke off the save"));
-			try {
-				const files = change.objectStore(FILES);
-				for (const [path, bytes] of changed) files.put(bytes, path);
-				for (const path of gone) files.delete(path);
-				files.put(list, LIST);
-				change.commit();
-			} catch (error) {
-				refused = error;
-				change.abort();
-			}
-		}),
-		lost: () => lost,
-		close: () => database.close()
-	};
-}
 // ../library/src/reader/worker.ts
 var page = globalThis;
 var tell = (message) => page.postMessage(message);
@@ -784,36 +1123,55 @@ var loading = (part) => tell({
 	type: "loading",
 	part
 });
+var take;
+var asked = new Promise((settle) => take = settle);
 var reading = new Reading(tell, () => keeping?.look());
 tellLines(console, tell);
 var FOLDER = "/leafpeek-data";
 var hold;
 var keeping;
 /** Settled when no other reader of this browser has the part, and none can get it while this worker lives. */
-async function taken(part) {
-	hold = new Hold(part, () => tell({
+async function taken(part, asking = false) {
+	const says = (state) => () => tell({
 		type: "keeping",
 		...OPENING,
-		state: "elsewhere"
-	}));
-	await hold.take();
+		state
+	});
+	hold = new Hold(part, {
+		elsewhere: says("elsewhere"),
+		unanswered: says("unanswered"),
+		letGo
+	});
+	if (asking) says("asking")();
+	await hold.take(asking);
 	tell({
 		type: "keeping",
 		...OPENING
 	});
 }
+/** Another reader asks for the part. The lock is free only when the last save is confirmed. */
+function letGo() {
+	tell({ type: "leaving" });
+	finish();
+}
+/** Asks the page whether its mark is there now. */
+var isMarked = () => new Promise((said) => {
+	marked = said;
+	tell({ type: "marked" });
+});
+var marked = () => void 0;
 /** Nothing is loaded before the part is held, which takes no time when it is free. Else two tabs that share at once would load the same files at once, and the browser can break off one of
 * two downloads of a large file (net::ERR_CACHE_WRITE_FAILURE, where the file is too large for its cache), also that of the reader that has the part.
+* One that waits to take over loads first: the other one has long done so, and goes on reading until this one needs only the part.
 * The core is made only once what lies there was loaded: it reads and writes there from its first moment on. */
-async function load(checking, keep) {
-	if (keep !== void 0) await taken(keep);
-	const python = await loadPython();
+async function load(checking, keep, waits = false) {
+	const early = waits ? await loadPython() : null;
+	if (waits) await asked;
+	if (keep !== void 0) await taken(keep, waits);
+	const python = early ?? await loadPython();
 	if (keep !== void 0) {
 		const format = python.runPython("from leafpeek.host.in_browser import KEPT_FORMAT; KEPT_FORMAT");
-		keeping = new Keeping({
-			open: () => openStore(keep),
-			find: () => findStore(keep)
-		}, folderOf(python.FS), format, (told) => tell({
+		keeping = new Keeping(new Pair(copiesOf(keep), { marked: isMarked }), folderOf(python.FS), format, (told) => tell({
 			type: "keeping",
 			...told
 		}));
@@ -834,8 +1192,21 @@ function start(loadPyodide, how) {
 		loadPyodide(how).then(got, fail);
 	}).finally(() => Object.assign(WebAssembly, { instantiateStreaming }));
 }
-/** LeafPeek ends, and what is not saved yet is. A reader that still loads has nothing. When the last save fails, the lock stays, and the next call tries that again. */
+/** LeafPeek ends for its page or for another reader, and the page is told how that went. One answer is for both when they ask at once, since two last saves at a time would mix. */
 async function finish() {
+	if (finishing) return;
+	finishing = true;
+	const why = await lastSave().catch(String);
+	finishing = false;
+	tell({
+		type: "finished",
+		why
+	});
+	if (why === null) self.close();
+}
+var finishing = false;
+/** What is not saved yet is saved. A reader that still loads has nothing. When it fails, the lock stays, and the next call tries that again. */
+async function lastSave() {
 	if (!(reading.finish() || ended) || !keeping) return null;
 	ended = true;
 	const why = await keeping.last();
@@ -937,14 +1308,13 @@ function coreOf(python, checking) {
 	};
 }
 page.onmessage = ({ data }) => {
-	if (data.type === "load") load(data.checking, data.keep).then((core) => reading.start(core)).catch((error) => reading.fail(error));
+	if (data.type === "load") load(data.checking, data.keep, data.waits).then((core) => reading.start(core)).catch((error) => reading.fail(error));
 	else if (data.type === "share") reading.follow(data.pictures, data.browser, data.surface);
 	else if (data.type === "begin") reading.begin();
+	else if (data.type === "marked") marked(data.is);
 	else if (data.type === "go_on") keeping?.goOn(data.answer);
-	else if (data.type === "finish") finish().catch(String).then((why) => tell({
-		type: "finished",
-		why
-	}));
+	else if (data.type === "take") take();
+	else if (data.type === "finish") finish();
 	else if (data.type === "send") reading.send(data.ask, data.message);
 	else reading.setHidden(data.hidden);
 };

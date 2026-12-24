@@ -103,7 +103,7 @@ export class Deleting {
 
   async #asked(): Promise<number | null> {
     const over = new AbortController();
-    // Somebody signs in or out in another tab: an answer that came after that could take the new sign-in's cookies away.
+    // Somebody signs in or out in another tab: this page then speaks of an account that is not signed in here any more, and waits for no answer.
     const stop = this.#given.hearTabs(() => over.abort());
     try {
       return await this.#given.ask(AbortSignal.any([over.signal, AbortSignal.timeout(LIMIT)]));

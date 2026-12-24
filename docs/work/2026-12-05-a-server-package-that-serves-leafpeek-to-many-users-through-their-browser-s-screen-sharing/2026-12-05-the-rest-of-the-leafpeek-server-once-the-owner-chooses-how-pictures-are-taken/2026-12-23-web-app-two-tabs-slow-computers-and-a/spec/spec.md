@@ -15,6 +15,29 @@ The reader is the branch `browser-reader` at `576c4538`. **Tried** means: tried 
 
 - **Python is loaded after the lock, not beside it.** Two tabs that shared at once downloaded the same files at once, and Chromium can then break one of the two off. For step 2: a reader that asks another one to let go (`take()`) may load Python meanwhile, since the other one has long finished its downloads.
 
+**What changed while step 2 was built** (2026-12-23):
+
+| The spec said | What was built, and why |
+|---|---|
+| The page of step 1 says "Close that tab, and you can share the game here." | Only the first sentence stands, with **Use it here** below |
+| `reader.take()` asks at once, while Python may still load | The new reader loads first and asks then. The other tab reads on meanwhile, and loses nothing when the loading fails |
+| Of two tabs that press at once, the other one hears "mine" and gives way | A second lock lets only one ask at a time, and the other one is told at once. With "mine" alone, one that had just got the lock could let go for one that had just given up, and nobody would read. If the second press comes after the first tab got the lock, the later press holds |
+| The page counts the 10 seconds | The reader's worker does, beside its 5 seconds for `elsewhere` |
+| "The other tab does not answer. Close it, and LeafPeek goes on here by itself." and then "It may not be able to save; look there first." | "Look there first" stands before "Close it", since closing it loses what it could not save. This tab cannot know which of the two it is, so the whole sentence always stands |
+| A tab that cannot save "says why" | It also offers "Try again" and "End it here without saving", as signing out does. The browser asks before that tab is closed. That tab does not know whether the one that asked is still there, so its words are true in both cases |
+| (nothing) | A tab that let go, for one that was closed or stopped meanwhile, says so in one sentence beside "Share the game" |
+| (nothing) | A share that ends while the tab still waits for the data ends the waiting. There is a "Stop sharing" beside the two sentences of the waiting |
+| (nothing) | A tab whose chooser was closed after "Share the game" lets go like any other, so that gap of step 1 is gone |
+
+**Settled while steps 3 and 4 were built, on 2026-12-23,** before step 2:
+
+- **The "Run" switch showed each waiting plugin as off,** so the one that hung could not be turned off, as section 5 asks. The library's switch now shows the plugin's setting while it waits. The host's `on` stays false (criterion 11).
+- **In the check the strip's offer stands in the card,** without "Start it without plugins", since no plugin runs there. "Choose another window" no longer waits for a reader that hangs.
+- **A reader that hangs says nothing of the window either,** so the sentences about the window are left out beside the offer.
+- **The browser test stands in `share.test.ts`,** not in a file of its own, and gives out a changed copy of the reader's files in place of `context.route`.
+- **A page that asks the player something is not covered** (the comment of 2026-12-24), unless it asks for another tab: then it still draws the last values, which another account must not see. And a tab looks again for the others when the player comes back, and 3 seconds after its reader failed.
+- **Criterion 10** is proved with the reader's word put in by the test. That the reader says so after a minute of slow reading is proved by the library's own tests.
+
 **It is built in two parts.** Step 1, the lock, comes before child 9, which cannot keep data safely without it. The rest comes after child 9, since "Use it here" needs the other tab to save first.
 
 ## Capability changes
@@ -77,16 +100,17 @@ The reader is the branch `browser-reader` at `576c4538`. **Tried** means: tried 
 **The press opens the window chooser at once,** as "Share the game" does, since a new tab always needs a share of its own. Meanwhile the reader loads.
 
 1. **The chooser is closed without a choice:** nothing has happened to the other tab.
-2. **A window was chosen:** the page calls `reader.take()`. The worker says "let go" on the channel.
+2. **A window was chosen:** the page calls `reader.take()`. As soon as the worker has loaded, it says "let go" on the channel.
 3. **The other worker hears it itself,** also while its page is hidden. It does what `finish()` does (child 9, section 5): the share ends, the plugins save, the last save is confirmed, and the lock is free.
 4. **This one gets the lock,** says "mine", loads what was just saved, and goes on to the check.
 
 | What happens | What the player sees |
 |---|---|
 | **The tab that let go** | Card: "LeafPeek runs in another tab of this browser now." with **Use it here** |
-| **No answer within 10 seconds:** the other one hangs, or the browser has put it to sleep | "The other tab does not answer. Close it, and LeafPeek goes on here by itself." |
-| **The other one cannot save** (disk full) | It keeps the lock and says why. Here the sentence above stands, with "It may not be able to save; look there first." |
-| **Two tabs press at once** | The browser's line decides. The other one hears "mine", its share ends, and it shows **Use it here** again *(tried: one got it after 4 ms, the other was told)* |
+| **No answer within 10 seconds:** the other one hangs, or the browser has put it to sleep | "The other tab does not answer. It may not be able to save; look there first. Close it, and LeafPeek goes on here by itself." |
+| **The other one cannot save** (disk full) | It keeps the lock and says why, with "Try again" and "End it here without saving". Here the sentence above stands |
+| **The tab that asked is closed, or its share ends,** and the other one has let go | "LeafPeek stopped here to go on in another tab of this browser, but it does not run there now.", with "Share the game" |
+| **Two tabs press at once** | The browser lets one ask. The other one's share ends, and it shows **Use it here** again |
 | **Two tabs press "Share the game" at once, and nobody runs** | One reads. The other gets `elsewhere`, and its share ends *(tried)* |
 | **The other tab is closed, crashes, or is killed while it saves** | The lock is free at once *(tried: within 10 ms)*. The new one finds whole files: IndexedDB lets it read only after the old one's transaction is done or undone *(tried 20 times)* |
 | **The other tab is asleep** | Chrome [does not freeze](https://developer.chrome.com/blog/freezing-on-energy-saver) a tab that shares a window, or holds a lock that another one waits for. If another browser does, it is the case "No answer" |

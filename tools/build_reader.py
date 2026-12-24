@@ -4,7 +4,7 @@
     python tools/build_reader.py --download-only    only fetches what is missing, for the tests that compare browser and desktop
 
 docs/browser-reader.md says what is in them and how to give them out. What is downloaded, and every package in it with its licence, stands in
-reader-packages.json beside this file. This needs nothing but Python's standard library and never imports `leafpeek`, so a plain Python can run it.
+reader-packages.json beside this file. The licences' texts go out too, in licences.txt. This needs nothing but Python's standard library and never imports `leafpeek`, so a plain Python can run it.
 
 The same source gives the same bytes on every computer, and so the same version. What is downloaded is given out byte for byte as it was published.
 leafpeek.zip is not compressed, since each compression library gives other bytes; its line ends, the order of its files, their times and modes are fixed.
@@ -45,6 +45,13 @@ LEFT_OUT = ("tools/", "cli.py", "__main__.py", "host/web/", "tables/meowdb.json"
 OF_PLATFORM = ("__init__.py", "base.py", "posix.py")
 VERSION = r"[0-9A-Za-z][0-9A-Za-z._-]*-[0-9a-f]{12}"
 FILE = re.compile(r"[0-9A-Za-z][0-9A-Za-z._-]*")
+LICENCES = "tools/reader-licences"  # the texts that no package holds. The first line of each file names the part and its version, as the list does
+NO_TEXT = {"blessing": "In the public domain, so there is no licence.", "LicenseRef-public-domain": "In the public domain, so there is no licence.",
+           "Nexon's; not under a free licence": "No licence covers them."}
+# These have their text in LICENSE-3RD-PARTY.txt of OpenCV's package, in the passage that begins so. FFmpeg's there lacks the end, so it is in the folder.
+PASSAGES = {"libwebp": "libwebp and libwebpmux are", "libtiff": "TIFF library is", "Protocol Buffers": "Protobuf library is", "FlatBuffers": "Flatbuffers library is"}
+COMMENTS = {"OpenCV's files for finding faces and number plates": "cv2/data/"}  # in the comment with which each file of this folder begins
+LINE = "#" * 78
 LIMIT = 300  # seconds for a server to go on answering
 DAY = 86400  # seconds; no run takes as long
 
@@ -194,6 +201,52 @@ def _check_named(files: Mapping[str, bytes], packages: Iterable[Mapping[str, Any
                     raise Stop(f"{file} holds the package {name} {version}, which {LIST.name} does not name with its licence.")
 
 
+def _text(data: bytes) -> str:
+    return data.decode("utf-8").replace("\r\n", "\n").strip("\n")
+
+
+def texts_beside(tree: Path, packages: Iterable[Mapping[str, Any]]) -> dict[str, str]:
+    """The texts in the folder beside this file, by the part's name. One for another version than the list has may be out of date, and stops the command."""
+    parts, found = {f"{package['name']} {package['version']}".strip(): package["name"] for package in packages}, {}
+    for file in sorted((tree / LICENCES).glob("*.txt")):
+        title, _, text = _text(file.read_bytes()).partition("\n")
+        if title not in parts:
+            raise Stop(f"{LICENCES}/{file.name} is for {title!r}, which {LIST.name} does not name. Bring the text of the version that it names.")
+        found[parts[title]] = text.strip("\n")
+    return found
+
+
+def _texts_inside(name: str, wheel: zipfile.ZipFile) -> dict[str, str]:
+    """The texts that this package holds for this part, by the name of their file."""
+    if name in COMMENTS:
+        begins = {file: re.match(rb"\s*<\?xml[^>]*\?>\s*<!--(.*?)-->", wheel.read(file), re.DOTALL) for file in wheel.namelist() if file.startswith(COMMENTS[name])}
+        return {file: _text(begin[1]) for file, begin in begins.items() if begin}
+    licences = {file: _text(wheel.read(file)) for file in wheel.namelist() if re.search(r"\.dist-info/.*(licen[cs]e|copying|notice)", file, re.IGNORECASE)}
+    if name in PASSAGES:
+        return {file: passage.strip("\n") for file, text in licences.items() for passage in re.split(r"(?m)^-{78}\n", text) if passage.startswith(PASSAGES[name])}
+    own = {email.message_from_bytes(wheel.read(file))["Name"].lower().replace("_", "-") for file in wheel.namelist() if file.endswith(".dist-info/METADATA")}
+    return licences if name in own else {}
+
+
+def licence_texts(tree: Path, packages: Iterable[Mapping[str, Any]], files: Mapping[str, bytes]) -> bytes:
+    """One text file with every part of the list and the text of its licence. A part without one stops the command."""
+    packages = list(packages)
+    beside = texts_beside(tree, packages) | {"LeafPeek": _text((tree / "LICENSE").read_bytes())}
+    out = ["The parts of LeafPeek's reader for a browser, each with its licence. packages.json, beside this file, says in which file each part is.\n"]
+    for package in packages:
+        name, title = package["name"], f"{package['name']} {package['version']}".strip()
+        texts = [beside.get(name) or NO_TEXT.get(package["licence"], "")]
+        for file in package["in"]:
+            if file.endswith(".whl"):
+                with zipfile.ZipFile(io.BytesIO(files[file])) as wheel:
+                    texts += [f"----- {inside} -----\n\n{text}" for inside, text in _texts_inside(name, wheel).items() if text.strip()]
+        if not any(text.strip() for text in texts):
+            raise Stop(f"There is no licence text for {title}, neither in its package nor in {LICENCES}.")
+        facts = [f"{what}: {package[key]}" for what, key in (("Licence", "licence"), ("Source", "source"), ("How it was built", "recipe"), ("Note", "note")) if key in package]
+        out.append("\n".join([LINE, title, *facts, LINE, "", *(f"{text}\n" for text in texts if text.strip())]))
+    return "\n".join(out).encode("utf-8")
+
+
 def make(tree: Path, names: Iterable[str], listed: Mapping[str, Any], downloads: Path, development: bool = False) -> tuple[str, dict[str, bytes]]:
     """The version, and every file of it by name. `names` are the files that `tracked` gives. Nothing is written, and nothing is fetched."""
     if lost := missing(listed["downloads"], downloads):
@@ -207,7 +260,7 @@ def make(tree: Path, names: Iterable[str], listed: Mapping[str, Any], downloads:
     files["leafpeek.zip"] = _zipped(leafpeek_files(tree, names, development))
     files["worker.js"] = (tree / WORKER).read_bytes().replace(b"\r\n", b"\n")
     _check_named(files, listed["packages"])
-    files["packages.json"] = _json(listed["packages"])
+    files["packages.json"], files["licences.txt"] = _json(listed["packages"]), licence_texts(tree, listed["packages"], files)
     return version_of(tree, files), files
 
 

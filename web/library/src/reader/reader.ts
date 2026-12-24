@@ -15,6 +15,8 @@ export interface ReaderState {
   sharing: boolean;
   /** Null for a reader made without `keep`. */
   keeping: Keeping | null;
+  /** Another reader has asked for the part. This one reads nothing any more, saves, and ends once all is safe. `finish()` says how that goes, and tries once more after a failure. */
+  leaving: boolean;
   /** The last look at the shared window, also after the share; null before the first. */
   look: Look | null;
 }
@@ -25,12 +27,18 @@ export interface ReaderOptions {
   /** Keeps LeafPeek's files in the browser from now on: settings, and what plugins store. This is the name of the player's part there, which the site chooses: the same for the same player, and another
    * one for every other. No two readers of a browser that name the same part run at once. `current().keeping` says how it goes. */
   keep?: string;
+  /** With `keep`: loads, and leaves the part to whichever reader has it until `take()`. */
+  waits?: true;
+  /** With `keep`: says whether the page has a mark of its own now that something is kept under that name, set once `savedAt` was told and taken away when the data are deleted; undefined when it cannot be read.
+   * Leave it out when the page has no such mark. The reader asks only when one of its two copies is gone. False lets it tell data that a page of before 2026-12-24 deleted, in one copy only, from a damage. */
+  marked?: () => boolean | undefined;
 }
 
 export const NOT_RUNNING = "LeafPeek is not running.";
 export const STILL_LOADING = "LeafPeek is still loading.";
 
 export const NOT_CHECKING = "LeafPeek is not checking.";
+export const NOT_WAITING = "LeafPeek does not wait to take over.";
 const MOST_LINES = 2000, LONGEST_LINE = 2000; // of the log that is kept; the second in characters
 
 /** What to tell a player whose computer is slow. */
@@ -63,7 +71,7 @@ export class BrowserReader {
   /** For the library's `App`. Closing it ends the reader. */
   readonly connection: Connection;
   private readonly worker: Worker;
-  private state: ReaderState = { stage: "loading", loading: "python", why: null, sharing: false, keeping: null, look: null };
+  private state: ReaderState = { stage: "loading", loading: "python", why: null, sharing: false, keeping: null, leaving: false, look: null };
   private snapshot: Snapshot = { view: null, state: "not_shared", failures: 0 };
   private newest: unknown = null; // the newest view, also while no share has begun and the pages do not get it
   private shared = false; // whether a share was ever handed over
@@ -74,12 +82,14 @@ export class BrowserReader {
   private pending = false; // a `finish` waits for its answer
   private heard = 0; // when the reader last said something
   private log: string[] = [];
+  private readonly marked: () => boolean | undefined;
   private checking: boolean; // until `begin`
+  private waits: boolean; // until `take`
   private ending: { answer: Promise<string | null>; settle: (why: string | null) => void } | null = null; // the last `finish`
   private over: ((error: string | null) => void) | null = null; // settles the `read` under way
 
   /** `address` is that of `worker.js` among the reader's files, on the page's own site. It begins to load at once. `make` is for tests. */
-  constructor(address: string, { checking = false, keep }: ReaderOptions = {}, make = (from: string): Worker => new Worker(from, { type: "module", name: "LeafPeek" })) {
+  constructor(address: string, { checking = false, keep, marked = () => undefined, waits }: ReaderOptions = {}, make = (from: string): Worker => new Worker(from, { type: "module", name: "LeafPeek" })) {
     this.connection = {
       current: () => this.snapshot, subscribe: this.views.subscribe, send: (message) => this.send(message),
       close: () => {
@@ -88,11 +98,13 @@ export class BrowserReader {
       },
     };
     this.checking = checking;
-    if (keep !== undefined) this.state = { ...this.state, keeping: OPENING };
+    this.marked = marked;
+    this.waits = waits ?? false;
+    if (keep !== undefined) this.state = { ...this.state, keeping: waits ? { ...OPENING, state: "waiting" } : OPENING };
     this.worker = make(address);
     this.worker.onmessage = ({ data }: MessageEvent<FromReader>) => this.hear(data);
     this.worker.onerror = (event) => this.stop("failed", event.message || `${address} could not be loaded.`);
-    this.post({ type: "load", checking, ...(keep !== undefined && { keep }) });
+    this.post({ type: "load", checking, ...(keep !== undefined && { keep }), ...(waits && { waits }) });
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", this.tellHidden);
       this.tellHidden();
@@ -139,6 +151,15 @@ export class BrowserReader {
     this.post({ type: "begin" });
   }
 
+  /** For a reader made with `waits`: as soon as it has loaded, it asks the reader that has the part to let it go. That one saves first, and nobody takes the part by force: `keeping.state` is `asking`
+   * meanwhile, and `unanswered` when nothing has come of it for 10 seconds. It goes on by itself once the part is free. Hand it the share first. Throws for a reader without `waits`, a second time, or once it runs no more. */
+  take(): void {
+    if (!this.runs()) throw new Error(NOT_RUNNING);
+    if (!this.waits) throw new Error(NOT_WAITING);
+    this.waits = false;
+    this.post({ type: "take" });
+  }
+
   /** The player's answer while `keeping.state` is `newer` or `damaged`: LeafPeek waits for it. "without the lost files" keeps the others and forgets those; "keep nothing" leaves everything as it is,
    * and nothing new is kept. To look once more, end this reader and make another. */
   goOn(answer: Answer): void {
@@ -149,14 +170,11 @@ export class BrowserReader {
    * there with what is not saved, and `finish()` tries once more. It has no limit of time. A page that will not wait calls `end()`. */
   finish(): Promise<string | null> {
     if (!this.runs()) return Promise.resolve(NOT_RUNNING);
-    if (!this.ending || !this.pending) {
-      this.pending = true;
-      let settle!: (why: string | null) => void;
-      const answer = new Promise<string | null>((done) => (settle = done));
-      this.ending = { answer, settle };
+    if (!this.pending) {
+      this.awaitTheEnd();
       this.post({ type: "finish" });
     }
-    return this.ending.answer;
+    return this.ending!.answer;
   }
 
   /** The log: the last 2,000 lines that the reader wrote into the browser's console, each cut at 2,000 characters. Also after its end. They can hold values read from the game. */
@@ -177,6 +195,13 @@ export class BrowserReader {
 
   private runs(): boolean {
     return this.state.stage === "loading" || this.state.stage === "ready";
+  }
+
+  private awaitTheEnd(): void {
+    this.pending = true;
+    let settle!: (why: string | null) => void;
+    const answer = new Promise<string | null>((done) => (settle = done));
+    this.ending = { answer, settle };
   }
 
   private send(message: unknown): Promise<SendAnswer> {
@@ -200,6 +225,9 @@ export class BrowserReader {
         this.set({ keeping });
         break;
       }
+      case "marked":
+        this.post({ type: "marked", is: this.marked() });
+        break;
       case "ready":
         this.set({ stage: "ready" });
         this.show();
@@ -222,6 +250,10 @@ export class BrowserReader {
         break;
       case "ended":
         this.shareOver(message.error);
+        break;
+      case "leaving":
+        if (!this.pending) this.awaitTheEnd();
+        this.set({ leaving: true });
         break;
       case "finished": {
         const { settle } = this.ending!;

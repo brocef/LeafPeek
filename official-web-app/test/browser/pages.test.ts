@@ -1,11 +1,17 @@
 // The pages in a real browser, at an https address, with Next.js as in production (the spec's criterion 3).
 import type { Browser, BrowserContext, Page } from "@playwright/test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { BODIES } from "../../scripts/site/firewall.ts";
 import { Between } from "../between.ts";
 import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
+import { holdsFor } from "../firewall.ts";
+import { makeVersion } from "../reader.ts";
 import { Server } from "../server.ts";
-import { Visitor } from "../visitor.ts";
+import { ONLY_NOW, Visitor } from "../visitor.ts";
 import { expire, fiveMinutes, hearsNews, ourCookies as cookiesOf, startChromium, visitorOf } from "./chromium.ts";
 import { Front, NAMES, NEIGHBOUR } from "./front.ts";
 
@@ -101,7 +107,7 @@ it("a player signs in, sees the name in a second tab too, and signing out in the
   await nameOf(first).click();
   await heading(first, "Profile");
   await Promise.all([first, second].map((page) => page.waitForURL(SIGN_IN)).concat(button(first, "Sign out")));
-  expect(await ourCookies()).toEqual([]);
+  expect((await ourCookies()).map(({ name }) => name)).toEqual(ONLY_NOW);
   await Promise.all([isSignedIn(second), signIn(first)]);
 });
 
@@ -206,7 +212,7 @@ it("a neighbouring host can neither sign a player in to its own account nor use 
   expect([news.status(), "leafpeek-news" in news.headers(), read]).toEqual([403, false, [0]]); // and its page is not even told that it was refused
   const [answer] = await Promise.all([other.waitForResponse("**/sign-out/everywhere"), button(other, "Win a prize")]);
   expect(answer.status()).toBe(403);
-  expect((await answer.request().allHeaders()).cookie).toMatch(/__Host-leafpeek(\.0)?=/);
+  expect((await answer.request().allHeaders()).cookie).toMatch(/__Host-leafpeek-in1-[0-9a-f]{32}(\.0)?=/);
   await page.reload();
   await isSignedIn(page);
 });
@@ -377,6 +383,58 @@ it("the sign-in page and a page that is not there lead to the privacy notice, an
   await page.waitForURL(SIGN_IN);
 });
 
+it("the page of the licences names each part of the reader's list, and leads to the texts also when the list does not come", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
+  const part = (name: string, more = {}) => ({ name, version: `1.0 of ${name}`, licence: `Licence of ${name}`, in: ["a.whl"], source: `https://example.org/${name}`, ...more });
+  makeVersion(folder, "v1", { "licences.txt": "The texts", "packages.json": JSON.stringify([part("One"), part("Two", { version: "f".repeat(40), recipe: "https://example.org/how" })]) });
+  await using other = await Server.start(database.address, { SUPABASE_URL: between.address, LEAFPEEK_READER_VERSION: "v1" });
+  const { port } = front;
+  [front.port, front.reader] = [Number(new URL(other.address).port), folder];
+  try {
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 360, height: 700 });
+    await page.goto(`${HOME}licences`);
+    const rows = page.getByRole("table").getByRole("row");
+    await rows.nth(2).waitFor();
+    expect(await rows.allInnerTexts()).toEqual([
+      expect.stringMatching(/^Part\s+Version\s+Licence\s+Source$/i), expect.stringMatching(/^One\s+1\.0 of One\s+Licence of One\s+Source$/), expect.stringMatching(/^Two\s+f{40}\s+Licence of Two\s+Source, how it was built$/),
+    ]);
+    expect(await rows.nth(2).getByRole("link").evaluateAll((links) => links.map((link) => (link as HTMLAnchorElement).href))).toEqual(["https://example.org/Two", "https://example.org/how"]);
+    const opened = page.locator("details");
+    for (const one of await opened.all()) await one.locator("summary").click();
+    await opened.filter({ hasText: "core-js 3.38.1" }).getByText("Copyright (c) 2014-2024 Denis Pushkarev").waitFor();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+    const texts = page.getByRole("link", { name: "The texts of all these licences", exact: true });
+    await texts.click();
+    await page.getByText("The texts", { exact: true }).waitFor();
+    expect(page.url()).toBe(`${HOME}reader/v1/licences.txt`);
+
+    rmSync(join(folder, "v1/packages.json"));
+    await (await context.browser()!.newContext()).newPage().then(async (fresh) => { // another browser: this one keeps the list for a year
+      await fresh.goto(`${HOME}licences`);
+      await fresh.getByText("The list of the parts could not be loaded.").waitFor();
+      expect(await fresh.getByRole("link", { name: "The texts of all these licences", exact: true }).getAttribute("href")).toBe("/reader/v1/licences.txt");
+      expect(await fresh.getByRole("table").count()).toBe(0);
+      await fresh.context().close();
+    });
+  } finally {
+    [front.port, front.reader] = [port, undefined];
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+it("the privacy notice and the profile lead to the page of the licences", async () => {
+  const page = await context.newPage();
+  await page.goto(`${HOME}privacy`);
+  await page.getByRole("link", { name: "Licences", exact: true }).click();
+  await heading(page, "Licences");
+  await signIn(page);
+  await ourCookies();
+  await nameOf(page).click();
+  const [opened] = await Promise.all([context.waitForEvent("page"), page.getByRole("link", { name: "Licences", exact: true }).click()]);
+  await heading(opened, "Licences");
+});
+
 it("no page scrolls sideways in a narrow window, also with the longest name", async () => {
   server.discord.player = { ...newPlayer(), global_name: "W".repeat(32) };
   const page = await context.newPage();
@@ -395,7 +453,7 @@ it("no page scrolls sideways in a narrow window, also with the longest name", as
     await heading(page, name);
     await fits(700);
   }
-  for (const path of ["nowhere", "privacy"]) {
+  for (const path of ["nowhere", "privacy", "licences"]) {
     await page.goto(HOME + path);
     await fits(360);
   }
@@ -406,6 +464,14 @@ it("the browser reaches no address but the test's own", async () => {
   for (const address of ["https://example.com/", "https://discord.com:444/", "http://192.0.2.1/"]) {
     await expect(page.goto(address), address).rejects.toThrow(/ERR_NAME_NOT_RESOLVED/);
   }
+});
+
+it("every request that the pages made above names the length of its body where it can have one, and the official site's firewall lets it through", () => {
+  const withBody = front.asked.filter(({ method }) => method !== "GET" && method !== "HEAD");
+  const paths = new Set(withBody.map(({ path }) => path));
+  for (const path of ["/sign-in/start", "/news", "/sign-out", "/sign-out/everywhere"]) expect(paths).toContain(path); // so that it does not pass on nothing
+  expect(withBody.filter(({ headers }) => headers["content-length"] === undefined)).toEqual([]);
+  expect(front.asked.filter((asked) => holdsFor(BODIES, asked)).map(({ what }) => what)).toEqual([]);
 });
 
 it("the output holds nothing of a player and no secret", () => {

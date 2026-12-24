@@ -49,6 +49,8 @@ For the spec of 2026-12-23. The tests pass after each step. Criteria are the spe
 
 **Step 2**
 
+*(Built a little otherwise: the table at the spec's beginning says how.)*
+
 - `Hold.take(true)` posts "let go". `Hold` calls the worker's own `finish` (child 9, its step 4) when it hears that while it holds the lock, and frees the lock only when `finish` says that all is saved.
 - The worker tells its page `{ type: "leaving" }` first, so the card changes at once. The page then stops the share.
 - `BrowserReader.take()` is called after `chooseWindow()` has given a share. `share()` in `Sharing` calls the chooser before its first `await`, as today.

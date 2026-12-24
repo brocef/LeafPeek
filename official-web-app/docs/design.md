@@ -56,13 +56,12 @@ leads on to `/` when somebody is signed in. How the page learns of it stands bel
 - **The account is named by its id at Supabase,** which opens nothing. The page gets it when it is drawn, and compares it with the one in the news.
 - **Both sign-out forms hold it.** When the cookie is another account's, no session ends and no cookie changes, and the browser gets that account's profile.
 - **"Sign out everywhere" without a session ends nothing,** since the cookie alone says which account is meant. The sign-in page then says that other devices may still be signed in.
-- **Not promised:** a page on another computer may show the account for 5 minutes after "Sign out everywhere", and longer while that computer sleeps. The server refuses what it asks at once. And a
-  late answer to a sign-out can still clear a newer cookie.
+- **Not promised:** a page on another computer may show the account for 5 minutes after "Sign out everywhere", and longer while that computer sleeps. The server refuses what it asks at once.
 - **The browser gets the player's name, how they sign in and the account's id and part ("Two tabs", below), and nothing else of the account:** what `Shell` is given is sent to it.
 
 **Around them**
 
-- **Pages outside the interface** (signing in, Supabase being away, an unknown address) are one card, `app/Gate.tsx`. One that is read, as the privacy notice, is wider: `app/TextPage.tsx`.
+- **Pages outside the interface** (signing in, Supabase being away, an unknown address) are one card, `app/Gate.tsx`. One that is read, as the privacy notice and the licences, is wider: `app/TextPage.tsx`.
 - **`app/site.css` holds the few styles of our own.** It takes every colour and size from the library's look, which has one theme, dark.
 
 ## Sharing the game
@@ -83,12 +82,21 @@ Decided by the owner on 2026-12-22: the player's browser reads the game. LeafPee
 - **"Choose another window" ends the old share only when a new one was chosen,** so closing the chooser changes nothing.
 - **"Share again" has no check,** since the plugins run already and keep what they hold.
 - **After a failure the next press makes a new reader,** and the window is checked anew.
+- **A slow computer is told** in the strip what it misses, for as long as the reader says so. Nothing is stopped.
+- **A reader that says nothing for 20 seconds is told too** (`quiet.ts`), and only the player ends it. A plugin that never returns stops the whole reader, and the page cannot tell which one it was. After a sleep of the computer the page waits 3 more seconds first.
+  "Start the reader again" ends the old reader and makes a new one, with a window chosen anew, since the old share was handed to the reader that hangs. "Start it without plugins" does the same, and Start then starts no plugin.
+  Any of them can be turned off in Settings before "Start the plugins".
 - **A closed chooser and a refusal by macOS are the same error for a page.** So on a Mac one text covers both.
 
 **Two tabs.** Only one tab of a browser reads the game for a player. What is read is kept in the browser, and two readers would write over each other's data.
 
 - **The reader's worker holds a lock,** which the library asks the browser for under the name of the player's part (`keep`, the repository's `docs/design.md`, 12.5). It is held until that reader ends, so also after "Stop sharing".
-- **Another tab says so in place of the button.** `Sharing.watch()` looks when the page is drawn, and again whenever a reader of this browser gets the lock. The button comes back by itself when the lock is free.
+- **Another tab says so, and its button is "Use it here".** `Sharing.watch()` looks when the page is drawn, and again whenever a reader of this browser gets the lock. "Share the game" comes back by itself when the lock is free. It looks once more when the player comes back to the page, and 3 seconds after a reader of its own failed: what another tab said meanwhile can be lost.
+- **"Use it here" opens the chooser at once,** since each tab needs a share of its own, and loads a reader meanwhile. The other tab notices nothing before a window was chosen. A closed chooser ends that reader, and so does a share that ends before the reader has the lock: it must not get the data later, without a window.
+- **The other tab saves and lets go by itself** (the repository's `docs/design.md`, 12.5), and then says that LeafPeek runs in another tab now. Until that save is confirmed the browser asks before that tab is closed.
+- **When it cannot save, it keeps its data, the lock and the last values,** and shows why, with "Try again" and "End it here without saving". It does not know whether the tab that asked is still there, so its words are true in both cases. The tab that asked says after 10 seconds that the other one does not answer. It sends the player there first, and only then says to close it, since closing it loses what could not be saved.
+  It goes on by itself once the lock is free.
+- **When the tab that asked is gone,** or its share has ended, the one that let go says that LeafPeek does not run there now, beside "Share the game". It says so until it has a reader again.
 - **Two presses in the same moment:** the browser gives the lock to one. The other one's reader says so after 5 seconds, and ends with its share. It has loaded nothing until then.
 - **The part** (`shared/part.ts`) is a checksum of the player's id at Discord, or of the name where one signs in with a name. A deleted account that is made anew has the same part. The id is taken from the identity that Supabase holds, since the player can change what stands in `user_metadata`.
 
@@ -97,12 +105,14 @@ Decided by the owner on 2026-12-22: the player's browser reads the game. LeafPee
 - **Each account of a browser has its own part,** and signing out keeps it. The part never leaves the browser again, and whoever can read it there can read the data too. So it is no secret, and has no key.
 - **What is wrong is told** in the card and the strip, in words of `sharing-words.ts`: that a save fails, that it is too much, that nothing is kept. For damaged or newer data the card asks the player, and LeafPeek does not run before the answer.
 - **A mark in `localStorage`** (`mark-of-data.ts`) says that something was once kept. When the data are gone and the mark is not, the browser deleted them by itself, and the page says so. It is no cookie, since that would go to the server each time.
+  The reader asks for it when the first copy of the data is gone. When the mark is gone too and only the second copy of the data is left, a page of the first version has deleted them, which knew one copy only, and the reader deletes the second one too (`docs/design.md` of LeafPeek, 12.5).
 - **After the first save the page asks the browser not to delete it** (`navigator.storage.persist()`). Chrome decides without a question to the player.
 
 **Leaving,** by the button "Sign out", or because the account changed or was signed out elsewhere:
 
 - **At once the pages draw nothing of the game any more.** The reader saves for the last time (`finish()`), and then the page goes. That takes well under a second.
-- **After 10 seconds without an answer, or when the save failed,** the page offers "Leave without saving", and after a failure "Try again". Nothing ends a reader without that press. A page that was covered for another account is shown for it, without anything of the game.
+- **After 10 seconds without an answer, or when the save failed,** the page offers "Leave without saving", and after a failure "Try again". Nothing ends a reader without that press. A page that was covered for another account is shown for it, without anything of the game, and a page that asks is not covered (`mustBeSeen` in `sharing.ts`).
+  A page that hands over to another tab still draws the last values, so it is covered like any other, also while it asks.
 - **The browser asks before the page is closed or loaded again only while something is not kept.** Otherwise that costs seconds, and a question each time teaches players to press it away. The page listens only then, since a listener that always stands keeps browsers
   from storing the page.
 - Reading needs neither the server nor the database once the page is open, and it goes on when the site has a new version.
@@ -145,8 +155,7 @@ Decided by the owner on 2026-12-23: a page asks the server only when there is a 
 **Tabs of one browser** (`app/tabs.ts`) tell each other when they open for whom the server drew them, over a `BroadcastChannel`. A tab that hears of somebody else asks the server, since what
 another tab says may be old.
 
-**Any answer can bring a new cookie, once an hour** ("Signing in", below). A browser takes it from an answer before any script sees it, so a late one could replace that of a newer sign-in. A page
-gives its question up when another tab signs out or in, so such an answer does not arrive. If one did, the player would have to sign in again, and nobody would be in another's account.
+**Any answer can bring a new cookie, once an hour** ("Signing in", below). One that comes late does not touch a newer sign-in.
 
 ## The reader's files
 
@@ -213,13 +222,21 @@ Decided by the owner on 2026-12-23: Supabase signs players in. The more that Sup
   for a day or somewhat longer. No table of ours holds a player. `test/database/kept.test.ts` has the whole list.
 - **No e-mail address:** the server sets what Discord is asked for to `identify`. Supabase must allow players without an address, and "Confirm email" must stay on: else whoever types another player's
   address at Discord gets into that account, if it has one stored.
-- **A sign-in lasts until signing out.** Its pass, a signed text that names the player, counts for an hour. `proxy.ts` runs before our pages and addresses, renews the pass when it runs out, and sets
+- **A sign-in lasts until signing out, or for 400 days.** Its pass, a signed text that names the player, counts for an hour. `proxy.ts` runs before our pages and addresses, renews the pass when it runs out, and sets
   the new cookie.
 - **Every request asks Supabase who is signed in,** since a pass alone does not tell that its sign-in has ended. So an ended one, or a deleted account, is refused at once.
 - **A failure of Supabase means "away", and never "nobody".** Pages then say that the sign-in is not answering, and nobody is signed out. "Sign out" works all the same in this browser.
 - **Only a refusal that is about the player means "nobody",** by its code (`ENDED` in `shared/sign-in.ts`). Any other counts as a failure, as when our key is wrong or there were too many questions. The library
   alone would remove the cookies then, and so sign out everybody whose pass has run out.
 - **A question to Supabase may take 10 seconds, and all of them for one request 15.** `proxy.ts` tells the page behind it in a header when that time is over.
+- **Each sign-in has cookies with names of its own** (`shared/names-of-cookies.ts`), made of a random text, and the cookie `-now1` says which sign-in counts. An answer sets and clears cookies by their names as soon as it arrives. So a late renewal, sign-out or deletion of the
+  player before touches only what counts no more.
+    - **Only the end of a sign-in writes `-now1`, as the first of its cookies,** and nothing clears or renews it: such an answer could be the late one. So it stays after signing out, and runs out 400 days after signing in, which is the longest that browsers keep a cookie.
+    - **Whatever counts no more is cleared** with the next answer. A sign-in of which only some pieces have arrived is cleared by nobody.
+    - **The cookies of an attempt** (`…-code-verifier`) are cleared only by the end of a sign-in that went well. So after "Cancel" at Discord they stay, for up to 400 days. Their names are the same for every attempt.
+    - **Without `-now1` the name from before counts,** so nobody was signed out by the change.
+    - **The number in the names is raised before the site goes forward again after it went back** to a version that does not know them (`docs/official-site.md`).
+    - **The end of an earlier sign-in that arrives late still counts,** since it is a new sign-in too.
 - **The cookies** begin with `__Host-leafpeek`, which keeps out those of neighbouring hosts, and no script can read them. A script on our page could else take the sign-in away with it.
 - **The player's address goes along to Supabase** in a header, on the official site alone. Else all players would share the limits of our server's address.
 - **Outside Supabase's cloud the server takes `/auth/v1` off each address,** which their gateway does there.
@@ -232,7 +249,7 @@ Decided by the owner on 2026-12-23: Supabase signs players in. The more that Sup
 - **Whose account it is, Supabase says, and never the page.** The app asks who the cookies are of, and deletes that account with its own key. A player's pass opens no such address at Supabase.
 - **The form names the account that the page shows,** which can only stop a deletion. When the browser's cookie is another account's by now, both stay, and the answer is 409.
 - **Only a POST from our own pages counts,** as for signing out. No link and no other site can delete anything.
-- **204 means that the account is gone,** also when it was gone before: an answer can get lost, and the player presses again. Only a pass that had run out before a press whose answer was lost cannot be told from a sign-in that has ended: 401. **401** means that nobody is signed in, and **503** that nobody can say. With 401 and 409 this press deleted nothing. With 503 and 409 no cookie changes, but for a renewed pass from `proxy.ts`, so that the next press can find out.
+- **204 means that the account is gone,** also when it was gone before: an answer can get lost, and the player presses again. Only a pass that had run out before a press whose answer was lost cannot be told from a sign-in that has ended: 401. **401** means that nobody is signed in, and **503** that nobody can say. With 401 and 409 this press deleted nothing. With 503 and 409 the sign-in's cookies stay, so that the next press can find out. `proxy.ts` may renew them, and clears those of earlier sign-ins.
 - **Everything that names a player must hang on the account,** so that it goes with it. `test/database/delete-account.test.ts` looks for the player in every table of both databases afterwards. The note of a sign-in that was broken off is the one exception.
 
 **On the page:**
@@ -265,6 +282,17 @@ What a player reports or suggests. The page is `app/(player)/Feedback.tsx` with 
 - **It must be true for the code that it goes online with.** Tests fail when something more is kept, and name the notice: `test/plain/kept.test.ts` for the browser's storage and cookies, and `test/database/kept.test.ts` for our own
   tables and for what Supabase's program keeps. No test sees what Vercel and Supabase write into their logs. That was taken from their documentation and Supabase's source on 2026-12-23.
 - Every page outside the interface links to it, the sign-in page with a sentence, before anything is sent to Discord.
+
+## The licences
+
+- **`/licences` says what the site gives out that others made.** As the privacy notice, it asks nobody anything, and `proxy.ts` renews no sign-in for it. `/privacy` and the profile lead to it.
+- **What a licence asks to be shown stands on the page itself:** FFmpeg with its source and recipes, the sentence of the Independent JPEG Group, the credit to OSMS Data Explorer, and that the game's names are Nexon's.
+- **The list of the reader's parts is asked for by the page's script** (`app/licences/Parts.tsx`), from `packages.json` beside the very files that the site gives out. So it cannot name another version. The texts are in
+  `licences.txt` there, which LeafPeek's tool makes ([browser-reader.md](../../docs/browser-reader.md)). When the list does not come, the two links stand there alone; without a reader the whole passage is left out.
+- **The programs in the pages' own scripts** are in `app/licences/web.ts` with their texts, since the build takes the notices out: React, Next.js, and what Next.js adds, also in its file for older browsers. They were found by a
+  build with `productionBrowserSourceMaps`, which names the packages behind each script.
+- **`test/plain/licences.test.ts` compares** those texts with the installed packages, and FFmpeg's facts with the reader's list. It also fails when Next.js's file for older browsers is another one than was looked at, and says where its versions
+  stand. **It does not see a new package in the other scripts.** Whoever takes a new version of Next.js, or a new package for the pages, builds once with those source maps and looks.
 
 ## Signing in with a name alone
 
@@ -400,6 +428,13 @@ It runs at Vercel and Supabase, and none of the containers is there. [official-s
 - After each migration `scripts/site/closed.ts` looks in the real database for a table that is open to Supabase's web access. One stops the command.
 - After the switch, ending the command undoes nothing. So it says that the new version is live, and prints the line that goes back.
 
+**The limits on requests are rules of Vercel's firewall** (`scripts/site/firewall.ts`; [official-site.md](official-site.md) says how they are set)
+
+- They are there so that one visitor cannot use up what is meant for all.
+- **They are not in our code,** since Vercel gives the reader's files out with no program of ours. They stay from one version to the next, and change without a new one.
+- The repository has them word for word. The command compares Vercel's with these, and tests hold them against the requests of our pages and of the command.
+- One that is missing does not stop a new version, since the version is not to blame.
+
 **Secrets**
 
 - `prepare` gives them to Vercel through standard input. They stand in no argument, where other programs of the computer could read them, and in no output.
@@ -424,7 +459,7 @@ It runs at Vercel and Supabase, and none of the containers is there. [official-s
 
 ## Not yet
 
-- A limit on requests, so the app must not be open to the internet.
+- A limit on requests in Docker, so such a copy must not be open to the internet.
 - The reader in the Docker image.
 - What the browser keeps on another computer, as a file, or removed by a button.
 - Help with a slow computer, and with a reader that says nothing.

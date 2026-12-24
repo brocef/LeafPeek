@@ -7,7 +7,8 @@ import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
 import { DEVELOPMENT_KEY } from "../settings.ts";
-import { expire, hearsNews, ourCookies, startChromium } from "./chromium.ts";
+import { ONLY_NOW } from "../visitor.ts";
+import { expire, hearsNews, namesOfCookies, ourCookies, startChromium } from "./chromium.ts";
 import { Front, NAMES } from "./front.ts";
 
 const HOME = "https://play.example/";
@@ -69,20 +70,30 @@ async function signIn(): Promise<void> {
   await hearsNews(page, () => page.getByRole("link", { name: "Authorize" }).click());
   await page.getByRole("navigation").getByRole("link", { name: server.discord.player.global_name, exact: true }).waitFor();
 }
-/** Puts there what a reader keeps for one player: a file of this size, the list, and the mark. */
+/** Puts there what a reader keeps for one player: a file of this size and the list, in both copies, and the mark. */
 const keeps = (part: string, size: number) => page.evaluate(async ([part, size]) => {
-  const opening = indexedDB.open(`leafpeek:${part}`, 1);
-  opening.onupgradeneeded = () => opening.result.createObjectStore("files");
-  await new Promise((done, fail) => { opening.onsuccess = done; opening.onerror = fail; });
-  const change = opening.result.transaction("files", "readwrite");
-  change.objectStore("files").put(new Uint8Array(size), "a");
-  change.objectStore("files").put({ format: 1, savedAt: 1, files: new Map([["a", size]]) }, "/list");
-  await new Promise((done) => { change.oncomplete = done; });
-  opening.result.close();
+  const { storageBuckets } = navigator as unknown as { storageBuckets: { open(name: string): Promise<{ indexedDB: IDBFactory }> } };
+  const bucket = await storageBuckets.open("leafpeek-second");
+  for (const browsers of [indexedDB, bucket.indexedDB]) {
+    const opening = browsers.open(`leafpeek:${part}`, 1);
+    opening.onupgradeneeded = () => opening.result.createObjectStore("files");
+    await new Promise((done, fail) => { opening.onsuccess = done; opening.onerror = fail; });
+    const change = opening.result.transaction("files", "readwrite");
+    change.objectStore("files").put(new Uint8Array(size), "a");
+    change.objectStore("files").put({ format: 1, savedAt: 1, count: 1, files: new Map([["a", size]]) }, "/list");
+    await new Promise((done) => { change.oncomplete = done; });
+    opening.result.close();
+  }
   localStorage.setItem(`leafpeek-kept-${part}`, "yes");
 }, [part, size] as const);
-/** The parts that this browser holds something of: by the databases, and by the marks. */
-const kept = (on = page) => on.evaluate(async () => [(await indexedDB.databases()).map(({ name }) => name!.replace("leafpeek:", "")).sort(), Object.keys(localStorage).map((name) => name.replace("leafpeek-kept-", "")).sort()]);
+/** The parts that this browser holds something of: by the databases, which must be the same in both storages, and by the marks. */
+const kept = (on = page) => on.evaluate(async () => {
+  const { storageBuckets } = navigator as unknown as { storageBuckets: { open(name: string): Promise<{ indexedDB: IDBFactory }> } };
+  const bucket = await storageBuckets.open("leafpeek-second");
+  const [one, two] = await Promise.all([indexedDB, bucket.indexedDB].map(async (browsers) => (await browsers.databases()).map(({ name }) => name!.replace("leafpeek:", "")).sort()));
+  if (one.join() !== two.join()) throw new Error(`the first storage holds ${one.join()}, and the second ${two.join()}`);
+  return [one, Object.keys(localStorage).map((name) => name.replace("leafpeek-kept-", "")).sort()];
+});
 const both = () => [part, OTHER].sort();
 const isThere = async () => (await accounts.ask("select from auth.identities where provider_id = $1", [server.discord.player.id])).length === 1;
 /** Another tab that has a part's data open and does not let them go. */
@@ -108,7 +119,7 @@ describe("the account", () => {
     await page.waitForURL(`${SIGN_IN}?problem=deleted`);
     await says(DONE);
     expect(await page.getByRole("alert").filter({ hasText: /\S/ }).count()).toBe(0); // it is no warning
-    expect([await kept(), await isThere(), await ourCookies(context)]).toEqual([[[OTHER], [OTHER]], false, []]);
+    expect([await kept(), await isThere(), await namesOfCookies(context)]).toEqual([[[OTHER], [OTHER]], false, ONLY_NOW]);
   });
 
   it("stays with everything when the player keeps it, presses Escape or leaves", async () => {
@@ -170,7 +181,7 @@ describe("the account", () => {
         await expire(context);
         expect(await button("Keep my account").count()).toBe(0); // nobody can promise that now
         await press("Not now"); // the page follows the news again
-        await page.evaluate(() => dispatchEvent(new Event("online")));
+        await page.evaluate(() => dispatchEvent(new Event("online"))).catch(() => undefined); // it may have gone to the sign-in page by itself already
       }
       await page.waitForURL(`${SIGN_IN}?problem=perhaps_deleted`);
       await says(PERHAPS);
@@ -214,7 +225,7 @@ it("the data of this player alone go also while the sign-in is away, and the acc
   await says(/^This deletes what LeafPeek keeps for you in this browser \(3 MB\): /);
   await press("Delete my data here");
   await page.waitForURL(`${SIGN_IN}**`);
-  expect([await kept(), await isThere(), await ourCookies(context)]).toEqual([[[OTHER], [OTHER]], true, []]);
+  expect([await kept(), await isThere(), await namesOfCookies(context)]).toEqual([[[OTHER], [OTHER]], true, ONLY_NOW]);
 });
 
 describe("the privacy page", () => {

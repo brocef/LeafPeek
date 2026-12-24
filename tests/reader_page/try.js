@@ -60,7 +60,9 @@ try {
   await shown(() => document.querySelector("#stop:enabled") && document.querySelector("#numbers"));
   document.querySelector("#anew").click();
   await shown(() => /^(Loading|Ready)/.test(document.querySelector("[role=status]").textContent) && !document.querySelector("#numbers"));
-  await tell("/told", { overview, troubles, debuggerPage, numbers, after, shares, share });
+  const links = {};
+  for (const link of document.querySelectorAll('.strip a[href*="/reader/"]')) links[link.textContent] = [link.href.split("/").at(-1), await fetch(link.href).then((answer) => answer.text())];
+  await tell("/told", { links, overview, troubles, debuggerPage, numbers, after, shares, share });
 } catch (error) {
   await tell("/failed", String(error?.stack ?? error));
 }

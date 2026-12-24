@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Web app: a late answer cannot change another account''s cookie'
-stage: request
+stage: completed
 priority: medium
 effort: medium
 parent: leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-the-rest-of-the-leafpeek-server-once-the-owner-chooses-how-pictures-are-taken
