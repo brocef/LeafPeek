@@ -844,8 +844,8 @@ def test_the_view_says_how_reading_goes(tmp_path):
     """Criteria 5 and 6, and 13's keys: observations go straight to the engine, so no thread and no real time is involved."""
     host = leafpeek.Host(PushInput(), tmp_path / "player", [], local=True)
     view = host.view()
-    assert set(view) == OLD_KEYS | {"reading", "declarations", "values", "unsaved", "icons", "text_size", "earlier", "share"}
-    assert {key for p in view["plugins"] for key in p} == OLD_PLUGIN_KEYS | {"settings", "own_page", "web_panel", "groups"}
+    assert set(view) == OLD_KEYS | {"reading", "declarations", "values", "unsaved", "icons", "text_size", "earlier", "share", "now"}
+    assert {key for p in view["plugins"] for key in p} == OLD_PLUGIN_KEYS | {"settings", "own_page", "web_panel", "groups", "explains"}
     assert view["reading"] == {"state": "waiting", "reason": None, "per_second": None}
     assert json.dumps(host.view(), allow_nan=False) == json.dumps(host.view(), allow_nan=False)
     blank, window = np.zeros((48, 64, 3), np.uint8), GameWindow(1, "MapleStory Worlds", "MapleStory Worlds", Rect(0, 0, 64, 48), Size(64, 48))

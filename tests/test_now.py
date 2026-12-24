@@ -1,0 +1,365 @@
+"""The host's line for each panel: what is read of it, or which part does not read and why (work item
+2026-12-23-leafpeek-says-what-it-is-reading-now-and-exactly-which-part-of-it-cannot-be-read-and-why-on-the-web-page-and, step 4 of its plan). That a reader gives a code only where it is true is
+tested in test_unread.py, with a picture for each; here is what is said of it."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from itertools import combinations
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import leafpeek
+from leafpeek.builtin.descriptions import LABELS, REASONS, EquipmentNumbers, Stat
+from leafpeek.builtin.player_shop import PlayerShop
+from leafpeek.engine.analysis import ReadArea, UnreadPart
+from leafpeek.engine.inputs import PushInput
+from leafpeek.engine.loop import BUILT_IN_EXTENSIONS, Looked
+from leafpeek.engine.reading_status import ReadingStatus
+from leafpeek.engine.state import Accepted
+from leafpeek.extend import Extension, PanelDefinition, PanelPlace, Reader, Reading, Reasons, Unread, AreaSpec
+from leafpeek.host import now as hosts
+from leafpeek.host.now import HOLDS, SHORT, Explains, Now, explained, sentences
+from leafpeek.host.plugins import find
+
+PANEL_OF = {reader.name: reader.panel for extension in BUILT_IN_EXTENSIONS for reader in extension.readers}
+SELLER, TITLE, ITEM = "Secretseller", "Secret title", "Green Napoleon"
+PLUGINS = {manifest.name: manifest.explains for manifest in find([Path(leafpeek.__file__).parent / "plugins"])}
+MARKET = {"market_analyzer": PLUGINS["market_analyzer"]}
+
+
+def area(reason=""):
+    return ReadArea(0, 0, 10, 10, reason)
+
+
+def part(name, code, **facts):
+    return UnreadPart("descriptions", name, code, tuple(facts.items()), (0, 0, 1, 1))
+
+
+def row(number, code="covered"):
+    return UnreadPart("player_shop", "row", code, (("row", number), ("name", "not_read"), ("price", "not_read")), (0, 0, 1, 1))
+
+
+POINTER = part("name", "covered", box=1)
+KNOCKBACK = part("stat", "value_unread", box=1, line=4, stat="Knockback Chance", lines=5, read=4)
+
+
+def shop(seller=SELLER):
+    return PlayerShop(TITLE, seller, ())
+
+
+def item(name=ITEM, stats=(Stat("DEX", 4, 1),)):
+    return (EquipmentNumbers(stats, 5, "Hat", name, 0, None, (0, 0, 10, 10), False),)
+
+
+class Player:
+    """What is said after each picture. `see` gives the panels' places, the parts that do not read, and the values."""
+
+    def __init__(self, panel_of=PANEL_OF):
+        self.now, self.time = Now(panel_of), 100.0
+
+    def see(self, areas, *unread, seconds=0.5, visible=True, telling=None, **values):
+        self.time += seconds
+        areas = areas if isinstance(areas, dict) else dict.fromkeys(areas, area())
+        self.now.see(Looked(areas, (100, 100), None, unread, self.time), {name: Accepted(value, self.time, visible) for name, value in values.items()})
+        return self.says(telling)
+
+    def rest(self, *given, **more):
+        """The same for as long as a sentence has to hold."""
+        for _ in range(4):
+            said = self.see(*given, **more)
+        return said
+
+    def says(self, telling=None):
+        return {entry["panel"]: entry["reads"] if entry["reads"] else [" ".join(filter(None, (one["text"], one["do"]))) for one in entry["unread"]] for entry in self.now.entries(telling or {})}
+
+
+# --- the words -----------------------------------------------------------------------------------------------------------------------
+
+
+SENTENCES = [
+    ([part("box", "covered", box=1)], "The mouse pointer lies where the name of the item begins, so no item details are read.", "Move the mouse a little up or down.",
+     "The pointer is where the name begins: move it"),
+    ([part("box", "covered", box=2)], "The mouse pointer lies where the name of the worn item begins, so no item details are read.", "Move the mouse a little up or down.",
+     "The pointer is where the name begins: move it"),
+    ([part("box", "no_dot", box=1)], "LeafPeek does not find where the name of the item begins, so no item details are read.", "", "The beginning of the name was not found"),
+    ([part("box", "gave_up")], "Too many places look like item details, so none are read.", "", "Too many places look like item details"),
+    ([part("box", "normal_size")], "Item details do not read in a shared picture of the game at this size.", "They read from a window at least 1,440 pixels tall, with UI Size Ideal.",
+     "Item details do not read at this picture size"),
+    ([POINTER], "The mouse pointer lies on the line of the name of the item, which does not read.", "Move the mouse a little up or down.", "The pointer is on the item's name: move it"),
+    ([part("name", "no_ink", box=1)], "The name of the item does not read.", "", "The item's name does not read"),
+    ([part("name", "letters_unread", box=1)], "The name of the item does not read.", "", "The item's name does not read"),
+    ([part("name", "letters_unread", box=2)], "The name of the worn item does not read.", "", ""),
+    ([part("name", "several_texts", box=1)], "The name of the item does not read for certain.", "", "The item's name does not read for certain"),
+    ([part("name", "wrong_colour", box=1)], "The name of the item does not read for certain.", "", "The item's name does not read for certain"),
+    ([part("name", "no_such_item", box=1)], "The name of the item, as read, is not in LeafPeek's list.", "", "The item's name is not in LeafPeek's list"),
+    ([KNOCKBACK], "“Knockback Chance” of the item does not read.", "", "“Knockback Chance” does not read"),
+    ([KNOCKBACK, part("stat", "change_unread", box=1, line=1, stat="STR")], "“Knockback Chance” and “STR” of the item do not read.", "", "2 lines of the item's stats do not read"),
+    ([part("stat", "sum_differs", box=1, line=1, stat="STR")], "“STR” of the item reads, but its numbers do not add up.", "", "“STR” does not add up"),
+    ([part("stat", "word_unread", box=1, line=1, stat="Type")], "LeafPeek finds no word it knows after “Type” of the item.", "", ""),
+    ([part("stat", "label_unread", box=1, line=3)], "A line of the stats of the item does not read.", "", "A line of the item's stats does not read"),
+    ([part("stat", "no_value", box=1, line=3), part("stat", "label_unread", box=1, line=4)], "2 lines of the stats of the item do not read.", "", "2 lines of the item's stats do not read"),
+    ([part("stats", "no_last_line", box=1, lines=4, read=4)], "The last line of the stats of the item was not found.", "", "The last line of its stats was not found"),
+    ([part("stats", "no_type", box=1, lines=4, read=4)], "None of the lines found says the type of the item.", "", "The item's type was not found"),
+    ([part("requirement", "unread", box=1, need="level")], "The level that the item needs does not read.", "", "The level the item needs does not read"),
+    ([part("requirement", "unread", box=1, need="level"), part("requirement", "unread", box=1, need="str")], "The level and STR that the item needs do not read.", "", "2 of the item's needs do not read"),
+    ([part("jobs", "unread", box=1)], "The row with the jobs of the item does not read.", "", "The row of the item's jobs does not read"),
+    ([row(3)], "Something covers row 3 from the top.", "", ""),
+    ([row(2), row(3), row(4)], "Something covers rows 2, 3 and 4 from the top.", "", ""),
+    ([row(3, "in_view")], "Row 3 from the top does not read, though nothing covers it.", "", "Row 3 of the shop does not read"),
+    ([row(1, "in_view"), row(3, "in_view")], "Rows 1 and 3 from the top do not read, though nothing covers them.", "", "2 rows of the shop do not read"),
+    ([row(5, "perhaps_covered")], "Row 5 from the top does not read.", "", ""),
+    ([row(5, "perhaps_covered"), row(6, "perhaps_covered")], "Rows 5 and 6 from the top do not read.", "", ""),
+    ([UnreadPart("player_shop", "seller", "unread")], "The seller's name does not read.", "", "The seller's name does not read"),
+    ([UnreadPart("minimap", "map", "unreadable")], "The map's name does not read.", "", ""),
+    ([UnreadPart("minimap", "map", "not_in_table")], "LeafPeek does not know a map with the name shown.", "", ""),
+]
+
+
+@pytest.mark.parametrize("parts, text, do, short", SENTENCES, ids=lambda one: one if isinstance(one, str) else None)
+def test_the_words(parts, text, do, short):
+    (said,) = sentences(PANEL_OF.get(parts[0].reader), parts)
+    assert (said.text, said.do, said.short) == (text, do, short)
+
+
+def test_every_code_that_a_built_in_reader_declares_has_a_sentence_here():
+    """Whoever adds a code must say what a player is told of it."""
+    declared = {(extension.name, name, code) for extension in BUILT_IN_EXTENSIONS for name, codes in extension.reasons.parts.items() for code in codes}
+    assert declared <= {(one.reader, one.part, one.code) for parts, *_ in SENTENCES for one in parts} | {("descriptions", "stat", "value_unread")}
+    assert not [said.text for parts, *_ in SENTENCES for said in sentences(PANEL_OF[parts[0].reader], parts) if "part" in said.text.split()]
+
+
+def test_no_short_form_is_longer_than_the_overlay_has_room_for():
+    """With any stat of the list, and any of the needs."""
+    stats = [[part("stat", code, box=1, line=1, stat=label)] for label in LABELS for code in REASONS.parts["stat"]]
+    stats += [[part("stat", "value_unread", box=1, line=n, stat=label) for n, label in enumerate(LABELS)]]
+    needs = [[part("requirement", "unread", box=1, need=need) for need in some] for n in range(1, 7) for some in combinations(REASONS.facts["need"], n)]
+    for parts in [*stats, *needs, *(given for given, *_ in SENTENCES)]:
+        for said in sentences(PANEL_OF[parts[0].reader], parts):
+            assert len(said.short) <= SHORT and not re.search(r"[{}]", said.text + said.do + said.short)
+
+
+def test_the_panels_are_called_as_the_web_library_calls_them():
+    listed = json.loads((Path(__file__).parents[1] / "web/library/src/read/panels.json").read_text(encoding="utf-8"))
+    assert {one["panel"]: one["shown_as"] for one in listed} == {panel: hosts.title_of(panel) for panel in set(PANEL_OF.values())}
+
+
+# --- what is said, and when ---------------------------------------------------------------------------------------------------------
+
+
+def test_what_is_read_is_said_of_the_panels_that_can_tell():
+    said = Player().rest(["exp_text", "minimap", "inventory", "player_shop", "descriptions"], player_shop=shop(), equipment_numbers=item())
+    assert said == {"descriptions": "The item's name and stats are read.", "player_shop": "The seller's name and every row in sight are read.", "minimap": "The map's name is read.",
+                    "status_bar": [], "inventory": []}
+
+
+def test_an_item_without_stats_is_not_said_to_have_them():
+    assert Player().rest(["descriptions"], equipment_numbers=item(stats=None)) == {"descriptions": "The item's name is read."}
+
+
+def test_a_small_minimap_that_shows_no_name_is_no_fault():
+    assert Player().rest({"minimap": area("no_name_shown")}) == {"minimap": []}
+    assert Player().rest({"minimap": area("not_in_table")}) == {"minimap": ["LeafPeek does not know a map with the name shown."]}
+
+
+def test_a_panel_that_is_not_open_has_no_entry():
+    assert Player().rest([]) == {}
+    player = Player()
+    player.rest(["player_shop"], player_shop=shop(None))
+    assert player.see(["exp_text"]) == {"status_bar": []}
+
+
+def test_nothing_is_said_to_be_read_beside_a_part_that_does_not():
+    player = Player()
+    assert player.rest(["player_shop"], row(2), player_shop=shop()) == {"player_shop": ["Something covers row 2 from the top."]}
+    assert player.rest(["descriptions"], KNOCKBACK, equipment_numbers=item(stats=None)) == {"descriptions": ["“Knockback Chance” of the item does not read."]}
+
+
+def test_a_box_of_which_nothing_reads_has_an_entry_though_its_panel_has_no_place():
+    assert Player().rest(["exp_text"], part("box", "no_dot", box=1)) == {
+        "descriptions": ["LeafPeek does not find where the name of the item begins, so no item details are read."], "status_bar": []}
+
+
+def test_the_values_of_an_identity_check_say_nothing():
+    """The last values are kept then, and are not of this picture."""
+    assert Player().rest(["player_shop", "descriptions"], visible=False, player_shop=shop(None), equipment_numbers=item()) == {"descriptions": [], "player_shop": []}
+
+
+def test_the_hovered_item_comes_before_the_worn_one_and_what_can_be_done_first():
+    said = Player().rest(["descriptions", "player_shop"], part("name", "letters_unread", box=2), KNOCKBACK, POINTER, row(1), player_shop=shop(None))
+    assert said == {"descriptions": ["The mouse pointer lies on the line of the name of the item, which does not read. Move the mouse a little up or down.",
+                                     "“Knockback Chance” of the item does not read.", "The name of the worn item does not read."],
+                    "player_shop": ["The seller's name does not read.", "Something covers row 1 from the top."]}
+
+
+@pytest.mark.parametrize("pace", [0.2, 0.5, 1.3])
+def test_a_sentence_comes_once_it_has_held_and_goes_at_once(pace):
+    player, held = Player(), 0.0
+    assert player.see(["descriptions"], POINTER, seconds=pace) == {"descriptions": []}
+    while (held := held + pace) < HOLDS - 1e-6:
+        assert player.see(["descriptions"], POINTER, seconds=pace) == {"descriptions": []}
+    assert player.see(["descriptions"], POINTER, seconds=pace)["descriptions"][0].startswith("The mouse pointer")
+    assert player.see(["descriptions"], seconds=pace, equipment_numbers=item()) == {"descriptions": []}  # not said to be read either, yet
+
+
+def test_no_sentence_comes_while_the_fault_changes_with_every_picture():
+    player = Player()
+    for n in range(12):
+        assert player.see(["player_shop"], row(1 + n % 5), player_shop=shop()) == {"player_shop": []}
+        assert player.see(["player_shop"], player_shop=shop()) == {"player_shop": []}
+
+
+def test_one_sentence_stays_while_another_comes_and_goes():
+    player = Player()
+    player.rest(["player_shop"], row(6, "in_view"), player_shop=shop())
+    for n in range(6):
+        assert player.see(["player_shop"], row(6, "in_view"), *([row(1)] if n % 2 else []), player_shop=shop()) == {"player_shop": ["Row 6 from the top does not read, though nothing covers it."]}
+
+
+def test_nothing_stays_when_the_pictures_stop_or_the_clock_goes_back():
+    player = Player()
+    player.rest(["descriptions"], POINTER)
+    assert player.see([]) == {} and player.see(["descriptions"], POINTER) == {"descriptions": []}
+    player.rest(["descriptions"], POINTER)
+    player.time = 5.0
+    assert player.see(["descriptions"], POINTER) == {"descriptions": []}
+    player.rest(["descriptions"], POINTER)
+    assert player.says()["descriptions"]  # it holds anew from there, and does not wait until the clock is where it was
+
+
+def test_the_same_picture_asked_twice_counts_once():
+    player = Player()
+    looked = Looked({"descriptions": area()}, (9, 9), None, (POINTER,), 1.0)
+    for _ in range(9):
+        player.now.see(looked, {})
+    assert player.says() == {"descriptions": []}
+
+
+# --- readers of others --------------------------------------------------------------------------------------------------------------
+
+
+class Whole(PanelDefinition):
+    name, areas = "quest_log", {"all": AreaSpec(0, 0, 8, 8)}
+
+    def locate(self, pixels):
+        return PanelPlace(0, 0)
+
+
+class Quests(Reader):
+    name, panel, area, produces = "somebody.quests", "quest_log", "all", ("somebody.quest",)
+    parts = (Unread("step", "torn", (("step", 2),)),)
+
+    def read(self, area):
+        return {"somebody.quest": Reading.of("Find " + SELLER, self.parts)}
+
+
+def with_quests(monkeypatch, folder, parts=Quests.parts):
+    """A host whose engine has somebody's own reader, after as many pictures as a sentence needs; and its view."""
+    from leafpeek.engine import loop
+    monkeypatch.setattr(Quests, "parts", parts)
+    monkeypatch.setattr(loop, "BUILT_IN_EXTENSIONS", [*BUILT_IN_EXTENSIONS, Extension("somebody", panels=[Whole()], readers=[Quests()], reasons=Reasons({"step": ("torn",)}, {"step": None}))])
+    clock = [0.0]
+    host = leafpeek.Host(frames := PushInput(clock=lambda: clock[0]), folder)
+    for _ in range(3):
+        clock[0] += 0.6
+        frames.submit(np.zeros((48, 64, 3), np.uint8))
+        host.engine.process(frames.poll())
+        host._now.see(*reversed(host.engine.state._of_one_picture()))
+    return host, host.view()
+
+
+def test_a_code_without_words_from_a_reader_of_others(monkeypatch, tmp_path):
+    """Criterion 11, from the reader to the view. The page is tested in web/library/test/pages/now.test.tsx, and the overlay in test_overlay_layout.py."""
+    _, view = with_quests(monkeypatch, tmp_path)
+    assert view["now"] == [{"panel": "quest_log", "title": "Quest log", "reads": None,
+                            "unread": [{"text": "This part does not read.", "do": "", "short": "Quest log: This part does not read.", "told_by": []}]}]
+
+
+def test_several_parts_without_words_are_one_sentence_and_a_long_title_is_cut():
+    many = [UnreadPart("somebody.quests", "step", "torn", (("step", n),)) for n in range(3)]
+    (said,) = sentences("the_log_of_all_the_quests_of_the_game", many)
+    assert said.text == "3 parts do not read." and said.short.endswith("…: 3 parts do not read.") and len(said.short) == SHORT
+
+
+# --- who else says it --------------------------------------------------------------------------------------------------------------
+
+
+def told(player, telling):
+    return {one["text"]: one["told_by"] for entry in player.now.entries(telling) for one in entry["unread"]}
+
+
+def test_the_market_analyzer_says_it_of_an_item_only_in_a_shop_whose_seller_reads():
+    player = Player()
+    player.rest(["descriptions"], KNOCKBACK)
+    assert list(told(player, MARKET).values()) == [[]]  # an item of the inventory, of which it says nothing
+    player.rest(["descriptions", "player_shop"], KNOCKBACK, row(6, "in_view"), player_shop=shop())
+    assert told(player, MARKET) == {"“Knockback Chance” of the item does not read.": ["market_analyzer"], "Row 6 from the top does not read, though nothing covers it.": []}
+    player.rest(["descriptions", "player_shop"], KNOCKBACK, player_shop=shop(None))
+    assert told(player, MARKET) == {"“Knockback Chance” of the item does not read.": [], "The seller's name does not read.": ["market_analyzer"]}
+    assert list(told(player, {}).values()) == [[], []]
+
+
+def test_no_plugin_speaks_for_the_worn_item():
+    player = Player()
+    player.rest(["descriptions", "player_shop"], part("box", "covered", box=2), player_shop=shop())
+    assert list(told(player, PLUGINS).values()) == [[]]
+
+
+def test_the_debugger_says_each_part_of_the_two_readers():
+    player = Player()
+    player.rest(["descriptions", "player_shop"], KNOCKBACK, row(2), player_shop=shop(None))
+    assert told(player, {"debugger": PLUGINS["debugger"]}) == {"“Knockback Chance” of the item does not read.": ["debugger"], "Something covers row 2 from the top.": ["debugger"],
+                                                               "The seller's name does not read.": []}
+
+
+def test_what_a_plugin_yaml_explains():
+    assert explained(None) == ((), False)
+    assert explained([{"panel": "a"}, {"panel": "b", "part": "c", "beside": "d", "group": "e"}]) == ((Explains("a"), Explains("b", "c", "d", "e")), False)
+    for wrong in ("a", 3, {"panel": "a"}, [{"part": "a"}], [{"panel": 3}], [{"panel": "a", "other": "b"}], [["a"]], [{True: "a", "panel": "a"}]):
+        assert explained(wrong) == ((), True)
+
+
+def test_a_wrong_entry_leaves_the_plugin_and_says_so(tmp_path, caplog):
+    (tmp_path / "one").mkdir()
+    (tmp_path / "one/plugin.yaml").write_text("title: One\ncommand: [python, main.py]\nexplains: [{panel: descriptions}, {part: name}]", encoding="utf-8")
+    with caplog.at_level(logging.WARNING, "leafpeek"):
+        (found,) = find([tmp_path])
+    assert found.explains == (Explains("descriptions"),) and len(caplog.records) == 1 and "explains" in caplog.text
+
+
+def test_the_groups_named_are_groups_of_the_plugin():
+    for manifest in find([Path(leafpeek.__file__).parent / "plugins"]):
+        assert {one.group for one in manifest.explains} <= {None, *(group.name for group in manifest.groups)}
+
+
+# --- the view ----------------------------------------------------------------------------------------------------------------------
+
+
+def test_the_view_has_it_while_pictures_come_and_names_only_plugins_that_run(monkeypatch, tmp_path):
+    host, view = with_quests(monkeypatch, tmp_path)
+    host._plugins.all[0].manifest  # there are some, and none was started
+    monkeypatch.setattr(type(host._plugins.all[0]), "on", True, raising=False)
+    host._now.entries, asked = lambda telling: asked.append(telling) or [], []
+    assert host.view()["now"] == [] and asked[0].keys() == {one.manifest.name for one in host._plugins.all if one.on}
+    host._plugins.all[0].problem = "It stopped"
+    host.view()
+    assert host._plugins.all[0].manifest.name not in asked[1]
+    host.engine.state.reading = ReadingStatus("no_picture", None, None)
+    assert host.view()["now"] == [] and len(asked) == 2
+    assert {one["name"]: one["explains"] for one in view["plugins"]}["market_analyzer"] == [
+        {"panel": "player_shop", "part": "seller", "beside": None, "group": None}, {"panel": "descriptions", "part": None, "beside": "player_shop", "group": "checks"}]
+
+
+def test_nothing_read_from_the_game_is_in_it(monkeypatch, tmp_path):
+    """Criterion 14: no seller, title, item or other text."""
+    player = Player()
+    for seller in (SELLER, None):
+        player.rest(["descriptions", "player_shop", "minimap", "name_folded_text"], *([] if seller else [POINTER, KNOCKBACK, row(1)]), player_shop=shop(seller), equipment_numbers=item(), character_name=SELLER)
+        written = json.dumps(player.now.entries(PLUGINS))
+        assert "is read" in written or "not read" in written
+        assert not [secret for secret in (SELLER, TITLE, ITEM, "Secret") if secret in written]
+    assert SELLER not in json.dumps(with_quests(monkeypatch, tmp_path)[1]["now"])

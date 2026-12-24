@@ -26,6 +26,7 @@ from leafpeek.host import early, logs
 from leafpeek.host import plugins as bridge
 from leafpeek.host.collecting import REPORT_WAIT
 from leafpeek.host.hide import Hide
+from leafpeek.host.now import Now
 from leafpeek.host import settings as declared
 from leafpeek.host.ui_parts import BIGGEST  # the largest page offset: JavaScript and Python's floats both hold it exactly
 
@@ -139,6 +140,7 @@ class Host:
         read_from = getattr(collector, "read_from", None)
         if read_from is not None:
             read_from(self.engine)
+        self._now = Now(self.engine._panel_of)
         self._collector = collector
         self._plugins = bridge.Plugins(manifests, self.folder / "plugin-data", self.engine.subscribe, lambda name: self._values[name],
                                        logs=self.logs / "plugins", sizes=self.log_sizes, collector=collector, hide=self._hide, held=checking, run=self._runs_as)
@@ -297,6 +299,7 @@ class Host:
                 "values": self._status_bar_values(now),
                 "reading": {"state": reading.state, "reason": reading.reason.value if reading.reason is not None else None,
                             "per_second": reading.per_second},
+                "now": self._now.entries({p.manifest.name: p.manifest.explains for p in self._plugins.all if p.on and not p.shown_problem}) if reading.state == "reading" else [],
                 "declarations": self._declarations(),
                 "plugins": [self._plugin_view(p, drawing) for p, drawing in plugins],
                 "icons": self._icons.versions(frozenset().union(*(drawing.items for _, drawing in plugins))) if self._icons is not None else None,
@@ -366,7 +369,8 @@ class Host:
         values = self._values[name]
         return {"name": name, "title": plugin.manifest.title, "short_title": plugin.manifest.short_title, "on": plugin.on,
                 "problem": self.for_player(plugin.shown_problem), "started": values["started"], "settings": dict(values),
-                "own_page": self._has_own_page(name), "groups": [dataclasses.asdict(group) for group in plugin.manifest.groups], **drawing.to_json()}
+                "own_page": self._has_own_page(name), "groups": [dataclasses.asdict(group) for group in plugin.manifest.groups],
+                "explains": [dataclasses.asdict(one) for one in plugin.manifest.explains], **drawing.to_json()}
 
     def _declarations(self) -> dict[str, list[dict[str, Any]]]:
         """Every setting this host takes from a display, for the core and each plugin in the order of the view's plugins, so that a
@@ -506,6 +510,7 @@ class Host:
         newest, new = self.engine.state.picture_time, self.engine.state.new_picture_time  # before the values, as `_status_bar_values` says
         values, looked = self.engine.state._of_one_picture()
         areas = looked.areas
+        self._now.see(looked, values)
         self._scale = max((area.scale for area in areas.values()), default=self._scale)  # without a status bar, the last one known
         if (picture := self.engine.state.picture) is not None and (picture, self._scale) != self._seen:  # once for each change of size or display mode
             self._seen = (picture, self._scale)

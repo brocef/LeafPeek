@@ -742,7 +742,7 @@ def box(code, **facts):
 
 BOXES = {"no_dot": (("Name not read", "LeafPeek does not find where its name begins, so it reads nothing of it."), "Its name was not found"),
          "covered": (("Name not read", POINTER), "The pointer hides the name: move up or down"),
-         "normal_size": (("Name not read", "Item details do not read in a shared picture of the game at this size. They read from a window at least 1,440 pixels tall, with UI Size Ideal."), None)}
+         "normal_size": (("Name not read", "Item details do not read in a shared picture of the game at this size. They read from a window at least 1,440 pixels tall, with UI Size Ideal."), "Item details do not read at this picture size")}
 
 
 @pytest.mark.parametrize("code", BOXES)

@@ -2567,3 +2567,157 @@ def test_a_dragged_card_missing_for_three_seconds_comes_back_as_a_new_card():
 def test_a_card_whose_drag_ended_while_it_was_missing_comes_back_as_a_new_card():
     pictures = [([_box("a", 100)], 0.0), ([_box("a", 400, dragged=(700, 300))], 0.1), ([], 0.2), ([_box("a", 250)], 0.3)]
     assert _sizes_after(pictures)[1] == 250
+
+
+# ------------------------------------------------------------------------------------------- what does not read, in one line
+
+
+def unread(*shorts, told_by=(), do=""):
+    """The view's `now` with one panel, of which these parts do not read."""
+    return [{"panel": "descriptions", "title": "Item descriptions", "reads": None,
+             "unread": [{"text": f"{short}, in full.", "do": do, "short": short, "told_by": list(told_by)} for short in shorts]}]
+
+
+def unread_line(shapes):
+    """The one line and its surface, or None: a text by itself in `lichen`, which no card and no notice has."""
+    found = [s for s in shapes if isinstance(s, Text) and s.text.startswith("The ")]
+    assert len(found) <= 1
+    return (found[0], next(s for s in surfaces(shapes) if rect_of(s).holds((found[0].x, found[0].y)) and s.height < 40)) if found else None
+
+
+NAME = "The item's name does not read"
+
+
+def with_now(now, *plugins, **given):
+    screen, clock = screen_for(list(plugins), **given)
+    screen.view["now"] = now
+    return screen, clock
+
+
+def test_one_quiet_line_under_the_dock_says_what_does_not_read():
+    from test_host import plugin
+    screen, _ = with_now(unread(NAME, "The other"), plugin("One", [[("hello",)]]))
+    shapes = screen.now(picture=PICTURE)
+    text, surface = unread_line(shapes)
+    dock = surfaces(shapes)[-1]
+    assert text.text == NAME and text.colour == look.colour("lichen").hex and not [s for s in deep(shapes) if isinstance(s, Text) and s.text in ("!", "i", "✕")]
+    assert surface.x == dock.x and dock.y + dock.height < surface.y < dock.y + dock.height + 10
+
+
+def test_the_line_moves_nothing_when_it_comes_and_goes():
+    from test_host import plugin
+    screen, now = with_now([], plugin("One", [[("hello",)]]), plugin("Two", [[("hello",)]] * 12))
+    screen.view["notices"] = [{"text": "Some news", "tone": "info"}]
+    places = lambda shapes: [(type(s), s.x, s.y) for s in deep(shapes) if hasattr(s, "x")]  # noqa: E731
+    before = places(screen.now(picture=PICTURE))
+    screen.view["now"], now[0] = unread(NAME), 0.1
+    shapes = screen.now(picture=PICTURE)
+    text, surface = unread_line(shapes)
+    assert [one for one in places(shapes) if one not in ((Text, text.x, text.y), (RoundedBox, surface.x, surface.y))] == before
+    notice = next(s for s in surfaces(shapes) if any(t.text == "Some news" and rect_of(s).holds((t.x, t.y)) for t in deep(shapes) if isinstance(t, Text)))
+    assert surface.y > notice.y + notice.height - 0.01  # under the notices, which have the first place
+
+
+def test_the_line_is_what_the_player_can_do_something_about_first():
+    screen, _ = with_now([*unread(NAME), *unread("The pointer is on it: move it", do="Move the mouse.")])
+    assert unread_line(screen.now(picture=PICTURE))[0].text == "The pointer is on it: move it"
+
+
+def test_what_an_open_card_says_is_not_said_again():
+    """The plugin gives way to nobody on its own card; the line gives way to it. Where nobody sees the card, the line stands."""
+    from test_host import plugin
+    screen, _ = with_now(unread(NAME, told_by=["One"]), plugin("One", [[("hello",)]]), plugin("Two", [[("hello",)]]))
+    assert unread_line(screen.now(picture=PICTURE)) is None
+    screen.fold("One")
+    assert unread_line(screen.now(picture=PICTURE)) is not None
+    screen.fold("One")
+    screen.fold("Two")
+    assert unread_line(screen.now(picture=PICTURE)) is None
+    screen._show("One", None, False)
+    assert unread_line(screen.now(picture=PICTURE)) is not None
+    screen._show("One", None, True)
+    for change in ({"problem": "It stopped"}, {"on": False}, {"panel": []}):
+        screen.view["plugins"][0] = {**plugin("One", [[("hello",)]]), **change}
+        assert unread_line(screen.now(picture=PICTURE)) is not None
+    screen.view["plugins"][0] = plugin("One", [[("hello",)]])
+    screen.view["now"] = [*unread(NAME, told_by=["One"]), *unread("The other", told_by=["Three"])]
+    assert unread_line(screen.now(picture=PICTURE))[0].text == "The other"
+
+
+@pytest.mark.parametrize("now", [None, [], "x", {"a": 1}, [None, 3, {}], [{"unread": "x"}], [{"unread": [3, {}, {"short": 3}, {"short": ""}]}],
+                                 [{"panel": "minimap", "title": "Minimap", "reads": "The map's name is read.", "unread": []}]])
+def test_no_line_without_anything_to_say_or_from_an_older_host(now):
+    from test_host import plugin
+    screen, _ = with_now(now, plugin("One", [[("hello",)]]))
+    assert unread_line(screen.now(picture=PICTURE)) is None
+    del screen.view["now"]
+    assert unread_line(screen.now(picture=PICTURE)) is None
+
+
+def test_the_line_lies_over_no_card_and_not_over_the_settings_window():
+    """Both may stand under the dock: the card where the player dragged it, and the window where it opens."""
+    from test_host import plugin
+    screen, _ = with_now(unread(NAME), plugin("One", [[("hello",)]]))
+    dock = surfaces(screen.now(picture=PICTURE))[-1]
+    under = unread_line(screen.now(picture=PICTURE))[1]
+    assert under.y > dock.y + dock.height
+    screen._places["One"] = (dock.x / screen.scale, (dock.y + dock.height + 6) / screen.scale)
+    beside = unread_line(screen.now(picture=PICTURE))[1]
+    assert beside.x >= dock.x + dock.width
+    del screen._places["One"]
+    assert unread_line(screen.now(picture=PICTURE))[1] == under
+    screen.press("Settings", PICTURE)
+    assert unread_line(screen.now(picture=PICTURE))[1].x >= dock.x + dock.width
+
+
+def test_a_card_folded_for_want_of_room_does_not_say_it():
+    from test_host import plugin
+    screen, now = with_now(unread(NAME, told_by=["Tall"]), plugin("Tall", [[(f"row {i:02}",)] for i in range(14)]), status_bar=737)
+    screen.now(picture=(300, 768))
+    assert screen._unread_now(screen.view) == ""
+    screen.view["areas"] = {"inventory": [0, 130, 300, 345]}  # 14 rows do not fit below it
+    for now[0] in (1, 2):
+        screen.now(picture=(300, 768))
+    assert screen._for_room == {"Tall"} and screen._unread_now(screen.view) == NAME
+
+
+def test_an_odd_told_by_is_nobody():
+    screen, _ = with_now([{"unread": [{"short": NAME, "told_by": odd}]} for odd in ("One",)])
+    assert unread_line(screen.now(picture=PICTURE)) is not None
+
+
+def test_a_plugin_whose_group_the_player_hid_does_not_say_it():
+    from test_host import plugin
+    screen, _ = with_now(unread(NAME, told_by=["One"]), {**plugin("One", [[("hello",)]]), "groups": [{"name": "checks", "description": "", "shown": True}],
+                                                         "explains": [{"panel": "descriptions", "part": None, "beside": None, "group": "checks"}, 3]})
+    assert unread_line(screen.now(picture=PICTURE)) is None
+    screen._show("One", "checks", False)
+    assert unread_line(screen.now(picture=PICTURE)) is not None
+    screen.view["now"][0]["panel"] = "player_shop"  # of another panel it speaks in no group, so the line gives way as before
+    assert unread_line(screen.now(picture=PICTURE)) is None
+
+
+def test_no_line_while_everything_is_hidden():
+    screen, _ = with_now(unread(NAME))
+    screen.press("Hide", PICTURE)
+    assert unread_line(screen.now(picture=PICTURE)) is None
+
+
+def test_a_line_that_is_too_long_is_cut():
+    line = layout.now_line("The " + "x" * 200, Sizes(1, 1), measure)
+    assert line.text.endswith("…") and line.width <= Sizes(1, 1).notice_most
+
+
+def test_where_the_line_stands():
+    """Under the dock, else under the notices, right of the dock, or above it; over nothing, and nowhere without a free place."""
+    sizes, line, dock = Sizes(1, 1), layout.NowLine("The line", 100, 24), Rect(200, 100, 300, 26)
+    at = lambda *taken, notices=None, keep=(), picture=PICTURE: layout.now_place(line, dock, notices, keep, taken, sizes, picture)  # noqa: E731
+    below, beside, above = Rect(200, 130, 100, 24), Rect(504, 101, 100, 24), Rect(200, 72, 100, 24)
+    assert at() == layout.Placed(below)
+    assert at(notices=Rect(200, 130, 200, 50)) == layout.Placed(Rect(200, 184, 100, 24))
+    under = Rect(150, 150, 100, 100)
+    assert at(under).rect == beside and at(keep=[KeepOut(under, "shop")]).rect == beside
+    assert at(under, Rect(550, 0, 100, 200)).rect == above
+    assert at(under, picture=(560, 768)).rect == above  # it would leave the picture on the right
+    assert at(under, Rect(550, 0, 100, 200), Rect(200, 0, 50, 80)) is None
+    assert at(keep=[KeepOut(under, "descriptions", dims=True)]) == layout.Placed(below, True)

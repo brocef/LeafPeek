@@ -220,11 +220,13 @@
 .lp-card-text { margin: 0; color: var(--lichen); }
 .lp-card-off { display: flex; align-items: center; gap: var(--s6); }
 .lp-off { color: var(--lichen); }
-.lp-read { display: grid; margin: 0; padding: 0; list-style: none; }
-.lp-read-line { display: grid; grid-template-columns: var(--s6) 1fr auto; gap: var(--s4); align-items: baseline; padding: var(--s3) 0;
+/* Its height has room for sentences that take a second and third line, so that the cards below stand still while they come and go. */
+.lp-read { display: grid; grid-template-columns: var(--s6) fit-content(40%) minmax(0, 1fr); column-gap: var(--s4); align-content: start;
+  min-height: calc(var(--s8) * 9); margin: 0; padding: 0; list-style: none; }
+.lp-read-line { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding: var(--s3) 0;
   border-bottom: var(--border) solid var(--line-soft); }
 .lp-read-line:last-child { border-bottom: 0; }
-.lp-read-state { color: var(--lichen); font-size: var(--type-small-size); }
+.lp-read-state { display: grid; padding-left: var(--s4); color: var(--lichen); font-size: var(--type-small-size); }
 
 /* A switch. */
 .lp-switch { display: inline-flex; align-items: center; gap: var(--s4); padding: 0; border: 0; background: none; color: var(--lichen);

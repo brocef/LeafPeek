@@ -1,0 +1,106 @@
+// "What is read": what LeafPeek reads of each panel now, or which part does not read and why (the view's `now`).
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { App } from "../../src/pages/App.js";
+import { readView } from "../../src/read/view.js";
+import { realLook } from "../helpers.js";
+import { FakeConnection } from "./fake-connection.js";
+import { pluginEntry, view } from "./views.js";
+
+const part = (text: string, more: object = {}) => ({ text, do: "", short: "Not read", told_by: [], ...more });
+const entry = (panel: string, unread: object[] = [], more: object = {}) => ({ panel, title: panel, reads: null, unread, ...more });
+
+/** What each line says, by the panel's name: its mark and its sentences. */
+function lines(fields: Record<string, unknown>): Record<string, string[]> {
+  const { unmount } = render(<App connection={new FakeConnection(view(fields))} look={realLook()} route={{ page: "overview" }} go={() => undefined} />);
+  const found = [...screen.getByRole("region", { name: "What is read" }).querySelectorAll(".lp-read-line")].map((line) => [
+    line.querySelector(".lp-read-name")!.textContent!, [line.querySelector(".lp-mark")!.textContent!, ...[...line.querySelector(".lp-read-state")!.children].map((one) => one.textContent!)]]);
+  unmount();
+  return Object.fromEntries(found) as Record<string, string[]>;
+}
+
+describe("What is read", () => {
+  it("says what is read, which part is not and what to do, and of a panel that is not open only that", () => {
+    const said = lines({
+      areas: { player_shop: [0, 0, 1, 1], minimap: [0, 0, 1, 1], inventory: [0, 0, 1, 1] },
+      now: [entry("descriptions", [part("The mouse pointer lies on it.", { do: "Move the mouse." })]), entry("player_shop", [], { reads: "All is read." }), entry("minimap")],
+    });
+    expect(said).toEqual({
+      "Status bar": ["?", "not in the picture"], Minimap: ["✓", "in the picture"], "Gain messages": ["?", "not in the picture"], Inventory: ["✓", "in the picture"],
+      "NPC shop": ["?", "not in the picture"], "Player shop": ["✓", "All is read."], "Item descriptions": ["!", "The mouse pointer lies on it. Move the mouse."],
+    });
+  });
+
+  it("marks what is no fault, such as a covered row, as not read, and warns only of a fault", () => {
+    const covered = part("Something covers row 5.", { short: "" });
+    expect(lines({ now: [entry("shop", [covered])] })["NPC shop"]).toEqual(["?", "Something covers row 5."]);
+    expect(lines({ now: [entry("shop", [covered, part("Row 1.")])] })["NPC shop"]).toEqual(["!", "Something covers row 5.", "Row 1."]);
+  });
+
+  it("shows two sentences of a panel, and counts the rest", () => {
+    const said = (count: number) => lines({ now: [entry("shop", Array.from({ length: count }, (_, n) => part(`Part ${n}.`)))] })["NPC shop"];
+    expect(said(2)).toEqual(["!", "Part 0.", "Part 1."]);
+    expect(said(3)).toEqual(["!", "Part 0.", "Part 1.", "One more thing does not read."]);
+    expect(said(5)).toEqual(["!", "Part 0.", "Part 1.", "3 more things do not read."]);
+  });
+
+  it("adds a line for a panel of somebody's own reader", () => {
+    const said = lines({ now: [entry("quest_log", [part("This part does not read.")], { title: "Quest log" })] });
+    expect(Object.keys(said)).toHaveLength(8);
+    expect(said["Quest log"]).toEqual(["!", "This part does not read."]);
+  });
+
+  it("says what it said before with an older host", () => {
+    expect(lines({ areas: { shop: [0, 0, 1, 1] } })["NPC shop"]).toEqual(["✓", "in the picture"]);
+    expect(lines({ now: "x" })["NPC shop"]).toEqual(["?", "not in the picture"]);
+  });
+
+  it("stands right after the status bar's values, before the plugins", () => {
+    render(<App connection={new FakeConnection(view({ values: {}, plugins: [pluginEntry("a", { title: "A" })] }))} look={realLook()} route={{ page: "overview" }} go={() => undefined} />);
+    expect([...document.querySelector(".lp-grid")!.children].map((card) => card.getAttribute("aria-label"))).toEqual(["Status bar", "What is read", "A"]);
+  });
+
+  it("is on the Overview alone: a plugin's own page says it in the plugin's words", () => {
+    render(<App connection={new FakeConnection(view({ plugins: [pluginEntry("a")], now: [entry("shop", [part("Row 1.")])] }))} look={realLook()} route={{ page: "plugin", name: "a" }} go={() => undefined} />);
+    expect(document.body.textContent).not.toContain("Row 1.");
+  });
+});
+
+describe("a plugin that says itself what does not read", () => {
+  const row = (text: string, when?: object) => ({ type: "row", pieces: [{ text }], ...(when ? { when } : {}) });
+  const market = (more: object = {}) => pluginEntry("market", {
+    title: "Market", groups: [{ name: "checks", description: "", shown: true }, { name: "deals", description: "", shown: true }],
+    explains: [{ panel: "player_shop", part: "seller", beside: null, group: null }, { panel: "descriptions", part: null, beside: "player_shop", group: "checks" }],
+    panel: [row("The pointer hides the name", { checks: true }), row("2 good deals", { deals: true }), row("No checks", { checks: false }), row("Last"), row("Too many")], ...more,
+  });
+  const shown = (plugin: object, page: "overview" | "plugin") => {
+    const { unmount } = render(<App connection={new FakeConnection(view({ plugins: [plugin] }))} look={realLook()} route={page === "plugin" ? { page, name: "market" } : { page }} go={() => undefined} />);
+    const scope = page === "plugin" ? document.querySelector("main")! : screen.getByRole("region", { name: "Market" });
+    const found = [...within(scope as HTMLElement).queryAllByText(/./, { selector: ".lp-row *" })].map((one) => one.textContent);
+    unmount();
+    return [...new Set(found)];
+  };
+
+  it("leaves it out of its excerpt on the Overview, where \"What is read\" says it, and keeps it on its own page", () => {
+    expect(shown(market(), "overview")).toEqual(["2 good deals", "No checks", "Last"]);
+    expect(shown(market(), "plugin")).toEqual(["The pointer hides the name", "2 good deals", "Last", "Too many"]);
+  });
+
+  it("is drawn whole from an older host, and where what it explains is odd", () => {
+    for (const explains of [undefined, null, "x", [3, {}, { group: 4 }, { group: "other" }]]) {
+      expect(shown(market({ explains }), "overview")).toEqual(["The pointer hides the name", "2 good deals", "Last"]);
+    }
+  });
+});
+
+describe("the view's `now`", () => {
+  it("is read leniently, and is null from a host that does not say", () => {
+    for (const now of [undefined, null, "x", 3, {}]) expect(readView({ now }).now).toBeNull();
+    expect(readView({ now: [] }).now).toEqual([]);
+    expect(readView({ now: [3, { title: "x" }, { panel: "a" }, { panel: "b", title: 3, reads: 4, unread: "x" },
+      { panel: "c", title: "C", reads: "Read.", unread: [3, {}, { text: "" }, { text: "Not.", do: 1, short: 2, told_by: [1, "d"] }], more: 1 }] }).now).toEqual([
+      { panel: "a", title: "a", reads: null, unread: [] }, { panel: "b", title: "b", reads: null, unread: [] },
+      { panel: "c", title: "C", reads: "Read.", unread: [{ text: "Not.", do: "", short: "", told_by: ["d"] }] },
+    ]);
+  });
+});

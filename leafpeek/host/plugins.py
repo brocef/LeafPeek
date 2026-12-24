@@ -26,6 +26,7 @@ from leafpeek.host.hide import Hide
 from leafpeek.host.logs import LogFile
 from leafpeek.host.logs import sizes as logs_of  # `logs` is also the name of Plugins' folder of logs
 from leafpeek.host.settings import ADDED, Group, excerpt
+from leafpeek.host.now import Explains, explained
 from leafpeek.host.settings import groups as groups_declared
 from leafpeek.engine.subscriptions import RENAMED, Subscription
 from leafpeek.host.ui_parts import FARTHEST, LONGEST_BUTTON, LONGEST_ID, LONGEST_TEXT, Count, Wrong, check_grouped, check_panel, check_shape, items_in, with_texts  # noqa: F401  (named here too)
@@ -84,6 +85,7 @@ class Manifest:
     short_title: str | None = None  # the dock's chip for it, at most SHORT_TITLE letters; else its title, cut to fit
     groups: tuple[Group, ...] = ()  # of its drawings, which a display can hide
     group_problems: tuple[str, ...] = field(default=(), compare=False)  # why groups were left out, for the host to report
+    explains: tuple[Explains, ...] = ()  # the parts of which it says itself that they do not read, so that a display does not say it too
 
     @classmethod
     def read(cls, folder: Path) -> Manifest:
@@ -114,8 +116,11 @@ class Manifest:
             log.warning("the plugin %s's short_title is left out: it must be text of at most %d letters", folder.name, SHORT_TITLE)
             short = None
         groups, problems = groups_declared(entries.get("groups"), folder.name)
+        explains, wrong = explained(entries.get("explains"))
+        if wrong:  # the player then reads something twice at most
+            log.warning("an entry of the plugin %s's explains is left out: each must have a panel, and may have part, beside and group, all of them words", folder.name)
         return cls(folder.name, str(title), command, folder, tuple(map(str, events)), on,
-                   dict(block) if isinstance(block, Mapping) else block, short_title=short, groups=groups, group_problems=problems)
+                   dict(block) if isinstance(block, Mapping) else block, short_title=short, groups=groups, group_problems=problems, explains=explains)
 
 
 def _words(value: Any) -> bool:

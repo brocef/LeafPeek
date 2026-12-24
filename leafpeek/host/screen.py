@@ -75,6 +75,11 @@ def drawn(shape: dict[str, Any], scale: float = 1, picture: tuple[float, float] 
     return layout.game_shapes([shape], Sizes(scale, 1), picture, measure)
 
 
+def _entries(given: Any) -> list[Mapping[str, Any]]:
+    """The objects of a list in the view; whatever else a newer or an odd host sends there is left out."""
+    return [one for one in given if isinstance(one, Mapping)] if isinstance(given, list) else []
+
+
 def _notices(given: Any) -> list[tuple[str, str]]:
     """The caller's notices: (text, tone) pairs, one pair, or a text alone (a warning). Empty texts are left out."""
     if isinstance(given, str):
@@ -478,8 +483,28 @@ class Screen:
         if block is not None and placed.notices is not None:
             found += self._dimmed(layout.notice_shapes(block, sizes, self.measure, placed.notices.rect.x, placed.notices.rect.y,
                                                        self._open_settings), placed.notices)
+        if text := self._unread_now(view):
+            line = layout.now_line(text, sizes, self.measure)
+            taken = [*(where.rect for where in placed.cards.values()), *([window] if window is not None else [])]
+            where = layout.now_place(line, placed.dock.rect, placed.notices.rect if placed.notices is not None else None, keep, taken, sizes, self._picture)
+            if where is not None:
+                found += self._dimmed(layout.now_shapes(line, sizes, where.rect.x, where.rect.y), where)
         found += self._dimmed(layout.dock_shapes(items, sizes, self.measure, placed.dock.rect.x, placed.dock.rect.y), placed.dock)
         return found
+
+    def _unread_now(self, view: Mapping[str, Any]) -> str:
+        """What does not read now (the view's `now`), in one line: what the player can do something about first. Left out is what a plugin says itself on a
+        card that is open here, unless the player hid the group in which it does. "" where all reads, and from an older host."""
+        saying = {p.name for p in self._plugins if p.on and p.shown and not p.problem and p.drawing["panel"] and p.name not in self.folded and p.name not in self._for_room}
+        hidden = {(p.name, group.name) for p in self._plugins for group in p.groups if not group.shown}
+        silent = {(p["name"], one.get("panel")) for p in _entries(view.get("plugins")) for one in _entries(p.get("explains")) if (p.get("name"), one.get("group")) in hidden}
+        left = []
+        for entry in _entries(view.get("now")):
+            for one in _entries(entry.get("unread")):
+                names = one.get("told_by") if isinstance(one.get("told_by"), list) else []
+                if isinstance(one.get("short"), str) and one["short"] and not any(name in saying and (name, entry.get("panel")) not in silent for name in names):
+                    left.append(one)
+        return min(left, key=lambda one: not one.get("do"), default={"short": ""})["short"]
 
     def _window_rect(self, sizes: Sizes) -> Rect:
         """The settings window, where the player left it for this size of the picture, or just below the dock's left end where it

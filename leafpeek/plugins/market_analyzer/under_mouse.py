@@ -34,7 +34,8 @@ WORDS = {  # the page's two lines, what is and what to do, and the overlay's one
     STATS_UNFIT: (("Its stats, as read, fit no such item, so they are not kept.", ""), "Its stats fit no such item"),
     NAME_COVERED: (("The mouse pointer lies on its name, which does not read.", "Move the mouse a little up or down."), "The pointer hides the name: move up or down"),
     NO_NAME: (("LeafPeek does not find where its name begins, so it reads nothing of it.", ""), "Its name was not found"),
-    TOO_SMALL: (("Item details do not read in a shared picture of the game at this size.", "They read from a window at least 1,440 pixels tall, with UI Size Ideal."), None),
+    TOO_SMALL: (("Item details do not read in a shared picture of the game at this size.", "They read from a window at least 1,440 pixels tall, with UI Size Ideal."),
+                "Item details do not read at this picture size"),
 }
 NEEDS = {"level": "level", "str": "STR", "dex": "DEX", "int": "INT", "luk": "LUK", "fame": "fame"}
 SOME_LINES = "Some lines of its stats"  # nobody knows which: every line that was found reads, and the one that ends every description is not among them

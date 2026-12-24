@@ -41,6 +41,9 @@ export interface ViewPlugin {
   /** Its entry in the view as it came, for a plugin's own page, which reads it itself. */
   entry: Dict;
   panel: ReadPart[];
+  /** The parts of `panel` that an excerpt of it is taken from, beside "What is read": without the groups in which the plugin itself says what does not read, so
+   * that a page does not say it twice. */
+  excerpt: ReadPart[];
   /** Its parts for web pages alone, which its page draws in place of `panel`; null when it sends none. */
   web_panel: ReadPart[] | null;
 }
@@ -48,6 +51,28 @@ export interface ViewPlugin {
 export interface ViewNotice {
   text: string;
   tone: Tone;
+}
+
+/** A part of a panel that does not read. The host makes the words. */
+export interface ViewUnread {
+  /** What does not read, and why where that is known. */
+  text: string;
+  /** What the player can do, or "". */
+  do: string;
+  /** The same in at most 48 letters. "" for what is no fault, such as a covered row: a place with little room says nothing of it. */
+  short: string;
+  /** The plugins that say it themselves on their panel, by name. */
+  told_by: string[];
+}
+
+/** What LeafPeek reads of a panel now. */
+export interface ViewNow {
+  panel: string;
+  title: string;
+  /** What is read, or null while something of the panel fails, or its reader does not say. */
+  reads: string | null;
+  /** The most important first. */
+  unread: ViewUnread[];
 }
 
 /** One of the status bar's values: `age` is null when it was accepted from the newest picture, else how many whole seconds ago
@@ -70,6 +95,8 @@ export interface ReadView {
   notices: ViewNotice[];
   /** The readers whose panel was found in the picture (the keys of the view's `areas`). */
   areas: string[];
+  /** What is read of each panel in the picture, or which part is not and why; null when the view does not say, as from an older host. */
+  now: ViewNow[] | null;
   /** The status bar's values by the game state's names, without those not read; null when the view has none, as from an older
    * host. */
   values: Record<string, ViewValue> | null;
@@ -87,9 +114,12 @@ function plugin(entry: Dict): ViewPlugin | null {
   const name = s(entry.name);
   if (name === null) return null;
   const { panel, web_panel } = read(entry);
+  const hidden = new Set(dicts(entry.explains).map((one) => s(one.group)).filter((group) => group !== null));
+  const excerpt = hidden.size === 0 ? panel
+    : read({ panel: entry.panel, groups: dicts(entry.groups).map((group) => (hidden.has(s(group.name) ?? "") ? { ...group, shown: false } : group)) }).panel;
   return {
     name, title: s(entry.title) ?? name, on: b(entry.on), problem: s(entry.problem) ?? "", own_page: b(entry.own_page),
-    settings: dict(entry.settings), entry, panel, web_panel,
+    settings: dict(entry.settings), entry, panel, excerpt, web_panel,
   };
 }
 
@@ -116,6 +146,21 @@ function values(value: Json): Record<string, ViewValue> | null {
     if (given !== null && (age === null || (whole(age) && age >= 0))) found[name] = { value: given, age };
   }
   return found;
+}
+
+/** What is said of each panel. An entry without a panel's name, and a part without words, are left out. */
+function now(value: Json): ViewNow[] | null {
+  if (!Array.isArray(value)) return null;
+  return dicts(value).flatMap((entry) => {
+    const panel = s(entry.panel);
+    if (panel === null) return [];
+    const unread = dicts(entry.unread).flatMap((one) => {
+      const text = s(one.text);
+      const told = Array.isArray(one.told_by) ? one.told_by.filter((name): name is string => typeof name === "string") : [];
+      return text === null || text === "" ? [] : [{ text, do: s(one.do) ?? "", short: s(one.short) ?? "", told_by: told }];
+    });
+    return [{ panel, title: s(entry.title) ?? panel, reads: s(entry.reads), unread }];
+  });
 }
 
 /** The icons that are ready. An entry that could not be part of an icon's address is left out. */
@@ -172,6 +217,7 @@ export function readView(view: Json): ReadView {
       return [{ text, tone }];
     }),
     areas: Object.keys(dict(found.areas)),
+    now: now(found.now),
     values: values(found.values),
     icons: icons(found.icons),
   };
