@@ -3055,6 +3055,9 @@ ending is not a place for whole frames or recordings: those still stay in the da
 A report's `readings.json` (12.5) holds other players' words as `"withheld"` (`WITHHELD` in leafpeek/host/readings_file.py), and
 the report itself stays in the data folder like any whole frame.
 
+**What leaves a player's computer with a reported problem** (the official site alone, decided 2026-12-23): the player's own words, and details from a fixed list of fields that the player sees first. No picture, no text of the log and no
+character's name is on that list; `official-web-app/docs/design.md`, "Feedback", says how that is kept.
+
 ## 15. Package layout
 
 What exists, folder by folder. Files that are planned are named by their milestones (section 17).

@@ -81,7 +81,7 @@ export async function prepare({ folder = APP, environment = process.env as Envir
   hand("LEAFPEEK_CONTACT", contact);
   if (key) hand("SUPABASE_SECRET_KEY", key, "--sensitive");
 
-  say(`\nNow open Supabase > SQL Editor, paste the lines between the two rules, and press Run. They hold no password.${renew ? "" : ` If it says that ${USER} is there already, all is well.`}\n`);
+  say(`\nNow open Supabase > SQL Editor, paste the lines between the two rules, and press Run. They hold no password.${renew ? "" : ` If it says that ${USER} is there already, it changed nothing. Then run the text of \`npm run site -- players\` there too: it makes the table of players, or leaves the one that is right.`}\n`);
   say(`${"-".repeat(72)}\n${(renew ? changePassword : makeUser)(password).trimEnd()}\n${"-".repeat(72)}\n`);
   say("Then run: npm run site -- deploy");
 }
