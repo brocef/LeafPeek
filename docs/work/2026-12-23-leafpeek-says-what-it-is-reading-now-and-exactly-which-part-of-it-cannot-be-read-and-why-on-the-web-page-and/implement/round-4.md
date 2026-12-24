@@ -41,3 +41,10 @@ On a quiet Windows PC (3 % busy), against 52d77f4e, milliseconds. The limit is 1
 - **As in play the limit holds** on the desktop. That was not measured in a browser.
 - **The tool ends with exit code 1.** It reads each picture without the memory, so it shows what a first search costs: 3 to 5 ms on the desktop, 7 to 11 in a browser. In play that is paid once for a box, and again when something moves over its name.
 - **The tool's +0.40 where nothing failed is not the reader's.** Each version alone, three times in turns, took 29.13, 28.96 and 28.94 ms before and 29.07, 29.07 and 29.11 after.
+
+## After the last look
+
+A fresh reader took a last look at this together with `unread-seller`, and found nothing to mend before the merge. Mended all the same:
+
+- With a full memory, the search for the hand could push out the very answer that it was to replace, and the reason was then wrong for one picture. No value was. A test failed first.
+- The page said that LeafPeek records every shop. It says now that it does so once it has read the seller's name.

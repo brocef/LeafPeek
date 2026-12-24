@@ -88,7 +88,7 @@ class Kept:
         found = search()  # before the last answer is taken out: an error leaves the memory as it was
         its = pixels.copy(), found
         size = ENTRY + _bytes_of((key, its), set())
-        if held is not None:
+        if key in answers:  # the search keeps answers of its own, and may have pushed this one out
             self.size -= answers.pop(key)[2]
         if size > self.limit:
             return found
