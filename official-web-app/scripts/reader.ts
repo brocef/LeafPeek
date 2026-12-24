@@ -17,10 +17,13 @@ const IS_NEW_ENOUGH = "import sys; sys.exit(sys.version_info < (3, 13))";
 /** Whether a program ran and ended well. One that is not there ends badly too. */
 const wentWell = ([program, ...first]: string[], more: string[], stdio: "ignore" | "inherit") => spawnSync(program!, [...first, ...more], { stdio }).status === 0;
 
+/** How to call the first Python here that is new enough. */
+export const findPython = (pythons = PYTHONS): string[] | undefined => pythons.find((one) => wentWell(one, ["-c", IS_NEW_ENOUGH], "ignore"));
+
 /** Puts the reader's files into this folder. When that fails it says why, and what was made there before stays: the app can start all the same.
  * @param pythons the ways to call a Python, of which the first that is new enough is taken */
 export function makeReader(folder: string, pythons = PYTHONS): void {
-  const python = pythons.find((one) => wentWell(one, ["-c", IS_NEW_ENOUGH], "ignore"));
+  const python = findPython(pythons);
   if (python && wentWell(python, [join(ROOT, "tools", "build_reader.py"), "--to", folder], "inherit")) return;
   const why = python ? "LeafPeek's reader could not be made; the reason stands above."
     : "LeafPeek's reader could not be made: that needs Python 3.13 or newer, and none was found in .venv or on the PATH.";

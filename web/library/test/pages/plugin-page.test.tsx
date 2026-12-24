@@ -38,9 +38,17 @@ describe("Run", () => {
     expect(connection.sent).toEqual([{ type: "turn", plugin: NAME, on: false }]);
   });
 
-  it("shows on, not started, for Run", () => {
-    page([], NAME, { on: false, started: true });
+  it("shows a plugin that LeafPeek turned off for its problem as off, though its setting is on", () => {
+    page([], NAME, { on: false, started: true, problem: "It crashed, and was turned off" });
     expect(screen.getByRole("switch", { name: "Run" }).getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("shows what will be while plugins wait for the player's Start, so that one can be turned off before", () => {
+    const { connection } = page([], NAME, { on: false, started: true });
+    const run = screen.getByRole("switch", { name: "Run" });
+    expect(run.getAttribute("aria-checked")).toBe("true");
+    run.click();
+    expect(connection.sent).toEqual([{ type: "turn", plugin: NAME, on: false }]);
   });
 
   it("shows the plugin's problem as a bad banner", () => {

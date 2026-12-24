@@ -61,13 +61,19 @@ describe("the Overview", () => {
   });
 
   it("says Off with a Run switch for a plugin that is off, which sends turn", () => {
-    const connection = new FakeConnection(view({ plugins: [pluginEntry("debugger", { title: "Debugger", on: false })] }));
+    const connection = new FakeConnection(view({ plugins: [pluginEntry("debugger", { title: "Debugger", on: false, started: false })] }));
     overview(connection);
     expect(card("Debugger").textContent).toContain("Off");
     const run = within(card("Debugger")).getByRole("switch", { name: "Run" });
     expect(run.getAttribute("aria-checked")).toBe("false");
     run.click();
     expect(connection.sent).toEqual([{ type: "turn", plugin: "debugger", on: true }]);
+  });
+
+  it("says that a plugin which waits for the player's Start is not started, with the switch of its setting", () => {
+    overview(new FakeConnection(view({ plugins: [pluginEntry("debugger", { title: "Debugger", on: false })] })));
+    expect(card("Debugger").textContent).toContain("Not started");
+    expect(within(card("Debugger")).getByRole("switch", { name: "Run" }).getAttribute("aria-checked")).toBe("true");
   });
 
   it("shows a plugin's problem first in its card, as a bad line", () => {

@@ -26,6 +26,8 @@ type Stand = {
   view: { plugins: { name: string; on: boolean }[] } | null;
   /** Stands in each look from now on as the reason why the newest picture was not read. */
   problem: string | null;
+  /** Stands in each look from now on as what the reader found of the computer's pace. */
+  slow: "fewer" | "too slow" | null;
   /** Has the reader say that it cannot go on. */
   failReader(why: string): void;
 };
@@ -67,7 +69,7 @@ export async function standIn(context: BrowserContext, { shows = "double", platf
     let tracks: MediaStreamTrack[] = [];
     let settle: Stand["choose"] | undefined;
     const stand: Stand = window.stand = {
-      shows, chooser: "canvas", calls: [], readers: [], view: null, problem: null,
+      shows, chooser: "canvas", calls: [], readers: [], view: null, problem: null, slow: null,
       choose: (how) => settle!(how),
       endShare: () => {
         for (const track of tracks.filter(({ readyState }) => readyState === "live")) {
@@ -104,9 +106,9 @@ export async function standIn(context: BrowserContext, { shows = "double", platf
         stand.readers.push(this);
         this.addEventListener("message", (event) => {
           if (event.data.type === "view") stand.view = JSON.parse(event.data.view);
-          if (event.isTrusted && event.data.type === "look" && stand.problem !== null) {
+          if (event.isTrusted && event.data.type === "look" && (stand.problem !== null || stand.slow !== null)) {
             event.stopImmediatePropagation();
-            this.dispatchEvent(new MessageEvent("message", { data: { ...event.data, problem: stand.problem } }));
+            this.dispatchEvent(new MessageEvent("message", { data: { ...event.data, problem: stand.problem ?? event.data.problem, slow: stand.slow ?? event.data.slow } }));
           }
         });
       }
@@ -115,5 +117,5 @@ export async function standIn(context: BrowserContext, { shows = "double", platf
 }
 
 /** Changes what the canvas shows, how the chooser answers, or what the reader says of its pictures. */
-export const set = (page: Page, change: Partial<Pick<Stand, "shows" | "chooser" | "problem">>): Promise<void> =>
+export const set = (page: Page, change: Partial<Pick<Stand, "shows" | "chooser" | "problem" | "slow">>): Promise<void> =>
   page.evaluate((change) => void Object.assign(window.stand, change), change);
