@@ -11,6 +11,7 @@ import { log } from "../shared/log.ts";
 import { latestIn } from "../shared/reader-files.ts";
 import { orStop } from "../shared/start.ts";
 import { versionOf } from "../shared/version.ts";
+import { administratorKey } from "./key.ts";
 import { withReader } from "./reader.ts";
 
 const [port = "3000", volume] = process.argv.slice(2);
@@ -21,6 +22,11 @@ const STOP_LIMIT = 7000;
 
 const folder = fileURLToPath(new URL("../", import.meta.url));
 const reader = join(folder, "reader"); // the image's own version
+
+// With it the app deletes an account whose player asks for that. Next.js gets the key, and not the secret, with which one could sign in as anybody.
+const { LEAFPEEK_SECRET } = process.env;
+if (LEAFPEEK_SECRET) process.env.SUPABASE_SECRET_KEY = administratorKey(LEAFPEEK_SECRET);
+delete process.env.LEAFPEEK_SECRET;
 
 await orStop(async () => {
   const { database } = await startSettings(process.env);
