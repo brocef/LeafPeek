@@ -6,10 +6,11 @@ The built-in status bar is written with exactly these classes. Every position is
 
 from __future__ import annotations
 
+import re
 from abc import ABC, abstractmethod
 from contextlib import contextmanager
 from contextvars import ContextVar
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -93,24 +94,41 @@ def _frame() -> Frame | None:
 
 
 @dataclass(frozen=True)
+class Unread:
+    """One part that a reader could not read, and why, for the player and for whoever looks for a fault (design section 6.4).
+
+    `part`, `code` and every word in `facts` are words that the reader's extension declares (`Extension.reasons`); any other fact is a whole
+    number. So **no text read from the game can be in one**. The engine leaves out one that says anything else; nothing is checked here, since an
+    error in a reader would lose all that it read."""
+
+    part: str  # such as "stat"
+    code: str  # why, such as "value_unread"
+    facts: tuple[tuple[str, int | str], ...] = ()  # such as (("line", 4), ("stat", "Knockback Chance"))
+    # x, y, width and height: in the reader's area, or in the picture where a panel's `locate` says it, in pixels of the interface
+    place: tuple[int, int, int, int] | None = None
+
+
+@dataclass(frozen=True)
 class Reading:
     """A value read from a frame, or None and the reason there is none. Readers never guess.
 
-    Values are kept and compared later, so they must be of a kind that cannot change: numbers, text, tuples, frozensets, and so on."""
+    Values are kept and compared later, so they must be of a kind that cannot change: numbers, text, tuples, frozensets, and so on.
+    `unread` says which parts did not read, also beside a value. Two readings with the same value and reason are equal whatever it says."""
 
     value: Any = None
     reason: str = ""
+    unread: tuple[Unread, ...] = field(default=(), compare=False)
 
     def __post_init__(self) -> None:
         hash(self.value)  # raises TypeError for lists, arrays and other values that can change
 
     @classmethod
-    def of(cls, value: Any) -> Reading:
-        return cls(value=value)
+    def of(cls, value: Any, unread: tuple[Unread, ...] = ()) -> Reading:
+        return cls(value=value, unread=unread)
 
     @classmethod
-    def none(cls, reason: str) -> Reading:
-        return cls(reason=reason)
+    def none(cls, reason: str, unread: tuple[Unread, ...] = ()) -> Reading:
+        return cls(reason=reason, unread=unread)
 
 
 @dataclass(frozen=True)
@@ -215,6 +233,38 @@ class GroupCheck(ABC):
         return None
 
 
+_WORD = re.compile(r"[a-z][a-z0-9_]{0,39}")
+
+
+@dataclass(frozen=True)
+class Reasons:
+    """What the panels and readers of an extension may say of a part that they could not read (`Unread`)."""
+
+    parts: Mapping[str, Collection[str]] = field(default_factory=dict)  # each part, with its codes
+    facts: Mapping[str, Collection[str] | None] = field(default_factory=dict)  # each fact, with the words it can be; None for a whole number
+
+    def __post_init__(self) -> None:
+        """Refuses what could not be told apart from text of the game: a word list that is one text, or a name that is no plain word."""
+        for word in (*self.parts, *(code for codes in self.parts.values() for code in _listed(codes)), *self.facts):
+            if not isinstance(word, str) or not _WORD.fullmatch(word):
+                raise ValueError(f"a part, a code or a fact must be a word of small letters, digits and _, not {word!r}")
+        for name, words in self.facts.items():
+            if words is not None and not all(isinstance(word, str) and word for word in _listed(words)):
+                raise ValueError(f"the fact {name!r} must be a whole number (None) or one of a list of words")
+
+    def allow(self, one: Unread) -> bool:
+        """Whether everything this says was declared."""
+        return one.code in self.parts.get(one.part, ()) and all(
+            name in self.facts and (type(fact) is int if self.facts[name] is None else type(fact) is str and fact in self.facts[name])
+            for name, fact in one.facts)
+
+
+def _listed(words: Collection[str]) -> Collection[str]:
+    if not isinstance(words, (tuple, list, set, frozenset)):
+        raise ValueError(f"a list of words is needed, not {type(words).__name__}")
+    return words
+
+
 @dataclass(frozen=True)
 class Extension:
     name: str
@@ -222,6 +272,7 @@ class Extension:
     readers: Sequence[Reader] = field(default_factory=tuple)
     checks: Sequence[GroupCheck] = field(default_factory=tuple)
     values: Sequence[ValueDefinition] = field(default_factory=tuple)
+    reasons: Reasons = field(default=Reasons(), hash=False)  # what its panels and readers may say of a part they could not read
 
     def __post_init__(self) -> None:
         """Refuses parts without usable names, so that the mistake shows where it was made."""

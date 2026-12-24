@@ -503,14 +503,15 @@ class Host:
                 if event.kind == "problem" and event.data["text"] != self._notice:
                     log.warning("the overlay shows: %s", event.data["text"])
                 self._notice = event.data["text"] if event.kind == "problem" else ""
-        areas = self.engine.state.areas()
+        newest, new = self.engine.state.picture_time, self.engine.state.new_picture_time  # before the values, as `_status_bar_values` says
+        values, looked = self.engine.state._of_one_picture()
+        areas = looked.areas
         self._scale = max((area.scale for area in areas.values()), default=self._scale)  # without a status bar, the last one known
         if (picture := self.engine.state.picture) is not None and (picture, self._scale) != self._seen:  # once for each change of size or display mode
             self._seen = (picture, self._scale)
             log.info("the game's picture is %d×%d, at scale %d", picture[0], picture[1], self._scale)
-        newest, new = self.engine.state.picture_time, self.engine.state.new_picture_time  # before the values, as `_status_bar_values` says
-        self._plugins.step(now, {"time": now, "picture_time": newest, "new_picture_time": new, "values": self.engine.state.snapshot(), "areas": bridge.areas_for_plugins(areas), "scale": self._scale,
-                                 "text_size": self._text_size or 1.0})
+        self._plugins.step(now, {"time": now, "picture_time": newest, "new_picture_time": new, "values": values, "areas": bridge.areas_for_plugins(areas), "scale": self._scale,
+                                 "text_size": self._text_size or 1.0, "unread": bridge.unread_for_plugins(looked.unread)})
 
     def _handle_messages(self) -> None:
         """What the displays sent, in order. One that fails is logged, and the rest are still handled."""

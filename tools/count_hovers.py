@@ -28,8 +28,8 @@ import cv2
 from leafpeek.builtin import descriptions, minimap, player_shop, status_bar
 from leafpeek.engine.analysis import analyse
 from leafpeek.engine.state import GameState
-from leafpeek.host.plugins import plain
-from leafpeek.plugin import Area, State, Value
+from leafpeek.host.plugins import plain, unread_for_plugins
+from leafpeek.plugin import Area, State, Unread, Value
 from leafpeek.plugins.market_analyzer.hovers import KEPT, Tie
 from leafpeek.plugins.market_analyzer.main import Analyzer
 from leafpeek.plugins.market_analyzer.store import Store
@@ -37,7 +37,7 @@ from leafpeek.plugins.market_analyzer.store import Store
 EXTENSIONS = (status_bar.EXTENSION, minimap.EXTENSION, player_shop.EXTENSION, descriptions.EXTENSION)
 AGAIN = 0.15  # seconds between two looks at one picture
 NO_REASON = "no reason"
-Read = tuple[float, Mapping[str, Any], Mapping[str, Any]]  # a picture's time, its readings and their areas
+Read = tuple  # a picture's time, its readings and their areas, and the parts that did not read, where they are known
 
 
 class Hovers:
@@ -74,7 +74,8 @@ def read(folder: Path, font_set: str) -> Iterable[Read]:
         if pixels is None:
             raise SystemExit("one of the files is not a picture")
         areas: dict[str, Any] = {}
-        yield path.stat().st_mtime, analyse(pixels, EXTENSIONS, areas, browser=True, font_set=font_set), areas
+        unread: list[Any] = []
+        yield path.stat().st_mtime, analyse(pixels, EXTENSIONS, areas, browser=True, font_set=font_set, unread=unread), areas, unread
 
 
 def play(pictures: Iterable[Read], times: int, counted: Hovers) -> None:
@@ -91,14 +92,15 @@ def play(pictures: Iterable[Read], times: int, counted: Hovers) -> None:
 
     analyzer._places.look = looked
     first = None
-    for taken, found, areas in pictures:
+    for taken, found, areas, *more in pictures:
+        unread = tuple(map(Unread.of, unread_for_plugins(more[0]))) if more else ()
         first = taken if first is None else first
         for again in range(times):
             now = 1000 + taken - first + again * AGAIN
             clock[0] = 1_000_000 + now
             game.observe(now, window, found)
             counted.take(analyzer, State(now, {name: Value(plain(v.value), v.read_at, v.visible) for name, v in game.snapshot().items()},
-                                         {name: Area(a.x, a.y, a.width, a.height, a.reason, a.scale) for name, a in areas.items()}, 2, 1.0, now, now))
+                                         {name: Area(a.x, a.y, a.width, a.height, a.reason, a.scale) for name, a in areas.items()}, 2, 1.0, now, now, unread))
     counted.end()
     analyzer.close()
 

@@ -220,15 +220,15 @@ def test_a_worn_item_is_not_read_when_the_box_beside_it_shows_only_its_line(syst
     ink[:d.NAME_HEIGHT] = 0
     ink[tops[0]:] = 0
     pixels = put(put(ground(5, (420, 700)), ink, (70, 30)), piece("Dark Pilfer"), (70 + d.BESIDE, 30))
-    assert own(pixels)["descriptions"].reason == shared(pixels, system, start)["descriptions"].reason == "covered"
+    assert own(pixels)["descriptions"].reason == shared(pixels, system, start)["descriptions"].reason == "no_dot"
 
 
 @ways
-def test_a_name_on_two_lines_has_no_dot_and_is_covered(system, start):
+def test_a_name_on_two_lines_has_no_dot_and_is_not_said_to_be_covered(system, start):
     ink = piece("Iron Knuckle").copy()
     ink[:d.NAME_HEIGHT] = 0
     pixels = put(ground(2), ink)
-    assert own(pixels)["descriptions"].reason == shared(pixels, system, start)["descriptions"].reason == "covered"
+    assert own(pixels)["descriptions"].reason == shared(pixels, system, start)["descriptions"].reason == "no_dot"
 
 
 # --- pictures without a description --------------------------------------------------------------------------------------------------
@@ -266,12 +266,12 @@ def test_even_areas_are_ruled_out_before_anything_is_looked_at_closely(monkeypat
         assert sum(looked) < pixels.size / 50
 
 
-def test_a_picture_with_more_places_than_a_game_s_is_covered():
+def test_a_picture_with_more_places_than_a_game_s_is_not_read():
     pixels = np.full((720, 1280, 3), (90, 45, 45), np.uint8)
     for n in range(d.MOST_PLACES + 1):
         equipment(pixels, 1000 if n % 2 else 20, 30 + 8 * (n // 2), jobs=None)
     seen = through_browser(pixels, noise=0, system="windows")
-    assert own(pixels)["descriptions"].reason == shared(pixels)["descriptions"].reason == "covered", seen.shape
+    assert own(pixels)["descriptions"].reason == shared(pixels)["descriptions"].reason == "gave_up", seen.shape
 
 
 # --- the edge ------------------------------------------------------------------------------------------------------------------------

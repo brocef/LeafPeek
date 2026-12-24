@@ -8,10 +8,12 @@ from dataclasses import replace
 
 import pytest
 
+from leafpeek.builtin.descriptions import LABELS
 from leafpeek.host.plugins import Drawing
-from leafpeek.plugin import Value
+from leafpeek.plugin import Unread, Value
 from leafpeek.plugins.market_analyzer.checks import needs_hover
-from leafpeek.plugins.market_analyzer.under_mouse import LETTERS, WORDS
+from leafpeek.plugins.market_analyzer.hovers import STATS_UNREAD, Numbers
+from leafpeek.plugins.market_analyzer.under_mouse import LETTERS, NAME_COVERED, WORDS, Seen, UnderMouse
 from leafpeek.tables import equipment
 from on_overlay import on_display
 from test_market_analyzer import row
@@ -623,3 +625,212 @@ def test_it_is_told_in_the_player_s_own_shop_too(game):
 def test_another_shop_does_not_get_what_was_said_in_the_one_before(game):
     says(game.rest(THREE, mouse(2)), KEPT)
     assert game.see(OTHERS, seller="Seller E", title="Other wares", seconds=0.1) == (IDLE, None)
+
+
+# Which part does not read, from what the reader says of it
+
+def part(kind, code, box=1, **facts):
+    return Unread("descriptions", kind, code, {"box": box, **facts}, (1, 2, 3, 4))
+
+
+KNOCKBACK = part("stat", "value_unread", line=4, stat="Knockback Chance", lines=5, read=4)
+LEVEL, JOBS = part("requirement", "unread", need="level"), part("jobs", "unread")
+LAST, WORD = part("stats", "no_last_line", lines=4, read=4), part("stat", "word_unread", line=1, stat="Type", lines=5, read=5)
+LABEL = part("stat", "label_unread", line=3, lines=5, read=4)
+ON_NAME = part("name", "covered")
+POINTER = "The mouse pointer lies on its name, which does not read. Move the mouse a little up or down."
+NO_STATS = mouse(2, stats=None)
+
+
+def with_parts(game, rows, hover, *unread, seconds=None, **given):
+    told = game.tell(replace(game.picture(rows, hover, **given), picture_time=game.now, unread=unread))
+    game.now += game.pace if seconds is None else seconds
+    return told
+
+
+@pytest.mark.parametrize("unread, sentence, line", [
+    ([KNOCKBACK], "“Knockback Chance” does not read, so its stats are not kept.", "Blue Avenger: “Knockback Chance” does not read"),
+    ([LABEL], "Line 3 of its stats does not read, so they are not kept.", "Blue Avenger: line 3 of its stats does not read"),
+    ([LEVEL], "The level it needs does not read, so its stats are not kept.", "Blue Avenger: the level it needs does not read"),
+    ([part("requirement", "unread", need="str")], "The STR it needs does not read, so its stats are not kept.", "Blue Avenger: the STR it needs does not read"),
+    ([JOBS], "The row of its jobs does not read, so its stats are not kept.", "Blue Avenger: the row of its jobs does not read"),
+    ([LAST], "Not all lines of its stats read, so they are not kept.", "Blue Avenger: not all lines of its stats read"),
+    ([LEVEL, LAST], "The level it needs and 1 more do not read, so none are kept.", "The level it needs and 1 more do not read"),
+    ([part("requirement", "unread", need="dex")], "The DEX it needs does not read, so its stats are not kept.", "Blue Avenger: the DEX it needs does not read"),
+    ([part("requirement", "unread", need="int")], "The INT it needs does not read, so its stats are not kept.", "Blue Avenger: the INT it needs does not read"),
+    ([part("stats", "no_type", lines=4, read=4)], "“Type” does not read, so its stats are not kept.", "Blue Avenger: “Type” does not read"),
+    ([LEVEL, JOBS, WORD, KNOCKBACK], "“Knockback Chance” and 2 more do not read, so none are kept.", "“Knockback Chance” and 2 more do not read"),
+    ([], UNREAD, OVERLAY[UNREAD]), ([WORD], UNREAD, OVERLAY[UNREAD]),  # an older host, and a word that the numbers do without
+    ([replace(KNOCKBACK, facts={**KNOCKBACK.facts, "box": 2})], UNREAD, OVERLAY[UNREAD]),  # the worn item's, beside it
+])
+def test_the_part_that_does_not_read_is_named(game, unread, sentence, line):
+    """With the second picture, and for 2 seconds after the box has closed (case 5)."""
+    game.see(THREE)
+    assert with_parts(game, THREE, NO_STATS, *unread) == ((AVENGER[0], "Stats not read"), None)
+    assert with_parts(game, THREE, NO_STATS, *unread, seconds=0.1) == ((AVENGER[0], sentence), line)
+    for seconds in (1.9, 0.2):
+        assert game.see(THREE, seconds=seconds) == ((AVENGER[0], sentence), line)
+    assert game.see(THREE) == (IDLE, None)
+    assert game.checks == []
+
+
+def test_every_sentence_has_room():
+    longest = max(LABELS, key=len)
+    for parts in ((f"“{longest}”",), (f"“{longest}”",) * 9, ("Line 12 of its stats",) * 9):
+        under_mouse = UnderMouse()
+        given = Numbers("Heckler", 0, None, None, None, None)
+        under_mouse.see(1.0, Seen(given, (frozenset(), None), STATS_UNREAD, True, None, False, parts), False)
+        assert len(under_mouse.lines(1.0)[2]) <= 72 and len(under_mouse.line(1.0)) <= LETTERS
+    assert all(len(one) <= 72 for page, _ in WORDS.values() for one in page)
+
+
+def test_a_part_never_stands_under_another_item(game):
+    game.see(THREE)
+    with_parts(game, THREE, NO_STATS, KNOCKBACK)
+    assert "“Knockback Chance”" in with_parts(game, THREE, NO_STATS, KNOCKBACK)[0][1]
+    other = mouse(3, name="Bazlud", stats=None)
+    rows = [*THREE[:3], row("Bazlud", 5, category="Equip"), *THREE[4:]]
+    assert with_parts(game, rows, other, LEVEL) == (("Bazlud (+6)", "Stats not read"), None)
+    assert with_parts(game, rows, other, LEVEL) == (("Bazlud (+6)", "The level it needs does not read, so its stats are not kept."), "Bazlud: the level it needs does not read")
+    assert with_parts(game, rows, mouse(2), LEVEL)[0] == AVENGER  # it reads, whatever else is said
+
+
+def test_what_is_said_follows_the_newest_picture(game):
+    game.see(THREE)
+    game.rest(THREE, NO_STATS)
+    assert with_parts(game, THREE, NO_STATS, KNOCKBACK)[0][1].startswith("“Knockback Chance” does")
+    assert with_parts(game, THREE, NO_STATS, JOBS)[0][1].startswith("The row of its jobs")
+    assert with_parts(game, THREE, NO_STATS)[0][1] == UNREAD
+
+
+def test_no_part_is_named_where_the_item_can_be_the_player_s_own(game):
+    game.see(OTHERS)
+    with_parts(game, OTHERS, mouse(1, stats=None), KNOCKBACK)
+    assert with_parts(game, OTHERS, mouse(1, stats=None), KNOCKBACK) == ((AVENGER[0], "Stats not read"), None)
+
+
+def test_a_pointer_on_the_name(game):
+    """Case 6: a potion's too, whose name alone would say what it is. It goes with the box, and as soon as the name reads."""
+    nameless = mouse(2, name=None, stats=None, at_edge=True)
+    game.see(THREE)
+    assert with_parts(game, THREE, nameless, ON_NAME) == (("Name not read",), None)
+    said = ("Name not read", POINTER), "The pointer hides the name: move up or down"
+    assert with_parts(game, THREE, nameless, ON_NAME, seconds=0.1) == said
+    assert with_parts(game, THREE, mouse(2, name="Opal", stats=None)) == (("Opal (+6)",), None)
+    with_parts(game, THREE, nameless, ON_NAME)
+    assert with_parts(game, THREE, nameless, ON_NAME, seconds=0.1) == said
+    assert game.see(THREE) == (("Name not read",), None)
+
+
+def test_a_name_that_does_not_read_for_another_reason_says_no_more(game):
+    game.see(THREE)
+    nameless = mouse(2, name=None, stats=None)
+    for said in (part("name", "letters_unread"), replace(ON_NAME, facts={"box": 2})):
+        with_parts(game, THREE, nameless, said)
+        assert with_parts(game, THREE, nameless, said) == (("Name not read",), None)
+
+
+def test_a_kept_piece_does_without_its_name(game):
+    nameless = mouse(2, name=None)
+    with_parts(game, THREE, nameless, ON_NAME)
+    assert with_parts(game, THREE, nameless, ON_NAME) == (("Name not read", AVENGER[1], KEPT), None)
+
+
+def box(code, **facts):
+    return Unread("descriptions", "box", code, facts, None)
+
+
+BOXES = {"no_dot": (("Name not read", "LeafPeek does not find where its name begins, so it reads nothing of it."), "Its name was not found"),
+         "covered": (("Name not read", POINTER), "The pointer hides the name: move up or down"),
+         "normal_size": (("Name not read", "Item details do not read in a shared picture of the game at this size. They read from a window at least 1,440 pixels tall, with UI Size Ideal."), None)}
+
+
+@pytest.mark.parametrize("code", BOXES)
+def test_a_box_of_which_nothing_reads(game, code):
+    """It takes the place of the item before, comes with the second picture and goes with the box."""
+    says(game.rest(THREE, mouse(2)), KEPT)
+    assert with_parts(game, THREE, None, box(code)) == (IDLE, None)
+    assert with_parts(game, THREE, None, box(code, box=1)) == BOXES[code]
+    assert game.see(THREE) == (IDLE, None)
+    with_parts(game, THREE, None, box(code))
+    with_parts(game, THREE, None, box(code))
+    assert game.see(THREE, mouse(2)) == (AVENGER, None)
+
+
+def test_a_box_is_said_to_be_open_only_by_two_looks_in_a_row(game):
+    """Where a browser sends parts, the pictures between two whole ones do not look for it. Nothing comes and goes then."""
+    for _ in range(4):
+        assert with_parts(game, THREE, None, box("no_dot", box=1)) == (IDLE, None)
+        assert game.see(THREE) == (IDLE, None)
+    with_parts(game, THREE, None, box("covered", box=1))
+    assert with_parts(game, THREE, None, box("no_dot", box=1)) == (IDLE, None)  # another reason begins anew
+    assert with_parts(game, THREE, None, box("no_dot", box=1)) == BOXES["no_dot"]
+
+
+def test_what_is_said_of_a_box_goes_with_the_pictures_and_with_the_shop(game):
+    def said():
+        with_parts(game, THREE, None, box("covered"))
+        assert with_parts(game, THREE, None, box("covered"), seconds=0.1) == BOXES["covered"]
+
+    game.see(THREE)
+    said()
+    assert "mouse pointer" not in str(game.tell(replace(game.state(None), picture_time=game.now)))
+    said()
+    assert "mouse pointer" not in str(game.see(OTHERS, seller="Seller E", title="Other wares"))
+
+
+@pytest.mark.parametrize("ends", [UnderMouse.forget, lambda one: one.pause(1.6), lambda one: one.miss(1.6, None, False, False)])
+def test_a_box_s_sentence_ends_at_once(ends):
+    under_mouse = UnderMouse()
+    for _ in range(2):
+        under_mouse.see_box("no_name")
+    assert under_mouse.lines(1.5)[0] == "Name not read"
+    ends(under_mouse)
+    assert under_mouse.lines(1.6) == () and under_mouse.line(1.6) is None
+
+
+def test_the_worn_item_s_box_says_nothing_of_the_hovered_one(game):
+    says(game.rest(THREE, mouse(2)), KEPT)
+    for _ in range(3):
+        assert "Name not read" not in with_parts(game, THREE, None, box("covered", box=2), seconds=0.1)[0]
+
+
+def test_a_check_made_after_one_picture_with_a_covered_box_is_told(game):
+    """The box moved under the hand for a moment, and then the mouse left the list."""
+    game.see(THREE)
+    says(game.rest(under(THREE, 2, 3), mouse(2)), COVERED)
+    assert with_parts(game, under(THREE, 2, 3), None, box("covered", box=1)) == (IDLE, None)
+    says(game.see(THREE), KEPT)
+    assert len(game.checks) == 1
+
+
+def test_a_check_made_after_a_box_that_stayed_covered_is_not_told(game):
+    """It can have been another item's."""
+    game.see(THREE)
+    game.rest(under(THREE, 2, 3), mouse(2))
+    for _ in range(2):
+        with_parts(game, under(THREE, 2, 3), None, box("covered", box=1))
+    assert game.see(THREE) == (IDLE, None)
+
+
+def test_a_pointer_that_was_on_the_name_is_not_named_once_the_name_reads(game):
+    under_mouse, rows = UnderMouse(), (frozenset({1}), "p")
+    nameless = Numbers(None, 0, None, None, None, None)
+    under_mouse.see(1.0, Seen(nameless, rows, NAME_COVERED, True, None, False), False)
+    under_mouse.see(1.5, Seen(nameless, rows, None, False, None, False), False)  # one picture alone, of the same numbers
+    assert "pointer" not in str(under_mouse.lines(1.5))
+
+
+def test_a_search_that_gave_up_says_nothing(game):
+    """Nobody knows whether a box is open."""
+    for _ in range(3):
+        assert with_parts(game, THREE, None, box("gave_up")) == (IDLE, None)
+
+
+def test_what_other_readers_say_is_not_the_item_s(game):
+    others = Unread("somebody.else", "box", "covered", {"box": 1}, None), Unread("player_shop", "row", "covered", {"row": 1}, None), replace(KNOCKBACK, reader="somebody.else")
+    for _ in range(3):
+        assert with_parts(game, THREE, None, *others) == (IDLE, None)
+        assert with_parts(game, THREE, NO_STATS, *others)[0][-1] == "Stats not read"
+        assert with_parts(game, THREE, NO_STATS, *others)[0][-1] == UNREAD
+        game.see(THREE, seconds=9)

@@ -461,10 +461,10 @@ def test_the_page_forgets_the_shop_two_seconds_after_it_is_out_of_sight():
 def test_the_page_says_that_the_seller_is_not_read():
     """Criterion 16: while the visit lasts, the covered seller is the visit's."""
     game = game_with()
-    assert empty(page(game, shop_of(row("Opal", 880), seller=None))) == NOT_READ
+    assert said(page(game, shop_of(row("Opal", 880), seller=None)))[0] == NOT_READ
     shown = page(game, shop_of(row("Opal", 880)), 0.25)
     assert page(game, shop_of(row("Opal", 880), seller=None), 1.75) == shown
-    assert empty(page(game, shop_of(row("Opal", 880), seller=None))) == NOT_READ
+    assert said(page(game, shop_of(row("Opal", 880), seller=None)))[0] == NOT_READ
 
 
 def test_a_market_value_is_worked_out_once_for_a_shop_that_stays_open(monkeypatch):

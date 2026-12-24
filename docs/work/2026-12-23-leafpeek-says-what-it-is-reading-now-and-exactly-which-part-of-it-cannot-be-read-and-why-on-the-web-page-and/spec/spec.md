@@ -211,6 +211,17 @@ rested a little longer.
 
 A piece whose stats did not read and that has no reason says `Stats not read` in the second line.
 
+**Said since the review of round 3**
+
+| What | On the page | On the overlay |
+|---|---|---|
+| The last line that every description has was not found | Not all lines of its stats read, so they are not kept. | Heckler: not all lines of its stats read |
+| Nothing of the worn item's box reads | nothing | nothing |
+| Nothing of the hovered item's box reads, in one picture | nothing; the item before is gone | nothing |
+| The same in two pictures that follow each other | `Name not read` and why | its short form |
+
+A browser can send parts of a picture, and none of them looks for a box of which nothing reads. Such a picture takes the box away. So where whole pictures and parts take turns, no sentence comes, and none comes and goes.
+
 **When a line comes and goes**
 
 - **It comes with the second picture** of the hover, since every reason needs two. There is no wait after that.
@@ -270,7 +281,9 @@ player_shop > row 1 > covered
 **At most 1 ms a picture** beside the reading, on the desktop and in the browser. Today a picture with a description takes 36 ms (median of 49 on this Mac: status bar, shop and description; slowest 62).
 
 - The readers hand on what they know when they give up. Nothing is searched for a second time.
-- One exception: whether the hand lies on the name is asked only after the name failed, and once for each new name line.
+- One exception: whether the hand lies on the name, or on the dot's place, is asked only after that failed. **It is searched once, and again only when a pixel there, or up to 2 pixels from there, changed by more than 24 in a channel**
+  since the last search. In seven pictures that Chrome sent of one still hover the pixels were at most 5 apart; a hand that comes or goes changes some by 90 and more. So noise, and a mouse or anything else that moves elsewhere, ask for no
+  new search. A mouse that moves over the name does, and so does scenery that changes strongly behind the box, which is see-through.
 - Words are made only when a reason changes.
 - **Measured** by `tools/measure_reasons.py`: all 293 pictures with a description, before and after in turns, the best of five runs each. The median and the 95th percentile of the differences must be at most 1 ms. In the browser the same pictures go through `tools/browser_reading`.
 

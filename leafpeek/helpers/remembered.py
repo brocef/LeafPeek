@@ -7,11 +7,13 @@ compares must come from the reader's own value, since a row that is covered can 
 The rule. A player's shop shows six places, and its scroll bar turns whole pages (the owner, 2026-12-22). For each new picture:
 
 1. **Another seller or title** than remembered is another shop: all is forgotten. While the seller, once known, does not read, old rows are shown only
-   with the title and a row that both read as remembered, and nothing is learned: another shop can have been opened meanwhile.
+   with the title and a row that both read as remembered, and nothing is learned: another shop can have been opened meanwhile. For the same reason a page counts as
+   left (2) from the first picture without the seller on, and in a shop whose seller never read, after each picture.
 2. **The bar reads:** its place names the page. While the page was not left, its rows stay, also with every row covered. It counts as left once another page or no
    shop was in sight, a picture left the page in doubt, or more than `GONE` seconds passed without a state. Then its old rows wait until one reads as it did before,
    and none otherwise. That brings back the whole page while its newest reading is at most `TRUSTED` seconds old. After that a row speaks only for itself and for
-   the rows above it: a row taken out moves only those below, and one taken out while another page was open is not seen at once.
+   the rows above it: a row taken out moves only those below, and one taken out while another page was open is not seen at once. A row speaks only for those that
+   were certain together with it when the page was left. The others wait on until the bar and one of their own read, or one reads otherwise.
 3. **The bar does not read:** the page is the one where a row that has no other like it on that page reads as before, and no row reads otherwise. Where a
    second page fits as well, or only alike rows agree, nothing old is shown.
 4. **No row reads either:** the page is still the last one where the item under the mouse is, by name, the row remembered just there, where it stands once on that
@@ -62,6 +64,9 @@ class _Kept:
     read_at: float
     since: float | None = None
     left: bool = False
+    batch: object = None  # the same for the rows that began to wait together
+    older: bool = False  # whether its page was left again since: the bar must name the page then
+    sure: bool = True  # whether the seller was read with it: else it can be another shop's with the same title
 
 
 @dataclass
@@ -75,9 +80,10 @@ class _Page:
     def all(self) -> dict[int, _Kept]:
         return {**self.waiting, **self.rows}
 
-    def agree(self, read: Mapping[int, tuple]) -> set[int]:
+    def agree(self, read: Mapping[int, tuple], older: bool = False) -> set[int]:
+        """The places that read as before. Rows from before the page was last left (`older`) count only where the bar names it: they are no sign of which page it is."""
         every = self.all
-        return {k for k, kind in read.items() if k in every and every[k].kind == kind}
+        return {k for k, kind in read.items() if k in every and every[k].kind == kind and (older or not every[k].older)}
 
     def clear(self, read: Mapping[int, tuple]) -> bool:
         """Whether a row that no other of the page is like agrees."""
@@ -90,29 +96,34 @@ class _Page:
         return any(k >= self.length or (k in every and every[k].kind != kind) for k, kind in read.items()) or any(k >= places for k in every)
 
     def leave(self) -> None:
-        """Makes its rows wait. Those that waited already are given up where others were certain since: they are older than these, which would vouch for them."""
-        self.waiting, self.rows = self.rows or self.waiting, {}
+        """Makes its rows wait, as a batch of their own. Those that waited already wait on, but for those that can be another shop's."""
+        if not self.rows:
+            return
+        batch = object()
         for kept in self.waiting.values():
-            kept.left = True
+            kept.older = True
+        for kept in self.rows.values():
+            kept.left, kept.batch = True, batch
+        self.waiting, self.rows = {**{k: kept for k, kept in self.waiting.items() if kept.sure}, **self.rows}, {}
 
-    def spoken_for(self, read: Mapping[int, tuple], looked: float) -> dict[int, _Kept]:
+    def spoken_for(self, read: Mapping[int, tuple], looked: float, bar: bool = False) -> dict[int, _Kept]:
         """The rows that wait and that what is read there now brings back. The caller has seen to it that no row differs."""
-        agreed = self.waiting.keys() & self.agree(read)
-        if not agreed:
-            return {}
-        new = looked - max(kept.read_at for kept in self.waiting.values()) <= TRUSTED
-        return {k: kept for k, kept in self.waiting.items() if new or k <= max(agreed)}
+        back, agreed = {}, self.waiting.keys() & self.agree(read, older=bar)
+        for batch in {self.waiting[k].batch for k in agreed}:
+            its = {k: kept for k, kept in self.waiting.items() if kept.batch is batch}
+            new = looked - max(kept.read_at for kept in its.values()) <= TRUSTED
+            back.update({k: kept for k, kept in its.items() if new or k <= max(its.keys() & agreed)})
+        return back
 
-    def bring_back(self, read: Mapping[int, tuple], looked: float) -> None:
-        back = self.spoken_for(read, looked)
-        self.rows.update(back)
+    def take(self, read: Mapping[int, tuple], rows: list, places: int, looked: float, bar: bool, sure: bool) -> None:
+        """Takes in what is read there now, and brings back the rows that it speaks for. `bar`: whether the bar was read too, and `sure`: the seller."""
+        back = self.spoken_for(read, looked, bar)
+        for k, kept in back.items():
+            if k not in self.rows:  # else it was read since, and what waits is older
+                self.rows[k], kept.older = kept, False
         self.waiting = {k: kept for k, kept in self.waiting.items() if k not in back}
-
-    def take(self, read: Mapping[int, tuple], rows: list, places: int, looked: float) -> None:
-        """Takes in what is read there now, and brings back the rows that it speaks for."""
-        self.bring_back(read, looked)
         for k, kind in read.items():
-            self.rows[k] = _Kept(kind, rows[k], looked)
+            self.rows[k] = _Kept(kind, rows[k], looked, sure=sure)
         self.length = min(self.length, places)
 
 
@@ -216,14 +227,14 @@ class RememberedShop:
             shown = page is not None and (bool(seller) or bool(page.agree(read)))
             known = page.rows if shown else {}
         else:
-            stayed, self._stayed = self._now if self._stayed else None, False
             if title and title == self._title:
                 page = self._pages.get(bar) if bar is not None else self._only(read)
             shown = page is not None and bool(page.agree(read)) and not page.differs(read, len(rows))
             if shown:
-                if page is not stayed:
-                    page.leave()
+                page.leave()
                 known = {**page.rows, **page.spoken_for(read, looked)}
+        if not seller:
+            self._stayed = False  # the next picture can be of another shop with the same title
         self._cover(read, state.time, page if learns else None)
         self.page = page.name if shown else bar if bar is not None else self._likely(read, len(rows))
         places = min(len(rows), page.length) if shown else len(rows)
@@ -266,7 +277,6 @@ class RememberedShop:
             elif page is not None:
                 if not (loose is now and self._stayed):
                     loose.leave()
-                    loose.bring_back(read, looked)  # each of the two goes by its own readings
                 page.leave()
                 page.waiting = {**{k: kept for k, kept in page.waiting.items() if k not in loose.all}, **loose.waiting}
                 page.rows, page.length = loose.rows, min(page.length, loose.length)
@@ -278,10 +288,10 @@ class RememberedShop:
         elif not (page is now and self._stayed):
             page.leave()
         self._pages[bar] = page
-        return self._stay(page, read, rows, looked)
+        return self._stay(page, read, rows, looked, True)
 
-    def _stay(self, page: _Page, read: Mapping[int, tuple], rows: list, looked: float) -> _Page:
-        page.take(read, rows, len(rows), looked)
+    def _stay(self, page: _Page, read: Mapping[int, tuple], rows: list, looked: float, bar: bool) -> _Page:
+        page.take(read, rows, len(rows), looked, bar, self._seller is not None)
         self._now, self._stayed = page, True
         return page
 
@@ -305,7 +315,7 @@ class RememberedShop:
             self._loose = None
         if not (page is self._now and self._stayed):
             page.leave()
-        return self._stay(page, read, rows, looked)
+        return self._stay(page, read, rows, looked, False)
 
     def _likely(self, read: Mapping[int, tuple], places: int) -> str | None:
         """In doubt, for the numbers of the rows that are read now: the last page while each of them was read there before, as `ShopSlots` has it."""

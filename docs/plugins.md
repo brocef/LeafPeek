@@ -169,7 +169,8 @@ plugin.run()
 
   `entry` is the row as the reader gave it, or `None` where nothing is known. A `remembered` one was last read at `read_at`, and is covered since
   `covered_since`: show it as such. With `left` its page was left, or can have been, since it was read, so mark it at once: within a minute one row that reads as
-  before brings back its whole page, and another row of it can have changed meanwhile.
+  before brings back its whole page, and another row of it can have changed meanwhile. A row that was read without the seller's name, or that is shown while the name is covered, says
+  `left` too: it is known only by the shop's title and a row, and another shop can have both. Where that is not enough, show such a shop's rows only while they read, as the Market Analyzer does.
 
   **It is for showing only.** What a plugin stores or counts must come from `state.values`, since a covered row can have changed. The Market Analyzer's web page uses it.
 
@@ -196,6 +197,37 @@ plugin.run()
   (the pointer's hand, a description, another window) certainly lies over the row, `False` that the row is certainly in plain view but LeafPeek
   could not read it, and `None` that neither is certain, or that the row was read. A value from an older LeafPeek has no `covered`.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went (in a browser's Python, which has no `os.link`, too); `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
+
+## Parts that do not read
+
+`state.unread` names each part of the last picture that a reader looked at and could not read, so that a plugin can say which one it is. It is empty where all reads, and from an older
+LeafPeek.
+
+```python
+for one in state.unread:
+    if (one.reader, one.part) == ("descriptions", "stat"):
+        print(one.code, one.facts.get("stat"))      # value_unread Knockback Chance
+```
+
+- `reader`, `part` and `code` say what failed and how. `facts` holds whole numbers and words of LeafPeek's own lists, **never text read from the game**.
+- `place` is x, y, width and height in the picture's pixels, or `None`.
+- **For showing only.** It changes no value: go by `state.values` for what was read.
+- **A browser can send parts of a picture.** What was said of a panel that was not looked for stays, as long as its place is known. A `box` has none, so it is said only by a picture that looked.
+- **More codes will come.** Say something general for one you do not know.
+
+**The item descriptions** (`descriptions`). The fact `box` is 1 for the item under the mouse, 2 for the worn one beside it.
+
+| Part | Codes | Facts |
+|---|---|---|
+| `box`: nothing of a description reads | `covered`: the pointer lies on the dot where its name begins. `no_dot`: there is no dot, as with a name on two lines. `gave_up`: too many places look like a box, so it is not known whether one is open. `normal_size`: a browser's picture with the interface at its normal size | `box`, with the first two |
+| `name` | `covered`: the pointer lies on it. `no_ink`, `letters_unread`, `several_texts`, `no_such_item`, `wrong_colour` | |
+| `stat`: one line | `label_unread`, `no_value`, `value_unread`, `change_unread`, `sum_differs`. `word_unread`: the word after Type or Attack Speed, which the numbers do without | `line`, `lines`, `read` (how many lines read), `stat` (its name, where that read) |
+| `stats`: the lines together | `no_type`, `no_last_line`: every line found reads, and the first or the last that every description has is not among them. With `no_last_line` nobody knows which lines are missing, so do not name one | `lines`, `read` |
+| `requirement` | `unread` | `need`: `level`, `str`, `dex`, `int`, `luk` or `fame` |
+| `jobs` | `unread` | |
+
+**A player's shop** (`player_shop`) has the part `row`, with `covered`, `in_view` or `perhaps_covered`, as `covered` in its value says. Facts: `row` from 1, and how far it came: `name` (`read`,
+`not_read`, `not_known`: letters that no item has, or that several items can have), `price` (`read`, `not_read`) and `count` (`not_read`).
 
 ## UI parts
 
@@ -636,7 +668,7 @@ at a time with the time before each (see "Logs" above); write it as UTF-8.
 | `hello` | `protocol` (1), `leafpeek` (LeafPeek's version, such as `"0.2.0"`), `data_folder`, `settings` (its own settings, as `plugin.settings` holds them) |
 | `settings` | `settings`: all its own settings, after the player changed one |
 | `event` | `event`: `kind`, `stint`, `time`, `sequence`, `data`. A **stint** is one continuous stretch of one character in one game window, started and ended by the core (`stint_started`, `stint_ended`); it is not the Progression Tracker's session, which the player starts and ends |
-| `state` | `time`, `values`, `areas`, `scale`, `text_size`, `picture_time`, `new_picture_time` |
+| `state` | `time`, `values`, `areas`, `scale`, `text_size`, `picture_time`, `new_picture_time`, `unread` (a list of `reader`, `part`, `code`, `facts`, `place`; see "Parts that do not read") |
 | `click` | `id` of a button, a value's button, a table row or a chip |
 | `input` | `id` of an `input` part, and `text`: what the player typed (at most 200 letters) |
 | `page` | `id` of a paged table, and `offset`: the row the player asked to start from |

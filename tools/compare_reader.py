@@ -25,7 +25,7 @@ from leafpeek.engine.inputs import system_of  # noqa: E402
 from leafpeek.frames import data  # noqa: E402
 
 SPREAD = 760  # pictures taken from all recordings together, as in the first comparison, of 2026-12-22
-KINDS = ("value", "reason", "area", "accepted", "events")
+KINDS = ("value", "reason", "area", "accepted", "events", "unread")
 
 
 class Set(NamedTuple):

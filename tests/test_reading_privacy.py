@@ -13,7 +13,7 @@ import dataclasses
 import types
 import typing
 
-from leafpeek.builtin.descriptions import Description, Equipment, EquipmentNumbers, Stat
+from leafpeek.builtin.descriptions import LABELS, Description, Equipment, EquipmentNumbers, Stat
 from leafpeek.builtin.gain_messages import GainLine
 from leafpeek.builtin.inventory import Inventory, Slot
 from leafpeek.builtin.minimap import MapTitle
@@ -21,6 +21,7 @@ from leafpeek.builtin.player_shop import PlayerShop, PlayerShopRow
 from leafpeek.builtin.shop import Shop, ShopItem
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
 from leafpeek.host.readings_file import WITHHELD
+from leafpeek.tables import equipment
 from leafpeek.tables.maps import Map
 
 OWN = "the player's own, or the game's"
@@ -116,3 +117,34 @@ def test_withheld_is_exactly_the_fields_sorted_as_another_player_s_words():
                     walk(inner, f"{value}.{name}")
     assert nested == [], "readings_file withholds top-level fields only"
     assert {value: fields for value, fields in top.items() if fields} == {value: tuple(fields) for value, fields in WITHHELD.items()}
+
+
+# Everything that a built-in reader may say of a part it could not read (`leafpeek.extend.Unread`). It goes to every plugin, so none of it may be text read from
+# the game: a fact is a whole number, or one of these words of LeafPeek's own. Whoever adds one must choose here too.
+NUMBER = "a whole number: a place in a list, or how many"
+UNREAD = {
+    "descriptions": ({
+        "box": {"covered", "no_dot", "gave_up", "normal_size"},
+        "name": {"covered", "no_ink", "letters_unread", "several_texts", "no_such_item", "wrong_colour"},
+        "stat": {"label_unread", "no_value", "value_unread", "change_unread", "sum_differs", "word_unread"},
+        "stats": {"no_type", "no_last_line"}, "requirement": {"unread"}, "jobs": {"unread"},
+    }, {
+        "box": NUMBER, "line": NUMBER, "lines": NUMBER, "read": NUMBER, "need": {"level", "str", "dex", "int", "luk", "fame"},
+        "stat": {"Accuracy", "Critical Damage", "Critical Rate", "DEX", "Evasion", "INT", "Jump", "LUK", "Magic Attack", "Magic Def.", "MaxHP", "MaxMP", "STR", "Speed",
+                 "Weapon Attack", "Weapon Def.", "Type", "Attack Speed", "Knockback Chance", "Remaining Enhancements"},
+    }),
+    "player_shop": ({"row": {"covered", "in_view", "perhaps_covered"}},
+                    {"row": NUMBER, "name": {"read", "not_read", "not_known"}, "price": {"read", "not_read"}, "count": {"not_read"}}),
+}
+
+
+def test_every_word_that_may_be_said_of_an_unread_part_is_sorted():
+    said = {extension.name: ({part: set(codes) for part, codes in extension.reasons.parts.items()},
+                             {fact: NUMBER if words is None else set(words) for fact, words in extension.reasons.facts.items()})
+            for extension in BUILT_IN_EXTENSIONS if extension.reasons.parts or extension.reasons.facts}
+    assert said == UNREAD
+
+
+def test_the_names_of_stats_are_those_of_the_tables():
+    """And of the four lines that the tables do not have."""
+    assert LABELS == equipment.stat_names() | {"Type", "Attack Speed", "Knockback Chance", "Remaining Enhancements"}

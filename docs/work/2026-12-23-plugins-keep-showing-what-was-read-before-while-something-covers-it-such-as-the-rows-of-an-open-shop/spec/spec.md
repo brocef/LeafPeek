@@ -62,7 +62,7 @@ The helper holds every page seen since the shop was opened. For each picture:
 1. **Another seller or title** than remembered: another shop, and all is forgotten.
 2. **The bar reads:** its place names the page.
    - **Its old rows come back only once a row agrees and none differs,** the first time, and each time after the page was left. It counts as left once another page or no shop was in sight, a picture left the page in doubt, or more than 2 seconds passed in which the helper was told nothing.
-   - **For 60 seconds that row brings back the whole page,** counted from the page's newest reading.
+   - **For 60 seconds that row brings back all rows that were read with it** before the page was left, counted from the newest of them. Rows from an earlier visit to the page need a row of their own, and none replaces what was read since.
    - **After that it speaks for itself and the rows above it.** A row taken out moves only those below it, so these wait for a row of their own.
    - **With every row covered** the old rows stay only if the page was not left since it was last certain. Else they wait, hidden.
 3. **The bar does not read:** the page is the one where a row reads the same and none differs. The row must have no other like it on that page.
@@ -145,7 +145,7 @@ for row in shop.rows:           # the places of the list as they can be shown no
 2. **No shift test in a player's shop:** its bar turns whole pages (the owner, 2026-12-22).
 3. **In doubt, hide.** A wrong price costs more than a moment without one.
 4. **No limit in time** while the page is certain: the age says it.
-5. **One row that agrees brings back the whole page for 60 seconds** (the orchestrator, 2026-12-24, after measuring; before, the rows below it always waited).
+5. **One row that agrees brings back the rows read with it for 60 seconds** (the orchestrator, 2026-12-24, after measuring; before, the rows below it always waited).
    - **What it gives:** on the stored pictures it keeps 248 covered rows of other players and loses 2, instead of 208 and 45. None is wrong.
    - **What it costs:** `ABCDEF` can come back for `ACDEFG`. On made-up shops that change every 6 seconds it shows 2,162 more rows, 116 of them wrong. This is accepted, since they are marked.
    - **After 60 seconds** the rows below the one that agrees wait, as before.

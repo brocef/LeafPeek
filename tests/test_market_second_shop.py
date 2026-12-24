@@ -13,7 +13,7 @@ from test_market_analyzer import Game, row, shop, traded
 TITLE = "Made-up wares"  # `shop`'s own
 FIRST = [row("Opal", 900, 5), row("Garnet", 700, 3), row("Topaz", 400, 2)]
 SECOND = [row("Opal", 1100, 1), row("Ruby", 50, 2), row("Garnet", 700, 9)]  # the same items as the first's, never at the same price and count
-UNKNOWN = "A player's shop (seller not read)"
+UNKNOWN = "Seller's name not read, so nothing is recorded"
 
 
 def _game() -> Game:
@@ -37,7 +37,7 @@ def _all(game: Game) -> list[list[tuple]]:
 def test_a_second_shop_is_not_named_after_the_first(title):
     game = _game()
     game.show(shop(FIRST, "Seller A"))
-    assert _said(game.show(shop(SECOND, None, title=title))) == (UNKNOWN, [])
+    assert _said(game.show(shop(SECOND, None, title=title))) == (UNKNOWN, ["+10%"])
 
 
 def test_a_second_shop_with_no_row_and_no_title_read_is_not_named_after_the_first():
@@ -50,7 +50,7 @@ def test_the_player_s_own_shop_is_not_said_of_another_opened_right_after_it():
     game = _game()
     for _ in range(2):
         game.show(shop(FIRST, "Seller A"), player="Seller A")
-    assert _said(game.show(shop(SECOND, None), player="Seller A")) == (UNKNOWN, [])
+    assert _said(game.show(shop(SECOND, None), player="Seller A")) == (UNKNOWN, ["+10%"])
 
 
 @pytest.mark.parametrize("title", [None, TITLE], ids=["title not read", "the same title"])

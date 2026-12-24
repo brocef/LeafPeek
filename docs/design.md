@@ -933,6 +933,24 @@ whole hand picture that is not the pointer, in a window searched first, would hi
 known to draw one, and the replay of every Mac recording changed no reading (work item
 2026-12-14-one-pointer-finder-per-frame-shared-by-slots-shop-rows-descriptions-covered-dot-and-the-level-reader).
 
+**Which part did not read** (decided 2026-12-23, work item `2026-12-23-leafpeek-says-what-it-is-reading-now-and-exactly-which-part-of-it-cannot-be-read-and-why-on-the-web-page-and`). A reading says that a value is
+missing, and one reason. Beside it, a reader can name each part that failed: `Reading.of(value, unread)` and `Reading.none(reason, unread)` take a list of
+`Unread(part, code, facts, place)`, for example the fourth line of a description's stats with `value_unread`.
+
+- **No text of the game.** Its extension declares every part, code and fact in `Extension.reasons`. A fact is a whole number, or one word of a declared list. The engine leaves
+  out whatever else a reader says, and logs once that it did, without the words.
+- **It changes no reading.** It is left out when two readings are compared, and an error in it loses that part alone.
+- **It costs nothing where all reads.** A reader asks why only after a part has failed. The hand on a name is searched only where an edge of the picture can have pushed the box under it,
+  and only once until a pixel of the name's line (or of the dot's place) changes by more than a browser's noise does (`while_alike` in `leafpeek/engine/kept.py`, the one memory that goes by nearly the same pixels, for reasons only).
+- **It says only what is certain.** `covered` needs something that was found there. A search that gave up says `gave_up`.
+- **It stays only while the place is known.** In a picture sent in parts, what was said of a panel that was not looked for stays if the panel has an area. A box of which nothing reads has none and is not asked for, so a box that
+  was closed would be called open until the next whole picture.
+- **Places** are in the reader's area; the engine gives them on in the picture's pixels. What `locate` says stands under the name of the panel's first reader.
+- **How it travels:** `analyse(..., unread=[])` fills the list, `engine.state.unread()` has those of the last picture, and plugins get them as `State.unread` with the values of the same picture.
+  Nothing of it is stored or logged, and it is not in a report's `readings.json`.
+
+So far the item descriptions and the rows of a player's shop name their parts (docs/plugins.md, "Parts that do not read").
+
 **Every reader runs on every pass, and slow steps keep their answers** (work item `2026-12-22-read-each-picture-faster-second-round-skip-what-did-not-change-and-make-npc-shops-cheap-enough-for-a-browser`). No reader is ever skipped. But much of what readers look at is the same as before: of an NPC shop's rows 73 to 97% are the same as in the picture
 before, and of the inventory's slots 69 to 100%. Whole panels are not (measured on 2026-12-21: 0 of 99 and 0 of 107 repeated). So a step inside a built-in reader can be marked with `@kept`
 (`leafpeek/engine/kept.py`), and is then worked out once for exactly what it is given:
@@ -1001,7 +1019,7 @@ These ship with the framework and are added through the same extension interface
 - **Item descriptions** (when the mouse is on an item): name, +N, gender and game ID (of the version the gender names, when a male and a female one share the name; section 11), and for equipment its type, requirements, jobs, stats and remaining enhancements, as one value, `descriptions`. The worn item that the game shows beside it comes
   second. When the two do not fit, the game moves both, so the hovered one's `at_edge` (the game may have moved it away from the mouse) is also true when the worn item's box, 238 columns to its right, reaches near the picture's right or bottom edge, or stands there without its dot (2026-12-19, work item 2026-12-14-market-analyzer-a-worn-item-s-taller-description-can-push-both-boxes-up-together). For `at_edge` alone the reader looks past its own area, at the picture from the area's corner to the picture's own end
   (`leafpeek.extend._frame`, section 6.4), so the area's end is never taken for the picture's. It is worked out once for each description, and both values say the same (2026-12-19, work item
-  2026-12-19-descriptions-the-end-of-the-reader-s-own-area-is-taken-for-the-picture-s-edge-so-two-descriptions-side-by). The background is see-through, so only pixels with exactly a text's colour count. So is one column of the box's border (column 228 of equipment, 280 of another item, from the white line's left end), and a long name can end right against it: where that whole column has the name's colour, as before a white window, the name's line ends there. Equipment is read completely or not at all, because a missing line would look like a missing stat. An equipment description whose dot the pointer covers (near the screen's bottom edge the game moves the box up, under the pointer) is found by its white line, its jobs row and its first stat's mark (searched mark first, since a white area holds thousands of white rows), and the whole reading is `covered`, even when another description's dot shows; nothing is read from it. The search is bounded on any picture: when more than 64 places look like a box's line and mark, or more than 8 boxes are found (the game draws two at most), it gives up and the reading is `covered` too, since one of them could be the box under the pointer. A description of another item whose dot is covered is `not_open`.
+  2026-12-19-descriptions-the-end-of-the-reader-s-own-area-is-taken-for-the-picture-s-edge-so-two-descriptions-side-by). The background is see-through, so only pixels with exactly a text's colour count. So is one column of the box's border (column 228 of equipment, 280 of another item, from the white line's left end), and a long name can end right against it: where that whole column has the name's colour, as before a white window, the name's line ends there. Equipment is read completely or not at all, because a missing line would look like a missing stat. An equipment description whose dot the pointer covers (near the screen's bottom edge the game moves the box up, under the pointer) is found by its white line, its jobs row and its first stat's mark (searched mark first, since a white area holds thousands of white rows), and nothing is read of the whole picture's descriptions, even when another one's dot shows. The reason is `covered` only where the pointer's hand lies on the dot's place, and else `no_dot`: a name on two lines has no dot at all (2026-12-24). The search is bounded on any picture: when more than 64 places look like a box's line and mark, or more than 8 boxes are found (the game draws two at most), it gives up and the reading is `gave_up`, since one of them could be the box under the pointer. A description of another item whose dot is covered is `not_open`.
   On Windows the name is read with the windows set's own bold letters (section 9), and only a name the item table has is taken; a name with a letter not learned yet gives `unreadable`, never another name. The equipment's stat values (bold12) read only where their letters are learned (section 9); otherwise the description is given without its stats.
   A second value, `equipment_numbers`, not announced, has one entry for each of the same descriptions, in the same order: the stats and remaining enhancements, given also when the item's name or the word after Type or Attack Speed does not read, and the name and Type where they do.
   Its first entry also says where the mouse points (`mouse`), from the pointer's hand (decided 2026-12-22). The box follows the mouse at a fixed distance, 24 pixels further down with the line
@@ -1026,7 +1044,7 @@ These ship with the framework and are added through the same extension interface
   A row that is None says whether it is covered in the value's `covered`, as an inventory slot does (one entry for each row, `stock` before `own`; `leafpeek/builtin/shop_rows.py`, shared by both kinds of shop). An unknown colour in the text is not enough to call a row covered, since the row itself may look in a way LeafPeek does not know, as a selected row of the stock did before its white text was read. Covered therefore means that a line that could not be read has the hand over it, or a patch of unknown colours that reaches into the gap round the row, which keeps its colour round plain, selected and sold rows. In plain view means that the gap, both lines and the frame of the item's picture show nothing unknown. Of the 1,806 rows in the owner's recordings that were unread when this was built, 1,787 are covered and 19 were in plain view: the selected row with white text, read since (work item 2026-12-18-debugger-a-shop-row-says-whether-it-is-unreadable-or-covered-as-the-inventory-s-slots-will).
 - **Player shop** (`player_shop`): the shop's title, the seller's name and the visible rows. A row whose shortened name could be several items is left unread, except one kind's equipment scrolls, named by the tier their picture shows (`docs/items.md`). The names font has no capital I, so a row's name is decided by the item table, each l tried both ways, as gain messages do (`gain_messages.item_name`); the title and the seller keep the word-start rule.
   From a browser's pictures at double size the same rules read each line on a copy (`colours.restored`): a pixel near one of the line's own colours, closely in brightness (4 of 255) and less closely in colour, takes exactly that colour, and any other pixel a colour nothing has, so it counts as a cover. The coin has a limit of its own, below what the NPC shop's coin scores; a scroll's tier is the one whose picture is clearly the nearest; the scroll bar's lines may be near their colours; and the pointer's hand is looked for only beside the counts, for speed, so a row with the hand over its name alone is "not known" instead of "covered" (2026-12-19). The blue behind the seller's name has closer limits (3 in brightness, 22 in each channel), since a dark grey strip is nearly as bright as it and could turn one letter into another (2026-12-22).
-  A seller's name with anything over it is left unread, and is not worked out from the letters in view. The seller's own character stands above the name, and what it holds or wears can cover it in every picture: in 4 of 64 shops, about 1 in 16, on the evening measured. The Market Analyzer does not record those shops (2026-12-22, work item `2026-12-21-player-shops-some-sellers-names-are-never-read-from-a-browser-s-pictures-so-those-shops-are-not-recorded`).
+  A seller's name with anything over it is left unread, and is not worked out from the letters in view. The seller's own character stands above the name, and what it holds or wears can cover it in every picture: in 4 of 64 shops, about 1 in 16, on the evening measured. The Market Analyzer does not record those shops, but shows their rows (section 12.5) (2026-12-22, work item `2026-12-21-player-shops-some-sellers-names-are-never-read-from-a-browser-s-pictures-so-those-shops-are-not-recorded`).
   A row is read only when its name line and its price line begin at the game's column (`ROW_PEN`), as the title must at its own, from any kind of picture. A cover of the row's own colour cannot be seen, and what it left of a line passed as a whole one: "690 for 49 mesos" read as "90 for 49 mesos", and the price of one item came out too high. Every line read in 495 pictures from Chrome on Windows and in the Mac's recordings begins there. Two things stay open: such a cover can still make a 3 of an 8, and can hide the end of a name so that another item is read, since the game writes nothing after a name (2026-12-22, work item `2026-12-22-player-shops-from-a-browser-a-pale-strip-can-hide-the-first-digits-of-a-price-line-so-a-price-reads-too-low`).
   The scroll bar's place is read from its one whole thumb, whatever covers the rest of the track, when at least one of the bar's blue arrows is in sight and none is grey; the arrow is asked for because other windows draw the same thumb. Two thumbs, or one that something cuts, give no place. A list of six rows or fewer cannot scroll: it has no thumb and grey arrows, so one grey arrow with no thumb and no blue arrow says that the whole list is in sight (its first and last row are visible, and its place is 0). An empty track alone says nothing, since its thumb may be covered or not drawn yet (2026-12-19, work item `2026-12-19-player-shops-read-the-scroll-bar-when-its-thumb-is-in-sight-though-something-covers-the-rest-and-know-a-list`).
 - **Party list** (**planned, not built**, work item `2026-12-06-read-the-party-size-from-the-party-list`): party size.
@@ -1720,18 +1738,21 @@ one picture only counts as a move; what it keeps then needs the bar read and unc
 thumb's rule (a later item) addresses. Since 2026-12-19 the bar is read more often, from its thumb alone, whatever covers the rest.
 
 **The covered rows of a player's shop** (`leafpeek/helpers/remembered.py`, asked by the owner 2026-12-23, decided 2026-12-24). `RememberedShop` follows the states and holds
-every page seen since the shop was opened. In doubt it shows nothing old and forgets nothing: the next sign brings the rows back. It is for showing only, never for storing.
+every page seen since the shop was opened. In doubt it shows nothing old, and what is known waits: the next sign brings the rows back. Only what speaks against them makes it forget. It is for showing only, never for storing.
 
 - **The bar names the page.** While the page is not left, its rows stay, also with every row covered. It counts as left once another page or no shop was in sight, a picture left the page
   in doubt, or the helper was told nothing for more than 2 seconds.
 - **A page that comes back needs a row that agrees,** and none that differs. Within 60 seconds of the page's newest reading that row brings back all of it. Later it speaks only for itself
   and those above it, since a row taken out moves only those below.
+- **A row speaks only for those that were certain together with it** when their page was left (2026-12-24). The others go on waiting: they are not given up because another row of the page was read
+  meanwhile, and that row does not vouch for them. Once the page was left a second time they come back only where the bar names the page, since a row from so long ago is a poor sign of which page it is.
 - **The price of that minute** (decided 2026-12-24): a row taken out while another page was open can be shown until a row differs. So a row of a page that was left says so (`left`), and
   is marked at once.
 - **With the bar covered** the page is the one where a row that is the only one of its kind there reads as before, and none otherwise. Where two pages fit, or only alike rows
   agree, nothing old is shown. With no row either, the item under the mouse counts on its own remembered row alone, and only where the page has it once.
 - **A row taken out or put in on any page** forgets them all. Rows read without the bar have no page's name until the bar reads together with one of them.
-- **Another shop:** another seller or title, or 2 seconds and two pictures without one. While a seller that was read is covered, the title and a row must both agree.
+- **Another shop:** another seller or title, or 2 seconds and two pictures without one. While a seller that was read is covered, the title and a row must both agree, and what is shown is marked from the first such picture on.
+  In a shop whose seller never read, each picture can be of another shop with the same title (2 of 58 titles belonged to two sellers): a row must agree each time, and rows that others replaced are given up.
 - **On 495 of Chrome's pictures from Windows** (`tools/count_remembered.py`), of the covered rows that were read before the web page kept 248 of 300 in other players' shops (172
   of 301 before) and 118 of 121 in the own shop (44 before). None was wrong. For 37 only the rule's own signs say which page it was. Of the 15 lost, 13 are in shops whose seller never reads.
 
@@ -2345,6 +2366,16 @@ to them, only to the lines of what a scrolled piece costs to make (2026-12-23), 
 
 Work item `2026-12-21-market-analyzer-shows-each-shop-row-s-recorded-value-and-market-value-beside-its-deal-percent-on-its-web`.
 
+**A shop whose seller does not read** (decided 2026-12-24, the owner away). Its rows are shown on the game and on the web page with the same values, and one sentence says that nothing is recorded, and why.
+
+- **Only the rows that read in this picture are shown.** Without a seller nothing tells two shops apart for certain: they can share a title and a row. So a covered row says "Not read", and the rows go at once
+  when the shop is out of sight.
+- **Nothing is said of whose shop it is,** since it can be the player's own: the percent is black, no deal is counted, a scrolled item gets no verdict, and the labels give way to the game's "To sell" dialog.
+- **The market value can hold the shop's own records,** since nobody knows which to leave out. The page says so.
+- **There is no visit to keep a hover for.** So equipment asks for none, and "Under the mouse" says that nothing is kept. A visit that is still open is of the shop before, and lends nothing.
+
+Work item `2026-12-24-market-analyzer-a-player-s-shop-whose-seller-cannot-be-read-still-shows-its-rows`.
+
 **The same in the player's own shop** (asked by the owner and decided 2026-12-22). Its rows show the percent, the recorded price and the market
 value on the game by the same rules, with these differences:
 
@@ -2401,6 +2432,8 @@ is kept with the shop's visit and shown on the web page. It says in which price 
   - **"Kept" is asked of the row and not of the tie,** and its check must have the numbers shown. With alike rows and an unknown page a check of no slot is made, and the row still asks for a hover. It goes with the check.
   - **The advice for an unknown page is the right end of the row,** after a moment off the list. The box begins 6 pixels right of the mouse, so there it lies beside the rows. In 495 pictures from Chrome the hovered row read in 33 of
     36 hovers 180 pixels or more from the window's left, and in 3 of 78 under 150. The empty section names it from the start. To hover the first row again as before fails each time, since the box covers the whole list.
+  - **It names the part that does not read** (2026-12-24), from `State.unread`: one part by its name, more by the first and how many more. A stat's name is one of LeafPeek's own list. With an older host the sentence is the general one.
+  - **Where the pointer lies on the name** it says to move the mouse up or down, since only that moves the box off the hand. Where nothing of a box reads, the section says so in place of the item before.
   - **A line comes with the second picture and belongs to its item:** it goes with the first picture of another one, or of the same one over other rows. It stays for 2 seconds after the box has closed.
 - **How long a check holds** (`checks.py`): for the visit, also when the shop is opened again within a minute, and into the next part of the own shop's visit. It
   belongs to a **slot** of the shop, a page and a row on it, while that shows the same item, price and bundle; when the piece sells there, the check goes with it. Two
@@ -2769,7 +2802,7 @@ added from outside.
 
 **What exists now** (`leafpeek/extend.py`) is smaller: extensions run inside the engine's process and see the interface at its normal
 size. A panel's `locate` gets the frame's pixels. A reader gets its area's pixels and returns a reading for each value it
-produces. Both may ask `from_browser()`, which is True while a picture from a browser's screen sharing is read: its colours are near
+produces. A reading can also name the parts that did not read, in words that the extension declares in `reasons` (section 6.4). Both may ask `from_browser()`, which is True while a picture from a browser's screen sharing is read: its colours are near
 the game's, never exact, and only then should rules that tolerate that be used. A cached function must not depend on it unless it is
 part of the cache's key. Group checks get the values read from one frame. Display modes, template tools, analyzers in an extension and
 worker processes are not built. An extension that reads the character's name gives `character_name_folded` with it, or it
@@ -3807,3 +3840,6 @@ move back and forth without end. A picture that the browser made smaller gets no
 
 **What the player is told of the item under the mouse, spec review (2026-12-23)**: the first draft would have said "move the mouse off the list" over the player's own inventory and where the stats did not read, and "kept" for a row that still
 asked for a hover. It also wanted a row read before the hover to count; five made-up shops then stored a wrong price, so that waits for an item of its own (section 12.5, "Checks of equipment").
+
+**Which part did not read, first readers (2026-12-24)**: the first test for the hand took two names on two lines for covered ones, since the hand stands near every name. It now asks whether the hand lies on the dot's own place, worked out from
+the box's top. A code for "no line of stats was found" was dropped: seven items of the Cash Shop show none, and nothing was missing there (section 6.4).
