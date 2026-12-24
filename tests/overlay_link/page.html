@@ -14,10 +14,11 @@
   };
 
   function begins(options) {
-    const link = new OverlayLink({ connection, port, ...options });
+    const link = new OverlayLink({ connection, port, reached: localStorage.getItem("reached") === "true", ...options });
     let stage = "";
     link.subscribe(() => {
       const now = link.current();
+      localStorage.setItem("reached", String(now.reached));
       if (now.stage === stage) return;
       stage = now.stage;
       if (stage === "joined") link.look();
@@ -32,7 +33,7 @@
     link.connect(); // as at the player's press
   });
   if (link === null) {
-    link = begins({ by: "key", secret: localStorage.getItem("key") ?? "A".repeat(43), reached: true });
+    link = begins({ by: "key", secret: localStorage.getItem("key") ?? "A".repeat(43) });
     link.look(); // as when the reader looks at the game: nobody presses
   }
   // What the test has the page do next. Each answer waits until there is something.

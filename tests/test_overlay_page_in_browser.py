@@ -135,7 +135,8 @@ def browser(sites, tmp_path):
 
 
 def test_a_page_joins_by_the_address_that_the_overlay_opened(command, folder, sites, browser):  # noqa: F811
-    """Criterion 6, the whole way: the file that leads on, the code, the view, a click, the page loaded again, and the overlay's end."""
+    """Criterion 6, the whole way: the file that leads on, the code, the view, a click, the page loaded again, and the overlay's end.
+    The browser says "prompt" here and asks nobody, so the page connects by itself after the reload only because it kept what the link said of that."""
     site, seen = sites(), {}
     site.view["plugins"][0]["panel"].append({"type": "row", "pieces": [{"button": "Reset", "id": "reset"}]})
 
@@ -169,6 +170,7 @@ def test_a_page_joins_by_the_address_that_the_overlay_opened(command, folder, si
     code, key = written(command.code.secret), json.loads((folder / "overlay-page.json").read_text(encoding="utf-8"))[site.address]
     assert seen["first"] == FINISH and f"Share the game on {site.address.removeprefix('http://')} to start." in seen["nothing"]
     assert seen["code"]["address"] == f"{site.address}/#/overlay" and code not in json.dumps(seen["code"])
+    assert seen["code"]["permission"] == "prompt" and seen["code"]["reached"]
     assert seen["code"]["kept"] == key and seen["code"]["overlay"] == leafpeek.__version__
     assert seen["click"] == {"type": "click", "plugin": "Tracker", "id": "reset"}
     assert seen["key"]["stage"] == "joined" and seen["key"]["reached"]
