@@ -1,7 +1,9 @@
-// `npm run site -- prepare`: asks for the key that only the owner can get, makes the password of the app's own user in the database, hands both
+// `npm run site -- prepare`: asks for the key that only the owner can get and for the address that players may write to, makes the password of the app's own user in the database, hands all
 // to Vercel, and prints the text that makes the user. A secret never stands in an argument or in the output.
+import { createInterface } from "node:readline/promises";
+import { contactProblem } from "../../shared/settings.ts";
 import { StartProblem } from "../../shared/start.ts";
-import { apiFor, APP, makeFile, type Api, readFile, vercelFor, writeSetting, type Environment } from "./tools.ts";
+import { apiFor, APP, hasSetting, makeFile, readFile, vercelFor, writeSetting, type Environment } from "./tools.ts";
 import { changePassword, makeUser, newPassword, USER } from "./user.ts";
 
 const POOLER = /^postgres(?:ql)?:\/\/postgres\.([a-z0-9]+)@(aws-\d+-[a-z0-9-]+\.pooler\.supabase\.com):6543\/postgres$/;
@@ -35,14 +37,17 @@ export function askHidden(question: string, input: Input = process.stdin, output
   });
 }
 
-/** Whether Vercel has a setting of this name for the site. */
-function hasSetting(api: Api, project: string, wanted: string): boolean {
-  const answer = api(`/v10/projects/${project}/env`) as { envs?: Setting[] } | Setting[]; // its documentation names both forms
-  return (Array.isArray(answer) ? answer : answer.envs ?? []).some(({ key, target }) => key === wanted && [target].flat().includes("production"));
+/** Asks for something that everybody may see. */
+async function askShown(question: string): Promise<string> {
+  const lines = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return (await lines.question(question)).trim();
+  } finally {
+    lines.close();
+  }
 }
-type Setting = { key: string; target?: string | string[] };
 
-export async function prepare({ folder = APP, environment = process.env as Environment, renew = false, ask = askHidden as (question: string) => Promise<string> } = {}): Promise<void> {
+export async function prepare({ folder = APP, environment = process.env as Environment, renew = false, ask = askHidden as (question: string) => Promise<string>, askOpenly = askShown } = {}): Promise<void> {
   if (ask === askHidden && !process.stdin.isTTY) throw new StartProblem("This asks for a secret, so run it yourself, in a terminal window.");
   const say = (text: string) => process.stdout.write(`${text}\n`);
   makeFile(folder);
@@ -56,17 +61,25 @@ export async function prepare({ folder = APP, environment = process.env as Envir
   if (!key && !hasKey) throw new StartProblem("Vercel has no SUPABASE_SECRET_KEY yet, so the key is needed. Nothing was handed to Vercel. Run this again with it.");
   if (key && !/^sb_secret_[\w-]+$/.test(key)) throw new StartProblem("That is not a secret key: one begins with sb_secret_. Nothing was handed to Vercel.");
 
+  const before = settings.LEAFPEEK_CONTACT;
+  const contact = await askOpenly(`Whom may players write to with questions about their data? The page /privacy shows it to everybody. Two addresses have a comma between them.${before ? ` Enter alone leaves ${before}` : ""}\n> `) || before;
+  if (!contact) throw new StartProblem("The site needs an address that players may write to. Nothing was handed to Vercel. Run this again with it.");
+  const wrong = contactProblem(contact);
+  if (wrong) throw new StartProblem(`What players may write to ${wrong} Nothing was handed to Vercel.`);
+
   const old = settings.LEAFPEEK_DATABASE?.match(/:([0-9a-f]{64})@/)?.[1];
   const password = renew || !old ? newPassword() : old;
   const database = `postgres://${USER}.${project}:${password}@${host}:6543/postgres`;
   writeSetting(folder, "LEAFPEEK_DATABASE", database);
+  writeSetting(folder, "LEAFPEEK_CONTACT", contact);
 
-  const hand = (name: string, value: string) => {
-    vercel(["env", "add", name, "--environment", "production", "--sensitive", "--force", "--yes"], { cwd: folder, input: value, silent: true });
+  const hand = (name: string, value: string, ...flags: string[]) => {
+    vercel(["env", "add", name, "--environment", "production", ...flags, "--force", "--yes"], { cwd: folder, input: value, silent: true });
     say(`Vercel has ${name}.`);
   };
-  hand("LEAFPEEK_DATABASE", database);
-  if (key) hand("SUPABASE_SECRET_KEY", key);
+  hand("LEAFPEEK_DATABASE", database, "--sensitive");
+  hand("LEAFPEEK_CONTACT", contact);
+  if (key) hand("SUPABASE_SECRET_KEY", key, "--sensitive");
 
   say(`\nNow open Supabase > SQL Editor, paste the lines between the two rules, and press Run. They hold no password.${renew ? "" : ` If it says that ${USER} is there already, all is well.`}\n`);
   say(`${"-".repeat(72)}\n${(renew ? changePassword : makeUser)(password).trimEnd()}\n${"-".repeat(72)}\n`);

@@ -62,7 +62,7 @@ leads on to `/` when somebody is signed in. How the page learns of it stands bel
 
 **Around them**
 
-- **Pages outside the interface** (signing in, Supabase being away, an unknown address) are one card, `app/Gate.tsx`.
+- **Pages outside the interface** (signing in, Supabase being away, an unknown address) are one card, `app/Gate.tsx`. One that is read, as the privacy notice, is wider: `app/TextPage.tsx`.
 - **`app/site.css` holds the few styles of our own.** It takes every colour and size from the library's look, which has one theme, dark.
 
 ## Sharing the game
@@ -209,7 +209,8 @@ Decided by the owner on 2026-12-23: Supabase signs players in. The more that Sup
 - **With Discord, through [Supabase Auth](https://supabase.com/docs/guides/auth).** The official site uses the one that Supabase runs. In Docker, with `npm run dev` and in the tests the same
   program runs beside Postgres ([`supabase/auth`](https://github.com/supabase/auth)). So nobody needs an account at Supabase for a copy.
 - **Only the server talks to it,** in `shared/sign-in.ts`, the one file that imports Supabase's packages. No page loads its library or gets a key.
-- **Of a player Supabase keeps** the Discord id, the name and the picture's address, and on the official site the internet address of each sign-in. No table of ours holds a player.
+- **Of a player Supabase keeps** the Discord id, the name and the picture's address, twice, and for each signed-in browser when its sign-in was last renewed and, on the official site, from which internet address. Signing out deletes that. A sign-in that is broken off after Discord leaves a row with Discord's passes
+  for a day or somewhat longer. No table of ours holds a player. `test/database/kept.test.ts` has the whole list.
 - **No e-mail address:** the server sets what Discord is asked for to `identify`. Supabase must allow players without an address, and "Confirm email" must stay on: else whoever types another player's
   address at Discord gets into that account, if it has one stored.
 - **A sign-in lasts until signing out.** Its pass, a signed text that names the player, counts for an hour. `proxy.ts` runs before our pages and addresses, renews the pass when it runs out, and sets
@@ -223,6 +224,34 @@ Decided by the owner on 2026-12-23: Supabase signs players in. The more that Sup
 - **The player's address goes along to Supabase** in a header, on the official site alone. Else all players would share the limits of our server's address.
 - **Outside Supabase's cloud the server takes `/auth/v1` off each address,** which their gateway does there.
 - **Supabase's library writes into the log by itself** when a sign-in has ended or a cookie is none: an error with its stack. It holds nothing of a player.
+
+## Deleting an account
+
+`POST /delete-account` (`app/delete-account/route.ts`, `deleteAccount` in `shared/sign-in.ts`). The profile has the button, and another one for the data in this browser alone (`deleting.ts`, a state without React; `YourData.tsx`).
+
+- **Whose account it is, Supabase says, and never the page.** The app asks who the cookies are of, and deletes that account with its own key. A player's pass opens no such address at Supabase.
+- **The form names the account that the page shows,** which can only stop a deletion. When the browser's cookie is another account's by now, both stay, and the answer is 409.
+- **Only a POST from our own pages counts,** as for signing out. No link and no other site can delete anything.
+- **204 means that the account is gone,** also when it was gone before: an answer can get lost, and the player presses again. Only a pass that had run out before a press whose answer was lost cannot be told from a sign-in that has ended: 401. **401** means that nobody is signed in, and **503** that nobody can say. With 401 and 409 this press deleted nothing. With 503 and 409 no cookie changes, but for a renewed pass from `proxy.ts`, so that the next press can find out.
+- **Everything that names a player must hang on the account,** so that it goes with it. `test/database/delete-account.test.ts` looks for the player in every table of both databases afterwards. The note of a sign-in that was broken off is the one exception.
+
+**On the page:**
+
+- **The account goes first, and nothing in this browser is touched before the 204.** Whoever closes the tab in between finds the data still there, and `/privacy` has a button that deletes them, also signed out.
+- **Then the other tabs hear that nobody is signed in, the page's reader ends without a save, and the data go, then the mark** (`delete-part.ts`). A reader that stood in line for the data can get them just then and make a new, empty database. So the page deletes twice, half a second apart.
+- **No lock is needed:** a reader lets its database go as soon as somebody deletes it, and writes nothing back. A tab that hangs keeps it. After 10 seconds the page says so, and it goes on waiting. It goes by the clock and not by the browser's `blocked` event, which nobody promises for a worker that hangs.
+- **Any other answer than 204, 401 and 409, or none within 30 seconds, means that nobody knows.** The page says that and nothing else, and deletes nothing here. It stops following the news, which would send it to the sign-in page in the middle. If it turns out later that nobody is signed in, the sign-in page says that it could not be found out.
+- **When the browser refuses,** the page says what is gone and what is not, tries again, or goes on without.
+- **`/privacy` deletes the data of every player of this browser** (`DataHere.tsx`), and cannot say whose they are. That gives nobody a new power: the browser's own settings do the same.
+
+## The privacy notice
+
+- **`/privacy` asks nothing but the settings:** neither Supabase nor who is signed in, and `proxy.ts` renews no sign-in for it. So it opens while Supabase is away, and sets no cookie.
+- **There are two texts,** both in `app/privacy/Notice.tsx`: that of the official site, chosen by its address alone, and a short one for a copy that somebody else runs, whose logs and backups we do not know.
+- **Whom to write to is a setting,** `LEAFPEEK_CONTACT`. The official site is not brought online without it. The repository never holds that address.
+- **It must be true for the code that it goes online with.** Tests fail when something more is kept, and name the notice: `test/plain/kept.test.ts` for the browser's storage and cookies, and `test/database/kept.test.ts` for our own
+  tables and for what Supabase's program keeps. No test sees what Vercel and Supabase write into their logs. That was taken from their documentation and Supabase's source on 2026-12-23.
+- Every page outside the interface links to it, the sign-in page with a sentence, before anything is sent to Discord.
 
 ## Signing in with a name alone
 
@@ -292,14 +321,17 @@ Decided by the owner on 2026-12-22.
 
 ## The database
 
-- The files in `database/migrations/` are applied in order, all in one transaction. Next.js starts only at the number it expects.
+- The files in `database/migrations/` are applied in order, all in one transaction. Next.js starts only when the database is not behind the number it expects.
+- **A migration leaves the version before it working.** At the official site the database changes first and the site moves a minute later, and a way back to the version before needs no way back of the
+  database. So a migration may add, and a column or a table goes only in a version after the last one that uses it. `migrate()` itself refuses a database that is ahead, so in Docker an older version
+  still stops at its start.
 - The files are numbered 1, 2, 3 and so on with no gap, which a test checks: a number left out and merged later would never be applied. A file is
   never edited once it is merged.
 - **Supabase's sign-in program makes its own tables,** in the schema `auth`. Of these only the id of a player, `auth.users.id`, is promised to stay, so a table of ours may point to that alone.
 - A backup holds that schema too. Without it the same player would get a new id.
 - **Each new table gets row level security in the file that makes it,** with no policy and no grant. Supabase has a web access of its own to every table in the schema `public`, and it must give nothing of
   ours. The app owns its tables, and an owner is not held back. `test/database/supabase-postgres.test.ts` fails for a table without it.
-- **A program ends when the database has another number, and not when the database does not answer** (`instrumentation.ts`). Else every page would fail while only the database is away.
+- **A program ends when the database is behind its number, and not when the database does not answer** (`instrumentation.ts`). Else every page would fail while only the database is away.
 
 ## The container
 
@@ -311,7 +343,8 @@ Decided by the owner on 2026-12-22.
 - **Only the proxy's ports 80 and 443 are open to the outside.** It holds the certificate, and gives all but the reader's files to Next.js.
 - **Of the sign-in program one address is open to the outside,** `/auth/v1/callback`, to which Discord sends a player back. The proxy answers every other one under `/auth/` with 404.
 - **Two networks.** The proxy shares one with the server and the sign-in program. These two share the other with the database, and it has no way out. The proxy cannot reach the database.
-- **`LEAFPEEK_SECRET` signs the passes** of the sign-in program. The app itself has no secret but the database's password.
+- **`LEAFPEEK_SECRET` signs the passes** of the sign-in program. The app itself gets the database's password, and a key with which it deletes accounts: `container/start.ts` makes that out of `LEAFPEEK_SECRET`, and Next.js's
+  own environment holds the key alone. In the log of the sign-in program a deletion that fails inside it names the account's id.
 - **Its database user is `postgres`,** as at Supabase, since the program's own steps ask for that. `database/sign-in-program.sql` prepares a new database for it.
 - **The proxy has a fixed address**, 172.31.250.2, so that the app will know whose word about a player's address to take. No part reads it yet. A person whose
   computer uses these addresses for something else changes them with `LEAFPEEK_NETWORK`.

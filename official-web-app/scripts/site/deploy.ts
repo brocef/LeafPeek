@@ -10,7 +10,7 @@ import { StartProblem } from "../../shared/start.ts";
 import { versionOf } from "../../shared/version.ts";
 import { versionAt, whatAStrangerGets, whatIsWrong } from "./ask.ts";
 import { whatIsOpen as whatIsOpenThere } from "./closed.ts";
-import { apiFor, APP, forOthers, readFile, run, SITE, vercelFor, type Api, type Environment, type Vercel } from "./tools.ts";
+import { apiFor, APP, forOthers, hasSetting, readFile, run, SITE, vercelFor, type Api, type Environment, type Vercel } from "./tools.ts";
 
 const DATABASE = /^postgres:\/\/leafpeek_app\.[a-z0-9]+:[0-9a-f]{64}@[a-z0-9-]+\.pooler\.supabase\.com:6543\/postgres$/;
 const LIMIT = 90_000_000; // bytes; Vercel's free plan takes 100 MB at once
@@ -141,7 +141,7 @@ function versionBefore(api: Api): string | undefined {
 function wayBack(before: string | undefined, { VERCEL_ORG_ID, VERCEL_PROJECT_ID }: Environment): string {
   const line = (command: string) => `  VERCEL_ORG_ID=${VERCEL_ORG_ID} VERCEL_PROJECT_ID=${VERCEL_PROJECT_ID} vercel ${command}`;
   return before
-    ? `This line goes back to the version before:\n${line(`rollback https://${before} --yes`)}\nIf the new version changed the database, the one before may not work with it.`
+    ? `This line goes back to the version before:\n${line(`rollback https://${before} --yes`)}\nThe one before goes on working with the database, also when the new version changed it.`
     : `No version before it was found, to which one could go back. This line takes the site offline:\n${line("project pause")}`;
 }
 
@@ -167,6 +167,7 @@ export async function deploy({ folder = APP, environment = process.env as Enviro
     const root = run("Looking for the repository", "git", ["-C", folder, "rev-parse", "--show-toplevel"], { env, take: true }).trim();
     const commit = commitOf(root, env);
     const api = apiFor(vercel, settings);
+    if (!hasSetting(api, VERCEL_PROJECT_ID!, "LEAFPEEK_CONTACT")) throw new StartProblem("Vercel has no LEAFPEEK_CONTACT, the address on /privacy that players may write to. `npm run site -- prepare` asks for it.");
     if (isClosed) lookAtProtection(api, VERCEL_PROJECT_ID!);
 
     say(2, `Building ${commit.slice(0, 12)} from a fresh clone`);
@@ -186,7 +187,7 @@ export async function deploy({ folder = APP, environment = process.env as Enviro
     stopFor(await asStranger(closed));
 
     say(4, "Bringing the database up to date");
-    left = `${SITE} is as it was. What was changed in the database stays, and an older version may not work with it. So put right what stands above, and run this again.`;
+    left = `${SITE} is as it was. What was changed in the database stays, and the version that is online goes on working with it. So put right what stands above, and run this again.`;
     await changeDatabase(LEAFPEEK_DATABASE, migrate, whatIsOpen);
 
     say(5, "Asking the new version");

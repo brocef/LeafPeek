@@ -349,6 +349,16 @@ export class Sharing {
     this.#update();
   }
 
+  /** Ends everything at once and saves nothing, because what is kept here is about to be deleted. The page shares no game any more, and may go at any time. */
+  drop(): void {
+    clearTimeout(this.#late);
+    this.#leaving = null;
+    this.#left = Promise.resolve();
+    this.stop();
+    if (this.#runs) this.#end(this.#run!);
+    this.#update();
+  }
+
   #end(run: Run): void {
     run.gone = true;
     this.stop();

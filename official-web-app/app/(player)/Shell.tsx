@@ -3,9 +3,12 @@
 // going to one changes only the part of the address behind #, so it needs no server.
 import { App, hashFromRoute, readLook } from "@leafpeek/web";
 import look from "@leafpeek/web/look.json";
-import { BrowserReader, heldElsewhere, onTaken, whenFree } from "@leafpeek/web/reader";
+import { BrowserReader, heldElsewhere, keptParts, onTaken, whenFree } from "@leafpeek/web/reader";
 import { chooseWindow, missing } from "@leafpeek/web/share";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { tellTabs } from "../tabs.ts";
+import { deletePart } from "./delete-part.ts";
+import { Deleting, isUnderWay } from "./deleting.ts";
 import { followNews } from "./follow-news.ts";
 import { markIsThere, setMark } from "./mark-of-data.ts";
 import { pageAt, PROFILE } from "./pages.ts";
@@ -15,6 +18,7 @@ import { ShareStrip } from "./ShareStrip.tsx";
 import { sideBarSays } from "./sharing-words.ts";
 import { Sharing } from "./sharing.ts";
 import { leaving as leavingFor, sendTo } from "./signing-out.ts";
+import { Doing } from "./YourData.tsx";
 
 const LOOK = readLook(look);
 const NEW_VERSION = [{ text: "A new version of LeafPeek is ready. Reload when it suits you.", tone: "info" }] as const;
@@ -47,19 +51,31 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, versio
     version: reader, part, mark: { isThere: markIsThere, set: setMark }, tabs: { heldElsewhere, whenFree, onTaken }, make: (address, options) => new BrowserReader(address, options), choose: chooseWindow, missing,
   }));
   const [goTo] = useState(() => leavingFor(() => sharing.leave(), (to) => sendTo(to, account)));
+  const [deleting] = useState(() => new Deleting({
+    ask: async (signal) => (await fetch("/delete-account", { method: "POST", body: new URLSearchParams({ account }), signal })).status,
+    tellTabs: () => tellTabs(null, () => undefined)(), hearTabs: (differs) => tellTabs(account, differs),
+    drop: () => sharing.drop(), deleteHere: (waits) => deletePart(part, waits), bytesHere: async () => (await keptParts()).find((kept) => kept.part === part)?.bytes ?? null, goTo,
+  }));
+  const deletingState = useSyncExternalStore(deleting.subscribe, deleting.current, deleting.current);
+  const deletes = isUnderWay(deletingState);
   const state = useSyncExternalStore(sharing.subscribe, sharing.current, sharing.current);
   const { stage, leaving } = state;
 
   useEffect(() => sharing.watch(), [sharing]);
   // The sign-in page leads on to `/` when somebody is signed in, so the page of another account is reached that way too.
-  useEffect(() => followNews({ account, leave: () => goTo("/sign-in"), versionIs: setSites, cover }), [account, goTo]);
+  // While an account is being deleted nobody follows them: the news that nobody is signed in would send the page away in the middle.
+  useEffect(() => (deletes ? undefined : followNews({ account, leave: () => deleting.leave(), versionIs: setSites, cover })), [account, deleting, deletes]);
   // The page can be covered, as another account's. It draws nothing of the game any more, and what it asks must be seen.
   const asks = leaving?.asks ?? false;
   useEffect(() => { if (asks) cover(false); }, [asks]);
   // The sentence about a sign-out that failed is said once: not again after a reload, nor after another page was shown.
   useEffect(() => { if (location.search) history.replaceState(null, "", location.pathname + location.hash); }, []);
   const elsewhere = page !== null && page !== "profile";
-  useEffect(() => { if (elsewhere) setFailed(false); }, [elsewhere]);
+  useEffect(() => {
+    if (!elsewhere) return;
+    setFailed(false);
+    if (!deletes) deleting.keep(); // a question that is left without an answer
+  }, [elsewhere, deleting, deletes]);
 
   const foot = (
     <>
@@ -69,9 +85,10 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, versio
   );
   return (
     <App connection={sharing.connection} look={LOOK} route={page === "profile" ? null : page} go={(route) => { location.hash = hashFromRoute(route); }} foot={foot}
-      notices={sites === version ? undefined : NEW_VERSION} says={sideBarSays(state)} howToShare={<ShareCard sharing={sharing} state={state} />}
-      top={leaving ? <LeaveCard sharing={sharing} leaving={leaving} /> : stage === "reading" || stage === "ended" ? <ShareStrip sharing={sharing} state={state} /> : undefined}>
-      {page === "profile" && <Profile name={name} signedInWith={signedInWith} account={account} failed={failed} endsReading={leaving !== null || (stage !== "before" && stage !== "loading")} signOut={goTo} />}
+      notices={sites === version ? undefined : NEW_VERSION} says={sideBarSays(state)} howToShare={deletes ? undefined : <ShareCard sharing={sharing} state={state} />}
+      top={deletes && elsewhere ? <section className="site-strip" aria-label="Deleting"><Doing deleting={deleting} state={deletingState} account={account} /></section> : leaving ? <LeaveCard sharing={sharing} leaving={leaving} /> : stage === "reading" || stage === "ended" ? <ShareStrip sharing={sharing} state={state} /> : undefined}>
+      {page === "profile" && <Profile name={name} signedInWith={signedInWith} account={account} failed={failed} endsReading={leaving !== null || (stage !== "before" && stage !== "loading")} signOut={(to) => deleting.signOut(to)}
+        deleting={deleting} deletingState={deletingState} leaves={leaving !== null} />}
     </App>
   );
 }

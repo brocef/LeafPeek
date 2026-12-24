@@ -576,8 +576,8 @@ Pictures come from files or a canvas and names are made up, unless a line names 
 | 32 | **new:** the first upload, and restored databases | *Player:* earlier history comes along. *Operator:* can put a backup back | 29 |
 | 10 | Data to a file and back | *Player:* a copy of their own | 29 |
 | | **Stop 2: the owner tries two browser profiles and Privacy Mode** | | |
-| 15 | Deleting the account and data | *Player:* can leave, and nothing stays | 10, 32 |
-| 16 | Notice, licences, guide | *Operator:* can host it | 15, 33 |
+| 15 | Deleting the account and data | *Player:* can leave, and nothing stays | 9, 16 (the notice) |
+| 16 | Notice, licences | *Player:* knows what is kept. (The guide is an item of its own.) | none |
 | | **The site can open here** | | |
 | 17, 21 | Our own OpenCV, without FFmpeg; the service worker | *Player:* a faster start and reading (assumption) | 3; 3, 5 |
 | 19 | A player's own plugins | *Player:* tries a plugin without installing | 5, 18, 28 |

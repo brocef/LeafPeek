@@ -728,6 +728,24 @@ describe("leaving the page", () => {
   });
 });
 
+describe("ending without a save, since what is kept is deleted", () => {
+  it("ends share and reader at once, draws nothing more, and lets the page go at any time", async () => {
+    await start();
+    const reader = readers.at(-1)!;
+    sharing.drop();
+    expect([reader.finish.mock.calls.length, reader.end.mock.calls.length, sharing.current().leaving, sharing.current().keeping, sharing.connection.current().view]).toEqual([0, 1, null, null, null]);
+    await sharing.leave();
+    await sharing.share();
+    expect(readers.at(-1)).toBe(reader);
+  });
+
+  it("does nothing else where nothing was shared", async () => {
+    sharing.drop();
+    await sharing.leave();
+    expect(readers).toEqual([]);
+  });
+});
+
 describe("what is kept in this browser", () => {
   /** A reader that found nothing, or something. */
   const loaded = async (empty: boolean) => {

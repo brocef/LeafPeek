@@ -7,13 +7,19 @@ body { margin: 0; background: var(--loam); color: var(--vellum); font: var(--typ
 .site-gate > .lp-card { gap: var(--s6); padding: var(--s8); }
 .site-gate .lp-brand { padding: 0; }
 .site-gate h1 { margin: 0; font-size: var(--type-title-size); line-height: var(--type-title-line); font-weight: var(--type-title-weight); }
-.site-gate a { color: var(--lantern); text-underline-offset: var(--s1); }
+:is(.site-gate, .site-profile) a { color: var(--lantern); text-underline-offset: var(--s1); }
 .site-gate :focus-visible { outline: var(--focus-width) solid var(--lantern); outline-offset: var(--focus-offset); }
 .site-gate form { display: grid; gap: var(--s5); justify-items: start; }
 .site-gate form + form { padding-top: var(--s6); border-top: var(--border) solid var(--bark); }
 .site-gate label { display: grid; gap: var(--s3); width: 100%; font-weight: var(--type-label-weight); }
 .site-gate .lp-field { box-sizing: border-box; width: 100%; }
 .site-again { margin: 0; }
+
+.site-text { grid-template-columns: minmax(0, calc(var(--s8) * 24)); }
+.site-text-part { display: grid; gap: var(--s4); min-width: 0; }
+.site-text h2 { margin: var(--s5) 0 0; font-size: var(--type-title-size); line-height: var(--type-title-line); font-weight: var(--type-title-weight); }
+.site-text :is(p, ul) { margin: 0; }
+.site-text ul { display: grid; gap: var(--s3); padding-left: var(--s6); }
 
 .lp-foot .site-player { display: block; overflow: hidden; margin: 0 calc(var(--s3) * -1); padding: var(--s1) var(--s3); border-radius: var(--leaf-btn); color: var(--vellum);
   font-size: var(--type-body-size); font-weight: var(--type-label-weight); text-overflow: ellipsis; white-space: nowrap; }

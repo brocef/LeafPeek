@@ -36,8 +36,8 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 | 32 | The first upload, and restored databases | **new** | 49; 40 in part | 29 |
 | 10 | Data to a file and back | request, changed | 15 | 29 |
 | | **Stop 2: two browser profiles, Privacy Mode** (QA plan, 4 to 6) | | | |
-| 15 | Deleting the account and data | part 8, changed | 22 | 10, 32 |
-| 16 | Notice, licences, guide | part 10, changed | 25 | 15, 33 |
+| 15 | Deleting the account and data | part 8, changed; planned early, since the site opened on 2026-12-23 | 22 in part | 9, and the notice of 16 |
+| 16 | Notice, licences | part 10, changed; the notice goes first. The guide for operators gets an item of its own | 25 | none |
 | | **The site can open** | | | |
 | 17 | Our own OpenCV | request | 1 and 25 again | 3 |
 | 19 | A player's own plugins | request | 27; 26 for the frame | 5, 18, 28 |
@@ -58,8 +58,8 @@ For the spec of 2026-12-23. **This item writes no code.** Its children do. Each 
 | 10 | Loses "Save this picture" to 25. Waits for 29, since it brings back records that the account lists as deleted |
 | 11 | Settings alone; the overlay's are not among them. It builds what 29 uses: the address, the account's number and stamp, the browser's id, and the check of whose data they are. It adds number and stamp to "news", and the news to each answer. Only settings are numbered |
 | 12 | Only the limits of section 8, with the one for the whole database. They are counted in Postgres; the limit on all requests of an address is a part that Docker and Vercel each fill (section 16). One function gives the player's address. The record of shares, ending a share from the server and counting pictures go |
-| 15 | Also deletes one session, a plugin's history and all history. Deleting an account takes what Supabase's sign-in keeps with it |
-| 16 | The notice names other players' names, Privacy Mode, Vercel and Supabase with what they keep, and what an operator does when somebody asks to be removed |
+| 15 | Deleting one session, a plugin's history and all history goes to 27 and 29. Deleting an account takes what Supabase's sign-in keeps with it |
+| 16 | The notice names what is kept on the day that it goes online, and each later child that keeps more changes it (28, 29). It names other players' names, Vercel and Supabase with what they keep, and what an operator does when somebody asks to be removed |
 | 22 | The page connects to the overlay directly, with no server between. Its first step is the test of Chrome's question, on the Windows PC: Chrome and Edge started with `--ip-address-space-overrides=127.0.0.1:<port>=public` treat a local page as a public one. From the page and from a dedicated worker: who asks, and what does each get after yes, no and closing the question? [Edge says](https://learn.microsoft.com/deployedge/ms-edge-local-network-access) that a dedicated worker's question shows in its window |
 
 **What children before 33 mind,** so that nothing is built twice (section 16)
