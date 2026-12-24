@@ -29,7 +29,7 @@ The first two cannot be closed. The second is put right when the bar is read aga
 - **D. A check without a slot stayed** when the row that it could be of went.
 - **E. The rows changed while the bar was hidden:** such a picture was not compared with the page before.
 - **F. A row went from a later page:** an alike one can have moved up out of the page before it, which kept its checks.
-- **G. A sale taken back** where the sold row can have been cleared and an alike one moved up. This one was mended with the item on misread sales (`checks.misread`).
+- **G. A sale taken back** where the sold row can have been cleared and an alike one moved up. It was first mended with the item on misread sales. That mend was taken out again, and this item has its own since the review.
 
 ## Goals
 
@@ -47,13 +47,23 @@ The first two cannot be closed. The second is put right when the bar is read aga
 - **D:** when rows went, or can have gone, a check without a slot of such a row ends too.
 - **E:** a picture without the bar is compared with the page before. A check there ends unless every explanation leaves its piece in its slot. The only piece of its kind keeps it while the row seen can be that piece;
   rows only ever move up. If the bar next shows another page, all this is undone, as before.
+- **G:** a sale that one picture alone showed is not taken back where every row from there on can be the one that stood below it, and other pages follow. The first row of the next page counts where it is known.
 - **F:** when rows went from the top of a page, a full page before it can have lost one, if the row that left stands at that page's end now.
+
+**Since the review: nothing ends where nothing changed**
+
+- **A sold row and one for sale are not one piece.** Where both were seen at the hover, a check without a slot is in doubt only once one more has sold, or once the other is no more for sale if the hovered one was sold.
+- **What a picture without the bar speaks against waits for the bar.** Until then the check counts for no row, and is stored as ended. When the bar shows the same page just as it was, and to become so would have taken more than two
+  changes there and back, the page was turned and turned back, and the check counts again. In a shop of one page it ends.
+- **A picture without the bar that more than two changes would have to explain is of another page,** and says nothing of this one.
 
 ## Acceptance criteria
 
 1. A test for each of A to G fails before and passes after.
 2. On fresh made-up shops, not looked at while building, at least 8 of 10 wrong pairs that a picture spoke against are gone, and none is wrong where no two pieces are alike.
 3. The right checks fall by less than 1 of 100.
+
+4. In made-up shops where nothing changes (`resources/still_shops.py`), at most 1 of 500 checks ends with two kinds of item or more. All alike: at most 1 of 100.
 
 ## Risks
 

@@ -2372,7 +2372,8 @@ is kept with the shop's visit and shown on the web page. It says in which price 
   belongs to a **slot** of the shop, a page and a row on it, while that shows the same item, price and bundle; when the piece sells there, the check goes with it. Two
   rows alike in all three are two pieces and each needs its own hover (the owner, 2026-12-22).
   - **A sale that one picture alone showed is taken back** when the next picture that reads the slot has the same row for sale again: that picture was misread (2026-12-23). Before, its check was sold for good. The
-    sale counts from its first picture all the same, since the shop can close or the row be cleared right after. It stays when another page was looked at since, or the page has another number of rows: the piece can have gone then.
+    sale counts from its first picture all the same, since the shop can close or the row be cleared right after. It stays when another page was looked at since, or the page has another number of rows: the piece can have gone then. It stays too on a page that others follow where every row from there on can be the one that stood
+    below it: the sold row can have been cleared, and the first row of the next page have moved up (2026-12-24).
   - **Pages** come from `ShopSlots` (8, "The true place of a row in a player's shop"), which the Debugger numbers the rows by.
   - **A page turned while the bar is hidden** cannot be seen where two pages look alike. When the bar next shows another page, what was taken in since it was last read
     is undone, and the checks made since are kept without a slot.
@@ -2380,17 +2381,20 @@ is kept with the shop's visit and shown on the web page. It says in which price 
     agrees, and ends where they do not; the only piece of its kind is taken for itself. A later page says it with its own rows when it is seen again.
     On a page that is not full, others can have been put up in the same moment, and the fewest changes that explain the rows count (2026-12-24). When a row went from the top of a later page and stands at the end of a
     full page now, one of the rows there can have gone.
-  - **Rows that changed while the bar was hidden** (2026-12-24) are compared with the page before: a check there ends unless its piece is in its slot in every way that explains them. The only piece of its kind keeps
-    its check while the row seen can be that piece; rows only ever move up.
+  - **Rows that changed while the bar was hidden** (2026-12-24) are compared with the page before: a check there counts only if its piece is in its slot in every way that explains them. The only piece of its kind keeps
+    its check while the row seen can be that piece; rows only ever move up. The other checks wait, and are stored as ended, until the bar is read again. They count again when it shows another page, or this one just as it was where that
+    would have taken more than two changes there and back: the page was turned. Else they end. A picture that alone would take more than two changes is another page at once.
   - **A page that is another one now**, since the list has another number of pages or its last page grew or shows other rows: its checks are kept without a slot. A check without
     a slot counts for a row only once every slot of the shop was read and just that one has such a row.
-    It ends where another slot showed such a row, since nobody could tell the two apart, also when just one of the two is left later, and where such a row went (2026-12-24). Rows added to the last page leave its checks, unless the page is full now or a row is alike.
+    It ends where another slot showed such a row, since nobody could tell the two apart, also when just one of the two is left later, and where such a row went (2026-12-24). A sold row and one for sale are told apart when both were seen
+    at the hover; the check is in doubt once one more has sold. Rows added to the last page leave its checks, unless the page is full now or a row is alike.
   - **Known limits:** in a shop of two pages a check without a slot never counts, since nobody can say that no page lies between: no check is better than a wrong one. From five
     pages on, a page that was skipped can give a wrong number without a question mark. When the bar moves for a list that became shorter and no row of that picture reads, the
     numbers are those of the page the bar shows. And a piece taken out among alike ones, with an alike one moving up from a page not in sight, changes nothing that can be seen; the check then stays
     with the slot.
-  - **Measured on made-up shops that change while they are open** (2026-12-24; 6,000 shops, 409,356 rows): of 154 checks on another piece that some picture spoke against, 17 are left. Of those that nothing seen spoke against, 573 of
-    693 are, nearly all in shops where every row is alike. Rows with another piece's check fell from 2,275 to 1,581, and rows with their own from 125,725 to 125,093. Where no two pieces are alike none was wrong.
+  - **Measured on made-up shops that change while they are open** (2026-12-24; 6,000 shops, 409,356 rows): of 154 checks on another piece that some picture spoke against, 18 are left. Of those that nothing seen spoke against, 572 of
+    693 are, nearly all in shops where every row is alike. Rows with another piece's check fell from 2,275 to 1,584, and rows with their own from 125,725 to 125,294. Where no two pieces are alike none was wrong. In shops where nothing
+    changes, hovered only while the bar was hidden, 4 of 2,900 checks end with two kinds of item and 3 of 2,930 with five: mostly where a row did not read in the hover's picture.
 - **A later visit of the same shop** (`later.py`; decided 2026-12-23) asks for no hover again on a piece that was hovered before, for sale or sold since. A check on a wrong piece is worse than a
   hover too many, so where a row can be one of two pieces it asks.
   - **Kept is what was seen, never what was concluded.** Each visit stores what its own slots showed and what was hovered in it. The shop now is compared directly with each earlier visit, the newest first.
