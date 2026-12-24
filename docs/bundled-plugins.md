@@ -1,0 +1,62 @@
+# The plugins that come with LeafPeek
+
+What the Progression Tracker and the Market Analyzer show on the game and on their web pages, and what you have to do for it. The third one, the Debugger, shows everything that is read and where,
+outlined on the game, and each part that does not read, with the reason.
+
+[plugins.md](plugins.md) says how to use the overlay and its settings, and how to write a plugin of your own.
+
+## Progression Tracker
+
+Counts EXP, mesos and items in sessions you start, pause and end.
+
+**Items** are counted from the game's messages, of which many are missed, most of all in a party. So the tracker also counts them from your inventory, when you show it:
+
+- **At the start** it asks you to open the inventory and show equip, use and etc. Scroll each tab from its top to its end. `Not now` hides the line, and it goes by itself after five minutes.
+  If you click it and never show a tab, you are not asked again in that session.
+- **While you play,** each message counts at once. Whenever a tab is open, its items are set to what is in the bag.
+- **After a shop, a pause or another character** it asks again, since what you bought, sold or stored is no gain and no loss. Show the bag before you sell, too.
+- **At End** you have a minute to show the same tabs once more, or click `Finish`.
+
+What the rows say, once a tab was seen:
+
+- `Horny Mushroom Cap: 20 (checked in your bag)`: your bag has 20 more than at the start. This is only for etc, and only if you showed the tab soon after Start, before the first drop. What came and
+  went between two looks cannot be told apart, and what you took out of the storage or got in a trade looks like a drop. It never stands while something in the tab has no name here.
+- `at least 21`: the messages told of so many, or the bag shows them, and there can be more. A piece of equipment that you took off while its tab was closed counts here too, since nothing on the screen tells it from a drop.
+- `Leaf (etc)`: a name that is a thing in two tabs says which one it is.
+- `Blue Potion: at least 12 gained, at least 50 used or gone`: in the use tab nobody can tell a potion that you drank from one that you threw away or traded. Arrows count in the same way.
+- `etc: 4 things have no name here, so their drops count only from messages`: LeafPeek does not know their pictures.
+
+If you never show the inventory, everything is as before: `20 × Horny Mushroom Cap`, from the messages alone.
+
+## Market Analyzer
+
+Records what player shops sell and for how much. Beside a row of another player's shop it shows how far the price is from
+what the item sold for, green for a good deal and red for a bad one, once it has seen that item sold in 3 or more other shops. Until then `-` stands there.
+After it stand the price it read in the row and the item's market value, both for one item: `1,050, market sold 1,190`. "Sold" is what the item sold for in those shops in the last days,
+and `market -` means that too few were seen sold. What other shops ask is shown in your own shop and on the web page.
+On a line below stands the last price you listed that item for in your own shop, and how long ago.
+A sold row has its price and market value too, light on dark, with no percent and without your last price.
+Your own shop shows the percent and the price too, and below them both market values, `market sold 1,190, listed 1,300`. Where one is not known it says `-`, as in `market sold -, listed 450`. The percent compares with the sold one there too. It is in black there, since cheap is good for a buyer and not for you; the last price you listed is not repeated there.
+While the game asks you for a price, the labels go so that they do not cover its window; beside items with a short name and a price below 10,000 they can stay.
+Equipment that can be scrolled has `hover to check` first, for sale or sold, in your own shop too: hold the mouse on the row for a moment and LeafPeek
+keeps the piece's stats and remaining enhancements with its price. Two pieces alike in item and price each need their own hover, and `could not read` means to try again.
+When you visit the shop again within 7 days, a piece you hovered before does not ask again, also when it has sold, unless LeafPeek cannot tell it from another one.
+While something is missing, the panel says what, and what to do, such as `Move the mouse off the list to read the row`. Prices are recorded with or without this.
+A piece you hovered is compared only with others that were hovered and have the same main stats (for a weapon its attack, for a hat its STR, DEX, INT, LUK, critical stats and accuracy) and the same enhancements left, seen in the last 30 days.
+Once 3 other shops had sold such a piece, its row shows the percent and the market value as above, with the age of the newest price: `880K, market sold 1.00M, 12d ago`. Until then it says what the piece is and the few prices
+it sold for: `DEX 6, 7 left` and `2 shops sold 320K-410K`. `clean, average` is a piece with the usual main stats and all its enhancements left; below any other piece stands what that one goes for: `clean, average: sold 15,000`. In your own shop, what shops ask for such pieces is shown too: `DEX 7, 7 left` and `880K, market listed 1.00M`.
+Equipment that takes no scrolls is priced by its name, like other items. A name that different items share, such as Leaf, gets only the recorded price and `market -`, and so does equipment you did not hover. What is shown beside a row needs `--overlay`.
+
+Each of these can be hidden: open Settings on the game, choose the Market Analyzer, and turn off Deals, Values, Own prices or Checks. Its web page and its records stay the same.
+
+On its page on `leafpeek run`'s web page, "Under the mouse" shows the name and stats read of the item you hold the mouse on, and says whether they are kept for its row or what to do. "Shop open now" shows the same for each row of the shop open in the game, your own shop too, with how many shops a market value rests on, or why there is none. A row that something covers stays there as it was last read, in violet, and says how long ago that was.
+
+Where the seller's name does not read, mostly because the seller's own character stands over it, the rows that read are shown all the same, on the game and on the page, but nothing of the shop is recorded, and no deal is marked: it can be your own shop.
+Under the name of equipment that can be scrolled stand the stats and enhancements left that your hover read, or `not checked`.
+Below that it lists every item it has recorded, with its icon, what it sold for and what it is listed for, the lowest price now and how the price went over
+the last 7 days. Click an item in any of these lists, or search for it, to see its price history, your own last price and who lists it now. 
+For equipment that can be scrolled the list has the prices of a `clean, average` piece, from the pieces you hovered in the last 30 days, and `none checked: hover one` where there are none. Click it to see the prices of pieces with other
+stats: `Show` picks a piece that was seen, and buttons such as `DEX 6` or `0 left` change one number. The figures, the history and the lists of what is for sale and what was sold then show only pieces with those stats.
+Rows that you did not hover stand apart, under "Not checked", and count for no price.
+
+Below the list are the newest listings.

@@ -1,11 +1,13 @@
 # The official LeafPeek web app
 
 This is LeafPeek's own site: a web app that players sign in to with Discord, to use LeafPeek in their browser with nothing installed.
+Their browser reads the game itself, and no picture of it is sent to the site. [docs/privacy.md](../docs/privacy.md) says what the site does keep.
+
 **It is no part of the LeafPeek library**, and nothing in the library uses it.
 
 - **To use it:** open the official site, https://leafpeek.app. It is being tried out, and not finished yet.
 - **To host it, or to run it on your own computer:** you may do both; read on.
-- **To build a tool of your own, use the library** and not this code: [LeafPeek's README](../README.md) says how to begin, and
+- **To build a tool of your own, use the library** and not this code: [docs/for-developers.md](../docs/for-developers.md) says how to begin, and
   [docs/displays.md](../docs/displays.md) how to show plugins in a web app of your own. This app can change at any time without a word to those
   who build on it.
 

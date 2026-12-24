@@ -1,6 +1,8 @@
 # The files for LeafPeek's reader in a browser
 
-A web page can run LeafPeek's reader itself: Python compiled for the browser, with NumPy, OpenCV, PyYAML and LeafPeek. This page says what these files are, how to make them, and how to take a newer version.
+A web page can run LeafPeek's reader itself: Python compiled for the browser, with NumPy, OpenCV, PyYAML and LeafPeek. The player's browser then reads the game, and its pictures need not go to any server.
+
+This page says what these files are, how to make them, and how to take a newer version.
 
 How a page starts them, by the file `worker.js` among them, is in [displays.md](displays.md#leafpeeks-reader-in-a-page-of-your-own), with a small page to try it.
 
