@@ -28,9 +28,9 @@ beforeEach(async () => {
 
 const ask = (who: Visitor, options: { origin?: string | null; headers?: Record<string, string> } = {}) => who.go("/news", { method: "POST", ...options });
 /** Another browser with the same cookies. */
-function copyOf(who: Visitor): Visitor {
+function copyOf({ cookies }: Visitor): Visitor {
   const copy = server.visitor();
-  copy.session = who.session;
+  for (const [name, value] of cookies) copy.cookies.set(name, value);
   return copy;
 }
 

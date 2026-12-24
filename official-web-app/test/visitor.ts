@@ -92,9 +92,10 @@ export class Visitor {
 
   #keep(line: string): void {
     const [, name, value, marks] = line.match(/^([^=]+)=([^;]*)(.*)$/)!;
-    expect(name).toMatch(NAMES);
+    const isCleared = /Max-Age=0\b/.test(marks!);
+    expect(isCleared ? name!.replace(/-(now|in)\d+/, "-$11") : name).toMatch(NAMES); // those of another number are only ever cleared
     expect(marks!.split("; ").slice(1).filter((mark) => !/^Max-Age=\d+$/.test(mark)).sort(), line).toEqual(["HttpOnly", "Path=/", "SameSite=Lax", "Secure"]);
-    if (/Max-Age=0\b/.test(marks!)) return void this.cookies.delete(name!);
+    if (isCleared) return void this.cookies.delete(name!);
     this.cookies.set(name!, value!);
     Visitor.secrets.add(value!);
   }

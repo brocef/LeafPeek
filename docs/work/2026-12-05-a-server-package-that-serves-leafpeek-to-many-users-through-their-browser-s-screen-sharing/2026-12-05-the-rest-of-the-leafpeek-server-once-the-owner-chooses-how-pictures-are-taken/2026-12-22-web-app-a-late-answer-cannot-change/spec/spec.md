@@ -110,14 +110,14 @@ The privacy notice says both today in other words ("They go from this browser wh
 4. Ann's "Sign out" is held back while Bob is at Discord. His sign-in ends well.
 5. A browser with the cookies of today's version, as one and in pieces (`.0`, `.1`), stays signed in, is renewed, and can sign out. After a new sign-in the old ones are gone.
 6. After signing out, `-now` alone is left, and the cookies of an attempt that was under way. `-now` is not the text of any other sign-in, and with it alone nobody is signed in.
-7. A `-now` that is empty, too long, or holds other characters counts as none, and no answer repeats it.
+7. A `-now` that is empty, too long, or holds other characters counts as none. No answer repeats it, and none clears it, since that answer could come late.
 8. A sign-in that fails leaves the one before as it was.
-9. A request with two whole sign-ins, as they stand in the browser, is answered by the built app, and its cookies are smaller than 12 KB. Node refuses a request whose headers are over 16 KB.
+9. A request with two whole sign-ins, as they stand in the browser, is answered by the built app, and its cookies are smaller than 12 KB. Node refuses a request whose headers are over 16 KB. *(Measured: 9.0 KB, with names of 32 of the longest letters.) Vercel allows [32 KB for one header](https://vercel.com/docs/errors/REQUEST_HEADER_TOO_LARGE), and all cookies are one.*
 10. The end of a sign-in sets `-now` before every other cookie. With Bob's `-now` and only a part of his cookies, no renewal, sign-out or deletion clears any of them.
 11. A `-now` and cookies with another number count for nothing and are cleared, and the sign-in under the old name beside them counts.
 12. `/privacy` says what stands in section 4. `npm test`, `npm run test:full` and `tcw validate` pass.
 
-**Tried today:** `test/browser/accounts.test.ts:160` holds a renewal back, and passes only since Ann's page gives its question up. The same without that is criterion 1, and does not hold today, by reading the code.
+**Tried with the code before,** on 2026-12-23: criterion 1 fails for each of the five answers, and so does criterion 2. Criterion 4 holds there too, since Bob's cookies for the attempt have other names than those that Ann's request brought.
 
 ## Risks
 

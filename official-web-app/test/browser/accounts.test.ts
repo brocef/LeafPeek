@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
+import { DEVELOPMENT_KEY } from "../settings.ts";
 import { ONLY_NOW } from "../visitor.ts";
 import { expire, fiveMinutes, hearsNews, namesOfCookies, ourCookies, startChromium, visitorOf } from "./chromium.ts";
 import { Front, NAMES } from "./front.ts";
@@ -20,7 +21,7 @@ let context: BrowserContext;
 
 beforeAll(async () => {
   [database, program] = [await serverDatabase(), signInDatabase()];
-  server = await Server.start(database.address);
+  server = await Server.start(database.address, { SUPABASE_SECRET_KEY: DEVELOPMENT_KEY! }); // with it an account can be deleted
   front = new Front(Number(new URL(server.address).port), server.discord);
   browser = await startChromium(NAMES, await front.open(), front.key);
 });
@@ -197,13 +198,12 @@ describe("an answer to Ann that arrives only after Bob has signed in", () => {
   /** Ann's page presses this button of the profile. Once the answer is there, the browser leads her page on to Bob's. */
   async function press(name: string): Promise<{ answered: Promise<unknown> }> {
     await annsPage.goto(`${HOME}#/profile`);
-    await annsPage.getByRole("button", { name, exact: true }).click();
-    return { answered: Promise.resolve() };
+    return { answered: annsPage.getByRole("button", { name, exact: true }).click() }; // which is over only when the browser has gone on
   }
 
   const ways: [string, string, () => Promise<{ answered: Promise<unknown> }>][] = [
     ["to a question for news, which renews her sign-in", "POST /news", async () => { await expire(context); return send("/news"); }],
-    ["to the opening of a page, which renews her sign-in", "GET /", async () => { await expire(context); return { answered: annsPage.goto(HOME) }; }],
+    ["to the opening of a page, which renews her sign-in", "GET /?ann", async () => { await expire(context); return { answered: annsPage.goto(`${HOME}?ann`) }; }], // at the same address as his, Chromium would let his page wait for hers
     ["to Sign out", "POST /sign-out", () => press("Sign out")],
     ["to Sign out everywhere", "POST /sign-out/everywhere", () => press("Sign out everywhere")],
     ["to the deletion of her account", "POST /delete-account", async () => send("/delete-account", { account: (await visitorOf(context)).session!.user.id })],
@@ -217,8 +217,9 @@ describe("an answer to Ann that arrives only after Bob has signed in", () => {
     await bobEnds();
     const his = await ourCookies(context);
     held.letGo();
-    await answered;
-    if (request !== "POST /news" && request !== "POST /delete-account") await player(annsPage, bob).waitFor(); // her page has gone on, and found him
+    const status = await answered;
+    if (typeof status === "number") expect(status).toBe(204); // it was renewed, or deleted
+    else await player(annsPage, bob).waitFor(); // her page has gone on, and found him
 
     await bobsPage.reload();
     await player(bobsPage, bob).waitFor();
@@ -252,10 +253,11 @@ describe("an answer to Ann that arrives only after Bob has signed in", () => {
   it("at Discord, but has not come back yet, does not break his sign-in off", async () => {
     await annSignsIn();
     const held = hold("POST /sign-out");
-    await press("Sign out");
+    const { answered } = await press("Sign out");
     await held.ready;
     await bobBegins();
     held.letGo();
+    await answered;
     await annsPage.waitForURL(`${HOME}sign-in`);
     await bobEnds();
   });
