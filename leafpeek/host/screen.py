@@ -23,7 +23,7 @@ from leafpeek.host.overlay_layout import CardBox, Cards, DockItem, Notice, Rect,
 from leafpeek.host.overlay_settings import MOST_DELAY, OverlaySettings
 from leafpeek.host.settings_window import Controls, SettingsWindow
 from leafpeek.host.targets import RemoteTargets, Targets
-from leafpeek.host.ui_parts import groups_of, read
+from leafpeek.host.ui_parts import _holds, groups_of, read
 from leafpeek.overlay import Shape
 
 log = logging.getLogger("leafpeek")
@@ -493,17 +493,17 @@ class Screen:
         return found
 
     def _unread_now(self, view: Mapping[str, Any]) -> str:
-        """What does not read now (the view's `now`), in one line: what the player can do something about first. Left out is what a plugin says itself on a
+        """What does not read now (the view's `now`), in one line: what the player can do something about first. Left out is what a plugin tells itself on a
         card that is open here, unless the player hid the group in which it does. "" where all reads, and from an older host."""
-        saying = {p.name for p in self._plugins if p.on and p.shown and not p.problem and p.drawing["panel"] and p.name not in self.folded and p.name not in self._for_room}
-        hidden = {(p.name, group.name) for p in self._plugins for group in p.groups if not group.shown}
-        silent = {(p["name"], one.get("panel")) for p in _entries(view.get("plugins")) for one in _entries(p.get("explains")) if (p.get("name"), one.get("group")) in hidden}
-        left = []
-        for entry in _entries(view.get("now")):
-            for one in _entries(entry.get("unread")):
-                names = one.get("told_by") if isinstance(one.get("told_by"), list) else []
-                if isinstance(one.get("short"), str) and one["short"] and not any(name in saying and (name, entry.get("panel")) not in silent for name in names):
-                    left.append(one)
+        shown = {p.name: {group.name: group.shown for group in p.groups} for p in self._plugins
+                 if p.on and p.shown and not p.problem and p.drawing["panel"] and p.name not in self.folded and p.name not in self._for_room}
+
+        def told(by: Mapping[str, Any]) -> bool:
+            name = by.get("plugin")
+            return isinstance(name, str) and name in shown and _holds(by, shown[name])
+
+        left = [one for entry in _entries(view.get("now")) for one in _entries(entry.get("unread"))
+                if isinstance(one.get("short"), str) and one["short"] and not any(told(by) for by in _entries(one.get("told_by")))]
         return min(left, key=lambda one: not one.get("do"), default={"short": ""})["short"]
 
     def _window_rect(self, sizes: Sizes) -> Rect:

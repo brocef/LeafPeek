@@ -75,7 +75,7 @@ describe("a plugin that says itself what does not read", () => {
   const row = (text: string, when?: object) => ({ type: "row", pieces: [{ text }], ...(when ? { when } : {}) });
   const market = (more: object = {}) => pluginEntry("market", {
     title: "Market", groups: [{ name: "checks", description: "", shown: true }, { name: "deals", description: "", shown: true }],
-    explains: [{ panel: "player_shop", part: "seller", beside: null, group: null }, { panel: "descriptions", part: null, beside: "player_shop", group: "checks" }],
+    explains: [0],
     panel: [row("The pointer hides the name", { checks: true }), row("2 good deals", { deals: true }), row("No checks", { checks: false }), row("Last"), row("Too many")], ...more,
   });
   const shown = (plugin: object, page: "overview" | "plugin") => {
@@ -87,12 +87,12 @@ describe("a plugin that says itself what does not read", () => {
   };
 
   it("leaves it out of its excerpt on the Overview, where \"What is read\" says it, and keeps it on its own page", () => {
-    expect(shown(market(), "overview")).toEqual(["2 good deals", "No checks", "Last"]);
+    expect(shown(market(), "overview")).toEqual(["2 good deals", "Last", "Too many"]);
     expect(shown(market(), "plugin")).toEqual(["The pointer hides the name", "2 good deals", "Last", "Too many"]);
   });
 
   it("is drawn whole from an older host, and where what it explains is odd", () => {
-    for (const explains of [undefined, null, "x", [3, {}, { group: 4 }, { group: "other" }]]) {
+    for (const explains of [undefined, null, "x", { a: 1 }, [], [9, -1, "0", null, {}]]) {
       expect(shown(market({ explains }), "overview")).toEqual(["The pointer hides the name", "2 good deals", "Last"]);
     }
   });
@@ -103,9 +103,9 @@ describe("the view's `now`", () => {
     for (const now of [undefined, null, "x", 3, {}]) expect(readView({ now }).now).toBeNull();
     expect(readView({ now: [] }).now).toEqual([]);
     expect(readView({ now: [3, { title: "x" }, { panel: "a" }, { panel: "b", title: 3, reads: 4, unread: "x" },
-      { panel: "c", title: "C", reads: "Read.", unread: [3, {}, { text: "" }, { text: "Not.", do: 1, short: 2, told_by: [1, "d"] }], more: 1 }] }).now).toEqual([
+      { panel: "c", title: "C", reads: "Read.", unread: [3, {}, { text: "" }, { text: "Not.", do: 1, short: 2, told_by: [1, "d", {}, { plugin: "e" }, { plugin: "f", when: { a: true, b: 3 } }] }], more: 1 }] }).now).toEqual([
       { panel: "a", title: "a", reads: null, unread: [] }, { panel: "b", title: "b", reads: null, unread: [] },
-      { panel: "c", title: "C", reads: "Read.", unread: [{ text: "Not.", do: "", short: "", told_by: ["d"] }] },
+      { panel: "c", title: "C", reads: "Read.", unread: [{ text: "Not.", do: "", short: "", told_by: [{ plugin: "e", when: {} }, { plugin: "f", when: { a: true } }] }] },
     ]);
   });
 });

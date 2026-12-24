@@ -2578,9 +2578,9 @@ def test_a_card_whose_drag_ended_while_it_was_missing_comes_back_as_a_new_card()
 
 
 def unread(*shorts, told_by=(), do=""):
-    """The view's `now` with one panel, of which these parts do not read."""
+    """The view's `now` with one panel, of which these parts do not read. `told_by`: the plugins that tell it on their panel, whatever is hidden there."""
     return [{"panel": "descriptions", "title": "Item descriptions", "reads": None,
-             "unread": [{"text": f"{short}, in full.", "do": do, "short": short, "told_by": list(told_by)} for short in shorts]}]
+             "unread": [{"text": f"{short}, in full.", "do": do, "short": short, "told_by": [{"plugin": name, "when": {}} for name in told_by]} for short in shorts]}]
 
 
 def unread_line(shapes):
@@ -2686,20 +2686,25 @@ def test_a_card_folded_for_want_of_room_does_not_say_it():
     assert screen._for_room == {"Tall"} and screen._unread_now(screen.view) == NAME
 
 
-def test_an_odd_told_by_is_nobody():
-    screen, _ = with_now([{"unread": [{"short": NAME, "told_by": odd}]} for odd in ("One",)])
+@pytest.mark.parametrize("odd", ["One", None, 3, ["One"], [{}], [{"plugin": None}], [{"plugin": ["One"]}], [{"plugin": {}, "when": 3}], {"plugin": "One"}])
+def test_an_odd_told_by_is_nobody(odd):
+    from test_host import plugin
+    screen, _ = with_now([{"unread": [{"short": NAME, "told_by": odd}]}], plugin("One", [[("hello",)]]))
     assert unread_line(screen.now(picture=PICTURE)) is not None
 
 
 def test_a_plugin_whose_group_the_player_hid_does_not_say_it():
     from test_host import plugin
-    screen, _ = with_now(unread(NAME, told_by=["One"]), {**plugin("One", [[("hello",)]]), "groups": [{"name": "checks", "description": "", "shown": True}],
-                                                         "explains": [{"panel": "descriptions", "part": None, "beside": None, "group": "checks"}, 3]})
+    screen, _ = with_now(unread(NAME, told_by=["One"]), {**plugin("One", [[("hello",)]]), "groups": [{"name": name, "description": "", "shown": True} for name in ("checks", "deals")]})
+    by = screen.view["now"][0]["unread"][0]["told_by"]
+    by[0]["when"] = {"checks": True}
     assert unread_line(screen.now(picture=PICTURE)) is None
     screen._show("One", "checks", False)
     assert unread_line(screen.now(picture=PICTURE)) is not None
-    screen.view["now"][0]["panel"] = "player_shop"  # of another panel it speaks in no group, so the line gives way as before
+    by.append({"plugin": "One", "when": {"checks": False, "deals": True}})  # it tells it elsewhere on its panel then
     assert unread_line(screen.now(picture=PICTURE)) is None
+    screen._show("One", "deals", False)
+    assert unread_line(screen.now(picture=PICTURE)) is not None
 
 
 def test_no_line_while_everything_is_hidden():

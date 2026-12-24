@@ -76,11 +76,11 @@ from leafpeek.builtin import descriptions, player_shop
 from leafpeek.builtin.descriptions import hovered_points
 from leafpeek.helpers import RememberedRow, RememberedShop, ShopSlots, covered
 from leafpeek.helpers.shop_slots import slot_of
-from leafpeek.plugin import Area, Part, Plugin, Row, State, Text, Unread, When
+from leafpeek.plugin import Area, Explains, Part, Plugin, Row, State, Text, Unread, When
 from leafpeek.plugins.market_analyzer import checks, groups, hovers, later, prices, verdict
 from leafpeek.plugins.market_analyzer.page import KEPT, Page
 from leafpeek.plugins.market_analyzer.store import Store, asked
-from leafpeek.plugins.market_analyzer.under_mouse import NAME_COVERED, Seen, UnderMouse, name_covered, not_read, unread_box
+from leafpeek.plugins.market_analyzer.under_mouse import NAME_COVERED, Seen, UnderMouse, codes, name_covered, not_read, numbers_unread, unread_box
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
 from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Visit, Visits, compare, own, row_of, rows_of
 from leafpeek.tables import equipment
@@ -536,7 +536,7 @@ class Analyzer:
         rows = [row for row, _, _, _ in merged] if strict else [row for row, _ in picture]
         told = list(self._verdict(state, area, seller, rows, hover, days, good, bad)) if not mine else []  # belongs to the deals
         if (line := self._under.line(state.time)) is not None:
-            yield When([Row(line, colour=GREY)], checks=True)
+            yield When([Explains(Row(line, colour=GREY), self._under.tells())], checks=True)
         yield from self._beside_rows(state, area, seller, mine, plain, judged, held, [row and self._mark(row, spot) for (row, _), spot in zip(judged, spots)], told, days, good, bad)
 
     def _unnamed(self, state: State, area: Area, value: Mapping[str, Any], days: int, good: int, bad: int) -> Iterator[Row | Text | When]:
@@ -546,7 +546,7 @@ class Analyzer:
         if state.picture_time is not None:
             page = self.shown.page
             self._page = self._page_shop(None, value.get("title"), False, [(row, None, None if page is None else (page, k)) for k, (row, _) in enumerate(picture)], days)
-        plain = Row(SELLER_NOT_READ, colour=GREY)
+        plain = Explains(Row(SELLER_NOT_READ, colour=GREY), [("player_shop", "seller", "unread")])
         if self._under_dialog(state, value):
             yield plain
             return
@@ -559,7 +559,7 @@ class Analyzer:
         found = state.values.get("descriptions")
         return not (found is not None and found.visible and found.value) and list(value.get("covered") or ()).count(True) >= DIALOG_COVERS
 
-    def _beside_rows(self, state: State, area: Area, seller: str | None, mine: bool, plain: Row, judged: Sequence[tuple[ShopRow | None, Any]], held: Sequence[checks.Check | None],
+    def _beside_rows(self, state: State, area: Area, seller: str | None, mine: bool, plain: Row | Explains, judged: Sequence[tuple[ShopRow | None, Any]], held: Sequence[checks.Check | None],
                      mark_of: Sequence[tuple[str, str] | None], told: Sequence[Row | Text], days: int, good: int, bad: int) -> Iterator[Row | Text | When]:
         """The labels beside the rows of the open shop, then its line on the panel, and what the verdict said (`told`). `judged` are the rows with their places, `held` and
         `mark_of` the check and the mark of each. `plain` is the shop's line without its deals: alone in the player's own shop, and where the seller is None."""
@@ -657,7 +657,8 @@ class Analyzer:
                 why = None  # nothing is missing; while the page is not known, only where one of the checks is this item's
             if why is None and places.sure and numbers.name is None and name_covered(unread):  # what is said of the row comes first
                 why = NAME_COVERED
-            under.see(now, Seen(*places.shown, why, places.sure, found, places.waits(*places.shown), not_read(unread) if why == hovers.STATS_UNREAD else ()), holds)
+            failing = numbers_unread(unread) if why == hovers.STATS_UNREAD else ()
+            under.see(now, Seen(*places.shown, why, places.sure, found, places.waits(*places.shown), not_read(failing), codes(failing)), holds)
         elif (box := unread_box(unread)) is not None:
             under.see_box(box)
         else:

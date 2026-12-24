@@ -141,7 +141,8 @@ its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what th
   the top of `panel`, may have `when`, such as `{"recent_events": true, "details": false}`: draw it only while `recent_events` is shown and `details` is
   hidden. Keep the player's choices in the display; without one, a group is as its `shown` says. In Python, `read(plugin, chosen)` does it, with
   `chosen` a mapping from a group's name to whether it is shown. A plugin's own page gets the entry as it is, so it does this itself.
-- A plugin's `explains` is what it says itself of parts that do not read: `[{"panel", "part", "beside", "group"}]`, each but `panel` may be `null` (docs/plugins.md, "Saying yourself what does not read").
+- A plugin's `explains` has the numbers, from 0, of the parts of its `panel` that tell the player what does not read (docs/plugins.md, "Saying yourself what does not read"). A display that shows the sentences of
+  `now` beside the panel can leave them out.
 - `text_size` is the size that an overlay said last (the message `text_size`), or `null` when none has since this host started, or since one said
   that it goes. An overlay that sees `null` says its own, at most once a second.
 - `earlier` is what the player chose about the overlay before it kept its own settings, by owner, from names left in the settings files:
@@ -168,7 +169,7 @@ known, though ("Keys that a display must know", below).
   "unread": [{"text": "The mouse pointer lies on the line of the name of the item, which does not read.",
               "do": "Move the mouse a little up or down.",
               "short": "The pointer is on the item's name: move it",
-              "told_by": ["market_analyzer"]}]},
+              "told_by": [{"plugin": "market_analyzer", "when": {"checks": true}}]}]},
  {"panel": "player_shop", "title": "Player shop", "reads": "The seller's name and every row in sight are read.", "unread": []}]
 ```
 
@@ -178,8 +179,9 @@ known, though ("Keys that a display must know", below).
 - `short` is the same in at most 48 letters. It is `""` for what is no fault, such as a row under the item details: a place with little room then says nothing.
 - **The words are complete.** Show them as they are; they are in `leafpeek/reasons.yaml`. They never hold text from the game.
 - **They are calm.** A part is named once it has failed for one reason for a second, and no longer with the first picture in which it does not. What comes and goes beside it does not hold it up.
-- `told_by` names the plugins that run and say it themselves on their panel. A display that shows that panel leaves the sentence out, so that the player does not read it twice. The overlay does so while the plugin's card is open
-  and shows the group named in `explains`. LeafPeek's page shows all sentences on its Overview, and leaves the groups named in `explains` out of the plugins' cards there.
+- `told_by` names the plugins that run and tell all of it themselves in what they draw now. `when` has the groups that must be shown (`true`) or hidden (`false`) for that, as a part's `when`; a plugin can be there
+  more than once. A display that shows that panel leaves the sentence out, so that the player does not read it twice. The overlay does so while the plugin's card is open. LeafPeek's page shows all sentences on
+  its Overview, and leaves the parts named in `explains` out of the plugins' cards there.
 - An older host has no `now`. `areas` then says which panels are in the picture, and nobody says more.
 
 **`panel` is UI parts** and **`shapes` are `outline`, `label` and `line`**, as docs/plugins.md ("UI parts") describes them.

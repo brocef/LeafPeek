@@ -43,21 +43,32 @@ OF_THE_ITEM = (STATS_UNREAD, STATS_UNFIT)  # the overlay says whose stats, where
 NAME_NOT_READ, STATS_NOT_READ = "Name not read", "Stats not read"
 Rows = tuple[frozenset[int], str | None]  # the rows the mouse can be on, and their page (`Places.rows_of`)
 At = tuple[Row, Spot | None]  # a row and its slot
+Code = tuple[str, str, str]  # a part that does not read, by its reader, part and code
+
+
+def numbers_unread(unread: Iterable[Unread]) -> tuple[Unread, ...]:
+    """What of the hovered item's numbers does not read. The word after Type is no number, and the numbers are kept without it."""
+    return tuple(one for one in unread if one.reader == "descriptions" and one.part in ("stat", "stats", "requirement", "jobs") and one.facts.get("box") == 1 and one.code != "word_unread")
+
+
+def codes(unread: Iterable[Unread]) -> tuple[Code, ...]:
+    """Of these numbers, those that the sentence made of `not_read` tells of: where some lines of the stats were not found and no other is named, it says that alone."""
+    unread = tuple(unread)
+    some = not_read(unread)[:1] == (SOME_LINES,)
+    return tuple(dict.fromkeys((one.reader, one.part, one.code) for one in unread if not some or one.code == "no_last_line"))
 
 
 def not_read(unread: Iterable[Unread]) -> tuple[str, ...]:
     """What of the hovered item's numbers does not read, each as the words of a sentence begin with it. The names of stats are LeafPeek's own (`descriptions.LABELS`)."""
     lines, others = [], []
-    for one in unread:
-        if one.reader != "descriptions" or one.facts.get("box") != 1 or one.code == "word_unread":  # the word after Type is no number, and the numbers are kept without it
-            continue
+    for one in numbers_unread(unread):
         if one.part == "stat":
             lines.append(f"“{one.facts['stat']}”" if "stat" in one.facts else f"Line {one.facts.get('line', '?')} of its stats")
         elif one.part == "stats":
             others.append("“Type”" if one.code == "no_type" else SOME_LINES)
         elif one.part == "requirement":
             others.append(f"The {NEEDS.get(one.facts.get('need'), 'level')} it needs")
-        elif one.part == "jobs":
+        else:
             others.append("The row of its jobs")
     return (*lines, *others)
 
@@ -83,6 +94,7 @@ class Seen:
     at: At | None  # the row that it belongs to, where that is known
     waits: bool  # whether LeafPeek waits for one of its rows to be read
     parts: tuple[str, ...] = ()  # what of its numbers does not read (`not_read`)
+    codes: tuple[Code, ...] = ()  # the same as the reader says it (`codes`)
 
 
 class UnderMouse:
@@ -97,6 +109,7 @@ class UnderMouse:
         self._closed: float | None = None  # when its box was first seen closed
         self._at: At | None = None  # the row that it was said to be kept for
         self._parts: tuple[str, ...] = ()  # what did not read, while that is why
+        self._codes: tuple[Code, ...] = ()  # and the same as the reader says it
         self._box: tuple[str, int] | None = None  # the reason of a box of which nothing reads, and for how many pictures it is open
         self._before: tuple[Numbers, Rows] | None = None  # the item before one picture with such a box: it can be the same, and its row can still read
 
@@ -110,7 +123,8 @@ class UnderMouse:
             stays = seen.why == MOUSE_MOVED and was in (ROW_UNSURE, PAGE_UNKNOWN)
         self._item, self._why, self._closed = (seen.numbers, seen.rows), was if stays else seen.why, None
         self._at = seen.at if seen.why == KEPT else self._at if self._why == KEPT else None
-        self._parts, self._box = seen.parts if self._why == STATS_UNREAD else (), None
+        self._parts, self._codes = (seen.parts, seen.codes) if self._why == STATS_UNREAD else ((), ())
+        self._box = None
 
     def see_box(self, why: str) -> None:
         """Takes in a picture with a box of which nothing reads, not even which item it is of. What was said of another item is gone. As every reason, this
@@ -195,3 +209,9 @@ class UnderMouse:
         name = self._item[0].name
         of_it = f"{name}: {words[0].lower()}{words[1:]}"
         return of_it if self._why in OF_THE_ITEM and name and len(of_it) <= LETTERS else words
+
+    def tells(self) -> tuple[Code, ...]:
+        """The parts of which the overlay's line says that they do not read, so that LeafPeek does not say it too. None where the line is about something else, such as the row."""
+        if self._box is not None:
+            return tuple(("descriptions", "box", code) for code, why in BOX.items() if why == self._box[0])
+        return (("descriptions", "name", "covered"),) if self._why == NAME_COVERED else self._codes

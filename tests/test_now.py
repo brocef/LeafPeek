@@ -5,7 +5,6 @@ tested in test_unread.py, with a picture for each; here is what is said of it.""
 from __future__ import annotations
 
 import json
-import logging
 import re
 from itertools import combinations
 from pathlib import Path
@@ -23,13 +22,15 @@ from leafpeek.engine.reading_status import ReadingStatus
 from leafpeek.engine.state import Accepted
 from leafpeek.extend import Extension, PanelDefinition, PanelPlace, Reader, Reading, Reasons, Unread, AreaSpec
 from leafpeek.host import now as hosts
-from leafpeek.host.now import HOLDS, SHORT, Explains, Now, explained, sentences
-from leafpeek.host.plugins import find
+from leafpeek.host.now import HOLDS, SHORT, Now, sentences
+from leafpeek.host.plugins import Drawing
+from leafpeek.host.settings import Group
+from leafpeek.host.ui_parts import Wrong
+from leafpeek.plugin import Button, Explains, Plugin, Row, Text, When
+from leafpeek.plugin import Unread as Failed
 
 PANEL_OF = {reader.name: reader.panel for extension in BUILT_IN_EXTENSIONS for reader in extension.readers}
 SELLER, TITLE, ITEM = "Secretseller", "Secret title", "Green Napoleon"
-PLUGINS = {manifest.name: manifest.explains for manifest in find([Path(leafpeek.__file__).parent / "plugins"])}
-MARKET = {"market_analyzer": PLUGINS["market_analyzer"]}
 
 
 def area(reason=""):
@@ -353,52 +354,90 @@ def test_leafpeek_s_words_are_for_its_own_readers_alone(box):
 # --- who else says it --------------------------------------------------------------------------------------------------------------
 
 
-def told(player, telling):
-    return {one["text"]: one["told_by"] for entry in player.now.entries(telling) for one in entry["unread"]}
+def told(player, **telling):
+    """By the sentence, the plugins that tell it, each with its groups. `telling`: for each plugin the parts of its panel that tell something, each with its groups and what it tells."""
+    return {one["text"]: [(by["plugin"], by["when"]) for by in one["told_by"]] for entry in player.now.entries(telling) for one in entry["unread"]}
 
 
-def test_the_market_analyzer_says_it_of_an_item_only_in_a_shop_whose_seller_reads():
+STAT, NAME = ("descriptions", "stat", "value_unread"), ("descriptions", "name", "covered")
+
+
+def test_a_sentence_names_the_plugins_that_tell_all_of_it_now():
     player = Player()
-    player.rest(["descriptions"], KNOCKBACK)
-    assert list(told(player, MARKET).values()) == [[]]  # an item of the inventory, of which it says nothing
-    player.rest(["descriptions", "player_shop"], KNOCKBACK, row(6, "in_view"), player_shop=shop())
-    assert told(player, MARKET) == {"“Knockback Chance” of the item does not read.": ["market_analyzer"], "Row 6 from the top does not read, though nothing covers it.": []}
-    player.rest(["descriptions", "player_shop"], KNOCKBACK, player_shop=shop(None))
-    assert told(player, MARKET) == {"“Knockback Chance” of the item does not read.": [], "The seller's name does not read.": ["market_analyzer"]}
-    assert list(told(player, {}).values()) == [[], []]
+    player.rest(["descriptions"], KNOCKBACK, POINTER)
+    knockback, pointer = "“Knockback Chance” of the item does not read.", "The mouse pointer lies on the line of the name of the item, which does not read."
+    assert told(player) == {pointer: [], knockback: []} == told(player, one=[]) == told(player, one=[({}, {("descriptions", "stat", "no_value"), ("shop", "stat", "value_unread")})])
+    assert told(player, one=[({}, {STAT})], two=[({"checks": True}, {NAME, STAT})]) == {pointer: [("two", {"checks": True})], knockback: [("one", {}), ("two", {"checks": True})]}
+
+
+def test_a_sentence_of_several_reasons_is_told_only_where_each_of_them_is():
+    player = Player()
+    player.rest(["descriptions"], part("stat", "no_value", box=1, line=3), part("stat", "label_unread", box=1, line=4))
+    first, second = {("descriptions", "stat", "no_value")}, {("descriptions", "stat", "label_unread")}
+    said = lambda *its: list(told(player, one=its).values())  # noqa: E731
+    assert said(({}, first)) == said(({}, second)) == [[]] and said(({}, first | second)) == said(({}, first), ({}, second)) == [[("one", {})]]
+    # in two groups: one of them shown is not enough, and nothing is known here of what the player shows
+    assert said(({"a": True}, first), ({"b": True}, second)) == [[]]
+    assert said(({"a": True}, first), ({}, second)) == [[("one", {"a": True})]]
+    assert said(({"a": True}, first | second), ({"a": False}, first | second)) == [[("one", {"a": True}), ("one", {"a": False})]]
 
 
 def test_no_plugin_speaks_for_the_worn_item():
+    """What it tells is a reader's part and code, which can be of the hovered item."""
     player = Player()
-    player.rest(["descriptions", "player_shop"], part("box", "covered", box=2), player_shop=shop())
-    assert list(told(player, PLUGINS).values()) == [[]]
+    player.rest(["descriptions"], part("box", "covered", box=2))
+    assert list(told(player, one=[({}, {("descriptions", "box", "covered")})]).values()) == [[]]
 
 
-def test_the_debugger_says_each_part_of_the_two_readers():
-    player = Player()
-    player.rest(["descriptions", "player_shop"], KNOCKBACK, row(2), player_shop=shop(None))
-    assert told(player, {"debugger": PLUGINS["debugger"]}) == {"“Knockback Chance” of the item does not read.": ["debugger"], "Something covers row 2 from the top.": ["debugger"],
-                                                               "The seller's name does not read.": []}
+def drawing(*items):
+    """The message of a plugin that draws these."""
+    plugin = Plugin()
+    plugin.draw(lambda state: items)
+    return plugin.drawing(None)
 
 
-def test_what_a_plugin_yaml_explains():
-    assert explained(None) == ((), False)
-    assert explained([{"panel": "a"}, {"panel": "b", "part": "c", "beside": "d", "group": "e"}]) == ((Explains("a"), Explains("b", "c", "d", "e")), False)
-    for wrong in ("a", 3, {"panel": "a"}, [{"part": "a"}], [{"panel": 3}], [{"panel": "a", "other": "b"}], [["a"]], [{True: "a", "panel": "a"}]):
-        assert explained(wrong) == ((), True)
+def test_a_plugin_marks_the_part_of_its_panel_that_tells_it():
+    one = Failed("descriptions", "stat", "value_unread", {"box": 1, "line": 4}, None)
+    marked = drawing(Row("Title"), Text(1, 2, "a label"), Explains(Row("STR does not read"), [one, one, ("descriptions", "name", "covered")]),
+                     When([Explains(Row("no seller"), [("player_shop", "seller", "unread")])], checks=True), Explains(Row("nothing"), []))
+    assert marked["explains"] == [{"at": 1, "of": [list(STAT), list(NAME)]}, {"at": 2, "of": [["player_shop", "seller", "unread"]]}]
+    made = Drawing.of(marked, [Group("checks", "x")])
+    assert made.telling() == [({}, {STAT, NAME}), ({"checks": True}, {("player_shop", "seller", "unread")})] and made.to_json()["explains"] == [1, 2]
 
 
-def test_a_wrong_entry_leaves_the_plugin_and_says_so(tmp_path, caplog):
-    (tmp_path / "one").mkdir()
-    (tmp_path / "one/plugin.yaml").write_text("title: One\ncommand: [python, main.py]\nexplains: [{panel: descriptions}, {part: name}]", encoding="utf-8")
-    with caplog.at_level(logging.WARNING, "leafpeek"):
-        (found,) = find([tmp_path])
-    assert found.explains == (Explains("descriptions"),) and len(caplog.records) == 1 and "explains" in caplog.text
+def test_an_older_host_draws_a_marked_part_as_before():
+    """It refuses a part with a field that it does not know, and takes no notice of one beside the panel. Without a mark nothing is sent."""
+    marked, plain = drawing(Explains(Row("x"), [STAT])), drawing(Row("x"))
+    assert marked["panel"] == plain["panel"] and marked.keys() - plain.keys() == {"explains"}
 
 
-def test_the_groups_named_are_groups_of_the_plugin():
-    for manifest in find([Path(leafpeek.__file__).parent / "plugins"]):
-        assert {one.group for one in manifest.explains} <= {None, *(group.name for group in manifest.groups)}
+def test_only_a_part_of_the_panel_can_tell_it():
+    for wrong in (Text(1, 2, "x"), When([Row("x")], checks=True), "x"):
+        with pytest.raises(TypeError):
+            Explains(wrong, [])
+
+
+def test_buttons_in_a_marked_part_work():
+    pressed, plugin = [], Plugin()
+    plugin.draw(lambda state: [Explains(Row(Button("Do", lambda: pressed.append(1), "do")), [STAT])])
+    plugin.drawing(None)
+    plugin._actions["click"]["do"]()
+    assert pressed == [1]
+
+
+def test_a_drawing_that_fails_tells_nothing():
+    plugin = Plugin()
+    plugin.draw(lambda state: [Explains(Row("x"), [STAT]), 3])
+    assert "explains" not in plugin.drawing(None)
+
+
+@pytest.mark.parametrize("wrong", ["Garnet", {"at": 0}, [3], [{"at": 0}], [{"of": []}], [{"at": 1, "of": []}], [{"at": -1, "of": []}], [{"at": True, "of": []}], [{"at": 0, "of": "abc"}],
+                                   [{"at": 0, "of": ["abc"]}], [{"at": 0, "of": [["Garnet", "b"]]}], [{"at": 0, "of": [["a", "b", 3]]}], [{"at": 0, "of": [], "Garnet": 1}],
+                                   [{"at": 0, "of": [["a", "b", "c"]] * 1600}]])
+def test_the_host_refuses_a_mark_that_is_wrong_and_never_quotes_it(wrong):
+    with pytest.raises(Wrong) as refused:
+        Drawing.of({"shapes": [], "panel": [{"type": "row", "pieces": []}], "explains": wrong})
+    assert "Garnet" not in str(refused.value)
 
 
 # --- the view ----------------------------------------------------------------------------------------------------------------------
@@ -415,8 +454,20 @@ def test_the_view_has_it_while_pictures_come_and_names_only_plugins_that_run(mon
     assert host._plugins.all[0].manifest.name not in asked[1]
     host.engine.state.reading = ReadingStatus("no_picture", None, None)
     assert host.view()["now"] == [] and len(asked) == 2
-    assert {one["name"]: one["explains"] for one in view["plugins"]}["market_analyzer"] == [
-        {"panel": "player_shop", "part": "seller", "beside": None, "group": None}, {"panel": "descriptions", "part": None, "beside": "player_shop", "group": "checks"}]
+
+
+def test_the_view_names_the_plugin_that_tells_it_in_what_it_draws_now(monkeypatch, tmp_path):
+    host, view = with_quests(monkeypatch, tmp_path)
+    one = host._plugins.all[0]
+    monkeypatch.setattr(type(one), "on", True, raising=False)
+    monkeypatch.setattr(type(one), "drawing", property(lambda self: drawings.get(self.manifest.name, Drawing())))
+    drawings = {one.manifest.name: Drawing.of({"shapes": [], "panel": [{"type": "row", "pieces": []}, {"type": "row", "pieces": []}],
+                                               "explains": [{"at": 1, "of": [["somebody.quests", "step", "torn"]]}]})}
+    view = host.view()
+    assert view["now"][0]["unread"][0]["told_by"] == [{"plugin": one.manifest.name, "when": {}}]
+    assert {entry["name"]: entry["explains"] for entry in view["plugins"]}[one.manifest.name] == [1]
+    drawings.clear()
+    assert host.view()["now"][0]["unread"][0]["told_by"] == []
 
 
 def test_nothing_read_from_the_game_is_in_it(monkeypatch, tmp_path):
@@ -424,7 +475,7 @@ def test_nothing_read_from_the_game_is_in_it(monkeypatch, tmp_path):
     player = Player()
     for seller in (SELLER, None):
         player.rest(["descriptions", "player_shop", "minimap", "name_folded_text"], *([] if seller else [POINTER, KNOCKBACK, row(1)]), player_shop=shop(seller), equipment_numbers=item(), character_name=SELLER)
-        written = json.dumps(player.now.entries(PLUGINS))
+        written = json.dumps(player.now.entries({}))
         assert "is read" in written or "not read" in written
         assert not [secret for secret in (SELLER, TITLE, ITEM, "Secret") if secret in written]
     assert SELLER not in json.dumps(with_quests(monkeypatch, tmp_path)[1]["now"])

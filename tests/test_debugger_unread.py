@@ -7,6 +7,7 @@ from __future__ import annotations
 import sys
 from dataclasses import replace
 from itertools import combinations, product
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -17,7 +18,7 @@ from leafpeek import extend
 from leafpeek.builtin import descriptions as d, player_shop
 from leafpeek.engine.analysis import analyse
 from leafpeek.host.plugins import Drawing, Manifest, areas_for_plugins, plain, unread_for_plugins
-from leafpeek.plugin import Area, Box, Row, State, Text, Unread, Value
+from leafpeek.plugin import Area, Box, Plugin, Row, State, Text, Unread, Value
 from leafpeek.plugins.debugger import main, unread as words
 from on_overlay import on_display
 from test_debugger import GROUPS, KEY, SHOP_AREA, SIX_ROWS, _covered, drawn, fresh  # noqa: F401 - `fresh` is a fixture
@@ -51,6 +52,38 @@ def said_of(state):
     items = on_display(main.unread(state))
     return ([one.text for one in items if isinstance(one, Text) and len(one.text) > 3], [one.parts[0] for one in items if isinstance(one, Row)],
             [(one.x, one.y, one.width, one.height) for one in items if isinstance(one, Box) and one.colour == main.RED])
+
+
+# --- what it says itself, so that LeafPeek's own line does not (docs/plugins.md, "Saying yourself what does not read") ---------------
+
+
+def told_of(state):
+    """By the group, the parts that the Debugger's real drawing says it tells of, after the host has checked it."""
+    made = Plugin()
+    made.draw(lambda _: [one for some in main.placed(state) for one in some])
+    drawing, found = Drawing.of(made.drawing(state), Manifest.read(Path(main.__file__).parent).groups), {}
+    for when, codes in drawing.telling():
+        assert list(when.values()) == [True]
+        found.setdefault(*when, set()).update(codes)
+    return found
+
+
+@pytest.mark.parametrize("part, code", [(part, code) for part, codes in d.REASONS.parts.items() for code in codes])
+def test_it_tells_of_each_part_of_the_item_details(part, code):
+    one = Unread("descriptions", part, code, {"box": 1}, None)
+    assert told_of(State(1.0, {}, {}, unread=(one, replace(one, facts={"box": 2})))) == {"descriptions": {("descriptions", part, code)}}
+
+
+def test_it_tells_of_each_row_of_a_shop_and_of_a_reader_of_others_in_their_groups():
+    rows = [Unread("player_shop", "row", code, {"row": n}, (10, 40 * n, 200, 36)) for n, code in enumerate(("covered", "in_view", "in_view", "perhaps_covered"), 1)]
+    assert told_of(State(1.0, {}, {}, unread=(*rows, Unread("somebody.quests", "step", "torn", {}, None)))) == {
+        "player_shops": {("player_shop", "row", code) for code in ("covered", "in_view", "perhaps_covered")}, "read_areas": {("somebody.quests", "step", "torn")}}
+
+
+def test_it_does_not_tell_of_the_parts_for_which_it_had_no_room():
+    many = tuple(Unread("somebody.quests", f"step_{n}", "torn", {f"fact_{k}": k for k in range(20)}, None) for n in range(200))
+    told = told_of(State(1.0, {}, {}, unread=many))["read_areas"]
+    assert 0 < len(told) < 200 and ("somebody.quests", "step_199", "torn") not in told
 
 
 # --- the words ---------------------------------------------------------------------------------------------------------------------
@@ -648,7 +681,7 @@ def test_a_line_that_has_no_room_beside_the_debugger_s_own_texts_is_only_in_the_
 def test_the_rows_that_do_not_read_follow_the_shop_s_rows_in_the_panel():
     state, memory = shop_and_details((1280, 720), (2, NOTHING))
     drawn = [one for one in main.placed(state, memory)[0] if "player_shops" in one.groups]
-    assert len(drawn) == 2 and any(isinstance(one, Row) and "[player_shop row covered]" in one.parts[0] for one in drawn[1].items)
+    assert len(drawn) == 2 and any(isinstance(one, Row) and "[player_shop row covered]" in one.parts[0] for one in on_display(drawn[1:]))
 
 
 def test_a_row_whose_page_was_perhaps_left_says_so_on_the_game_too():

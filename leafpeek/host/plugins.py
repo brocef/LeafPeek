@@ -26,10 +26,10 @@ from leafpeek.host.hide import Hide
 from leafpeek.host.logs import LogFile
 from leafpeek.host.logs import sizes as logs_of  # `logs` is also the name of Plugins' folder of logs
 from leafpeek.host.settings import ADDED, Group, excerpt
-from leafpeek.host.now import Explains, explained
+from leafpeek.host.now import Telling
 from leafpeek.host.settings import groups as groups_declared
 from leafpeek.engine.subscriptions import RENAMED, Subscription
-from leafpeek.host.ui_parts import FARTHEST, LONGEST_BUTTON, LONGEST_ID, LONGEST_TEXT, Count, Wrong, check_grouped, check_panel, check_shape, items_in, with_texts  # noqa: F401  (named here too)
+from leafpeek.host.ui_parts import FARTHEST, LONGEST_BUTTON, LONGEST_ID, LONGEST_TEXT, Count, Wrong, check_explains, check_grouped, check_panel, check_shape, items_in, with_texts  # noqa: F401  (named here too)
 from leafpeek.plugin import Area
 
 log = logging.getLogger("leafpeek")
@@ -85,7 +85,6 @@ class Manifest:
     short_title: str | None = None  # the dock's chip for it, at most SHORT_TITLE letters; else its title, cut to fit
     groups: tuple[Group, ...] = ()  # of its drawings, which a display can hide
     group_problems: tuple[str, ...] = field(default=(), compare=False)  # why groups were left out, for the host to report
-    explains: tuple[Explains, ...] = ()  # the parts of which it says itself that they do not read, so that a display does not say it too
 
     @classmethod
     def read(cls, folder: Path) -> Manifest:
@@ -116,11 +115,8 @@ class Manifest:
             log.warning("the plugin %s's short_title is left out: it must be text of at most %d letters", folder.name, SHORT_TITLE)
             short = None
         groups, problems = groups_declared(entries.get("groups"), folder.name)
-        explains, wrong = explained(entries.get("explains"))
-        if wrong:  # the player then reads something twice at most
-            log.warning("an entry of the plugin %s's explains is left out: each must have a panel, and may have part, beside and group, all of them words", folder.name)
         return cls(folder.name, str(title), command, folder, tuple(map(str, events)), on,
-                   dict(block) if isinstance(block, Mapping) else block, short_title=short, groups=groups, group_problems=problems, explains=explains)
+                   dict(block) if isinstance(block, Mapping) else block, short_title=short, groups=groups, group_problems=problems)
 
 
 def _words(value: Any) -> bool:
@@ -180,6 +176,7 @@ class Drawing:
     panel: tuple[dict[str, Any], ...] = ()  # UI parts, each with a `type`
     web_panel: tuple[dict[str, Any], ...] | None = None  # parts a web page draws in place of the panel; None when the plugin sent none
     data: Any = None  # for programs and web pages
+    explains: Mapping[int, frozenset[tuple[str, str, str]]] = field(default_factory=dict)  # by the number of a part of the panel, what does not read and is told there
     items: frozenset[int] = frozenset()  # the IDs its tables name, gathered once here, so that no view has to look through it
 
     @classmethod
@@ -197,6 +194,7 @@ class Drawing:
             shapes = tuple(check_grouped(entry, place := (f"shape {number}",), count, names, lambda one, place=place: check_shape(one, place, count))
                            for number, entry in enumerate(message["shapes"], 1))
             panel, web_panel = tuple(check_panel(message["panel"], count, groups=names)), None
+            explains = check_explains(message["explains"], len(panel), count) if message.get("explains") is not None else {}
             if message.get("web_panel") is not None:  # counted with the panel: one drawing's limits hold both
                 web_panel = tuple(check_panel(message["web_panel"], count, "web panel"))
         except RecursionError:  # nested deeper than Python's own limit, far past what a part may be
@@ -213,12 +211,16 @@ class Drawing:
             raise Wrong("its data cannot be sent as JSON") from None
         if len(encoded) > MOST_DATA:
             raise Wrong("too much data")
-        return cls(shapes, panel, web_panel, message.get("data"), items_in([*panel, *(web_panel or ())]))
+        return cls(shapes, panel, web_panel, message.get("data"), explains, items_in([*panel, *(web_panel or ())]))
 
     def to_json(self) -> dict[str, Any]:
         """The drawing as the view holds it: nothing in it that was not checked, and only the new forms."""
         return {"shapes": list(self.shapes), "panel": list(self.panel),
-                "web_panel": None if self.web_panel is None else list(self.web_panel), "data": self.data}
+                "web_panel": None if self.web_panel is None else list(self.web_panel), "data": self.data, "explains": sorted(self.explains)}
+
+    def telling(self) -> Telling:
+        """What it tells the player itself of what does not read, for the host's own words (leafpeek/host/now.py)."""
+        return [(self.panel[at].get("when") or {}, of) for at, of in self.explains.items()]
 
 
 class _Process:

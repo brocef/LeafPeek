@@ -8,15 +8,16 @@
 - **A panel that is not open** has no entry: that is no fault. One that is open has one from the first picture, also where nothing of it reads and it has no place. Where too many places look like item
   details (`gave_up`), nobody knows whether they are open, so they have an entry only once that is said.
 - **The status bar** has no sentences: the view's `values` say of each of its values whether it was read now, and how long ago.
-- **Who else says it:** a plugin that says itself what does not read names those parts in its plugin.yaml (`explains`). `told_by` names it beside the part, and a display that shows that plugin leaves the
-  sentence out, so that the player does not read it twice.
+- **Who else says it:** a plugin marks the parts of its panel that tell the player what does not read (`leafpeek.plugin.Explains`). `told_by` names the plugins that tell all of a sentence in what they
+  draw now, and a display that shows that part of their panel leaves the sentence out, so that the player does not read it twice. A plugin that says nothing in some case marks nothing then, so
+  somebody always says it.
 
 Work item: 2026-12-23-leafpeek-says-what-it-is-reading-now-and-exactly-which-part-of-it-cannot-be-read-and-why-on-the-web-page-and, step 4 of its plan."""
 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Hashable, Iterable, Mapping, Sequence
+from collections.abc import Collection, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -33,14 +34,8 @@ GAVE_UP = "descriptions", "box", "gave_up"  # the one reason with which nobody k
 WORDS = Path(__file__).parents[1] / "reasons.yaml"
 
 
-@dataclass(frozen=True)
-class Explains:
-    """An entry of `explains` in a plugin.yaml: a panel, or one part of it, of which the plugin itself says what does not read."""
-
-    panel: str
-    part: str | None = None  # None for all its parts
-    beside: str | None = None  # only while this panel is in the picture too, and nothing fails there that the plugin explains
-    group: str | None = None  # the group of its drawings in which it does, which a page that has the host's own sentences leaves out of an excerpt of the plugin's panel
+Code = tuple[str, str, str]  # what does not read, by its reader, part and code
+Telling = Sequence[tuple[Mapping[str, bool], Collection[Code]]]  # what each part of a plugin's panel tells of it, with the groups that must be shown or hidden for that part to be drawn (its `when`)
 
 
 @dataclass(frozen=True)
@@ -52,20 +47,13 @@ class Said:
     text: str
     do: str = ""
     short: str = ""
-    worn: bool = False  # it is about the worn item's box beside the hovered one, of which no plugin says anything in particular
+    worn: bool = False  # it is about the worn item's box beside the hovered one: a plugin's reader, part and code do not say which of the two it means
+    of: frozenset[Code] = frozenset()  # the parts that it is about
 
 
 @cache
 def _words() -> Mapping[str, Any]:
     return yaml.safe_load(WORDS.read_text(encoding="utf-8"))
-
-
-def explained(given: Any) -> tuple[tuple[Explains, ...], bool]:
-    """The `explains` of a plugin.yaml, and whether something in it is wrong and was left out."""
-    entries = given if isinstance(given, list) else [] if given is None else [None]
-    found = [Explains(**one) for one in entries if isinstance(one, dict) and "panel" in one and one.keys() <= {"panel", "part", "beside", "group"}
-             and all(isinstance(word, str) for word in one.values())]
-    return tuple(found), len(found) < len(entries)
 
 
 def title_of(panel: str) -> str:
@@ -94,12 +82,16 @@ def _facts(parts: Sequence[UnreadPart]) -> dict[str, str]:
 NEEDS = {"level": "level", "str": "STR", "dex": "DEX", "int": "INT", "luk": "LUK", "fame": "fame"}
 
 
+def _codes(parts: Iterable[UnreadPart]) -> frozenset[Code]:
+    return frozenset((one.reader, one.part, one.code) for one in parts)
+
+
 def _sentence(panel: str, words: Mapping[str, Any], parts: Sequence[UnreadPart], box: int) -> Said:
     """The words for parts of one kind. `box`: 1 for the hovered item, or for what is no item; the worn one has no short form, unless its box hides the hovered item's too."""
     several = len(parts) > 1
     facts = {**_facts(parts), "item": "the item" if box == 1 else "the worn item", "count": str(len(parts))}
     short = words.get("short_many" if several and "short_many" in words else "short", "") if box == 1 or parts[0].part == "box" else ""
-    return Said(panel, parts[0].part, words["many" if several and "many" in words else "say"].format_map(facts), words.get("do", ""), short.format_map(facts), box != 1)
+    return Said(panel, parts[0].part, words["many" if several and "many" in words else "say"].format_map(facts), words.get("do", ""), short.format_map(facts), box != 1, _codes(parts))
 
 
 def _other(panel: str, parts: Sequence[UnreadPart]) -> Said:
@@ -108,7 +100,7 @@ def _other(panel: str, parts: Sequence[UnreadPart]) -> Said:
     text = words["many" if len(parts) > 1 else "say"].format(count=len(parts))
     room = SHORT - len(text) - 2
     title = title_of(panel)
-    return Said(panel, parts[0].part, text, "", f"{title if len(title) <= room else title[:room - 1] + '…'}: {text}")
+    return Said(panel, parts[0].part, text, "", f"{title if len(title) <= room else title[:room - 1] + '…'}: {text}", of=_codes(parts))
 
 
 def sentences(panel: str, parts: Iterable[UnreadPart]) -> list[Said]:
@@ -201,8 +193,8 @@ class Now:
         for panel, its in parts.items():
             yield from sentences(panel, its)
 
-    def entries(self, telling: Mapping[str, Sequence[Explains]]) -> list[dict[str, Any]]:
-        """The view's `now`: one entry for each panel in the picture, or of which something is said. `telling`: what the plugins that run explain themselves, by their names."""
+    def entries(self, telling: Mapping[str, Telling]) -> list[dict[str, Any]]:
+        """The view's `now`: one entry for each panel in the picture, or of which something is said. `telling`: what the plugins that run tell the player themselves in what they draw now, by their names."""
         panels, said = self._shown
         known = list(_words()["panels"])
         found = {panel: {"panel": panel, "title": title_of(panel), "reads": None, "unread": []}
@@ -211,19 +203,20 @@ class Now:
             if not one.part:
                 found[one.panel]["reads"] = one.text
             else:
-                found[one.panel]["unread"].append({"text": one.text, "do": one.do, "short": one.short, "told_by": [name for name, its in telling.items() if _tells(its, one, panels, said)]})
+                found[one.panel]["unread"].append({"text": one.text, "do": one.do, "short": one.short, "told_by": _told_by(one, telling)})
         return list(found.values())
 
 
-def _tells(its: Sequence[Explains], one: Said, panels: Sequence[str], said: Sequence[Said]) -> bool:
-    """Whether a plugin that explains these says it itself."""
-    def fits(entry: Explains, what: Said) -> bool:
-        return entry.panel == what.panel and entry.part in (None, what.part)
-
-    def free(beside: str) -> bool:
-        return beside in panels and not any(what.part and what.panel == beside and any(fits(entry, what) for entry in its) for what in said)
-
-    return not one.worn and any(fits(entry, one) and (entry.beside is None or free(entry.beside)) for entry in its)
+def _told_by(one: Said, telling: Mapping[str, Telling]) -> list[dict[str, Any]]:
+    """The plugins that tell all of it on their panel now, each with the groups that must be shown or hidden for that."""
+    if one.worn:
+        return []
+    found = []
+    for name, its in telling.items():
+        for when in (when for n, (when, _) in enumerate(its) if when not in [other for other, _ in its[:n]]):
+            if one.of <= {code for other, codes in its if other.items() <= when.items() for code in codes}:
+                found.append({"plugin": name, "when": dict(when)})
+    return found
 
 
 def _seen(values: Mapping[str, Any], name: str) -> Any:

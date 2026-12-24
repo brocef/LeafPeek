@@ -38,7 +38,7 @@ from leafpeek.overlay import Line as DrawnLine  # the overlay's own line, which 
 from leafpeek.ui_parts import (TONES, Band, Button, Cell, Chart, Chips, Choice, Input, Label, Line, Notice, Outline, Pairs, Part,
                                Progress, Reference, Row, Section, Series, Shape, Stat, Table, TableRow, TimeRange, actions_of)
 
-__all__ = ["TONES", "Area", "Band", "Box", "Button", "Cell", "Chart", "Chips", "Choice", "Event", "Input", "Label", "Line", "Notice",
+__all__ = ["TONES", "Area", "Band", "Box", "Button", "Cell", "Chart", "Chips", "Choice", "Event", "Explains", "Input", "Label", "Line", "Notice",
            "Outline", "Pairs", "Plugin", "Progress", "Reference", "Row", "Section", "Series", "Stat", "State", "Table", "TableRow",
            "Text", "TimeRange", "Unread", "Value", "When", "same_name", "set_aside"]
 SHAPES = {"box": Box, "line": Line, "text": Text, "outline": Outline, "label": Label}
@@ -68,6 +68,22 @@ class When:
             raise TypeError("When needs at least one of the plugin's groups, each True or False: When(items, name=True)")
         object.__setattr__(self, "items", tuple(items))
         object.__setattr__(self, "groups", MappingProxyType(dict(groups)))
+
+
+@dataclass(frozen=True, init=False)
+class Explains:
+    """A part of the panel that tells the player what does not read, such as `Explains(Row("“STR” does not read"), [one])`, with the parts of `State.unread` that it is about.
+    LeafPeek then does not say it too in its own line on the overlay, while the player sees this part (docs/plugins.md, "Saying yourself what does not read").
+    What is not in `State.unread` is named by its reader, part and code: `("player_shop", "seller", "unread")`."""
+
+    item: Part
+    of: tuple[tuple[str, str, str], ...]  # reader, part and code, each once
+
+    def __init__(self, item: Part, of: Iterable[Unread | tuple[str, str, str]]) -> None:
+        if not isinstance(item, Part):
+            raise TypeError(f"Explains needs a part of the panel, not {type(item).__name__}")
+        object.__setattr__(self, "item", item)
+        object.__setattr__(self, "of", tuple(dict.fromkeys((one.reader, one.part, one.code) if isinstance(one, Unread) else tuple(one) for one in of)))
 
 
 def shape_message(shape: Box | DrawnLine | Text | Shape) -> dict[str, Any]:
@@ -377,15 +393,19 @@ class Plugin:
 
     def drawing(self, state: State) -> dict[str, Any]:
         """The message with everything the plugin shows now."""
-        shapes, panel, items, actions, data = [], [], [], {"click": {}, "input": {}, "page": {}}, None
+        shapes, panel, explains, items, actions, data = [], [], [], [], {"click": {}, "input": {}, "page": {}}, None
         try:
             data = self._data()
             grouped = [(one, item.groups) if isinstance(item, When) else (one, None)
                        for item in self._draw(state) for one in (item.items if isinstance(item, When) else (item,))]
-            items = [item for item, _ in grouped]
+            items = [item.item if isinstance(item, Explains) else item for item, _ in grouped]
             actions = actions_of(items)
             for item, groups in grouped:
                 when = {} if groups is None else {"when": dict(groups)}
+                if isinstance(item, Explains):
+                    if item.of:
+                        explains.append({"at": len(panel), "of": [list(one) for one in item.of]})
+                    item = item.item
                 if isinstance(item, Part):
                     panel.append(item.message() | when)
                 elif isinstance(item, (Box, DrawnLine, Text, Shape)):
@@ -394,7 +414,7 @@ class Plugin:
                     raise TypeError(f"{type(item).__name__} is neither a part of the panel nor a shape")
         except Exception as error:  # shown, since the plugin's log is easily missed
             self._errors.print()
-            shapes, panel, items, actions = [], [_error_row(error)], [], {"click": {}, "input": {}, "page": {}}
+            shapes, panel, explains, items, actions = [], [_error_row(error)], [], [], {"click": {}, "input": {}, "page": {}}
         web = {}
         if self._web_panel is not None:
             try:
@@ -408,7 +428,8 @@ class Plugin:
                 self._web_errors.print()
                 web = {"web_panel": [_error_row(error)]}
         self._actions = actions
-        return {"type": "draw", "shapes": shapes, "panel": panel, **web, "data": data}
+        said = {"explains": explains} if explains else {}  # beside the panel and not in its parts, since an older host refuses a part with a field that it does not know
+        return {"type": "draw", "shapes": shapes, "panel": panel, **said, **web, "data": data}
 
 
 def _error_row(error: Exception) -> dict[str, Any]:

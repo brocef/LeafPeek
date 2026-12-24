@@ -4,19 +4,27 @@ spec's). Every reason comes from whole hovers in made-up shops, picture by pictu
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import asdict, replace
+from pathlib import Path
 
 import pytest
 
-from leafpeek.builtin.descriptions import LABELS
-from leafpeek.host.plugins import Drawing
-from leafpeek.plugin import Unread, Value
+import leafpeek
+from leafpeek.builtin.descriptions import LABELS, REASONS
+from leafpeek.builtin.player_shop import PlayerShop
+from leafpeek.engine.analysis import ReadArea, UnreadPart
+from leafpeek.engine.loop import Looked
+from leafpeek.engine.state import Accepted
+from leafpeek.host.now import Now, sentences
+from leafpeek.host.plugins import Drawing, find
+from leafpeek.plugin import Plugin, Unread, Value
 from leafpeek.plugins.market_analyzer.checks import needs_hover
 from leafpeek.plugins.market_analyzer.hovers import STATS_UNREAD, Numbers
 from leafpeek.plugins.market_analyzer.under_mouse import LETTERS, NAME_COVERED, WORDS, Seen, UnderMouse
 from leafpeek.tables import equipment
 from on_overlay import on_display
 from test_market_analyzer import row
+from test_overlay_layout import screen_for
 from test_market_checks import CLEAN, HIDDEN, ME, NEIGHBOURS, OTHERS, THREE, TOP, Play, avenger, mouse, opal, panel, pointed, under
 
 AVENGER = ("Blue Avenger (+6)", "DEX 9 (+3), LUK 10 (+10), MaxMP 5, Weapon Def. 83, 0 enhancements left")
@@ -834,3 +842,95 @@ def test_what_other_readers_say_is_not_the_item_s(game):
         assert with_parts(game, THREE, NO_STATS, *others)[0][-1] == "Stats not read"
         assert with_parts(game, THREE, NO_STATS, *others)[0][-1] == UNREAD
         game.see(THREE, seconds=9)
+
+
+# What LeafPeek's own line on the overlay leaves to the plugin (leafpeek/host/now.py)
+
+MANIFEST = next(one for one in find([Path(leafpeek.__file__).parent / "plugins"]) if one.name == "market_analyzer")
+
+
+class Both(Told):
+    """The real drawing on a real overlay, beside the line of the host about the same pictures: what each of them says of what does not read."""
+
+    def __init__(self, pace=0.5):
+        super().__init__(pace)
+        self.now_said = Now({"descriptions": "descriptions", "player_shop": "player_shop"})
+        self.screen, self.clock = screen_for([])
+
+    def both(self, rows, hover, *unread, hidden=(), **given):
+        """The plugin's line about the item under the mouse, and the host's line."""
+        state = replace(self.picture(rows, hover, **given), picture_time=self.now, unread=unread)
+        plugin = Plugin()
+        plugin.draw(lambda _: list(self.analyzer.rows(state, {})))
+        drawing = Drawing.of(plugin.drawing(state), MANIFEST.groups)
+        parts = tuple(UnreadPart(one.reader, one.part, one.code, tuple(one.facts.items()), one.place) for one in unread)
+        self.now_said.see(Looked({name: ReadArea(0, 0, 9, 9, "") for name in state.areas}, (1920, 1080), None, parts, self.now),
+                          {"player_shop": Accepted(PlayerShop("Made-up wares", given.get("seller", "Seller D"), ()), self.now, True)})
+        self.screen.view = {**self.screen.view, "now": self.now_said.entries({"market_analyzer": drawing.telling()}), "plugins": [
+            {"name": "market_analyzer", "title": "Market Analyzer", "on": True, "problem": "", "groups": [asdict(one) for one in MANIFEST.groups], **drawing.to_json()}]}
+        self.screen._own.groups["market_analyzer"] = dict.fromkeys(hidden, False)
+        self.screen.now(picture=(1920, 1080))
+        self.now += self.pace
+        line = self.screen._unread_now(self.screen.view)
+        shown = panel(on_display(self.analyzer.rows(state, {}), **dict.fromkeys(hidden, False)))
+        return [one for one in shown[1:] if not one.startswith("Seller D")], line
+
+    def hold(self, *given, **more):
+        for _ in range(5):
+            said = self.both(*given, **more)
+        return said
+
+
+NAMELESS = mouse(2, name=None, stats=None)
+FACTS = {"stat": {"line": 4, "stat": "Knockback Chance", "lines": 5, "read": 4}, "stats": {"lines": 4, "read": 4}, "requirement": {"need": "level"}}
+OF_THE_PLUGIN = {  # what the Market Analyzer says of each part and code while an item of the shop is under the mouse. Of the others it says nothing, so the host does
+    ("box", "covered"): "The pointer hides the name: move up or down", ("box", "no_dot"): "Its name was not found", ("box", "normal_size"): "Item details do not read at this picture size",
+    ("name", "covered"): "The pointer hides the name: move up or down", ("stats", "no_type"): "Blue Avenger: “Type” does not read", ("stats", "no_last_line"): "Blue Avenger: not all lines of its stats read",
+    ("requirement", "unread"): "Blue Avenger: the level it needs does not read", ("jobs", "unread"): "Blue Avenger: the row of its jobs does not read",
+    **{("stat", code): "Blue Avenger: “Knockback Chance” does not read" for code in ("value_unread", "change_unread", "sum_differs")},
+    **{("stat", code): "Blue Avenger: line 4 of its stats does not read" for code in ("label_unread", "no_value")}}
+CODES = [(kind, code) for kind, codes in REASONS.parts.items() for code in codes]
+
+
+@pytest.mark.parametrize("kind, code", CODES)
+def test_of_each_part_that_does_not_read_the_plugin_or_the_host_says_it(kind, code):
+    """Never nobody, and never both."""
+    facts = {name: fact for name, fact in FACTS.get(kind, {}).items() if name != "stat" or code not in ("label_unread", "no_value")}
+    game, one = Both(), part(kind, code, **facts)
+    game.see(THREE)
+    plugins, hosts = game.hold(THREE, {"box": None, "name": NAMELESS}.get(kind, NO_STATS), one)
+    (told,) = sentences("descriptions", [UnreadPart("descriptions", kind, code, tuple(one.facts.items()))])
+    if (kind, code) in OF_THE_PLUGIN:
+        assert (plugins, hosts) == ([OF_THE_PLUGIN[kind, code]], "")
+        assert game.hold(THREE, {"box": None, "name": NAMELESS}.get(kind, NO_STATS), one, hidden=["checks"]) == ([], told.short)
+    else:
+        assert hosts == told.short and (hosts or code == "word_unread")  # the word after Type is no fault: it has no short form
+        assert not [line for line in plugins if line != OVERLAY[UNREAD]]
+
+
+@pytest.mark.parametrize("one", [KNOCKBACK, LEVEL, JOBS, LAST], ids=lambda one: one.part)
+def test_of_a_piece_in_the_player_s_own_inventory_beside_a_shop_the_host_says_it(one):
+    game = Both()
+    game.see(OTHERS)
+    plugins, hosts = game.hold(OTHERS, mouse(1, stats=None), one)
+    assert plugins == [] and hosts
+
+
+def test_while_the_plugin_says_something_else_of_the_item_the_host_says_what_does_not_read():
+    """The row is what the player can do something about, and the line about it says nothing of the name."""
+    game, unread = Both(), part("name", "letters_unread")
+    game.see(OTHERS)
+    assert game.hold(under(THREE, 2, 3), mouse(2, name=None), unread) == (["Move the mouse off the list to read the row"], "The item's name does not read")
+
+
+def test_what_the_plugin_s_line_does_not_count_is_said_by_the_host():
+    game = Both()
+    game.see(THREE)
+    assert game.hold(THREE, NO_STATS, LAST, LEVEL) == (["Blue Avenger: not all lines of its stats read"], "The level the item needs does not read")
+    assert game.hold(THREE, NO_STATS, LEVEL, KNOCKBACK) == (["“Knockback Chance” and 1 more do not read"], "")
+
+
+def test_the_seller_is_said_once():
+    game = Both()
+    assert game.hold(THREE, None, seller=None) == (["Seller's name not read, so nothing is recorded"], "")
+    assert game.hold(THREE, None, seller=None, hidden=["checks"]) == (["Seller's name not read, so nothing is recorded"], "")

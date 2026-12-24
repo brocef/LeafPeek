@@ -41,8 +41,8 @@ export interface ViewPlugin {
   /** Its entry in the view as it came, for a plugin's own page, which reads it itself. */
   entry: Dict;
   panel: ReadPart[];
-  /** The parts of `panel` that an excerpt of it is taken from, beside "What is read": without the groups in which the plugin itself says what does not read, so
-   * that a page does not say it twice. */
+  /** The parts of `panel` that an excerpt of it is taken from, beside "What is read": without those that tell what does not read (the entry's `explains`), so that a
+   * page does not say it twice. */
   excerpt: ReadPart[];
   /** Its parts for web pages alone, which its page draws in place of `panel`; null when it sends none. */
   web_panel: ReadPart[] | null;
@@ -61,8 +61,8 @@ export interface ViewUnread {
   do: string;
   /** The same in at most 48 letters. "" for what is no fault, such as a covered row: a place with little room says nothing of it. */
   short: string;
-  /** The plugins that say it themselves on their panel, by name. */
-  told_by: string[];
+  /** The plugins that tell it themselves on their panel now, each with the groups that must be shown (true) or hidden (false) for that. */
+  told_by: { plugin: string; when: Record<string, boolean> }[];
 }
 
 /** What LeafPeek reads of a panel now. */
@@ -114,9 +114,8 @@ function plugin(entry: Dict): ViewPlugin | null {
   const name = s(entry.name);
   if (name === null) return null;
   const { panel, web_panel } = read(entry);
-  const hidden = new Set(dicts(entry.explains).map((one) => s(one.group)).filter((group) => group !== null));
-  const excerpt = hidden.size === 0 ? panel
-    : read({ panel: entry.panel, groups: dicts(entry.groups).map((group) => (hidden.has(s(group.name) ?? "") ? { ...group, shown: false } : group)) }).panel;
+  const explains = new Set(Array.isArray(entry.explains) ? entry.explains : []);
+  const excerpt = explains.size === 0 || !Array.isArray(entry.panel) ? panel : read({ ...entry, panel: entry.panel.filter((_, at) => !explains.has(at)) }).panel;
   return {
     name, title: s(entry.title) ?? name, on: b(entry.on), problem: s(entry.problem) ?? "", own_page: b(entry.own_page),
     settings: dict(entry.settings), entry, panel, excerpt, web_panel,
@@ -156,7 +155,11 @@ function now(value: Json): ViewNow[] | null {
     if (panel === null) return [];
     const unread = dicts(entry.unread).flatMap((one) => {
       const text = s(one.text);
-      const told = Array.isArray(one.told_by) ? one.told_by.filter((name): name is string => typeof name === "string") : [];
+      const told = dicts(one.told_by).flatMap((by) => {
+        const name = s(by.plugin);
+        const when = Object.entries(dict(by.when)).filter((group): group is [string, boolean] => typeof group[1] === "boolean");
+        return name === null ? [] : [{ plugin: name, when: Object.fromEntries(when) }];
+      });
       return text === null || text === "" ? [] : [{ text, do: s(one.do) ?? "", short: s(one.short) ?? "", told_by: told }];
     });
     return [{ panel, title: s(entry.title) ?? panel, reads: s(entry.reads), unread }];

@@ -534,24 +534,26 @@ the combinations it belongs to. The Market Analyzer does so for its four groups 
 ## Saying yourself what does not read
 
 LeafPeek itself says which part of a panel does not read, on the web page's Overview and in one line on the overlay (docs/displays.md, "What is read now"). A plugin that says the same in its own words
-declares it in `plugin.yaml`, so that the player does not read it twice:
+marks the part of its panel in which it does, so that the player does not read it twice:
 
-```yaml
-explains:
-  - {panel: player_shop, part: seller}
-  - {panel: descriptions, beside: player_shop, group: checks}
+```python
+from leafpeek.plugin import Explains, Row
+
+@plugin.draw
+def draw(state):
+    for one in state.unread:
+        if one.part == "stat":
+            yield Explains(Row(f"{one.facts.get('stat', 'A stat')} does not read"), [one])
 ```
 
-| Key | |
-|---|---|
-| `panel` | required: the name of the panel, such as `descriptions`, `player_shop` or `minimap` |
-| `part` | one part of it, as in `state.unread`, or `seller` (a player shop's) or `map` (the minimap's name). Without it, all its parts |
-| `beside` | only while this other panel is in the picture too, and nothing fails there that the plugin explains |
-| `group` | the group of drawings in which it says it. While the player hides that group, LeafPeek's line stands. The Overview leaves the group out of the plugin's card |
-
-- **Declare only what your panel says each time.** Where it stays silent, nobody says it on the overlay.
-- LeafPeek's line gives way only to a plugin that runs and whose card is open.
-- An entry that breaks a rule is left out, with a line in the log.
+- **The list** has all that the part tells of: entries of `state.unread`, or a reader, a part and a code. LeafPeek says two things itself that are not in `state.unread`: `("player_shop", "seller", "unread")`,
+  and `("minimap", "map", "unreadable")` or `("minimap", "map", "not_in_table")`.
+- **Mark only what the words really tell.** LeafPeek's line gives way as long as the part is drawn. What nobody marks, LeafPeek says. Said twice is a small fault, and said by nobody a large one.
+- LeafPeek's line gives way only where the player sees the part: the plugin runs, its card is open, and the group that the part is in is shown. In a group it is `When([Explains(...)], checks=True)`.
+- **Several parts in one sentence** of LeafPeek's: it gives way where the plugin tells of each of them.
+- **The worn item** beside the hovered one: LeafPeek always says that itself.
+- On the web page, the Overview's "What is read" says it, so the plugin's card there leaves marked parts out. The plugin's own page has them.
+- `Explains` is for parts at the top of the panel, not for shapes and not for a web panel. An older LeafPeek draws a marked part like any other.
 
 ## On a web page, and for other programs
 
@@ -701,6 +703,9 @@ at a time with the time before each (see "Logs" above); write it as UTF-8.
 
 Any shape, and any part at the top of `panel`, may have `when`: the groups that must be shown (`true`) or hidden (`false`) for it to be drawn, such as
 `"when": {"recent_events": true}` ("Groups of drawings", above).
+
+A drawing may have `explains`: which parts of `panel` tell the player what does not read ("Saying yourself what does not read", above). `at` is the part's number, from 0, and `of` has the reader, the part
+and the code of each thing that it tells of: `"explains": [{"at": 2, "of": [["descriptions", "stat", "value_unread"]]}]`.
 
 A plugin must ignore a message of a type it does not know, since a later host may send more. The only answer is `draw`, which replaces the one before.
 The host ignores a `collect` message (a collection task's capture or recording, or a `report` of something LeafPeek failed to read) from any plugin but LeafPeek's own Development plugin (docs/recordings.md, "Collection tasks" and "Reports"), and says so once in the core's log. `data` is optional, and can be any JSON value:

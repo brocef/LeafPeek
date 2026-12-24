@@ -10,6 +10,7 @@ from dataclasses import replace
 import pytest
 
 from leafpeek.plugin import Text, actions_of
+from on_overlay import on_display
 from test_market_analyzer import row
 from test_market_checks import HIDDEN, ME, TOP, WHOLE, labels, mouse, opal, panel, under
 from leafpeek.plugins.market_analyzer.main import BLACK
@@ -199,7 +200,7 @@ def test_no_label_lies_on_the_game_s_dialog(covered, drawn):
     state = game.picture(under(FIRST, *range(covered)), seller=None)
     state.values["player_shop"].value["covered"] = [True] * covered + [None] * (6 - covered)
     game.drawn = list(game.analyzer.rows(replace(state, picture_time=game.now), {}))
-    assert bool(labels(game.drawn) or [one for one in game.drawn if type(one).__name__ == "When"]) is drawn and panel(game.drawn)[1:] == [PANEL]
+    assert bool(labels(game.drawn) or [one for one in game.drawn if type(one).__name__ == "When"]) is drawn and panel(on_display(game.drawn))[1:] == [PANEL]
 
 
 # Two shops one after the other (criterion 4)

@@ -42,7 +42,7 @@ nothing = lambda *given: None  # noqa: E731
 
 @pytest.mark.parametrize("case", VALID, ids=[c["name"] for c in VALID])
 def test_the_host_makes_each_view(case):
-    assert json.loads(json.dumps(bridge.Drawing.of(case["message"]).to_json())) == {"web_panel": None, **case["view"]}
+    assert json.loads(json.dumps(bridge.Drawing.of(case["message"]).to_json())) == {"web_panel": None, "explains": [], **case["view"]}
 
 
 VALUES = [("text", "plain"), ("number", Cell(number=1234.5, decimals=1, unit="kg", note="a second line", hint="on hover")),

@@ -299,7 +299,7 @@ class Host:
                 "values": self._status_bar_values(now),
                 "reading": {"state": reading.state, "reason": reading.reason.value if reading.reason is not None else None,
                             "per_second": reading.per_second},
-                "now": self._now.entries({p.manifest.name: p.manifest.explains for p in self._plugins.all if p.on and not p.shown_problem}) if reading.state == "reading" else [],
+                "now": self._now.entries({p.manifest.name: drawing.telling() for p, drawing in plugins if p.on and not p.shown_problem}) if reading.state == "reading" else [],
                 "declarations": self._declarations(),
                 "plugins": [self._plugin_view(p, drawing) for p, drawing in plugins],
                 "icons": self._icons.versions(frozenset().union(*(drawing.items for _, drawing in plugins))) if self._icons is not None else None,
@@ -369,8 +369,7 @@ class Host:
         values = self._values[name]
         return {"name": name, "title": plugin.manifest.title, "short_title": plugin.manifest.short_title, "on": plugin.on,
                 "problem": self.for_player(plugin.shown_problem), "started": values["started"], "settings": dict(values),
-                "own_page": self._has_own_page(name), "groups": [dataclasses.asdict(group) for group in plugin.manifest.groups],
-                "explains": [dataclasses.asdict(one) for one in plugin.manifest.explains], **drawing.to_json()}
+                "own_page": self._has_own_page(name), "groups": [dataclasses.asdict(group) for group in plugin.manifest.groups], **drawing.to_json()}
 
     def _declarations(self) -> dict[str, list[dict[str, Any]]]:
         """Every setting this host takes from a display, for the core and each plugin in the order of the view's plugins, so that a
