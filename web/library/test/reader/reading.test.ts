@@ -23,10 +23,11 @@ function made({ every = 100, reads = 60 } = {}) {
     return { ...step(), refused: picture ? set.refused : null, error: set.error };
   };
   const core = {
-    sharedFrom: vi.fn(), picture: vi.fn((picture: unknown) => look(picture as Picture)), again: vi.fn(() => look(null)), step: vi.fn(step), handle: vi.fn(step), shareOver: vi.fn(), begin: vi.fn(step),
+    sharedFrom: vi.fn(), picture: vi.fn((picture: unknown) => look(picture as Picture)), again: vi.fn(() => look(null)), step: vi.fn(step), handle: vi.fn(step), shareOver: vi.fn(), begin: vi.fn(step), close: vi.fn(),
     send: vi.fn((_message: unknown): string | null => null),
   };
-  const reading = new Reading((message) => told.push(message));
+  const stepped = vi.fn();
+  const reading = new Reading((message) => told.push(message), stepped);
   let source!: ReadableStreamDefaultController<unknown>, next = 0;
   const cancelled = vi.fn();
   const share = () => {
@@ -46,7 +47,7 @@ function made({ every = 100, reads = 60 } = {}) {
   };
   const pass = (milliseconds: number) => void (blocked += milliseconds);
   const of = <T extends FromReader["type"]>(type: T) => told.filter((message): message is Extract<FromReader, { type: T }> => message.type === type);
-  return { reading, core: core as unknown as Core & typeof core, set, told, looks, given, share, run, pass, of, cancelled, source: () => source };
+  return { reading, stepped, core: core as unknown as Core & typeof core, set, told, looks, given, share, run, pass, of, cancelled, source: () => source };
 }
 
 const between = (looks: { at: number }[]) => looks.slice(1).map(({ at }, n) => at - looks[n].at);
@@ -444,5 +445,41 @@ describe("errors and the end", () => {
     game.source().error(new Error("the browser gave up"));
     await vi.advanceTimersByTimeAsync(0);
     expect(game.of("ended")).toEqual([{ type: "ended", error: "the browser gave up" }]);
+  });
+});
+
+describe("keeping", () => {
+  it("each step is followed by a word to whoever saves, with a share and without one", async () => {
+    quietConsole();
+    const game = made({ every: 0 });
+    game.reading.start(game.core);
+    expect(game.stepped).toHaveBeenCalledTimes(1);
+    await game.run(3000);
+    expect(game.stepped.mock.calls.length).toBeGreaterThanOrEqual(3); // the host's own steps
+    game.set.every = 100;
+    game.share();
+    const before = game.stepped.mock.calls.length, looks = game.looks.length;
+    await game.run(5000);
+    expect(game.stepped.mock.calls.length - before).toBeGreaterThanOrEqual(game.looks.length - looks);
+    game.reading.send(1, {});
+    expect(game.core.handle).toHaveBeenCalled();
+  });
+
+  it("finishing ends the share and LeafPeek, once, and nothing runs afterwards", async () => {
+    quietConsole();
+    const game = made();
+    expect(game.reading.finish()).toBe(false); // it still loads
+    game.reading.start(game.core);
+    game.share();
+    await game.run(1000);
+    game.core.close.mockImplementation(() => { throw new Error("a plugin's error"); });
+    expect(game.reading.finish()).toBe(true);
+    expect([game.cancelled.mock.calls.length, game.of("ended")]).toEqual([1, [{ type: "ended", error: null }]]);
+    const looks = game.looks.length, steps = game.core.step.mock.calls.length;
+    await game.run(5000);
+    game.reading.send(1, {});
+    game.reading.begin();
+    expect(game.reading.finish()).toBe(false);
+    expect([game.core.close.mock.calls.length, game.looks.length, game.core.step.mock.calls.length, game.core.send.mock.calls.length, game.core.begin.mock.calls.length]).toEqual([1, looks, steps, 0, 0]);
   });
 });

@@ -1,5 +1,6 @@
 // The page's side of the reader, with a made-up worker.
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { OPENING } from "../../src/reader/keeping.js";
 import type { FromReader, ToReader } from "../../src/reader/messages.js";
 import { BrowserReader, type ReaderOptions } from "../../src/reader/reader.js";
 
@@ -31,10 +32,57 @@ describe("BrowserReader", () => {
     expect(sent("load")).toEqual([{ type: "load", checking: false }]);
     expect(sent("hidden")).toEqual([{ type: "hidden", hidden: false }]);
     tell({ type: "loading", part: "packages" });
-    expect(reader.current()).toEqual({ stage: "loading", loading: "packages", why: null, sharing: false, look: null });
+    expect(reader.current()).toEqual({ stage: "loading", loading: "packages", why: null, sharing: false, keeping: null, look: null });
     tell({ type: "ready" }, { type: "view", view: '{"plugins": []}' });
     expect([reader.current().stage, reader.connection.current()]).toEqual(["ready", { view: null, state: "not_shared", failures: 0 }]);
     expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it("with a part of the browser's storage says how it stands with that, and goes on loading meanwhile", () => {
+    const { reader, tell, sent } = started({ keep: "a-part" });
+    expect(sent("load")).toEqual([{ type: "load", checking: false, keep: "a-part" }]);
+    expect(reader.current().keeping).toEqual(OPENING);
+    tell({ type: "keeping", ...OPENING, state: "elsewhere" }, { type: "loading", part: "leafpeek" });
+    expect(reader.current()).toMatchObject({ stage: "loading", loading: "leafpeek", keeping: { state: "elsewhere" } });
+    tell({ type: "keeping", ...OPENING, state: "on" }, { type: "ready" });
+    expect(reader.current()).toMatchObject({ stage: "ready", keeping: { state: "on" } });
+  });
+
+  it("finishes: the last save is waited for, nothing is taken meanwhile, and then the reader has ended", async () => {
+    const { reader, tell, sent, worker } = started({ keep: "a-part" });
+    const window = share(), over = reader.read(window);
+    tell({ type: "ready" });
+    const finished = reader.finish();
+    expect(reader.finish()).toBe(finished);
+    expect(sent("finish")).toHaveLength(1);
+    expect(await reader.connection.send({ turn: "x" })).toEqual({ taken: false, reason: "LeafPeek is not running." });
+    tell({ type: "ended", error: null });
+    expect(await over).toBeNull();
+    const another = share();
+    await expect(reader.read(another)).rejects.toThrow("LeafPeek is not running.");
+    expect(another.stop).toHaveBeenCalled();
+    expect([await settled(finished), worker.terminate.mock.calls.length]).toEqual([false, 0]);
+    tell({ type: "finished", why: null });
+    expect([await finished, worker.terminate.mock.calls.length, reader.current().stage]).toEqual([null, 1, "ended"]);
+    expect(await reader.finish()).toBe("LeafPeek is not running.");
+  });
+
+  it("a last save that fails is told and can be tried again, and a reader that ends meanwhile settles it", async () => {
+    const { reader, tell, sent, worker } = started({ keep: "a-part" });
+    tell({ type: "ready" });
+    const first = reader.finish();
+    tell({ type: "finished", why: "the disk is full" });
+    expect([await first, worker.terminate.mock.calls.length]).toEqual(["the disk is full", 0]);
+    const second = reader.finish();
+    expect(sent("finish")).toHaveLength(2);
+    reader.end();
+    expect(await second).toBe("LeafPeek is not running.");
+  });
+
+  it("hands on the player's answer", () => {
+    const { reader, sent } = started({ keep: "a-part" });
+    reader.goOn("without the lost files");
+    expect(sent("go_on")).toEqual([{ type: "go_on", answer: "without the lost files" }]);
   });
 
   it("gives the pages the view from the first share on, and keeps it after the end", async () => {

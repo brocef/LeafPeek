@@ -4,6 +4,7 @@ import { createServerClient, parseCookieHeader, serializeCookieHeader } from "@s
 import { isAuthApiError, isAuthSessionMissingError, type User } from "@supabase/supabase-js";
 import { log } from "./log.ts";
 import { nameFrom } from "./names.ts";
+import { partOf } from "./part.ts";
 import type { Problem } from "./problems.ts";
 import { readSettings } from "./settings.ts";
 
@@ -167,14 +168,20 @@ export async function signInByName(request: Headers, typed: string | null): Prom
 /** A text of what Supabase holds about a player, who can change that by themselves. */
 const text = (value: unknown) => (typeof value === "string" && value !== "" ? value : undefined);
 
-/** `by`: how one signs in to this account, with Discord or with a name alone. */
-export type Player = { account: string; name: string; by: "discord" | "name" };
+/** `by`: how one signs in to this account, with Discord or with a name alone. `part`: which part of a browser's storage is this player's (part.ts). */
+export type Player = { account: string; name: string; by: "discord" | "name"; part: string };
 
 /** The player of an account at Supabase, or "nobody" for one that has no way in here. */
-function playerOf({ app_metadata: { provider }, user_metadata: { custom_claims, full_name }, id: account, email = "" }: User): Player | "nobody" {
-  if (provider === "discord") return { account, name: text(custom_claims?.global_name) ?? text(full_name) ?? "?", by: "discord" };
+function playerOf({ app_metadata: { provider }, user_metadata: { custom_claims, full_name }, id: account, email = "", identities }: User): Player | "nobody" {
+  if (provider === "discord") {
+    const atDiscord = identities?.find((identity) => identity.provider === "discord")?.id; // not that of user_metadata, which the player can change
+    if (!atDiscord) log("a player's account has no id at Discord"); // so what their browser keeps lies elsewhere than usual
+    return { account, name: text(custom_claims?.global_name) ?? text(full_name) ?? "?", by: "discord", part: partOf(atDiscord ? `discord:${atDiscord}` : `account:${account}`) };
+  }
   // Such accounts can be there without the setting too, from another way in than Discord.
-  return readSettings(process.env).nameSignIn ? { account, name: email.split("@")[0]!, by: "name" } : "nobody";
+  if (!readSettings(process.env).nameSignIn) return "nobody";
+  const name = email.split("@")[0]!;
+  return { account, name, by: "name", part: partOf(`name:${name}`) };
 }
 
 /** Who is signed in, or "away" when nobody can say. It asks Supabase each time: only so is a sign-in that has ended refused at once. It never throws: Next.js would print

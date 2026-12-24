@@ -49,5 +49,6 @@ def test_the_worker_is_one_file_that_loads_nothing_but_what_lies_beside_it():
     built = WORKER.read_text(encoding="utf-8")
     assert [path.name for path in WORKER.parent.iterdir()] == ["worker.js"]
     assert not re.search(r"^\s*(import|export)\b(?!\()", built, re.MULTILINE)
-    assert not re.search(r"https?://|WebSocket|XMLHttpRequest|indexedDB|sendBeacon", built)
+    # The browser's own database is allowed: what plugins keep lies there (web/library/src/reader/store.ts), and nothing leaves the computer by it.
+    assert not re.search(r"https?://|WebSocket|XMLHttpRequest|sendBeacon", built)
     assert re.findall(r"\b(?:import|fetch)\([^`)]*`(.*?)`", built) == ["${here}pyodide.mjs", "${here}leafpeek.zip"]
