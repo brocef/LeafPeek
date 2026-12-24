@@ -4,12 +4,16 @@ import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
 import pg from "pg";
-import { afterAll, beforeAll, expect, it, onTestFinished } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { migrate } from "../../database/migrate.ts";
 import { checkNumber, NUMBER, openPool } from "../../shared/database.ts";
+import { StartProblem } from "../../shared/start.ts";
 import { whatIsOpen } from "../../scripts/site/closed.ts";
-import { changePassword, makeUser, newPassword, USER } from "../../scripts/site/user.ts";
+import { readDetails } from "../../shared/feedback.ts";
+import { feedbackOf, saveFeedback, setState } from "../../shared/feedback-store.ts";
+import { changePassword, makePlayers, makeUser, newPassword, USER } from "../../scripts/site/user.ts";
 import { startPostgres, type Postgres } from "../postgres.ts";
 
 const password = newPassword();
@@ -22,6 +26,8 @@ beforeAll(async () => {
   owner = postgres.address("postgres");
   ours = as(password);
   await ask(owner, makeUser(password));
+  // The sign-in program's own user, as whom it deletes an account. The image gives it no password.
+  await ask(Object.assign(new URL(owner), { username: "supabase_admin" }).href, "alter role supabase_auth_admin password 'only-for-development'");
   await migrate(ours);
 }, 120_000);
 afterAll(() => postgres?.stop());
@@ -98,4 +104,103 @@ it("a table that somebody makes in Supabase's pages is found, with the rights th
   const open = await whatIsOpen(ours);
   expect(open).toContain("The table by_hand has no row level security.");
   for (const role of ["anon", "authenticated", "service_role"]) expect(open).toContain(`${role} has the right SELECT on by_hand.`);
+});
+
+describe("what players send hangs on their account", () => {
+  /** An account as the sign-in program makes one, in the part that matters here. */
+  const account = async () => {
+    const id = randomUUID();
+    await ask(admin(), `insert into auth.users (id) values ('${id}')`);
+    return id;
+  };
+  const admin = () => Object.assign(new URL(owner), { username: "supabase_auth_admin" }).href;
+  const feedback = (of: string) => ({ id: randomUUID(), account: of, kind: "idea" as const, words: "x", details: readDetails({}) });
+
+  it("and goes with it, but nobody else's does; what arrives afterwards is not saved", async () => {
+    const [ann, bob] = [await account(), await account()];
+    const pool = openPool(ours, 5000);
+    try {
+      for (const of of [ann, ann, bob]) expect(await saveFeedback(pool, feedback(of))).toBe("saved");
+      const mine = feedback(bob);
+      await saveFeedback(pool, mine);
+      expect(await setState(pool, mine.id, "done")).toBe(true);
+      await ask(admin(), `delete from auth.users where id = '${ann}'`);
+      expect(await ask(ours, "select id from players")).toEqual([{ id: bob }]);
+      expect([(await feedbackOf(pool, ann)).length, (await feedbackOf(pool, bob)).length]).toEqual([0, 2]);
+      expect(await saveFeedback(pool, feedback(ann))).toBe("gone");
+      expect(await saveFeedback(pool, feedback(randomUUID()))).toBe("gone");
+      expect((await ask(ours, "select id from players")).length).toBe(1);
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("and goes also when the account is deleted between two questions of a send", async () => {
+    for (const before of ["insert into players", "insert into feedback"]) {
+      const ann = await account();
+      const pool = openPool(ours, 5000);
+      try {
+        await saveFeedback(pool, feedback(ann)); // so that the account is among the players already
+        const slow = {
+          connect: async () => {
+            const client = await pool.connect();
+            const query = client.query.bind(client) as (...values: unknown[]) => Promise<unknown>;
+            return Object.assign(Object.create(client), {
+              query: async (...values: unknown[]) => {
+                if (String(values[0]).startsWith(before)) await ask(admin(), `delete from auth.users where id = '${ann}'`);
+                return query(...values);
+              },
+              on: client.on.bind(client), off: client.off.bind(client), release: client.release.bind(client),
+            });
+          },
+        } as unknown as pg.Pool;
+        expect(await saveFeedback(slow, feedback(ann)), before).toBe("gone");
+        expect(await ask(ours, `select id from players where id = '${ann}' union all select id from feedback where account = '${ann}'`)).toEqual([]);
+      } finally {
+        await pool.end();
+      }
+    }
+  });
+});
+
+describe("the table of players is the operator's", () => {
+  it("its text can be run again, and changes nothing", async () => {
+    const all = () => ask(owner, "select relacl::text, relrowsecurity, (select json_agg(p) from pg_policies p where tablename = 'players') as policies, (select json_agg(conname order by conname) from pg_constraint where conrelid = c.oid) as rules from pg_class c where oid = 'public.players'::regclass");
+    const before = await all();
+    await ask(owner, makePlayers);
+    expect(await all()).toEqual(before);
+  });
+
+  /** A database of its own on this Postgres would have no schema "auth", so the one there is goes back to before the migration, and comes back afterwards. */
+  const without = async (change: string) => {
+    await ask(ours, `drop table feedback; delete from migrations where number = ${NUMBER}`);
+    await ask(owner, `drop table public.players; ${change}`);
+    const tables = () => ask(owner, "select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' order by 1");
+    try {
+      const before = await tables();
+      const failure = await migrate(ours).then(() => undefined, (error) => error as Error);
+      expect(await tables()).toEqual(before);
+      expect(await ask(ours, "select max(number) as number from migrations")).toEqual([{ number: NUMBER - 1 }]);
+      return failure;
+    } finally {
+      await ask(owner, `drop table if exists public.players; ${makePlayers}`);
+      await migrate(ours);
+    }
+  };
+
+  it.each<[string, string, RegExp]>([
+    ["none", "", /it is missing/],
+    ["one without a pointer", `${makePlayers} alter table public.players drop constraint players_id_fkey;`, /does not point to the accounts/],
+    ["one whose pointer keeps the row", `${makePlayers} alter table public.players drop constraint players_id_fkey, add constraint players_id_fkey foreign key (id) references auth.users (id);`, /does not point to the accounts/],
+    ["one that our user may not point to", `${makePlayers} revoke references on public.players from ${USER};`, /the app may not use it/],
+    ["one that our user may not add to", `${makePlayers} revoke insert on public.players from ${USER};`, /the app may not use it/],
+    ["one that lets our user see nothing", `${makePlayers} drop policy ${USER} on public.players;`, /does not get through/],
+    ["one that is open", `${makePlayers} alter table public.players disable row level security;`, /no row level security/],
+    ["one with another key", `create table public.players (id uuid, one int primary key); grant select, insert, references on public.players to ${USER};`, /its key is not the column id/],
+  ])("with %s the migration stops, says what to do, and changes nothing", async (_, change, sentence) => {
+    const failure = await without(change);
+    expect(failure).toBeInstanceOf(StartProblem);
+    expect(failure!.message).toMatch(sentence);
+    expect(failure!.message).toContain("npm run site -- players");
+  });
 });

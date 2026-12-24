@@ -57,14 +57,14 @@ describe("the migration step", () => {
     expect(program.output).toContain(`The database is at ${NUMBER + 1}, this program expects ${NUMBER}.`);
   });
 
-  it("leaves no table of ours that holds a player or a session, also where the first version had some", async () => {
+  it("leaves no table of an account or a session of ours, also where the first version had some", async () => {
     await using database = await emptyDatabase();
     const folder = folderWith();
     for (const name of readdirSync(folder)) if (name > "0002") rmSync(join(folder, name));
     await migrate(database.address, folder);
     await database.ask("insert into accounts (name, email) values ('A', '1@discord.invalid')");
     await migrate(database.address);
-    expect(await database.ask(TABLES)).toEqual([{ table_name: "migrations" }]);
+    expect(await database.ask(TABLES)).toEqual(["feedback", "migrations", "players"].map((name) => ({ table_name: name })));
     expect(await database.ask("select proname from pg_proc where pronamespace = 'public'::regnamespace")).toEqual([]);
   });
 
