@@ -1,5 +1,5 @@
 """The Market Analyzer's web page, made of UI parts (`plugin.web_panel`; docs/plugins.md, "Parts for web pages alone"): a search, how much
-is recorded, the shop open now, every recorded item, and the newest listings. Work item:
+is recorded, the item under the mouse, the shop open now, every recorded item, and the newest listings. Work item:
 2026-12-15-the-market-analyzer-s-web-page-as-ui-parts-search-figures-history-chart-and-listings.
 
 A row that names an item opens that item in full under itself: its figures, its history as a chart, and who lists it now. The web page can
@@ -11,7 +11,7 @@ have its clean, average piece; in the item's details the player sets another one
 2026-12-19-market-analyzer-record-the-price-of-a-piece-of-equipment-only-after-its-stats-and-upgrade-slots-were-read.
 
 The parts always stand in the same order and none is left out, since a web page keeps what the player typed, opened or sorted only while a
-part's place stays the same. So "Shop open now" has its table also while no shop is open.
+part's place stays the same. So "Shop open now" has its table also while no shop is open, and "Under the mouse" its place while there is nothing to say.
 
 The host refuses a whole drawing for one wrong field, so nothing from the game or the store is passed on unchecked: texts are cut (`words`),
 numbers and times that cannot be shown are "–" (`money`, `figure`, `age`), and each section, and each item in full, is built apart: one that
@@ -56,12 +56,16 @@ NO_ROOM, SEARCH_AGAIN = "No room to show this item: search for it.", "No room to
 EVERY_ITEM = "all items"  # the id of the button that ends a search
 NONE, NOT_CHECKED, UNFIT = "–", "not checked", "its stats fit no such piece"
 SOLD = Cell("SOLD", tone="info", chip=True)
-NO_MARKET_VALUE = {"few sold": "too few seen sold", "few listed": "too few prices yet", "several": "several items have this name", "check": "hover to check", "unfit": UNFIT,
+NO_MARKET_VALUE = {"few sold": "too few seen sold", "few listed": "too few prices yet", "several": "several items have this name", "check": "hover to check", "kept": "its stats are not kept here", "unfit": UNFIT,
                    "unread": "the records cannot be read now", "alone": "no other one checked", "alone sold": "no sold one checked", "alone listed": "no listed one checked"}
 NONE_CHECKED, NO_AVERAGE = "none checked: hover one", "open it for its stats"
 LEFT = "Enhancements left"
 NO_SHOP = {"none in sight": "No player shop in sight. Open one in the game, and its rows show here with their market value.",
            "seller not read": "The seller's name is not read, so nothing is recorded."}
+UNDER = "Under the mouse"
+NOTHING_UNDER = "Hold the mouse on the right end of a row to read its item."  # there the box with the details lies beside the row, which then reads at once
+UNDER_LINES, BLANK = 4, "\N{NO-BREAK SPACE}"  # the section always has as many, so that no row below it moves away from the mouse; an empty line would have no height
+UNDER_WITHOUT_SHOP = {"none in sight": "No player shop in sight.", "seller not read": "The seller's name is not read, so nothing is kept."}
 ALL = "kind all"
 
 
@@ -114,8 +118,12 @@ def stats_words(check: Check | None) -> str:
     """What a hover read of a piece: `DEX 9 (+3), LUK 10 (+10), 0 enhancements left`, the part that scrolls added in brackets."""
     if check is None:
         return NOT_CHECKED
-    stats = ", ".join(f"{name} {total}{f' ({added:+})' if added else ''}" for name, total, added in check.stats)
-    return f"{words(stats, STATS)}{', ' * bool(stats)}{check.slots} enhancement{'s' * (check.slots != 1)} left"
+    return stats_text(check.stats, check.slots)
+
+
+def stats_text(stats: Iterable[tuple[str, int, int]], slots: int) -> str:
+    said = ", ".join(f"{name} {total}{f' ({added:+})' if added else ''}" for name, total, added in stats)
+    return f"{words(said, STATS)}{', ' * bool(said)}{slots} enhancement{'s' * (slots != 1)} left"
 
 
 def _ago(time: float, now: float) -> str:
@@ -200,6 +208,11 @@ def _stats(line: Mapping[str, Any]) -> Cell:
     """The stats of a line of an item in full, with the slot its piece stands in, or how many alike rows were not checked."""
     note = f"slot {line['slot']}" if line.get("slot") else f"{line['rows']} rows" if line["rows"] > 1 else None
     return Cell(stats_words(line["check"]), note=note)
+
+
+def _covered(age: int) -> str:
+    """What a covered row says of itself below its price: "covered now", and from 10 seconds on when it was read. So short that it wraps on no page."""
+    return "covered now" if age < 10 else f"{age} s ago" if age < 60 else f"{age // 60} min ago"
 
 
 def named(name: str, item_id: Any, note: str | None = None) -> Cell:
@@ -365,13 +378,18 @@ class Page:
     # What is drawn
 
     def parts(self, problems: Iterable[str] = (), good: int = -10, bad: int = 10, shop: Mapping[str, Any] | None = None,
-              verdict: str | None = None) -> list[Part]:
+              verdict: str | None = None, under: Sequence[str] = ()) -> list[Part]:
         """The page. `problems` are the ones the panel says, `good` and `bad` the thresholds of a deal in percent, `shop` the shop open now
-        (`Analyzer._page_shop`), and `verdict` what the panel says of the item under the mouse. Each section is built again only after a write
-        to the store, something the player did, a change of what it is given, or `KEPT` seconds, with as many lines as the page has room for (`LINES`)."""
+        (`Analyzer._page_shop`), `verdict` what the panel says of the item under the mouse, and `under` the lines about its reading
+        (`UnderMouse.lines`). Each section is built again only after a write to the store, something the player did, a change of what it is given, or `KEPT` seconds, with as many lines as the page has room for (`LINES`)."""
         problems, now = tuple(problems), (self.store.changes, self._done, good, bad)
         search = Input("search", "Search", self.search, placeholder="Search an item, for example Meat", value=self.asked)
+        if shop is None or shop["why"]:
+            under = UNDER_WITHOUT_SHOP[shop["why"] if shop else "none in sight"],
+        under = tuple(under) or (NOTHING_UNDER,)
+        under = tuple(line or BLANK for line in (*under, *[""] * (UNDER_LINES - len(under))))
         sections = [self._section("Recorded so far", (self.store.changes, problems), lambda: self.status(problems)),
+                    self._section(UNDER, under, lambda: Section(UNDER, [Row(words(line, VERDICT), wrap=True) for line in under])),
                     self._section("Shop open now", (now, shop, verdict), lambda: self.shop_section(shop, verdict, good, bad)),
                     self._section("Items recorded", now, lambda: self.items_section(good, bad)),
                     self._section("Newest listings", now, lambda: self.newest_section(good, bad))]
@@ -435,13 +453,16 @@ class Page:
 
     def shop_section(self, shop: Mapping[str, Any] | None, verdict: str | None, good: int, bad: int) -> Part:
         """The shop open now, its rows as they stand in the game. In the player's own shop no deal is marked, nor in an item opened there,
-        since good and bad are the buyer's view. Its title has no tone: a web page would write the tone's word before "Your shop"."""
+        since good and bad are the buyer's view; nor in one whose seller is not known, which can be the player's own. Its title has no tone: a web page would write the tone's word before "Your shop"."""
         shown, title, rows, below, now = shop is not None and shop["open"], "Shop open now", [], [], self.clock()
+        unnamed = shown and shop["seller"] is None
+        plain = shown and (shop["own"] or unnamed)
         both = shown and shop["own"]  # another player's shop shows nothing of what shops ask
-        columns = ["Item", "Deal", "Recorded", *(("Market, sold", "Market, listed") if both else ("Market value",))]
+        columns = ["Item", "Deal", "Price" if unnamed else "Recorded", *(("Market, sold", "Market, listed") if both else ("Market value",))]
         if shown:
-            title = "Your shop" if shop["own"] else f"{words(shop['seller'], SELLER)}'s shop"
-            title += f" · {words(shop['title'], TITLE)}" if shop["title"] else ""
+            if not unnamed:
+                title = "Your shop" if shop["own"] else f"{words(shop['seller'], SELLER)}'s shop"
+                title += f" · {words(shop['title'], TITLE)}" if shop["title"] else ""
             for one in shop["rows"]:
                 if one is None:
                     rows.append(TableRow(["Not read", *[NONE] * (len(columns) - 1)], tone="unknown"))
@@ -453,11 +474,17 @@ class Page:
                           for which, some in zip(prices.Values._fields if both else ("sold",), one["few"])]
                 note = stats_words(one["check"]) if "check" in one else None
                 where = self._settle(shop["seller"], one)
-                cells = [named(row.name, row.id, note), SOLD if row.sold else deal(percent(row.each, sold and sold.price), good, bad, plain=shop["own"]),
-                         money(row.each, note=prices.bundle_words(row.price, row.per_bundle)), *values]
-                rows.append(self._row(f"shop {where[2]} {words(row.name)}", row.name, cells, good, bad, plain=shop["own"], where=where))
+                name, price = named(row.name, row.id, note), money(row.each, note=prices.bundle_words(row.price, row.per_bundle))
+                if (age := one.get("covered")) is not None:
+                    # What was read of the row takes the tone, and the deal's chip keeps its own. The words stand below the price, where the market value beside
+                    # it has a line already, so no row gets higher under the mouse. A bundle has its own words there, and says it when it is pointed at
+                    said = {"tone": "remembered", "hint" if price.note else "note": _covered(age)}
+                    name, price = replace(name, tone="remembered"), replace(price, **said)
+                cells = [name, SOLD if row.sold else deal(percent(row.each, sold and sold.price), good, bad, plain=plain), price, *values]
+                rows.append(self._row(f"shop {where[2]} {words(row.name)}", row.name, cells, good, bad, plain=plain, where=where))
             days = "day" if shop["days"] == 1 else f"{shop['days']} days"
-            below = [*([verdict] if verdict else []), f"Prices are for one item. Market value: the last {days}, without this shop's own prices. "
+            others = "this shop's own among them, if it has any on record" if unnamed else "without this shop's own prices"  # nobody knows which are its own
+            below = [*([NO_SHOP["seller not read"]] if unnamed else []), *([verdict] if verdict else []), f"Prices are for one item. Market value: the last {days}, {others}. "
                      f"The percent compares with the sold value; it is “{NONE}” where too few were seen sold"
                      + " or the records cannot be read now" * any(one is not None and one["why"] == "unread" for one in shop["rows"]) + "."
                      + f" Equipment that takes scrolls: the last {max(shop['days'], prices.EQUIPMENT_DAYS)} days, only pieces whose stats were read under the mouse, "
@@ -467,7 +494,7 @@ class Page:
         return Section(title, [Table(columns, rows, empty=empty),
                                *(Row(words(line, VERDICT), tone="neutral", wrap=True) for line in below)])
 
-    def _settle(self, seller: str, one: Mapping[str, Any]) -> tuple[str, str, str]:
+    def _settle(self, seller: str | None, one: Mapping[str, Any]) -> tuple[str, str, str]:
         """What the piece set in a row of the open shop is kept by: the seller, the item and the slot's number, or, while that is not certain, the row's place in
         sight. When a place gets its number, what was set there goes along, and so does the row where it is open. So alike rows are set apart."""
         name, places = one["row"].name, [f"? {one['place']}"]
@@ -506,7 +533,7 @@ class Page:
             counts = {kind: sum(i["category"] == kind for i in found) for kind in KINDS}
             choices = [Choice(ALL, "All", len(found)), *(Choice(f"kind {kind}", kind, n) for kind, n in counts.items() if n or self.kind == f"kind {kind}")]
             parts.append(Chips(choices, chosen=self.kind if any(c.id == self.kind for c in choices) else ALL, action=self.choose))
-        empty = f"Nothing recorded is called “{words(self.asked, ASKED)}”." if self.asked else "Nothing recorded yet. LeafPeek records every player shop you open in the game."
+        empty = f"Nothing recorded is called “{words(self.asked, ASKED)}”." if self.asked else "Nothing recorded yet. LeafPeek records every player shop you open in the game, once it has read the seller's name."
         if found and self.kind != ALL:
             found = [i for i in found if f"kind {i['category']}" == self.kind]
             empty = "Nothing recorded in this category."
@@ -713,7 +740,7 @@ class Page:
                      _where(r), age(r["time"])]
             rows.append(self._row(key(f"new {r['visit']}", r["name"]), r["name"], cells, good, bad))
         return Section("Newest listings", [Table(["Item", "Price, each", "In stock", "Seller", "Where", "Seen"], rows, id="newest", total=total, offset=first,
-                                                 page=self.newest_page, empty="The rows of every shop you open come here, newest first.")])
+                                                 page=self.newest_page, empty="The rows of every recorded shop come here, newest first.")])
 
     def _groups_of(self, found: list[dict[str, Any]]) -> dict[tuple, str]:
         """The price group of each of these listings, or `not checked`; of alike rows in one listing every group there is. None of a line for sale whose rows

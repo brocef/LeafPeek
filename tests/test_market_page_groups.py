@@ -88,7 +88,7 @@ def under(parts, id):
 def full(page, *given, id=None):
     """The item searched, or the one opened under a row."""
     parts = drawn(page, *given)
-    return Details(parts[3]["parts"] if id is None else under(parts, id))
+    return Details(parts[4]["parts"] if id is None else under(parts, id))
 
 
 def newest(page):
@@ -163,7 +163,7 @@ def test_the_lowest_price_has_its_own_age_from_one_day_on():
 
 def test_a_line_below_the_list_says_how_many_days_its_prices_are_of():
     page = page_of(market())
-    said = lambda: [p["pieces"][0]["text"] for p in drawn(page)[3]["parts"][-1:] if p["type"] == "row"]  # noqa: E731
+    said = lambda: [p["pieces"][0]["text"] for p in drawn(page)[4]["parts"][-1:] if p["type"] == "row"]  # noqa: E731
     assert said() == ["“Sold”, “Listed” and “Lowest now” are of the last 7 days, and of the last 30 days for equipment that takes scrolls."]
     page = page_of(Store(":memory:"))
     assert said() == []  # with no list there is nothing to say
@@ -187,7 +187,7 @@ def test_an_item_that_needs_no_hover_and_a_cosmetic_piece_are_priced_by_their_na
     assert hat["Item"]["note"] == "Equip" and opal["Item"]["note"] == "Etc"
     assert hat["Sold"] == {"price": 900, "note": "seen sold 3 times"} and hat["Listed"] == {"price": 1_001, "note": "seen listed 3 times"} and opal["Listed"]["price"] == 50
     page.search(COSMETIC)
-    parts = json.dumps(drawn(page)[3], ensure_ascii=False)
+    parts = json.dumps(drawn(page)[4], ensure_ascii=False)
     assert "Average sold" in parts and "The last 7 days" in parts and "Stats" not in parts and "mix" not in parts and "+0" not in parts
     assert '"+11%"' in parts  # its percent
 
@@ -377,7 +377,7 @@ def test_fewer_lines_keep_the_same_first_ones():
     page = page_of(store)
     page.search(HAT)
     page.set_to(HAT, made[0])
-    section = page.parts()[3]
+    section = page.parts()[4]
     for most in (5, 3):
         table = next(p.message() for p in paging._cut(section, (most, most)).parts if getattr(p, "title", "") and p.title.startswith("Prices by stats"))
         assert {r["cells"][0].get("note") or r["cells"][0]["text"] for r in table["rows"]} == {CLEAN_HAT, *(groups.full(one) for one in [made[0], *made[2 - most:]])}
@@ -675,7 +675,7 @@ def test_when_a_place_gets_its_number_what_was_set_goes_along(before):
     """Criterion 12: at the bottom of a list whose length is not known, and with no page known at all."""
     page = page_of(market())
     unknown, known = given(hat_row(14, known=False, **before)), given(hat_row(14, scroll="bottom"))
-    id, = [r["id"] for r in drawn(page, *unknown)[2]["parts"][0]["rows"]]
+    id, = [r["id"] for r in drawn(page, *unknown)[3]["parts"][0]["rows"]]
     press(page, id, *unknown)
     set_(page, "DEX 6", *unknown, id=id)
     numbered = f"shop 14 {HAT}"
@@ -690,20 +690,20 @@ def test_the_open_shop_shows_each_row_s_own_group():
     value = prices.MarketValue(1_000_000, "sold in 3 shops", "sold", (NOW - 12.1) * DAY)
     rows = [{**hat_row(1), "sold": value}, {**hat_row(2), "few": few}, hat_row(3), {**hat_row(4), "check": None, "why": "check"}]
     parts = drawn(page_of(market()), *given(*rows))
-    cells = [r["cells"] for r in parts[2]["parts"][0]["rows"]]
+    cells = [r["cells"] for r in parts[3]["parts"][0]["rows"]]
     assert [c[3] for c in cells] == [{"price": 1_000_000, "note": "sold in 3 shops, last seen 12 days ago"}, {"text": "–", "note": "2 shops sold 320K to 410K, newest 2 days ago"},
                                      {"text": "–", "note": "no sold one checked"}, {"text": "–", "note": "hover to check"}]
     assert [c[1] if isinstance(c[1], str) else c[1]["text"] for c in cells] == ["-12%", "–", "–", "–"]
     assert cells[0][0]["note"].startswith("DEX 6 (+1), ") and cells[0][0]["note"].endswith(", 7 enhancements left")  # all its stats
-    below = parts[2]["parts"][1]["pieces"][0]["text"]
+    below = parts[3]["parts"][1]["pieces"][0]["text"]
     assert below.endswith(" Equipment that takes scrolls: the last 30 days, only pieces whose stats were read under the mouse, with the same enhancements left and the same stats that count for the price. “Shown” in its details names those stats.")
-    assert "Equipment" not in drawn(page_of(market()), (), -10, 10, open_shop(on_sale("Opal", 5)))[2]["parts"][1]["pieces"][0]["text"]
+    assert "Equipment" not in drawn(page_of(market()), (), -10, 10, open_shop(on_sale("Opal", 5)))[3]["parts"][1]["pieces"][0]["text"]
 
 
 def test_the_own_shop_has_the_few_prices_of_each_kind_in_its_column():
     few = prices.FewPrices(prices.Few((9_000.0,), "sold", NOW * DAY), None)
     parts = drawn(page_of(market()), *given({**hat_row(1), "few": few}, own=True))
-    assert parts[2]["parts"][0]["rows"][0]["cells"][3:] == [{"text": "–", "note": "1 shop sold 9.00K"}, {"text": "–", "note": "no listed one checked"}]
+    assert parts[3]["parts"][0]["rows"][0]["cells"][3:] == [{"text": "–", "note": "1 shop sold 9.00K"}, {"text": "–", "note": "no listed one checked"}]
 
 
 @pytest.mark.parametrize("kind, missing", [("sold", "listed"), ("listed", "sold")])
@@ -739,7 +739,7 @@ def test_the_one_sale_and_never_the_listed_value_stands_in_another_player_s_shop
 
 
 def test_the_sentence_below_the_open_shop_says_the_longer_look_back():
-    below = lambda days: drawn(page_of(market()), *given(hat_row(1), days=days))[2]["parts"][1]["pieces"][0]["text"]  # noqa: E731
+    below = lambda days: drawn(page_of(market()), *given(hat_row(1), days=days))[3]["parts"][1]["pieces"][0]["text"]  # noqa: E731
     assert "Equipment that takes scrolls: the last 30 days, " in below(14) and "Equipment that takes scrolls: the last 45 days, " in below(45)
 
 
@@ -750,7 +750,7 @@ def looked(game, rows, bar=None, **more):
     more = {**({} if bar is None else {"bar": bar}), **more}
     out = on_display(game.analyzer.rows(replace(game.picture(rows, **more), picture_time=game.now), {}))
     game.now += 0.25
-    return game.page()[2], [d.text for d in out if isinstance(d, Text)]
+    return game.page()[3], [d.text for d in out if isinstance(d, Text)]
 
 
 @pytest.mark.parametrize("seller", ["Seller D", ME])
@@ -817,7 +817,7 @@ def test_a_row_without_a_price_says_which_reason_it_has(read, note):
     game = Play(Store(":memory:"), now=NOW * DAY)
     piece = on_sale(HAT, 5, category="Equip")["row"]
     shop = game.analyzer._page_shop("Seller D", "", False, [(piece, read, None)], 7)
-    assert drawn(game.analyzer.page, (), -10, 10, shop)[2]["parts"][0]["rows"][0]["cells"][3] == {"text": "–", "note": note}
+    assert drawn(game.analyzer.page, (), -10, 10, shop)[3]["parts"][0]["rows"][0]["cells"][3] == {"text": "–", "note": note}
 
 
 def test_the_page_gives_a_cosmetic_piece_its_value_and_percent():

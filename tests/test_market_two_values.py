@@ -526,8 +526,10 @@ def test_an_older_database_gives_both_values_and_gets_no_table_or_column_for_the
         assert values(store) == ((800, "sold in 3 shops"), (900, "listed by 3 shops"))
     finally:
         store.close()
-    if schema is SCHEMA_BEFORE or opening == Store.read_only:
+    if opening == Store.read_only:
         assert tables(path) == before
+    elif schema is SCHEMA_BEFORE:  # an index is neither
+        assert [one for one in tables(path) if one[0] != "index"] == [one for one in before if one[0] != "index"]
     else:  # only what earlier items add
         db = sqlite3.connect(path)
         added = {table: [column[1] for column in db.execute(f"pragma table_info({table})")][count:] for table, count in (("visits", 9), ("listings", 10), ("sales", 7))}

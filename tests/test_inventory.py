@@ -93,11 +93,11 @@ def test_a_picture_is_found_wherever_it_is_exact():
     assert Finder(picture).places(pixels) == [(30, 20), (288, 191)] and Finder(picture).places(pixels[:5]) == []
 
 
-# Written down by eye: the first view of three tabs.
+# Written down by eye: the first view of three tabs. The Etc tab's first slot has 4 Torn Ledger Pages, whose picture nine other Etc items share.
 USE = {0: ("Mokbi Throwing Stars", 0), 5: ("Kumbi Throwing Stars", 44), 6: ("Kumbi Throwing Stars", 700), 9: ("Red Potion", 63), 11: ("Orange Potion", 100), 16: ("White Potion", 72),
        17: ("Orange Potion", 31), 18: ("Blue Potion", 35), 19: ("Warrior Potion", 9), 20: ("Magic Potion", 96), 21: ("Dexterity Potion", 54), 24: ("Arrows for Bows", 19),
        26: ("Pumpkin Pie", 411), 27: ("Pet Food", 74), 28: ("Return Scroll - Nearest Town", 15), 29: ("Return Scroll to Lith Harbor", 4)}
-ETC = {0: ("Torn Ledger Pages", 4), 4: ("Bronze Ore", 100), 8: ("Iron Ore", 6), 9: ("Mithril Ore", 4), 10: ("Adamantium Ore", 46), 11: ("Silver Ore", 81), 12: ("Orihalcon Ore", 3), 13: ("Gold Ore", 80),
+ETC = {0: (None, None), 4: ("Bronze Ore", 100), 8: ("Iron Ore", 6), 9: ("Mithril Ore", 4), 10: ("Adamantium Ore", 46), 11: ("Silver Ore", 81), 12: ("Orihalcon Ore", 3), 13: ("Gold Ore", 80),
        14: ("Bronze Ingot", 58), 15: ("Mithril Ingot", 9), 16: ("Adamantium Ingot", 17), 17: ("Silver Ingot", 35), 20: ("Garnet Ore", 29), 24: ("Opal Ore", 37), 26: ("Topaz Ore", 95), 28: ("Black Crystal Ore", 2)}
 EQUIP = {0: ("Blood Avarice", 1), 1: ("Blue Bamboo Hat", 1), 2: ("Mithril Maul", 1), 5: ("Niam", 1), 8: ("Eagle Crow", 1), 9: ("Blue Axe", 1), 26: ("Dark Avenger", 1), 29: ("Iron Dagger", 1)}
 
@@ -310,6 +310,7 @@ LEARNED = Path(__file__).parent / "fixtures" / "browser-learned"  # real slots a
 
 
 def test_real_slots_from_chrome_on_windows_are_named_by_learned_pictures():
+    """All but Aquamarine (slot 19): the Etc item Sparkling Rock has the same picture (`icons.name_in_tab`)."""
     from leafpeek.tables.seen import LearnedPictures
 
     pixels = window({})
@@ -325,7 +326,7 @@ def test_real_slots_from_chrome_on_windows_are_named_by_learned_pictures():
     learned.refresh()
     assert len(learned.fingerprints) == 7
     for shown, named in ((readings, {}), (name_learned(pixels, readings, areas, learned),
-                                          {18: ("Amethyst", 7), 19: ("Aquamarine", 14), 20: ("Emerald", 13), 21: ("Lupin Doll", 200), 30: ("Processed Leather", 37)})):
+                                          {18: ("Amethyst", 7), 20: ("Emerald", 13), 21: ("Lupin Doll", 200), 30: ("Processed Leather", 37)})):
         found = {n: slot for n, slot in enumerate(shown["inventory"].value.slots, 1) if not slot.empty}
         assert found.keys() == {crop["slot"] for crop in crops}
         assert {n: (slot.name, slot.count) for n, slot in found.items() if slot.name} == named

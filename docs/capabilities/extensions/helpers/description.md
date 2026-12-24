@@ -1,1 +1,1 @@
-As a developer, I can add my own helpers that produce events in the same observation as the values they come from.
+As a developer, I can add my own helpers that produce events in the same observation as the values they come from; and in a plugin I can show the rows of an open player's shop that something covers now as they were last read, with when that was and whether their page was left since or the shop can be another one, while what LeafPeek reads shows that the same page of the same shop is in sight.

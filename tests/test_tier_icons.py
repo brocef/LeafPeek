@@ -282,9 +282,9 @@ def shop_window(pixels):
     windows = []
     original = player_shop.read_window
 
-    def keep(window):
+    def keep(window, *told):
         windows.append(window.copy())
-        return original(window)
+        return original(window, *told)
 
     player_shop.read_window = keep
     try:
@@ -411,9 +411,9 @@ def test_the_committed_rows_are_the_captures_own():
     windows = []
     original = player_shop.read_window
 
-    def keep(window):
+    def keep(window, *told):
         windows.append(window.copy())
-        return original(window)
+        return original(window, *told)
 
     for name, (capture, row) in sources.items():
         path = data.recording_path(capture) / "frames/000001.png"

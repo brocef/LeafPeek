@@ -144,8 +144,14 @@ def covered_dot(pixels, x, y, top, left):
     return pasted(pixels, colours, where, y + top, x + left)
 
 
+def margin(pixels, x, y):
+    """The box's own colour up its right margin, from the line to the box's top: it says where the dot should be."""
+    pixels[y - d.ABOVE_NAME:y + LINE_BELOW + 1, x + d.NARROWEST - 6:x + d.NARROWEST - 3] = (90, 45, 45)
+    return pixels
+
+
 def moved_up(seed, place):
-    return covered_dot(equipment(picture(("Iron Ore", d.WHITE), seed=seed), 300, 200), 300, 200, *place)
+    return covered_dot(margin(equipment(picture(("Iron Ore", d.WHITE), seed=seed), 300, 200), 300, 200), 300, 200, *place)
 
 
 @pytest.mark.parametrize("place", HAND_PLACES)
@@ -173,11 +179,11 @@ def test_a_line_without_the_rest_of_a_description_is_not_taken_for_one(width, ma
 
 
 def test_nothing_is_read_from_a_box_found_without_its_dot():
-    """Criterion 4: the name is all in view, but the dot is not."""
-    pixels = equipment(picture(("Iron Ore", d.WHITE)), 300, 200)
+    """Criterion 4: the name is all in view, but the dot is not. No hand lies there, so it is not said to be covered."""
+    pixels = margin(equipment(picture(("Iron Ore", d.WHITE)), 300, 200), 300, 200)
     pixels[202:207, 303:308] = 40
     reading = read(pixels)
-    assert (reading.value, reading.reason) == (None, "covered")
+    assert (reading.value, reading.reason) == (None, "no_dot")
 
 
 def test_a_worn_item_is_never_read_for_a_moved_up_box_beside_it():
@@ -186,7 +192,7 @@ def test_a_worn_item_is_never_read_for_a_moved_up_box_beside_it():
     pixels = picture(("Iron Ore", d.WHITE), at=(538, 200))
     left = picture(("Steel Shield", d.WHITE), at=(300, 160), seed=2)
     pixels[150:200, 290:530] = left[150:200, 290:530]
-    pixels = covered_dot(equipment(equipment(pixels, 538, 200), 300, 160), 300, 160, *HAND_PLACES[0])
+    pixels = covered_dot(margin(equipment(equipment(pixels, 538, 200), 300, 160), 300, 160), 300, 160, *HAND_PLACES[0])
     assert len(d._dot().places(pixels)) == 1
     reading = read(pixels)
     assert (reading.value, reading.reason) == (None, "covered")
@@ -210,7 +216,7 @@ def test_lines_without_a_jobs_row_do_not_hide_a_moved_up_box():
     pixels = picture(("Iron Ore", d.WHITE), at=(538, 200))
     left = picture(("Steel Shield", d.WHITE), at=(300, 160), seed=2)
     pixels[150:200, 290:530] = left[150:200, 290:530]
-    pixels = covered_dot(equipment(equipment(pixels, 538, 200), 300, 160), 300, 160, *HAND_PLACES[0])
+    pixels = covered_dot(margin(equipment(equipment(pixels, 538, 200), 300, 160), 300, 160), 300, 160, *HAND_PLACES[0])
     for i in range(7):
         pixels = equipment(pixels, 1000, 250 + 30 * i, jobs=None)
     assert len(d._dot().places(pixels)) == 1
@@ -220,15 +226,15 @@ def test_lines_without_a_jobs_row_do_not_hide_a_moved_up_box():
 
 
 def test_a_search_that_cannot_finish_within_its_bound_reads_nothing():
-    """More places than MOST_PLACES that look like a box (a line, its ends and the mark) are not looked at further; the whole
-    reading is then covered, even beside a dot, since one of them could be the box under the pointer."""
+    """More places than MOST_PLACES that look like a box (a line, its ends and the mark) are not looked at further; then
+    nothing is read, even beside a dot, since one of them could be the box under the pointer."""
     pixels = picture(("Iron Ore", d.WHITE), at=(538, 200))
     for i in range(d.MOST_PLACES + 1):
         pixels = equipment(pixels, 1000 if i % 2 else 20, 230 + 7 * (i // 2), jobs=None)
     assert len(d._dot().places(pixels)) == 1
     assert d._white_line_boxes(pixels) is None
     reading = read(pixels)
-    assert (reading.value, reading.reason) == (None, "covered")
+    assert (reading.value, reading.reason) == (None, "gave_up")
 
 
 def white_and_marks(kind):
@@ -255,11 +261,11 @@ def white_and_marks(kind):
 
 
 @pytest.mark.timing
-@pytest.mark.parametrize("kind, boxes, reason", [("alternating", [], "not_open"), ("striped", [], "not_open"), ("cut", None, "covered"), ("sparse", [], "not_open")])
+@pytest.mark.parametrize("kind, boxes, reason", [("alternating", [], "not_open"), ("striped", [], "not_open"), ("cut", None, "gave_up"), ("sparse", [], "not_open")])
 def test_the_search_for_a_box_without_its_dot_stays_quick_on_any_picture(kind, boxes, reason):
     """Criterion 10 on pictures made to be slow: the limit is 5 ms per picture on real ones, so 50 ms is generous. The best of
     five runs is timed, so that a slow or busy machine does not fail it by chance; round 1's code took 103 to 1,008 ms on these.
-    In `cut` the search gives up, so the picture reads as covered: nothing is read from a picture the game cannot draw."""
+    In `cut` the search gives up: nothing is read from a picture the game cannot draw."""
     pixels = white_and_marks(kind)
     d._dot().places(pixels)  # as `locate` does first, which converts the picture once for both searches
     d._white_line_boxes(pixels)  # the warm-up; nothing is kept per picture
@@ -339,8 +345,8 @@ def test_the_worn_item_is_never_taken_for_the_one_under_the_mouse():
     for frame in (735, 767):
         pixels = np.ascontiguousarray(cv2.imread(str(data.recording_path(MAIN) / f"frames/{frame:06}.png"))[::2, ::2])
         x, y = sorted(d._dot().places(pixels))[0]
-        pixels[y:y + 5, x:x + 5] = (221, 221, 187)  # the mouse's hand on the first dot
-        assert read(pixels).reason == "covered"
+        pixels[y:y + 5, x:x + 5] = (221, 221, 187)  # a colour of the mouse's hand on the first dot, but no hand
+        assert read(pixels).reason == "no_dot"
 
 
 # The line and its item (`name_line`), on made pictures: a player shop whose rows hold only their name line, and a description

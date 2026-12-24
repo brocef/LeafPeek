@@ -299,19 +299,19 @@ def test_a_covered_seller_is_the_open_visit_s_while_it_lasts():
     drawn = game.show(shop(rows, None), 1.5)  # covered, 0.5 seconds later, the same title
     assert [d.text for d in labels(drawn)] == ["-40%"]
     assert panel(drawn)[-1] == "Seller D's shop: 1 good deal, 0 bad deals on screen"
-    drawn = game.show(shop(rows, None))  # 2 seconds after the seller was last read: the visit has ended
-    assert not labels(drawn) and panel(drawn)[-1] == "A player's shop (seller not read)"
+    drawn = game.show(shop(rows, None))  # 2 seconds after the seller was last read: the visit has ended, and whose sale to leave out is not known
+    assert [(d.text, d.colour) for d in labels(drawn)] == [("-10%", main.BLACK)] and panel(drawn)[-1] == main.SELLER_NOT_READ
 
 
 def test_a_covered_seller_with_no_visit_open_or_another_title_is_unknown():
     game = game_with_opal()
     rows = placed(row("Opal", 900))
     drawn = game.show(shop(rows, None))  # the first picture
-    assert not labels(drawn) and panel(drawn)[-1] == "A player's shop (seller not read)"
+    assert [(d.text, d.colour) for d in labels(drawn)] == [("-10%", main.BLACK)] and panel(drawn)[-1] == main.SELLER_NOT_READ
     assert [r.colour for r in drawn if isinstance(r, PanelRow)][-1] == "#c0c0c0"
     game.show(shop(rows, "Seller D", title="Made-up wares"))
     drawn = game.show(shop(rows, None, title="Other made-up wares"))
-    assert not labels(drawn) and panel(drawn)[-1] == "A player's shop (seller not read)"
+    assert [(d.text, d.colour) for d in labels(drawn)] == [("-10%", main.BLACK)] and panel(drawn)[-1] == main.SELLER_NOT_READ
 
 
 SIX = [row("Opal", each) for each in (900, 950, 1000, 1050, 1100, 1150)]  # all different, so no shift matches
@@ -460,7 +460,7 @@ def test_the_page_says_its_market_values_are_from_the_last_7_days():
     """Criterion 16's label, so that they are not taken for the value beside a row, which can look back otherwise."""
     game = game_with_opal()
     game.searched("Opal")
-    figures = game.page({"lookback_days": 3})[3]["parts"][0]
+    figures = game.page({"lookback_days": 3})[4]["parts"][0]
     assert figures["title"] == "The last 7 days, every shop's prices, for one" and figures["columns"][1:3] == ["Sold", "Listed"]
 
 
@@ -530,7 +530,7 @@ def test_the_page_says_so_under_the_market_values():
     game = Game(now=NOW)
     market(game.store, "Leaf")
     game.searched("Leaf")
-    figures, said, chart = game.page()[3]["parts"][:3]
+    figures, said, chart = game.page()[4]["parts"][:3]
     assert figures["columns"][1:3] == ["Sold", "Listed"] and chart["type"] == "chart"
     assert said["pieces"] == [{"text": "Several of the game's items have this name, and a shop does not say which one it sells, so these prices can be of different items."}]
 
@@ -568,7 +568,7 @@ def test_labels_kept_by_the_new_rule_do_not_change_the_sales():
 
 # What is drawn on the game and in the panel stays as it was before the page of UI parts (that item's criterion 2)
 
-BEFORE = Path(__file__).with_name("data") / "market-drawings.json"  # made by this file run on the code of commit 815bd44d, which has the own shop's labels and not the page; with sold rows' labels since 2026-12-22, and the two market values and the sign for too few sales since 2026-12-23
+BEFORE = Path(__file__).with_name("data") / "market-drawings.json"  # made by this file run on the code of commit 815bd44d, which has the own shop's labels and not the page; with sold rows' labels since 2026-12-22, and the two market values and the sign for too few sales since 2026-12-23, and the rows of a shop whose seller is not read since 2026-12-24
 
 
 def drawings():
@@ -638,7 +638,7 @@ def test_the_game_s_drawings_and_the_panel_are_as_before_the_page_of_ui_parts():
     assert list(now) == list(before)
     for what in before:
         assert now[what] == before[what], what
-    assert len([w for w in before if before[w]["shapes"]]) == 15 and any("costs" in json.dumps(before[w]["panel"]) for w in before)
+    assert len([w for w in before if before[w]["shapes"]]) == 16 and any("costs" in json.dumps(before[w]["panel"]) for w in before)
 
 
 if __name__ == "__main__":

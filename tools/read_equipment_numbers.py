@@ -106,13 +106,13 @@ def ink(box: np.ndarray) -> str:
 
 
 def read(paths: Iterable[Path], font_set: str) -> tuple[dict[tuple, Seen], int, int]:
-    """The different descriptions of equipment, the number of pictures, and how many showed a description that something covers."""
+    """The different descriptions of equipment, the number of pictures, and how many showed a description that is covered or has no dot."""
     seen: dict[tuple, Seen] = {}
     count = covered = 0
     for count, path in enumerate(paths, 1):
         pixels, areas = pictures.read(str(path)), {}
         reading = analyse(pixels, [descriptions.EXTENSION], areas, font_set=font_set)["equipment_numbers"]
-        covered += reading.reason == "covered"
+        covered += reading.reason in descriptions.UNSEEN
         for found in reading.value or ():
             key, entry = described(pixels, areas["descriptions"], found, font_set)
             if key is not None:
@@ -158,7 +158,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
         print(f"{number:3}. {one.text} [{one.times} time{'s' * (one.times != 1)}, first in picture {one.first}]")
     kinds = [one.kind for one in seen.values()]
     with_stats = len(kinds) - kinds.count(ONLY_TYPE)
-    print(f"{count} pictures, {covered} with a description the pointer covers")
+    print(f"{count} pictures, {covered} with a description that is covered or has no dot")
     print(f"{with_stats} different descriptions with stats: {with_stats - kinds.count('not read')} read, of which {kinds.count('fits')} fit the tables, "
           f"{kinds.count('does not fit')} do not, {kinds.count('not in the tables')} are not in them; {kinds.count('not read')} not read")
     print(f"{kinds.count(ONLY_TYPE)} more show only a Type")

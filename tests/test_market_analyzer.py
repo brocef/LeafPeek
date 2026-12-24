@@ -78,7 +78,7 @@ class Game:
     def searched(self, name):
         """A search on the page: (the title of what it found, {column: cell} of the item in full or None, the page's tables under their first two columns)."""
         self.analyzer.page.search(name)
-        section = self.page()[3]
+        section = self.page()[4]
         tables = {tuple(part["columns"][:2]): part for part in section["parts"] if part["type"] == "table"}
         full = next((t for t in tables.values() if "Highest now" in t["columns"]), None)
         return section["title"], full and dict(zip(full["columns"], full["rows"][0]["cells"])), tables
@@ -246,12 +246,12 @@ def test_a_search_gives_the_item_matches_or_nothing():
     for seller in ("Seller A", "Seller B", "Seller C"):
         listed(game.store, seller, "Opal", 800, NOW - 100, count=4)
     listed(game.store, "Seller A", "Blue Potion", 200, NOW - 100)
-    assert game.page()[3]["title"] == "Items recorded"
+    assert game.page()[4]["title"] == "Items recorded"
     title, found, tables = game.searched("opal")
     assert title == "Opal" and found["Listed"]["price"] == 800 and found["Seen listed"] == {"number": 3}
     assert [r["cells"][0]["text"] for r in tables[SELLERS]["rows"]] == ["Seller A", "Seller B", "Seller C"]
     assert tables[SELLERS]["rows"][0]["cells"][2] == "–"  # none was seen sold
-    (chart,) = [part for part in game.page()[3]["parts"] if part["type"] == "chart"]
+    (chart,) = [part for part in game.page()[4]["parts"] if part["type"] == "chart"]
     assert len(chart["series"][0]["points"]) == 3
     title, found, tables = game.searched("o")
     assert found is None and {r["cells"][0]["text"] for r in tables[ITEMS]["rows"]} == {"Blue Potion", "Opal"}
@@ -266,11 +266,12 @@ def test_the_page_stays_small_and_is_built_only_when_something_changed(monkeypat
         store._db.executemany("insert into visits values (?, ?, null, null, null, 't', ?, ?, 1, null)", [(n, f"Seller {n}", NOW - n, NOW - n) for n in range(1, 20_001)])
         store._db.executemany("insert into listings values (?, 'Opal', null, 'Etc', ?, 1, 1, 0, 1, null)", [(n, 700 + n % 300) for n in range(1, 20_001)])
         store._db.executemany("insert into listings values (1, ?, null, 'Etc', 5, 1, 1, 0, 1, null)", [(f"Made-up item {n}",) for n in range(5_000)])
+    store._every = None  # what it keeps of the visits: these were not written through it
     store.changes += 1
     game.analyzer.page.search("Opal")
     parts = game.page()
     assert len(json.dumps(parts, ensure_ascii=False).encode()) < 100_000
-    (chart,) = [part for part in parts[3]["parts"] if part["type"] == "chart"]
+    (chart,) = [part for part in parts[4]["parts"] if part["type"] == "chart"]
     assert 0 < len(chart["series"][0]["points"]) <= prices.MOST_POINTS
     built = []
     for name in ("item", "values", "sold_from", "listed_from", "days"):
@@ -511,7 +512,7 @@ def test_the_page_says_which_listings_are_the_player_s_own():
         game.show(shop([row("Opal", 900)], "Hero A"), 5.0, player="Hero A")
     *_, tables = game.searched("Opal")
     expected = {("Seller A", None), ("Seller B", None), ("Hero A", "your shop")}  # the first two written with no character's name known
-    (newest,) = game.page()[4]["parts"]
+    (newest,) = game.page()[5]["parts"]
     assert {(r["cells"][3]["text"], r["cells"][3].get("unit")) for r in newest["rows"]} == expected
     assert {(r["cells"][0]["text"], r["cells"][0].get("unit")) for r in tables[SELLERS]["rows"]} == expected
 

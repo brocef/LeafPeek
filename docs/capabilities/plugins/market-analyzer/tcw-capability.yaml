@@ -74,7 +74,7 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   with a capital I and a lowercase l taken as one letter (they look alike), so another
   character whose name differs from the player''s only by those letters would be marked
   as the player''s own. A shop whose seller''s name the reader cannot read is not recorded, prices and
-  all, since sales are worked out by comparing one seller''s visits. Mostly something covers the
+  all, though its rows are shown while they read: a covered one says "Not read" there, the shop''s own earlier prices can be among its market values, and no hover is kept. It is not recorded since sales are worked out by comparing one seller''s visits. Mostly something covers the
   name: the bag, weapon or sparkle of the seller''s own character, which stands above it, for as long as
   the shop is open. That left out 4 of the 64 shops, about 1 in 16, in the browser pictures of one evening
   (2026-12-19); none was seen in 1,404 earlier recorded frames, which show 11 sellers. It is the same in the game''s own
@@ -95,7 +95,11 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   counts as a new one, so its rows that were sold before are shown as sold again. On a later visit a piece asks for
   a hover again when more than 7 days lie between two visits, when the shop has another title or map or its title was not read, when the piece''s
   price changed, or when it cannot be told from another one of the same item, price and bundle. Where such a piece was swapped for another in the
-  same place, or a shop full of them was set up anew, a row can keep the stats of the one before. A hover counts only when one row is certain: beside a row of the same name only part of the row''s height works. A window of the game over the hovered
-  row that showed a piece of the same name just there can give the row that piece''s stats, if it goes within 3 seconds.'
+  same place, or a shop full of them was set up anew, a row can keep the stats of the one before. A hover counts only when one row is certain: beside a row of the same name only part of the row''s height works.
+  What is told of the item under the mouse has no reason where LeafPeek cannot tell it from one in my own inventory, as when every row it can be on is another item, or another row well above
+  does not read. It has none either where the row or the scroll bar did not read with the mouse away; and a hover kept while I am on the next item already is told only by its row. A window of the game over the hovered
+  row that showed a piece of the same name just there can give the row that piece''s stats, if it goes within 3 seconds.
+  On the web page a covered row says "Not read" where it is not certain that it still stands there: after I turned back to a page, until a row below it, or itself, reads; with the scroll bar covered
+  too, where two pages fit or only alike rows read; and while the seller''s name is covered, unless the title and a row read. A row that changes while it is covered shows its old value, marked, until it reads.'
 Subject:
 - leafpeek.taxonomy/app

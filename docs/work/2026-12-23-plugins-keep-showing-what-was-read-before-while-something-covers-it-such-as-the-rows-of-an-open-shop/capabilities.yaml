@@ -1,0 +1,11 @@
+new: []
+changed:
+  - leafpeek.capabilities/plugins/market-analyzer
+  - leafpeek.capabilities/extensions/helpers
+  - leafpeek.capabilities/tools/overlay
+removed: []
+taxonomy:
+  new: []
+  changed:
+    - leafpeek.taxonomy/overlay/remembered-part
+  removed: []

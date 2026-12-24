@@ -130,6 +130,11 @@ def hand_over(area: np.ndarray) -> np.ndarray | None:
     return mask
 
 
+def solid(form: str) -> np.ndarray:
+    """Where the picture of this form (`finds`) is the hand and not see-through."""
+    return _forms()[0][_index()[form]][1]
+
+
 def finds(area: np.ndarray) -> list[tuple[str, int, int]]:
     """Each placement of a form that fits this area: the form's name, and its top and left in the area (up to 31 pixels outside).
 

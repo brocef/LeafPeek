@@ -222,15 +222,14 @@ def _nothing(drawn, place):
     return verdict_lines(drawn, place) == [] and not any("costs" in line or "Cost to make" in line for line in panel(drawn))
 
 
-def test_no_verdict_without_stats_and_the_panel_says_so_once():
+def test_no_verdict_without_stats():
+    """That they did not read is said with the item under the mouse (tests/test_market_under_mouse.py)."""
     hover = Hover()
     place = box_area(1, 30)
     first, second = hover.twice(avenger_rows(), described(equipment=False), place)
     assert _nothing(first, place) and _nothing(second, place)
-    assert panel(first).count("Can't price Blue Avenger: its stats were not read") == 1
-    assert "Can't price Blue Avenger: its stats were not read" not in panel(second)
     potion = hover.draw(avenger_rows(), described(name="Red Potion", equipment=False), box_area(2, 30))
-    assert not any("Can't price" in line for line in panel(potion))  # not equipment
+    assert not any("Can't price" in line for drawn in (first, second, potion) for line in panel(drawn))
 
 
 @pytest.mark.parametrize("case", ["at_edge", "mismatch", "other_name", "sold", "not_equip", "no_row", "clean", "own"])

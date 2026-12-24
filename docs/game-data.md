@@ -8,7 +8,7 @@ name every item and map the game shows, not only those someone happened to see (
 | `leafpeek/tables/items.json` | Every item: its ID, name, category (Equip, Use, Setup, Etc or Cash), sub-category, whether the Cash Shop sells it, and a mark where all the IDs of its name agree (below). |
 | `leafpeek/tables/maps.json` | Every map: its ID, name, street, region, and whether it is a town. |
 | `leafpeek/tables/equipment.json` | Every piece of equipment's gender, standard stats and slot count, and every equipment scroll's effect, success rate, destroy rate and the kind of equipment it is for. |
-| `leafpeek/tables/shared-icons.json` | The names that several items have and whose items all have the same icon, with their IDs. See "The items' icons" below. |
+| `leafpeek/tables/shared-icons.json` | The names that several items have and whose items all have the same icon, with their IDs; and the IDs of the items of each icon that items of different names have. See "The items' icons" below. |
 | `leafpeek/tables/meowdb.json` | Links only: game item ID to meowdb.com's item number. See below. |
 
 `leafpeek items` shows where the tables come from and how many records they hold; `leafpeek items --find <text>` looks
@@ -64,6 +64,8 @@ date of each file are kept in each table's `about` block.
 picture is certain. Of the 115 names that several IDs have, 56 have one picture (both Red Potions); the others, such as Leaf, get none.
 
 - `shared-icons.json` lists those 56 with their IDs, and the commit it was made from. It holds no picture.
+- Under `pictures` it lists the 124 icons that items of different names have, each as the IDs of its items. By it LeafPeek knows when a picture does not say which item
+  is in an inventory slot (docs/items.md, "Pictures that several items share").
 - A name is used only when the list has every ID that `items.json` has for it. An old list can hide an icon but never show a wrong one.
 
 ## Names that several items share
@@ -162,7 +164,7 @@ commit the tables.
 ```
 
 It copies the file list of the public repository that OSMS's site is made from (https://github.com/ohmi69/osms_datamine_dashboard) with Git, compares
-the hashes of the icons' files, rewrites `shared-icons.json`, and prints the names added, removed and changed. No picture is downloaded.
+the hashes of the icons' files, rewrites `shared-icons.json`, and prints the names added, removed and changed, and whether the shared pictures changed. No picture is downloaded.
 `--from FOLDER` reads a Git copy of that repository instead.
 
 While it reads the game, LeafPeek fetches nothing but item icons ("The items' icons", above).

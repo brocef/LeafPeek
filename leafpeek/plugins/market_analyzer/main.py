@@ -17,7 +17,10 @@ shops ask; it gives way to every other label. While the mouse covers
 the seller's name, the shop is the open visit's (for as long as it lasts, 2 seconds after the name was last read, or until a second picture without it, and only while its
 rows are ones that visit saw, since another shop may have been opened: `_seller`); while it
 covers a row, the row keeps its last label as long as the list has surely not moved (`leafpeek.helpers.covered.unmoved`, the
-rule the Debugger shares). Work item:
+rule the Debugger shares). On the web page covered rows stay by another rule, `leafpeek.helpers.RememberedShop`, and are marked there (work item
+2026-12-23-plugins-keep-showing-what-was-read-before-while-something-covers-it-such-as-the-rows-of-an-open-shop). Nothing
+of either is ever stored. A shop whose seller does not read, and is not the open visit's, shows the rows that read now and no others, says nothing of whose it is,
+and is not recorded (`_unnamed`; work item 2026-12-24-market-analyzer-a-player-s-shop-whose-seller-cannot-be-read-still-shows-its-rows). Work item:
 2026-12-08-market-analyzer-overlay-beside-each-row-of-another-player-s-shop-how-far-its-price-is-from-the-market-s.
 
 What stands beside a row belongs to four groups that a player can hide on a display (`GROUPS`). The plugin is not told which are shown. As the labels
@@ -63,6 +66,7 @@ import math
 import sqlite3
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import replace
 from functools import lru_cache
 from itertools import product
 from typing import Any
@@ -70,12 +74,13 @@ from typing import Any
 from leafpeek import look
 from leafpeek.builtin import descriptions, player_shop
 from leafpeek.builtin.descriptions import hovered_points
-from leafpeek.helpers import ShopSlots, covered
+from leafpeek.helpers import RememberedRow, RememberedShop, ShopSlots, covered
 from leafpeek.helpers.shop_slots import slot_of
-from leafpeek.plugin import Area, Part, Plugin, Row, State, Text, When
+from leafpeek.plugin import Area, Part, Plugin, Row, State, Text, Unread, When
 from leafpeek.plugins.market_analyzer import checks, groups, hovers, later, prices, verdict
 from leafpeek.plugins.market_analyzer.page import KEPT, Page
 from leafpeek.plugins.market_analyzer.store import Store, asked
+from leafpeek.plugins.market_analyzer.under_mouse import NAME_COVERED, Seen, UnderMouse, name_covered, not_read, unread_box
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
 from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Visit, Visits, compare, own, row_of, rows_of
 from leafpeek.tables import equipment
@@ -93,16 +98,14 @@ OWN_TEXT, OWN_BACKING = look.colour("canopy").hex, look.colour("lantern").hex  #
 SOLD_TEXT, SOLD_BACKING = look.colour("vellum").hex, look.colour("bark").hex  # a sold row's values: light on dark, told apart at a glance
 MARK_TEXT, MARK_UNKNOWN, MARK_WARNING = look.colour("canopy").hex, look.tone("unknown").fill.hex, look.tone("warning").fill.hex  # a mark, and its backing
 TO_CHECK, NOT_READ = "hover to check", "could not read"
-HINTS = {  # at most 48 letters, or the panel cuts them
-    hovers.EDGE: "At the screen's edge: move the shop away from it",
-    hovers.NOT_CERTAIN: "Not sure which row: move up or down within it",
-    hovers.WAITING: "Move the mouse off the list to read the row"}
+SELLER_NOT_READ = "Seller's name not read, so nothing is recorded"  # as long as the overlay's panel has room for
 CHAT = 35  # interface pixels from a row's right edge to the chat box beside the list's scroll bar
 LETTER, LINE = 0.6, 1.2  # a monospaced font's letter width and line height, for its size: for the verdict's lines, and LETTER for placing one line beside a row
 TALL = 15 / 11  # the height of a label's box beside a row, for its size: the look's chip line (docs/look.md)
 GAP = 0.6  # between two labels beside a row, for their size
 BLACK, LINE_GREY = "#000000", "#606060"  # the verdict's lines on the white backing; grey for a line with no figure
 DIALOG_COVERS = 3  # rows covered at once, with no description read, that mean the game's "To sell" dialog: it covers four, the pointer's hand two at most
+COVERED = 1.0  # seconds for which a row is covered before the page says so
 UNREAD = prices.GroupPrices(prices.NO_VALUES, prices.NONE_AT_ALL)  # told from `NO_PRICES` by `is`: the database could not be asked
 # How far the box of an open description reaches from where its name was read, in interface pixels, measured on the recorded ones: the
 # margin above the name, and above that the line naming a piece of equipment's maker, which is not read; the box's end below the last
@@ -143,7 +146,7 @@ def wide(text: str, percent: bool = False) -> float:
 
 
 def _no_shop(why: str, days: int) -> dict[str, Any]:
-    """What the page is told when there is no shop to show: "none in sight" or "seller not read"."""
+    """What the page is told when there is no shop to show: "none in sight"."""
     return {"open": False, "why": why, "seller": None, "title": None, "own": False, "days": days, "rows": []}
 
 
@@ -230,6 +233,16 @@ def _same(a: ShopRow, b: ShopRow) -> bool:
     return (a.name, a.price, a.per_bundle, a.count, a.sold) == (b.name, b.price, b.per_bundle, b.count, b.sold)
 
 
+def _covered(row: RememberedRow, now: float) -> int | None:
+    """How many seconds ago a covered row was read, in steps of 10, and of a minute from the first one on, so that the page is not built anew each second.
+    None while the row looks as if it were read: until it was covered for `COVERED` seconds, or the hand would change each row that it passes. A row whose
+    page was left says it at once: it can have changed meanwhile."""
+    if not row.remembered or (not row.left and now - row.covered_since < COVERED):
+        return None
+    age = max(0, int(now - row.read_at))
+    return age - age % (10 if age < 60 else 60)
+
+
 def _shop_visits(count: int) -> str:
     return f"{count} shop visit{'' if count == 1 else 's'}"
 
@@ -280,22 +293,27 @@ class Analyzer:
         # the description and the row it was paired with in the last drawing, and when the description and the shop were read in
         # the first picture that paired them so
         self._hover: tuple[tuple, tuple[float, float]] | None = None
-        self._told: set[str] = set()  # names whose stats were not read, already said on the panel this run
+        self._told: set[str] = set()  # names whose description was not read in full, already said on the panel this run
         self._said: tuple[int, int] | None = None  # the wrong thresholds last written to the log
         self._memory: covered.Memory | None = None  # dropped whenever no shop with a known seller is in sight, so no other shop takes it
         self.slots = ShopSlots()  # which slots of the open shop are in sight, as the Debugger numbers them
         self._places = hovers.Places(self.slots)  # what was read at each place of the open shop's list, and the hovers that wait for their row
+        self._list = self.slots.number  # the list that `_check` last saw
+        self.shown = RememberedShop()  # the open shop's rows as the page shows them, with those that are covered now; nothing else asks it
+        self._under = UnderMouse()  # what the player is told of the item under the mouse
         self._checked: float | None = None  # when the shop last taken in by `_check` was read
         self._page = _no_shop("none in sight", DEFAULTS["lookback_days"])  # the open shop, for the page, from the last drawing
-        # what the last drawing said of the item under the mouse, for the page: the verdict in words, and that it cannot be priced
+        # what the last drawing said of the item under the mouse, for the page: the verdict in words, why there is none, and what was read of it
         self._verdict_words: str | None = None
-        self._unread_stats: str | None = None
+        self._not_priced: str | None = None
+        self._under_lines: tuple[str, ...] = ()
         self.notice = ""  # what happened to the database at start, shown on the panel
 
     def open(self, store: Store, notice: str = "") -> None:
         """`notice` says what happened to the database, if anything did (`Store.opened`); it is shown on the panel."""
         self.store, self.notice, self.page = store, notice, Page(store, self.clock)
         store.clock = self.clock
+        asked(store.counts, refused=None)  # reads all visits once, so that no drawing waits for that
         if notice:
             print(notice)  # to the plugin's log
 
@@ -436,8 +454,8 @@ class Analyzer:
             return []
         given = {**DEFAULTS, **settings}
         good, bad, wrong = self._thresholds(given["good_deal_percent"], given["bad_deal_percent"])
-        problems = self.problems(wrong) + ([self._unread_stats] if self._unread_stats else [])
-        return self.page.parts(problems, good, bad, self._page, self._verdict_words)
+        problems = self.problems(wrong) + ([self._not_priced] if self._not_priced else [])
+        return self.page.parts(problems, good, bad, self._page, self._verdict_words, self._under_lines)
 
     def rows(self, state: State, settings: Mapping[str, Any]) -> Iterator[Row | Text | When]:
         """The panel's rows and the labels beside a shop's rows, those that a display can hide in their groups. `settings` are the plugin's (`plugin.settings`); a
@@ -465,26 +483,30 @@ class Analyzer:
     def _shop(self, state: State, given: Mapping[str, Any], good: int, bad: int) -> Iterator[Row | Text | When]:
         """What the panel says of the open shop, and the labels beside its rows."""
         self.slots.follow(state)
+        self.shown.follow(state)
         shop = state.values.get("player_shop")
         area = state.areas.get("player_shop")
         days = given["lookback_days"]
         self._memory, memory = None, self._memory  # kept again below only where a shop's seller is known
         self._hover, hover = None, self._hover  # kept again below only where a description is paired
         self._page, page = _no_shop("none in sight", days), self._page  # set again below where a shop is in sight
-        self._verdict_words = self._unread_stats = None  # set again by `_verdict`
+        self._verdict_words = self._not_priced = None  # set again by `_verdict`
+        self._under_lines = ()  # and this below, where a shop with a known seller is in sight
         if shop is None or not shop.visible or not isinstance(shop.value, Mapping) or area is None:
-            if page["open"] and self.visits.open is not None and state.picture_time is not None:  # out of sight for less than 2 seconds (`visits.GONE`), or in one picture
+            if page["seller"] is not None and self.visits.open is not None and state.picture_time is not None:  # out of sight for less than 2 seconds (`visits.GONE`), or in one picture
                 self._page = page
             self._places.forget()
             return
         seller = self._seller(shop.value)
         if seller is None:
             self._places.forget()
-            if state.picture_time is not None:
-                self._page = _no_shop("seller not read", days)
-            yield Row("A player's shop (seller not read)", colour=GREY)
+            self._under.forget()
+            yield from self._unnamed(state, area, shop.value, days, good, bad)
             return
         self._check(state, area, shop.value)
+        if state.picture_time is None:
+            self._under.pause(state.time)
+        self._under_lines = self._under.lines(state.time)
         picture = [(row_of(raw), raw.get("place") if raw else None) for raw in shop.value.get("rows") or ()]
         # a covered place stands in for the row remembered there, while the list has surely not moved
         # A scroll bar unread in either picture counts as a move: its labels are drawn unmarked, so the rule must be strict on
@@ -499,11 +521,13 @@ class Analyzer:
         spots = [self.slots.spot(number) for number in range(len(judged))]
         held = [None if row is None else self._held(row, spot) for (row, _), spot in zip(judged, spots)]  # once, so that all that is said of a row is of one check
         if state.picture_time is not None:  # None: no picture of the game arrives, and the values are the last one's
-            self._page = self._page_shop(seller, shop.value.get("title"), mine, [(row, check, spot) for (row, _), check, spot in zip(judged, held, spots)], days)
+            page, rows = self.shown.page, [row_of(one.entry) for one in self.shown.rows]
+            places = [None if page is None else (page, k) for k in range(len(rows))]
+            self._page = self._page_shop(seller, shop.value.get("title"), mine, [(row, row and self._held(row, spot), spot) for row, spot in zip(rows, places)], days,
+                                         [_covered(one, state.time) for one in self.shown.rows])
         plain = Row("Your shop", colour=OWN) if mine else Row(f"{seller}'s shop", colour=GREEN)
-        found = state.values.get("descriptions")
-        if mine and not (found is not None and found.visible and found.value) and list(shop.value.get("covered") or ()).count(True) >= DIALOG_COVERS:
-            yield plain  # the game's dialog lies where the labels stand
+        if mine and self._under_dialog(state, shop.value):
+            yield plain
             return
         # The verdict uses a remembered row only when every field of the key was read in both pictures and is unchanged: the
         # rows alone can keep a wrong row when the scroll bar is unread (`covered`, "the weak case"), and a wrong row here names
@@ -511,10 +535,37 @@ class Analyzer:
         strict = memory is not None and None not in key and tuple(memory.key) == key
         rows = [row for row, _, _, _ in merged] if strict else [row for row, _ in picture]
         told = list(self._verdict(state, area, seller, rows, hover, days, good, bad)) if not mine else []  # belongs to the deals
+        if (line := self._under.line(state.time)) is not None:
+            yield When([Row(line, colour=GREY)], checks=True)
+        yield from self._beside_rows(state, area, seller, mine, plain, judged, held, [row and self._mark(row, spot) for (row, _), spot in zip(judged, spots)], told, days, good, bad)
+
+    def _unnamed(self, state: State, area: Area, value: Mapping[str, Any], days: int, good: int, bad: int) -> Iterator[Row | Text | When]:
+        """A shop whose seller is not known: the rows that read in this picture. None is remembered, since nothing tells for certain that the shop is still the same
+        one. It can be the player's own, so nothing is said of whose it is and no deal is marked. There is no visit to keep a check: one that is open is of the shop before."""
+        picture = [(row_of(raw), raw.get("place") if raw else None) for raw in value.get("rows") or ()]
+        if state.picture_time is not None:
+            page = self.shown.page
+            self._page = self._page_shop(None, value.get("title"), False, [(row, None, None if page is None else (page, k)) for k, (row, _) in enumerate(picture)], days)
+        plain = Row(SELLER_NOT_READ, colour=GREY)
+        if self._under_dialog(state, value):
+            yield plain
+            return
+        nothing = [None] * len(picture)
+        yield from self._beside_rows(state, area, None, False, plain, picture, nothing, nothing, [], days, good, bad)
+
+    @staticmethod
+    def _under_dialog(state: State, value: Mapping[str, Any]) -> bool:
+        """Whether the game's "To sell" dialog, which opens in the player's own shop, lies where the labels stand."""
+        found = state.values.get("descriptions")
+        return not (found is not None and found.visible and found.value) and list(value.get("covered") or ()).count(True) >= DIALOG_COVERS
+
+    def _beside_rows(self, state: State, area: Area, seller: str | None, mine: bool, plain: Row, judged: Sequence[tuple[ShopRow | None, Any]], held: Sequence[checks.Check | None],
+                     mark_of: Sequence[tuple[str, str] | None], told: Sequence[Row | Text], days: int, good: int, bad: int) -> Iterator[Row | Text | When]:
+        """The labels beside the rows of the open shop, then its line on the panel, and what the verdict said (`told`). `judged` are the rows with their places, `held` and
+        `mark_of` the check and the mark of each. `plain` is the shop's line without its deals: alone in the player's own shop, and where the seller is None."""
         cost = [(t.x, t.y, t.x + wide(t.text) * t.size, t.y + TALL * t.size) for t in told if isinstance(t, Text)]
         boxes = _boxes(state, area, judged)
-        if (hint := self._hint()) is not None:
-            yield When([Row(hint, colour=GREY)], checks=True)
+        no_deals = mine or seller is None
         counts, unread = {choice: [0, 0] for choice in CHOICES}, False
         for number, (row, place) in enumerate(judged):
             if row is None or not place:
@@ -528,17 +579,18 @@ class Analyzer:
             now = None if group is None else self.clock()
             words = prices.value_words(row.each, known, row.per_bundle > 1, mine and not second, row.sold, few, now, found is not UNREAD)
             last = asked(self._own_words, row, refused=()) if not mine and not row.sold else ()
-            mark = self._mark(row, spots[number])
+            mark = mark_of[number]
             names = (groups.named(group), groups.short(group)) if group is not None and known.sold is None else ()
             clean = prices.average_words(average, now) if second else ()
 
             def beside(deals: bool, values: bool, own_prices: bool, marks: bool) -> tuple[bool, list[Text]]:
                 """Whether the row counts as a deal, if its percent says so, and its labels, while these groups are shown."""
                 p, lines, said, named = percent if deals else None, cost if deals else [], mark if marks else None, names if marks else ()
-                given_words = (place, p, words if values else prices.Words(), last if own_prices else (), good, bad, area, state, boxes + lines, mine, row.sold,
+                given_words = (place, p, words if values else prices.Words(), last if own_prices else (), good, bad, area, state, boxes + lines, no_deals, row.sold,
                                said, named, clean if values else ())
                 shown, drawn = self._beside_row(*given_words, cost=lines)
-                if deals and not row.sold and p is None and found is not UNREAD and not said and not named:  # a mark or a name says more than the sign for too few sales
+                too_few = seller is not None or not checks.needs_hover(row.name)  # else its price group is not known, and there is no mark to say so
+                if deals and not row.sold and p is None and found is not UNREAD and not said and not named and too_few:  # a mark or a name says more than the sign for too few sales
                     _, signed = self._beside_row(*given_words, cost=lines, unknown=True)
                     drawn = signed if [d.text for d in signed[1:]] == [d.text for d in drawn] else drawn  # else the sign cost another label its place or a word
                 # a deal counts too where its percent gave way to the verdict's lines
@@ -556,7 +608,7 @@ class Analyzer:
                     counts[choice][0] += percent < 0 and percent <= good
                     counts[choice][1] += percent > 0 and percent >= bad
             yield from by_choice(drawn_by)
-        if mine or unread:  # with a price that could not be read, nobody knows how many deals there are
+        if no_deals or unread:  # with a price that could not be read, nobody knows how many deals there are
             yield plain
         else:
             yield from by_choice({choice: [Row(f"{seller}'s shop: {_deals(good_ones, 'good')}, {_deals(bad_ones, 'bad')} on screen", colour=GREEN) if choice[0] else plain]
@@ -572,6 +624,7 @@ class Analyzer:
             return
         self._checked = looked
         rows = [row_of(raw) for raw in value.get("rows") or ()]
+        number_of_list, self._list = self._list, self.slots.number
         ties = self._places.look(looked, rows, self._sight(state, area, len(rows), looked))
         now = self.clock()
         slots = self.slots
@@ -587,6 +640,34 @@ class Analyzer:
             else:
                 visit.checks.tried(row, tie.spot)
         later.follow(visit.checks, now)  # a new check says more of the other rows too
+        self._tell(state.time, ties, number_of_list, state.unread)
+
+    def _tell(self, now: float, ties: Sequence[hovers.Tie], before: int, unread: Sequence[Unread]) -> None:
+        """Tells `_under` of the new picture, after its checks were made (`ties`). `before`: the list's `ShopSlots.number` in the picture before. `unread`: the
+        parts of the picture that did not read."""
+        places, under = self._places, self._under
+        if self.slots.number != before:  # what was said is of another list, or of one that was out of sight
+            under.forget()
+        holds = under.at is not None and self._keeps(under.last[0], *under.at)
+        if places.shown is not None:
+            rows, why, found, numbers = places.concerned(), places.why, places.found, places.shown[0]
+            if found is not None and why not in (hovers.STATS_UNREAD, hovers.STATS_UNFIT) and self._mark(*found) is None:
+                why = hovers.KEPT if self._keeps(numbers, *found) else why  # else the check is of a piece that stood there before
+            elif rows and all(self._mark(*at) is None for at in rows) and (places.where is not None or any(self._keeps(numbers, *at) for at in rows)):
+                why = None  # nothing is missing; while the page is not known, only where one of the checks is this item's
+            if why is None and places.sure and numbers.name is None and name_covered(unread):  # what is said of the row comes first
+                why = NAME_COVERED
+            under.see(now, Seen(*places.shown, why, places.sure, found, places.waits(*places.shown), not_read(unread) if why == hovers.STATS_UNREAD else ()), holds)
+        elif (box := unread_box(unread)) is not None:
+            under.see_box(box)
+        else:
+            made = next(((tie.row, tie.spot) for tie in ties if tie.fits and under.is_of(tie.numbers, tie.spot) and self._keeps(tie.numbers, tie.row, tie.spot)), None)
+            under.miss(now, made, under.last is not None and places.waits(*under.last), holds)
+
+    def _keeps(self, numbers: hovers.Numbers, row: ShopRow, spot: checks.Spot | None) -> bool:
+        """Whether the row's check has what the description says, as far as that read. The piece can have sold since."""
+        found = self._held(row, spot) or self._held(replace(row, sold=True), spot)
+        return found is not None and (found.stats, found.slots) == (numbers.stats, numbers.slots) and numbers.improved in (None, found.improved)
 
     def _remember(self, visit: Visit) -> None:
         """Asks the store what the shop's earlier visits saw: once, and again when the title or the map reads otherwise. Not while a visit that has ended
@@ -618,7 +699,7 @@ class Analyzer:
         points = hovered_points(_Placed(hovered["place"])) if mouse is None else (mouse,)
         return hovers.Sight(tuple((left + px, top + py) for px, py in points), top + hovered["place"][1] - ABOVE,
                             tuple((area.x / area.scale + x, area.y / area.scale + y + k * player_shop.PITCH, width, height) for k in range(rows)),
-                            hovers.Numbers.of(hovered), bool(hovered.get("at_edge", True)), mouse is not None)
+                            hovers.Numbers.of(hovered), bool(hovered.get("at_edge", True)), mouse is not None, (left + hovered["place"][0], top + hovered["place"][1]))
 
     def _mark(self, row: ShopRow, spot: checks.Spot | None) -> tuple[str, str] | None:
         """What a row says of its check, and the backing; None when it is checked or needs none."""
@@ -630,11 +711,6 @@ class Analyzer:
     def _held(self, row: ShopRow, spot: checks.Spot | None) -> checks.Check | None:
         """What was read of the piece in this slot, by a hover now or in an earlier visit; None where it counts as not checked."""
         return None if self.visits.open is None or not checks.needs_hover(row.name) else self.visits.open.checks.held(row, spot)
-
-    def _hint(self) -> str | None:
-        """Why the hover shown now has made no check, unless every row it can be of is checked already."""
-        why, rows = self._places.why, self._places.concerned()
-        return HINTS[why] if why is not None and (not rows or any(self._mark(row, spot) for row, spot in rows)) else None
 
     def _verdict(self, state: State, area: Area, seller: str, rows: list[ShopRow | None], hover: tuple | None, days: int, good: int,
                  bad: int) -> Iterator[Row | Text]:
@@ -653,10 +729,12 @@ class Analyzer:
                 numbers = state.values.get("equipment_numbers")
                 read = any(isinstance(one, Mapping) and one.get("stats") is not None and list(one["place"][:2]) == list(hovered["place"][:2])
                            for one in (numbers.value or () if numbers is not None and numbers.visible else ()))
-                self._unread_stats = f"Can't price {name}: its {'description was not read in full' if read else 'stats were not read'}"
+                if not read:  # `_under` says it, for a piece whose stats count
+                    return
+                self._not_priced = f"Can't price {name}: its description was not read in full"
                 if name not in self._told:
                     self._told.add(name)
-                    yield Row(self._unread_stats, colour=GREY)
+                    yield Row(self._not_priced, colour=GREY)
             return
         if hovered.get("at_edge", True):
             return
@@ -718,12 +796,14 @@ class Analyzer:
         same = any(row in visit.rows or row in visit.last for row in rows) if rows else bool(title)
         return visit.seller if same else None
 
-    def _page_shop(self, seller: str, title: str | None, mine: bool, rows: list[tuple[ShopRow | None, checks.Check | None, checks.Spot | None]],
-                   days: int) -> dict[str, Any]:
-        """The open shop for the page, with the same prices as on the game. A row that is not read is None; the others are the row, its item's or its price group's
+    def _page_shop(self, seller: str | None, title: str | None, mine: bool, rows: list[tuple[ShopRow | None, checks.Check | None, checks.Spot | None]],
+                   days: int, covered: Sequence[int | None] = ()) -> dict[str, Any]:
+        """The open shop for the page, with the same prices as on the game. A row of which nothing is known is None; the others are the row, its item's or its price group's
         values, `sold`, with which its price is compared, and `listed` (None in another player's shop), the `few` prices of a group without one, and `why` there is none: "several" items have its name, it was not checked ("check"), what was read fits no piece of its
         name ("unfit"), no other piece like it was checked ("alone"), there are too "few" prices, or the records are "unread": the database refuses at the moment. A row that needs a hover has its `check` too, None while it has none. `slot` is its number in the shop, None while that is
-        not certain, `page` where the list stands (`ShopSlots.page`), and `place` which row in sight it is, from 1. `rows` come with their checks and slots."""
+        not certain, `page` where the list stands (`ShopSlots.page`), and `place` which row in sight it is, from 1. `rows` come with their checks and slots, all by the page of
+        `RememberedShop`, those covered now too, so that a row that reads again has the check it had. `covered`: what `_covered` says of each.
+        Without a `seller` the shop says `why` nothing of it is recorded, and equipment that needs a hover has no check, since none is "kept"."""
         shown: list[dict[str, Any] | None] = []
         for place, (row, check, spot) in enumerate(rows, 1):
             if row is None:
@@ -731,26 +811,26 @@ class Analyzer:
                 continue
             hover, group = checks.needs_hover(row.name), None if check is None else groups.group_of(row.name, check)
             known, few = found = asked(self._prices, row, group, seller, days, mine, refused=UNREAD)
-            why = "unread" if found is UNREAD else ("check" if check is None else "unfit" if group is None else "alone") if hover else "several" if equipment.shared(row.name) == equipment.DIFFERENT else "few"
-            slot = slot_of(spot, self.slots.pages)
-            shown.append({"row": row, "sold": known.sold, "listed": known.listed, "few": few, "why": why,
-                          "slot": slot[0] if slot is not None and slot[1] else None, "page": spot and spot[0], "place": place, **({"check": check} if hover else {})})
-        title = title or (self.visits.open.title if self.visits.open is not None else "")
-        return {"open": True, "why": None, "seller": seller, "title": title, "own": mine, "days": days, "rows": shown}
+            why = "unread" if found is UNREAD else ("kept" if seller is None else "check" if check is None else "unfit" if group is None else "alone") if hover else "several" if equipment.shared(row.name) == equipment.DIFFERENT else "few"
+            slot = slot_of(spot, self.shown.pages)
+            shown.append({"row": row, "covered": covered[place - 1] if covered else None, "sold": known.sold, "listed": known.listed, "few": few, "why": why,
+                          "slot": slot[0] if slot is not None and slot[1] else None, "page": spot and spot[0], "place": place, **({"check": check} if hover and seller is not None else {})})
+        title = title or (self.visits.open.title if self.visits.open is not None and seller is not None else "")
+        return {"open": True, "why": "seller not read" if seller is None else None, "seller": seller, "title": title, "own": mine, "days": days, "rows": shown}
 
-    def _prices(self, row: ShopRow, group: groups.Group | None, seller: str, days: int, mine: bool) -> prices.GroupPrices:
+    def _prices(self, row: ShopRow, group: groups.Group | None, seller: str | None, days: int, mine: bool) -> prices.GroupPrices:
         """What a row shows of its item's prices (`GroupPrices.beside`). For equipment that needs a hover, those of its piece's `group`, and none while that is
         not known; for any other item, cosmetic pieces too, its market values. None for a name of different items, since they can be the other item's.
         Refused too while the shop's earlier visits cannot be read, since they can have the piece's check."""
         if checks.needs_hover(row.name):
-            if group is None and self.store.unread is not None and self.visits.open is not None and self.visits.open.checks.earlier_of is None:
+            if group is None and seller is not None and self.store.unread is not None and self.visits.open is not None and self.visits.open.checks.earlier_of is None:
                 raise sqlite3.OperationalError(self.store.unread)
             return prices.NO_PRICES if group is None else self.group(group, seller, days).beside(mine)
         if equipment.shared(row.name) == equipment.DIFFERENT:
             return prices.NO_PRICES
         return prices.GroupPrices(self.values(row.name, seller, days), prices.NONE_AT_ALL).beside(mine)
 
-    def _average(self, group: groups.Group | None, seller: str, days: int, mine: bool) -> prices.MarketValue | None:
+    def _average(self, group: groups.Group | None, seller: str | None, days: int, mine: bool) -> prices.MarketValue | None:
         """The value of the item's clean, average piece, for a row whose piece is another: the sold one, or in the player's own shop the listed one where no sold one
         is known."""
         average = None if group is None else groups.average(group.name, group.kind)
@@ -777,7 +857,7 @@ class Analyzer:
         on one line. `values` and `own` are the words to choose from, the fullest first: each takes the first that fits inside the
         window's area and lies on none of `boxes` (the open descriptions and the verdict), or is left out. The percent gives way only to
         the lines of the verdict (`cost`, which are among `boxes` too) and to both market values. On one line the own price is left out too where a known market value finds no room.
-        In the player's own shop (`mine`) the percent is black, since cheap is good for a buyer and not for the seller, and both market values stand
+        In the player's own shop, and in one that can be it (`mine`), the percent is black, since cheap is good for a buyer and not for the seller, and both market values, where given, stand
         on the second line, or one on each. Where the two lines do not both fit, there is one, with both values as long as they have room, if need be
         without the percent.
         A `sold` row's values are light on dark; the caller gives it no percent and no own price.

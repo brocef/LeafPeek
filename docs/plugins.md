@@ -9,9 +9,9 @@ game until "Fewer" closes it), and anything with no free place even so, or dragg
 
 | Comes with LeafPeek | |
 |---|---|
-| Debugger | everything that is read and where, with each item outlined and described, and what was noticed last; and what was read before, in violet with its age, where the mouse covers it now; each kind of drawing can be hidden on the overlay ("Groups of drawings", below) |
+| Debugger | everything that is read and where, with each item outlined and described, and what was noticed last; and what was read before, in violet with its age, where the mouse covers it now; and each part that does not read, with the reason; each kind of drawing can be hidden on the overlay ("Groups of drawings", below) |
 | Progression Tracker | EXP, mesos and items in sessions that you start, pause and end, in a panel of its own and nothing else on the game; Show on game in the overlay's settings window hides the panel, and it keeps tracking and saving the session while hidden; it counts EXP even while the level is not read, and says when EXP waits because the level is not read |
-| Market Analyzer | what player shops offer and sell, and at what price; beside each row of another player's shop, on the game, how far it is from what the item sold for, green for good deals and red for bad ones, or `-` where too few were seen sold, the price read there and that sold value, and the last price you listed that item for in your own shop; beside the rows of your own shop the same with both market values, sold and listed, without that last price, and with a black percent; beside a sold row only its price and market values, light on dark; beside equipment that can be scrolled, that a hover has still to read its stats, which are then kept with its price, and for later visits of the shop, and once they are read the market value of pieces with the same main stats and enhancements left, or the few prices there are, and what a clean, average one goes for; a web page that shows the same for the shop open now, with the stats read, lists every recorded item with its icon, what it sold for, what it is listed for and how its price went over 7 days, for equipment that can be scrolled those of a clean, average piece, opens an item under its row or by a search (both market values, your last price, history and who lists it now, and for equipment that can be scrolled the same for pieces with other stats, picked by buttons, with each piece's stats and what was sold in the last 30 days), and shows the newest listings. Below a hovered scrolled item's description, what it would cost on average to make from a clean one, and how far the asking price is from that (`leafpeek price` gives the same by hand) |
+| Market Analyzer | what player shops offer and sell, and at what price; beside each row of another player's shop, on the game, how far it is from what the item sold for, green for good deals and red for bad ones, or `-` where too few were seen sold, the price read there and that sold value, and the last price you listed that item for in your own shop; beside the rows of your own shop the same with both market values, sold and listed, without that last price, and with a black percent; beside a sold row only its price and market values, light on dark; beside equipment that can be scrolled, that a hover has still to read its stats, which are then kept with its price, and for later visits of the shop, and once they are read the market value of pieces with the same main stats and enhancements left, or the few prices there are, and what a clean, average one goes for; while the mouse is on such a piece, what is missing to keep its stats and what to do; a web page that says what was read of the item under the mouse, shows the same for the shop open now, with the stats read, lists every recorded item with its icon, what it sold for, what it is listed for and how its price went over 7 days, for equipment that can be scrolled those of a clean, average piece, opens an item under its row or by a search (both market values, your last price, history and who lists it now, and for equipment that can be scrolled the same for pieces with other stats, picked by buttons, with each piece's stats and what was sold in the last 30 days), and shows the newest listings. Below a hovered scrolled item's description, what it would cost on average to make from a clean one, and how far the asking price is from that (`leafpeek price` gives the same by hand) |
 
 `leafpeek price` takes the equipment's name and what its description shows as added, for example
 `leafpeek price "Blue Avenger" --stats LUK+10 DEX+3 --asking 3999999`; `leafpeek price --help` lists the rest.
@@ -154,6 +154,28 @@ plugin.run()
   difference, so with the scroll bar unread a scroll whose rows happen to match is not caught: show what comes from it as
   remembered, with its age, as the Debugger does (in violet). A plugin that cannot mark it passes `unknown_differs=True`, so that
   a key field read in one picture only counts as a move; the Market Analyzer does, since its price labels are unmarked.
+- `leafpeek.helpers.RememberedShop` does the same for an open player's shop, whose list turns whole pages, by a stricter rule: it knows each page seen
+  since the shop was opened, and shows nothing old while it is in doubt which page or shop is in sight.
+
+  **Give it every state,** those without a shop too. Only so does it learn that a shop was closed. After more than 2 seconds without a state it hides the old
+  rows until one reads as it did before.
+
+  ```python
+  shop = RememberedShop()  # one for the plugin
+  shop.follow(state)
+  for row in shop.rows:    # the places of the list, from the top
+      row.entry, row.read_at, row.remembered, row.covered_since, row.left
+  ```
+
+  `entry` is the row as the reader gave it, or `None` where nothing is known. A `remembered` one was last read at `read_at`, and is covered since
+  `covered_since`: show it as such. With `left` its page was left, or can have been, since it was read, so mark it at once: within a minute one row that reads as
+  before brings back its whole page, and another row of it can have changed meanwhile. A row that was read without the seller's name, or that is shown while the name is covered, says
+  `left` too: it is known only by the shop's title and a row, and another shop can have both. Where that is not enough, show such a shop's rows only while they read, as the Market Analyzer does.
+
+  **It is for showing only.** What a plugin stores or counts must come from `state.values`, since a covered row can have changed. The Market Analyzer's web page and the Debugger use it.
+
+  **`shop.page` is good for telling pages apart, and for nothing else.** It is `top`, `bottom`, the scroll bar's place between them, or `None` while not known. Do not count or
+  sort by it, and do not keep it for another visit: once the list changes, the same name can mean another page. `shop.pages` is how many there are, or `None`.
 - `leafpeek.helpers.ShopSlots` gives each row of the open player's shop its true place in the shop, 7 to 12 on the second page: call `follow(state)` with
   every state, then `text(k)` or `spot(k)` for row k of the picture, from 0. `7?` is likely only, and `?+1` a row whose page is not known (design section 8).
 - In `state.values["inventory"].value["slots"]`, a slot that is neither `empty` nor named says in `covered` whether the mouse covers it: `True` when
@@ -175,6 +197,38 @@ plugin.run()
   (the pointer's hand, a description, another window) certainly lies over the row, `False` that the row is certainly in plain view but LeafPeek
   could not read it, and `None` that neither is certain, or that the row was read. A value from an older LeafPeek has no `covered`.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went (in a browser's Python, which has no `os.link`, too); `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
+
+## Parts that do not read
+
+`state.unread` names each part of the last picture that a reader looked at and could not read, so that a plugin can say which one it is. It is empty where all reads, and from an older
+LeafPeek.
+
+```python
+for one in state.unread:
+    if (one.reader, one.part) == ("descriptions", "stat"):
+        print(one.code, one.facts.get("stat"))      # value_unread Knockback Chance
+```
+
+- `reader`, `part` and `code` say what failed and how. `facts` holds whole numbers and words of LeafPeek's own lists, **never text read from the game**.
+- `place` is x, y, width and height in the picture's pixels, or `None`.
+- **For showing only.** It changes no value: go by `state.values` for what was read.
+- **A browser can send parts of a picture.** What was said of a panel that was not looked for stays, as long as its place is known. A `box` has none, so it is said only by a picture that looked.
+- **More codes will come.** Say something general for one you do not know.
+- **To see them,** turn on the Debugger. It outlines each part, also those of your own reader, and says its part, code and facts. It leaves out what the host could not draw, such as a place farther than 20,000 pixels from 0, and says how many.
+
+**The item descriptions** (`descriptions`). The fact `box` is 1 for the item under the mouse, 2 for the worn one beside it.
+
+| Part | Codes | Facts |
+|---|---|---|
+| `box`: nothing of a description reads | `covered`: the pointer lies on the dot where its name begins. `no_dot`: there is no dot, as with a name on two lines. `gave_up`: too many places look like a box, so it is not known whether one is open. `normal_size`: a browser's picture with the interface at its normal size | `box`, with the first two |
+| `name` | `covered`: the pointer lies on it. `no_ink`, `letters_unread`, `several_texts`, `no_such_item`, `wrong_colour` | |
+| `stat`: one line | `label_unread`, `no_value`, `value_unread`, `change_unread`, `sum_differs`. `word_unread`: the word after Type or Attack Speed, which the numbers do without | `line`, `lines`, `read` (how many lines read), `stat` (its name, where that read) |
+| `stats`: the lines together | `no_type`, `no_last_line`: every line found reads, and the first or the last that every description has is not among them. With `no_last_line` nobody knows which lines are missing, so do not name one | `lines`, `read` |
+| `requirement` | `unread` | `need`: `level`, `str`, `dex`, `int`, `luk` or `fame` |
+| `jobs` | `unread` | |
+
+**A player's shop** (`player_shop`) has the part `row`, with `covered`, `in_view` or `perhaps_covered`, as `covered` in its value says. Facts: `row` from 1, and how far it came: `name` (`read`,
+`not_read`, `not_known`: letters that no item has, or that several items can have), `price` (`read`, `not_read`) and `count` (`not_read`).
 
 ## UI parts
 
@@ -469,7 +523,7 @@ the combinations it belongs to. The Market Analyzer does so for its four groups 
 
 | Plugin | Groups |
 |---|---|
-| Debugger | `inventory`, `shops` (NPC shops), `player_shops`, `descriptions` (the item description under the mouse), `gain_messages`, `read_areas` (every other area read, also those of a player's own readers), `recent_events` (the last things noticed). An item area that was not read goes with its own group |
+| Debugger | `inventory`, `shops` (NPC shops), `player_shops`, `descriptions` (the item description under the mouse), `gain_messages`, `read_areas` (every other area read, also those of a player's own readers), `recent_events` (the last things noticed). An item area that was not read, and a part that does not read, goes with its own group |
 | Market Analyzer | `deals` (the percent, and what a hovered scrolled item would cost to make), `values` (the price read and the market values), `own_prices` (the last price you listed the item for), `checks` (`hover to check`, and what a hovered piece is) |
 
 **From a setting to a group.** Plugins that declare `show_...` settings of their own go on working as before. Where a plugin turns a setting
@@ -615,7 +669,7 @@ at a time with the time before each (see "Logs" above); write it as UTF-8.
 | `hello` | `protocol` (1), `leafpeek` (LeafPeek's version, such as `"0.2.0"`), `data_folder`, `settings` (its own settings, as `plugin.settings` holds them) |
 | `settings` | `settings`: all its own settings, after the player changed one |
 | `event` | `event`: `kind`, `stint`, `time`, `sequence`, `data`. A **stint** is one continuous stretch of one character in one game window, started and ended by the core (`stint_started`, `stint_ended`); it is not the Progression Tracker's session, which the player starts and ends |
-| `state` | `time`, `values`, `areas`, `scale`, `text_size`, `picture_time`, `new_picture_time` |
+| `state` | `time`, `values`, `areas`, `scale`, `text_size`, `picture_time`, `new_picture_time`, `unread` (a list of `reader`, `part`, `code`, `facts`, `place`; see "Parts that do not read") |
 | `click` | `id` of a button, a value's button, a table row or a chip |
 | `input` | `id` of an `input` part, and `text`: what the player typed (at most 200 letters) |
 | `page` | `id` of a paged table, and `offset`: the row the player asked to start from |
