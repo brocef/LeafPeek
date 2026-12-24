@@ -29,3 +29,7 @@ One agent on the Mac and one on Windows read 4c9c6412. Both found the three chan
 - **A browser test** holds that a copy of the app names no assistant.
 - **Two tests** wrote line ends twice on Windows; mended.
 - **Left:** when the first writing fails and the player then changes something else in the old file by hand, the Debugger comes on (docs/design.md says so). `feedback`, `--all` and `show` print the reports that are not for an assistant too, with a mark at each: that is a rule for whoever runs the command, not code.
+
+**Found by the full run:** the switch-off took a Debugger that its own manifest has on at first for one from before, and turned it off at the second start. It now holds only where the Debugger is off at first, with a test.
+
+**Full runs** on edc8a1d0. Mac: Python 14,826 passed, timing 141, library 1,016 and 14, plain 752, two builds 102, containers 62, database 373 of 375 (two time limits on a busy computer, passed alone and longer since), browser 113 of 114 (the point above, passed after its mend, with 369 near tests). Windows: Python 14,479 passed and one failed, which reads a file while it is replaced; timing 139.

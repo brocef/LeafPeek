@@ -254,6 +254,13 @@ def test_no_other_plugin_is_turned_off_by_an_old_comment(tmp_path):
     assert settings_file(tmp_path, "off").read_text(encoding="utf-8") == BEFORE.format("true")
 
 
+def test_one_that_its_manifest_has_on_at_first_is_not_turned_off(tmp_path):
+    """Somebody's own version of the Debugger: `default: true` is no sign of an old file there."""
+    for _ in range(2):  # makes the file, then reads it
+        file = settings.File(tmp_path / "debugger.yaml", "settings/plugins/debugger.yaml", "Debugger", settings.for_plugin(True, []), turned_off_once=True)
+        assert file.open() == [] and file.values["started"] is True
+
+
 def test_the_debugger_turned_on_out_of_an_editor_with_the_old_file_stays_on(tmp_path, running, monkeypatch):
     """The editor's save brings the old comment back while LeafPeek runs. The comment is made new again, and `started` stays as the player wrote it."""
     monkeypatch.setattr(settings, "CHECKED", 0.05)
