@@ -12,8 +12,8 @@ Branch `overview-cards`, worktree `.claude/worktrees/overview-cards`, not pushed
 ## Tests
 
 - **Seen failing:** the tests of steps 1 and 2 without the code. Those of step 3 were first run with the code there, so they were tried by breaking it on purpose, nine ways, and each way failed at least one test. The look and the tracker were tried in the same way.
-- **Near tests, the last run:** 4,274 passed, none skipped, and 6 timing tests passed in one process. `tests/test_reader_in_browser.py`: 13 passed, none skipped. The full suite was not run.
-- **Node:** `npm test` in the root 1,009 and 14 passed; `npm run check:next` built. In `official-web-app`: `npm test` 747 passed, and the build part of `test:full` 102 passed.
+- **Near tests, the last run, after main was merged:** 4,396 passed, none skipped, `tests/test_reader_in_browser.py` among them, and 6 timing tests passed in one process. The full suite was not run.
+- **Node:** `npm test` in the root 1,009 and 14 passed; `npm run check:next` built. In `official-web-app`, before main was merged: `npm test` 747 passed, and the build part of `test:full` 102 passed.
 - **Not run:** the database and browser parts of `npm run test:full`, which the plan names. They need Docker, and one shares a screen in a browser. `examples/web_page.py` was not started either, since it pictures the game; `tests/test_host.py` runs its `serve`.
 - `check-rules leafpeek/` finds nothing, and `tcw validate` reports 0 errors and 0 warnings.
 - **Time:** for the fullest page the host checks a drawing with the card in 0.9 ms, and in 0.3 ms without it. Making the card anew takes 0.5 ms, which happens only when something in it changed.
@@ -33,4 +33,11 @@ Branch `overview-cards`, worktree `.claude/worktrees/overview-cards`, not pushed
 ## Records and documents
 
 - Capabilities: `tools/plugins-web-page`, `plugins/market-analyzer`, `plugins/progression-tracker`, `apps/displays`. Taxonomy: `web-app`.
-- `README.md`, `docs/plugins.md`, `docs/displays.md`, `docs/design.md` and a release note.
+- `README.md`, `docs/bundled-plugins.md`, `docs/plugins.md`, `docs/displays.md`, `docs/for-developers.md`, `docs/design.md` and a release note.
+
+## After main was merged
+
+- **The rate after a break:** the mended `RateTracker` has it at once, so the sentence about "–" for 30 seconds after a long pause is struck from the spec and from criterion 12. The test now asks that the rate after an 11-minute pause is the one
+  before it. It fails with the helper as it was.
+- **The texts on the two cards** moved with their plugins to `docs/bundled-plugins.md`.
+- **The README has a picture of the Overview,** `docs/screenshots/overview.png` (279 KB), made by `tools/readme_pictures.py`. It is 1,200 pixels wide, so that the cards stand side by side. The Debugger is turned off in it, and the page looks right so.

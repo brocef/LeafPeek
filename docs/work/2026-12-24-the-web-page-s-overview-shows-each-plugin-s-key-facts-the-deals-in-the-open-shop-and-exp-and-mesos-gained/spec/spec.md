@@ -141,7 +141,7 @@ Six parts, always the same: a line with the buttons, four figures, a line.
 - **Per hour has two numbers.** Large stands the rate of the last 10 minutes, as on the overlay, and beside it "last 10 min". Below it stands the average: "917K over the session", what was gained by the session's time without its pauses.
   - The large one alone read as the session's. In a made-up session of 60 minutes of play and 12 in town it fell from 318K to nothing, while the average was still 273K.
   - The average is there after a restart too, where the rate is not. Like the rate it begins after 30 seconds.
-- **"–" and 0:** a large "–" stands only where `RateTracker` gives none (`per_hour` is None): before the first gain, for 30 seconds of play after it, and for as long after a pause that outlasted the last 10 minutes. 0 is "0". The overlay's panel writes "-" for both, and stays as it is. With rare drops of mesos that "-" stood 82% of the time.
+- **"–" and 0:** a large "–" stands only where `RateTracker` gives none (`per_hour` is None): before the first gain and for 30 seconds of play after it. 0 is "0". The overlay's panel writes "-" for both, and stays as it is. With rare drops of mesos that "-" stood 82% of the time.
 - **The numbers per hour are made anew every 10 seconds at most,** all in the same drawing: both rates, both averages, and the time to the next level. They have three figures (912K), with the exact number when pointed at. Three figures alone did not calm them: at 4 drawings a second they changed 206 times in the second minute, and 31 times a minute after the twentieth. A start, a pause, a resume, an end and a clear show at once.
 - **Under EXP gained** stands "EXP waits: level not read", with the figure in yellow and "!", as long as the panel says it. Else "lost 14,200" after a death.
 - Every figure keeps an empty line below it where there is nothing to say.
@@ -235,7 +235,7 @@ With made-up shops, sellers and numbers.
 **The Progression Tracker's card**
 
 11. In each state the first line and the four figures say what the table says. What was gained is the panel's number in the same drawing. A rate is `per_hour`'s and an average what was gained by the session's time, each rounded to three figures and at most 10 seconds old.
-12. In a session, a large "–" stands for a rate exactly where `per_hour` gave None, also for 30 seconds of play after a pause of ten minutes or so. Without a session all four figures are "–", and "last 10 min" stands only beside the rates. Ten minutes after the last gain "0" stands there, with "last 10 min" and the average, in a session that still runs.
+12. In a session, a large "–" stands for a rate exactly where `per_hour` gave None. Without a session all four figures are "–", and "last 10 min" stands only beside the rates. Ten minutes after the last gain "0" stands there, with "last 10 min" and the average, in a session that still runs.
 13. A session that was kept and read again shows what was gained, the averages, and "–" for both rates until it has run and gained again.
 14. The panel's rows and what is saved are the same with and without the card being asked, over a whole session with an inventory shown, a level unread and a death.
 15. "EXP waits", "lost", the notice, the requests and the count of items stand on the card when the panel says them, by the order above.

@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: LeafPeek reads only what a running plugin or an open page needs, and the Debugger
+  is off until the player turns it on
+stage: request
+priority: high

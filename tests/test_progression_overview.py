@@ -232,7 +232,7 @@ def test_below_exp_gained_stands_what_the_panel_says(game):
 # "–" and 0 (criterion 12)
 
 def test_a_dash_stands_only_where_the_helper_has_no_rate(game):
-    """Before the first gain, for half a minute after it, and for as long after a pause that was longer than the helper's window. 0 is "0"."""
+    """Before the first gain, and for half a minute of play after it. After a pause longer than the helper's window the rate stands there at once, as it stood before. 0 is "0"."""
     asked_no_more(game.press("Start session")).play(60)
     assert [value["text"] for value in game.card().numbers] == [NONE, NONE]
 
@@ -251,10 +251,10 @@ def test_a_dash_stands_only_where_the_helper_has_no_rate(game):
     game.gain(500, 40)
     first = compared(SHORTEST + NEW_NUMBERS + 1)
     assert first[0] == [True, True] and first[-1] == [False, False]
-    game.press("Pause").far(660).press("Resume")
-    assert game.card().exp_rate["text"] == NONE  # at once
-    after = compared(SHORTEST + NEW_NUMBERS + 1)
-    assert after[round((SHORTEST - 1) / game.every)] == [True, True] and after[-1] == [False, False]
+    before = [value["text"] for value in game.gain(100_000, 5_000).play(NEW_NUMBERS + 1).press("Pause").card().numbers]
+    assert not {NONE, "0"} & set(before)
+    assert [value["text"] for value in game.far(660).press("Resume").card().numbers] == before  # at once
+    assert compared(SHORTEST + NEW_NUMBERS + 1) == [[False, False]] * round((SHORTEST + NEW_NUMBERS + 1) / game.every)
 
 
 def test_eleven_minutes_after_the_last_gain_the_rate_is_0(game):

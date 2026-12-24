@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/brand/leafpeek-banner.png" alt="LeafPeek: An Open Source Ecosystem. Play smarter." width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/brand/leafpeek-banner.png" alt="LeafPeek: An Open Source Ecosystem. Play smarter." width="100%"></p>
 
 # LeafPeek
 
@@ -8,14 +8,40 @@ touches its files and never reads its network traffic ([design, section 2](docs/
 
 It is an unofficial fan project, not made or endorsed by Nexon ([Disclaimer](#disclaimer)).
 
+## Your game stays with you
+
+- **Read on your own computer.** `leafpeek run` reads the game there and keeps what it saves there. You need
+  no account. It contacts one web site, for the icons of items, and you can turn that off.
+- **Or in your own browser.** In [the official web app](official-web-app/README.md), which is being tried out, LeafPeek itself runs
+  inside the page, compiled to WebAssembly, a form of program that browsers can run. No picture of the game is sent to the
+  site, and nothing that is read from it, except the details that go along when you report a problem.
+- **What that site does keep:** who you are at Discord, your sign-ins and your reports. The companies that run it for
+  LeafPeek log the requests that reach them.
+
+On a server that somebody else runs, the pictures go to that server. [docs/privacy.md](docs/privacy.md) says for each way to run
+LeafPeek what is read, what is kept, where, and who can see it.
+
+## Build on it
+
+- **The reading is done for you:** level, EXP, HP, MP, map, messages, shops, inventory and item descriptions, as values and
+  events, with tables of 5,386 items and 397 maps by the game's own IDs.
+- **Use it where your tool lives:** in a Python program, as a plugin in any language, on a server, or in a web page of
+  yours that reads the game in the player's browser.
+- **Work without the game:** record it once, and replay the recording through the same readers as often as you like.
+- **MIT licence.** While the version begins with 0, the interfaces may still change.
+
+[docs/for-developers.md](docs/for-developers.md) has a small example for each way, what it needs, its limits, and how to move a tool over.
+
 ## Features
 
-- **Reads the screen**: the status bar (level, EXP, HP, MP, name, job), the map, the EXP, meso and item messages, NPC and
-  player shops, the inventory, and the description of the item under the mouse.
-- **A Python library** for your own tools, with events for changes, level-ups, deaths and gains.
-- **An overlay** drawn on top of the game, and three **plugins** that use it.
-- **Complete tables** of the game's items and maps, by the game's own IDs.
-- **Recordings**: record the game losslessly, replay it through the same readers, and keep only the parts you need.
+- **Shows what it reads** on a web page, and with `--overlay` on top of the game.
+- **Three plugins:** the Progression Tracker counts EXP, mesos and items, the Market Analyzer records prices in player shops, and
+  the Debugger shows everything that is read.
+- **Recordings** without loss, of which you keep only the parts you need.
+
+<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/overlay.png" alt="LeafPeek's overlay beside a player's shop: each of six items has a label with how far its price is from what the item sold for, green for a good deal and red for a bad one, with the price and the market value. Two cards at the left show the Market Analyzer and a running session of the Progression Tracker. A plain sketch stands in the place of the game." width="800"></p>
+
+*The overlay beside a shop: how far each price is from what the item sold for, and a session with its EXP and mesos per hour. The shops, names and numbers in the pictures here are invented, and a sketch stands in the place of the game.*
 
 ## Status and limitations
 
@@ -101,41 +127,44 @@ Pictures come live from the game's screen or from a saved recording. The readers
 against the item and map tables; the game state accepts them and announces changes as events. Your program or the plugins
 use those, and the plugins are shown by displays. Nothing is ever sent back to the game.
 
-### Where each part must run
+### Where each part runs
 
-`leafpeek run` puts every part on the player's computer. Only the game, its screen sharing and the overlay have to be there:
+There are three ways to run LeafPeek. In each of them the game, what takes or shares its pictures, and the overlay, if there is one, are on the player's
+computer. The rest differs:
+
+| | `leafpeek run` | A web page that reads in the browser | A server that reads |
+|---|---|---|---|
+| **For** | players who [install](#install) LeafPeek, and developers | players who install nothing | developers who host one |
+| **The engine with its readers** | the player's computer | the player's browser | the server |
+| **The plugins** | the player's computer | the player's browser | the server |
+| **The web page** | given out by LeafPeek on that computer | given out by the site | given out by the server |
+| **Saved data** | on the player's computer | in the player's browser | on the server |
+| **Pictures of the game go** | nowhere | nowhere, unless the page's maker sends them; the official web app does not | to the server |
+| **The overlay** | with `--overlay` | none | [`leafpeek overlay`](docs/displays.md#the-overlay-for-a-host-somewhere-else), which the developer connects to the server |
+
+**The official LeafPeek web app** reads in the browser. The site gives out files and keeps the account; the game's pictures stay with the player:
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Player["Player's computer"]
         Game["The game"]
-        Tab["A browser tab sharing the game's screen"]
-        View["The web pages, in the player's browser"]
-        Overlay["The overlay (only for drawings on top of the game)"]
+        subgraph Browser["The player's browser"]
+            Reader["LeafPeek reads the pictures<br/>and runs the plugins"]
+            Page["The web pages"]
+            Saved["Saved data"]
+        end
     end
+    Site["The site: files, accounts, reports"]
 
-    subgraph Server["Web server"]
-        Host["The host: engine and readers, plugins, item tables, saved data"]
-        Page["The web pages, served from here"]
-    end
-
-    Game -->|"the screen"| Tab
-    Tab -->|"screen pictures"| Host
-    Host <-->|"views, and clicks and settings back"| Overlay
-    Host <-->|"views, and clicks and settings back"| Page
-    Page <-->|"shown in, and clicks back"| View
+    Game -->|"pictures"| Reader
+    Reader <--> Page
+    Reader <--> Saved
+    Page <-->|"files, sign-in,<br/>reports you send"| Site
 ```
 
-There are two ways to use LeafPeek:
-
-- **Easiest:** use a web app that somebody hosts, through your browser, with nothing installed; install the overlay only if
-  you want drawings on top of the game. None is available yet. Developers can build one of their own with the pieces in
-  [docs/displays.md](docs/displays.md).
-- **Local (optional):** run everything on your own computer, to share no data with a web server or to develop LeafPeek.
-  This is what [Install](#install) sets up today.
-
-**The official LeafPeek web app** will be LeafPeek's own site for the first way. It is built with the library and is no part of it,
-and it is not open yet: [official-web-app/](official-web-app/README.md) says more.
+- **It is LeafPeek's own site,** built with the library and no part of it. It is being tried out, and not finished yet: [official-web-app/](official-web-app/README.md) says more.
+- **`leafpeek run` reads more.** From a browser's pictures some things do not read ([docs/compatibility.md](docs/compatibility.md)), and there is no overlay beside such a page.
+- **To build a page or a server of your own,** see [docs/for-developers.md](docs/for-developers.md).
 
 ## Install
 
@@ -225,6 +254,10 @@ The Overview is for a look while you play. First come the cards of the Market An
 and what LeafPeek is reading, then the other plugins, and last those you turned off. When something in the game does not read, a line beside the heading says so.
 Each plugin can be turned on and off there, and its buttons work. `--port` picks another port. LeafPeek does not start on a port that another program, or another LeafPeek, already serves; it says so in one line.
 
+<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/overview.png" alt="The Overview of LeafPeek's web page. The Market Analyzer's card lists the six items of the open shop, each with its deal in percent, green for a good one and red for a bad one, and its price. The Progression Tracker's card shows the EXP and mesos gained in a running session, and both per hour. Below stand the character's values and what LeafPeek reads." width="800"></p>
+
+*The Overview, with a shop open and a session running. The data is invented.*
+
 `leafpeek run --overlay` also draws the plugins on top of the game, with **Settings** and **Hide** buttons at its top. The
 settings window starts, stops, shows and hides each plugin, saves the picture on screen (**Capture**), opens the web page (**Open web UI**) and shuts LeafPeek down
 ([docs/plugins.md](docs/plugins.md)).
@@ -241,69 +274,17 @@ settings window starts, stops, shows and hides each plugin, saves the picture on
 
 Three plugins come with LeafPeek.
 
-### Debugger
+- **Debugger:** shows everything that is read and where, outlined on the game, and each part that does not read, with the reason.
+- **Progression Tracker:** counts EXP, mesos and items in sessions you start, pause and end. It counts items from the game's messages,
+  and from your inventory when you show it.
+- **Market Analyzer:** records what player shops sell and for how much. Beside a row of another player's shop it shows how far
+  the price is from what the item sold for, green for a good deal and red for a bad one.
 
-Shows everything that is read and where, outlined on the game, and each part that does not read, with the reason.
+[docs/bundled-plugins.md](docs/bundled-plugins.md) explains what the last two show, and what to do for it.
 
-### Progression Tracker
+<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/market-analyzer.png" alt="The Market Analyzer's page in LeafPeek's web page: a box to search for an item, and a table of the shop that is open, with each item's deal in percent, its price, its market value and in how many shops it was sold." width="800"></p>
 
-Counts EXP, mesos and items in sessions you start, pause and end.
-Its card on the web page's Overview has the session's buttons, the EXP and mesos you gained, and both per hour: over the last 10 minutes, and below that over the whole session.
-
-**Items** are counted from the game's messages, of which many are missed, most of all in a party. So the tracker also counts them from your inventory, when you show it:
-
-- **At the start** it asks you to open the inventory and show equip, use and etc. Scroll each tab from its top to its end. `Not now` hides the line, and it goes by itself after five minutes.
-  If you click it and never show a tab, you are not asked again in that session.
-- **While you play,** each message counts at once. Whenever a tab is open, its items are set to what is in the bag.
-- **After a shop, a pause or another character** it asks again, since what you bought, sold or stored is no gain and no loss. Show the bag before you sell, too.
-- **At End** you have a minute to show the same tabs once more, or click `Finish`.
-
-What the rows say, once a tab was seen:
-
-- `Horny Mushroom Cap: 20 (checked in your bag)`: your bag has 20 more than at the start. This is only for etc, and only if you showed the tab soon after Start, before the first drop. What came and
-  went between two looks cannot be told apart, and what you took out of the storage or got in a trade looks like a drop. It never stands while something in the tab has no name here.
-- `at least 21`: the messages told of so many, or the bag shows them, and there can be more. A piece of equipment that you took off while its tab was closed counts here too, since nothing on the screen tells it from a drop.
-- `Leaf (etc)`: a name that is a thing in two tabs says which one it is.
-- `Blue Potion: at least 12 gained, at least 50 used or gone`: in the use tab nobody can tell a potion that you drank from one that you threw away or traded. Arrows count in the same way.
-- `etc: 4 things have no name here, so their drops count only from messages`: LeafPeek does not know their pictures.
-
-If you never show the inventory, everything is as before: `20 × Horny Mushroom Cap`, from the messages alone.
-
-### Market Analyzer
-
-Records what player shops sell and for how much. Beside a row of another player's shop it shows how far the price is from
-what the item sold for, green for a good deal and red for a bad one, once it has seen that item sold in 3 or more other shops. Until then `-` stands there.
-After it stand the price it read in the row and the item's market value, both for one item: `1,050, market sold 1,190`. "Sold" is what the item sold for in those shops in the last days,
-and `market -` means that too few were seen sold. What other shops ask is shown in your own shop and on the web page.
-On a line below stands the last price you listed that item for in your own shop, and how long ago.
-A sold row has its price and market value too, light on dark, with no percent and without your last price.
-Your own shop shows the percent and the price too, and below them both market values, `market sold 1,190, listed 1,300`. Where one is not known it says `-`, as in `market sold -, listed 450`. The percent compares with the sold one there too. It is in black there, since cheap is good for a buyer and not for you; the last price you listed is not repeated there.
-While the game asks you for a price, the labels go so that they do not cover its window; beside items with a short name and a price below 10,000 they can stay.
-Equipment that can be scrolled has `hover to check` first, for sale or sold, in your own shop too: hold the mouse on the row for a moment and LeafPeek
-keeps the piece's stats and remaining enhancements with its price. Two pieces alike in item and price each need their own hover, and `could not read` means to try again.
-When you visit the shop again within 7 days, a piece you hovered before does not ask again, also when it has sold, unless LeafPeek cannot tell it from another one.
-While something is missing, the panel says what, and what to do, such as `Move the mouse off the list to read the row`. Prices are recorded with or without this.
-A piece you hovered is compared only with others that were hovered and have the same main stats (for a weapon its attack, for a hat its STR, DEX, INT, LUK, critical stats and accuracy) and the same enhancements left, seen in the last 30 days.
-Once 3 other shops had sold such a piece, its row shows the percent and the market value as above, with the age of the newest price: `880K, market sold 1.00M, 12d ago`. Until then it says what the piece is and the few prices
-it sold for: `DEX 6, 7 left` and `2 shops sold 320K-410K`. `clean, average` is a piece with the usual main stats and all its enhancements left; below any other piece stands what that one goes for: `clean, average: sold 15,000`. In your own shop, what shops ask for such pieces is shown too: `DEX 7, 7 left` and `880K, market listed 1.00M`.
-Equipment that takes no scrolls is priced by its name, like other items. A name that different items share, such as Leaf, gets only the recorded price and `market -`, and so does equipment you did not hover. What is shown beside a row needs `--overlay`.
-
-Each of these can be hidden: open Settings on the game, choose the Market Analyzer, and turn off Deals, Values, Own prices or Checks. Its web page and its records stay the same.
-
-Its card on the web page's Overview lists the rows of the open shop that are in sight, in the shop's order, each with its percent and its price for one. Only a price that reaches your good or bad deal setting is green or red there,
-`hover` stands where a row still waits for your mouse, and a violet row is covered now and shown as it was last read.
-
-On its page on `leafpeek run`'s web page, "Under the mouse" shows the name and stats read of the item you hold the mouse on, and says whether they are kept for its row or what to do. "Shop open now" shows the same for each row of the shop open in the game, your own shop too, with how many shops a market value rests on, or why there is none. A row that something covers stays there as it was last read, in violet, and says how long ago that was.
-
-Where the seller's name does not read, mostly because the seller's own character stands over it, the rows that read are shown all the same, on the game and on the page, but nothing of the shop is recorded, and no deal is marked: it can be your own shop.
-Under the name of equipment that can be scrolled stand the stats and enhancements left that your hover read, or `not checked`.
-Below that it lists every item it has recorded, with its icon, what it sold for and what it is listed for, the lowest price now and how the price went over
-the last 7 days. Click an item in any of these lists, or search for it, to see its price history, your own last price and who lists it now. 
-For equipment that can be scrolled the list has the prices of a `clean, average` piece, from the pieces you hovered in the last 30 days, and `none checked: hover one` where there are none. Click it to see the prices of pieces with other
-stats: `Show` picks a piece that was seen, and buttons such as `DEX 6` or `0 left` change one number. The figures, the history and the lists of what is for sale and what was sold then show only pieces with those stats.
-Rows that you did not hover stand apart, under "Not checked", and count for no price.
-
-Below the list are the newest listings.
+*The Market Analyzer's page, with the shop that is open in the game. The data is invented.*
 
 ### Your own
 
@@ -376,6 +357,8 @@ show names alone. The `leafpeek tables` commands, for developers, also download 
 `description-font` run parts of LeafPeek elsewhere ([docs/displays.md](docs/displays.md)) or teach it new pictures.
 
 ## Using LeafPeek from Python
+
+[docs/for-developers.md](docs/for-developers.md) compares this with the other ways to build on LeafPeek.
 
 ### An example
 
@@ -466,11 +449,15 @@ The events ([design, section 7.5](docs/design.md#75-events)) include:
 
 ## Documentation
 
+- [docs/privacy.md](docs/privacy.md): what is read, what is kept, where, and who can see it.
+- [docs/for-developers.md](docs/for-developers.md): what LeafPeek does for a tool of yours, and the ways to use it.
+- [docs/bundled-plugins.md](docs/bundled-plugins.md): what the Progression Tracker and the Market Analyzer show.
 - [docs/design.md](docs/design.md): the design, the rules, and every interface in full.
 - [docs/compatibility.md](docs/compatibility.md): what LeafPeek is known to work with — systems, browsers, window sizes and
   UI Size — and what is untested.
 - [docs/plugins.md](docs/plugins.md): the overlay and settings window, settings, logs, and writing plugins.
 - [docs/displays.md](docs/displays.md): running without an overlay, web pages, and browser screen sharing.
+- [docs/browser-reader.md](docs/browser-reader.md): the files with which a web page reads the game.
 - [docs/recordings.md](docs/recordings.md): recordings, captures and debug pictures.
 - [docs/game-data.md](docs/game-data.md) and [docs/items.md](docs/items.md): the game's items and maps, and how items are
   recognised.
