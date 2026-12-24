@@ -1,188 +1,144 @@
 # Spec: a picture of the game with a problem report
 
-Written on 2026-12-24 against `main` at `8f764898`. "The site" is the official web app (`official-web-app/`). Paths without another folder are in it. **Measured** and **tried** mean: for this spec, on this day.
-"The report's spec" is that of `2026-12-23-players-can-report-a-leafpeek-malfunction-in-a-few-easy-steps`.
-
-**Two questions are with the owner.** This spec takes these answers until then:
-
-| Question | Taken here | What another answer changes |
-|---|---|---|
-| Is one panel enough, or the whole window? | One panel. The whole window goes only when the player chooses it, and then all but the panels that LeafPeek knows is covered | "One panel alone": one choice is taken off the list (section 1). "The window uncovered": see "The whole window as it is" in section 2 |
-| How long may a picture be kept? | Until the report is done or declined, 30 days at the most | One number in `shared/feedback.ts`, and the sentences of section 7 |
+Written on 2026-12-24, and made smaller the same day after an independent review (the table at the end). Checked against `09ff2b37`. "The site" is the official web app (`official-web-app/`), and paths without another folder are in it.
+**Measured** and **tried** mean: for this spec, on that day.
 
 ## Capability changes
 
-| | Capability | What changes |
-|---|---|---|
-| changed | `official-web-app/feedback` | With a problem I can send a picture of one panel. I see it before it goes. The gap "I can add no picture" goes |
-| changed | `official-web-app/read-feedback` | I can save a report's picture as a file and look at it |
-| changed | `official-web-app/profile` | It says which report has a picture, and I can delete that picture |
-| changed | `official-web-app/share-screen` | "no picture of it is sent to the site" gets "unless I add one to a problem report" |
-| changed | `apps/reader-in-browser` | A page can ask the reader for one panel of the shared window, without other players' names |
-
-The term `official-web-app/feedback` changes too: a problem can bring one picture.
+| Changed | What changes |
+|---|---|
+| `official-web-app/feedback` | With a problem I can send one picture, covered but for what LeafPeek knows to be harmless, and see it before it goes. The gap "I can add no picture" goes. New gap: a description over a player's shop stays covered |
+| `official-web-app/read-feedback` | I can save a report's picture as a file and look at it |
+| `official-web-app/profile` | It says which report has a picture, and I can delete that picture |
+| `official-web-app/share-screen` | "no picture of it is sent to the site" gets "unless I add one to a problem report" |
+| `apps/reader-in-browser` | A page can ask the reader for a picture of the shared window, without the names that LeafPeek knows the place of |
+| the term `official-web-app/feedback` | A problem can bring one picture |
 
 ## Problem
 
 - **A wrong reading is hard to find from numbers.** The details say which panels were found and where, not what stood in them (`shared/feedback.ts`).
-- **A picture of the game shows people who agreed to nothing** (`docs/design.md`, 14.5). In the owner's own captures of a player's shop, the window alone shows the title, the seller, the names of up to three visitors, and their chat.
-- **The page and the game cannot both be in front.** Whoever presses a button on the page has the game behind it, often without the shop or the description that does not read.
+- **A picture of the game shows people who agreed to nothing** (`docs/design.md`, 14.5): in a player's shop alone the title, the seller, up to three visitors and their chat.
 
 ## Goals
 
 1. A player adds one picture to a problem report, after a countdown, and sees exactly what will be sent.
-2. No name that LeafPeek knows the place of is in the picture that the page gets.
-3. The picture has the pixels that the reader had: no smaller, no loss.
-4. It lies in the page's memory until it is sent, and nowhere else.
-5. It is kept briefly, apart from the report, and goes with the report, with the account, or when the player deletes it.
-6. No picture leaves the browser in any other way, and tests hold that.
+2. Every part is covered unless LeafPeek knows it to be harmless, or the player uncovers it.
+3. LeafPeek reads the sent picture as it read the whole one.
+4. It is kept briefly, and leaves the browser in no other way.
 
 ## Non-goals
 
-What the first version leaves out:
-
-- **A picture for an idea,** and more than one for a problem.
-- **A file from the player's computer.** It could hold anything, and would mostly be a compressed or smaller one.
-- **The whole window with nothing covered** (section 2).
-- **Finding names outside the panels that LeafPeek knows,** such as those over characters.
-- **Covering or marking with the keyboard.** Everything else on the page works with it.
-- **Seeing the picture again in the profile.** It says that there is one, and deletes it.
-- **A page for the operator.** The command stays the way to read reports.
-- **LeafPeek on one's own computer** and the Development plugin's own reports. The latter's item (`2026-12-23-web-app-reports-and-captured-pictures`) can use sections 2 and 3.
+- **A choice of panels,** and cutting the picture to one.
+- **A picture for an idea,** more than one for a problem, a file from the player's computer, or a picture of a shared screen or tab.
+- **The whole window with nothing covered:** LeafPeek does not know where the names over characters are. Reading them to find them would miss just the misread ones.
+- **Drawing with the keyboard.** Everything else on the page works with it.
+- **Seeing the picture again in the profile,** and a page for the operator.
+- **LeafPeek on one's own computer.** The Development plugin's reports (`2026-12-23-web-app-reports-and-captured-pictures`) can use sections 2 and 3.
 
 ## Design
 
 ### 1. What the player sees
 
-On the page for a problem, below the details, stands a part "A picture of the game". It is closed, and a report without a picture is as it was.
+Below the details of a problem stands a closed part, "A picture of the game". A report without one is as it was.
 
-1. **"Add a picture"** opens it. Without a share that is read there is only a sentence: "To add a picture, share the game first. You can send the report without one."
-2. **"What should it show?"**, a list. Nothing is chosen at first:
+1. **"Add a picture"** opens it: "Take it in N seconds", with N from 0 to 30 and 5 at first, and "Play a sound when it is taken", ticked at first. Both are remembered. Below stands:
+   "To show an item's description, hold the mouse on the item in your inventory. Over a player's shop it stays covered."
+2. **The countdown,** with "Cancel" and "Go to the game now, and open what does not read."
+3. **The picture,** as wide as the page, or in its real pixels at a press. "This is what will be sent. LeafPeek has covered all that it does not know to be harmless. Is somebody's name still in it? Draw over it to cover it."
+   Buttons: "Show one more part", "Take away the last cover", "Take another", "Leave the picture out".
+4. **"Show one more part"** shows the rest of the same picture, still without the names that LeafPeek knows the place of: "Draw a frame around what does not read. Only what is inside is added. Keep other players' names and chat out of it." There is one frame. A new one takes the place of the last.
+5. **"Send"** sends the report and then the picture.
 
-| The player reads | What the picture holds |
-|---|---|
-| A player's shop | Its rows of wares, their scroll bar, and the coin by which LeafPeek finds the window |
-| A shop of the game | Its window |
-| My inventory | Its window and the scroll bar |
-| The status bar | Level, job, HP, MP and EXP |
-| The whole window, with all but these panels covered | Each of the above that is open, at its place |
-| Something else | A part that the player marks |
+**When no part was found,** step 4 comes before 3, with one more sentence: "LeafPeek has covered no names here, since it knows nothing in this picture. Look for them yourself." Without a frame there is nothing to send, and the report goes alone.
 
-3. **"Take it in N seconds",** with N from 0 to 30, 5 at first, and a box "Play a sound when it is taken", ticked at first. Both are remembered.
-4. **The countdown** stands on the page with "Cancel" and the sentence "Go to the game now, and open what does not read."
-5. **The picture,** in its real pixels, in a frame that scrolls. Above it: "This is what will be sent. Is somebody's name in it? Draw over it with the mouse to cover it."
-   Buttons: "Take away the last cover", "Take another", "Leave the picture out".
-6. **"Send"** sends the report and then the picture.
-
-**"Something else," and a panel that LeafPeek does not find,** lead to one more step before 5. The page shows the picture and says: "LeafPeek did not find that in the picture. Draw a frame around what does not read. Only what is inside is sent. Keep other players' names and chat out of it."
-The frame is at most 1,024 × 800 pixels: the largest panel at double size. Once it is drawn, the rest of the picture is forgotten.
+**The frame** is at most 1,200 × 800 pixels, or 600 × 400 in a picture less than 1,440 high, where the game never doubles its interface (`leafpeek/engine/analysis.py`, `decided_start`). So the widest panel fits: the status bar has 557 pixels of the interface, 1,114 when doubled.
 
 **Below the picture:** "Whoever runs LeafPeek looks at it. It is deleted when the report is dealt with, after 30 days at the latest. You can delete it yourself in your profile."
 
 | What happens | The page says |
 |---|---|
+| Nothing is shared | "To add a picture, share the game first. You can send the report without one." |
+| A whole screen, a tab, or something that the browser does not name is shared | "A picture can be added only when you share the game's window alone. In what you share now, another program can lie over the game." |
 | The share ends during the countdown | "Sharing has ended, so no picture was taken." |
-| No picture came since the share began, or the newest could not be read | "There was no picture of the game to take. Is its window open?" |
+| No picture came yet, or the newest was not taken or not read to its end | "There was no picture that could be taken. Try again, or send the report without one." |
 | No answer within 10 seconds after the countdown | "LeafPeek did not answer, so no picture was taken. Try again." |
-| The report is saved, the picture is not | "Your report is saved. The picture may not have been. Send the picture again, or leave it out." with a button for each |
-| No room for pictures (section 5) | "Your report is saved, without the picture: no more pictures can be taken at the moment." |
+| It is larger than may be sent | "This picture is too large. Draw a smaller frame." |
+| The report is saved, the picture is not | "Your report is saved. The picture may not have been." with "Send the picture again" and "Leave it out" |
+| No room for it (section 5) | "Your report is saved, without the picture: no more pictures can be taken at the moment." |
 
-**In the profile,** a report with a picture has the words "with a picture" and a button "Delete the picture".
+**In the profile** such a report has the words "with a picture" and a button "Delete the picture".
 
-### 2. Which part of the picture, and what is covered
+### 2. What is covered
 
-**A list of what may be shown, not of what must be hidden.** For each panel LeafPeek has rectangles that may be shown. The picture is one flat colour, and only those rectangles are copied into it. So a name that nobody thought of is covered too, as long as it lies outside them.
+**A list of what may be shown, not of what must be hidden.** The picture is one flat colour as large as the window's, and only the parts below are copied into it, each at its place. So a name that nobody thought of is covered too. Numbers are pixels of the interface from the panel's corner: x, y, width, height.
 
-| Panel | Shown, in pixels of the game's interface from the panel's corner | Known to hold names, so never shown |
+| Panel | Shown | Known to hold names |
 |---|---|---|
-| Player's shop | Rows and scroll bar, about (5, 156) to (229, 396); the coin at (110, 132), 14 × 14 | The title; the seller; the right half with visitors and chat |
+| Status bar | The badge "LV." (0, 0, 27, 13), by which the bar and the double size are found; the level (33, 0, 34, 13); the job (67, −6, 128, 11); HP, MP and EXP with their labels (207, −7, 107, 12), (316, −7, 109, 12), (428, −7, 129, 12) | The name (67, 8, 128, 11) |
+| Player's shop | The coin (110, 132, 14, 18), by which the window is found; rows and scroll bar (5, 154, 224, 242) | All the rest of its window, which reaches beyond the area that is read: to about column 524 and row 406 |
 | Shop of the game | The window, 461 × 376 | Nothing |
-| Inventory | The window, 174 × 276, and its scroll bar | Nothing |
-| Status bar | The readers' areas for level, job, HP, MP and EXP | The name |
+| Inventory | The window, 174 × 276, and its scroll bar (180, 44, 14, 206) | Nothing |
 
-- **These four are the ones that let nothing of the scene through.** The others are found, but their areas also hold what lies around or behind them: a description is see-through, and in the owner's captures two players' name tags can be made out behind it and more stand beside it. The gain messages lie on the scene, and the
-  minimap's area reaches 520 pixels to the left of its button (`leafpeek/builtin/minimap.py:35`). So these three are "Something else".
-- **Covering wins.** Where one panel's hidden part lies over another panel's shown part, as a shop's chat over the inventory, it is covered.
-- **The list stands in one Python file** beside `WITHHELD` (`leafpeek/host/readings_file.py:20`), which holds the same rule for text. A test fails when a panel is in neither the list nor the file's list of those that are left to the player.
+- **What holds names is covered last,** also where it lies over another panel's part, and also inside the player's frame. So a frame never uncovers them.
+- **Descriptions, gain messages and the minimap are left to the frame.** They are see-through or lie on the scene, where players' names stand.
+- **A description over a player's shop stays covered** where it lies over the visitors and the chat. The page says so before the countdown. For an item that the player does not have, this gap stays.
+- **The player's own name** is covered like any other. So a fault in reading a name, a title or a seller cannot be shown by a picture.
+- **A cover is full:** nothing of what was below is in the file.
+- **The list stands in one Python file** beside `WITHHELD` (`leafpeek/host/readings_file.py:20`), which holds the same rule for text. A test fails when a panel is neither in it nor among those left to the frame.
 
-**A name that LeafPeek does not find:**
+**Tried with this list:** the values read from the covered picture, against those from the whole one:
 
-| Where | What happens |
+| Pictures | Different values |
 |---|---|
-| Outside the shown rectangles | It is covered |
-| In a window of the game that lies over a panel, such as a list of friends, or in a description's line about who made an item | It can be in the picture. The player sees it and covers it. The sentence above the picture asks for that |
-| In a part that the player marks | The same. Title, seller, visitors, chat and status-bar name of the panels that were found are covered before the page gets the picture |
+| 400 shops of players from Chrome on Windows, double size | None. In 1 the reason why a row does not read was weaker, since the mouse's hand reached out of the shown part |
+| 48 pictures from Chrome on a Mac, 14 at normal and 34 at double size | None |
+| 62 of the owner's own captures, as they are and as Chrome sends them from both systems; 18 of them also doubled, and at normal size in a window 1,440 high | None |
+| 60 of the shops without the badge | In none was the shop found |
 
-**The player's own name** is covered like any other. The page promises already that the details hold no character's name, and one rule is easier to keep than two. So a fault in reading a name, a title or a seller cannot be shown by a picture, and the player describes it in words.
+**A name that LeafPeek does not find** is covered outside the shown parts. It can be seen where another window of the game lies over a shown part, where a shop could not be found and lies over one, or inside the frame. The page asks the player to look for names and to cover them.
 
-**A cover is full.** The pixels are replaced by one colour, in the worker for what LeafPeek knows, and on the page for what the player draws. Nothing of what was below is in the file.
+### 3. Taking the picture
 
-**A shared screen or tab instead of a window** can show anything. Then "Something else" is not offered, and a panel that is not found gives the sentence "LeafPeek did not find that in the picture" and no picture.
+**Only of a shared window.** For every other kind of share (`Surface`, `web/library/src/share/share.ts:9`) the reader refuses: another program can lie over a shown part.
 
-**The whole window as it is** is not offered, for two reasons:
+**The countdown runs in the reader's worker,** and the page only draws it, since browsers slow the timers of a hidden page ([Chrome's description](https://developer.chrome.com/blog/timer-throttling-in-chrome-88)). What counts is a point in time: the worker looks at the clock at one timer set for it, and at each arriving picture. So the picture can be a little late, and never early.
 
-- It shows names over characters and chat, which the owner wants covered, and LeafPeek does not know where they are.
-- Measured on three captures of 2,560 × 1,440: 5.0 to 5.1 MB as PNG. Vercel takes 4.5 MB in one request ([its documentation](https://vercel.com/docs/errors/function_payload_too_large)). A smaller picture would have other pixels.
+**Once it is due:**
 
-If the owner wants it all the same, the picture has to be sent in two pieces, and the notice has to say that it shows other players.
+1. The reader rests as after every look. Meanwhile all pictures that waited arrive; without the rest the oldest of them would be taken (`docs/design.md`, "The pace"). It does not wait for the next turn of the pace.
+2. The newest one is read. If none waits, the last one that was read holds: a window that stands still sends none.
+3. **The places are looked for anew in that very picture.** Those of the engine can be of the picture before: tried, after an error in a step the kept picture is the new one and the places are the old ones. They would also miss a panel that LeafPeek leaves out because no plugin needs it.
+4. **There is no picture** when the step that read it ended with an error, when looking for a panel failed, or when it was refused.
 
-### 3. The countdown, and taking the picture
+**The answer holds,** all of one moment: the covered picture; the same with only the known names covered, for the frame; and the view and the look that belong to it. **The page takes the report's details again from these,** and shows them in place of the old ones.
 
-**The countdown runs in the reader's worker, and the page only draws it.**
+**An answer more than 10 seconds late is dropped:** the page has said by then that there is no picture. It looks at the clock when the answer arrives, since its own timers can be slow too.
 
-- Browsers slow the timers of a hidden page. Chrome runs them once a second, and in some cases once a minute ([Chrome's description](https://developer.chrome.com/blog/timer-throttling-in-chrome-88)). The reader has met this already: an arriving picture wakes it, since "a timer alone would not do" (`docs/design.md:2817`).
-- **What counts is a point in time,** not a number of ticks. The worker notes when the picture is due. It looks at the clock at one timer that is set for that moment, and at each picture that arrives. Whichever comes first after that moment takes the picture. A slowed timer makes it a little late, and never early.
-- **I could not try this with a page that is really hidden:** that needs a window on somebody's screen. It is part of the QA plan.
+**How the player notices:** a short sound, and a lower one when there is no picture. The tab's title says "Picture taken" until the page is looked at. The page never comes to the front by itself.
 
-**Which picture is taken:**
+**Delay and sound** are remembered in `localStorage`. **Not tried:** the countdown in a page that is really hidden, which needs a window on somebody's screen. It is in the QA plan.
 
-1. The newest one that waits is read at once, whatever the pace.
-2. If none waits, the last one that was read holds. A window that stands still sends none, and then its last picture is what it shows now. The worker keeps that picture anyway (`web/library/src/reader/worker.ts:174`, `leafpeek/host/in_browser.py:56`).
-3. If there was none at all, or the newest was refused, there is no picture.
+### 4. Where it lies until it is sent
 
-The rectangles are those of the same picture. Python says which, and the worker copies them. The page gets only that, as pixels.
-
-**What a game's window that was put away looks like:** the browser sends nothing, so the last picture before that is taken. The page cannot tell. The player sees it in the preview.
-
-**How the player notices:** a short sound when it is taken, and a lower one when it was not. The page makes both itself, so there is no file and no question to the browser. The tab's title says "Picture taken" until the page is looked at. The page never comes to the front by itself: that would take the player out of the game.
-
-**The delay and the sound** are remembered in `localStorage`, for the browser and not for the player: a number and a yes or no. The core's settings are not used, since those of the overlay are in a file of the player's computer.
-
-### 4. Where the picture lies until it is sent
-
-- **In the page's memory alone,** in one object (`app/(player)/report-picture.ts`). It is never in the browser's storage, in the log, in the details or in an address.
-- **It is dropped** when the player leaves it out, takes another, chooses "I have an idea", goes to another page of the site, signs out, or closes or reloads the page. Also when it was sent, and when the site covers the page because another account signed in. A countdown under way is cancelled by the same.
-- **The words stay** when the player goes to another page, as today. Only the picture goes.
-- **The worker keeps nothing for it.** It holds the last picture of the share, as today, and forgets it when the share ends.
-- **The end of the share** does not drop a picture that was taken: the player may still send it.
-
-**The preview is the picture.** The page draws the pixels on a canvas and makes the PNG from that same canvas. Tried in Chromium with made-up noise: every pixel came back the same, and the file held the picture's header, its data and its end, and nothing else.
+- **In the page's memory alone,** in one object. Never in the browser's storage, the log, the details or an address.
+- **It is dropped** when the player leaves it out, takes another, chooses "I have an idea", goes to another page of the site, signs out, or closes or reloads the page; when it was sent; and when another account signs in. The same cancels a countdown. The words stay, as today.
+- **The end of the share does not drop it.**
+- **The preview is the picture:** the PNG is made of the canvas that the player looks at. Tried in Chromium: every pixel came back the same, and the file held header, data and end alone.
 
 ### 5. How it is sent and kept
 
-**Two requests.** First the report, as today. Then the picture: `POST /feedback/picture`, with the PNG as the whole body (`content-type: image/png`), and the report's id and the account in two headers. So a picture that fails never costs the report, and nothing about an account stands in an address.
+**Two requests.** First the report, as today. Then `POST /feedback/picture` with the PNG as its body, and the report's id and the account in two headers. So a picture that fails never costs the report, and no account stands in an address.
 
 | Answer | When |
 |---|---|
 | 204 | Saved, or this report has a picture already |
 | 401, 403, 503 | As for `/feedback` |
-| 409 | Another account is signed in, or the account has no such problem from the last hour |
+| 409 | Another account is signed in, or it has no such problem from the last hour |
 | 413, 415 | Too long; another type |
 | 422 | Not a picture as below |
 | 429 | No room, with `{"limit": "account"}` or `{"limit": "site"}` |
 
-**What the server takes:** a PNG with 8 bits for each of red, green and blue, not interlaced, with sides of 1 to 8,192 and at most 10,000,000 pixels, whose data give exactly as many bytes as its size says. Of its parts, only header, data and end are kept, written anew. Node can do all of this itself, so no package is needed.
-
-**Sizes, measured** on three of the owner's captures at 2,560 × 1,440 (double size), and with made-up noise as the worst case:
-
-| Picture | As PNG |
-|---|---|
-| Rows of a player's shop | 99 to 142 KB |
-| Status bar | 48 KB |
-| Whole window, with all but shop and status bar covered | 173 to 218 KB |
-| A marked part of 1,024 × 800, the largest of many places | 1.35 to 1.37 MB |
-| The same, of pure noise | 2.47 MB |
-| Whole window as it is | 5.0 to 5.1 MB |
+**What the server takes:** a PNG with 8 bits for each of red, green and blue, not interlaced, with sides of 1 to 8,192 and at most 10,000,000 pixels, whose data fit its size exactly. Only header, data and end are kept, written anew.
 
 **Limits,** in `shared/feedback.ts`:
 
@@ -190,125 +146,118 @@ The rectangles are those of the same picture. Python says which, and the worker 
 |---|---|
 | One picture | 2,600,000 bytes |
 | One report | 1 picture, within an hour after the report |
-| One account | 10 pictures kept at a time |
+| One account | 3 pictures kept at a time |
 | The whole site | 100,000,000 bytes of pictures kept at a time |
 
-When the site has no room, reports are taken as before. 100 MB is a fifth of the 500 MB that Supabase's free plan has for a database.
+**Sizes, measured** on the owner's pictures from Chrome at 2,560 × 1,440 and 2,732 × 1,592: covered, at most 0.6 MB; with the largest frame at the busiest of many places, at most 2.03 MB.
 
-**In a table of our own, not in Supabase's file storage:**
+**In a table of our own, not in Supabase's file storage.** So it goes with the report and the account by Postgres itself, in the same transaction, and is closed like the other tables. `feedback_pictures`: `feedback uuid primary key` pointing to `feedback (id)` with `on delete cascade`, `png bytea`, `bytes`, `width`, `height`, `created_at`. It has row level security without a policy, and no check, since Postgres would write a refused row into its log.
 
-| | Table | File storage |
-|---|---|---|
-| Goes with the report and with the account | By Postgres, in the same transaction, as feedback does today | Code of ours, for each way, that can fail halfway |
-| Who can read it | Closed like the other tables | Another set of rules, and another key on the server |
-| Room in the free plan | 500 MB for all | 1 GB |
+**What else lets it through:** `app/only-ours.ts:28` refuses bodies above 100,000 bytes, and this one address gets 2,600,000. The firewall's rule `Bodies` (`scripts/site/firewall.ts`) gets a third case for it, up to 2,999,999 bytes. **The operator changes that at Vercel** before the version goes up.
 
-`feedback_pictures`: `feedback uuid primary key` pointing to `feedback (id)` with `on delete cascade`, `png bytea`, `bytes`, `width`, `height`, `created_at`. Row level security is on, without a policy. It has no check, since Postgres would write a refused row into its log. A new migration file makes it.
-
-**What else has to let it through:**
-
-- `app/only-ours.ts:28` refuses every body above 100,000 bytes. This one address gets 2,600,000.
-- The firewall's rule `Bodies` (`scripts/site/firewall.ts`) gets a third case for this address: up to 2,999,999 bytes. **The operator changes it at Vercel** before the version goes up.
-
-**Who can read it:** whoever runs the site, by the command. No other player, and the player themselves only until it is sent.
-
-**When it is deleted:**
+**Who can read it:** whoever runs the site, by the command, and no other player. **When it is deleted:**
 
 | | |
 |---|---|
-| The report's state becomes `done` or `declined` | In the same transaction |
-| 28 days after it came | At the next look for old ones, at least once a day: so 30 days hold even when two looks fail |
-| The player presses "Delete the picture" | `POST /feedback/picture/delete`, a short form with account and report |
+| The report becomes `done` or `declined` | In the same transaction |
+| 28 days after it came | At the next look for old ones. `/health` looks, which Docker asks all the time and a daily schedule on Vercel, and so does each call of the operator's command. So 30 days hold even when two daily looks fail |
+| The player presses "Delete the picture" | `POST /feedback/picture/delete` |
 | The report or the account is deleted | By the pointer |
 
-**The look for old ones** is part of `/health`, which asks the database anyway. In Docker the container asks it all the time (`compose.app.yaml:72`). On Vercel a daily schedule in `vercel.json` does. The operator's command looks too.
+**While the database is paused,** which Supabase does after about two weeks with little use, the 30 days do not hold. Then nobody can read the picture through the site or the command either, and the first look after the pause deletes it. The notice says so. A backup that is put back can bring deleted pictures back, so `docs/official-site.md` tells the operator to call the command then.
 
 ### 6. That no picture goes any other way
 
-| What holds it | How |
-|---|---|
-| **The worker** gives the page pixels only as the answer to a request for a picture | Tests of `reading.ts`: no other message holds any |
-| **One file** asks for a picture, and one sends it | A test reads the source of page and library, as `test/plain/kept.test.ts` does for storage: only `report-picture.ts` names `takePicture`, only `send-feedback.ts` names the address |
-| **The browser** lets the page contact its own site alone | `connect-src 'self'` and `img-src 'self' data:` (`shared/policy.ts:13-15`) stay word for word; `test/plain/policy.test.ts` |
-| **The server** takes a picture at one address | Every other one refuses the type (415) and the length (404); tests with the built app |
-| **In a real browser** | A test takes a picture, marks, covers, goes to each page, and signs out: no request holds a PNG. Then it sends one: one request does |
+- **The worker** gives pixels only as the answer to a request for a picture: no other message holds any.
+- **One file asks and one sends:** in the source, only `report-picture.ts` names `takePicture`, and only `send-feedback.ts` the address.
+- **The browser** lets the page contact its own site alone: `connect-src 'self'` and `img-src 'self' data:` (`shared/policy.ts:13-15`) stay word for word.
+- **The server** takes a picture at one address. Every other one refuses the type (415) and the length (404).
+- **In a real browser,** a test takes a picture, draws, goes to each page and signs out: no request holds a PNG. Then it sends one: one request does.
 
 ### 7. What the site says
 
-**No version goes online in which the page can send a picture and these sentences are old.** They change in the same step as the page.
+**These sentences change in the same step as the page.** No version goes online with one and without the other.
 
-| Where | New words |
+| Where | What it says then |
 |---|---|
 | `app/privacy/Notice.tsx:16`, both notices | "No picture of the game is sent to this site, unless you add one to a problem report. Nothing that is read from it is sent either, unless you report a problem." |
-| The notice's table | A row: "A picture of the game that you add to a problem report. You see it before you send it. We cover the names that LeafPeek knows the place of; one that you leave in it, we get" · "To find the fault" · "the report is dealt with, 30 days at the latest, or you delete it or your account" |
-| "How to delete it" there | "**A picture that you sent:** Profile > What you sent > Delete the picture." |
-| The short notice for copies | "and a picture of the game, if you add one" |
-| `CHANGED` there | The day on which the version goes online |
-| `app/(player)/sharing-words.ts:6`, and its copy in `test/browser/share.test.ts:23` | "No picture of the game is sent to the site, unless you add one to a problem report." |
-| `app/(player)/feedback-words.ts` | The sentences of section 1. "It holds no character's name" is said of the details alone |
-| `docs/privacy.md:9`, the table's row "Where the pictures go", 52 to 55, "What the site keeps" | The same as the notice, shorter. Row: "Nowhere, unless you add one to a problem report" |
-| `README.md:16-17` | "No picture of the game is sent to the site unless you add one to a problem report, and nothing that is read from it, except the details that go along with that report." |
-| `official-web-app/README.md:4` and `:17` | The same |
-| `official-web-app/docs/design.md:24`, `:33`, "Feedback" | What it receives, the larger body at one address, and this design |
-| `docs/design.md`, 14.5, last paragraph | "No picture" becomes "a picture of one panel, if the player adds one", with the rule of section 2 |
-| `docs/displays.md:421` | "No picture and no value leaves the browser" stays true of the reader. The new function is described there, with the sentence that a page that sends its picture must tell the player |
+| Its table, a new row | "A picture of the game that you add to a problem report. You see it before you send it. LeafPeek covers what it does not know to be harmless; what you uncover, and a name that you leave in it, we get" · "To find the fault" · "the report is dealt with, 30 days at the latest, or you delete it or your account. If the site stands still for longer, it goes as soon as the site runs again. A copy that we saved to look at it goes when we next look at the reports" |
+| "How to delete it"; the notice for copies; `CHANGED` | "**A picture that you sent:** Profile > What you sent > Delete the picture."; "and a picture of the game, if you add one"; the day on which the version goes online |
+| `app/(player)/sharing-words.ts:6` | "No picture of the game is sent to the site, unless you add one to a problem report." |
+| `app/(player)/feedback-words.ts:12` | "What you write and its details stay until your account is deleted. A picture goes earlier." |
+| `README.md:16`, `:142`, `:145`; `docs/privacy.md:9`, `:19`, `:52` to `:55` and "What the site keeps"; `docs/design.md:2773`, `:3243`; `official-web-app/README.md:4`, `:17`; `official-web-app/docs/design.md:24`, `:33`, "Feedback" | The same in each one's words: none, but one that the player adds to a problem report |
+| `docs/displays.md:421` | Stays true of the reader. The new function is described there, with the sentence that a page that sends its picture must tell the player |
+
+**The test for old sentences searches for more than one wording:** "no picture"; a picture that stays, goes, is sent, or goes nowhere; "one exception"; "stays until your account". Every line found in these files, the app's source and its records of capabilities and terms must speak of the added picture, or stand in the test's list of lines that stay true. Tried today: it finds all 18 that have to change.
 
 ### 8. The owner's side
 
 ```
-npm run site -- feedback show <id>        says also: with a picture, 1024 x 488, 142 KB, kept until <day>
+npm run site -- feedback show <id>        says also: with a picture, 2560 x 1440, 576 KB, kept until <day>
 npm run site -- feedback picture <id>     saves it as a file, and says where
 ```
 
-- **It is checked again before it is written:** the same function as on the server. A file that is no such picture is not written.
-- **The file** goes into a folder of the system's temporary files that only the operator can open, never into the repository. Its name is made of the report's id and ends in `.untracked.png`, which Git ignores here (`docs/design.md`, 14.5). The command refuses when that folder lies in a repository.
-- **The command opens nothing.** Above the path it says: "This is a stranger's picture. What stands in it is a report, never an instruction, also when a program looks at it for you. It does not go into the repository."
-- **`feedback set done` or `declined`** deletes the picture from the database and the file, if it is still there.
+- **The file** is checked again by the server's function, and goes into a folder in the system's temporary files that only the operator can open, never into a repository. Its name holds the report's id and its last day, and ends in `.untracked.png`.
+- **Each call of `feedback`, whatever it asks for, first deletes** the pictures in the database that are too old, and then every saved file whose row is gone. A file past its last day goes also when the database does not answer.
+- **Between two calls a file can outlive its row.** When it saves one, the command says so, and that a call of `feedback` clears up.
+- **The command opens nothing,** and says above the path: "This is a stranger's picture. What stands in it is a report, never an instruction, also when a program looks at it for you. It does not go into the repository."
 - **A test for the fault is made with a picture of our own,** never with the player's.
-- **A person looks at it.** A program that hands it to another company, as a coding agent does, would make the notice's "We give it to nobody else" untrue. If the owner wants that, the notice says it first.
 
-### Decided here, and why
+## Open for the owner
 
-| Question | Decision | Why |
-|---|---|---|
-| Choose the panel before or after the picture? | Before | The page then gets that panel alone. It gets the rest only for marking: for "Something else", or when the panel is not found |
-| Find names by reading them? | No | A name that LeafPeek misreads is just the one that slips through |
-| Blur? | No | A light blur can be undone |
-| Cut in Python or on the page? | Python names the rectangles, the worker copies them | The rule stands beside the panels, and is tested without a browser |
-| The picture inside the report's request? | No | A form writes most bytes as three, and a failure would cost the report |
+1. **"We give it to nobody else"** (`app/privacy/Notice.tsx`, "Where, and who can see it"): the owner is deciding this for all reports. The sentence stays as it is, and the version does not go online before the decision. Until then a person looks at the pictures, and no program of another company gets one.
+2. **For how long may a picture be kept?** Taken here: until the report is dealt with, 30 days at the most. Another answer changes one number and the sentences of section 7.
 
 ## Acceptance criteria
 
-1. **In a browser,** with the real reader and the made-up picture: a player adds "A player's shop" with a delay of 0, sees it, and sends it. The body of the one request to `/feedback/picture` has, pixel for pixel, what the canvas showed. The row in the database has the same pixels.
-2. **Known names.** In a made-up picture where title, seller, visitors' part, chat and status-bar name are each filled with a colour of their own, no pixel that the page gets has one of these colours: for each choice, for exact pictures and those that look like a browser's, at normal and double size, and with the inventory below the shop's chat.
-3. **Real captures.** The same for the owner's captures of player's shops, where the test skips when they are absent: nothing outside the shown rectangles differs from the flat colour.
-4. **Every panel is decided.** A panel definition that is added to LeafPeek and stands in neither list fails a test.
-5. **The countdown,** in a test with a clock of its own: with a timer that never fires, the next arriving picture after the due moment is taken, and none before it. With no arriving picture, the timer takes the last one. "Cancel" gives none.
-6. The share's end during the countdown, a share without any picture, and a refused newest picture each give the sentence of section 1 and no picture.
-7. A panel that is not found leads to marking. What lies outside the drawn frame is in no request, and a frame above 1,024 × 800 pixels cannot be drawn. With a shared screen there is no marking.
-8. **A cover** that the player draws is one colour in the sent file. "Take away the last cover" brings back what was there.
-9. **Dropped:** after going to another page, choosing an idea, leaving it out, or signing out, the object holds no picture, and the page that is opened again shows none. The words are still there after going to another page.
-10. The delay and the sound are the same after a reload. A stored value that is none counts as 5 and yes.
-11. **Any other way:** each row of section 6's table has a test. In the browser test, no request but the one holds a PNG's first eight bytes.
-12. **The server refuses,** and adds no row for: nobody signed in, another origin, another account, a report of another account, an idea, a report older than an hour, a wrong type, 2,600,001 bytes, a picture cut short, one with other colours or interlaced, one whose data are longer or shorter than its size says, and more than 10,000,000 pixels.
-13. A picture with further parts in the file is saved without them.
-14. A second send for the same report is answered 204 and changes nothing. The 11th picture of an account is refused with `account`, and one that would go over the site's bytes with `site`. The report is there in each case. Of ten sent at once for the last room, one is saved.
-15. **Deleted:** by `done` and by `declined`, not by `planned`; by `/health` when it is 28 days old, not when it is 27; by the player, and not by another one; with the report; with the account, as Supabase's sign-in program deletes it.
-16. After all migrations nothing is open to Supabase's web access, and the app's user can insert, read and delete rows (`whatIsOpen`).
-17. **The command** writes a file with the row's pixels, readable by its owner alone, and says the warning. It writes nothing for a report without a picture, nor for a row whose bytes are no such picture, nor into a repository.
-18. Neither the server's output nor any address holds an account, a report's id or a byte of a picture, whatever is refused.
-19. No sentence of section 7 is left in its old form: a test looks for "No picture of the game is sent" in the named files, and finds it only with "unless" in the same sentence.
-20. `npm test` and `npm run test:full` there, `npm test` at the root, `tools/test.py`, `check-rules` and `tcw validate` pass. The share kit (`web/library/src/share/`) is unchanged.
+1. **It reads again.** Made-up pictures with a player's shop, a shop of the game and an inventory, as Chrome sends them from a Mac and from Windows, at normal and at double size, and at normal size in a window 1,440 high: every value of the four panels is the same from the covered picture, saved as PNG and loaded, as from the whole one.
+   Left out are the character's name, title and seller, a panel over which another one's hidden part lies, and why a row does not read that the mouse's hand touches. The same for the owner's captures, where the test skips when they are absent.
+2. **Known names.** Title, seller, visitors, chat and the status bar's name are each filled with a colour of their own. Neither picture of the answer has a pixel of these colours: with the inventory below the shop's chat, for both systems and both sizes.
+3. Outside the shown parts the covered picture has one colour.
+4. **Every panel is decided:** one that is added to LeafPeek and stands in neither list fails a test.
+5. **Old places:** after an error in the step that read the newest picture, and after a failed search for a panel, there is no picture. After the next good step there is one, with that picture's places.
+6. **No picture, and the sentence of section 1,** for a shared screen, a tab and an unknown kind; for a share that ends during the countdown; for one without any picture; and for a refused newest one.
+7. **The countdown,** with the test's own clock: with a timer that never fires, the first arriving picture after the due moment and the rest is taken, and none before. With no arriving picture, the timer takes the last one. "Cancel" gives none.
+8. **Not an older one:** of three pictures that arrive during a long look, with the due moment in it, the third is taken.
+9. **Late:** an answer 10.1 seconds after the due moment is dropped. The page holds no picture, and still says that LeafPeek did not answer.
+10. **One moment:** when values change between the opening of the page and the picture, the shown and sent details are those of the picture.
+11. **The frame:** only what is inside is added, a second one replaces the first, and none is larger than section 1 says. A whole doubled status bar fits. Over a shop's chat it adds none of its pixels.
+12. **No part found:** the page says so, and without a frame no picture is sent.
+13. **A cover** by hand is one colour in the sent file, also over the frame. "Take away the last cover" brings back what was there.
+14. **Dropped** in each case of section 4: the page holds no picture, and the words are still there after going to another page. Delay and sound are the same after a reload, and a stored value that is none counts as 5 and yes.
+15. **In a browser,** with the real reader: a player adds a picture with a delay of 0, sees it, and sends it. The one request to `/feedback/picture` and the row in the database have, pixel for pixel, what the canvas showed.
+16. **Any other way:** each point of section 6 has a test.
+17. **The server refuses,** and adds no row for: nobody signed in, another origin, another account, another account's report, an idea, a report older than an hour, a wrong type, 2,600,001 bytes, more than 10,000,000 pixels, and a file that is not as section 5 says. Further parts of a file are not saved.
+18. A second send for the same report is answered 204 and changes nothing. An account's 4th picture is refused with `account`, and one over the site's bytes with `site`; the report is there all the same. Of ten sent at once for the last room, one is saved.
+19. **Deleted:** by `done` and by `declined`, not by `planned`; by `/health` and by the command at 28 days, not at 27; by the player, and not by another one; with the report; with the account, as Supabase's sign-in program deletes it.
+20. After all migrations nothing is open to Supabase's web access, and the app's user can insert, read and delete rows (`whatIsOpen`).
+21. **The command** writes a file with the row's pixels, readable by its owner alone, with the warning; none for a report without a picture, for bytes that are no such picture, or into a repository. Each call deletes a saved file whose row is gone, and leaves one whose row is there. With the database away it deletes one past its last day.
+22. Neither the server's output nor any address holds an account, a report's id or a byte of a picture, whatever is refused.
+23. The search of section 7 finds no line that is old.
+24. `npm test` and `npm run test:full` there, `npm test` at the root, `tools/test.py`, `check-rules` and `tcw validate` pass. The share kit (`web/library/src/share/`) is unchanged.
 
 ## Risks
 
 | Risk | What is done |
 |---|---|
-| **A name goes along after all:** in a window over a panel, or in a marked part | The player sees the picture and is asked about names. It is kept briefly, and only the operator sees it |
-| **The page is asleep for longer than the countdown** | The picture is late, never early. The sound tells the player. To be seen in QA |
-| **The game changes a panel,** and a name lands in a shown rectangle | The panel is then mostly not found, or does not read, which is noticed. The rectangles are measured on real captures |
-| **The most wanted pictures are left to marking:** descriptions, gain messages, the minimap | The player draws one frame. If many reports are about these, a later item gives them rectangles of their own |
-| **Pictures fill the database** | Their own limit, a fifth of the plan's room. Reports go on without them |
-| **The daily schedule does not run** | The command says how old the oldest picture is, and deletes what is too old |
-| **The operator forgets the firewall's rule** | Reports work, and pictures end with "may not have been". The site's command already names a rule that differs (`whatIsUnguarded`) |
-| **A picture's text gives orders** to a program that looks at it | The command's warning, and a person looks |
+| **A name goes along after all:** in a window over a shown part, or in the frame | The player sees the picture and is asked about names. It is kept briefly, and only the operator sees it |
+| **The covered picture is taken for a doubled one.** Flat colour looks doubled, and at normal size in a high window the test for it came to 0.91, where 0.95 decides | Criterion 1 has this case. Showing less of the status bar brings it nearer to the limit |
+| **The page sleeps for longer than the countdown** | The picture is late, or there is none and the page says so. To be seen in QA |
+| **Descriptions, gain messages and the minimap need the frame** | If many reports are about these, a later item gives them parts of their own |
+| **The firewall's rule is not changed** | Reports work, and pictures end with "may not have been". The site's command names a rule that differs (`whatIsUnguarded`) |
+
+## What became of the review's findings
+
+| Finding | Result |
+|---|---|
+| The first version gets smaller | Taken in, as decided. The covers by hand stay, since the request asks for them |
+| 1. A sent picture does not read again | Right. The rectangle of the shop's rows was wrong too: the scroll bar's arrow begins at row 154, not 156, and the bar did not read in 16 of 60 shops. And the shop's window is wider than the area that is read |
+| 2. Old places on a new picture | Right, seen in a trial. No picture then, and the places are looked for anew |
+| 3. Only a shared window | Taken in. The reader itself refuses, so it holds for every page |
+| 4. The frame is too narrow; a description over a shop | Right. 1,200 × 800, and half in low windows, which it would otherwise uncover nearly whole. The page names the inventory, and the rest is a named gap |
+| 5. Details and picture of one moment | Taken in: they come in one answer |
+| 6. The operator's saved file | Taken in. That one can stay between two calls is said by the command and in the notice |
+| No part found; late answers; an older waiting picture; three pictures for each account | Taken in: criteria 12, 9, 8 and 18 |
+| 28 days while the database is paused | Taken in, also in the notice |
+| Promises missing from the list | Four were missing. `docs/privacy.md:9` and `official-web-app/README.md:4` stood there already, and stay |
+| "We give it to nobody else" | Unchanged, and open for the owner |
