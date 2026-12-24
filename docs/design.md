@@ -2254,6 +2254,8 @@ they came. While the inventory is closed each message counts at once. A tab in s
 
 - **The rule** is `leafpeek/plugins/progression_tracker/bag.py`, one `Bag` for each of equip, use and etc. It knows no clock, no panel and no file. Each look at a tab is compared with the first one. For what is only
   collected the rise in the bag is the count. In the use tab the larger of the messages and the rise was gained, and what is missing then was used or is gone.
+- **What was thrown down and picked up again** is no gain: a message within 30 seconds after as many were seen to go. In the use tab arrows, throwing stars and potions go several at a time and arrows drop by the bundle.
+  So there only a stack counts of which more left between two pictures than anybody uses in that time (10 a second), and only a message of as many. Else what was told is always a gain.
 - **A look** needs each of the 30 places read alike in two pictures in a row. `looks.py` gives it each new picture once.
 - **A tab of more than 30 places** is compared as a whole when its top and its end were read within 10 seconds and fit in just one way, with 3 different names in common. How far down the end lies is then kept for the session.
   Else each part is compared with itself alone, and can only raise a count. What the parts had found before the tab was first whole stays counted.
@@ -2262,6 +2264,9 @@ they came. While the inventory is closed each message counts at once. A tab in s
   may have been moved since. The things under it are left alone, and beside an empty place under it a look only raises counts.
 - **A shortened name** that fits several items of the game counts with the one thing in the bag that it fits. Where it fits several, only what the bag does not show stays under it.
 - **What is kept** is each item's count, tab, what was used and what the messages told (`tab`, `used`, `by_messages`); no look is. Each name is there once, so that an older version reads every count.
+- **A long session takes no longer than a short one.** The messages of each name have running sums, what went is forgotten once its message can no longer come, and what was found before a shop is added up once.
+- **Who is not asked for the inventory:** a player who clicked `Not now` and showed no tab, for the rest of that session; and anybody whose pictures come from a browser at the interface's normal size, where none is read.
+  A plugin is told of no browser. The tracker goes by running inside a page, and for `browser-app` by the name of its data folder.
 - **`checked in your bag`** stands only beside a difference between two looks at the whole etc tab, the first within 60 seconds of Start and before any message.
 
 Tried on 400 made-up grinds of ten minutes a case with 30% of the messages missed, for things that are only collected (`tests/made_up_grinds.py`; the item's `plan/model/model.py` prints them all):
@@ -2274,8 +2279,11 @@ Tried on 400 made-up grinds of ten minutes a case with 30% of the messages misse
 | Hand and descriptions in the way | 74% | 0% | 26% | 97% |
 | The same, with stacks moved, 40 places | 45% | 0.1% | 55% | 88% |
 | A shop, bag shown before and after | 69% | 0% | 31% | 99% |
+| Thrown down and picked up again | 98% | 1.9% | 0% | 101% |
 | Handed in or thrown away | 30% | 0% | 70% | 81% |
 | Everything at once, 40 places | 5% | 0.4% | 95% | 84% |
+
+In the use tab gained is the messages' 70% in every case, for an archer too, and never below what was told but for what was picked up again.
 
 Work item 2026-12-24-progression-tracker-the-player-shows-their-inventory-at-the-start-of-a-grind-so-that-the-drops-are-counted.
 

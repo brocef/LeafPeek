@@ -135,16 +135,6 @@ class Gone(NamedTuple):
         return abs(count - self.count) <= self.count // 10 if self.as_many else (count > 1) == (self.count > 1)
 
 
-class Left(NamedTuple):
-    """Several left a stack from one picture to the next, and in the use tab more than anybody uses in that time: thrown down, handed in, moved, or
-    read wrong."""
-
-    part: float | str | None
-    place: int
-    name: str
-    gone: Gone
-
-
 class Stretch:
     """The looks and the messages between two times at which comparing began anew."""
 
@@ -182,7 +172,7 @@ class Stretch:
         self.noted[name, gone.count > 1] = now
         messages = self.messages.get(name)
         if not messages or not messages.picked_up(gone.at, min(now, gone.at + BACK), gone.fits):
-            self.gone.setdefault(name, []).append(gone)
+            self.gone[name] = [*(one for one in self.gone.get(name, ()) if now <= one.at + BACK), gone]
 
     def is_back(self, name: str, time: float, count: int) -> bool:
         """Whether this message tells of some that were seen to go just before."""
@@ -245,7 +235,9 @@ class Bag:
         self._places: list[Placed | None] = [None] * SLOTS
         self._last: list[Place | None] = [None] * SLOTS  # what each place had, also if it was read only once or is forgotten since
         self._now: list[Placed | None] = [None] * SLOTS  # what each place had when it was last read in any picture, and when that was
-        self._left: list[Left] = []  # what left a stack, until a look shows whether the tab lacks it
+        # Of which thing several left a stack from one picture to the next, by the part and the place, until a look shows whether the tab lacks
+        # them: thrown down, handed in, moved or read wrong. In the use tab only when they are more than anybody uses in that time.
+        self._left: dict[tuple[float | str | None, int], tuple[str, Gone]] = {}
         self._seen: set[str] = set()  # the names of all looks
         self._fitting: dict[str, list[str]] = {}  # what `_fits` found, until there is another name
         self._visit = 0
@@ -415,8 +407,8 @@ class Bag:
         for i, place in enumerate(places):
             if place is None:
                 continue
-            if (now := self._now[i]) is not None and (went := _fewer(now[0], place)) > (1 if self.collected else A_SECOND * (time - now[1])):
-                self._left.append(Left(self._part, i, now[0].name, Gone(now[1], went, True)))
+            if (now := self._now[i]) is not None and place != UNNAMED and (went := _fewer(now[0], place)) > (1 if self.collected else A_SECOND * (time - now[1])):
+                self._left[self._part, i] = now[0].name, Gone(now[1], went, True)
             self._now[i] = place, time
             if self._before is None or self._before[i] != place:
                 if self._last[i] is None:
@@ -528,7 +520,8 @@ class Bag:
             if part == WHOLE:
                 parts = [other for other in stretch.sights.values() if other is not sight]
                 sight.before = {name: self._of_parts(stretch, name, parts) for name in set().union(*(other.newest for other in parts))}
-        left = [one for one in self._left if one.part == part and places[one.place][1] > one.gone.at]  # the place was read anew since
+        read_anew = [(there, i) for (there, i), (_, gone) in self._left.items() if there == part and places[i][1] > gone.at]
+        left = [self._left.pop(place) for place in read_anew]
         arrived, had_unnamed = self._arrived(sight, part, places), any(place == UNNAMED for place, _ in sight.places)
         swapped = self.tab == "equip" and self._some_left(sight, now, unnamed)
         for name in (set(now) | set(sight.newest)).difference(alone):
@@ -545,7 +538,7 @@ class Bag:
             known = max(0, min(known, risen))  # of the rise, what is no gain: a thing that was there before, or was carried here
             names = self._told_as(name)
             untold = risen - known - sum(stretch.told(told, before.at, look.at) for told in names)
-            self._thrown_down(stretch, [one.gone for one in left if one.name == name], name, -untold, time)
+            self._thrown_down(stretch, [gone for of, gone in left if of == name], name, -untold, time)
             if swapped and untold > 0:
                 known, untold = known + untold, 0  # a piece that was put on or taken off
                 sight.fell.add(name)
@@ -560,7 +553,6 @@ class Bag:
             else:
                 self._go_on(stretch, sight, name, old, look, known, time)
             sight.newest[name] = look
-        self._left = [one for one in self._left if one not in left]
         if not self._seen.issuperset(sight.newest):
             self._seen.update(sight.newest)
             self._fitting = {}

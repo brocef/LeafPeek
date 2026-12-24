@@ -395,13 +395,14 @@ def test_the_end_in_the_file_is_the_time_of_the_click(game, tmp_path, monkeypatc
     assert [(session["started"], session["ended"]) for session in ended(tmp_path)] == [("Start", "the click")]
 
 
-def test_two_sessions_that_began_in_one_second_are_two(game, tmp_path, monkeypatch):
+@pytest.mark.parametrize("dates", [("one start", "one end", "one start", "another end"), ("one start", "one end", "another start", "one end")])
+def test_two_sessions_that_began_or_ended_in_one_second_are_two(game, tmp_path, monkeypatch, dates):
     """The one before is in the file; the second one ended in a crash."""
-    dated(monkeypatch, "Start", "one end", "Start", "another end", "when it was loaded")
+    dated(monkeypatch, *dates, "when it was loaded")
     game.press("Start session").message(CAP).play(1.0).press("End").play(LATE + 1)
     game.press("Start session").show("etc").message(CAP, times=2).play(1.0).press("End")
     assert Game(tmp_path).lines() == ["Start session"]
-    assert [(session["ended"], session["items"][0]["count"]) for session in ended(tmp_path)] == [("one end", 1), ("another end", 2)]
+    assert [(session["started"], session["ended"], session["items"][0]["count"]) for session in ended(tmp_path)] == [(*dates[:2], 1), (*dates[2:], 2)]
 
 
 # A line that was only half written

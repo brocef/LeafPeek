@@ -251,6 +251,7 @@ Counts EXP, mesos and items in sessions you start, pause and end.
 **Items** are counted from the game's messages, of which many are missed, most of all in a party. So the tracker also counts them from your inventory, when you show it:
 
 - **At the start** it asks you to open the inventory and show equip, use and etc. Scroll each tab from its top to its end. `Not now` hides the line, and it goes by itself after five minutes.
+  If you click it and never show a tab, you are not asked again in that session.
 - **While you play,** each message counts at once. Whenever a tab is open, its items are set to what is in the bag.
 - **After a shop, a pause or another character** it asks again, since what you bought, sold or stored is no gain and no loss. Show the bag before you sell, too.
 - **At End** you have a minute to show the same tabs once more, or click `Finish`.
@@ -260,7 +261,8 @@ What the rows say, once a tab was seen:
 - `Horny Mushroom Cap: 20 (checked in your bag)`: your bag has 20 more than at the start. This is only for etc, and only if you showed the tab soon after Start, before the first drop. What came and
   went between two looks cannot be told apart.
 - `at least 21`: the messages told of so many, or the bag shows them, and there can be more.
-- `Blue Potion: at least 12 gained, at least 50 used or gone`: in the use tab nobody can tell a potion that you drank from one that you threw away or traded.
+- `Leaf (etc)`: a name that is a thing in two tabs says which one it is.
+- `Blue Potion: at least 12 gained, at least 50 used or gone`: in the use tab nobody can tell a potion that you drank from one that you threw away or traded. Arrows count in the same way.
 - `etc: 4 things have no name here, so their drops count only from messages`: LeafPeek does not know their pictures.
 
 If you never show the inventory, everything is as before: `20 × Horny Mushroom Cap`, from the messages alone.

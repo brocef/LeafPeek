@@ -40,6 +40,8 @@ Messages from before the first look and after the newest one are added.
 - **Each part of a larger tab** is compared only with itself. A stack new to a part is not counted there: it may have been moved.
 - **A piece of equipment** is no gain when another left the tab in the same look: it was put on or taken off.
 - **What was seen to go and is told within 30 seconds** was picked up again, and is no drop.
+- **In the use tab** arrows, throwing stars and potions go several at a time, and arrows also drop by the bundle. So there only a stack was thrown down of which more left between two pictures
+  than anybody uses in that time (10 a second). The tab must have as many fewer, and the message must tell of as many, each give or take a tenth. All else that is told is a gain.
 - **The top and the end,** read within 10 seconds, make a whole tab when they fit in exactly one way with 3 different names in common. That way is kept for the session, and must fit again.
 - **What the parts had found** before the tab was first whole stays counted.
 - **After End** what a resting hand covers is taken as it lay in the look before, unless something may have been moved since. The things under it are left alone; beside an empty place under it a look only raises counts.
@@ -63,14 +65,17 @@ Messages from before the first look and after the newest one are added.
 | A pause, bag shown before and after | 75% | 3.4% | 22% | 100% |
 | Never shown at Start | 12% | 0% | 88% | 93% |
 | Handed in or thrown away, once in 8 minutes for each item | 30% | 0% | 70% | 81% |
-| Thrown down and picked up again | 98% | 1.9% | 0% | 102% |
+| Thrown down and picked up again | 98% | 1.9% | 0% | 101% |
 | Equipment put on and taken off | 65% | 0.9% | 35% | 90% |
 | Everything at once, 40 places | 5% | 0.4% | 95% | 84% |
 
 **It takes for granted** that the bag is shown after Start and at End, that nobody hunts before the first showing or after End, two pictures a second, and 100 in a stack.
 
 - **Too high** is by 1 or 2, but for a stack that was seen to move, or was thrown down, only in part: it can count whole. That was so in at most 2 of 1,600 counts of a case, and in the 1.9%.
-- **In the use tab** gained stays at the messages' 70%. Used reaches 75% of the truth, 26% when everything comes at once, and is up to a stack too high in 1 or 2 of 1,000 counts where stacks are moved.
+- **An archer,** with bundles of 15 that go two or three at a time: gained is what the messages told in all nine cases, and used 45 to 78% of the truth. Neither was too high but used in 0.2% of the
+  counts where stacks are moved. While they shoot on, their arrows are never read alike twice in a row. So who does not stop to show the tab has it seldom seen whole, and used stays lower.
+- **In the use tab** gained stays at the messages' 70%, and is never below them but for what was picked up again. Of what is thrown down, 1.8% counts too high: no picture showed the stack before, or its empty place after.
+  Used reaches 75% of the truth, 26% when everything comes at once, and is up to a stack too high in 1 or 2 of 1,000 counts where stacks are moved.
 - **The mark** was right in 99 to 100% of its counts, but in 83% if the hunt went on while the bag was first shown, and in 73% if things were handed in between two looks.
 
 ## What the player reads
@@ -78,8 +83,10 @@ Messages from before the first look and after the newest one are added.
 The page and the overlay draw the same rows.
 
 1. **After Start:** `Open your inventory and show equip, use and etc. Scroll each to its end, and show it again before you sell.` Below it `seen: equip, use (not its end)` and the
-   button `Not now`. It goes once all are seen, on `Not now`, or after 5 minutes.
+   button `Not now`. It goes once all are seen, on `Not now`, or after 5 minutes. Who clicked `Not now` and showed no tab is not asked again in this session.
+   Nor is anybody asked where the pictures come from a browser at the interface's normal size, as no inventory is read there.
 2. **Collected, seen since its last message:** `Horny Mushroom Cap: 20 (checked in your bag)`. After the next message: `Horny Mushroom Cap: at least 21`.
+   The sum above says `at least` too, unless every count has the mark and all three tabs were seen whole. A name that is a thing in two tabs has its tab behind it: `Leaf (etc): at least 2`.
 3. **A potion:** `Blue Potion: at least 12 gained, at least 50 used or gone`.
 4. **Things without a name:** `etc: 4 things have no name here, so their drops count only from messages`.
    With several such tabs: `Things without a name here: use 1, etc 4. Their drops count only from messages`.
@@ -96,7 +103,8 @@ between two looks cannot be told apart.
 ## Without names for all items
 
 LeafPeek's own capture names nearly all of the owner's bag, from what it learned. The official site at double size names about 100 items, 33 of the 47 kinds that the owner's hunts gained: those are
-set right, the others stay as today, and the player is told. A browser at normal size reads no inventory, so all stays as today.
+set right, the others stay as today, and the player is told. A browser at normal size reads no inventory, so all
+stays as today, and nothing is asked for.
 
 ## Decided
 
@@ -111,12 +119,13 @@ set right, the others stay as today, and the player is told. A browser at normal
 1. The made-up grinds stay within the limits of the plan's step 2.
 2. An etc tab seen, 12 messages or none, then 20 more in the bag: `20 (checked in your bag)`.
 3. One gain, told before, with or after the look that shows it: 1, also at the next look and when a shop comes between. One told between the readings of a tab's top and end: 1.
-4. 100 potions, 12 messages, then 62: `at least 12 gained, at least 50 used or gone`.
+4. 100 potions, 12 messages, then 62: `at least 12 gained, at least 50 used or gone`. An archer with the use tab open gains every bundle that was told.
 5. A slot of 87 that gains its name adds nothing. A stack moved or split under the hand changes no count. 50 handed in do not hide 20 drops that were told.
 6. The recording `gains-bright-2`, where the owner dropped two own pieces and picked them up again: 0, not 2.
 7. The part in sight is right on made pictures, as a browser sends them, and on the owner's recordings.
 8. Each sentence above shows and goes as said. With no look, the rows are as before.
-9. Old sessions load, and a crash in the wait leaves an ended session.
+9. Old sessions load, and a crash in the wait leaves an ended session. A line that was only half written spoils no other.
+10. A drawing takes as long after three hours as after ten minutes.
 
 ## Risks
 

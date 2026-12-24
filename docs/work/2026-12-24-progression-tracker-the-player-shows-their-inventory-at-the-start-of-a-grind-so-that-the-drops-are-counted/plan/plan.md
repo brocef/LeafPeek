@@ -45,7 +45,7 @@ The rule in the order in which it works, with what each part is for:
 7. **A count that fell while more things have no name** than at that item's last look is not taken.
 8. **Equipment:** when a piece left in the same look, what rose beyond the messages is no gain.
 9. **An item seen to fall,** in the tab or in a part of it, takes the larger of messages and rise from then on. A message within 30 seconds tells of the same ones, picked up again: one of a single
-   piece after one left (not in the use tab, where one was used), one of several after a stack left its place.
+   piece after one left (not in the use tab, where one was used), one of several after a stack left its place. In the use tab a stack was thrown down only as the spec says (changed after the review of round 2).
 10. **The correction,** with the rise since the first look and the messages between the two looks: collected and whole, the rise less the messages; otherwise the rise less the messages, at least 0.
     Of several parts the largest counts, and a part seen after the whole tab can only raise a count.
 
@@ -100,7 +100,8 @@ where the data folder lacks it, as other tests of recordings are.
 **Files:** the same two as step 4, `bag.py`, `looks.py`, `tests/made_up_grinds.py`, `tests/test_progression_asking.py`, and `tests/test_overlay_layout.py`, whose tracker says `Not now`.
 
 - **A resting hand at End** (`Bag.ending`): what it covers is taken from the look before when nothing may have been moved; at most 10 covered places. `looked` gives when a part was last seen, not when its oldest place was read.
-- After Start, Resume, a shop and another character the line of the spec stands under the buttons, with what was seen and `Not now`. `ASK_FOR = 300` seconds. `Not now` holds until the next Start, Resume or shop.
+- After Start, Resume, a shop and another character the line of the spec stands under the buttons, with what was seen and `Not now`. `ASK_FOR = 300` seconds. `Not now` holds until the next Start, Resume or shop, and for the whole session
+  when no tab was ever shown.
 - The line at End names only the tabs that the wait still needs.
 - Another character (`stint_started`) in the wait ends it before anything of that character counts, looks included.
 - `end()` sets `_write_at` to 60 seconds ahead when a tab was seen in the session, and to `LATE` as today otherwise. In the wait looks still count, and events later than the click do not.
