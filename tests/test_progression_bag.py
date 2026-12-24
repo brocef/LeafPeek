@@ -247,11 +247,19 @@ def test_a_bundle_of_as_many_as_a_stack_that_was_moved():
     """The hand rests over the place to which it went, so that the stack seems to be gone; the bundle is told before the hand goes."""
     player = Player("use").show(arrows(15)).show(arrows(15, 7), 2.0, covered={7}).told(ARROW, 15, after=0.2).show(arrows(30, 7))
     assert player.bag.count(ARROW) == (15, 0)
+    assert player.close().show(arrows(5, 7)).bag.count(ARROW) == (15, 25)
+
+
+def test_one_stack_moved_and_one_like_it_thrown_down():
+    two = arrows(30) | arrows(30, 1)
+    player = Player("use").show(two).show(arrows(30, 7), 2.0, covered={7}).told(ARROW, 30, after=0.2).show(arrows(30, 7) | arrows(30, 1))
+    assert player.bag.count(ARROW) == (0, 0)
+    assert player.told(ARROW, 30).show(arrows(1, 1)).bag.count(ARROW) == (30, 89)  # a bundle, of which all but one were used
 
 
 def test_a_bundle_after_a_count_that_was_read_wrong():
-    player = Player("use").show(arrows(100)).show(arrows(85), 0.5).show(arrows(100), 2.0).told(ARROW, 15, after=0.2).show(arrows(115))
-    assert player.bag.count(ARROW) == (15, 0)
+    player = Player("use").show(arrows(100)).show(arrows(85), 0.5).show(arrows(100), 2.0).told(ARROW, 15, after=0.2).close().show(arrows(70))
+    assert player.bag.count(ARROW) == (15, 45)
 
 
 @pytest.mark.parametrize("left", [{}, arrows(40)], ids=["the whole stack", "a part of it"])
@@ -266,6 +274,30 @@ def test_arrows_thrown_down_and_picked_up_are_no_gain(left):
 def test_arrows_thrown_down_while_some_are_used():
     player = Player("use").show(arrows(62)).show({}, 2.0).told(ARROW, 60, after=0.5).show(arrows(60))
     assert player.bag.count(ARROW) == (0, 2)
+
+
+def test_potions_thrown_down_in_the_moment_in_which_another_came():
+    """So one fewer is missing than left the stack."""
+    player = Player("use").show(arrows(60) | arrows(5, 1)).show(arrows(6, 1), 2.0).told(ARROW, 60, after=0.5).show(arrows(60) | arrows(6, 1))
+    assert player.bag.count(ARROW) == (1, 0)
+
+
+def test_of_two_stacks_thrown_down_each_takes_a_message_of_its_own():
+    """Both were gone in one picture, and one was told before the next look."""
+    two = arrows(60) | arrows(60, 1)
+    player = Player("use").show(two).show({}, 0.5).close(3).told(ARROW, 60).close(3).show(arrows(60)).told(ARROW, 60)
+    assert player.gained(ARROW) == 0
+    assert player.told(ARROW, 60, after=1).gained(ARROW) == 60  # a third one was not thrown down
+
+
+def test_a_message_long_after_a_stack_left_is_a_gain_also_when_the_look_comes_later_still():
+    player = Player("use").show(arrows(60)).show({}, 0.5).close(BACK + 5).told(ARROW, 60).close(20).show(arrows(60))
+    assert player.bag.count(ARROW) == (60, 60)
+
+
+def test_a_stack_told_in_the_first_picture_without_it():
+    player = Player("use").show(arrows(60)).show({}, 0.5).told(ARROW, 60).show(arrows(60))
+    assert player.bag.count(ARROW) == (0, 0)
 
 
 @pytest.mark.parametrize("tab", ["etc", "use"])
@@ -289,8 +321,19 @@ def test_a_stack_thrown_down_before_a_shop_is_forgotten():
 
 def test_one_stack_thrown_down_takes_one_message():
     """Its fall is seen in its place and in the tab's sum."""
-    player = Player().show(caps(80)).show({}, 2.0).told(count=80, after=0.5).show(caps(80)).told(count=7, after=2.5).close().show(caps(87))
+    player = Player().show(caps(80)).show({}, 2.0).told(count=80, after=0.5).show(caps(80)).told(count=7, after=2.5)
     assert player.gained() == 7
+
+
+def test_a_drop_told_with_the_look_that_shows_another_go():
+    """It came before that one went, so it is not the same one."""
+    player = Player().show(caps(5)).show(caps(4), 1.0).told()
+    assert player.gained() == 1
+
+
+def test_a_stack_thrown_down_in_one_half_of_a_larger_tab_and_the_other_half_shown_next():
+    player = Larger("use").half(caps(80, 2), TOP).half({}, TOP, 0.5).half({}, END).told(count=80, after=0.5).half(caps(80, 2), TOP)
+    assert player.bag.count(CAP) == (0, 0)
 
 
 # What is no gain
@@ -988,8 +1031,10 @@ def steps(do):
     return count
 
 
-@pytest.mark.parametrize("tab, stacks, took, bundle", [("use", 1, 2, 15), ("use", 8, 1, 1), ("etc", 8, 1, 1), ("etc", 8, 2, 2)], ids=["archer", "potions", "etc", "etc, several at a time"])
-def test_a_look_and_a_message_take_as_long_after_two_hours_as_after_ten_minutes(tab, stacks, took, bundle):
+@pytest.mark.parametrize("tab, stacks, took, bundle, told, shops", [("use", 1, 2, 15, True, 0), ("use", 8, 1, 1, True, 0), ("etc", 8, 1, 1, True, 0), ("etc", 8, 2, 2, True, 0),
+                                                                    ("etc", 8, 0, 1, False, 0), ("use", 8, 1, 1, True, 300)],
+                         ids=["archer", "potions", "etc", "etc, several at a time", "no message read", "a shop every five minutes"])
+def test_a_look_and_a_message_take_as_long_after_two_hours_as_after_ten_minutes(tab, stacks, took, bundle, told, shops):
     player, held, needed = Player(tab), [900] * stacks, []
 
     def play(seconds):
@@ -999,12 +1044,15 @@ def test_a_look_and_a_message_take_as_long_after_two_hours_as_after_ten_minutes(
                 held[i] -= took
             if n % 6 == 3:
                 held[i] += bundle
-                if n % 12 == 3:
+                if told and n % 12 == 3:
                     player.told(f"thing {i}", bundle, after=0.6)
+            if shops and n % (2 * shops) == shops:
+                player.bag.forget()
             player.show({k: Thing(f"thing {k}", count) for k, count in enumerate(held)}, 0.5)
 
     def drawing():
-        player.told("thing 0", bundle, after=0.1)
+        if told:
+            player.told("thing 0", bundle, after=0.1)
         held[0] += bundle
         player.show({k: Thing(f"thing {k}", count) for k, count in enumerate(held)}, 1.0)
         for name in player.bag.names():
@@ -1023,8 +1071,9 @@ def test_the_running_sums_of_messages_are_the_sums():
         for _ in range(draw.randint(0, 30)):
             now += draw.choice([0, 0.5, 1, 7])
             time, count = max(0.0, now - draw.choice([0, 0, 0, 1, 2.5])), draw.choice([1, 1, 15])
-            told.add(time, count)
-            plain.append([time, count, False])
+            again = draw.random() < 0.3
+            told.add(time, count, again)
+            plain.append([time, count, again])
             if draw.random() < 0.2:
                 to, most = now - draw.choice([0.5, 1, 3]), draw.randint(1, 20)
                 moved = 0
@@ -1035,5 +1084,6 @@ def test_the_running_sums_of_messages_are_the_sums():
                     plain.append([to, take, entry[2]])
                 assert told.bring_forward(to, now, most) == moved
         after, until = sorted(draw.uniform(-1, now + 1) for _ in range(2))
-        assert told.between(after, until) == (sum(count for time, count, _ in plain if after < time <= until), 0)
+        between = [(count, again) for time, count, again in plain if after < time <= until]
+        assert told.between(after, until) == (sum(count for count, _ in between), sum(count for count, again in between if again))
         assert told.between(until, after) == (0, 0) or after == until

@@ -17,8 +17,8 @@ SLOTS = 30  # the places in sight at once
 LATE = 2.0
 ASK = 60.0  # seconds from Start in which the bag must be shown for `checked`
 # Seconds after one was seen to go in which a message of one tells of the same one, picked up again; and after a stack left its place, a message
-# of several. In the use tab only a stack counts as thrown down, and only a message of just as many tells of it: arrows, throwing stars and
-# potions are used several at once, and arrows are also dropped by the bundle.
+# of as many. In the use tab only a stack counts as thrown down that left at once: arrows, throwing stars and potions are used several at a
+# time, and arrows are also dropped by the bundle.
 BACK = 30.0
 A_SECOND = 10  # more of one stack than this nobody uses in a second: two or three shots with three arrows each
 MOST_COVERED = 10  # places that may be covered after End in a tab that still counts as seen: a hand and the description under it
@@ -136,7 +136,8 @@ class Gone(NamedTuple):
 
 
 class Left(NamedTuple):
-    """More left a stack in the use tab from one picture to the next than anybody uses in that time: thrown down, moved, or read wrong."""
+    """Several left a stack from one picture to the next, and in the use tab more than anybody uses in that time: thrown down, handed in, moved, or
+    read wrong."""
 
     part: float | str | None
     place: int
@@ -152,10 +153,8 @@ class Stretch:
         self.messages: dict[str, Told] = {}
         self.gone: dict[str, list[Gone]] = {}  # those whose message may still come
         self.noted: dict[tuple[str, bool], float] = {}  # when one, or several, of a thing were last seen to go
-        self.known: dict[str, tuple[int, int]] = {}  # what `Bag._correction` found, until something here changes
 
     def add(self, name: str, time: float, count: int, again: bool = False) -> None:
-        self.known.clear()
         self.messages.setdefault(name, Told()).add(time, count, again)
 
     def told(self, name: str, after: float, until: float) -> int:
@@ -175,13 +174,11 @@ class Stretch:
         return messages.between(after, until) if messages else (0, 0)
 
     def bring_forward(self, name: str, to: float, until: float, most: int) -> int:
-        self.known.clear()
         messages = self.messages.get(name)
         return messages.bring_forward(to, until, most) if messages else 0
 
     def went(self, name: str, gone: Gone, now: float) -> None:
         """Some were seen to go. Their message can have come before that was certain."""
-        self.known.clear()
         self.noted[name, gone.count > 1] = now
         messages = self.messages.get(name)
         if not messages or not messages.picked_up(gone.at, min(now, gone.at + BACK), gone.fits):
@@ -215,6 +212,11 @@ def _begins(name: str, short: str) -> bool:
     return short.endswith("...") and name.replace("\N{RIGHT SINGLE QUOTATION MARK}", "'").startswith(short[:-3])
 
 
+def _sum(found: Sequence[tuple[int, int]]) -> tuple[int, int]:
+    gained, used = zip(*found, strict=True) if found else ((), ())
+    return sum(gained), sum(used)
+
+
 def _same(old: Place, new: Place) -> bool:
     return isinstance(old, Thing) and isinstance(new, Thing) and old.name == new.name
 
@@ -232,6 +234,7 @@ class Bag:
         self._short: set[str] = set()  # the names among them that the game shortened and that could be several things
         self._kept: dict[str, tuple[int, int]] = {}  # of a kept session: what its bag had more than the messages, and what was used
         self._stretches = [Stretch()]
+        self._over: dict[str, tuple[int, int]] = {}  # what `_long_over` found
         self._rises: list[Rise] = []
         self._first_message = math.inf
         self.changes = 0  # goes up whenever a count or a mark may be another one
@@ -242,7 +245,7 @@ class Bag:
         self._places: list[Placed | None] = [None] * SLOTS
         self._last: list[Place | None] = [None] * SLOTS  # what each place had, also if it was read only once or is forgotten since
         self._now: list[Placed | None] = [None] * SLOTS  # what each place had when it was last read in any picture, and when that was
-        self._left: list[Left] = []  # in the use tab: what left a stack, until a look shows whether the tab lacks it
+        self._left: list[Left] = []  # what left a stack, until a look shows whether the tab lacks it
         self._seen: set[str] = set()  # the names of all looks
         self._fitting: dict[str, list[str]] = {}  # what `_fits` found, until there is another name
         self._visit = 0
@@ -277,6 +280,8 @@ class Bag:
                 rise.count -= matched
                 count -= matched
                 rise.stretch.add(name, min(time, rise.at), matched, again)
+                if rise.stretch not in self._stretches[-2:]:
+                    self._over.clear()
         if count:
             self._stretches[-1].add(name, time, count, again)
 
@@ -307,11 +312,12 @@ class Bag:
         """Comparing begins anew: what happens to the bag now is no gain and no loss. What was found stays. `another`: it may be another
         character's, whose tab can be of another size."""
         self.closed()
-        self._left = []
         self.changes += 1
         if another:
             self._rows = None
         if self._stretches[-1].sights:
+            for name in self._over if len(self._stretches) > 1 else ():
+                self._over[name] = _sum([self._over[name], self._correction(self._stretches[-2], name)])
             self._stretches.append(Stretch())
         self._first_message = -math.inf  # no mark from here on
 
@@ -353,10 +359,9 @@ class Bag:
         """What was told by this very name, set right by the bag. `fits`: for a shortened name, the things that it could be."""
         more, used = self._kept.get(name, (0, 0))
         gained = self.messages[name] + more
-        for stretch in self._stretches:
-            more, gone = (-self._untold(stretch, name, fits)[0], 0) if fits else self._correction(stretch, name)
-            gained, used = gained + more, used + gone
-        return gained, used
+        if fits:
+            return gained - sum(self._untold(stretch, name, fits)[0] for stretch in self._stretches), used
+        return _sum([(gained, used), self._long_over(name), *(self._correction(stretch, name) for stretch in self._stretches[-2:])])
 
     def _fits(self, short: str) -> list[str]:
         if short not in self._fitting:
@@ -411,7 +416,7 @@ class Bag:
             if place is None:
                 continue
             if (now := self._now[i]) is not None and (went := _fewer(now[0], place)) > (1 if self.collected else A_SECOND * (time - now[1])):
-                self._left.append(Left(self._part, i, now[0].name, Gone(now[1], went, not self.collected)))
+                self._left.append(Left(self._part, i, now[0].name, Gone(now[1], went, True)))
             self._now[i] = place, time
             if self._before is None or self._before[i] != place:
                 if self._last[i] is None:
@@ -559,7 +564,6 @@ class Bag:
         if not self._seen.issuperset(sight.newest):
             self._seen.update(sight.newest)
             self._fitting = {}
-        stretch.known.clear()
         if not sight.settled:
             sight.start, sight.first_at = empty, time
         sight.places, sight.at, sight.beside_the_hand = places, time, False
@@ -567,7 +571,7 @@ class Bag:
 
     @staticmethod
     def _thrown_down(stretch: Stretch, left: Iterable[Gone], name: str, missing: int, now: float) -> None:
-        """In the use tab: `missing` is by how many the tab has fewer than it had and was told. What left a stack was thrown down if that is as
+        """`missing` is by how many the tab has fewer than it had and was told. What left a stack was thrown down if that is as
         many, give or take a tenth. When the stack was only moved or read wrong, only what was used meanwhile is missing."""
         for gone in left:
             if missing >= gone.count - gone.count // 10:
@@ -639,10 +643,15 @@ class Bag:
 
     def _correction(self, stretch: Stretch, name: str) -> tuple[int, int]:
         """What to add to the messages of this stretch, and how many were used or are gone."""
-        if name not in stretch.known:
-            more, used = self._found(stretch, name)
-            stretch.known[name] = more - stretch.back(name), used
-        return stretch.known[name]
+        more, used = self._found(stretch, name)
+        return more - stretch.back(name), used
+
+    def _long_over(self, name: str) -> tuple[int, int]:
+        """The same for all stretches but the last two, together. There can be many shops in a session, so each is added once, when it is over; a
+        message can still come for the one before the last."""
+        if name not in self._over:
+            self._over[name] = _sum([self._correction(stretch, name) for stretch in self._stretches[:-2]])
+        return self._over[name]
 
     def _found(self, stretch: Stretch, name: str) -> tuple[int, int]:
         """How many more were gained than was told, without what was only picked up again; and how many were used or are gone."""
