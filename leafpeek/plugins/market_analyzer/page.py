@@ -56,7 +56,7 @@ NO_ROOM, SEARCH_AGAIN = "No room to show this item: search for it.", "No room to
 EVERY_ITEM = "all items"  # the id of the button that ends a search
 NONE, NOT_CHECKED, UNFIT = "–", "not checked", "its stats fit no such piece"
 SOLD = Cell("SOLD", tone="info", chip=True)
-NO_MARKET_VALUE = {"few sold": "too few seen sold", "few listed": "too few prices yet", "several": "several items have this name", "check": "hover to check", "unfit": UNFIT,
+NO_MARKET_VALUE = {"few sold": "too few seen sold", "few listed": "too few prices yet", "several": "several items have this name", "check": "hover to check", "kept": "its stats are not kept here", "unfit": UNFIT,
                    "unread": "the records cannot be read now", "alone": "no other one checked", "alone sold": "no sold one checked", "alone listed": "no listed one checked"}
 NONE_CHECKED, NO_AVERAGE = "none checked: hover one", "open it for its stats"
 LEFT = "Enhancements left"
@@ -384,7 +384,7 @@ class Page:
         (`UnderMouse.lines`). Each section is built again only after a write to the store, something the player did, a change of what it is given, or `KEPT` seconds, with as many lines as the page has room for (`LINES`)."""
         problems, now = tuple(problems), (self.store.changes, self._done, good, bad)
         search = Input("search", "Search", self.search, placeholder="Search an item, for example Meat", value=self.asked)
-        if shop is None or not shop["open"]:
+        if shop is None or shop["why"]:
             under = UNDER_WITHOUT_SHOP[shop["why"] if shop else "none in sight"],
         under = tuple(under) or (NOTHING_UNDER,)
         under = tuple(line or BLANK for line in (*under, *[""] * (UNDER_LINES - len(under))))
@@ -453,13 +453,16 @@ class Page:
 
     def shop_section(self, shop: Mapping[str, Any] | None, verdict: str | None, good: int, bad: int) -> Part:
         """The shop open now, its rows as they stand in the game. In the player's own shop no deal is marked, nor in an item opened there,
-        since good and bad are the buyer's view. Its title has no tone: a web page would write the tone's word before "Your shop"."""
+        since good and bad are the buyer's view; nor in one whose seller is not known, which can be the player's own. Its title has no tone: a web page would write the tone's word before "Your shop"."""
         shown, title, rows, below, now = shop is not None and shop["open"], "Shop open now", [], [], self.clock()
+        unnamed = shown and shop["seller"] is None
+        plain = shown and (shop["own"] or unnamed)
         both = shown and shop["own"]  # another player's shop shows nothing of what shops ask
-        columns = ["Item", "Deal", "Recorded", *(("Market, sold", "Market, listed") if both else ("Market value",))]
+        columns = ["Item", "Deal", "Price" if unnamed else "Recorded", *(("Market, sold", "Market, listed") if both else ("Market value",))]
         if shown:
-            title = "Your shop" if shop["own"] else f"{words(shop['seller'], SELLER)}'s shop"
-            title += f" · {words(shop['title'], TITLE)}" if shop["title"] else ""
+            if not unnamed:
+                title = "Your shop" if shop["own"] else f"{words(shop['seller'], SELLER)}'s shop"
+                title += f" · {words(shop['title'], TITLE)}" if shop["title"] else ""
             for one in shop["rows"]:
                 if one is None:
                     rows.append(TableRow(["Not read", *[NONE] * (len(columns) - 1)], tone="unknown"))
@@ -477,10 +480,11 @@ class Page:
                     # it has a line already, so no row gets higher under the mouse. A bundle has its own words there, and says it when it is pointed at
                     said = {"tone": "remembered", "hint" if price.note else "note": _covered(age)}
                     name, price = replace(name, tone="remembered"), replace(price, **said)
-                cells = [name, SOLD if row.sold else deal(percent(row.each, sold and sold.price), good, bad, plain=shop["own"]), price, *values]
-                rows.append(self._row(f"shop {where[2]} {words(row.name)}", row.name, cells, good, bad, plain=shop["own"], where=where))
+                cells = [name, SOLD if row.sold else deal(percent(row.each, sold and sold.price), good, bad, plain=plain), price, *values]
+                rows.append(self._row(f"shop {where[2]} {words(row.name)}", row.name, cells, good, bad, plain=plain, where=where))
             days = "day" if shop["days"] == 1 else f"{shop['days']} days"
-            below = [*([verdict] if verdict else []), f"Prices are for one item. Market value: the last {days}, without this shop's own prices. "
+            others = "this shop's own among them, if it has any on record" if unnamed else "without this shop's own prices"  # nobody knows which are its own
+            below = [*([NO_SHOP["seller not read"]] if unnamed else []), *([verdict] if verdict else []), f"Prices are for one item. Market value: the last {days}, {others}. "
                      f"The percent compares with the sold value; it is “{NONE}” where too few were seen sold"
                      + " or the records cannot be read now" * any(one is not None and one["why"] == "unread" for one in shop["rows"]) + "."
                      + f" Equipment that takes scrolls: the last {max(shop['days'], prices.EQUIPMENT_DAYS)} days, only pieces whose stats were read under the mouse, "
@@ -490,7 +494,7 @@ class Page:
         return Section(title, [Table(columns, rows, empty=empty),
                                *(Row(words(line, VERDICT), tone="neutral", wrap=True) for line in below)])
 
-    def _settle(self, seller: str, one: Mapping[str, Any]) -> tuple[str, str, str]:
+    def _settle(self, seller: str | None, one: Mapping[str, Any]) -> tuple[str, str, str]:
         """What the piece set in a row of the open shop is kept by: the seller, the item and the slot's number, or, while that is not certain, the row's place in
         sight. When a place gets its number, what was set there goes along, and so does the row where it is open. So alike rows are set apart."""
         name, places = one["row"].name, [f"? {one['place']}"]

@@ -229,6 +229,28 @@ def test_a_name_taken_away_is_not_given_in_a_browser_s_picture_either(tmp_path, 
     assert read_from_browser(pixels, learned, start)[1][0].name is None
 
 
+@starts
+def test_a_name_taken_away_is_not_given_by_the_picture_learned_before_the_tables_had_it(tmp_path, monkeypatch, start):
+    """Its picture was learned in play. A later LeafPeek has the fingerprint, and not the picture itself, so the learned one is still compared."""
+    from test_learning import made
+
+    taught(tmp_path, (made(1), "Leaf"), (made(2), "Odd Leaf"))
+    fingerprint = slots.fingerprint(made(1))
+    own = dict(items._pictures()) | {fingerprint: "Leaf"}
+    monkeypatch.setattr(items, "_pictures", lambda: own)
+    pixels = inventory_with(made(1), made(2))
+    learned = LearnedPictures(tmp_path)
+    learned.refresh()
+    assert [s.name for s in read_from_browser(pixels, learned, start)[1][:2]] == ["Leaf", "Odd Leaf"] and learned.named(fingerprint) == "Leaf"
+    seen_items = SeenItems(tmp_path)
+    seen_items.picture(fingerprint, None, "Gold Ore")
+    seen_items.save()
+    learned.refresh()
+    assert learned.doubted == {"Leaf"} and fingerprint in learned.fingerprints and learned.named(fingerprint) is None
+    alone, after = read_from_browser(pixels, learned, start)
+    assert [s.name for s in after[:2]] == [None, "Odd Leaf"] and alone[0].name is None
+
+
 @pytest.mark.parametrize("described", ["Iron 0re", "Gold O...", "Hat Accuracy Scroll: Lesser"])
 def test_only_a_whole_name_of_the_tables_takes_a_name_away(tmp_path, described):
     """A misread name, a shortened one, and a scroll, whose picture others share."""

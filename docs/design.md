@@ -1044,7 +1044,7 @@ These ship with the framework and are added through the same extension interface
   A row that is None says whether it is covered in the value's `covered`, as an inventory slot does (one entry for each row, `stock` before `own`; `leafpeek/builtin/shop_rows.py`, shared by both kinds of shop). An unknown colour in the text is not enough to call a row covered, since the row itself may look in a way LeafPeek does not know, as a selected row of the stock did before its white text was read. Covered therefore means that a line that could not be read has the hand over it, or a patch of unknown colours that reaches into the gap round the row, which keeps its colour round plain, selected and sold rows. In plain view means that the gap, both lines and the frame of the item's picture show nothing unknown. Of the 1,806 rows in the owner's recordings that were unread when this was built, 1,787 are covered and 19 were in plain view: the selected row with white text, read since (work item 2026-12-18-debugger-a-shop-row-says-whether-it-is-unreadable-or-covered-as-the-inventory-s-slots-will).
 - **Player shop** (`player_shop`): the shop's title, the seller's name and the visible rows. A row whose shortened name could be several items is left unread, except one kind's equipment scrolls, named by the tier their picture shows (`docs/items.md`). The names font has no capital I, so a row's name is decided by the item table, each l tried both ways, as gain messages do (`gain_messages.item_name`); the title and the seller keep the word-start rule.
   From a browser's pictures at double size the same rules read each line on a copy (`colours.restored`): a pixel near one of the line's own colours, closely in brightness (4 of 255) and less closely in colour, takes exactly that colour, and any other pixel a colour nothing has, so it counts as a cover. The coin has a limit of its own, below what the NPC shop's coin scores; a scroll's tier is the one whose picture is clearly the nearest; the scroll bar's lines may be near their colours; and the pointer's hand is looked for only beside the counts, for speed, so a row with the hand over its name alone is "not known" instead of "covered" (2026-12-19). The blue behind the seller's name has closer limits (3 in brightness, 22 in each channel), since a dark grey strip is nearly as bright as it and could turn one letter into another (2026-12-22).
-  A seller's name with anything over it is left unread, and is not worked out from the letters in view. The seller's own character stands above the name, and what it holds or wears can cover it in every picture: in 4 of 64 shops, about 1 in 16, on the evening measured. The Market Analyzer does not record those shops (2026-12-22, work item `2026-12-21-player-shops-some-sellers-names-are-never-read-from-a-browser-s-pictures-so-those-shops-are-not-recorded`).
+  A seller's name with anything over it is left unread, and is not worked out from the letters in view. The seller's own character stands above the name, and what it holds or wears can cover it in every picture: in 4 of 64 shops, about 1 in 16, on the evening measured. The Market Analyzer does not record those shops, but shows their rows (section 12.5) (2026-12-22, work item `2026-12-21-player-shops-some-sellers-names-are-never-read-from-a-browser-s-pictures-so-those-shops-are-not-recorded`).
   A row is read only when its name line and its price line begin at the game's column (`ROW_PEN`), as the title must at its own, from any kind of picture. A cover of the row's own colour cannot be seen, and what it left of a line passed as a whole one: "690 for 49 mesos" read as "90 for 49 mesos", and the price of one item came out too high. Every line read in 495 pictures from Chrome on Windows and in the Mac's recordings begins there. Two things stay open: such a cover can still make a 3 of an 8, and can hide the end of a name so that another item is read, since the game writes nothing after a name (2026-12-22, work item `2026-12-22-player-shops-from-a-browser-a-pale-strip-can-hide-the-first-digits-of-a-price-line-so-a-price-reads-too-low`).
   The scroll bar's place is read from its one whole thumb, whatever covers the rest of the track, when at least one of the bar's blue arrows is in sight and none is grey; the arrow is asked for because other windows draw the same thumb. Two thumbs, or one that something cuts, give no place. A list of six rows or fewer cannot scroll: it has no thumb and grey arrows, so one grey arrow with no thumb and no blue arrow says that the whole list is in sight (its first and last row are visible, and its place is 0). An empty track alone says nothing, since its thumb may be covered or not drawn yet (2026-12-19, work item `2026-12-19-player-shops-read-the-scroll-bar-when-its-thumb-is-in-sight-though-something-covers-the-rest-and-know-a-list`).
 - **Party list** (**planned, not built**, work item `2026-12-06-read-the-party-size-from-the-party-list`): party size.
@@ -1738,18 +1738,21 @@ one picture only counts as a move; what it keeps then needs the bar read and unc
 thumb's rule (a later item) addresses. Since 2026-12-19 the bar is read more often, from its thumb alone, whatever covers the rest.
 
 **The covered rows of a player's shop** (`leafpeek/helpers/remembered.py`, asked by the owner 2026-12-23, decided 2026-12-24). `RememberedShop` follows the states and holds
-every page seen since the shop was opened. In doubt it shows nothing old and forgets nothing: the next sign brings the rows back. It is for showing only, never for storing.
+every page seen since the shop was opened. In doubt it shows nothing old, and what is known waits: the next sign brings the rows back. Only what speaks against them makes it forget. It is for showing only, never for storing.
 
 - **The bar names the page.** While the page is not left, its rows stay, also with every row covered. It counts as left once another page or no shop was in sight, a picture left the page
   in doubt, or the helper was told nothing for more than 2 seconds.
 - **A page that comes back needs a row that agrees,** and none that differs. Within 60 seconds of the page's newest reading that row brings back all of it. Later it speaks only for itself
   and those above it, since a row taken out moves only those below.
+- **A row speaks only for those that were certain together with it** when their page was left (2026-12-24). The others go on waiting: they are not given up because another row of the page was read
+  meanwhile, and that row does not vouch for them. Once the page was left a second time they come back only where the bar names the page, since a row from so long ago is a poor sign of which page it is.
 - **The price of that minute** (decided 2026-12-24): a row taken out while another page was open can be shown until a row differs. So a row of a page that was left says so (`left`), and
   is marked at once.
 - **With the bar covered** the page is the one where a row that is the only one of its kind there reads as before, and none otherwise. Where two pages fit, or only alike rows
   agree, nothing old is shown. With no row either, the item under the mouse counts on its own remembered row alone, and only where the page has it once.
 - **A row taken out or put in on any page** forgets them all. Rows read without the bar have no page's name until the bar reads together with one of them.
-- **Another shop:** another seller or title, or 2 seconds and two pictures without one. While a seller that was read is covered, the title and a row must both agree.
+- **Another shop:** another seller or title, or 2 seconds and two pictures without one. While a seller that was read is covered, the title and a row must both agree, and what is shown is marked from the first such picture on.
+  In a shop whose seller never read, each picture can be of another shop with the same title (2 of 58 titles belonged to two sellers): a row must agree each time, and rows that others replaced are given up.
 - **On 495 of Chrome's pictures from Windows** (`tools/count_remembered.py`), of the covered rows that were read before the web page kept 248 of 300 in other players' shops (172
   of 301 before) and 118 of 121 in the own shop (44 before). None was wrong. For 37 only the rule's own signs say which page it was. Of the 15 lost, 13 are in shops whose seller never reads.
 
@@ -2362,6 +2365,16 @@ to them, only to the lines of what a scrolled piece costs to make (2026-12-23), 
   percent and `yours 429 each`, and no market value.
 
 Work item `2026-12-21-market-analyzer-shows-each-shop-row-s-recorded-value-and-market-value-beside-its-deal-percent-on-its-web`.
+
+**A shop whose seller does not read** (decided 2026-12-24, the owner away). Its rows are shown on the game and on the web page with the same values, and one sentence says that nothing is recorded, and why.
+
+- **Only the rows that read in this picture are shown.** Without a seller nothing tells two shops apart for certain: they can share a title and a row. So a covered row says "Not read", and the rows go at once
+  when the shop is out of sight.
+- **Nothing is said of whose shop it is,** since it can be the player's own: the percent is black, no deal is counted, a scrolled item gets no verdict, and the labels give way to the game's "To sell" dialog.
+- **The market value can hold the shop's own records,** since nobody knows which to leave out. The page says so.
+- **There is no visit to keep a hover for.** So equipment asks for none, and "Under the mouse" says that nothing is kept. A visit that is still open is of the shop before, and lends nothing.
+
+Work item `2026-12-24-market-analyzer-a-player-s-shop-whose-seller-cannot-be-read-still-shows-its-rows`.
 
 **The same in the player's own shop** (asked by the owner and decided 2026-12-22). Its rows show the percent, the recorded price and the market
 value on the game by the same rules, with these differences:
