@@ -1,4 +1,4 @@
-// The privacy notice: everybody can read it, whatever else is away, and it is the right one for who runs the app.
+// The privacy notice and the page of the licences: everybody can read them, whatever else is away. And the notice is the right one for who runs the app.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SITE } from "../../shared/settings.ts";
 import { Between } from "../between.ts";
@@ -24,26 +24,29 @@ afterAll(async () => {
 });
 
 /** Gets the page, which must ask Supabase for nothing and change no cookie. */
-async function read(who: Visitor): Promise<string> {
+async function read(who: Visitor, path: string): Promise<string> {
   const before = questions;
-  const page = await who.go("/privacy");
+  const page = await who.go(path);
   expect(page).toMatchObject({ status: 200, cookies: [], news: undefined });
   expect(questions).toBe(before);
   return page.text;
 }
 
-it("is the same for everybody: signed in, with a pass that has run out, and not signed in", async () => {
+it.each([
+  ["/privacy", "It stays on your computer when you sign out, until you or the browser delete it. We never get it."],
+  ["/licences", "This software is based in part on the work of the Independent JPEG Group."],
+])("%s is the same for everybody: signed in, with a pass that has run out, and not signed in", async (path, sentence) => {
   const player = server.visitor();
   await player.signIn(server.discord);
   expect(questions).toBeGreaterThan(0);
-  const text = await read(server.visitor());
-  expect(text).toContain("It stays on your computer when you sign out, until you or the browser delete it. We never get it.");
-  expect(await read(player)).toBe(text);
+  const text = await read(server.visitor(), path);
+  expect(text).toContain(sentence);
+  expect(await read(player, path)).toBe(text);
   player.expire();
-  expect(await read(player)).toBe(text);
+  expect(await read(player, path)).toBe(text);
 });
 
-it.each<[string, () => Promise<void> | void, () => Promise<void> | void]>([
+describe.each(["/privacy", "/licences"])("%s", (path) => it.each<[string, () => Promise<void> | void, () => Promise<void> | void]>([
   ["never answers", () => { between.instead = () => "nothing"; }, () => { between.instead = () => undefined; }],
   ["refuses connections", () => between.close(), () => between.open()],
 ])("opens at once while Supabase %s", async (_, goAway, comeBack) => {
@@ -52,11 +55,19 @@ it.each<[string, () => Promise<void> | void, () => Promise<void> | void]>([
   visitor.expire();
   await goAway();
   try {
-    const page = await Promise.race([visitor.go("/privacy"), new Promise<undefined>((resolve) => AbortSignal.timeout(2000).addEventListener("abort", () => resolve(undefined)))]);
+    const page = await Promise.race([visitor.go(path), new Promise<undefined>((resolve) => AbortSignal.timeout(2000).addEventListener("abort", () => resolve(undefined)))]);
     expect(page).toMatchObject({ status: 200, cookies: [] });
   } finally {
     await comeBack();
   }
+}));
+
+it("the page of the licences shows FFmpeg, the data's credit and the game's names first, and without the reader's files no list of parts", async () => {
+  const { text, html } = await server.visitor().go("/licences");
+  for (const title of ["FFmpeg", "JPEG pictures", "Data about the game", "Names and pictures from the game", "The pages of this site"]) expect(text, title).toContain(`\n${title}\n`);
+  expect(html).toContain('<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>');
+  expect(text).toContain("Copyright (c) Meta Platforms, Inc. and affiliates.");
+  expect(html).not.toMatch(/licences\.txt|packages\.json/);
 });
 
 describe("says who runs the app", () => {

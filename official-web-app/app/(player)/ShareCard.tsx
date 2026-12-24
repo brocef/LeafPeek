@@ -3,13 +3,30 @@ import type { ReactNode } from "react";
 import { Alert } from "../Problem.tsx";
 import { SaveLog } from "./SaveLog.tsx";
 import type { Sharing, SharingState } from "./sharing.ts";
-import { ANOTHER_WINDOW, BEFORE_THE_PRESS, CANNOT, DELETED, ELSEWHERE, GO_ON_WITHOUT, KEEP_NOTHING, keepingWords, keptQuestion, LEAVE_UNSAVED, loadingWords, NO_PICTURE_LEAVES, notSaved, RELOAD, SAVING, SEEN,
-  seenWords, SHARE, START, STOP, troubleWords, TRY_AGAIN, WHAT_IS_KEPT, WHAT_IT_SEES, windowWords } from "./sharing-words.ts";
+import { ANOTHER_WINDOW, BEFORE_TAKING_OVER, BEFORE_THE_PRESS, CANNOT, DELETED, elsewhereWords, GO_ON_WITHOUT, HANDS_OVER, KEEP_NOTHING, keepingWords, keptQuestion, LEAVE_UNSAVED, LET_GO_UNSAVED,
+  loadingWords, LOST_BY_IT, NO_ANSWER, NO_PICTURE_LEAVES, notSaved, RELOAD, SAVING, SEEN, seenWords, SHARE, silentWords, START, START_AGAIN, START_WITHOUT, STOP, troubleWords, TRY_AGAIN, USE_IT_HERE,
+  WAITS_FOR_THE_SAVE, WHAT_IS_KEPT, WHAT_IT_SEES, windowWords } from "./sharing-words.ts";
 
 /** Each text about what is wrong, as an element of its own. */
 export function Wrong({ state }: { state: SharingState }): ReactNode {
   const trouble = state.trouble === null ? [] : troubleWords(state.trouble, navigator.platform.startsWith("Mac"));
-  return [...trouble, ...windowWords(state), ...keepingWords(state.keeping)].map((text) => <Alert key={text} text={text} />);
+  return [...trouble, ...(state.silent === null ? windowWords(state) : []), ...keepingWords(state.keeping)].map((text) => <Alert key={text} text={text} />);
+}
+
+/** The way out while the reader says nothing. Only a press ends it. */
+export function Silent({ sharing, state }: { sharing: Sharing; state: SharingState }): ReactNode {
+  if (state.silent === null) return null;
+  const plugins = state.stage !== "checking" && !state.withoutPlugins;
+  return (
+    <>
+      <Alert role="timer" text={silentWords(state.silent, plugins)} />
+      <div className="site-buttons">
+        <button type="button" className="lp-button" disabled={state.choosing} onClick={() => void sharing.again()}>{START_AGAIN}</button>
+        {plugins && <button type="button" className="lp-button" disabled={state.choosing} onClick={() => void sharing.again(false)}>{START_WITHOUT}</button>}
+        {state.stage !== "checking" && <span className="lp-note" role="status">{LOST_BY_IT}</span>}
+      </div>
+    </>
+  );
 }
 
 /** That the browser deleted what was kept, until the player has read it. */
@@ -20,15 +37,16 @@ export const Deleted = ({ sharing, state }: { sharing: Sharing; state: SharingSt
   </div>
 );
 
-/** In the strip's place on every page while the last save is made, before the page is left. */
-export function LeaveCard({ sharing, leaving }: { sharing: Sharing; leaving: NonNullable<SharingState["leaving"]> }) {
+/** In the strip's place on every page while the last save is made, before the page is left or another tab goes on. */
+export function LeaveCard({ sharing, leaving, handsOver }: { sharing: Sharing; leaving: NonNullable<SharingState["leaving"]>; handsOver: boolean }) {
   if (!leaving.asks) return <section className="site-strip" aria-label="Saving"><span role="status">{SAVING}</span></section>;
   return (
     <section className="site-strip" aria-label="Saving">
+      {handsOver && <p>{HANDS_OVER}</p>}
       <Alert text={notSaved(leaving.why)} />
       <div className="site-buttons">
         {leaving.why !== null && <button type="button" className="lp-button" onClick={() => sharing.save()}>{TRY_AGAIN}</button>}
-        <button type="button" className="lp-button" onClick={() => sharing.leaveNow()}>{LEAVE_UNSAVED}</button>
+        <button type="button" className="lp-button" onClick={() => sharing.leaveNow()}>{handsOver ? LET_GO_UNSAVED : LEAVE_UNSAVED}</button>
       </div>
     </section>
   );
@@ -51,6 +69,14 @@ export function ShareCard({ sharing, state }: { sharing: Sharing; state: Sharing
       </div>
     );
   }
+  if (stage === "loading" && state.waitsFor) {
+    return (
+      <div className="site-share">
+        {state.waitsFor === "the player" ? <Alert text={NO_ANSWER} /> : <p className="lp-card-text" role="status">{WAITS_FOR_THE_SAVE}</p>}
+        <div className="site-buttons"><button type="button" className="lp-button" onClick={() => sharing.stop()}>{STOP}</button></div>
+      </div>
+    );
+  }
   if (stage === "loading") return <p className="lp-card-text" role="status">{loadingWords(state.loading)}</p>;
   if (stage === "checking") {
     return (
@@ -60,6 +86,7 @@ export function ShareCard({ sharing, state }: { sharing: Sharing; state: Sharing
           {seenWords(state.seen).map(([about, seen]) => <div key={about}><dt>{about}</dt><dd>{seen}</dd></div>)}
         </dl>
         <Deleted sharing={sharing} state={state} />
+        <Silent sharing={sharing} state={state} />
         <Wrong state={state} />
         <div className="site-buttons">
           <button type="button" className="lp-button" disabled={!state.canBegin} onClick={() => sharing.begin()}>{START}</button>
@@ -69,15 +96,17 @@ export function ShareCard({ sharing, state }: { sharing: Sharing; state: Sharing
       </div>
     );
   }
+  const where = cannot ? CANNOT[cannot] : elsewhereWords(state);
   return (
     <div className="site-share">
       <p className="site-promise">{NO_PICTURE_LEAVES}</p>
       <p className="lp-card-text">{WHAT_IS_KEPT}</p>
       <Wrong state={state} />
-      {cannot || elsewhere ? <p className="site-promise" role="status">{cannot ? CANNOT[cannot] : ELSEWHERE}</p> : (
+      {where !== null && <p className="site-promise" role="status">{where}</p>}
+      {!cannot && (
         <>
-          <div className="site-buttons"><button type="button" className="lp-button" disabled={choosing} onClick={share}>{SHARE}</button></div>
-          <p className="lp-card-text">{BEFORE_THE_PRESS}</p>
+          <div className="site-buttons"><button type="button" className="lp-button" disabled={choosing} onClick={share}>{elsewhere ? USE_IT_HERE : SHARE}</button></div>
+          <p className="lp-card-text">{elsewhere ? BEFORE_TAKING_OVER : BEFORE_THE_PRESS}</p>
         </>
       )}
       {trouble?.what === "reader stopped" && <SaveLog sharing={sharing} />}

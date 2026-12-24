@@ -29,7 +29,7 @@ function Page({ address }: { address: string }) {
   };
   return (
     <>
-      <Strip reader={reader} anew={anew} />
+      <Strip reader={reader} address={address} anew={anew} />
       <App connection={reader.connection} look={look} route={route} go={go} foot="Read in this browser"
         howToShare={<p className="lp-card-text">Press "Share the game's window" at the top of this page.</p>} />
     </>

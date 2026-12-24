@@ -15,6 +15,7 @@ import pytest
 from chrome_like import SENDERS
 from parts_pictures import WITH_A_PLAYER_SHOP, scene
 from test_reader_in_browser import chromium_or_skip, files_or_skip, png
+from test_reader_page_in_browser import played
 
 HERE = Path(__file__).parent
 BUILT = HERE.parent / "web" / "library" / "dist"
@@ -74,7 +75,31 @@ def test_settings_a_session_and_a_shop_are_there_after_the_browser_was_killed_an
     assert second == {
         "days": 14, "empty": False, "session": True, "finished": [None, "ended", False], "after": 15, "again": None,
         "refused": {"why": "a made-up full disk", "stage": "ready", "held": True, "days": 15}, "waits": {"held": True, "over": False}, "saved": {"why": None, "stage": "ended", "days": 16},
+        "copies": [{"gone": None, "asked": False, "finished": None, "days": 16, "whole": True}] * 2,
         "damaged": {"lost": ["settings/plugins/market_analyzer.yaml"], "stage": "loading", "same": True, "days": second["damaged"]["days"], "finished": None},
         "newer": {"stage": "loading", "state": "off", "finished": None, "same": True},
-        "deleted": {"why": "the browser has deleted what was kept, or lost it", "finished": None, "databases": 0}}
+        "deleted": {"why": "the browser has deleted what was kept, or lost it", "finished": None, "databases": 0, "second": None, "left": None}}
     assert second["damaged"]["days"] not in (14, 15, 16)  # the setting's own value again, since its file was lost
+
+
+def test_one_reader_takes_the_data_over_from_another_and_no_two_have_them_at_once(tmp_path):
+    """With a setting that was changed a moment before, when two ask at once, after a kill in the middle of a save, and from a reader that still loads."""
+    (version, reader), program = files_or_skip(), chromium_or_skip()
+    if not (BUILT / "reader" / "store.js").is_file():
+        pytest.skip("the library is not built: npm ci, then npm run build")
+    files = {"index.html": b'<!doctype html><script type="module" src="/takeover.js"></script>', "takeover.js": (HERE / "reader_page/takeover.js").read_bytes(),
+             "visit.json": json.dumps({"version": version}).encode(), **{f"lib/{path.relative_to(BUILT).as_posix()}": path.read_bytes() for path in BUILT.rglob("*.js")},
+             **{f"reader/{version}/{name}": data for name, data in {**reader, "noting-worker.js": (HERE / "reader_page/noting-worker.js").read_bytes()}.items()}}
+    told = played(program, files, tmp_path / "profile")
+    seen, readers = told["seen"], {}
+    assert seen.pop("afterAKill") in (16, 17)  # the save that was cut short is there whole or not at all
+    assert seen == {"before": [False, "waiting"], "taken": [True, 15], "atOnce": 16, "whileLoading": [True, True]}
+    for note in told["notes"]:
+        readers.setdefault(note["who"], []).append(note)
+    spans = [(notes[0]["at"], notes[-1]["at"], [note["what"] for note in notes]) for notes in readers.values()]
+    assert len(spans) == 6  # the seventh asked at the same moment as another, and never had the data
+    for _, _, whats in spans:
+        assert whats[0] == "got" and set(whats[1:]) <= {"saves", "saved", "frees"} and "frees" not in whats[:-1]  # it saves only while it has the part
+    clocks = 1  # millisecond: each worker's clock is rounded by itself
+    spans.sort()
+    assert all(before[1] <= after[0] + clocks for before, after in zip(spans, spans[1:]))

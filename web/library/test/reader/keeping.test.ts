@@ -3,10 +3,10 @@
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import { type Folder, Keeping, MOST_KEPT } from "../../src/reader/keeping.js";
 import type { Keeping as Told } from "../../src/reader/messages.js";
+import { Silent } from "../../src/reader/silent.js";
 import type { List, Store } from "../../src/reader/store.js";
+import { bytes, MadeUpStore, text } from "./made-up-store.js";
 
-const bytes = (text: string) => new TextEncoder().encode(text);
-const text = (data: Uint8Array | undefined) => data && new TextDecoder().decode(data);
 
 /** Milliseconds, for the clock and the date alike. */
 let now: number;
@@ -18,36 +18,6 @@ class MadeUpFolder implements Folder {
   write = vi.fn((path: string, data: Uint8Array) => void this.files.set(path, { data, changed: now }));
   put(path: string, what: string): void { this.write(path, bytes(what)); }
   all = () => Object.fromEntries([...this.files].map(([path, { data }]) => [path, text(data)]));
-}
-
-class MadeUpStore implements Store {
-  held: List | null = null;
-  files = new Map<string, Uint8Array>();
-  gone: ReturnType<Store["lost"]> = null;
-  refuses: Error | null = null;
-  /** Which files cannot be read. */
-  unreadable = new Set<string>();
-  /** Saves wait for `settle` when this is set. */
-  waits = false;
-  settle: () => void = () => undefined;
-  list = async () => this.held;
-  paths = async () => [...this.files.keys()];
-  read = async (path: string) => { if (this.unreadable.has(path)) throw new Error("NotReadableError"); return this.files.get(path); };
-  save = vi.fn(async (changed: ReadonlyMap<string, Uint8Array>, gone: readonly string[], list: List) => {
-    if (this.waits) await new Promise<void>((done) => (this.settle = done));
-    if (this.refuses) throw this.refuses;
-    for (const [path, data] of changed) this.files.set(path, data);
-    for (const path of gone) this.files.delete(path);
-    this.held = list;
-  });
-  lost = () => this.gone;
-  close = vi.fn();
-  /** As an earlier visit left it. */
-  fill(files: Record<string, string>, format = 1): void {
-    this.files = new Map(Object.entries(files).map(([path, what]) => [path, bytes(what)]));
-    this.held = { format, savedAt: 5, files: new Map([...this.files].map(([path, data]) => [path, data.length])) };
-  }
-  all = () => Object.fromEntries([...this.files].map(([path, data]) => [path, text(data)]));
 }
 
 let folder: MadeUpFolder, store: MadeUpStore, told: Told[], keeping: Keeping;
@@ -180,6 +150,38 @@ describe("loading", () => {
     await keeping.load();
     await step(60_000);
     expect([state().state, state().why, store.all()]).toEqual(["off", "no memory. LeafPeek has changed nothing of what was kept before. Reload the page to try again", { a: "one", b: "two" }]);
+  });
+
+  it("keeps nothing when the browser stops answering while the files are read, and does not call them damaged", async () => {
+    store.fill({ a: "one", b: "two" });
+    store.read = async () => { throw new Silent(); };
+    await keeping.load();
+    await step(60_000);
+    expect([state().state, state().lost, state().why, store.all()]).toEqual(["off", [], expect.stringContaining("LeafPeek has changed nothing"), { a: "one", b: "two" }]);
+  });
+
+  it("puts nothing back that somebody deletes while it is read, and asks nothing about it", async () => {
+    store.fill({ a: "one", b: "two" });
+    const read = store.read;
+    store.read = async (path) => { if (path === "b") [store.gone, store.unreadable] = ["deleted", new Set(["b"])]; return read(path); };
+    await keeping.load();
+    expect(state()).toMatchObject({ state: "off", why: "the browser has deleted what was kept, or lost it" });
+    expect([told.length, folder.all(), store.close.mock.calls.length]).toEqual([1, {}, 1]);
+    folder.put("c", "three");
+    await step(5000);
+    expect([await keeping.last(), store.save.mock.calls.length]).toEqual([null, 0]);
+  });
+
+  it("puts nothing back that somebody deletes while the player is asked", async () => {
+    store.fill({ a: "one", b: "two" });
+    store.files.delete("b");
+    const loading = keeping.load();
+    await settled();
+    expect(state().state).toBe("damaged");
+    store.gone = "deleted";
+    keeping.goOn("without the lost files");
+    await loading;
+    expect([state().state, folder.all()]).toEqual(["off", {}]);
   });
 
   it.each(["list", "paths"] as const)("keeps nothing when the store opens but its %s cannot be read, and leaves what is there as it is", async (what) => {
@@ -319,6 +321,12 @@ describe("a store whose connection the browser has ended", () => {
     [other.held, other.files] = [store.held, store.files];
     folder.put("a", "ONE");
   });
+  /** How often `lost()` said that it is deleted. The pair deletes the other copy when it says so (pair.ts). */
+  let deletionsHeard: number;
+  beforeEach(() => {
+    deletionsHeard = 0;
+    store.lost = () => { if (store.gone === "deleted") deletionsHeard++; return store.gone; };
+  });
   const lose = (how: "closed" | "deleted") => { [store.gone, store.refuses] = [how, new Error("The database connection is closing.")]; };
 
   it("goes on through another one when the newest save still lies there, as after one write that failed", async () => {
@@ -392,6 +400,41 @@ describe("a store whose connection the browser has ended", () => {
     expect([state().state, other.all(), [...other.held.files.keys()]]).toEqual(["on", { a: "ONE", b: "two" }, ["a", "b"]]);
   });
 
+  it("does not take a save that failed for the newest once a later one was made", async () => {
+    const REFUSED = store.refuses = new Error("the disk is full");
+    await step(1000);
+    const failed = now;
+    expect(state().why).toBe(REFUSED.message);
+    store.refuses = null;
+    await step(10_000);
+    expect(state()).toMatchObject({ state: "on", savedAt: now });
+    lose("closed");
+    other.held = { ...other.held!, savedAt: failed };
+    find.mockResolvedValue(other);
+    await step(1000);
+    expect(state()).toMatchObject({ state: "off", why: TAKEN_AWAY });
+  });
+
+  it("closes the lost one when it has another in its place", async () => {
+    lose("closed");
+    find.mockResolvedValue(other);
+    await step(1000);
+    expect([store.close.mock.calls.length, other.close.mock.calls.length, state().state]).toEqual([1, 0, "on"]);
+  });
+
+  const FINDS: [string, () => MadeUpStore | null][] = [["holds the newest save", () => other], ["holds an older one", () => { other.held = { ...other.held!, savedAt: 7 }; return other; }], ["is not there", () => null]];
+  it.each(FINDS)(
+    "gives up when it is deleted while the search goes on, though the one that is found %s, and passes that on", async (_, found) => {
+      lose("closed");
+      const there = found();
+      find.mockImplementation(async () => { store.gone = "deleted"; return there; });
+      await step(1000);
+      expect(state()).toMatchObject({ state: "off", why: TAKEN_AWAY });
+      await step(60_000);
+      expect([other.save.mock.calls.length, other.close.mock.calls.length]).toEqual([0, there ? 1 : 0]);
+      expect(deletionsHeard).toBeGreaterThan(0);
+    });
+
   it("looks again after 10 seconds when the browser does not open it", async () => {
     lose("closed");
     find.mockRejectedValueOnce(new Error("Internal error opening backing store")).mockResolvedValue(other);
@@ -415,6 +458,19 @@ describe("a store whose connection the browser has ended", () => {
   it("the last save says nothing when somebody has deleted all, before it or in the middle of it, and writes nothing back", async () => {
     lose("deleted");
     expect([await keeping.last(), state().state, await keeping.last(), store.save.mock.calls.length]).toEqual([null, "off", null, 1]);
+  });
+
+  it.each(["before anybody has looked", "after a look"])("the last save waits until the other copy is deleted too, %s: the reader ends after it, and would cut that off", async (when) => {
+    let done: () => void = () => undefined;
+    store.cleared = () => new Promise((end) => (done = end));
+    lose("deleted");
+    if (when === "after a look") await step(1);
+    const over = vi.fn(), last = keeping.last().then(over);
+    await settled();
+    expect(over).not.toHaveBeenCalled();
+    done();
+    await last;
+    expect(state().state).toBe("off");
   });
 
   it("nor when that happens while it saves", async () => {
@@ -457,4 +513,15 @@ describe("the last save", () => {
     expect(await keeping.last()).toBeNull();
     expect(store.all()).toEqual({ a: "1" });
   });
+});
+
+it("saves once when a copy is behind, though no file has changed", async () => {
+  store.fill({ a: "one" });
+  folder.write.mockImplementation((path, data) => void folder.files.set(path, { data, changed: now - 1 }));
+  await keeping.load();
+  store.isBehind = true;
+  store.save.mockImplementationOnce(async (_changed, _gone, list) => { [store.isBehind, store.held] = [false, list]; });
+  await step(1);
+  await step(5000);
+  expect([store.save.mock.calls.length, store.save.mock.lastCall![0].size, state().state, [...store.held!.files.keys()]]).toEqual([1, 0, "on", ["a"]]);
 });

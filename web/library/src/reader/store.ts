@@ -1,6 +1,8 @@
 // Where a player's files lie in the browser: one IndexedDB database for each part, `leafpeek:<part>`. Each save is one transaction, so it is whole or did not happen.
 // Which files, and when, is said in keeping.ts. Only the reader that holds the part's lock (hold.ts) writes into it. A page can look what is there, and
 // delete it, without the lock.
+// There are two such databases, in storages with files of their own, and pair.ts makes one store of them: when Chromium finds one storage's files damaged, it deletes all that lies in it.
+import { type After, answered, PATIENCE, timer } from "./silent.js";
 
 /** What one save holds. */
 export interface List {
@@ -10,6 +12,8 @@ export interface List {
   savedAt: number;
   /** Each file's size, by its path below LeafPeek's folder. */
   files: Map<string, number>;
+  /** One more with each save. It says which of two copies is newer, which `savedAt` cannot: a computer's clock can be set back. pair.ts writes it. */
+  count?: number;
 }
 
 export interface Store {
@@ -24,18 +28,97 @@ export interface Store {
   /** Why nothing can be read or saved through this one any more, or null. `deleted`: somebody deletes the database. `closed`: the browser ended the connection, because it deleted the data, or
    * because one write of its own failed. Then the data are still there, and `findStore` tells the two apart. */
   lost(): "deleted" | "closed" | null;
+  /** One of its copies lacks something, and a save would bring it there now, also one without a change. */
+  behind(): boolean;
+  /** Settled when nothing is being deleted any more. After `lost()` has said `deleted` that can take a moment, since the other copy goes too, and a worker that ends would cut it off. */
+  cleared(): Promise<void>;
   close(): void;
+}
+
+/** A place where a part's database lies. */
+export interface Copy {
+  /** Makes an empty one when there is none. */
+  open(): Promise<Store>;
+  /** Null when there is none. */
+  find(): Promise<Store | null>;
+  /** Settled once it is gone, also when there was none. */
+  remove(): Promise<void>;
+  /** Remembers beside it that it held something, until `remove` or `forget`. When the browser deletes a storage whose files are damaged, that goes too; a page that deletes only the database leaves it. */
+  remember(): Promise<void>;
+  remembers(): Promise<boolean>;
+  forget(): Promise<void>;
+}
+
+/** What is used of the browser's storage buckets, which Chrome and Edge have: storages beside the usual one, each with files of its own. */
+interface Buckets {
+  keys(): Promise<string[]>;
+  open(name: string, how: { durability: "strict" }): Promise<{ indexedDB: IDBFactory }>;
 }
 
 /** What this browser keeps of one part. */
 export interface Kept {
   part: string;
-  /** The size of all its files; null when it could not be read. */
+  /** The size of all its files, which lie there twice and are counted once; null when it could not be read. */
   bytes: number | null;
 }
 
 const NAME = "leafpeek:"; // before the part's
+/** Before the part's, for an empty database that says that the part's own held something. The version that knew one copy only neither counts nor deletes it. */
+const HAD = "leafpeek-had:";
 const FILES = "files", LIST = "/list"; // no file's path begins with a stroke
+/** What a count jumps by where the other copy can hold a higher one than is known. */
+export const FAR_AHEAD = 1_000_000;
+/** What the empty save of a deletion jumps by when a copy did not say its count, which may be many such jumps ahead. A thousand of these still fit into a number. */
+const BEYOND_ALL = 2 ** 40;
+
+const SECOND = "leafpeek-second"; // the bucket with the second copies of all parts
+/** Each bucket that was opened, for as long as this worker lives. When only its `indexedDB` is held, no save into it is ever settled after some 60 MB (Chromium 140 and 159). */
+const held = new Set<object>();
+
+/** The storages that parts lie in, first the browser's usual one. Each gives its databases, or null when it is not there and must not be made. Only the usual one where the browser has no buckets.
+ * Nothing else knows them, so whoever opens, counts or deletes what is kept asks here. */
+function storages(): ((make: boolean) => Promise<IDBFactory | null>)[] {
+  const { storageBuckets: buckets } = navigator as { storageBuckets?: Buckets };
+  const usual = async () => indexedDB;
+  if (!buckets) return [usual];
+  return [usual, async (make) => {
+    if (!make && !(await buckets.keys()).includes(SECOND)) return null; // opening it would make it
+    const bucket = await buckets.open(SECOND, { durability: "strict" });
+    held.add(bucket);
+    return bucket.indexedDB;
+  }];
+}
+
+/** The places of a part's copies. */
+export function copiesOf(part: string): Copy[] {
+  return storages().map((browsers) => {
+    const gone = async (name: string) => {
+      const there = await browsers(false);
+      if (there) await settledBy(there.deleteDatabase(name));
+    };
+    return {
+      open: async () => openStore(part, (await browsers(true))!),
+      find: async () => {
+        const there = await browsers(false);
+        return there && findStore(part, there);
+      },
+      remove: async () => {
+        await gone(NAME + part);
+        await gone(HAD + part); // last: as long as it is there, a deletion that broke off can be told
+      },
+      remember: async () => settledBy((await browsers(true))!.open(HAD + part, 1)).then((database) => database.close()),
+      remembers: async () => (await (await browsers(false))?.databases() ?? []).some(({ name }) => name === HAD + part),
+      forget: () => gone(HAD + part),
+    };
+  });
+}
+
+function settledBy<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((done, fail) => {
+    request.onsuccess = () => done(request.result);
+    request.onerror = () => fail(request.error);
+  });
+}
 
 /** Opens a part's database, and makes it when there is none. */
 export async function openStore(part: string, browsers: IDBFactory = indexedDB): Promise<Store> {
@@ -47,35 +130,74 @@ export function findStore(part: string, browsers: IDBFactory = indexedDB): Promi
   return opened(part, false, browsers);
 }
 
-/** Each part that this browser keeps something of. */
-export async function keptParts(browsers: IDBFactory = indexedDB): Promise<Kept[]> {
-  const names = (await browsers.databases()).flatMap(({ name }) => (name?.startsWith(NAME) ? [name.slice(NAME.length)] : []));
-  return (await Promise.all(names.map((part) => sizeOf(part, browsers)))).filter((kept) => kept !== null);
+/** Each part that this browser keeps something of, in one copy or in both. */
+export async function keptParts(): Promise<Kept[]> {
+  const there = (await Promise.all(storages().map((browsers) => browsers(false)))).filter((browsers) => browsers !== null);
+  const names = (await Promise.all(there.map((browsers) => browsers.databases()))).flat().flatMap(({ name }) => (name?.startsWith(NAME) ? [name.slice(NAME.length)] : []));
+  return (await Promise.all([...new Set(names)].map((part) => sizeOf(part, there)))).filter((kept) => kept !== null);
 }
 
 /** Null when somebody has deleted it meanwhile. */
-async function sizeOf(part: string, browsers: IDBFactory): Promise<Kept | null> {
-  let store: Store | null = null;
-  try {
-    store = await findStore(part, browsers);
-    if (!store) return null;
-    const files = (await store.list())?.files;
-    return { part, bytes: files instanceof Map ? [...files.values()].reduce((all, one) => all + one, 0) : null };
-  } catch {
-    return { part, bytes: null }; // it is there all the same, and can be deleted
-  } finally {
-    store?.close();
-  }
+async function sizeOf(part: string, there: IDBFactory[]): Promise<Kept | null> {
+  const lists = (await Promise.all(there.map(async (browsers) => {
+    let store: Store | null = null;
+    try {
+      store = await findStore(part, browsers);
+      return store && { list: await store.list() };
+    } catch {
+      return { list: null }; // it is there all the same, and can be deleted
+    } finally {
+      store?.close();
+    }
+  }))).filter((one) => one !== null);
+  if (lists.length === 0) return null;
+  const [newest] = lists.flatMap(({ list }) => (list?.files instanceof Map ? [list] : [])).sort((one, two) => (two.count ?? 0) - (one.count ?? 0));
+  return { part, bytes: newest ? [...newest.files.values()].reduce((all, one) => all + one, 0) : null };
 }
 
-/** Deletes everything that this browser keeps of a part, also when there is nothing. Settled once it is gone; a reader that writes into it ends its save first, lets it go, and writes nothing more.
- * It waits as long as another tab holds on to it, which one that hangs does until it is closed, so look at the time. It fails when the browser refuses. */
-export function deleteKept(part: string, browsers: IDBFactory = indexedDB): Promise<void> {
-  return new Promise((done, fail) => {
-    const deleting = browsers.deleteDatabase(NAME + part);
-    deleting.onsuccess = () => done();
-    deleting.onerror = () => fail(deleting.error);
-  });
+/** Deletes everything that this browser keeps of a part, in both copies, also when there is nothing. Settled once it is gone; a reader that writes into it ends its save first, lets it go, and writes
+ * nothing more. It waits as long as another tab holds on to it, which one that hangs does until it is closed, so look at the time. It fails when the browser refuses.
+ *
+ * A copy that is left alone counts as the only whole one at the next visit (pair.ts), and the data would be back. So first each copy gets an empty save, newer than all before, and only when both have
+ * it are they deleted: if the browser is killed in between, whatever is left is empty. A copy that cannot take it goes first, while the empty save of the other one still stands.
+ * What the first copy remembers goes after such a second copy, since it may be all that tells of a deletion by an old page (`wasDeleted` in pair.ts), and before such a first copy: left over without it,
+ * it would make a later save that only the second copy took look deleted.
+ * @param copies and `after` are given by a test */
+export async function deleteKept(part: string, copies: readonly Copy[] = copiesOf(part), after: After = timer): Promise<void> {
+  // These limits only end the wait for the empty saves. The deleting itself has none.
+  const found = await Promise.all(copies.map(async (copy) => {
+    let store: Store | null = null;
+    try {
+      store = await answered(copy.find(), after, PATIENCE, (late) => late?.close());
+      const count = (await answered(store ? store.list() : Promise.resolve(null), after))?.count ?? 0;
+      return { copy, store, count, paths: await answered(store ? store.paths() : Promise.resolve([]), after), reached: true };
+    } catch {
+      return { copy, store, count: 0, paths: [], reached: false };
+    }
+  }));
+  // Far ahead, since a reader that still runs may save until it hears of the deleting.
+  const empty: List = { format: 1, savedAt: Date.now(), files: new Map(), count: Math.max(...found.map(({ count }) => count)) + (found.every(({ reached }) => reached) ? FAR_AHEAD : BEYOND_ALL) };
+  const emptied = await Promise.all(found.map(async ({ store, paths, reached }) => {
+    try {
+      if (reached && store) await answered(store.save(new Map(), paths, empty), after);
+      return reached;
+    } catch {
+      return false;
+    } finally {
+      store?.close();
+    }
+  }));
+  const [first] = copies, full = copies.filter((_, n) => !emptied[n]);
+  await allRemoved(full.filter((copy) => copy !== first)); // when it is refused, nothing after it is done
+  await answered(first.forget(), after).catch(() => undefined);
+  await allRemoved(full.filter((copy) => copy === first));
+  await allRemoved(copies.filter((_, n) => emptied[n]));
+}
+
+/** Asks for all at once, so that a reader lets them all go, and fails only when each has ended. */
+async function allRemoved(copies: Copy[]): Promise<void> {
+  const refused = (await Promise.allSettled(copies.map((copy) => copy.remove()))).find((one) => one.status === "rejected");
+  if (refused) throw refused.reason;
 }
 
 function opened(part: string, make: boolean, browsers: IDBFactory): Promise<Store | null> {
@@ -95,8 +217,8 @@ function opened(part: string, make: boolean, browsers: IDBFactory): Promise<Stor
 function storeOf(database: IDBDatabase): Store {
   let lost: ReturnType<Store["lost"]> = null;
   database.onclose = () => (lost = "closed");
-  database.onversionchange = () => { // somebody deletes it: let them
-    lost = "deleted";
+  database.onversionchange = ({ newVersion }) => { // somebody deletes it, or a newer LeafPeek changes it: let them
+    lost = newVersion === null ? "deleted" : "closed";
     database.close();
   };
 
@@ -128,6 +250,8 @@ function storeOf(database: IDBDatabase): Store {
       }
     }),
     lost: () => lost,
+    behind: () => false,
+    cleared: async () => undefined,
     close: () => database.close(),
   };
 }

@@ -3,6 +3,8 @@ import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { deploy } from "../../scripts/site/deploy.ts";
+import { BODIES } from "../../scripts/site/firewall.ts";
+import { allSet, holdsFor } from "../firewall.ts";
 import { HOST, PASSWORD, Place } from "../site/place.ts";
 
 const NEW = "https://new-one.vercel.app";
@@ -33,7 +35,7 @@ const noFolderLeft = () => expect(readdirSync(join(place.folder, "tmp"))).toEqua
 describe.skipIf(process.platform === "win32")("bringing a version online (the command is made for a Mac)", () => {
   it("keeps the order: build, send without the domain, ask as a stranger, database, ask, move the domain, ask again", async () => {
     await run();
-    expect(place.steps().filter((step, at, all) => step !== all[at - 1])).toEqual(["--version", "whoami", "api env", "api projects", "npm", "python", "pull", "build", "deploy", "api domains", "stranger",
+    expect(place.steps().filter((step, at, all) => step !== all[at - 1])).toEqual(["--version", "whoami", "api env", "api projects", "api security", "npm", "python", "pull", "build", "deploy", "api domains", "stranger",
       "migrate", "look", "curl", "api deployments", "promote", "stranger", "curl"]);
     const of = (step: string) => place.calls.filter((call) => call.step === step).map(({ args }) => args);
     expect(of("deploy")).toEqual([["deploy", "--prebuilt", "--prod", "--skip-domain", "--yes", "--json", "--env", expect.stringMatching(/^LEAFPEEK_VERSION=[0-9a-f]{12}$/), "--env", "LEAFPEEK_READER_VERSION=v1"]]);
@@ -46,7 +48,40 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
     const paths = ["/", "/sign-in", "/health", "/reader/v1/worker.js"];
     expect(of("stranger").flat().sort()).toEqual([NEW, NEW, OWN, OWN, SITE].flatMap((address) => paths.map((path) => address + path)).sort());
     expect(place.output).toContain(`${SITE} shows version `);
+    expect(place.output).not.toContain("NOTE");
     noFolderLeft();
+  });
+
+  it("asks nothing that the firewall's rule on bodies would refuse", async () => {
+    await run();
+    const asked = place.calls.filter(({ step }) => step === "curl").map(({ args }) => {
+      const after = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+      const data = after("--data"); // with it, also when it is empty, curl names the length
+      return { method: after("--request") ?? (data === undefined ? "GET" : "POST"), path: new URL(args[1]!).pathname, headers: { "content-length": data === undefined ? undefined : String(data.length) } };
+    });
+    expect(new Set(asked.filter(({ method }) => method === "POST").map(({ path }) => path))).toEqual(new Set(["/news", "/sign-out"]));
+    expect(asked.filter((one) => holdsFor(BODIES, one))).toEqual([]);
+  });
+
+  /** The notes that the command gave: each comes where it was found, and once more at the end. */
+  const notes = () => {
+    const all = place.output.split("\n").filter((line) => line.startsWith("NOTE: "));
+    expect(all.slice(all.length / 2)).toEqual(all.slice(0, all.length / 2));
+    expect(place.output.trim().split("\n").at(-1)).toBe(all.at(-1));
+    return all.slice(all.length / 2);
+  };
+
+  it.each<[string, object, RegExp]>([
+    ["a rule is missing at Vercel's firewall", { firewall: JSON.stringify({ ...allSet(), rules: allSet().rules.slice(1) }) }, /"Reader files" is missing/],
+    ["the firewall's settings cannot be read", { firewall: "MARKER" }, /could not be seen/],
+    ["Vercel does not answer about its firewall", { failAt: "api security" }, /could not be seen/],
+    ["the reader has more files than the firewall's rule was made for", { moreFiles: Array.from({ length: 10 }, (_, at) => `more-${at}.zip`) }, /has 13 files.* 120 in 10 minutes/],
+  ])("when %s, it says so and goes on", async (_, plan, sentence) => {
+    place.plan(plan);
+    await run();
+    expect(place.steps()).toContain("promote");
+    expect(notes()).toEqual([expect.stringMatching(sentence)]);
+    expect(place.output).not.toContain("MARKER");
   });
 
   it.each(["api env", "api projects", "npm", "python", "pull", "build", "deploy", "api domains", "curl"])("a failure of %s leaves the domain where it was", async (failAt) => {

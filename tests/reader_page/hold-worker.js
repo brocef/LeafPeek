@@ -6,5 +6,5 @@ onmessage = ({ data }) => {
     postMessage("hangs");
     for (;;);
   }
-  new Hold(data, () => postMessage("elsewhere")).take().then(() => postMessage("mine"));
+  new Hold(data, { elsewhere: () => postMessage("elsewhere"), unanswered() {}, letGo() {} }).take().then(() => postMessage("mine"));
 };

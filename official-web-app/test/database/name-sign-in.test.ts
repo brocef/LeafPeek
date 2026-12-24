@@ -12,7 +12,7 @@ import { MadeUpDiscord, newPlayer } from "../discord.ts";
 import { Program } from "../program.ts";
 import { Server } from "../server.ts";
 import { BESIDE, BY_NAME, DEVELOPMENT_KEY } from "../settings.ts";
-import { accountOn, cookieOf, nameOn, Visitor } from "../visitor.ts";
+import { accountOn, cookieOf, nameOn, ONLY_NOW, Visitor } from "../visitor.ts";
 
 const FORM = { "content-type": "application/x-www-form-urlencoded" };
 const RULE = "A name is 1 to 20 of the letters a to z, digits, - and _.";
@@ -57,7 +57,7 @@ describe("a name", () => {
     expect(await who.go("/sign-in")).toMatchObject({ status: 307, to: "/" });
     expect(await type(who, "somebody-else")).toMatchObject({ status: 303, to: "/", cookies: [] });
     expect(await who.signOut()).toMatchObject({ status: 303, to: "/sign-in" });
-    expect(who.cookies.size).toBe(0);
+    expect(who.names).toEqual(ONLY_NOW);
   });
 
   it("is the same account each time, also in capitals and between spaces, and another name is another", async () => {
