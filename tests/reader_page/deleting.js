@@ -56,12 +56,16 @@ async function whatIsLeftOver() {
   store.close();
   const saved = await ours();
   await deleteKept("cut off", copiesOf("cut off").map((copy) => ({ ...copy, remove: async () => undefined })));
-  const emptied = await ours();
+  const emptied = await ours(), lists = await Promise.all(copiesOf("cut off").map(async (copy) => {
+    const store = await copy.find(), list = await store.list(), paths = await store.paths();
+    store.close();
+    return [list.files.size, paths.length];
+  }));
   await deleteKept("cut off");
   await copiesOf("cut off")[0].remember();
   const only = await ours(), next = await new Pair(copiesOf("cut off")).open(), begins = await next.list();
   next.close();
-  return { saved, emptied, only, begins, after: await ours() };
+  return { saved, emptied, lists, only, begins, after: await ours() };
 }
 
 try {

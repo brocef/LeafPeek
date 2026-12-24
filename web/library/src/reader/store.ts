@@ -160,6 +160,8 @@ async function sizeOf(part: string, there: IDBFactory[]): Promise<Kept | null> {
  *
  * A copy that is left alone counts as the only whole one at the next visit (pair.ts), and the data would be back. So first each copy gets an empty save, newer than all before, and only when both have
  * it are they deleted: if the browser is killed in between, whatever is left is empty. A copy that cannot take it goes first, while the empty save of the other one still stands.
+ * What the first copy remembers goes after such a second copy, since it may be all that tells of a deletion by an old page (`wasDeleted` in pair.ts), and before such a first copy: left over without it,
+ * it would make a later save that only the second copy took look deleted.
  * @param copies and `after` are given by a test */
 export async function deleteKept(part: string, copies: readonly Copy[] = copiesOf(part), after: After = timer): Promise<void> {
   // These limits only end the wait for the empty saves. The deleting itself has none.
@@ -185,9 +187,10 @@ export async function deleteKept(part: string, copies: readonly Copy[] = copiesO
       store?.close();
     }
   }));
-  // Before any copy goes: the empty save tells of the deletion now. If the browser is killed and this is left over, a later save that only the second copy took looks deleted.
-  await Promise.all(copies.map((copy) => answered(copy.forget(), after).catch(() => undefined)));
-  await allRemoved(copies.filter((_, n) => !emptied[n]));
+  const [first] = copies, full = copies.filter((_, n) => !emptied[n]);
+  await allRemoved(full.filter((copy) => copy !== first)); // when it is refused, nothing after it is done
+  await answered(first.forget(), after).catch(() => undefined);
+  await allRemoved(full.filter((copy) => copy === first));
   await allRemoved(copies.filter((_, n) => emptied[n]));
 }
 

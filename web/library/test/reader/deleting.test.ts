@@ -86,6 +86,22 @@ it.each([["first", () => [first, second]], ["second", () => [second, first]]] as
   expect([other.there!.all(), Number.isSafeInteger(other.there!.held!.count! * 1000), await nextVisit()]).toEqual([{}, true, EMPTY]);
 });
 
+it("where neither copy takes the empty save, the second goes, then what the first remembers, then the first; and each only once the one before is gone", async () => {
+  const order: string[] = [], ends: (() => void)[] = [];
+  const step = (name: string) => () => new Promise<void>((done) => { order.push(name); ends.push(done); });
+  first.there!.refuses = second.there!.refuses = new Error("no");
+  first.remove.mockImplementation(step("first"));
+  second.remove.mockImplementation(step("second"));
+  first.forget.mockImplementation(step("small"));
+  const deleting = go();
+  for (const names of [["second"], ["second", "small"], ["second", "small", "first"]]) {
+    await settled();
+    expect(order).toEqual(names);
+    ends.at(-1)!();
+  }
+  await deleting;
+});
+
 it("writes a list that every version can read", async () => {
   const there = first.there!;
   there.held = { ...there.held!, format: 9 };
@@ -161,7 +177,7 @@ describe("what is left over never makes a later save look like a deletion, when 
       place.remove.mockImplementation(async () => { await copy(); await small(); });
       place.forget.mockImplementation(small);
     }
-    void what();
+    what().catch(() => undefined); // nobody hears any more how it ends
     await settled();
     await tooLate();
     for (const place of [first, second]) {
@@ -175,6 +191,25 @@ describe("what is left over never makes a later save look like a deletion, when 
     [first.there, first.had] = [null, true];
     await killed(steps, () => start(false));
     expect(await savedAndThere([false, then])).toEqual(["a"]);
+  });
+
+  describe("after a page of the version with one copy has deleted, when the second copy refuses the empty save", () => {
+    beforeEach(() => {
+      [first.there, first.had] = [null, true];
+      second.there!.refuses = new Error("no");
+    });
+
+    it.each([0, 1, 2, 3, 4, 5, 6])("a deletion that is killed after %i steps brings nothing back", async (steps) => {
+      await killed(steps);
+      expect(await (await start(false)).paths()).toEqual([]);
+    });
+
+    it("a refused deletion is told, and the next start ends it", async () => {
+      second.remove.mockRejectedValueOnce(new Error("the browser refuses"));
+      await expect(go()).rejects.toThrow("the browser refuses");
+      expect([first.had, second.there!.all()]).toEqual([true, { a: "two" }]);
+      expect(await (await start(false)).paths()).toEqual([]);
+    });
   });
 
   const NOT_EMPTIED: [string, () => void][] = [["both take the empty save", () => undefined], ["the first refuses it", () => void (first.there!.refuses = new Error("no"))], ["the second refuses it", () => void (second.there!.refuses = new Error("no"))]];

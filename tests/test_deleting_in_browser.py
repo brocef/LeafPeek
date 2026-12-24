@@ -21,7 +21,7 @@ def test_what_is_kept_can_be_counted_and_deleted_while_others_use_it(tmp_path):
     scripts = {name: (HERE / "reader_page" / name).read_bytes() for name in ("deleting.js", "deleting-worker.js")}
     seen = played(program, {"index.html": b'<!doctype html><script type="module" src="/deleting.js"></script>', **{f"lib/{path.name}": path.read_bytes() for path in READER.glob("*.js")}, **scripts}, tmp_path / "profile")
     had, copy = "leafpeek-had:cut off", "leafpeek:cut off"
-    assert seen["left"] == {"saved": [[had, copy], [copy]], "emptied": [[copy], [copy]], "only": [[had], []], "begins": None, "after": [[copy], [copy]]}  # nothing says any more that something was deleted
+    assert seen["left"] == {"saved": [[had, copy], [copy]], "emptied": [[copy], [copy]], "lists": [[0, 0], [0, 0]], "only": [[had], []], "begins": None, "after": [[copy], [copy]]}  # nothing says any more that something was deleted
     before = [{"part": "both", "bytes": 7}, {"part": "empty", "bytes": None}, {"part": "first only", "bytes": 7}, {"part": "second only", "bytes": 7}]  # two copies count once
     assert seen["there"] == {"none": [], "before": before, "after": [], "lost": ["deleted"] * 5, "names": [["other"], []]}
     assert seen["saves"] == {"lost": "deleted", "after": []}  # its later saves made no new database

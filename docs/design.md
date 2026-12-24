@@ -2677,7 +2677,7 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
       Such a tab's "delete" takes only the first copy, and the page's mark. The reader then deletes the second one at its next start. It does so only when the first copy is empty, a small database beside it says that it held something, and the page, asked at that moment, says that its mark is gone.
       The mark alone would not do: it reaches the disk 5 seconds late, so a crash can lose it together with the first copy.
       The small database alone would not do either: Chromium 159 can already keep each database in a file of its own, though that is not on yet. A damage then takes the first copy and leaves the small database.
-      `deleteKept` takes the small database away before the copies, and a reader does when it finds neither copy.
+      `deleteKept` takes the small database away too, and so does a reader that finds neither copy.
     - **The bucket itself has to be held** as long as it is used. When only its `indexedDB` is, saves into it stop for ever after some 60 MB (Chromium 140 and 159).
     - **Why not the private file system (OPFS):** it outlived the kills too, but needs a file format of ours, and an open file goes on taking writes without an error after the site's data were cleared.
     - **It costs** twice the room, and twice the time: 1.5 ms for a new player's save, 70 to 83 ms at the limit of 190 MB. Firefox and Safari have no buckets, and keep one copy.

@@ -155,13 +155,19 @@ Written on 2026-12-23. "The saving" is `2026-12-22-plugins-data-saved-in-the-bro
 - **Why the fourth:** the mark is on the disk only 5 seconds after it was set, also when it is set before the first save. So a crash in the first visit can lose the mark and damage the first copy at once, and the only whole copy would be deleted. When Chromium finds damage it deletes all databases of the storage, the small one too. A page that deletes takes only `leafpeek:<part>`.
 - **Why the first:** in the browser's coming way to keep databases (section 1), a damage can take the first copy and leave the small database. Without the page's word the only whole copy would be deleted. What stays then: a crash in the first 5 seconds after the mark was set, which loses the mark and damages the first copy alone.
 - **When one is missing** the second copy is taken, as with a damage. If the browser refuses the deletion, nothing is kept (`off`), and the next start tries again.
-- **A small database that is left over** would later make a damage look like a deletion. So `deleteKept` takes it away after the empty saves and before it deletes any copy, also one that refused the empty save, and goes on if the browser refuses that. A reader that finds neither copy takes it away at its start.
+- **A small database that is left over** would later make a damage look like a deletion. So `deleteKept` takes it away, and goes on if the browser refuses that. A reader that finds neither copy takes it away at its start.
+- **The order in `deleteKept`** after the empty saves, each step only once the one before is done:
+  1. The second copy, if it did not take the empty save. Until it is gone, the small database may be all that tells of a deletion by an old page. If the browser refuses, the rest is not done, and the next start can end the deletion.
+  2. The small database.
+  3. The first copy, if it did not take the empty save. The small database must not outlive it.
+  4. The copies that hold the empty save.
 - A reader that deletes the second copy takes the small database away last, so that a deletion that broke off is told at the next start. `keptParts` does not count it.
 
 **Known, and not mended:**
 
 - After a damage, a return of the site to the version with one copy (5926d27a) and forward again: the small first copy without a count wins by its time over the whole second one. The operators' guide says not to go back behind the version with two copies.
 - The first copy refused saves for a while, and an old tab then saves into it: the later time wins, over what only the second one has.
+- `keptParts()` compares only the counts. After a later save by an old tab it gives the size of the second copy, though the reader takes the first one by its time.
 - An old page that is closed between its deletion and the taking of its mark, before it told the player that it was done: the data come back.
 
 ### 6. The cost (tried; the middle of 5 to 21 saves, two rounds)
