@@ -1556,3 +1556,26 @@ def test_of_what_is_only_collected_nothing_is_said_to_be_used(part):
 def test_what_the_hand_covers_is_forgotten_when_another_thing_lies_in_a_place():
     player = Player("use").show(caps(50)).show({0: Thing(POTION, 60)}, covered={9})
     assert player.bag.count(CAP) == (0, 0)  # they can lie under the hand
+
+
+@pytest.mark.parametrize("parts", [(TOP, END), (END, TOP)])
+@pytest.mark.parametrize("tab, own", [("etc", (40, 9)), ("use", (40, 9)), ("equip", (1, 1))])
+def test_one_drop_after_scrolling_back_counts_once(tab, own, parts):
+    """The other end has an older reading of the item, and it is the time of both the first and the newest look at the whole tab."""
+    first, other = parts
+    here, there = (15, 37) if first == TOP else (37, 15)
+    before = caps(own[0], here) | caps(own[1], there)
+    after = before | (caps(1, here - 1) if tab == "equip" else caps(own[0] + 1, here))
+    player = Larger(tab).tour(before, parts).half(before, first, 1.0).told(after=0.2).half(after, first)
+    assert player.gained() == 1
+    assert player.close().tour(after, parts).gained() == 1
+
+
+@pytest.mark.parametrize("told", [True, False])
+def test_one_drop_after_scrolling_back_counts_once_with_the_hand_over_the_tab(told):
+    before, after = caps(40, 15) | caps(9, 37), caps(41, 15) | caps(9, 37)
+    player = Larger().tour(before).half(before, TOP, 1.0)
+    if told:
+        player.told(after=0.2)
+    player.half(after, TOP, 1.0).half(after, TOP, 1.0, covered={5}).close().half(after, TOP, covered={5}).half(after, END)
+    assert player.gained() == 1

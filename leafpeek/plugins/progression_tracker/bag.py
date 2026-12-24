@@ -422,6 +422,11 @@ class Bag:
         """How many things of the newest look have no name here."""
         return self._unnamed
 
+    def from_the_start(self) -> bool:
+        """Whether the whole tab was seen soon after Start and before any message, and comparing did not begin anew since."""
+        whole = self._stretches[-1].sights.get(WHOLE)
+        return whole is not None and whole.began <= self.start + ASK and self._first_message > whole.first_at
+
     def checked(self, name: str) -> bool:
         """Whether the count is the difference between two looks at the whole tab, the first soon after Start and before any message. A thing
         without a name can be more of anything, so beside one there is no mark. Nor is there one after a message of several: what is collected drops
@@ -433,7 +438,7 @@ class Bag:
             return False
         if whole.newest[name].at < whole.at - FRESH or self._of_parts(self._stretches[-1], name, whole.before)[0]:
             return False
-        if whole.began > self.start + ASK or self._first_message <= whole.first_at or whole.first[name].at > whole.first_at:
+        if not self.from_the_start() or whole.first[name].at > whole.first_at:
             return False
         stretch = self._stretches[-1]
         later = [sight for sight in stretch.sights.values() if sight.at > whole.at]
@@ -611,6 +616,9 @@ class Bag:
         for name in (set(now) | set(sight.newest) | (set() if sight.settled else set(stretch.gone).union(of for of, _ in left))).difference(alone):
             old = sight.newest.get(name)
             look = Look(min(read.get(name, empty), self._as_of if old is None else max(self._as_of, old.at)), now[name], unnamed)
+            if old is not None and sight.settled and look.at <= sight.first[name].at:
+                # Its reading at the other end of the tab is as old as the first look. What is told from now on came after that look.
+                look = look._replace(at=math.nextafter(sight.first[name].at, math.inf))
             before = old if old is not None else Look(sight.start, 0, 0) if sight.places else None
             if before is None:
                 self._gone_before(stretch, name, [gone for of, gone in left if of == name], time)

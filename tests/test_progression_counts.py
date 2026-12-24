@@ -94,6 +94,21 @@ def test_a_gain_told_before_the_look_that_shows_it_with_a_shop_between(game):
     assert game.tracker.session.items == {CAP: 1}
 
 
+@pytest.mark.parametrize("late", [True, False])
+def test_the_sum_is_the_least_where_the_tabs_were_first_seen_late_or_again_after_a_shop(game, late):
+    """Nothing was told and nothing rose, but what dropped before is in the first look already."""
+    def all_tabs():
+        return game.show("etc").show("equip").show("use").close()
+
+    game.press("Start session")
+    if late:
+        game.close(1200)
+    else:
+        assert total(all_tabs()) == "0"
+        game.play(10, shop="shop").close(10)
+    assert total(all_tabs()) == "at least 0"
+
+
 def test_the_sum_is_the_least_unless_every_count_is_checked_and_every_tab_was_seen_whole(game):
     """Else something may have come that neither a message nor the bag told of."""
     game.press("Start session").show("etc").close(20)

@@ -600,8 +600,8 @@ class Tracker:
             return [Row(f"items                   {items.total():,}"), *(Row(f"{count:5,} × {name}") for name, count in items.most_common())]
         counts = session.counts()
         names = Counter(count.name for count in counts)
-        # A tab that was not seen whole may hold more, whose messages were missed.
-        sure = all(count.checked for count in counts) and all(WHOLE in session.looks.ends(tab) for tab in TABS)
+        # A tab that was not seen whole at the start may have got more, whose messages were missed.
+        sure = all(count.checked for count in counts) and all(session.looks.from_the_start(tab) for tab in TABS)
         return [Row(f"items                   {'' if sure else 'at least '}{sum(count.gained for count in counts):,}"),
                 *(Row(_said(count, names[count.name] > 1), wrap=True) for count in counts), *_nameless(session)]
 

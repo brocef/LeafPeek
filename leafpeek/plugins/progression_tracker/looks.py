@@ -59,6 +59,10 @@ class Looks:
         """Which of the tab's ends were seen since comparing began: WHOLE, TOP and END, those that were."""
         return {part for part, at in self._bags[tab].looked().items() if at > since and part in (WHOLE, TOP, END)}
 
+    def from_the_start(self, tab: str) -> bool:
+        """Whether the whole tab was seen soon after Start and before any message, and comparing did not begin anew since."""
+        return self._bags[tab].from_the_start()
+
     def seen(self, tab: str, since: float = -math.inf) -> str:
         """What was seen of a tab since comparing began: NOTHING, PART, NOT_ITS_END or ALL. `since`: only what was seen after this time."""
         parts = {part for part, at in self._bags[tab].looked().items() if at > since}

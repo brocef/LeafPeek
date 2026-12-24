@@ -61,6 +61,7 @@ class Scene:
     late: float = 1.3  # the most seconds between a gain and its message
     blind: bool = False  # what lies in one column of the tab has no name, and gets it back in another place
     bundles: int = 1  # so many come with one drop
+    back: float = 0.0  # so many seconds the player looks at the first end of the tab again, right after the first showing, and hunts already
     drops_a_stack: bool = False  # before each shop: a stack is thrown down in sight, the bag closed, the stack picked up, and then the shop opened
 
 
@@ -268,6 +269,8 @@ class Timetable:
         self.rows = (scene.size - SLOTS) // IN_A_ROW  # how many rows the tab can be scrolled
         self.showings: list[Showing] = []
         self.hunting = self._tour(draw.uniform(2, 12)) if scene.shown_at_start else 0.0
+        if scene.back and scene.shown_at_start:
+            self.showings.append((self.hunting, self.hunting + scene.back, self.showings[0][2]))
         if not scene.waits:
             self.hunting = 0.0
         self.shops = [self._break(SHOP, SHOP + STILL_OPEN) for _ in range(scene.shops)]
@@ -456,6 +459,7 @@ PLAY = {  # kinds of play that a reviewer tried
     "picked up after a while": Scene(picked_up=0.03, lies=(10, 120)),
     "40, picked up after a while": Scene(size=40, picked_up=0.03, lies=(10, 120), scrolls=True),
     "picked up after a shop": Scene(picked_up=0.03, lies=(10, 120), shops=2),
+    "40, back to the first end": Scene(size=40, back=8.0),
     "picked up before a shop": Scene(drops_a_stack=True, shops=1),
     "40, picked up before a shop": Scene(size=40, drops_a_stack=True, shops=1, scrolls=True),
     "messages up to 4 s late": Scene(late=4.0),
@@ -472,6 +476,7 @@ EQUIPMENT = {
     "equipment, only taken off": Scene(tab="equip", drops=0.02, undressed=0.05),
     "equipment, two thrown together": Scene(tab="equip", drops=0.02, picked_up=0.03, pairs=True),
     "equipment, picked up late": Scene(tab="equip", drops=0.02, picked_up=0.03, lies=(10, 120)),
+    "equipment, 40, back to first end": Scene(tab="equip", drops=0.02, size=40, back=8.0),
     "equipment, late messages": Scene(tab="equip", drops=0.02, late=4.0),
 }
 ARROWS = {
@@ -485,4 +490,5 @@ ARROWS = {
     "arrows, 40, hand, covers, moves": Scene(tab="use", arrows=15, size=40, hand=0.03, covers=0.05, moves=0.1),
     "arrows, shop, pause, 40": Scene(tab="use", arrows=15, size=40, shops=1, pauses=1),
     "arrows, thrown and picked up": Scene(tab="use", arrows=15, picked_up=0.03),
+    "arrows, 40, back to the first end": Scene(tab="use", arrows=15, size=40, back=8.0),
 }
