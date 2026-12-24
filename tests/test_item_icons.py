@@ -59,8 +59,9 @@ def test_the_command_lists_exactly_the_names_whose_files_are_the_same(made, caps
     there, into = made
     assert cli.main(["tables", "icons"]) == 0
     assert written(into)["names"] == {f"Curly{CURLY}s": [8, 9], "Same": [1, 2]}
+    assert written(into)["pictures"] == [[1, 2, 3, 5, 6]]  # different names with one picture; the two spellings of Curly's are one name
     assert written(into)["about"]["commit"] == git(there, "rev-parse", "HEAD") and written(into)["about"]["date"]
-    assert capsys.readouterr().out.splitlines() == [f"added Curly{CURLY}s", "added Same"]
+    assert capsys.readouterr().out.splitlines() == [f"added Curly{CURLY}s", "added Same", "the shared pictures changed: 1, before 0"]
     assert sorted(path.name for path in into.iterdir()) == ["items.json", "shared-icons.json"]
 
 
@@ -89,7 +90,7 @@ def test_it_says_what_changed_and_the_same_list_gives_the_same_file(made, capsys
     (folder / "00000002.png").write_text("changed", encoding="utf-8")
     (folder / "00000004.png").write_text("a", encoding="utf-8")
     commit(there)
-    assert item_icons.update(there, into) == ["added Different", "removed Same"]
+    assert item_icons.update(there, into) == ["added Different", "removed Same", "the shared pictures changed: 1, before 1"]
 
 
 @pytest.mark.parametrize("bad", ["nowhere", "no icons"])
@@ -149,7 +150,7 @@ def test_without_the_list_only_shared_names_lose_their_icon(damaged, tmp_path, m
 
 def test_the_shipped_list_fits_the_item_table():
     shipped = json.loads(icons.FILE.read_text(encoding="utf-8"))
-    assert icons.FILE.stat().st_size < 5000 and shipped["names"]
+    assert icons.FILE.stat().st_size < 10_000 and shipped["names"]
     for name, ids in shipped["names"].items():
         assert ids == sorted(i for item in items.all_named(name) for i in item.ids) and len(ids) > 1, name
         assert icons.find(name) == icons.find(straight(name)) == ids[0]
