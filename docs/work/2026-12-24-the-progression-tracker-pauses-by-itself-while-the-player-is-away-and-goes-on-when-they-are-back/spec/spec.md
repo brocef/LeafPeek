@@ -27,7 +27,18 @@ On the Windows computer, on 2026-12-24: every stored set of pictures with times 
 - **One stretch in which the player was surely away:** a shop with an item under the pointer, 23:56:55 to 00:02:21 or longer, and the same dot since 23:46. The shop, the item's box and the dot stood still. The chat, the other players and the background moved.
 - **The camera's movement is not good enough:** the background moves by itself, and between two pictures of the absence above it was off by a few pixels.
 
-**What this cannot tell:** no recording of play is longer than five minutes, there is one character only (about level 50, fighting close by), and no recording of an absence with full pictures. The Mac's recordings were not looked at. So the time below is chosen with a wide margin, and is tried in real play before it is called done.
+**On the Mac,** its three longest recordings, measured by the Mac session with `tools/measure_silences.py` (6f5070f7):
+
+| Recording | One dot found in | Longest without any sign | Without the dot |
+| --- | --- | --- | --- |
+| grinding, 211 s | 817 of 847 pictures | 1 s | 3 s |
+| looking through windows, 304 s | none of 955 | 28 s | 28 s |
+| standing, while display settings were tried, 370 s | all 741 | **153 s** | 153 s |
+
+- The dot has the same two colours there.
+- **Two known cases in which somebody who is there is taken for away.** In the second recording every sign came from windows and item details: where those are not read, there is none for 304 seconds. In the third nobody played: at two minutes the session would wait for half a minute. Both cost only time (decision 6).
+
+**What this cannot tell:** no recording of play is longer than about six minutes, there is one character only (about level 50, fighting close by), and no recording of an absence with full pictures. So the time below is chosen with a wide margin, and is tried in real play before it is called done.
 
 ## Decisions
 
@@ -67,7 +78,7 @@ On the Windows computer, on 2026-12-24: every stored set of pictures with times 
 
 ## Criteria
 
-1. Over all stored sets of play, each unbroken stretch by itself, the player is never away with 60 seconds, as long as the shop's signs are there. Without them, and without the dot, never while grinding.
+1. Over all stored sets on both computers, each unbroken stretch by itself, the player is never away with 60 seconds as long as the shop's and the windows' signs are there, but for the Mac's recording of display settings. Without them, and without the dot, never while grinding.
 2. 60 minutes of gains, 12 minutes without a sign, then gains again: the length is 60 minutes, and this gain is counted. EXP per hour is the same just before the absence, during it, at the first gain and one minute later, but for what that gain adds. The same with a minimised game.
 3. In that session the figures change once when the two minutes are over, back to the last sign, and then stand still.
 4. Each sign of decision 1 ends an absence, tested one by one. Each of decision 2 does not, tested one by one.
