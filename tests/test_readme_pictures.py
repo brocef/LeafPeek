@@ -24,9 +24,10 @@ def test_each_picture_in_the_readme_is_there_and_says_what_it_shows():
         assert (ROOT / given["src"].removeprefix(ON_GITHUB)).is_file(), one
 
 
-def test_no_picture_is_too_large_or_forgotten():
+def test_the_folder_holds_the_readme_s_pictures_alone_and_none_is_too_large():
     pictures = {file.stem: file.stat().st_size for file in made.TO.glob("*.png")}
-    assert set(pictures) <= set(made.PICTURES)  # one that the script no longer makes would grow old
+    shown = re.findall(rf'src="{re.escape(ON_GITHUB)}docs/screenshots/(.+?)\.png"', (ROOT / "README.md").read_text(encoding="utf-8"))
+    assert set(pictures) == set(shown) == set(made.IN_README) <= set(made.PICTURES)
     assert all(size <= made.LARGEST for size in pictures.values()), pictures
 
 

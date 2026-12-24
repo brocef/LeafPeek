@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/brand/leafpeek-banner.png" alt="LeafPeek: An Open Source Ecosystem. Play smarter." width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/brand/leafpeek-banner.png" alt="LeafPeek: An Open Source Ecosystem. Play smarter." width="100%"></p>
 
 # LeafPeek
 
@@ -38,6 +38,10 @@ LeafPeek what is read, what is kept, where, and who can see it.
 - **Three plugins:** the Progression Tracker counts EXP, mesos and items, the Market Analyzer records prices in player shops, and
   the Debugger shows everything that is read.
 - **Recordings** without loss, of which you keep only the parts you need.
+
+<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/overlay.png" alt="LeafPeek's overlay beside a player's shop: each of six items has a label with how far its price is from what the item sold for, green for a good deal and red for a bad one, with the price and the market value. Two cards at the left show the Market Analyzer and a running session of the Progression Tracker. A plain sketch stands in the place of the game." width="800"></p>
+
+*The overlay beside a shop: how far each price is from what the item sold for, and a session with its EXP and mesos per hour. The shops, names and numbers in the pictures here are invented, and a sketch stands in the place of the game.*
 
 ## Status and limitations
 
@@ -249,6 +253,10 @@ Three plugins come with LeafPeek.
   the price is from what the item sold for, green for a good deal and red for a bad one.
 
 [docs/bundled-plugins.md](docs/bundled-plugins.md) explains what the last two show, and what to do for it.
+
+<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/market-analyzer.png" alt="The Market Analyzer's page in LeafPeek's web page: a box to search for an item, and a table of the shop that is open, with each item's deal in percent, its price, its market value and in how many shops it was sold." width="800"></p>
+
+*The Market Analyzer's page, with the shop that is open in the game. The data is invented.*
 
 ### Your own
 

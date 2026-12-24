@@ -10,7 +10,7 @@ It is under the [MIT licence](../LICENSE). You need not take all of it: the ways
 |---|---|
 | **Taking pictures** | The game's window on a Mac or on Windows, what a browser shares, a recording, or any pictures that your program hands over |
 | **Reading** | Level, EXP, HP, MP, name, job, map, the EXP, meso and item messages, NPC and player shops, the inventory, and the description under the mouse |
-| **Checking** | A value that is not certain is given as missing, with a reason. A change that looks wrong counts only when a later picture confirms it |
+| **Checking** | A value that is not certain is given as missing, with a reason. A change that looks wrong counts only when a later picture confirms it. The view for displays says in words what does not read, and what the player can do ([displays.md](displays.md#the-view-and-the-messages)) |
 | **Events** | A value changed, a level-up, a death, EXP, mesos or an item gained, another character ([the list](../README.md#events)) |
 | **Tables** | 5,386 items, 397 maps, 1,240 pieces of equipment and 218 scrolls, by the game's own IDs ([game-data.md](game-data.md)) |
 | **Plugins** | Settings with a page to change them, a log for each plugin, and a new start after a crash |

@@ -1,7 +1,7 @@
 """Makes the README's pictures of LeafPeek (docs/screenshots/README.md).
 
-    python tools/readme_pictures.py              every picture
-    python tools/readme_pictures.py overview     only this one
+    python tools/readme_pictures.py              every picture that the README shows
+    python tools/readme_pictures.py overlay      only this one
 
 Everything in them is invented: the shops, their sellers, the prices, the character. A picture of a game window is made here, a real host reads it with LeafPeek's
 own plugins, and the real web page and the real overlay show what was read. Nothing is captured from a screen, and no window is opened.
@@ -42,6 +42,7 @@ from leafpeek.host.driven import DrivenHost  # noqa: E402
 from leafpeek.host.screen import Screen  # noqa: E402
 from leafpeek.host.web_page import address, serve  # noqa: E402
 from leafpeek.overlay import Button, RoundedBox, ScrollArea, Text  # noqa: E402
+from leafpeek.plugins.market_analyzer.main import CHAT  # noqa: E402
 from leafpeek.plugins.market_analyzer.store import Store  # noqa: E402
 
 TO = TREE / "docs" / "screenshots"
@@ -209,7 +210,12 @@ def sketch() -> list:
     """What stands in for the game under the overlay: a shop's window in plain boxes and letters, at the places where the made window has it."""
     ground, paper, line, ink = "#5b6b72", "#eef1f3", "#c9d3d9", "#2c3a41"
     (x, y), (left, top, width, height) = SHOP_AT, player_shop.ROW_PLACE
+    bar_x, bar_y, bar_width, bar_height = player_shop.TRACK
+    chat = x + left + width + CHAT - 6  # the labels lie in the game's chat box, beside the list's scroll bar
     shapes = [RoundedBox(0, 0, *SIZE, fill=ground), RoundedBox(x, y, 512, 400, fill=paper, large=6, small=6),
+              RoundedBox(x + bar_x + 4, y + top, bar_width - 8, bar_y + bar_height + 12 - top, fill=line, large=3, small=3),
+              RoundedBox(x + bar_x + 6, y + bar_y, bar_width - 12, 60, fill="#93a4ad", large=3, small=3),
+              RoundedBox(chat, y + top, x + 502 - chat, 236, fill="#ffffff", border=line, large=3, small=3),
               Text(x + 14, y + 14, TITLE, colour=ink, size=13, face="system", weight=600, backed=False),
               Text(x + 14, y + 60, "A sketch in the place of the game", colour=ink, size=11, face="system", weight=400, backed=False),
               Text(x + 14, y + player_shop.SELLER[0] - 2, f"Seller: {SELLER}", colour=ink, size=11, face="system", weight=500, backed=False)]
@@ -242,17 +248,18 @@ def overlay(size: tuple[int, int]) -> Picture:
     return make
 
 
-# Every picture: how it is made. A page that has changed needs only its name on the command line.
+# Every picture that can be made, and how. A page that has changed needs only its name on the command line.
 PICTURES = {
     "market-analyzer": page("plugin/market_analyzer", (1120, 850)),
     "overview": page("overview", (1120, 760)),
     "overlay": overlay((960, 480)),
 }
+IN_README = ("overlay", "market-analyzer")  # made when none is named
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Makes the README's pictures, from invented data.")
-    parser.add_argument("pictures", nargs="*", metavar="PICTURE", help=f"which ones: {', '.join(PICTURES)}; without any, all of them")
+    parser.add_argument("pictures", nargs="*", metavar="PICTURE", help=f"which ones: {', '.join(PICTURES)}; without any, {' and '.join(IN_README)}, which the README shows")
     parser.add_argument("--to", type=Path, default=TO, metavar="FOLDER", help="where to write them, to look at them first; else docs/screenshots")
     given = parser.parse_args()
     chosen = given.pictures
@@ -262,7 +269,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         shown = Shown(Path(folder))
         try:
-            for name in chosen or PICTURES:
+            for name in chosen or IN_README:
                 save(given.to / f"{name}.png", PICTURES[name](shown))
         finally:
             shown.close()
