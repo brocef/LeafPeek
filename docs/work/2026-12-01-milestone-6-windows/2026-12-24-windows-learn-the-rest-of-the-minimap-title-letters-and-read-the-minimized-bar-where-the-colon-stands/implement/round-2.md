@@ -4,7 +4,7 @@ After the independent review on the Mac, which found no wrong map.
 
 - **217 was too high; at most 198 titles can be read.** By the measured gaps y touches the s of Henesys, the w of Sleepywood and the e of Decayed, and no entry holds these pairs, so 19 titles read as no map. The test had drawn such letters one column apart. It draws them now as the gaps say, and asks that such a title reads as nothing.
 - "At most", since only 56 titles have every pair of letters measured; for the others the gap is worked out from other pairs.
-- **No stored Windows picture shows one of the 19**, so the pairs cannot be learned yet. The task `win-minimap-letters` asks for Henesys, Sleepywood, Decayed Tunnel I and West Rocky Mountain I too, 13 maps in all. With them at most 346 titles can be read.
+- No picture in the folders counted so far shows one of the 19 (the folder `debug` was missed; see round 3). The task `win-minimap-letters` asks for Henesys, Sleepywood, Decayed Tunnel I and West Rocky Mountain I too, 13 maps in all. With them at most 346 titles can be read.
 - **Still missing after the task:** `' * O X Y Z q`.
 - **More pictures in the tests:** the open minimap of Free Market 3, 4, 5 and 7.
 

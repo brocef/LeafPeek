@@ -1,24 +1,21 @@
 # A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
 # The results go to tasks/win-minimap-letters/ in the data folder, named win-minimap-letters-1, ...
-# Wanted: the open minimap's title on Windows with letters not learned yet: 6, 8, 9, W and -, B, V, G, x, v,
-# and with letters that touch: ys in Henesys, yw in Sleepywood, ye in Decayed; West and Wild show whether the W touches its neighbour.
+# Wanted: the open minimap's title on Windows with letters not learned yet: W and -, B, V, G, v,
+# and with letters that touch: yw in Sleepywood, ye in Decayed; West and Wild show whether the W touches its neighbour.
 # Still missing after it: O and the apostrophe ("Before Takeoff <To Orbis>", "Thieves' Hideout"), and X, Y, Z, q and *.
 title: Map names with new letters
 work: leafpeek.work/2026-12-01-milestone-6-windows/2026-12-24-windows-learn-the-rest-of-the-minimap-title-letters-and-read-the-minimized-bar-where-the-colon-stands
 kind: capture          # recording or capture
 platform: windows      # mac, windows or any
-amount: 13             # how many results finish the task
+amount: 8              # how many results finish the task
 delay: 5               # seconds counted down before each picture
 instructions: |
   Go to each map, open the minimap in full (the map's name in two lines), and capture.
-  - Free Market 16, 18 and 19
   - 3-Way Road-Split
   - Land of Wild Boar
   - West Rocky Mountain I
-  - Henesys
   - Sleepywood
   - Decayed Tunnel I
   - East Rocky Mountain IV
   - Hunting Ground in the Deep Forest I
-  - Excavation Site I
   - Dark Cave

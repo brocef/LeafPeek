@@ -10,12 +10,12 @@ Gaps: The party size is not read. The compact minimap shows no name.
   bar reads all but the one title with *. The two titles with a curly apostrophe (Zelya's
   Home and Road's End) are found only if the game draws it like a straight one, which has
   not been seen. From a browser's screen sharing only at double size, and from
-  Chrome on Windows no real picture that shows a name was seen yet.
+  Chrome on Windows only one real picture that shows a name was seen yet; it was read.
   On Windows (the windows font set) the title letters are learned from Windows titles alone, now
-  47 letters and the touching pairs Vi, Wa, VI and vi, enough for at most 198 of the
-  378 titles. A title with ' * - 6 8 9 B G O X Y Z q v or x, or with a V or W outside those pairs,
+  51 letters and the touching pairs Vi, VI, Wa, va, vi and ys, enough for at most 227 of the
+  378 titles. A title with ' * - B G O X Y Z or q, or with a V, W or v outside those pairs,
   reads as no map until a picture shows them. So does one with another pair that touches, as the
-  ys of Henesys, the yw of Sleepywood and the ye of Decayed Tunnel do by the measured gaps, and
-  The Dimlit Path, whose icon is unlike the others.
+  yw of Sleepywood and the ye of Decayed Tunnel do by the measured gaps, and The Dimlit Path,
+  whose icon is unlike the others.
   The minimized bar reads on Windows with the names overlay (checked on three Free
   Market titles, among them <3> and <20>, and on four Victoria Road shops and rooms).
