@@ -2675,6 +2675,22 @@ def test_the_line_lies_over_no_card_and_not_over_the_settings_window():
     assert unread_line(screen.now(picture=PICTURE))[1].x >= dock.x + dock.width
 
 
+def test_the_line_is_faint_over_the_item_details_unless_the_mouse_is_over_it():
+    """They open anywhere, and the line does not move out of their way."""
+    screen, now = with_now(unread(NAME))
+    pointer = [None]
+    screen.pointer = lambda: pointer[0]
+    faint = lambda: (lambda text, surface: (rect_of(surface), text.opacity, surface.border_opacity))(*unread_line(screen.now(picture=PICTURE)))  # noqa: E731
+    where, *clear = faint()
+    assert clear == [1, 1]
+    screen.view["areas"] = {"descriptions": [where.x + 10, where.y + 4, 400, 300]}
+    faint()
+    now[0] = 1.0  # an area counts once it has stayed for a moment
+    assert faint() == (where, look.DIMMED, look.DIMMED)
+    pointer[0] = (where.x + 5, where.y + 5)
+    assert faint() == (where, 1, 1)
+
+
 def test_a_card_folded_for_want_of_room_does_not_say_it():
     from test_host import plugin
     screen, now = with_now(unread(NAME, told_by=["Tall"]), plugin("Tall", [[(f"row {i:02}",)] for i in range(14)]), status_bar=737)
