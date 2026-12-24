@@ -19,7 +19,7 @@ afterAll(async () => {
   await pool?.end();
   await database?.[Symbol.asyncDispose]();
 });
-beforeEach(() => database.ask("truncate players, feedback"));
+beforeEach(() => database.ask("truncate players cascade"));
 
 const account = randomUUID();
 async function sent(words: string, kind: Kind = "problem", details: unknown = {}): Promise<string> {

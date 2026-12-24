@@ -276,7 +276,9 @@ What a player reports or suggests. The page is `app/(player)/Feedback.tsx` with 
 - **An AI assistant from Anthropic may read problems** (decided by the owner, 2026-12-24), at the official site only. Ideas were no part of that decision, so the notice leaves them out. The form says so beside a problem, and the notice says what it gets.
 - **Whether it may read this one stands in the details, as `ai_may_read`.** The page adds it when its form has said so. A date could not tell: a tab opened before the notice changed still shows the old form, and sends without it.
   The command says it of each, and `feedback for-assistant` lists no other.
-- **A picture with a problem is prepared, and nothing shows or sends one yet.** No page takes in the part for it (`app/(player)/ReportPicture.tsx` with `report-picture.ts`), which `test/plain/report-picture.test.ts` checks. There is no address and no table for it. Those come together with a privacy notice that says so.
+- **A picture with a problem is prepared, and nothing shows or sends one yet.** No page takes in the part for it (`app/(player)/ReportPicture.tsx` with `report-picture.ts`), which `test/plain/report-picture.test.ts` checks. There is no address for it. That comes together with a privacy notice that says so.
+  - **The table `feedback_pictures`** (`shared/picture-store.ts`) holds at most one for each report. It goes with its report and so with the account, by Postgres itself. It also goes when the report becomes `done` or `declined`, in the same transaction, and 28 days after it came.
+  - **Limits:** 3 pictures of an account and 100 MB for the site, kept at a time, counted behind the same lock as the reports.
   - **The page's canvas is the picture:** what the player looks at is what would be sent. It holds the parts that LeafPeek knows to be harmless, one frame that the player adds, and on top of both what the player covers.
   - **A file is read before it is kept** (`shared/png.ts`): a PNG as a canvas writes it, unpacked no further than its size says. Only its header, its pixels and its end are written anew, so no text or second picture goes along.
 

@@ -64,7 +64,7 @@ describe("the migration step", () => {
     await migrate(database.address, folder);
     await database.ask("insert into accounts (name, email) values ('A', '1@discord.invalid')");
     await migrate(database.address);
-    expect(await database.ask(TABLES)).toEqual(["feedback", "migrations", "players"].map((name) => ({ table_name: name })));
+    expect(await database.ask(TABLES)).toEqual(["feedback", "feedback_pictures", "migrations", "players"].map((name) => ({ table_name: name })));
     expect(await database.ask("select proname from pg_proc where pronamespace = 'public'::regnamespace")).toEqual([]);
   });
 
