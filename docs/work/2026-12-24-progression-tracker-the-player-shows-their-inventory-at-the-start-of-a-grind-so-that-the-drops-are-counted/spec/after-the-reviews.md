@@ -19,6 +19,8 @@ J. **Words:** "Blue Potion: at least 12 gained, at least 50 used", "Horny Mushro
 K. **The wait at End:** drops made after End do not count. A crash in the wait leaves an ended session, with the time of the click. Finish needs no tab that was never shown.
 L. **The EXP hint becomes an item of its own.** It corrects no count.
 M. **A message's shortened name** ("Black Crystal...") and the bag's whole name are one row where only one item in the bag fits.
+N. **The tab of an item** is saved with it. Older sessions have none, and six names are in two tabs ("Leaf"): such an item keeps its count and is compared only once its tab is certain. An event without a category counts as today.
+O. **How long showing takes from a browser:** each view needs two pictures that agree, so about a second, and the owner's three tabs need five views. The asking line waits calmly for that. Before the joining of views is built, count in the recordings how many tabs were ever seen whole.
 
 ## Tests that were missing
 
