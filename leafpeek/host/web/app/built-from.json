@@ -122,7 +122,7 @@
   "web/library/test/reader/hold.test.ts": "90c90ff0d29a4a55a7370fe31a5926f3471efc75229bb6033555d5601d39ad1d",
   "web/library/test/reader/keeping.test.ts": "360b5294750c61dc2736fbb3908fee3b3ca350319713019fb9f05e7dd076350a",
   "web/library/test/reader/made-up-store.ts": "159899fc770249d022b8fceb42209f11f6848efd4aa9006b463c9cd25dbee2a4",
-  "web/library/test/reader/pair.test.ts": "01fdb2b87951772dc8c52045acdd7139d4b0948b9ad5fa3a07e621a1ffd8bcb0",
+  "web/library/test/reader/pair.test.ts": "7bafe744a3b83d5cd776305e1b2401dcc2a77c848369406b7cf6a6464b24ff76",
   "web/library/test/reader/reader.test.ts": "87c907fc0181fcf6a442f42fac55f92dacde30617ed03f8ef25af4d910bbb619",
   "web/library/test/reader/reading.test.ts": "c93dd21dc841d2486c9d9fbd1e2e838daf9fc1f3ec72d5fb2e17ad797b2122fe",
   "web/library/test/scroll-bars.test.ts": "f7d5fdb59f9b2f402d535ccd5f0977d95c7a92887096a947b9487b5189cea768",

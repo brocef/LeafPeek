@@ -34,13 +34,13 @@ WHOLE = [[path, True, True] for path in ("a", "folder/b", "folder/c")]
 
 
 @contextlib.contextmanager
-def a_page_that_saves(folder, how):
-    """Gives a function that starts a browser with the page, always with the same profile, and the queue of what the page says. `how` is said in store-worker.js."""
+def a_page_that_saves(folder, how, worker="store-worker.js"):
+    """Gives a function that starts a browser with the page, always with the same profile, and the queue of what the page says. `how` is said in the worker's file."""
     program = chromium_or_skip()
     if not (READER / "pair.js").is_file():
         pytest.skip("the library is not built: npm ci, then npm run build")
-    files = {"index.html": b'<!doctype html><script type="module" src="/start.js"></script>', "start.js": f'new Worker("/store-worker.js", {{ type: "module", name: "{how}" }});'.encode(),
-             "store-worker.js": (HERE / "reader_page/store-worker.js").read_bytes(), **{f"lib/{path.name}": path.read_bytes() for path in READER.glob("*.js")}}
+    files = {"index.html": b'<!doctype html><script type="module" src="/start.js"></script>', "start.js": f'new Worker("/{worker}", {{ type: "module", name: "{how}" }});'.encode(),
+             **{name: (HERE / "reader_page" / name).read_bytes() for name in (worker, "first-version.js")}, **{f"lib/{path.name}": path.read_bytes() for path in READER.glob("*.js")}}
     said, only = queue.SimpleQueue(), reader_page.handler(files)
 
     class WithAnswers(only):
@@ -166,10 +166,26 @@ def test_what_the_first_version_kept_in_one_copy_is_taken_over_whole_and_also_wh
     program = chromium_or_skip()
     if not (READER / "pair.js").is_file():
         pytest.skip("the library is not built: npm ci, then npm run build")
-    seen = played(program, {"index.html": b'<!doctype html><script type="module" src="/one-copy.js"></script>', "one-copy.js": (HERE / "reader_page/one-copy.js").read_bytes(),
+    seen = played(program, {"index.html": b'<!doctype html><script type="module" src="/one-copy.js"></script>', **{name: (HERE / "reader_page" / name).read_bytes() for name in ("one-copy.js", "first-version.js")},
                             **{f"lib/{path.name}": path.read_bytes() for path in READER.glob("*.js")}}, tmp_path / "profile")
     old, new = ({"plugin-data/scans.sqlite3": rows, "settings/core.yaml": font} for rows, font in (("rows", "font: auto"), ("more rows", "font: mac")))
     assert seen["before"] == [{"count": None, "files": old}, None]
     assert seen["update"] == {"taken": {"count": None, "files": old}, "behind": True, "copies": [{"count": 1, "files": old}] * 2}
     assert seen["quiet"] == {"taken": {"count": 1, "files": old}, "behind": False, "copies": [{"count": 2, "files": old}] * 2}
     assert seen["back"] == {"taken": {"count": None, "files": new}, "behind": True, "copies": [{"count": 3, "files": new}] * 2}
+
+
+@pytest.mark.parametrize("moment", ["before the second", "during the second", "before the first", "during the first"])
+def test_a_browser_killed_in_the_very_first_save_after_the_update_loses_nothing_of_the_one_copy(tmp_path, moment):
+    """The second copy is written first, so "before the first" is the moment between the two."""
+    with a_page_that_saves(tmp_path, moment, "first-save-worker.js") as (started, said):
+        with started(tmp_path / "log"):
+            assert said.get(timeout=LIMIT) == ("/kill", moment.split()[-1])
+        with started(tmp_path / "later.log"):
+            where, left = said.get(timeout=LIMIT)
+            while where == "/saved":  # the kill came a moment after its end
+                where, left = said.get(timeout=LIMIT)
+    assert where == "/left" and left["listed"] == ["a", "folder/b"], left
+    assert left["files"] in ([1, 1], [2, 1]), left  # the old save whole, or the new one whole
+    if moment == "before the second":
+        assert left["files"] == [1, 1]

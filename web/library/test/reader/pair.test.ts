@@ -174,6 +174,12 @@ describe("a list without a count, from the version that knew one copy only", () 
     expect([second.there!.all(), first.there!.held!.count, second.there!.held!.count]).toEqual([{ a: "seen last" }, 10, 10]);
   });
 
+  it.each([["at the same time", 50, 50], ["at no time that it says", undefined, 50], ["before one that says no time", 50, undefined]])("is the newer one when it was saved %s: only a tab with the old version writes such a list", async (_, one, two) => {
+    old(0, { a: "seen last" }).held!.savedAt = one as number;
+    second.holds(9, { a: "older" }).held!.savedAt = two as number;
+    expect(await (await pair.open()).read("a")).toEqual(bytes("seen last"));
+  });
+
   it("is the older one when it was saved before: the first copy has refused every save of the new version", async () => {
     old(49, { a: "older" });
     second.holds(9, { a: "seen last" }).held!.savedAt = 50;
