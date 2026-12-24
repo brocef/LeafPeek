@@ -63,6 +63,7 @@ class Session:
         # that were kept before the tabs were.
         self._others: Counter[tuple[str, str]] = Counter()
         self._order: dict[str, None] = {}  # the names as they came, for things with equal counts
+        self._counted: tuple[object, list[Count]] = None, []  # the last answer of `counts`, and what it was made from
         self._kept_looks = False  # whether the inventory was seen before the session was kept
         self.ids: dict[str, int] = {}  # the game's IDs (docs/game-data.md)
         self.exp_rate, self.meso_rate = RateTracker(), RateTracker()
@@ -197,7 +198,14 @@ class Session:
         return self._kept_looks or any(bag.was_seen() for bag in self.bags.values())
 
     def counts(self) -> list[Count]:
-        """What was gained or used, the most first. A name that is a thing in two tabs is there twice."""
+        """What was gained or used, the most first. A name that is a thing in two tabs is there twice. Worked out only after something
+        changed, since a drawing asks several times and comes several times a second."""
+        now = [bag.changes for bag in self.bags.values()], dict(self._others)
+        if self._counted[0] != now:
+            self._counted = now, self._count()
+        return self._counted[1]
+
+    def _count(self) -> list[Count]:
         found = [Count(name, tab, count, by_messages=count) for (tab, name), count in self._others.items()]
         for tab, bag in self.bags.items():
             for name in bag.names():

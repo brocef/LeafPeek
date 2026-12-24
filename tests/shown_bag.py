@@ -80,6 +80,7 @@ class Game:
         return self
 
     def _read(self):
+        self.values["exp"] = Value(20_000, self.time, True)
         if self.tab is None:
             for name in ("inventory", "inventory_part"):
                 if name in self.values:

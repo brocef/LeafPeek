@@ -125,6 +125,7 @@ class Bag:
         self._stretches = [Stretch()]
         self._rises: list[Rise] = []
         self._first_message = math.inf
+        self.changes = 0  # goes up whenever a count or a mark may be another one
         self.ending = False  # after End, when the player only shows the tab once more
         self._part: float | str | None = None
         self._opened = 0.0  # when it came into sight
@@ -139,6 +140,7 @@ class Bag:
 
     def keep(self, name: str, gained: int, used: int, messages: int) -> None:
         """Counts from before, of a session that was kept. No look of that time is known, so there is no mark from here on."""
+        self.changes += 1
         more, gone = self._kept.get(name, (0, 0))
         self._kept[name] = more + gained - messages, gone + used
         self._tell(name, messages)
@@ -151,6 +153,7 @@ class Bag:
 
     def told(self, time: float, name: str, count: int) -> None:
         """A message. One of a gain that the bag showed already, a moment before, belongs to that look."""
+        self.changes += 1
         self._tell(name, count)
         self._first_message = min(self._first_message, time)
         self._rises = [rise for rise in self._rises if rise.count and time <= rise.seen + LATE]
@@ -190,6 +193,7 @@ class Bag:
         """Comparing begins anew: what happens to the bag now is no gain and no loss. What was found stays. `another`: it may be another
         character's, whose tab can be of another size."""
         self.closed()
+        self.changes += 1
         if another:
             self._rows = None
         if self._stretches[-1].sights:
@@ -386,6 +390,7 @@ class Bag:
 
     def _compare(self, time: float, part: float | str, places: Sequence[Placed], alone: Collection[str] = ()) -> None:
         """`alone`: the items of which this look says nothing."""
+        self.changes += 1
         now: Counter[str] = Counter()
         read: dict[str, float] = {}
         for place, at in places:
