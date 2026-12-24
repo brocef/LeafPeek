@@ -252,6 +252,24 @@ describe.skipIf(skipped)("a picture with a problem", () => {
     await says("To add a picture, share the game first. You can send the report without one.");
   }, 120_000);
 
+  it("is gone when the page is covered after a sleep, since another account can be signed in by then", async () => {
+    await readsTheGame();
+    await take();
+    await canvas().waitFor();
+    const turn = (state: string) => page.evaluate((state) => {
+      Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, state);
+    await page.clock.install();
+    await turn("hidden");
+    await page.clock.setSystemTime(Date.now() + 8 * 60 * 60 * 1000); // no timer of the page runs, as when the computer slept
+    expect(await canvas().count()).toBe(1);
+    await turn("visible");
+    await expect.poll(() => canvas().count()).toBe(0);
+    await button("Add a picture").waitFor();
+    expect([await field(PROBLEM).inputValue(), withPictures()]).toEqual(["The third row is wrong", []]);
+  }, 120_000);
+
   it("is not taken of a whole screen or a tab, nor when the share ends during the countdown, and the page says why", async () => {
     /** Shares it so, and waits until LeafPeek has seen the game. Before Start another window can be chosen. */
     const shares = async (surface: "monitor" | "browser" | "window" | undefined, name: string) => {

@@ -170,6 +170,7 @@ describe("a picture with a problem", () => {
     await take();
     feedback.choose("idea");
     expect(shown()).toMatchObject({ picture: { step: "closed" }, leftOut: false });
+    await take(); // no button of the page does this
     await feedback.send();
     expect(paths()).toEqual(["/feedback"]);
   });

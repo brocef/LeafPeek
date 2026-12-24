@@ -10,7 +10,7 @@ export const KIND: Record<Kind, string> = { problem: "Something does not work", 
 export const ASKS: Record<Kind, string> = { problem: "What happened, and what did you expect?", idea: "What should LeafPeek be able to do?" };
 export const GOES_ALONG: Record<Kind, string> = { problem: "This goes with it. It holds no character's name.", idea: "The site's version goes with it, and nothing of the game." };
 export const WHO_READS: Record<Kind, string> = {
-  problem: "It is saved with your account, so that you can see what becomes of it. Whoever runs LeafPeek reads it. What you write and its details stay until your account is deleted. A picture goes earlier.",
+  problem: "Your report is saved with your account, so that you can see what becomes of it. Whoever runs LeafPeek reads it. What you write and its details stay until your account is deleted. A picture goes earlier.",
   idea: "It is saved with your account, so that you can see what becomes of it. Whoever runs LeafPeek reads it. It stays until your account is deleted.",
 };
 export const AI_READS = "An AI assistant from Anthropic may read it too, and see the picture if you add one, to help find the fault.";

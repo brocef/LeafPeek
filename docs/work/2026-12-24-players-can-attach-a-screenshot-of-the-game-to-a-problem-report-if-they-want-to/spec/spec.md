@@ -285,3 +285,10 @@ npm run site -- feedback picture <id>     saves it as a file, and says where
    - The maker's line of a description is covered unless it is certain that no description is there. A box in a description's colours that LeafPeek does not find as one hides the whole part below it.
 3. **A name can still be in the frame's picture** when another window hides both the coin and an arrow of a shop. The covered picture does not show it.
 4. **The sentence at the frame** joins the spec's two: LeafPeek does not know every name in the picture, so the player is asked to look at every frame.
+
+## What building steps 3 to 6 showed (2026-12-24): this holds over the text above
+
+1. **28 days at the most** is what the player is told. The site deletes after 26, so that two daily looks can fail.
+2. **A picture follows its report's mark** for the AI assistant. The form and the notice name the picture beside the words and the details, for problems at the official site alone. A copy of the app names no assistant.
+3. **While nobody knows whether a picture was saved,** the page sends nothing else, until the player sends it again, leaves it out, or goes to another page. Then the page says once that it may have been saved, and that the profile tells.
+4. **Enter in the fields for the picture** does not send the report.

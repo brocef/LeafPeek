@@ -91,7 +91,7 @@ Today these find 36 lines, among them all 18 that have to change. The others go 
 ## What waits for the owner
 
 - **"We give it to nobody else"** in the notice: the owner is deciding it for all reports. Steps 1 to 7 do not touch the sentence. **The version does not go online before the decision.**
-- **For how long a picture is kept:** the plan takes the spec's 30 days. Another answer is one number and its sentences.
+- **For how long a picture is kept:** decided 2026-12-24: 28 days at the most. Another answer is one number and its sentences.
 - **Before the version goes up:** the firewall's rule at Vercel, as the app's `docs/official-site.md` says.
 - **Going online** itself, as for each version.
 
@@ -123,7 +123,7 @@ For somebody who plays the game in Chrome or Edge on a computer and signs in to 
 11. **The privacy page.** Expected: it says what happens with a picture, in words you understand.
 12. **The operator** saves a picture with `npm run site -- feedback picture <id>`, looks at it, and sets the report to `done`. Expected: the file and the picture are gone, and the profile says "Done".
 
-**Not tested here:** that a picture is deleted after 30 days, and what happens when there is no more room. Tests cover both.
+**Not tested here:** that a picture is deleted after 28 days, and what happens when there is no more room. Tests cover both.
 
 ## What building steps 1 to 3 changed (2026-12-24)
 
@@ -132,3 +132,12 @@ For somebody who plays the game in Chrome or Edge on a computer and signs in to 
 - **From step 6, the part of the page is there already, and no page takes it in:** `report-picture.ts`, `ReportPicture.tsx` and, new, `report-picture-words.ts`. A test fails when a page does; step 6 takes that test away. Still to do there: the sound, delay and sound remembered, the tab's title, the details taken again from the picture, sending, dropping it when the page is left, and every sentence about what becomes of a picture.
 - **`readPicture` also refuses** a colour palette and anything behind the packed data. It joins the many data parts that Chromium writes into one.
 - **A release note** waits for step 6: until then players see nothing new.
+
+## What building steps 3 to 6 changed (2026-12-24)
+
+- **The order:** step 3's table, the parts of step 4 that open nothing, step 5, and then both addresses together with step 6, in one commit.
+- **A picture is deleted 26 days after it came,** not 28. The owner said 28 at the most, and the daily look can fail twice.
+- **`picture <id>` of the operator's command** gives no path for a report without the mark `ai_may_read`, unless `by-a-person` stands behind the id.
+- **The file is made on a canvas of its own** without transparency, from the pixels that the page shows, and not from the canvas on the page.
+- **A new version of the site** does not take the details anew while a picture is on the page.
+- **A second picture for the same report** is answered as the first was, and the first is kept: the site cannot tell it from a second try.
