@@ -91,7 +91,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Market Analyzer's market values of equipment, by the stats that a hover read | Untested | Tested with made-up shops only. | [Market Analyzer][cap-market] |
 | Market Analyzer's verdict on a scrolled item | Supported | | [Market Analyzer][cap-market] |
 | Progression Tracker sessions | Supported | Tested; the owner's saved sessions load (QA scenario 7); in the owner's use in the game. | [Progression Tracker][cap-tracker], [test_progression_tracker.py][t-tracker], [complete tables QA][q-tables], [plugins and host QA][q-host] |
-| Progression Tracker's items from the inventory | Untested | Tested with made-up evenings, and with two of the owner's recordings; it has not been tried in play. | [Progression Tracker][cap-tracker], [test_progression_evening.py][t-evening] |
+| Progression Tracker's items from the inventory | Untested | Tested with made-up evenings, and with two of the owner's recordings; it has not been tried in play. While the scroll bar of the inventory lies beyond the edge of a small window, its items do not count from it. | [Progression Tracker][cap-tracker], [test_progression_evening.py][t-evening] |
 
 ## Windows
 
@@ -158,7 +158,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Market Analyzer's market values of equipment, by the stats that a hover read | Untested | Tested with made-up shops only; it has not been tried in play. A bow never gets one, since the "%" of its "Knockback Chance" does not read. | [Market Analyzer][cap-market] |
 | Market Analyzer's verdict on a scrolled item | Untested | The names of scrolled pieces read since 2026-12-19, for "(+1)", "(+2)", "(+3)", "(+4)", "(+6)" and "(+7)", and since 2026-12-22 for "(+9)" and "(+10)". Since 2026-12-22 they read in full too. A test gives a verdict on kept pictures of five scrolled pieces; it has not been tried in play. | [Market Analyzer][cap-market], [the "(+N)" on Windows][w-plus-n] |
 | Progression Tracker sessions | Untested | | [Progression Tracker][cap-tracker] |
-| Progression Tracker's items from the inventory | Untested | Made-up evenings only. | [Progression Tracker][cap-tracker], [test_progression_evening.py][t-evening] |
+| Progression Tracker's items from the inventory | Untested | Made-up evenings only. While the scroll bar of the inventory lies beyond the edge of a small window, its items do not count from it. | [Progression Tracker][cap-tracker], [test_progression_evening.py][t-evening] |
 
 ## Linux
 
