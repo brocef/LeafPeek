@@ -18,3 +18,18 @@ Asked for by the owner in chat on 2026-12-24: update the documentation files, "s
 ## References
 
 - `README.md`, `docs/displays.md` ("LeafPeek's reader in a page of your own"), `docs/browser-reader.md`, `docs/plugins.md`, `docs/compatibility.md`, `CONTRIBUTING.md`, `examples/`, `official-web-app/README.md`
+
+## Added 2026-12-24
+
+The owner adds, in their words:
+
+- "I'd also like to add some screenshots to the readme."
+- "We should blur/block out usernames."
+
+What must hold for them:
+
+- **Invented data alone,** through the real host and the real pages, and the README says so. No name of a real player is readable: no seller, character, title or chat.
+- **Should a picture ever show a real game window,** every name and the chat is covered before it is saved, by a full block and not by a blur, which can be undone. The script and the page on renewing the pictures say so.
+- **Nothing of the game's own art,** no private path or address.
+- **Three or four pictures,** one near the top and the others where their part is described, each with a line on what it shows and an `alt` text that says the same. At most about 300 KB each, in `docs/` and not in the package.
+- **One command makes them again.** They are taken once the Overview's new card "What is read" is in `main`.

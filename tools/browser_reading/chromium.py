@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import sys
 import threading
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import IO
@@ -56,12 +56,12 @@ def program() -> Path | None:
     return next((path for path in (*_playwright_s(), *_installed()) if path.is_file()), None)
 
 
-def start(chromium: Path, profile: Path, address: str, log: IO[bytes] | None = None) -> subprocess.Popen[bytes]:
-    """A browser without a window at this address, with a new and empty `profile`. It reaches this computer only. Its own messages go into `log`."""
+def start(chromium: Path, profile: Path, address: str, log: IO[bytes] | None = None, more: Sequence[str] = ()) -> subprocess.Popen[bytes]:
+    """A browser without a window at this address, with a new and empty `profile`. It reaches this computer only. Its own messages go into `log`. `more`: other options."""
     return subprocess.Popen([
         str(chromium), "--headless", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-sync",
         "--use-mock-keychain", "--password-store=basic",  # the profile is thrown away, so the system's store of passwords is not asked
-        "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", *(["--enable-logging=stderr"] if log else []), address],
+        "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", *(["--enable-logging=stderr"] if log else []), *more, address],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=log or subprocess.DEVNULL)
 
 

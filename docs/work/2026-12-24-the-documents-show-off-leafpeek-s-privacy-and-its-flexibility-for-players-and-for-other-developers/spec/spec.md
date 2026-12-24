@@ -63,3 +63,24 @@ No product changes. For qa to confirm:
 - What `docs/privacy.md` says of the official web app agrees with its page `/privacy`.
 
 Not tested: the examples with the running game.
+
+## Added 2026-12-24: pictures in the README
+
+**Design.** `tools/readme_pictures.py` makes a game window out of the tests' own pieces, with an invented character, hunt, market and shop. A real host with LeafPeek's plugins reads it. Three pictures follow:
+
+| Picture | Made by | Place in the README |
+|---|---|---|
+| `overlay` | the overlay's own drawing into memory, over a plain sketch | below the introduction |
+| `overview` | a browser without a window, from the host's web page | "Quick start" |
+| `market-analyzer` | the same | "Plugins" |
+
+- **The made window holds small pieces of the game's drawing,** which the readers look for. So it is only read, and never saved. The overlay's picture has a sketch in its place, and says so in the picture.
+- **The pictures lie in `docs/screenshots/`.** The package takes only `leafpeek*` (`pyproject.toml`, `packages.find`), so they are not in it.
+- **The README links to them, and to the banner, by their full address on GitHub.** `pyproject.toml` gives the README to PyPI, where a short address leads nowhere. Until the branch is merged those addresses show nothing.
+
+**Acceptance criteria**
+
+9. One command makes all pictures, and with a picture's name that one alone. It captures no screen and opens no window.
+10. Every name in them is one of the script's invented ones, and no path or address is in them.
+11. Each has at most 300,000 bytes, an `alt` text, and a line on what it shows. The README says that the data is invented.
+12. `docs/screenshots/README.md` and the script say how names are to be covered.

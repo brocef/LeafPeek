@@ -20,3 +20,10 @@
 - `pytest` on the tests that read documents: `test_version.py`, `test_python_version.py`, `test_official_web_app_apart.py`, `test_look.py`, `test_ui_parts_host.py`, `test_build_reader.py`, `test_processes.py`, `test_host_process_less.py`.
 - `python -m leafpeek check-rules leafpeek/`, `tcw validate`.
 - By reading: acceptance criteria 1, 3, 4 and 6.
+
+## Added 2026-12-24: pictures in the README
+
+9. **`tools/readme_pictures.py`,** with a small addition to `tools/browser_reading/chromium.py` (`more` options for the browser), `docs/screenshots/README.md`, and `tests/test_readme_pictures.py`. Done when trial pictures are right and the test was seen failing.
+10. **Wait** until the orchestrator says that `main` has the Overview's card, and merge `main`.
+11. **Make the pictures,** look at each, and put them into `README.md`. Give the banner its full address too.
+12. **A second implement round.**
