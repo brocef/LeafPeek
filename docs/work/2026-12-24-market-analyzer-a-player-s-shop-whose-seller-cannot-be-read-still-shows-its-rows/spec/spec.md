@@ -59,7 +59,8 @@ With made-up shops.
 6. A seller covered for less than 2 seconds in its visit: as today.
 7. Equipment asks for no hover, takes no check from the shop before, and "Under the mouse" says that nothing is kept.
 8. Kept drawings change only where the seller does not read.
-9. **`RememberedShop`:** a row is marked as left from the first picture with the seller covered, and in every shop whose seller was not read when the row was. Rows that wait are given up only when something contradicts them.
+9. **`RememberedShop`:** a row is marked as left from the first picture with the seller covered, and in every shop whose seller was not read when the row was. Rows that wait are given up only when something
+   contradicts them, or where their seller was not read. A row brings back only those it was certain together with, and rows from before the page was last left only where the bar reads.
 
 ## Risks
 
