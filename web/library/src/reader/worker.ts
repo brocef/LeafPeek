@@ -1,4 +1,5 @@
 // LeafPeek's reader as a worker of a page: loads Python and LeafPeek from the folder that this file lies in, and nothing from anywhere else.
+import { cover } from "./covering.js";
 import { Hold } from "./hold.js";
 import { type Folder, type Found, Keeping, OPENING } from "./keeping.js";
 import { tellLines } from "./lines.js";
@@ -33,13 +34,15 @@ interface InPython {
   step(): string;
   handle(): string;
   share_over(): void;
+  showable(): string;
   begin(): string;
   send(message: string): string;
   close(): void;
 }
 
-const page = globalThis as unknown as { postMessage(message: FromReader): void; onmessage: (event: MessageEvent<ToReader>) => void };
-const tell = (message: FromReader): void => page.postMessage(message);
+const page = globalThis as unknown as { postMessage(message: FromReader, handedOver?: Transferable[]): void; onmessage: (event: MessageEvent<ToReader>) => void };
+/** The pixels of a picture for the page are handed over and not copied. */
+const tell = (message: FromReader): void => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer] : []);
 const loading = (part: Loading): void => tell({ type: "loading", part });
 let take: () => void;
 const asked = new Promise<void>((settle) => (take = settle)); // by the page, for a reader that waits
@@ -172,6 +175,7 @@ function coreOf(python: Python, checking: boolean): Core {
   const reader = make((how: "log" | "warn" | "error", line: string) => console[how](line), checking);
   const steps = (text: string): Step => JSON.parse(text);
   let canvas = new OffscreenCanvas(1, 1), pen: OffscreenCanvasRenderingContext2D | null = null;
+  let same = false; // the canvas holds the very picture that Python has
 
   /** The picture's pixels, whole, with the window's title bar: the browser does not say how high that is, and the readers do not mind it. */
   function pixelsOf(picture: VideoFrame): ImageData {
@@ -187,14 +191,23 @@ function coreOf(python: Python, checking: boolean): Core {
   return {
     sharedFrom: (browser, surface) => reader.shared_from(browser, surface), // Python gets None for undefined
     picture(picture) {
-      const { data, width, height } = pixelsOf(picture);
-      return steps(read(reader, data, width, height));
+      same = false;
+      const { data, width, height } = pixelsOf(picture), step = steps(read(reader, data, width, height));
+      same = true;
+      return step;
     },
     again: () => steps(reader.again()),
     step: () => steps(reader.step()),
     handle: () => steps(reader.handle()),
+    covered() {
+      const places = same && pen ? JSON.parse(reader.showable()) : null;
+      if (!places) return null;
+      const { width, height } = canvas;
+      return cover(pen!.getImageData(0, 0, width, height).data, width, height, places);
+    },
     shareOver() {
       reader.share_over();
+      same = false;
       pen = null; // and with it the last picture
       canvas = new OffscreenCanvas(1, 1);
     },
@@ -213,5 +226,7 @@ page.onmessage = ({ data }) => {
   else if (data.type === "take") take();
   else if (data.type === "finish") void finish();
   else if (data.type === "send") reading.send(data.ask, data.message);
+  else if (data.type === "picture") reading.picture(data.ask, data.seconds);
+  else if (data.type === "no_picture") reading.noPicture(data.ask);
   else reading.setHidden(data.hidden);
 };

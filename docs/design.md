@@ -2876,6 +2876,11 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
   - **Where it is not sure, it covers.** A coin alone does not make a window a shop: a second mark has to be there. A box in the colours of a description that LeafPeek did not find covers the whole part it lies over.
   - **To cover, it looks more loosely than to read.** At normal size from a Mac a player's shop does not read, but its coin still tells where its names are. So do the two arrows of its scroll bar when something lies over the coin.
   - **The places are looked for in the very picture.** Those of the engine can be of the picture before: after an error in a step the newest picture is there with the old places. So nothing may be shown after an error, after a refused picture, or when the search for a panel failed.
+  - **A page asks for it** (`takePicture`), and no other message of the worker holds pixels. The worker makes two pictures out of its canvas: the covered one, and the whole one without the known names, from which the player can add a part by hand.
+  - **The countdown is in the worker,** since browsers slow the timers of a hidden page, and the page is hidden behind the game. It goes by the clock, looked at when its timer fires and with each arriving picture. Tried in Chromium behind another tab: the page's own timer of 100 ms came once a second, and the picture at most 0.7 seconds after its time.
+  - **When it is due, the reader rests first,** as after every look. The oldest of the pictures that waited would be taken otherwise. It does not wait for the next turn of the pace.
+  - **Only of a window that is shared alone,** and the reader itself refuses the rest, so it holds for every page. In a shared screen another program can lie over a part that is shown.
+  - **The view and the look are told just before the picture,** so a report's words and its picture are of one moment.
   - **What stays possible:** a window that LeafPeek does not know, or a shop whose marks are all hidden, can lie over a shown part. Whoever sends such a picture has to look at it first.
 - **A shop visit ends by pictures as well as by seconds,** because a browser's pictures come unevenly: 2 seconds without the shop, and a second picture without it, or none at all.
 
