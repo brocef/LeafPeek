@@ -491,7 +491,8 @@ class _Errors:
                 self.flush()
             return
         self.flush()
-        print(text, end="", file=sys.stderr, flush=True)
+        # Half a letter, as in a badly encoded file name, stands there as \udce9: not every standard error takes it as it is, and an error in here would cost the whole drawing
+        print(text.encode("utf-8", "backslashreplace").decode("utf-8"), end="", file=sys.stderr, flush=True)
         self._last, self._said_at = text, now
 
     def flush(self) -> None:
