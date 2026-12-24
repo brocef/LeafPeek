@@ -34,17 +34,22 @@ function Line({ name, tone, lines }: { name: string; tone: Tone; lines: string[]
   );
 }
 
-/** `areas`: the readers whose panel was found. `now`: null from a host that does not say. */
-export function Now({ areas, now }: { areas: string[]; now: ViewNow[] | null }) {
-  const found = new Set(areas);
-  const entries = new Map((now ?? []).map((entry) => [entry.panel, entry]));
-  const others = (now ?? []).filter((entry) => !panels.some((panel) => panel.panel === entry.panel)); // of somebody's own readers
+/** What one view says of the panels. `areas`: the readers whose panel was found. `now`: null from a host that does not say. */
+export interface Told { areas: string[]; now: ViewNow[] | null }
+
+const NO_PICTURE = { tone: "unknown" as const, lines: ["no picture"] };
+
+/** `told`: null while there is no picture. The page says so above, and no line says that its panel is not in it. */
+export function Now({ told }: { told: Told | null }) {
+  const found = new Set(told?.areas);
+  const entries = new Map((told?.now ?? []).map((entry) => [entry.panel, entry]));
+  const others = (told?.now ?? []).filter((entry) => !panels.some((panel) => panel.panel === entry.panel)); // of somebody's own readers
   return (
     <section className="lp-card lp-w6" aria-label="What is read">
       <h2 className="lp-card-title">What is read</h2>
       <ul className="lp-read">
         {panels.map((panel) => (
-          <Line key={panel.panel} name={panel.shown_as} {...said(entries.get(panel.panel), entries.has(panel.panel) || panel.keys.some((key) => found.has(key)))} />
+          <Line key={panel.panel} name={panel.shown_as} {...(told === null ? NO_PICTURE : said(entries.get(panel.panel), entries.has(panel.panel) || panel.keys.some((key) => found.has(key))))} />
         ))}
         {others.map((entry) => <Line key={entry.panel} name={entry.title} {...said(entry, true)} />)}
       </ul>

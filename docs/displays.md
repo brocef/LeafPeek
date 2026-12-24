@@ -107,16 +107,20 @@ A plugin must be `[python, <file>.py]` and use the plugin library (docs/plugins.
 `view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,
 `settings` (the core's settings and their values, such as `font_set`), `reading`, `now`, `values`, `declarations`, `unsaved`, `icons`, `text_size`, `earlier`, `share`, and `plugins`. Each
 plugin has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
-its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what the plugin sent: `shapes`, `panel`, `web_panel` and `data`
+its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what the plugin sent: `shapes`, `panel`, `web_panel`, `overview` and `data`
 (docs/plugins.md).
 
-- `reading` says how reading goes: `{"state", "reason", "per_second"}`. `state` is `waiting` (no picture yet), `reading`
+- `reading` says how reading goes: `{"state", "reason", "per_second", "missed"}`. `state` is `waiting` (no picture yet), `reading`
   (pictures arrive) or `no_picture`. `reason` says why there is no picture: `window_gone`, `minimized`, `off_screen`,
   `permission_missing`, `timed_out`, `failed` or `stream_lost`, and `null` otherwise. `per_second` is how many pictures a
   second were read over the last 5 seconds, as a whole number, or `null` until pictures have arrived for 5 seconds in a
   row. A `timed_out` or `failed` picture changes nothing until LeafPeek's own notice "No pictures of the game are
   arriving" is due, 3 seconds later, so one slow picture does not show as "no picture". `picture` stays the size of the last
   picture; `reading` is what says whether pictures still arrive. (In Python the same is `engine.state.reading`.)
+  `missed` is true while such a brief failure lasts, and with the first picture after it: `areas` and `now` are then empty or not complete, and what they said before still holds, so a display
+  keeps its lines. An older host does not send it.
+- **A plugin can be off from the first start on,** as the Debugger is (`on: false` in its `plugin.yaml`). It is in the list all the same, with `on` and `started` `false`, so
+  that a display can offer to turn it on.
 - `now` says what LeafPeek reads of each panel of the game, or which part of it does not read and why ("What is read now", below). `[]` unless `reading` is `reading`.
 - `values` holds what was read from the status bar, and the map, whichever plugins are on: `{name: {"value", "age"}}`, with the names
   `level`, `exp`, `exp_percent`, `hp`, `hp_max`, `mp`, `mp_max`, `character_name`, `character_name_folded` (the name with
@@ -187,11 +191,11 @@ known, though ("Keys that a display must know", below).
 - `short` is the same in at most 48 letters. It is `""` for what is no fault, such as a row under the item details: a place with little room then says nothing.
 - **The words are complete.** Show them as they are; they are in `leafpeek/reasons.yaml`. They never hold text from the game.
 - **They are calm.** A part is named once it has failed for one reason for a second, and no longer with the first picture in which it does not. What comes and goes beside it does not hold it up.
-  A picture that could not be taken empties `now`, and what was said before it comes back with the second picture after it.
+  A picture that could not be taken empties `now`, and what was said before it comes back with the second picture after it; `reading` says `missed` until then.
   That rows of a shop are covered is said after five seconds, and without their numbers, since the item details cover other rows with every movement of the mouse.
 - `told_by` names the plugins that run and tell all of it themselves in what they draw now. `at` has a list for each reason of the sentence, and for each stat or row that it names: the numbers, from 0, of the parts of the plugin's `panel` that tell it.
   A display that draws one part of each list leaves the sentence out, so that the player does not read it twice. A part in a hidden group, on a folded card or behind "N more" is not drawn, and the overlay's line
-  then stands. LeafPeek's page shows all sentences on its Overview, and leaves the parts named in `explains` out of the plugins' cards there.
+  then stands. LeafPeek's page shows all sentences on its Overview, and leaves the parts named in `explains` out of the plugins' cards that it makes from the panel. Beside the Overview's heading stands one `short`: the first whose `do` is not empty, else the first there is.
 - An older host has no `now`. `areas` then says which panels are in the picture, and nobody says more.
 
 **`panel` is UI parts** and **`shapes` are `outline`, `label` and `line`**, as docs/plugins.md ("UI parts") describes them.
@@ -203,8 +207,15 @@ or else with its own `colour`. A converted row keeps `colour` only in that case;
 
 - A display that gives a plugin a page of its own draws `web_panel` there in place of `panel`, unless it is `null` or missing (an older host
   has no such key). An empty list is a page with nothing on it.
-- A display with little room, such as an overlay or a card among others, draws `panel`.
+- A display with little room, such as an overlay, draws `panel`.
 - What is clicked, typed or paged in either is sent alike: no id is in both.
+
+**`overview` is the plugin's card among the cards of others**: UI parts, checked the same way, or `null` when the plugin sends none.
+
+- A display that shows many plugins at once draws `overview` for each. Where it is `null` or missing (an older host has no such key), it takes something short from `panel`, as LeafPeek's page does. An empty list is a card with
+  nothing on it.
+- LeafPeek's page puts these cards first. While such a plugin has a `problem`, or was just turned on, its `overview` can be `null` for a moment, so the page remembers which plugins have given one, and leaves the card in its place.
+- An id in it can also be in `panel` or `web_panel`, and does the same there. No part of it has a `when`.
 
 **Reading it.** A display must still read leniently, since a newer host may send what it does not know. In Python,
 `leafpeek.host.ui_parts.read(plugin)` does it for you, and never raises, whatever it is given:
@@ -218,7 +229,7 @@ or else with its own `colour`. A converted row keeps `colour` only in that case;
 - a tone it does not know is `neutral`, a mark `auto`, and a strength out of range 3;
 - a row's `wrap` is given only when it is `true`, and left out otherwise. LeafPeek's web panel breaks such a row at the
   page's width (`white-space: pre-wrap`) and draws every other row on one line;
-- `web_panel` is `null` when it is missing or not a list;
+- `web_panel` and `overview` are `null` when they are missing or not a list;
 - a value's `item` is given only when it is a whole number from 1 beside a text or a button, and left out otherwise.
 
 **Keys that a display must know.** Ignoring most keys only leaves something out. Without these, a display shows something wrong:
@@ -784,7 +795,7 @@ Microsoft documents for it.
 ### What a player's logs hide
 
 These do not name the folders LeafPeek knows on the operator's computer: the logs, the view's `notices`, each plugin's `problem` and the texts
-of its `panel` and `web_panel`, the `problem` events plugins get, and the `problem` of a `G`.
+of its `panel`, `web_panel` and `overview`, the `problem` events plugins get, and the `problem` of a `G`.
 
 - **Known folders are written by name**, in a plugin's own lines too: `<folder>` (the player's), `<plugins>`, `<plugins 2>`, … (each
   `--plugins` folder), `leafpeek`, `<python>`, and `~` (the home folder). They are also found inside a web address, encoded up to three times
@@ -807,7 +818,7 @@ Standard error is not changed. It has the versions of Python and the system, bot
 error whole, also why a plugin's page cannot be found or read, for a view or a `G` (once for both, until the reason changes).
 
 **Not hidden:** any other path that a plugin writes in its log or its panel. The plugin library shows an error in a plugin's `draw` in its
-panel, and one in its `web_panel` function there, so a path in no known folder shows there too. A plugin's `shapes`, its `data`, the ids in its panel and web panel, and its own page are not looked
+panel, and one in its `web_panel` or `overview` function there, so a path in no known folder shows there too. A plugin's `shapes`, its `data`, the ids in these lists, and its own page are not looked
 through at all.
 
 ## Sharing the game once, for readers that come and go

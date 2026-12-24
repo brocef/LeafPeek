@@ -47,6 +47,9 @@ HEADER = (
 )
 AUTO = "auto"  # what a file holds for an `automatic` setting that the player did not choose
 NOT_DECLARED = "# Not a setting of this version; kept as it was:"
+# The plugins that came turned on until 2026-12-24 and are turned off once for whoever has a file from before (`File._turned_off`).
+TURNED_OFF_ONCE = ("debugger",)
+STARTED_LINE = re.compile(rb"^(started[ \t]*:[ \t]*)[A-Za-z]+", re.MULTILINE)
 
 
 def written(value: Any) -> str:
@@ -469,8 +472,9 @@ class File:
     and the problems to report."""
 
     def __init__(self, path: Path, label: str, title: str, settings: Iterable[Setting],
-                 replace: Callable[[Path, Path], object] = os.replace, sleep: Callable[[float], object] = time.sleep) -> None:
-        """`label` names the file to the player (`settings/core.yaml`)."""
+                 replace: Callable[[Path, Path], object] = os.replace, sleep: Callable[[float], object] = time.sleep,
+                 *, turned_off_once: bool = False) -> None:
+        """`label` names the file to the player (`settings/core.yaml`). `turned_off_once` is for a plugin of `TURNED_OFF_ONCE`."""
         self.path, self.label, self.title = Path(path), label, title
         self.settings = list(settings)
         self.by_name = {s.name: s for s in self.settings}
@@ -483,7 +487,7 @@ class File:
         self._seen: Any = _NOTHING  # what the last look found, when that differs from `_known`
         self._broken = False  # whether the file holds what cannot be read, and must be kept as a copy before it is written
         self._checked = -math.inf
-        self._replace, self._sleep = replace, sleep
+        self._replace, self._sleep, self._turned_off_once = replace, sleep, turned_off_once
 
     @property
     def undeclared(self) -> Mapping[Any, Any]:
@@ -502,8 +506,26 @@ class File:
         if found is None:
             self._broken = True
             return [f"{self.label} cannot be read: {why}; using the defaults"]
+        mended = self._turned_off(data) if self._turned_off_once else None
+        if mended is not None and found.get("started") is True:
+            found = {**found, "started": False}
         problems, missing = self._take(found)
-        return problems + (self._save() if missing else [])
+        if missing or mended is not None and parse(mended)[0] != found:  # the second: `started` is written in a way that `STARTED_LINE` does not know
+            return problems + self._save()
+        return problems + (self._write(mended) if mended is not None else [])
+
+    def _turned_off(self, data: bytes) -> bytes | None:
+        """A file from before the plugin was off at first, with `started: false` and every other line as it is; None for any other file.
+        LeafPeek itself wrote `started: true` at the first start, so the value does not say whether the player chose it. But the comment
+        above it names the default of its time. The new comment takes its place, also where the plugin was off already, so that the file is
+        never taken for an old one again: whoever turns the plugin on afterwards, by a button or in the file, keeps it on."""
+        renewed = self._new_comment(data)
+        return STARTED_LINE.sub(rb"\1false", renewed) if renewed != data else None
+
+    def _new_comment(self, data: bytes) -> bytes:
+        """The file with the comment above `started` that names today's default."""
+        old, new = (replace(self.by_name["started"], default=default).comment().encode("utf-8") for default in (True, False))
+        return data.replace(old, new)
 
     def check(self, now: float) -> tuple[dict[str, Any], list[str]]:
         """While running, at most once a second: takes in a change once the file is the same at two looks in a row, so that an
@@ -532,6 +554,8 @@ class File:
                 return {}, [f"{self.label} cannot be read: {why}; keeping the values it had"]
             self._broken = False
             problems, _ = self._take(found)
+            if self._turned_off_once and (renewed := self._new_comment(data)) != data:  # saved out of an editor that still held the old file: `started` is the player's word now
+                problems = problems + self._write(renewed)
         return self._changes(before), problems
 
     def set(self, name: str, value: Any) -> tuple[dict[str, Any], list[str]]:
@@ -616,12 +640,14 @@ class File:
         return []
 
     def _save(self) -> list[str]:
-        """Through a temporary file that then replaces the old one, so that a crash never leaves half a file."""
         if self._broken:  # nothing the player wrote is thrown away: only _refresh may move it aside
             self.unsaved = frozenset(self.values)
             return []
         values = self.values | dict.fromkeys(self._automatic, AUTO)
-        data = render(self.title, self.settings, values, self._extras, shorten=self._worked_out).encode("utf-8")
+        return self._write(render(self.title, self.settings, values, self._extras, shorten=self._worked_out).encode("utf-8"))
+
+    def _write(self, data: bytes) -> list[str]:
+        """Through a temporary file that then replaces the old one, so that a crash never leaves half a file."""
         temporary = self.path.with_name(f".{self.path.name}.tmp")
         error: OSError | None = None
         try:

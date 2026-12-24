@@ -257,6 +257,9 @@ On Windows: `$env:LEAFPEEK_DEVELOPMENT = "1"; .venv\Scripts\leafpeek run --overl
 
 `--overlay` puts the Development panel on the game. Without it, the panel is on the web page at http://127.0.0.1:8770.
 
+The **Debugger**, which outlines everything that is read, is off at first in development mode too. Turn it on once, with Run on its page or Start in the overlay's
+settings window, and it stays on.
+
 - **Collection tasks.** When a change needs something recorded or captured in the game, it is asked for as a file in
   [tasks/](tasks/), not in conversation. The plugin's panel lists the tasks and records or captures for each; the results go
   in `tasks/` in the data folder ([docs/recordings.md, "Collection tasks"](docs/recordings.md#collection-tasks)).

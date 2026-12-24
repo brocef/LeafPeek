@@ -960,7 +960,8 @@ So far the item descriptions and the rows of a player's shop name their parts (d
 - **Not twice, and never by nobody.** A plugin marks, in each drawing, the parts of its panel that tell what does not read (`Explains`), so the host knows no plugin by name. The overlay's line gives way to a marked part that is drawn: not on a folded card, in a hidden group, or behind "N more".
   Each stat and each row that LeafPeek's sentence names must be marked by itself: compared by their codes alone, a line about STR silenced the sentence about STR and DEX.
   A declaration in `plugin.yaml` did not do: the Market Analyzer says nothing in some cases, such as of a name whose letters do not read, and then nobody did (2026-12-24). The page has the host's sentences on the Overview alone,
-  and leaves the marked parts out of the plugins' cards there. A plugin's own page keeps its own words.
+  and leaves the marked parts out of the plugins' cards there. A plugin's own page keeps its own words. Since the cards that plugins give stand above "What is read", the Overview's heading has one short sentence beside it,
+  chosen as the overlay chooses, also of what a plugin tells on its panel, which the Overview does not draw.
 - **The overlay's line is no notice,** since nothing is wrong with LeafPeek. It is placed last and moves nothing: under the dock, else under the notices, right of the dock or above it, else nowhere.
 - **A row that something covers, and a map's name that is not in LeafPeek's list, are said on the page only.** The item details cover rows whenever the player opens them. The name may be of a map that the
   list lacks, or have a letter misread, as with Ellinia on Windows: so the sentence says "as read", and never that LeafPeek does not know the map.
@@ -1759,6 +1760,20 @@ real gains (work item 2026-12-19 on gain messages from a pause, which also has t
 `RateTracker` turns any numeric value or running total into a rate per hour over a chosen time window, ignoring
 gaps when asked to: the window is of time that counts, so after a gap left out the rate goes on from where it stood. The EXP tracker uses it for EXP per hour; the same class gives mesos per hour.
 
+`Stretches` (`leafpeek/helpers/stretches.py`) holds the time that does not count: stretches that touch or overlap are one, so each second is left
+out once, whatever for. The Progression Tracker has one for each session, with the pauses by hand, the time without the game and the time without
+the player. The session's length is all its time less what the list covers, and both rates rest on the same list (work item 2026-12-24 on the
+player who is away).
+
+`Presence` (`leafpeek/helpers/presence.py`) says since when the player gives no sign of themselves, from what the game shows and from nothing else:
+no keys, no mouse, no idle time of the computer (section 2). A sign is EXP that rises, a gain message, HP or MP that falls, another map, a window that
+opens or closes, another page of a player's shop, another item under the pointer, or the game coming back from being minimised or closed. HP and MP that
+rise come by themselves, and the rows of the player's own shop change when somebody buys, so they are none. After two minutes without one the
+player is away, since the last sign; while grinding, the longest silence measured was 41 seconds. In doubt they are there: after two pictures more than 5
+seconds apart the two minutes begin again. After two minutes or more without any picture the first one after it tells: with a sign, such as more EXP, somebody
+played meanwhile, and without one they were away. So the computer's sleep does not count, during which Python's clock runs on under Windows. A picture handed in again counts as a picture, since a browser's share gives no new one while the
+game's window stands still.
+
 `covered` (`leafpeek/helpers/covered.py`) says when a place of a list that is not read now (the mouse covers it) may be shown as it
 was read before: only while everything read shows that the list has not moved (the same key fields where both are known, the same
 number of places, at least one place read both times and every such place the same, and no other shift, among the shifts that
@@ -2203,13 +2218,28 @@ checks every value, notices a player's change to a file within about 3 seconds, 
 `setting` message (`docs/displays.md`); a damaged file or a value it cannot use is reported and never stops it. A file missing a
 setting, such as one a newer LeafPeek added, is saved again at start with valid values for all of them, so a value it cannot use
 is reset to its default then. Every plugin has
-`started` (whether it starts with LeafPeek, written only when the player turns it on or off). The core's settings include
+`started` (whether it starts with LeafPeek, written when the player turns it on or off, and once by LeafPeek itself for the Debugger, below). The core's settings include
 `pictures_per_second` (section 5.5; `auto` in the file until the player chooses), `record_moments` and `debug_pictures`, which say whether `leafpeek run` saves
 recordings and debug pictures by itself, and `font_set`, which chooses the letters for the text the operating system draws
 (section 9). The core's `data_folder` setting can put the data folder (what is collected) somewhere
 other than the LeafPeek folder (`LEAFPEEK_DATA` or `~/LeafPeekData`), which keeps the settings, `overlay.json` and the player's own
 plugins. The settings window on the overlay (12.8) opens them: its Configure opens the owner's settings file in a text editor.
 The plugins that come with LeafPeek are the Debugger, the Progression Tracker and the Market Analyzer.
+
+**The Debugger is off until the player turns it on** (asked by the owner, 2026-12-24): most players do not need it, and it uses everything that is read. Its `plugin.yaml` says `on: false`.
+
+- **What is read** is told without it: by the Overview, and by the line under the overlay's dock (section 6.4).
+- **A settings file from before turns it off once** (decided by the owner, 2026-12-24), also where the player had chosen it: LeafPeek wrote `started: true` into it at the first start, so the value does not tell the two apart.
+  - **How such a file is known:** LeafPeek writes each setting's default into the comment above it, and an old file still says `default: true` there. At the start that comment gets the new default, and `started` becomes `false`.
+    Every other line stays. From then on the file is like a new one, so whoever turns the Debugger on keeps it on, by a button or in the file.
+  - **In a browser** it is the same, since the reader keeps the files themselves there.
+  - **A file without that comment,** because somebody took it out, stays as it is: nothing in it says how old it is.
+  - **Saved out of an editor that still held the old file** while LeafPeek runs, the file gets the new comment, and `started` counts as the player's word. So where the first writing failed, since another program held the
+    file, and the player then changes something else in the old file by hand, the Debugger comes on and stays on until they turn it off.
+  - **No other plugin** is looked at (`TURNED_OFF_ONCE` in `leafpeek/host/settings.py`).
+- **Development mode changes nothing about it.** To have it on there alone, without writing the player's settings, a plugin would need a second kind of default. A developer turns it on once.
+
+Work item `2026-12-24-leafpeek-reads-only-what-a-running-plugin-or-an-open-page-needs-and-the-debugger-is-off-until-the-player`, part 1.
 
 **The overlay keeps its own settings** (asked by the owner, decided 2026-12-23). What the player chooses about the overlay is kept in `overlay.json` alone, which only
 the overlay reads and writes: which plugins it shows, the text size, the Capture delay, and which groups of a plugin's drawings are hidden.
@@ -2252,6 +2282,23 @@ a plugin's web page draws it in place of `panel`.
   reads only those days' visits. After a year of 100 visits a day a write costs 22 to 30 ms, where it was a second. Building it in the background was turned down: the
   browser's reader has no threads, and building was never what grew. Work item `2026-12-23-market-analyzer-the-overlay-waits-while-the-web-page-is-built-longer-with-every-record`.
 
+**A plugin gives its own card on the Overview** (`overview`, decided 2026-12-24). The Overview is looked at for a second, beside the game. Its cards were made from the start of the overlay's panel, so
+the Progression Tracker's had one of its four numbers and the Market Analyzer's none of the open shop's items. `overview` is a third list of parts in the same drawing. Work item `2026-12-24-the-web-page-s-overview-shows-each-plugin-s-key-facts-the-deals-in-the-open-shop-and-exp-and-mesos-gained`.
+
+- **Turned down:** more of the panel on the card (the tracker's numbers would be lines of text among others, and the panel has no deal); one section taken out of `web_panel` (the page would have to know that plugin's sections, which
+  have notes and rows that open); the deals in the panel (the overlay would grow, where the percent stands beside each row already); a mark on parts of `web_panel` (the card needs other columns and words than any part of the page has).
+- **The page's order:** the cards that plugins give, "Status bar" and "What is read", the other plugins that are on, and last those turned off. With the core's cards first, the tracker's figures ended at 1,085 pixels in a window of
+  1,000 × 800, out of sight. The player sees level, HP and MP in the game itself.
+- **A card keeps its place as long as its plugin is on,** since a crash takes its drawing away for a moment, and one that is turned on again has none yet. The page remembers which plugins have given a card. The Debugger gives none, so it never pushes the deals down.
+- **Nothing moves:** a card has room for its fullest usual state, 288 pixels, also after a crash of its plugin, and a table's columns there have fixed widths. Under 1,200 pixels each of these cards takes the whole width, since a figure of seven digits did not fit half of it.
+- **After an error in `draw` the card shows that error alone.** It is made from what the drawing kept, so it would show old figures as if they were current.
+- **An id may be on the card and elsewhere,** if it does the same there: Pause is on the overlay's panel and on the card.
+- **The Market Analyzer's card has all rows in sight, in the shop's order,** and not the deals alone: those would need an order and a sentence about the rest, and would hide that a row waits for a hover.
+  It has no market value, since four columns do not fit half a page.
+- **It marks fewer rows than the plugin's page.** There a chip is paler from half the threshold on. On the card only a percent that reaches the threshold has one, as the overlay counts its deals, so what is coloured is a deal.
+- **The page gives up room for the card.** A drawing's limits hold all its lists, and the host refuses a drawing beyond them whole.
+- **The tracker's card has the pace of the last 10 minutes large,** as the overlay shows it under that name, and the session's average below it, since "EXP per hour" can mean either.
+
 **A table's cell can name an item** (`item`, decided 2026-12-22), so that a display can show its icon beside the text. It is an ID or a name and
 never a file or an address, so a plugin cannot make LeafPeek load anything. The host turns it into the ID whose icon shows it, or leaves it out
 when no picture is certain, so no display guesses or holds a table of names.
@@ -2277,7 +2324,7 @@ when no picture is certain, so no display guesses or holds a table of names.
 
 **The status bar's values are the core's** (decided 2026-12-18). The view holds the level, EXP, HP, MP, name and job (`values`,
 `docs/displays.md`), each with an age unless it is current (section 7.3), and the web page's Overview shows them in a card of its
-own, first, with "What is read" beside it. They are not in the Debugger's panel, for two reasons: a player who turns the Debugger off would lose them, and a
+own, with "What is read" beside it. That card stood first until 2026-12-24, and now stands after the cards that plugins give themselves ("A plugin gives its own card", above). They are not in the Debugger's panel, for two reasons: the Debugger is off until the player turns it on, and a
 panel is also drawn on the game, where they would repeat the game's own text and push out other lines. A computer named with
 `--network` sees them too, the character's name included, since it can already do everything else on the page.
 
@@ -2589,7 +2636,7 @@ is kept with the shop's visit and shown on the web page. It says in which price 
     seen for sale choose first, since the fewest sales can be theirs. A piece that finds none is one more sale, which no later visit counts again.
   - **Where new rows go matters.** A rule that follows every sold row by its slot would lose a third fewer sales in made-up shops, but counts many twice when a seller's new row stands between the others and not last. So sold rows are
     counted, not followed, until play has shown where new rows go.
-  - **How many lines:** a table has at most 10 in the item opened last and 5 in the others. When the page holds more than 18,000 letters or 1,450 entries, it is cut to 5 in all, then 3, then 3 in the last item alone, then to a line in place of each item, with nothing read again, since the host refuses a drawing of more than 20,000 or 1,500 whole.
+  - **How many lines:** a table has at most 10 in the item opened last and 5 in the others. When the page holds more than 17,200 letters or 1,410 entries (18,000 and 1,450 until the card on the Overview needed 800 and 40 of them), it is cut to 5 in all, then 3, then 3 in the last item alone, then to a line in place of each item, with nothing read again, since the host refuses a drawing of more than 20,000 or 1,500 whole.
   - **Known limits:** an open visit is written every 10 seconds, so an item in full says what "Shop open now" says up to 10 seconds later.
 - **Covered rows on the web page** (decided 2026-12-24) stay in "Shop open now" by `RememberedShop` (8.4), and each row's slot, check and open details go by its page alone. Once a row was
   covered for a second, or at once where its page was left, its name and price have the look's `remembered` and "covered now", then "10 s ago", stands below the price: there no row gets higher. A bundle, which has its own words

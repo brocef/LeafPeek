@@ -9,7 +9,7 @@
 - **Overlay:** one quiet line under the dock says the most important part that does not read, such as `The pointer is on the item's name: move it`. It moves nothing, lies over nothing, and stays away while an open card of a plugin says the same.
 - **Debugger:** each part of an item description, and each row of a player's shop, that does not read has an outline, and a line that says which part, why and how far the reading came, such as `line 3 (Weapon Def.) of 5 found: label read, value not`. In a small window the line is shorter, and the panel has all of it. The panel also says where a part perhaps has no outline to see. Behind it stands LeafPeek's own code for the reason, which helps when you report it.
 - **For plugins:** `state.unread` names each part of an item description, and each row of a player's shop, that could not be read, with a code and its place (docs/plugins.md, "Parts that do not read"). It never holds text from the game.
-- **For displays:** the view's `now` has these sentences (docs/displays.md, "What is read now"). A plugin that says one itself marks that part of its panel with `Explains` (docs/plugins.md, "Saying yourself what does not read").
+- **For displays:** the view's `now` has these sentences (docs/displays.md, "What is read now"), and `reading` says with `missed` that a picture could not be taken and that they still hold. A plugin that says one itself marks that part of its panel with `Explains` (docs/plugins.md, "Saying yourself what does not read").
 - **For extensions:** a reading can name its unread parts, in words that the extension declares (`Unread`, `Reasons`).
 
 ## Changed

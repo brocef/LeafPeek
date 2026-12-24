@@ -8,14 +8,17 @@ import math
 import os
 import time
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from leafpeek.helpers.rates import RateTracker
+from leafpeek.helpers.presence import Presence, Silence
+from leafpeek.helpers.rates import SHORTEST, RateTracker
+from leafpeek.helpers.stretches import Stretches
+from leafpeek.host.ui_parts import short_price
 from leafpeek.platform import in_a_web_page
-from leafpeek.plugin import Button, Event, Plugin, Row, State, Value, set_aside
+from leafpeek.plugin import Button, Cell, Event, Plugin, Row, Stat, State, Value, set_aside
 from leafpeek.plugins.progression_tracker.bag import END, TOP, WHOLE, Bag
 from leafpeek.plugins.progression_tracker.looks import ALL, NOT_ITS_END, NOTHING, PART, Looks
 
@@ -31,12 +34,24 @@ RED = "#ff5050"
 WAIT, EXP_GAP = 5, 1  # seconds
 LEVEL_AREA, EXP_AREA = "level_badge", "exp_text"  # the readers' names (status_bar.Level and status_bar.Exp), as in state.areas
 WAITS = "EXP waits: level not read"  # it is counted, in one lump if need be, once it can be told again
+DEFAULTS = {"pause_when_away": True, "away_after_minutes": 2}  # as in plugin.yaml
+WORTH_A_LINE = 30  # seconds without a sign of the player from which on the log tells of it
 TABS = ("equip", "use", "etc")  # the inventory's tabs in which drops are counted, as the inventory's value names them
+# The card on the web pages' Overview. Its numbers per hour are made anew at most every NEW_NUMBERS seconds, all at once: at every drawing they changed several times a
+# second. The time to the next level is left out from FAR on: in town it rises to days, which tells nothing.
+NEW_NUMBERS = 10  # seconds
+FAR = 10 * 3600  # seconds
+NOTHING_BELOW = "\u00a0"  # a figure on the card always has a line below it, so that nothing moves when one comes or goes
 
 
 def duration(seconds: float) -> str:
     minutes = int(seconds // 60)
     return f"{minutes // 60} h {minutes % 60:02} min" if minutes >= 60 else f"{minutes} min {int(seconds % 60):02} s"
+
+
+def in_minutes(seconds: float) -> str:
+    """The same without the seconds, which on the card would change all the time in the first hour."""
+    return duration(seconds) if seconds >= 3600 else f"{int(seconds // 60)} min"
 
 
 class Count(NamedTuple):
@@ -55,7 +70,10 @@ class Session:
 
     def __init__(self) -> None:
         self.started = _date()
-        self.seconds = 0.0  # before the last time it was resumed
+        self.seconds = 0.0  # kept from before LeafPeek was started again
+        self._first: float | None = None  # when it was first resumed since then
+        # All that does not count since then: pauses by hand, the time without the game and the time without the player. The length and both rates rest on it.
+        self.left_out = Stretches()
         self.net = self.mesos = 0  # EXP gained less lost; a misread that is corrected later adds nothing
         self.lost = 0  # EXP lost in deaths
         self._fall: tuple[float | None, int] = (None, 0)  # when the EXP last fell, and by how much
@@ -68,11 +86,11 @@ class Session:
         self._counted: tuple[object, list[Count]] = None, []  # the last answer of `counts`, and what it was made from
         self._kept_looks = False  # whether the inventory was seen before the session was kept
         self.ids: dict[str, int] = {}  # the game's IDs (docs/game-data.md)
-        self.exp_rate, self.meso_rate = RateTracker(), RateTracker()
+        self.exp_rate, self.meso_rate = RateTracker(left_out=self.left_out), RateTracker(left_out=self.left_out)
         self.running_since: float | None = None
         self._resumed_at: float | None = None
         self._paused_at: float | None = None
-        self._away_since: float | None = None  # when the game was closed or minimised
+        self.presence: Presence | None = None  # looks for signs of the player while the session runs, unless that is turned off
         # The accepted EXP when it was resumed, if it was not up to date, until it is known from when the next gain counts
         self._old_exp: Value | None = None
 
@@ -80,17 +98,14 @@ class Session:
     def exp(self) -> int:
         return self.net + self.lost
 
-    def _leave_out(self, start: float, end: float) -> None:
-        for rate in (self.exp_rate, self.meso_rate):
-            rate.skip(start, end)
-
     def resume(self, now: float, old_exp: Value | None = None) -> None:
         """`old_exp`: the accepted EXP when it is not up to date. The next gain is counted from it, so it began before the click."""
-        if self._paused_at is not None:
-            self._leave_out(self._paused_at, now)
+        self.left_out.end("pause", now)
+        self._first = now if self._first is None else self._first
         for bag in self.bags.values():
             bag.start = now
         self.running_since, self._resumed_at, self._paused_at, self._old_exp = now, now, None, old_exp
+        self.presence = Presence(now)
 
     def forget(self, another: bool = False) -> None:
         """What happens to the inventory from now on, until it is seen again, is no gain and no loss. Not part of `pause`: End pauses too,
@@ -100,27 +115,59 @@ class Session:
 
     def pause(self, now: float) -> None:
         if self.running_since is not None:
-            self.seconds = self.length(now)
-            if self._away_since is not None:
-                self._leave_out(max(self._away_since, self.running_since), now)
-            self.running_since, self._paused_at = None, now
+            self.left_out.begin("pause", now)
+            self.left_out.end("away", now)  # nobody looks for signs in a pause
+            self.running_since, self._paused_at, self.presence = None, now, None
 
     def length(self, now: float) -> float:
+        """How long it ran: all the time since it began, but for what is left out."""
+        return self.seconds if self._first is None or now <= self._first else self.seconds + now - self._first - self.left_out.seconds(self._first, now)
+
+    def watch(self, state: State, after: float | None) -> bool:
+        """Looks for signs of the player in what was just drawn. `after`: the seconds without one from which on they are away, or None for never. Gives whether they were
+        just found to be away."""
         if self.running_since is None:
-            return self.seconds
-        end = now if self._away_since is None else max(self._away_since, self.running_since)
-        return self.seconds + end - self.running_since
+            return False
+        if after is None:
+            self.left_out.end("away", state.time)
+            self.presence = None
+            return False
+        if self.presence is None:
+            self.presence = Presence(state.time)  # it was just turned on
+        self.presence.away_after = after
+        self._heard(self.presence.see(state))
+        if self.presence.away_since is None or self.waits:
+            return False
+        self.left_out.begin("away", self.presence.away_since)
+        return True
+
+    def clicked(self, now: float) -> None:
+        """A click on a button of the session: the player is there."""
+        if self.presence is not None:
+            self._heard(self.presence.sign(now, "a click"))
+
+    def _heard(self, silence: Silence | None) -> None:
+        if silence is None:
+            return
+        if silence.away:
+            self.left_out.begin("away", silence.start)
+            self.left_out.end("away", silence.end)
+        else:
+            self.left_out.cancel("away")
+        if silence.end - silence.start > WORTH_A_LINE:
+            print(f"no sign of the player for {silence.end - silence.start:.0f} s, then {silence.sign}")  # to the plugin's log
+
+    @property
+    def waits(self) -> bool:
+        """Whether the session waits for the player to come back."""
+        return self.left_out.goes_on("away")
 
     def _follow_the_game(self, event: Event) -> None:
         """Time without the game does not count."""
         if event.kind in ("capture_paused", "game_window_lost"):
-            self._away_since = event.time if self._away_since is None else self._away_since
-        elif event.kind in ("capture_resumed", "game_window_found") and self._away_since is not None:
-            if self.running_since is not None:
-                start = max(self._away_since, self.running_since)
-                self.seconds -= event.time - start
-                self._leave_out(start, event.time)
-            self._away_since = None
+            self.left_out.begin("game", event.time)
+        elif event.kind in ("capture_resumed", "game_window_found"):
+            self.left_out.end("game", event.time)
 
     def exp_read(self, exp: Value) -> None:
         """The accepted EXP at each drawing. When the old one was read again unchanged, nothing was gained before that reading, so
@@ -138,6 +185,8 @@ class Session:
     def add(self, event: Event) -> None:
         d = event.data
         self._follow_the_game(event)
+        if self.presence is not None:
+            self._heard(self.presence.hear(event))  # before its gain is counted, so that this counts in full
         from_old_exp = self._from_old_exp(event)  # also for an event from before the click: the next gain is counted from its EXP
         if self._resumed_at is None or event.time < self._resumed_at or self.running_since is None and event.time > self._paused_at:
             return  # events can arrive a moment after the button was clicked
@@ -251,9 +300,7 @@ class Session:
                     self._others[tab, name] += count
 
     def to_json(self, now: float) -> dict:
-        # At least 0: the time away from the game is taken off with the event's own time, while Pause uses the time of the
-        # last drawing, which can be a moment earlier, so a healthy session can measure a little less than nothing.
-        return {"started": self.started, "seconds": max(0, round(self.length(now))), "exp": self.exp, "exp_lost": self.lost, "mesos": self.mesos,
+        return {"started": self.started, "seconds": round(self.length(now)), "exp": self.exp, "exp_lost": self.lost, "mesos": self.mesos,
                 "items": self._saved_items()}
 
     @classmethod
@@ -280,7 +327,7 @@ def _whole(value: object) -> bool:
 def _check(saved: object) -> None:
     """Raises ValueError, naming the first wrong value, unless a kept session holds only values of the right kind, so that
     one that cannot be used is refused when it is read rather than failing at a later drawing. A negative number of seconds
-    is allowed: sessions saved before `to_json` kept it at 0 could have one."""
+    is allowed: sessions saved by older versions could have one."""
     if not isinstance(saved, dict):
         raise ValueError("it is not a list of names and values")
     if not isinstance(saved.get("started"), str):
@@ -319,6 +366,9 @@ def _named(tabs: Sequence[str]) -> str:
 
 ASKS = f"Open your inventory and show {_named(TABS)}. Scroll each to its end, and show it again before you sell."
 ASKS_AGAIN = f"Show {_named(TABS)} again, so that new drops are checked"
+# On the card each stands on one line with its button, also in a window of 1,280 pixels and with Windows' own letters.
+ASKS_SHORT = f"Show your {_named(TABS)} tabs, each to its end "
+ASKS_AGAIN_SHORT = f"Show {_named(TABS)} again, to check new drops "
 SEEN = {ALL: "", NOT_ITS_END: " (not its end)", PART: " (only a part)"}  # what is said after a tab's name
 
 
@@ -346,6 +396,35 @@ def _nameless(session: Session) -> list[Row]:
     return [Row(f"{tab}: {said} count only from messages", wrap=True)]
 
 
+def _an_hour(rate: float | None, average: float | None) -> Cell:
+    """A figure per hour in a session: large the rate of the last 10 minutes, below it the average, both to three figures, and exact when pointed at."""
+    exact = [f"{number:,.0f} {of}" for number, of in ((rate, "in the last 10 minutes"), (average, "over the session")) if number is not None]
+    return Cell("–" if rate is None else short_price(rate), unit="last 10 min", note=NOTHING_BELOW if average is None else f"{short_price(average)} over the session",
+                hint="Per hour: " + ", ".join(exact) if exact else None)
+
+
+class Found(NamedTuple):
+    """What `rows` found out in the drawing just made, for the card. Finding it out a second time would change what the tracker remembers."""
+
+    unread: str | None = None  # the line about the level
+    request: tuple[str | Button, ...] = ()  # to show the inventory, in the card's words
+    exp: float | None = None  # per hour, as `RateTracker.per_hour` gives it
+    mesos: float | None = None
+    to_level: float | None = None  # seconds
+
+
+class PerHour(NamedTuple):
+    """The card's numbers per hour, which stay for NEW_NUMBERS seconds."""
+
+    of: tuple[object, ...]  # the session, whether it runs, and since when, or since when it stands still: with another of these they are made anew at once
+    made: float
+    exp: float | None  # over the last 10 minutes
+    mesos: float | None
+    exp_average: float | None  # over the session, without its pauses
+    mesos_average: float | None
+    to_level: float | None
+
+
 class Tracker:
     def __init__(self) -> None:
         self.session: Session | None = None
@@ -366,6 +445,9 @@ class Tracker:
         self._keeps = True  # False when current.json could not be opened, or was damaged and could not be moved aside, so it must not be written over
         self._unread: tuple[float, float | None] | None = None  # since when the level is not read, and the accepted EXP's read_at then
         self._exp_read: float | None = None  # the last drawing at which the EXP read
+        self._found = Found()
+        self._per_hour: PerHour | None = None
+        self._away_after: float | None = None  # seconds, from the settings; None for never
 
     def open(self, folder: Path) -> None:
         self.folder = folder
@@ -428,6 +510,10 @@ class Tracker:
             self.session = None
 
     def pause(self) -> None:
+        self.session.clicked(self.now)
+        self._pause()
+
+    def _pause(self) -> None:
         self.session.pause(self.now)
         self.session.forget()
         self._keep()
@@ -446,11 +532,12 @@ class Tracker:
         """Keeps the session for the next time, paused. One that is paused already was kept then."""
         self._write()
         if self.session is not None and not self.ended and self.session.running_since is not None:
-            self.pause()
+            self._pause()
 
     def end(self) -> None:
         if self.session is None or self.ended:
             return
+        self.session.clicked(self.now)
         self.session.pause(self.now)
         self.ended, self.notice, self._ended_at, self._ended = True, "", self.now, _date()
         # A tab that was not seen since comparing last began anew has nothing that a look at it could be compared with.
@@ -466,6 +553,7 @@ class Tracker:
             self._waits_for, self._write_at = {}, max(self._ended_at + LATE, self.now)
 
     def not_now(self) -> None:
+        self.session.clicked(self.now)
         self._asks_since, self._not_now = None, True
 
     def _still_waits_for(self) -> list[str]:
@@ -531,8 +619,11 @@ class Tracker:
         except OSError as error:
             self._not_saved(error)
 
-    def rows(self, state: State) -> list[Row]:
+    def rows(self, state: State, settings: Mapping[str, object] = DEFAULTS) -> list[Row]:
+        """`settings` are the plugin's (`plugin.settings`)."""
         self.now = state.time
+        given = {**DEFAULTS, **settings}
+        self._away_after = given["away_after_minutes"] * 60 if given["pause_when_away"] else None
         exp_now, session = state.values.get("exp"), self.session
         # `visible` says only that it was read, also when the reading was not accepted (design 7.3). It is what is left without
         # `picture_time`: when no picture arrives, where nothing is visible, or with an older LeafPeek. No EXP at all is not an old one,
@@ -544,8 +635,13 @@ class Tracker:
             if session is not None:
                 session.exp_read(exp_now)
         if session is None:
+            self._found = Found()
             return [Row(Button("Start session", self.start)), *([Row(self.notice, colour=RED)] if self.notice else [])]
         running = session.running_since is not None
+        if session.watch(state, self._away_after):
+            self._keep()  # so that a crash loses nothing of what was just taken off
+        if session.waits and self._asks_since is not None:
+            self._asks_since = self.now  # the player shall have the whole time to see it once they are back
         session.see(state, running or self._looks_on)
         if session.looks.shop_open(self.now):
             self.finish()
@@ -556,53 +652,74 @@ class Tracker:
             self._keep()
         if self._write_at is not None and self.now >= self._write_at:
             self._write()
-        if self.ended:
-            buttons = Row(Button("Start session", self.start), Button("Clear", self.clear))
-        else:
-            buttons = Row(Button("Pause", self.pause) if running else Button("Resume", self.resume), Button("End", self.end))
-        at = self.now if running else session._paused_at if session._paused_at is not None else self.now
-        exp, mesos = session.exp_rate.per_hour(at), session.meso_rate.per_hour(at)
-        unread = self._level_unread(state, running)
-        return [buttons, *self._asks(running, state.scale),
+        exp, mesos = session.exp_rate.per_hour(self.now), session.meso_rate.per_hour(self.now)  # they stand still while no time counts
+        unread, (asks, request) = self._level_unread(state, running), self._asks(running, state.scale)
+        to_level = self._to_level(state, exp)
+        self._found = Found(unread, request, exp, mesos, to_level)
+        return [Row(*self._buttons()), *asks,
                 *([Row(self.notice, colour=RED)] if self.notice else []),
                 Row(f"session {self._status():8}        {duration(session.length(self.now))}"),
+                *([Row(self._waiting(), tone="warning", wrap=True)] if session.waits else []),
                 Row(f"EXP gained              {session.exp:,}" + (f"   lost {session.lost:,}" if session.lost else "")),
                 *([Row(unread, colour=RED)] if unread else []),
                 Row(f"EXP per hour            {exp:,.0f}" if exp else "EXP per hour            -"),
-                Row(f"time to level           {self._to_level(state, exp)}"),
+                Row(f"time to level           {'-' if to_level is None else duration(to_level)}"),
                 Row(f"mesos                   {session.mesos:,}"),
                 Row(f"mesos per hour          {mesos:,.0f}" if mesos else "mesos per hour          -"),
                 *self._items(session)]
 
-    def _asks(self, running: bool, scale: int) -> list[Row]:
-        """The line that asks the player to show the inventory, if any."""
+    def _buttons(self) -> list[Button]:
+        """Those of the session as it is now, on the panel and on the card."""
+        if self.session is None:
+            return [Button("Start session", self.start)]
+        if self.ended:
+            return [Button("Start session", self.start), Button("Clear", self.clear)]
+        return [Button("Pause", self.pause) if self.session.running_since is not None else Button("Resume", self.resume), Button("End", self.end)]
+
+    def _waiting(self) -> str:
+        """What the player reads while the session waits for them."""
+        return f"You seem to be away. The last {in_minutes(self.now - self.session.left_out.since)} do not count. It goes on by itself."
+
+    def _asks(self, running: bool, scale: int) -> tuple[list[Row], tuple[str | Button, ...]]:
+        """The line that asks the player to show the inventory, if any, for the panel and in the card's shorter words."""
         if self._waits_for:
-            return [Row(f"Show {_named(self._still_waits_for())} once more, or click ", Button("Finish", self.finish), wrap=True)]
+            once_more = f"Show {_named(self._still_waits_for())} once more, or click ", Button("Finish", self.finish)
+            return [Row(*once_more, wrap=True)], once_more
         looks = self.session.looks
         if not running or self._asks_since is None or looks.shop_open(self.now):
-            return []
+            return [], ()
         # Inside a web page the pictures come from the browser, and at the interface's normal size no inventory is read there
         # (docs/compatibility.md). The scale is 1 also until it is known.
         if in_a_web_page() and scale == 1:
-            return []
+            return [], ()
         seen = {tab: looks.seen(tab) for tab in TABS}
         if self.now - self._asks_since >= ASK_FOR or all(what == ALL for what in seen.values()):
             self._asks_since = None
-            return []
+            return [], ()
         said = ", ".join(tab + SEEN[what] for tab, what in seen.items() if what != NOTHING)
-        return [Row(ASKS_AGAIN if self._asks_again else ASKS, wrap=True), Row(*([f"seen: {said}   "] if said else []), Button("Not now", self.not_now), wrap=True)]
+        not_now = Button("Not now", self.not_now)
+        return ([Row(ASKS_AGAIN if self._asks_again else ASKS, wrap=True), Row(*([f"seen: {said}   "] if said else []), not_now, wrap=True)],
+                (ASKS_AGAIN_SHORT if self._asks_again else ASKS_SHORT, not_now))
 
     @staticmethod
-    def _items(session: Session) -> list[Row]:
-        """Once a tab of the inventory was seen, each count says how sure it is."""
+    def _all_items(session: Session) -> tuple[str, int]:
+        """How many items were gained, and "at least " before it where a tab of the inventory was seen and the count is not sure."""
         if not session.looked:
-            items = session.items
-            return [Row(f"items                   {items.total():,}"), *(Row(f"{count:5,} × {name}") for name, count in items.most_common())]
+            return "", session.items.total()
         counts = session.counts()
-        names = Counter(count.name for count in counts)
         # A tab that was not seen whole at the start may have got more, whose messages were missed.
         sure = all(count.checked for count in counts) and all(session.looks.from_the_start(tab) for tab in TABS)
-        return [Row(f"items                   {'' if sure else 'at least '}{sum(count.gained for count in counts):,}"),
+        return "" if sure else "at least ", sum(count.gained for count in counts)
+
+    @classmethod
+    def _items(cls, session: Session) -> list[Row]:
+        """Once a tab of the inventory was seen, each count says how sure it is."""
+        at_least, total = cls._all_items(session)
+        if not session.looked:
+            return [Row(f"items                   {total:,}"), *(Row(f"{count:5,} × {name}") for name, count in session.items.most_common())]
+        counts = session.counts()
+        names = Counter(count.name for count in counts)
+        return [Row(f"items                   {at_least}{total:,}"),
                 *(Row(_said(count, names[count.name] > 1), wrap=True) for count in counts), *_nameless(session)]
 
     def _level_unread(self, state: State, running: bool) -> str | None:
@@ -627,6 +744,38 @@ class Tracker:
             return None
         return WAITS
 
+    def overview(self, state: State) -> list[Row | Stat]:
+        """The card on the web pages' Overview, from the drawing just made: always the same six parts, so that nothing on the page moves. It changes nothing that the panel or
+        the kept session shows."""
+        session = self.session
+        if session is None:
+            none = Cell("–", note=NOTHING_BELOW)
+            last = self.notice or "A session counts the EXP, mesos and items that you gain"
+            return self._card("no session", (none, none, none, none), (last,))
+        numbers, unread = self._numbers(session), self._found.unread
+        below = unread or (f"lost {session.lost:,}" if session.lost else NOTHING_BELOW)
+        figures = (Cell(number=session.exp, note=below, tone="warning" if unread else None), _an_hour(numbers.exp, numbers.exp_average),
+                   Cell(number=session.mesos, note=NOTHING_BELOW), _an_hour(numbers.mesos, numbers.mesos_average))
+        at_least, items = self._all_items(session)
+        level = f", level in {duration(numbers.to_level)}" if numbers.to_level is not None and 0 <= numbers.to_level < FAR else ""
+        last = (self.notice,) if self.notice else (self._waiting(),) if session.waits else self._found.request or (f"{at_least}{items:,} item{'' if items == 1 else 's'} gained{level}",)
+        return self._card(f"{self._status()}, {in_minutes(max(0, session.length(self.now)))}", figures, last)
+
+    def _card(self, status: str, figures: tuple[Cell, Cell, Cell, Cell], last: tuple[str | Button, ...]) -> list[Row | Stat]:
+        names = "EXP gained", "EXP per hour", "Mesos gained", "Mesos per hour"
+        return [Row(*self._buttons(), f"  {status}", tone="neutral", wrap=True), *map(Stat, names, figures),
+                Row(*last, tone="bad" if self.notice else "neutral", mark="auto", wrap=True)]
+
+    def _numbers(self, session: Session) -> PerHour:
+        """The card's numbers per hour: those of the last drawing in which they were made, until NEW_NUMBERS seconds have passed or the session began, paused, went on or ended, or the
+        game or the player went away or came back."""
+        of, kept = (session, session.running_since, session.left_out.since, self.ended), self._per_hour
+        if kept is None or kept.of != of or not 0 <= self.now - kept.made < NEW_NUMBERS:
+            seconds, found = session.length(self.now), self._found
+            exp, mesos = (gained * 3600 / seconds if seconds >= SHORTEST else None for gained in (session.exp, session.mesos))
+            self._per_hour = kept = PerHour(of, self.now, found.exp, found.mesos, exp, mesos, found.to_level)
+        return kept
+
     def data(self) -> dict | None:
         """The session for programs and web pages."""
         if self.session is None:
@@ -634,23 +783,24 @@ class Tracker:
         return {**self.session.to_json(self.now), "status": self._status()}
 
     def _status(self) -> str:
-        return "ended" if self.ended else "running" if self.session.running_since is not None else "paused"
+        return "ended" if self.ended else "paused" if self.session.running_since is None else "waits" if self.session.waits else "running"
 
     @staticmethod
-    def _to_level(state: State, per_hour: float | None) -> str:
-        """From the EXP and its percentage, since there is no table of the EXP each level needs yet."""
+    def _to_level(state: State, per_hour: float | None) -> float | None:
+        """How many seconds until the next level. From the EXP and its percentage, since there is no table of the EXP each level needs yet."""
         if not per_hour or "exp_percent" not in state.values or not (percent := state.values["exp_percent"].value):
-            return "-"
+            return None
         exp = state.values["exp"].value
-        return duration((exp * 100 / percent - exp) / per_hour * 3600)
+        return (exp * 100 / percent - exp) / per_hour * 3600
 
 
 plugin, tracker = Plugin(), Tracker()
-for kind in ("stint_started", "exp_progress", "died", "death_updated", "mesos_gained", "item_gained", "capture_paused", "capture_resumed", "game_window_lost", "game_window_found"):
+for kind in ("stint_started", "exp_progress", "exp_received", "item_not_in_table", "died", "death_updated", "mesos_gained", "item_gained", "capture_paused", "capture_resumed", "game_window_lost", "game_window_found"):
     plugin.on(kind)(tracker.add)
 plugin.on_start(lambda: tracker.open(plugin.data_folder))
 plugin.on_end(tracker.close)
-plugin.draw(tracker.rows)
+plugin.draw(lambda state: tracker.rows(state, plugin.settings))  # read at each drawing, so a change applies at the next
+plugin.overview(tracker.overview)
 plugin.data(tracker.data)
 
 if __name__ == "__main__":

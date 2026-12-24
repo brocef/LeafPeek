@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
+from debugger_on import debugger_on
 from leafpeek.engine.inputs import PushInput
 from leafpeek.host.driven import DrivenHost
 from leafpeek.plugins.market_analyzer.store import Store
@@ -62,6 +63,7 @@ def walk(folder: Path, level_40: np.ndarray, level_41: np.ndarray) -> DrivenHost
     store.write(Visit("Seller A", "Made-up wares", None, None, None, now - 60, now - 50, rows), True, [], {})
     store.close()
 
+    debugger_on(folder)
     frames = PushInput(most_waiting=1)
     host = DrivenHost(frames, folder, checking=True)
 
@@ -146,6 +148,7 @@ def damaged(folder: Path, picture: np.ndarray) -> list[str]:
     for name, text in DAMAGED.items():
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_text(text, encoding="utf-8")
+    debugger_on(folder)
     frames = PushInput(most_waiting=1)
     host = DrivenHost(frames, folder)
     host.start()

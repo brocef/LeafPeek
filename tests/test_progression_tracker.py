@@ -248,14 +248,15 @@ def test_a_session_saved_with_meowdbs_numbers_keeps_its_counts_and_drops_the_num
     assert saved(tmp_path)[0]["items"] == [{"name": "Charm of the Undead", "game_id": None, "count": 2}]
 
 
-def test_its_only_setting_is_started(tmp_path):
+def test_its_settings(tmp_path):
     """Whether it is shown on the game is the overlay's own setting."""
     import leafpeek
     from leafpeek.engine.inputs import PushInput
 
-    assert "settings" not in yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text(encoding="utf-8"))
+    declared = yaml.safe_load((Path(main.__file__).parent / "plugin.yaml").read_text(encoding="utf-8"))["settings"]
+    assert {name: given["default"] for name, given in declared.items()} == main.DEFAULTS
     leafpeek.Host(PushInput(), tmp_path)  # made, not started: it writes the settings files at once
-    assert yaml.safe_load((tmp_path / "settings/plugins/progression_tracker.yaml").read_text(encoding="utf-8")) == {"started": True}
+    assert yaml.safe_load((tmp_path / "settings/plugins/progression_tracker.yaml").read_text(encoding="utf-8")) == {"started": True, **main.DEFAULTS}
 
 
 def test_the_tracker_keeps_counting_and_saving_on_the_host_s_messages(tmp_path):

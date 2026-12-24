@@ -31,6 +31,7 @@ class Game:
         self.bags = {"equip": {}, "use": {}, "etc": {}}  # what lies in each tab, by its place
         self.tab, self.part, self.down, self.covered = None, WHOLE, 0, ()
         self.scale = 2  # how many pixels of the picture one of the game's takes
+        self.settings = {}  # the plugin's, where they are not the usual ones
         self.tracker = Tracker()
         self.tracker.open(folder)
 
@@ -99,7 +100,7 @@ class Game:
         return State(self.time + after, dict(self.values), self.areas, self.scale, picture_time=self.time, new_picture_time=self.time)
 
     def rows(self):
-        return self.tracker.rows(self.state())
+        return self.tracker.rows(self.state(), self.settings)
 
     def lines(self):
         return ["".join(p.text if isinstance(p, Button) else p for p in row.parts) for row in self.rows()]

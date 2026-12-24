@@ -1,13 +1,17 @@
 # The plugins that come with LeafPeek
 
 What the Progression Tracker and the Market Analyzer show on the game and on their web pages, and what you have to do for it. The third one, the Debugger, shows everything that is read and where,
-outlined on the game, and each part that does not read, with the reason.
+outlined on the game, and each part that does not read, with the reason. It is off until you turn it on: with **Run** on its page of the web page, or **Start** in the overlay's settings window.
 
 [plugins.md](plugins.md) says how to use the overlay and its settings, and how to write a plugin of your own.
 
 ## Progression Tracker
 
 Counts EXP, mesos and items in sessions you start, pause and end.
+
+Its card on the web page's Overview has the session's buttons, the EXP and mesos you gained, and both per hour: over the last 10 minutes, and below that over the whole session.
+
+**While you are away** the session waits: after two minutes without a sign of you, such as EXP, a gain message, MP that you use or a window that you open, it says so and leaves out the time since the last sign. It goes on by itself at the next sign, and what you gain meanwhile counts. `away_after_minutes` sets another time, from 1 to 30, and `pause_when_away` turns it off.
 
 **Items** are counted from the game's messages, of which many are missed, most of all in a party. So the tracker also counts them from your inventory, when you show it:
 
@@ -48,6 +52,9 @@ it sold for: `DEX 6, 7 left` and `2 shops sold 320K-410K`. `clean, average` is a
 Equipment that takes no scrolls is priced by its name, like other items. A name that different items share, such as Leaf, gets only the recorded price and `market -`, and so does equipment you did not hover. What is shown beside a row needs `--overlay`.
 
 Each of these can be hidden: open Settings on the game, choose the Market Analyzer, and turn off Deals, Values, Own prices or Checks. Its web page and its records stay the same.
+
+Its card on the web page's Overview lists the rows of the open shop that are in sight, in the shop's order, each with its percent and its price for one. Only a price that reaches your good or bad deal setting is green or red there,
+`hover` stands where a row still waits for your mouse, and a violet row is covered now and shown as it was last read.
 
 On its page on `leafpeek run`'s web page, "Under the mouse" shows the name and stats read of the item you hold the mouse on, and says whether they are kept for its row or what to do. "Shop open now" shows the same for each row of the shop open in the game, your own shop too, with how many shops a market value rests on, or why there is none. A row that something covers stays there as it was last read, in violet, and says how long ago that was.
 

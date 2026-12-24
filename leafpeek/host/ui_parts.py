@@ -525,7 +525,7 @@ _CHECKS = {"row": _check_row, "pairs": _check_pairs, "stat": _check_stat, "progr
 
 
 def check_panel(panel: Any, count: Count | None = None, called: str = "panel", groups: Collection[str] | None = None) -> list[dict]:
-    """A drawing's `panel`, or its `web_panel`, checked, with today's rows converted and items turned into the IDs of their icons.
+    """A drawing's `panel`, `web_panel` or `overview`, checked, with today's rows converted and items turned into the IDs of their icons.
     `called` is the word its places begin with. `groups` are the plugin's, which a part's `when` may name; None where no part has a `when`.
     Raises `Wrong`."""
     found = []
@@ -970,18 +970,19 @@ def _holds(entry: Any, shown: Mapping[str, bool]) -> bool:
 
 
 def read(plugin: Any, chosen: Mapping[str, bool] | None = None) -> dict[str, list[dict] | None]:
-    """A plugin's part of the view (its `panel`, `web_panel` and `shapes`), as a display draws it: every part and shape with every field
+    """A plugin's part of the view (its `panel`, `web_panel`, `overview` and `shapes`), as a display draws it: every part and shape with every field
     filled in, keys it does not know dropped, a part it cannot read as the "Needs a newer LeafPeek" notice, a shape it cannot
     read left out. `web_panel`, the parts for web pages alone, is None when the plugin sends none (or the host is an older one): a page
-    then draws `panel`. What belongs to a hidden group is left out: `chosen` is what the display's player chose, by the group's name, and every other group
+    then draws `panel`. `overview`, the parts of its own card on a web page's Overview, is None in the same way. What belongs to a hidden group is left out: `chosen` is what the display's player chose, by the group's name, and every other group
     is as the plugin declares it. Never raises, whatever JSON it is given."""
     if not isinstance(plugin, dict):
-        return {"panel": [], "web_panel": None, "shapes": []}
-    panel, web_panel = plugin.get("panel"), plugin.get("web_panel")
+        return {"panel": [], "web_panel": None, "overview": None, "shapes": []}
+    panel, web_panel, overview = plugin.get("panel"), plugin.get("web_panel"), plugin.get("overview")
     shapes = plugin.get("shapes")
     shown = {name: group["shown"] for name, group in groups_of(plugin).items()} | dict(chosen or {})
     return {"panel": [read_part(part) for part in panel if _holds(part, shown)] if isinstance(panel, list) else [],
             "web_panel": [read_part(part) for part in web_panel] if isinstance(web_panel, list) else None,
+            "overview": [read_part(part) for part in overview] if isinstance(overview, list) else None,
             "shapes": [s for s in (read_shape(shape) for shape in shapes if _holds(shape, shown)) if s is not None] if isinstance(shapes, list) else []}
 
 

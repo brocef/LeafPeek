@@ -1,0 +1,11 @@
+new: []
+changed:
+  - leafpeek.capabilities/host/manage-apps
+  - leafpeek.capabilities/tools/overlay
+  - leafpeek.capabilities/tools/plugins-web-page
+  - leafpeek.capabilities/apps/overlay
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

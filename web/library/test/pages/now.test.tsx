@@ -19,6 +19,56 @@ function lines(fields: Record<string, unknown>): Record<string, string[]> {
   return Object.fromEntries(found) as Record<string, string[]>;
 }
 
+/** What the lines say after each of these views, one after another on one page. */
+function inTurn(...views: Record<string, unknown>[]): string[][] {
+  const connection = new FakeConnection(view(views[0]));
+  const { unmount } = render(<App connection={connection} look={realLook()} route={{ page: "overview" }} go={() => undefined} />);
+  const found = views.map((fields) => {
+    connection.set(view(fields));
+    return [...screen.getByRole("region", { name: "What is read" }).querySelectorAll(".lp-read-state")].map((line) => line.textContent!);
+  });
+  unmount();
+  return found;
+}
+
+describe("What is read while no picture comes", () => {
+  const reading = (more: object = {}) => ({ state: "reading", reason: null, per_second: 4, ...more });
+  const shop = { areas: { shop: [0, 0, 1, 1] }, now: [entry("shop", [part("Row 1.")])], reading: reading({ missed: false }) };
+  const nothing = { areas: {}, now: [], reading: reading({ missed: true }) };
+
+  it("keeps its lines while a picture is missing, and until something is said again", () => {
+    const after = { areas: { shop: [0, 0, 1, 1] }, now: [entry("shop")], reading: reading({ missed: true }) };
+    const [before, ...later] = inTurn(shop, nothing, nothing, after, { ...after, reading: reading({ missed: false }) });
+    expect(before).toContain("Row 1.");
+    expect(later.slice(0, 3)).toEqual([before, before, before]);
+    expect(later[3]).toContain("in the picture");
+    expect(later[3]).not.toContain("Row 1.");
+  });
+
+  it("takes a picture that shows nothing for what it is", () => {
+    const [, later] = inTurn(shop, { ...nothing, reading: reading({ missed: false }) });
+    expect(new Set(later)).toEqual(new Set(["not in the picture"]));
+  });
+
+  it("does not say of a panel that it is not in the picture where there is none", () => {
+    for (const state of [{ state: "no_picture", reason: "minimized" }, { state: "waiting", reason: null }]) {
+      const [, later] = inTurn(shop, { areas: {}, now: [], reading: { ...state, per_second: null, missed: false } });
+      expect(new Set(later)).toEqual(new Set(["no picture"]));
+    }
+    expect(new Set(inTurn(nothing)[0])).toEqual(new Set(["no picture"])); // the page was opened just then
+  });
+
+  it("forgets its lines once there is no picture", () => {
+    const [, , later] = inTurn(shop, { areas: {}, now: [], reading: { state: "no_picture", reason: "minimized", per_second: null } }, nothing);
+    expect(new Set(later)).toEqual(new Set(["no picture"]));
+  });
+
+  it("goes by the picture with an older host, which does not say", () => {
+    const [, later] = inTurn(shop, { ...nothing, reading: reading() });
+    expect(new Set(later)).toEqual(new Set(["not in the picture"]));
+  });
+});
+
 describe("What is read", () => {
   it("says what is read, which part is not and what to do, and of a panel that is not open only that", () => {
     const said = lines({

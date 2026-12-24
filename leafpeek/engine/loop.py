@@ -69,6 +69,7 @@ class Looked:
     # Parts of a panel without an area, from the last picture in which it was looked for: a part of a picture does not look, so nobody knows whether the panel is still open
     perhaps: tuple[UnreadPart, ...] = ()
     taken: bool = True  # False when the last observation had no picture; the size, the surface and the time are then of the last one that had
+    over: bool = False  # True once LeafPeek no longer says that it reads (`StateView.reading`): at once for a minimised window, and after `FAILING` seconds of brief failures
 
 
 class StateView:
@@ -259,10 +260,11 @@ class Engine:
         new += self._learn(lambda learner: learner.gained(events)) or []
         self._learn(lambda learner: learner.seen.save())
         events += [self._game.make("new_item", seen.time, False, item) for item in new]
+        reading = self._reading_after(seen)
         self.state._values, shown = self._game.snapshot(), MappingProxyType(shown)
-        self.state._looked = (replace(self.state._looked, areas=shown, unread=(), perhaps=(), taken=False) if seen.pixels is None else
+        self.state._looked = (replace(self.state._looked, areas=shown, unread=(), perhaps=(), taken=False, over=reading.state != "reading") if seen.pixels is None else
                              Looked(shown, (seen.pixels.shape[1], seen.pixels.shape[0]), seen.surface, tuple(unread), seen.time, tuple(perhaps)))
-        self.state.reading = self._reading_after(seen)
+        self.state.reading = reading
         if seen.pixels is not None:
             self.state.picture_time = seen.time  # after the values, so that a reader never compares old values with a new time
             if not seen.again:

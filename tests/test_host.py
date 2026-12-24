@@ -209,6 +209,7 @@ def test_a_host_without_an_overlay_or_a_game(tmp_path, monkeypatch):
     inputs = [PushInput(), PushInput()]
     one, two = (leafpeek.Host(frames, f"players/{i}") for i, frames in enumerate(inputs))  # a relative folder
     png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
+    one.send({"type": "turn", "plugin": "debugger", "on": True})
 
     def ready():
         inputs[0].submit(png)
@@ -589,11 +590,11 @@ def test_a_setting_sent_just_before_stopping_is_written(tmp_path, started):
     if started:
         host.start()
     try:
-        host.send({"type": "setting", "owner": "debugger", "name": "started", "value": False})
+        host.send({"type": "setting", "owner": "debugger", "name": "started", "value": True})  # the Debugger is off by default
         host.send({"type": "setting", "owner": "core", "name": "font_set", "value": "windows"})
     finally:
         host.stop()
-    assert yaml.safe_load((tmp_path / "settings/plugins/debugger.yaml").read_text(encoding="utf-8"))["started"] is False
+    assert yaml.safe_load((tmp_path / "settings/plugins/debugger.yaml").read_text(encoding="utf-8"))["started"] is True
     assert yaml.safe_load((tmp_path / "settings/core.yaml").read_text(encoding="utf-8"))["font_set"] == "windows"
 
 
@@ -601,10 +602,10 @@ def test_one_queued_message_that_fails_does_not_keep_the_rest_from_being_handled
     import yaml
     host = leafpeek.Host(PushInput(), tmp_path)
     host.send({"type": "click", "plugin": "debugger", "id": "x"})
-    host.send({"type": "setting", "owner": "debugger", "name": "started", "value": False})
+    host.send({"type": "setting", "owner": "debugger", "name": "started", "value": True})
     monkeypatch.setattr(host._by_name["debugger"], "click", lambda id: 1 / 0)
     host.stop()
-    assert yaml.safe_load((tmp_path / "settings/plugins/debugger.yaml").read_text(encoding="utf-8"))["started"] is False and "ZeroDivisionError" in caplog.text
+    assert yaml.safe_load((tmp_path / "settings/plugins/debugger.yaml").read_text(encoding="utf-8"))["started"] is True and "ZeroDivisionError" in caplog.text
 
 
 # The development folder (design section 12.5): only a plugin found there may collect, and only when the host has a collector.
@@ -845,17 +846,17 @@ def test_the_view_says_how_reading_goes(tmp_path):
     host = leafpeek.Host(PushInput(), tmp_path / "player", [], local=True)
     view = host.view()
     assert set(view) == OLD_KEYS | {"reading", "declarations", "values", "unsaved", "icons", "text_size", "earlier", "share", "now"}
-    assert {key for p in view["plugins"] for key in p} == OLD_PLUGIN_KEYS | {"settings", "own_page", "web_panel", "groups", "explains"}
-    assert view["reading"] == {"state": "waiting", "reason": None, "per_second": None}
+    assert {key for p in view["plugins"] for key in p} == OLD_PLUGIN_KEYS | {"settings", "own_page", "web_panel", "overview", "groups", "explains"}
+    assert view["reading"] == {"state": "waiting", "reason": None, "per_second": None, "missed": False}
     assert json.dumps(host.view(), allow_nan=False) == json.dumps(host.view(), allow_nan=False)
     blank, window = np.zeros((48, 64, 3), np.uint8), GameWindow(1, "MapleStory Worlds", "MapleStory Worlds", Rect(0, 0, 64, 48), Size(64, 48))
     for i in range(26):  # pictures at 4 a second, from 0 to 6.25
         host.engine.process(Observation(i / 4, window, blank, None))
         if i / 4 == 6.0:
             at_six = json.dumps(host.view()["reading"])
-    assert json.dumps(host.view()["reading"]) == at_six and host.view()["reading"] == {"state": "reading", "reason": None, "per_second": 4}
+    assert json.dumps(host.view()["reading"]) == at_six and host.view()["reading"] == {"state": "reading", "reason": None, "per_second": 4, "missed": False}
     host.engine.process(Observation(7.0, None, None, CaptureReason.WINDOW_GONE))
-    assert host.view()["reading"] == {"state": "no_picture", "reason": "window_gone", "per_second": None}
+    assert host.view()["reading"] == {"state": "no_picture", "reason": "window_gone", "per_second": None, "missed": False}
     json.dumps(host.view(), allow_nan=False)
 
 
@@ -1296,7 +1297,7 @@ def test_only_a_checking_host_can_begin_and_no_display_can_ask_for_it(tmp_path):
     try:
         with pytest.raises(ValueError, match="checking"):
             host.begin()
-        assert "debugger" in _on(host)
+        assert _on(host) == {"market_analyzer", "progression_tracker"}
     finally:
         host._plugins.close()
     checking = _checking(tmp_path / "b", "one")

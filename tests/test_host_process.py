@@ -17,6 +17,7 @@ import cv2
 import pytest
 
 import waiting
+from debugger_on import debugger_on
 import yaml
 from test_status_bar import frame_with
 
@@ -150,6 +151,7 @@ def test_a_player_s_host_never_uses_the_items_learned_on_the_computer_it_runs_on
         seen.picture(slots.fingerprint(made(1)), made(1), "Odd Leaf")
         seen.save()
     png = cv2.imencode(".png", through_browser(inventory_with(made(1))))[1].tobytes()
+    debugger_on(tmp_path / "player")  # which shows what the items are
     running = Running(tmp_path, more=["--browser"])
     try:
         rows = []
@@ -329,6 +331,7 @@ def test_each_player_s_logs_are_in_their_folder_within_the_sizes_given(tmp_path)
     """Criterion 14: the core's log and the plugins' logs in FOLDER/logs, with --log-file-kb and --log-files-kept."""
     more = tmp_path / "more"
     shutil.copytree(Path(__file__).parent / "plugins" / "loud", more / "loud")
+    debugger_on(tmp_path / "player")
     running = Running(tmp_path, more=["--plugins", str(more), "--log-file-kb", "10", "--log-files-kept", "1"])
     try:
         running.wait_for(b"V", lambda view: any(part.get("pieces") == [{"text": "loud and done"}] for p in view["plugins"] for part in p["panel"]), 60)

@@ -155,7 +155,7 @@ it("the operator lists what is new, oldest first, reads one, and sets its state"
   const [first, second] = [one({ kind: "idea" }), one()];
   await saveFeedback(pool, first);
   await saveFeedback(pool, second);
-  expect((await listFeedback(pool, false)).map(({ id }) => id)).toEqual([first.id, second.id]);
+  expect((await listFeedback(pool, "new")).map(({ id }) => id)).toEqual([first.id, second.id]);
   const before = (await oneFeedback(pool, first.id))!;
   expect(before).toMatchObject({ details: { format: 1, site: "a" }, state: "new", led_to: null });
   expect(await setState(pool, first.id, "new")).toBe(true);
@@ -166,7 +166,7 @@ it("the operator lists what is new, oldest first, reads one, and sets its state"
   expect(after.state_since.getTime()).toBeGreaterThan(before.state_since.getTime());
   await setState(pool, first.id, "done");
   expect((await oneFeedback(pool, first.id))!.led_to).toBe("2026-12-23-an-item");
-  expect((await listFeedback(pool, false)).map(({ id }) => id)).toEqual([second.id]);
-  expect((await listFeedback(pool, true)).length).toBe(2);
+  expect((await listFeedback(pool, "new")).map(({ id }) => id)).toEqual([second.id]);
+  expect((await listFeedback(pool, "all")).length).toBe(2);
   expect(await setState(pool, randomUUID(), "done")).toBe(false);
 });

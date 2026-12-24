@@ -188,7 +188,8 @@ class Host:
             own, refused = declared.declarations(manifest.settings, manifest.name)
             problems += [*refused, *manifest.group_problems]
             files[manifest.name] = declared.File(self.settings_folder / "plugins" / f"{manifest.name}.yaml", f"settings/plugins/{manifest.name}.yaml",
-                                                 manifest.title, declared.for_plugin(manifest.on, wanted(own)), sleep=self._pause)
+                                                 manifest.title, declared.for_plugin(manifest.on, wanted(own)), sleep=self._pause,
+                                                 turned_off_once=manifest.name in declared.TURNED_OFF_ONCE)
         for file in files.values():
             problems += file.open()
         return files, problems + self._data_folder_problem(files[CORE].values)
@@ -298,7 +299,7 @@ class Host:
                 "notice": "   ".join(n["text"] for n in notices), "settings": dict(self._values[CORE]),
                 "values": self._status_bar_values(now),
                 "reading": {"state": reading.state, "reason": reading.reason.value if reading.reason is not None else None,
-                            "per_second": reading.per_second},
+                            "per_second": reading.per_second, "missed": reading.state == "reading" and self._now.missed},
                 "now": self._now.entries({p.manifest.name: drawing.explains for p, drawing in plugins if p.on and not p.shown_problem}) if reading.state == "reading" else [],
                 "declarations": self._declarations(),
                 "plugins": [self._plugin_view(p, drawing) for p, drawing in plugins],

@@ -12,6 +12,8 @@ export interface Reading {
   state: ReadingState;
   reason: string | null;
   per_second: number | null;
+  /** The last picture could not be taken, so `areas` and `now` say nothing of the game, and what they said before it still holds. False from an older host. */
+  missed: boolean;
 }
 
 export const SETTING_TYPES = ["boolean", "integer", "number", "text"] as const;
@@ -46,6 +48,8 @@ export interface ViewPlugin {
   excerpt: ReadPart[];
   /** Its parts for web pages alone, which its page draws in place of `panel`; null when it sends none. */
   web_panel: ReadPart[] | null;
+  /** The parts of its own card on the Overview, in place of `excerpt`; null when it sends none. */
+  overview: ReadPart[] | null;
 }
 
 export interface ViewNotice {
@@ -104,7 +108,7 @@ export interface ReadView {
   icons: Record<string, string> | null;
 }
 
-const WAITING: Reading = { state: "waiting", reason: null, per_second: null };
+const WAITING: Reading = { state: "waiting", reason: null, per_second: null, missed: false };
 
 function dict(value: Json): Dict {
   return isDict(value) ? value : {};
@@ -113,12 +117,12 @@ function dict(value: Json): Dict {
 function plugin(entry: Dict): ViewPlugin | null {
   const name = s(entry.name);
   if (name === null) return null;
-  const { panel, web_panel } = read(entry);
+  const { panel, web_panel, overview } = read(entry);
   const explains = new Set(Array.isArray(entry.explains) ? entry.explains : []);
   const excerpt = explains.size === 0 || !Array.isArray(entry.panel) ? panel : read({ ...entry, panel: entry.panel.filter((_, at) => !explains.has(at)) }).panel;
   return {
     name, title: s(entry.title) ?? name, on: b(entry.on), problem: s(entry.problem) ?? "", own_page: b(entry.own_page),
-    settings: dict(entry.settings), entry, panel, excerpt, web_panel,
+    settings: dict(entry.settings), entry, panel, excerpt, web_panel, overview,
   };
 }
 
@@ -131,6 +135,7 @@ function reading(value: Json): Reading {
     state: state as ReadingState,
     reason: s(value.reason),
     per_second: within(perSecond, BIGGEST) && Number.isInteger(perSecond) && perSecond >= 0 ? perSecond : null,
+    missed: b(value.missed),
   };
 }
 

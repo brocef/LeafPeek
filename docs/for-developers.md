@@ -4,6 +4,8 @@ LeafPeek turns pictures of MapleStory Classic World into values and events. If y
 
 It is under the [MIT licence](../LICENSE). You need not take all of it: the ways below go from ten lines of Python to a web page in which the player's own browser reads the game.
 
+**To see LeafPeek at work first,** open https://leafpeek.app, its official web app. It runs in the browser with nothing to install, is in an early state, and asks for a sign-in with Discord.
+
 ## What is done for you
 
 | Part | What you get |
@@ -100,7 +102,7 @@ def draw(state):
 plugin.run()
 ```
 
-- **It needs** `leafpeek run`. The panel is then on LeafPeek's web page, and with `--overlay` on the game too.
+- **It needs** `leafpeek run`. The panel is then on LeafPeek's web page, and with `--overlay` on the game too. The plugin can also give its own card for the page's Overview ([plugins.md](plugins.md#ui-parts), "The plugin's card on the Overview").
 - **In another language** it reads and writes one JSON object a line ([plugins.md](plugins.md#in-another-language)).
 - **Limits:** plugins run on the computer where LeafPeek runs, and players put the folder there by hand. In a web page, plugins run inside LeafPeek's own Python, and only those that come with it do so there today.
 - **More:** [plugins.md](plugins.md) has tables, buttons, charts, settings and marks on the game.

@@ -12,11 +12,12 @@ It is an unofficial fan project, not made or endorsed by Nexon ([Disclaimer](#di
 
 - **Read on your own computer.** `leafpeek run` reads the game there and keeps what it saves there. You need
   no account. It contacts one web site, for the icons of items, and you can turn that off.
-- **Or in your own browser.** In [the official web app](official-web-app/README.md), which is being tried out, LeafPeek itself runs
-  inside the page, compiled to WebAssembly, a form of program that browsers can run. No picture of the game is sent to the
-  site, and nothing that is read from it, except the details that go along when you report a problem.
+- **Or in your own browser.** At https://leafpeek.app, [the official web app](official-web-app/README.md), there is nothing to
+  install. It is in an early state, and asks you to sign in with Discord. LeafPeek itself runs inside the page, compiled to
+  WebAssembly, a form of program that browsers can run. No picture of the game is sent to the site, and nothing that is read
+  from it, except the details that go along when you report a problem.
 - **What that site does keep:** who you are at Discord, your sign-ins and your reports. The companies that run it for
-  LeafPeek log the requests that reach them.
+  LeafPeek log the requests that reach them. An AI assistant from Anthropic may read the problems that you report.
 
 On a server that somebody else runs, the pictures go to that server. [docs/privacy.md](docs/privacy.md) says for each way to run
 LeafPeek what is read, what is kept, where, and who can see it.
@@ -36,7 +37,7 @@ LeafPeek what is read, what is kept, where, and who can see it.
 
 - **Shows what it reads** on a web page, and with `--overlay` on top of the game.
 - **Three plugins:** the Progression Tracker counts EXP, mesos and items, the Market Analyzer records prices in player shops, and
-  the Debugger shows everything that is read.
+  the Debugger, once you turn it on, shows everything that is read.
 - **Recordings** without loss, of which you keep only the parts you need.
 
 <p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/overlay.png" alt="LeafPeek's overlay beside a player's shop: each of six items has a label with how far its price is from what the item sold for, green for a good deal and red for a bad one, with the price and the market value. Two cards at the left show the Market Analyzer and a running session of the Progression Tracker. A plain sketch stands in the place of the game." width="800"></p>
@@ -168,6 +169,9 @@ flowchart TB
 
 ## Install
 
+**To use LeafPeek without installing anything,** open https://leafpeek.app in Chrome or Edge on a computer. It runs in your
+browser, is in an early state, and asks you to sign in with Discord. The rest of this section is for LeafPeek on your own computer.
+
 You need [git](https://git-scm.com/) and Python 3.13 or newer. The steps use [uv](https://docs.astral.sh/uv/), which installs
 a Python for this project alone. The `mac` or `windows` in square brackets in the `pip install` line is an **extra**, an
 optional set of packages, here for capture on that system. The steps get the newest code, which may already hold changes made
@@ -244,14 +248,19 @@ With the game open:
 
 ```sh
 leafpeek doctor     # checks permission, finds the game's window, checks its interface size, takes one picture
-leafpeek run        # reads the game and starts the plugins, shown at http://127.0.0.1:8770; Ctrl+C stops it
+leafpeek run        # reads the game and starts the plugins that are on, shown at http://127.0.0.1:8770; Ctrl+C stops it
 ```
 
 `leafpeek run` shows the plugins on a web page on this computer and prints its address; nothing is drawn on the game. The
-page has a sidebar with each plugin and whether it is on, off or has a problem; an Overview with your character's name, job,
-level, EXP, HP and MP, a card for each plugin and what LeafPeek is reading; a page for each plugin; and Settings, where the core's and each plugin's settings can be changed. **Pictures per second** there
+page has a sidebar with each plugin and whether it is on, off or has a problem; an Overview; a page for each plugin; and Settings, where the core's and each plugin's settings can be changed. **Pictures per second** there
 says how many pictures of the game LeafPeek reads each second at most (1 to 5, usually 4): fewer leaves more of the computer to the game, but at 1 many short messages are missed.
+The Overview is for a look while you play. First come the cards of the Market Analyzer and the Progression Tracker, then your character's name, job, level, EXP, HP and MP
+and what LeafPeek is reading, then the other plugins, and last those you turned off. When something in the game does not read, a line beside the heading says so.
 Each plugin can be turned on and off there, and its buttons work. `--port` picks another port. LeafPeek does not start on a port that another program, or another LeafPeek, already serves; it says so in one line.
+
+<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/overview.png" alt="The Overview of LeafPeek's web page. The Market Analyzer's card lists the six items of the open shop, each with its deal in percent, green for a good one and red for a bad one, and its price. The Progression Tracker's card shows the EXP and mesos gained in a running session, and both per hour. Below stand the character's values and what LeafPeek reads." width="800"></p>
+
+*The Overview, with a shop open and a session running. The data is invented.*
 
 `leafpeek run --overlay` also draws the plugins on top of the game, with **Settings** and **Hide** buttons at its top. The
 settings window starts, stops, shows and hides each plugin, saves the picture on screen (**Capture**), opens the web page (**Open web UI**) and shuts LeafPeek down
@@ -270,6 +279,7 @@ settings window starts, stops, shows and hides each plugin, saves the picture on
 Three plugins come with LeafPeek.
 
 - **Debugger:** shows everything that is read and where, outlined on the game, and each part that does not read, with the reason.
+  Most players do not need it, so it is off until you turn it on: with **Run** on its page, or **Start** in the overlay's settings window.
 - **Progression Tracker:** counts EXP, mesos and items in sessions you start, pause and end. It counts items from the game's messages,
   and from your inventory when you show it.
 - **Market Analyzer:** records what player shops sell and for how much. Beside a row of another player's shop it shows how far
@@ -323,7 +333,7 @@ show names alone. The `leafpeek tables` commands, for developers, also download 
 
 | Command | |
 |---|---|
-| `leafpeek run` | Reads the game, starts the plugins and shows them on a web page. `--overlay` also draws on the game; `--port` picks the page's port; `--record` records everything. `--page`, once needed for the page, is still accepted and changes nothing. |
+| `leafpeek run` | Reads the game, starts the plugins that are on and shows them on a web page. `--overlay` also draws on the game; `--port` picks the page's port; `--record` records everything. `--page`, once needed for the page, is still accepted and changes nothing. |
 | `leafpeek doctor` | Checks that LeafPeek can see the game. |
 | `leafpeek browser-check` | Shows what LeafPeek reads from a browser's screen sharing ([docs/displays.md](docs/displays.md)). |
 | `leafpeek check-rules FOLDER` | Scans Python files for what the rules forbid. |

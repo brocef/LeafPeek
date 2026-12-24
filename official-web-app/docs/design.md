@@ -273,6 +273,9 @@ What a player reports or suggests. The page is `app/(player)/Feedback.tsx` with 
 - **The table has no check on a player's text.** Postgres would write a row that it refuses into its log, so all of it is looked at before.
 - **The profile's list waits for a button,** since going to a page asks the server for nothing.
 - **Whoever runs the site reads it by a command** (`npm run site -- feedback`), which shows a player's text as text only.
+- **An AI assistant from Anthropic may read problems** (decided by the owner, 2026-12-24), at the official site only. Ideas were no part of that decision, so the notice leaves them out. The form says so beside a problem, and the notice says what it gets.
+- **Whether it may read this one stands in the details, as `ai_may_read`.** The page adds it when its form has said so. A date could not tell: a tab opened before the notice changed still shows the old form, and sends without it.
+  The command says it of each, and `feedback for-assistant` lists no other.
 - **A picture with a problem is prepared, and nothing shows or sends one yet.** No page takes in the part for it (`app/(player)/ReportPicture.tsx` with `report-picture.ts`), which `test/plain/report-picture.test.ts` checks. There is no address and no table for it. Those come together with a privacy notice that says so.
   - **The page's canvas is the picture:** what the player looks at is what would be sent. It holds the parts that LeafPeek knows to be harmless, one frame that the player adds, and on top of both what the player covers.
   - **A file is read before it is kept** (`shared/png.ts`): a PNG as a canvas writes it, unpacked no further than its size says. Only its header, its pixels and its end are written anew, so no text or second picture goes along.
@@ -281,6 +284,7 @@ What a player reports or suggests. The page is `app/(player)/Feedback.tsx` with 
 
 - **`/privacy` asks nothing but the settings:** neither Supabase nor who is signed in, and `proxy.ts` renews no sign-in for it. So it opens while Supabase is away, and sets no cookie.
 - **There are two texts,** both in `app/privacy/Notice.tsx`: that of the official site, chosen by its address alone, and a short one for a copy that somebody else runs, whose logs and backups we do not know.
+- **Whoever gets something new to read is named there first,** and what was sent before stays under the words of its time: see `ai_may_read` under "Feedback".
 - **Whom to write to is a setting,** `LEAFPEEK_CONTACT`. The official site is not brought online without it. The repository never holds that address.
 - **It must be true for the code that it goes online with.** Tests fail when something more is kept, and name the notice: `test/plain/kept.test.ts` for the browser's storage and cookies, and `test/database/kept.test.ts` for our own
   tables and for what Supabase's program keeps. No test sees what Vercel and Supabase write into their logs. That was taken from their documentation and Supabase's source on 2026-12-23.
