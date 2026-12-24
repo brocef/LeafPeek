@@ -239,7 +239,7 @@ def test_the_measure_during_a_drawing_is_given_the_scale_that_drawing_is_shown_a
         scales.append(overlay.measure("abc", 12, face="system", weight=600))
         return []
 
-    overlay = Overlay(draw, platform=replace(fake_platform(game), overlay=lambda: canvas), picture=lambda: (533, 300))
+    overlay = Overlay(draw, platform=replace(fake_platform(game), overlay=lambda: canvas), place=lambda window, scale: replace(window, drawing=Size(533, 300)))
     assert overlay.measure("ab", 11, face="mono", weight=400) == 12.0
     assert canvas.asked == [("ab", 11, "mono", 400, 1.0)]  # before a game window is found: scale 1
     overlay.step(0)
@@ -297,6 +297,21 @@ def test_a_plugin_s_shapes_keep_the_protocol_s_fields_only():
             host.Drawing.of({"shapes": [shape], "panel": []})
 
 
+def test_the_place_is_asked_for_before_each_drawing_with_the_screen_s_scale():
+    canvas, game, asked = Remembering(), FakeGame(), []
+    game.backing_scale = lambda window: 2.0
+
+    def place(window, scale):
+        asked.append((window, scale))
+        return replace(window, drawing=Size(64, 48))
+
+    overlay = Overlay(lambda: [Box(len(asked), 0, 1, 1)], platform=replace(fake_platform(game), overlay=lambda: canvas), place=place)
+    overlay.step(0)
+    overlay.step(1)  # it is given the game's own window again, and not the one it made of it
+    assert [(window.drawing, scale) for window, scale in asked] == [(Size(32, 24), 2.0)] * 2
+    assert canvas.shown[0].drawing == Size(64, 48) and canvas.shown[1] == [Box(2, 0, 1, 1)]
+
+
 class Pointing(Remembering):
     """A canvas whose mouse is at a screen point the test sets."""
 
@@ -309,8 +324,8 @@ class Pointing(Remembering):
 def test_the_pointer_is_mapped_into_the_picture_and_none_without_a_window():
     """The new overlay layout's criterion 16: the screen point less the drawing area's corner, over the canvas's scale."""
     canvas, game = Pointing(), FakeGame()
-    sizes = iter([None, (16, 12)])  # the game's own picture, then one shared at half its size (scale 2)
-    overlay = Overlay(list, platform=replace(fake_platform(game), overlay=lambda: canvas), picture=lambda: next(sizes))
+    placings = iter([lambda window: window, lambda window: replace(window, drawing=Size(16, 12))])  # the game's own picture, then one shared at half its size (scale 2)
+    overlay = Overlay(list, platform=replace(fake_platform(game), overlay=lambda: canvas), place=lambda window, scale: next(placings)(window))
     canvas.point = (500.0, 500.0)
     assert overlay.pointer() is None  # no window found yet
     overlay.step(0)
