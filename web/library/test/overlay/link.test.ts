@@ -608,12 +608,135 @@ describe("one connection of a page", () => {
     expect(page.sockets).toHaveLength(1);
   });
 
-  it("is that of the link that connected last: the one before is ended", async () => {
-    const first = plays(), second = plays("code");
-    await first.joins();
-    expect(first.link.current().stage).toBe("joined"); // a link that was only made changes nothing
-    second.link.connect();
-    expect([first.link.current().stage, first.socket.closed, second.sockets.length]).toEqual(["ended", true, 1]);
+  /** Two links of one page with one host, as after a new code: the older one has joined. */
+  async function two(by: "code" | "key" = "code") {
+    const older = plays(), newer = plays(by);
+    await older.joins();
+    expect(older.link.current().stage).toBe("joined"); // a link that was only made changes nothing
+    older.link.look();
+    return { older, newer };
+  }
+  /** The newer one's joining up to the overlay's last word. */
+  async function proves(newer: Playing): Promise<void> {
+    newer.link.connect();
+    await newer.greets();
+    await newer.socket.message(1);
+  }
+
+  it("goes on until a newer link has joined, and is ended then, once", async () => {
+    const { older, newer } = await two(), stages: string[] = [];
+    older.link.subscribe(() => stages.push(older.link.current().stage));
+    await proves(newer);
+    older.link.look();
+    expect([older.link.current().stage, older.socket.closed, older.socket.sent.at(-1)]).toEqual(["joined", false, { type: "same" }]);
+    newer.link.subscribe(() => stages.push(`newer ${newer.link.current().stage}`));
+    newer.socket.says({ type: "joined", leafpeek: "0.9.0" });
+    await until(newer.link, ({ stage }) => stage === "joined");
+    older.socket.says({ type: "replaced" }); // the overlay's word to the older one comes after its word to the newer one
+    older.socket.onclose!();
+    await answered();
+    expect([stages, older.socket.closed, older.toHost.mock.calls]).toEqual([["ended", "newer joined"], true, [[{ type: "text_size", size: null }]]]);
+  });
+
+  it("is ended once, and tries no more, also when the overlay tells the older link first", async () => {
+    clock();
+    const { older, newer } = await two();
+    await proves(newer);
+    older.socket.says({ type: "replaced" });
+    older.socket.onclose!();
+    expect(await why(older.link)).toBe("replaced");
+    vi.advanceTimersByTime(5000 - 1);
+    expect(await tries(older)).toBe(1);
+    newer.socket.says({ type: "joined", leafpeek: "0.9.0" });
+    await until(newer.link, ({ stage }) => stage === "joined");
+    vi.advanceTimersByTime(60_000);
+    expect([await tries(older), older.link.current(), older.toHost.mock.calls.length]).toMatchObject([1, { stage: "ended", why: null }, 1]);
+  });
+
+  it("is not lost by a newer link that does not join: a wrong code, no overlay, or the player's end", async () => {
+    const { older, newer } = await two();
+    newer.link.connect();
+    await newer.greets({ proof: "wrong" });
+    expect(await why(newer.link)).toBe("stranger");
+    newer.link.connect();
+    newer.socket.onclose!();
+    expect(await why(newer.link)).toBe("none");
+    newer.link.connect();
+    newer.link.end();
+    older.link.look();
+    expect([older.link.current().stage, older.socket.closed, older.socket.sent.at(-1)]).toEqual(["joined", false, { type: "same" }]);
+  });
+
+  it("is that of the last of two newer links, which ends both before it", async () => {
+    const { older, newer } = await two(), last = plays("code");
+    await proves(newer);
+    await last.joins();
+    expect([older, newer, last].map(({ link }) => link.current().stage)).toEqual(["ended", "ended", "joined"]);
+    newer.socket.says({ type: "joined", leafpeek: "0.9.0" }); // too late
+    await proofsAreMade();
+    expect([newer.kept, newer.link.current().stage, last.link.current().stage]).toEqual([[], "ended", "joined"]);
+  });
+
+  it("is that of each newer link in turn", async () => {
+    const { older, newer } = await two(), last = plays("code");
+    await newer.joins();
+    expect([older, newer, last].map(({ link }) => link.current().stage)).toEqual(["ended", "joined", "apart"]);
+    await last.joins();
+    expect([older, newer, last].map(({ link }) => link.current().stage)).toEqual(["ended", "ended", "joined"]);
+  });
+
+  it("does not come from an older link by itself while the player connects a newer one, but does once that has failed", async () => {
+    clock();
+    const older = plays(), newer = plays("code");
+    expect(await tries(older)).toBe(1);
+    older.socket.onclose!();
+    await why(older.link);
+    newer.link.connect();
+    vi.advanceTimersByTime(5000);
+    expect(await tries(older)).toBe(1);
+    newer.socket.onclose!();
+    await why(newer.link);
+    expect(await tries(older)).toBe(2);
+    await older.joins();
+    expect([older.link.current().stage, newer.link.current().stage]).toEqual(["joined", "apart"]); // the older one takes nothing from the newer one
+    await newer.joins();
+    expect([older.link.current().stage, newer.link.current().stage]).toEqual(["ended", "joined"]);
+  });
+
+  it("is that of the newer link when the older one never had any", async () => {
+    clock();
+    const older = plays(), newer = plays("code");
+    await newer.joins();
+    vi.advanceTimersByTime(5000);
+    expect([await tries(older), older.link.current().stage]).toEqual([0, "ended"]);
+  });
+
+  it("gets the view by the newer link as soon as that has joined, when the looks go to both", async () => {
+    const { older, newer } = await two();
+    const looks = () => { for (const { link } of [older, newer]) link.look(); };
+    looks();
+    await proves(newer);
+    looks();
+    newer.socket.says({ type: "joined", leafpeek: "0.9.0" });
+    await until(newer.link, ({ stage }) => stage === "joined");
+    looks();
+    expect(newer.socket.sent.slice(2)).toEqual([{ type: "view", view: VIEW }]);
+    expect(older.socket.sent.slice(-3)).toEqual([{ type: "same" }, { type: "same" }, { type: "nothing" }]);
+  });
+
+  it("stays whole when a listener of the older link fails, or ends the newer one", async () => {
+    const broken = new Error("the page is broken"), { older, newer } = await two();
+    older.link.subscribe(() => { throw broken; });
+    await newer.joins();
+    expect([failed.mock.calls, newer.link.current().stage]).toEqual([[[broken]], "joined"]);
+    failed.mockReset();
+    const later = plays("code"), untouched = plays("code");
+    newer.link.subscribe(() => later.link.end());
+    await proves(later);
+    later.socket.says({ type: "joined", leafpeek: "0.9.0" });
+    await until(later.link, ({ stage }) => stage === "ended");
+    await answered();
+    expect([later.link.current().stage, untouched.link.current().stage]).toEqual(["ended", "apart"]);
   });
 });
 

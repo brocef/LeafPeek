@@ -3,7 +3,7 @@
 // WHERE IT CONNECTS: 127.0.0.1 alone. Only the port can be chosen.
 // WHAT IT SENDS BEFORE THE OVERLAY HAS PROVED ITSELF: its greeting, which holds random bytes and nothing else of the page. Another program at that port gets no more than this.
 // WHAT IT SENDS AFTERWARDS: what the overlay draws of the view, when that has changed; else that it still holds, once for each new look at the game. Never a picture.
-// WHAT IT NEVER DOES: put the code or the key into an error, a log or its state, or hold two connections at once.
+// WHAT IT NEVER DOES: put the code or the key into an error, a log or its state, or stay joined twice: a link of the page that joins ends the older ones.
 import type { Connection } from "../connection/connection.js";
 import { isObject, LARGEST, passed, viewMessage } from "./less.js";
 import { permission } from "./permission.js";
@@ -70,7 +70,7 @@ export type OverlayOptions = {
   keep: (key: string) => void;
 } | { by: "key" });
 
-let holder: OverlayLink | null = null; // the one link of this page that may connect
+const links = new Set<OverlayLink>(); // this page's links that have not ended, in the order in which they were made
 
 function parsed(data: unknown): Record<string, unknown> {
   try {
@@ -110,6 +110,7 @@ export class OverlayLink {
     this.keep = options.by === "code" ? options.keep : null;
     this.secret = secretOf(secret);
     this.state = { stage: "apart", why: null, overlay: null, reached };
+    links.add(this);
   }
 
   /** The same object until something in it changes. */
@@ -123,7 +124,8 @@ export class OverlayLink {
     return () => void this.listeners.delete(listener);
   };
 
-  /** Connects now. Call it in the player's press, since the browser may ask them. Another link of this page that has connected is ended. Does nothing while there is a connection. */
+  /** Connects now. Call it in the player's press, since the browser may ask them. Does nothing while there is a connection.
+   * An older link of this page works on meanwhile, and is ended once this one has joined: with a wrong code the player still has the older one. */
   connect(): void {
     if (this.state.stage === "ended" || this.socket) return;
     this.set({ stage: "connecting", why: null });
@@ -149,13 +151,14 @@ export class OverlayLink {
   /** Ends the connection for good, as when the player says so. The drawings go at once. */
   end(): void {
     if (this.state.stage === "ended") return;
+    links.delete(this);
     this.nothing();
     this.leave({ stage: "ended", why: null });
-    if (holder === this) holder = null;
   }
 
   private async again(): Promise<void> {
     if (this.socket || this.keep || this.state.why === "replaced" || performance.now() - this.tried < AGAIN) return;
+    if ([...links].some((link) => link.state.stage === "connecting")) return; // somebody pressed for another link, and this one shall not take the overlay from it
     this.tried = performance.now();
     const allowed = await permission();
     if (this.socket || !this.sharing) return; // meanwhile somebody pressed, or the share or this link has ended
@@ -165,8 +168,6 @@ export class OverlayLink {
   }
 
   private open(): void {
-    if (holder !== this) holder?.end();
-    holder = this;
     this.tried = performance.now();
     this.phase = "opening";
     let socket: WebSocket;
@@ -224,7 +225,15 @@ export class OverlayLink {
         reportError(error); // this link has the key all the same
       }
     }
-    if (this.socket !== socket) return; // `keep` can have ended it
+    for (const older of links) {
+      if (older === this || this.socket !== socket) break;
+      try {
+        older.end(); // before anything of this overlay reaches the host: an ending link takes the text size back
+      } catch (error) {
+        reportError(error); // a listener of that link
+      }
+    }
+    if (this.socket !== socket) return; // `keep` or such a listener can have ended it
     this.phase = "joined";
     if (!this.sharing) this.say({ type: "nothing" });
     this.set({ stage: "joined", why: null, overlay: typeof version === "string" ? version.slice(0, 100) : null });
