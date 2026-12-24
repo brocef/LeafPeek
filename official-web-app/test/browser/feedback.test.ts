@@ -1,0 +1,149 @@
+// Reporting a problem and suggesting something in a real browser, with LeafPeek's real reader and the made picture, up to the row in the database and the list in the profile.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { serverDatabase, signInDatabase, type Database } from "../database.ts";
+import { newPlayer } from "../discord.ts";
+import { makeRealReader, whySkipped } from "../real-reader.ts";
+import { Server } from "../server.ts";
+import { Silent } from "../silent.ts";
+import { standIn } from "./canvas.ts";
+import { hearsNews, startChromium } from "./chromium.ts";
+import { Front, NAMES } from "./front.ts";
+
+const HOME = "https://play.example/";
+const LIMIT = 20_000; // for the reader, which loads Python first
+const TO_IT = "Report a problem or suggest something";
+const SENT = "Thank you. You can see in your profile what becomes of it.";
+const NOT_SENT = "It could not be sent. What you wrote is still here. Try again in a minute.";
+const PROBLEM = "What happened, and what did you expect?";
+const IDEA = "What should LeafPeek be able to do?";
+
+const skipped = whySkipped();
+let folder: string;
+let database: Database;
+let accounts: Database;
+let silent: Silent;
+let server: Server;
+let front: Front;
+let browser: Browser;
+let context: BrowserContext;
+let page: Page;
+
+beforeAll(async () => {
+  folder = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
+  const version = skipped ? undefined : makeRealReader(folder);
+  [database, accounts] = [await serverDatabase(), signInDatabase()];
+  silent = await Silent.before(database.address);
+  server = await Server.start(silent.address, version ? { LEAFPEEK_READER_VERSION: version } : {});
+  front = new Front(Number(new URL(server.address).port), server.discord);
+  front.reader = folder;
+  browser = await startChromium(NAMES, await front.open(), front.key);
+}, 90_000);
+afterAll(async () => {
+  await browser?.close();
+  await front?.[Symbol.asyncDispose]();
+  await server?.[Symbol.asyncDispose]();
+  await silent?.[Symbol.asyncDispose]();
+  await database?.[Symbol.asyncDispose]();
+  await accounts?.[Symbol.asyncDispose]();
+  if (folder) rmSync(folder, { recursive: true, force: true });
+});
+beforeEach(async () => {
+  server.discord.player = newPlayer();
+  context = await browser.newContext();
+  context.setDefaultTimeout(LIMIT);
+  await standIn(context);
+  page = await context.newPage();
+  await page.goto(HOME);
+  await press("Sign in with Discord");
+  await hearsNews(page, () => page.getByRole("link", { name: "Authorize" }).click());
+  await page.getByRole("heading", { level: 1, name: "Overview", exact: true }).waitFor();
+  front.asked.length = 0;
+});
+afterEach(() => context.close());
+
+const button = (name: string) => page.getByRole("button", { name, exact: true });
+const press = (name: string) => button(name).click();
+const says = (sentence: string | RegExp) => page.getByText(sentence, { exact: true }).waitFor();
+const field = (label: string) => page.getByRole("textbox", { name: label, exact: true });
+const toFeedback = () => page.getByRole("link", { name: TO_IT, exact: true }).click();
+const toProfile = async () => { await page.evaluate(() => { location.hash = "#/profile"; }); await page.getByRole("heading", { level: 1, name: "Profile", exact: true }).waitFor(); };
+/** The list in the profile, each entry as its text. */
+async function whatISent(): Promise<string[]> {
+  await toProfile();
+  await press("Show it");
+  const card = page.getByRole("region", { name: "What you sent", exact: true });
+  await card.getByRole("listitem").first().waitFor();
+  return card.getByRole("listitem").allInnerTexts();
+}
+const rows = async () => {
+  const [{ id }] = await accounts.ask("select user_id as id from auth.identities where provider_id = $1", [server.discord.player.id]);
+  return database.ask("select kind, words, details, state from feedback where account = $1 order by created_at", [id]);
+};
+/** What was sent to one address, as fields. */
+const forms = (path: string) => front.asked.filter(({ what }) => what === `POST ${path}`).map(({ body }) => Object.fromEntries(new URLSearchParams(body)));
+
+it("a player sends an idea without a share, keeps what they wrote on the way, and finds it in the profile", async () => {
+  await toFeedback();
+  expect(await button("Send").isEnabled()).toBe(false);
+  await press("I have an idea");
+  await field(IDEA).fill("A map of <b>Kerning City</b>\nwith \"quotes\"");
+  await toProfile();
+  expect(forms("/feedback/mine")).toEqual([]); // going to a page asks for nothing
+  await toFeedback();
+  expect(await field(IDEA).inputValue()).toContain("Kerning City");
+  expect(await page.getByRole("region", { name: "What goes with it", exact: true }).count()).toBe(0);
+  await press("Send");
+  await says(SENT);
+  expect(await field(IDEA).inputValue()).toBe("");
+  expect(await rows()).toEqual([{ kind: "idea", words: "A map of <b>Kerning City</b>\nwith \"quotes\"", details: { format: 1, site: expect.any(String) }, state: "new" }]);
+  const [idea, ...others] = await whatISent();
+  expect([idea, others]).toEqual([expect.stringMatching(/ · Idea · Received\s+A map of <b>Kerning City<\/b>\nwith "quotes"$/), []]);
+});
+
+it.skipIf(skipped)("a player who reads the game sends a problem with exactly what the page shows, without a name of the picture, and the share runs on", async () => {
+  await press("Share the game");
+  await expect.poll(() => button("Start").isEnabled(), { timeout: LIMIT }).toBe(true);
+  await press("Start");
+  const view = () => page.evaluate(() => JSON.stringify(window.stand.view));
+  await expect.poll(view, { timeout: LIMIT }).toContain("Quarmby7"); // the shop's seller was read, so it could go along
+  expect(await view()).toContain("Made wares 4 Sale");
+  await toFeedback();
+  await field(PROBLEM).fill("The map is wrong");
+  const shown = JSON.parse(await page.getByRole("region", { name: "What goes with it", exact: true }).innerText());
+  expect(shown).toMatchObject({ format: 1, stage: "reading", picture: [2560, 1440], values: { level: { value: 41 }, job: { value: "Bandit" } }, plugins: expect.any(Array), look: { width: 2560 } });
+  await press("Send");
+  await says(SENT);
+  const [{ details, ...form }, ...more] = forms("/feedback") as [Record<string, string>];
+  expect([form, more]).toEqual([{ account: expect.any(String), id: expect.any(String), kind: "problem", words: "The map is wrong" }, []]);
+  expect(JSON.parse(details!)).toEqual(shown);
+  expect(await rows()).toEqual([{ kind: "problem", words: "The map is wrong", details: shown, state: "new" }]);
+  expect(front.asked.filter(({ whole }) => /The\+map\+is\+wrong|The map is wrong|status_bar/.test(whole))).toHaveLength(1);
+  for (const { whole } of front.asked) expect(decodeURIComponent(whole.replace(/%(?![0-9A-F]{2})/g, "%25").replaceAll("+", " "))).not.toMatch(/Quarmby|Made wares/i);
+  expect(await page.evaluate(() => window.stand.running())).toBe(1);
+  expect((await whatISent())[0]).toMatch(/ · Problem · Received\s+The map is wrong$/);
+}, 120_000);
+
+it("while the database is away the words stay and the list says so, and after its return it is saved once", async () => {
+  await toFeedback();
+  await field(PROBLEM).fill("It broke");
+  await silent.stop();
+  try {
+    await press("Send");
+    await says(NOT_SENT);
+    expect(await field(PROBLEM).inputValue()).toBe("It broke");
+    await toProfile();
+    await press("Show it");
+    await says("It could not be loaded. Try again in a minute.");
+  } finally {
+    await silent.start();
+  }
+  await toFeedback();
+  await expect.poll(async () => { await press("Send"); await Promise.race([says(SENT), says(NOT_SENT)]); return page.getByText(SENT, { exact: true }).count(); }, { timeout: LIMIT }).toBe(1);
+  expect(await rows()).toMatchObject([{ words: "It broke" }]);
+  const ids = new Set(forms("/feedback").map(({ id }) => id));
+  expect(ids.size).toBe(1);
+}, 60_000);

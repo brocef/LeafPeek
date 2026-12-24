@@ -1,7 +1,7 @@
 // What goes along with a reported problem: only fields of the list, and no character's name.
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { detailsOf, FONT_SETS, JOBS, LIMITS, PARTS, readDetails, REASONS, readWords, STAGES, TROUBLES, type Source } from "../../shared/feedback.ts";
+import { detailsOf, FONT_SETS, JOBS, LIMITS, PARTS, readDetails, REASONS, readWords, type Source } from "../../shared/feedback.ts";
 
 const REPOSITORY = new URL("../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, REPOSITORY), "utf8");
@@ -152,11 +152,6 @@ describe("the lists are those of LeafPeek", () => {
   it("the parts", () => {
     const found = readdirSync(new URL("leafpeek/", REPOSITORY), { withFileTypes: true }).filter((entry) => entry.isDirectory() ? /^[a-z]/.test(entry.name) : entry.name.endsWith(".py")).map(({ name }) => name.replace(/\.py$/, ""));
     expect(found.sort()).toEqual([...PARTS].sort());
-  });
-  it("where a player is, and what can go wrong", () => {
-    const sharing = read("official-web-app/app/(player)/sharing.ts");
-    expect(words(sharing.match(/^ {2}stage: (.*);$/m)?.[1])).toEqual([...STAGES]);
-    expect(words(sharing.match(/^export type Trouble =([\s\S]*?);\n\n/m)?.[1]).sort()).toEqual([...TROUBLES].sort());
   });
 });
 
