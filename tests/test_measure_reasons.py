@@ -38,9 +38,18 @@ def test_both_take_turns_and_the_quickest_run_counts():
     assert asked == [("old", b"p"), ("new", b"p"), ("old", b"p"), ("new", b"p"), ("new", b"p"), ("old", b"p")]
 
 
-def test_a_worker_that_reads_with_another_leafpeek_is_an_error(tmp_path):
+def test_a_worker_that_reads_with_another_leafpeek_is_an_error(tmp_path, monkeypatch):
     """Else the new version would be timed against itself."""
+    monkeypatch.setattr(measuring, "WORKER", ["-c", "print('\"C:/elsewhere/leafpeek/__init__.py\"', flush=True); input()"])
     with pytest.raises(RuntimeError, match="another LeafPeek"):
+        with measuring.on_the_desktop(tmp_path, "windows"):
+            pass
+
+
+def test_a_worker_that_ends_before_its_first_line_is_an_error(tmp_path, monkeypatch):
+    """As where the LeafPeek that it finds is too old for it. Its own error stands above, from the worker itself."""
+    monkeypatch.setattr(measuring, "WORKER", ["-c", "raise SystemExit(3)"])
+    with pytest.raises(RuntimeError, match="ended before"):
         with measuring.on_the_desktop(tmp_path, "windows"):
             pass
 

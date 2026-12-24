@@ -244,7 +244,8 @@ class Engine:
             if seen.parts is not None and seen.parts.places is not None:  # a panel that was not looked for is still where it was
                 unnamed = {reader.name for extension in self._extensions for reader in extension.readers if reader.panel not in seen.parts.places}
                 shown = {name: area for name, area in self.state.areas().items() if name in unnamed} | areas
-                unread = [part for part in self.state.unread() if part.reader in unnamed] + unread
+                # One of a panel without an area is not looked for before the next whole picture, so nobody knows whether it is still open
+                unread = [part for part in self.state.unread() if part.reader in unnamed & shown.keys()] + unread
             if self._asking is not None:
                 self._asking.seen(seen.time, (seen.pixels.shape[1], seen.pixels.shape[0]), seen.parts, areas, self._panel_of, lost)
         events += self._explain(seen)

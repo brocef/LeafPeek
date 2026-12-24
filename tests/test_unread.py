@@ -13,6 +13,7 @@ import cv2
 import numpy as np
 import pytest
 
+import chrome_like
 import fakes
 import leafpeek
 from chrome_like import LINED_UP, analysed, through_browser
@@ -22,9 +23,11 @@ from leafpeek.builtin import descriptions as d, player_shop
 from leafpeek.engine import analysis
 from leafpeek.engine.analysis import ReadArea, UnreadPart, analyse
 from leafpeek.engine.inputs import Observation, PushInput
+from leafpeek.engine.kept import Kept, remembering
 from leafpeek.engine.loop import Looked, StateView
 from leafpeek.engine.state import Accepted
 from leafpeek.extend import Extension, PanelPlace, Reading, Reasons, Unread
+from leafpeek.frames.parts import Parts
 from leafpeek.host.plugins import plain, unread_for_plugins
 from leafpeek.host.readings_file import readings_file
 from leafpeek.platform.base import CaptureReason
@@ -75,14 +78,29 @@ def test_what_is_not_declared_is_left_out_and_loses_no_reading(caplog, bad):
     assert len(caplog.records) == 1 and "test.brightness" in caplog.text and SECRET not in caplog.text
 
 
-def test_what_is_no_list_of_parts_loses_no_reading():
+@pytest.mark.parametrize("bad", [Unread("patch", "dark"), np.array([1, 2]), [], None], ids=["one part", "an array", "an empty list", "nothing"])
+def test_what_is_no_list_of_parts_loses_no_reading(bad):
     class Says(Brightness):
         def read(self, area):
-            return {"test.sum": Reading(1, unread=5), "test.limit": Reading(1, unread=Unread("patch", "dark"))}
+            return {"test.sum": Reading(1, unread=5), "test.limit": Reading(1, unread=bad)}
 
     unread = []
     readings = analyse(make_frame().pixels, [Extension("test", panels=[Corner()], readers=[Says()], reasons=REASONS)], unread=unread)
     assert readings["test.sum"].value == 1 and unread == []
+
+
+def test_a_panel_s_odd_answer_loses_no_picture():
+    class Odd(Hidden):
+        def locate(self, pixels):
+            return Reading(None, "torn", unread=np.array([1, 2]))
+
+    unread = []
+    assert analyse(make_frame().pixels, [Extension("test", panels=[Odd()], reasons=REASONS)], unread=unread) == {} and unread == []
+
+
+def test_an_extension_can_be_a_key():
+    """As before it could declare reasons."""
+    assert {Extension("test", reasons=REASONS): 1}[Extension("test", reasons=REASONS)] == 1
 
 
 def test_a_reader_of_an_extension_that_declares_nothing_says_nothing():
@@ -231,6 +249,33 @@ def test_a_requirement_and_the_jobs(windows):
     assert unread_of(shown(jobs)) == [("jobs", "unread", {"box": 1})]
 
 
+def places_of(pixels):
+    unread = []
+    analyse(pixels, [d.EXTENSION], font_set="windows", unread=unread)
+    return {(one.part, *dict(one.facts).values()): one.place for one in unread}
+
+
+def test_a_requirement_s_and_the_jobs_places(windows):
+    def change(ink, line, _):
+        for n in (0, 2):
+            ink[line + d.ROW[0] + n * d.ROW[1]:line + d.ROW[0] + n * d.ROW[1] + 3, slice(*d.NUMBER)] = 0
+        ink[line + d.JOB_ROWS[0] + 2, d.JOBS["thief"][0] + 2:d.JOBS["thief"][0] + 6] = (d.CAN, d.CAN, d.CANNOT, d.CANNOT)
+
+    line, wide = AT[1] + d._stat_tops(piece("Green Napoleon"))[0], d.NUMBER[1] - d.NUMBER[0]
+    assert places_of(shown(change)) == {
+        ("requirement", 1, d.REQUIREMENTS[0]): (AT[0] + d.NUMBER[0], line + d.ROW[0], wide, 7),
+        ("requirement", 1, d.REQUIREMENTS[2]): (AT[0] + d.NUMBER[0], line + d.ROW[0] + 2 * d.ROW[1], wide, 7),
+        ("jobs", 1): (AT[0], line + d.JOB_ROWS[0], d.WIDTH, d.JOB_ROWS[1] - d.JOB_ROWS[0])}
+
+
+def test_a_label_that_is_none_of_the_list_is_not_passed_on(windows, monkeypatch):
+    """The reader leaves it out itself, so the line is still named by its number."""
+    dex = number_of("Green Napoleon", "DEX")
+    monkeypatch.setattr(d, "LABELS", d.LABELS - {"DEX"})
+    (_, code, facts), = unread_of(shown(lambda ink, _, tops: first_ink(ink, tops[dex], d.WHITE, 3)))
+    assert code == "value_unread" and facts["line"] == dex + 1 and "stat" not in facts
+
+
 def test_lines_that_all_read_and_are_not_all(windows):
     """Without its last line some could be hidden; one of the Cash Shop's items shows its Type alone, and lacks nothing."""
     def last_mark(ink, _, tops):
@@ -246,6 +291,14 @@ def test_lines_that_all_read_and_are_not_all(windows):
     assert unread_of(shown(last_mark)) == [("stats", "no_last_line", {"box": 1, "lines": count - 1, "read": count - 1})] == shared(shown(last_mark))
     assert unread_of(shown(another_first)) == [("stats", "no_type", {"box": 1, "lines": count, "read": count})]
     assert unread_of(shown(second_mark)) == [] == shared(shown(second_mark))
+
+
+def test_an_item_that_shows_its_type_and_speed_alone_lacks_nothing():
+    words, stat = [("Type", "Bow", 0), ("Attack Speed", "Fast", 0)], ("STR", 5, 0)
+    for lines, codes in ((words, []), (words[:1], []), ([*words, stat], ["no_last_line"]), ([stat, (d.LAST_LINE, 7, 0)], ["no_type"])):
+        tops = [130 + 20 * n for n in range(len(lines))]
+        said = d._unread_lines(100, tops, lines, [[] for _ in lines], [0] * len(d.REQUIREMENTS), ("thief",))
+        assert [one.code for one in said] == codes, lines
 
 
 def test_nothing_is_said_of_the_stats_of_an_item_that_has_none():
@@ -283,6 +336,40 @@ def test_the_worn_item_s_box_is_the_second_one(windows):
     analyse(pixels, [d.EXTENSION], font_set="windows", unread=unread)
     one, = unread
     assert (one.part, one.code, dict(one.facts), one.place[:2]) == ("name", "letters_unread", {"box": 2}, (left + d.NAME, top))
+
+
+def test_the_hand_on_the_worn_item_s_dot_is_not_said_of_the_hovered_one(windows):
+    """Nothing is read then, and the box that is named is the second. Where both dots are hidden, the hovered item's is."""
+    pixels = pair(1)
+    left, top = 40, 60
+    colours, where = fakes.hand("pointing")
+    worn = fakes.pasted(pixels, colours, where, top - 4, left + d.BESIDE - 4)
+    assert unread_of(worn) == [("box", "covered", {"box": 2})]
+    worn[top + d.DOT_AT[1]:top + d.DOT_AT[1] + 5, left + d.DOT_AT[0]:left + d.DOT_AT[0] + 5] = 40
+    assert unread_of(worn) == [("box", "no_dot", {"box": 1})]
+
+
+def test_the_place_of_a_box_that_shows_only_its_line_is_the_hovered_one_s(windows):
+    ink = piece("Iron Knuckle").copy()
+    line, tops = d._stat_tops(ink)
+    ink[:d.NAME_HEIGHT] = 0
+    ink[tops[0]:] = 0
+    unread = []
+    analyse(put(put(ground(5, (420, 700)), ink, (70, 30)), piece("Dark Pilfer"), (70 + d.BESIDE, 30)), [d.EXTENSION], font_set="windows", unread=unread)
+    one, = unread
+    assert (one.code, dict(one.facts), one.place) == ("no_dot", {"box": 1}, (70, 30 + line - d.LINE.start, d.WIDTH, d.LINE.start + 1))
+
+
+def test_the_worn_item_s_name_is_covered_only_where_its_own_box_is_at_an_edge(windows, monkeypatch):
+    asked = []
+    monkeypatch.setattr(d, "_hand_on_name", lambda area, x, y, width: asked.append(x) or False)
+    pixels = pair(1)
+    for left in (40, 40 + d.BESIDE):
+        pixels[60:60 + d.NAME_HEIGHT, left + 30:left + 32] = 0
+    monkeypatch.setattr(d, "_box_touches_edge", lambda picture, x, y, **more: x > d.BESIDE)
+    monkeypatch.setattr(d, "_worn_box_at_edge", lambda *given: False)
+    unread_of(pixels)
+    assert len(asked) == 1 and asked[0] > d.BESIDE
 
 
 def test_of_a_name_s_two_colours_the_one_with_more_ink_counts():
@@ -357,6 +444,38 @@ def test_the_hand_is_looked_for_only_at_an_edge(windows, monkeypatch):
     assert [code for _, code, _ in unread_of(put(ground(1, (600, 620), colourful=0.5), ink))] == ["letters_unread"] and not asked
 
 
+def searches(pictures, monkeypatch):
+    """How often the hand was searched in these pictures, which one engine reads as this system's Chrome sends them, and what each said."""
+    count, said, memory, real = [], [], Kept(), d.pointer.finds
+    monkeypatch.setattr(d.pointer, "finds", lambda area: count.append(1) or real(area))
+    with remembering(memory):
+        for seed, pixels in enumerate(pictures):
+            def with_memory(*given, **more):
+                return analyse(*given, **more, kept=memory)
+            monkeypatch.setattr(chrome_like, "analyse", with_memory)
+            _, readings, _ = analysed(through_browser(pixels, *LINED_UP, seed=seed, noise=1.0, system="windows"), [d.EXTENSION], LINED_UP, "windows")
+            said.append(sorted({one.code for reading in readings.values() for one in reading.unread if one.part in ("name", "box")}))
+    return len(count), said
+
+
+@pytest.mark.parametrize("under_a_hand", ["name", "box"])
+def test_the_hand_is_searched_once_while_the_box_stays_as_it_is(windows, monkeypatch, under_a_hand):
+    """A browser's pictures of one thing differ a little, and other things move. A hand that comes or goes is noticed."""
+    x, y = AT
+    if under_a_hand == "name":
+        covered, free = at_the_bottom(6), at_the_bottom(-60)
+        free[y:y + d.NAME_HEIGHT, x + 30:x + 32] = 0
+        other = "letters_unread"
+    else:
+        covered, free, (x, y), other = two_lines(hand_at=0), two_lines(), (300, 200), "no_dot"
+    assert searches([covered] * 5, monkeypatch) == (1, [["covered"]] * 5)
+    elsewhere = [covered.copy() for _ in range(3)]
+    for n, pixels in enumerate(elsewhere):
+        pixels[y + 60:y + 70, x + 240 + 9 * n:x + 250 + 9 * n] = 255
+    assert searches(elsewhere, monkeypatch)[0] == 1
+    assert searches([free, covered, free, free], monkeypatch) == (3, [[other], ["covered"], [other], [other]])
+
+
 def test_an_error_in_finding_out_why_loses_nothing(windows, monkeypatch):
     def fails(*given, **more):
         raise RuntimeError("a mistake")
@@ -367,7 +486,7 @@ def test_an_error_in_finding_out_why_loses_nothing(windows, monkeypatch):
     assert readings["equipment_numbers"].value[0].stats is not None and readings["descriptions"].reason == "unreadable"
     assert [one[:2] for one in unread_of(pixels)] == [("name", "letters_unread")]
     dotless = covered_dot(margin(equipment(picture(("Iron Ore", d.WHITE)), 300, 200), 300, 200), 300, 200, -20, -5)
-    assert unread_of(dotless, "crossover") == [("box", "no_dot", {})]
+    assert unread_of(dotless, "crossover") == [("box", "no_dot", {"box": 1})]
 
 
 def two_lines(hand_at=None, higher=0):
@@ -387,16 +506,28 @@ def two_lines(hand_at=None, higher=0):
 
 def test_a_box_without_its_dot_is_covered_only_where_the_hand_lies_on_the_dot_s_place():
     moved = covered_dot(margin(equipment(picture(("Iron Ore", d.WHITE)), 300, 200), 300, 200), 300, 200, -20, -5)
-    assert unread_of(moved, "crossover") == [("box", "covered", {})]
+    assert unread_of(moved, "crossover") == [("box", "covered", {"box": 1})]
     aside = margin(equipment(picture(("Iron Ore", d.WHITE)), 300, 200), 300, 200)
     aside[202:207, 303:308] = 40
-    assert unread_of(covered_dot(aside, 300, 200, -20, 40), "crossover") == [("box", "no_dot", {})]
+    assert unread_of(covered_dot(aside, 300, 200, -20, 40), "crossover") == [("box", "no_dot", {"box": 1})]
     pixels = two_lines()
-    assert unread_of(pixels, "crossover") == [("box", "no_dot", {})]
+    assert unread_of(pixels, "crossover") == [("box", "no_dot", {"box": 1})]
     assert analyse(pixels, [d.EXTENSION])["descriptions"].reason == "no_dot"
-    assert unread_of(two_lines(hand_at=0), "crossover") == [("box", "covered", {})]  # pushed up under the hand: it can have a dot there
-    assert unread_of(two_lines(hand_at=-82, higher=150), "crossover") == [("box", "no_dot", {})]  # its top is not known, so nothing is said of the dot's place
+    assert unread_of(two_lines(hand_at=0), "crossover") == [("box", "covered", {"box": 1})]  # pushed up under the hand: it can have a dot there
+    assert unread_of(two_lines(hand_at=-82, higher=150), "crossover") == [("box", "no_dot", {"box": 1})]  # its top is not known, so nothing is said of the dot's place
     assert unread_of(picture(), "crossover") == [] == unread_of(picture(("Iron Ore", d.WHITE)), "crossover")
+
+
+def test_the_hand_just_above_the_dot_s_place_does_not_cover_it():
+    """The place is worked out from the box's top, to the row."""
+    pixels = equipment(picture(("Iron Ore", d.WHITE)), 300, 200)
+    pixels[200 - 13:200 + d.LINE.start + 10, 300 + d.NARROWEST - 6:300 + d.NARROWEST - 3] = TINT  # 13 rows above the name, as measured
+    pixels[202:207, 303:308] = 40
+    colours, where = fakes.hand("pointing")
+    lowest = int(np.flatnonzero(where.any(1))[-1])
+    left = 303 - int(np.flatnonzero(where[lowest])[0])
+    for row, code in ((201, "no_dot"), (202, "covered")):
+        assert unread_of(fakes.pasted(pixels, colours, where, row - lowest, left), "crossover") == [("box", code, {"box": 1})], row
 
 
 def test_a_box_s_place_begins_where_names_do():
@@ -449,6 +580,15 @@ def test_a_shop_s_rows_say_whether_they_are_covered_and_how_far_the_reading_came
     assert code != "covered" and came["price"] == "read" and came["name"] in ("not_read", "not_known")
 
 
+def test_a_row_s_name_that_no_item_has_and_a_count_that_does_not_read(monkeypatch):
+    window = window_with(halved(LIST))
+    with monkeypatch.context() as patched:
+        patched.setattr(player_shop.items, "shown_anywhere", lambda *given: None)
+        assert rows_of(window)[1][1][1] == {"name": "not_known", "price": "read"}
+    monkeypatch.setattr(player_shop.slots, "count", lambda *given, **more: None)
+    assert {"name": "read", "price": "read", "count": "not_read"} in [came for _, came in rows_of(window)[1].values()]
+
+
 def test_every_code_of_a_row_is_one_of_what_its_shop_says():
     """`PlayerShop.covered` and the code are the same thing, for the plugins that ask for either."""
     assert set(player_shop.REASONS.parts["row"]) == {player_shop.ROW_CODES[said] for said in (True, False, None)}
@@ -494,10 +634,18 @@ def test_nothing_unread_stands_beside_the_values_of_a_newer_picture():
     assert values["hp"].value == 6 and looked.unread == ()
 
 
-def test_a_panel_that_was_not_looked_for_keeps_what_it_said():
-    from leafpeek.frames.parts import Parts
+def test_a_box_without_a_place_is_not_said_to_be_open_by_a_picture_that_did_not_look():
+    """Where nothing of it reads its panel has no area, so no part asks for it before the next whole picture."""
     engine = leafpeek.Engine(frames=PushInput())
-    pixels = two_lines()
+    engine.process(seen(two_lines(), 1.0))
+    assert [one.part for one in engine.state.unread()] == ["box"]
+    engine.process(replace(seen(two_lines(), 2.0), parts=Parts(None, False, {"status_bar": (0, 600, 1280, 120)})))
+    assert engine.state.unread() == ()
+
+
+def test_a_panel_that_was_not_looked_for_keeps_what_it_said():
+    engine = leafpeek.Engine(frames=PushInput())
+    pixels = picture(("Iron Ore", d.ORANGE))
     engine.process(seen(pixels, 1.0))
     first = engine.state.unread()
     engine.process(replace(seen(pixels, 2.0), parts=Parts(None, False, {"status_bar": (0, 600, 1280, 120)})))

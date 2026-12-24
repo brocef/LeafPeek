@@ -23,6 +23,7 @@ from leafpeek.engine.analysis import corner, interface
 from leafpeek.engine.colours import Ink, within
 from leafpeek.engine.find import Finder, _listed, _packed, fitting
 from leafpeek.engine.glyphs import Font, Glyph, columns, overlaid, per_set
+from leafpeek.engine.kept import while_alike
 from leafpeek import extend
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, Reasons, Unread, ValueDefinition
 from leafpeek.tables import equipment as equipment_table, items, straight
@@ -42,6 +43,9 @@ NAME_HEIGHT = 13  # the rows of the bold name letters, in every font set
 # the box's colour, and a name can end right against it ("Overall Armor LUK Scroll: Intermediate", "One-Handed Axe Attack Scroll:
 # Intermediate").
 BORDER_FROM = 228
+# The search for the hand on a name is done again when a pixel up to RIM from there changes by more than STILL in a channel. In seven pictures that Chrome sent of one
+# still hover the pixels were at most 5 apart (2026-12-24); a hand that comes over the box's dark colour changes some by 90 and more.
+RIM, STILL = 2, 24
 BESIDE, OWNER = 238, 24  # how far apart two descriptions are, and how much lower a name is below the owner's
 ABOVE_NAME = 13  # the rows of a box above its name, without the owner's line (291 descriptions from Chrome and 69 of the Mac's recordings, 2026-12-24)
 LINE = range(112, 190)  # rows in which the white line can be, below "Untradable" and the like
@@ -867,10 +871,22 @@ def _hand_hides_the_dot(pixels: np.ndarray, x: int, line: int) -> bool:
     if top is None:
         return False
     side = len(DOT_SHAPE)
-    dots = [(x + DOT_AT[0], top + ABOVE_NAME + lower + DOT_AT[1], side, side) for lower in (0, OWNER)]
-    above, before = max(0, dots[0][1] - pointer.SIZE), max(0, dots[0][0] - pointer.SIZE)
-    hands = pointer.finds(pixels[above:dots[1][1] + side + pointer.SIZE, before:dots[0][0] + side + pointer.SIZE])
-    return any(_lies_on(form, above + down, before + across, dot) for form, down, across in hands for dot in dots)
+    first, second = dots = [(x + DOT_AT[0], top + ABOVE_NAME + lower + DOT_AT[1], side, side) for lower in (0, OWNER)]
+    return _hand_lies_on(pixels, dots, (*first[:2], side, second[1] + side - first[1]))
+
+
+def _hand_lies_on(pixels: np.ndarray, places: list[tuple[int, int, int, int]], around: tuple[int, int, int, int]) -> bool:
+    """Whether a pixel of the pointer's hand lies in one of these places of the picture, all of them in `around` (x, y, width, height). The search takes some
+    milliseconds, so it is done again only when something changed there (`RIM`), as when a hand comes or goes."""
+    x, y, width, height = around
+
+    def search() -> bool:
+        above, before = max(0, y - pointer.SIZE), max(0, x - pointer.SIZE)
+        hands = pointer.finds(pixels[above:y + height + pointer.SIZE, before:x + width + pointer.SIZE])
+        return any(_lies_on(form, above + down, before + across, place) for form, down, across in hands for place in places)
+
+    seen = pixels[max(0, y - RIM):y + height + RIM, max(0, x - RIM):x + width + RIM]
+    return while_alike(_hand_lies_on, search, around, seen, most=4, off=STILL)
 
 
 def _lies_on(form: str, top: int, left: int, place: tuple[int, int, int, int]) -> bool:
@@ -880,14 +896,14 @@ def _lies_on(form: str, top: int, left: int, place: tuple[int, int, int, int]) -
     return bool(((rows + top >= y) & (rows + top < y + height) & (across + left >= x) & (across + left < x + width)).any())
 
 
-def _without_dot(pixels: np.ndarray, x: int, line: int) -> Reading:
-    """The reading of a picture with a box at (x, line), the beginning of its white line, whose dot is not seen: nothing is read. An error in finding out
-    why must not change that."""
+def _without_dot(pixels: np.ndarray, x: int, line: int, number: int = 1) -> Reading:
+    """The reading of a picture with a box at (x, line), the beginning of its white line, whose dot is not seen: nothing is read. `number`: 1 for the
+    hovered item's, 2 for the worn one's beside it. An error in finding out why must not change that."""
     try:
         code = "covered" if _hand_hides_the_dot(pixels, x, line) else "no_dot"
     except Exception:
         code = "no_dot"
-    return Reading.none(code, (Unread("box", code, place=(x, line - LINE.start, WIDTH, LINE.start + 1)),))
+    return Reading.none(code, (Unread("box", code, (("box", number),), (x, line - LINE.start, WIDTH, LINE.start + 1)),))
 
 
 class DescriptionPanel(PanelDefinition):
@@ -901,9 +917,11 @@ class DescriptionPanel(PanelDefinition):
             found, boxes = _dot().places(pixels), _white_line_boxes(pixels)
         if boxes is None:
             return Reading.none("gave_up", (Unread("box", "gave_up"),))
-        for x, y in boxes:
-            if not _has_its_dot(x, y, found):
-                return _without_dot(pixels, x, y)
+        hidden = [(x, y) for x, y in boxes if not _has_its_dot(x, y, found)]
+        if hidden:  # the hovered item's first, which is what a player asks about
+            left = {x for x, _ in boxes} | {x - DOT_AT[0] for x, _ in found}
+            number, x, y = min((2 if x - BESIDE in left else 1, x, y) for x, y in hidden)
+            return _without_dot(pixels, x, y, number)
         if not found:
             return Reading.none("not_open")
         x, y = min(x for x, _ in found) - DOT_AT[0], min(y for _, y in found) - DOT_AT[1]
@@ -963,10 +981,8 @@ def _hand_on_name(area: np.ndarray, x: int, y: int, width: int) -> bool:
     at = None if frame is None else frame.place(area)
     if at is None:
         return False
-    left, top = at[1] + x - DOT_AT[0] + NAME, at[0] + y - DOT_AT[1]
-    above, before = max(0, top - pointer.SIZE), max(0, left - pointer.SIZE)
-    return any(_lies_on(form, above + down, before + across, (left, top, width, NAME_HEIGHT))
-               for form, down, across in pointer.finds(frame.pixels[above:top + NAME_HEIGHT + pointer.SIZE, before:left + width + pointer.SIZE]))
+    line = at[1] + x - DOT_AT[0] + NAME, at[0] + y - DOT_AT[1], width, NAME_HEIGHT
+    return _hand_lies_on(frame.pixels, [line], line)
 
 
 def _unread_name(area: np.ndarray, x: int, y: int, told: list[tuple[int, str]], at_edge: bool) -> Unread:

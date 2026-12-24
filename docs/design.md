@@ -940,8 +940,11 @@ missing, and one reason. Beside it, a reader can name each part that failed: `Re
 - **No text of the game.** Its extension declares every part, code and fact in `Extension.reasons`. A fact is a whole number, or one word of a declared list. The engine leaves
   out whatever else a reader says, and logs once that it did, without the words.
 - **It changes no reading.** It is left out when two readings are compared, and an error in it loses that part alone.
-- **It costs nothing where all reads.** A reader asks why only after a part has failed. The hand on a name is searched only where an edge of the picture can have pushed the box under it.
+- **It costs nothing where all reads.** A reader asks why only after a part has failed. The hand on a name is searched only where an edge of the picture can have pushed the box under it,
+  and only once until a pixel of the name's line (or of the dot's place) changes by more than a browser's noise does (`while_alike` in `leafpeek/engine/kept.py`, the one memory that goes by nearly the same pixels, for reasons only).
 - **It says only what is certain.** `covered` needs something that was found there. A search that gave up says `gave_up`.
+- **It stays only while the place is known.** In a picture sent in parts, what was said of a panel that was not looked for stays if the panel has an area. A box of which nothing reads has none and is not asked for, so a box that
+  was closed would be called open until the next whole picture.
 - **Places** are in the reader's area; the engine gives them on in the picture's pixels. What `locate` says stands under the name of the panel's first reader.
 - **How it travels:** `analyse(..., unread=[])` fills the list, `engine.state.unread()` has those of the last picture, and plugins get them as `State.unread` with the values of the same picture.
   Nothing of it is stored or logged, and it is not in a report's `readings.json`.

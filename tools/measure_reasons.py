@@ -40,6 +40,7 @@ from leafpeek.builtin import descriptions, player_shop, status_bar  # noqa: E402
 from leafpeek.engine.analysis import analyse  # noqa: E402
 
 LIMIT = 1.0  # milliseconds
+WORKER = ["-P", __file__, "--serve"]  # what Python is given to read as this file's `serve`
 Timer = Callable[[bytes, int], list[float]]
 
 
@@ -84,7 +85,7 @@ def export(commit: str, folder: Path) -> list[str]:
 @contextlib.contextmanager
 def on_the_desktop(tree: Path, computer: str) -> Iterator[Timer]:
     """A Python of its own that reads with this tree's LeafPeek."""
-    worker = subprocess.Popen([sys.executable, "-P", __file__, "--serve", computer], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env={**os.environ, "PYTHONPATH": str(tree)})
+    worker = subprocess.Popen([sys.executable, *WORKER, computer], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env={**os.environ, "PYTHONPATH": str(tree)})
 
     def seconds(picture: bytes, times: int) -> list[float]:
         worker.stdin.write(json.dumps([len(picture), times]).encode() + b"\n" + picture)
@@ -92,7 +93,10 @@ def on_the_desktop(tree: Path, computer: str) -> Iterator[Timer]:
         return json.loads(worker.stdout.readline())
 
     try:
-        if Path(json.loads(worker.stdout.readline())) != (tree / "leafpeek" / "__init__.py").resolve():
+        first = worker.stdout.readline()
+        if not first:
+            raise RuntimeError("the worker ended before it said which LeafPeek it reads with; its own error stands above")
+        if Path(json.loads(first)) != (tree / "leafpeek" / "__init__.py").resolve():
             raise RuntimeError("the worker reads with another LeafPeek")
         yield seconds
     finally:

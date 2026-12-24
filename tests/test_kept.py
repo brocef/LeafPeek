@@ -13,7 +13,7 @@ import leafpeek
 from leafpeek import extend
 from leafpeek.engine import analysis
 from leafpeek.engine.inputs import Observation, PushInput
-from leafpeek.engine.kept import MOST_BYTES, Kept, _bytes_of, kept, remembering
+from leafpeek.engine.kept import MOST_BYTES, Kept, _bytes_of, kept, remembering, while_alike
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading
 from leafpeek.platform.base import GameWindow, Rect, Size
 
@@ -125,6 +125,46 @@ def test_only_the_latest_answers_are_kept():
         brightest(picture(2))
         assert len(worked) == 1
     assert len(memory) == 3
+
+
+def test_an_answer_that_holds_while_its_pixels_are_nearly_the_same():
+    memory, asked, off = Kept(), [], 24
+
+    def ask(value, at=(1, 2), side=4):
+        search = lambda: asked.append(value) or value  # noqa: E731
+        return while_alike(ask, search, at, np.full((side, side, 3), value, np.uint8), most=2, off=off)
+
+    with remembering(memory):
+        assert [ask(value) for value in (100, 124, 76, 125, 101, 100)] == [100, 100, 100, 125, 125, 100]  # each is compared with the one that was searched
+        assert (len(memory), asked) == (1, [100, 125, 100])
+        assert ask(100, side=5) == 100 and len(asked) == 4  # other pixels, however alike
+        size = memory.size
+        assert size == sum(held[2] for answers in memory._answers.values() for held in answers.values())
+        ask(100, (3, 4)), ask(100, (5, 6)), ask(100, (7, 8))
+        assert len(memory) == 2 and memory.size < 2 * size + 100  # what left it is not counted any more
+        with extend._reading_as(True, "crossover"):
+            ask(100, (7, 8))
+        assert len(asked) == 8
+
+        def fails():
+            raise RuntimeError("a mistake")
+
+        with pytest.raises(RuntimeError):
+            while_alike(ask, fails, (7, 8), picture(9), most=2, off=off)
+        assert len(memory) == 2
+    asked.clear()
+    ask(1), ask(1)
+    assert len(asked) == 2  # without a memory
+
+
+def test_a_loose_answer_makes_room_as_the_others_do():
+    memory = Kept(limit=3000)
+    with remembering(memory):
+        for n in range(5):
+            while_alike(numbered, lambda: n, (n,), np.zeros((20, 20, 3), np.uint8), most=9, off=0)
+            assert 0 < memory.size <= 3000
+        while_alike(numbered, lambda: 1, (9,), np.zeros((100, 100, 3), np.uint8), most=9, off=0)
+        assert 0 < memory.size <= 3000
 
 
 def numbered(number, side=100):

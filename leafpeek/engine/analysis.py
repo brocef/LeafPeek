@@ -227,6 +227,11 @@ def _unread(reader: str, readings: Iterable[Reading], reasons: Reasons, corner: 
     return found
 
 
+def _says(reading: Reading) -> bool:
+    """Whether it says anything of unread parts. What is not even a tuple counts, and `_unread` leaves it out: some things have no truth value."""
+    return not isinstance(reading.unread, tuple) or len(reading.unread) > 0
+
+
 def _undeclared(reader: str) -> None:
     """Says it once for each reader. What is wrong may be text of the game, so neither that nor the error is logged."""
     if (told := (reader, "unread")) not in _told:
@@ -326,7 +331,7 @@ def _analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[st
     readings: dict[str, Reading] = {}
     size = scale, down, across
     for name, place in places.items():
-        if isinstance(place, Reading) and place.unread:
+        if isinstance(place, Reading) and _says(place):
             of = next(extension for extension in extensions if any(panel is panels[name] for panel in extension.panels))
             unread += _unread(next((r.name for e in extensions for r in e.readers if r.panel == name), name), [place], of.reasons, (0, 0), size)
     # What readers work out from this picture, once (`leafpeek.extend._frame`)
@@ -336,7 +341,7 @@ def _analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[st
             for reader in extension.readers:
                 found = _read(reader, panels, places, pixels)
                 if isinstance(place := places.get(reader.panel), PanelPlace):  # otherwise the panel's own were taken above
-                    if said := [reading for reading in found.values() if reading.unread]:
+                    if said := [reading for reading in found.values() if _says(reading)]:
                         spec = panels[reader.panel].areas[reader.area]
                         unread += _unread(reader.name, said, extension.reasons, (place.x + spec.x, place.y + spec.y), size)
                 if unnamed and reader.panel in unnamed:  # a value that a named panel gives too was looked for there

@@ -211,21 +211,22 @@ for one in state.unread:
 - `reader`, `part` and `code` say what failed and how. `facts` holds whole numbers and words of LeafPeek's own lists, **never text read from the game**.
 - `place` is x, y, width and height in the picture's pixels, or `None`.
 - **For showing only.** It changes no value: go by `state.values` for what was read.
+- **A browser can send parts of a picture.** What was said of a panel that was not looked for stays, as long as its place is known. A `box` has none, so it is said only by a picture that looked.
 - **More codes will come.** Say something general for one you do not know.
 
 **The item descriptions** (`descriptions`). The fact `box` is 1 for the item under the mouse, 2 for the worn one beside it.
 
 | Part | Codes | Facts |
 |---|---|---|
-| `box`: nothing of a description reads | `covered`: the pointer lies on the dot where its name begins. `no_dot`: there is no dot, as with a name on two lines. `gave_up`: too many places look like a box, so it is not known whether one is open. `normal_size`: a browser's picture with the interface at its normal size | |
+| `box`: nothing of a description reads | `covered`: the pointer lies on the dot where its name begins. `no_dot`: there is no dot, as with a name on two lines. `gave_up`: too many places look like a box, so it is not known whether one is open. `normal_size`: a browser's picture with the interface at its normal size | `box`, with the first two |
 | `name` | `covered`: the pointer lies on it. `no_ink`, `letters_unread`, `several_texts`, `no_such_item`, `wrong_colour` | |
 | `stat`: one line | `label_unread`, `no_value`, `value_unread`, `change_unread`, `sum_differs`. `word_unread`: the word after Type or Attack Speed, which the numbers do without | `line`, `lines`, `read` (how many lines read), `stat` (its name, where that read) |
-| `stats`: the lines together | `no_type`, `no_last_line`: every line found reads, and the first or the last is missing | `lines`, `read` |
+| `stats`: the lines together | `no_type`, `no_last_line`: every line found reads, and the first or the last that every description has is not among them. With `no_last_line` nobody knows which lines are missing, so do not name one | `lines`, `read` |
 | `requirement` | `unread` | `need`: `level`, `str`, `dex`, `int`, `luk` or `fame` |
 | `jobs` | `unread` | |
 
 **A player's shop** (`player_shop`) has the part `row`, with `covered`, `in_view` or `perhaps_covered`, as `covered` in its value says. Facts: `row` from 1, and how far it came: `name` (`read`,
-`not_read`, `not_known`: letters that no item has), `price` (`read`, `not_read`) and `count` (`not_read`).
+`not_read`, `not_known`: letters that no item has, or that several items can have), `price` (`read`, `not_read`) and `count` (`not_read`).
 
 ## UI parts
 

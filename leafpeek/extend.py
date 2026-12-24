@@ -272,7 +272,7 @@ class Extension:
     readers: Sequence[Reader] = field(default_factory=tuple)
     checks: Sequence[GroupCheck] = field(default_factory=tuple)
     values: Sequence[ValueDefinition] = field(default_factory=tuple)
-    reasons: Reasons = Reasons()  # what its panels and readers may say of a part they could not read
+    reasons: Reasons = field(default=Reasons(), hash=False)  # what its panels and readers may say of a part they could not read
 
     def __post_init__(self) -> None:
         """Refuses parts without usable names, so that the mistake shows where it was made."""
