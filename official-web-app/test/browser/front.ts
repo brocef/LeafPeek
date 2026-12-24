@@ -104,7 +104,7 @@ export class Front {
         if (this.supabase && typeof policy === "string") answer.headers["content-security-policy"] = policy.replace(/form-action.*/, policyFor("", false, this.supabase).match(/form-action.*/)![0]);
         to.writeHead(answer.statusCode!, answer.headers);
         answer.pipe(to);
-      }).on("error", () => to.writeHead(502).end()));
+      }).on("error", () => (to.headersSent ? to.destroy() : to.writeHead(502).end())));
     }
   }
 

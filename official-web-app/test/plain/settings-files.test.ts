@@ -52,13 +52,13 @@ describe("in Git", () => {
 
   it.each(ENVIRONMENTS)("the pattern of .env.%s.local names what a person must fill in, and every setting is empty", (environment) => {
     const settings = parseEnv(template(environment));
-    expect(Object.keys(settings).sort()).toEqual(["DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", ...(environment === "development" ? ["LEAFPEEK_NAME_SIGN_IN"] : ["LEAFPEEK_DATABASE_PASSWORD", "LEAFPEEK_SECRET"])]);
+    expect(Object.keys(settings).sort()).toEqual(["DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", ...(environment === "development" ? ["LEAFPEEK_NAME_SIGN_IN"] : ["LEAFPEEK_CONTACT", "LEAFPEEK_DATABASE_PASSWORD", "LEAFPEEK_SECRET"])]);
     expect(Object.values(settings).filter(Boolean)).toEqual([]);
   });
 });
 
 it("the pattern of .env.site.local holds no secret: only which projects are the site, and that it is closed", () => {
-  expect({ ...parseEnv(template("site")) }).toEqual({ SUPABASE_POOLER: expect.stringMatching(/^postgres:\/\/postgres\.\w+@[\w.-]+:6543\/postgres$/), LEAFPEEK_DATABASE: "", LEAFPEEK_SITE_CLOSED: "yes",
+  expect({ ...parseEnv(template("site")) }).toEqual({ SUPABASE_POOLER: expect.stringMatching(/^postgres:\/\/postgres\.\w+@[\w.-]+:6543\/postgres$/), LEAFPEEK_DATABASE: "", LEAFPEEK_CONTACT: "", LEAFPEEK_SITE_CLOSED: "yes",
     VERCEL_PROJECT_ID: expect.stringMatching(/^prj_\w+$/), VERCEL_ORG_ID: expect.stringMatching(/^team_\w+$/) });
 });
 

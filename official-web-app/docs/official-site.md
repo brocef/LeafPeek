@@ -2,7 +2,7 @@
 
 For who runs https://leafpeek.app. Nobody else needs this page: to host a copy of your own, see the [README](../README.md).
 
-Since 2026-12-23 anybody can open the site, and sign in with Discord. It is being tried out, and not announced: limits on requests, a privacy notice and a way to delete an account are still missing.
+Since 2026-12-23 anybody can open the site, and sign in with Discord. It is being tried out, and not announced: limits on requests are still missing. What the site keeps of a player stands at https://leafpeek.app/privacy.
 
 ## What runs where
 
@@ -20,7 +20,7 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 | | Where | What to do |
 |---|---|---|
 | 1 | this computer | `npm install -g vercel@latest`, then `vercel login` |
-| 2 | this computer | `npm run site -- prepare`. It asks for a new secret key: Supabase > Project Settings > API Keys. It begins with `sb_secret_` |
+| 2 | this computer | `npm run site -- prepare`. It asks for a new secret key: Supabase > Project Settings > API Keys. It begins with `sb_secret_`. Then it asks for the address that players may write to, which `/privacy` shows to everybody |
 | 3 | Supabase > SQL Editor | paste the text that step 2 printed, and press Run |
 | 4 | this computer | `npm run site -- deploy` |
 | 5 | https://leafpeek.app | sign in once |
@@ -29,8 +29,8 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 **What step 2 does**
 
 - It makes `.env.site.local`, and in it a password for `leafpeek_app`, the app's own user in the database.
-- It hands `LEAFPEEK_DATABASE` and `SUPABASE_SECRET_KEY` to Vercel, for Production alone. They are stored as "Secret", so nobody can read them there again.
-- It can be run again. Once Vercel has a key, Enter alone leaves that one.
+- It hands `LEAFPEEK_DATABASE` and `SUPABASE_SECRET_KEY` to Vercel, for Production alone. They are stored as "Secret", so nobody can read them there again. `LEAFPEEK_CONTACT`, the address for players, goes there too. It is no secret, but Vercel may not show it again either: `.env.site.local` has it. It never goes into the repository.
+- It can be run again. Once Vercel has a key, Enter alone leaves that one. For the address for players, Enter alone takes the one in `.env.site.local`.
 
 **Done already, on 2026-12-23, so nobody has to do it again**
 
@@ -42,7 +42,7 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 
 `npm run site -- deploy`, with `main` checked out and no change that is in no commit. It takes these steps, and stops at the first that fails:
 
-1. Look at the settings, at `vercel`, at the commit, and that Vercel lets no stranger in.
+1. Look at the settings, at `vercel`, at the commit, that Vercel has the address for players, and that it lets no stranger in.
 2. Build from a fresh clone, and look for anything in the result that must not go up.
 3. Send it up, without the domain. Then ask for it as a stranger, who must get nothing.
 4. Change the database, and look that Supabase's own web access reaches no table.
@@ -70,6 +70,7 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 | The result holds a settings file, or a program part | Nothing was sent. The build has changed; a developer has to look |
 | `/health` answers 503 | The new version does not reach the database. Run `prepare` again, then `deploy` |
 | `/news` does not name the new version | Vercel did not hand over the settings of the version |
+| Vercel has no `LEAFPEEK_CONTACT`, or `/privacy` does not say whom to write to | Run `prepare` again, then `deploy` |
 | `/sign-out` answers 404 or 413 | No form reaches the app, so nobody could sign in or out. Vercel hands a body on without its length, and the app refused it; a developer has to look |
 | **A stranger gets an answer** | Look at once at Vercel > the project > Settings > Deployment Protection. "Vercel Authentication" must be on: for all addresses but our own domains, or for All Deployments when the site is meant to be closed |
 | The project is not closed to strangers | The same. Nothing was sent |
@@ -78,6 +79,20 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 
 - **The database's password:** `npm run site -- prepare --new-password`, run the text that it prints in the SQL Editor, then `npm run site -- deploy`. Until that has ended, the site does not reach its database.
 - **Supabase's key:** make a new one there, `npm run site -- prepare`, then `npm run site -- deploy`. Only then delete the old key.
+
+## When a player asks what is kept
+
+`/privacy` says it. For what stands about them alone they give their account number, which stands in their profile: a Discord name proves nothing, since everybody can see it. Supabase > Authentication > Users shows the rest.
+
+Nobody deletes an account by hand: the profile has a button for that.
+
+## Before you change a plan or a switch
+
+**Look at `/privacy` first** (`app/privacy/Notice.tsx`): it says how long logs are kept, that there are no backups, and that no other company's script runs in our pages. These would make it untrue:
+
+- **Supabase's paid plan:** logs for 7 days, and backups. Its audit log in the database, which outlives a deleted account: it stays off.
+- **Vercel's paid plan:** it can keep logs for 30 days. Bot Protection at "Challenge" shows visitors a page of Vercel's, with a script.
+- **A project that Supabase has paused** has a backup there, which can bring deleted accounts back. Delete them again after that.
 
 ## Limits of the free plans
 
