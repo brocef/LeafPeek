@@ -361,7 +361,8 @@ Two kinds of position are used, and every value says which it is:
   (window title bar and border excluded). Everything above the platform layer uses frame positions.
 
 `GameWindow` holds the operating system's window identifier, the drawing area's screen position, and the
-**drawing size**. A `Frame` carries its own copy of that geometry from the moment it was taken, so a frame taken
+**drawing size**. It also holds the whole window with its title bar (`frame`), as the system gives it, which only the overlay for
+a browser's share uses (12.8); None when the system does not say. A `Frame` carries its own copy of that geometry from the moment it was taken, so a frame taken
 during a resize is never read with the wrong size.
 
 **A frame always has the drawing size, never the display's count of real pixels, and holds the game's own pixels.** On a
@@ -539,6 +540,7 @@ picture (`system_of` in `leafpeek/engine/inputs.py`: the end of "Google Chrome 1
 told them, `PushInput(pictures_from=...)`, which can change while it runs, or that it is not known. `leafpeek host-process` is told by the
 message `B`, with the share page's own text and the same rule (decided 2026-12-22; `docs/displays.md`).
 The Development plugin uses it to show only the collection tasks for that computer (12.5; decided 2026-12-12).
+Beside it, an input whose pictures come through a browser says what the browser shares, in the browser's own word (`surface`), which the view tells displays as `share` (12.8).
 
 **The frame stream** (**planned, not built**, milestone 4) uses exactly the entries of a recording (section 14.2): frames, capture failures, and window
 found or lost, each with its time from the capturing computer's clock. So anything that can be recorded can be
@@ -2827,16 +2829,19 @@ Mac and Windows have one: on the Mac, each button is a small window of its own; 
 holds every button and the settings window, and takes the mouse only where they are drawn (section 5.3a). On the game's own
 computer, all plugins share the host's overlay.
 
-**The overlay for a server, and a browser's share** (decided 2026-12-15, plugin-architecture item; **planned, not built**: its parts A, `2026-12-15-the-game-s`, and C). With the core on a
-server, the same overlay draws that server's view (part C of that item). When the pictures come from a browser,
-the view's `share` says what was shared: `{"surface": "window"}`, `"monitor"` (a whole screen), `"browser"` (a tab) or
-`"unknown"`, and `null` only for the platform layer's own capture. Chrome's picture of a window includes its title bar,
-so the overlay places a `window` share on the game window's whole frame (`GameWindow.frame`: `kCGWindowBounds` on the
-Mac, the visible frame on Windows), not on the drawing area. It does so only when the picture is the frame's size times
-the screen's scale, within 2 pixels on each side; nothing guesses the game's place from the picture's size (part A).
+**A browser's share** (decided 2026-12-15, built 2026-12-23, `leafpeek/host/placing.py`). When the pictures come from a browser, the view's `share` says what is shared:
+`{"surface": "window"}`, `"monitor"` (a whole screen), `"browser"` (a tab) or `"unknown"`. It is `null` for all other pictures.
 
-Any other share draws no shapes, keeps the cards, and shows a warning saying what to share instead. A drawing in the
-wrong place marks the wrong thing, so it is hidden rather than stretched.
+- **A window share lies on the game window's whole frame** (`GameWindow.frame`: `kCGWindowBounds` on the Mac, the visible frame on Windows), and not on the drawing area, since Chrome's picture of a window includes its title bar.
+  It does so only when the picture is the frame's size times the screen's scale, within 2 pixels on each side. Nothing guesses the game's place from the picture's size.
+- **Any other share leaves the dock alone,** with a warning that says what to share: no shapes, no cards, and no account of what was read. A drawing in the wrong place marks the wrong thing, so it is hidden and not stretched. The
+  cards go too, since they would move back and forth with areas that lie somewhere else.
+- **A size that does not fit is told after 2 seconds,** because a window that is being resized does not fit for a moment. The drawings go at once.
+- **Only `leafpeek overlay` does this.** `leafpeek run --overlay` takes its pictures itself.
+- **Not measured yet:** that Chrome's picture of a window on Windows is just the visible frame (`tests/platform_contract/measure_browser_picture.py`). If it is not, nothing is drawn on the game in a window. In full screen both are the
+  whole screen.
+
+**The overlay for a server** (decided 2026-12-15, plugin-architecture item; **planned, not built**: its part C). With the core on a server, the same overlay draws that server's view.
 
 **The shared look** (decided 2026-12-15, the overlay and web redesigns). LeafPeek's colours, tones, type, spacing and
 corners live in one file, `leafpeek/look/look.json`, so that the overlay and the web pages look like one product. The
@@ -3736,3 +3741,7 @@ compression, so a web server that does not compress them would have sent 48 MB. 
 
 **What the reader keeps in the browser, code review (2026-12-23)**: one failed write of the browser's own closes the connection, and this was taken for data that the player had deleted, so nothing was kept for the rest of the visit. Now the reader
 looks whether the newest save is still there. The pause after a save has a bound, and a file that is not in the list waits for the player in place of being deleted (section 12.5).
+
+**The game's place in a browser's picture, spec review (2026-12-23)**: a share that has no place leaves the overlay's dock alone. The review of 2026-12-15 had kept the cards, and the item on whole-screen sharing then found that they
+move back and forth without end. A picture that the browser made smaller gets no sentence of its own, and `host-process` no message for the kind of share: the pages ask for the largest size, and a server of one's own can write
+`share` into the view (section 12.8).

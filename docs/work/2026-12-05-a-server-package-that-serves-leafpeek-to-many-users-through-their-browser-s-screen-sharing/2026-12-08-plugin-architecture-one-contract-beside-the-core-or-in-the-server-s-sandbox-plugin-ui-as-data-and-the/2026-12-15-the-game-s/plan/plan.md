@@ -10,7 +10,7 @@ For the spec of 2026-12-23, corrected with it after the review. The tests pass a
 | 1 | **The frame** *(under `leafpeek/platform/`, in a commit of its own)* | `leafpeek/platform/base.py`, `mac/windows.py`, `win/windows.py`; their tests | 4 |
 | 2 | **What is shared, in the view** | `leafpeek/engine/inputs.py`, `leafpeek/host/host.py`, `in_browser.py`, `leafpeek/tools/browser_share.py`, `browser_share.html`; `web/library/src/reader/messages.ts`, `reader.ts`, `reading.ts`, `worker.ts`; their tests | 1, 2, 3 |
 | 3 | **Where the overlay draws** | new `leafpeek/host/placing.py`, new `tests/test_placing.py`; `leafpeek/overlay.py`, `leafpeek/tools/overlay.py`; `tests/test_overlay.py`, new `tests/test_overlay_command.py` | 5 to 10 |
-| 4 | **On real Windows** *(WS)* | `tests/platform_contract/standin_window.py`, `test_win_overlay.py` | 11 |
+| 4 | **On real Windows** *(WS)* | `tests/platform_contract/test_win_overlay.py`; `standin_window.py` for step 0 | 11 |
 | 5 | **Documents and records** | below | `tcw validate` |
 
 ## What each step needs to know
@@ -19,7 +19,8 @@ For the spec of 2026-12-23, corrected with it after the review. The tests pass a
 
 - Steps 1 to 3 do not wait for it. Where Chrome's picture is not the visible frame, the overlay draws nothing on the game and says so.
 
-- A stand-in window with a title bar (`tests/platform_contract/standin_window.py`), with one pixel of another colour in the corner of its inside.
+- **How:** `.venv\Scripts\python tests\platform_contract\measure_browser_picture.py --the-owner-said-now`, once at each scaling. It prints one row for each browser and window. It needs Node 24, and the game closed.
+- A stand-in window with a title bar (`tests/platform_contract/standin_window.py`). Its inside is one brown between a lighter or darker title bar and border, so its edges are found by brightness, to the pixel. No mark in its corner is needed.
 - A Chrome of its own, with its own profile folder, started with `--auto-select-desktop-capture-source=<the window's title>`, so nobody chooses. Its page writes down the first picture's size and where the corner is.
 - Beside it: the visible frame and the drawing area, from `win/windows.py`'s `look`.
 - At 100 %, 125 % and, where the monitor allows it, 150 %; in a window, in a window that lies partly outside the screen, and as a borderless window over the whole screen. Chrome and Edge.
@@ -52,7 +53,7 @@ For the spec of 2026-12-23, corrected with it after the review. The tests pass a
 - The wait of 2 seconds is counted with the clock that `Connected` is given.
 - `Connected` takes the view once for each drawing. Its thread can bring a newer one between the placing and the shapes, and that one's shapes would then lie by the older one's size.
 
-**Step 4** gives the stand-in a title bar on request, as today's stand-in has a fixed form that other tests rely on.
+**Step 4:** the stand-in has a title bar already. It gets a form without a border on request (`borderless`), for step 0 alone, since other tests rely on the form that it has.
 
 ## Documentation Sync
 

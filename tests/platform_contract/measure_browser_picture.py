@@ -20,9 +20,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import queue
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -58,19 +61,20 @@ def measured(standin, browser: Path) -> dict:
     with tempfile.TemporaryDirectory(prefix="leafpeek-measure-", ignore_cleanup_errors=True) as profile:
         helper = subprocess.Popen(["node", str(HERE / "measure_browser_picture.mjs"), str(browser), profile, "LeafPeek stand-in"],
                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
+        answers: queue.SimpleQueue[str] = queue.SimpleQueue()
+        listening = threading.Thread(target=lambda: answers.put(helper.stdout.read().strip()), daemon=True)  # it says one thing, at its end
+        listening.start()
+        said, end = None, time.monotonic() + LIMIT
         try:
-            for _ in range(int(LIMIT / 0.1)):
+            while said is None:
                 standin.ask("blink")
                 try:
-                    helper.wait(0.1)
-                    break
-                except subprocess.TimeoutExpired:
-                    continue
-            else:
-                raise RuntimeError(f"{browser.name} gave no picture within {LIMIT:g} seconds")
+                    said = answers.get(timeout=0.1)
+                except queue.Empty:
+                    if time.monotonic() > end:
+                        raise RuntimeError(f"{browser.name} gave no picture within {LIMIT:g} seconds") from None
         finally:
             helper.kill()
-        said = helper.stdout.read().strip()
         try:
             return json.loads(said.splitlines()[-1])
         except (IndexError, ValueError):

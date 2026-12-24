@@ -36,6 +36,8 @@ host.stop()                                      # plugins have 2 seconds to sav
 - `PushInput(pictures_from="windows")`, or `"mac"`, says which computer the pictures come from, so that the game's text is read with that
   computer's letters; without it, with a Mac's. `frames.pictures_from = "mac"` changes it at any time, before the first picture from there.
   A class built on `PushInput` may name it itself, with `pictures_from = "windows"` in the class; the program can still say another.
+- `frames.surface = "window"` says what a browser shares, in its own word (`track.getSettings().displaySurface`), before the first picture of each share. The view's
+  `share` tells it to displays (below). Without it an overlay draws nothing on the game.
 - `Host(..., checking=True)` reads the pictures and starts no plugin until `host.begin()`, which starts those whose `started` setting is on.
   `begin()` raises `ValueError` on a host that is not checking.
 - `Host(..., hide_computer=True)` is for a player who is not at this computer: the logs and the view do not say where things are on it
@@ -96,7 +98,7 @@ A plugin must be `[python, <file>.py]` and use the plugin library (docs/plugins.
 ## The view and the messages
 
 `view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,
-`settings` (the core's settings and their values, such as `font_set`), `reading`, `values`, `declarations`, `unsaved`, `icons`, `text_size`, `earlier`, and `plugins`. Each
+`settings` (the core's settings and their values, such as `font_set`), `reading`, `values`, `declarations`, `unsaved`, `icons`, `text_size`, `earlier`, `share`, and `plugins`. Each
 plugin has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
 its `started` setting, `settings`, `own_page`, `groups`, and what the plugin sent: `shapes`, `panel`, `web_panel` and `data`
 (docs/plugins.md).
@@ -143,6 +145,10 @@ its `started` setting, `settings`, `own_page`, `groups`, and what the plugin sen
 - `earlier` is what the player chose about the overlay before it kept its own settings, by owner, from names left in the settings files:
   `{"core": {"text_size": 1.2, "capture_delay": 3}, "debugger": {"shown": false, "show_shops": false}}`. `show_<group>` is given for the plugin's groups
   only. A display takes it over where it has no choice of its own. It is `{}` when there is nothing.
+- `share` says what the pictures show: `null` when they come from no browser, so that a picture is the game's drawing area. From a browser it is `{"surface": "window"}`,
+  `"monitor"` (a whole screen), `"browser"` (a tab) or `"unknown"` (the browser did not say, or said something else). A browser's picture of a window holds its **title bar**,
+  whose height nobody tells. A display that draws on the game must therefore lay such a picture on the whole window, and one of anything else nowhere
+  ("The overlay for a host somewhere else", below). A web page can ignore it.
 
 - `areas` holds what each reader read in the last picture, as `{name: [x, y, width, height]}`: the shops, the inventory, the gain
   messages, the status bar's texts, the minimap and the rest. The overlay keeps its own drawing clear of them.
@@ -188,6 +194,7 @@ or else with its own `colour`. A converted row keeps `colour` only in that case;
 | the tone `remembered`, and `age` in `values` | what was read before, as if it were read now |
 | `problem` | a plugin's last good drawing, as if it were a new one |
 | `reading` or `notices` | the last values, as if pictures of the game still arrived |
+| `share`, for a display that draws on the game | every mark too low, by the height of the title bar, or anywhere when a whole screen is shared |
 
 `read` in Python and `readView` in the web library handle `when`. The view has no second form for a display that does not know it.
 
@@ -696,6 +703,9 @@ text is then read with the letters of the system it runs on:
 - **`R` keeps the letters its picture was first read with**, so that no message is counted twice. New letters begin with the next `P` or `H`: a
   `B` sent late, while the game's window does not change, shows its effect only when it changes.
 
+**No message says what the browser shares,** so the view's `share` is `{"surface": "unknown"}` with `--browser`. If you give such views to `leafpeek overlay`, write
+`share` into each yourself, from what the player's page says (`share.source().surface` of the share kit). Else the overlay draws only its dock.
+
 **Update the process first.** One from before this message ends with 2 when it gets a `B`, so LeafPeek must be updated before the server
 that sends it.
 
@@ -766,7 +776,7 @@ no new picture, so the page sends the last one again each second; the check's su
 older than 5 seconds are never given out, and a reader that falls behind is given the newest one: `SharedInput` keeps only one
 picture waiting for the engine, so an engine slower than the share reads the newest.
 
-With each picture the page tells the share how it made it, which readers get in `X-About`: `browser`, `format`, `color_space`,
+With each picture the page tells the share how it made it, which readers get in `X-About`: `browser`, `surface` (what is shared, in the browser's word), `format`, `color_space`,
 `again` (sent again unchanged), `worker` (sent from the page's worker), `visible` (the page's `visibilityState`), and in
 milliseconds `frame_gap_ms` (from the frame before), `draw_ms`, `png_ms` and `send_ms` (sending the picture before).
 `tools/measure_picture_rate.py` reads a running share for a while and prints its pace and these times.
@@ -890,6 +900,19 @@ dragged and the folded cards. The core never reads that file, and the overlay ch
 ## The overlay for a host somewhere else
 
 `leafpeek overlay` runs on the computer with the game. It reads views on standard input and writes messages on standard output, one JSON object per line. Connect those to your server in any way you like.
+
+**Where it draws** follows from the view's `share`:
+
+| `share` | What the overlay does |
+|---|---|
+| `null`, or missing (an older host) | The picture lies on the game's drawing area |
+| `{"surface": "window"}`, and the picture has the size of the game's whole window with its title bar | The picture lies on the whole window |
+| Anything else | The dock alone, with a line that says what to share. Nothing is drawn on the game, and no card |
+
+- **The size fits** when each side is within 2 pixels of the window's, times 2 on a Retina screen.
+- **While the window is being resized** it does not fit for a moment. The drawings go at once, and the line comes only after 2 seconds.
+- **`overlay.log`** then has one line with the picture's size, the window's and the screen's scale.
+- **Before the first picture** nothing is said.
 
 The mouse pointer's place, which fades a card only while the pointer is not over it, is read on this computer, only read, and
 never sent anywhere. Its settings window works as `leafpeek run`'s does, except where the core's computer is needed. Configure says "The settings are on the computer that runs LeafPeek's core." and Open logs "The logs are on the computer that runs LeafPeek's core.", for the core and every plugin; no path of that computer ever reaches the overlay. There is no Capture or View screenshots, since no pictures are at hand, and no Open web UI, since the web page is on the computer that runs the core. Report issue opens the issues page in this computer's browser, and nothing the browser prints reaches standard output. Start and Stop send `setting` messages on standard output, as every display does, and the text size a `text_size` message, also at the first view and, with `null`, when the overlay goes; the overlay's own settings stay on this computer. An overlay that is stopped by force, or whose connection is lost, cannot say that it goes, so when others stay, send `{"type": "text_size", "size": null}` to the host for it. The last button reads Close overlay and, after a second click, ends only this program; the core keeps running. When a place cannot be opened, the window says why and the reason is written to `overlay.log`.

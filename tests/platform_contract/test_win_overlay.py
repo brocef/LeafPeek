@@ -215,7 +215,6 @@ def test_a_browser_s_picture_of_the_window_puts_a_box_on_the_corner_of_its_insid
     placed = place(window, standin.finder.backing_scale(window), view)
     assert placed.notice == ""
     canvas.show(placed.window, [RoundedBox(across, down, 100, 50, "#00ff00")])
-    canvas.wait(0.1)
     left, top, width, height = rect(canvas._drawing.handle)
     assert (left, top, width, height) == (frame.x, frame.y, frame.width, frame.height) and visible(canvas)
     drawn_at = np.argwhere(canvas._drawing.surface.pixels[..., 3] > 0)

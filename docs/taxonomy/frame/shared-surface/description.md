@@ -1,0 +1,1 @@
+What a browser shares with a page when the player shares the game: a window, a whole screen, a tab, or something that it does not name. Only a window says where the game is, and its picture holds the title bar.
