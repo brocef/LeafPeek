@@ -13,6 +13,8 @@ The reader is the branch `browser-reader` at `576c4538`. **Tried** means: tried 
 - **A tab whose chooser was closed keeps the lock,** since its reader stays loaded for the next press. The other tab then says that LeafPeek runs there, though it looks idle. "Use it here" (section 3) brings it over; until then closing that tab does.
 - **Criterion 2** is proved 20 times with the lock alone in a real browser, and once with two whole readers, each of which loads Python.
 
+- **Python is loaded after the lock, not beside it.** Two tabs that shared at once downloaded the same files at once, and Chromium can then break one of the two off. For step 2: a reader that asks another one to let go (`take()`) may load Python meanwhile, since the other one has long finished its downloads.
+
 **It is built in two parts.** Step 1, the lock, comes before child 9, which cannot keep data safely without it. The rest comes after child 9, since "Use it here" needs the other tab to save first.
 
 ## Capability changes
@@ -59,7 +61,7 @@ The reader is the branch `browser-reader` at `576c4538`. **Tried** means: tried 
 ### 2. The lock *(step 1)*
 
 - **Its name is `leafpeek:<part>`,** where the part is the account's (child 9, section 7). The server gives the page the part. Two accounts have two locks.
-- **`new BrowserReader(address, { keep: "<part>" })`** asks for it as soon as the worker starts, while Python loads, and holds it before anything is loaded from the browser or a host is made.
+- **`new BrowserReader(address, { keep: "<part>" })`** asks for it as soon as the worker starts, and holds it before Python is loaded, anything is loaded from the browser, or a host is made.
 - **It waits up to 5 seconds before it says `elsewhere`.** A worker that is ended in the middle of an endless loop frees its lock only after 2 seconds *(tried)*, and "Start the reader again" would else find itself.
 - **After that it goes on waiting in line.** When the other tab is closed, it goes on by itself. "Stop sharing" there does not free the lock: that reader stays loaded, with the data, for "Share again".
 - **Before the press** the page already knows: `heldElsewhere(part)` looks (`navigator.locks.query`), and `whenFree(part)` tells when the lock is free. It asks for the lock in the mode `shared` and gives it back at once *(tried)*, so nothing has to ask again and again.

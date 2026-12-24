@@ -1,12 +1,12 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
-// 2ca674e2ceb91e45d1b4b69d2a71240446af0cda313f2fda679a0ad1d8cc7f95 web/library/src/reader/hold.ts
+// 36d68c00e25fe91d28076cd25301c1b673669001f56d88bf5eefa07fbb0855c9 web/library/src/reader/hold.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
 // f45c7462f42ec1f78d671627bddaad5a1a2bd1dc6c5e268f7fcef13905fb78e9 web/library/src/reader/reading.ts
-// 227faa3d05b39a1c48c13c64c43f2b5c6a7343f06adda49ec9d6cb06408d9f59 web/library/src/reader/worker.ts
+// 0db38853c7dd948a9ac5ec44b752bd11ba73b59401b737b7d9e5ef4f94f177cd web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// 25a414b6ba4419894d0c343585c00164da91e6a6bb764bf1324c5b2d8e66d16d the rest of this file
+// 147829f43cf6cf70b887128e0531d30a5c02fc34ace8ae3bc460683d6abb1f7c the rest of this file
 // ../library/src/reader/hold.ts
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
 var PATIENCE = 5e3;
@@ -436,10 +436,24 @@ async function hold(part) {
 		state: "on"
 	});
 }
-/** The core is made only once the part is held: it is what will read and write there. */
+/** Nothing is loaded before the part is held, which takes no time when it is free. Else two tabs that share at once would load the same files at once, and the browser can break off one of
+* two downloads of a large file (net::ERR_CACHE_WRITE_FAILURE, where the file is too large for its cache), also that of the reader that has the part. */
 async function load(checking, keep) {
-	const [python] = await Promise.all([loadPython(), keep === void 0 ? void 0 : hold(keep)]);
-	return coreOf(python, checking);
+	if (keep !== void 0) await hold(keep);
+	return coreOf(await loadPython(), checking);
+}
+/** Pyodide's `loadPyodide`, but that it fails when the WebAssembly cannot be loaded. Pyodide itself only writes that into the console, and is then never settled. */
+function start(loadPyodide, how) {
+	const { instantiateStreaming } = WebAssembly;
+	return new Promise((got, fail) => {
+		const watched = (...given) => {
+			const made = instantiateStreaming(...given);
+			made.catch(fail);
+			return made;
+		};
+		Object.assign(WebAssembly, { instantiateStreaming: watched });
+		loadPyodide(how).then(got, fail);
+	}).finally(() => Object.assign(WebAssembly, { instantiateStreaming }));
 }
 async function loadPython() {
 	const here = new URL(".", location.href).href;
@@ -448,7 +462,7 @@ async function loadPython() {
 		/* @vite-ignore */
 		`${here}pyodide.mjs`
 );
-	const python = await loadPyodide({
+	const python = await start(loadPyodide, {
 		indexURL: here,
 		packageBaseUrl: here,
 		stdout: (line) => console.log(line),

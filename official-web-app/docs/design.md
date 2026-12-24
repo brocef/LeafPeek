@@ -89,7 +89,7 @@ Decided by the owner on 2026-12-22: the player's browser reads the game. LeafPee
 
 - **The reader's worker holds a lock,** which the library asks the browser for under the name of the player's part (`keep`, the repository's `docs/design.md`, 12.5). It is held until that reader ends, so also after "Stop sharing".
 - **Another tab says so in place of the button.** `Sharing.watch()` looks when the page is drawn, and again whenever a reader of this browser gets the lock. The button comes back by itself when the lock is free.
-- **Two presses in the same moment:** the browser gives the lock to one. The other one's reader says so after 5 seconds, and ends with its share.
+- **Two presses in the same moment:** the browser gives the lock to one. The other one's reader says so after 5 seconds, and ends with its share. It has loaded nothing until then.
 - **The part** (`shared/part.ts`) is a checksum of the player's id at Discord, or of the name where one signs in with a name. A deleted account that is made anew has the same part. The id is taken from the identity that Supabase holds, since the player can change what stands in `user_metadata`.
 
 **Leaving.** What was read is kept nowhere yet.

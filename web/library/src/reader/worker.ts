@@ -34,17 +34,32 @@ async function hold(part: string): Promise<void> {
   tell({ type: "keeping", state: "on" });
 }
 
-/** The core is made only once the part is held: it is what will read and write there. */
+/** Nothing is loaded before the part is held, which takes no time when it is free. Else two tabs that share at once would load the same files at once, and the browser can break off one of
+ * two downloads of a large file (net::ERR_CACHE_WRITE_FAILURE, where the file is too large for its cache), also that of the reader that has the part. */
 async function load(checking: boolean, keep?: string): Promise<Core> {
-  const [python] = await Promise.all([loadPython(), keep === undefined ? undefined : hold(keep)]);
-  return coreOf(python, checking);
+  if (keep !== undefined) await hold(keep);
+  return coreOf(await loadPython(), checking);
+}
+
+/** Pyodide's `loadPyodide`, but that it fails when the WebAssembly cannot be loaded. Pyodide itself only writes that into the console, and is then never settled. */
+function start(loadPyodide: (how: object) => Promise<Python>, how: object): Promise<Python> {
+  const { instantiateStreaming } = WebAssembly;
+  return new Promise<Python>((got, fail) => {
+    const watched: typeof instantiateStreaming = (...given) => {
+      const made = instantiateStreaming(...given);
+      made.catch(fail);
+      return made;
+    };
+    Object.assign(WebAssembly, { instantiateStreaming: watched });
+    loadPyodide(how).then(got, fail);
+  }).finally(() => Object.assign(WebAssembly, { instantiateStreaming }));
 }
 
 async function loadPython(): Promise<Python> {
   const here = new URL(".", location.href).href;
   loading("python");
   const { loadPyodide } = await import(/* @vite-ignore */ `${here}pyodide.mjs`);
-  const python: Python = await loadPyodide({ indexURL: here, packageBaseUrl: here, stdout: (line: string) => console.log(line), stderr: (line: string) => console.warn(line) });
+  const python = await start(loadPyodide, { indexURL: here, packageBaseUrl: here, stdout: (line: string) => console.log(line), stderr: (line: string) => console.warn(line) });
   loading("packages");
   await python.loadPackage(["numpy", "opencv-python", "pyyaml"], {
     messageCallback() {},

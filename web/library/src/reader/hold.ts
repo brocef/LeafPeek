@@ -30,7 +30,7 @@ export class Hold {
   take(): Promise<void> {
     return new Promise((got, fail) => {
       let mine = false;
-      // The lock can have come free while this worker was busy loading. So the browser is asked once more before anybody is told.
+      // The lock can have come free in this very moment. So the browser is asked once more before anybody is told.
       const late = setTimeout(() => void heldElsewhere(this.part, this.locks).then((held) => { if (held && !mine) this.elsewhere(); }, () => undefined), PATIENCE);
       const asked = this.locks.request(nameOf(this.part), () => {
         mine = true;
