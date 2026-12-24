@@ -206,6 +206,24 @@ describe("the line beside the heading", () => {
     for (const now of [undefined, null, [], [shop([])], [shop([part("")])]]) expect(line(now)).toBeNull();
     expect(line([shop([part("", { do: "Move the mouse." }), part("Row 5")])])).toBe("! Row 5");
   });
+
+  it("stays while a picture is missing, as the lines of \"What is read\" do, and goes once there is no picture", () => {
+    const reading = (more: object) => ({ state: "reading", reason: null, per_second: 4, ...more });
+    const nothing = { areas: {}, now: [] };
+    const connection = new FakeConnection(view({ areas: { player_shop: [0, 0, 1, 1] }, now: [shop([part("Row 5")])], reading: reading({ missed: false }) }));
+    overview(connection);
+    const says = () => [document.querySelector(".lp-unread")?.textContent ?? null, card("What is read").textContent!.includes("Row 5 at length.")];
+    expect(says()).toEqual(["! Row 5", true]);
+    for (let missed = 0; missed < 2; missed += 1) {
+      connection.set(view({ ...nothing, reading: reading({ missed: true }) }));
+      expect(says()).toEqual(["! Row 5", true]);
+    }
+    connection.set(view({ ...nothing, reading: reading({ missed: false }) }));
+    expect(says()).toEqual([null, false]);
+    connection.set(view({ now: [shop([part("Row 5")])], reading: reading({ missed: false }) }));
+    connection.set(view({ ...nothing, reading: { state: "no_picture", reason: "minimized", per_second: null, missed: false } }));
+    expect(says()).toEqual([null, false]);
+  });
 });
 
 /** Every value as the host gives it while all of them are current, for an invented character. */

@@ -110,13 +110,15 @@ plugin has `name`, `title`, `short_title` (the name for a small space such as th
 its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what the plugin sent: `shapes`, `panel`, `web_panel`, `overview` and `data`
 (docs/plugins.md).
 
-- `reading` says how reading goes: `{"state", "reason", "per_second"}`. `state` is `waiting` (no picture yet), `reading`
+- `reading` says how reading goes: `{"state", "reason", "per_second", "missed"}`. `state` is `waiting` (no picture yet), `reading`
   (pictures arrive) or `no_picture`. `reason` says why there is no picture: `window_gone`, `minimized`, `off_screen`,
   `permission_missing`, `timed_out`, `failed` or `stream_lost`, and `null` otherwise. `per_second` is how many pictures a
   second were read over the last 5 seconds, as a whole number, or `null` until pictures have arrived for 5 seconds in a
   row. A `timed_out` or `failed` picture changes nothing until LeafPeek's own notice "No pictures of the game are
   arriving" is due, 3 seconds later, so one slow picture does not show as "no picture". `picture` stays the size of the last
   picture; `reading` is what says whether pictures still arrive. (In Python the same is `engine.state.reading`.)
+  `missed` is true while such a brief failure lasts, and with the first picture after it: `areas` and `now` are then empty or not complete, and what they said before still holds, so a display
+  keeps its lines. An older host does not send it.
 - **A plugin can be off from the first start on,** as the Debugger is (`on: false` in its `plugin.yaml`). It is in the list all the same, with `on` and `started` `false`, so
   that a display can offer to turn it on.
 - `now` says what LeafPeek reads of each panel of the game, or which part of it does not read and why ("What is read now", below). `[]` unless `reading` is `reading`.
@@ -189,7 +191,7 @@ known, though ("Keys that a display must know", below).
 - `short` is the same in at most 48 letters. It is `""` for what is no fault, such as a row under the item details: a place with little room then says nothing.
 - **The words are complete.** Show them as they are; they are in `leafpeek/reasons.yaml`. They never hold text from the game.
 - **They are calm.** A part is named once it has failed for one reason for a second, and no longer with the first picture in which it does not. What comes and goes beside it does not hold it up.
-  A picture that could not be taken empties `now`, and what was said before it comes back with the second picture after it.
+  A picture that could not be taken empties `now`, and what was said before it comes back with the second picture after it; `reading` says `missed` until then.
   That rows of a shop are covered is said after five seconds, and without their numbers, since the item details cover other rows with every movement of the mouse.
 - `told_by` names the plugins that run and tell all of it themselves in what they draw now. `at` has a list for each reason of the sentence, and for each stat or row that it names: the numbers, from 0, of the parts of the plugin's `panel` that tell it.
   A display that draws one part of each list leaves the sentence out, so that the player does not read it twice. A part in a hidden group, on a folded card or behind "N more" is not drawn, and the overlay's line

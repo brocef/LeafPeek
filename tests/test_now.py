@@ -18,7 +18,7 @@ from debugger_on import debugger_on
 from leafpeek.builtin.descriptions import LABELS, REASONS, EquipmentNumbers, Stat
 from leafpeek.builtin.player_shop import PlayerShop
 from leafpeek.engine.analysis import ReadArea, UnreadPart
-from leafpeek.engine.inputs import PushInput
+from leafpeek.engine.inputs import Observation, PushInput
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS, Looked
 from leafpeek.engine.reading_status import ReadingStatus
 from leafpeek.engine.state import Accepted
@@ -28,6 +28,7 @@ from leafpeek.host.now import HOLDS, SHORT, Now, sentences
 from leafpeek.host.plugins import Drawing
 from leafpeek.host.settings import Group
 from leafpeek.host.ui_parts import Wrong
+from leafpeek.platform.base import CaptureReason, GameWindow, Rect, Size
 from leafpeek.plugin import NAMED, Button, Explains, Plugin, Row, Text, When
 from leafpeek.plugin import Unread as Failed
 
@@ -310,9 +311,9 @@ def test_nothing_stays_when_the_pictures_stop_or_the_clock_goes_back():
     assert player.says()["descriptions"]  # it holds anew from there, and does not wait until the clock is where it was
 
 
-def missed(player):
+def missed(player, over=False):
     """What is said once a picture could not be taken, as the engine then says where it looked."""
-    player.now.see(replace(player.now._looked, areas={}, unread=(), perhaps=(), taken=False), {})
+    player.now.see(replace(player.now._looked, areas={}, unread=(), perhaps=(), taken=False, over=over), {})
     return player.says()
 
 
@@ -343,6 +344,49 @@ def test_after_a_time_without_pictures_all_begins_anew():
         missed(player)
         assert player.see(["descriptions"], POINTER, seconds=seconds) == {"descriptions": []}
         assert bool(player.see(["descriptions"], POINTER)["descriptions"]) == goes_on
+
+
+def test_after_a_minimised_game_all_begins_anew_however_short_it_was():
+    """LeafPeek says at once that no picture comes, and not only after some seconds."""
+    player = Player()
+    player.rest(["descriptions"], POINTER)
+    missed(player, over=True), missed(player)
+    assert [player.see(["descriptions"], POINTER)["descriptions"] != [] for _ in range(4)] == [False, False, True, True]
+
+
+@pytest.mark.parametrize("reason, over", [(CaptureReason.MINIMIZED, True), (CaptureReason.WINDOW_GONE, True), (CaptureReason.TIMED_OUT, False), (CaptureReason.FAILED, False)])
+def test_the_engine_says_whether_it_no_longer_reads(reason, over):
+    engine, window, blank = leafpeek.Engine(frames=PushInput()), GameWindow(1, "", "", Rect(0, 0, 64, 48), Size(64, 48)), np.zeros((48, 64, 3), np.uint8)
+    engine.process(Observation(1.0, window, blank, None))
+    assert not engine.state._looked.over
+    engine.process(Observation(1.5, None, None, reason))
+    assert (engine.state._looked.over, engine.state.reading.state) == (over, "no_picture" if over else "reading")
+    engine.process(Observation(1.5 + hosts.FAILING, None, None, reason))
+    assert (engine.state._looked.over, engine.state.reading.state) == (True, "no_picture")
+    engine.process(Observation(5.0, window, blank, None))
+    assert not engine.state._looked.over
+
+
+def test_it_is_told_while_what_was_said_before_a_missed_picture_still_holds():
+    """Until something is said again: also with the first picture after it. Not once all begins anew."""
+    player = Player()
+    given = lambda **more: player.see(["descriptions"], POINTER, **more) and player.now.missed  # noqa: E731
+    assert not player.now.missed and not any(given() for _ in range(3))
+    missed(player)
+    assert [player.now.missed, given(), given()] == [True, True, False]
+    missed(player), missed(player)
+    assert player.now.missed and not given(seconds=hosts.FAILING)
+    missed(player, over=True)
+    assert not player.now.missed and not given()
+
+
+def test_an_answer_whose_values_are_of_a_newer_picture_takes_nothing_back():
+    """The engine puts the values in place just before the rest, and between the two nothing unread is given (`StateView._of_one_picture`)."""
+    player = Player()
+    said = player.rest(["descriptions"], POINTER)
+    assert said["descriptions"]
+    player.now.see(Looked({"descriptions": area()}, (100, 100), None, (), player.time), {"hp": Accepted(5, player.time + 0.5, True)})
+    assert player.says() == said == player.see(["descriptions"], POINTER)
 
 
 def test_the_same_picture_asked_twice_counts_once():
@@ -550,6 +594,21 @@ def test_the_view_has_it_while_pictures_come_and_names_only_plugins_that_run(mon
     assert asked[1].keys() == {one.manifest.name for one in others}
     host.engine.state.reading = ReadingStatus("no_picture", None, None)
     assert host.view()["now"] == [] and len(asked) == 2
+
+
+def test_the_view_says_that_the_last_picture_could_not_be_taken(monkeypatch, tmp_path):
+    host, view = with_quests(monkeypatch, tmp_path)
+    assert view["reading"]["missed"] is False
+
+    def after(time, reason):
+        host.engine.process(Observation(time, None, None, reason))
+        host._now.see(*reversed(host.engine.state._of_one_picture()))
+        return host.view()["reading"]
+
+    said = after(2.0, CaptureReason.TIMED_OUT)
+    assert (said["state"], said["missed"]) == ("reading", True)
+    said = after(2.5, CaptureReason.MINIMIZED)
+    assert (said["state"], said["missed"]) == ("no_picture", False)
 
 
 def test_the_view_names_the_plugin_that_tells_it_in_what_it_draws_now(monkeypatch, tmp_path):
