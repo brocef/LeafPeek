@@ -374,6 +374,7 @@ class CardLine:
     starts: bool
     draw: Callable[[float, float, float, int], tuple[list[Shape], int]]
     buttons: int = 0
+    of: tuple[int, ...] = ()  # the numbers of the card's parts that it draws, from 0: two for two stats side by side
 
 
 @dataclass(frozen=True)
@@ -591,23 +592,23 @@ class Cards:
         found: list[CardLine] = []
         stats: list[Mapping[str, Any]] = []
         last = None  # the type of the part before
-        for part in [*parts, None]:
+        for at, part in enumerate([*parts, None]):
             kind = part.get("type") if part is not None else None
             if part is not None and kind == "row" and last == "row":
-                found.extend(replace(line, starts=False) if number == 0 else line for number, line in enumerate(self._part(part, click)))
+                found.extend(replace(line, starts=line.starts and number > 0, of=(at,)) for number, line in enumerate(self._part(part, click)))
                 continue
             last = kind
             if part is not None and part.get("type") == "stat" and len(stats) < 2:
                 stats.append(part)
                 continue
             if stats:
-                found.append(self._stats(stats))
+                found.append(replace(self._stats(stats), of=tuple(range(at - len(stats), at))))
                 stats = []
                 if part is not None and part.get("type") == "stat":
                     stats.append(part)
                     continue
             if part is not None:
-                found.extend(self._part(part, click))
+                found.extend(replace(line, of=(at,)) for line in self._part(part, click))
         return found
 
     def _sign(self, tone: str) -> list[Piece]:
@@ -1005,6 +1006,22 @@ def scroll_window(card: Card, sizes: Sizes, cap: int, at: int) -> tuple[int, int
     return first, count, most
 
 
+def in_window(card: Card, sizes: Sizes, cap: int, more_open: bool, scroll: Scroll | None) -> tuple[list[CardLine], int, int]:
+    """The lines that an open card draws, the number of the first of them, and how far it scrolls (0 where it does not)."""
+    if more_open and scroll is not None:
+        first, count, most = scroll_window(card, sizes, cap, scroll.at)
+        if most > 0:
+            return card.lines[first:first + count], first, most
+    return shown_lines(card, cap)[0], 0, 0
+
+
+def parts_in_sight(card: Card, sizes: Sizes, cap: int, more_open: bool, scroll: Scroll | None) -> set[int]:
+    """The numbers of the parts of which an open card draws every line, and not only what "N more" would show."""
+    lines, first, _ = in_window(card, sizes, cap, more_open, scroll)
+    hidden = {at for line in (*card.lines[:first], *card.lines[first + len(lines):]) for at in line.of}
+    return {at for line in lines for at in line.of} - hidden
+
+
 def more_height(sizes: Sizes) -> float:
     return max(sizes.font("caption").line, sizes.hit)
 
@@ -1035,13 +1052,9 @@ def card_shapes(card: Card, sizes: Sizes, measure: Measure, rect: Rect, cap: int
     used = 0
     if folded or not card.lines:
         return shapes, used
-    shown, hidden = shown_lines(card, cap)
+    hidden = shown_lines(card, cap)[1]
     top = rect.y + sizes.bar + sizes.body_top
-    first, most = 0, 0
-    if more_open and scroll is not None:
-        first, count, most = scroll_window(card, sizes, cap, scroll.at)
-        if most > 0:
-            shown = card.lines[first:first + count]
+    shown, first, most = in_window(card, sizes, cap, more_open, scroll)
     y, x = top, rect.x + sizes.card_side
     for number, line in enumerate(shown):
         if number and line.starts:

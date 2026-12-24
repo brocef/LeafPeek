@@ -378,8 +378,8 @@ def test_leafpeek_s_words_are_for_its_own_readers_alone(box):
 
 
 def told(player, **telling):
-    """By the sentence, the plugins that tell it, each with its groups. `telling`: for each plugin the parts of its panel that tell something, each with its groups and what it tells."""
-    return {one["text"]: [(by["plugin"], by["when"]) for by in one["told_by"]] for entry in player.now.entries(telling) for one in entry["unread"]}
+    """By the sentence, the plugins that tell it, each with the parts of its panel that do. `telling`: for each plugin what the parts of its panel tell, by their numbers."""
+    return {one["text"]: [(by["plugin"], by["at"]) for by in one["told_by"]] for entry in player.now.entries(telling) for one in entry["unread"]}
 
 
 STAT, NAME = ("descriptions", "stat", "value_unread"), ("descriptions", "name", "covered")
@@ -389,27 +389,24 @@ def test_a_sentence_names_the_plugins_that_tell_all_of_it_now():
     player = Player()
     player.rest(["descriptions"], KNOCKBACK, POINTER)
     knockback, pointer = "“Knockback Chance” of the item does not read.", "The mouse pointer lies on the line of the name of the item, which does not read."
-    assert told(player) == {pointer: [], knockback: []} == told(player, one=[]) == told(player, one=[({}, {("descriptions", "stat", "no_value"), ("shop", "stat", "value_unread")})])
-    assert told(player, one=[({}, {STAT})], two=[({"checks": True}, {NAME, STAT})]) == {pointer: [("two", {"checks": True})], knockback: [("one", {}), ("two", {"checks": True})]}
+    assert told(player) == {pointer: [], knockback: []} == told(player, one={}) == told(player, one={0: {("descriptions", "stat", "no_value"), ("shop", "stat", "value_unread")}})
+    assert told(player, one={3: {STAT}}, two={1: {NAME, STAT}, 4: {STAT}}) == {pointer: [("two", [[1]])], knockback: [("one", [[3]]), ("two", [[1, 4]])]}
 
 
 def test_a_sentence_of_several_reasons_is_told_only_where_each_of_them_is():
     player = Player()
     player.rest(["descriptions"], part("stat", "no_value", box=1, line=3), part("stat", "label_unread", box=1, line=4))
     first, second = {("descriptions", "stat", "no_value")}, {("descriptions", "stat", "label_unread")}
-    said = lambda *its: list(told(player, one=its).values())  # noqa: E731
-    assert said(({}, first)) == said(({}, second)) == [[]] and said(({}, first | second)) == said(({}, first), ({}, second)) == [[("one", {})]]
-    # in two groups: one of them shown is not enough, and nothing is known here of what the player shows
-    assert said(({"a": True}, first), ({"b": True}, second)) == [[]]
-    assert said(({"a": True}, first), ({}, second)) == [[("one", {"a": True})]]
-    assert said(({"a": True}, first | second), ({"a": False}, first | second)) == [[("one", {"a": True}), ("one", {"a": False})]]
+    said = lambda **its: list(told(player, **its).values())  # noqa: E731
+    assert said(one={0: first}) == said(one={0: second}) == said(one={0: first}, two={0: second}) == [[]]
+    assert said(one={2: first | second}) == [[("one", [[2], [2]])]] and said(one={0: first, 1: second, 5: first}) == [[("one", [[1], [0, 5]])]]
 
 
 def test_no_plugin_speaks_for_the_worn_item():
     """What it tells is a reader's part and code, which can be of the hovered item."""
     player = Player()
     player.rest(["descriptions"], part("box", "covered", box=2))
-    assert list(told(player, one=[({}, {("descriptions", "box", "covered")})]).values()) == [[]]
+    assert list(told(player, one={0: {("descriptions", "box", "covered")}}).values()) == [[]]
 
 
 def drawing(*items):
@@ -425,7 +422,7 @@ def test_a_plugin_marks_the_part_of_its_panel_that_tells_it():
                      When([Explains(Row("no seller"), [("player_shop", "seller", "unread")])], checks=True), Explains(Row("nothing"), []))
     assert marked["explains"] == [{"at": 1, "of": [list(STAT), list(NAME)]}, {"at": 2, "of": [["player_shop", "seller", "unread"]]}]
     made = Drawing.of(marked, [Group("checks", "x")])
-    assert made.telling() == [({}, {STAT, NAME}), ({"checks": True}, {("player_shop", "seller", "unread")})] and made.to_json()["explains"] == [1, 2]
+    assert made.explains == {1: {STAT, NAME}, 2: {("player_shop", "seller", "unread")}} and made.to_json()["explains"] == [1, 2]
 
 
 def test_an_older_host_draws_a_marked_part_as_before():
@@ -487,7 +484,7 @@ def test_the_view_names_the_plugin_that_tells_it_in_what_it_draws_now(monkeypatc
     drawings = {one.manifest.name: Drawing.of({"shapes": [], "panel": [{"type": "row", "pieces": []}, {"type": "row", "pieces": []}],
                                                "explains": [{"at": 1, "of": [["somebody.quests", "step", "torn"]]}]})}
     view = host.view()
-    assert view["now"][0]["unread"][0]["told_by"] == [{"plugin": one.manifest.name, "when": {}}]
+    assert view["now"][0]["unread"][0]["told_by"] == [{"plugin": one.manifest.name, "at": [[1]]}]
     assert {entry["name"]: entry["explains"] for entry in view["plugins"]}[one.manifest.name] == [1]
     drawings.clear()
     assert host.view()["now"][0]["unread"][0]["told_by"] == []

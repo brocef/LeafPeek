@@ -867,7 +867,7 @@ class Both(Told):
         parts = tuple(UnreadPart(one.reader, one.part, one.code, tuple(one.facts.items()), one.place) for one in unread)
         self.now_said.see(Looked({name: ReadArea(0, 0, 9, 9, "") for name in state.areas}, (1920, 1080), None, parts, self.now),
                           {"player_shop": Accepted(PlayerShop("Made-up wares", given.get("seller", "Seller D"), ()), self.now, True)})
-        self.screen.view = {**self.screen.view, "now": self.now_said.entries({"market_analyzer": drawing.telling()}), "plugins": [
+        self.screen.view = {**self.screen.view, "now": self.now_said.entries({"market_analyzer": drawing.explains}), "plugins": [
             {"name": "market_analyzer", "title": "Market Analyzer", "on": True, "problem": "", "groups": [asdict(one) for one in MANIFEST.groups], **drawing.to_json()}]}
         self.screen._own.groups["market_analyzer"] = dict.fromkeys(hidden, False)
         self.screen.now(picture=(1920, 1080))

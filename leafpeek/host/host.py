@@ -299,7 +299,7 @@ class Host:
                 "values": self._status_bar_values(now),
                 "reading": {"state": reading.state, "reason": reading.reason.value if reading.reason is not None else None,
                             "per_second": reading.per_second},
-                "now": self._now.entries({p.manifest.name: drawing.telling() for p, drawing in plugins if p.on and not p.shown_problem}) if reading.state == "reading" else [],
+                "now": self._now.entries({p.manifest.name: drawing.explains for p, drawing in plugins if p.on and not p.shown_problem}) if reading.state == "reading" else [],
                 "declarations": self._declarations(),
                 "plugins": [self._plugin_view(p, drawing) for p, drawing in plugins],
                 "icons": self._icons.versions(frozenset().union(*(drawing.items for _, drawing in plugins))) if self._icons is not None else None,

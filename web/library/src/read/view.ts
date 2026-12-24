@@ -61,8 +61,8 @@ export interface ViewUnread {
   do: string;
   /** The same in at most 48 letters. "" for what is no fault, such as a covered row: a place with little room says nothing of it. */
   short: string;
-  /** The plugins that tell it themselves on their panel now, each with the groups that must be shown (true) or hidden (false) for that. */
-  told_by: { plugin: string; when: Record<string, boolean> }[];
+  /** The plugins that tell it themselves on their panel now. `at`: for each reason the numbers, from 0, of the parts of the panel that tell it; where one of each is drawn, all of it is told. */
+  told_by: { plugin: string; at: number[][] }[];
 }
 
 /** What LeafPeek reads of a panel now. */
@@ -157,8 +157,8 @@ function now(value: Json): ViewNow[] | null {
       const text = s(one.text);
       const told = dicts(one.told_by).flatMap((by) => {
         const name = s(by.plugin);
-        const when = Object.entries(dict(by.when)).filter((group): group is [string, boolean] => typeof group[1] === "boolean");
-        return name === null ? [] : [{ plugin: name, when: Object.fromEntries(when) }];
+        const at = Array.isArray(by.at) ? by.at.map((parts) => (Array.isArray(parts) ? parts.filter((part): part is number => whole(part) && part >= 0) : [])) : [];
+        return name === null || at.length === 0 || at.some((parts) => parts.length === 0) ? [] : [{ plugin: name, at }];
       });
       return text === null || text === "" ? [] : [{ text, do: s(one.do) ?? "", short: s(one.short) ?? "", told_by: told }];
     });

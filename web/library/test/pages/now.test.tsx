@@ -109,9 +109,9 @@ describe("the view's `now`", () => {
     for (const now of [undefined, null, "x", 3, {}]) expect(readView({ now }).now).toBeNull();
     expect(readView({ now: [] }).now).toEqual([]);
     expect(readView({ now: [3, { title: "x" }, { panel: "a" }, { panel: "b", title: 3, reads: 4, unread: "x" },
-      { panel: "c", title: "C", reads: "Read.", unread: [3, {}, { text: "" }, { text: "Not.", do: 1, short: 2, told_by: [1, "d", {}, { plugin: "e" }, { plugin: "f", when: { a: true, b: 3 } }] }], more: 1 }] }).now).toEqual([
+      { panel: "c", title: "C", reads: "Read.", unread: [3, {}, { text: "" }, { text: "Not.", do: 1, short: 2, told_by: [1, "d", {}, { plugin: "e" }, { plugin: "f", at: [[1, "x", -1], [0, 2]] }, { plugin: "g", at: [[1], ["x"]] }, { plugin: "h", at: [[1], 3] }] }], more: 1 }] }).now).toEqual([
       { panel: "a", title: "a", reads: null, unread: [] }, { panel: "b", title: "b", reads: null, unread: [] },
-      { panel: "c", title: "C", reads: "Read.", unread: [{ text: "Not.", do: "", short: "", told_by: [{ plugin: "e", when: {} }, { plugin: "f", when: { a: true } }] }] },
+      { panel: "c", title: "C", reads: "Read.", unread: [{ text: "Not.", do: "", short: "", told_by: [{ plugin: "f", at: [[1], [0, 2]] }] }] },
     ]);
   });
 });

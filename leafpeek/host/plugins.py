@@ -176,7 +176,7 @@ class Drawing:
     panel: tuple[dict[str, Any], ...] = ()  # UI parts, each with a `type`
     web_panel: tuple[dict[str, Any], ...] | None = None  # parts a web page draws in place of the panel; None when the plugin sent none
     data: Any = None  # for programs and web pages
-    explains: Mapping[int, frozenset[tuple[str, str, str]]] = field(default_factory=dict)  # by the number of a part of the panel, what does not read and is told there
+    explains: Telling = field(default_factory=dict)  # by the number of a part of the panel, what does not read and is told there, for the host's own words (leafpeek/host/now.py)
     items: frozenset[int] = frozenset()  # the IDs its tables name, gathered once here, so that no view has to look through it
 
     @classmethod
@@ -218,9 +218,6 @@ class Drawing:
         return {"shapes": list(self.shapes), "panel": list(self.panel),
                 "web_panel": None if self.web_panel is None else list(self.web_panel), "data": self.data, "explains": sorted(self.explains)}
 
-    def telling(self) -> Telling:
-        """What it tells the player itself of what does not read, for the host's own words (leafpeek/host/now.py)."""
-        return [(self.panel[at].get("when") or {}, of) for at, of in self.explains.items()]
 
 
 class _Process:

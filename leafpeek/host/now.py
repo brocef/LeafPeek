@@ -36,7 +36,7 @@ WORDS = Path(__file__).parents[1] / "reasons.yaml"
 
 
 Code = tuple[str, str, str]  # what does not read, by its reader, part and code
-Telling = Sequence[tuple[Mapping[str, bool], Collection[Code]]]  # what each part of a plugin's panel tells of it, with the groups that must be shown or hidden for that part to be drawn (its `when`)
+Telling = Mapping[int, Collection[Code]]  # what the parts of a plugin's panel tell of it, by their numbers from 0
 
 
 @dataclass(frozen=True)
@@ -210,15 +210,11 @@ class Now:
 
 
 def _told_by(one: Said, telling: Mapping[str, Telling]) -> list[dict[str, Any]]:
-    """The plugins that tell all of it on their panel now, each with the groups that must be shown or hidden for that."""
+    """The plugins that tell all of it on their panel now, each with the parts of its panel that do: for every reason those that tell it, of which a display must draw one."""
     if one.worn:
         return []
-    found = []
-    for name, its in telling.items():
-        for when in (when for n, (when, _) in enumerate(its) if when not in [other for other, _ in its[:n]]):
-            if one.of <= {code for other, codes in its if other.items() <= when.items() for code in codes}:
-                found.append({"plugin": name, "when": dict(when)})
-    return found
+    found = {name: [sorted(at for at, codes in its.items() if code in codes) for code in sorted(one.of)] for name, its in telling.items()}
+    return [{"plugin": name, "at": each} for name, each in found.items() if all(each)]
 
 
 def _seen(values: Mapping[str, Any], name: str) -> Any:

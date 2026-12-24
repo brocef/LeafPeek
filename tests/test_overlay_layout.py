@@ -2578,9 +2578,9 @@ def test_a_card_whose_drag_ended_while_it_was_missing_comes_back_as_a_new_card()
 
 
 def unread(*shorts, told_by=(), do=""):
-    """The view's `now` with one panel, of which these parts do not read. `told_by`: the plugins that tell it on their panel, whatever is hidden there."""
+    """The view's `now` with one panel, of which these parts do not read. `told_by`: the plugins that tell it in the first part of their panel."""
     return [{"panel": "descriptions", "title": "Item descriptions", "reads": None,
-             "unread": [{"text": f"{short}, in full.", "do": do, "short": short, "told_by": [{"plugin": name, "when": {}} for name in told_by]} for short in shorts]}]
+             "unread": [{"text": f"{short}, in full.", "do": do, "short": short, "told_by": [{"plugin": name, "at": [[0]]} for name in told_by]} for short in shorts]}]
 
 
 def unread_line(shapes):
@@ -2686,7 +2686,8 @@ def test_a_card_folded_for_want_of_room_does_not_say_it():
     assert screen._for_room == {"Tall"} and screen._unread_now(screen.view) == NAME
 
 
-@pytest.mark.parametrize("odd", ["One", None, 3, ["One"], [{}], [{"plugin": None}], [{"plugin": ["One"]}], [{"plugin": {}, "when": 3}], {"plugin": "One"}])
+@pytest.mark.parametrize("odd", ["One", None, 3, ["One"], [{}], [{"plugin": None}], [{"plugin": ["One"], "at": [[0]]}], {"plugin": "One", "at": [[0]]},
+                                 *([{"plugin": "One", "at": at}] for at in (None, 0, [], [0], [[]], [["0"]], [[[0]]], [[True, 0.0]], [[0], [9]], [[-1]]))])
 def test_an_odd_told_by_is_nobody(odd):
     from test_host import plugin
     screen, _ = with_now([{"unread": [{"short": NAME, "told_by": odd}]}], plugin("One", [[("hello",)]]))
@@ -2694,17 +2695,62 @@ def test_an_odd_told_by_is_nobody(odd):
 
 
 def test_a_plugin_whose_group_the_player_hid_does_not_say_it():
+    """The numbers are those of the view's panel, whatever is hidden before a part."""
     from test_host import plugin
-    screen, _ = with_now(unread(NAME, told_by=["One"]), {**plugin("One", [[("hello",)]]), "groups": [{"name": name, "description": "", "shown": True} for name in ("checks", "deals")]})
-    by = screen.view["now"][0]["unread"][0]["told_by"]
-    by[0]["when"] = {"checks": True}
-    assert unread_line(screen.now(picture=PICTURE)) is None
+    given = plugin("One", [[(word,)] for word in ("deals", "checks", "last")])
+    for part, group in zip(given["panel"], ("deals", "checks")):
+        part["when"] = {group: True}
+    screen, _ = with_now(unread(NAME, told_by=["One"]), {**given, "groups": [{"name": name, "description": "", "shown": True} for name in ("checks", "deals")]})
+    by = screen.view["now"][0]["unread"][0]["told_by"][0]
+    line = lambda at: by.update(at=at) or unread_line(screen.now(picture=PICTURE)) is not None  # noqa: E731
+    assert not line([[1]]) and not line([[0], [2]])
     screen._show("One", "checks", False)
-    assert unread_line(screen.now(picture=PICTURE)) is not None
-    by.append({"plugin": "One", "when": {"checks": False, "deals": True}})  # it tells it elsewhere on its panel then
-    assert unread_line(screen.now(picture=PICTURE)) is None
+    assert line([[1]]) and line([[0], [1]]) and not line([[0, 1]]) and not line([[0], [2]])  # of one reason another part tells it too; of two both must be drawn
     screen._show("One", "deals", False)
-    assert unread_line(screen.now(picture=PICTURE)) is not None
+    assert line([[0, 1]]) and not line([[2]])
+
+
+def test_a_row_behind_more_does_not_say_it():
+    """Only what the player sees counts: not the rows that "N more" stands for, nor those that are scrolled away."""
+    from test_host import plugin
+    rows = [[(f"row {n:02}",)] for n in range(60)]
+    screen, now = with_now(unread(NAME, told_by=["Tall"]), plugin("Tall", rows))
+    by = screen.view["now"][0]["unread"][0]["told_by"][0]
+
+    def silent():
+        """The rows for which the line gives way, and those that are drawn."""
+        found = set()
+        for n in range(60):
+            by["at"] = [[n]]
+            shapes = screen.now(picture=PICTURE)
+            found |= {n} if unread_line(shapes) is None else set()
+        return found, {int(s.text[4:]) for s in deep(shapes) if isinstance(s, Text) and s.text.startswith("row ")}
+
+    told, drawn = silent()
+    assert told == drawn == set(range(layout.MOST_LINES))
+    screen._more_or_fewer("Tall")
+    now[0] += 5
+    told, opened = silent()
+    assert told == opened > drawn and len(opened) < 60
+    screen._scroll["Tall"] = 60
+    told, scrolled = silent()
+    assert told == scrolled and 59 in scrolled and 0 not in scrolled
+
+
+def test_a_part_of_which_only_the_beginning_is_drawn_does_not_say_it():
+    sizes, drawn = Sizes(1, 1), []
+    maker = Cards(sizes, measure, 0.0)
+    row = lambda text: {"type": "row", "pieces": [{"text": text}], "wrap": True}  # noqa: E731
+    stat = {"type": "stat", "label": "Kills", "value": {"number": 12}}
+    card = layout.make_card("One", "One", [row("a"), row("word " * 60), stat, stat, stat, {"type": "section", "title": "s", "parts": [row("a"), row("b")]}, row("z")], maker, lambda id: None)
+    of = [line.of for line in card.lines]
+    long = of.count((1,))
+    assert of == [(0,), *[(1,)] * long, (2, 3), (4,), *[(5,)] * 3, (6,)] and long > 2
+    for cap in range(1, card.units + 1):
+        shown = len(layout.shown_lines(card, cap)[0])
+        drawn.append(layout.parts_in_sight(card, sizes, cap, False, None))
+        assert drawn[-1] == {at for each in of[:shown] for at in each if at not in {n for rest in of[shown:] for n in rest}}
+    assert drawn[0] == {0} == drawn[long - 1] and {0, 1} <= drawn[long] and drawn[-1] == set(range(7))
 
 
 def test_no_line_while_everything_is_hidden():

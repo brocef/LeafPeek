@@ -169,7 +169,7 @@ known, though ("Keys that a display must know", below).
   "unread": [{"text": "The mouse pointer lies on the line of the name of the item, which does not read.",
               "do": "Move the mouse a little up or down.",
               "short": "The pointer is on the item's name: move it",
-              "told_by": [{"plugin": "market_analyzer", "when": {"checks": true}}]}]},
+              "told_by": [{"plugin": "market_analyzer", "at": [[1]]}]}]},
  {"panel": "player_shop", "title": "Player shop", "reads": "The seller's name and every row in sight are read.", "unread": []}]
 ```
 
@@ -180,9 +180,9 @@ known, though ("Keys that a display must know", below).
 - **The words are complete.** Show them as they are; they are in `leafpeek/reasons.yaml`. They never hold text from the game.
 - **They are calm.** A part is named once it has failed for one reason for a second, and no longer with the first picture in which it does not. What comes and goes beside it does not hold it up.
   That rows of a shop are covered is said after five seconds, and without their numbers, since the item details cover other rows with every movement of the mouse.
-- `told_by` names the plugins that run and tell all of it themselves in what they draw now. `when` has the groups that must be shown (`true`) or hidden (`false`) for that, as a part's `when`; a plugin can be there
-  more than once. A display that shows that panel leaves the sentence out, so that the player does not read it twice. The overlay does so while the plugin's card is open. LeafPeek's page shows all sentences on
-  its Overview, and leaves the parts named in `explains` out of the plugins' cards there.
+- `told_by` names the plugins that run and tell all of it themselves in what they draw now. `at` has a list for each reason of the sentence: the numbers, from 0, of the parts of the plugin's `panel` that tell it.
+  A display that draws one part of each list leaves the sentence out, so that the player does not read it twice. A part in a hidden group, on a folded card or behind "N more" is not drawn, and the overlay's line
+  then stands. LeafPeek's page shows all sentences on its Overview, and leaves the parts named in `explains` out of the plugins' cards there.
 - An older host has no `now`. `areas` then says which panels are in the picture, and nobody says more.
 
 **`panel` is UI parts** and **`shapes` are `outline`, `label` and `line`**, as docs/plugins.md ("UI parts") describes them.

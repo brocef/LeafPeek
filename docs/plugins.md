@@ -549,7 +549,7 @@ def draw(state):
 - **The list** has all that the part tells of: entries of `state.unread`, or a reader, a part and a code. LeafPeek says two things itself that are not in `state.unread`: `("player_shop", "seller", "unread")`,
   and `("minimap", "map", "unreadable")` or `("minimap", "map", "not_in_table")`.
 - **Mark only what the words really tell.** LeafPeek's line gives way as long as the part is drawn. What nobody marks, LeafPeek says. Said twice is a small fault, and said by nobody a large one.
-- LeafPeek's line gives way only where the player sees the part: the plugin runs, its card is open, and the group that the part is in is shown. In a group it is `When([Explains(...)], checks=True)`.
+- LeafPeek's line gives way only where the player sees the part: the plugin runs, its card is open, the group that the part is in is shown, and the part is not among the lines behind "N more". So put it near the top. In a group it is `When([Explains(...)], checks=True)`.
 - **Several parts in one sentence** of LeafPeek's: it gives way where the plugin tells of each of them.
 - **The worn item** beside the hovered one: LeafPeek always says that itself.
 - On the web page, the Overview's "What is read" says it, so the plugin's card there leaves marked parts out. The plugin's own page has them.

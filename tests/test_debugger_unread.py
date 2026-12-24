@@ -62,7 +62,8 @@ def told_of(state):
     made = Plugin()
     made.draw(lambda _: [one for some in main.placed(state) for one in some])
     drawing, found = Drawing.of(made.drawing(state), Manifest.read(Path(main.__file__).parent).groups), {}
-    for when, codes in drawing.telling():
+    for at, codes in drawing.explains.items():
+        when = drawing.panel[at]["when"]
         assert list(when.values()) == [True]
         found.setdefault(*when, set()).update(codes)
     return found

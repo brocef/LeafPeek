@@ -18,6 +18,7 @@ A second reviewer read 3,615 stored pictures on Windows. After that:
 - **The map's name** "as read, is not in LeafPeek's list". The old words said that LeafPeek does not know the map, over maps that it knows: a letter was misread.
 - **A seller that read before:** for up to 2 seconds the Market Analyzer goes by the visit and says nothing of the seller. The mark covers this too, and has a test.
 - **Covered rows** made the card restless, more so after each part had its own time. They are said after 5 seconds, and without their numbers.
+- **A marked part behind "N more"**, or scrolled out of a long card, is not drawn, so LeafPeek's line stands. The view names the parts by their numbers for this, and no longer their groups.
 
 | 488 real shopping pictures of 2026-12-19 | Changes of the sentences a minute, 614 s | The same, 62 s |
 |---|---|---|
@@ -35,8 +36,8 @@ A second reviewer read 3,615 stored pictures on Windows. After that:
 
 ## Open
 
-- **One part that fails for another reason in every picture** is still not said, since no reason holds for a second.
-- **A long card of the Debugger** shows its first lines and how many more there are. LeafPeek's line gives way also to a marked line among the rest.
+- **One part that fails for another reason in every picture** is still not said, since no reason holds for a second. The panel is then only "in the picture". Left on purpose: any one of the
+  reasons would be untrue in the next picture.
 
 ## Checked
 
