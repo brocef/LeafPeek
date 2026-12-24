@@ -107,7 +107,7 @@ Paths are in `official-web-app/` unless they say otherwise. **Tried** means: tri
 | Function | What it does |
 |---|---|
 | `keptParts()` | the parts that this browser holds, by the names of its databases |
-| `deleteKept(part, onBlocked)` | deletes one, settled when it is gone |
+| `deleteKept(part)` | deletes one, settled when it is gone. It says nothing of waiting (changed while it was built): the browser need not tell that a hanging worker blocks it, so the page looks at the clock |
 
 - **No lock is needed.** A reader in another tab lets its database go as soon as somebody deletes it (`onversionchange` in `store.ts`), and writes nothing back. So the browser waits for a save under way, and then deletes.
 - **Data that somebody deleted are no failed save.** `last()` in `keeping.ts` answers null for them already, with a test, so no page asks "Leave without saving?".
@@ -131,7 +131,7 @@ The other way round, a Supabase that is away would leave a player with an accoun
 |---|---|
 | **Supabase is away before it** | Account and data are as they were. "Try again in a minute" |
 | **It goes away in the middle** | Either all is deleted or nothing. The page keeps the question open, shows the account number, and does not follow the news until the next answer: else it would leave for `/sign-in` with the data still here. The next press deletes, or learns that the account is gone, and goes on |
-| **Nobody is signed in at the second press** (only when the pass ran out, or somebody signed out elsewhere) | The page deletes the browser's part, as was asked, and `/sign-in` says: "You are signed out. We could not find out whether your account was deleted. Write to `<contact>` with your account number, and we will look." It does not send the player to sign in: that would make a new account when the old one is gone |
+| **Nobody is signed in at the second press** (only when the pass ran out, or somebody signed out elsewhere) | The page leaves the browser's part alone (changed 2026-12-23: nothing here goes before a 204; `/privacy` has a button for it), and `/sign-in` says: "You are signed out. We could not find out whether your account was deleted. Write to `<contact>` with your account number, and we will look." It does not send the player to sign in: that would make a new account when the old one is gone |
 | **Nobody is signed in at the first press** | Nothing is deleted. The page leaves for `/sign-in`, as with any ended sign-in |
 | **The page is closed after step 2** | The account is gone, the data in this browser are not. The button on `/privacy` deletes them |
 | **The browser refuses to delete** | "Your account is deleted. This browser did not delete LeafPeek's data: `<why>`. Delete the data of this site in the browser's settings." |

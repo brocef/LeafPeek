@@ -4,7 +4,6 @@ Status: Partial
 Subject:
 - leafpeek.taxonomy/official-web-app
 - leafpeek.taxonomy/browser-reader
-Gaps: 'Not on another computer or in another browser. I cannot save a copy as a file,
-  and no button removes it: for that I clear the site''s data in the browser. When the
+Gaps: 'Not on another computer or in another browser. I cannot save a copy as a file. When the
   browser crashes in the middle of a save, it can lose everything. It was
   tried with made-up pictures in Chromium only, not yet with the game.'
