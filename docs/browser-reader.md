@@ -28,11 +28,22 @@ How a page starts them, by the file `worker.js` among them, is in [displays.md](
 |---|---|
 | FFmpeg, inside OpenCV | Its licence text, its exact source, and what somebody needs to build OpenCV again with a changed FFmpeg. The list names the source with its checksum, and both recipes. A build of our own without FFmpeg would end this. |
 | Pyodide and hiwire (MPL-2.0) | To say where their source is. |
-| The other parts | Their licence texts. Some of them are in the packages; a page of the site must show the rest. |
+| libjpeg, inside OpenCV | The sentence "this software is based in part on the work of the Independent JPEG Group" in what comes with it. |
+| The other parts | Their licence texts. |
 | Item and map data | To name OSMS Data Explorer, CC BY 4.0 ([docs/game-data.md](game-data.md)). |
 | Names and pictures from the game | They are Nexon's, and no licence covers them. |
 
 `tools/reader-packages.json` names every part, 32 with those compiled into another, each with its version, licence and source. It is given out with the files, as `packages.json`.
+
+**The texts of the licences** go out in one more file, `licences.txt`: every part of the list, and below it the text of its licence. It has 0.6 MB, and no player's browser loads it by itself. **Whoever gives the files out links to it,** and to `packages.json`.
+
+| Where a text comes from | For which parts |
+|---|---|
+| The package itself | NumPy, PyYAML, OpenCV with its files for finding faces, and four of the parts inside OpenCV, whose texts its package holds |
+| `tools/reader-licences/`, one file for each part | every part whose text is in none of the packages. It is as it stands in the part's own source at that version; the file says where |
+| nowhere | SQLite and liblzma, which are in the public domain, and the game's names and pictures, which no licence covers |
+
+FFmpeg's text is in the folder although OpenCV's package has one: that one lacks the end. The command stops when a part has no text, and when a file of the folder is for another version than the list names.
 
 ## Making the files
 
@@ -48,7 +59,7 @@ python tools/build_reader.py
 
 **Where there is no Git,** as in most image builds, the command stops until it is handed Git's list. Whoever starts such a build hands in:
 
-1. `leafpeek/`, `web/library/reader/worker.js`, `tools/build_reader.py` and `tools/reader-packages.json`; for `--development` also `tasks/`.
+1. `leafpeek/`, `LICENSE`, `web/library/reader/worker.js`, `tools/build_reader.py`, `tools/reader-packages.json` and `tools/reader-licences/`; for `--development` also `tasks/`.
 2. The list, made in the clone with `git ls-files -z leafpeek tasks > FILE`, and named with `--tracked FILE`.
 
 The clone's `.git` folder and the program `git` do as well, and need no list.
@@ -98,6 +109,7 @@ The desktop had Python 3.14.10, NumPy 2.5.5, OpenCV 5.1.0 and PyYAML 6.0.4, on a
 
 1. **Look at what changed** in Pyodide's release notes and in the recipes of its packages. The tag of `pyodide/pyodide-recipes` stands in Pyodide's `Makefile.envs`, as `PYODIDE_PREBUILT_PACKAGES_BASE`.
 2. **Change `tools/reader-packages.json`:** the downloads, and then every part. Python's parts are in its `Misc/sbom.spdx.json`, Pyodide's in its `cpython/Makefile` and `src/js/vendor/`, OpenCV's in its recipe and in what `cv2.getBuildInformation()` says.
-3. **Change the first table on this page.** A test compares it with the list.
-4. **Run the test and the comparison** of the kept pictures, and add a line to the table above.
-5. **The owner approves** before it is merged.
+3. **Bring the new texts into `tools/reader-licences/`,** for each part there whose version changed: out of the part's own source at the new version, whole and unchanged. The first line of the file is the part's name and version, as in the list. Never write one from memory.
+4. **Change the first table on this page.** A test compares it with the list.
+5. **Run the test and the comparison** of the kept pictures, and add a line to the table above.
+6. **The owner approves** before it is merged.

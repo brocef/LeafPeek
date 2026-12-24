@@ -62,7 +62,7 @@ leads on to `/` when somebody is signed in. How the page learns of it stands bel
 
 **Around them**
 
-- **Pages outside the interface** (signing in, Supabase being away, an unknown address) are one card, `app/Gate.tsx`. One that is read, as the privacy notice, is wider: `app/TextPage.tsx`.
+- **Pages outside the interface** (signing in, Supabase being away, an unknown address) are one card, `app/Gate.tsx`. One that is read, as the privacy notice and the licences, is wider: `app/TextPage.tsx`.
 - **`app/site.css` holds the few styles of our own.** It takes every colour and size from the library's look, which has one theme, dark.
 
 ## Sharing the game
@@ -83,12 +83,16 @@ Decided by the owner on 2026-12-22: the player's browser reads the game. LeafPee
 - **"Choose another window" ends the old share only when a new one was chosen,** so closing the chooser changes nothing.
 - **"Share again" has no check,** since the plugins run already and keep what they hold.
 - **After a failure the next press makes a new reader,** and the window is checked anew.
+- **A slow computer is told** in the strip what it misses, for as long as the reader says so. Nothing is stopped.
+- **A reader that says nothing for 20 seconds is told too** (`quiet.ts`), and only the player ends it. A plugin that never returns stops the whole reader, and the page cannot tell which one it was. After a sleep of the computer the page waits 3 more seconds first.
+  "Start the reader again" ends the old reader and makes a new one, with a window chosen anew, since the old share was handed to the reader that hangs. "Start it without plugins" does the same, and Start then starts no plugin.
+  Any of them can be turned off in Settings before "Start the plugins".
 - **A closed chooser and a refusal by macOS are the same error for a page.** So on a Mac one text covers both.
 
 **Two tabs.** Only one tab of a browser reads the game for a player. What is read is kept in the browser, and two readers would write over each other's data.
 
 - **The reader's worker holds a lock,** which the library asks the browser for under the name of the player's part (`keep`, the repository's `docs/design.md`, 12.5). It is held until that reader ends, so also after "Stop sharing".
-- **Another tab says so in place of the button.** `Sharing.watch()` looks when the page is drawn, and again whenever a reader of this browser gets the lock. The button comes back by itself when the lock is free.
+- **Another tab says so in place of the button.** `Sharing.watch()` looks when the page is drawn, and again whenever a reader of this browser gets the lock. The button comes back by itself when the lock is free. It looks once more when the player comes back to the page, and 3 seconds after a reader of its own failed: what another tab said meanwhile can be lost.
 - **Two presses in the same moment:** the browser gives the lock to one. The other one's reader says so after 5 seconds, and ends with its share. It has loaded nothing until then.
 - **The part** (`shared/part.ts`) is a checksum of the player's id at Discord, or of the name where one signs in with a name. A deleted account that is made anew has the same part. The id is taken from the identity that Supabase holds, since the player can change what stands in `user_metadata`.
 
@@ -102,7 +106,7 @@ Decided by the owner on 2026-12-22: the player's browser reads the game. LeafPee
 **Leaving,** by the button "Sign out", or because the account changed or was signed out elsewhere:
 
 - **At once the pages draw nothing of the game any more.** The reader saves for the last time (`finish()`), and then the page goes. That takes well under a second.
-- **After 10 seconds without an answer, or when the save failed,** the page offers "Leave without saving", and after a failure "Try again". Nothing ends a reader without that press. A page that was covered for another account is shown for it, without anything of the game.
+- **After 10 seconds without an answer, or when the save failed,** the page offers "Leave without saving", and after a failure "Try again". Nothing ends a reader without that press. A page that was covered for another account is shown for it, without anything of the game, and a page that asks is not covered.
 - **The browser asks before the page is closed or loaded again only while something is not kept.** Otherwise that costs seconds, and a question each time teaches players to press it away. The page listens only then, since a listener that always stands keeps browsers
   from storing the page.
 - Reading needs neither the server nor the database once the page is open, and it goes on when the site has a new version.
@@ -266,6 +270,17 @@ What a player reports or suggests. The page is `app/(player)/Feedback.tsx` with 
   tables and for what Supabase's program keeps. No test sees what Vercel and Supabase write into their logs. That was taken from their documentation and Supabase's source on 2026-12-23.
 - Every page outside the interface links to it, the sign-in page with a sentence, before anything is sent to Discord.
 
+## The licences
+
+- **`/licences` says what the site gives out that others made.** As the privacy notice, it asks nobody anything, and `proxy.ts` renews no sign-in for it. `/privacy` and the profile lead to it.
+- **What a licence asks to be shown stands on the page itself:** FFmpeg with its source and recipes, the sentence of the Independent JPEG Group, the credit to OSMS Data Explorer, and that the game's names are Nexon's.
+- **The list of the reader's parts is asked for by the page's script** (`app/licences/Parts.tsx`), from `packages.json` beside the very files that the site gives out. So it cannot name another version. The texts are in
+  `licences.txt` there, which LeafPeek's tool makes ([browser-reader.md](../../docs/browser-reader.md)). When the list does not come, the two links stand there alone; without a reader the whole passage is left out.
+- **The programs in the pages' own scripts** are in `app/licences/web.ts` with their texts, since the build takes the notices out: React, Next.js, and what Next.js adds, also in its file for older browsers. They were found by a
+  build with `productionBrowserSourceMaps`, which names the packages behind each script.
+- **`test/plain/licences.test.ts` compares** those texts with the installed packages, and FFmpeg's facts with the reader's list. It also fails when Next.js's file for older browsers is another one than was looked at, and says where its versions
+  stand. **It does not see a new package in the other scripts.** Whoever takes a new version of Next.js, or a new package for the pages, builds once with those source maps and looks.
+
 ## Signing in with a name alone
 
 Decided by the owner on 2026-12-22: only in local development, and off by default, so that nobody needs an application at Discord to try the app.
@@ -400,6 +415,13 @@ It runs at Vercel and Supabase, and none of the containers is there. [official-s
 - After each migration `scripts/site/closed.ts` looks in the real database for a table that is open to Supabase's web access. One stops the command.
 - After the switch, ending the command undoes nothing. So it says that the new version is live, and prints the line that goes back.
 
+**The limits on requests are rules of Vercel's firewall** (`scripts/site/firewall.ts`; [official-site.md](official-site.md) says how they are set)
+
+- They are there so that one visitor cannot use up what is meant for all.
+- **They are not in our code,** since Vercel gives the reader's files out with no program of ours. They stay from one version to the next, and change without a new one.
+- The repository has them word for word. The command compares Vercel's with these, and tests hold them against the requests of our pages and of the command.
+- One that is missing does not stop a new version, since the version is not to blame.
+
 **Secrets**
 
 - `prepare` gives them to Vercel through standard input. They stand in no argument, where other programs of the computer could read them, and in no output.
@@ -424,7 +446,7 @@ It runs at Vercel and Supabase, and none of the containers is there. [official-s
 
 ## Not yet
 
-- A limit on requests, so the app must not be open to the internet.
+- A limit on requests in Docker, so such a copy must not be open to the internet.
 - The reader in the Docker image.
 - What the browser keeps on another computer, as a file, or removed by a button.
 - Help with a slow computer, and with a reader that says nothing.

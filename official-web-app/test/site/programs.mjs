@@ -3,6 +3,7 @@
 import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { readerAnswer } from "../../shared/reader-files.ts";
+import { allSet } from "../firewall.ts";
 
 const [program, ...args] = process.argv.slice(2);
 const place = process.env.STAND_IN;
@@ -44,7 +45,7 @@ function answer(address) {
 }
 
 const does = {
-  python: () => { for (const [name, text] of Object.entries({ ...(plan.noWorker ? {} : { "worker.js": "work" }), "packages.json": "{}", "python.wasm": "wasm" })) put(join(after("--to"), "v1", name), text); },
+  python: () => { for (const [name, text] of Object.entries({ ...(plan.noWorker ? {} : { "worker.js": "work" }), "packages.json": "{}", "python.wasm": "wasm", ...Object.fromEntries((plan.moreFiles ?? []).map((name) => [name, name])) })) put(join(after("--to"), "v1", name), text); },
   "--version": () => console.log(plan.version ?? "69.9.0"),
   pull: () => {
     put(".vercel/project.json", JSON.stringify({ settings: { rootDirectory: plan.rootDirectory ?? null } }));
@@ -72,6 +73,7 @@ const does = {
   "api projects": () => console.log(plan.project ?? JSON.stringify({ ssoProtection: { deploymentType: plan.protection ?? "all" }, protectionBypass: { MARKER: {} } })),
   "api domains": () => console.log(JSON.stringify({ domains: ["www.leafpeek.app", "leafpeek.app", "leafpeek-site.vercel.app"].map((name) => ({ name })) })),
   "api env": () => console.log(JSON.stringify({ envs: (plan.atVercel ?? ["SUPABASE_URL", "LEAFPEEK_CONTACT"]).map((key) => ({ key, target: ["production"], value: "MARKER" })) })),
+  "api security": () => console.log(plan.firewall ?? JSON.stringify(allSet())),
   "api deployments": () => console.log(JSON.stringify({ url: "old-one.vercel.app" })),
 };
 if (program === "npm" && !existsSync("package.json")) process.exit(4);

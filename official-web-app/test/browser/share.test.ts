@@ -7,7 +7,7 @@ import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
-import { makeRealReader, whySkipped } from "../real-reader.ts";
+import { makeHangingReader, makeRealReader, whySkipped } from "../real-reader.ts";
 import { Server } from "../server.ts";
 import { DEVELOPMENT_KEY } from "../settings.ts";
 import { Silent } from "../silent.ts";
@@ -497,6 +497,57 @@ it.each(["the button", "the browser"])("a share that %s ends leads back to the f
   await saysNoMore(page, CANNOT_SEE);
   expect((await calls(page)).every(({ inPress, readers }) => inPress && readers === 1)).toBe(true); // one reader all along
 }, 120_000);
+
+it("a slow computer is told what it misses for as long as it is slow, and one that is too slow where the faster LeafPeek is", async () => {
+  const page = await signedIn();
+  await toReading(page);
+  const [FEWER, TOO_SLOW] = ["This computer reads fewer pictures, so some gain messages can be missed.", "This computer is too slow to read the game in the browser."];
+  await set(page, { slow: "fewer" });
+  await says(page, FEWER);
+  await set(page, { slow: "too slow" });
+  await says(page, TOO_SLOW);
+  expect(await page.getByRole("link", { name: "LeafPeek installed on the computer is faster.", exact: true }).getAttribute("href")).toBe("https://github.com/brocef/LeafPeek");
+  await set(page, { slow: null });
+  await saysNoMore(page, TOO_SLOW);
+  expect(await running(page)).toBe(1);
+});
+
+describe("a plugin that never returns", () => {
+  const SILENT = /^LeafPeek has not answered for \d+ seconds\. A plugin may be stuck\.$/;
+  /** The seconds that the page may take to say so: 20, and what the start of the plugins and a slow computer add. */
+  const TOLD = 40_000;
+
+  it("is told, and LeafPeek is started without plugins; that one is turned off, and the others start", async () => {
+    makeHangingReader(join(folder, "hangs"), join(folder, "reader"), version);
+    front.reader = join(folder, "hangs");
+    const page = await signedIn();
+    await toReading(page);
+    await text(page, SILENT).waitFor({ timeout: TOLD });
+    await says(page, "What was read in the last seconds is lost.");
+    await there(page, button(page, "Start the reader again"));
+    expect(await running(page)).toBe(1); // nothing was ended
+
+    await press(page, "Start it without plugins");
+    await saysNoMore(page, SILENT);
+    await says(page, THE_CHECK);
+    await canPress(page, "Start", true);
+    await press(page, "Start");
+    await says(page, "LeafPeek runs without plugins. Turn the one that hung off in Settings, then start the others.");
+    await goTo(page, "#/");
+    await showsTheLevel(page);
+    expect(await pluginsRun(page)).toEqual([false, false, false]);
+
+    await goTo(page, "#/settings/debugger");
+    const run = page.getByRole("switch", { name: "Run", exact: true });
+    await expect.poll(() => run.getAttribute("aria-checked"), { timeout: LIMIT }).toBe("true");
+    await run.click();
+    await expect.poll(() => run.getAttribute("aria-checked"), { timeout: LIMIT }).toBe("false");
+    await press(page, "Start the plugins");
+    await expect.poll(() => page.evaluate(() => window.stand.view!.plugins.map(({ name, on }) => `${name} ${on}`)), { timeout: LIMIT })
+      .toEqual(["debugger false", "market_analyzer true", "progression_tracker true"]);
+    await saysNoMore(page, /^LeafPeek runs without plugins/);
+  }, 180_000);
+});
 
 describe("what LeafPeek keeps in this browser", () => {
   /** The types of the questions that the browser asked. Each is answered so that the page is left. */

@@ -95,6 +95,18 @@ export function keepingWords(keeping: SharingState["keeping"]): string[] {
   }
 }
 
+/** Where LeafPeek for the computer is found. */
+export const LEAFPEEK_ITSELF = "https://github.com/brocef/LeafPeek";
+export const INSTALLED_IS_FASTER = "LeafPeek installed on the computer is faster.";
+
+/** While the reader says nothing. In the check no plugin runs yet. */
+export const silentWords = (seconds: number, plugins: boolean): string => `LeafPeek has not answered for ${numberText(seconds)} seconds.${plugins ? " A plugin may be stuck." : ""}`;
+export const LOST_BY_IT = "What was read in the last seconds is lost.";
+export const START_AGAIN = "Start the reader again";
+export const START_WITHOUT = "Start it without plugins";
+export const WITHOUT_PLUGINS = "LeafPeek runs without plugins. Turn the one that hung off in Settings, then start the others.";
+export const START_PLUGINS = "Start the plugins";
+
 export const CANNOT_SEE = "LeafPeek cannot see the game. Choose the game's own window, not a tab or the whole screen. It must not be minimised, and your character must be in the game.";
 export const NORMAL_SIZE = "The game draws its interface at normal size. From a browser, LeafPeek then reads only the status bar: no map, inventory, shops or descriptions. "
   + "For double size, choose UI Size \"Ideal\" and a game window of 2560 × 1440. On a Mac's Retina screen the size is double already.";

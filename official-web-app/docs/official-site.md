@@ -2,7 +2,7 @@
 
 For who runs https://leafpeek.app. Nobody else needs this page: to host a copy of your own, see the [README](../README.md).
 
-Since 2026-12-23 anybody can open the site, and sign in with Discord. It is being tried out, and not announced: limits on requests are still missing. What the site keeps of a player stands at https://leafpeek.app/privacy.
+Since 2026-12-23 anybody can open the site, and sign in with Discord. It is being tried out, and not announced. What the site keeps of a player stands at https://leafpeek.app/privacy.
 
 ## What runs where
 
@@ -42,7 +42,7 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 
 `npm run site -- deploy`, with `main` checked out and no change that is in no commit. It takes these steps, and stops at the first that fails:
 
-1. Look at the settings, at `vercel`, at the commit, that Vercel has the address for players, and that it lets no stranger in.
+1. Look at the settings, at `vercel`, at the commit, that Vercel has the address for players, and that it lets no stranger in. It also looks at the firewall's rules ("Limits on requests", below). One that is missing stops nothing.
 2. Build from a fresh clone, and look for anything in the result that must not go up.
 3. Send it up, without the domain. Then ask for it as a stranger, who must get nothing.
 4. Change the database, and look that Supabase's own web access reaches no table.
@@ -52,6 +52,8 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 
 **A commit that has no reader for the browser** goes up without one, and the command says so.
 
+**A line that begins with "NOTE:"** names something to look at, and stops nothing. It comes once more at the end.
+
 **When it fails, the last lines say how things stand:**
 
 - **Up to step 3** the site is as it was.
@@ -60,7 +62,42 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 
 **Ctrl+C** stops it at the end of the step. A second one stops it at once, and may leave a folder `leafpeek-site-…` among the temporary files.
 
-**Before the first version with feedback goes up,** once: run `npm run site -- players`, paste the text that it prints into Supabase > SQL Editor, and press Run. Without it the command stops in step 4 and says so. A rule at Vercel's firewall that limits how large a request may be must let `/feedback` have 99,999 bytes. Then send one long problem yourself, in letters outside the Latin alphabet, and look that it is saved.
+**Before the first version with feedback goes up,** once: run `npm run site -- players`, paste the text that it prints into Supabase > SQL Editor, and press Run. Without it the command stops in step 4 and says so. The firewall's rule `Bodies` must be the one under "Limits on requests", which has a size of its own for `/feedback`. Then send one long problem yourself, in letters outside the Latin alphabet, and look that it is saved.
+
+## Limits on requests
+
+Vercel's firewall limits requests, so that one visitor cannot use up what is meant for all. The rules hold for every version, and a change of them needs no new one. `scripts/site/firewall.ts` has them word for word: whoever changes a number at Vercel changes it there too. **`Bodies` is not set yet** (2026-12-23), and until then each new version comes with a "NOTE:" about it.
+
+| Name | What it does |
+|---|---|
+| `Reader files` | One address gets at most 120 requests below `/reader/` in 10 minutes. After that it is answered 429 until the 10 minutes are over |
+| `Bodies` | Refuses a request that says its body has 10,000 bytes or more, and for `/feedback` 100,000 bytes or more. Refuses a request other than GET and HEAD that does not say how long its body is. The answer is 403 |
+| Bot Protection | Vercel's own look at whether a browser asks |
+
+**To set `Reader files`:** Vercel > the project > Firewall > Configure > New Rule.
+
+- If: Request Path, Starts with, `/reader/`
+- Then: Rate Limit, Fixed Window, 10 minutes, 120 requests, by IP Address, Too Many Requests (429)
+- Then Review Changes > Publish
+
+**To set `Bodies`:** in a terminal, with `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` set as in `settings/env.site.local`:
+
+```sh
+vercel firewall rules add --data '{"name":"Bodies","conditionGroup":[{"conditions":[{"type":"path","op":"neq","value":"/feedback"},{"type":"header","key":"content-length","op":"re","value":"^[0-9]{5,}$"}]},{"conditions":[{"type":"header","key":"content-length","op":"re","value":"^[0-9]{6,}$"}]},{"conditions":[{"type":"method","op":"ninc","value":["GET","HEAD"]},{"type":"header","key":"content-length","op":"nex"}]}],"action":{"mitigate":{"action":"log"}}}'
+vercel firewall diff
+vercel firewall publish
+```
+
+So it only logs at first. When the first command asks whether to publish at once, answer No and look at the difference. Then sign in, share the game, send an idea and sign out: Firewall > Traffic must show nothing for this rule. Then it is switched to refusing:
+
+```sh
+vercel firewall rules update "Bodies" --action deny
+vercel firewall publish
+```
+
+**To set Bot Protection:** Firewall > Rules > Bot Management > Bot Protection, then Review Changes > Publish.
+
+**To undo one:** `vercel firewall rules disable "<name>"`, then `vercel firewall publish`; or switch it off at the same place at Vercel, then Review Changes > Publish. Bot Protection has the choice "Off".
 
 ## What players report and suggest
 
@@ -89,6 +126,9 @@ npm run site -- feedback set <state> <id>            new, planned, done or decli
 | `/sign-out` answers 404 or 413 | No form reaches the app, so nobody could sign in or out. Vercel hands a body on without its length, and the app refused it; a developer has to look |
 | **A stranger gets an answer** | Look at once at Vercel > the project > Settings > Deployment Protection. "Vercel Authentication" must be on: for all addresses but our own domains, or for All Deployments when the site is meant to be closed |
 | The project is not closed to strangers | The same. Nothing was sent |
+| NOTE: a rule of the firewall is missing, switched off or another, or Bot Protection or the firewall is off | The version goes online all the same. Set it as "Limits on requests" says |
+| NOTE: whether the firewall holds the rules could not be seen | The version goes online all the same. Look yourself: Vercel > the project > Firewall |
+| NOTE: the reader has so many files | Raise the number of requests in the rule `Reader files` at Vercel, in `scripts/site/firewall.ts` and on this page |
 
 ## Another password or key
 

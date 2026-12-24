@@ -15,6 +15,15 @@ The reader is the branch `browser-reader` at `576c4538`. **Tried** means: tried 
 
 - **Python is loaded after the lock, not beside it.** Two tabs that shared at once downloaded the same files at once, and Chromium can then break one of the two off. For step 2: a reader that asks another one to let go (`take()`) may load Python meanwhile, since the other one has long finished its downloads.
 
+**Settled while steps 3 and 4 were built, on 2026-12-23,** before step 2:
+
+- **The "Run" switch showed each waiting plugin as off,** so the one that hung could not be turned off, as section 5 asks. The library's switch now shows the plugin's setting while it waits. The host's `on` stays false (criterion 11).
+- **In the check the strip's offer stands in the card,** without "Start it without plugins", since no plugin runs there. "Choose another window" no longer waits for a reader that hangs.
+- **A reader that hangs says nothing of the window either,** so the sentences about the window are left out beside the offer.
+- **The browser test stands in `share.test.ts`,** not in a file of its own, and gives out a changed copy of the reader's files in place of `context.route`.
+- **A page that asks the player something is not covered** (the comment of 2026-12-24), and a tab looks again for the others when the player comes back, and 3 seconds after its reader failed.
+- **Criterion 10** is proved with the reader's word put in by the test. That the reader says so after a minute of slow reading is proved by the library's own tests.
+
 **It is built in two parts.** Step 1, the lock, comes before child 9, which cannot keep data safely without it. The rest comes after child 9, since "Use it here" needs the other tab to save first.
 
 ## Capability changes

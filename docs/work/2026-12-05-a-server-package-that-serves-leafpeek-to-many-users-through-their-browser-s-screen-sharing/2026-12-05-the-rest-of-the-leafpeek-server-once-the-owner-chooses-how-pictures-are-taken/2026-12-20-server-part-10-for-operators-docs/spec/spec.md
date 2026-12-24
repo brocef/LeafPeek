@@ -3,6 +3,16 @@
 Written on 2026-12-23, the day on which https://leafpeek.app opened to everybody. "The parent" is `../../spec/spec.md`; "deleting" is the item `../2026-12-20-server-part-8-kept-between-visits/`; "saving" is `../2026-12-22-plugins-data-saved-in-the-browser-one/`.
 Paths are in `official-web-app/` unless they say otherwise. **Tried** means: tried for this spec against the tests' own sign-in program (2.200.0) and a made-up Discord. Nobody opened the real site's data for it.
 
+**Where part 2, the licences, was built otherwise than this spec says** (2026-12-23; the code holds)
+
+| This spec | Built |
+|---|---|
+| FFmpeg's text is in OpenCV's package (section 6) | That copy lacks the end of the LGPL's text. The whole one, from FFmpeg's source at 4.4.1, is in `tools/reader-licences/` |
+| SQLite and liblzma need no text (section 6) | Neither do the game's names and pictures: no licence covers them, and `licences.txt` says so |
+| The page's fixed text names FFmpeg, OSMS Data Explorer and Nexon (section 6) | Also the sentence that libjpeg's licence asks for: "This software is based in part on the work of the Independent JPEG Group" |
+| The pages' scripts hold React and Next.js (section 6) | Also SWC's helpers, process, core-js 3.38.1, whatwg-fetch 3.0.0, object-assign 4.1.1 and GitHub's mark. The page shows the text of each |
+| `tools/build_reader.py` stops when a part has no text | Also when a text in the folder is for another version than the list names |
+
 **This is not legal advice.** Section 7 names what the owner decides.
 
 ## Capability changes

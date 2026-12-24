@@ -9,6 +9,9 @@ export function stateOf(plugin: Pick<ViewPlugin, "problem" | "on">): PluginState
   return plugin.on ? "On" : "Off";
 }
 
+/** Whether it is on by its setting and has not begun: plugins that wait for the player's Start. It is off until then, and turning it off now keeps it from starting. */
+export const waitsToStart = ({ on, problem, entry }: Pick<ViewPlugin, "on" | "problem" | "entry">): boolean => !on && problem === "" && entry.started === true;
+
 /** The state's mark. The word is given by whoever draws it, in the accessible name and the tooltip. */
 export function StateMark({ state }: { state: PluginState }) {
   if (state === "Problem") return <span className="lp-state lp-state-problem lp-tone-bad" aria-hidden="true">✕</span>;

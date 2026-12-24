@@ -36,7 +36,7 @@ host.stop()                                      # plugins have 2 seconds to sav
 - `PushInput(pictures_from="windows")`, or `"mac"`, says which computer the pictures come from, so that the game's text is read with that
   computer's letters; without it, with a Mac's. `frames.pictures_from = "mac"` changes it at any time, before the first picture from there.
   A class built on `PushInput` may name it itself, with `pictures_from = "windows"` in the class; the program can still say another.
-- `Host(..., checking=True)` reads the pictures and starts no plugin until `host.begin()`, which starts those whose `started` setting is on.
+- `Host(..., checking=True)` reads the pictures and starts no plugin until `host.begin()`, which starts those whose `started` setting is on. Until then each plugin's `on` is `false`, and its `started` says whether it will start. A `turn` changes that.
   `begin()` raises `ValueError` on a host that is not checking.
 - `Host(..., hide_computer=True)` is for a player who is not at this computer: the logs and the view do not say where things are on it
   ("What a player's logs hide", below).
@@ -450,7 +450,7 @@ npm ci && npm run build:reader-page
 python tools/reader_page.py --open
 ```
 
-It gives out a small page on this computer alone, and takes nothing back. The page has a strip with the button to share, the numbers above, what an overlay would write on the game, and sentences on what is wrong. Below it are the library's
+It gives out a small page on this computer alone, and takes nothing back. The page has a strip with the button to share, the numbers above, what an overlay would write on the game, sentences on what is wrong, and links to the list of the reader's parts and to their licences. Below it are the library's
 pages. Its source is `web/local-app/reader/`. `--to FOLDER` writes everything into a folder for another web server.
 
 ## A host in a process of its own
