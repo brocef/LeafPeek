@@ -13,9 +13,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from leafpeek.helpers.rates import RateTracker
+from leafpeek.helpers.rates import SHORTEST, RateTracker
+from leafpeek.host.ui_parts import short_price
 from leafpeek.platform import in_a_web_page
-from leafpeek.plugin import Button, Event, Plugin, Row, State, Value, set_aside
+from leafpeek.plugin import Button, Cell, Event, Plugin, Row, Stat, State, Value, set_aside
 from leafpeek.plugins.progression_tracker.bag import END, TOP, WHOLE, Bag
 from leafpeek.plugins.progression_tracker.looks import ALL, NOT_ITS_END, NOTHING, PART, Looks
 
@@ -32,11 +33,21 @@ WAIT, EXP_GAP = 5, 1  # seconds
 LEVEL_AREA, EXP_AREA = "level_badge", "exp_text"  # the readers' names (status_bar.Level and status_bar.Exp), as in state.areas
 WAITS = "EXP waits: level not read"  # it is counted, in one lump if need be, once it can be told again
 TABS = ("equip", "use", "etc")  # the inventory's tabs in which drops are counted, as the inventory's value names them
+# The card on the web pages' Overview. Its numbers per hour are made anew at most every NEW_NUMBERS seconds, all at once: at every drawing they changed several times a
+# second. The time to the next level is left out from FAR on: in town it rises to days, which tells nothing.
+NEW_NUMBERS = 10  # seconds
+FAR = 10 * 3600  # seconds
+NOTHING_BELOW = "\u00a0"  # a figure on the card always has a line below it, so that nothing moves when one comes or goes
 
 
 def duration(seconds: float) -> str:
     minutes = int(seconds // 60)
     return f"{minutes // 60} h {minutes % 60:02} min" if minutes >= 60 else f"{minutes} min {int(seconds % 60):02} s"
+
+
+def in_minutes(seconds: float) -> str:
+    """The same without the seconds, which on the card would change all the time in the first hour."""
+    return duration(seconds) if seconds >= 3600 else f"{int(seconds // 60)} min"
 
 
 class Count(NamedTuple):
@@ -319,6 +330,9 @@ def _named(tabs: Sequence[str]) -> str:
 
 ASKS = f"Open your inventory and show {_named(TABS)}. Scroll each to its end, and show it again before you sell."
 ASKS_AGAIN = f"Show {_named(TABS)} again, so that new drops are checked"
+# On the card each stands on one line with its button, also in a window of 1,280 pixels and with Windows' own letters.
+ASKS_SHORT = f"Show your {_named(TABS)} tabs, each to its end "
+ASKS_AGAIN_SHORT = f"Show {_named(TABS)} again, to check new drops "
 SEEN = {ALL: "", NOT_ITS_END: " (not its end)", PART: " (only a part)"}  # what is said after a tab's name
 
 
@@ -346,6 +360,35 @@ def _nameless(session: Session) -> list[Row]:
     return [Row(f"{tab}: {said} count only from messages", wrap=True)]
 
 
+def _an_hour(rate: float | None, average: float | None) -> Cell:
+    """A figure per hour in a session: large the rate of the last 10 minutes, below it the average, both to three figures, and exact when pointed at."""
+    exact = [f"{number:,.0f} {of}" for number, of in ((rate, "in the last 10 minutes"), (average, "over the session")) if number is not None]
+    return Cell("–" if rate is None else short_price(rate), unit="last 10 min", note=NOTHING_BELOW if average is None else f"{short_price(average)} over the session",
+                hint="Per hour: " + ", ".join(exact) if exact else None)
+
+
+class Found(NamedTuple):
+    """What `rows` found out in the drawing just made, for the card. Finding it out a second time would change what the tracker remembers."""
+
+    unread: str | None = None  # the line about the level
+    request: tuple[str | Button, ...] = ()  # to show the inventory, in the card's words
+    exp: float | None = None  # per hour, as `RateTracker.per_hour` gives it
+    mesos: float | None = None
+    to_level: float | None = None  # seconds
+
+
+class PerHour(NamedTuple):
+    """The card's numbers per hour, which stay for NEW_NUMBERS seconds."""
+
+    of: tuple[object, ...]  # the session, whether it runs, since when, and since when the game is away: with another of these they are made anew at once
+    made: float
+    exp: float | None  # over the last 10 minutes
+    mesos: float | None
+    exp_average: float | None  # over the session, without its pauses
+    mesos_average: float | None
+    to_level: float | None
+
+
 class Tracker:
     def __init__(self) -> None:
         self.session: Session | None = None
@@ -366,6 +409,8 @@ class Tracker:
         self._keeps = True  # False when current.json could not be opened, or was damaged and could not be moved aside, so it must not be written over
         self._unread: tuple[float, float | None] | None = None  # since when the level is not read, and the accepted EXP's read_at then
         self._exp_read: float | None = None  # the last drawing at which the EXP read
+        self._found = Found()
+        self._per_hour: PerHour | None = None
 
     def open(self, folder: Path) -> None:
         self.folder = folder
@@ -544,6 +589,7 @@ class Tracker:
             if session is not None:
                 session.exp_read(exp_now)
         if session is None:
+            self._found = Found()
             return [Row(Button("Start session", self.start)), *([Row(self.notice, colour=RED)] if self.notice else [])]
         running = session.running_since is not None
         session.see(state, running or self._looks_on)
@@ -556,53 +602,72 @@ class Tracker:
             self._keep()
         if self._write_at is not None and self.now >= self._write_at:
             self._write()
-        if self.ended:
-            buttons = Row(Button("Start session", self.start), Button("Clear", self.clear))
-        else:
-            buttons = Row(Button("Pause", self.pause) if running else Button("Resume", self.resume), Button("End", self.end))
         at = self.now if running else session._paused_at if session._paused_at is not None else self.now
+        if running and session._away_since is not None:  # the session's time stands still while the game is away, and so do its rates
+            at = min(at, max(session._away_since, session.running_since))
         exp, mesos = session.exp_rate.per_hour(at), session.meso_rate.per_hour(at)
-        unread = self._level_unread(state, running)
-        return [buttons, *self._asks(running, state.scale),
+        unread, (asks, request) = self._level_unread(state, running), self._asks(running, state.scale)
+        to_level = self._to_level(state, exp)
+        self._found = Found(unread, request, exp, mesos, to_level)
+        return [Row(*self._buttons()), *asks,
                 *([Row(self.notice, colour=RED)] if self.notice else []),
                 Row(f"session {self._status():8}        {duration(session.length(self.now))}"),
                 Row(f"EXP gained              {session.exp:,}" + (f"   lost {session.lost:,}" if session.lost else "")),
                 *([Row(unread, colour=RED)] if unread else []),
                 Row(f"EXP per hour            {exp:,.0f}" if exp else "EXP per hour            -"),
-                Row(f"time to level           {self._to_level(state, exp)}"),
+                Row(f"time to level           {'-' if to_level is None else duration(to_level)}"),
                 Row(f"mesos                   {session.mesos:,}"),
                 Row(f"mesos per hour          {mesos:,.0f}" if mesos else "mesos per hour          -"),
                 *self._items(session)]
 
-    def _asks(self, running: bool, scale: int) -> list[Row]:
-        """The line that asks the player to show the inventory, if any."""
+    def _buttons(self) -> list[Button]:
+        """Those of the session as it is now, on the panel and on the card."""
+        if self.session is None:
+            return [Button("Start session", self.start)]
+        if self.ended:
+            return [Button("Start session", self.start), Button("Clear", self.clear)]
+        return [Button("Pause", self.pause) if self.session.running_since is not None else Button("Resume", self.resume), Button("End", self.end)]
+
+    def _asks(self, running: bool, scale: int) -> tuple[list[Row], tuple[str | Button, ...]]:
+        """The line that asks the player to show the inventory, if any, for the panel and in the card's shorter words."""
         if self._waits_for:
-            return [Row(f"Show {_named(self._still_waits_for())} once more, or click ", Button("Finish", self.finish), wrap=True)]
+            once_more = f"Show {_named(self._still_waits_for())} once more, or click ", Button("Finish", self.finish)
+            return [Row(*once_more, wrap=True)], once_more
         looks = self.session.looks
         if not running or self._asks_since is None or looks.shop_open(self.now):
-            return []
+            return [], ()
         # Inside a web page the pictures come from the browser, and at the interface's normal size no inventory is read there
         # (docs/compatibility.md). The scale is 1 also until it is known.
         if in_a_web_page() and scale == 1:
-            return []
+            return [], ()
         seen = {tab: looks.seen(tab) for tab in TABS}
         if self.now - self._asks_since >= ASK_FOR or all(what == ALL for what in seen.values()):
             self._asks_since = None
-            return []
+            return [], ()
         said = ", ".join(tab + SEEN[what] for tab, what in seen.items() if what != NOTHING)
-        return [Row(ASKS_AGAIN if self._asks_again else ASKS, wrap=True), Row(*([f"seen: {said}   "] if said else []), Button("Not now", self.not_now), wrap=True)]
+        not_now = Button("Not now", self.not_now)
+        return ([Row(ASKS_AGAIN if self._asks_again else ASKS, wrap=True), Row(*([f"seen: {said}   "] if said else []), not_now, wrap=True)],
+                (ASKS_AGAIN_SHORT if self._asks_again else ASKS_SHORT, not_now))
 
     @staticmethod
-    def _items(session: Session) -> list[Row]:
-        """Once a tab of the inventory was seen, each count says how sure it is."""
+    def _all_items(session: Session) -> tuple[str, int]:
+        """How many items were gained, and "at least " before it where a tab of the inventory was seen and the count is not sure."""
         if not session.looked:
-            items = session.items
-            return [Row(f"items                   {items.total():,}"), *(Row(f"{count:5,} × {name}") for name, count in items.most_common())]
+            return "", session.items.total()
         counts = session.counts()
-        names = Counter(count.name for count in counts)
         # A tab that was not seen whole at the start may have got more, whose messages were missed.
         sure = all(count.checked for count in counts) and all(session.looks.from_the_start(tab) for tab in TABS)
-        return [Row(f"items                   {'' if sure else 'at least '}{sum(count.gained for count in counts):,}"),
+        return "" if sure else "at least ", sum(count.gained for count in counts)
+
+    @classmethod
+    def _items(cls, session: Session) -> list[Row]:
+        """Once a tab of the inventory was seen, each count says how sure it is."""
+        at_least, total = cls._all_items(session)
+        if not session.looked:
+            return [Row(f"items                   {total:,}"), *(Row(f"{count:5,} × {name}") for name, count in session.items.most_common())]
+        counts = session.counts()
+        names = Counter(count.name for count in counts)
+        return [Row(f"items                   {at_least}{total:,}"),
                 *(Row(_said(count, names[count.name] > 1), wrap=True) for count in counts), *_nameless(session)]
 
     def _level_unread(self, state: State, running: bool) -> str | None:
@@ -627,6 +692,38 @@ class Tracker:
             return None
         return WAITS
 
+    def overview(self, state: State) -> list[Row | Stat]:
+        """The card on the web pages' Overview, from the drawing just made: always the same six parts, so that nothing on the page moves. It changes nothing that the panel or
+        the kept session shows."""
+        session = self.session
+        if session is None:
+            none = Cell("–", note=NOTHING_BELOW)
+            last = self.notice or "A session counts the EXP, mesos and items that you gain"
+            return self._card("no session", (none, none, none, none), (last,))
+        numbers, unread = self._numbers(session), self._found.unread
+        below = unread or (f"lost {session.lost:,}" if session.lost else NOTHING_BELOW)
+        figures = (Cell(number=session.exp, note=below, tone="warning" if unread else None), _an_hour(numbers.exp, numbers.exp_average),
+                   Cell(number=session.mesos, note=NOTHING_BELOW), _an_hour(numbers.mesos, numbers.mesos_average))
+        at_least, items = self._all_items(session)
+        level = f", level in {duration(numbers.to_level)}" if numbers.to_level is not None and 0 <= numbers.to_level < FAR else ""
+        last = (self.notice,) if self.notice else self._found.request or (f"{at_least}{items:,} item{'' if items == 1 else 's'} gained{level}",)
+        return self._card(f"{self._status()}, {in_minutes(max(0, session.length(self.now)))}", figures, last)
+
+    def _card(self, status: str, figures: tuple[Cell, Cell, Cell, Cell], last: tuple[str | Button, ...]) -> list[Row | Stat]:
+        names = "EXP gained", "EXP per hour", "Mesos gained", "Mesos per hour"
+        return [Row(*self._buttons(), f"  {status}", tone="neutral", wrap=True), *map(Stat, names, figures),
+                Row(*last, tone="bad" if self.notice else "neutral", mark="auto", wrap=True)]
+
+    def _numbers(self, session: Session) -> PerHour:
+        """The card's numbers per hour: those of the last drawing in which they were made, until NEW_NUMBERS seconds have passed or the session began, paused, went on or ended, or the
+        game went away or came back."""
+        of, kept = (session, session.running_since, session._paused_at, session._away_since, self.ended), self._per_hour
+        if kept is None or kept.of != of or not 0 <= self.now - kept.made < NEW_NUMBERS:
+            seconds, found = session.length(self.now), self._found
+            exp, mesos = (gained * 3600 / seconds if seconds >= SHORTEST else None for gained in (session.exp, session.mesos))
+            self._per_hour = kept = PerHour(of, self.now, found.exp, found.mesos, exp, mesos, found.to_level)
+        return kept
+
     def data(self) -> dict | None:
         """The session for programs and web pages."""
         if self.session is None:
@@ -637,12 +734,12 @@ class Tracker:
         return "ended" if self.ended else "running" if self.session.running_since is not None else "paused"
 
     @staticmethod
-    def _to_level(state: State, per_hour: float | None) -> str:
-        """From the EXP and its percentage, since there is no table of the EXP each level needs yet."""
+    def _to_level(state: State, per_hour: float | None) -> float | None:
+        """How many seconds until the next level. From the EXP and its percentage, since there is no table of the EXP each level needs yet."""
         if not per_hour or "exp_percent" not in state.values or not (percent := state.values["exp_percent"].value):
-            return "-"
+            return None
         exp = state.values["exp"].value
-        return duration((exp * 100 / percent - exp) / per_hour * 3600)
+        return (exp * 100 / percent - exp) / per_hour * 3600
 
 
 plugin, tracker = Plugin(), Tracker()
@@ -651,6 +748,7 @@ for kind in ("stint_started", "exp_progress", "died", "death_updated", "mesos_ga
 plugin.on_start(lambda: tracker.open(plugin.data_folder))
 plugin.on_end(tracker.close)
 plugin.draw(tracker.rows)
+plugin.overview(tracker.overview)
 plugin.data(tracker.data)
 
 if __name__ == "__main__":

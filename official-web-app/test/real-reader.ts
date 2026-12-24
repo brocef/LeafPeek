@@ -37,7 +37,7 @@ export function makeRealReader(folder: string): string {
   return version;
 }
 
-/** Writes leafpeek.zip anew, with an endless loop at the beginning of the Debugger's drawing. */
+/** Writes leafpeek.zip anew, with the Debugger on at first, and an endless loop at the beginning of its drawing. */
 const HANG = `
 import pathlib, sys, zipfile
 path = pathlib.Path(sys.argv[1])
@@ -47,12 +47,15 @@ name, = (name for name in files if name.endswith("plugins/debugger/main.py"))
 before = b"def draw(state: State) -> list[When]:\\n"
 assert files[name].count(before) == 1
 files[name] = files[name].replace(before, before + b"    while True: pass\\n")
+name, = (name for name in files if name.endswith("plugins/debugger/plugin.yaml"))
+assert files[name].count(b"\\non: false") == 1
+files[name] = files[name].replace(b"\\non: false", b"\\non: true")
 with zipfile.ZipFile(path, "w") as archive:
     for name, data in files.items():
         archive.writestr(name, data)
 `;
 
-/** Copies a reader that `makeRealReader` made, with the same version, in which the Debugger hangs as soon as it draws. */
+/** Copies a reader that `makeRealReader` made, with the same version, in which the Debugger is on at first and hangs as soon as it draws. */
 export function makeHangingReader(folder: string, from: string, version: string): void {
   cpSync(from, folder, { recursive: true });
   const [program, ...first] = findPython()!;

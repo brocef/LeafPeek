@@ -569,7 +569,7 @@ def test_today_s_drawing_reaches_a_display_converted():
     message = {"shapes": [{"shape": "text", "x": 1, "y": 2, "text": "hello", "colour": "#ffffff", "size": 12, "right": False}], "data": {"exp": [1, 2.5, None]},
                "panel": [{"colour": "#ffe060", "parts": [{"text": "12 kills"}, {"button": "Reset", "id": "r"}]}]}
     view = json.loads(json.dumps(host.Drawing.of(message).to_json()))
-    assert view == {"shapes": [label(1, 2, "hello")], "data": {"exp": [1, 2.5, None]}, "web_panel": None, "explains": [],
+    assert view == {"shapes": [label(1, 2, "hello")], "data": {"exp": [1, 2.5, None]}, "web_panel": None, "overview": None, "explains": [],
                     "panel": [{"type": "row", "pieces": [{"text": "12 kills"}, {"button": "Reset", "id": "r"}], "mono": True, "mark": "none", "tone": "neutral"}]}
     assert read(view)["panel"] == [{"type": "row", "tone": "neutral", "pieces": [{"text": "12 kills"}, {"button": "Reset", "id": "r"}], "mono": True,
                                     "mark": "none", "colour": None}]

@@ -4,7 +4,7 @@ import { readView, type ReadView } from "../src/read/view.js";
 
 const EMPTY: ReadView = {
   plugins: [],
-  reading: { state: "waiting", reason: null, per_second: null },
+  reading: { state: "waiting", reason: null, per_second: null, missed: false },
   declarations: {},
   settings: {},
   unsaved: {},
@@ -59,9 +59,9 @@ describe("readView", () => {
     const panel = [{ type: "row", pieces: [{ text: "12" }], mono: false, mark: "auto", colour: null, tone: "neutral" }];
     expect(view.plugins).toEqual([{
       name: "kills", title: "Kill Counter", on: true, problem: "", own_page: false,
-      settings: { started: true, kills_counted: 10 }, entry, panel, excerpt: panel, web_panel: null,
+      settings: { started: true, kills_counted: 10 }, entry, panel, excerpt: panel, web_panel: null, overview: null,
     }]);
-    expect(view.reading).toEqual({ state: "reading", reason: null, per_second: 4 });
+    expect(view.reading).toEqual({ state: "reading", reason: null, per_second: 4, missed: false });
     expect(view.declarations).toEqual({
       core: [{ name: "font_set", type: "text", default: "auto", description: "Letters.", minimum: null, maximum: null,
         restart: true, choices: ["auto", "crossover", "windows"] }],
@@ -79,6 +79,14 @@ describe("readView", () => {
       { type: "notice", text: "x", tone: "info" }, { type: "notice", text: "Needs a newer LeafPeek", tone: "unknown" }]);
     expect(given({ web_panel: [] })).toEqual([]);
     for (const none of [{}, { web_panel: null }, { web_panel: "x" }, { web_panel: { type: "notice" } }]) expect(given(none)).toBeNull();
+  });
+
+  it("reads the parts of a plugin's own card, and gives null when there are none, as from an older host", () => {
+    const given = (fields: object) => readView({ plugins: [{ name: "a", ...fields }] }).plugins[0].overview;
+    expect(given({ overview: [{ type: "notice", text: "x" }, { type: "gauge" }] })).toEqual([
+      { type: "notice", text: "x", tone: "info" }, { type: "notice", text: "Needs a newer LeafPeek", tone: "unknown" }]);
+    expect(given({ overview: [] })).toEqual([]);
+    for (const none of [{}, { overview: null }, { overview: "x" }, { overview: { type: "notice" } }]) expect(given(none)).toBeNull();
   });
 
   it("leaves out a plugin whose name is not text, and gives a title that is not text the name", () => {
@@ -108,10 +116,11 @@ describe("readView", () => {
 
   it("reads a reading it cannot read as waiting", () => {
     for (const reading of [{}, { state: "dancing" }, { state: 1 }, null]) {
-      expect(readView({ reading }).reading).toEqual({ state: "waiting", reason: null, per_second: null });
+      expect(readView({ reading }).reading).toEqual({ state: "waiting", reason: null, per_second: null, missed: false });
     }
     expect(readView({ reading: { state: "no_picture", reason: "minimized", per_second: null } }).reading)
-      .toEqual({ state: "no_picture", reason: "minimized", per_second: null });
+      .toEqual({ state: "no_picture", reason: "minimized", per_second: null, missed: false });
+    expect(readView({ reading: { state: "reading", per_second: 4, missed: true } }).reading.missed).toBe(true);
   });
 
   it("reads per_second only as a whole number of 0 or more, never throwing on one too large", () => {

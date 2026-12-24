@@ -12,6 +12,7 @@ import pytest
 from leafpeek.host import logs
 from system_help import unwritable
 import waiting
+from debugger_on import debugger_on
 
 TIME = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} [+-]\d{4}"
 
@@ -289,6 +290,7 @@ def test_with_another_data_folder_the_logs_are_in_its_logs_folder(tmp_path, monk
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path / "leafpeek"))
     (tmp_path / "leafpeek" / "settings").mkdir(parents=True)
     (tmp_path / "leafpeek" / "settings" / "core.yaml").write_text(f"data_folder: '{tmp_path / 'elsewhere'}'\n", encoding="utf-8")
+    debugger_on(tmp_path / "leafpeek")
     host, _, _ = run.build(Clips(PushInput()), False, data.leafpeek_folder(), data.data_folder())
     host.start()
     host.stop()
@@ -345,6 +347,7 @@ def test_no_log_keeps_other_players_names_shop_titles_or_chat(tmp_path, monkeypa
     more = tmp_path / "more"
     for part in ("colour", "shape", "text", "key", "row"):
         shutil.copytree(Path(__file__).parent / "plugins" / "spills", more / f"spills_{part}")
+    debugger_on(tmp_path / "player")
     host = Host(PushInput(), tmp_path / "player", [more])
     shop = {"title": TITLE, "seller": SELLER, "rows": [{"name": "Opal", "id": None, "category": "Etc", "count": 1, "per_bundle": 1, "price": 900,
                                                          "sold": False, "place": [0, 0, 200, 36]}]}
@@ -439,6 +442,7 @@ def test_the_game_s_window_found_and_lost_and_its_picture_s_size_are_each_one_li
 
 def test_what_open_logs_shows_for_a_host_here_and_for_a_core_elsewhere(tmp_path):
     """Criterion 13."""
+    debugger_on(tmp_path / "player")
     host = Host(PushInput(), tmp_path / "player")
     folder = tmp_path / "player" / "logs"
     assert logs.where("core", host) == (folder, "") and logs.where("debugger", host) == (folder, "")  # no file yet

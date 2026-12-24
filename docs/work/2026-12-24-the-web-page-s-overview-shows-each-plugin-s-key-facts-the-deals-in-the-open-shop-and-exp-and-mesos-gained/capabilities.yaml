@@ -1,0 +1,12 @@
+new: []
+changed:
+  - leafpeek.capabilities/tools/plugins-web-page
+  - leafpeek.capabilities/plugins/market-analyzer
+  - leafpeek.capabilities/plugins/progression-tracker
+  - leafpeek.capabilities/apps/displays
+removed: []
+taxonomy:
+  new: []
+  changed:
+    - leafpeek.taxonomy/web-app
+  removed: []

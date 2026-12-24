@@ -178,6 +178,7 @@ class Drawing:
     data: Any = None  # for programs and web pages
     explains: Telling = field(default_factory=dict)  # by the number of a part of the panel, what does not read and is told there, for the host's own words (leafpeek/host/now.py)
     items: frozenset[int] = frozenset()  # the IDs its tables name, gathered once here, so that no view has to look through it
+    overview: tuple[dict[str, Any], ...] | None = None  # parts of the plugin's own card on a web page's Overview; None when the plugin sent none
 
     @classmethod
     def of(cls, message: Mapping[str, Any], groups: Iterable[Group] = ()) -> Drawing:
@@ -193,10 +194,12 @@ class Drawing:
         try:
             shapes = tuple(check_grouped(entry, place := (f"shape {number}",), count, names, lambda one, place=place: check_shape(one, place, count))
                            for number, entry in enumerate(message["shapes"], 1))
-            panel, web_panel = tuple(check_panel(message["panel"], count, groups=names)), None
+            panel, web_panel, overview = tuple(check_panel(message["panel"], count, groups=names)), None, None
             explains = check_explains(message["explains"], len(panel), count) if message.get("explains") is not None else {}
-            if message.get("web_panel") is not None:  # counted with the panel: one drawing's limits hold both
+            if message.get("web_panel") is not None:  # counted with the panel: one drawing's limits hold all its lists
                 web_panel = tuple(check_panel(message["web_panel"], count, "web panel"))
+            if message.get("overview") is not None:
+                overview = tuple(check_panel(message["overview"], count, "overview"))
         except RecursionError:  # nested deeper than Python's own limit, far past what a part may be
             raise Wrong("the drawing is nested too deep") from None
         for found, most, what in ((count.shapes, MOST_DRAWN, "shapes"), (count.entries, MOST_PANEL, "panel entries"),
@@ -211,12 +214,13 @@ class Drawing:
             raise Wrong("its data cannot be sent as JSON") from None
         if len(encoded) > MOST_DATA:
             raise Wrong("too much data")
-        return cls(shapes, panel, web_panel, message.get("data"), explains, items_in([*panel, *(web_panel or ())]))
+        return cls(shapes, panel, web_panel, message.get("data"), explains, items_in([*panel, *(web_panel or ()), *(overview or ())]), overview)
 
     def to_json(self) -> dict[str, Any]:
         """The drawing as the view holds it: nothing in it that was not checked, and only the new forms."""
         return {"shapes": list(self.shapes), "panel": list(self.panel),
-                "web_panel": None if self.web_panel is None else list(self.web_panel), "data": self.data, "explains": sorted(self.explains)}
+                "web_panel": None if self.web_panel is None else list(self.web_panel),
+                "overview": None if self.overview is None else list(self.overview), "data": self.data, "explains": sorted(self.explains)}
 
 
 
@@ -237,7 +241,7 @@ class _Process:
         """`started` is called once the program runs, before anything it wrote is read. `tasks_folder`, given only to a plugin allowed
         to collect, is in its `hello`, and so is `pictures_from` with it when it is "mac" or "windows" (the computer the game's
         pictures come from); each `collect` it sends is passed to `on_collect`, on this run's reading thread, with no lock of the
-        run held. `hide` writes the folders LeafPeek knows by name in the texts of the panel and of the web panel, as in the plugin's log."""
+        run held. `hide` writes the folders LeafPeek knows by name in the texts of the panel, the web panel and the overview, as in the plugin's log."""
         self._prepare(manifest, data_folder, log_file, on_collect, hide)
         # In a group of its own (a process group on POSIX, a job object on Windows), so that Ctrl+C reaches only the host, which
         # then says goodbye, and every program it starts ends with it. PYTHONUTF8: a Python plugin writes UTF-8 on Windows too.
@@ -473,7 +477,7 @@ class _Process:
             drawing = Drawing.of(message, self._groups)
             if (hide := self._hide) is not None:  # an error that the plugin library shows there can name a file
                 cleaned = lambda parts: with_texts(parts, lambda text: hide(text, theirs=True))  # noqa: E731
-                drawing = replace(drawing, panel=cleaned(drawing.panel), web_panel=cleaned(drawing.web_panel))
+                drawing = replace(drawing, panel=cleaned(drawing.panel), web_panel=cleaned(drawing.web_panel), overview=cleaned(drawing.overview))
         except Wrong as error:
             why = str(error)
         except Exception as error:  # a fault of the check itself: its message may quote what was sent

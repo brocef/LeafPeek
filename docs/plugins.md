@@ -4,14 +4,14 @@ LeafPeek's core reads the game. Everything that does something with it is a plug
 
 A plugin is one of several ways to build on LeafPeek; [for-developers.md](for-developers.md) compares them. What the Progression Tracker and the Market Analyzer show is explained in [bundled-plugins.md](bundled-plugins.md).
 
-`.venv/bin/leafpeek run` starts the core and every plugin, and shows them on a web page at http://127.0.0.1:8770 (below). `.venv/bin/leafpeek run --overlay` also draws them on the game, as follows. At the top of the game, just right of the minimap, is the **dock**: LeafPeek's mark (drag it to move the dock), a chip for each plugin with a card, a problem or off (its dot says which; a click folds or unfolds its card, or opens the settings window at a plugin with a problem or off), a quiet "Capture in N" while a delayed capture counts down, and the Settings and Hide buttons. Hide hides every drawing at once and leaves only the mark and Show. Each plugin's panel is a **card** in a column on the left under the minimap: one surface with its title bar (click it to fold the card to its title, drag it to move the card) and at most 14 lines, then "N more", which shows the rest. Problems and reports are **notices** under the dock, one line each with its colour and mark, the worst first; past three, "N more in Settings" opens the settings window. The dock, the cards and the notices keep clear of what LeafPeek reads (the status bar, the shops, the inventory, the gain messages and the rest of the areas it reads, and the minimap up to its right edge) and of a fixed allowance for the chat box; a card whose room shrinks, at the bottom of its column or above something in the middle of it, shows fewer lines (at least 4) where it is, a card with no free place is folded to its title (click the title to open it anyway), "N more" shows the lines that fit below the card where it is (when even those are not all of them, the card scrolls: its foot
+`.venv/bin/leafpeek run` starts the core and every plugin that is on, and shows them on a web page at http://127.0.0.1:8770 (below). `.venv/bin/leafpeek run --overlay` also draws them on the game, as follows. At the top of the game, just right of the minimap, is the **dock**: LeafPeek's mark (drag it to move the dock), a chip for each plugin with a card, a problem or off (its dot says which; a click folds or unfolds its card, or opens the settings window at a plugin with a problem or off), a quiet "Capture in N" while a delayed capture counts down, and the Settings and Hide buttons. Hide hides every drawing at once and leaves only the mark and Show. Each plugin's panel is a **card** in a column on the left under the minimap: one surface with its title bar (click it to fold the card to its title, drag it to move the card) and at most 14 lines, then "N more", which shows the rest. Problems and reports are **notices** under the dock, one line each with its colour and mark, the worst first; past three, "N more in Settings" opens the settings window. The dock, the cards and the notices keep clear of what LeafPeek reads (the status bar, the shops, the inventory, the gain messages and the rest of the areas it reads, and the minimap up to its right edge) and of a fixed allowance for the chat box; a card whose room shrinks, at the bottom of its column or above something in the middle of it, shows fewer lines (at least 4) where it is, a card with no free place is folded to its title (click the title to open it anyway), "N more" shows the lines that fit below the card where it is (when even those are not all of them, the card scrolls: its foot
 says which lines it shows, Up and Down move it a line, and so does the mouse wheel over the card on the Mac, and on Windows
 where Windows gives the overlay the wheel; while it scrolls, the card's body takes the mouse, so clicks there do not reach the
 game until "Fewer" closes it), and anything with no free place even so, or dragged over something read, is drawn faint until the mouse is over it. An item description that follows the mouse fades what it meets rather than moving it. Settings opens the settings window, which can be moved by its title bar and is kept where it was left. It lists every plugin (on, on but hidden, or off with its problem); for the one chosen, Configure opens its settings file in a text editor, Start or Stop starts or stops it, Open logs shows its log in Finder, and Report issue opens LeafPeek's issues page. Under **On this overlay** stand the overlay's own settings: Show on game shows or hides the chosen plugin while it keeps running, a switch for each group of its drawings hides that group alone, and the text size and Hide all drawings are for all plugins. For LeafPeek itself the window saves the game's picture as it is now (Capture: a recording of one picture, `capture-` and the time, in the recordings folder; see `docs/recordings.md`; ▾ and ▴ beside it set a delay of up to 30 seconds, counted down on the game, so that the mouse can be put on an item first; a delayed capture closes the window), opens the captures' folder (View screenshots), `settings/core.yaml` (Configure) and the core's log (Open logs), reports an issue, opens the web page in the browser (Open web UI), hides every drawing, and shuts LeafPeek down (after a second click). Clicks on the window never reach the game. The overlay's own settings are in `~/LeafPeekData/overlay.json`, with the places the player dragged things to, for each resolution of the game, and the folded cards, for every resolution (docs/displays.md, "The overlay's own settings").
 
 | Comes with LeafPeek | |
 |---|---|
-| Debugger | everything that is read and where, with each item outlined and described, and what was noticed last; and what was read before, in violet with its age, where the mouse covers it now; and each part that does not read, with the reason; each kind of drawing can be hidden on the overlay ("Groups of drawings", below) |
+| Debugger | **off until you turn it on,** with Run on its page of the web page or Start in the overlay's settings window; everything that is read and where, with each item outlined and described, and what was noticed last; and what was read before, in violet with its age, where the mouse covers it now; and each part that does not read, with the reason; each kind of drawing can be hidden on the overlay ("Groups of drawings", below) |
 | Progression Tracker | EXP, mesos and items in sessions that you start, pause and end, the items from the game's messages and from the inventory when you show it, for which it asks at the start, after a shop or a pause, and at the end; in a panel of its own and nothing else on the game; Show on game in the overlay's settings window hides the panel, and it keeps tracking and saving the session while hidden; it counts EXP even while the level is not read, and says when EXP waits because the level is not read |
 | Market Analyzer | what player shops offer and sell, and at what price; beside each row of another player's shop, on the game, how far it is from what the item sold for, green for good deals and red for bad ones, or `-` where too few were seen sold, the price read there and that sold value, and the last price you listed that item for in your own shop; beside the rows of your own shop the same with both market values, sold and listed, without that last price, and with a black percent; beside a sold row only its price and market values, light on dark; beside equipment that can be scrolled, that a hover has still to read its stats, which are then kept with its price, and for later visits of the shop, and once they are read the market value of pieces with the same main stats and enhancements left, or the few prices there are, and what a clean, average one goes for; while the mouse is on such a piece, what is missing to keep its stats and what to do; a web page that says what was read of the item under the mouse, shows the same for the shop open now, with the stats read, lists every recorded item with its icon, what it sold for, what it is listed for and how its price went over 7 days, for equipment that can be scrolled those of a clean, average piece, opens an item under its row or by a search (both market values, your last price, history and who lists it now, and for equipment that can be scrolled the same for pieces with other stats, picked by buttons, with each piece's stats and what was sold in the last 30 days), and shows the newest listings. Below a hovered scrolled item's description, what it would cost on average to make from a clean one, and how far the asking price is from that (`leafpeek price` gives the same by hand) |
 
@@ -218,7 +218,7 @@ for one in state.unread:
 - **For showing only.** It changes no value: go by `state.values` for what was read.
 - **A browser can send parts of a picture.** What was said of a panel that was not looked for stays, as long as its place is known. A `box` has none, so it is said only by a picture that looked.
 - **More codes will come.** Say something general for one you do not know.
-- **To see them,** turn on the Debugger. It outlines each part, also those of your own reader, and says its part, code and facts. It leaves out what the host could not draw, such as a place farther than 20,000 pixels from 0, and says how many.
+- **To see them,** turn on the Debugger, which is off at first: Run on its page of the web page, or Start in the overlay's settings window. It outlines each part, also those of your own reader, and says its part, code and facts. It leaves out what the host could not draw, such as a place farther than 20,000 pixels from 0, and says how many.
 
 **The item descriptions** (`descriptions`). The fact `box` is 1 for the item under the mouse, 2 for the worn one beside it.
 
@@ -252,17 +252,40 @@ def page(state):
     return [Input("search", "Search", search), Table(["Item", "Price"], rows())]
 ```
 
-- **Who draws it:** the plugin's own page on LeafPeek's web page, in place of the panel. The overlay and the Overview go on drawing the panel.
+- **Who draws it:** the plugin's own page on LeafPeek's web page, in place of the panel. The overlay goes on drawing the panel, and so does the plugin's card on the
+  Overview, unless the plugin gives that card itself (below).
 - **When it is asked:** right after `draw`, with the same state, at every drawing. Keep what is slow to work out until something changes.
 - **What it may hold:** parts, as in the panel, and no shapes. Clicks, typing and paging work as in the panel. No id may be in both.
-- **What it counts for:** the limits below count the panel and the web panel together.
+- **What it counts for:** the limits below count all the lists of a drawing together.
 - **Errors:** one in this function shows on the plugin's page, and the panel and the shapes are still drawn. One in `draw` shows in the panel,
-  so on the overlay and the Overview, and the page still draws the web panel.
+  so on the overlay, and on the Overview, and the page still draws the web panel.
 
 A plugin without one has its panel drawn everywhere. An older LeafPeek ignores the web panel and draws the panel.
 
 A web page keeps what the player typed, opened or sorted only while a part keeps its place in the list, so always give the same parts in the
 same order, and an empty one rather than none.
+
+**The plugin's card on the Overview.** The web page's Overview has a card for each plugin, which the player looks at for a second while playing. Without more it draws the
+first stat or section of the panel, or else its first three parts. A plugin that knows better what matters gives a third list of parts:
+
+```python
+@plugin.overview                 # what the plugin's card on the Overview shows
+def card(state):
+    return [Stat("Kills", kills), Stat("Kills per hour", rate), Row("last one 8 s ago")]
+```
+
+- **Who draws it:** the Overview alone. These cards stand first there, before the core's own. The overlay and the plugin's own page do not draw it.
+- **When it is asked:** last, after `draw` and the web panel, with the same state, at every drawing. It should change nothing that the plugin remembers.
+- **What it may hold:** parts, and no shapes, no `When` and no `Explains`: "What is read" stands on the same page. The limits below count it with the other lists.
+- **Ids:** an id may be in the card and also in the panel or the web panel, if it does the same there. So `Button("Pause", tracker.pause)` can be in both. A function made anew each time, such as a `lambda`,
+  is not the same, and the choices of a `Chips` part never are. Within the card an id stands once.
+- **Errors:** one in this function shows on the card alone. After one in `draw` the card shows that error and the function is not asked, since it would show old figures as if they were current.
+- **Room:** a card always has room for 288 pixels of parts, the line about a problem of your plugin included, so that nothing below it moves while less than that is in it. It gets higher when more is in it.
+  Always give the same parts in the same order: an empty row, or a stat with `–`, rather than none.
+- **How it is laid out:** stats stand two beside two, and every other part takes the whole width. The columns of a table have fixed widths, 48% for the first and the rest shared by the others, whatever is in them,
+  so use at most four. A long text wraps.
+
+A plugin that gives none keeps the card made from its panel. An older LeafPeek ignores the list and draws that card too.
 
 **Tones** (`TONES` in the kit):
 
@@ -393,7 +416,7 @@ yield the overlay's own `Box`, `Text` and `Line` (from `leafpeek.overlay`); thei
 shape drawn without it. For a thicker line or outline, or a tone, use the kit's `Line` and `Outline` above, whose `thickness` is part
 of the protocol. The overlay draws a thickness of 1 or 2 as that many times the interface scale, and a `remembered` outline dashed.
 
-**Limits.** They count the panel and the web panel together. A drawing beyond one is refused whole (see "In another language"):
+**Limits.** They count the panel, the web panel and the card on the Overview together. A drawing beyond one is refused whole (see "In another language"):
 
 | Limit | Value | What counts |
 |---|---|---|
@@ -401,10 +424,10 @@ of the protocol. The overlay draws a thickness of 1 or 2 as that many times the 
 | panel entries | 1,500 | parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges; not rows from before UI parts |
 | shapes and rows from before UI parts | 2,000 together | shapes, and the pieces of rows without a `type` (a row with no pieces counts as one), counted as before UI parts |
 | chart points | 4,000 | each series point, each band's point and each spark number |
-| letters | 20,000 | every text and id in the drawing, shapes, panel and web panel together: a button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice |
+| letters | 20,000 | every text and id in the drawing, shapes, panel, web panel and overview together: a button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice |
 | ids | 200, each at most 500 letters | everything that can be clicked, typed in or paged |
 | buttons in rows | 30 | the buttons in `row` parts: each is a window on today's overlay |
-| one text | 500 letters | every text but a button's |
+| one text | 500 letters | every text but a button's. The kit cuts the text of an error that it shows in place of a list, and your plugin's log has all of it |
 | button text | 40 letters | a row's button, a value's `button`, an `input`'s `button` and a choice |
 
 They were measured: a drawing at every limit at once, written with letters outside the basic range (each 12 bytes in JSON) and
@@ -560,7 +583,8 @@ def draw(state):
 - **Several parts in one sentence** of LeafPeek's: it gives way where the plugin tells of each of them, in one drawn part or in several.
 - **The worn item** beside the hovered one: LeafPeek's sentence about it never gives way, whatever is marked.
 - On the web page, the Overview's "What is read" says it, so the plugin's card there leaves marked parts out. The plugin's own page has them.
-- `Explains` is for parts at the top of the panel, not for shapes and not for a web panel. An older LeafPeek draws a marked part like any other.
+  A plugin that gives the card itself (`plugin.overview`) says there what follows from it, such as that nothing is recorded, and not what does not read.
+- `Explains` is for parts at the top of the panel, not for shapes, not for a web panel and not for the card on the Overview. An older LeafPeek draws a marked part like any other.
 
 ## On a web page, and for other programs
 
@@ -736,6 +760,9 @@ shapes `box` and `text` (`{"shape": "text", "x": 5, "y": 6, "text": "+8%", "colo
 
 `web_panel` is optional: a list of parts like `panel`, which web pages draw in place of it ("Parts for web pages alone" above). Leave it out,
 or send `null`, for none; an empty list is a page with nothing on it. Its places are named `web panel 2` in a refusal.
+
+`overview` is optional in the same way: a list of parts, which the web page's Overview draws on the plugin's card ("The plugin's card on the Overview" above). Leave it out, or send
+`null`, for a card made from the panel. No part in it has a `when`. The host does not look whether an id does the same as elsewhere in the drawing: a click comes with the id alone. Its places are named `overview 2` in a refusal.
 
 **The host checks the newest drawing**, and refuses one it cannot use whole: a part, shape, tone, mark or field it does not know, a
 value of the wrong kind, a number out of range, a drawing beyond a limit, a line too long to be a message (1 MB), or a line

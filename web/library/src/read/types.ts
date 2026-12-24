@@ -180,5 +180,7 @@ export interface ReadPlugin {
   panel: ReadPart[];
   /** The parts a web page draws in place of the panel, or null when the plugin sends none (or the host is an older one). */
   web_panel: ReadPart[] | null;
+  /** The parts of its own card on the Overview, or null when the plugin sends none (or the host is an older one). */
+  overview: ReadPart[] | null;
   shapes: ReadShape[];
 }

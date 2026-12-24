@@ -136,7 +136,6 @@ class Shown:
             self.host = DrivenHost(self._frames, folder)
             self.host.start()
             try:
-                self.host.send({"type": "turn", "plugin": "debugger", "on": False})
                 self._play()
             except BaseException:
                 self.host.stop()
@@ -250,16 +249,16 @@ def overlay(size: tuple[int, int]) -> Picture:
 
 # Every picture that can be made, and how. A page that has changed needs only its name on the command line.
 PICTURES = {
-    "market-analyzer": page("plugin/market_analyzer", (1120, 850)),
-    "overview": page("overview", (1120, 760)),
+    "market-analyzer": page("plugin/market_analyzer", (1120, 867)),
+    "overview": page("overview", (1200, 812)),  # from this width on the plugins' cards stand side by side, and here their second row ends
     "overlay": overlay((960, 480)),
 }
-IN_README = ("overlay", "market-analyzer")  # made when none is named
+IN_README = ("overlay", "overview", "market-analyzer")  # made when none is named
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Makes the README's pictures, from invented data.")
-    parser.add_argument("pictures", nargs="*", metavar="PICTURE", help=f"which ones: {', '.join(PICTURES)}; without any, {' and '.join(IN_README)}, which the README shows")
+    parser.add_argument("pictures", nargs="*", metavar="PICTURE", help=f"which ones: {', '.join(PICTURES)}; without any, {', '.join(IN_README)}, which the README shows")
     parser.add_argument("--to", type=Path, default=TO, metavar="FOLDER", help="where to write them, to look at them first; else docs/screenshots")
     given = parser.parse_args()
     chosen = given.pictures

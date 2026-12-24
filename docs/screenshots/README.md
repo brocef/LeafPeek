@@ -5,6 +5,7 @@ They show LeafPeek's own web page and overlay, with invented data: the shops, th
 | Picture | What it shows |
 |---|---|
 | `overlay.png` | The overlay beside a shop. A plain sketch stands in the place of the game |
+| `overview.png` | The web page's Overview, with an open shop and a running session |
 | `market-analyzer.png` | The Market Analyzer's page, with an open shop |
 
 ## Names
@@ -21,13 +22,13 @@ None of the game's own drawings may be in them either.
 After a page or the overlay has changed, at the repository's root:
 
 ```sh
-.venv/bin/python tools/readme_pictures.py            # both
+.venv/bin/python tools/readme_pictures.py            # all of them
 .venv/bin/python tools/readme_pictures.py overlay    # only this one
 ```
 
 - **It needs** the `dev` extra ([CONTRIBUTING.md](../../CONTRIBUTING.md#setting-up)) and a Chromium, Chrome or Edge, which it runs without a window. The overlay's picture needs a Mac or Windows.
 - **Look at each picture** before you commit it. `--to FOLDER` writes them somewhere else first.
-- **It can also make `overview`,** a picture of the Overview. To show another picture in the README, add its name to `IN_README` in the script.
+- **To show another picture in the README,** add it to `PICTURES` and its name to `IN_README` in the script.
 - **The README links to them by their full address on GitHub,** so that they show elsewhere too. A new picture therefore shows there only once it is in `main`.
 - **A picture has at most 300 KB.** The script stops when one has more: give it a smaller size in `PICTURES`.
 - **Each picture in the README** has an `alt` text that says what it shows. Change it when the picture shows something else.

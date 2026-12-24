@@ -298,7 +298,7 @@ class Host:
                 "notice": "   ".join(n["text"] for n in notices), "settings": dict(self._values[CORE]),
                 "values": self._status_bar_values(now),
                 "reading": {"state": reading.state, "reason": reading.reason.value if reading.reason is not None else None,
-                            "per_second": reading.per_second},
+                            "per_second": reading.per_second, "missed": reading.state == "reading" and self._now.missed},
                 "now": self._now.entries({p.manifest.name: drawing.explains for p, drawing in plugins if p.on and not p.shown_problem}) if reading.state == "reading" else [],
                 "declarations": self._declarations(),
                 "plugins": [self._plugin_view(p, drawing) for p, drawing in plugins],

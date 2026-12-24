@@ -517,6 +517,17 @@ def actions_of(items: Iterable[Any]) -> dict[str, dict[str, Callable | None]]:
     return found
 
 
+def with_card(actions: dict[str, dict[str, Callable | None]], parts: Iterable[Any]) -> dict[str, dict[str, Callable | None]]:
+    """`actions` with those of the plugin's own card on the Overview. An id may stand in both when it does the same there: the same kind, and an equal
+    function. ValueError for one that would do something else, and for two things with one id within the card."""
+    card = actions_of(parts)
+    for kind, own in card.items():
+        for key, action in own.items():
+            if any(key in others and (other != kind or others[key] != action) for other, others in actions.items()):
+                raise ValueError(f"the id {key!r} would do something else here than elsewhere in the plugin")
+    return {kind: {**actions[kind], **own} for kind, own in card.items()}
+
+
 __all__ = ["BIGGEST", "MARKS", "TIME_FORMS", "TONES", "Band", "Button", "Cell", "Chart", "Chips", "Choice", "Input", "Label", "Line",
            "Notice", "Outline", "Pairs", "Part", "Progress", "Reference", "Row", "Section", "Series", "Shape", "Stat", "Table",
-           "TableRow", "TimeRange", "actions_of", "value_message"]
+           "TableRow", "TimeRange", "actions_of", "value_message", "with_card"]
