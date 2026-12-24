@@ -51,6 +51,7 @@ class Learner:
         colours are near the game's, never exact, so a picture learned from one would be a slightly wrong copy, and a name learned from
         the Mac's pictures could be given to the wrong one (docs/items.md)."""
         readings, new = dict(readings), []
+        before, self._pointed = self._pointed, None  # so a picture without a description ends what the one before said
         if any(area.browser for area in areas.values()):
             return readings, new
         open_ = {name: readings[name].value for name in ("inventory", "shop", "descriptions") if name in areas and name in readings and readings[name].value is not None}
@@ -66,17 +67,18 @@ class Learner:
         if "shop" in open_:
             new += self._shop(pixels, corner["shop"], open_["shop"], free)
         if "inventory" in open_:
-            pointed = self._under_mouse(pixels, corner, open_) if "descriptions" in open_ else None
+            pointed = self._under_mouse(pixels, corner, open_, before) if "descriptions" in open_ else None
             readings["inventory"] = Reading.of(self._inventory(pixels, corner["inventory"], open_["inventory"], free, pointed))
         return readings, new
 
-    def _under_mouse(self, pixels: np.ndarray, corner: Mapping[str, tuple[int, int]], open_: Mapping[str, object]) -> tuple[tuple[int, int], str] | None:
+    def _under_mouse(self, pixels: np.ndarray, corner: Mapping[str, tuple[int, int]], open_: Mapping[str, object],
+                     before: tuple[tuple[int, int], str] | None) -> tuple[tuple[int, int], str] | None:
         """The place of the slot under the mouse and the name that its description gives it, when both are certain: the description shows that
-        slot's picture, it could belong to no other slot, and the picture before said the same, since a description can be one picture
-        behind the mouse. A name that this contradicts is taken from the slot's picture."""
+        slot's picture, it could belong to no other slot, and the picture before said the same (`before`), since a description can be
+        one picture behind the mouse. A name that this contradicts is taken from the slot's picture."""
         item: Description = open_["descriptions"][0]  # the item under the mouse comes first
         value: inventory.Inventory = open_["inventory"]
-        found, before, self._pointed = [], self._pointed, None
+        found = []
         if item.place is None or item.at_edge or (large := _large(pixels, corner["descriptions"], item)) is None:
             return None
         points = [tuple(corner["descriptions"][n] + point[n] - corner["inventory"][n] for n in (0, 1)) for point in hovered_points(item)]
@@ -171,7 +173,8 @@ class Learner:
             if pointed is not None and slot.place[:2] == pointed[0]:
                 if slot.name != pointed[1]:
                     item = items.named(pointed[1], among=items.in_tab(value.tab))
-                    slot = replace(slot, name=pointed[1], count=slots.count(picture, hand=hand(slot)), id=item.id if item else None, covered=None)
+                    band = slots.count_covered(slots.cooldown_top(picture))
+                    slot = replace(slot, name=pointed[1], count=slots.count(picture, cooldown=band, hand=hand(slot)), id=item.id if item else None, covered=None)
                 done.append(slot)
                 continue
             if slot.name in doubted:

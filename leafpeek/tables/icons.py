@@ -74,6 +74,8 @@ def name_in_tab(name: str, tab: str | None) -> str | None:
     among = items.in_tab(tab)
     for others in _others(name).values():
         for item in filter(None, map(items.by_id, others)):
-            if (among is None or item.category in among) and not (tab == "equip" and item.cash):  # the Cash Shop's equipment is in the decoration tab
+            if tab in ("equip", "deco") and item.cash != (tab == "deco"):  # the Cash Shop's equipment is in the decoration tab, all other in the equip tab
+                continue
+            if among is None or item.category in among:
                 return None
     return name

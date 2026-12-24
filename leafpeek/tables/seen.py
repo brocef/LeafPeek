@@ -56,13 +56,23 @@ def _check(kept: object) -> None:
         if not FINGERPRINT.fullmatch(fingerprint):
             raise ValueError(f"the picture {fingerprint[:100]!r} is not named by a fingerprint")
         if not isinstance(entry, dict) or not (_text(entry.get("name"), empty=True) and type(entry.get("shared")) is bool
-                                               and _text(entry.get("first_seen"))):
+                                               and _text(entry.get("first_seen")) and _text(entry.get("other"), empty=True)):
             raise ValueError(f"the entry of the picture {fingerprint} is not of the right kind")
 
 
+def _contradicts(fingerprint: str, other: str | None) -> bool:
+    """Whether this name, seen beside a picture that comes with LeafPeek, says that another item has the picture too. Only a whole name that the
+    tables have does: a letter can be misread. Not when the list of shared pictures knows both, since that already tells them apart by the
+    inventory's tab (`icons.name_in_tab`)."""
+    own = items.pictured(fingerprint)
+    return (own is not None and other is not None and not other.endswith("...") and items.known(other) and straight(other) != straight(own)
+            and not icons.same_picture(own, other))
+
+
 def _taken(entries: Mapping[str, dict]) -> set[str]:
-    """The pictures of this list that come with LeafPeek and give no name any more (`SeenItems.picture`)."""
-    return {f for f, entry in entries.items() if entry["shared"] and items.has_picture(f)}
+    """The pictures of this list that come with LeafPeek and give no name now (`SeenItems.picture`). Asked anew each time, so that a name comes back
+    when the tables of a later LeafPeek settle it."""
+    return {f for f, entry in entries.items() if entry["shared"] and _contradicts(f, entry.get("other"))}
 
 
 class SeenItems:
@@ -158,19 +168,20 @@ class SeenItems:
             self._unsaved.add(fingerprint)
             self._changed = True
         # A name kept from before the table had the item has the straight apostrophe, as it was read; the table's may have the curly one
-        if name and (entry["name"] is None or straight(name) != straight(entry["name"])) and not entry["shared"]:
+        known = entry["name"] is not None and name and icons.same_picture(entry["name"], name)  # the inventory's tab tells which it is (`icons.name_in_tab`)
+        if name and (entry["name"] is None or straight(name) != straight(entry["name"])) and not entry["shared"] and not known:
             entry.update({"name": name} if entry["name"] is None else {"name": None, "shared": True})
             self._changed = True
         return False
 
     def _contradict(self, fingerprint: str, name: str | None) -> None:
-        """Marks a picture that comes with LeafPeek under another item's name than this one: two items have it, so it names neither any more.
-        Not when the list of shared pictures knows both, since that already tells them apart by the inventory's tab (`icons.name_in_tab`)."""
-        own = items.pictured(fingerprint)
-        if name is None or own is None or straight(name) == straight(own) or icons.same_picture(own, name) or fingerprint in _taken(self._pictures):
+        """Marks a picture that comes with LeafPeek under another item's name than this one: two items have it, so it names neither, as long as
+        that holds (`_contradicts`)."""
+        if not _contradicts(fingerprint, name) or fingerprint in _taken(self._pictures):
             return
-        self._pictures[fingerprint] = {"name": None, "shared": True, "first_seen": _now()}
+        self._pictures[fingerprint] = {"name": None, "shared": True, "first_seen": _now(), "other": name}
         self._changed = True
+        log.info("the picture of %s was seen with the name %s, so it names neither from now on", items.pictured(fingerprint), name)
 
     @property
     def doubted(self) -> frozenset[str]:
@@ -256,7 +267,11 @@ class LearnedPictures:
         if items.shipped(fingerprint):
             self._art[fingerprint] = None
             return
-        art = pictures.read(self._folder / f"{fingerprint}.png")
+        file = self._folder / f"{fingerprint}.png"
+        if items.has_picture(fingerprint) and not file.exists():  # only its name was contradicted, so no picture will come
+            self._art[fingerprint] = None
+            return
+        art = pictures.read(file)
         if art is None or art.shape != (slots.SIZE, slots.SIZE, 3) or slots.fingerprint(art) != fingerprint:
             return
         with extend._reading_as(browser=False):  # the pictures have the game's exact colours; in a browser's no band is looked for

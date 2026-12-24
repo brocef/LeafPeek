@@ -28,11 +28,13 @@ name that a picture gives counts in the open tab only when **no other item that 
 
 - **Which ones do** is in `leafpeek/tables/shared-icons.json`, under `pictures` (docs/game-data.md). It is made from hashes of the icons' files, so two
   files that differ and look the same are not in it.
+- **The Cash Shop's equipment** goes in the decoration tab and all other in the equip tab, so those two never share a tab.
 - **The same picture in another tab** does no harm: White Potion keeps its name in the Use tab, though Fresh Milk, an Etc item, looks like it.
 - **With the mouse on such an item**, its slot has the name that the description gives it, from the second picture on and as long as the
   description shows. Nothing of it is kept, since another item with that picture could come to lie in the slot.
 - **When a description or an NPC shop's row shows another name** for a picture that comes with LeafPeek, the picture gives no name any more on that
-  computer. `seen.json` then has its fingerprint with `"shared": true`, and `leafpeek browser-app` follows it.
+  computer. Only a whole name that the tables have can do this, not a misread or shortened one. `seen.json` then has the picture's fingerprint with `"shared": true` and the other name as `other`,
+  the log says it in one line, and `leafpeek browser-app` follows it. The name comes back when a later LeafPeek's tables settle it, for example because the picture then belongs to the other item.
 - From a browser alone, a description names no slot and takes no name away: nothing is learned there.
 
 `leafpeek browser-app` learns nothing from a browser's pictures, whose colours are never exact, but it uses what `leafpeek run`
