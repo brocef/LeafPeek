@@ -13,7 +13,7 @@ import pytest
 from leafpeek.helpers.rates import SHORTEST
 from leafpeek.host.plugins import Drawing
 from leafpeek.host.ui_parts import short_price
-from leafpeek.plugin import Area, Plugin, Value
+from leafpeek.plugin import Area, Event, Plugin, State, Value
 from leafpeek.plugins.progression_tracker import main
 from leafpeek.plugins.progression_tracker.looks import STILL_OPEN
 from leafpeek.plugins.progression_tracker.main import ASK_FOR, FAR, NEW_NUMBERS, WAIT, Tracker
@@ -82,6 +82,25 @@ class Playing(Game):
         for _ in range(round(seconds / self.every)):
             self.picture()
         self.exp = kept
+        return self
+
+    def away(self, kind="capture_paused"):
+        """The game is minimised or closed at this moment: the host still draws, without a picture."""
+        self.tracker.add(Event(kind, 1, self.time, 1, {"reason": "minimized"}))
+        return self
+
+    def without_a_picture(self, seconds):
+        """The card and the panel's lines at each drawing meanwhile."""
+        seen = []
+        for _ in range(round(seconds / self.every)):
+            self.time = round(self.time + self.every, 3)
+            state = State(self.time + 0.05, dict(self.values), {}, self.scale)
+            lines = ["".join(getattr(piece, "text", piece) for piece in row.parts) for row in self.tracker.rows(state)]
+            seen.append((self.card(state), lines))
+        return seen
+
+    def back(self, kind="capture_resumed"):
+        self.tracker.add(Event(kind, 1, self.time, 1, {}))
         return self
 
     def again(self, folder):
@@ -265,6 +284,52 @@ def test_eleven_minutes_after_the_last_gain_the_rate_is_0(game):
     assert figure(card.exp_rate) == ("0", "last 10 min", average) and figure(card.meso_rate)[:2] == ("0", "last 10 min") and card.meso_rate["note"].endswith("over the session")
 
 
+# While the game is minimised or closed
+
+@pytest.mark.parametrize("gone, back", [("capture_paused", "capture_resumed"), ("game_window_lost", "game_window_found")])
+def test_while_the_game_is_away_the_rates_and_the_time_to_the_level_stand_still(game, gone, back):
+    asked_no_more(game.press("Start session")).gain(1000, 100).far(300).gain(100_000, 5_000).play(20)
+    per_hour = lambda lines: [line for line in lines if line.startswith(("session", "EXP per hour", "time to level", "mesos per hour"))]  # noqa: E731
+    seen = game.away(gone).without_a_picture(900)
+    first, lines = seen[0]
+    assert not {NONE, "0"} & {value["text"] for value in first.numbers} and ", level in " in first.last
+    assert len(per_hour(lines)) == 4 and not any(line.endswith(" -") for line in per_hour(lines))
+    for card, now in seen:
+        assert (card.top, card.numbers, card.last, per_hour(now)) == (first.top, first.numbers, first.last, per_hour(lines))
+    stood = game.tracker._found
+    game.back(back).picture().card()
+    now = game.tracker._found
+    assert (now.exp, now.mesos, now.to_level) == pytest.approx((stood.exp, stood.mesos, stood.to_level), rel=0.005)  # they go on from there
+
+
+def test_a_session_that_goes_on_while_the_game_is_away_has_its_rates_too(game):
+    asked_no_more(game.press("Start session")).gain(1000, 100).far(300).gain(100_000, 5_000).play(20)
+    before, _ = game.away().without_a_picture(5)[-1]
+    game.press("Pause").without_a_picture(60)
+    game.press("Resume")
+    assert {tuple(value["text"] for value in card.numbers) for card, _ in game.without_a_picture(700)} == {tuple(value["text"] for value in before.numbers)}
+
+
+def test_the_numbers_are_right_at_once_when_the_game_goes_away_and_when_it_is_back(game):
+    asked_no_more(game.press("Start session")).gain(1000, 100).play(20).gain(1000, 100).play(25)
+    now = lambda card: [value["text"] for value in card.numbers]  # noqa: E731
+    shown = now(game.card())
+    assert now(game.gain(50_000, 500).card()) == shown  # not yet
+    gone = now(game.away().without_a_picture(0.5)[0][0])
+    assert gone != shown
+    game.back().gain(50_000, 500)
+    assert now(game.card()) != gone
+
+
+def test_the_average_leaves_out_the_time_in_which_the_game_was_minimised(game):
+    asked_no_more(game.press("Start session")).gain(1000, 100).far(1200).gain(99_000, 9_900)
+    game.away().without_a_picture(1800)
+    game.back().far(600)
+    card = game.card()  # 30 minutes of play: twice what was gained, for an hour
+    assert card.top == "[Pause][End]  running, 30 min"
+    assert [value["note"] for value in card.numbers] == ["200K over the session", "20.0K over the session"]
+
+
 # What the tracker remembers (criterion 14)
 
 def _a_whole_session(folder, asked):
@@ -335,6 +400,18 @@ def test_the_numbers_per_hour_change_in_at_most_six_drawings_of_a_minute_and_wha
             changes[int((game.time - begun) // 60)] += 1
         last = numbers
     assert max(changes) <= 6 and min(changes[1:]) >= 5 and levels > 5000
+
+
+def test_the_numbers_per_hour_are_made_anew_every_ten_seconds(tmp_path):
+    game = Playing(tmp_path, every=0.25).play(1.0)
+    asked_no_more(game.press("Start session")).gain(1000, 100).play(60)
+    last, changed = game.card().numbers, []
+    for _ in range(4 * 60):
+        if (numbers := game.gain(5000, 500).card().numbers) != last:
+            changed.append(game.time)
+            last = numbers
+    gaps = [after - before for before, after in zip(changed, changed[1:])]
+    assert len(gaps) == 5 and all(9.9 < gap < 10.3 for gap in gaps), gaps  # 10 seconds, or one drawing more
 
 
 def test_each_click_shows_in_every_part_at_once(game):

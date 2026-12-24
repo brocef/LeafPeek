@@ -380,7 +380,7 @@ class Found(NamedTuple):
 class PerHour(NamedTuple):
     """The card's numbers per hour, which stay for NEW_NUMBERS seconds."""
 
-    of: tuple[object, ...]  # the session, whether it runs, and since when: with another of these they are made anew at once
+    of: tuple[object, ...]  # the session, whether it runs, since when, and since when the game is away: with another of these they are made anew at once
     made: float
     exp: float | None  # over the last 10 minutes
     mesos: float | None
@@ -603,6 +603,8 @@ class Tracker:
         if self._write_at is not None and self.now >= self._write_at:
             self._write()
         at = self.now if running else session._paused_at if session._paused_at is not None else self.now
+        if running and session._away_since is not None:  # the session's time stands still while the game is away, and so do its rates
+            at = min(at, max(session._away_since, session.running_since))
         exp, mesos = session.exp_rate.per_hour(at), session.meso_rate.per_hour(at)
         unread, (asks, request) = self._level_unread(state, running), self._asks(running, state.scale)
         to_level = self._to_level(state, exp)
@@ -713,8 +715,9 @@ class Tracker:
                 Row(*last, tone="bad" if self.notice else "neutral", mark="auto", wrap=True)]
 
     def _numbers(self, session: Session) -> PerHour:
-        """The card's numbers per hour: those of the last drawing in which they were made, until NEW_NUMBERS seconds have passed or the session began, paused, went on or ended."""
-        of, kept = (session, session.running_since, session._paused_at, self.ended), self._per_hour
+        """The card's numbers per hour: those of the last drawing in which they were made, until NEW_NUMBERS seconds have passed or the session began, paused, went on or ended, or the
+        game went away or came back."""
+        of, kept = (session, session.running_since, session._paused_at, session._away_since, self.ended), self._per_hour
         if kept is None or kept.of != of or not 0 <= self.now - kept.made < NEW_NUMBERS:
             seconds, found = session.length(self.now), self._found
             exp, mesos = (gained * 3600 / seconds if seconds >= SHORTEST else None for gained in (session.exp, session.mesos))
