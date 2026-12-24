@@ -15,8 +15,8 @@ row of another player's shop. Every crop is 1:1 from the report's frame. Places 
   True, everything else empty.
 - **For:** `2026-12-21-windows-descriptions-read-the-name-of-an-improved-item-whose-n-is-a-number-not-learned-yet-starting-with-5`.
   It is also the case noted on the item about a description box the game moves up near the screen's bottom.
-- **Blurred:** two players' name tags below the box's lower right corner, with a box blur from (450, 468) to the crop's corner.
-  That blur also covers the box's last few pixels there.
+- **Painted over:** two players' name tags below the box's lower right corner, with one flat colour from (450, 468) to the crop's corner.
+  It also covers the box's last few pixels there.
 
 ## zard-plus-5-report-154800.png
 
@@ -39,15 +39,14 @@ row of another player's shop. Every crop is 1:1 from the report's frame. Places 
   The report's frame was deleted after this crop was cut, so only this crop exists. Its margin is about 11 pixels on the left
   and top, not 40.
 - **The box:** about (11, 10, 471, 530). Its bottom edge is near the crop's bottom.
-- **What it says:** the maker's line, a player's name with "'s", in orange (blurred); "Black Red-Lined Shoes"; REQ LEV 40,
+- **What it says:** the maker's line, a player's name with "'s", in orange (painted over); "Black Red-Lined Shoes"; REQ LEV 40,
   REQ STR 0, REQ DEX 30 (red), REQ INT 0, REQ LUK 70, REQ FAM 0; the job row with THIEF lit; Type: Shoes; DEX: +2; Weapon Def.:
   +22; Evasion: +4; Jump: +2; Remaining Enhancements: 4.
 - **What main read (e8fd7675, when the report was made):** `descriptions` unreadable; `equipment_numbers` read the stats
   (DEX 2, Weapon Def. 22, Evasion 4, Jump 2, enhancements 4, none added) but no name, at place (0, 0, 224, 222).
 - **For:** `2026-12-21-windows-descriptions-read-an-item-whose-description-starts-with-the-maker-s-line-name-s-in-orange-above-its`.
-- **Blurred:** the maker's line across the box's width (a Gaussian blur over the whole line, so the name cannot be read; its
-  place and orange colour still show). Also two players' name tags that show through the box's lower left, about
-  (0, 432, 275, 80). That blur covers the box's own text there too: the left part of "Evasion: +4", "Jump: +2" and
+- **Painted over,** with one flat colour each: the maker's line, (11, 16, 471, 50), so that not even the name's length shows. Also two players' name tags that show through the box's lower left, about
+  (0, 432, 275, 80). That covers the box's own text there too: the left part of "Evasion: +4", "Jump: +2" and
   "Remaining Enhancements:" cannot be read in this crop. Its top, from the maker's line down to "Weapon Def.: +22", is whole,
   so it serves the maker's-line question but not a test of the whole description's stats.
 
