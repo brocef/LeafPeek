@@ -162,13 +162,14 @@ describe("the account", () => {
       expect(await kept()).toEqual([[OTHER], [OTHER]]);
     });
 
-    it.each(["the pass has run out before the second press", "the player keeps the account"])("and %s, the sign-in page says that nobody knows, and nothing here is touched", async (how) => {
+    it.each(["the pass has run out before the second press", "the player leaves it at that"])("and %s, the sign-in page says that nobody knows, and nothing here is touched", async (how) => {
       if (how.startsWith("the pass")) {
         await expire(context);
         await press("Delete everything");
       } else {
         await expire(context);
-        await press("Keep my account"); // the page follows the news again
+        expect(await button("Keep my account").count()).toBe(0); // nobody can promise that now
+        await press("Not now"); // the page follows the news again
         await page.evaluate(() => dispatchEvent(new Event("online")));
       }
       await page.waitForURL(`${SIGN_IN}?problem=perhaps_deleted`);
@@ -241,7 +242,11 @@ describe("the privacy page", () => {
     await press("Delete all of it");
     await press("Delete all of it");
     await says(ELSEWHERE);
+    await keeps(partOf("discord:2"), 1000); // meanwhile another player begins, in a tab of their own
     await other.close();
+    await says("LeafPeek keeps data of 1 player in this browser, less than 1 MB.");
+    await press("Delete all of it");
+    await press("Delete all of it");
     await says("It is deleted. LeafPeek keeps nothing in this browser now.");
     expect(await kept()).toEqual([[], []]);
   }, 60_000);

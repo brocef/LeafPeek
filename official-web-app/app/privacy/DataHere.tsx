@@ -26,8 +26,11 @@ export function DataHere() {
     setState({ step: "deletes" });
     const all = await Promise.allSettled(parts.map((part) => deletePart(part, () => setState({ step: "waits" }))));
     const refused = all.find((one) => one.status === "rejected")?.reason as unknown;
-    if (refused === undefined) return setState({ step: "deleted" });
-    await look(refused instanceof Error && refused.message ? refused.message : String(refused));
+    if (refused !== undefined) return look(refused instanceof Error && refused.message ? refused.message : String(refused));
+    // Another tab can have begun to keep something for one more player meanwhile.
+    const left = await whatIsHere().catch(() => null);
+    if (left?.parts.length === 0) setState({ step: "deleted" });
+    else await look();
   }
 
   switch (state.step) {

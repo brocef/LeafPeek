@@ -2,7 +2,7 @@
 import { useId, type KeyboardEvent } from "react";
 import { Alert } from "../Problem.tsx";
 import type { Deleting, DeletingState } from "./deleting.ts";
-import { ASKS, doingWords, KEEP, LEAVE_THEM, noAnswer, OPEN, questionWords, refusedWords, TITLE, TRY_AGAIN, YES } from "./deleting-words.ts";
+import { ASKS, doingWords, KEEP, LEAVE_THEM, noAnswer, NOT_NOW, OPEN, questionWords, refusedWords, TITLE, TRY_AGAIN, YES } from "./deleting-words.ts";
 
 type Given = { deleting: Deleting; state: DeletingState; account: string };
 
@@ -15,7 +15,7 @@ function Question({ deleting, state, account }: Given & { state: Extract<Deletin
       {state.noAnswer && <Alert text={noAnswer(account)} />}
       {questionWords(what, bytes).map((text) => <p key={text} className="site-promise">{text}</p>)}
       <div className="site-buttons">
-        <button type="button" className="lp-button" autoFocus onClick={() => deleting.keep()}>{KEEP[what]}</button>
+        <button type="button" className="lp-button" autoFocus onClick={() => deleting.keep()}>{state.noAnswer ? NOT_NOW : KEEP[what]}</button>
         <button type="button" className="lp-button" onClick={() => void deleting.goOn()}>{YES[what]}</button>
       </div>
     </div>
