@@ -103,6 +103,16 @@ describe("the account", () => {
   });
 });
 
+it("a question that is open when the page is left asks no more: a late yes does nothing", async () => {
+  for (const [go, to] of [[() => deleting.signOut("/sign-out/everywhere"), "/sign-out/everywhere"], [() => deleting.leave(), "/sign-in"]] as const) {
+    done = [];
+    deleting.begin("account");
+    go();
+    await deleting.goOn();
+    expect([step(), done]).toEqual(["none", [to]]);
+  }
+});
+
 it("the data alone go without the server, and then it signs out", async () => {
   deleting.begin("data");
   await vi.advanceTimersByTimeAsync(0);

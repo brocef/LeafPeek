@@ -1,6 +1,6 @@
 // The way of the player from "Delete my account", or "Delete my data in this browser", to the sign-in page, as a state without React. The account goes first, and nothing in this browser is touched before
 // the server has said that it is gone. Whoever leaves in between finds the browser's data still there, and a button on /privacy deletes them.
-import type { Way } from "./signing-out.ts";
+import type { SignOut, Way } from "./signing-out.ts";
 
 export type What = "account" | "data";
 
@@ -89,8 +89,15 @@ export class Deleting {
     if (this.#state.step === "refused") this.#given.goTo(this.#state.what === "account" ? "/sign-in?problem=deleted_not_here" : "/sign-out");
   }
 
+  /** The player signs out. LeafPeek may still save before the page goes, and a yes to a question that is open would delete in the middle of that. */
+  signOut(to: SignOut): void {
+    this.keep();
+    this.#given.goTo(to);
+  }
+
   /** Nobody is signed in any more, or another account, as the news said or the answer to the deletion. */
   leave(): void {
+    this.keep();
     this.#given.goTo(this.#unsure ? "/sign-in?problem=perhaps_deleted" : "/sign-in");
   }
 

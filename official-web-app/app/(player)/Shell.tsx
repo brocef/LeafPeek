@@ -87,7 +87,7 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, versio
     <App connection={sharing.connection} look={LOOK} route={page === "profile" ? null : page} go={(route) => { location.hash = hashFromRoute(route); }} foot={foot}
       notices={sites === version ? undefined : NEW_VERSION} says={sideBarSays(state)} howToShare={deletes ? undefined : <ShareCard sharing={sharing} state={state} />}
       top={deletes && elsewhere ? <section className="site-strip" aria-label="Deleting"><Doing deleting={deleting} state={deletingState} account={account} /></section> : leaving ? <LeaveCard sharing={sharing} leaving={leaving} /> : stage === "reading" || stage === "ended" ? <ShareStrip sharing={sharing} state={state} /> : undefined}>
-      {page === "profile" && <Profile name={name} signedInWith={signedInWith} account={account} failed={failed} endsReading={leaving !== null || (stage !== "before" && stage !== "loading")} signOut={goTo}
+      {page === "profile" && <Profile name={name} signedInWith={signedInWith} account={account} failed={failed} endsReading={leaving !== null || (stage !== "before" && stage !== "loading")} signOut={(to) => deleting.signOut(to)}
         deleting={deleting} deletingState={deletingState} leaves={leaving !== null} />}
     </App>
   );

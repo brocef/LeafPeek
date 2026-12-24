@@ -5,6 +5,8 @@ import type { DeletingState, What } from "./deleting.ts";
 export const TITLE = "Your data";
 export const OPEN: Record<What, string> = { account: "Delete my account", data: "Delete my data in this browser, and sign out" };
 export const KEEP: Record<What, string> = { account: "Keep my account", data: "Keep my data" };
+/** In its place when nobody knows whether the account is gone: then it cannot be promised. */
+export const NOT_NOW = "Not now";
 export const YES: Record<What, string> = { account: "Delete everything", data: "Delete my data here" };
 export const ASKS: Record<What, string> = { account: "Delete your account?", data: "Delete your data in this browser?" };
 export const TRY_AGAIN = "Try again";
