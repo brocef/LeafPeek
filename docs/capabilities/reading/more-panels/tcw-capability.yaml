@@ -11,10 +11,9 @@ Gaps: The party size is not read. The compact minimap shows no name.
   Home and Road's End) are found only if the game draws it like a straight one, which has
   not been seen. From a browser's screen sharing only at double size, and from
   Chrome on Windows no real picture that shows a name was seen yet.
-  On Windows (the windows font set) the title letters are learned from 11 Windows titles,
-  32 letters so far, and the touching pairs Vi and Wa as one entry each, so Victoria Road
-  and Warning Street titles read where their other letters are known. Another pair that
-  touches reads as no map until a picture shows it; "The" (T and h) is not learned yet, so
-  The Swamp of Despair titles do not read.
+  On Windows (the windows font set) the title letters are learned from Windows titles alone, now
+  47 letters and the touching pairs Vi, Wa, VI and vi, enough for 217 of the 378 titles.
+  A title with ' - 6 8 9 B G O X v or x, or with a V or W outside those pairs, reads as no
+  map until a picture shows them; so does The Dimlit Path, whose icon is unlike the others.
   The minimized bar reads on Windows with the names overlay (checked on three Free
-  Market titles, among them <3> and <20>).
+  Market titles, among them <3> and <20>, and on four Victoria Road shops and rooms).
