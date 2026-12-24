@@ -61,19 +61,25 @@ def metadata(name, version):
     return f"Metadata-Version: 2.4\nName: {name}\nVersion: {version}\nLicense: MIT\n\nVersion: of the text below\n".encode()
 
 
+def part(name, version, *files, licence="MIT"):
+    return {"name": name, "version": version, "licence": licence, "in": [*files], "source": f"https://example.invalid/{name}"}
+
+
 class Made:
     """A small tree, its downloads and its list, each as a test can change it."""
 
     def __init__(self, folder):
         self.tree, self.downloads = folder / "tree", folder / "downloads"
         self.names = [*SOURCES, *NOT_IN, *FOR_DEVELOPERS]  # what Git tracks
-        write(self.tree, SOURCES | NOT_IN | FOR_DEVELOPERS | NOT_TRACKED | {build_reader.WORKER: b"// the reader\n"})
-        self.wheels = {"num": {"num/a.so": b"\0asm num", "num-1.0.dist-info/METADATA": metadata("Num", "1.0")},
-                       "open-cv": {"cv/cv.so": b"\0asm cv", "cv/data/face.xml": b"<face/>", "cv/data/__init__.py": b"", "open_cv-2.0.dist-info/METADATA": metadata("Open_CV", "2.0")}}
+        write(self.tree, SOURCES | NOT_IN | FOR_DEVELOPERS | NOT_TRACKED | {build_reader.WORKER: b"// the reader\n", "LICENSE": b"LeafPeek's text\n",
+                                                                            f"{build_reader.LICENCES}/pyodide.txt": "Pyodide 9\n\nPyodide's text ©\n".encode()})
+        self.wheels = {"num": {"num/a.so": b"\0asm num", "num-1.0.dist-info/METADATA": metadata("Num", "1.0"), "num-1.0.dist-info/licenses/LICENSE.txt": b"num's text\r\n",
+                               "num-1.0.dist-info/licenses/num/random/COPYING": b"the text of a part of num\n"},
+                       "open-cv": {"cv/cv.so": b"\0asm cv", "cv/data/face.xml": b"<face/>", "cv/data/__init__.py": b"", "open_cv-2.0.dist-info/METADATA": metadata("Open_CV", "2.0"),
+                                   "open_cv-2.0.dist-info/LICENSE.txt": b"open-cv's text"}}
         self.depends, self.pyodide = {"num": [], "open-cv": ["num"]}, {name: name.encode() for name in build_reader.PYODIDE if name != "pyodide-lock.json"}
         self.locked = {}  # what Pyodide's own list says otherwise than the download is
-        self.packages = [{"name": "Pyodide", "version": "9", "in": [*build_reader.PYODIDE]}, {"name": "LeafPeek", "version": "", "in": ["leafpeek.zip", "worker.js"]},
-                         {"name": "num", "version": "1.0", "in": ["num-1.0.whl"]}, {"name": "open-cv", "version": "2.0", "in": ["open_cv-2.0.whl"]}]
+        self.packages = [part("Pyodide", "9", *build_reader.PYODIDE), part("LeafPeek", "", "leafpeek.zip", "worker.js"), part("num", "1.0", "num-1.0.whl"), part("open-cv", "2.0", "open_cv-2.0.whl")]
 
     def written(self):
         """The list, once the downloads are in their folder."""
@@ -108,7 +114,7 @@ def inside(data):
 
 def test_a_version_holds_these_files_and_no_others(made):
     version, files = made.make()
-    assert set(files) == {*build_reader.PYODIDE, "num-1.0.whl", "open_cv-2.0.whl", "leafpeek.zip", "worker.js", "packages.json"}
+    assert set(files) == {*build_reader.PYODIDE, "num-1.0.whl", "open_cv-2.0.whl", "leafpeek.zip", "worker.js", "packages.json", "licences.txt"}
     assert all(re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z._-]*", name) for name in [version, *files])
     assert re.fullmatch(r"1\.2\.3-[0-9a-f]{12}", version)
     assert json.loads(files["packages.json"]) == made.packages
@@ -116,7 +122,7 @@ def test_a_version_holds_these_files_and_no_others(made):
 
 def test_what_was_downloaded_is_given_out_byte_for_byte_as_published(made):
     _, files = made.make()
-    assert {name: data for name, data in files.items() if name not in ("leafpeek.zip", "worker.js", "packages.json")} == made.published
+    assert {name: data for name, data in files.items() if name not in ("leafpeek.zip", "worker.js", "packages.json", "licences.txt")} == made.published
     assert files["worker.js"] == b"// the reader\n"
 
 
@@ -237,6 +243,33 @@ def test_a_file_without_a_place_in_the_list_stops_the_build(made):
     assert "names no package for leafpeek.zip" in stopped(made)
 
 
+def test_the_licence_s_text_of_each_part_goes_out_from_its_package_or_from_the_folder_beside_the_tool(made):
+    made.packages.append(part("SQLite", "3", "pyodide.asm.wasm", licence="blessing"))
+    text = made.make()[1]["licences.txt"].decode("utf-8")
+    parts = [("Pyodide 9", "Pyodide's text ©"), ("LeafPeek", "LeafPeek's text"), ("num 1.0", "num's text"), ("num 1.0", "the text of a part of num"), ("open-cv 2.0", "open-cv's text"),
+             ("SQLite 3", "In the public domain")]
+    places = [(text.index(f"\n{name}\nLicence: "), text.index(said)) for name, said in parts]
+    assert places == sorted(places) and all(name < said for name, said in places)
+    assert "Source: https://example.invalid/num\n" in text and "\r" not in text
+
+
+def test_a_part_without_its_licence_s_text_stops_the_build(made):
+    made.packages.append(part("inner", "3", "num-1.0.whl"))
+    assert "no licence text for inner 3" in stopped(made)
+    write(made.tree, {f"{build_reader.LICENCES}/inner.txt": b"inner 3\n\n \n"})
+    assert "no licence text for inner 3" in stopped(made)
+
+
+def test_a_package_that_comes_without_its_licence_s_text_stops_the_build(made):
+    del made.wheels["open-cv"]["open_cv-2.0.dist-info/LICENSE.txt"]
+    assert "no licence text for open-cv 2.0" in stopped(made)
+
+
+def test_a_text_that_was_kept_for_another_version_stops_the_build(made):
+    made.packages[0]["version"] = "10"
+    assert "pyodide.txt is for 'Pyodide 9'" in stopped(made)
+
+
 def test_a_version_that_cannot_stand_in_an_address_stops_the_build(made):
     write(made.tree, {"leafpeek/__init__.py": b'__version__ = "1.2.3+here"\n'})
     assert "cannot be part of an address" in stopped(made)
@@ -345,6 +378,32 @@ def test_the_real_list_is_whole():
         assert package["licence"] and package["in"] and package["source"].startswith("https://"), package["name"]
     ffmpeg = next(package for package in listed["packages"] if package["name"] == "FFmpeg")
     assert ffmpeg["licence"].startswith("LGPL") and len(ffmpeg["source-sha256"]) == 64 and ffmpeg["recipe"].endswith("/libffmpeg")
+
+
+def test_the_real_texts_are_those_of_the_listed_versions():
+    """Those beside the tool, for which no download is needed. A part that has none there finds it in its package, which the next test looks at."""
+    listed = build_reader.the_list()["packages"]
+    texts = build_reader.texts_beside(TREE, listed)
+    from_packages = {"numpy", "pyyaml", "opencv-python", "LeafPeek", *build_reader.PASSAGES, *build_reader.COMMENTS}
+    without = {package["name"] for package in listed if package["licence"] in build_reader.NO_TEXT}
+    assert {name.lower() for name in (*texts, *from_packages, *without)} == {package["name"].lower() for package in listed}
+    assert without == {"SQLite", "liblzma (XZ Utils)", "Names and pictures from the game"}
+    assert "Mozilla Public License Version 2.0" in texts["Pyodide"] and "PYTHON SOFTWARE FOUNDATION LICENSE VERSION 2" in texts["Python"]
+    assert "How to Apply These Terms to Your New Libraries" in texts["FFmpeg"]  # the end of the LGPL's text, which the copy in OpenCV's package lacks
+
+
+def test_the_real_licences_are_all_in_the_file():
+    listed, folder = build_reader.the_list(), build_reader.downloads_folder()
+    if build_reader.missing(listed["downloads"], folder):
+        pytest.skip(f"the reader's downloads are not in {folder}. To fetch them once (20 MB): python tools/build_reader.py --download-only")
+    text = build_reader.make(TREE, build_reader.tracked(TREE), listed, folder)[1]["licences.txt"].decode("utf-8")
+    entries = dict(zip([f"{package['name']} {package['version']}" for package in listed["packages"]], text.split(build_reader.LINE)[2::2], strict=True))
+    of = {name: next(entry for title, entry in entries.items() if title.startswith(name)) for name in ("numpy", "opencv-python", "OpenCV's files", "FFmpeg", "libwebp", "libtiff", "Protocol", "FlatBuffers", "pyyaml")}
+    assert "NumPy Developers" in of["numpy"] and "Kirill Simonov" in of["pyyaml"] and "Olli-Pekka Heinisuo" in of["opencv-python"]
+    assert of["OpenCV's files"].count("----- cv2/data/") == 15 and "Intel License Agreement" in of["OpenCV's files"] and "Joseph Howse" in of["OpenCV's files"]
+    assert "Version 2.1, February 1999" in of["FFmpeg"]
+    assert "Copyright (c) 2010, Google Inc." in of["libwebp"] and "Sam Leffler" in of["libtiff"] and "Copyright 2008 Google Inc." in of["Protocol"] and "END OF TERMS AND CONDITIONS" in of["FlatBuffers"]
+    assert len(of["libwebp"]) < 2000  # its own passage, and not the whole list that OpenCV's package holds
 
 
 def test_the_page_for_the_owner_shows_the_same_downloads_as_the_list():
