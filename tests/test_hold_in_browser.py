@@ -46,5 +46,7 @@ def test_a_part_goes_from_one_to_the_next_with_all_that_was_saved_and_no_two_hav
             begins, ends = ([note["at"] for note in before if note["what"] == what] for what in ("saves", "saved"))
             assert min(end - begin for begin, end in zip(begins, ends)) > clocks  # so no save could overlap unseen
             confirmed, begun = (max(note["number"] for note in before if note["what"] == what) for what in ("saved", "saves"))
-            assert confirmed <= after[1]["number"] <= begun  # a save that was cut short is there whole or not at all
+            assert confirmed <= after[1]["number"]  # no save that was confirmed is lost
+            if before is first:  # it let go by itself. The one that is killed can have saved more than it noted: its last notes go with it when the page is slow
+                assert after[1]["number"] <= begun
         assert winner[1]["number"] == first[-2]["number"]

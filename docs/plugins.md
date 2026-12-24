@@ -154,6 +154,27 @@ plugin.run()
   difference, so with the scroll bar unread a scroll whose rows happen to match is not caught: show what comes from it as
   remembered, with its age, as the Debugger does (in violet). A plugin that cannot mark it passes `unknown_differs=True`, so that
   a key field read in one picture only counts as a move; the Market Analyzer does, since its price labels are unmarked.
+- `leafpeek.helpers.RememberedShop` does the same for an open player's shop, whose list turns whole pages, by a stricter rule: it knows each page seen
+  since the shop was opened, and shows nothing old while it is in doubt which page or shop is in sight.
+
+  **Give it every state,** those without a shop too. Only so does it learn that a shop was closed. After more than 2 seconds without a state it hides the old
+  rows until one reads as it did before.
+
+  ```python
+  shop = RememberedShop()  # one for the plugin
+  shop.follow(state)
+  for row in shop.rows:    # the places of the list, from the top
+      row.entry, row.read_at, row.remembered, row.covered_since, row.left
+  ```
+
+  `entry` is the row as the reader gave it, or `None` where nothing is known. A `remembered` one was last read at `read_at`, and is covered since
+  `covered_since`: show it as such. With `left` its page was left, or can have been, since it was read, so mark it at once: within a minute one row that reads as
+  before brings back its whole page, and another row of it can have changed meanwhile.
+
+  **It is for showing only.** What a plugin stores or counts must come from `state.values`, since a covered row can have changed. The Market Analyzer's web page uses it.
+
+  **`shop.page` is good for telling pages apart, and for nothing else.** It is `top`, `bottom`, the scroll bar's place between them, or `None` while not known. Do not count or
+  sort by it, and do not keep it for another visit: once the list changes, the same name can mean another page. `shop.pages` is how many there are, or `None`.
 - `leafpeek.helpers.ShopSlots` gives each row of the open player's shop its true place in the shop, 7 to 12 on the second page: call `follow(state)` with
   every state, then `text(k)` or `spot(k)` for row k of the picture, from 0. `7?` is likely only, and `?+1` a row whose page is not known (design section 8).
 - In `state.values["inventory"].value["slots"]`, a slot that is neither `empty` nor named says in `covered` whether the mouse covers it: `True` when
