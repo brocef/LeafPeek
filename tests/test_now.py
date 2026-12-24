@@ -220,6 +220,48 @@ def test_one_sentence_stays_while_another_comes_and_goes():
         assert player.see(["player_shop"], row(6, "in_view"), *([row(1)] if n % 2 else []), player_shop=shop()) == {"player_shop": ["Row 6 from the top does not read, though nothing covers it."]}
 
 
+SIX = "Row 6 from the top does not read, though nothing covers it."
+
+
+def test_what_always_fails_is_said_though_something_else_fails_in_every_second_picture():
+    """Both are of one kind, and would be one sentence. The one that comes and goes is never named, and the sentence of the other does not change."""
+    player = Player()
+    said = [player.see(["player_shop"], *([row(3, "in_view")] if n % 2 else []), row(6, "in_view"), player_shop=shop())["player_shop"] for n in range(9)]
+    assert said == [[], [], *[[SIX]] * 7]
+    said = [player.see(["player_shop"], row(3, "in_view"), row(6, "in_view"), player_shop=shop())["player_shop"] for _ in range(4)]
+    assert said == [[SIX], [SIX], *[["Rows 3 and 6 from the top do not read, though nothing covers them."]] * 2]  # n = 8 read it
+    assert player.see(["player_shop"], row(6, "in_view"), player_shop=shop()) == {"player_shop": [SIX]}  # at once: row 3 reads
+    assert player.see(["player_shop"], row(3, "in_view"), player_shop=shop()) == {"player_shop": []}
+
+
+def test_a_line_without_a_name_is_said_though_it_is_another_line_each_time():
+    """The sentence names no line, so it is true all the time. How many fail is said as far as that many have failed all the time."""
+    player, lines = Player(), [part("stat", "label_unread", box=1, line=n, lines=5) for n in (2, 3, 4)]
+    said = [player.see(["descriptions"], *(lines[:1] if n % 2 else lines[1:]))["descriptions"] for n in range(6)]
+    assert said == [[], [], *[["A line of the stats of the item does not read."]] * 4]
+    assert player.rest(["descriptions"], *lines[1:]) == {"descriptions": ["2 lines of the stats of the item do not read."]}
+
+
+def test_a_fault_with_another_reason_each_time_is_not_said_with_either():
+    player = Player()
+    for n in range(8):
+        assert player.see(["player_shop"], row(5, "covered" if n % 2 else "in_view"), player_shop=shop()) == {"player_shop": []}
+
+
+def test_what_reads_of_the_stats_meanwhile_changes_nothing():
+    """How far the reading came is another in each picture, and is not in the sentence."""
+    player = Player()
+    for n in range(6):
+        said = player.see(["descriptions"], part("stat", "value_unread", box=1, line=4 + n % 2, stat="STR", lines=5 + n % 2, read=n))
+    assert said == {"descriptions": ["“STR” of the item does not read."]}
+
+
+def test_the_same_fault_of_the_worn_item_is_another_one():
+    player = Player()
+    for n in range(8):
+        assert player.see(["descriptions"], part("name", "no_ink", box=1 + n % 2)) == {"descriptions": []}
+
+
 def test_nothing_stays_when_the_pictures_stop_or_the_clock_goes_back():
     player = Player()
     player.rest(["descriptions"], POINTER)
@@ -291,6 +333,7 @@ def test_leafpeek_s_words_are_for_its_own_readers_alone(box):
     theirs = UnreadPart("somebody.names", "name", "covered", (("box", box), ("stat", box)))
     (said,) = sentences("descriptions", [theirs])
     assert (said.text, said.do, said.short) == ("This part does not read.", "", "Item descriptions: This part does not read.")
+    assert [one.text for one in sentences("descriptions", [theirs, UnreadPart("somebody.names", "name", "covered", (("box", 2),))])] == ["2 parts do not read."]  # it is no worn item there
     player = Player({**PANEL_OF, "somebody.names": "descriptions"})
     assert player.rest(["descriptions"], theirs, POINTER) == {"descriptions": [
         "The mouse pointer lies on the line of the name of the item, which does not read. Move the mouse a little up or down.", "This part does not read."]}

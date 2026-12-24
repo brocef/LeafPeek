@@ -955,7 +955,7 @@ So far the item descriptions and the rows of a player's shop name their parts (d
 
 - **One place for the words,** `leafpeek/reasons.yaml`, for every display. A test asks for a sentence for each code that a built-in reader declares.
 - **It says that something reads only where it is checked:** the item's name and stats, a shop's seller and rows, and the map's name. Of the other panels it says only that they are in the picture.
-- **Calm.** A sentence comes after it has held for a second, over at least two pictures, and goes with the first picture in which it is not true. A panel that is not open says nothing.
+- **Calm.** A part is named once it has failed for one reason for a second, over at least two pictures, and no longer with the first picture in which it does not. Each part has its own time, so one that always fails is said beside others that come and go. A panel that is not open says nothing.
 - **Not twice.** A plugin names in its `plugin.yaml` what it says itself (`explains`), so the host knows no plugin by name. The overlay's line gives way to that plugin's open card. The page has the host's sentences on the Overview alone,
   and leaves the plugin's own out of its card there. A plugin's own page keeps its own words.
 - **The overlay's line is no notice,** since nothing is wrong with LeafPeek. It is placed last and moves nothing: under the dock, else under the notices, right of the dock or above it, else nowhere.

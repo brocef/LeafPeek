@@ -177,7 +177,7 @@ known, though ("Keys that a display must know", below).
 - `unread` has the sentences about what does not read, the most important first. `do` is what the player can do, or `""`.
 - `short` is the same in at most 48 letters. It is `""` for what is no fault, such as a row under the item details: a place with little room then says nothing.
 - **The words are complete.** Show them as they are; they are in `leafpeek/reasons.yaml`. They never hold text from the game.
-- **They are calm.** A sentence comes once it has held for a second, and goes with the first picture in which it is not true.
+- **They are calm.** A part is named once it has failed for one reason for a second, and no longer with the first picture in which it does not. What comes and goes beside it does not hold it up.
 - `told_by` names the plugins that run and say it themselves on their panel. A display that shows that panel leaves the sentence out, so that the player does not read it twice. The overlay does so while the plugin's card is open
   and shows the group named in `explains`. LeafPeek's page shows all sentences on its Overview, and leaves the groups named in `explains` out of the plugins' cards there.
 - An older host has no `now`. `areas` then says which panels are in the picture, and nobody says more.

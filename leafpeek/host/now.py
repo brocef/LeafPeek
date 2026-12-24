@@ -2,8 +2,9 @@
 
 - **Where it comes from:** the parts that the readers say they could not read (`engine.state.unread()`), a shop's missing seller, and the reason of the minimap's area. Only LeafPeek's own
   words and whole numbers go into a sentence: never a seller, a title, a name or any other text read from the game.
-- **Calm:** a sentence is said once it has held for `HOLDS` seconds, in at least two pictures, and is gone with the first picture in which it is not true. Meanwhile the panel is only "in the picture".
-  So it does not change with every picture while the mouse moves, and no sentence is shown that the last picture took back.
+- **Calm:** a part is named once it has failed for one reason for `HOLDS` seconds, in at least two pictures, and no longer with the first picture in which it does not. Meanwhile the panel is only "in the
+  picture". So nothing changes with every picture while the mouse moves, and nothing is shown that the last picture took back. Each part has a time of its own (`_failing`), and a sentence is made
+  of those that have failed for long enough: one that always fails is said, whatever comes and goes beside it.
 - **A panel that is not open** has no entry: that is no fault.
 - **The status bar** has no sentences: the view's `values` say of each of its values whether it was read now, and how long ago.
 - **Who else says it:** a plugin that says itself what does not read names those parts in its plugin.yaml (`explains`). `told_by` names it beside the part, and a display that shows that plugin leaves the
@@ -13,7 +14,8 @@ Work item: 2026-12-23-leafpeek-says-what-it-is-reading-now-and-exactly-which-par
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections import Counter
+from collections.abc import Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -74,13 +76,16 @@ def _listed(words: Sequence[str]) -> str:
     return " and ".join([", ".join(words[:-1]), words[-1]] if len(words) > 1 else words)
 
 
+def _written(name: str, value: Any) -> str:
+    return f"“{value}”" if name == "stat" else NEEDS.get(value, str(value)) if name == "need" else str(value)
+
+
 def _facts(parts: Sequence[UnreadPart]) -> dict[str, str]:
     """What the names in braces stand for: each fact of the parts, every value once and in order."""
     found: dict[str, dict[str, None]] = {}
     for one in parts:
         for name, value in one.facts:
-            written = f"“{value}”" if name == "stat" else NEEDS.get(value, str(value)) if name == "need" else str(value)
-            found.setdefault(name, {})[written] = None
+            found.setdefault(name, {})[_written(name, value)] = None
     return {name: _listed(list(values)) for name, values in found.items()}
 
 
@@ -122,6 +127,17 @@ def _kind(one: UnreadPart, panel: str, entries: Sequence[Mapping[str, Any]]) -> 
     return box if type(box) is int else 1, fits
 
 
+def _failing(panel: str, parts: Iterable[UnreadPart]) -> Iterable[tuple[Hashable, UnreadPart]]:
+    """Each part with what makes it the same one in the next picture: which words fit it, and the facts that they name. How far the reading came changes nothing. Parts that the
+    words do not tell apart, such as two lines of the stats without a name, are counted: the first of them is the same as long as there is one."""
+    entries, alike = _words()["panels"].get(panel, {}).get("parts", ()), Counter()
+    for one in parts:
+        box, fits = _kind(one, panel, entries)
+        named = tuple(_written(name, value) for name, value in one.facts if f"{{{name}}}" in entries[fits]["say"]) if fits < len(entries) else ()
+        alike[box, fits, named] += 1
+        yield (panel, box, fits, named, alike[box, fits, named]), one
+
+
 class Now:
     """What is said now. The host's own thread tells it of each picture (`see`); any thread asks (`entries`)."""
 
@@ -129,8 +145,9 @@ class Now:
         """`panel_of`: each reader's panel, by the reader's name."""
         self._panel_of = panel_of
         self._looked: Looked | None = None
-        self._since: dict[Said, float] = {}  # what holds in the last picture, and the time of the first picture of those in a row in which it did
-        self._made: tuple[Any, tuple[Said, ...]] = None, ()  # what the last sentences were made from, and they: most pictures say the same again
+        self._found: tuple[Any, dict[Hashable, UnreadPart | Said]] = None, {}  # what the last picture gave, and what holds in it: the parts that fail, and what is read. Most pictures give the same again
+        self._since: dict[Hashable, float] = {}  # the same, each with the time of the first picture of those in a row in which it held
+        self._made: tuple[Any, tuple[Said, ...]] = None, ()  # what the last sentences were made from, and they
         self._shown: tuple[tuple[str, ...], tuple[Said, ...]] = (), ()  # the panels in the picture, and what is said; replaced whole
 
     def see(self, looked: Looked, values: Mapping[str, Any]) -> None:
@@ -144,12 +161,17 @@ class Now:
         panels = tuple(dict.fromkeys(self._panel_of.get(name, name) for name in (*looked.areas, *(one.reader for one in looked.unread))))
         minimap = looked.areas.get("minimap")
         given = looked.unread, panels, None if minimap is None else minimap.reason, _seller_read(values), _item_read(values)
-        if given != self._made[0]:
-            self._made = given, tuple(self._say(*given))
-        self._since = {one: min(self._since.get(one, looked.time), looked.time) for one in self._made[1]}
-        self._shown = panels, tuple(one for one, since in self._since.items() if looked.time - since >= HOLDS)
+        if given != self._found[0]:
+            self._found = given, dict(self._holding(*given))
+        now = self._found[1]
+        self._since = {one: min(self._since.get(one, looked.time), looked.time) for one in now}
+        long = tuple(one for one, since in self._since.items() if looked.time - since >= HOLDS)
+        if (given, long) != self._made[0]:
+            self._made = (given, long), tuple(self._say([now[one] for one in long]))
+        self._shown = panels, self._made[1]
 
-    def _say(self, unread: Sequence[UnreadPart], panels: Sequence[str], minimap: str | None, seller: bool | None, item: str | None) -> Iterable[Said]:
+    def _holding(self, unread: Sequence[UnreadPart], panels: Sequence[str], minimap: str | None, seller: bool | None, item: str | None) -> Iterable[tuple[Hashable, UnreadPart | Said]]:
+        """The parts that fail in one picture, and what is read of the panels of which none does."""
         parts: dict[str, list[UnreadPart]] = {panel: [] for panel in panels}
         for one in unread:
             parts[self._panel_of.get(one.reader, one.reader)].append(one)
@@ -161,9 +183,20 @@ class Now:
         whole = {"player_shop": "all" if seller else None, "descriptions": item, "minimap": "all" if minimap == "" else None}
         for panel, its in parts.items():
             if its:
-                yield from sentences(panel, its)
+                yield from _failing(panel, its)
             elif whole.get(panel) is not None:
-                yield Said(panel, "", _words()["panels"][panel]["reads"][whole[panel]])
+                yield (reads := Said(panel, "", _words()["panels"][panel]["reads"][whole[panel]])), reads
+
+    def _say(self, long: Iterable[UnreadPart | Said]) -> Iterable[Said]:
+        """What is said of all that has held for long enough."""
+        parts: dict[str, list[UnreadPart]] = {}
+        for one in long:
+            if isinstance(one, Said):
+                yield one
+            else:
+                parts.setdefault(self._panel_of.get(one.reader, one.reader), []).append(one)
+        for panel, its in parts.items():
+            yield from sentences(panel, its)
 
     def entries(self, telling: Mapping[str, Sequence[Explains]]) -> list[dict[str, Any]]:
         """The view's `now`: one entry for each panel in the picture, or of which something is said. `telling`: what the plugins that run explain themselves, by their names."""
