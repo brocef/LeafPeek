@@ -36,7 +36,7 @@ LeafPeek what is read, what is kept, where, and who can see it.
 
 - **Shows what it reads** on a web page, and with `--overlay` on top of the game.
 - **Three plugins:** the Progression Tracker counts EXP, mesos and items, the Market Analyzer records prices in player shops, and
-  the Debugger shows everything that is read.
+  the Debugger, once you turn it on, shows everything that is read.
 - **Recordings** without loss, of which you keep only the parts you need.
 
 <p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/overlay.png" alt="LeafPeek's overlay beside a player's shop: each of six items has a label with how far its price is from what the item sold for, green for a good deal and red for a bad one, with the price and the market value. Two cards at the left show the Market Analyzer and a running session of the Progression Tracker. A plain sketch stands in the place of the game." width="800"></p>
@@ -244,7 +244,7 @@ With the game open:
 
 ```sh
 leafpeek doctor     # checks permission, finds the game's window, checks its interface size, takes one picture
-leafpeek run        # reads the game and starts the plugins, shown at http://127.0.0.1:8770; Ctrl+C stops it
+leafpeek run        # reads the game and starts the plugins that are on, shown at http://127.0.0.1:8770; Ctrl+C stops it
 ```
 
 `leafpeek run` shows the plugins on a web page on this computer and prints its address; nothing is drawn on the game. The
@@ -275,6 +275,7 @@ settings window starts, stops, shows and hides each plugin, saves the picture on
 Three plugins come with LeafPeek.
 
 - **Debugger:** shows everything that is read and where, outlined on the game, and each part that does not read, with the reason.
+  Most players do not need it, so it is off until you turn it on: with **Run** on its page, or **Start** in the overlay's settings window.
 - **Progression Tracker:** counts EXP, mesos and items in sessions you start, pause and end. It counts items from the game's messages,
   and from your inventory when you show it.
 - **Market Analyzer:** records what player shops sell and for how much. Beside a row of another player's shop it shows how far
@@ -328,7 +329,7 @@ show names alone. The `leafpeek tables` commands, for developers, also download 
 
 | Command | |
 |---|---|
-| `leafpeek run` | Reads the game, starts the plugins and shows them on a web page. `--overlay` also draws on the game; `--port` picks the page's port; `--record` records everything. `--page`, once needed for the page, is still accepted and changes nothing. |
+| `leafpeek run` | Reads the game, starts the plugins that are on and shows them on a web page. `--overlay` also draws on the game; `--port` picks the page's port; `--record` records everything. `--page`, once needed for the page, is still accepted and changes nothing. |
 | `leafpeek doctor` | Checks that LeafPeek can see the game. |
 | `leafpeek browser-check` | Shows what LeafPeek reads from a browser's screen sharing ([docs/displays.md](docs/displays.md)). |
 | `leafpeek check-rules FOLDER` | Scans Python files for what the rules forbid. |

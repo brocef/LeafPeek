@@ -51,6 +51,7 @@ try {
   const overview = await shown(() => text().includes("244,913") && text());
   const troubles = [...document.querySelectorAll(".trouble")].map((one) => one.textContent);
   location.hash = document.querySelector('a[href*="debugger"]').getAttribute("href");
+  (await shown(() => document.querySelector('[role=switch][aria-checked="false"]:enabled'))).click(); // Run: the Debugger is off at first
   const debuggerPage = await shown(() => text().includes("Moon Rock") && text());
   const numbers = document.querySelector("#numbers").textContent;
   document.querySelector("#stop:enabled").click();

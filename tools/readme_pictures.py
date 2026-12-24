@@ -136,7 +136,6 @@ class Shown:
             self.host = DrivenHost(self._frames, folder)
             self.host.start()
             try:
-                self.host.send({"type": "turn", "plugin": "debugger", "on": False})
                 self._play()
             except BaseException:
                 self.host.stop()
@@ -250,7 +249,7 @@ def overlay(size: tuple[int, int]) -> Picture:
 
 # Every picture that can be made, and how. A page that has changed needs only its name on the command line.
 PICTURES = {
-    "market-analyzer": page("plugin/market_analyzer", (1120, 850)),
+    "market-analyzer": page("plugin/market_analyzer", (1120, 867)),
     "overview": page("overview", (1200, 812)),  # from this width on the plugins' cards stand side by side, and here their second row ends
     "overlay": overlay((960, 480)),
 }

@@ -55,7 +55,7 @@ def test_a_picture_gives_a_view_with_what_was_read(reader):
     found = given(reader, shared())
     view = json.loads(found["view"])
     assert view["values"]["level"]["value"] == 41 and view["scale"] == 2 and "player_shop" in view["areas"]
-    assert [plugin["name"] for plugin in view["plugins"] if plugin["on"]] == ["debugger", "market_analyzer", "progression_tracker"]
+    assert [plugin["name"] for plugin in view["plugins"] if plugin["on"]] == ["market_analyzer", "progression_tracker"]  # the Debugger is off at first
     assert (found["refused"], found["per_second"]) == (None, 2)
 
 
@@ -186,7 +186,7 @@ def test_a_reader_that_checks_reads_and_starts_no_plugin_until_begin(tmp_path):
     view = json.loads(given(reader, shared())["view"])
     assert view["values"]["level"]["value"] == 41 and not any(plugin["on"] or plugin["panel"] for plugin in view["plugins"])
     begun = json.loads(json.loads(reader.begin())["view"])
-    assert [plugin["name"] for plugin in begun["plugins"] if plugin["on"]] == ["debugger", "market_analyzer", "progression_tracker"]
+    assert [plugin["name"] for plugin in begun["plugins"] if plugin["on"]] == ["market_analyzer", "progression_tracker"]
     assert begun["reading"]["state"] == "reading"  # it looked for no picture, so it does not say that they stopped
     with pytest.raises(ValueError, match="not checking"):
         reader.begin()

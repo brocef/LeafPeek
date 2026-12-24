@@ -2212,6 +2212,15 @@ other than the LeafPeek folder (`LEAFPEEK_DATA` or `~/LeafPeekData`), which keep
 plugins. The settings window on the overlay (12.8) opens them: its Configure opens the owner's settings file in a text editor.
 The plugins that come with LeafPeek are the Debugger, the Progression Tracker and the Market Analyzer.
 
+**The Debugger is off until the player turns it on** (asked by the owner, 2026-12-24): most players do not need it, and it uses everything that is read. Its `plugin.yaml` says `on: false`.
+
+- **What is read** is told without it: by the Overview, and by the line under the overlay's dock (section 6.4).
+- **A settings file from before is left as it is.** LeafPeek wrote `started: true` into it at the first start, so the file does not say whether the player chose that. The
+  Debugger therefore stays on there until the player turns it off.
+- **Development mode changes nothing about it.** To have it on there alone, without writing the player's settings, a plugin would need a second kind of default. A developer turns it on once.
+
+Work item `2026-12-24-leafpeek-reads-only-what-a-running-plugin-or-an-open-page-needs-and-the-debugger-is-off-until-the-player`, part 1.
+
 **The overlay keeps its own settings** (asked by the owner, decided 2026-12-23). What the player chooses about the overlay is kept in `overlay.json` alone, which only
 the overlay reads and writes: which plugins it shows, the text size, the Capture delay, and which groups of a plugin's drawings are hidden.
 
@@ -2295,7 +2304,7 @@ when no picture is certain, so no display guesses or holds a table of names.
 
 **The status bar's values are the core's** (decided 2026-12-18). The view holds the level, EXP, HP, MP, name and job (`values`,
 `docs/displays.md`), each with an age unless it is current (section 7.3), and the web page's Overview shows them in a card of its
-own, with "What is read" beside it. That card stood first until 2026-12-24, and now stands after the cards that plugins give themselves ("A plugin gives its own card", above). They are not in the Debugger's panel, for two reasons: a player who turns the Debugger off would lose them, and a
+own, with "What is read" beside it. That card stood first until 2026-12-24, and now stands after the cards that plugins give themselves ("A plugin gives its own card", above). They are not in the Debugger's panel, for two reasons: the Debugger is off until the player turns it on, and a
 panel is also drawn on the game, where they would repeat the game's own text and push out other lines. A computer named with
 `--network` sees them too, the character's name included, since it can already do everything else on the page.
 
