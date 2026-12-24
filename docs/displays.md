@@ -174,6 +174,7 @@ known, though ("Keys that a display must know", below).
 ```
 
 - **A panel without an entry is not in the picture.** That is no fault. One that is open but of which nothing reads, such as item details whose name the mouse pointer hides, has an entry, though `areas` has no place of it.
+  Where a program sends only what changed ("Sending less"), such a panel is looked for only in whole pictures. Its entry stays until the next whole picture, up to 5 seconds, and no sentence says why nothing reads.
 - `reads` says what is read of it. It is `null` while something of it does not read, and always for a panel whose reader does not say which parts fail. Say then only that it is in the picture.
 - `unread` has the sentences about what does not read, the most important first. `do` is what the player can do, or `""`.
 - `short` is the same in at most 48 letters. It is `""` for what is no fault, such as a row under the item details: a place with little room then says nothing.

@@ -6,7 +6,8 @@
   picture". So nothing changes with every picture while the mouse moves, and nothing is shown that the last picture took back. Each part has a time of its own (`_failing`), and a sentence is made
   of those that have failed for long enough: one that always fails is said, whatever comes and goes beside it. Covered rows are no fault, and change with every movement of the mouse: the words have a longer
   time for them (`holds`), and do not say which they are.
-- **A panel that is not open** has no entry: that is no fault. One that is open has one from the first picture, also where nothing of it reads and it has no place. Where too many places look like item
+- **A panel that is not open** has no entry: that is no fault. One that is open has one from the first picture, also where nothing of it reads and it has no place. It
+  keeps it through pictures that come in parts, which do not look for a panel without a place, until the next whole picture (`Looked.perhaps`); nothing is said of it from those. Where too many places look like item
   details (`gave_up`), nobody knows whether they are open, so they have an entry only once that is said.
 - **The status bar** has no sentences: the view's `values` say of each of its values whether it was read now, and how long ago.
 - **Who else says it:** a plugin marks the parts of its panel that tell the player what does not read (`leafpeek.plugin.Explains`). `told_by` names the plugins that tell all of a sentence in what they
@@ -159,11 +160,11 @@ class Now:
         if looked is self._looked:
             return
         self._looked = looked
-        if looked.time is None or not looked.areas and not looked.unread:
+        if looked.time is None or not (looked.areas or looked.unread or looked.perhaps):
             self._since, self._shown = {}, ((), ())
             return
         panels = tuple(dict.fromkeys(self._panel_of.get(name, name) for name in (*looked.areas, *(one.reader for one in looked.unread))))
-        known = tuple(dict.fromkeys(self._panel_of.get(name, name) for name in (*looked.areas, *(one.reader for one in looked.unread if (one.reader, one.part, one.code) != GAVE_UP))))
+        known = tuple(dict.fromkeys(self._panel_of.get(name, name) for name in (*looked.areas, *(one.reader for one in (*looked.unread, *looked.perhaps) if (one.reader, one.part, one.code) != GAVE_UP))))
         minimap = looked.areas.get("minimap")
         given = looked.unread, panels, None if minimap is None else minimap.reason, _seller_read(values), _item_read(values)
         if given != self._found[0]:
