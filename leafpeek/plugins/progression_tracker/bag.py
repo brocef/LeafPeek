@@ -22,6 +22,7 @@ BACK = 180.0  # seconds: what was seen to go lies on the ground for so long, and
 # More of one stack than this nobody uses in a second: two or three shots with three arrows each. In the use tab only what leaves a stack faster
 # was thrown down, or moved.
 A_SECOND = 10
+A_SHOT = 0.5  # seconds: what goes at once, as with one shot, may be as much as in this time
 MOST_COVERED = 10  # places that may be covered after End in a tab that still counts as seen: a hand and the description under it
 
 JOIN = 10.0  # the most seconds between the readings of a larger tab's top and end that make a whole tab together
@@ -50,7 +51,7 @@ Placed = tuple[Place, float]  # what lies in a place, and when that was last rea
 class Look(NamedTuple):
     """One item in one look at a part."""
 
-    at: float  # when the oldest of its places was read; the time of the look for one that is not in the tab
+    at: float  # when the oldest of its places was read; for one that is not in the tab, when the oldest empty place was read
     count: int
     unnamed: int  # how many things had no name in that look
 
@@ -263,6 +264,7 @@ class Bag:
         self._came: Counter[str] = Counter()  # how many more of a thing the places have than when this part came into sight, without those that left
         self._less: dict[str, float] = {}  # when some of a thing were last seen to leave a place: moved, put onto others, or gone
         self._moved = -math.inf  # when something was last seen to leave its place
+        self._as_of = math.inf  # up to when the newest look knows the tab
         self._openings = 0  # how often the tab came into sight, in whichever part
         self._visit = 0
         self._unnamed = 0
@@ -302,7 +304,7 @@ class Bag:
                 rise.count -= matched
                 rise.stretch.add(name, min(time, rise.at), matched, min(again, matched))
                 for sight in rise.unsure:
-                    sight.first[rise.name] = sight.first[rise.name]._replace(count=sight.first[rise.name].count - matched + min(again, matched))
+                    sight.first[rise.name] = sight.first[rise.name]._replace(count=sight.first[rise.name].count - matched)
                 if time > rise.seen + LATE and (whole := rise.stretch.sights.get(WHOLE)):
                     whole.unsure.add(rise.name)  # it can be of another gain, which the bag did not show yet
                 count, again = count - matched, again - min(again, matched)
@@ -324,6 +326,8 @@ class Bag:
         self._before = places
         if changes:
             self._forget_covered(time, changes)
+        # A place that this picture shows changed waits for a second one, so a look says how the tab was before that.
+        self._as_of = min((placed[1] for placed, now in zip(self._places, self._now, strict=True) if placed and now and now[1] == time and now[0] not in (placed[0], UNNAMED)), default=time)
         if all(placed is not None for placed in self._places):
             self._compare(time, part, [placed for placed in self._places if placed is not None])
             self._join(time, part)
@@ -431,9 +435,9 @@ class Bag:
         if whole.began > self.start + ASK or self._first_message <= whole.first_at or whole.first[name].at > whole.first_at:
             return False
         stretch = self._stretches[-1]
-        later = [self._least(stretch, sight, name) for sight in stretch.sights.values() if sight.at > whole.at]
+        later = [sight for sight in stretch.sights.values() if sight.at > whole.at]
         names = self._told_as(name)
-        if any(least and least[1] for least in later) or any(stretch.told(told, whole.newest[name].at, math.inf) for told in names):
+        if any(name in sight.fell for sight in later) or any(more for *_, more in self._leasts(stretch, name, later)) or any(stretch.told(told, whole.newest[name].at, math.inf) for told in names):
             return False
         # Fewer in the bag than were told: some went between two looks.
         return whole.newest[name].count - whole.first[name].count >= sum(stretch.told(told, whole.first[name].at, whole.newest[name].at) for told in names)
@@ -452,11 +456,11 @@ class Bag:
                 continue
             if (now := self._now[i]) is not None and now[0] != place != UNNAMED:
                 went = _fewer(now[0], place)
-                if went > (0 if self.collected else A_SECOND * (time - now[1])):
+                if went > (0 if self.collected else A_SECOND * max(A_SHOT, time - now[1])):
                     self._left[self._part, i] = now[0].name, Gone(time, went, stack=not self.collected)
                     self._less[now[0].name] = time
                     self._moved = time
-                elif now[0] != EMPTY and not _same(now[0], place):
+                elif now[0] != EMPTY and not self._named_again(i, now[0], place):
                     self._moved = time
                 if isinstance(place, Thing):
                     self._came[place.name] += max(0, _fewer(place, now[0]))
@@ -474,6 +478,11 @@ class Bag:
                     self._left[self._part, i] = left[0], left[1]._replace(at=time)
             self._places[i], self._last[i] = (place, time), place
         return changes
+
+    def _named_again(self, i: int, now: Place, place: Place) -> bool:
+        """Whether the thing in this place only got a name, or the one again that it had here."""
+        held = self._places[i]
+        return _same(now, place) or now == UNNAMED != place != EMPTY and (held is None or held[0] == UNNAMED or _same(held[0], place))
 
     def _forget_covered(self, time: float, changes: Iterable[tuple[Place, Place]]) -> None:
         """What is remembered of a covered place ends when a stack may have been moved, and for an item whose count changed."""
@@ -595,10 +604,11 @@ class Bag:
         unsure = any(old_place == UNNAMED for old_place, _ in changed) and any(place == EMPTY or isinstance(old_place, Thing) and place != UNNAMED for old_place, place in changed)
         unsure = unsure or self.tab == "equip" and (sight.opening == self._openings or any(now[name] < look.count for name, look in sight.newest.items()))
         for name in (set(now) | set(sight.newest) | (set() if sight.settled else set(stretch.gone).union(of for of, _ in left))).difference(alone):
-            look, old = Look(read.get(name, time), now[name], unnamed), sight.newest.get(name)
+            old = sight.newest.get(name)
+            look = Look(min(read.get(name, empty), self._as_of if old is None else max(self._as_of, old.at)), now[name], unnamed)
             before = old if old is not None else Look(sight.start, 0, 0) if sight.places else None
             if before is None:
-                self._gone_before(stretch, name, [gone for of, gone in left if of == name], places, time)
+                self._gone_before(stretch, name, [gone for of, gone in left if of == name], time)
                 self._first(stretch, sight, name, look, time)
                 sight.newest[name] = look
                 continue
@@ -617,12 +627,15 @@ class Bag:
             known = max(0, min(arrived[name] if old is not None or not had_unnamed else look.count, more - back))
             untold, back_untold = min(untold, more - back - known), max(0, back - again)
             self._thrown_down(stretch, name, [gone for of, gone in left if of == name], -untold, time)
-            if untold > 0 and (unsure or name in named or part != WHOLE and self._less.get(name, -math.inf) > before.at):  # or put onto others from another part
+            # In a part some can have been put onto others from another part: when they were seen to leave, or when far more came than was told.
+            carried = part != WHOLE and (self._less.get(name, -math.inf) > before.at or untold > A_FEW + 2 * (risen - untold))
+            if sight.settled and untold > 0 and (unsure or name in named or carried):
                 self._note_rise(stretch, name, time, look.at, untold + back_untold, sight)
                 known, untold, back_untold = known + untold, 0, 0
                 sight.fell.add(name)
             untold += back_untold
-            if untold > 0:
+            # While the first look settles, a large rise is a stack that came out from under the hand, and waits for no message.
+            if untold > 0 and (sight.settled or not self.collected or untold <= A_FEW):
                 for told in names:
                     untold -= stretch.bring_forward(told, look.at, time, untold)
                 self._note_rise(stretch, name, time, look.at, untold)
@@ -642,12 +655,10 @@ class Bag:
         sight.places, sight.at, sight.opening, sight.beside_the_hand = places, time, self._openings, False
         sight.unsure.intersection_update(alone)
 
-    def _gone_before(self, stretch: Stretch, name: str, left: Iterable[Gone], places: Sequence[Placed], now: float) -> None:
+    def _gone_before(self, stretch: Stretch, name: str, left: Iterable[Gone], now: float) -> None:
         """What a picture had before the first look, and what did not only go to another place."""
         for gone in left:
-            least = gone.count - gone.count // 10
-            there = any(isinstance(place, Thing) and place.name == name and place.count >= least for place, _ in places)
-            if least > self._came[name] and (self.collected or not there):
+            if gone.count - gone.count // 10 > self._came[name]:
                 stretch.went(name, gone, now)
 
     def _thrown_down(self, stretch: Stretch, name: str, left: Iterable[Gone], missing: int, now: float) -> None:
