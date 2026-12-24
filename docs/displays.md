@@ -426,7 +426,7 @@ async function share() {                                         // called in th
 - **When:** a second after a change at the earliest. A large amount is saved less often: after a save the reader waits ten times as long as that took, but 30 seconds at most. A save is whole or did not happen, also when the browser is killed in the middle of it.
 - **Twice, in Chrome and Edge:** a kill in the middle of a save can damage the browser's database, and Chromium then deletes all of it at its next start. So a second copy lies in the storage bucket `leafpeek-second`, and the next reader takes whichever is whole and newer. Both count for the room that your site has.
   A browser without storage buckets has one copy, and can lose everything that way: `empty` is true again.
-- **To delete a player's data** yourself, delete the database `leafpeek:<part>` in both places, while no reader has the part. If you delete only one, the reader takes it for damaged and makes it good from the other.
+- **To delete a player's data** yourself, delete the database `leafpeek:<part>` in both places, while no reader has the part. `indexedDB.databases()` does not list the one in the bucket. If you delete only one, the reader takes it for damaged and makes it good from the other.
 - **What can be lost** without `finish()`: what changed after `current().keeping.savedAt` (milliseconds since 1970), and what a plugin has not written yet. LeafPeek's own write an open shop and a running session every 10 seconds.
 - **At most** 200 MB and 2,000 files (`MOST_KEPT`). Beyond that nothing new is saved until it is less.
 
@@ -440,7 +440,7 @@ async function share() {                                         // called in th
 | `on` | All is well. `empty` says that nothing was there, until the first save. |
 | `failing` | The last save failed, or has not ended after 30 seconds. `why` says how, and what was there before is still there. After a failure it tries again in 10 seconds. |
 | `full` | It is more than the most |
-| `off` | Nothing is kept: the browser refused, or the data were deleted while LeafPeek ran, or the player chose so. `finish()` is then settled with null at once, unless it was the one that found this out. |
+| `off` | Nothing is kept: the browser refused, or gave no answer for 10 seconds (30 for one file), or the data were deleted while LeafPeek ran, or the player chose so. `finish()` is then settled with null at once, unless it was the one that found this out. |
 
 Show the player `why` in the last three, and let the browser ask before the page is left (`beforeunload`) only in those. A browser may delete what a site keeps when the disk is full. `navigator.storage.persist()` asks it not to.
 
