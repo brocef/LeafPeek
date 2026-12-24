@@ -284,6 +284,13 @@ def test_a_piece_that_is_set_stays_once_the_seller_of_its_shop_reads():
     game, _, now = with_a_piece_set()
     game.see(FIRST)
     assert shown_piece(game) == now
+    for _ in range(9):  # longer than the seller is remembered
+        section = game.see(FIRST, seller=None)
+    assert section["title"] == "Shop open now" and shown_piece(game) == now  # nor does it go when the name is covered again
+    press(game, "back shop 2")
+    usual = shown_piece(game)
+    game.see(FIRST)
+    assert usual != now and shown_piece(game) == usual
 
 
 def test_a_seller_covered_for_longer_than_its_visit_leaves_the_rows():

@@ -311,7 +311,7 @@ class Store:
     def _for_now(cls) -> Store:
         """In memory, in place of a file that cannot be used."""
         store = cls(":memory:")
-        store.until = " until LeafPeek closes"
+        store.until = " until the Market Analyzer stops"
         return store
 
     @classmethod
@@ -327,17 +327,17 @@ class Store:
         except Damaged:
             pass
         except (sqlite3.Error, OSError) as error:
-            return cls._for_now(), f"{path.name} could not be opened ({error}); nothing is recorded until the Market Analyzer starts again"
+            return cls._for_now(), f"{path.name} could not be opened ({error}); nothing is saved until the Market Analyzer starts again"
         try:
             kept = set_aside(path, COMPANIONS)
         except OSError as error:
             return cls._for_now(), (f"{path.name} is damaged and could not be moved aside ({error.strerror or error}); it is left as it "
-                                     "is, and nothing is recorded until the Market Analyzer starts again")
+                                     "is, and nothing is saved until the Market Analyzer starts again")
         try:
             return cls(path), f"{path.name} could not be read, so a new one was begun; the old one is kept as {kept.name}"
         except (sqlite3.Error, OSError, Damaged) as error:
             return cls._for_now(), (f"{path.name} could not be read and is kept as {kept.name}; a new one could not be begun ({error}), "
-                                     "so nothing is recorded until the Market Analyzer starts again")
+                                     "so nothing is saved until the Market Analyzer starts again")
 
     def close(self) -> None:
         self._db.close()

@@ -614,6 +614,17 @@ def test_a_shortened_line_never_says_that_an_item_is_past_the_list_s_end(room, s
     assert of_rows(state, memory)[3].text == said
 
 
+@pytest.mark.parametrize("room, code, facts, said", [
+    (370, "covered", NO_PRICE, "3. covered: price not read"), (90, "covered", NO_PRICE, "3. covered"), (520, "in_view", NO_COUNT, "3. not read: count not read"), (90, "in_view", {}, "3. not read"),
+    (90, "covered", {"name": "not_known"}, "3. covered"), (90, "perhaps_covered", NOTHING, "3. no item?")])
+def test_a_place_past_the_list_s_end_where_something_reads_is_not_called_empty(room, code, facts, said):
+    """The reader ends the list at an empty place in plain view, so one that it names there is none."""
+    one = Unread("player_shop", "row", code, {"row": 3, **facts}, (room + 5, 336, 199, 36))
+    row = words.ShopRow((room + 5, 336, room + 204, 372), "3", one, words.row_words(one), main.RED, past=main.PAST_THE_END)
+    state = State(1.0, {}, {"exp_text": Area(0, 0, room + 512, 720, "", 1)})
+    assert [text.text for text in words.rows_beside([row], (room, 100, room + 512, 500), state)] == [said]
+
+
 def test_a_line_moves_within_its_row_before_it_is_shortened():
     """Another line may cross the row's middle."""
     one = Unread("player_shop", "row", "covered", {"row": 1, **NOTHING}, (505, 256, 199, 36))
@@ -823,7 +834,7 @@ def test_a_place_that_cannot_be_drawn_is_left_out_and_counted(place):
 @pytest.mark.parametrize("place", [(-90, 10, 50, 20), (10, -90, 50, 20), (1290, 10, 50, 20), (10, 730, 50, 20), (300, 300, 0, 0)])
 def test_the_panel_says_where_no_outline_can_be_seen(place):
     """The picture is 1280 x 720."""
-    text = "outside the picture as far as is known, or of size 0, so without an outline to see"
+    text = "outside the picture as far as is known, or of size 0, so perhaps without an outline to see"
     _, panel = drawn_for_others(radar(place), radar((300, 300, 50, 20)))
     assert panel == [f"a. dot does not read in 2 places (1 of its 2 places {text}) [somebody.radar dot torn]"]
     _, panel = drawn_for_others(radar(place))

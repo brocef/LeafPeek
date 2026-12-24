@@ -305,6 +305,7 @@ class Page:
         self.clicked: set[str] = set()  # the ids of every row that was clicked: one let go of can still be open in the browser
         # The piece of equipment the player set, by the item's name; of a row of the open shop by the seller, or the list while its seller does not read, the name and the slot (`_settle`)
         self.chosen: dict[Hashable, Group] = {}
+        self._seller_of: tuple[int, str] | None = None  # the last list whose seller read, by its number, and the seller
         self._read: dict[str, tuple[int, float, prices.Checked]] = {}  # the records of equipment (`checked`), with the store's writes and the time they are of
         self._done = 0  # counts what the player did
         # each section as last built: (what it was built from, when, for how many seconds it is kept, and for each pair of LINES asked for the part and how much it holds)
@@ -501,14 +502,16 @@ class Page:
     def _settle(self, seller: str | None, number: int, one: Mapping[str, Any]) -> tuple[str | int, str, str]:
         """What the piece set in a row of the open shop is kept by: the seller, the item and the slot's number, or, while that is not certain, the row's place in
         sight. When a place gets its number, what was set there goes along, and so does the row where it is open. So alike rows are set apart. While the seller does
-        not read, `number`, the list's (`ShopSlots.number`), stands for them, since the next such shop is another one; what was set goes along once they do."""
+        not read, `number`, the list's (`ShopSlots.number`), stands for them, since the next such shop is another one; what was set goes along once they do, and stays when the name is covered again."""
         name, places = one["row"].name, [f"? {one['place']}"]
         if one["page"] is not None:
             places.append(f"{one['page']} {one['place']}")
         if one["slot"] is not None:
             places.append(str(one["slot"]))
         *before, now = places
-        whose = number if seller is None else seller
+        if seller is not None:
+            self._seller_of = number, seller
+        whose = self._seller_of[1] if self._seller_of is not None and self._seller_of[0] == number else number
         for who, place in product(dict.fromkeys((whose, number)), places):
             if (who, place) != (whose, now) and (who, name, place) in self.chosen:
                 self.chosen[whose, name, now] = self.chosen.pop((who, name, place))

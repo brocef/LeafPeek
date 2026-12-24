@@ -100,11 +100,13 @@ def test_all_is_well(game):
     assert len(game.checks) == 1
 
 
-@pytest.mark.parametrize("name, until, title", [("new.sqlite3", "", "Market Analyzer:"), ("folder", " until LeafPeek closes", "Market Analyzer, until LeafPeek closes:")])
+@pytest.mark.parametrize("name, until, title", [("new.sqlite3", "", "Market Analyzer:"), ("folder", " until the Market Analyzer stops", "Market Analyzer, until it stops:")])
 def test_without_a_database_all_three_places_say_until_when_it_is_kept(game, tmp_path, name, until, title):
     """One that cannot be opened is left alone, and the visits are only in memory."""
     (tmp_path / "folder").mkdir()
-    game.analyzer.open(Store.opened(tmp_path / name)[0])
+    store, notice = Store.opened(tmp_path / name)
+    assert "recorded" not in notice and (not until or "nothing is saved until the Market Analyzer starts again" in notice)
+    game.analyzer.open(store)
     for _ in range(3):
         told = game.see(THREE, mouse(2))
     first = panel(on_display(list(game.analyzer.rows(game.picture(THREE), {}))))[0]
