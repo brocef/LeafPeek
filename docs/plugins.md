@@ -9,7 +9,7 @@ game until "Fewer" closes it), and anything with no free place even so, or dragg
 
 | Comes with LeafPeek | |
 |---|---|
-| Debugger | everything that is read and where, with each item outlined and described, and what was noticed last; and what was read before, in violet with its age, where the mouse covers it now; each kind of drawing can be hidden on the overlay ("Groups of drawings", below) |
+| Debugger | everything that is read and where, with each item outlined and described, and what was noticed last; and what was read before, in violet with its age, where the mouse covers it now; and each part that does not read, with the reason; each kind of drawing can be hidden on the overlay ("Groups of drawings", below) |
 | Progression Tracker | EXP, mesos and items in sessions that you start, pause and end, in a panel of its own and nothing else on the game; Show on game in the overlay's settings window hides the panel, and it keeps tracking and saving the session while hidden; it counts EXP even while the level is not read, and says when EXP waits because the level is not read |
 | Market Analyzer | what player shops offer and sell, and at what price; beside each row of another player's shop, on the game, how far it is from what the item sold for, green for good deals and red for bad ones, or `-` where too few were seen sold, the price read there and that sold value, and the last price you listed that item for in your own shop; beside the rows of your own shop the same with both market values, sold and listed, without that last price, and with a black percent; beside a sold row only its price and market values, light on dark; beside equipment that can be scrolled, that a hover has still to read its stats, which are then kept with its price, and for later visits of the shop, and once they are read the market value of pieces with the same main stats and enhancements left, or the few prices there are, and what a clean, average one goes for; while the mouse is on such a piece, what is missing to keep its stats and what to do; a web page that says what was read of the item under the mouse, shows the same for the shop open now, with the stats read, lists every recorded item with its icon, what it sold for, what it is listed for and how its price went over 7 days, for equipment that can be scrolled those of a clean, average piece, opens an item under its row or by a search (both market values, your last price, history and who lists it now, and for equipment that can be scrolled the same for pieces with other stats, picked by buttons, with each piece's stats and what was sold in the last 30 days), and shows the newest listings. Below a hovered scrolled item's description, what it would cost on average to make from a clean one, and how far the asking price is from that (`leafpeek price` gives the same by hand) |
 
@@ -214,6 +214,7 @@ for one in state.unread:
 - **For showing only.** It changes no value: go by `state.values` for what was read.
 - **A browser can send parts of a picture.** What was said of a panel that was not looked for stays, as long as its place is known. A `box` has none, so it is said only by a picture that looked.
 - **More codes will come.** Say something general for one you do not know.
+- **To see them,** turn on the Debugger. It outlines each part, also those of your own reader, and says its part, code and facts.
 
 **The item descriptions** (`descriptions`). The fact `box` is 1 for the item under the mouse, 2 for the worn one beside it.
 
@@ -522,7 +523,7 @@ the combinations it belongs to. The Market Analyzer does so for its four groups 
 
 | Plugin | Groups |
 |---|---|
-| Debugger | `inventory`, `shops` (NPC shops), `player_shops`, `descriptions` (the item description under the mouse), `gain_messages`, `read_areas` (every other area read, also those of a player's own readers), `recent_events` (the last things noticed). An item area that was not read goes with its own group |
+| Debugger | `inventory`, `shops` (NPC shops), `player_shops`, `descriptions` (the item description under the mouse), `gain_messages`, `read_areas` (every other area read, also those of a player's own readers), `recent_events` (the last things noticed). An item area that was not read, and a part that does not read, goes with its own group |
 | Market Analyzer | `deals` (the percent, and what a hovered scrolled item would cost to make), `values` (the price read and the market values), `own_prices` (the last price you listed the item for), `checks` (`hover to check`, and what a hovered piece is) |
 
 **From a setting to a group.** Plugins that declare `show_...` settings of their own go on working as before. Where a plugin turns a setting

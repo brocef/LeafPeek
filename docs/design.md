@@ -951,6 +951,15 @@ missing, and one reason. Beside it, a reader can name each part that failed: `Re
 
 So far the item descriptions and the rows of a player's shop name their parts (docs/plugins.md, "Parts that do not read").
 
+**The Debugger shows every one of them** (2026-12-24, `leafpeek/plugins/debugger/unread.py`), in each picture as it is:
+
+- **An outline at its place and a line beside it,** in the drawing group of its reader: the part, the reason and how far the reading came in plain words, then the reader's own words in brackets, as in
+  `a. line 3 (Weapon Def.) of 5: label read, value not [stat value_unread]`. An agent finds the code by them.
+- **Parts of one kind that fail for one reason share a line,** and each keeps its outline. At most 6 lines of a reader stand on the game, and the last says how many more the panel has, which holds all of them.
+- **No line lies over what it is about:** the lines stand right or left of the item details, else below or above them, and beside the shop's window. Letters join a line to its part where the two are not level.
+- **A row that is remembered** stays violet, and its line says how old it is.
+- **Nothing drawn changes what is read,** since the overlay is not in LeafPeek's pictures (12.5).
+
 **Every reader runs on every pass, and slow steps keep their answers** (work item `2026-12-22-read-each-picture-faster-second-round-skip-what-did-not-change-and-make-npc-shops-cheap-enough-for-a-browser`). No reader is ever skipped. But much of what readers look at is the same as before: of an NPC shop's rows 73 to 97% are the same as in the picture
 before, and of the inventory's slots 69 to 100%. Whole panels are not (measured on 2026-12-21: 0 of 99 and 0 of 107 repeated). So a step inside a built-in reader can be marked with `@kept`
 (`leafpeek/engine/kept.py`), and is then worked out once for exactly what it is given:
