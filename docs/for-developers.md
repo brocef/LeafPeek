@@ -138,9 +138,9 @@ document.getElementById("share").onclick = async () => {
   Vite puts the imports together.
 - **It can also** draw LeafPeek's whole web page (`App`), keep a player's settings and records in the browser, and check the window before anything starts
   ([displays.md](displays.md#leafpeeks-reader-in-a-page-of-your-own)).
-- **It reads the same as on the desktop:** 545 pictures that Chrome had shared gave the same 8,752 values both ways ([browser-reader.md](browser-reader.md#browser-and-desktop-compared)).
+- **It reads the same as on the desktop:** on 2026-12-23, 545 pictures that Chrome had shared gave the same 8,752 values both ways ([browser-reader.md](browser-reader.md#browser-and-desktop-compared)).
 - **Limits:** less can be read from a browser's pictures than from LeafPeek's own. With the interface at its normal size only the status bar is known to read; the shops, the inventory, the descriptions and the map need the interface at double size, as in a window 1440 pixels tall under UI Size Ideal, or on a
-  Retina screen. It needs Chrome or Edge on a computer, since Firefox and Safari lack a function that it uses. It was tried with made and with kept pictures; a check with the running game is not on record yet. There is no overlay on the game and there are no item icons
+  Retina screen. It needs Chrome or Edge on a computer (Edge has not been tried), since Firefox and Safari lack a function that it uses. It was tried with made and with kept pictures; a check with the running game is not on record yet. There is no overlay on the game and there are no item icons
   ([compatibility.md](compatibility.md#a-browsers-screen-sharing-a-way-pictures-arrive-not-a-system)).
 
 ## On a server of your own

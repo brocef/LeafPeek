@@ -139,33 +139,27 @@ computer. The rest differs:
 | **The plugins** | the player's computer | the player's browser | the server |
 | **The web page** | given out by LeafPeek on that computer | given out by the site | given out by the server |
 | **Saved data** | on the player's computer | in the player's browser | on the server |
-| **Pictures of the game go** | nowhere | nowhere | to the server |
+| **Pictures of the game go** | nowhere | nowhere, unless the page's maker sends them; the official web app does not | to the server |
 | **The overlay** | with `--overlay` | none | [`leafpeek overlay`](docs/displays.md#the-overlay-for-a-host-somewhere-else), which the developer connects to the server |
 
 **The official LeafPeek web app** reads in the browser. The site gives out files and keeps the account; the game's pictures stay with the player:
 
 ```mermaid
-flowchart LR
-    subgraph Site["The site"]
-        Files["Files: the web pages, and LeafPeek for the browser"]
-        Account["The account, and problems that the player reports"]
-    end
-
+flowchart TB
     subgraph Player["Player's computer"]
         Game["The game"]
         subgraph Browser["The player's browser"]
-            Reader["LeafPeek: engine and readers, plugins"]
+            Reader["LeafPeek reads the pictures<br/>and runs the plugins"]
             Page["The web pages"]
-            Saved["Saved data: settings, sessions, shop visits"]
+            Saved["Saved data"]
         end
     end
+    Site["The site: files, accounts, reports"]
 
-    Files -->|"downloaded"| Page
-    Files -->|"downloaded"| Reader
-    Game -->|"pictures of the shared window"| Reader
-    Reader <-->|"views, and clicks and settings back"| Page
+    Game -->|"pictures"| Reader
+    Reader <--> Page
     Reader <--> Saved
-    Page -->|"sign-in, and reports with their details"| Account
+    Page <-->|"files, sign-in,<br/>reports you send"| Site
 ```
 
 - **It is LeafPeek's own site,** built with the library and no part of it. It is being tried out, and not finished yet: [official-web-app/](official-web-app/README.md) says more.

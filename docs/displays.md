@@ -5,7 +5,7 @@ LeafPeek has three parts: the **core**, which reads pictures of the game; the **
 The core and the plugins can run in three places:
 
 - **On the player's computer:** `leafpeek run` shows the plugins on a web page there, and with `--overlay` on the game too.
-- **In the player's browser:** a web page runs both, and no picture leaves the browser ([LeafPeek's reader in a page of your own](#leafpeeks-reader-in-a-page-of-your-own)). No overlay draws what such a page reads.
+- **In the player's browser:** a web page runs both. LeafPeek's reader sends no picture anywhere; the page around it is its maker's, and could ([LeafPeek's reader in a page of your own](#leafpeeks-reader-in-a-page-of-your-own)). No overlay draws what such a page reads.
 - **On a server,** from pictures that the player's browser shares. It shows the plugins on a web page, and can send the views to an overlay ([below](#the-overlay-for-a-host-somewhere-else)).
 
 [The README](../README.md#where-each-part-runs) shows where each part is, and [for-developers.md](for-developers.md) has an example for each way.

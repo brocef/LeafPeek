@@ -25,10 +25,11 @@ each way to run LeafPeek.
 
 `leafpeek run` takes pictures of the game's window and reads them on your computer. Its web page answers on that computer alone, at `127.0.0.1`.
 
-**What it saves by itself** is in your LeafPeek folder:
+**What it saves by itself** is in your LeafPeek folder, or in the data folder that you chose:
 
-- **A recording** around each level-up, each death and each level that it cannot read, and **a picture** where something does not read. These show other players' names and chat. Both can be turned off.
-- **What the plugins note,** such as your sessions, and the shops that you opened with their sellers' names.
+- **A recording** around each level-up, each death and each level that it cannot read, and **a picture** where something does not read. These show other players' names and chat. Both can be turned off. A recording stays until you delete it.
+- **Small pictures of items,** cut out of your inventory and of shops, so that LeafPeek knows them again. No setting turns this off.
+- **What the plugins note,** such as your sessions, and the shops that you opened with their sellers' names. They stay until you delete them.
 - **Logs.** They hold no pictures, and no chat or names of other players, though the message of an error can quote what it failed on. Your own character's name may stand in them.
 
 [The README](../README.md#where-leafpeek-keeps-its-files) says where each of these lies and how to turn it off.
@@ -37,7 +38,7 @@ each way to run LeafPeek.
 LeafPeek sends it nothing else: no picture, no character's name, nothing that it has read. The setting `item_icons` turns this off ([README](../README.md#what-leafpeek-contacts)).
 
 **With your browser's screen sharing,** `leafpeek browser-app` reads what the browser shares, on the same computer. Only with the option `--network` can another computer on your home network take part, and only
-one whose address you typed ([displays.md](displays.md#from-another-computer-on-the-home-network)).
+one whose address you typed. There is no password, and what goes over your network then is not encrypted ([displays.md](displays.md#from-another-computer-on-the-home-network)).
 
 ## In the official web app
 
@@ -64,6 +65,9 @@ chooser, and the page reads it there.
 
 - **Two companies run the site,** Vercel and Supabase, and both keep logs of the requests that reach them: the time, the page, your internet address and your browser. Supabase also logs your account's number and
   your Discord username when you sign in or out, and about once an hour while you use LeafPeek. So the logs show when you had it open.
+- **How long the logs last:** we can look at them for about a day. How long the companies keep them for themselves, we do not know.
+- **Discord learns** that you sign in to LeafPeek, and when.
+- **Something can stay a little longer:** if you break off a sign-in half-way, a note of it, with passes from Discord, stays for about a day, and if you only delete your cookies, the entry for that browser stays until you sign out everywhere.
 - **It asks for no e-mail address** and has no password, no advertising and no visitor statistics.
 
 The site's own privacy notice, at `/privacy` there, tells all of it, with the smaller things that are left out here, and how to delete your account. Its source is [Notice.tsx](../official-web-app/app/privacy/Notice.tsx).
