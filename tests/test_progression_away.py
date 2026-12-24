@@ -115,6 +115,55 @@ def test_an_hour_of_play_with_a_break(play, breaks, state_first):
     assert play.rate == pytest.approx(before, rel=0.02)
 
 
+@pytest.mark.parametrize("told", [True, False])
+def test_started_while_the_game_is_minimised(tmp_path, told):
+    """`told`: whether the tracker was there when the pictures stopped. A plugin that starts later is told of nothing, and sees only that there is no picture."""
+    play = Play(tmp_path)
+    if told:
+        play.quiet(5).without_the_game(60, ends=False)
+    else:
+        play.picture_time = None
+        play.rows()
+    play.press("Start session")
+    for _ in range(600):
+        play.time += 1
+        play.rows()
+    assert play.length == 0 and "session running" in play.text()
+    play.time += 1
+    play.picture_time = play.time
+    play.tell("capture_resumed", reason="minimized", length=661)
+    assert play.grind(1).length == 60
+    play.without_the_game(50)
+    assert play.length == 60
+
+
+def test_resumed_and_started_again_while_the_game_is_minimised(play):
+    play.grind(1).press("Pause").without_the_game(30, ends=False).press("Resume")
+    play.time += 30
+    assert play.length == 60
+    play.press("End")
+    play.time += 90
+    play.press("Start session")
+    play.time += 30
+    assert "session running         0 min 00 s" in play.text()
+    play.gain()
+    assert play.grind(1).length == 60
+
+
+def test_pictures_that_come_back_without_a_word(tmp_path):
+    """As from a browser that shares anew: the first picture ends it. One from before the pictures stopped does not, which the state still has for 3 seconds."""
+    play = Play(tmp_path)
+    play.picture_time = None
+    play.rows()
+    play.press("Start session").time += 40
+    play.rows()
+    assert play.grind(1).length == 59  # from the first picture on
+    play.tell("capture_paused", reason="failed")
+    play.time += 2
+    play.rows()
+    assert play.length == 59
+
+
 def test_what_the_player_sees(play):
     """Criteria 3 and 12: the figures step back once, and then stand still; the line's minutes grow."""
     play.grind(10)
