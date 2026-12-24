@@ -177,6 +177,18 @@ def test_a_panel_keeps_its_time_while_the_status_bar_is_away():
     assert shop_at(f, [9]) == [9]
 
 
+def test_a_panel_seen_closed_before_the_status_bar_goes_away_counts_as_closed_until_it_is_seen_again():
+    f = Failures()
+    assert shop_at(f, [0]) == shop_at(f, [1], None) == shop_at(f, range(2, 51), None, bar=False) == []
+    assert shop_at(f, range(51, 60)) == [55]
+
+
+def test_without_a_picture_of_the_game_a_closed_panel_is_forgotten_too():
+    f = Failures()
+    assert shop_at(f, [0]) == shop_at(f, [1], None) == [] and f.of(None, 100) == {}
+    assert shop_at(f, range(101, 220)) == [106]
+
+
 def test_a_panel_that_fails_each_time_it_is_open_gets_one_picture_until_it_reads():
     f, saved = Failures(), []
     for begin in range(0, 3600, 120):
