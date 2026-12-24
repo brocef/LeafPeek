@@ -2,7 +2,7 @@
 
 Paths are in `official-web-app/`, unless they begin with `web/`, `docs/` or `tests/`. No package is added, and no migration. Every new test is seen failing first.
 
-- **It starts from a `main` with "saving" and the notice.** Both are blockers. Of the notice only its part 1 is needed, so the second blocker can be taken off once that is merged.
+- **It goes online together with part 1 of the notice,** which names the button. Steps 2 and 3 are built on the notice's branch and need nothing else. Steps 1, 4 and 5 start from a `main` with "saving", which is a blocker.
 - After each step `npm test` passes, at the root too after step 1; `npm run test:full` after steps 3 and 5; `npm run test:container` after step 2.
 - **No button is shown before step 4,** so each step can be merged by itself.
 
@@ -41,12 +41,12 @@ Paths are in `official-web-app/`, unless they begin with `web/`, `docs/` or `tes
 ## Step 5: the section on the privacy page, and its words (criteria 7, 8)
 
 - **`app/privacy/DataHere.tsx`** (new, runs in the browser): how many players and MB, the button, the question. Parts come from `keptParts()` and `marks()`.
-- **`app/privacy/Notice.tsx`:** the passages "Once 'Delete the account' is online" of the notice's text take the place of the others. The account number stays in the profile.
+- **`app/privacy/Notice.tsx`:** the passages for "saving" of `notice.md` take the place of the others. The account number stays in the profile.
 - **Tests:** `test/browser/delete.test.ts`: signed out with one and with two players' data; a page closed after the server's answer; a browser with nothing. `test/plain/kept.test.ts` gets the new files.
 
 ## Step 6: Documentation Sync
 
-- **`docs/design.md`:** a section "Deleting": the order, why no lock, who may delete what, the rule for later tables. "Not there yet" loses its line. **`docs/official-site.md`:** deleting by hand is no longer the way; the audit log in the database stays off, and why; a backup that is put back brings deleted accounts back.
+- **`docs/design.md`:** a section "Deleting": the order, why no lock, who may delete what, the rule for later tables. "Not there yet" loses its line. **`docs/official-site.md`:** the audit log in the database stays off, and why; a backup that is put back brings deleted accounts back.
 - **The repository's `docs/displays.md`** [Public-Display-API]: `keptParts` and `deleteKept`. **`docs/design.md`** [Design-Decision], 12.5: a deleted store is no failed save.
 - **`docs/release-notes/upcoming/2026-12-20-server-part-8-kept-between-visits.md`** [User-Visible], under "New".
 - **Capabilities,** by the skill `tcw:capabilities-create`: those of `capabilities.yaml`, and `official-web-app/kept-between-visits`. The term `account`: that it can be deleted.

@@ -15,7 +15,7 @@ Paths are in `official-web-app/` unless they say otherwise. **Tried** means: tri
 ## Problem
 
 - **The site is open and says nothing about what it keeps.** `/privacy` answers 404 (asked on 2026-12-23).
-- **Nobody can ask for their account to be deleted,** since the site names no address for it.
+- **Nobody can ask what is kept,** since the site names no address for it.
 - **It gives out programs of others without their licences on any page.** One of them, FFmpeg, asks for a visible notice.
 
 ## Goals
@@ -30,7 +30,7 @@ Paths are in `official-web-app/` unless they say otherwise. **Tried** means: tri
 | Left out | Where it goes |
 |---|---|
 | **The guide for operators** (hosting for others, backups, their duties) | An item of its own, later. With it go the capability `self-host`, the term `operator` and the key that names data in browsers, which no longer exists |
-| The buttons that delete | "Deleting". The notice is ready for both states |
+| The buttons that delete | "Deleting". **Both go online together:** the notice names the button. The owner on 2026-12-23: "Just add a delete button. Easier than fielding emails." |
 | A question about cookies when the page opens | None: the only cookies are those of the sign-in, set when the player presses the button |
 | Other languages; an archive of earlier notices | None. Git holds the earlier ones |
 
@@ -82,8 +82,8 @@ No e-mail address, phone number or password is in any of them. **Our own tables 
 
 - **A new setting, `LEAFPEEK_CONTACT`:** an e-mail address or an `https://` address. It stands at Vercel and in the owner's `.env.site.local`, and never in the repository, which is public. Another person's copy names its own.
 - **`npm run site -- prepare` asks for it, and `deploy` stops without it,** so that the official site never says "ask whoever runs this".
-- **The account number in the profile.** Until there is the button, players ask in writing. Discord names are public, so a name proves nothing. The account's id is known to the player alone, and the page has it already (`Profile.tsx`). So the profile shows it as "Account number".
-- **What the owner then does** stands in `docs/official-site.md`: Supabase > Authentication > Users, look for the number, "Delete user".
+- **The account number in the profile,** for a player who asks what is kept about them, or whether a deletion went through. Discord names are public, so a name proves nothing. The account's id is known to the player alone, and the page has it already (`Profile.tsx`). So the profile shows it as "Account number".
+- **What the owner then does** stands in `docs/official-site.md`: Supabase > Authentication > Users, look for the number.
 
 ### 4. Two texts
 
@@ -132,7 +132,7 @@ No e-mail address, phone number or password is in any of them. **Our own tables 
 |---|---|
 | **Which address for questions?** | **Decided by the owner on 2026-12-23:** `privacy@` at the site's own domain, forwarded to where the owner reads. The owner has set the forwarding up, and a test message arrived the same day. Not GitHub's issues: they are public, and a player would have to write there who they are |
 | **Does the notice name a person?** | The text says "whoever runs LeafPeek". Laws in Europe ask for the name and address of who is responsible. As long as only friends try the site, leave it so; before it is announced, ask somebody who knows, and about a minimum age too |
-| **Is "within a week" right** for deleting by hand? | Yes. It falls away with the button. *Not answered yet* |
+| **Deleting by hand, within a week?** | **Decided by the owner on 2026-12-23:** "Just add a delete button. Easier than fielding emails." |
 | **How long are messages to that address kept?** | "Until your question is settled." *Not answered yet* |
 
 ## Acceptance criteria
@@ -156,6 +156,6 @@ No e-mail address, phone number or password is in any of them. **Our own tables 
 
 ## Departures from the parent
 
-- **No longer behind everything else.** The site is open, so the notice waits for nothing.
+- **No longer behind everything else.** The site is open, so the notice waits only for the button that deletes an account.
 - **The picture's address stays named.** The parent wanted it gone, but Supabase writes it itself at each sign-in, twice.
 - **`/licences` stays in this item, the guide leaves it.**

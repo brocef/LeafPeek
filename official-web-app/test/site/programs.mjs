@@ -35,7 +35,7 @@ function answer(address) {
   if (path === "/health") return { status: 200, body: "ok" };
   if (path === "/news") return { status: 401, headers: { "leafpeek-news": JSON.stringify({ account: null, version }) } };
   if (path === "/sign-out") return args.includes("account=x") && args.includes("Origin: https://leafpeek.app") ? { status: 303, headers: { location: "/sign-in" } } : { status: 403 };
-  if (path === "/privacy") return { status: 200, body: 'write to <a href="mailto:privacy@example.org">privacy@example.org</a>, and give the account number' };
+  if (path === "/privacy") return { status: 200, body: 'Write to <a href="mailto:privacy@example.org">privacy@example.org</a>' };
   if (path === "/sign-in") return { status: 200, headers: { "content-security-policy": "frame-ancestors 'none'", "cache-control": "no-store" }, body: "page" };
   const { status, headers, file } = readerAnswer("public/reader", { url: path, headers: { host: "leafpeek.app" } });
   // Vercel names the letters' encoding for JSON too, though our rule does not.

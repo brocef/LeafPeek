@@ -14,7 +14,7 @@ Paths are in `official-web-app/` unless they say otherwise. **Tried** means: tri
 
 ## Problem
 
-- **Nobody can leave.** An account can be deleted only by the owner, by hand, at Supabase.
+- **Nobody can leave.** An account can be deleted only by the owner, by hand, at Supabase. The owner on 2026-12-23: "Just add a delete button. Easier than fielding emails."
 - **What "saving" keeps stays on a shared computer,** also after signing out, and only the browser's own settings remove it.
 
 ## Goals
@@ -190,7 +190,7 @@ Data and players are made up. "Browser" is Chromium without a window.
 
 | The parent | Here | Why |
 |---|---|---|
-| Built after the file of all data and the first upload (10, 32) | After "saving" and the notice alone | The site is open. There is no history at the server yet that could be forgotten |
+| Built after the file of all data and the first upload (10, 32) | After "saving" alone, and online together with the notice | The site is open. There is no history at the server yet that could be forgotten |
 | "Remove my data" stops the reader and takes the lock | No lock | The browser itself waits for whoever has the database open, and the reader already lets go |
 | It says first how many records were never sent | It says the size | Nothing is ever sent yet. Child 29 adds it |
 | Also deletes one session, a plugin's history, all history | Not here | There are no records yet |

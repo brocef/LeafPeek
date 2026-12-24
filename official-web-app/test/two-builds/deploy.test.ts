@@ -94,7 +94,7 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
     ["/health", { status: 503 }, /\/health answers 503, not 200/],
     ["/news", { status: 401, headers: { "leafpeek-news": '{"account":null,"version":"another"}' } }, /does not name the new version/],
     ["/sign-in", { status: 200 }, /without its policy/],
-    ["/privacy", { status: 200, body: "write to whoever gave you this address, and give the account number" }, /does not say whom to write to/],
+    ["/privacy", { status: 200, body: "Write to whoever gave you this address" }, /does not say whom to write to/],
     ["/sign-out", { status: 413 }, /\/sign-out answers 413, not 303/],
     ["/sign-out", { status: 303, headers: { location: "/#/profile" } }, /\/sign-out does not lead to the sign-in page/],
     ["/reader/v1/worker.js", { status: 200, body: "other" }, /worker\.js is not the file/],

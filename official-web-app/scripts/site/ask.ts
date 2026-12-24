@@ -50,7 +50,7 @@ export function whatIsWrong(vercel: Vercel, address: string, scratch: string, { 
   if (!page.get("content-security-policy")?.includes("frame-ancestors 'none'")) wrong.push("/sign-in comes without its policy.");
   if (!page.get("cache-control")?.includes("no-store")) wrong.push("/sign-in may be kept by a browser.");
   const notice = get("/privacy", 200);
-  if (!/href="(mailto:|https:\/\/)[^"]+">[^<]+<\/a>, and give the account number/.test(notice.body.toString())) wrong.push("/privacy does not say whom to write to.");
+  if (!/Write to <a href="(mailto:|https:\/\/)[^"]+">/.test(notice.body.toString())) wrong.push("/privacy does not say whom to write to.");
   // A form that nobody is signed in for. Vercel may hand a body on without its length, and app/only-ours.ts or app/form.ts could then refuse it.
   const form = get("/sign-out", 303, "--header", `Origin: ${SITE}`, "--data", "account=x");
   if (form.status === 303 && URL.parse(form.headers.get("location") ?? "", SITE)?.pathname !== "/sign-in") wrong.push("/sign-out does not lead to the sign-in page.");

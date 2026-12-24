@@ -3,6 +3,7 @@
 Paths are in `official-web-app/`, unless they begin with `docs/`, `tools/` or `tests/`. No package is added. Every new test is seen failing first.
 
 - **Two parts, each merged and put online by itself.** Steps 1 to 5 are the notice; it does not wait for the licences, steps 6 to 8.
+- **It goes online together with the button "Delete my account"** (`../../2026-12-20-server-part-8-kept-between-visits/`), which it names. Neither goes before the other.
 - **Before the notice goes online** the owner has an address for questions (spec, section 7). Building needs none.
 - After each step `npm test` passes; at the end of each part `npm run test:full` once.
 
@@ -16,7 +17,7 @@ Paths are in `official-web-app/`, unless they begin with `docs/`, `tools/` or `t
 
 ## Step 2: the page (criteria 1, 2)
 
-- **`app/privacy/Notice.tsx`** (new): the text, as `Notice({ official, contact })`, for the code of that day. The day of the last change and "a week" are constants at its top. `spec/notice.md` has the passages for "saving" and "deleting".
+- **`app/privacy/Notice.tsx`** (new): the text, as `Notice({ official, contact })`, for the code of that day. It names the button that deletes the account. The day of the last change is a constant at its top. `spec/notice.md` has the passages for "saving".
 - **`app/privacy/page.tsx`** (new): reads the settings; `official` is whether the app's address is `SITE`. It never calls `whoAsks`. Like every page it is drawn for each request, since the policy's text is another one each time.
 - **`app/TextPage.tsx`** (new): the frame of a page that is read, wider than `Gate`; its few styles in `app/site.css`, with the look's own sizes and colours.
 - **`proxy.ts`:** `/privacy` in `NOT_RENEWED`. **`test/database/attack.test.ts`** and **`test/plain/policy.test.ts`** hold lists that it joins.
@@ -25,7 +26,6 @@ Paths are in `official-web-app/`, unless they begin with `docs/`, `tools/` or `t
 ## Step 3: the ways to it, and the account number (criteria 4, 5)
 
 - **`app/Gate.tsx`:** a foot with the link. **`app/sign-in/page.tsx`:** the sentence in its place.
-- **Before the notice goes online, the profile's part must be there too:** the notice tells players to give the number that stands in the profile.
 - **`app/(player)/Profile.tsx`:** "Account number" in the card "Account", and a link "Privacy" with `target="_blank"`. The page may not use `next/link` (`test/plain/imports.test.ts`), so it is a plain one.
 - **Tests:** `test/plain/pages.test.ts`, `test/browser/share.test.ts`: the link opens another tab and the share goes on.
 
@@ -40,7 +40,7 @@ Paths are in `official-web-app/`, unless they begin with `docs/`, `tools/` or `t
 
 ## Step 5: Documentation Sync, part 1
 
-- **`docs/official-site.md`:** the notice is there; what to do when a player asks what is kept, or to be deleted (Supabase > Authentication > Users, by the account number); before a change of plan or switch, look at `/privacy`; the setting in the table of the setup.
+- **`docs/official-site.md`:** the notice is there; what to do when a player asks what is kept; before a change of plan or switch, look at `/privacy`; the setting in the table of the setup.
 - **`docs/design.md`:** a short section "The privacy notice": who draws it, the two texts, the guards. "Signing in": what Supabase keeps, by the spec's section 1, broken-off sign-ins too. **`README.md`:** the setting for a copy.
 - **`docs/release-notes/upcoming/2026-12-20-server-part-10-for-operators-docs.md`** [User-Visible], under "New".
 - **Capability** `official-web-app/privacy-notice`, by the skill `tcw:capabilities-create`. The other entries of `tcw work docs` do not fire.
@@ -68,6 +68,6 @@ Paths are in `official-web-app/`, unless they begin with `docs/`, `tools/` or `t
 
 # Verification
 
-- **By the owner:** the QA plan. **Only on the real site:** that the message to the address arrives, and that a player's request for deletion can be carried out by hand.
+- **By the owner:** the QA plan. **Only on the real site:** that a message to the address arrives.
 - **Not checked by tests:** what Vercel and Supabase write into their logs. It is taken from their documentation and Supabase's source.
 - `npm test`, `npm run test:full`, `tests/test_official_web_app_apart.py`, `tests/test_build_reader.py`, `check-rules`, `tcw validate`.

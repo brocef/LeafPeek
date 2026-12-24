@@ -3,8 +3,6 @@ import type { ReactNode } from "react";
 // What is said here must be true for the code that goes online with it, and for what Vercel and Supabase keep (docs/design.md, "The privacy notice").
 // The tests kept.test.ts fail when something more is kept; whoever changes this text for that sets the day too.
 const CHANGED = "23 December 2026";
-/** How long an account lives on after its player asked for its end, while the operator deletes it by hand. */
-const DELETED_WITHIN = "a week";
 
 type Given = { contact: string | undefined };
 
@@ -90,8 +88,9 @@ function Official({ contact }: Given) {
       <InYourBrowser />
       <Card title="How to delete it">
         <ul>
-          <li><b>Your account:</b> write to {us}, and give the account number that stands in your profile. We delete the account within {DELETED_WITHIN}. In the logs above we can still find you for about a day.</li>
-          <li><b>What is in this browser:</b> sign out. Then, in the browser&apos;s settings, delete the data of this site.</li>
+          <li><b>Your account:</b> Profile &gt; &quot;Delete my account&quot;. It goes at once, with all that we keep about it. Only the note of a sign-in that you broke off stays, for a day or somewhat longer. In the logs
+            above we can still find you for about a day.</li>
+          <li><b>Only what is in this browser:</b> sign out, and the cookies are gone.</li>
           <li><b>At Discord:</b> User Settings &gt; Authorized Apps, and take LeafPeek away. We cannot do that for you.</li>
           <li><b>Copies:</b> we make no backups today, so nothing comes back.</li>
         </ul>
@@ -111,7 +110,7 @@ const Copy = ({ contact }: Given) => (
     <ul>
       {NOTHING_SENT}
       <li><b>For your account it keeps</b> your Discord id, username, display name, the address of your picture, and when you signed in. It asks for no e-mail address.</li>
-      <li><b>Ask whoever runs it</b> how long they keep logs and backups, and to delete your account.</li>
+      <li><b>Ask whoever runs it</b> how long they keep logs and backups. Your account you delete yourself: Profile &gt; &quot;Delete my account&quot;.</li>
     </ul>
     <InYourBrowser />
   </>

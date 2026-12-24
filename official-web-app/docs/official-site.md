@@ -2,7 +2,7 @@
 
 For who runs https://leafpeek.app. Nobody else needs this page: to host a copy of your own, see the [README](../README.md).
 
-Since 2026-12-23 anybody can open the site, and sign in with Discord. It is being tried out, and not announced: limits on requests and a button that deletes an account are still missing. What the site keeps of a player stands at https://leafpeek.app/privacy.
+Since 2026-12-23 anybody can open the site, and sign in with Discord. It is being tried out, and not announced: limits on requests are still missing. What the site keeps of a player stands at https://leafpeek.app/privacy.
 
 ## What runs where
 
@@ -80,15 +80,11 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 - **The database's password:** `npm run site -- prepare --new-password`, run the text that it prints in the SQL Editor, then `npm run site -- deploy`. Until that has ended, the site does not reach its database.
 - **Supabase's key:** make a new one there, `npm run site -- prepare`, then `npm run site -- deploy`. Only then delete the old key.
 
-## When a player writes
+## When a player asks what is kept
 
-**They want their account deleted.** They give the number that stands in their profile. A Discord name proves nothing, since everybody can see it.
+`/privacy` says it. For what stands about them alone they give their account number, which stands in their profile: a Discord name proves nothing, since everybody can see it. Supabase > Authentication > Users shows the rest.
 
-1. Supabase > Authentication > Users: look for the number, and choose "Delete user".
-2. Answer that it is done. The notice promises this within a week.
-3. Delete the message, once the question is settled.
-
-**They want to know what we keep.** The same page shows it. `/privacy` says what each thing is.
+Nobody deletes an account by hand: the profile has a button for that.
 
 ## Before you change a plan or a switch
 
