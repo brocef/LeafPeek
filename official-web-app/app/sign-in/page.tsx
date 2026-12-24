@@ -17,7 +17,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
   const wrongName = byName && named === "name";
   const problem = wrongName ? undefined : sentenceFor(named);
   return (
-    <Gate>
+    <Gate privacy={<>What we keep about you stands in our <a href="/privacy">privacy notice</a>.</>}>
       <h1>Sign in</h1>
       {player === "away" ? <Away /> : (
         <>

@@ -4,11 +4,11 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
+import { SITE } from "../../shared/settings.ts";
 import { StartProblem } from "../../shared/start.ts";
 
 export const APP = fileURLToPath(new URL("../../", import.meta.url));
-/** The address that players open. */
-export const SITE = "https://leafpeek.app";
+export { SITE };
 
 export type Environment = Record<string, string | undefined>;
 

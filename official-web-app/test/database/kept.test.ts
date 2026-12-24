@@ -34,6 +34,8 @@ it("the database keeps of a player what the privacy notice says, and no e-mail a
   const player = server.discord.player = newPlayer();
   const browsers = [server.visitor(), server.visitor()];
   for (const browser of browsers) await browser.signIn(server.discord);
+  browsers[0]!.expire();
+  await browsers[0]!.go("/news", { method: "POST" }); // renews the sign-in
   await server.discord.agree(await server.visitor().start()); // and never comes back from Discord to the app
   const [{ id }] = await accounts.ask("select user_id as id from auth.identities where provider_id = $1", [player.id]);
   const sessions = async () => (await accounts.ask("select id from auth.sessions where user_id = $1", [id])).map((row) => row.id);
@@ -41,11 +43,11 @@ it("the database keeps of a player what the privacy notice says, and no e-mail a
 
   expect(await kept([...words, ...await sessions()]), LOOK).toEqual({
     "auth.flow_state": ["auth_code", "auth_code_issued_at", "authentication_method", "code_challenge", "code_challenge_method", "created_at", "email_optional", "id", "provider_access_token",
-      "provider_type", "referrer", "updated_at", "user_id"],
+      "provider_refresh_token", "provider_type", "referrer", "updated_at", "user_id"],
     "auth.identities": ["created_at", "id", "identity_data", "last_sign_in_at", "provider", "provider_id", "updated_at", "user_id"],
     "auth.mfa_amr_claims": ["authentication_method", "created_at", "id", "session_id", "updated_at"],
-    "auth.refresh_tokens": ["created_at", "id", "instance_id", "session_id", "token", "updated_at", "user_id"],
-    "auth.sessions": ["aal", "created_at", "id", "ip", "updated_at", "user_agent", "user_id"],
+    "auth.refresh_tokens": ["created_at", "id", "instance_id", "parent", "revoked", "session_id", "token", "updated_at", "user_id"],
+    "auth.sessions": ["aal", "created_at", "id", "ip", "refreshed_at", "updated_at", "user_agent", "user_id"],
     "auth.users": ["aud", "created_at", "email_change_confirm_status", "id", "instance_id", "last_sign_in_at", "raw_app_meta_data", "raw_user_meta_data", "role", "updated_at"],
   });
   expect(await kept([player.email])).toEqual({});

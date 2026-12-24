@@ -1,6 +1,9 @@
 // The settings of the server and of the migration step, read from the environment when a program starts (the spec's section 3).
 import { StartProblem } from "./start.ts";
 
+/** The address of the official site. */
+export const SITE = "https://leafpeek.app";
+
 export type Settings = {
   address: string; // equal to its own origin, so it can be compared with a browser's Origin
   database: string;
