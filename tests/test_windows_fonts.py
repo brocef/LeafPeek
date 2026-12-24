@@ -377,8 +377,8 @@ def test_the_npc_shop_mesos_read_with_the_windows_comma_only():
 def test_a_description_whose_dot_is_covered_is_found_by_its_line():
     """The owner's report report-item-20261213-184541: Iron Truncheon's description moved up, the pointer over its dot. The crop
     is the box's columns and the line's row plus and minus 20 rows, from the frame halved as analyse reads it; only the pixels
-    of the box's own text colours were kept sharp."""
+    of the box's own text colours were kept sharp. So the hand is not in it, and nothing says that the dot is covered."""
     from leafpeek.builtin import descriptions
 
     found = reading("windows", descriptions.DescriptionPanel().locate, crop("description-covered-dot-line.png"))
-    assert (found.value, found.reason) == (None, "covered")
+    assert (found.value, found.reason) == (None, "no_dot")

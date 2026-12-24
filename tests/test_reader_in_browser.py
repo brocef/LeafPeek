@@ -225,5 +225,5 @@ def test_the_kept_pictures_are_compared_and_only_counts_are_told(tool, tmp_path)
     told = list(tool.lines(recorded.name, counts))
     values = [text for computer in ("mac", "windows") for name, text in reading.Reader(False, computer).read(picture).items() if name.startswith("value ") and text != "None"]
     assert told[0] == f"recorded: 4 pictures, {2 * len(values)} values read" and len(values) > 10
-    assert told[1:] == ["  different, value: 4 (exp 4)", "  different, reason: 0", "  different, area: 1 (exp_text 1)", "  different, accepted: 0", "  different, events: 4"]
+    assert told[1:] == ["  different, value: 4 (exp 4)", "  different, reason: 0", "  different, area: 1 (exp_text 1)", "  different, accepted: 0", "  different, events: 4", "  different, unread: 0"]
     assert "Secretname" not in "\n".join(told)

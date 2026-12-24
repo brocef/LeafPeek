@@ -1,0 +1,1 @@
+A piece of something on the screen that a reader looked at and could not read, such as one line of an item's stats: named by a word, with a code for why and its place, and never with text read from the game. A [reading](tcw://leafpeek.taxonomy/reading) can have several.

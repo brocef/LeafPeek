@@ -11,6 +11,9 @@ exactly the same again.
 - The memory belongs to one engine, which gives it to `analyse`. Without one, every step is worked out each time.
 - It takes at most MOST_BYTES, over all steps together, keys and answers. Past that, the answers asked for longest ago leave it.
 
+One search is remembered in a looser way (`while_alike`): the memory answers it again while its pixels are nearly the same. It may say only why something did not read,
+never what was read, since its answer depends on an earlier picture.
+
 A step without the mark is never skipped. Not part of the extension interface."""
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from contextvars import ContextVar
 from functools import wraps
 from typing import Any
 
+import cv2
 import numpy as np
 
 from leafpeek import extend
@@ -66,6 +70,33 @@ class Kept:
         while self.size + size > self.limit:
             self._forget_oldest(min(filter(None, self._answers.values()), key=lambda its: next(iter(its.values()))[1]))
         answers[key] = found, self._asked, size
+        self.size += size
+        return found
+
+    def while_alike(self, step: Callable, search: Callable[[], Any], most: int, at: tuple, pixels: np.ndarray, off: int) -> Any:
+        """The step's answer for this place, from the memory while no pixel there is more than `off` from what it was when it was last searched."""
+        self._asked += 1
+        answers = self._answers.setdefault(step, OrderedDict())
+        key = extend.from_browser(), *map(_key, at)
+        held = answers.get(key)
+        if held is not None:
+            before, found = held[0]
+            if before.shape == pixels.shape and (not pixels.size or cv2.absdiff(before, pixels).max() <= off):
+                answers[key] = held[0], self._asked, held[2]
+                answers.move_to_end(key)
+                return found
+        found = search()  # before the last answer is taken out: an error leaves the memory as it was
+        its = pixels.copy(), found
+        size = ENTRY + _bytes_of((key, its), set())
+        if key in answers:  # the search keeps answers of its own, and may have pushed this one out
+            self.size -= answers.pop(key)[2]
+        if size > self.limit:
+            return found
+        if len(answers) >= most:
+            self._forget_oldest(answers)
+        while self.size + size > self.limit:
+            self._forget_oldest(min(filter(None, self._answers.values()), key=lambda its: next(iter(its.values()))[1]))
+        answers[key] = its, self._asked, size
         self.size += size
         return found
 
@@ -120,6 +151,13 @@ def kept(*, most: int) -> Callable:
         return asked
 
     return mark
+
+
+def while_alike(step: Callable, search: Callable[[], Any], at: tuple, pixels: np.ndarray, *, most: int, off: int) -> Any:
+    """The answer of `search`, remembered under the name `step` for the place `at` as long as `pixels` stay as they are, give or take `off` in each channel:
+    a browser's pictures of the same thing are a little off each other. Without a memory it is searched each time."""
+    memory = _KEPT.get()
+    return search() if memory is None else memory.while_alike(step, search, most, at, pixels, off)
 
 
 def _key(argument: Any) -> Hashable:

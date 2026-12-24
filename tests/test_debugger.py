@@ -768,13 +768,13 @@ def test_the_newest_picture_s_time_reaches_a_plugin(tmp_path, monkeypatch):
     host = leafpeek.Host(PushInput(), tmp_path / "player")
     engine = host.engine.state
     engine._values, engine.picture_time, engine.new_picture_time = MappingProxyType({"hp": Accepted(5, 10.0, True)}), 10.0, 9.0
-    values = engine.snapshot
+    values = engine._of_one_picture
 
     def snapshot():  # the engine handles the picture at 11.1 just before the values are read
         engine._values, engine.picture_time, engine.new_picture_time = MappingProxyType({"hp": Accepted(6, 11.1, True)}), 11.1, 11.1
         return values()
 
-    monkeypatch.setattr(engine, "snapshot", snapshot)
+    monkeypatch.setattr(engine, "_of_one_picture", snapshot)
     sent = []
     monkeypatch.setattr(host._plugins, "step", lambda now, state: sent.append(state))
     host._step(12.0)

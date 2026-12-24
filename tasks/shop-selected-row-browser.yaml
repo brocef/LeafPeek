@@ -3,15 +3,18 @@
 # the work needs are the browser's, which `leafpeek browser-check --shared` keeps in browser-check/ in the data folder.
 # Since 2026-12-22 it also asks for what tasks/cooldown-browser.yaml did: an item on cooldown, for
 # 2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-18-name-an-item-under-a-cooldown-in-a-browser-s-pictures-such-as-return-scroll-to-my-home
-title: Through the browser, a selected row and a cooldown
+# Since 2026-12-24 also for docs/work/2026-12-19-in-a-browser-s-pictures-counts-beside-processed-cloth-and-white-dye-are-not-read, and on either
+# computer: no browser picture on either shows an NPC shop's selected row, and none on the Windows PC shows an NPC shop or an inventory.
+title: "Browser: a selected row, a cooldown, cloth and dye"
 work: leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages/2026-12-19-npc-shop-read-the-selected-row-from-a-browser-s-screen-sharing
 kind: capture          # recording or capture
-platform: mac          # mac, windows or any
+platform: any          # mac, windows or any
 amount: 1              # how many results finish the task
 delay: 5               # seconds counted down before the picture
 instructions: |
-  Share the game with the browser at double size (UI Size Ideal, 1440 pixels tall or more), and run the check below for each of these sights, with the mouse off the game's windows:
-  - an NPC shop with an item selected in the left list, then one with a longer name and higher price, then one in the right list (press Capture here too);
-  - the inventory with an item on cooldown (such as Return Scroll to My Home), its slot mostly dark, then half dark.
-  To share: run .venv/bin/leafpeek browser-share in a terminal, share the game's window on its page, and keep the page open.
-  The check, in a second terminal: .venv/bin/leafpeek browser-check --shared --seconds 10
+  1. Run leafpeek browser-share in a terminal, share the game's window on its page (UI Size Ideal, 1440 pixels tall or more), and keep the page open.
+  2. For each sight below, with the mouse off the game's windows, run leafpeek browser-check --shared --seconds 10 in a second terminal. In an NPC shop press Capture too.
+  - An NPC shop with an item selected in the left list; then one with a longer name and a higher price; then one in the right list.
+  - The inventory with an item on cooldown, such as Return Scroll to My Home, its slot mostly dark; then half dark.
+  - The inventory's Etc tab with Processed Cloth or White Dye in it, if you have one, any number.
+  The program is .venv/bin/leafpeek on the Mac and .venv\Scripts\leafpeek on Windows.

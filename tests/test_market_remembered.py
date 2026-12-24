@@ -80,6 +80,15 @@ def test_a_row_of_a_page_that_was_left_is_marked_at_once_until_it_is_read_again(
     assert cells(game.see(under(FIRST, 0, 5), bar=TOP)) == before
 
 
+def test_a_covered_row_is_marked_at_once_while_the_seller_s_name_is_covered_too():
+    """Another shop with the same title and the same first row can have been opened."""
+    game = Watched()
+    game.see(FIRST)
+    for _ in range(2):
+        after = cells(game.see(under(FIRST, 1, 2), seller=None))
+        assert [one[2].get("tone") for one in after] == [None, "remembered", "remembered", None, None, None]
+
+
 def test_a_covered_sold_row_still_says_so_in_words():
     game = Watched()
     game.see(FIRST)
@@ -174,11 +183,11 @@ def test_another_page_and_another_shop_show_nothing_of_the_first():
     assert shown(game.see(NONE, bar=TOP, seller="Seller K")) == NONE
 
 
-def test_a_seller_that_never_reads_is_said_as_before():
+def test_a_shop_whose_seller_never_reads_shows_only_what_reads_now():
+    """Nothing tells for certain that it is still the same shop (tests/test_market_unread_seller.py)."""
     game = Watched()
-    for _ in range(2):
-        section = game.see(FIRST, seller=None)
-        assert section["parts"][0]["rows"] == [] and section["parts"][0]["empty"] == "The seller's name is not read, so nothing is recorded."
+    for rows in (FIRST, under(FIRST, 1, 2), NONE):
+        assert shown(game.see(rows, seller=None)) == asked(rows)
 
 
 # An evening of shopping

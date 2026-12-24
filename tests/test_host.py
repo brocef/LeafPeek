@@ -797,6 +797,9 @@ class _State:
     def snapshot(self):
         return self._values
 
+    def _of_one_picture(self):
+        return self._values, self._looked
+
 
 def test_the_view_holds_areas_the_minimap_s_right_edge_and_notices_with_tones(tmp_path):
     """The new overlay layout's criterion 15: `areas` are the engine's rectangles, `minimap_right` the minimap area's x plus its

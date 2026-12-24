@@ -85,7 +85,7 @@ from leafpeek.engine.colours import within
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES
 from leafpeek.engine.kept import kept
-from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, from_browser
+from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, Reasons, Unread, ValueDefinition, from_browser
 from leafpeek.frames import pictures
 from leafpeek.tables import items
 
@@ -164,6 +164,13 @@ COUNTS = np.s_[150:, :48]
 # more alike); the nearest of the four, at most TIER_SAME of 288 off, names it when the next has TIER_GAP more. On 263 real rows its own
 # picture was at most 25 off and the next at least 129 more; sent as Chrome does from a start that is a column off, at most 54 and 73.
 TIER_OFF, TIER_OFF_SOLD, TIER_SAME, TIER_GAP = 32, 12, 72, 40
+
+# What is said of a row that does not read (`leafpeek.extend.Unread`): whether something lies over it, as `PlayerShop.covered` says, and how far the
+# reading came. A name is not known when it reads, and the tables have no such item or more than one that it can be.
+ROW_CODES = {True: "covered", False: "in_view", None: "perhaps_covered"}
+READ, NOT_READ, NOT_KNOWN = "read", "not_read", "not_known"
+REASONS = Reasons(parts={"row": tuple(ROW_CODES.values())},
+                  facts={"row": None, "name": (READ, NOT_READ, NOT_KNOWN), "price": (READ, NOT_READ), "count": (NOT_READ,)})  # `row`: 1 is the topmost in sight
 
 PRICE = re.compile(r"(\d+) for (\d{1,3}(?:,\d{3})*) mesos")
 
@@ -489,9 +496,11 @@ def _texts(window: np.ndarray, row: int) -> _Texts:
     return _Texts(sold, _row_text(line, *look, price=False), _row_text(below, *look, price=True))
 
 
-def _row(window: np.ndarray, row: int, over: np.ndarray | None = None, texts: _Texts | None = None) -> PlayerShopRow | str | None:
+def _row(window: np.ndarray, row: int, over: np.ndarray | None = None, texts: _Texts | None = None,
+         came: list[tuple[str, str]] | None = None) -> PlayerShopRow | str | None:
     """A row's reading, "" past the last row, or None when it cannot be read for certain. `over`: where the pointer's hand is
-    over the window (`pointer.hand_over`), or None. `texts`: its lines, when they were read already."""
+    over the window (`pointer.hand_over`), or None. `texts`: its lines, when they were read already. `came` gets how far the reading of
+    a row that is None came, as the facts of an `Unread`."""
     texts = texts or _texts(window, row)
     sold, price = texts.sold, texts.price
     name = _decided(texts.name, price=False) if texts.name else texts.name
@@ -503,11 +512,15 @@ def _row(window: np.ndarray, row: int, over: np.ndarray | None = None, texts: _T
     # several items may share the name: then the row has no ID. The picture settles a shortened name of one kind's scrolls.
     named = items.shown_anywhere(name, _icon(slot, sold)) if name else None
     if not found or named is None:
+        if came is not None:
+            came += ("name", READ if named else NOT_KNOWN if texts.name else NOT_READ), ("price", READ if found else NOT_READ)
         return None
     full, item = named
     hand = None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE]
     count = 0 if sold else slots.count(slot, hand=hand)
     if count is None:
+        if came is not None:
+            came += ("name", READ), ("price", READ), ("count", NOT_READ)
         return None
     left, first, width, height = ROW_PLACE
     return PlayerShopRow(full, item.id if item else None, item.category if item else None, count, int(found[1]),
@@ -558,9 +571,9 @@ ROW_PART = np.s_[NAME_TOP + shop_rows.ABOVE:NAME_TOP + shop_rows.BELOW + 1, ROW_
 
 
 @kept(most=36)  # six windows' rows, 24 KB each, or 32 KB with a hand
-def _whole_row(part: np.ndarray, over: np.ndarray | None) -> tuple[PlayerShopRow | None, bool | None] | None:
-    """The row in this part of the window (`ROW_PART`, moved down to it), as if it were the first, and what `PlayerShop.covered` says of
-    it; or None past the last row. `over`: where the pointer's hand is over the part, or None."""
+def _whole_row(part: np.ndarray, over: np.ndarray | None) -> tuple[PlayerShopRow | None, bool | None, tuple[tuple[str, str], ...]] | None:
+    """The row in this part of the window (`ROW_PART`, moved down to it), as if it were the first, what `PlayerShop.covered` says of
+    it, and how far the reading of one that is None came (`_row`); or None past the last row. `over`: where the pointer's hand is over the part, or None."""
     def in_a_window(its: np.ndarray) -> np.ndarray:  # one with nothing but this row, where the rules below look for it
         window = np.zeros((ROW_PART[0].start + its.shape[0], ROW_PART[1].start + its.shape[1], *its.shape[2:]), its.dtype)
         window[ROW_PART] = its
@@ -569,14 +582,15 @@ def _whole_row(part: np.ndarray, over: np.ndarray | None) -> tuple[PlayerShopRow
     window, hand = in_a_window(part), None if over is None else in_a_window(over)
     if from_browser():
         window = _restored_row(window)
-    texts = _texts(window, 0)
-    found = _row(window, 0, hand, texts)
+    texts, came = _texts(window, 0), []
+    found = _row(window, 0, hand, texts, came)
     if found == "":
         return None
-    return found or None, None if found else _row_covered(window, 0, hand, texts)
+    return found or None, None if found else _row_covered(window, 0, hand, texts), tuple(came)
 
 
-def read_window(window: np.ndarray) -> PlayerShop:
+def read_window(window: np.ndarray, unread: list[Unread] | None = None) -> PlayerShop:
+    """What the window shows. `unread` gets the rows that do not read."""
     rows: list[PlayerShopRow | None] = []
     covered: list[bool | None] = []
     over = _hand_over(window)  # once for the window; each row gets its part
@@ -588,6 +602,8 @@ def read_window(window: np.ndarray) -> PlayerShop:
             break
         rows.append(read[0] and replace(read[0], place=(x, y + down, width, height)))
         covered.append(read[1])
+        if read[0] is None and unread is not None:
+            unread.append(Unread("row", ROW_CODES[read[1]], (("row", row + 1), *read[2]), (x, y + down, width, height)))
     if from_browser():
         window = _restored_title_and_seller(window)
     title, seller = _title(window), _seller(window)
@@ -604,8 +620,9 @@ class PlayerShopReader(Reader):
     name, panel, area, produces = "player_shop", "player_shop", "window", ("player_shop",)
 
     def read(self, area: np.ndarray) -> dict[str, Reading]:
-        return {"player_shop": Reading.of(read_window(area))}
+        unread: list[Unread] = []
+        return {"player_shop": Reading.of(read_window(area, unread), tuple(unread))}
 
 
 EXTENSION = Extension("player_shop", panels=[PlayerShopWindow()], readers=[PlayerShopReader()],
-                      values=[ValueDefinition("player_shop", announced=False)])
+                      values=[ValueDefinition("player_shop", announced=False)], reasons=REASONS)
