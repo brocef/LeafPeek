@@ -1,15 +1,17 @@
 # Spec: the overlay beside the live site, on the same computer
 
-Written on 2026-12-23. "The parent" is `../../spec/spec.md` (its section 13 sketched this). "The game's place" is the item `2026-12-15-the-game-s`, which comes first. "The site" is the official
+Written on 2026-12-23, and corrected on the same day after its review. "The parent" is `../../spec/spec.md` (its section 13 sketched this). "The game's place" is the item `2026-12-15-the-game-s`, which comes first. "The site" is the official
 LeafPeek web app, and "the page" is the site as it is open in the player's browser. `sharing.ts` is meant as it stands on the branch `site-parts`.
 
-## What the owner has to decide
+## What the owner has decided
 
-| | Question | Recommendation |
+On 2026-12-23, as this spec recommended:
+
+| | Decision | Why |
 |---|---|---|
-| 1 | **The overlay as a program, or a small browser window that stays on top and needs no installation?** | **The program.** The small window cannot be see-through, cannot be laid on the game by the page, and takes clicks. So it could show cards, but never a mark on a shop's row. Section 1 compares both. It can come later as an item of its own |
-| 2 | **May LeafPeek use the Python package `websockets`** (17.4, BSD licence, 0.2 MB, needs no other package)? | **Yes,** for Mac and Windows, with its version pinned. The other way is some 150 lines of our own that take apart what strangers send. That is the last place to save a package |
-| 3 | **How do your friends get the overlay?** You have LeafPeek on the Windows computer already. | **You first, as you are installed today. Then the next release carries a ready-made package file,** and a friend needs two commands (section 7). A download without Python stays with the item on ready-to-run downloads |
+| 1 | **The overlay is a program,** and not the browser's small window that stays on top | The small window cannot be see-through, cannot be laid on the game by the page, and takes clicks. So it could show cards, but never a mark on a shop's row. Section 1 compares both |
+| 2 | **LeafPeek uses the Python package `websockets`** (17.4, BSD licence, 0.2 MB, needs no other package), for Mac and Windows, with its version pinned | The other way is some 150 lines of our own that take apart what strangers send |
+| 3 | **The owner first, as they are installed today. Friends with the next release,** which carries a ready-made package file (section 7) | A download without Python stays with the item on ready-to-run downloads |
 
 **Named, and not asked:** the one change under `leafpeek/platform/` is in "The game's place". Design section 2 says that a person reviews the overlay's network code: that is the new file `leafpeek/host/page_link.py`.
 
@@ -38,7 +40,7 @@ LeafPeek web app, and "the page" is the site as it is open in the player's brows
 
 | Left out | Why, or where |
 |---|---|
-| The small browser window | Question 1 |
+| The small browser window | Decision 1. It can come later as an item of its own |
 | An overlay on another computer than the browser | `2026-12-21-at-home-the`, for the home network |
 | Anything through our server: signing the overlay in, a list of overlays | Part C of the plugin-architecture item. Nothing of it is needed any more, so it can be discarded: what was left of it, a second overlay and other versions, is in sections 5 and 6 |
 | "Capture" and "Report" from the overlay | The page has the pictures and the overlay has none. Child 25 |
@@ -88,11 +90,14 @@ LeafPeek web app, and "the page" is the site as it is open in the player's brows
 
 **What a player does once**
 
-1. They start the overlay with that line. It opens the page in the browser, at an address that ends in a one-time code. It prints the address too, for whoever plays with another browser than the usual one.
+1. They start the overlay with that line. It opens the page in the browser, at an address that ends in a one-time code. It prints the address too, for whoever plays with another browser than the usual one. They can paste
+   it into a tab in which the page is open already.
 2. The page says: "LeafPeek's overlay on this computer wants to draw what this page reads. Go on only if you have just started it yourself." They press **Connect the overlay**.
 3. The browser asks whether the site may reach programs on this computer. They allow it.
 
 From then on both know each other. The page says "Joined", and that tab can be closed.
+
+**A browser that cannot share the game** (Firefox, `missing()` of the share kit) is not joined: the page says so and has no button. The code is not used up, so the printed address still works in Chrome or Edge.
 
 **What happens meanwhile**
 
@@ -100,14 +105,17 @@ From then on both know each other. The page says "Joined", and that tab can be c
 |---|---|---|
 | 1 | The overlay listens on `127.0.0.1:8773` alone, and takes the port for itself alone (`platform.bind_alone`) | other computers; a second program on the same port |
 | 2 | A connection must name `127.0.0.1:8773` in `Host` and exactly the page's address in `Origin`. Any other is refused with 403 | **every other site.** A page cannot write another `Origin`, and a foreign name that points here fails at `Host` |
-| 3 | The page sends 32 random bytes. The overlay answers with 32 of its own, and with a proof: a checksum (HMAC-SHA-256) over both, the page's address and the word "overlay", made with the secret | **whatever else answers at that port.** The page checks the proof first. Without a right one it sends nothing more, and says so |
+| 3 | The page sends 32 random bytes. The overlay answers with 32 of its own, and with a proof: a checksum (HMAC-SHA-256) over both, the page's address, the port and the word "overlay", made with the secret | **whatever else answers at that port.** The page checks the proof first. Without a right one it sends nothing more, and says so |
 | 4 | The page sends its proof, with the word "page". The overlay checks it before it reads or sends anything else | **other programs on the computer,** which can write any `Origin` |
 | 5 | Now the page sends views, and the overlay may send clicks | |
 
 **The secret**
 
 - **The first time it is the one-time code:** 32 random bytes, used once, for at most 10 minutes, while the overlay runs that made it.
-- It stands behind `#` in the address, so no browser sends it to our server. The page takes it out of the address before it does anything else.
+- It stands behind `#` in the address, so no browser sends it to our server. The page takes it out of the address before it does anything else: when it is loaded, and when the part behind `#` changes in an open tab
+  (`hashchange`).
+- **It stands in no log and in no list of running programs.** An address that is handed to the system can appear in both. So the overlay writes a small file of its own that leads on to the address, which only the player can
+  read, and has the browser open that file. The file is deleted once the page has joined, when the code is too old, and when the overlay ends.
 - **Whoever is not signed in yet** signs in first and then opens the printed address once more, since the way over Discord loses what stands behind `#`.
 - **From it both work out the lasting key,** with the random bytes of that connection. So an old address in the browser's history opens nothing.
 - **The overlay keeps the key** in `overlay-page.json` in the LeafPeek folder, one for each page. On a Mac only the player can read that file; on Windows it lies in the player's own folder.
@@ -132,16 +140,22 @@ does the page's own.
 
 | State | What is drawn |
 |---|---|
-| No page has joined yet | the dock, and "Finish in your browser: press Connect the overlay." |
-| Joined, and nothing is shared | the dock, and "Share the game on leafpeek.app to start." |
+| A code is made, and no page has used it yet | the dock, and "Finish in your browser: press Connect the overlay." |
+| The overlay has a key, and no page has come since it was started | the dock, and "Share the game on leafpeek.app to start. If the page does not know this overlay, start it with --join." |
+| A page is there and shares nothing, or no view has come from it yet | the dock, and "Share the game on leafpeek.app to start." |
 | Views arrive | everything, where "The game's place" says |
-| Nothing has come for 5 seconds, or the connection is gone | at once no drawing any more, the dock, and "The page in your browser says nothing. Is its tab still open?" |
+| After a view, nothing has come for 5 seconds, or the connection is gone | at once no drawing any more, the dock, and "The page in your browser says nothing. Is its tab still open?" |
+
+- **A page that shares nothing says so once and is then silent.** So the 5 seconds count only after a view. If its connection ends then, the notice stays as it is, since the tab in which the player joined may be closed.
+- **No view has ever come in the first three states.** The dock is then drawn from an empty view of the overlay's own, without plugins.
 
 **On the page** there is a third page of our own, `#/overlay`, with a link at the side bar's foot:
 
-- what the overlay is, the line to start it with the site's own address in it, and a link to how it is installed;
+- what the overlay is, the line to start it with the site's own address in it, and a link to how it is installed. **While this browser is not joined, the line always ends in `--join`,** also for a player who joined before:
+  when the browser's key is gone and the overlay still has its own, only `--join` leads back;
 - the state: not joined in this browser, waiting for the overlay, connected with its version, or what is wrong;
-- **Connect the overlay,** while the browser still has to ask. If the player refused, it says where in the browser that is changed.
+- **Connect the overlay,** while the browser still has to ask. If the player refused, it says where in the browser that is changed. A connection that succeeded counts as allowed: Chrome does not ask for a page at
+  `http://localhost`, and goes on saying there that it would.
 
 The strip above the pages says one line about the overlay, and only when this browser is joined and something is wrong that the player can mend.
 
@@ -154,12 +168,13 @@ The strip above the pages says one line about the overlay, and only when this br
 | **The page is loaded again** | The reader ends with it, so the player shares again, as today. The drawings go at once, and come back with the first view |
 | **The page is closed** | The same, without coming back |
 | **Its tab lies behind the game** | The page sends each view when the reader hands it over, and uses no timer, which browsers slow down in hidden tabs. Chrome does not freeze a tab that shares a window [5]. Whether all keeps its pace is tried first (plan, step 0) |
-| **The shared window stands still** | No new view comes then. So the page says "still the same" after each look, about once a second |
+| **The shared window stands still** | No new view comes then. So the page says "still the same" after each new look of the reader, about once a second |
+| **The reader hangs** | It looks at nothing any more, so the page says nothing, and the drawings go after 5 seconds. What the page tells itself each second about a silent reader is not passed on: the overlay would take it for a sign of life |
 | **"Use it here" in another tab** | The tab that reads has the overlay. The new one connects, and the overlay lets the old one go and tells it why. That one does not come back by itself |
 | **"Stop sharing"** | The page says so, and the drawings go. The connection stays |
 | **The overlay is closed** | The page takes back the text size for it, and goes on trying |
 | **A second overlay** | The port is taken, so it ends with: "Port 8773 is taken: LeafPeek's overlay already runs, or another program uses it." |
-| **Another browser, or its data were deleted** | `leafpeek overlay --page <address> --join` joins anew. The last browser that joined counts |
+| **Another browser, or its data were deleted** | `leafpeek overlay --page <address> --join` joins anew. The page shows that line, and the overlay's notice names `--join`. The last browser that joined counts |
 | **Somebody else signs in at the same browser** | The overlay goes on: it belongs to the computer, and draws what is read now |
 
 **Configure** says: "The settings are on LeafPeek's page in your browser, under Settings." **Open logs** says: "LeafPeek's log is on its page in your browser: Save the log." Opening the page would make a second tab, in which no game is
@@ -170,7 +185,10 @@ shared and so no setting shows. "Report issue" opens the address it opens today.
 The site changes whenever it is brought online, and the overlay when the player updates it.
 
 - **What is only new is passed over.** The overlay reads views leniently, and a part that it does not know shows "Needs a newer LeafPeek" (`docs/displays.md`, "Reading it").
-- **The connection has a number,** today 1. It rises only when an older overlay would draw something wrong. Then both say it: "Update LeafPeek's overlay", or "This overlay is newer than the site".
+- **The connection has a number,** today 1. It rises only when an older overlay would draw something wrong, and only when a release has an overlay with the new number already. Else a player would be told to update, and there
+  would be nothing to update to. The site follows right after that release.
+- **Then both say it, and what to do.** The page: "Update LeafPeek's overlay:" and the command, which it knows, since the site is the newer one. The overlay: "This overlay is too old for the site. The page in your browser, under
+  Overlay, shows the command that updates it." The other way round both say "This overlay is newer than the site. Load the page again."
 - **Whoever adds a key that a display must know** (`docs/displays.md`, "Keys that a display must know") decides there whether the number rises.
 
 ### 7. What a player installs
@@ -204,15 +222,21 @@ The site changes whenever it is brought online, and the overlay when the player 
 | 6 | In a real browser: a page joins by the address that the overlay opened, and the overlay gets the view; the code is gone from the address; a click arrives at the page's host | `tests/test_overlay_page_in_browser.py` |
 | 7 | The page passes on clicks, `started` of a plugin and the text size, and drops all else, such as `font_set`, `input` and unknown messages | `web/library/test/overlay/` |
 | 8 | What is sent lacks the fields named in section 3, and `Screen` draws the same from it as from the whole view | the same, and `tests/test_overlay_page.py` |
-| 9 | Drawings are gone at the next drawing after the connection ends, and at most 6 seconds after the last word of a page that says nothing. The dock and the right notice stay | `tests/test_overlay_page.py`, with a clock that the test moves |
+| 9 | Drawings are gone at the next drawing after the connection ends, and at most 6 seconds after the last word of a page that sent a view. The dock and the right notice stay. After `nothing`, and before the first view, the notice stays "Share the game…" for any length of time | `tests/test_overlay_page.py`, with a clock that the test moves |
 | 10 | A second page that proves itself takes over; the first is told, and does not connect again | `tests/test_page_link.py`, `web/library/test/overlay/` |
 | 11 | A second overlay ends with exit code 1 and the sentence; so it does when another program holds the port | `tests/test_overlay_page.py` |
 | 12 | Configure and Open logs show their sentences. `http://example.com` and an address with a wrong form are refused in one line | the same |
 | 13 | On the site, in a real browser with the real reader: without the permission the button stands there; after it, starting to read connects by itself; after a reload and a new share, too. No request but the site's own is made, and no rule of the policy is broken | `official-web-app/test/browser/overlay.test.ts` |
 | 14 | The policy names that one address more; the worker's policy is unchanged | `test/plain/policy.test.ts`, `reader-files.test.ts` |
 | 15 | The key is in the lists of what is kept, `/privacy` names it, and both ways to delete this browser's data take it away | `test/plain/kept.test.ts`, `test/browser/delete.test.ts` |
-| 16 | With another number of the connection, both sides say their sentence, and nothing is drawn | `tests/test_page_link.py`, `web/library/test/overlay/` |
+| 16 | With another number of the connection, both sides say their sentence, the page's with the command, and nothing is drawn | `tests/test_page_link.py`, `web/library/test/overlay/` |
 | 17 | Without `--page`, `leafpeek overlay` does what it did, and needs no new package | the tests that exist, unchanged; one that hides the package |
+| 18 | `same` is sent once for each new look and for nothing else: a `sharing` that tells each second of a hanging reader makes the page send nothing | `test/plain/overlay.test.ts` |
+| 19 | Without a key in the browser, the page's line ends in `--join`, and so does the overlay's notice while no page has come | the same, `tests/test_overlay_page.py` |
+| 20 | A code pasted into an open tab is taken from the address and works | `official-web-app/test/browser/overlay.test.ts` |
+| 21 | When the browser cannot be opened, neither `overlay.log` nor the notice holds the code, and what was handed to the system does not either. The file that leads on is readable by the player alone, and gone after joining, after 10 minutes and after the overlay's end | `tests/test_overlay_page.py` |
+| 22 | In a browser without what sharing needs there is no button, and nothing is sent to the overlay | `test/plain/overlay.test.ts` |
+| 23 | A proof made for another port is refused | `tests/test_page_link.py`, `web/library/test/overlay/` |
 
 **What only the owner can try,** on Windows with the game: the browser's question on the real site, the drawings over the game in full screen for an evening, and the clicks (`qa-plan.md`).
 
