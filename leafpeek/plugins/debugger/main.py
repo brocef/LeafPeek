@@ -120,7 +120,8 @@ UNNAMED = {True: "covered", False: "unknown", None: "unknown or covered"}
 
 # The same of a shop's row that was not read, by its entry in the shop's `covered`
 UNREAD = {True: "covered", False: "unreadable", None: "unreadable or covered"}
-PAST_THE_END = "covered, but the list ends before it"  # a place of a player's shop that was seen empty before
+PAST_THE_END = "the list ended before it when last seen"  # said of a place of a player's shop that was seen empty before
+LEFT = ", page perhaps left since"  # of a remembered row that `RememberedRow.left` says it of: it can have changed, or be another shop's with the same title
 
 
 def _slot_read(slot: Mapping[str, Any]) -> bool:
@@ -190,13 +191,13 @@ def player_shop(area: Area, value: Mapping[str, Any], player: str | None = None,
     for k, over in enumerate(_covered(value, len(rows))):
         number, one = slots.text(k), known[k] if k < len(known) else None
         if one is None or one.entry is None:
-            yield Row(f"{number:>3}. {PAST_THE_END if one is None else UNREAD[over]}", colour=RED)
+            yield Row(f"{number:>3}. {UNREAD[over]}{f'; {PAST_THE_END}' if one is None else ''}", colour=RED)
         else:
             row, shown = one.entry, REMEMBERED if one.remembered else colour
             yield from _outline(area, row["place"], shown, number)
             state = "sold" if row["sold"] else f"{row['count']} left"
             yield Row(f"{number:>3}. {row['name']}" + (f" #{row['id']}" if row["id"] is not None else "")
-                      + f", {row['per_bundle']} for {row['price']:,} mesos, {state}" + (f", from {_age(now, one.read_at)}" if one.remembered else ""), colour=shown)
+                      + f", {row['per_bundle']} for {row['price']:,} mesos, {state}" + (f", from {_age(now, one.read_at)}{LEFT if one.left else ''}" if one.remembered else ""), colour=shown)
 
 
 def descriptions(area: Area, value: list[Mapping[str, Any]]) -> Iterator[Box | Text | Row]:
@@ -249,20 +250,25 @@ def _drawn(state: State, name: str) -> bool:
             and state.time - state.values[name].read_at < OLD)
 
 
-def _shown_since(state: State, memory: Remembered | None) -> Mapping[int, float]:
-    """The rows of the player's shop that are drawn though they do not read now, from 0, and when each was read."""
+def _shown_since(state: State, memory: Remembered | None) -> Mapping[int, str]:
+    """The rows of the player's shop that are drawn though they do not read now, from 0, and how old each is."""
     if not _drawn(state, "player_shop"):
         return {}
     found = state.values["player_shop"]
     if not found.visible:
-        return {k: found.read_at for k, row in enumerate(found.value["rows"]) if row is not None}
-    return {} if memory is None else {k: row.read_at for k, row in enumerate(memory.player_shop.rows) if row.remembered}
+        return {k: f"from {_age(state.time, found.read_at)}" for k, row in enumerate(found.value["rows"]) if row is not None}
+    return {} if memory is None else {k: f"from {_age(state.time, row.read_at)}{LEFT if row.left else ''}" for k, row in enumerate(memory.player_shop.rows) if row.remembered}
 
 
-def unread_rows(state: State, memory: Remembered | None = None) -> Iterator[Box | Text | Row]:
+def _a_row(one: Unread) -> bool:
+    """Whether this is a row of the player's shop that can be drawn. Anything else its reader says is told as the parts of other readers are."""
+    return (one.reader, one.part) == ("player_shop", "row") and parts.drawable(one.place) and type(one.facts.get("row")) is int and 1 <= one.facts["row"] <= ROWS
+
+
+def unread_rows(state: State, memory: Remembered | None = None, others: Iterable[When] | None = None) -> Iterator[Box | Text | Row]:
     """Why each row of the player's shop that does not read does not: on the game a line for each row, in the panel one for all rows with the same reason.
-    A row that is remembered keeps its violet outline, and its line on the game says how old it is."""
-    rows = [one for one in state.unread if one.reader == "player_shop" and one.place is not None and isinstance(one.facts.get("row"), int)]
+    A row that is remembered keeps its violet outline, and its line says how old it is. `others`: what `unread` gives, whose lines these may not lie over."""
+    rows = [one for one in state.unread if _a_row(one)]
     if not rows:
         return
     slots, since, area = ShopSlots() if memory is None else memory.slots, _shown_since(state, memory), state.areas.get("player_shop")
@@ -270,34 +276,50 @@ def unread_rows(state: State, memory: Remembered | None = None) -> Iterator[Box 
     lines, together = [], {}
     for one in rows:
         k = one.facts["row"] - 1
-        number, words, place = slots.text(k), PAST_THE_END if k >= places else parts.row_words(one), parts.edges(one.place)
-        together.setdefault((words, one.code), []).append(number)
-        if k in since:
-            lines.append((place, f"{number}. {words}; from {_age(state.time, since[k])} [row {one.code}]", REMEMBERED))
-        else:
+        number, words, place = slots.text(k), parts.row_words(one) + (f"; {PAST_THE_END}" if k >= places else ""), parts.edges(one.place)
+        together.setdefault((words, one.code), []).append((number, since.get(k, "")))
+        lines.append(parts.ShopRow(place, number, one, words, REMEMBERED if k in since else RED, since.get(k, "")))
+        if k not in since:
             yield Box(place[0], place[1], place[2] - place[0], place[3] - place[1], RED)
-            lines.append((place, f"{number}. {words} [row {one.code}]", RED))
-    window = parts.edges((area.x, area.y, area.width, area.height)) if area is not None else lines[0][0]
-    yield from parts.rows_beside(lines, window, state)
-    for (words, code), numbers in together.items():
-        yield Row(f"row{'s' * (len(numbers) > 1)} {parts.listed(numbers)}: {words} [player_shop row {code}]", tone="bad", mark="none", mono=True, wrap=True)
+    window = parts.edges((area.x, area.y, area.width, area.height)) if area is not None else lines[0].place
+    drawn = [shape for one in (unread(state) if others is None else others) for shape in one.items]
+    yield from parts.rows_beside(lines, window, state, [*parts.details(state), *parts.texts(drawn)])
+    for (words, code), its in together.items():
+        numbers, old = [number for number, _ in its], {}
+        for number, how in its:
+            if how:
+                old.setdefault(how, []).append(number)
+        ages = "".join(f"; {parts.listed(of) + ' ' if of != numbers else ''}{how}" for how, of in old.items())
+        yield Row(f"row{'s' * (len(numbers) > 1)} {parts.listed(numbers)}: {words}{ages} [player_shop row {code}]", tone="bad", mark="none", mono=True, wrap=True)
 
 
 def unread(state: State) -> Iterator[When]:
-    """Why each other part does not read, each reader's in its group."""
+    """Why each other part does not read, each reader's in its group: LeafPeek's own item details first, and the others as far as there is room."""
     readers: dict[str, list[Unread]] = {}
     for one in state.unread:
-        if one.reader != "player_shop" or one.place is None or not isinstance(one.facts.get("row"), int):
+        if not _a_row(one):
             readers.setdefault(one.reader, []).append(one)
-    for reader, its in readers.items():
-        lines = parts.said(its)
-        around = parts.boxes(state) if reader == "descriptions" else []
-        yield When([*parts.beside(lines, around, state, RED), *parts.panel(lines)], **{group_of(reader): True})
+    if not readers:
+        return
+    around, letters, outlines, left, others = parts.boxes(state), parts.MOST_LETTERS, parts.MOST_DRAWN, {}, parts.details(state)
+    for reader, its in sorted(readers.items(), key=lambda one: one[0] != "descriptions"):
+        every = parts.said(its, outlines)
+        lines, letters = parts.within(every, letters)
+        outlines -= sum(len(line.places) for line in lines)
+        if len(lines) < len(every):
+            left[group_of(reader)] = left.get(group_of(reader), 0) + sum(len(line.parts) for line in every[len(lines):])
+        if lines:
+            drawn = list(parts.beside(lines, around if reader == "descriptions" else [], state, RED, others))
+            others += parts.texts(drawn)
+            yield When([*drawn, *parts.panel(lines)], **{group_of(reader): True})
+    for group, count in left.items():
+        yield When([Row(f"{count} more parts do not read: too many to show", tone="bad", mark="none", mono=True, wrap=True)], **{group: True})
 
 
-def items(state: State, *, memory: Remembered | None = None) -> Iterator[When]:
+def items(state: State, *, memory: Remembered | None = None, others: Sequence[When] | None = None) -> Iterator[When]:
     """An outline around each item, and what is known about it in the panel, each kind in its group. With `memory`, a place that something covers is drawn as it was read before, in `REMEMBERED` with its age:
-    in a player's shop as long as `RememberedShop` says that the shop shows its page, elsewhere while the list has surely not moved, and there a value not drawn is forgotten."""
+    in a player's shop as long as `RememberedShop` says that the shop shows its page, elsewhere while the list has surely not moved, and there a value not drawn is forgotten.
+    `others`: what `unread` gives of this state, when it is known already."""
     if memory is not None:
         memory.follow(state)
     for name, show in ITEMS.items():
@@ -305,7 +327,7 @@ def items(state: State, *, memory: Remembered | None = None) -> Iterator[When]:
             if memory is not None:
                 memory.forget(name)
             if name == "player_shop" and state.unread:
-                yield When(unread_rows(state, memory), player_shops=True)
+                yield When(unread_rows(state, memory, others), player_shops=True)
             continue
         found = state.values[name]
         # A value not read in the last picture (during an identity check) leaves the memory as it is
@@ -323,7 +345,7 @@ def items(state: State, *, memory: Remembered | None = None) -> Iterator[When]:
             drawn = show(state.areas[name], found.value, **given)
         yield When(drawn if found.visible else _all_remembered(drawn, _age(state.time, found.read_at)), **{group_of(name): True})
         if name == "player_shop" and state.unread:
-            yield When(unread_rows(state, memory), player_shops=True)
+            yield When(unread_rows(state, memory, others), player_shops=True)
 
 
 def numbers(state: State) -> Iterator[Row]:
@@ -367,7 +389,7 @@ def boxes(state: State) -> Iterator[When]:
     (an EXP that was read but refused, or any value during an identity check), it is drawn in `REMEMBERED` with its age, and the reason when there is one; the box keeps its
     colour, which says whether the area was read now."""
     values = {name: v.value for name, v in state.values.items()}
-    named = {one.reader for one in state.unread if one.place is not None and one.reader in ITEMS}
+    named = {one.reader for one in state.unread if parts.drawable(one.place) and one.reader in ITEMS}
     for name, area in state.areas.items():
         if (name in ITEMS and not area.reason) or name in SAME_PLACE or name in named:  # each item, and each part that does not read, has an outline of its own
             continue
@@ -416,7 +438,8 @@ for kind in ("level_up", "died", "death_updated", "revived", "stint_started", "s
 
 @plugin.draw
 def draw(state: State) -> list[When]:
-    return [*boxes(state), When(noticed(last, state.time), recent_events=True), *items(state, memory=seen), When(numbers(state), descriptions=True), *unread(state)]
+    others = list(unread(state))  # placed first: the lines of a shop's rows keep clear of them
+    return [*boxes(state), When(noticed(last, state.time), recent_events=True), *items(state, memory=seen, others=others), When(numbers(state), descriptions=True), *others]
 
 
 if __name__ == "__main__":

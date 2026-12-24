@@ -81,7 +81,7 @@ def remembered(before: str | dict, after: str, key: str = "full key") -> tuple[l
     for time, value in ((1.0, before if isinstance(before, dict) else reading(before)), (4.0, reading(after))):
         state = State(time, {panel: Value(_key(value, key), time, True)}, {panel: AREAS[panel]}, 2)
         drawing = on_display(items(state, memory=memory))
-    rows = [r.parts[0] for r in drawing if isinstance(r, Row) and r.colour == main.REMEMBERED and NUMBERED.match(r.parts[0])]
+    rows = [r.parts[0].removesuffix(main.LEFT) for r in drawing if isinstance(r, Row) and r.colour == main.REMEMBERED and NUMBERED.match(r.parts[0])]
     whole = [text for text in rows if text.endswith(", from 3 s ago")]
     part = [text for text in rows if text.endswith(" from 3 s ago") and not text.endswith(", from 3 s ago")]
     assert len(whole) + len(part) == len(rows), rows

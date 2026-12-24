@@ -454,7 +454,7 @@ def test_a_covered_player_shop_row_is_remembered_in_violet_with_its_age(rows, pl
     before = list(items(_shop(rows, 1.0), memory=memory))
     now = list(items(_shop(_covered(rows, place), 4.0), memory=memory))
     number = place + 1
-    assert _rows(now) == [(text + ", from 3 s ago", main.REMEMBERED) if text.startswith(f"{number:3}.") else (text, colour)
+    assert _rows(now) == [(text + f", from 3 s ago{main.LEFT}", main.REMEMBERED) if text.startswith(f"{number:3}.") else (text, colour)
                           for text, colour in _rows(before)]
     green, violet = (list(main._outline(SHOP_AREA, rows[place]["place"], colour, number)) for colour in (main.GREEN, main.REMEMBERED))
     assert _shapes(now) == [violet[green.index(s)] if s in green else s for s in _shapes(before)]
@@ -470,15 +470,30 @@ def test_where_no_row_is_read_both_times_the_bar_says_that_the_page_stayed(befor
     assert not _remembered_rows(late) and [text for text, colour in _rows(late) if colour == main.RED] == [f"{n:3}. unreadable or covered" for n in remembered]
 
 
+@pytest.mark.parametrize("between, key, left", [
+    ([], {}, False), ([(_covered(SIX_ROWS, 2), {})], {}, False),
+    ([([{**row, "price": row["price"] + 7} for row in SIX_ROWS], {"first_row_visible": False, "scroll_position": 93})], {}, True),
+    ([], {"seller": None}, True)], ids=["the next picture", "covered twice", "another page between", "the seller covered too"])
+def test_a_remembered_row_says_whether_its_page_was_perhaps_left(between, key, left):
+    """`RememberedRow.left`. With the title and a row that agree, the Debugger shows what the helper has, and the Market Analyzer's page shows nothing old: a display for
+    finding faults shows what is remembered, and says that it is in doubt."""
+    memory, time = main.Remembered(), 1.0
+    for rows, its in [(SIX_ROWS, {}), *between, (_covered(SIX_ROWS, 2), key)]:
+        drawn = list(items(_shop(rows, time, **its), memory=memory))
+        time += 0.5
+    row, = _remembered_rows(drawn)
+    assert row.endswith("page perhaps left since") == left and " s ago" in row
+
+
 def test_alike_rows_do_not_hide_a_covered_one():
     """The list of an NPC shop could have moved by a row here. A player's shop never does."""
     alike = [_shop_row(n, 500 if n < 3 else 600) for n in range(6)]
-    assert _remembered_rows(_shown(_covered(alike, 2), before=alike)) == ["  3. Leaf #4000000, 1 for 500 mesos, 3 left, from 3 s ago"]
+    assert _remembered_rows(_shown(_covered(alike, 2), before=alike)) == [f"  3. Leaf #4000000, 1 for 500 mesos, 3 left, from 3 s ago{main.LEFT}"]
 
 
 def test_a_place_past_the_list_s_end_is_not_said_to_be_a_row():
     """A cover over the empty places below a short list looks like more rows. They were seen to be empty."""
-    assert _rows(_shown([*SIX_ROWS[:2], None, None], 2.0, SIX_ROWS[:2]))[-2:] == [(f"  {n}. covered, but the list ends before it", main.RED) for n in (3, 4)]
+    assert _rows(_shown([*SIX_ROWS[:2], None, None], 2.0, SIX_ROWS[:2]))[-2:] == [(f"  {n}. unreadable or covered; {main.PAST_THE_END}", main.RED) for n in (3, 4)]
 
 
 @pytest.mark.parametrize("case", ["title", "seller", "first_row_visible", "another page", "another row differs", "one place fewer"])
@@ -505,7 +520,7 @@ def test_a_covered_row_is_not_remembered_once_the_list_may_have_moved(case):
 def test_unread_key_fields_let_the_rows_decide(before, now):
     """Criterion 6. The owner's Windows pictures: the description box and the hand cover the scroll bar in almost every
     picture with a covered row, and the title or seller in some."""
-    assert _remembered_rows(_shown(_covered(SIX_ROWS, 2), key_before=before, key_now=now)) == ["  3. Leaf #4000000, 1 for 102 mesos, 3 left, from 3 s ago"]
+    assert _remembered_rows(_shown(_covered(SIX_ROWS, 2), key_before=before, key_now=now)) == [f"  3. Leaf #4000000, 1 for 102 mesos, 3 left, from 3 s ago{main.LEFT}"]
 
 
 def test_with_neither_title_nor_seller_nothing_old_is_shown():
@@ -520,7 +535,7 @@ def test_a_remembered_row_keeps_the_time_it_was_read():
     memory = main.Remembered()
     for time, rows in ((1.0, SIX_ROWS), (4.0, _covered(SIX_ROWS, 2)), (9.0, _covered(SIX_ROWS, 2))):
         drawn = list(items(_shop(rows, time), memory=memory))
-    assert _remembered_rows(drawn) == ["  3. Leaf #4000000, 1 for 102 mesos, 3 left, from 8 s ago"]
+    assert _remembered_rows(drawn) == [f"  3. Leaf #4000000, 1 for 102 mesos, 3 left, from 8 s ago{main.LEFT}"]
 
 
 def test_a_cleared_memory_forgets_the_page_and_the_rows_of_a_player_s_shop():
@@ -562,7 +577,7 @@ def test_a_shop_out_of_sight_for_a_moment_is_not_forgotten():
     memory = main.Remembered()
     for state in (_shop(SIX_ROWS, 1.0), State(1.5, {}, {}, 2)):
         list(items(state, memory=memory))
-    assert _remembered_rows(items(_shop(_covered(SIX_ROWS, 2), 2.0), memory=memory)) == ["  3. Leaf #4000000, 1 for 102 mesos, 3 left, from 1 s ago"]
+    assert _remembered_rows(items(_shop(_covered(SIX_ROWS, 2), 2.0), memory=memory)) == [f"  3. Leaf #4000000, 1 for 102 mesos, 3 left, from 1 s ago{main.LEFT}"]
 
 
 def test_the_debugger_draws_from_its_memory(fresh):
