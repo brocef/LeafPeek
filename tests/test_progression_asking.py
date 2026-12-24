@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import re
 
@@ -126,8 +127,71 @@ def test_the_five_minutes_begin_after_the_shop(game):
 
 
 def test_after_a_shop_it_asks_as_at_first_when_nothing_was_ever_shown(game):
-    game.press("Start session").press("Not now").play(2.0, shop="shop").play(STILL_OPEN + 1)
+    game.press("Start session").play(ASK_FOR + 1)
+    assert asked(game) == [] and asked(game.play(2.0, shop="shop").play(STILL_OPEN + 1)) == [FIRST, "Not now"]
+
+
+def later(game, what):
+    """What makes the tracker ask again."""
+    if what == "shop":
+        return game.play(2.0, shop="shop").play(STILL_OPEN + 1)
+    if what == "Resume":
+        return game.press("Pause").play(1.0).press("Resume")
+    for kind in ("game_window_lost", "game_window_found", "stint_started"):  # after a lost window it is another stint
+        game.tell(kind, size=(1, 1)).play(5.0)
+    return game
+
+
+@pytest.mark.parametrize("what", ["shop", "Resume", "a lost window"])
+def test_who_never_shows_their_bag_is_asked_once(game, what):
+    game.press("Start session").press("Not now")
+    assert asked(later(game, what)) == [] == asked(later(game, what))
+    game.press("End").play(LATE + 1).press("Start session")
+    assert asked(game) == [FIRST, "Not now"]  # another session
+
+
+@pytest.mark.parametrize("what", ["shop", "Resume", "a lost window"])
+def test_not_now_after_a_tab_was_shown_holds_until_the_next_time(game, what):
+    game.press("Start session").show("etc").close().press("Not now")
+    assert asked(game) == [] and asked(later(game, what)) == [AGAIN, "Not now"]
+
+
+def test_who_shows_their_bag_after_not_now_is_asked_again(game):
+    game.press("Start session").press("Not now").show("etc").close()
+    assert asked(game) == [] and asked(later(game, "shop")) == [AGAIN, "Not now"]
+
+
+# Pictures from a browser, of which no inventory can be read at the interface's normal size
+
+
+def test_it_does_not_ask_where_no_inventory_can_be_read(tmp_path, monkeypatch):
+    """Inside the page. The scale is 1 until the game was found, too."""
+    monkeypatch.setattr(main.sys, "platform", "emscripten")
+    game = Game(tmp_path)
+    game.scale = 1
+    assert asked(game.press("Start session").play(5)) == []
+    game.scale = 2
     assert asked(game) == [FIRST, "Not now"]
+
+
+def test_browser_app_does_not_ask_there_either(tmp_path):
+    """The folder is the one that the host of `leafpeek browser-app` gives the plugin."""
+    from leafpeek.tools import browser_app
+
+    host = browser_app.host_for(tmp_path, tmp_path, "127.0.0.1:1")
+    try:
+        folder = host.folder / "plugin-data" / "progression_tracker"
+        folder.mkdir(parents=True, exist_ok=True)
+        game = Game(folder)
+    finally:
+        host.stop()
+    game.scale = 1
+    assert asked(game.press("Start session")) == []
+
+
+def test_leafpeeks_own_capture_reads_the_inventory_at_normal_size(game):
+    game.scale = 1
+    assert asked(game.press("Start session")) == [FIRST, "Not now"]
 
 
 def test_it_asks_again_after_resume(game):
@@ -316,6 +380,74 @@ def test_a_crash_between_the_two_files_writes_no_second_line(game, tmp_path):
     (tmp_path / "current.json").write_bytes(left)
     assert Game(tmp_path).lines() == ["Start session"]
     assert len(ended(tmp_path)) == 1 and not (tmp_path / "current.json").exists()
+
+
+def dated(monkeypatch, *dates):
+    monkeypatch.setattr(main, "_date", iter(dates).__next__)
+
+
+def test_the_end_in_the_file_is_the_time_of_the_click(game, tmp_path, monkeypatch):
+    """Not that of writing, up to a minute later."""
+    dated(monkeypatch, "Start", "the click", "later")
+    game.press("Start session").show("etc").close(20).press("End").play(30)
+    monkeypatch.setattr(main, "_date", lambda: "later")
+    game.press("Finish").play(1.0)
+    assert [(session["started"], session["ended"]) for session in ended(tmp_path)] == [("Start", "the click")]
+
+
+def test_two_sessions_that_began_in_one_second_are_two(game, tmp_path, monkeypatch):
+    """The one before is in the file; the second one ended in a crash."""
+    dated(monkeypatch, "Start", "one end", "Start", "another end", "when it was loaded")
+    game.press("Start session").message(CAP).play(1.0).press("End").play(LATE + 1)
+    game.press("Start session").show("etc").message(CAP, times=2).play(1.0).press("End")
+    assert Game(tmp_path).lines() == ["Start session"]
+    assert [(session["ended"], session["items"][0]["count"]) for session in ended(tmp_path)] == [("one end", 1), ("another end", 2)]
+
+
+# A line that was only half written
+
+
+HALF = '{"started": "2026-12-24T20:00:00+00:00", "seconds": 60, "exp'
+
+
+def test_after_a_half_written_line_the_next_session_has_its_own(game, tmp_path):
+    """The computer stopped while the line before was written."""
+    (tmp_path / "sessions.jsonl").write_text('{"started": "a"}\n' + HALF, encoding="utf-8")
+    for count in (1, 2):
+        game.press("Start session").message(CAP, times=count).play(1.0).press("End").play(LATE + 1)
+    first, half, *lines = (tmp_path / "sessions.jsonl").read_text(encoding="utf-8").split("\n")
+    assert (first, half) == ('{"started": "a"}', HALF) and lines.pop() == ""
+    assert [json.loads(line)["items"][0]["count"] for line in lines] == [1, 2] and not (tmp_path / "current.json").exists()
+
+
+def test_the_session_whose_line_was_half_written_is_written_again(game, tmp_path):
+    """Its kept copy is still there then."""
+    game.press("Start session").message(CAP).play(1.0).press("End")
+    (tmp_path / "sessions.jsonl").write_text(HALF, encoding="utf-8")
+    assert Game(tmp_path).lines() == ["Start session"]
+    half, line, end = (tmp_path / "sessions.jsonl").read_text(encoding="utf-8").split("\n")
+    assert half == HALF and json.loads(line)["items"][0]["count"] == 1 and end == ""
+
+
+def test_a_whole_line_whose_end_is_missing_is_not_written_again(game, tmp_path):
+    game.press("Start session").message(CAP).play(1.0).press("End")
+    (tmp_path / "sessions.jsonl").write_bytes((tmp_path / "current.json").read_bytes())
+    assert Game(tmp_path).lines() == ["Start session"] and len(ended(tmp_path)) == 1 and not (tmp_path / "current.json").exists()
+
+
+def test_what_a_full_disk_took_of_a_line_is_cut_off_again(game, tmp_path, monkeypatch):
+    class Full(io.FileIO):
+        def write(self, data):
+            return super().write(data[:20])
+
+    game.press("Start session").message(CAP).play(1.0).press("End").play(LATE + 1)
+    whole = (tmp_path / "sessions.jsonl").read_bytes()
+    monkeypatch.setattr(main, "open", lambda path, mode, buffering: Full(path, mode.replace("b", "")), raising=False)
+    game.press("Start session").message(CAP, times=2).play(1.0).press("End").play(LATE + 1)
+    assert "could not save the session: the disk is full" in game.text() and (tmp_path / "sessions.jsonl").read_bytes() == whole
+    monkeypatch.undo()
+    game.play(main.SAVE_EVERY + 1)
+    assert [session["items"][0]["count"] for session in ended(tmp_path)] == [1, 2]
 
 
 def test_an_ended_session_that_cannot_be_written_at_the_start_is_not_lost(game, tmp_path):

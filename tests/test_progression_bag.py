@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import random
+import sys
 from dataclasses import replace
 
 import pytest
 
-from leafpeek.plugins.progression_tracker.bag import ASK, BACK, EMPTY, END, FRESH, JOIN, LATE, SLOTS, UNNAMED, WHOLE, Bag, Thing
-from made_up_grinds import EQUIPMENT, SCENES, grind
+from leafpeek.plugins.progression_tracker.bag import A_SECOND, ASK, BACK, EMPTY, END, FRESH, JOIN, LATE, SLOTS, UNNAMED, WHOLE, Bag, Thing, Told
+from made_up_grinds import ARROWS, EQUIPMENT, SCENES, grind
 
 CAP, POTION, BOOTS, DAGGER = "Horny Mushroom Cap", "Blue Potion", "Bronze Aroa Boots", "Forked Dagger"
 TOP, MIDDLE = 15, 90
@@ -195,6 +197,100 @@ def test_potions_are_gained_and_used():
 def test_more_potions_in_the_bag_than_were_told():
     player = Player("use").show({0: Thing(POTION, 10)}).close().told(POTION, times=2).show({0: Thing(POTION, 15)})
     assert player.bag.count(POTION) == (5, 0)
+
+
+ARROW = "Arrow for Bow"
+
+
+def arrows(count, place=0):
+    return {place: Thing(ARROW, count)}
+
+
+@pytest.mark.parametrize("bundle", [2, 3, 15])
+@pytest.mark.parametrize("shot", [2, 3])
+@pytest.mark.parametrize("every", [1, 2])
+def test_an_archer_gains_every_bundle_that_was_told(bundle, shot, every):
+    """Arrows go two or three at a time while the tab is open, in each picture or each second one, down to the last ones."""
+    player, held, used = Player("use").show(arrows(40)), 40, 0
+    for n in range(1, 60):
+        gone = min(shot, held) if n % every == 0 else 0
+        held, used = held - gone, used + gone
+        player.show(arrows(held) if held else {}, 0.5)
+        if n % 6 == 0:
+            held += bundle
+            player.told(ARROW, bundle, after=0.2)
+        assert player.gained(ARROW) >= n // 6 * bundle
+    player.show(arrows(held) if held else {})
+    assert player.bag.count(ARROW) == (9 * bundle, used)
+
+
+def test_potions_drunk_quickly_and_told_two_at_a_time():
+    player = Player("use").show({0: Thing(POTION, 50)})
+    for count in (46, 42, 38):
+        player.show({0: Thing(POTION, count)}, 1.0).told(POTION, count=2, after=0.2)
+    assert player.show({0: Thing(POTION, 40)}).bag.count(POTION) == (6, 16)
+
+
+def test_a_bundle_of_as_many_as_were_used_while_the_tab_was_closed():
+    player = Player("use").show(arrows(100)).close(20).show(arrows(85), 1.0).told(ARROW, 15, after=0.5).show(arrows(100))
+    assert player.bag.count(ARROW) == (15, 15)
+    player = Player("use").show(arrows(15)).close(20).show({}, 1.0).told(ARROW, 15, after=0.5).show(arrows(15))
+    assert player.bag.count(ARROW) == (15, 15)
+
+
+def test_a_bundle_of_as_many_as_were_used_under_the_hand():
+    player = Player("use").show(arrows(100)).show(arrows(100), 5.0, covered={0}).show(arrows(85), 1.0).told(ARROW, 15, after=0.5).show(arrows(100))
+    assert player.bag.count(ARROW) == (15, 15)
+
+
+def test_a_bundle_of_as_many_as_a_stack_that_was_moved():
+    """The hand rests over the place to which it went, so that the stack seems to be gone; the bundle is told before the hand goes."""
+    player = Player("use").show(arrows(15)).show(arrows(15, 7), 2.0, covered={7}).told(ARROW, 15, after=0.2).show(arrows(30, 7))
+    assert player.bag.count(ARROW) == (15, 0)
+
+
+def test_a_bundle_after_a_count_that_was_read_wrong():
+    player = Player("use").show(arrows(100)).show(arrows(85), 0.5).show(arrows(100), 2.0).told(ARROW, 15, after=0.2).show(arrows(115))
+    assert player.bag.count(ARROW) == (15, 0)
+
+
+@pytest.mark.parametrize("left", [{}, arrows(40)], ids=["the whole stack", "a part of it"])
+def test_arrows_thrown_down_and_picked_up_are_no_gain(left):
+    had = left.get(0, Thing(ARROW, 0)).count + 60
+    player = Player("use").show(arrows(had)).show(left, 2.0).told(ARROW, 60, after=0.5)
+    assert player.gained(ARROW) == 0  # at once
+    assert player.show(arrows(had)).bag.count(ARROW) == (0, 0)
+    assert player.told(ARROW, 15).show(arrows(had + 15)).bag.count(ARROW) == (15, 0)
+
+
+def test_arrows_thrown_down_while_some_are_used():
+    player = Player("use").show(arrows(62)).show({}, 2.0).told(ARROW, 60, after=0.5).show(arrows(60))
+    assert player.bag.count(ARROW) == (0, 2)
+
+
+@pytest.mark.parametrize("tab", ["etc", "use"])
+def test_a_stack_thrown_down_just_before_the_tab_closed(tab):
+    """One picture showed that it was gone, and its message comes before the next look."""
+    player = Player(tab).show(caps(80)).show({}, 0.5).close(3.0).told(count=80).close(30).show(caps(80))
+    assert player.bag.count(CAP) == (0, 0)
+
+
+@pytest.mark.parametrize("tab", ["etc", "use"])
+def test_a_stack_thrown_down_and_picked_up_between_two_pictures_that_agree(tab):
+    player = Player(tab).show(caps(80)).show({}, 0.5).told(count=80, after=0.4).show(caps(80))
+    assert player.bag.count(CAP) == (0, 0)
+
+
+def test_a_stack_thrown_down_before_a_shop_is_forgotten():
+    player = Player("use").show(arrows(60)).show({}, 0.5)
+    player.bag.forget()
+    assert player.show(arrows(60)).told(ARROW, 60, after=0.5).gained(ARROW) == 60
+
+
+def test_one_stack_thrown_down_takes_one_message():
+    """Its fall is seen in its place and in the tab's sum."""
+    player = Player().show(caps(80)).show({}, 2.0).told(count=80, after=0.5).show(caps(80)).told(count=7, after=2.5).close().show(caps(87))
+    assert player.gained() == 7
 
 
 # What is no gain
@@ -519,6 +615,19 @@ def test_no_grind_counts_too_much(name, tab):
     for seed in SEEDS:
         for item in grind(seed, replace((SCENES | EQUIPMENT)[name], tab=tab), Bag):
             assert item.gained <= item.truth + 2 and (tab != "use" or item.used <= item.truly_used), (seed, item)
+
+
+@pytest.mark.parametrize("name", [name for name in ARROWS if "picked up" not in name])
+def test_no_archer_gains_less_than_was_told_or_more_than_came(name):
+    for seed in SEEDS:
+        for item in grind(seed, ARROWS[name], Bag):
+            assert item.by_messages <= item.gained <= item.truth + 2 and item.used <= item.truly_used, (seed, item)
+
+
+def test_an_archer_who_throws_stacks_down():
+    """What was picked up again counts only where no picture showed the stack before or its empty place after."""
+    found = [item for seed in SEEDS for item in grind(seed, ARROWS["arrows, thrown and picked up"], Bag)]
+    assert sum(item.by_messages > item.truth for item in found) > 5 and sum(item.gained > item.truth for item in found) <= 1
 
 
 class NeverForgets(Bag):
@@ -856,3 +965,75 @@ def test_it_says_when_a_count_may_be_another_one():
     before = player.bag.changes
     player.close()
     assert player.bag.changes == before
+
+
+# A long session
+
+
+def steps(do):
+    """How many steps Python's own code takes, which does not depend on how busy the computer is."""
+    count, before = 0, sys.gettrace()
+
+    def trace(frame, event, _):
+        nonlocal count
+        frame.f_trace_opcodes = True
+        count += event == "opcode"
+        return trace
+
+    sys.settrace(trace)
+    try:
+        do()
+    finally:
+        sys.settrace(before)
+    return count
+
+
+@pytest.mark.parametrize("tab, stacks, took, bundle", [("use", 1, 2, 15), ("use", 8, 1, 1), ("etc", 8, 1, 1), ("etc", 8, 2, 2)], ids=["archer", "potions", "etc", "etc, several at a time"])
+def test_a_look_and_a_message_take_as_long_after_two_hours_as_after_ten_minutes(tab, stacks, took, bundle):
+    player, held, needed = Player(tab), [900] * stacks, []
+
+    def play(seconds):
+        for n in range(int(seconds * 2)):
+            i = n // 6 % stacks
+            if n % 6 == 0 and held[i] > took:
+                held[i] -= took
+            if n % 6 == 3:
+                held[i] += bundle
+                if n % 12 == 3:
+                    player.told(f"thing {i}", bundle, after=0.6)
+            player.show({k: Thing(f"thing {k}", count) for k, count in enumerate(held)}, 0.5)
+
+    def drawing():
+        player.told("thing 0", bundle, after=0.1)
+        held[0] += bundle
+        player.show({k: Thing(f"thing {k}", count) for k, count in enumerate(held)}, 1.0)
+        for name in player.bag.names():
+            player.bag.count(name), player.bag.checked(name)
+
+    for seconds in (600, 6600):
+        play(seconds)
+        needed.append(max(steps(drawing) for _ in range(3)))
+    assert needed[1] <= needed[0] * 1.1
+
+
+def test_the_running_sums_of_messages_are_the_sums():
+    draw = random.Random(1)
+    for _ in range(200):
+        told, plain, now = Told(), [], 0.0
+        for _ in range(draw.randint(0, 30)):
+            now += draw.choice([0, 0.5, 1, 7])
+            time, count = max(0.0, now - draw.choice([0, 0, 0, 1, 2.5])), draw.choice([1, 1, 15])
+            told.add(time, count)
+            plain.append([time, count, False])
+            if draw.random() < 0.2:
+                to, most = now - draw.choice([0.5, 1, 3]), draw.randint(1, 20)
+                moved = 0
+                for entry in sorted((e for e in plain if to < e[0] <= now), key=lambda e: e[0]):
+                    take = min(entry[1], most - moved)
+                    entry[1] -= take
+                    moved += take
+                    plain.append([to, take, entry[2]])
+                assert told.bring_forward(to, now, most) == moved
+        after, until = sorted(draw.uniform(-1, now + 1) for _ in range(2))
+        assert told.between(after, until) == (sum(count for time, count, _ in plain if after < time <= until), 0)
+        assert told.between(until, after) == (0, 0) or after == until

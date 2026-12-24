@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from leafpeek.plugins.progression_tracker.bag import EMPTY, END, SLOTS, TOP, UNNAMED, WHOLE, Bag, Place, Thing
 
 FULL = 100  # the most in one stack
+QUIVER = 2000  # the same for arrows
 IN_A_ROW = 5
 ENDED = 600.0  # the click on End
 WAIT = 60.0  # how long the tracker waits after it for the bag
@@ -50,6 +51,8 @@ class Scene:
     waits: bool = True  # nobody hunts before the bag was shown
     looks: float = 0.01  # a second: the player opens the tab on the way
     always: bool = False  # the tab stays open
+    arrows: int = 0  # in the use tab: `a` are arrows that come by the bundle, so many at once, and go two or three at a shot
+    few: bool = False  # the player has so few of them that their stacks are used up to the last one
 
 
 @dataclass
@@ -76,6 +79,7 @@ class World:
     told: list[tuple[float, str, int]] = field(default_factory=list)  # when each message will be read
     ground: list[tuple[float, str, int]] = field(default_factory=list)  # thrown down, and when it is picked up
     running: bool = True
+    shot: float = 0.0  # when the last arrows were shot
 
     def __post_init__(self) -> None:
         draw, scene = self.draw, self.scene
@@ -90,14 +94,21 @@ class World:
         for name in nameless + [f"z{i}" for i in range(8)]:
             self.places[free.pop()] = Thing(name, self._some(1, 90))
         self.learned = {name: draw.uniform(20, 550) if i < scene.learned else 1e9 for i, name in enumerate(nameless)}
+        if scene.arrows:
+            for i in self.of("a"):
+                self.places[i] = Thing("a", draw.randint(3, 40) if scene.few else draw.randint(400, 1500))
         self.body = ["a", "w0", "w1", None]  # what the character wears
 
     def _some(self, least: int, most: int) -> int:
         return 1 if self.equipment else self.draw.randint(least, most)
 
+    def most(self, name: str) -> int:
+        """The most in one stack."""
+        return 1 if self.equipment else QUIVER if self.scene.arrows and name == "a" else FULL
+
     def put(self, name: str, count: int = 1) -> bool:
         for _ in range(count):
-            at = next((i for i, thing in enumerate(self.places) if thing and thing.name == name and thing.count < (1 if self.equipment else FULL)), None)
+            at = next((i for i, thing in enumerate(self.places) if thing and thing.name == name and thing.count < self.most(name)), None)
             if at is None:
                 at = next((i for i, thing in enumerate(self.places) if thing is None), None)
                 if at is None:
@@ -124,10 +135,13 @@ class World:
     def hunt(self, seconds: float) -> None:
         draw, scene = self.draw, self.scene
         for name in [*self.kinds, *list(self.learned)[:4]]:
-            if draw.random() < scene.drops * seconds * (0.3 if name == "n" else 1) and self.put(name):
-                self.gained[name] += self.running
-                self.tell(name)
-            if scene.tab == "use" and draw.random() < scene.drops * 1.5 * seconds and (at := self.of(name)):
+            count = scene.arrows if name == "a" and scene.arrows else 1
+            if draw.random() < scene.drops * seconds * (0.3 if name == "n" else 1) and self.put(name, count):
+                self.gained[name] += count * self.running
+                self.tell(name, count)
+            if name == "a" and scene.arrows:
+                self.shoot(seconds)
+            elif scene.tab == "use" and draw.random() < scene.drops * 1.5 * seconds and (at := self.of(name)):
                 self.take(at[0], 1)
                 self.used[name] += self.running
             if scene.gone and name in self.kinds and draw.random() < scene.gone * seconds and (at := self.of(name)):
@@ -135,6 +149,14 @@ class World:
                 count = count if draw.random() < 0.5 else draw.randint(1, count)
                 self.take(at[0], count)
                 self.used[name] += count * self.running
+
+    def shoot(self, seconds: float) -> None:
+        """A shot a second, and never two within half a second."""
+        if self.now >= self.shot + 0.5 and self.draw.random() < 2 * seconds and (at := self.of("a")):
+            self.shot = self.now
+            count = min(self.draw.choice([2, 2, 3]), self.places[at[0]].count)
+            self.take(at[0], count)
+            self.used["a"] += count * self.running
 
     def pick_up(self) -> None:
         for when, name, count in self.ground:
@@ -161,7 +183,7 @@ class World:
             count = draw.randint(1, here.count - 1)
             self.places[i], self.places[j] = Thing(here.name, here.count - count), Thing(here.name, count)
         elif there and here.name == there.name and not self.equipment:
-            count = min(here.count, FULL - there.count)
+            count = min(here.count, self.most(here.name) - there.count)
             self.places[j] = Thing(there.name, there.count + count)
             self.take(i, count)
         else:
@@ -354,4 +376,16 @@ EQUIPMENT = {
     "equipment": Scene(tab="equip", drops=0.02),
     "equipment, put on and taken off": Scene(tab="equip", drops=0.02, worn=0.05),
     "equipment, picked up again": Scene(tab="equip", drops=0.02, picked_up=0.03),
+}
+ARROWS = {
+    "arrows": Scene(tab="use", arrows=15),
+    "arrows, 60% missed": Scene(tab="use", arrows=15, missed=0.6),
+    "arrows, open all the time": Scene(tab="use", arrows=15, always=True),
+    "arrows, used to the last": Scene(tab="use", arrows=15, few=True),
+    "arrows, to the last, always open": Scene(tab="use", arrows=15, few=True, always=True),
+    "arrows, one picture a second": Scene(tab="use", arrows=15, few=True, always=True, picture_every=1.0),
+    "arrows, few to a bundle": Scene(tab="use", arrows=3, few=True, always=True),
+    "arrows, 40, hand, covers, moves": Scene(tab="use", arrows=15, size=40, hand=0.03, covers=0.05, moves=0.1),
+    "arrows, shop, pause, 40": Scene(tab="use", arrows=15, size=40, shops=1, pauses=1),
+    "arrows, thrown and picked up": Scene(tab="use", arrows=15, picked_up=0.03),
 }

@@ -11,7 +11,7 @@ from dataclasses import replace
 import pytest
 
 from leafpeek.plugins.progression_tracker.bag import EMPTY, END, SLOTS, TOP, UNNAMED, WHOLE, Bag, Thing
-from made_up_grinds import ENDED, SCENES, grind
+from made_up_grinds import ARROWS, ENDED, SCENES, grind
 from shown_bag import SHOP, Game
 
 CAP, SHELL, BRANCH, BOOTS, BLUE, ORANGE = "Horny Mushroom Cap", "Snail Shell", "Tree Branch", "Bronze Aroa Boots", "Blue Potion", "Orange Potion"
@@ -167,6 +167,70 @@ def test_the_same_evening_without_the_bag(tmp_path, seed):
     assert all(set(item) == {"name", "game_id", "count", "tab"} and item["count"] == evening.read[item["name"]] for item in saved(tmp_path)["items"])
 
 
+ARROW, BUNDLE = "Arrow for Bow", 15
+
+
+class Archer(Evening):
+    """An archer hunts in a party for 40 minutes. A bundle of arrows drops about every 12 seconds, and they shoot two or three at a time, more than
+    they pick up. The use tab is open for ten of the minutes. The bag is shown at the start, in the middle and at the end."""
+
+    def __init__(self, folder, seed, events_first, peace):
+        super().__init__(folder, seed, events_first, shows=True, peace=peace)
+        self.game.bags["use"][20] = Thing(ARROW, 1600)
+        self.too_low = set()
+
+    def hunt(self, seconds):
+        bag = self.game.bags["use"]
+        for _ in range(round(seconds * 2)):
+            if self.draw.random() < 0.04:
+                bag[20] = Thing(ARROW, bag[20].count + BUNDLE if 20 in bag else BUNDLE)
+                self.gained[ARROW] += BUNDLE
+                if self.draw.random() >= MISSED:
+                    self.game.message(ARROW, BUNDLE, tab="use", after=self.draw.random() ** 3 * 1.3)
+                    self.read[ARROW] += BUNDLE
+            if 20 in bag and self.draw.random() < 0.6:
+                shot = min(self.draw.choice([2, 2, 3]), bag[20].count)
+                self.used[ARROW] += shot
+                bag[20] = Thing(ARROW, bag[20].count - shot)
+                if not bag[20].count:
+                    del bag[20]
+            super().hunt(0.5)
+            use = self.game.tracker.session.bags["use"]
+            self.too_low |= {name for name in use.names() if use.count(name)[0] < use.messages[name]}
+
+    def play(self):
+        game = self.game
+        game.press("Start session")
+        self.look("equip", "use", "etc")
+        self.hunt(600)
+        game.tab, game.part, game.down = "use", TOP, 0
+        self.hunt(600)
+        game.tab = None
+        self.look("equip", "use", "etc")
+        self.hunt(1200)
+        game.close(3).press("End")
+        for tab in ("equip", "use", "etc"):
+            for part, down in ((WHOLE, 0),) if tab == "equip" else ((TOP, 0), (90, 1), (END, 2)):
+                game.show(tab, 0.5 if part == 90 else 1.5, part, down)
+        game.close(3)
+        return self
+
+
+@pytest.mark.parametrize("peace", [True, False], ids=["stops to show the bag", "shoots on"])
+@pytest.mark.parametrize("seed", range(4))
+def test_an_archers_evening_in_a_party(tmp_path, seed, peace):
+    evening = Archer(tmp_path, seed, seed % 2 == 0, peace).play()
+    items = {item["name"]: item for item in saved(tmp_path)["items"]}
+    for name in (ARROW, BLUE, ORANGE):  # never fewer than were told, and never more than came
+        assert evening.read[name] == items[name]["by_messages"] <= items[name]["count"] <= evening.gained[name], name
+    for name in (ARROW, BLUE):
+        # While they shoot on, the arrows are never read alike twice in a row, so the tab is seldom seen whole
+        assert evening.used[name] * (0.7 if peace else 0.25) <= items[name]["used"] <= evening.used[name], name
+    for name in (CAP, SHELL, BRANCH, BOOTS):  # what came while the bag was first shown can lack
+        assert evening.gained[name] - 3 <= items[name]["count"] <= evening.gained[name], name
+    assert not evening.too_high and not evening.too_low  # at no moment
+
+
 # The made-up grinds through the whole tracker
 
 
@@ -238,6 +302,14 @@ def test_a_made_up_grind_through_the_tracker_counts_as_the_rule_does(tmp_path, n
         folder = tmp_path / str(seed)
         folder.mkdir()
         assert grind(seed, scene, lambda tab: Through(folder, tab, seed % 2)) == grind(seed, scene, Bag), seed
+
+
+@pytest.mark.parametrize("name", ["arrows", "arrows, to the last, always open", "arrows, one picture a second", "arrows, 40, hand, covers, moves", "arrows, thrown and picked up"])
+def test_a_made_up_archer_through_the_tracker_counts_as_the_rule_does(tmp_path, name):
+    for seed in (5000, 5001, 5002):
+        folder = tmp_path / str(seed)
+        folder.mkdir()
+        assert grind(seed, ARROWS[name], lambda tab: Through(folder, tab, seed % 2)) == grind(seed, ARROWS[name], Bag), seed
 
 
 @pytest.mark.parametrize("name", ["a shop", "a shop, its coin covered", "everything", "everything, 40"])

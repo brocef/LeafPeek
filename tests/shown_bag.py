@@ -30,6 +30,7 @@ class Game:
         self.values, self.areas, self.waiting = {"exp": Value(20_000, time, True), "exp_percent": Value(20.0, time, True)}, {}, []
         self.bags = {"equip": {}, "use": {}, "etc": {}}  # what lies in each tab, by its place
         self.tab, self.part, self.down, self.covered = None, WHOLE, 0, ()
+        self.scale = 2  # how many pixels of the picture one of the game's takes
         self.tracker = Tracker()
         self.tracker.open(folder)
 
@@ -95,7 +96,7 @@ class Game:
     # What the player reads
 
     def state(self, after=0.05):
-        return State(self.time + after, dict(self.values), self.areas, picture_time=self.time, new_picture_time=self.time)
+        return State(self.time + after, dict(self.values), self.areas, self.scale, picture_time=self.time, new_picture_time=self.time)
 
     def rows(self):
         return self.tracker.rows(self.state())

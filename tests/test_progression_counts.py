@@ -54,7 +54,7 @@ def test_the_bag_says_how_many_were_collected_whatever_the_messages_missed(game,
     game.press("Start session").show("etc").close(30).message(CAP, times=messages).play(1.0)
     assert items(game) == ([f"{CAP}: at least 12"] if messages else [])
     put(game, "etc", 0, CAP, 25).show("etc").close()
-    assert items(game) == [f"{CAP}: 20 (checked in your bag)"] and total(game) == "20"
+    assert items(game) == [f"{CAP}: 20 (checked in your bag)"] and total(game) == "at least 20"  # use and equip were not shown
     game.play(3.0).message(CAP).play(1.0)
     assert items(game) == [f"{CAP}: at least 21"] and total(game) == "at least 21"
     assert game.tracker.session.items == {CAP: 21}
@@ -70,7 +70,7 @@ def test_potions_that_are_gained_and_used(game):
 def test_potions_that_were_only_used(game):
     game.press("Start session").show("use").close(30)
     put(game, "use", 1, "Red Potion", 30).show("use")
-    assert items(game) == ["Red Potion: at least 10 used or gone"] and total(game) == "0" and game.tracker.session.items == {}
+    assert items(game) == ["Red Potion: at least 10 used or gone"] and total(game) == "at least 0" and game.tracker.session.items == {}
 
 
 def test_a_piece_of_equipment(game):
@@ -92,6 +92,16 @@ def test_a_gain_told_before_the_look_that_shows_it_with_a_shop_between(game):
     put(game, "etc", 0, CAP, 0).bags["etc"].pop(0)  # sold
     game.play(10, shop="shop").close(10).show("etc", 4.0)
     assert game.tracker.session.items == {CAP: 1}
+
+
+def test_the_sum_is_the_least_unless_every_count_is_checked_and_every_tab_was_seen_whole(game):
+    """Else something may have come that neither a message nor the bag told of."""
+    game.press("Start session").show("etc").close(20)
+    assert total(game) == "at least 0"
+    put(game, "etc", 0, CAP, 25).show("etc").show("equip").show("use", part=15)
+    assert items(game) == [f"{CAP}: 20 (checked in your bag)"] and total(game) == "at least 20"
+    assert total(game.show("use")) == "20"
+    assert total(game.message(BOOTS, tab="equip").play(1.0)) == "at least 21"
 
 
 def test_a_session_in_which_no_tab_was_seen_keeps_its_rows(game):
@@ -287,11 +297,11 @@ def test_the_version_before_reads_every_count(game, tmp_path):
 def test_one_name_in_two_tabs_is_two_things_once_a_tab_was_seen(game, tmp_path):
     game.press("Start session").show("etc").close(20).message("Leaf", tab="equip").message("Leaf", times=2)
     put(game, "etc", 3, "Leaf", 9).play(1.0).show("etc").close()
-    wanted = ["Leaf: 2 (checked in your bag)", "Leaf: at least 1"]
+    wanted = ["Leaf (etc): 2 (checked in your bag)", "Leaf (equip): at least 1"]
     assert items(game) == wanted and total(game) == "at least 3"
     game.tracker.close()
     again = Game(tmp_path)
-    assert items(again) == ["Leaf: at least 2", "Leaf: at least 1"]
+    assert items(again) == ["Leaf (etc): at least 2", "Leaf (equip): at least 1"]
     assert again.tracker.session.to_json(0)["items"] == kept(tmp_path)["items"]
 
 
@@ -318,7 +328,7 @@ def test_an_old_item_gets_its_tab_from_the_table_or_from_a_message(old):
     old.bags["etc"] = things(p0=(CAP, 8), p3=("Leaf", 9))
     old.show("etc").close()
     assert old.tracker.session.items == {CAP: 5, "Leaf": 9}
-    assert items(old) == ["Leaf: at least 7", f"{CAP}: at least 5", "Leaf: at least 2"]  # nobody knows yet whose the seven are
+    assert items(old) == ["Leaf: at least 7", f"{CAP}: at least 5", "Leaf (etc): at least 2"]  # nobody knows yet whose the seven are
     old.message("Leaf").play(1.0)
     assert items(old) == ["Leaf: at least 10", f"{CAP}: at least 5"]
 

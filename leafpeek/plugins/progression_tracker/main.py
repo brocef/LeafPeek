@@ -5,6 +5,8 @@ from __future__ import annotations
 import contextlib
 import json
 import math
+import os
+import sys
 import time
 from collections import Counter
 from collections.abc import Sequence
@@ -30,6 +32,12 @@ WAIT, EXP_GAP = 5, 1  # seconds
 LEVEL_AREA, EXP_AREA = "level_badge", "exp_text"  # the readers' names (status_bar.Level and status_bar.Exp), as in state.areas
 WAITS = "EXP waits: level not read"  # it is counted, in one lump if need be, once it can be told again
 TABS = ("equip", "use", "etc")  # the inventory's tabs in which drops are counted, as the inventory's value names them
+
+
+def from_a_browser(folder: Path) -> bool:
+    """Whether the game's pictures come from a browser's screen sharing: LeafPeek runs inside the page, or as `leafpeek browser-app`, which keeps
+    its plugins' files in a folder of that name (`leafpeek.tools.browser_app.host_for`). Nothing that a plugin is told says so."""
+    return sys.platform == "emscripten" or folder.parent.parent.name == "browser-app"
 
 
 def duration(seconds: float) -> str:
@@ -219,21 +227,19 @@ class Session:
     @property
     def items(self) -> Counter[str]:
         """How many of each name were gained."""
-        found: Counter[str] = Counter()
-        counts = self.counts()
-        for name in self._order:
-            if gained := sum(count.gained for count in counts if count.name == name):
-                found[name] = gained
-        return found
+        gained: Counter[str] = Counter()
+        for count in self.counts():
+            gained[count.name] += count.gained
+        return Counter({name: gained[name] for name in self._order if gained[name]})
 
     def _saved_items(self) -> list[dict]:
         """Each name once, with its whole count, as the versions before read it. A name that is a thing in two tabs has both under `tabs`."""
-        found, counts = [], self.counts()
-        totals = self.items
-        for name in [*(name for name, _ in totals.most_common()), *dict.fromkeys(count.name for count in counts if count.name not in totals)]:
-            parts = [{"count": count.gained} | ({"tab": count.tab} if count.tab else {})
-                     | ({"used": count.used, "by_messages": count.by_messages} if self.looked and count.tab in self.bags else {})
-                     for count in counts if count.name == name]
+        found, totals, looked = [], self.items, self.looked
+        parts_of: dict[str, list[dict]] = {name: [] for name, _ in totals.most_common()}
+        for count in self.counts():
+            parts_of.setdefault(count.name, []).append({"count": count.gained} | ({"tab": count.tab} if count.tab else {})
+                                                       | ({"used": count.used, "by_messages": count.by_messages} if looked and count.tab in self.bags else {}))
+        for name, parts in parts_of.items():
             saved = {"name": name, "game_id": self.ids.get(name), "count": totals[name]}
             found.append(saved | parts[0] if len(parts) == 1 else saved | {"tabs": parts})
         return found
@@ -322,14 +328,15 @@ ASKS_AGAIN = f"Show {_named(TABS)} again, so that new drops are checked"
 SEEN = {ALL: "", NOT_ITS_END: " (not its end)", PART: " (only a part)"}  # what is said after a tab's name
 
 
-def _said(count: Count) -> str:
-    """A thing's row, once a tab of the inventory was seen."""
+def _said(count: Count, in_two_tabs: bool) -> str:
+    """A thing's row, once a tab of the inventory was seen. `in_two_tabs`: another row has the same name."""
+    name = f"{count.name} ({count.tab})" if in_two_tabs and count.tab else count.name
     if count.checked:
-        return f"{count.name}: {count.gained:,} (checked in your bag)"
+        return f"{name}: {count.gained:,} (checked in your bag)"
     if not count.used:
-        return f"{count.name}: at least {count.gained:,}"
+        return f"{name}: at least {count.gained:,}"
     gained = f"at least {count.gained:,} gained, " if count.gained else ""
-    return f"{count.name}: {gained}at least {count.used:,} used or gone"
+    return f"{name}: {gained}at least {count.used:,} used or gone"
 
 
 def _nameless(session: Session) -> list[Row]:
@@ -360,13 +367,15 @@ class Tracker:
         self._looks_on = False  # after End: whether what is shown of the inventory still counts
         self._asks_since: float | None = None  # when the panel began to ask for the inventory
         self._asks_again = False  # whether some of it had been shown by then
+        self._not_now = False  # whether the player clicked `Not now` in this session
+        self._from_browser = False
         self.notice = ""
         self._keeps = True  # False when current.json could not be opened, or was damaged and could not be moved aside, so it must not be written over
         self._unread: tuple[float, float | None] | None = None  # since when the level is not read, and the accepted EXP's read_at then
         self._exp_read: float | None = None  # the last drawing at which the EXP read
 
     def open(self, folder: Path) -> None:
-        self.folder = folder
+        self.folder, self._from_browser = folder, from_a_browser(folder)
         try:
             data = (folder / "current.json").read_bytes()
         except FileNotFoundError:  # there is none
@@ -415,7 +424,7 @@ class Tracker:
         self._write()
         if self._write_at is not None:
             return  # the last session could not be saved yet, and would be lost
-        self.session, self.ended = Session(), False
+        self.session, self.ended, self._not_now = Session(), False, False
         self.session.resume(self.now, self._old_exp)
         self._ask()
 
@@ -436,7 +445,9 @@ class Tracker:
         self._ask()
 
     def _ask(self) -> None:
-        self._asks_since, self._asks_again = self.now, self.session.looked
+        """Not again in this session once the player said `Not now` and never showed a tab: they do not want to."""
+        looked = self.session.looked
+        self._asks_since, self._asks_again = None if self._not_now and not looked else self.now, looked
 
     def close(self) -> None:
         """Keeps the session for the next time, paused. One that is paused already was kept then."""
@@ -462,7 +473,7 @@ class Tracker:
             self._waits_for, self._write_at = {}, max(self._ended_at + LATE, self.now)
 
     def not_now(self) -> None:
-        self._asks_since = None
+        self._asks_since, self._not_now = None, True
 
     def _still_waits_for(self) -> list[str]:
         """The tabs whose ends were not all seen once more. A tab that then fitted the window can need scrolling now, and the other way round."""
@@ -474,14 +485,19 @@ class Tracker:
         return found
 
     def _write(self) -> None:
-        """Adds an ended session to the file, or tries again later."""
+        """Adds an ended session to the file, or tries again later. Where a line was only half written, because the computer stopped, the new
+        one begins on a line of its own, so that only the half one cannot be read."""
         if self._write_at is None:
             return
         self._waits_for, self._looks_on = {}, False
         line = json.dumps(self._to_keep(), ensure_ascii=False).encode() + b"\n"
         try:
-            with open(self.folder / "sessions.jsonl", "ab", buffering=0) as file:
-                before = file.tell()
+            with open(self.folder / "sessions.jsonl", "a+b", buffering=0) as file:
+                before = file.seek(0, os.SEEK_END)
+                if before:
+                    file.seek(-1, os.SEEK_END)
+                    if file.read(1) != b"\n":
+                        line = b"\n" + line
                 if file.write(line) < len(line):
                     file.truncate(before)
                     raise OSError("the disk is full")
@@ -554,7 +570,7 @@ class Tracker:
         at = self.now if running else session._paused_at if session._paused_at is not None else self.now
         exp, mesos = session.exp_rate.per_hour(at), session.meso_rate.per_hour(at)
         unread = self._level_unread(state, running)
-        return [buttons, *self._asks(running),
+        return [buttons, *self._asks(running, state.scale),
                 *([Row(self.notice, colour=RED)] if self.notice else []),
                 Row(f"session {self._status():8}        {duration(session.length(self.now))}"),
                 Row(f"EXP gained              {session.exp:,}" + (f"   lost {session.lost:,}" if session.lost else "")),
@@ -565,12 +581,14 @@ class Tracker:
                 Row(f"mesos per hour          {mesos:,.0f}" if mesos else "mesos per hour          -"),
                 *self._items(session)]
 
-    def _asks(self, running: bool) -> list[Row]:
+    def _asks(self, running: bool, scale: int) -> list[Row]:
         """The line that asks the player to show the inventory, if any."""
         if self._waits_for:
             return [Row(f"Show {_named(self._still_waits_for())} once more, or click ", Button("Finish", self.finish), wrap=True)]
         looks = self.session.looks
         if not running or self._asks_since is None or looks.shop_open(self.now):
+            return []
+        if self._from_browser and scale == 1:  # no inventory is read there (docs/compatibility.md); the scale is 1 also until it is known
             return []
         seen = {tab: looks.seen(tab) for tab in TABS}
         if self.now - self._asks_since >= ASK_FOR or all(what == ALL for what in seen.values()):
@@ -586,9 +604,11 @@ class Tracker:
             items = session.items
             return [Row(f"items                   {items.total():,}"), *(Row(f"{count:5,} × {name}") for name, count in items.most_common())]
         counts = session.counts()
-        least = "at least " if any(count.gained and not count.checked for count in counts) else ""
-        return [Row(f"items                   {least}{sum(count.gained for count in counts):,}"),
-                *(Row(_said(count), wrap=True) for count in counts), *_nameless(session)]
+        names = Counter(count.name for count in counts)
+        # A tab that was not seen whole may hold more, whose messages were missed.
+        sure = all(count.checked for count in counts) and all(WHOLE in session.looks.ends(tab) for tab in TABS)
+        return [Row(f"items                   {'' if sure else 'at least '}{sum(count.gained for count in counts):,}"),
+                *(Row(_said(count, names[count.name] > 1), wrap=True) for count in counts), *_nameless(session)]
 
     def _level_unread(self, state: State, running: bool) -> str | None:
         """What to say under EXP gained when the EXP waits because the level is not read, or None. That is so while the EXP

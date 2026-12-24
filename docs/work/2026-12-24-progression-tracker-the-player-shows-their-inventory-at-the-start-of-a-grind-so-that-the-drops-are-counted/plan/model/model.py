@@ -11,7 +11,7 @@ from functools import partial
 from multiprocessing import Pool
 
 from leafpeek.plugins.progression_tracker.bag import Bag
-from made_up_grinds import EQUIPMENT, SCENES, Scene, grind
+from made_up_grinds import ARROWS, EQUIPMENT, SCENES, Scene, grind
 
 
 class Apart(Bag):
@@ -32,7 +32,7 @@ def score(scene: Scene, grinds: int, bag_of: type[Bag], pool) -> tuple[Counter, 
             over, used_over = r.gained - r.truth, r.used - r.truly_used
             c.update({"counts": 1, "right": over == 0, "high": over > 0, "low": over < 0, "shown": r.gained, "truth": r.truth, "by messages": r.by_messages,
                       "marked": r.checked, "marked right": r.checked and over == 0, "marked high": r.checked and over > 0, "used": r.used, "truly used": r.truly_used,
-                      "used high": used_over > 0, "ever high": r.highest > 0, "ever high by over 3": r.highest > 3})
+                      "used high": used_over > 0, "below": r.gained < r.by_messages, "ever high": r.highest > 0, "ever high by over 3": r.highest > 3})
             c["most"], c["used most"], c["ever most"] = max(c["most"], over), max(c["used most"], used_over), max(c["ever most"], r.highest)
             if over > 0 or used_over > 0 and scene.tab == "use" or r.checked and over:
                 wrong.append((seed, r))
@@ -44,7 +44,8 @@ def line(name: str, c: Counter) -> str:
         return f"{100 * c[what] / max(1, c[of]):5.1f}%"
     return (f"{name:32} right {share('right')} high {share('high')} (most {c['most']:2}) low {share('low')} | {share('shown', 'truth')} of the truth, messages {share('by messages', 'truth')} | "
             f"marked {share('marked')}, right {share('marked right', 'marked')}, high {share('marked high', 'marked')} | used {share('used', 'truly used')} high {share('used high')} (most {c['used most']}) | "
-            f"ever high {share('ever high')}, by over 3 {share('ever high by over 3')} (most {c['ever most']})")
+            f"ever high {share('ever high')}, by over 3 {share('ever high by over 3')} (most {c['ever most']})"
+            f" | below the messages {share('below')}")
 
 
 if __name__ == "__main__":
@@ -54,7 +55,7 @@ if __name__ == "__main__":
     with Pool(4) as pool:
         for tab in ("etc", "use", "equip"):
             print("==", tab, flush=True)
-            for name, scene in (EQUIPMENT if tab == "equip" else SCENES).items():
+            for name, scene in {"etc": SCENES, "use": SCENES | ARROWS, "equip": EQUIPMENT}[tab].items():
                 if words and not any(word in name for word in words):
                     continue
                 counts, wrong = score(replace(scene, tab=tab), int(sys.argv[1]), bag_of, pool)
