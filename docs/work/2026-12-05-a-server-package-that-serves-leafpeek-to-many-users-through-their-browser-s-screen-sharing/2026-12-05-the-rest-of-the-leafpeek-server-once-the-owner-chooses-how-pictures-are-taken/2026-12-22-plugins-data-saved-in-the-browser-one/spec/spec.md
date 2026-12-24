@@ -13,6 +13,7 @@ The reader is the branch `browser-reader` at `576c4538`. **Tried** means: tried 
 | 6 | Nothing on a connection that the browser closes | The reader opens the database again without making one, and goes on if the newest save is there | The browser also closes it after one failed write of its own |
 | 6 | Files that cannot be read are damaged | So are files that are not in the list, and all files when there is no list | None may be deleted without the player's answer |
 | 6 | An unreadable list or database: no word | `off`, also when Python's folder took only a part of the files | A part must never replace the whole |
+| 5 | Python loads while the lock is asked for | First the lock, then Python | Two tabs that share at once would load the same files at once, and the browser can break one off (child 31) |
 | 5 | `finish()` gives the reason when the save fails | Also when that save finds that nothing can be kept any more | Null would say that all is safe |
 | 5 | `empty`: nothing was there | Only until the first save | A page that looks later would take it for a loss |
 | 6 | The sentences for `full` and `off` | Worded otherwise | Both can begin during a visit, and the number of files can be the limit too |

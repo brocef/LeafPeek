@@ -335,6 +335,11 @@ describe("two tabs", () => {
 
   it("that share in the same moment: one reads, and the other gives its window back and says why", async () => {
     const tabs = [await signedIn(), await anotherTab()];
+    const loaded = tabs.map((page) => {
+      const files: string[] = [];
+      page.on("request", (request) => { if (request.url().includes("/reader/")) files.push(request.url().split("/").at(-1)!); });
+      return files;
+    });
     await Promise.all(tabs.map((page) => there(page, button(page, "Share the game"))));
     await Promise.all(tabs.map((page) => page.evaluate(() => [...document.querySelectorAll("button")].find(({ textContent }) => textContent === "Share the game")?.click()))); // gone when the other was quicker still
     const loser = await Promise.any(tabs.map(async (page) => { await says(page, ELSEWHERE); return page; }));
@@ -342,6 +347,9 @@ describe("two tabs", () => {
     await canPress(winner, "Start", true);
     expect([await running(winner), await running(loser)]).toEqual([1, 0]);
     expect(await loser.evaluate(() => window.stand.view)).toBeNull(); // no host was made there
+    // Nor was Python loaded there. Of two downloads of one large file at once the browser can break one off, and that can be the winner's.
+    expect(loaded[tabs.indexOf(loser)]!.filter((file) => file !== "worker.js")).toEqual([]);
+    expect(loaded[tabs.indexOf(winner)]).toContain("pyodide.asm.wasm");
     await winner.close();
     await toTheCheck(loser);
   }, 120_000);
@@ -426,6 +434,19 @@ it("a reader that cannot be loaded is told with what to do, and the next press m
   front.reader = join(folder, "reader");
   await toTheCheck(page);
   expect(await calls(page)).toEqual([{ inPress: true, readers: 1 }, { inPress: true, readers: 2 }]);
+}, 90_000);
+
+it.each(["pyodide.asm.wasm", "python_stdlib.zip", "opencv_python", "leafpeek.zip"])("a reader whose %s breaks off while it is loaded is told too, and does not load for ever", async (name) => {
+  const page = await signedIn();
+  front.cuts = (what) => what.includes("/reader/") && what.includes(name);
+  try {
+    await press(page, "Share the game");
+    await says(page, /^LeafPeek could not be loaded: .+ Reload the page and try again\.$/);
+    await expect.poll(() => running(page)).toBe(0);
+  } finally {
+    front.cuts = () => false;
+  }
+  await toTheCheck(page);
 }, 90_000);
 
 it("a reader that stops later is told with its reason, its log can be saved, and the next one is checked anew", async () => {

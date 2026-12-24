@@ -54,15 +54,32 @@ async function taken(part: string): Promise<void> {
   tell({ type: "keeping", ...OPENING });
 }
 
-/** The core is made only once the part is held and what lies there was loaded: it reads and writes there from its first moment on. */
+/** Nothing is loaded before the part is held, which takes no time when it is free. Else two tabs that share at once would load the same files at once, and the browser can break off one of
+ * two downloads of a large file (net::ERR_CACHE_WRITE_FAILURE, where the file is too large for its cache), also that of the reader that has the part.
+ * The core is made only once what lies there was loaded: it reads and writes there from its first moment on. */
 async function load(checking: boolean, keep?: string): Promise<Core> {
-  const [python] = await Promise.all([loadPython(), keep === undefined ? undefined : taken(keep)]);
+  if (keep !== undefined) await taken(keep);
+  const python = await loadPython();
   if (keep !== undefined) {
     const format = python.runPython("from leafpeek.host.in_browser import KEPT_FORMAT; KEPT_FORMAT") as number;
     keeping = new Keeping({ open: () => openStore(keep), find: () => findStore(keep) }, folderOf(python.FS), format, (told) => tell({ type: "keeping", ...told }));
     await keeping.load();
   }
   return coreOf(python, checking);
+}
+
+/** Pyodide's `loadPyodide`, but that it fails when the WebAssembly cannot be loaded. Pyodide itself only writes that into the console, and is then never settled. */
+function start(loadPyodide: (how: object) => Promise<Python>, how: object): Promise<Python> {
+  const { instantiateStreaming } = WebAssembly;
+  return new Promise<Python>((got, fail) => {
+    const watched: typeof instantiateStreaming = (...given) => {
+      const made = instantiateStreaming(...given);
+      made.catch(fail);
+      return made;
+    };
+    Object.assign(WebAssembly, { instantiateStreaming: watched });
+    loadPyodide(how).then(got, fail);
+  }).finally(() => Object.assign(WebAssembly, { instantiateStreaming }));
 }
 
 /** LeafPeek ends, and what is not saved yet is. A reader that still loads has nothing. When the last save fails, the lock stays, and the next call tries that again. */
@@ -101,7 +118,7 @@ async function loadPython(): Promise<Python> {
   const here = new URL(".", location.href).href;
   loading("python");
   const { loadPyodide } = await import(/* @vite-ignore */ `${here}pyodide.mjs`);
-  const python: Python = await loadPyodide({ indexURL: here, packageBaseUrl: here, stdout: (line: string) => console.log(line), stderr: (line: string) => console.warn(line) });
+  const python = await start(loadPyodide, { indexURL: here, packageBaseUrl: here, stdout: (line: string) => console.log(line), stderr: (line: string) => console.warn(line) });
   loading("packages");
   await python.loadPackage(["numpy", "opencv-python", "pyyaml"], {
     messageCallback() {},

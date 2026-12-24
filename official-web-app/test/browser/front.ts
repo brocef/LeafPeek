@@ -39,6 +39,8 @@ export class Front {
   port: number | undefined;
   /** Is asked about each answer that is ready, of Next.js and of the reader's files, and holds it back for as long as the promise that it gives. */
   holds: (what: string) => Promise<void> | undefined = () => undefined;
+  /** Is asked about each of the reader's files whether the connection breaks off in the middle of it. */
+  cuts: (what: string) => boolean = () => false;
   /** What the neighbour's page holds, and the cookies it sets. */
   neighbour: { html: string; cookies: string[] } = { html: "", cookies: [] };
   /** The folder with the reader's versions. Without one there is no file. */
@@ -94,7 +96,11 @@ export class Front {
         const policy = reader.headers["content-security-policy"];
         if (policy) reader.headers["content-security-policy"] = this.tighter(policy);
         const { status, headers, file } = reader;
-        return void Promise.resolve(this.holds(`${method} ${url}`)).then(() => to.writeHead(status, headers).end(file && readFileSync(file)));
+        return void Promise.resolve(this.holds(`${method} ${url}`)).then(() => {
+          const bytes = file && readFileSync(file);
+          if (!bytes || !this.cuts(`${method} ${url}`)) return void to.writeHead(status, headers).end(bytes);
+          to.writeHead(status, { ...headers, "content-length": bytes.length }).write(bytes.subarray(0, bytes.length / 2), () => void to.destroy());
+        });
       }
       const isCallback = url!.startsWith("/auth/v1/callback?");
       const [port, path] = isCallback ? [new URL(inject("auth")).port, url!.replace("/auth/v1", "")] : [this.port, url];
