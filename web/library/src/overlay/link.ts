@@ -6,13 +6,13 @@
 // WHAT IT NEVER DOES: put the code or the key into an error, a log or its state, or stay joined twice: a link of the page that joins ends the older ones.
 import type { Connection } from "../connection/connection.js";
 import { isObject, LARGEST, passed, viewMessage } from "./less.js";
-import { permission } from "./permission.js";
+import { onceGranted, permission } from "./permission.js";
 import { isWritten, LINK, prove, proved, random, type Round, secretOf } from "./proof.js";
 
 /** Where the overlay listens, unless it was started with another `--port`. */
 export const PORT = 8773;
 const AGAIN = 5000; // milliseconds between two tries that nobody pressed for
-const WITHIN = 5000; // milliseconds that the other end has to join, once the connection is open. The overlay gives a page as long
+const WITHIN = 5000; // milliseconds that the other end has to join, once the browser asks nobody. The overlay gives a page as long
 
 /** Why there is no connection.
  *
@@ -47,7 +47,8 @@ export interface OverlayState {
   why: Why | null;
   /** The LeafPeek version of the overlay, while joined. */
   overlay: string | null;
-  /** Whether the browser ever let this page through. Where `permission()` still gives "prompt" afterwards, as at `http://localhost`, keep that and give it as `reached` next time. */
+  /** Whether `permission()` gave "prompt" although the page was connected, as at `http://localhost`: this browser asks nobody here. Keep it beside the key after each change, true or false, and give it
+   * as `reached` next time. False where the browser says "granted": if it says "prompt" there later, it would ask the player. */
   reached: boolean;
 }
 
@@ -56,7 +57,7 @@ export type OverlayOptions = {
   connection: Connection;
   /** The one-time code (`takeCodes`) or the lasting key, as it was given to `keep`. */
   secret: string;
-  /** Whether a connection of this browser has succeeded although `permission()` gives "prompt". The link then tries by itself. */
+  /** What `current().reached` said last in this browser. If true, the link tries by itself although `permission()` gives "prompt". */
   reached?: boolean;
   /** Another port than the usual one, for tests. */
   port?: number;
@@ -93,6 +94,7 @@ export class OverlayLink {
   private socket: WebSocket | null = null;
   private phase: "opening" | "greeted" | "proving" | "joined" = "opening"; // of `socket`
   private limit: ReturnType<typeof setTimeout> | undefined; // ends a joining that takes too long
+  private unwatch: () => void = () => undefined; // stops waiting for the player's Allow
   private shown: string | null = null; // the view that the overlay holds, as it was sent
   private sharing = false; // whether a game is shared, by `look` and `nothing`
   private tried = -Infinity; // when the last try began
@@ -185,16 +187,31 @@ export class OverlayLink {
       steps = steps.then(() => (this.socket === socket ? step() : undefined)).catch((error: unknown) => reportError(error)); // an error of the page's own, in `keep` or a listener
     };
     const round: Round = { address: this.page, port: this.port, n: random(), m: "" };
-    socket.onopen = () => then(() => this.greet(round));
+    // A program can take a connection and never answer the browser. The limit begins here where the browser asks nobody, else at the player's Allow: they may read its question as long as they like.
+    this.unwatch = onceGranted(() => this.limited());
+    socket.onopen = () => {
+      then(() => this.greet(round));
+      then(() => this.sees(socket));
+    };
     socket.onmessage = ({ data }: MessageEvent<unknown>) => then(() => this.hear(socket, round, parsed(data)));
     socket.onclose = () => then(() => this.closed(socket));
   }
 
+  private limited(): void {
+    this.limit ??= setTimeout(() => this.leave({ why: this.phase === "proving" ? "not taken" : "stranger" }), WITHIN);
+  }
+
   private greet({ n }: Round): void {
     this.phase = "greeted";
-    this.limit = setTimeout(() => this.leave({ why: this.phase === "proving" ? "not taken" : "stranger" }), WITHIN);
-    this.set({ reached: true });
+    this.unwatch();
+    this.limited();
     this.say({ type: "hello", link: LINK, by: this.keep ? "code" : "key", n });
+  }
+
+  /** What the browser says of the permission while it lets this page through, before anything of the other end is heard. */
+  private async sees(socket: WebSocket): Promise<void> {
+    const allowed = await permission();
+    if (this.socket === socket) this.set({ reached: allowed === "prompt" });
   }
 
   private async hear(socket: WebSocket, round: Round, message: Record<string, unknown>): Promise<void> {
@@ -260,7 +277,9 @@ export class OverlayLink {
   /** Gives the connection up. */
   private leave(change: Partial<OverlayState>): void {
     const { socket } = this, joined = this.phase === "joined" && socket !== null;
+    this.unwatch();
     clearTimeout(this.limit);
+    this.limit = undefined;
     globalThis.removeEventListener?.("pagehide", this.hidden);
     this.socket = null;
     this.shown = null;

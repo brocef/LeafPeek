@@ -6,7 +6,7 @@ import { OverlayLink, SAYS } from "../../src/overlay/index.js";
 import { secretOf } from "../../src/overlay/proof.js";
 import { made, PAGE, Playing, secretText, until, VIEW, why } from "./stand-ins.js";
 
-let allowed: string, asked: ReturnType<typeof vi.fn>;
+let allowed: string, asked: ReturnType<typeof vi.fn>, status: EventTarget;
 const failed = vi.fn(); // errors that nobody caught
 let playing: Playing[] = [];
 
@@ -18,7 +18,8 @@ function plays(...given: ConstructorParameters<typeof Playing>): Playing {
 
 beforeEach(() => {
   allowed = "granted";
-  asked = vi.fn(async () => ({ state: allowed }));
+  status = Object.defineProperty(new EventTarget(), "state", { get: () => allowed });
+  asked = vi.fn(async () => status);
   vi.stubGlobal("navigator", { permissions: { query: asked } });
   vi.stubGlobal("reportError", failed);
 });
@@ -35,6 +36,11 @@ afterEach(() => {
 
 /** The clock that a test moves. Proofs still take their real time. */
 const clock = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+/** The player answers the browser's question, or changes the site's settings. */
+function decides(now: string): void {
+  allowed = now;
+  status.dispatchEvent(new Event("change"));
+}
 /** After the browser's word on the permission, which the made-up browser gives at once. */
 const answered = () => new Promise((done) => setImmediate(done));
 /** Does something in the moment in which the page makes its next proof or key. */
@@ -69,7 +75,7 @@ describe("joining", () => {
     expect(page.socket.sent).toEqual([{ type: "hello", link: 1, by: "code", n }, { type: "proof", proof: made(page.secret, "page", n, m) }, { type: "nothing" }]);
     const key = made(page.secret, "key", n, m);
     expect(page.kept).toEqual([key]);
-    expect(page.link.current()).toEqual({ stage: "joined", why: null, overlay: "0.9.0", reached: true });
+    expect(page.link.current()).toEqual({ stage: "joined", why: null, overlay: "0.9.0", reached: false });
     // The next connection is made with the key, since the code is used up.
     page.socket.onclose!();
     expect(await why(page.link)).toBe("lost");
@@ -115,9 +121,10 @@ describe("joining", () => {
   });
 
   it("goes on when a listener of the page fails", async () => {
+    allowed = "prompt";
     const broken = new Error("the page is broken"), page = plays();
     page.link.connect();
-    const stop = page.link.subscribe(() => { throw broken; }); // hears that the browser let the page through
+    const stop = page.link.subscribe(() => { throw broken; }); // hears that the browser let the page through without a question
     page.socket.onopen!();
     await vi.waitFor(() => expect(failed.mock.calls).toEqual([[broken]]));
     failed.mockReset();
@@ -130,6 +137,16 @@ describe("joining", () => {
     clock();
     const page = plays();
     await page.joins();
+    vi.advanceTimersByTime(60_000);
+    expect(page.link.current().stage).toBe("joined");
+  });
+
+  it("is not ended when the player's Allow is told late, or given again", async () => {
+    clock();
+    allowed = "prompt";
+    const page = plays();
+    await page.joins();
+    for (const state of ["granted", "prompt", "granted"]) decides(state);
     vi.advanceTimersByTime(60_000);
     expect(page.link.current().stage).toBe("joined");
   });
@@ -180,8 +197,10 @@ describe("a stranger at the port (criterion 3)", () => {
 
   it("is given up after 5 seconds when it answers nothing", async () => {
     clock();
+    allowed = "prompt";
     const page = plays("code");
     page.link.connect();
+    await answered();
     vi.advanceTimersByTime(3_600_000); // while the player reads the browser's question, nothing ends
     expect(page.link.current().stage).toBe("connecting");
     page.socket.onopen!();
@@ -190,6 +209,48 @@ describe("a stranger at the port (criterion 3)", () => {
     expect(page.link.current().stage).toBe("connecting");
     vi.advanceTimersByTime(1);
     expect([page.link.current().why, page.socket.closed, page.socket.sent.length]).toEqual(["stranger", true, 1]);
+  });
+
+  it("is given up after 5 seconds when it takes the connection and never opens it, once the browser asks nobody", async () => {
+    clock();
+    const page = plays();
+    page.link.connect();
+    await answered();
+    vi.advanceTimersByTime(4999);
+    expect(page.link.current().stage).toBe("connecting");
+    vi.advanceTimersByTime(1);
+    expect([page.link.current(), page.socket.closed]).toMatchObject([{ stage: "apart", why: "stranger" }, true]);
+    page.link.connect(); // the next press does something again
+    expect([page.sockets.length, page.link.current().stage]).toEqual([2, "connecting"]);
+  });
+
+  it("has 5 seconds from the player's Allow, and none of the time before it", async () => {
+    clock();
+    allowed = "prompt";
+    const page = plays();
+    page.link.connect();
+    await answered();
+    status.dispatchEvent(new Event("change")); // no answer yet
+    vi.advanceTimersByTime(3_600_000);
+    expect(page.link.current().stage).toBe("connecting");
+    decides("granted");
+    vi.advanceTimersByTime(4999);
+    expect(page.link.current().stage).toBe("connecting");
+    vi.advanceTimersByTime(1);
+    expect(page.link.current().why).toBe("stranger");
+  });
+
+  it("has 5 seconds for all together, also when it opens the connection late", async () => {
+    clock();
+    const page = plays();
+    page.link.connect();
+    await answered();
+    vi.advanceTimersByTime(4000);
+    page.socket.onopen!();
+    await page.socket.message(0);
+    await answered();
+    vi.advanceTimersByTime(1000);
+    expect(page.link.current().why).toBe("stranger");
   });
 
   it("costs the next try none of its time", async () => {
@@ -327,6 +388,35 @@ describe("the browser's question", () => {
     allowed = "granted"; // the player has allowed it in the settings
     vi.advanceTimersByTime(5000);
     expect(await tries(page)).toBe(1);
+  });
+
+  it("is not brought up by a look either when the player has taken the permission back", async () => {
+    clock();
+    const page = plays("code");
+    await page.joins();
+    decides("prompt");
+    page.socket.onclose!();
+    await why(page.link);
+    for (let look = 0; look < 3; look += 1) {
+      vi.advanceTimersByTime(5000);
+      expect([await tries(page), page.link.current().why]).toEqual([1, "ask"]);
+    }
+    page.link.connect(); // the player closes the question of this press
+    page.socket.onclose!();
+    expect(await why(page.link)).toBe("unanswered");
+    expect(page.link.current().reached).toBe(false); // what the page keeps for the next time
+  });
+
+  it("is told apart by what the browser says while the page is connected, and not by an earlier belief", async () => {
+    allowed = "prompt";
+    const asks = plays(), before: Playing = plays("code", { keep: () => expect(before.link.current().reached).toBe(true) }); // so the page can keep both together
+    await asks.joins();
+    await before.joins();
+    expect(asks.link.current().reached).toBe(true);
+    allowed = "granted";
+    const later = plays("key", { reached: true });
+    await later.joins();
+    expect(later.link.current().reached).toBe(false);
   });
 
   it("does not hold up a browser that let the page through once and still says that it would ask", async () => {
@@ -549,7 +639,7 @@ describe("the end", () => {
     page.link.connect();
     page.link.end();
     vi.advanceTimersByTime(5000);
-    expect([await tries(page), page.link.current()]).toEqual([1, { stage: "ended", why: null, overlay: null, reached: true }]);
+    expect([await tries(page), page.link.current()]).toEqual([1, { stage: "ended", why: null, overlay: null, reached: false }]);
   });
 
   it("comes with the page's", async () => {
