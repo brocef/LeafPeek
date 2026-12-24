@@ -1,4 +1,4 @@
-// The Overview's first card: what the game's status bar said, each line current, older (with its age) or not read
+// The first of the core's cards on the Overview: what the game's status bar said, each line current, older (with its age) or not read
 // (docs/displays.md, the view's `values`).
 import { Pairs } from "../parts/Pairs.js";
 import { ageText, numberText } from "../read/formats.js";

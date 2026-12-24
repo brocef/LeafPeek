@@ -200,6 +200,9 @@
 .lp-page-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s6); }
 .lp-page-head h1 { margin: 0; font-size: var(--type-display-size); line-height: var(--type-display-line);
   font-weight: var(--type-display-weight); letter-spacing: var(--type-display-tracking); }
+/* The Overview's heading always has room for two lines beside it, so that the line of what does not read moves nothing as it comes and goes. */
+.lp-overview-head { flex-wrap: nowrap; min-height: calc(var(--s8) + var(--s3)); }
+.lp-unread { margin: 0 0 0 auto; min-width: 0; font-size: var(--type-small-size); line-height: var(--type-small-line); }
 .lp-page-actions { display: flex; gap: var(--s6); margin-left: auto; }
 .lp-banner { display: flex; gap: var(--s5); align-items: baseline; padding: var(--s5) var(--s6); background: var(--canopy);
   border: var(--border) solid var(--bark); border-left: var(--s2) solid currentColor; border-radius: var(--leaf-btn); }
@@ -217,6 +220,17 @@
 .lp-card-title { margin: 0; font-size: var(--type-label-size); font-weight: var(--type-title-weight); }
 .lp-card-title a { color: var(--vellum); text-decoration: none; }
 .lp-card-title a:hover { text-decoration: underline; }
+/* A card that a plugin gives itself: its figures two beside two, all else over the whole width, and room for its fullest usual state, so that nothing below it moves
+   as it fills. The columns of its tables stand still whatever is in them. */
+.lp-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; min-height: calc(var(--s8) * 9); }
+.lp-overview > :not(.lp-part-stat) { grid-column: 1 / -1; }
+.lp-overview .lp-stat { padding: var(--s4); }
+.lp-overview table { table-layout: fixed; }
+.lp-overview th:first-child { width: 48%; }
+.lp-overview td { overflow-wrap: anywhere; }
+.lp-overview th, .lp-overview td { padding-right: var(--s2); }
+.lp-overview .lp-chip, .lp-overview .lp-unit { white-space: nowrap; }
+@media (max-width: 1199px) { .lp-grid > .lp-own-card { grid-column: span 12; } }
 .lp-card-text { margin: 0; color: var(--lichen); }
 .lp-card-off { display: flex; align-items: center; gap: var(--s6); }
 .lp-off { color: var(--lichen); }

@@ -314,7 +314,7 @@ class Screen:
         groups = tuple(Group(group, given["description"], chosen.get(group, given["shown"])) for group, given in groups_of(plugin).items())
         shown, panel = {group.name: group.shown for group in groups} | chosen, plugin.get("panel")
         return Shown(name, plugin["title"], plugin["on"], plugin["problem"],
-                     read({**plugin, "web_panel": None}, chosen),  # the parts for web pages are not drawn here, so they are not read at every view
+                     read({**plugin, "web_panel": None, "overview": None}, chosen),  # the parts for web pages are not drawn here, so they are not read at every view
                      self._own.is_shown(name), short if isinstance(short, str) else None,
                      groups, tuple(number for number, part in enumerate(panel if isinstance(panel, list) else ()) if _holds(part, shown)))
 

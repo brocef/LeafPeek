@@ -1,7 +1,8 @@
-// The Overview (C20): a card per plugin, and "What is read".
+// The Overview (C20): a card per plugin, and "What is read". The cards that plugins give themselves, their order and the line beside the heading.
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { App } from "../../src/pages/App.js";
+import type { Route } from "../../src/pages/routes.js";
 import { realLook } from "../helpers.js";
 import { FakeConnection } from "./fake-connection.js";
 import { pluginEntry, view } from "./views.js";
@@ -85,6 +86,128 @@ describe("the Overview", () => {
   });
 });
 
+const row = (text: string) => ({ type: "row", pieces: [{ text }] });
+const stat = (label: string, value: number) => ({ type: "stat", label, value: { number: value } });
+
+describe("a plugin's own card", () => {
+  it("is drawn from `overview`, with nothing of the panel or of the parts for the plugin's own page", () => {
+    overview(new FakeConnection(view({
+      plugins: [pluginEntry("a", { title: "A", panel: [stat("From the panel", 1)], web_panel: [stat("From the page", 2)], overview: [row("one"), stat("Kills", 3), stat("Per hour", 4), row("two"), row("three")] })],
+    })));
+    expect([...card("A").querySelectorAll(".lp-part")].map((part) => part.textContent)).toEqual(["one", "Kills3", "Per hour4", "two", "three"]);
+    expect(card("A").classList.contains("lp-own-card") && card("A").querySelector(".lp-parts")!.classList.contains("lp-overview")).toBe(true);
+  });
+
+  it("is today's card without the key, or with something else than a list in it", () => {
+    for (const fields of [{}, { overview: null }, { overview: "x" }, { overview: { type: "row" } }]) {
+      const { unmount } = render(<App connection={new FakeConnection(view({ plugins: [pluginEntry("a", { title: "A", panel: [row("first"), stat("Kills", 1)], ...fields })] }))} look={realLook()}
+        route={{ page: "overview" }} go={() => undefined} />);
+      expect(card("A").querySelector(".lp-parts")!.textContent).toBe("Kills1");
+      expect(document.querySelector(".lp-own-card, .lp-overview")).toBeNull();
+      unmount();
+    }
+  });
+
+  it("says so when the list is empty", () => {
+    overview(new FakeConnection(view({ plugins: [pluginEntry("a", { title: "A", panel: [stat("Kills", 1)], overview: [] })] })));
+    expect(card("A").textContent).toBe("ANothing to show here.");
+  });
+
+  it("sends a click on its button for its plugin", () => {
+    const connection = new FakeConnection(view({ plugins: [pluginEntry("a", { title: "A", overview: [{ type: "row", pieces: [{ button: "Pause", id: "pause it" }] }] })] }));
+    overview(connection);
+    within(card("A")).getByRole("button", { name: "Pause" }).click();
+    expect(connection.sent).toEqual([{ type: "click", plugin: "a", id: "pause it" }]);
+  });
+});
+
+describe("the cards' order", () => {
+  /** The cards in the document's order, by their names. */
+  const order = () => [...document.querySelector(".lp-grid")!.children].map((one) => one.getAttribute("aria-label"));
+  const own = (name: string, more: object = {}) => pluginEntry(name, { title: name, overview: [row(name)], ...more });
+  const plain = (name: string, more: object = {}) => pluginEntry(name, { title: name, panel: [row(name)], ...more });
+  const off = { on: false, started: false, settings: { started: false } };
+  const CORE = ["Status bar", "What is read"];
+  const shows = (plugins: object[]) => view({ values: {}, plugins });
+
+  it("begins with the cards that plugins give, then the core's, then the other plugins', then those that are turned off", () => {
+    overview(new FakeConnection(shows([plain("Off", off), plain("Debugger"), own("Market"), plain("Development"), own("Tracker"), plain("Off too", off)])));
+    expect(order()).toEqual(["Market", "Tracker", ...CORE, "Debugger", "Development", "Off", "Off too"]);
+  });
+
+  it("begins with the status bar with an older host, whose plugins give no card", () => {
+    overview(new FakeConnection(shows([plain("Debugger"), plain("Market"), plain("Off", off)])));
+    expect(order()).toEqual([...CORE, "Debugger", "Market", "Off"]);
+  });
+
+  it("stays while a plugin that has given a card has a problem, also once LeafPeek stopped starting it, and one that gives none stays where it is", () => {
+    const connection = new FakeConnection(shows([plain("Debugger"), own("Market"), own("Tracker")]));
+    overview(connection);
+    const before = order();
+    expect(before).toEqual(["Market", "Tracker", ...CORE, "Debugger"]);
+    const element = card("Market");
+    for (const crashed of [{ overview: null, problem: "Market stopped" }, { overview: null, on: false, problem: "Market stopped, and was turned off" }]) {
+      connection.set(shows([plain("Debugger", { panel: [], problem: "Debugger stopped" }), own("Market", crashed), own("Tracker")]));
+      expect(order()).toEqual(before);
+      expect(card("Market")).toBe(element);
+    }
+    connection.set(shows([plain("Debugger"), own("Market"), own("Tracker")]));
+    expect(order()).toEqual(before);
+  });
+
+  it("remembers who gave a card while another page is shown", () => {
+    const connection = new FakeConnection(shows([own("Market")]));
+    const page = (route: Route) => <App connection={connection} look={realLook()} route={route} go={() => undefined} />;
+    const { rerender } = render(page({ page: "plugin", name: "Market" }));
+    connection.set(shows([own("Market", { overview: null, problem: "Market stopped" })]));
+    rerender(page({ page: "overview" }));
+    expect(order()).toEqual(["Market", ...CORE]);
+  });
+
+  it("puts a plugin whose problem was there when the page was opened among the others, until it gives its card", () => {
+    const connection = new FakeConnection(shows([own("Market", { overview: null, problem: "Market stopped" }), plain("Debugger")]));
+    overview(connection);
+    expect(order()).toEqual([...CORE, "Market", "Debugger"]);
+    connection.set(shows([own("Market"), plain("Debugger")]));
+    expect(order()).toEqual(["Market", ...CORE, "Debugger"]);
+  });
+
+  it("puts one that the player turned off last, though it gave a card, and one that waits for its start among the others", () => {
+    const connection = new FakeConnection(shows([own("Market"), own("Tracker"), plain("Debugger")]));
+    overview(connection);
+    connection.set(shows([own("Market", { ...off, overview: null }), own("Tracker", { on: false, overview: null }), plain("Debugger")]));
+    expect(order()).toEqual([...CORE, "Tracker", "Debugger", "Market"]);
+    connection.set(shows([own("Market", { ...off, overview: null, problem: "Market stopped" }), own("Tracker"), plain("Debugger")]));
+    expect(order()).toEqual(["Tracker", ...CORE, "Debugger", "Market"]);
+  });
+});
+
+describe("the line beside the heading", () => {
+  const part = (short: string, more: object = {}) => ({ text: `${short} at length.`, do: "", short, told_by: [], ...more });
+  const line = (now: unknown) => {
+    const { unmount } = render(<App connection={new FakeConnection(view({ now }))} look={realLook()} route={{ page: "overview" }} go={() => undefined} />);
+    const said = document.querySelector(".lp-page-head .lp-unread")?.textContent ?? null;
+    unmount();
+    return said;
+  };
+  const shop = (unread: object[]) => ({ panel: "player_shop", title: "Player shop", reads: null, unread });
+  const bar = (unread: object[]) => ({ panel: "status_bar", title: "Status bar", reads: null, unread });
+
+  it("says what does not read, first what the player can do something about", () => {
+    expect(line([shop([part("Row 5 of the shop does not read")])])).toBe("! Row 5 of the shop does not read");
+    expect(line([bar([part("The level does not read")]), shop([part("Row 5"), part("Row 6", { do: "Move the mouse." }), part("Row 7", { do: "Move the mouse." })])])).toBe("! Row 6");
+  });
+
+  it("says it also when a plugin tells it on its panel, which this page does not draw", () => {
+    expect(line([shop([part("Row 5", { told_by: [{ plugin: "market_analyzer", at: [[0]] }] })])])).toBe("! Row 5");
+  });
+
+  it("is not there when all reads, when what does not read has no short form, and with an older host", () => {
+    for (const now of [undefined, null, [], [shop([])], [shop([part("")])]]) expect(line(now)).toBeNull();
+    expect(line([shop([part("", { do: "Move the mouse." }), part("Row 5")])])).toBe("! Row 5");
+  });
+});
+
 /** Every value as the host gives it while all of them are current, for an invented character. */
 const CURRENT = {
   level: { value: 41, age: null }, exp: { value: 244913, age: null }, exp_percent: { value: 75.53, age: null },
@@ -112,7 +235,7 @@ const NOT_READ = { text: "?Not read", note: null, tone: "lp-tone-unknown" };
 const SAME_LETTERS = "I and l look the same";
 
 describe("the Overview's status bar", () => {
-  it("is the first card, with six lines in order, whatever the plugins", () => {
+  it("is the first card while no plugin gives a card of its own, with six lines in order", () => {
     for (const plugins of [[], [pluginEntry("a", { title: "A", on: false })], [pluginEntry("a", { title: "A" })]]) {
       const connection = new FakeConnection(view({ values: CURRENT, plugins }));
       const { unmount } = render(<App connection={connection} look={realLook()} route={{ page: "overview" }} go={() => undefined} />);
