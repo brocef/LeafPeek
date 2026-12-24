@@ -19,6 +19,9 @@ body { margin: 0; background: var(--loam); color: var(--vellum); font: var(--typ
 .site-text-part { display: grid; gap: var(--s4); min-width: 0; }
 .site-text h2 { margin: var(--s5) 0 0; font-size: var(--type-title-size); line-height: var(--type-title-line); font-weight: var(--type-title-weight); }
 .site-text :is(p, ul) { margin: 0; }
+.site-text summary { cursor: pointer; font-weight: var(--type-label-weight); }
+.site-text details > div { margin: var(--s4) 0; }
+.site-text pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 .site-text ul { display: grid; gap: var(--s3); padding-left: var(--s6); }
 
 .lp-foot .site-player { display: block; overflow: hidden; margin: 0 calc(var(--s3) * -1); padding: var(--s1) var(--s3); border-radius: var(--leaf-btn); color: var(--vellum);
@@ -29,6 +32,20 @@ body { margin: 0; background: var(--loam); color: var(--vellum); font: var(--typ
 .site-profile { max-width: calc(var(--s8) * 16); }
 .site-profile dd { overflow-wrap: anywhere; }
 .site-profile form { display: grid; gap: var(--s3); justify-items: start; }
+
+.lp-foot .site-to-feedback { display: block; margin-top: var(--s3); color: var(--lichen); font-size: var(--type-small-size); text-underline-offset: var(--s1); }
+.lp-foot .site-to-feedback:is(:hover, [aria-current]) { color: var(--vellum); }
+
+.site-feedback { max-width: calc(var(--s8) * 24); }
+.site-feedback form { display: grid; gap: var(--s5); justify-items: start; }
+.site-feedback > form > * { min-width: 0; max-width: 100%; }
+.site-feedback label { font-weight: var(--type-label-weight); }
+.site-feedback textarea { box-sizing: border-box; width: 100%; height: auto; padding: var(--s4) var(--s5); resize: vertical; }
+.site-details { box-sizing: border-box; width: 100%; max-height: calc(var(--s8) * 8); margin: 0; padding: var(--s4) var(--s5); overflow: auto; border: var(--border) solid var(--bark); border-radius: var(--leaf-btn); background: var(--loam);
+  color: var(--lichen); font-size: var(--type-small-size); }
+.site-sent { display: grid; gap: var(--s5); margin: 0; padding: 0; list-style: none; }
+.site-sent p { margin: 0; }
+.site-words { overflow-wrap: anywhere; white-space: pre-wrap; }
 
 .site-share { display: grid; gap: var(--s5); justify-items: start; max-width: calc(var(--s8) * 24); }
 .site-promise { margin: 0; }

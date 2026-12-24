@@ -17,7 +17,7 @@ const size = (bytes: number) => (bytes < 1e6 ? "less than 1 MB" : `${numberText(
 /** What the question says, each as a paragraph. */
 export function questionWords(what: What, bytes: number | null): string[] {
   if (what === "data") return [`This deletes what LeafPeek keeps for you in this browser${bytes === null ? "" : ` (${size(bytes)})`}: settings, shop visits and sessions. It cannot be brought back.`, "Your account stays."];
-  return ["This deletes your account here, and what LeafPeek keeps for you in this browser: settings, shop visits and sessions. It cannot be brought back.",
+  return ["This deletes your account here with all that you sent us, and what LeafPeek keeps for you in this browser: settings, shop visits and sessions. It cannot be brought back.",
     "Your other devices are signed out. What LeafPeek keeps in browsers there stays, until you delete it there: the privacy page has a button for that."];
 }
 

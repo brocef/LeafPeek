@@ -12,12 +12,13 @@ import { groups, type Group } from "./layout.js";
 import { NOTHING } from "./Overview.js";
 import { OwnPage } from "./OwnPage.js";
 import { forParts, type Sender } from "./send.js";
+import { waitsToStart } from "./State.js";
 import { Switch } from "./Switch.js";
 
-/** Run, on the plugin's page and in its settings form. */
+/** Run, on the plugin's page, in its settings form, and on its card while it is off. */
 export function RunSwitch({ plugin, send }: { plugin: ViewPlugin; send: Sender | null }) {
   const run = send ? (on: boolean) => void send({ type: "turn", plugin: plugin.name, on }) : null;
-  return <Switch label="Run" on={plugin.on} change={run} />;
+  return <Switch label="Run" on={plugin.on || waitsToStart(plugin)} change={run} />;
 }
 
 function drawn(group: Group) {

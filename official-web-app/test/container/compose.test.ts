@@ -22,7 +22,7 @@ describe("the README", () => {
     const text = readme();
     expect(text).toMatch(new RegExp(`^\\s*${UP}$`, "m"));
     expect(text).toMatch(new RegExp(`^\\s*${LOGS}$`, "m"));
-    const warning = text.indexOf("Do not open it to the internet yet");
+    const warning = text.indexOf("Do not open a copy in Docker to the internet yet");
     expect(warning).toBeGreaterThan(0);
     expect(warning).toBeLessThan(text.search(/^1\. /m));
   });

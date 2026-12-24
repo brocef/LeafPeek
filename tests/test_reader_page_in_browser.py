@@ -73,6 +73,7 @@ def test_the_small_page_reads_a_canvas_and_shows_what_it_read(tmp_path):
     assert re.search(r"41", seen["overview"]) and seen["troubles"] == []
     assert "Blue Moon" in seen["debuggerPage"] and "Kerning City" in seen["debuggerPage"]
     assert re.match(r"\d\.\d pictures a second · \d+ ms for the last · 2560 × 1440", seen["numbers"])
+    assert seen["links"] == {"the list": ["packages.json", reader["packages.json"].decode()], "the texts of their licences": ["licences.txt", reader["licences.txt"].decode()]}
     assert seen["after"] == "Ready." and seen["shares"] == 2
 
 

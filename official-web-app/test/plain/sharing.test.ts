@@ -1,10 +1,10 @@
 // The way of the player from "Share the game" to reading (app/(player)/sharing.ts), with a made-up reader and chooser and a clock that the test moves.
 import type { Connection, Snapshot } from "@leafpeek/web";
-import { MOST_KEPT, type Keeping } from "@leafpeek/web/reader";
+import { MOST_KEPT, type Keeping, type Slow } from "@leafpeek/web/reader";
 import type { Share } from "@leafpeek/web/share";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Sharing, type Loading, type Reader } from "../../app/(player)/sharing.ts";
-import { AGAIN, CANNOT, CANNOT_SEE, ELSEWHERE, keepingWords, keptQuestion, loadingWords, NORMAL_SIZE, notSaved, seenWords, sideBarSays, troubleWords, windowWords } from "../../app/(player)/sharing-words.ts";
+import { AGAIN, CANNOT, CANNOT_SEE, ELSEWHERE, keepingWords, keptQuestion, loadingWords, NORMAL_SIZE, notSaved, seenWords, sideBarSays, silentWords, troubleWords, windowWords } from "../../app/(player)/sharing-words.ts";
 
 const OPENING: Keeping = { state: "opening", why: null, lost: [], empty: false, files: 0, bytes: 0, savedAt: null };
 
@@ -34,6 +34,13 @@ class MadeUpReader implements Reader {
   current = () => this.state;
   subscribe = (listener: () => void) => { this.#changes.add(listener); return () => void this.#changes.delete(listener); };
   lines = () => ["a line of the reader"];
+  /** Since when it hangs. */
+  hangs: number | null = null;
+  silent = () => (this.hangs === null ? 0 : Date.now() - this.hangs);
+  /** It hangs from now on, and so never hears that its share has ended. */
+  hang(): void {
+    [this.hangs, this.lingers] = [Date.now(), true];
+  }
 
   set(change: Partial<MadeUpReader["state"]>): void {
     this.state = { ...this.state, ...change };
@@ -86,9 +93,9 @@ class MadeUpReader implements Reader {
   }
 
   /** One picture: the view first, and then the look. */
-  looks(view: unknown = this.view, problem: string | null = null): void {
+  looks(view: unknown = this.view, problem: string | null = null, slow: Slow | null = null): void {
     this.sees(view);
-    this.set({ look: { problem } });
+    this.set({ look: { problem, slow } });
   }
 
   get reads(): Share | undefined {
@@ -321,6 +328,28 @@ describe("another tab of this browser", () => {
     expect(sharing.current()).toMatchObject({ elsewhere: true, hasLog: true, trouble: { what: "reader stopped" } });
   });
 
+  it("that got it before this page heard of its own reader's failure is found a little later, when that reader has let go for sure", async () => {
+    await watch();
+    await start();
+    reader().keeps({ state: "on" });
+    await otherTab(true); // it stood in line, and the page takes the word for that of its own reader
+    reader().stopAs("failed", "Python broke");
+    await pass(2.9);
+    expect(sharing.current().elsewhere).toBe(false);
+    await pass(0.2);
+    expect(sharing.current()).toMatchObject({ elsewhere: true, trouble: { what: "reader stopped" } });
+  });
+
+  it.each(["visibilitychange", "focus"])("that got it while this one slept is found when the player comes back (%s)", async (event) => {
+    await watch();
+    tabs.held = true;
+    await pass(60);
+    expect(sharing.current().elsewhere).toBe(false);
+    page.dispatchEvent(new Event(event));
+    await settled();
+    expect(sharing.current().elsewhere).toBe(true);
+  });
+
   it("a browser that does not say leaves the button, and nothing is watched where no game can be shared", async () => {
     vi.spyOn(theTabs, "heldElsewhere").mockRejectedValue(new Error("no locks"));
     await watch();
@@ -490,6 +519,19 @@ describe("loading and the check", () => {
     expect(sharing.current().canBegin).toBe(true);
   });
 
+  it("a third window ends the second one, which still waits for a reader that hangs", async () => {
+    const [first, second, third] = [await check(), madeUpShare(), madeUpShare()];
+    reader().hang();
+    for (const share of [second, third]) {
+      void sharing.share();
+      chooser.give(share);
+      await settled();
+    }
+    expect([first, second, third].map(({ stop }) => vi.mocked(stop).mock.calls.length > 0)).toEqual([true, true, false]);
+    sharing.stop();
+    expect(third.stop).toHaveBeenCalled();
+  });
+
   it.each([["Stop", () => sharing.stop()], ["leaving", () => sharing.leave()]])("%s while another window takes the old one's place ends both at once", async (how, end) => {
     const [first, second] = [await check(), madeUpShare()];
     reader().lingers = true;
@@ -612,6 +654,138 @@ describe("a reader that fails", () => {
     expect(readers).toHaveLength(2);
     expect(sharing.current()).toMatchObject({ stage: "checking", canBegin: true, trouble: null });
     expect(reader().begin).not.toHaveBeenCalled();
+  });
+});
+
+describe("a slow computer", () => {
+  it("is told for as long as the reader says so, and nothing is stopped", async () => {
+    const share = await start();
+    expect(sharing.current().slow).toBeNull();
+    for (const slow of ["fewer", "too slow", null] as const) {
+      reader().looks(GAME, null, slow);
+      expect(sharing.current()).toMatchObject({ stage: "reading", slow });
+    }
+    reader().looks(GAME, null, "fewer");
+    expect(share.stop).not.toHaveBeenCalled();
+    share.stop();
+    await settled();
+    expect(sharing.current()).toMatchObject({ stage: "ended", slow: null });
+  });
+});
+
+describe("a reader that says nothing", () => {
+  it("is told after 20 seconds, with seconds that count on, and no more once it speaks", async () => {
+    await start();
+    await pass(60);
+    expect(sharing.current().silent).toBeNull();
+    reader().hang();
+    await pass(19.9);
+    expect(sharing.current().silent).toBeNull();
+    await pass(0.2);
+    expect(sharing.current().silent).toBe(20);
+    expect(silentWords(20, true)).toBe("LeafPeek has not answered for 20 seconds. A plugin may be stuck.");
+    expect(silentWords(20, false)).toBe("LeafPeek has not answered for 20 seconds.");
+    await pass(3);
+    expect(sharing.current().silent).toBe(23);
+    reader().hangs = null;
+    reader().looks(GAME);
+    expect(sharing.current().silent).toBeNull();
+  });
+
+  it("is ended by nothing but a press", async () => {
+    const share = await start();
+    reader().hang();
+    await pass(300);
+    expect(sharing.current()).toMatchObject({ stage: "reading", silent: 300 });
+    expect([reader().end.mock.calls.length, vi.mocked(share.stop).mock.calls.length, readers.length]).toEqual([0, 0, 1]);
+  });
+
+  it("is not told after a sleep of the computer when it speaks again at once", async () => {
+    await start();
+    reader().hang();
+    await pass(1);
+    vi.setSystemTime(Date.now() + 60_000);
+    const told: unknown[] = [];
+    const stop = sharing.subscribe(() => told.push(sharing.current().silent));
+    await pass(2);
+    reader().hangs = null;
+    reader().looks(GAME);
+    await pass(5);
+    stop();
+    expect(told.filter((silent) => silent !== null)).toEqual([]);
+  });
+
+  it("is started again: the old one ends first, the chooser opens at once, and the window is checked anew", async () => {
+    const share = await start();
+    reader().hang();
+    await pass(25);
+    const [old] = readers;
+    events = [];
+    void sharing.again();
+    expect(old!.end).toHaveBeenCalledOnce();
+    expect(share.stop).toHaveBeenCalled();
+    expect(events).toEqual([`reader {"checking":true,"keep":"${PART}"}`, "chooser"]);
+    expect(sharing.current().silent).toBeNull();
+    chooser.give(madeUpShare());
+    await settled();
+    reader().set({ stage: "ready" });
+    reader().looks(GAME);
+    expect(sharing.current()).toMatchObject({ stage: "checking", canBegin: true, trouble: null });
+    sharing.begin();
+    expect(reader().begin).toHaveBeenCalledOnce();
+    expect(sharing.current()).toMatchObject({ stage: "reading", withoutPlugins: false });
+  });
+
+  it("is ended also when the chooser is closed, and the first card stands", async () => {
+    await start();
+    reader().hang();
+    await pass(25);
+    void sharing.again();
+    chooser.refuse(Object.assign(new Error(), { name: "NotAllowedError" }));
+    await settled();
+    expect(readers[0]!.end).toHaveBeenCalledOnce();
+    expect(sharing.current()).toMatchObject({ stage: "before", choosing: false, silent: null, trouble: { what: "no window" } });
+  });
+
+  it("is started without plugins, which start with a press of their own; the next reader starts them with Start", async () => {
+    await start();
+    reader().hang();
+    await pass(25);
+    void sharing.again(false);
+    chooser.give(madeUpShare());
+    await settled();
+    reader().set({ stage: "ready" });
+    reader().looks(GAME);
+    sharing.startPlugins(); // not before Start
+    expect(sharing.current().withoutPlugins).toBe(false);
+    sharing.begin();
+    expect(reader().begin).not.toHaveBeenCalled();
+    expect(sharing.current()).toMatchObject({ stage: "reading", withoutPlugins: true });
+    expect(sharing.connection.current()).toMatchObject({ state: "connected", view: GAME });
+    sharing.startPlugins();
+    sharing.startPlugins();
+    expect(reader().begin).toHaveBeenCalledOnce();
+    expect(sharing.current().withoutPlugins).toBe(false);
+
+    reader().stopAs("failed", "gone");
+    await start();
+    expect(reader().begin).toHaveBeenCalledOnce();
+  });
+
+  it("in the check does not keep the player: another window is waited for, and the reader can still be started again", async () => {
+    await check();
+    reader().hang();
+    const second = await choose();
+    expect(sharing.current()).toMatchObject({ stage: "checking", choosing: false, canBegin: false });
+    await pass(25);
+    expect(sharing.current().silent).toBe(25);
+    void sharing.again();
+    const third = madeUpShare();
+    chooser.give(third);
+    await settled();
+    expect(second.stop).toHaveBeenCalled();
+    expect(readers).toHaveLength(2);
+    expect(reader().reads).toBe(third);
   });
 });
 
@@ -815,6 +989,26 @@ describe("what is kept in this browser", () => {
     expect(keepingWords(kept({ state: "on", bytes: MOST_KEPT.bytes * 0.75, files: 9 }))).toEqual(["LeafPeek keeps 150 MB in this browser. At 200 it can save no more."]);
     expect(keepingWords(kept({ state: "on", files: 1500 }))).toEqual(["LeafPeek keeps 1,500 files in this browser. At 2,000 it can save no more."]);
     expect(keepingWords(null)).toEqual([]);
+  });
+});
+
+describe("what a reported problem is told", () => {
+  it("before a share: where the player is, and nothing else", () => {
+    expect(sharing.forFeedback()).toEqual({ stage: "before", trouble: null, view: null, look: null, lines: [] });
+  });
+
+  it("the view before Start too, though no page draws it, and the last look and the lines", async () => {
+    await check();
+    expect(sharing.connection.current().view).toBeNull();
+    expect(sharing.forFeedback()).toEqual({ stage: "checking", trouble: null, view: GAME, look: { problem: null, slow: null }, lines: ["a line of the reader"] });
+  });
+
+  it("after a reader that failed: what went wrong, without its words, and its lines", async () => {
+    await start();
+    reader().stopAs("failed", "a sentence with a name");
+    await settled();
+    expect(sharing.forFeedback()).toMatchObject({ trouble: "reader stopped", lines: ["a line of the reader"] });
+    expect(JSON.stringify(sharing.forFeedback())).not.toContain("a sentence");
   });
 });
 

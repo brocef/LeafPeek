@@ -1,0 +1,1 @@
+Without signing in, I open the page "Licences" of the official LeafPeek web app and see which programs and data by others the site gives to my browser: each part with its version, its licence and a link to its source, and the texts of the licences. FFmpeg, the source of the item and map data, and what belongs to Nexon are named first. My profile and the privacy page lead to it.

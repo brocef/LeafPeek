@@ -10,9 +10,10 @@ import type { ReadPart } from "../read/types.js";
 import type { ViewPlugin, ViewValue } from "../read/view.js";
 import { Banner } from "./Banner.js";
 import { Link } from "./navigation.js";
+import { RunSwitch } from "./PluginPage.js";
 import { forParts, type Sender } from "./send.js";
+import { waitsToStart } from "./State.js";
 import { StatusBar } from "./StatusBar.js";
-import { Switch } from "./Switch.js";
 
 export const NOTHING = "Nothing to show here.";
 
@@ -24,13 +25,12 @@ export function preview(panel: ReadPart[]): ReadPart[] {
 
 function PluginCard({ plugin, send }: { plugin: ViewPlugin; send: Sender | null }) {
   const shown = preview(plugin.panel);
-  const turn = send ? (on: boolean) => void send({ type: "turn", plugin: plugin.name, on }) : null;
   return (
     <section className="lp-card lp-w6" aria-label={plugin.title}>
       <h2 className="lp-card-title"><Link to={{ page: "plugin", name: plugin.name }}>{plugin.title}</Link></h2>
       {plugin.problem !== "" && <Banner text={plugin.problem} tone="bad" />}
       {!plugin.on ? (
-        <div className="lp-card-off"><span className="lp-off">Off</span><Switch label="Run" on={false} change={turn} /></div>
+        <div className="lp-card-off"><span className="lp-off">{waitsToStart(plugin) ? "Not started" : "Off"}</span><RunSwitch plugin={plugin} send={send} /></div>
       ) : shown.length === 0 ? <p className="lp-empty">{NOTHING}</p> : (
         <PartsContext.Provider value={{ plugin: plugin.name, send: forParts(send) }}>
           <div className="lp-parts"><PartList parts={shown} /></div>

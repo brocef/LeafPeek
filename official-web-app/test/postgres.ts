@@ -9,9 +9,9 @@ export type Postgres = {
   stop: () => Promise<void>;
 };
 
-/** @param kind "supabase" is the Postgres that Supabase runs, with its users and its schema "auth". Its address is that of the user `postgres`,
+/** @param kind "talkative" writes the rows and statements that it refuses into its log, as Supabase's does. "supabase" is the Postgres that Supabase runs, with its users and its schema "auth". Its address is that of the user `postgres`,
  * as whom the SQL Editor works */
-export async function startPostgres(kind: "plain" | "supabase" = "plain"): Promise<Postgres> {
+export async function startPostgres(kind: "plain" | "talkative" | "supabase" = "plain"): Promise<Postgres> {
   const user = kind === "supabase" ? "postgres:only-for-development" : "leafpeek";
   const program = runFile("test/keep-postgres.ts", { DOCKER_HOST: process.env.DOCKER_HOST }, kind);
   const stop = () => program.endInput();

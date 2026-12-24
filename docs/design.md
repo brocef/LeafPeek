@@ -3055,6 +3055,9 @@ ending is not a place for whole frames or recordings: those still stay in the da
 A report's `readings.json` (12.5) holds other players' words as `"withheld"` (`WITHHELD` in leafpeek/host/readings_file.py), and
 the report itself stays in the data folder like any whole frame.
 
+**What leaves a player's computer with a reported problem** (the official site alone, decided 2026-12-23): the player's own words, and details from a fixed list of fields that the player sees first. No picture, no text of the log and no
+character's name is on that list; `official-web-app/docs/design.md`, "Feedback", says how that is kept.
+
 ## 15. Package layout
 
 What exists, folder by folder. Files that are planned are named by their milestones (section 17).
@@ -3097,7 +3100,7 @@ LeafPeek/
   official-web-app/        # LeafPeek's own site, no part of the library (section 1)
   examples/                # small programs that embed an engine, among them exp_tracker.py
   tools/                   # measurements, and making templates and pictures
-                           # build_reader.py, reader-packages.json: the files with which a web page runs the reader
+                           # build_reader.py, reader-packages.json, reader-licences/: the files with which a web page runs the reader
                            # browser_reading/, compare_reader.py: browser and desktop compared (14.4)
   guides/                  # collection guides for `leafpeek collect`
   tasks/                   # collection tasks for the Development plugin, one file per task (docs/recordings.md)
@@ -3115,6 +3118,7 @@ operating-system-specific dependency.
 others, so a person reviews each new version. `tools/reader-packages.json` names them with their exact versions, checksums, licences and sources, and [docs/browser-reader.md](browser-reader.md) shows them in short.
 
 - A build step, `tools/build_reader.py`, fetches them for a developer or a site's maker and packs them with LeafPeek. LeafPeek itself never does, so section 2 holds: it contacts no internet service on its own.
+- The texts of the licences go out with the files, in `licences.txt`. The build step stops when a part of the list has none.
 - What was downloaded is given out byte for byte as it was published. LeafPeek's own part is not compressed, since each compression library gives other bytes. So the same source gives the same version everywhere.
 - What is made is public. So of LeafPeek only files that Git tracks are packed, and where there is no Git, whoever starts the build step hands in Git's list.
 

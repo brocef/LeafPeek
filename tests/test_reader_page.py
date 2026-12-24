@@ -16,7 +16,7 @@ import build_reader  # noqa: E402
 import reader_page  # noqa: E402
 from leafpeek.host import quiet_server  # noqa: E402
 
-READER = {"worker.js": b"// the reader\n", "pyodide.mjs": b"// python\n", "pyodide.asm.wasm": b"\0asm", "packages.json": b"[]"}
+READER = {"worker.js": b"// the reader\n", "pyodide.mjs": b"// python\n", "pyodide.asm.wasm": b"\0asm", "packages.json": b"[]", "licences.txt": "© text".encode()}
 
 
 @pytest.fixture
@@ -57,6 +57,12 @@ def test_it_gives_out_the_page_the_reader_s_files_and_which_worker_to_start(ask)
     assert ask("/reader.json")[2] == b'{"worker": "reader/1-0/worker.js"}'
     assert ask("/assets/index-1.js")[1]["Content-Type"].startswith("text/javascript")
     assert ask("/reader/1-0/pyodide.asm.wasm")[1]["Content-Type"] == "application/wasm"
+
+
+def test_the_licences_and_the_list_of_parts_are_shown_and_not_downloaded(ask):
+    _, headers, body = ask("/reader/1-0/licences.txt")
+    assert (headers["Content-Type"], body.decode("utf-8")) == ("text/plain; charset=utf-8", "© text")
+    assert ask("/reader/1-0/packages.json")[1]["Content-Type"] == "application/json"
 
 
 def test_the_worker_may_load_only_what_lies_beside_it(ask):
