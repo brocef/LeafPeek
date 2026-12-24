@@ -226,6 +226,59 @@ def test_a_refused_picture_is_not_followed_by_the_one_before_it(reader, monkeypa
     assert reader.host.engine.state.picture_time == seen
 
 
+def shown(reader):
+    return json.loads(reader.showable())
+
+
+def test_the_parts_that_may_be_shown_are_those_of_the_last_picture(reader):
+    """The places themselves are tested in tests/test_showable.py."""
+    assert shown(reader) is None  # before the first picture
+    given(reader, shared())
+    first = shown(reader)
+    assert first["cover"] == [120, 120, 120] and [506, 1392, 54, 26] in first["shown"] and len(first["shown"]) == 10 and first["hidden"]
+    reader.again()
+    assert shown(reader) == first
+    given(reader, shared(shop_at=(300, 60)))
+    assert [820, 384, 28, 36] in shown(reader)["shown"] and [820, 384, 28, 36] not in first["shown"]
+    given(reader, SMALL)
+    assert shown(reader)["shown"] == []
+    reader.share_over()
+    assert shown(reader) is None
+
+
+def test_after_an_error_nothing_may_be_shown_until_a_picture_is_read_well(reader, monkeypatch):
+    """The engine then still has the places of the picture before, and the new one could have its names elsewhere."""
+    given(reader, shared())
+    real = loop.analyse
+    monkeypatch.setattr(loop, "analyse", lambda *_: (_ for _ in ()).throw(ValueError("no such letter")))
+    given(reader, shared(shop_at=(300, 60)))
+    assert shown(reader) is None
+    reader.again()
+    assert shown(reader) is None
+    monkeypatch.setattr(loop, "analyse", real)
+    reader.step()  # a step without a picture reads nothing, so it changes nothing here
+    assert shown(reader) is None
+    given(reader, shared(shop_at=(300, 60)))
+    assert [820, 384, 28, 36] in shown(reader)["shown"]
+
+
+def test_after_a_refused_picture_nothing_may_be_shown(reader, monkeypatch):
+    given(reader, shared())
+    monkeypatch.setattr("leafpeek.engine.inputs.LARGEST", 1000)
+    assert given(reader, shared())["refused"]
+    assert shown(reader) is None
+
+
+@pytest.mark.parametrize("breaks", [("leafpeek.builtin.inventory.InventoryWindow.locate", lambda self, pixels: 1 / 0), ("leafpeek.host.showable._descriptions", lambda whole: 1 / 0)],
+                         ids=["a panel's search", "anything else"])
+def test_when_a_search_fails_nothing_may_be_shown(reader, monkeypatch, breaks):
+    given(reader, shared())
+    assert shown(reader) is not None
+    monkeypatch.setattr(*breaks)
+    given(reader, shared())
+    assert shown(reader) is None
+
+
 def test_no_plugin_leaves_a_transaction_open_between_two_steps(reader, tmp_path, monkeypatch):
     """A browser keeps the files as they are between two steps. SQLite's journal is there only while a transaction is open, over a visit to a shop and a whole session here."""
     folder, now, real = tmp_path / "page", [0.0], (time.monotonic(), time.time())

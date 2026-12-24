@@ -2861,6 +2861,22 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
 - **Nothing but the player ends a reader that is silent:** it may only have been put to sleep, and what it holds would be lost.
 - **`worker.js` is built and committed** (`npm run build:reader`), so that the reader's files can be made with Python alone. It begins with a checksum of each source, of its build's configuration and of itself, which a Python test compares. `npm run build:app` builds it first.
 - **An error while a picture is read** is caught and logged by the engine, as on the desktop. The reader hands it on to the page and reads on, however many come in a row: one screen of the game may cause it. Only errors of the step itself, five in a row, end the reader.
+- **A picture for somebody else** (decided 2026-12-24, for a report of a fault): `leafpeek/host/showable.py` says which parts of the last picture may be shown. Other players' names stand in it, who agreed to nothing (14.5).
+  - **It lists what may be shown, not what must be hidden.** Everything else is covered, so a name that nobody thought of is covered too. A test fails for a panel that nobody has decided about.
+
+    | Panel | Shown | Covered last, over everything else |
+    |---|---|---|
+    | Status bar | the badge, the level, the job, HP, MP and EXP | the character's name |
+    | Player's shop | the coin, the rows and their scroll bar | all the rest of its window: title, seller, visitors, chat |
+    | Shop of the game, inventory | the window | nothing |
+    | Item descriptions | nothing | the line with the name of the item's maker |
+    | Gain messages, minimap | nothing | nothing |
+
+  - **What is covered last is covered everywhere,** also where it lies over a part that is shown.
+  - **Where it is not sure, it covers.** A coin alone does not make a window a shop: a second mark has to be there. A box in the colours of a description that LeafPeek did not find covers the whole part it lies over.
+  - **To cover, it looks more loosely than to read.** At normal size from a Mac a player's shop does not read, but its coin still tells where its names are. So do the two arrows of its scroll bar when something lies over the coin.
+  - **The places are looked for in the very picture.** Those of the engine can be of the picture before: after an error in a step the newest picture is there with the old places. So nothing may be shown after an error, after a refused picture, or when the search for a panel failed.
+  - **What stays possible:** a window that LeafPeek does not know, or a shop whose marks are all hidden, can lie over a shown part. Whoever sends such a picture has to look at it first.
 - **A shop visit ends by pictures as well as by seconds,** because a browser's pictures come unevenly: 2 seconds without the shop, and a second picture without it, or none at all.
 
 **A host without threads or programs** (decided 2026-12-22, for the web app, whose Python runs in the player's browser): `DrivenHost`
@@ -3276,7 +3292,7 @@ LeafPeek/
     tools/                 # the command-line tools (section 13), one file each
     tables/                # the fixed game tables: items.json, maps.json and equipment.json (one generation), meowdb.json, pictures
     host/                  # leafpeek run: host.py, plugins.py, settings, logs, the overlay's layout, collecting.py (collection tasks)
-                           # driven.py: a host without threads or programs; in_browser.py: that host in a web page (12.5)
+                           # driven.py: a host without threads or programs; in_browser.py: that host in a web page; showable.py: what of a picture may be shown to somebody else (12.5)
       web/app/             # the built web app
     look/                  # the shared look: look.json and what is made from it (12.8)
     plugins/               # debugger, market_analyzer, progression_tracker
