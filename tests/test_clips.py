@@ -156,17 +156,19 @@ def shop_at(failures, times, reason="unreadable", bar=True):
     return [t for t in times if failures.of(there | ({} if reason is None else {"shop": ReadArea(0, 0, 1, 1, reason)}), t).get("shop")]
 
 
-def test_a_panel_that_was_closed_for_a_while_must_fail_for_five_seconds_again():
+def test_the_time_in_which_a_panel_is_closed_does_not_count():
     f = Failures()
-    assert shop_at(f, [0, 1]) == shop_at(f, range(2, 302), None) == []
-    assert shop_at(f, range(302, 320)) == [307]
+    assert shop_at(f, [0, 1]) == shop_at(f, range(2, 302), None) == []  # it failed for 2 seconds, up to the picture in which it is closed
+    assert shop_at(f, [302, 303]) == shop_at(f, range(304, 600), None) == []  # and for 2 more
+    assert shop_at(f, range(600, 620)) == [601]
 
 
-def test_a_panel_that_goes_away_for_a_moment_keeps_its_time():
-    """One that is found only now and then fails too, and its picture helps."""
-    f = Failures()
-    assert shop_at(f, [0, 1, 2]) == shop_at(f, [3, 4], None) == []
-    assert shop_at(f, [5, 6]) == [5]
+def test_a_panel_that_is_never_open_for_long_gets_its_picture_too():
+    """As an item's details, which are there only while the pointer rests on it."""
+    f, saved = Failures(), []
+    for begin in range(0, 100, 10):
+        saved += shop_at(f, range(begin, begin + 3)) + shop_at(f, range(begin + 3, begin + 10), None)
+    assert saved == [12]
 
 
 def test_a_panel_keeps_its_time_while_the_status_bar_is_away():
