@@ -9,17 +9,17 @@ Paths are in `official-web-app/` unless another folder is named. After each step
 - **New `shared/feedback.ts`:** `KINDS`, `STATES`, `LIMITS`; `detailsOf(from)`, which picks the fields of the spec's section 2 out of `{ versions, browser, stage, trouble, view, look, lines }`; `readDetails(unknown)`, the same picking over details that arrived;
   both use one list of fields with a check for each, so they cannot differ. `readWords(text)` trims, counts code points and refuses control characters.
 - It imports nothing of Node or of the page, so both sides can use it.
-- **Jobs:** `JOBS` is copied from `leafpeek/builtin/status_bar.py`. A plain test reads that file's tuple and compares, so a new job cannot be forgotten.
+- **Jobs:** `JOBS` is copied from `leafpeek/builtin/status_bar.py`. A plain test reads that file's tuple and compares, so a new job cannot be forgotten. **`STAGES` and `TROUBLES`** stand there too, and `sharing.ts` takes its types from them, so that the compiler refuses one that is not on the list.
 - **New `test/plain/feedback.test.ts`:** criteria 3 (made-up part), 4 and 5 (the function), and that `readDetails(detailsOf(x))` is `detailsOf(x)`. The largest details that the list allows stay below 8,000 bytes.
 
 **Step 2: the table and what is asked of it**
 
-- **New `database/migrations/0004-feedback.sql`,** or the next free number at that time; `NUMBER` in `shared/database.ts`. A `do` block looks in `pg_class` for `public.players` and `auth.users`, and makes `players` with or without the reference, or lets Postgres refuse it. `database/migrate.ts` turns that refusal (42501) into the sentence.
+- **New `database/migrations/0004-feedback.sql`,** or the next free number at that time; `NUMBER` in `shared/database.ts`. A `do` block looks in `pg_class` for `public.players` and `auth.users`, and makes `players` with or without the reference, or lets Postgres refuse it. One that is there already is looked at in `pg_constraint` (`confrelid`, `confdeltype = 'c'`) and with `has_table_privilege`; the block raises an error of its own when something is missing. The constraint gets a fixed name, `players_id_fkey`, in the migration and in the operator's text. `database/migrate.ts` turns that refusal (42501), and the block's own, into the sentence.
 - **`scripts/site/user.ts`:** `makePlayers`, the text for the SQL Editor; `makeUser` ends with it, for a new site. **`npm run site -- players`** prints it for a site that is there already. `prepare` prints all by itself. Run again, the text changes nothing.
-- **New `shared/feedback-store.ts`,** apart from step 1's file since the page must not take in `pg`: `saveFeedback`, `feedbackOf(account)`, `listFeedback`, `oneFeedback(id)`, `setState`. `saveFeedback` goes in the order of the spec's section 4, on one client: `set local lock_timeout = '1s'`, the lock,
-  `players` with `on conflict do nothing`, the insert. After a failure it calls `release(error)`. Postgres's 23503 means that the account is gone.
-- **New `test/database/feedback-store.test.ts`:** criteria 6, 7 and the lock's part of 10. The times are set in the rows, not waited for.
-- **Changed `test/database/supabase-postgres.test.ts`:** criteria 11 and 12, with a deletion as `supabase_auth_admin`. `whatIsOpen` covers the new tables by itself.
+- **New `shared/feedback-store.ts`,** apart from step 1's file since the page must not take in `pg`: `saveFeedback`, `feedbackOf(account)`, `listFeedback`, `oneFeedback(id)`, `setState`. `saveFeedback` goes in the order of the spec's section 4, on one client: `begin isolation level read committed`, the three limits with `set local` (`lock_timeout` 1 s, `statement_timeout` 2 s, `idle_in_transaction_session_timeout` 2 s), the questions before the lock, the lock,
+  the three questions anew, `players` with `on conflict do nothing`, the insert; each a statement of its own. After a failure it calls `release(error)`. Postgres's 23503 with the constraint `players_id_fkey` means that the account is gone; every other error is thrown on. A connection that Postgres ended while it was idle must not end the program: the pool's and the client's `error` are heard.
+- **New `test/database/feedback-store.test.ts`:** criteria 6, 7 and the lock's part of 10. The times are set in the rows, not waited for. **Between two of its questions** the test steps in through a client of its own that `saveFeedback` is given: for the fifth row that is saved between look and count, and for a holder of the lock that stalls.
+- **Changed `test/database/supabase-postgres.test.ts`:** criteria 11 and 12, with each of the four wrong `players`, and with a deletion as `supabase_auth_admin`. `whatIsOpen` covers the new tables by itself.
 
 **Step 3: the two addresses**
 

@@ -63,6 +63,7 @@ New term: `feedback`, under the taxonomy's `official-web-app`: a problem or a su
 | anything else, or no answer in 30 seconds | "It could not be sent. What you wrote is still here. Try again in a minute." |
 
 In the last three the words stay. **A second try has the same id only while kind, words and details are exactly those of the failed one.** So nothing is there twice, and words that were added after a lost answer are not thrown away.
+**This holds until the page is loaded anew:** then the words and the id are gone, and whoever types the same again sends it a second time.
 
 **In the profile,** a card "What you sent" with a button "Show it". Then: newest first, each with its day, its kind, its words and its state. Without any: "Nothing yet.". Without an answer: "It could not be loaded. Try again in a minute.", and the button is there again.
 The button keeps a rule of the app: going to a page asks the server for nothing (`docs/design.md:47`).
@@ -82,9 +83,10 @@ The button keeps a rule of the app: going to a page asks the server for nothing 
 
 | Field | From | Kept when |
 |---|---|---|
-| site's version, reader's version, format of the details (1) | the page | always |
+| site's version, reader's version, format of the details (1) | the page | letters, digits, `.`, `_` and `-`, at most 40; the format is the number 1 |
 | browser and system | `navigator.userAgent` | always, up to 300 characters |
-| where the player is in sharing, and which kind of trouble (`"no window"`, `"reader stopped"`, …) | `Sharing` | always |
+| where the player is in sharing | `Sharing`'s `stage` | one of its fixed list (`before`, `loading`, `checking`, `reading`, `ended`) |
+| which kind of trouble | `Sharing`'s `trouble.what`, **not** its `why` | one of its fixed list (`no window`, `not shared`, `not loaded`, `reader stopped`, `ended before Start`, and whatever `Trouble` names by then) |
 | picture's width and height, scale, where the status bar begins | the view (`leafpeek/host/host.py:289`) | whole numbers |
 | areas found, each with its place | the view's `areas` | name of small letters, digits and `_`; four whole numbers; at most 40 |
 | whether pictures arrive, why not, pictures a second | the view's `reading` | the reasons of `CaptureReason` (`leafpeek/platform/base.py:72`), and a number |
@@ -127,9 +129,10 @@ A new migration file with the next free number makes two tables. **`players`** h
 - **Both are closed:** row level security on, no right for Supabase's own roles; `feedback` as each table of ours, without a policy (`docs/design.md`, "The database").
 - **Why a table in between.** The app's user has rights in the schema `public` alone (`scripts/site/user.ts:20-23`), and Postgres refuses it a table that points to `auth.users` *(tried: 42501)*. The user of Supabase's SQL Editor may make one, but cannot hand that right on *(tried)*.
   So **the operator makes `players` once, in the SQL Editor:** it points to `auth.users (id)` with `on delete cascade`, and the app's user may read it, add to it and point to it. Only our user gets through its row level security, by one policy.
-- **Deleting an account takes its feedback along,** in the same transaction, without any code of ours *(tried, as Supabase's sign-in program's user)*. A request that is still under way for a deleted account is refused by Postgres *(tried)*, and is answered 401. Later tables of players point to `players` too.
+- **Deleting an account takes its feedback along,** in the same transaction, without any code of ours *(tried, as Supabase's sign-in program's user)*. A request that is still under way for a deleted account is refused by Postgres *(tried)*, and is answered 401. Only the refusal (23503) of the one constraint between `players` and `auth.users`, by its name, means that the account is gone. Any other is a fault of ours: 503, and a line in the log. Later tables of players point to `players` too.
 - **Saving adds the player to `players`** when they are not there yet.
 - **The migration** makes `players` itself where it may, as in Docker, where the app's user owns the database. Where `players` is missing and it may not, it stops with a sentence that names the command that prints the text for the SQL Editor. The database is then as it was.
+  **A `players` that is there already must be ours:** its `id` is the primary key and points to `auth.users (id)` with `on delete cascade`, and our user may read it, add to it and point to it. Else the migration stops with the same sentence, which says what is missing: without the cascade, deleting an account would leave its feedback.
   Where there is no `auth.users` at all, as in most tests' databases, `players` points to nothing.
 - **For a later message to the player,** the state, `state_since` and `account` are enough; that item can add when the player was told.
 - **Everything is checked before the database is asked,** and the table has no check on a length or a text of the player's. When a check refuses a row, Postgres writes the whole row into its own log *(tried, with the settings of Supabase's image)*, and we cannot switch that off there. Our tests' Postgres can, and so would hide it.
@@ -159,8 +162,15 @@ A new migration file with the next free number makes two tables. **`players`** h
 | details | 8,000 bytes as JSON |
 
 - **At most about 3 MB a day** can arrive so, of the 500 MB that the free plan has: months of misuse, and `npm run site -- feedback` shows it long before. Whoever makes many accounts at Discord can use up the site's 200 and keep others from sending for a day. That costs less than a full database.
-- **Counting and saving are one step:** the count and the insert stand in one transaction behind a lock of Postgres's own (`pg_advisory_xact_lock`), so 20 requests at once do not pass together. **In this order:** is the id there already (then 204, or 409 for another account's), the account's count, the lock, both once more, the insert. So a send whose answer was lost is never refused as one too many, and an account over its limit does not come to the lock.
+- **Counting and saving are one step:** the count and the insert stand in one transaction behind a lock of Postgres's own (`pg_advisory_xact_lock`), so 20 requests at once do not pass together. **In this order:**
+  1. Is the id there already? Then 204, or 409 for another account's.
+  2. The account's count. Over the limit, the id is looked up **once more** before the refusal: the same send may have been saved as the fifth between the two questions, and then it is 204.
+  3. The lock.
+  4. Behind it, asked anew: the id, the account's count, the site's count. Then the insert.
+
+  So a send whose answer was lost is never refused as one too many, and an account over its limit does not come to the lock. **Each of these is a statement of its own, at "read committed".** So those behind the lock see all that was saved before it was given. In one statement with the lock, or at a stricter level, they would see the state from before the wait.
 - **Nobody waits long for the lock:** 1 second at most, then 503. All questions of one send go through one connection, since a process has only one at the pooler (`shared/database.ts:27`). After a failure that connection is thrown away.
+- **Whoever holds the lock cannot hold it long:** Postgres ends a statement after 2 seconds (`statement_timeout`), and a transaction in which nothing is asked for 2 seconds (`idle_in_transaction_session_timeout`). All three limits count for this transaction alone. So a server that stops in the middle blocks the others for seconds, and not until its connection dies.
 - The numbers fit the item on the site's limits (`2026-12-20-server-part-5-limits-the-record-of`), which covers how often an address may be asked at all. When its spec says otherwise, that one holds.
 - **Vercel's firewall must let the form through first.** The limits' item refuses every body of 10,000 bytes or more there, with 403. Its spec, "For other items", says how `/feedback` alone gets up to 99,999. `/feedback/mine` stays below 10,000.
 
@@ -203,17 +213,17 @@ It stays until the account is deleted. The operator's command deletes nothing. *
 2. The request's body holds the account, the id, the kind, the words, and details that are, as JSON, equal to what the page showed. It is the only request that holds the words or the details.
 3. **No names:** a view, a look and a log in which every text that is not on the list holds a marker word give details without the marker. That covers both fields of the character's name, notices, a plugin's drawing, problem and text settings, the look's sentence,
    the text of log lines, and the message of an error, also one whose lines look like a line of the log, like a `File` line, and like either behind U+2028. In the browser test, with the real reader and the made picture, neither the character's name, nor the shop's title, nor its seller is in the body.
-4. The largest details that the list allows are below 8,000 bytes. A name that is put where a job is expected is left out, and so is a number that is none, an area with a name of other characters, and a 41st area.
+4. The largest details that the list allows are below 8,000 bytes. A name that is put where a job, a stage or a kind of trouble is expected is left out, a version with other characters or 41 of them too, and so is a number that is none, an area with a name of other characters, and a 41st area.
 5. The server stores the same for a body made by hand with fields that are not on the list: they are not in the row.
-6. Two sends with one id, one after the other and at the same moment, leave one row, and both are answered 204, also when it is the account's 5th that day. When the first answer is lost and the player then adds a word, both stand in the profile.
-7. The 6th in 24 hours is refused with 429 and `account`, the 201st of the site with `site`, and of 20 sent at once by one account 5 are saved. A row older than 24 hours no longer counts for the day.
+6. Two sends with one id, one after the other and at the same moment, leave one row, and both are answered 204, also when it is the account's 5th that day, and when it is saved between the other's look for the id and its count. When the first answer is lost and the player then adds a word, both stand in the profile.
+7. The 6th in 24 hours is refused with 429 and `account`, the 201st of the site with `site`, and of 20 sent at once by one account 5 are saved. When 199 are there and ten accounts send at once, one is saved and nine get `site`. A row older than 24 hours no longer counts for the day.
 8. Without a sign-in, from another origin, for another account, with a body too long, with a wrong kind, no words, 2,001 letters, a zero character or an id that is none: the answer is the one of section 4, and no row is added. The longest allowed words, 2,000 letters outside the basic plane, are saved.
 9. A player's list holds their own alone, newest first. Words with `<script>` and quotes stand there as they were typed.
-10. With the database away, both addresses answer 503, the page keeps the words, the profile says that the list could not be loaded, and pressing "Send" again after its return saves once. The same 503 comes within 3 seconds while another holds the lock.
+10. With the database away, both addresses answer 503, the page keeps the words, the profile says that the list could not be loaded, and pressing "Send" again after its return saves once. The same 503 comes within 3 seconds while another holds the lock. When that other stalls in the middle of its transaction, sending works again within 5 seconds, without anybody's help.
 11. After all migrations nothing is open to Supabase's web access (`whatIsOpen`), on Supabase's own Postgres and as the app's user, who can insert, read and change rows of `feedback`.
-12. When Supabase's sign-in program deletes an account, no row of `players` or `feedback` names it, and the others' are there. A send for it afterwards adds nothing. A migration without `players` at Supabase stops, says what to do, and leaves the database as it was.
+12. When Supabase's sign-in program deletes an account, no row of `players` or `feedback` names it, and the others' are there. A send for it afterwards adds nothing. A migration at Supabase without `players`, or with one that has no pointer, a pointer without the cascade, or too few rights for our user, stops, says what to do, and leaves the database as it was.
 13. The command lists, shows and sets as section 5 says. An unknown id or state changes nothing and says so. Words and a browser's name with a zero-width, a direction or an escape character are shown with `·`, and a second line of words behind `| `.
-14. Neither the server's output nor any address holds an account, words or details, whatever is refused. The same for the log of Postgres, started **without** the two settings that shorten it, for each refusal of section 4.
+14. Neither the server's output nor any address holds an account, words or details, whatever is refused. The same for the log of Postgres, started **without** the two settings that shorten it, for each refusal of section 4, and for a send whose account is deleted meanwhile.
 15. `npm test`, `npm run test:full` and `tcw validate` pass.
 
 ## Risks
