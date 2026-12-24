@@ -172,3 +172,22 @@ New tests are in `tests/test_needed.py` unless another file is named.
 5. **Turn the Market Analyzer on while the shop is open.** Its rows appear within a few seconds, without opening the shop again.
 
 **Not tested by the owner:** plugins of others, pictures sent in parts, and the reader in a browser. Tests hold those.
+
+## After the review (2026-12-24): these hold over the text above
+
+1. **Samples of the letters** (`engine/samples.py`, on Windows in development mode) are taken from descriptions by a reading of their own. They pass over a panel with the reason `not_needed`.
+2. **The event `new_item`** is told from NPC shops, descriptions and gain messages (`engine/learning.py`), so a plugin that asks for it gets these three panels.
+3. **The words for `docs/privacy.md`,** in place of those in section 8:
+
+   > **LeafPeek reads what a plugin that is on needs.** It always reads the status bar and the minimap. It reads your inventory, NPC shops, players' shops, item descriptions and the gain messages only while a plugin that is on needs them, and "What is read" on the Overview says which are not read. It does look where these windows are and whether they are open: so that nothing is drawn over them, to see that you are there, and so that what you buy or sell is not counted as found.
+   >
+   > With both plugins on, as at first, everything is read. A plugin of somebody else that does not say what it needs gets everything too, and so do the commands `leafpeek read`, `events` and `record` and programs of others that use LeafPeek. The pictures themselves are always whole, and so are the recordings.
+
+   The page also speaks for leafpeek.app, which has its reader from the last deployment. So step 3 is merged only when a deployment can follow at once, for which the owner is asked first.
+4. **Criterion 5:** the values of these five panels are never announced, so no event tells them. It reads now: with the picture after a plugin is turned off its values are gone from the state; after it is turned on they are there again, and equal those of an engine that has just begun.
+5. **Criteria 4, 7, 8, 12 and 13** would pass if everything were still read. The test of each also checks that a panel which nobody needs was not read, or, for 12, that a `Host` with `reads=()` leaves it unread beside one without.
+6. **Debug pictures:** a panel with `not_needed` loses its time of failure. Else one bad picture after a plugin is turned on would save a debug picture at once. With a test.
+7. **Parts of a picture:** what `engine/loop.py` carries over for panels that a part does not name is filtered by need as well. With a test.
+8. **The sentence for a silent plugin** also has to fit a slip in `reads`: *"Everything is read while Kill Counter is on, since LeafPeek cannot tell what it needs."*
+9. **Section 4, one more line:** with the gain messages unread, no debug picture of a message line that does not read is saved.
+10. **Plan:** the example plugin in `docs/for-developers.md` gets `reads: []`. `tools/build_reader.py` packs three `plugin.yaml` files; the Development plugin's goes in only with `--development`.
