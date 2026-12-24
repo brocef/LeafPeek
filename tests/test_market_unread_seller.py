@@ -14,6 +14,7 @@ from test_market_analyzer import row
 from test_market_checks import HIDDEN, ME, TOP, WHOLE, labels, mouse, opal, panel, under
 from leafpeek.plugins.market_analyzer.main import BLACK
 from test_market_deals import market
+from test_market_page_groups import Details
 from test_market_remembered import BOTTOM, FIRST, NONE, SECOND, Watched, asked, cells, shown
 
 PANEL = "Seller's name not read, so nothing is recorded"
@@ -241,6 +242,48 @@ def test_the_shop_is_as_ever_once_its_seller_reads_and_an_opened_row_stays_open(
     assert section["title"] == "Seller D's shop · Made-up wares" and cells(section) == cells(expected) and lines(section) == lines(expected)
     assert len(section["parts"][0]["rows"][0]["detail"]) > 1
     assert [repr(one) for one in labels(game.drawn)] == [repr(one) for one in labels(alone.drawn)] and panel(game.drawn) == panel(alone.drawn)
+
+
+def press(game, starts, name=""):
+    """Clicks the first button or row whose id begins so."""
+    clicks = actions_of(game.analyzer.web_panel({}))["click"]
+    clicks[next(id for id in clicks if id.startswith(starts) and name in id)]()
+
+
+def shown_piece(game):
+    """Which piece the details of the shop's Blue Avenger show, opened under its row."""
+    line = lambda: next(one for one in game.page()[3]["parts"][0]["rows"] if one["cells"][0]["text"] == "Blue Avenger")  # noqa: E731
+    if line()["id"] not in game.analyzer.page.opened:
+        press(game, line()["id"])
+    return Details(line()["detail"]).shown
+
+
+def with_a_piece_set():
+    """A shop whose seller does not read, and in it the piece that is shown at first and the one that was set then."""
+    game = Watched()
+    for _ in range(4):
+        game.see(under(FIRST, 2), mouse(1))  # so that there is a price of a piece that is not the average one
+    for _ in range(6):
+        game.see(None)
+    game.see(FIRST, seller=None)
+    usual = shown_piece(game)
+    press(game, "show shop 2")
+    assert shown_piece(game) != usual
+    return game, usual, shown_piece(game)
+
+
+def test_a_piece_that_is_set_does_not_stand_in_the_next_shop_whose_seller_does_not_read():
+    game, usual, now = with_a_piece_set()
+    game.see(FIRST, seller=None)
+    assert shown_piece(game) == now  # as long as the shop is open
+    game.see([FIRST[0], FIRST[1], *OTHER[2:]], seller=None, title="Another")
+    assert shown_piece(game) == usual
+
+
+def test_a_piece_that_is_set_stays_once_the_seller_of_its_shop_reads():
+    game, _, now = with_a_piece_set()
+    game.see(FIRST)
+    assert shown_piece(game) == now
 
 
 def test_a_seller_covered_for_longer_than_its_visit_leaves_the_rows():

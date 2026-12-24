@@ -24,6 +24,7 @@ import traceback
 from collections import Counter
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from itertools import product
 from statistics import median
 from typing import Any
 
@@ -302,7 +303,7 @@ class Page:
         self.opened: list[str] = []  # the ids of the rows that hold their item in full, the one clicked last first
         self.last = ""  # of these the one opened last, or "" for the item that was searched
         self.clicked: set[str] = set()  # the ids of every row that was clicked: one let go of can still be open in the browser
-        # The piece of equipment the player set, by the item's name; of a row of the open shop by the seller, the name and the slot (`_settle`)
+        # The piece of equipment the player set, by the item's name; of a row of the open shop by the seller, or the list while its seller does not read, the name and the slot (`_settle`)
         self.chosen: dict[Hashable, Group] = {}
         self._read: dict[str, tuple[int, float, prices.Checked]] = {}  # the records of equipment (`checked`), with the store's writes and the time they are of
         self._done = 0  # counts what the player did
@@ -473,7 +474,7 @@ class Page:
                 values = [_value(one[which], f"{one['why']} {which}" if kind else one["why"], now) if some is None or one[which] is not None else Cell(NONE, note=_few(some, now))
                           for which, some in zip(prices.Values._fields if both else ("sold",), one["few"])]
                 note = stats_words(one["check"]) if "check" in one else None
-                where = self._settle(shop["seller"], one)
+                where = self._settle(shop["seller"], shop["list"], one)
                 name, price = named(row.name, row.id, note), money(row.each, note=prices.bundle_words(row.price, row.per_bundle))
                 if (age := one.get("covered")) is not None:
                     # What was read of the row takes the tone, and the deal's chip keeps its own. The words stand below the price, where the market value beside
@@ -494,24 +495,27 @@ class Page:
         return Section(title, [Table(columns, rows, empty=empty),
                                *(Row(words(line, VERDICT), tone="neutral", wrap=True) for line in below)])
 
-    def _settle(self, seller: str | None, one: Mapping[str, Any]) -> tuple[str, str, str]:
+    def _settle(self, seller: str | None, number: int, one: Mapping[str, Any]) -> tuple[str | int, str, str]:
         """What the piece set in a row of the open shop is kept by: the seller, the item and the slot's number, or, while that is not certain, the row's place in
-        sight. When a place gets its number, what was set there goes along, and so does the row where it is open. So alike rows are set apart."""
+        sight. When a place gets its number, what was set there goes along, and so does the row where it is open. So alike rows are set apart. While the seller does
+        not read, `number`, the list's (`ShopSlots.number`), stands for them, since the next such shop is another one; what was set goes along once they do."""
         name, places = one["row"].name, [f"? {one['place']}"]
         if one["page"] is not None:
             places.append(f"{one['page']} {one['place']}")
         if one["slot"] is not None:
             places.append(str(one["slot"]))
         *before, now = places
+        whose = number if seller is None else seller
+        for who, place in product(dict.fromkeys((whose, number)), places):
+            if (who, place) != (whose, now) and (who, name, place) in self.chosen:
+                self.chosen[whose, name, now] = self.chosen.pop((who, name, place))
         for place in before:
-            if (seller, name, place) in self.chosen:
-                self.chosen[seller, name, now] = self.chosen.pop((seller, name, place))
             old, new = f"shop {place} {words(name)}", f"shop {now} {words(name)}"
             if old in self.clicked:
                 self.clicked = self.clicked - {old} | {new}
                 self.opened = list(dict.fromkeys(new if key == old else key for key in self.opened))
                 self.last = new if self.last == old else self.last
-        return seller, name, now
+        return whose, name, now
 
     def items_section(self, good: int, bad: int) -> Part:
         """Every recorded item, or those with the words searched; the item in full when the words are its whole name, or fit no other."""
