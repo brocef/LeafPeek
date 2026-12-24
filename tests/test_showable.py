@@ -18,11 +18,11 @@ from test_player_shop_browser import ROWS, drawn
 from test_shop_row_covered import AT, npc
 
 from leafpeek import extend
-from leafpeek.builtin import descriptions as d, inventory, player_shop, shop, status_bar
+from leafpeek.builtin import descriptions as d, inventory, player_shop, shop, slots, status_bar
 from leafpeek.engine.analysis import analyse
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
 from leafpeek.frames import data
-from leafpeek.host import showable as s
+from leafpeek.host import plain_view as v, showable as s
 
 SHOP, INVENTORY = (200, 60), (900, 60)
 # Of the window of a player's shop, each part that holds other players' names; and the character's name, from the bar's badge
@@ -38,17 +38,58 @@ def write(pixels, place, names):
     pixels[max(0, y):max(0, y + height), max(0, x):max(0, x + width)] = {ONE: (170, 90, 170), OTHER: (90, 170, 90)}[names]
 
 
+def slot_edges(window, x, y, size):
+    """A slot's dark line above and on the left, and its ground on the right and below, where its item's count is not."""
+    window[y:y + size, x + size - 1] = window[y + size - 1, x:x + size] = slots.EMPTY
+    window[y, x:x + size] = v.SLOT_LINE[0]
+    left = window[y:y + size, x]
+    left[(left > 0).any(axis=-1)] = v.SLOT_LINE[0]
+
+
+def rows_as_drawn(window, x, first, number, sold=()):
+    """The six rows of a shop with the borders that the game draws, which the readers do not need: the gap between a row's picture and its text, the slot's edges, and the lines of a sold row.
+    Below the list's end, from row `number` on, the rows are drawn like the others."""
+    for n in range(shop.ROWS):
+        y = first + n * shop.PITCH
+        if n >= number:
+            window[y:y + 35, x:x + 35] = slots.EMPTY
+        window[y - 1:y + 36, x + 35:x + 37] = slots.FRAME
+        window[y:y + 35, [x + 37, x + 38, x + 39, x + 198]] = window[y, x + 40]
+        window[y - 1:y + 36, x + 199] = slots.FRAME
+        window[y + 34, x + 1:x + 35] = slots.EMPTY
+        if n in sold:
+            for line in (np.s_[y - 1, x - 1:x + 198], *(np.s_[y - 1:y + 34, at] for at in (x - 1, x + 35, x + 36))):
+                window[line] = v.SOLD_GAP
+            window[y:y + 35, x + 198] = window[y + 34, x + 37:x + 199] = shop.PLAIN
+        else:
+            slot_edges(window, x, y, 35)
+
+
 def a_shop(names=ONE):
     """A player's shop, as large as its window is, with names all over it."""
     window = np.full((406, 523, 3), (247, 246, 245), np.uint8)
     window[:400, :512] = drawn(*ROWS)[AT[1]:AT[1] + 400, AT[0]:AT[0] + 512]
+    rows_as_drawn(window, *player_shop.ROW_PLACE[:2], len(ROWS), [n for n, row in enumerate(ROWS) if row[4]])
     for place in NAMES:
         write(window, place, names)
     return window
 
 
+def number_box(window, place, text, at):
+    """The box with the mesos: a dark border, and black on white in it."""
+    x, y, width, height = place
+    window[y:y + height, x:x + width] = v.BOX_LINE[0]
+    window[[y, y, y + height - 1, y + height - 1], [x, x + width - 1, x, x + width - 1]] = v.BOX_CORNER[0]
+    window[y + 1:y + height - 1, x + 1:x + width - 1] = 255
+    ink = shop.digits().draw(text, 80)
+    window[at[1]:at[1] + ink.shape[0], at[0]:at[0] + 80][ink] = 0
+
+
 def the_games_shop():
     window = npc("Leaf", "Apple")[AT[1]:AT[1] + 376, AT[0]:AT[0] + 461]
+    number_box(window, (358, 63, 92, 16), "1,234", (364, 67))
+    for (x, y), number in zip(shop.PICTURE.values(), (2, 1)):
+        rows_as_drawn(window, x, y, number)
     for n, x in enumerate((*shop.TABS.values(), shop.ALL, shop.BUY_BACK)):
         window[shop.TAB_ROW - 4:shop.TAB_ROW + 5, x - 4:x + 5] = shop.CHOSEN if n in (0, 4) else shop.NOT_CHOSEN
     return window
@@ -64,8 +105,19 @@ def game(*windows, size=(1280, 720), names=ONE):
     return pixels
 
 
+EDGE = 6  # how far the inventory's window goes on, left of and above its title
+
+
 def an_inventory():
-    return scene({"inventory"}, inventory_at=(0, 0))[:276, :194]
+    window = np.full((288, 206, 3), slots.FRAME, np.uint8)
+    inside = window[EDGE:, EDGE:]
+    inside[:276, :194] = scene({"inventory"}, inventory_at=(0, 0))[:276, :194]
+    for tab, x in inventory.TABS.items():
+        inside[30:37, x - 4:x + 5] = inventory.CHOSEN if tab == "use" else (187, 187, 187)
+    number_box(inside, (16, 261, 145, 16), "5,678", (64, 265))
+    for n in range(inventory.ROWS * inventory.COLUMNS):
+        slot_edges(inside, n % inventory.COLUMNS * inventory.PITCH[0], inventory.FIRST[1] + n // inventory.COLUMNS * inventory.PITCH[1], slots.SIZE)
+    return window
 
 
 def described(pixels, at, maker=ONE, name="Iron Ore", rows=150):
@@ -111,6 +163,11 @@ def both(pixels):
     return covered(pixels, found), found
 
 
+def of_windows(found, pixels):
+    """The pieces shown that are none of the status bar, which is the lowest of all."""
+    return [part for part in found.shown if part[1] < 0.94 * pixels.shape[0]]
+
+
 def assert_no_name_stays(picture, way, *where, frame=True):
     """`picture` makes the game's picture with one set of names. `frame`: whether the picture for the frame must be free of them too, and not only the covered one."""
     one, other = (sent(picture(names), way) for names in (ONE, OTHER))
@@ -146,7 +203,7 @@ def test_no_name_of_a_shop_or_of_the_character_stays_wherever_the_window_is(way)
 @ways
 @pytest.mark.parametrize("over", [False, True], ids=["inventory below", "inventory above"])
 def test_no_name_stays_where_a_shop_and_the_inventory_lie_over_each_other(way, over):
-    for at in ((560, 250), (205, 150), (380, 60), (150, 200), (620, 100)):  # over the chat, the coin, an arrow, the rows, and the right edge
+    for at in ((560, 250), (190, 150), (380, 60), (150, 200), (620, 100)):  # over the chat, the coin, an arrow, the rows, and the right edge
         assert_no_name_stays(lambda names: game(*[(an_inventory(), at), (a_shop(names), SHOP)][::-1 if over else 1], names=names), way, at)
 
 
@@ -175,9 +232,14 @@ def test_the_name_of_a_worn_item_s_maker_does_not_stay(way):
 
 
 @ways
-def test_a_description_without_a_maker_covers_nothing(way):
+def test_a_description_covers_the_pieces_it_lies_over_and_no_other(way):
+    """It is see-through, and with a maker's name or without one: every row that it reaches is covered, and the shop's other side stays."""
     pixels = game((the_games_shop(), SHOP))
-    assert both(sent(described(pixels.copy(), (SHOP[0] + 100, SHOP[1] + 90), None), way))[1] == both(sent(pixels, way))[1]
+    whole, under = (both(sent(one, way))[1] for one in (pixels, described(pixels.copy(), (SHOP[0] - 20, SHOP[1] + 170), None, rows=90)))
+    assert set(under.shown) < set(whole.shown) or way == ("mac", "normal") and under == whole  # there the game's shop is not found
+    scale = 1 if way[1] == "normal" else 2
+    for x, y, width, height in set(whole.shown) - set(under.shown):
+        assert x < scale * (SHOP[0] - 20 + d.NARROWEST) and scale * (SHOP[1] + 157) - height - 2 < y < scale * (SHOP[1] + 260)
 
 
 @ways
@@ -191,7 +253,8 @@ def test_a_description_that_is_not_found_covers_the_whole_part_it_lies_over(way)
         return pixels
 
     assert_no_name_stays(picture, way, frame=way != ("mac", "normal"))  # there the game's shop is not found
-    assert len(both(sent(picture(ONE), way))[1].shown) == len(s.SHOWN["status_bar"])
+    pixels = sent(picture(ONE), way)
+    assert not of_windows(both(pixels)[1], pixels)
 
 
 @ways
@@ -210,7 +273,8 @@ def test_another_window_with_a_shop_s_coin_shows_nothing_of_itself(way):
 
     for window in (players, games):
         assert_no_name_stays(lambda names: game((window(names), SHOP), names=names), way, frame=False)
-        assert len(both(sent(game((window(ONE), SHOP)), way))[1].shown) == len(s.SHOWN["status_bar"])
+        pixels = sent(game((window(ONE), SHOP)), way)
+        assert not of_windows(both(pixels)[1], pixels)
 
 
 @ways
@@ -272,7 +336,7 @@ def test_the_places_lie_in_the_picture_and_are_whole_numbers():
 def test_each_panel_is_shown_in_part_or_left_out():
     """A new panel fails here until somebody has decided what of it holds names."""
     panels = {panel.name for extension in BUILT_IN_EXTENSIONS for panel in extension.panels}
-    assert not s.SHOWN.keys() & s.NOT_SHOWN and s.SHOWN.keys() | s.NOT_SHOWN == panels
+    assert not s.SHOWN.keys() & s.NOT_SHOWN and s.SHOWN.keys() | s.NOT_SHOWN == panels and v.PIECES.keys() == s.SHOWN.keys()
 
 
 def test_the_shown_part_of_a_shop_holds_all_that_is_read_there_but_its_names():
@@ -313,20 +377,32 @@ SETS = [(name, letters, step) for name, letters, step in (("player-shops-2026121
 @pytest.mark.owner_data
 @pytest.mark.skipif(not SETS, reason="needs the owner's pictures from Chrome")
 def test_the_owner_s_pictures_read_the_same_and_hold_no_name_that_reads():
-    makers = names = 0
+    """What reads in the covered picture is what reads in the whole one. A row or a slot that something lies over is covered, also where it could still be read."""
+    names, read, lost = 0, 0, 0
     for folder, letters, step in SETS:
         for name, pixels in readable(FOLDER / folder, [path.name for path in sorted((FOLDER / folder).glob("*.png"))[::step]]):
             found = s.showable(pixels, letters)
             pictures = covered(pixels, found)
-            boxes = [part for part in found.hidden if part[2] == 2 * (d.WIDEST + 2 * s.MAKER_MARGIN)]
-            makers += len(boxes)
-            if not boxes:  # else a part of a window is covered too
-                whole, seen = values(pixels, letters), values(saved(pictures[0]), letters)
-                assert {one for one in whole if whole[one] != seen[one]} == set(), (folder, name)
+            whole, seen = by_piece(values(pixels, letters)), by_piece(values(saved(pictures[0]), letters))
+            assert {one for one, value in seen.items() if value is not None and value != whole.get(one)} == set(), (folder, name)
+            assert {one for one, value in whole.items() if value is not None and seen.get(one) is None and not isinstance(one, tuple)} == set(), (folder, name)
+            read, lost = read + sum(value is not None for value in whole.values()), lost + sum(value is not None and seen.get(one) is None for one, value in whole.items())
             told = [_names(picture, letters) for picture in (pixels, *pictures)]
             names += told[0]
             assert told[1:] == [0, 0], (folder, name)
-    assert names > 20
+    assert names > 20 and lost < 0.15 * read
+
+
+def by_piece(found):
+    """Each value of its own, and each row and slot that reads: with its number in the list."""
+    its = {name: value for name, value in found.items() if name not in ("shop", "player_shop", "inventory")}
+    if (shown := found["inventory"]) is not None:
+        its |= {"tab": shown.tab, "mesos": shown.mesos} | {("slot", n): slot if slot.name or slot.empty else None for n, slot in enumerate(shown.slots)}
+    if (shown := found["player_shop"]) is not None:
+        its |= {"place in the list": shown.scroll_position} | {("row", n): row for n, row in enumerate(shown.rows)}
+    if (shown := found["shop"]) is not None:
+        its |= {"own tab": shown.own_tab, "buy back": shown.buy_back, "own mesos": shown.mesos} | {("stock", n): row for n, row in enumerate(shown.stock)} | {("own", n): row for n, row in enumerate(shown.own)}
+    return its
 
 
 def _names(pixels, letters):

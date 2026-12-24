@@ -2,7 +2,10 @@
 
 It is a list of what may be shown, not of what must be hidden: everything else is covered, so a name that nobody thought of is covered too. `WITHHELD`
 (leafpeek/host/readings_file.py) holds the same rule for text. The panels are looked for in the picture itself, not taken from what the engine read: its places can be of the
-picture before. **Where it is not sure, it covers.** A part that could have been shown is a small loss, and a name that stays is not.
+picture before, and it leaves out what no plugin needs. **Where it is not sure, it covers.** A part that could have been shown is a small loss, and a name that stays is not.
+
+Of each panel only the pieces are shown whose own pixels prove that nothing lies over them (`leafpeek.host.plain_view`). What is said to be `hidden` is for the player's frame, which shows the
+rest of the picture: the names whose place LeafPeek knows.
 
 All numbers are pixels of the interface, as x, y, width and height from the panel's place."""
 
@@ -22,11 +25,13 @@ from leafpeek.engine.glyphs import TEMPLATES
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
 from leafpeek.extend import PanelPlace, Reading
 from leafpeek.frames import pictures
+from leafpeek.host import plain_view
 
 Rect = tuple[int, int, int, int]
 
 COVER = (120, 120, 120)  # the one colour of all that is covered: no text, no empty slot and no description's box has it
 SHOP_ROWS, SHOP_COIN = (5, 154, 224, 242), (110, 132, 14, 18)  # the rows with their scroll bar, from its upper arrow on; and the coin, by which the window is found
+# Where in each window no name of its own stands. What is shown of these places are the pieces in plain view.
 SHOWN: Mapping[str, tuple[Rect, ...]] = {
     # The badge, by which the bar and the double size are found; the level; the job; HP, MP and EXP with their labels
     "status_bar": ((0, 0, 27, 13), (33, 0, 34, 13), (67, -6, 128, 11), (207, -7, 107, 12), (316, -7, 109, 12), (428, -7, 129, 12)),
@@ -92,7 +97,7 @@ def showable(pixels: np.ndarray, font_set: str = "crossover") -> Showable | None
                 continue
             its = [_moved(one, place.x, place.y) for one in parts]
             if name == analysis.STATUS_BAR or _is_its_window(name, whole, place) and not any(_under_a_box(whole, one, boxes) for one in its):
-                shown += its
+                shown += plain_view.pieces(whole, name, place)
             else:
                 hidden += its
         hidden += [part for box in boxes for part in _maker(whole, box)]
