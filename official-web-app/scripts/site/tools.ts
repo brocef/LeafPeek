@@ -78,6 +78,13 @@ export const apiFor = (vercel: Vercel, { VERCEL_ORG_ID }: Environment): Api => (
   }
 };
 
+/** Whether Vercel has a setting of this name for the site. */
+export function hasSetting(api: Api, project: string, wanted: string): boolean {
+  const answer = api(`/v10/projects/${project}/env`) as { envs?: Setting[] } | Setting[]; // its documentation names both forms
+  return (Array.isArray(answer) ? answer : answer.envs ?? []).some(({ key, target }) => key === wanted && [target].flat().includes("production"));
+}
+type Setting = { key: string; target?: string | string[] };
+
 const OLDEST = [65, 12]; // from here on `vercel curl` never hands its secret on to another site
 
 /** The program `vercel`, for the site's own project. Fails when it is missing, too old, or signed in nowhere. */

@@ -34,6 +34,8 @@ services:
       GOTRUE_URI_ALLOW_LIST: http://localhost:*/sign-in/end
       # .env.development holds the administrator's key that is signed with it.
       GOTRUE_JWT_SECRET: the-secret-of-every-developers-own-computer
+      # Its audit log in the database would outlive a deleted account. It is off on the official site and in Docker too.
+      GOTRUE_AUDIT_LOG_DISABLE_POSTGRES: "true"
       GOTRUE_JWT_EXP: "3600"
       GOTRUE_JWT_AUD: authenticated
       GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated

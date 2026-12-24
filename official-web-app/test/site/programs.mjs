@@ -70,7 +70,7 @@ const does = {
   },
   "api projects": () => console.log(plan.project ?? JSON.stringify({ ssoProtection: { deploymentType: plan.protection ?? "all" }, protectionBypass: { MARKER: {} } })),
   "api domains": () => console.log(JSON.stringify({ domains: ["www.leafpeek.app", "leafpeek.app", "leafpeek-site.vercel.app"].map((name) => ({ name })) })),
-  "api env": () => console.log(JSON.stringify({ envs: (plan.atVercel ?? ["SUPABASE_URL"]).map((key) => ({ key, target: ["production"], value: "MARKER" })) })),
+  "api env": () => console.log(JSON.stringify({ envs: (plan.atVercel ?? ["SUPABASE_URL", "LEAFPEEK_CONTACT"]).map((key) => ({ key, target: ["production"], value: "MARKER" })) })),
   "api deployments": () => console.log(JSON.stringify({ url: "old-one.vercel.app" })),
 };
 if (program === "npm" && !existsSync("package.json")) process.exit(4);

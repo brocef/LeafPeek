@@ -10,7 +10,7 @@ import { StartProblem } from "../../shared/start.ts";
 import { versionOf } from "../../shared/version.ts";
 import { versionAt, whatAStrangerGets, whatIsWrong } from "./ask.ts";
 import { whatIsOpen as whatIsOpenThere } from "./closed.ts";
-import { apiFor, APP, forOthers, readFile, run, SITE, vercelFor, type Api, type Environment, type Vercel } from "./tools.ts";
+import { apiFor, APP, forOthers, hasSetting, readFile, run, SITE, vercelFor, type Api, type Environment, type Vercel } from "./tools.ts";
 
 const DATABASE = /^postgres:\/\/leafpeek_app\.[a-z0-9]+:[0-9a-f]{64}@[a-z0-9-]+\.pooler\.supabase\.com:6543\/postgres$/;
 const LIMIT = 90_000_000; // bytes; Vercel's free plan takes 100 MB at once
@@ -167,6 +167,7 @@ export async function deploy({ folder = APP, environment = process.env as Enviro
     const root = run("Looking for the repository", "git", ["-C", folder, "rev-parse", "--show-toplevel"], { env, take: true }).trim();
     const commit = commitOf(root, env);
     const api = apiFor(vercel, settings);
+    if (!hasSetting(api, VERCEL_PROJECT_ID!, "LEAFPEEK_CONTACT")) throw new StartProblem("Vercel has no LEAFPEEK_CONTACT, the address on /privacy that players may write to. `npm run site -- prepare` asks for it.");
     if (isClosed) lookAtProtection(api, VERCEL_PROJECT_ID!);
 
     say(2, `Building ${commit.slice(0, 12)} from a fresh clone`);

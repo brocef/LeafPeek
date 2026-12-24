@@ -33,7 +33,7 @@ const noFolderLeft = () => expect(readdirSync(join(place.folder, "tmp"))).toEqua
 describe.skipIf(process.platform === "win32")("bringing a version online (the command is made for a Mac)", () => {
   it("keeps the order: build, send without the domain, ask as a stranger, database, ask, move the domain, ask again", async () => {
     await run();
-    expect(place.steps().filter((step, at, all) => step !== all[at - 1])).toEqual(["--version", "whoami", "api projects", "npm", "python", "pull", "build", "deploy", "api domains", "stranger",
+    expect(place.steps().filter((step, at, all) => step !== all[at - 1])).toEqual(["--version", "whoami", "api env", "api projects", "npm", "python", "pull", "build", "deploy", "api domains", "stranger",
       "migrate", "look", "curl", "api deployments", "promote", "stranger", "curl"]);
     const of = (step: string) => place.calls.filter((call) => call.step === step).map(({ args }) => args);
     expect(of("deploy")).toEqual([["deploy", "--prebuilt", "--prod", "--skip-domain", "--yes", "--json", "--env", expect.stringMatching(/^LEAFPEEK_VERSION=[0-9a-f]{12}$/), "--env", "LEAFPEEK_READER_VERSION=v1"]]);
@@ -49,7 +49,7 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
     noFolderLeft();
   });
 
-  it.each(["api projects", "npm", "python", "pull", "build", "deploy", "api domains", "curl"])("a failure of %s leaves the domain where it was", async (failAt) => {
+  it.each(["api env", "api projects", "npm", "python", "pull", "build", "deploy", "api domains", "curl"])("a failure of %s leaves the domain where it was", async (failAt) => {
     place.plan({ failAt });
     expect(await place.stops(run())).toMatch(/STOPPED\. .*failed \(code 3\)\.\n.* is as it was\./);
     expect(place.steps()).toContain(failAt);
@@ -187,6 +187,10 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
     it("without the settings", async () => {
       place.write("official-web-app/.env.site.local", "VERCEL_PROJECT_ID=prj_x\n");
       await stopsAtOnce(/LEAFPEEK_DATABASE is missing/);
+    });
+    it("while Vercel has no address that players may write to", async () => {
+      place.plan({ atVercel: ["SUPABASE_URL"] });
+      await stopsAtOnce(/Vercel has no LEAFPEEK_CONTACT.*prepare/);
     });
     it.each(["65.11.9", "59.20.0"])("with `vercel` %s, which would hand its secret on", async (version) => {
       place.plan({ version });
