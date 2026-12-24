@@ -972,11 +972,11 @@ So far the item descriptions and the rows of a player's shop name their parts (d
 - **Parts of one kind that fail for one reason share a line,** and each keeps its outline. At most 6 lines of a reader stand on the game, and the last says how many more the panel has.
 - **No line lies over the item details, over another text of the Debugger (such as HP, or a row's number) or beyond the picture.** The lines of the details stand right of them, else left, else below or above. Those of a shop's rows are placed after them: left of its window, else right.
   Letters join a line to its part where the two are not level.
-- **Without room a line is shortened before it changes sides:** first the reader's own words go, then its age, then what did read. Only when no line with its reason fits on either side does the short word stand alone, as in `3. covered`. Where not even that fits, a row has its number alone, and another part its letter; and where these would lie over something too, the outline stands alone. The panel has the whole line.
+- **Without room a line is shortened before it changes sides:** first the reader's own words go, then its age, then what did read. A line of item details that must be cut has the names of its stats left out first, since its reason stands at its end. Only when no line with its reason fits on either side does the short word stand alone, as in `3. covered`. Where not even that fits, a row has its number alone, and another part its letter; and where these would lie over something too, the outline stands alone. The panel has the whole line. A place that was past the list's end, and of which nothing reads now, says so in each shorter form, down to `3. no item?`.
   The same holds at every text size. A plugin cannot measure a text, so the Debugger counts each letter's width (`LETTERS` in `unread.py`): never less than is drawn on the Mac, and at most about a seventh more.
 - **A row that is remembered** stays violet, and its line says how old it is. It adds `page perhaps left since` where the helper says `left` (8.4).
 - **Only in `descriptions` does the fact `box` say which item a part is of.** For any other reader it is a fact like the others. No fact breaks the drawing: a place farther than 20,000 pixels from 0, and what would make the drawing too large for the host,
-  is left out, and the panel says how many.
+  is left out, and the panel says how many. It also says of how many places perhaps no outline can be seen, being outside the picture as far as is known, or of size 0.
 - **Nothing drawn changes what is read,** since the overlay is not in LeafPeek's pictures (12.5).
 
 **Every reader runs on every pass, and slow steps keep their answers** (work item `2026-12-22-read-each-picture-faster-second-round-skip-what-did-not-change-and-make-npc-shops-cheap-enough-for-a-browser`). No reader is ever skipped. But much of what readers look at is the same as before: of an NPC shop's rows 73 to 97% are the same as in the picture
@@ -2448,7 +2448,8 @@ Work item `2026-12-21-market-analyzer-shows-each-shop-row-s-recorded-value-and-m
   when the shop is out of sight.
 - **Nothing is said of whose shop it is,** since it can be the player's own: the percent is black, no deal is counted, a scrolled item gets no verdict, and the labels give way to the game's "To sell" dialog.
 - **The market value can hold the shop's own records,** since nobody knows which to leave out. The page says so.
-- **There is no visit to keep a hover for.** So equipment asks for none, and "Under the mouse" says that nothing is kept. A visit that is still open is of the shop before, and lends nothing.
+- **There is no visit to keep a hover for.** So equipment asks for none, and "Under the mouse" says that nothing is kept; an item opened there does not ask for one either. A visit that is still open is of the shop before, and lends nothing.
+- **A piece that is set in an item opened there** is kept for that list (`ShopSlots.number`), so it does not stand in the next such shop, and goes along once the seller reads, and stays when the name is covered again. It is gone once the shop was out of sight.
 
 Work item `2026-12-24-market-analyzer-a-player-s-shop-whose-seller-cannot-be-read-still-shows-its-rows`.
 

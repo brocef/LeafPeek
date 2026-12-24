@@ -21,6 +21,7 @@ from leafpeek.host.ui_parts import read
 from leafpeek.plugin import Plugin, Unread, Value
 from leafpeek.plugins.market_analyzer.checks import needs_hover
 from leafpeek.plugins.market_analyzer.hovers import STATS_UNREAD, Numbers
+from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.under_mouse import LETTERS, NAME_COVERED, WORDS, Seen, UnderMouse
 from leafpeek.tables import equipment
 from on_overlay import on_display
@@ -106,6 +107,23 @@ def test_all_is_well(game):
     assert game.see(THREE, mouse(2)) == (AVENGER, None)
     says(game.see(THREE, mouse(2)), KEPT)
     assert len(game.checks) == 1
+
+
+@pytest.mark.parametrize("name, until, title", [("new.sqlite3", "", "Market Analyzer:"), ("folder", " until the Market Analyzer stops", "Market Analyzer, until it stops:")])
+def test_without_a_database_all_three_places_say_until_when_it_is_kept(game, tmp_path, name, until, title):
+    """One that cannot be opened is left alone, and the visits are only in memory."""
+    (tmp_path / "folder").mkdir()
+    store, notice = Store.opened(tmp_path / name)
+    assert "recorded" not in notice and (not until or "nothing is saved until the Market Analyzer starts again" in notice)
+    game.analyzer.open(store)
+    for _ in range(3):
+        told = game.see(THREE, mouse(2))
+    first = panel(on_display(list(game.analyzer.rows(game.picture(THREE), {}))))[0]
+    kept = next(pair["value"] for pair in game.page()[1]["pairs"] if pair["label"] == "Recorded so far")
+    game.analyzer.store.close()
+    assert told == ((*AVENGER, f"Kept for this row{until}."), None)
+    assert first == f"{title} 1 shop visits, 6 listings kept" and len(title) <= LETTERS
+    assert kept == f"1 shop visits, 6 listings{until}"
 
 
 def test_a_covered_row(game):

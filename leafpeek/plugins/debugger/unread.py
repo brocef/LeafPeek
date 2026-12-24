@@ -76,6 +76,7 @@ STATS = {"no_type": "none of the {} lines found is the Type", "no_last_line": f"
 NEEDS = {"level": "level", "str": "STR", "dex": "DEX", "int": "INT", "luk": "LUK", "fame": "fame"}
 ROW = {"covered": "covered", "in_view": "in plain view, but not read", "perhaps_covered": "not read, perhaps covered"}
 SHORT_ROW = {"covered": "covered", "in_view": "not read", "perhaps_covered": "perhaps covered"}
+NO_OUTLINE = "outside the picture as far as is known, or of size 0, so perhaps without an outline to see"
 CAME = {"read": "read", "not_read": "not read", "not_known": "fits no item, or several"}
 
 
@@ -94,6 +95,7 @@ class Said:
     parts: tuple[Unread, ...]
     words: str
     more: str = ""  # what only the panel says
+    short: str = ""  # the words where the line has to be cut, if it has others then
     places: tuple[Edges, ...] = ()  # those that are outlined
 
     @property
@@ -149,8 +151,8 @@ def _other(parts: Sequence[Unread]) -> str:
     return "; ".join([f"{parts[0].part.replace('_', ' ')} does not read" + (f" in {len(parts)} places" if len(parts) > 1 else ""), *facts])
 
 
-def _description(parts: Sequence[Unread]) -> tuple[str, str]:
-    """The words for parts of one box that fail for one reason, and what the panel adds."""
+def _description(parts: Sequence[Unread], names: bool = True) -> tuple[str, str]:
+    """The words for parts of one box that fail for one reason, and what the panel adds. `names`: whether they name the stats."""
     first = parts[0]
     part, code, count, read = first.part, first.code, _count(first, "lines"), _count(first, "read")
     if part == "box" and code in BOX:
@@ -158,7 +160,7 @@ def _description(parts: Sequence[Unread]) -> tuple[str, str]:
     if part == "name" and code in NAME:
         return f"name: {NAME[code]}", ""
     if part == "stat" and code in STAT and all(_count(one, "line") is not None for one in parts):
-        lines = [f"{one.facts['line']}" + (f" ({_fact(one.facts['stat'])})" if "stat" in one.facts else "") for one in parts]
+        lines = [f"{one.facts['line']}" + (f" ({_fact(one.facts['stat'])})" if names and "stat" in one.facts else "") for one in parts]
         of = "" if count is None else f" of {count} found"  # a line whose mark is hidden is not counted, nor those below it
         return f"line{'s' * (len(lines) > 1)} {listed(lines)}{of}: {STAT[code]}", "" if None in (count, read) else f"{read} of the {count} read"
     if part == "stats" and code in STATS and count is not None:
@@ -183,8 +185,14 @@ def row_words(one: Unread) -> str:
     return ": ".join([ROW[one.code], ", ".join(f"{listed(names)} {how}" for how, names in came.items())]) if came else ROW[one.code]
 
 
-def said(unread: Iterable[Unread], outlines: int = MOST_DRAWN) -> list[Said]:
-    """The lines for one reader's parts, the hovered item's box first, and from the top down. `outlines`: how many places may be drawn at most."""
+def _hidden(place: Edges, end: tuple[float, float]) -> bool:
+    """Whether no outline can be seen there, as far as is known (`picture_end`)."""
+    left, top, right, bottom = place
+    return right <= 0 or bottom <= 0 or left >= end[0] or top >= end[1] or (left, top) == (right, bottom)
+
+
+def said(unread: Iterable[Unread], outlines: int = MOST_DRAWN, end: tuple[float, float] = (FARTHEST, FARTHEST)) -> list[Said]:
+    """The lines for one reader's parts, the hovered item's box first, and from the top down. `outlines`: how many places may be drawn at most. `end`: the picture's."""
     together: dict[tuple, list[Unread]] = {}
     for one in unread:
         together.setdefault((box_of(one) or 0, one.part, one.code), []).append(one)
@@ -196,7 +204,10 @@ def said(unread: Iterable[Unread], outlines: int = MOST_DRAWN) -> list[Said]:
         outlines -= len(drawn)
         if len(drawn) < len(places):
             more = "; ".join(filter(None, [more, f"{len(places) - len(drawn)} of its {len(places)} place{'s' * (len(places) > 1)} not outlined"]))
-        found.append(Said(tuple(parts), cut(words, LONGEST_WORDS), more, drawn))
+        if hidden := sum(_hidden(place, end) for place in drawn):
+            more = "; ".join(filter(None, [more, f"{f'{hidden} of its {len(places)} places' if len(places) > 1 else 'its place'} {NO_OUTLINE}"]))
+        short = _description(parts, names=False)[0] if parts[0].reader == "descriptions" else words
+        found.append(Said(tuple(parts), cut(words, LONGEST_WORDS), more, short, drawn))
     return found
 
 
@@ -318,13 +329,14 @@ def beside(lines: Sequence[Said], around: Sequence[Edges], state: State, colour:
         return
     shown = placed[:MOST_LABELS] if len(placed) <= MOST_LABELS else placed[:MOST_LABELS - 1]
     two = len({line.box for _, line in placed}) > 1 or len(around) > 1
-    plain = [f"{tag(number)}. {_whose(line) if two else ''}{line.words}" for number, line in shown]
+    begin = [f"{tag(number)}. {_whose(line) if two else ''}" for number, line in shown]
+    plain, short = ([start + words for start, words in zip(begin, its)] for its in ([line.words for _, line in shown], [line.short for _, line in shown]))
     whole = [f"{text} [{line.code}]" for text, (_, line) in zip(plain, shown)]
     more = [f"{len(placed) - len(shown)} more in the Debugger's panel"] if len(shown) < len(placed) else []
     every = [*around, *(place for _, line in placed for place in line.places)]
     wanted = [(line.places[0][1] + line.places[0][3] - size * LINE) / 2 for _, line in shown]
     blocked = [*others, *taken, *(_whole(box, unit) for box in around)]
-    side, column = next(((side, column) for side, column in _columns([[*whole, *more], [*plain, *more]], every, bool(around), wanted, unit, size, end)
+    side, column = next(((side, column) for side, column in _columns([[*whole, *more], [*plain, *more]], [*short, *more], every, bool(around), wanted, unit, size, end)
                          if all(free(rect(x, y, text, size, side == "left"), end, blocked) for x, y, text in column)), ("", []))
     drawn = []
     for x, y, text in column:
@@ -341,10 +353,10 @@ def beside(lines: Sequence[Said], around: Sequence[Edges], state: State, colour:
                     drawn.append(rect(letter.x, letter.y, letter.text, letter.size, letter.right))
 
 
-def _columns(forms: Sequence[Sequence[str]], every: Sequence[Edges], about_boxes: bool, wanted: Sequence[float], unit: float, size: float,
+def _columns(forms: Sequence[Sequence[str]], cuttable: Sequence[str], every: Sequence[Edges], about_boxes: bool, wanted: Sequence[float], unit: float, size: float,
              end: tuple[float, float]) -> Iterator[tuple[str, list[tuple[float, float, str]]]]:
     """Where the texts of one reader can stand, the best place first: right of all that they are about, level with it, then left, then as a list below or above. On each
-    side the whole texts come before the short ones, and at last the list is cut to the picture's width."""
+    side the whole texts come before the short ones, and at last the list is cut to the picture's width: a line without room gives way to its one of `cuttable`, which has less before the reason."""
     left, top, right, bottom = (min(max(pick(one[n] for one in every), 0), end[n % 2]) for n, pick in enumerate((min, min, max, max)))
     top -= ABOVE_NAME * unit if about_boxes else 0
     step, count = size * LINE + unit, len(forms[0])
@@ -360,7 +372,7 @@ def _columns(forms: Sequence[Sequence[str]], every: Sequence[Edges], about_boxes
     for side, x in (("right", right + (GAP + TAG) * unit), ("left", left - GAP * unit)):
         for texts in forms:
             yield side, [(x, at[n], text) for n, text in enumerate(texts)]
-    for texts in (*forms, [_fitting(text, size, end[0]) for text in forms[-1]]):
+    for texts in (*forms, [text if wide(text, size) <= end[0] else _fitting(less, size, end[0]) for text, less in zip(forms[-1], cuttable)]):
         x = max(0, min(left, end[0] - max(wide(text, size) for text in texts)))
         for start in (bottom + GAP * unit, top - GAP * unit - count * step):
             yield "", [(x, start + n * step, text) for n, text in enumerate(texts)]
@@ -398,11 +410,19 @@ class ShopRow:
     words: str
     colour: str
     since: str = ""  # how old what is shown there is, for a row that is remembered
+    past: str = ""  # said of a place that was empty when it was last seen
+
+    @property
+    def empty(self) -> bool:
+        """Whether the place can be past the list's end: it was empty when last seen, and nothing reads there now. An empty place in plain view is no unread row."""
+        return bool(self.past) and self.one.code != "in_view" and not {"read", "not_known"} & {self.one.facts.get(name) for name in ("name", "price", "count")}
 
     @property
     def forms(self) -> list[str]:
-        """Its line, whole and ever shorter, each with the reason."""
-        words = f"{self.number}. {self.words}"
+        """Its line, whole and ever shorter, each with the reason. Where nothing says that an item is at a place that was empty, each says so."""
+        words = f"{self.number}. {self.words}" + (f"; {self.past}" if self.past else "")
+        if self.empty:
+            return [cut(f"{words} [row {self.one.code}]", LONGEST_LINE), cut(words, LONGEST_LINE), f"{self.number}. perhaps past the list's end"]
         since = f"; {self.since}" if self.since else ""
         failed = [f"{name} {CAME[how]}" for name in ("name", "price", "count") if (how := self.one.facts.get(name)) in ("not_read", "not_known")]
         reason = f"{self.number}. {SHORT_ROW[self.one.code]}: {', '.join(failed)}" if self.one.code in ROW and self.words.startswith(ROW[self.one.code]) and failed else words
@@ -411,24 +431,23 @@ class ShopRow:
 
     @property
     def short(self) -> str:
-        return f"{self.number}. {SHORT_ROW.get(self.one.code, 'not read')}"
+        return f"{self.number}. {'no item?' if self.empty else SHORT_ROW.get(self.one.code, 'not read')}"
 
 
 def rows_beside(rows: Sequence[ShopRow], window: Edges, state: State, others: Sequence[Edges] = ()) -> Iterator[Text]:
     """The words of the rows of a shop, each level with its row and over nothing of `others`: left of the shop's window, since the item details open on the right, else right
-    of it. A line is shortened before it changes sides, as long as it keeps its reason. Then comes the short word alone, then a place inside the window beside the rows, and at
-    last the row's number, which a remembered row has already."""
+    of it. A line is shortened before it changes sides, as long as it keeps its reason. Then comes the short word alone, and at last the row's number, which a
+    remembered row has already."""
     unit, size, end = state.scale, 10 * state.scale * state.text_size, picture_end(state)
     gap, height = GAP * unit, size * LINE  # at the largest text size a line is lower than a row, so no two lines meet
     left, right = (window[0] - gap, True), (window[2] + gap, False)
-    inside = max((row.place[2] for row in rows), default=0) + gap, False
     for row in rows:
         _, top, _, bottom = row.place
         middle, small = (top + bottom - height) / 2, 8 * unit
         levels = (middle, top, bottom - height) if height < bottom - top else (middle,)
         lowest, highest = max(bottom, levels[0] + height), min(top, levels[0])
         near = [one for one in others if one[1] < lowest and one[3] > highest]
-        tries = [*product((left, right), row.forms, levels), *product((left, right), (row.short,), levels), *product((inside,), (*row.forms, row.short), levels)]
+        tries = [*product((left, right), row.forms, levels), *product((left, right), (row.short,), levels)]
         found = next((Text(x, y, text, row.colour, size, right=over) for (x, over), text, y in tries if free(rect(x, y, text, size, over), end, near)), None)
         if found is None:
             if row.since:

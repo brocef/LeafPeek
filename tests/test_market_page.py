@@ -560,7 +560,7 @@ def on_sale(name, price, bought=None, asked=None, why="few", **more):
 def open_shop(*rows, **given):
     """The rows stand in the shop's first slots."""
     placed = [one and {**one, "slot": n, "page": "top", "place": n} for n, one in enumerate(rows, 1)]
-    return {"open": True, "why": None, "seller": "Larkmoor", "title": "Scrolls and bits", "own": False, "days": 7, "rows": placed, **given}
+    return {"open": True, "why": None, "seller": "Larkmoor", "title": "Scrolls and bits", "own": False, "days": 7, "rows": placed, "list": 0, **given}
 
 
 SIX_ROWS = [on_sale("Opal", 880, 1000, 1100, id=7), on_sale("Topaz", 60, 50), on_sale("Garnet", 60, 60, sold=True), on_sale("Stone Golem Hat", 5_000_000, None, 4_000_000, category="Equip", id=9),

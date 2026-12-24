@@ -22,7 +22,6 @@ BOX = {"covered": NAME_COVERED, "no_dot": NO_NAME, "normal_size": TOO_SMALL}  # 
 STAYS = 2.0  # seconds that what was said stays after the box has closed
 LETTERS = 48  # of a line that the overlay's panel does not cut
 WORDS = {  # the page's two lines, what is and what to do, and the overlay's one
-    KEPT: (("Kept for this row.", ""), None),
     ROW_COVERED: (("The shop's row at this place cannot be read now.", "Move the mouse off the list for a moment."), "Move the mouse off the list to read the row"),
     PAGE_UNKNOWN: (("The shop's scroll bar could not be read, so the row is not certain.", "Move the mouse off the list, then hold it on the right end of the row."),
                    "Leave the list, then hold the row's right end"),
@@ -101,6 +100,7 @@ class UnderMouse:
     """What is said now. It is told of each new picture, and asked at each drawing."""
 
     def __init__(self) -> None:
+        self.until = ""  # until when a check is kept, where that is not for good (`Store.until`)
         self.forget()
 
     def forget(self) -> None:
@@ -191,6 +191,8 @@ class UnderMouse:
     @property
     def _words(self) -> tuple[tuple[str, str], str | None]:
         """The words of the reason that is given: the page's two lines, and the overlay's one."""
+        if self._why == KEPT:
+            return (f"Kept for this row{self.until}.", ""), None
         if self._why != STATS_UNREAD or not self._parts:
             return WORDS[self._why]
         first, *more = self._parts

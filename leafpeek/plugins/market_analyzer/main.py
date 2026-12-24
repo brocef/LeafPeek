@@ -312,6 +312,7 @@ class Analyzer:
     def open(self, store: Store, notice: str = "") -> None:
         """`notice` says what happened to the database, if anything did (`Store.opened`); it is shown on the panel."""
         self.store, self.notice, self.page = store, notice, Page(store, self.clock)
+        self._under.until = store.until
         store.clock = self.clock
         asked(store.counts, refused=None)  # reads all visits once, so that no drawing waits for that
         if notice:
@@ -475,7 +476,8 @@ class Analyzer:
         if self.store.unread != self._logged:
             self._logged = self.store.unread
             print("the records can be read again" if self._logged is None else f"the records cannot be read at the moment: {self._logged}")  # to the log
-        yield Row("Market Analyzer" if counted is None else f"Market Analyzer: {counted[0]} shop visits, {counted[1]} listings kept")
+        title = "Market Analyzer, until it stops" if self.store.until else "Market Analyzer"  # first, since the overlay's panel can cut the line's end
+        yield Row("Market Analyzer" if counted is None else f"{title}: {counted[0]} shop visits, {counted[1]} listings kept")
         for problem in self.problems(wrong):
             yield Row(problem, colour=RED)
         yield from shown
@@ -804,7 +806,7 @@ class Analyzer:
         name ("unfit"), no other piece like it was checked ("alone"), there are too "few" prices, or the records are "unread": the database refuses at the moment. A row that needs a hover has its `check` too, None while it has none. `slot` is its number in the shop, None while that is
         not certain, `page` where the list stands (`ShopSlots.page`), and `place` which row in sight it is, from 1. `rows` come with their checks and slots, all by the page of
         `RememberedShop`, those covered now too, so that a row that reads again has the check it had. `covered`: what `_covered` says of each.
-        Without a `seller` the shop says `why` nothing of it is recorded, and equipment that needs a hover has no check, since none is "kept"."""
+        `list` is the number of the list in sight (`ShopSlots.number`). Without a `seller` the shop says `why` nothing of it is recorded, and equipment that needs a hover has no check, since none is "kept"."""
         shown: list[dict[str, Any] | None] = []
         for place, (row, check, spot) in enumerate(rows, 1):
             if row is None:
@@ -817,7 +819,8 @@ class Analyzer:
             shown.append({"row": row, "covered": covered[place - 1] if covered else None, "sold": known.sold, "listed": known.listed, "few": few, "why": why,
                           "slot": slot[0] if slot is not None and slot[1] else None, "page": spot and spot[0], "place": place, **({"check": check} if hover and seller is not None else {})})
         title = title or (self.visits.open.title if self.visits.open is not None and seller is not None else "")
-        return {"open": True, "why": "seller not read" if seller is None else None, "seller": seller, "title": title, "own": mine, "days": days, "rows": shown}
+        return {"open": True, "why": "seller not read" if seller is None else None, "seller": seller, "title": title, "own": mine, "days": days, "rows": shown,
+                "list": self.slots.number}
 
     def _prices(self, row: ShopRow, group: groups.Group | None, seller: str | None, days: int, mine: bool) -> prices.GroupPrices:
         """What a row shows of its item's prices (`GroupPrices.beside`). For equipment that needs a hover, those of its piece's `group`, and none while that is

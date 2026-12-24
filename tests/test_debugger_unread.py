@@ -548,11 +548,12 @@ def test_a_shop_s_lines_stand_beside_its_window(left, side):
     assert all(abs((line[1] + line[3]) / 2 - (100 + 312 + 80 * n + 36)) < 1 for n, line in enumerate(lines))  # level with its row
 
 
-def test_without_room_beside_the_window_the_lines_do_not_lie_over_the_rows():
+def test_without_room_beside_the_window_each_row_has_its_number_alone():
+    """No line stands in the window: over the owner's stored pictures none ever had to."""
     state = shop_state([None] * 6, 1.0, area=Area(100, 100, 1024, 800, "", 2))
     state = replace(state, areas={**state.areas, "exp_text": Area(0, 0, 1130, 900, "", 2)})
-    lines = [_rect(one) for one in on_display(main.placed(state, main.Remembered())[0]) if isinstance(one, Text)]
-    assert len(lines) == 6 and all(100 + 10 + 398 <= line[0] < 100 + 1024 for line in lines)
+    texts = [one for one in on_display(main.placed(state, main.Remembered())[0]) if isinstance(one, Text)]
+    assert [one.text for one in texts] == list("123456") and not any(_meet(_rect(one), words.edges(row.place)) for one in texts for row in state.unread)
 
 
 def test_the_covered_rows_of_a_real_picture():
@@ -633,6 +634,29 @@ def test_a_line_is_shortened_as_far_as_it_must_be(room, said):
     drawn = on_display(main.placed(state, memory)[0])
     assert "row 2: covered: name and price read, count not read; from 1 s ago [player_shop row covered]" in [one.parts[0] for one in drawn if isinstance(one, Row)]
     assert [(one.text, one.colour) for one in drawn if isinstance(one, Text) and one.text == "2"] == [("2", main.REMEMBERED)]
+
+
+@pytest.mark.parametrize("room, said", [
+    (450, f"3. covered, nothing read; {main.PAST_THE_END} [row covered]"), (370, f"3. covered, nothing read; {main.PAST_THE_END}"), (200, "3. perhaps past the list's end"),
+    (90, "3. no item?"), (60, "3")])
+def test_a_shortened_line_never_says_that_an_item_is_past_the_list_s_end(room, said):
+    state, _ = shop_and_details((room + 512, 720), (3, NOTHING), left=room, mouse=(203, 1), parts=0)
+    memory, shop = main.Remembered(), state.values["player_shop"]
+    before = replace(state, values={"player_shop": replace(shop, value={**shop.value, "rows": SIX_ROWS[:2], "covered": [None] * 2}, read_at=1.0)}, unread=(), time=1.0, picture_time=1.0)
+    list(main.placed(before, memory)[0])
+    state = replace(state, values={**state.values, "player_shop": replace(shop, value={**shop.value, "rows": [*SIX_ROWS[:2], None], "covered": [None, None, True]})})
+    assert of_rows(state, memory)[3].text == said
+
+
+@pytest.mark.parametrize("room, code, facts, said", [
+    (370, "covered", NO_PRICE, "3. covered: price not read"), (90, "covered", NO_PRICE, "3. covered"), (520, "in_view", NO_COUNT, "3. not read: count not read"), (90, "in_view", {}, "3. not read"),
+    (90, "covered", {"name": "not_known"}, "3. covered"), (90, "perhaps_covered", NOTHING, "3. no item?")])
+def test_a_place_past_the_list_s_end_where_something_reads_is_not_called_empty(room, code, facts, said):
+    """The reader ends the list at an empty place in plain view, so one that it names there is none."""
+    one = Unread("player_shop", "row", code, {"row": 3, **facts}, (room + 5, 336, 199, 36))
+    row = words.ShopRow((room + 5, 336, room + 204, 372), "3", one, words.row_words(one), main.RED, past=main.PAST_THE_END)
+    state = State(1.0, {}, {"exp_text": Area(0, 0, room + 512, 720, "", 1)})
+    assert [text.text for text in words.rows_beside([row], (room, 100, room + 512, 500), state)] == [said]
 
 
 def test_a_line_moves_within_its_row_before_it_is_shortened():
@@ -743,6 +767,16 @@ def test_two_long_lines_on_a_small_screen_are_cut_to_it():
         assert any(len(one.text) > 3 for one in texts)
 
 
+def test_a_line_that_is_cut_loses_the_names_of_its_stats_before_its_end():
+    """What failed stands there. The panel has the names."""
+    parts = [Unread("descriptions", "stat", "value_unread", {"box": 1, "line": n, "lines": 6, "read": 4, "stat": stat}, (108, 60 + 110 + 16 * n, 216, 11)) for n, stat in ((2, "Knockback Chance"), (3, "Weapon Def."))]
+    named, short = "lines 2 (Knockback Chance) and 3 (Weapon Def.) of 6 found: label read, value not", "lines 2 and 3 of 6 found: label read, value not"
+    for wide, said in ((520, f"a. {named}"), (400, f"a. {short}")):
+        state = replace(with_boxes(100, top=60, size=(wide, 600)), unread=tuple(parts))
+        game, panel, _ = said_of(state)
+        assert game == [said] and panel == [f"a. under the mouse, {named} (4 of the 6 read) [descriptions stat value_unread]"]
+
+
 def test_where_the_details_fill_the_picture_each_part_has_its_letter_alone():
     state = with_boxes(5, 5 + d.BESIDE, top=20, count=3, size=(480, 290))
     texts = [one.text for one in on_display(main.unread(state)) if isinstance(one, Text)]
@@ -829,6 +863,20 @@ def test_a_place_that_cannot_be_drawn_is_left_out_and_counted(place):
     assert outlined == 1 + 1 and panel == ["a. dot does not read in 2 places (1 of its 2 places not outlined) [somebody.radar dot torn]"]
     outlined, panel = drawn_for_others(radar(place))
     assert outlined == 1 and panel == ["a. dot does not read (1 of its 1 place not outlined) [somebody.radar dot torn]"]
+
+
+@pytest.mark.parametrize("place", [(-90, 10, 50, 20), (10, -90, 50, 20), (1290, 10, 50, 20), (10, 730, 50, 20), (300, 300, 0, 0)])
+def test_the_panel_says_where_no_outline_can_be_seen(place):
+    """The picture is 1280 x 720."""
+    text = "outside the picture as far as is known, or of size 0, so perhaps without an outline to see"
+    _, panel = drawn_for_others(radar(place), radar((300, 300, 50, 20)))
+    assert panel == [f"a. dot does not read in 2 places (1 of its 2 places {text}) [somebody.radar dot torn]"]
+    _, panel = drawn_for_others(radar(place))
+    assert panel == [f"a. dot does not read (its place {text}) [somebody.radar dot torn]"]
+    x, y, wide, high = place
+    if wide:  # one that reaches into the picture
+        _, panel = drawn_for_others(radar((min(max(x, -40), 1270), min(max(y, -10), 710), wide, high)))
+        assert panel == ["a. dot does not read [somebody.radar dot torn]"]
 
 
 def test_more_parts_than_a_drawing_holds():
