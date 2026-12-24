@@ -103,12 +103,12 @@ Steps 1 and 3 share only the examples file, so two agents can build them side by
 - **After `nothing()` the next `look()` sends the whole view,** also when it is the same one as last. The overlay has dropped it, and `same` brings none back.
 - **A view must fit** *(added after the review)*: `scale` from 0.25 to 16, each side of `picture` from 1 to 16,384 or `picture` null, at most 200 plugins. The overlay passes over any other. So `look()` counts such a view as not
   sent, and says no `same` for it, which would hold the view before it.
-- **No timer of its own** for sending and trying again, which hangs on `look()` too: at most every 5 seconds. One timer gives up what has not joined 5 seconds after the connection opened *(added while building)*: else a mute program
-  at the port would leave the page at "connecting" for ever.
+- **No timer of its own** for sending and trying again, which hangs on `look()` too: at most every 5 seconds. One timer gives up what has not joined after 5 seconds *(added while building)*: else a mute program
+  at the port would leave the page at "connecting" for ever. They count from the beginning where the browser asks nobody, else from the player's Allow or the opened connection *(corrected in round 4)*.
 - **The library knows the permission** *(moved here from step 5)*, since only it tells Block from X. A try that nobody pressed for is made only when the browser need not ask.
 - **X and a closed program look the same** *(found while building)*: the browser asks only once something answers at the port, so both end with the code 1006 and "prompt". One sentence covers both.
 - **`takeCodes`** takes the code out of the address *(moved here from step 5)*, at the start and at each change behind `#`.
-- **It says whether a connection ever succeeded** (`current().reached`), for the permission in step 5.
+- **It says whether the browser still gave "prompt" while the page was connected** (`current().reached`), for the permission in step 5 *(corrected in round 4)*. The site keeps it after each change, true or false.
 - `proof.ts` uses `crypto.subtle`, which there is on `https` and on `localhost`.
 - When the connection ends without a word, it sends `{"type": "text_size", "size": null}` to the page's own host (`docs/displays.md`, "The overlay for a host somewhere else").
 - `less.ts` leaves out the fields that the spec names. **It leaves out and does not pick,** so that a key that a later overlay needs is not forgotten here.
