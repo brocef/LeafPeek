@@ -1310,8 +1310,8 @@ unseen. A helper that counts looks at a value goes by its `read_at`, since `visi
 
 The game state keeps **whole values only**. A value made of a list, such as a shop's rows, is read again whole in every picture: a
 picture in which the mouse covers one row is a new value in which that row is None, accepted at once, so the covered row is gone from
-the game state too. Keeping such a part is a program's own work, from its memory of earlier pictures (`leafpeek.helpers.covered`,
-section 8.4): the game state cannot tell which parts are "the same row" from one picture to the next, nor a covered row from an
+the game state too. Keeping such a part is a program's own work, from its memory of earlier pictures (`leafpeek.helpers.covered`
+and `RememberedShop`, section 8.4): the game state cannot tell which parts are "the same row" from one picture to the next, nor a covered row from an
 unreadable one, and filling covered rows in would change what every program receives, such as the sales the Market Analyzer counts
 from rows actually read.
 
@@ -1718,6 +1718,22 @@ happen to match is not caught. What the relaxed rule keeps must therefore be sho
 it in violet. The Market Analyzer draws its price labels unmarked, so it passes `unknown_differs=True`, and a key field unread in
 one picture only counts as a move; what it keeps then needs the bar read and unchanged in both pictures, the case the scroll bar
 thumb's rule (a later item) addresses. Since 2026-12-19 the bar is read more often, from its thumb alone, whatever covers the rest.
+
+**The covered rows of a player's shop** (`leafpeek/helpers/remembered.py`, asked by the owner 2026-12-23, decided 2026-12-24). `RememberedShop` follows the states and holds
+every page seen since the shop was opened. In doubt it shows nothing old and forgets nothing: the next sign brings the rows back. It is for showing only, never for storing.
+
+- **The bar names the page.** While the page is not left, its rows stay, also with every row covered. It counts as left once another page or no shop was in sight, a picture left the page
+  in doubt, or the helper was told nothing for more than 2 seconds.
+- **A page that comes back needs a row that agrees,** and none that differs. Within 60 seconds of the page's newest reading that row brings back all of it. Later it speaks only for itself
+  and those above it, since a row taken out moves only those below.
+- **The price of that minute** (decided 2026-12-24): a row taken out while another page was open can be shown until a row differs. So a row of a page that was left says so (`left`), and
+  is marked at once.
+- **With the bar covered** the page is the one where a row that is the only one of its kind there reads as before, and none otherwise. Where two pages fit, or only alike rows
+  agree, nothing old is shown. With no row either, the item under the mouse counts on its own remembered row alone, and only where the page has it once.
+- **A row taken out or put in on any page** forgets them all. Rows read without the bar have no page's name until the bar reads together with one of them.
+- **Another shop:** another seller or title, or 2 seconds and two pictures without one. While a seller that was read is covered, the title and a row must both agree.
+- **On 495 of Chrome's pictures from Windows** (`tools/count_remembered.py`), of the covered rows that were read before the web page kept 248 of 300 in other players' shops (172
+  of 301 before) and 118 of 121 in the own shop (44 before). None was wrong. For 37 only the rule's own signs say which page it was. Of the 15 lost, 13 are in shops whose seller never reads.
 
 **The true place of a row in a player's shop** (`leafpeek/helpers/shop_slots.py`, asked by the owner 2026-12-22). A player's shop shows six slots at a time, and its scroll
 bar turns whole pages, unlike an NPC shop's, which moves by rows (the owner). `ShopSlots` follows the states and gives each row its number in the shop: 7 to 12
@@ -2458,6 +2474,9 @@ is kept with the shop's visit and shown on the web page. It says in which price 
     counted, not followed, until play has shown where new rows go.
   - **How many lines:** a table has at most 10 in the item opened last and 5 in the others. When the page holds more than 18,000 letters or 1,450 entries, it is cut to 5 in all, then 3, then 3 in the last item alone, then to a line in place of each item, with nothing read again, since the host refuses a drawing of more than 20,000 or 1,500 whole.
   - **Known limits:** an open visit is written every 10 seconds, so an item in full says what "Shop open now" says up to 10 seconds later.
+- **Covered rows on the web page** (decided 2026-12-24) stay in "Shop open now" by `RememberedShop` (8.4), and each row's slot, check and open details go by its page alone. Once a row was
+  covered for a second, or at once where its page was left, its name and price have the look's `remembered` and "covered now", then "10 s ago", stands below the price: there no row gets higher. A bundle, which has its own words
+  there, has the tone, and the words when pointed at. The deal's chip keeps its colour. The labels on the game keep the stricter `covered.remember` and are unmarked. Nothing stored comes from either.
 - **Colours:** `canopy` on the look's `unknown`, on its `warning` for `could not read`, and a sold row's own colours on a sold row. The mark is the first label
   of its row and goes under an open description. The row under the mouse keeps its labels, since the box begins below the mouse (asked by the owner, 2026-12-22):
   the line naming an item's maker, which would begin the box higher and is not read, is left out of the box where the hand's point, or else the row that has the item's name, shows

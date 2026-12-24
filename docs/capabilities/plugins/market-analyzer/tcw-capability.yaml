@@ -98,6 +98,8 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   same place, or a shop full of them was set up anew, a row can keep the stats of the one before. A hover counts only when one row is certain: beside a row of the same name only part of the row''s height works.
   What is told of the item under the mouse has no reason where LeafPeek cannot tell it from one in my own inventory, as when every row it can be on is another item, or another row well above
   does not read. It has none either where the row or the scroll bar did not read with the mouse away; and a hover kept while I am on the next item already is told only by its row. A window of the game over the hovered
-  row that showed a piece of the same name just there can give the row that piece''s stats, if it goes within 3 seconds.'
+  row that showed a piece of the same name just there can give the row that piece''s stats, if it goes within 3 seconds.
+  On the web page a covered row says "Not read" where it is not certain that it still stands there: after I turned back to a page, until a row below it, or itself, reads; with the scroll bar covered
+  too, where two pages fit or only alike rows read; and while the seller''s name is covered, unless the title and a row read. A row that changes while it is covered shows its old value, marked, until it reads.'
 Subject:
 - leafpeek.taxonomy/app

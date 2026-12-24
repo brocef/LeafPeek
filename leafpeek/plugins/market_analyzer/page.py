@@ -210,6 +210,11 @@ def _stats(line: Mapping[str, Any]) -> Cell:
     return Cell(stats_words(line["check"]), note=note)
 
 
+def _covered(age: int) -> str:
+    """What a covered row says of itself below its price: "covered now", and from 10 seconds on when it was read. So short that it wraps on no page."""
+    return "covered now" if age < 10 else f"{age} s ago" if age < 60 else f"{age // 60} min ago"
+
+
 def named(name: str, item_id: Any, note: str | None = None) -> Cell:
     """An item's name with its icon: by its ID, or by its name where no ID is known."""
     known = isinstance(item_id, int) and is_number(item_id) and item_id >= 1
@@ -466,8 +471,13 @@ class Page:
                           for which, some in zip(prices.Values._fields if both else ("sold",), one["few"])]
                 note = stats_words(one["check"]) if "check" in one else None
                 where = self._settle(shop["seller"], one)
-                cells = [named(row.name, row.id, note), SOLD if row.sold else deal(percent(row.each, sold and sold.price), good, bad, plain=shop["own"]),
-                         money(row.each, note=prices.bundle_words(row.price, row.per_bundle)), *values]
+                name, price = named(row.name, row.id, note), money(row.each, note=prices.bundle_words(row.price, row.per_bundle))
+                if (age := one.get("covered")) is not None:
+                    # What was read of the row takes the tone, and the deal's chip keeps its own. The words stand below the price, where the market value beside
+                    # it has a line already, so no row gets higher under the mouse. A bundle has its own words there, and says it when it is pointed at
+                    said = {"tone": "remembered", "hint" if price.note else "note": _covered(age)}
+                    name, price = replace(name, tone="remembered"), replace(price, **said)
+                cells = [name, SOLD if row.sold else deal(percent(row.each, sold and sold.price), good, bad, plain=shop["own"]), price, *values]
                 rows.append(self._row(f"shop {where[2]} {words(row.name)}", row.name, cells, good, bad, plain=shop["own"], where=where))
             days = "day" if shop["days"] == 1 else f"{shop['days']} days"
             below = [*([verdict] if verdict else []), f"Prices are for one item. Market value: the last {days}, without this shop's own prices. "
