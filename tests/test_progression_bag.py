@@ -1238,7 +1238,8 @@ def test_a_thing_without_a_name_in_one_half_is_the_other_halfs():
     for first, second in (({12: UNNAMED}, caps(9, 12)), (caps(9, 12), {12: UNNAMED})):
         player = Larger().tour(caps(5, 12)).close()
         player.half(first, TOP).half(second, END)
-        assert player.gained() == 4 and player.bag.checked(CAP) and player.bag.looked()[WHOLE] == player.time
+        assert player.gained() == 4 and player.bag.looked()[WHOLE] == player.time
+        assert not player.bag.checked(CAP)  # nobody can tell this from a nameless stack that went elsewhere
 
 
 def test_nothing_fits_in_a_much_larger_tab():
@@ -1579,3 +1580,15 @@ def test_one_drop_after_scrolling_back_counts_once_with_the_hand_over_the_tab(to
         player.told(after=0.2)
     player.half(after, TOP, 1.0).half(after, TOP, 1.0, covered={5}).close().half(after, TOP, covered={5}).half(after, END)
     assert player.gained() == 1
+
+
+def test_no_mark_beside_a_stack_that_got_its_name_while_it_was_moved():
+    """It looks like a new thing then, all of it gained. The first look had no such name, only something without one."""
+    player = Player().show({15: UNNAMED}).close(16).show({15: UNNAMED})
+    player.show({}, 1.0, covered={6}).show(caps(73, 6), 0.5).show({}, 3.0, covered={29}).show(caps(74, 29))
+    assert player.bag.looked()[WHOLE] == player.time and not player.bag.checked(CAP)
+
+
+def test_a_name_that_is_gone_for_a_moment_leaves_the_mark():
+    player = Player().show(caps(5)).close().show(caps(9)).show({0: UNNAMED}, 1.0).show(caps(9))
+    assert player.gained() == 4 and player.bag.checked(CAP)

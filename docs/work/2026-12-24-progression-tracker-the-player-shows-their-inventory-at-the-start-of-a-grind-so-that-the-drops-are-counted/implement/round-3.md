@@ -114,9 +114,12 @@ A fresh reviewer read everything since bd58b83c and found no fault in the newest
 - **Mended: `items 0` without `at least`** where every message was missed and the tabs were first shown late, or again after a shop. The sum is now without it only if all three tabs were seen whole soon after Start, before any message, and
   without a shop or a pause since.
 - **Mended after the full run:** the tracker asked by itself which system it runs on. `leafpeek.platform.in_a_web_page` says it now.
+- **Mended after the Mac ran the reviewer's play (`sim2.py`, on the branch `bag-review-script`):** a stack without a name that got one while it was moved about looked like a new item, and once it had the mark with a count 58 too high. There is no
+  mark any more once anything in the tab had no name for longer than a moment. In 3,000 grinds of that scene there were 2 wrong marks before, and none now; about one mark in five goes there, all in tabs with nameless things.
 
 Left as they are, all rare:
 
+- In that same scene, a fifth of the places without names and stacks moved all the time, 28 of 12,000 counts are still too high, by up to a whole stack, with `at least` and without a mark.
 - A piece of equipment lands at the top while the end of a tab of 40 is first shown, is told, and one of the same name lies only at the end: 2 instead of 1, without a mark.
 - If `current.json` cannot be written during the wait at End, the wait is cut from 60 to 10 seconds, and if it never can be, it did not end within 600. That is older than this work.
 - A bundle that has just dropped is thrown down, and an equal one drops within the same second: 15 instead of 30. The pictures cannot tell the two apart.

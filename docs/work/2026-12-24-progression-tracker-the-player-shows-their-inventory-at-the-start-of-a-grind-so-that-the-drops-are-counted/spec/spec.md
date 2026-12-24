@@ -37,6 +37,7 @@ Messages from before the first look and after the newest one are added.
   A change that only the newest picture shows waits for a second one. The look is then only as new as the last picture before that change, so a message after it still counts.
 - **A message** belongs to a look if it was told before it, or comes within 4 seconds after it and the bag had already risen by it.
 - **A new name** in a tab with unnamed things begins at its present count: it may only just have been learned.
+- **No mark once anything in the tab had no name,** longer than for a moment, also if it has one by now: a stack that gets its name while it is moved looks like a new one, all of it gained.
 - **A thing without a name that was moved** can be any that came. So when one left its place, what rose is no gain unless it is told. One that has its name again in the same place was not moved.
 - **A covered place** keeps its item until something in the tab may have been moved, or that item's count changes.
 - **Each part of a larger tab** is compared only with itself. A stack new to a part is not counted there, nor is a rise after some of that item left a place: it may have been carried.

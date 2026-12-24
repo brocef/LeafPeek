@@ -269,6 +269,7 @@ class Bag:
         self._openings = 0  # how often the tab came into sight, in whichever part
         self._visit = 0
         self._unnamed = 0
+        self._nameless = False  # whether anything in the tab had no name at any time, longer than for a moment
         self._rows: int | None = None  # how many rows further down the end of a larger tab lies than its top, once that is known
 
     # What comes in
@@ -429,12 +430,10 @@ class Bag:
 
     def checked(self, name: str) -> bool:
         """Whether the count is the difference between two looks at the whole tab, the first soon after Start and before any message. A thing
-        without a name can be more of anything, so beside one there is no mark. Nor is there one after a message of several: what is collected drops
+        without a name can be more of anything, so there is none once one was seen, also if it has a name by now or lies elsewhere. Nor is there one after a message of several: what is collected drops
         one at a time, so they had been thrown down, or were given."""
         whole = self._stretches[-1].sights.get(WHOLE)
-        if self.tab != "etc" or name in self._several or whole is None or not whole.settled or whole.changed or name not in whole.newest or name in whole.fell | whole.unsure:
-            return False
-        if whole.first[name].unnamed or any(place == UNNAMED for place, _ in whole.places):
+        if self.tab != "etc" or self._nameless or name in self._several or whole is None or not whole.settled or whole.changed or name not in whole.newest or name in whole.fell | whole.unsure:
             return False
         if whole.newest[name].at < whole.at - FRESH or self._of_parts(self._stretches[-1], name, whole.before)[0]:
             return False
@@ -483,6 +482,7 @@ class Bag:
                 changes.append((last, place))
                 lacking.append(i)
             self._places[i], self._last[i] = (place, time), place
+            self._nameless = self._nameless or place == UNNAMED
         for i in lacking:
             of, gone = self._left.get((self._part, i), ("", None))
             if gone is not None and self._came[of] == gone.came:  # not picked up by now, as this picture lacks them too

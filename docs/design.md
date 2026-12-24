@@ -2313,7 +2313,7 @@ they came. While the inventory is closed each message counts at once. A tab in s
   `leafpeek browser-app` asks there although it reads none either: no plugin is told where the pictures come from, and `Not now` is beside the line.
 - **Where the rule cannot know, it takes the lower number, `at least` and no mark** (decided 2026-12-24, after a second review found five ways to count too high). So a rise that nobody told of is no gain when a thing without
   a name left its place, when some of the item had left a place of a larger tab, and for equipment while the tab stays in sight or when another piece went. A piece taken off while the tab was closed does count: nothing tells it from a drop.
-- **`checked in your bag`** stands only beside a difference between two looks at the whole etc tab, the first within 60 seconds of Start and before any message, with a name for everything in it and no message of several.
+- **`checked in your bag`** stands only beside a difference between two looks at the whole etc tab, the first within 60 seconds of Start and before any message, where everything had a name all the time since Start, and with no message of several.
   What came out of the storage or from a trade is in that difference too.
 
 Tried on 400 made-up grinds of ten minutes a case with 30% of the messages missed, for things that are only collected (`tests/made_up_grinds.py`; the item's `plan/model/model.py` prints them all):
