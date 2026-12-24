@@ -31,4 +31,4 @@ Codex had reached its limit, so a second reviewer agent took its place, as the o
 
 In the spec under "known": a rollback behind this version after a damage, a first copy that refused saves while an old tab goes on, an old page that is closed in the middle of its deletion, and the size shown after an old tab's save.
 
-Merged into `main` on 23 December 2026, 5672c1ca. Not online yet.
+Merged into `main` on 23 December 2026, 5672c1ca. Online at the official site since 23 December 2026, 23:29 EST (a1cd146f).

@@ -28,4 +28,4 @@ Codex had reached its limit, so a second reviewer agent took its place, as the o
 
 Two of the Python tests failed first, on both computers alike: one gave the browser too few of the library's files, and one read a file without naming its encoding. Both tests were mended, with 83c3f282.
 
-Merged into `main` on 23 December 2026, 5672c1ca. Not online yet.
+Merged into `main` on 23 December 2026, 5672c1ca. Online at the official site since 23 December 2026, 23:29 EST (a1cd146f).
