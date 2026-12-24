@@ -1107,6 +1107,38 @@ def test_the_reader_says_which_system_each_picture_comes_from(share):
                     "The shared pictures come from a browser on a system LeafPeek does not know (not told)."]
 
 
+def test_the_reader_says_what_kind_of_share_each_picture_comes_from(share):
+    """"The game's place", criterion 1, for `browser-app`: set before the picture reaches `next()`."""
+    frames = SharedInput(share.address)
+    assert frames.surface is None
+    frames.open()
+    try:
+        for shade, about, surface in ((1, {"surface": "window"}, "window"), (2, {"surface": "monitor"}, "monitor"), (3, {}, None)):
+            assert post(share, picture(shade), about) == 204
+            assert int(within(frames).pixels[0, 0, 0]) == shade and frames.surface == surface
+    finally:
+        frames.close()
+
+
+def test_the_app_s_view_says_what_is_shared(share, short_questions, tmp_path):
+    host = browser_app.host_for(tmp_path, tmp_path, share.address)
+    host.start()
+    try:
+        share.put(PNG, {"surface": "browser"})
+        waiting.until(lambda: host.view()["share"] == {"surface": "browser"}, 10, "the view named the kind of share")
+    finally:
+        host.stop()
+
+
+def test_the_page_sends_the_kind_of_share_and_asks_for_a_large_picture():
+    """"The game's place", criterion 3: as the browser says it, by both ways of sending; and Chrome makes no large window smaller."""
+    page = browser_share.PAGE.read_text(encoding="utf-8")
+    assert 'getDisplayMedia({video: {displaySurface: "window", width: {max: 8192}, height: {max: 8192}}, audio: false})' in page
+    assert "const surface = track.getSettings().displaySurface;" in page
+    assert "browser, surface, worker: true" in page and "about.surface = surface;" in page
+    assert "surface, pace: PACE_MS" in page and "({origin, browser, surface, pace, again, visible} = m);" in page  # the worker is told
+
+
 def test_a_picture_that_cannot_be_read_leaves_the_system_as_it_was(share, short_questions, monkeypatch):
     """Build instruction 3: Win32, a broken picture said to come from a Mac, then Win32 again."""
     broken = b"\x89PNG\r\n\x1a\nnot a picture"

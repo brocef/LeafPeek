@@ -3,12 +3,12 @@
 // b8ff6acdaecdca372f4bcb7ad3f6a71f9c5b9e65e020ee1582ad84b525fe2eac web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
-// 85068117923b750fa635b647e1da76cde0f0ce2b3ee20c4b4828d89dd9db49fe web/library/src/reader/reading.ts
+// bea4f192a52b2897949fdbcd2b961f7d04bb66f978fd94157057d8a1aaf74f3c web/library/src/reader/reading.ts
 // c2a4fb81c660adf7e337a0380572ef29812b998aaab4a86425986d08afa795fe web/library/src/reader/store.ts
-// 4409c5ab345bff4d9c9cc7c388852558ad9f47aa2c6c1c08d90e376e38545a95 web/library/src/reader/worker.ts
+// 0506ff0df63cbf40ea9f625de056a1172cfba0ab12b81f1150e27416e8496857 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// 8d8499db7c52dbc7732c9eefcceaace4cd80e76eb0c2693e22d5153700d1aa01 the rest of this file
+// 70ebf874db02d7e439f93f5208fd92e7e2e141b471ee54718acda0662e916a7f the rest of this file
 // ../library/src/reader/hold.ts
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
 var PATIENCE = 5e3;
@@ -484,7 +484,7 @@ var Reading = class {
 		this.core = core;
 		this.tell({ type: "ready" });
 		const share = this.share;
-		if (share) this.try(() => core.sharedFrom(share.browser));
+		if (share) this.try(() => core.sharedFrom(share.browser, share.surface));
 		if (this.begins) this.begin();
 		this.rest();
 		if (share) {
@@ -494,7 +494,7 @@ var Reading = class {
 		this.wake();
 	}
 	/** Reads a share until it ends. A page hands over one at a time. */
-	follow(pictures, browser) {
+	follow(pictures, browser, surface) {
 		const now = performance.now();
 		const newest = new NewestPicture(pictures, {
 			arrived: () => this.wake(),
@@ -503,6 +503,7 @@ var Reading = class {
 		this.share = {
 			newest,
 			browser,
+			surface,
 			pace: new Pace(),
 			began: now,
 			taken: [],
@@ -519,7 +520,7 @@ var Reading = class {
 				hidden: this.hidden
 			}
 		};
-		if (this.core) this.try(() => this.core.sharedFrom(browser));
+		if (this.core) this.try(() => this.core.sharedFrom(browser, surface));
 	}
 	send(ask, message) {
 		if (!this.core || this.failed) return;
@@ -917,7 +918,7 @@ function coreOf(python, checking) {
 		return pen.getImageData(0, 0, width, height);
 	}
 	return {
-		sharedFrom: (browser) => reader.shared_from(browser),
+		sharedFrom: (browser, surface) => reader.shared_from(browser, surface),
 		picture(picture) {
 			const { data, width, height } = pixelsOf(picture);
 			return steps(read(reader, data, width, height));
@@ -937,7 +938,7 @@ function coreOf(python, checking) {
 }
 page.onmessage = ({ data }) => {
 	if (data.type === "load") load(data.checking, data.keep).then((core) => reading.start(core)).catch((error) => reading.fail(error));
-	else if (data.type === "share") reading.follow(data.pictures, data.browser);
+	else if (data.type === "share") reading.follow(data.pictures, data.browser, data.surface);
 	else if (data.type === "begin") reading.begin();
 	else if (data.type === "go_on") keeping?.goOn(data.answer);
 	else if (data.type === "finish") finish().catch(String).then((why) => tell({

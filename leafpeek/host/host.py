@@ -43,6 +43,7 @@ TOLD = 10.0  # seconds for which the view's notice shows a problem with the sett
 ADDED = declared.ADDED  # the setting the core gives every plugin
 _BEGIN = object()  # among the messages, where `begin` was called; no display can send it
 MOST_WANTED = 500  # items' icons a display may ask for in one message
+SURFACES = ("window", "monitor", "browser")  # the kinds of share that displays know, in the browser's words: a window, a whole screen, a tab
 LONGEST_TYPED = 200  # letters a display may pass on from an `input` part
 # What the view's `values` can hold, by the game state's own names.
 STATUS_BAR_VALUES = ("level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max", "character_name", "character_name_folded", "job")
@@ -123,7 +124,8 @@ class Host:
         self.logs = self.folder / "logs"
         if icons is not None:
             icons.turn(self._values[CORE]["item_icons"])
-        self._frames = frames
+        self._frames, self._browser = frames, browser
+        self._odd_surfaces: set[str | None] = set()  # what browsers said they share that no display knows, once it was logged
         if RATE_SETTING in self._values[CORE]:
             frames.set_rate(self._values[CORE][RATE_SETTING])
         chosen, problem = font_set_of(self._values[CORE].get("font_set", "auto"))
@@ -296,8 +298,22 @@ class Host:
                 "declarations": self._declarations(),
                 "plugins": [self._plugin_view(p, drawing) for p, drawing in plugins],
                 "icons": self._icons.versions(frozenset().union(*(drawing.items for _, drawing in plugins))) if self._icons is not None else None,
-                "text_size": self._text_size, "earlier": self._earlier(),
+                "text_size": self._text_size, "earlier": self._earlier(), "share": self._share(),
                 "unsaved": self._unsaved()}  # after the values: a change is marked before its value is here, so none looks saved
+
+    def _share(self) -> dict[str, str] | None:
+        """What kind of share the pictures come from, or None when they come from no browser. A display that draws on the game needs it: a
+        picture of a window holds its title bar, and one of a screen or a tab says nothing of where the game is. `said` comes from a page."""
+        if not self._browser:
+            return None
+        said = self._frames.surface
+        if said in SURFACES:
+            return {"surface": said}
+        odd = None if said in (None, "unknown") else str(said)[:40]  # "unknown" is the share kit's word for a browser that did not say
+        if odd not in self._odd_surfaces and self.engine.state.picture is not None:  # before any picture, nobody can have said anything
+            self._odd_surfaces.add(odd)
+            log.info("the browser did not say whether it shares a window" if odd is None else f"the browser shares something that LeafPeek does not know: {odd!r}")
+        return {"surface": "unknown"}
 
     def _earlier(self) -> dict[str, dict[str, Any]]:
         """What the player chose before the overlay kept its own settings, by owner, for an overlay that has no choice of its own yet: such

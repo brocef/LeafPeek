@@ -35,7 +35,7 @@ let pending = null;  // without a worker: a frame asked for and not yet given (C
 // The worker reads every frame Chrome gives, keeps only the newest and closes the rest, and sends one at most every PACE_MS,
 // never starting one before the last was sent.
 function sendingWorker() {
-  let reader = null, origin = "", browser = "", pace = 500, again = 1000, visible = "visible";
+  let reader = null, origin = "", browser = "", surface, pace = 500, again = 1000, visible = "visible";
   let newest = null, newestGap = null, lastGiven = null, ended = false, stopping = false;
   let wake = () => {};
   const waitFor = ms => new Promise(r => { const t = setTimeout(r, Math.max(0, ms)); wake = () => { clearTimeout(t); r(); }; });
@@ -97,7 +97,7 @@ function sendingWorker() {
           frame.close();  // closing a closed frame does nothing
         }
       }
-      const about = {...last.about, browser, worker: true, visible, ...(sendMs === null ? {} : {send_ms: sendMs}), ...(changed ? {} : {again: true})};
+      const about = {...last.about, browser, surface, worker: true, visible, ...(sendMs === null ? {} : {send_ms: sendMs}), ...(changed ? {} : {again: true})};
       try {
         const answer = await send(last, about);
         sendMs = answer.ms;
@@ -118,7 +118,7 @@ function sendingWorker() {
   onmessage = e => {
     const m = e.data;
     if (m.readable) {
-      ({origin, browser, pace, again, visible} = m);
+      ({origin, browser, surface, pace, again, visible} = m);
       reader = m.readable.getReader();
       run().catch(error => postMessage({broken: String(error && error.message || error)}));
     } else if (m.visible) {
@@ -155,7 +155,7 @@ function shown(sent, failed, line) {
 }
 
 // Starts the worker on the shared track; false, with nothing taken, when this browser cannot.
-function startWorker(stream, track) {
+function startWorker(stream, track, surface) {
   if (typeof MediaStreamTrackProcessor !== "function" || typeof Worker !== "function") return false;
   let readable, started;
   try {
@@ -167,7 +167,7 @@ function startWorker(stream, track) {
       URL.revokeObjectURL(code);  // the worker has its code once it is made
     }
     // A worker made from a Blob has no address of its own to send to: it is given the page's.
-    started.postMessage({readable, origin: location.origin, browser: browserName, pace: PACE_MS, again: AGAIN_MS,
+    started.postMessage({readable, origin: location.origin, browser: browserName, surface, pace: PACE_MS, again: AGAIN_MS,
                          visible: document.visibilityState}, [readable]);
   } catch (error) {
     if (started) started.terminate();
@@ -223,7 +223,8 @@ async function oneFrame(reader, video) {
 document.getElementById("share").onclick = async () => {
   let stream;
   try {
-    stream = await navigator.mediaDevices.getDisplayMedia({video: {displaySurface: "window"}, audio: false});
+    // The largest size: without it, Chrome makes the picture of a large window smaller.
+    stream = await navigator.mediaDevices.getDisplayMedia({video: {displaySurface: "window", width: {max: 8192}, height: {max: 8192}}, audio: false});
   } catch (error) {
     statusText.textContent = "Sharing was not started: " + error.message;
     return;
@@ -236,7 +237,8 @@ document.getElementById("share").onclick = async () => {
   stop.onclick = () => end(stream, "Sharing stopped. You can share again, or close this page.");
   const track = stream.getVideoTracks()[0];
   track.onended = () => { if (!stopped) end(stream, "The browser stopped sharing. Press the button to share again."); };
-  if (startWorker(stream, track)) return;
+  const surface = track.getSettings().displaySurface;  // a window, a whole screen or a tab: the view tells it to an overlay
+  if (startWorker(stream, track, surface)) return;
   // A browser that cannot send from a worker sends from the page, as before 2026-12-18.
   let reader = null, video = null;
   if (typeof MediaStreamTrackProcessor === "function") {
@@ -259,6 +261,7 @@ document.getElementById("share").onclick = async () => {
         const png = await canvas.convertToBlob({type: "image/png"});
         about.png_ms = Math.round(performance.now() - encoding);
         about.browser = browserName;
+        about.surface = surface;
         about.worker = false;
         last = {png, about, size: `${canvas.width} × ${canvas.height}`};
       }

@@ -101,6 +101,21 @@ def test_a_picture_sent_again_is_no_new_look_and_none_is_left_after_the_share(re
     assert state.picture_time == seen and reader._frames.pictures_from == "windows"
 
 
+def test_each_share_says_its_kind(reader):
+    """"The game's place", criterion 1: the kind goes into the view with the share, and a share that says none has none left from the one before."""
+    def kind():
+        return reader.host.view()["share"]
+
+    assert kind() == {"surface": "unknown"}  # the fixture's page did not say
+    for said, surface in (("window", "window"), ("monitor", "monitor"), ("browser", "browser"), ("application", "unknown")):
+        reader.shared_from("Google Chrome 159 on Win32", said)
+        assert kind() == {"surface": surface}
+    reader.shared_from("Google Chrome 159 on Win32", "window")
+    assert json.loads(given(reader, shared())["view"])["share"] == {"surface": "window"}
+    reader.shared_from("Google Chrome 159 on Win32")
+    assert kind() == {"surface": "unknown"}
+
+
 def test_a_picture_that_is_too_large_is_refused_with_its_size_and_the_next_one_is_read(reader, monkeypatch):
     monkeypatch.setattr("leafpeek.engine.inputs.LARGEST", 1000)
     assert given(reader, shared())["refused"].startswith("LeafPeek did not take a picture of 2560 × 1440: ")

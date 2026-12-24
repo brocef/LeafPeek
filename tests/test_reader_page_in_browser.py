@@ -74,6 +74,7 @@ def test_the_small_page_reads_a_canvas_and_shows_what_it_read(tmp_path):
     assert "Blue Moon" in seen["debuggerPage"] and "Kerning City" in seen["debuggerPage"]
     assert re.match(r"\d\.\d pictures a second · \d+ ms for the last · 2560 × 1440", seen["numbers"])
     assert seen["after"] == "Ready." and seen["shares"] == 2
+    assert seen["share"] == {"surface": "window"}  # "The game's place", criterion 1: from the share kit through the worker into Python, and back in the view
 
 
 def test_the_reader_s_worker_reaches_nothing_but_what_lies_beside_it(tmp_path):

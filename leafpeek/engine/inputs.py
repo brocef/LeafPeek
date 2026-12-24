@@ -67,6 +67,10 @@ class FrameInput(ABC):
     # Development plugin shows only the collection tasks for it (docs/recordings.md, "Collection tasks"), and the engine reads
     # them with that computer's letters (design section 9).
     pictures_from: str | None = None
+    # What the browser shares, in its own word: "window", "monitor" (a whole screen) or "browser" (a tab). None when it said nothing, or the
+    # pictures come from no browser. A program that hands pictures over sets it before the first picture of a share; the view's `share` tells
+    # displays (docs/displays.md).
+    surface: str | None = None
     # How many pictures a second this input takes itself while the player chose nothing, or None when something else sets the pace: a
     # program that hands pictures over, or a recording. Only with a number does a host have the setting `pictures_per_second`.
     usual_rate: int | None = None

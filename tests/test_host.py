@@ -840,7 +840,7 @@ def test_the_view_says_how_reading_goes(tmp_path):
     """Criteria 5 and 6, and 13's keys: observations go straight to the engine, so no thread and no real time is involved."""
     host = leafpeek.Host(PushInput(), tmp_path / "player", [], local=True)
     view = host.view()
-    assert set(view) == OLD_KEYS | {"reading", "declarations", "values", "unsaved", "icons", "text_size", "earlier"}
+    assert set(view) == OLD_KEYS | {"reading", "declarations", "values", "unsaved", "icons", "text_size", "earlier", "share"}
     assert {key for p in view["plugins"] for key in p} == OLD_PLUGIN_KEYS | {"settings", "own_page", "web_panel", "groups"}
     assert view["reading"] == {"state": "waiting", "reason": None, "per_second": None}
     assert json.dumps(host.view(), allow_nan=False) == json.dumps(host.view(), allow_nan=False)
@@ -853,6 +853,30 @@ def test_the_view_says_how_reading_goes(tmp_path):
     host.engine.process(Observation(7.0, None, None, CaptureReason.WINDOW_GONE))
     assert host.view()["reading"] == {"state": "no_picture", "reason": "window_gone", "per_second": None}
     json.dumps(host.view(), allow_nan=False)
+
+
+@pytest.mark.parametrize("said, surface, line", [
+    ("window", "window", None), ("monitor", "monitor", None), ("browser", "browser", None),
+    (None, "unknown", "the browser did not say whether it shares a window"),
+    ("unknown", "unknown", "the browser did not say whether it shares a window"),  # as the share kit puts it
+    ("application", "unknown", "the browser shares something that LeafPeek does not know: 'application'"),
+    ("window\n" + "x" * 100, "unknown", "the browser shares something that LeafPeek does not know: 'window\\n" + "x" * 33 + "'"),
+])
+def test_the_view_says_what_kind_of_share_its_pictures_come_from(tmp_path, caplog, said, surface, line):
+    """"The game's place", criterion 1. What a page says is logged once, cut, on one line, and only once a picture came: before, nobody can have said anything."""
+    caplog.set_level(logging.INFO)
+    host = leafpeek.Host(frames := PushInput(), tmp_path, browser=True)
+    frames.surface = said
+    assert host.view()["share"] == {"surface": surface} and "the browser" not in caplog.text
+    host.engine.process(Observation(0.0, GameWindow(0, "", "", Rect(0, 0, 64, 48), Size(64, 48)), np.zeros((48, 64, 3), np.uint8), None))
+    assert host.view()["share"] == host.view()["share"] == {"surface": surface}
+    assert [r.getMessage() for r in caplog.records if r.getMessage().startswith("the browser")] == ([line] if line else [])
+
+
+def test_pictures_that_come_from_no_browser_are_no_share(tmp_path):
+    host = leafpeek.Host(frames := PushInput(), tmp_path)
+    frames.surface = "window"
+    assert host.view()["share"] is None
 
 
 def test_the_view_says_which_plugins_have_a_page_of_their_own(tmp_path):
