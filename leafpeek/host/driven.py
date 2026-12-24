@@ -30,7 +30,9 @@ from leafpeek.host.host import Host
 
 log = logging.getLogger(__name__)
 PACKAGE = Path(leafpeek.__file__).parent
-PLACE = re.compile(r'  File "(.+)", line (\d+), in ')  # of a traceback
+PLACE = re.compile(r'  File "(.+)", line ([0-9]{1,6}), in ')  # of a traceback
+# LeafPeek's own files, as a traceback names them. An error's message can hold a line that looks like a place, with whatever the plugin read as its file.
+OWN = {str(path): path.relative_to(PACKAGE).as_posix() for path in PACKAGE.rglob("*.py")}
 PLACES = 10  # the last ones, where it broke
 
 
@@ -185,8 +187,8 @@ class SamePython(bridge._Process):
             if real is not None:
                 _, sys.stdout, sys.stderr = real
             super()._their_line(chunk, cut)
-            if (place := PLACE.match(chunk.decode("utf-8", "replace"))) and Path(place[1]).is_relative_to(PACKAGE):
-                self._places.append(f"{Path(place[1]).relative_to(PACKAGE).as_posix()}:{place[2]}")
+            if (place := PLACE.match(chunk.decode("utf-8", "replace"))) and (name := OWN.get(place[1])):
+                self._places.append(f"{name}:{place[2]}")
         finally:
             self._writing.discard(me)
             if real is not None:

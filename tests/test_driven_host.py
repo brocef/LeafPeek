@@ -24,6 +24,8 @@ def picture(value=90, width=640, height=360):
 
 
 SAYS = """
+import os
+import leafpeek
 from leafpeek.plugin import Button, Plugin, Row
 plugin, seen, clicks = Plugin(), [], []
 for kind in ("game_window_found", "capture_paused"):
@@ -35,7 +37,9 @@ def clicked(id):
         try:
             Row(**{"QUARMBY": 1})
         except TypeError as error:
-            raise ValueError("QUARMBY") from error
+            package = os.path.dirname(leafpeek.__file__)
+            lines = [f'  File "{os.path.join(package, name)}", line 3, in x' for name in ("QUARMBY.py", "quarmby.py", "../quarmby.py", "quarmby")]
+            raise ValueError("\\n".join(["QUARMBY", *lines])) from error
     if id == "stop":
         raise KeyboardInterrupt
     clicks.append(id)
@@ -304,7 +308,7 @@ def test_the_log_names_the_places_in_leafpeek_where_a_plugin_broke_and_nothing_t
     (line,) = [line for line in log_of(host).splitlines() if " broke at " in line]
     # The form that official-web-app/shared/feedback.ts looks for.
     assert re.search(r" WARNING host\.driven: the plugin says broke at plugin\.py:\d+( [a-z0-9_/]+\.py:\d+)*$", line)
-    assert "QUARMBY" not in log_of(host)
+    assert "quarmby" not in log_of(host).lower()
 
 
 def test_after_any_other_error_the_next_step_does_what_was_left(make, monkeypatch):
