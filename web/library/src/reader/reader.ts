@@ -47,8 +47,8 @@ export const SLOW: Readonly<Record<Slow, string>> = {
   "too slow": "This computer is too slow to read the game in the browser.",
 };
 
-/** What the page needs of a share of the share kit. */
-export type ReadShare = Pick<Share, "pictures" | "browser" | "ended" | "stop">;
+/** What the page needs of a share of the share kit. Without `source`, the view says that the kind of share is not known (`share`), and an overlay then draws nothing on the game. */
+export type ReadShare = Pick<Share, "pictures" | "browser" | "ended" | "stop"> & Partial<Pick<Share, "source">>;
 
 class Told {
   private readonly listeners = new Set<() => void>();
@@ -126,7 +126,8 @@ export class BrowserReader {
       throw new Error(this.runs() && !this.ending ? "LeafPeek already reads a share." : NOT_RUNNING);
     }
     try {
-      this.post({ type: "share", pictures: share.pictures, browser: share.browser }, [share.pictures]);
+      const surface = share.source?.().surface;
+      this.post({ type: "share", pictures: share.pictures, browser: share.browser, ...(surface && { surface }) }, [share.pictures]);
     } catch (error) {
       share.stop();
       throw error;

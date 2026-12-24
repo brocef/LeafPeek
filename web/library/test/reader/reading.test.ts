@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tellLines } from "../../src/reader/lines.js";
 import type { FromReader } from "../../src/reader/messages.js";
 import { type Core, Reading, type Step } from "../../src/reader/reading.js";
+import type { Surface } from "../../src/share/share.js";
 
 const TICK = 10; // milliseconds
 
@@ -30,9 +31,9 @@ function made({ every = 100, reads = 60 } = {}) {
   const reading = new Reading((message) => told.push(message), stepped);
   let source!: ReadableStreamDefaultController<unknown>, next = 0;
   const cancelled = vi.fn();
-  const share = () => {
+  const share = (surface?: Surface) => {
     next = performance.now();
-    reading.follow(new ReadableStream<unknown>({ start: (controller) => void (source = controller), cancel: cancelled }) as ReadableStream<VideoFrame>, "Google Chrome 159 on Win32");
+    reading.follow(new ReadableStream<unknown>({ start: (controller) => void (source = controller), cancel: cancelled }) as ReadableStream<VideoFrame>, "Google Chrome 159 on Win32", surface);
   };
   const run = async (milliseconds: number) => {
     const end = performance.now() + milliseconds;
@@ -263,7 +264,7 @@ describe("a share before Python is there", () => {
   it("throws older pictures away, reads the newest, and does not count the time to load", async () => {
     const { log } = quietConsole();
     const game = made();
-    game.share();
+    game.share("window");
     await game.run(70_000);
     expect(game.given.filter(({ close }) => close.mock.calls.length === 0).length).toBe(1);
     game.core.step.mockImplementationOnce(() => {
@@ -271,7 +272,7 @@ describe("a share before Python is there", () => {
       return { view: null, refused: null, error: null, per_second: 2 };
     });
     game.reading.start(game.core);
-    expect(game.core.sharedFrom.mock.calls).toEqual([["Google Chrome 159 on Win32"]]);
+    expect(game.core.sharedFrom.mock.calls).toEqual([["Google Chrome 159 on Win32", "window"]]);
     await game.run(3000);
     expect(game.looks[0].at - game.looks[0].picture!.at).toBeLessThanOrEqual(100 + TICK); // none from before that step
     expect(game.of("look").at(-1)!.perSecond).toBeGreaterThan(1.9);
@@ -432,10 +433,10 @@ describe("errors and the end", () => {
     await vi.advanceTimersByTimeAsync(3000);
     expect(game.looks.length).toBe(looks);
     expect(game.core.step.mock.calls.length).toBeGreaterThanOrEqual(3);
-    game.share();
+    game.share("monitor");
     await game.run(1000);
     expect(game.looks.length).toBeGreaterThan(looks);
-    expect(game.core.sharedFrom).toHaveBeenCalledTimes(2);
+    expect(game.core.sharedFrom.mock.calls).toEqual([["Google Chrome 159 on Win32", undefined], ["Google Chrome 159 on Win32", "monitor"]]); // one that says nothing hands on nothing
   });
 
   it("tells the error with which the pictures ended", async () => {

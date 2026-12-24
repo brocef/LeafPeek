@@ -1,0 +1,11 @@
+# Declared by the spec of 2026-12-23. Taken over from the parent, whose review of 2026-12-15 moved it here.
+new: []
+changed:
+- leafpeek.capabilities/apps/overlay
+- leafpeek.capabilities/apps/displays
+removed: []
+taxonomy:
+  new:
+  - leafpeek.taxonomy/frame/shared-surface
+  changed: []
+  removed: []

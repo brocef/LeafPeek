@@ -166,6 +166,18 @@ def test_a_player_s_host_never_uses_the_items_learned_on_the_computer_it_runs_on
         end(running.program)
 
 
+@pytest.mark.parametrize("more, share", [(["--browser"], {"surface": "unknown"}), ([], None)])
+def test_no_message_says_the_kind_of_share(tmp_path, more, share):
+    """"The game's place", criterion 1. A server that knows it writes `share` into the view itself (docs/displays.md)."""
+    running = Running(tmp_path, more=more)
+    try:
+        running.send(b"B", {"browser": "Google Chrome 159 on Win32", "surface": "window", "ask": 1})  # an unknown key is ignored, as ever
+        assert running.wait_for(b"D") == {"ask": 1, "taken": True}
+        assert running.wait_for(b"V")["share"] == share
+    finally:
+        end(running.program)
+
+
 def test_a_message_too_large_ends_it(tmp_path):
     running = Running(tmp_path)
     try:

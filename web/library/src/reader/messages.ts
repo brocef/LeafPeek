@@ -1,4 +1,5 @@
 // What a page and LeafPeek's reader in its worker say to each other. A page uses `BrowserReader` (reader.ts), which speaks them for it.
+import type { Surface } from "../share/share.js";
 
 /** What the reader loads, in this order. */
 export type Loading = "python" | "packages" | "leafpeek";
@@ -54,7 +55,8 @@ export type ToReader =
   | { type: "go_on"; answer: "without the lost files" | "keep nothing" }
   /** LeafPeek ends: each plugin saves, and then the reader does. */
   | { type: "finish" }
-  | { type: "share"; pictures: ReadableStream<VideoFrame>; browser: string }
+  /** `surface` as the share says it when it is handed over. A share of the page's own may leave it out. */
+  | { type: "share"; pictures: ReadableStream<VideoFrame>; browser: string; surface?: Surface }
   | { type: "send"; ask: number; message: unknown }
   | { type: "hidden"; hidden: boolean };
 

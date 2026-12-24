@@ -37,8 +37,8 @@ LARGEST = 40_000_000  # bytes of one picture, as for the browser check
 WAIT = 2.0  # seconds a reader's question waits for a newer picture
 FRESH = 5.0  # seconds after which a picture is too old to give: the page has stopped sending
 # What the page may tell about a picture. "again": sent again unchanged; "worker": sent from the page's worker; "visible": the page's
-# visibilityState; the times in milliseconds: from the frame before to this one, drawing it, encoding it, and sending the last picture.
-ABOUT = ("browser", "format", "color_space", "png_ms", "again", "worker", "visible", "frame_gap_ms", "draw_ms", "send_ms")
+# visibilityState; "surface": the kind of share, in the browser's word; the times in milliseconds: from the frame before to this one, drawing it, encoding it, and sending the last picture.
+ABOUT = ("browser", "surface", "format", "color_space", "png_ms", "again", "worker", "visible", "frame_gap_ms", "draw_ms", "send_ms")
 YES_OR_NO = ("again", "worker")
 SYSTEMS = {"mac": "a Mac", "windows": "Windows", None: "a system LeafPeek does not know"}  # as `SharedInput` tells them
 REFUSED = 403  # the share's answer to a reader it does not let read: one that named it by a name it does not go by
@@ -230,7 +230,7 @@ class SharedInput(FrameInput):
     read the share: the first time, again when the reason changes, and once when it reads again (`why`); and which system the
     browser runs on, at the first picture and whenever it changes. A share that refuses it (`REFUSED`) is not asked again until the
     input is opened again, since the same address would be refused again. `pictures_from` is that system for the newest picture
-    handed on (`system_of`), so that `font_set: auto` reads it with that system's letters."""
+    handed on (`system_of`), so that `font_set: auto` reads it with that system's letters. Each picture has its kind of share (`Observation.surface`)."""
 
     retry = 1.0  # seconds to wait after a question that failed
 
@@ -310,6 +310,7 @@ class SharedInput(FrameInput):
                     raise ValueError("this is not a picture that can be read")
                 system = system_of(about.get("browser"))
                 self._from = system  # before the picture is handed on: it is read with its own system's letters
+                self._frames.surface = about.get("surface")
                 # Sent again, and the very picture handed on last. A picture this reader skipped may lie between, so the
                 # page's mark alone is not enough; when in doubt it counts as new. Whether the engine read the picture it
                 # repeats is for PushInput to tell.

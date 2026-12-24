@@ -28,6 +28,9 @@ The first line it writes is `{"main": <handle>, "pid": <its process number>}`. C
     cloak, uncloak      its main window (DWMWA_CLOAK)                                -> ok, or "refused <code>"
     move <x> <y>        its main window's top-left corner, in physical pixels        -> ok, or "pointer" when the pointer would
                                                                                         be over it there (nothing moves)
+    borderless          its main window without a title bar over the whole main       -> ok
+                        screen, the pointer included, for the measuring alone
+                        (measure_browser_picture.py); only quit comes after it
     cover <x> <y> <w> <h>  shows the cover over that rectangle, above the main window -> ok
     uncover             hides the cover                                              -> ok
     top <x> <y> <w> <h> shows the topmost window over that rectangle                 -> ok
@@ -58,7 +61,8 @@ BLINK = (0x00FFFFFF, 0x00000000)
 WM_DESTROY, WM_PAINT, WM_QUIT, WM_APP = 0x0002, 0x000F, 0x0012, 0x8000
 PM_REMOVE = 0x0001
 SW_HIDE, SW_SHOWNOACTIVATE, SW_SHOWMINNOACTIVE = 0, 4, 7
-SWP_NOSIZE, SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE, SWP_SHOWWINDOW = 0x0001, 0x0002, 0x0004, 0x0010, 0x0040
+SWP_NOSIZE, SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE, SWP_FRAMECHANGED, SWP_SHOWWINDOW = 0x0001, 0x0002, 0x0004, 0x0010, 0x0020, 0x0040
+GWL_STYLE, WS_VISIBLE = -16, 0x10000000
 HWND_TOP, HWND_TOPMOST = 0, -1
 WS_OVERLAPPEDWINDOW, WS_POPUP = 0x00CF0000, 0x80000000
 WS_EX_TOPMOST, WS_EX_NOACTIVATE = 0x8, 0x08000000
@@ -99,6 +103,7 @@ def _declare():
         (user32.DestroyWindow, [H], B),
         (user32.ShowWindow, [H, I], B),
         (user32.SetWindowPos, [H, H, I, I, I, I, U], B),
+        (user32.SetWindowLongPtrW, [H, I, ctypes.c_ssize_t], ctypes.c_ssize_t),
         (user32.GetMessageW, [ctypes.POINTER(wintypes.MSG), H, U, U], B),
         (user32.PeekMessageW, [ctypes.POINTER(wintypes.MSG), H, U, U, U], B),
         (user32.TranslateMessage, [ctypes.POINTER(wintypes.MSG)], B),
@@ -256,6 +261,10 @@ class StandIn:
             if self._over(x, y):
                 return "pointer"
             user32.SetWindowPos(self.main, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
+        elif word == "borderless":
+            user32.SetWindowLongPtrW(self.main, GWL_STYLE, WS_POPUP | WS_VISIBLE)
+            user32.SetWindowPos(self.main, HWND_TOP, 0, 0, user32.GetSystemMetrics(SM_CXSCREEN), user32.GetSystemMetrics(SM_CYSCREEN),
+                                SWP_NOACTIVATE | SWP_FRAMECHANGED)
         elif word == "cover":
             x, y, width, height = numbers
             user32.SetWindowPos(self.cover, HWND_TOP, x, y, width, height, SWP_NOACTIVATE)

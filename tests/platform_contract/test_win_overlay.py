@@ -201,6 +201,28 @@ def test_its_windows_lie_on_the_stand_in_s_inside_topmost_controls_above_drawing
     assert visible(canvas)
 
 
+def test_a_browser_s_picture_of_the_window_puts_a_box_on_the_corner_of_its_inside_to_the_pixel(standin, canvas):
+    """"The game's place", criterion 11. The stand-in has a title bar, which a browser's picture holds. Whether Chrome's picture really is the visible frame is
+    measured by measure_browser_picture.py; here the picture is one of that size."""
+    from leafpeek.host.placing import place
+    from leafpeek.overlay import RoundedBox
+
+    window = standin.refreshed()
+    frame, inside = window.frame, window.screen
+    assert frame is not None and frame.y < inside.y and frame.height > inside.height
+    across, down = int(inside.x - frame.x), int(inside.y - frame.y)  # the title bar and the border, as the picture holds them
+    view = {"picture": [int(frame.width), int(frame.height)], "share": {"surface": "window"}}
+    placed = place(window, standin.finder.backing_scale(window), view)
+    assert placed.notice == ""
+    canvas.show(placed.window, [RoundedBox(across, down, 100, 50, "#00ff00")])
+    left, top, width, height = rect(canvas._drawing.handle)
+    assert (left, top, width, height) == (frame.x, frame.y, frame.width, frame.height) and visible(canvas)
+    drawn_at = np.argwhere(canvas._drawing.surface.pixels[..., 3] > 0)
+    (first_row, first_column), (last_row, last_column) = drawn_at.min(0), drawn_at.max(0)
+    assert (left + first_column, top + first_row) == (inside.x, inside.y)
+    assert (last_column - first_column + 1, last_row - first_row + 1) == (100, 50)
+
+
 def test_covered_by_another_window_of_the_stand_in_s_program_they_lie_between_and_are_topmost_again_after(standin, canvas):
     screen = standin.window.screen
     assert standin.ask(f"cover {screen.x} {screen.y} {screen.width // 2} {screen.height}") == "ok"

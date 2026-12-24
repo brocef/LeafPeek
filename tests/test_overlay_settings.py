@@ -172,7 +172,7 @@ def through_overlay(folder, host):
     """`leafpeek overlay`: the view comes as a line, and what it sends goes out as lines."""
     connected = Connected([json.dumps(host.view())], io.StringIO(), replace(fake_platform(FakeGame()), overlay=lambda: Measuring()))
     connected.read()
-    connected._draw()
+    connected.overlay.step(0)
     return connected._screen
 
 

@@ -68,7 +68,7 @@ def reason(seen: Seen | None, window_class: str = GAME_CLASS) -> tuple[CaptureRe
 def window_from(seen: Seen) -> GameWindow:
     inside = seen.inside
     return GameWindow(id=seen.handle, owner=seen.window_class, title=seen.title, screen=inside,
-                      drawing=Size(int(inside.width), int(inside.height)))
+                      drawing=Size(int(inside.width), int(inside.height)), frame=seen.frame)
 
 
 def refreshed(window: GameWindow, seen: Seen | None, window_class: str = GAME_CLASS) -> GameWindow | None:

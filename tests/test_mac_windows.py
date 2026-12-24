@@ -12,6 +12,7 @@ import pytest
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="Mac only")
 
+from leafpeek.platform.base import Rect  # noqa: E402
 from leafpeek.platform.mac import windows  # noqa: E402
 
 OWNER = "MapleStory Classic World"
@@ -65,6 +66,13 @@ def test_the_title_bar_is_left_out_of_the_drawing_area():
     window = windows.choose(PROBE_2026_12_01)
     assert (window.drawing.width, window.drawing.height) == (1366, 768)
     assert (window.screen.x, window.screen.y, window.screen.width, window.screen.height) == (2184, -907 + 28, 1366, 768)
+
+
+def test_the_frame_is_the_whole_window_with_its_title_bar():
+    """A browser's picture of the window holds the title bar, so the overlay needs where all of it stands."""
+    assert windows.choose(PROBE_2026_12_01).frame == Rect(2184, -907, 1366, 796)
+    full = windows.choose([entry(9, 0, 0, 1800, 1169)])
+    assert full.frame == full.screen == Rect(0, 0, 1800, 1169)
 
 
 def test_a_full_screen_window_has_no_title_bar():

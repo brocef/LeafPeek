@@ -28,7 +28,7 @@ interface Files {
 
 /** `BrowserReader` of leafpeek/host/in_browser.py. */
 interface InPython {
-  shared_from(browser: string): void;
+  shared_from(browser: string, surface?: string): void;
   again(): string;
   step(): string;
   handle(): string;
@@ -185,7 +185,7 @@ function coreOf(python: Python, checking: boolean): Core {
   }
 
   return {
-    sharedFrom: (browser) => reader.shared_from(browser),
+    sharedFrom: (browser, surface) => reader.shared_from(browser, surface), // Python gets None for undefined
     picture(picture) {
       const { data, width, height } = pixelsOf(picture);
       return steps(read(reader, data, width, height));
@@ -206,7 +206,7 @@ function coreOf(python: Python, checking: boolean): Core {
 
 page.onmessage = ({ data }) => {
   if (data.type === "load") load(data.checking, data.keep, data.waits).then((core) => reading.start(core)).catch((error: unknown) => reading.fail(error));
-  else if (data.type === "share") reading.follow(data.pictures, data.browser);
+  else if (data.type === "share") reading.follow(data.pictures, data.browser, data.surface);
   else if (data.type === "begin") reading.begin();
   else if (data.type === "marked") marked(data.is);
   else if (data.type === "go_on") keeping?.goOn(data.answer);

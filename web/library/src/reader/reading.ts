@@ -1,6 +1,7 @@
 // The loop of the reader in its worker: takes the newest picture of a share when one is due, has Python read it, and tells the page. What it needs of
 // the browser and of Python is given to it, so the tests run it in Node.
 import { NewestPicture } from "../share/newest.js";
+import type { Surface } from "../share/share.js";
 import type { FromReader } from "./messages.js";
 import { median, Pace } from "./pace.js";
 
@@ -18,7 +19,7 @@ export interface Step {
 
 /** LeafPeek in Python. Each call does all of its work before it returns. */
 export interface Core {
-  sharedFrom(browser: string): void;
+  sharedFrom(browser: string, surface?: Surface): void;
   picture(picture: VideoFrame): Step;
   again(): Step;
   /** A step without a picture. When none came for some seconds, the view says so. */
@@ -46,6 +47,7 @@ const words = (error: unknown): string => String((error as Error | null)?.messag
 interface Share {
   newest: NewestPicture;
   browser: string;
+  surface: Surface | undefined;
   pace: Pace;
   began: number;
   /** When each new picture of the last 10 seconds was taken. */
@@ -77,7 +79,7 @@ export class Reading {
     this.core = core;
     this.tell({ type: "ready" });
     const share = this.share;
-    if (share) this.try(() => core.sharedFrom(share.browser));
+    if (share) this.try(() => core.sharedFrom(share.browser, share.surface));
     if (this.begins) this.begin();
     this.rest();
     if (share) {
@@ -88,12 +90,12 @@ export class Reading {
   }
 
   /** Reads a share until it ends. A page hands over one at a time. */
-  follow(pictures: ReadableStream<VideoFrame>, browser: string): void {
+  follow(pictures: ReadableStream<VideoFrame>, browser: string, surface?: Surface): void {
     const now = performance.now();
     const newest = new NewestPicture(pictures, { arrived: () => this.wake(), ended: (error) => this.over(error) });
-    this.share = { newest, browser, pace: new Pace(), began: now, taken: [], width: 0, height: 0, problem: null, caught: false,
+    this.share = { newest, browser, surface, pace: new Pace(), began: now, taken: [], width: 0, height: 0, problem: null, caught: false,
       minute: { since: now, count: 0, looked: null, gap: 0, took: [], hidden: this.hidden } };
-    if (this.core) this.try(() => this.core!.sharedFrom(browser));
+    if (this.core) this.try(() => this.core!.sharedFrom(browser, surface));
   }
 
   send(ask: number, message: unknown): void {

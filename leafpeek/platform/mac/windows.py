@@ -54,6 +54,7 @@ def window_from_info(info: dict[str, Any]) -> GameWindow:
         title=str(info.get("kCGWindowName") or ""),
         screen=Rect(x, y + bar, drawing.width, drawing.height),
         drawing=drawing,
+        frame=Rect(x, y, width, height),
     )
 
 

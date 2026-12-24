@@ -19,7 +19,7 @@ import leafpeek.plugins
 from leafpeek.engine.asking import Asking
 from leafpeek.engine.glyphs import CHOICES
 from leafpeek.engine.inputs import FrameInput
-from leafpeek.engine.loop import Engine
+from leafpeek.engine.loop import Engine, Looked
 from leafpeek.frames.data import chosen_data_folder
 from leafpeek.helpers import BUILT_IN
 from leafpeek.host import early, logs
@@ -43,6 +43,8 @@ TOLD = 10.0  # seconds for which the view's notice shows a problem with the sett
 ADDED = declared.ADDED  # the setting the core gives every plugin
 _BEGIN = object()  # among the messages, where `begin` was called; no display can send it
 MOST_WANTED = 500  # items' icons a display may ask for in one message
+SURFACES = ("window", "monitor", "browser")  # the kinds of share that displays know, in the browser's words: a window, a whole screen, a tab
+ODD_SURFACES = 5  # how many other kinds are logged and kept, since a page can say another one with each picture
 LONGEST_TYPED = 200  # letters a display may pass on from an `input` part
 # What the view's `values` can hold, by the game state's own names.
 STATUS_BAR_VALUES = ("level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max", "character_name", "character_name_folded", "job")
@@ -123,7 +125,8 @@ class Host:
         self.logs = self.folder / "logs"
         if icons is not None:
             icons.turn(self._values[CORE]["item_icons"])
-        self._frames = frames
+        self._frames, self._browser = frames, browser
+        self._odd_surfaces: set[str | None] = set()  # what browsers said they share that no display knows, once it was logged
         if RATE_SETTING in self._values[CORE]:
             frames.set_rate(self._values[CORE][RATE_SETTING])
         chosen, problem = font_set_of(self._values[CORE].get("font_set", "auto"))
@@ -279,14 +282,15 @@ class Host:
 
     def view(self) -> dict[str, Any]:
         """What every display shows now, as JSON can hold it. Places are in pixels of the picture."""
-        areas = self.engine.state.areas()
+        looked = self.engine.state._looked  # read once: the engine replaces the whole record with each picture
+        areas = looked.areas
         now = time.monotonic()
         told = [(text, level) for text, level, until in self._told if now < until]
         notices = [{"text": self.for_player(self._notice), "tone": "warning"}] if self._notice else []
         notices += [{"text": self.for_player(text), "tone": "info" if level <= logging.INFO else "warning"} for text, level in told]
         reading = self.engine.state.reading  # read once: the engine replaces the whole record
         plugins = [(p, p.drawing) for p in self._plugins.all]  # each drawing read once, so that `icons` is about the drawings given
-        return {"picture": self.engine.state.picture, "scale": self._scale, "status_bar": areas["exp_text"].y if "exp_text" in areas else None,
+        return {"picture": looked.picture, "scale": self._scale, "status_bar": areas["exp_text"].y if "exp_text" in areas else None,
                 "areas": {name: [area.x, area.y, area.width, area.height] for name, area in areas.items()},
                 "minimap_right": self._minimap_right(areas), "notices": notices,
                 "notice": "   ".join(n["text"] for n in notices), "settings": dict(self._values[CORE]),
@@ -296,8 +300,23 @@ class Host:
                 "declarations": self._declarations(),
                 "plugins": [self._plugin_view(p, drawing) for p, drawing in plugins],
                 "icons": self._icons.versions(frozenset().union(*(drawing.items for _, drawing in plugins))) if self._icons is not None else None,
-                "text_size": self._text_size, "earlier": self._earlier(),
+                "text_size": self._text_size, "earlier": self._earlier(), "share": self._share(looked),
                 "unsaved": self._unsaved()}  # after the values: a change is marked before its value is here, so none looks saved
+
+    def _share(self, looked: Looked) -> dict[str, str] | None:
+        """What kind of share the picture that was read comes from, or None when pictures come from no browser. A display that draws on the game
+        needs it: a picture of a window holds its title bar, and one of a screen or a tab says nothing of where the game is. When a new share
+        begins, this changes only with the areas, once a picture of it was read. `said` comes from a page."""
+        if not self._browser:
+            return None
+        said = looked.surface
+        if said in SURFACES:
+            return {"surface": said}
+        odd = None if said in (None, "unknown") else str(said)[:40]  # "unknown" is the share kit's word for a browser that did not say
+        if odd not in self._odd_surfaces and len(self._odd_surfaces) < ODD_SURFACES and looked.picture is not None:  # before any picture, nobody can have said anything
+            self._odd_surfaces.add(odd)
+            log.info("the browser did not say whether it shares a window" if odd is None else f"the browser shares something that LeafPeek does not know: {odd!r}")
+        return {"surface": "unknown"}
 
     def _earlier(self) -> dict[str, dict[str, Any]]:
         """What the player chose before the overlay kept its own settings, by owner, for an overlay that has no choice of its own yet: such

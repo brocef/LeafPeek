@@ -37,6 +37,15 @@ try {
   // The picture holds a Mac's letters, and the reader takes those of the system that the browser names.
   Object.defineProperty(navigator, "platform", { get: () => "MacIntel" });
   navigator.mediaDevices.getDisplayMedia = async () => (shares += 1, canvas.captureStream());
+  // A canvas is no window, so its stream does not say that it is one. The page shows the kind of share nowhere: it is taken from the views as they come.
+  const { getSettings } = MediaStreamTrack.prototype, { parse } = JSON;
+  MediaStreamTrack.prototype.getSettings = function () { return { ...getSettings.call(this), displaySurface: "window" }; };
+  let share;
+  JSON.parse = (...given) => {
+    const found = parse(...given);
+    if (found?.plugins) share = found.share;
+    return found;
+  };
   (await shown(() => document.querySelector("#share:enabled"))).click();
   await shown(() => /\d pictures a second/.test(text()));
   const overview = await shown(() => text().includes("244,913") && text());
@@ -53,7 +62,7 @@ try {
   await shown(() => /^(Loading|Ready)/.test(document.querySelector("[role=status]").textContent) && !document.querySelector("#numbers"));
   const links = {};
   for (const link of document.querySelectorAll('.strip a[href*="/reader/"]')) links[link.textContent] = [link.href.split("/").at(-1), await fetch(link.href).then((answer) => answer.text())];
-  await tell("/told", { links, overview, troubles, debuggerPage, numbers, after, shares });
+  await tell("/told", { links, overview, troubles, debuggerPage, numbers, after, shares, share });
 } catch (error) {
   await tell("/failed", String(error?.stack ?? error));
 }

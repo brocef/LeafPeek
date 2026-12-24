@@ -1,0 +1,14 @@
+# Declared by the spec of 2026-12-23.
+new:
+- leafpeek.capabilities/official-web-app/overlay
+changed:
+- leafpeek.capabilities/apps/overlay
+- leafpeek.capabilities/tools/settings-window
+- leafpeek.capabilities/official-web-app/privacy-notice
+- leafpeek.capabilities/official-web-app/delete-my-data
+removed: []
+taxonomy:
+  new: []
+  changed:
+  - leafpeek.taxonomy/overlay
+  removed: []

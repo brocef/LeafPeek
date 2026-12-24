@@ -56,9 +56,10 @@ class BrowserReader:
         self._last: np.ndarray | None = None  # the share's last picture, for while its window does not change
         self._told = ""
 
-    def shared_from(self, browser: str) -> None:
-        """A share begins. `browser` is what the page says of its browser, ending with its system, whose letters the game then has."""
-        self._last, self._frames.pictures_from = None, system_of(browser)
+    def shared_from(self, browser: str, surface: str | None = None) -> None:
+        """A share begins. `browser` is what the page says of its browser, ending with its system, whose letters the game then has. `surface`
+        is the kind of share in the browser's word (`PushInput.surface`)."""
+        self._last, self._frames.pictures_from, self._frames.surface = None, system_of(browser), surface
 
     def picture(self, pixels: Any, width: int, height: int) -> str:
         """A step with a new picture: its red, green, blue and alpha bytes, row by row."""

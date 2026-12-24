@@ -142,6 +142,15 @@ describe("BrowserReader", () => {
     expect(sent("go_on")).toEqual([{ type: "go_on", answer: "without the lost files" }]);
   });
 
+  it("hands on what kind of share it is, as it stands when the reading begins", () => {
+    const { reader, sent } = started();
+    let surface: "window" | "monitor" = "monitor";
+    const window = { ...share(), source: () => ({ surface, scale: null }) };
+    surface = "window";
+    void reader.read(window);
+    expect(sent("share")).toEqual([{ type: "share", pictures: window.pictures, browser: window.browser, surface: "window" }]);
+  });
+
   it("gives the pages the view from the first share on, and keeps it after the end", async () => {
     const { reader, tell, sent, worker } = started();
     const changed = vi.fn();

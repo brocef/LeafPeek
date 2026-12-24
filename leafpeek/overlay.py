@@ -10,12 +10,12 @@ import logging
 import re
 import time
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Any
 
 from leafpeek import look
 from leafpeek.platform import Platform
-from leafpeek.platform.base import GameWindow, Size, canvas_scale
+from leafpeek.platform.base import GameWindow, canvas_scale
 
 log = logging.getLogger("leafpeek")
 SEARCH = 2.0  # seconds between searches for the game window
@@ -341,8 +341,10 @@ Shape = Box | Line | Text | Button | Dialog | RoundedBox | Dot | Picture | Scrol
 
 class Overlay:
     def __init__(self, draw: Callable[[], Iterable[Shape]], rate: float = 10, platform: Platform | None = None,
-                 picture: Callable[[], tuple[int, int] | None] = lambda: None) -> None:
-        """`picture` gives the size of the picture that shapes are placed in, when that is not the game's own, as on a screen shared with a browser."""
+                 place: Callable[[GameWindow, float | None], GameWindow] | None = None) -> None:
+        """`place` is for shapes that are placed in another picture than the game's own, as one that a browser shares. Before each drawing it gets
+        the game's window and how many pixels its screen has for one unit of the window's places (None when that is not known), and gives the
+        window with that picture's place (`screen`) and size (`drawing`)."""
         if platform is None:
             from leafpeek import platform as platforms
 
@@ -351,9 +353,9 @@ class Overlay:
             raise RuntimeError("drawing over the game is not supported on this system yet")
         self._draw, self._interval, self._windows = draw, 1 / rate, platform.windows
         self._canvas = platform.overlay()
-        self._picture = picture
+        self._place = place
         self._window: GameWindow | None = None
-        self._shown: GameWindow | None = None  # as last drawn, with the picture's size when that is not the game's own
+        self._shown: GameWindow | None = None  # as last drawn, with the picture's place and size when those are not the game's own
         self._search_at = 0.0
         self._error = ""
         self._scale = 1.0  # the canvas's screen units per pixel of the game's picture, at the last drawing; 1 before any
@@ -378,10 +380,15 @@ class Overlay:
             self._shown = None
             self._canvas.hide()
         else:
-            size = self._picture()
-            shown = self._shown = replace(self._window, drawing=Size(*size)) if size else self._window
-            self._scale = canvas_scale(shown)  # before the shapes are made, so that a measure inside them has this drawing's scale
-            self._canvas.show(shown, self._shapes())
+            wrong = None
+            try:
+                shown = self._window if self._place is None else self._place(self._window, self._windows.backing_scale(self._window))
+                scale = canvas_scale(shown)
+            except Exception as error:  # a mistake in what is to be placed is shown on the game's own window, as one in the drawing is
+                shown, wrong = self._window, self._told(error)
+                scale = canvas_scale(shown)
+            self._shown, self._scale = shown, scale  # before the shapes are made, so that a measure inside them has this drawing's scale
+            self._canvas.show(shown, self._shapes() if wrong is None else wrong)
 
     def measure(self, text: str, size: float, *, face: str, weight: int) -> float:
         """The width the canvas draws `text` at, in pixels of the game's picture, at the scale of the drawing under way (or the last
@@ -408,8 +415,12 @@ class Overlay:
             self._error = ""
             return shapes
         except Exception as error:  # a mistake in the program's drawing must not end the overlay
-            text = f"{type(error).__name__}: {error}"
-            if text != self._error:
-                log.exception("the overlay's shapes could not be made")
-            self._error = text
-            return [Text(8, 8, text, look.tone("bad").colour.hex)]
+            return self._told(error)
+
+    def _told(self, error: Exception) -> list[Shape]:
+        """The error as the only shape. Called while it is handled; logged once, until another one comes or a drawing goes well."""
+        text = f"{type(error).__name__}: {error}"
+        if text != self._error:
+            log.exception("the overlay's shapes could not be made")
+        self._error = text
+        return [Text(8, 8, text, look.tone("bad").colour.hex)]
