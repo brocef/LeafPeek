@@ -1540,3 +1540,19 @@ def test_a_stack_picked_up_before_a_second_picture_lacks_it(tab, place):
 def test_one_told_while_two_pictures_lack_a_piece_is_another():
     player = Player().show(caps(1)).show({}, 0.5).told(after=0.2).show({}, 0.5)
     assert player.told(after=0.2).gained() == 1
+
+
+def test_two_things_that_come_in_one_look_wait_for_a_message_each():
+    more = {0: Thing(CAP, 6), 20: Thing("Leaf", 8)}
+    player = Player().show(caps(5)).show(more, 1.0).told(after=0.5).told("Leaf", after=0.6)
+    assert (player.gained(), player.gained("Leaf")) == (1, 1)
+
+
+@pytest.mark.parametrize("part", [WHOLE, TOP])
+def test_of_what_is_only_collected_nothing_is_said_to_be_used(part):
+    assert Player().show(caps(50), part=part).show(caps(20), part=part).bag.count(CAP) == (0, 0)
+
+
+def test_what_the_hand_covers_is_forgotten_when_another_thing_lies_in_a_place():
+    player = Player("use").show(caps(50)).show({0: Thing(POTION, 60)}, covered={9})
+    assert player.bag.count(CAP) == (0, 0)  # they can lie under the hand
