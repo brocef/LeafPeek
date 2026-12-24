@@ -26,7 +26,7 @@ from typing import Any
 
 from leafpeek.builtin.player_shop import ROWS
 from leafpeek.plugin import same_name
-from leafpeek.plugins.market_analyzer.checks import Checks
+from leafpeek.plugins.market_analyzer.checks import Checks, misread
 
 # Seconds without the shop window that end a visit. But one picture without it ends none, however late the next one comes: that one may show it again.
 GONE = 2.0
@@ -84,6 +84,7 @@ def rows_of(value: Mapping[str, Any]) -> list[Row]:
 
 
 Picture = list  # the rows of one picture place by place, each a Row or None where it is not read
+Bar = tuple[bool, bool, int | None]  # what the scroll bar says of a picture: whether the list's first and its last row are in sight, and where its thumb is
 PAST_END = Row("", None, "", 0, 1, 0, False)  # in a picture's place: known to be empty, past the last row of a list in sight whole
 
 
@@ -92,6 +93,12 @@ def places_of(value: Mapping[str, Any]) -> Picture:
     places after its rows were read as empty. Otherwise nothing is said of them."""
     picture: Picture = [row_of(raw) for raw in value.get("rows") or ()]
     return picture + [PAST_END] * (ROWS - len(picture)) if value.get("last_row_visible") is True else picture
+
+
+def bar_of(value: Mapping[str, Any]) -> Bar | None:
+    """What says which page of the list a picture shows; None when the bar was not read."""
+    first, last, position = (value.get(name) for name in ("first_row_visible", "last_row_visible", "scroll_position"))
+    return (first, last, position) if None not in (first, last) and (first or last or position is not None) else None
 
 
 def change(before: Picture | None, now: Picture) -> str:
@@ -218,6 +225,8 @@ class Visit:
     parted: bool = False  # whether it is cut into parts while open, from the first picture that said so
     compared: bool = True  # False for a part begun by a change otherwise, which records no sales against the part before
     checks: Checks = field(default_factory=Checks)  # the pieces of equipment read under the mouse
+    certain: Counter = field(default_factory=Counter)  # of another player's shop: the rows of every picture but those in `waiting`
+    waiting: list[tuple[Bar, Picture]] = field(default_factory=list)  # the newest picture, and those with a sold row that no picture has read again since
 
     @property
     def own(self) -> bool | None:
@@ -225,9 +234,39 @@ class Visit:
         read only after the visit began."""
         return own(self.seller, self.player)
 
-    def add(self, rows: Counter) -> None:
-        for row, times in rows.items():
-            self.rows[row] = max(self.rows[row], times)
+    @staticmethod
+    def _rows(picture: Picture) -> Counter:
+        return Counter(row for row in picture if row is not None)
+
+    def look(self, picture: Picture, bar: Bar | None) -> None:
+        """Adds the rows of a new picture of another player's shop. A row that one picture alone had as sold goes when the next one that reads it has it for sale
+        (`checks.misread`). Until then it counts as sold, since the shop can close first. It stays sold once another page was looked at, and where nobody knows
+        which page the picture showed."""
+        waiting, self.waiting = self.waiting, []
+        for at, before in waiting:
+            wait = bar is None
+            if at == bar:
+                kinds = [None if row is None else _kind(row) for row in before]
+                self.certain |= self._rows([old for old, new in zip(before, picture) if old == new])  # two pictures had them
+                before = [None if old is not None and old.sold and k < len(picture) and misread(_kind(old), k, kinds, picture, not at[1]) else old
+                          for k, old in enumerate(before)]
+                wait = len(before) == len(picture) and any(old is not None and old.sold and new is None for old, new in zip(before, picture))
+            if wait:
+                self.waiting.append((at, before))
+            else:
+                self.certain |= self._rows(before)
+        if bar is None:
+            self.certain |= self._rows(picture)
+        else:
+            self.waiting.append((bar, picture))
+        self.rows = Counter(self.certain)
+        for _, seen in self.waiting:
+            self.rows |= self._rows(seen)  # of each row, as many as either has
+
+    def settle(self) -> None:
+        """The shop went out of sight: what its last pictures showed as sold stays so, since the seller can put the same item up again before it is next seen."""
+        self.certain, self.waiting = Counter(self.rows), []
+        self.checks.once.clear()
 
     def match(self, rows: Counter) -> None:
         """Gives the rows read in one picture to the stacks, the highest count first, each to another stack. A count no higher than
@@ -283,6 +322,7 @@ class Visits:
         self._missing: float | None = None  # when the first picture without it was taken
 
     def _end(self, out: list[tuple[Visit, bool]]) -> None:
+        self.open.settle()
         out.append((self.open, True))
         self.ended[(self.open.seller, self.open.server)] = self.open
         self.open = None
@@ -317,8 +357,7 @@ class Visits:
             read = Counter(row for row in picture if row is not None)
             twice = read & visit.last  # the rows this picture and the one before both show
             if not self.parted(visit):
-                rows = read
-                visit.add(rows)
+                visit.look(picture, bar_of(value))
                 visit.match(twice)
             else:
                 visit.parted = True  # from now on only rows read alike in two pictures in a row are kept, those gathered before too
@@ -328,6 +367,7 @@ class Visits:
                     rows = twice
                 visit.match(rows)
                 visit.rows = visit.gathered()
+                visit.certain, visit.waiting = Counter(visit.rows), []
             visit.last = read
             if now - visit.written >= WRITE_EVERY:
                 visit.written = now

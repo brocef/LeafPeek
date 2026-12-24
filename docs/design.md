@@ -2301,6 +2301,11 @@ prices only and always shown with its word. Before, there was one: what shops as
 
 Work item `2026-12-22-market-analyzer-two-market-values-sold-and-listed-in-place-of-one`.
 
+**A sale that one picture alone showed** (decided 2026-12-23). In another player's shop a row counts as sold from its first picture. When the next picture that reads its place has it for sale, that picture was misread, and
+the listing goes (`Visit.look`), by the rule that takes back a check ("Checks of equipment", below). No such misreading is known: of 325 rows read as sold in 1,890 stored pictures of shops, none was for sale in a
+later one, since a sold row's whole name and price must read in its grey. In the owner's records 24 of 456 sold rows stand beside one for sale in the same visit. Nothing stored tells these from two alike rows, so none was changed.
+Work item `2026-12-23-market-analyzer-one-picture-that-misreads-a-row-as-sold-records-no-sale`.
+
 **Each row's recorded value and market value** (decided 2026-12-21). Beside a row of another player's shop stand the percent, then the price
 recorded and the market value, both for one item; the own last price is on a second line. One line for all was not taken: at text size 1 it does
 not fit the 273 interface pixels right of the scroll bar, and three prices in a row are easy to mix up. Two lines are used while they fit the
@@ -2372,7 +2377,8 @@ is kept with the shop's visit and shown on the web page. It says in which price 
   belongs to a **slot** of the shop, a page and a row on it, while that shows the same item, price and bundle; when the piece sells there, the check goes with it. Two
   rows alike in all three are two pieces and each needs its own hover (the owner, 2026-12-22).
   - **A sale that one picture alone showed is taken back** when the next picture that reads the slot has the same row for sale again: that picture was misread (2026-12-23). Before, its check was sold for good. The
-    sale counts from its first picture all the same, since the shop can close or the row be cleared right after. It stays when another page was looked at since, or the page has another number of rows: the piece can have gone then.
+    sale counts from its first picture all the same, since the shop can close or the row be cleared right after. It stays where the piece can have gone: another page was looked at since, the shop was out of sight, the page has another
+    number of rows or another item in some place, or it is full, more rows follow, and all rows from there on are alike, so that the next one can have moved up. One function says so for the check and for the listing (`checks.misread`).
   - **Pages** come from `ShopSlots` (8, "The true place of a row in a player's shop"), which the Debugger numbers the rows by.
   - **A page turned while the bar is hidden** cannot be seen where two pages look alike. When the bar next shows another page, what was taken in since it was last read
     is undone, and the checks made since are kept without a slot.
