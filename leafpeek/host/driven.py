@@ -141,7 +141,7 @@ class SamePython(bridge._Process):
         self._out.truncate()
         for line in written.split("\n")[:-1]:
             self._read_line((line.encode() + b"\n")[:bridge.LONGEST])
-        if self._places:  # its own log stays in the browser's memory; a player's report takes the places out of this line (official-web-app/shared/feedback.ts)
+        if self._places:  # its own log stays in the browser's memory; a page that reports a problem can take the places out of this line, so keep its words
             log.warning("the plugin %s broke at %s", self._name, " ".join(self._places))
         if code is not None:
             self._over(f"stopped with exit code {code}")

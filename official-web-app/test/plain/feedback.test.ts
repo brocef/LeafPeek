@@ -141,6 +141,11 @@ describe("the details of a problem", () => {
 describe("the lists are those of LeafPeek", () => {
   const words = (text: string | undefined) => [...(text ?? "").matchAll(/"([^"]+)"/g)].map(([, word]) => word);
   it("the jobs", () => expect(words(read("leafpeek/builtin/status_bar.py").match(/^JOBS = \(([^)]*)\)/m)?.[1])).toEqual([...JOBS]));
+  it("the line that says where a plugin broke", () => {
+    const [, form] = read("leafpeek/host/driven.py").match(/log\.warning\("(the plugin %s broke at %s)", self\._name, " "\.join\(self\._places\)\)/)!;
+    const line = `${TIME} WARNING host.driven: ${form!.replace("%s", "market_analyzer").replace("%s", "plugin.py:310 builtin/shop.py:120")}`;
+    expect(detailsOf({ ...SOURCE, lines: [line] }).places).toEqual(["plugin.py:310", "builtin/shop.py:120"]);
+  });
   it("the reasons without a picture", () => expect(words(read("leafpeek/platform/base.py").match(/^class CaptureReason[\s\S]*?\n\n\n/m)?.[0].replace(/""".*"""/, "").replace(/#.*/g, ""))).toEqual([...REASONS]));
   it("the sets of letters", () => expect(read("leafpeek/engine/glyphs.py").match(/^FONT_SETS\b.*/m)?.[0]).toMatch(new RegExp(FONT_SETS.slice(1).map((name) => `"${name}"`).join(".*"))));
   it("the reading's states", () => expect(read("leafpeek/engine/reading_status.py")).toContain("`state` is `waiting` (nothing yet), `reading` (pictures arrive) or `no_picture`"));

@@ -306,7 +306,7 @@ def test_the_log_names_the_places_in_leafpeek_where_a_plugin_broke_and_nothing_t
     host.send({"type": "click", "plugin": "says", "id": "break"})
     host.step()
     (line,) = [line for line in log_of(host).splitlines() if " broke at " in line]
-    # The form that official-web-app/shared/feedback.ts looks for.
+    # A page that reports a problem looks for this form.
     assert re.search(r" WARNING host\.driven: the plugin says broke at plugin\.py:\d+( [a-z0-9_/]+\.py:\d+)*$", line)
     assert "quarmby" not in log_of(host).lower()
 
