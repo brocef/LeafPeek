@@ -55,7 +55,7 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 **When it fails, the last lines say how things stand:**
 
 - **Up to step 3** the site is as it was.
-- **In step 4 or 5** the domain is as it was. A change of the database stays, and an older version may not work with it. Put right what failed, and run the command again.
+- **In step 4 or 5** the domain is as it was. A change of the database stays, and the version that is online goes on working with it. Put right what failed, and run the command again.
 - **After step 6** the new version is live, and the command does not undo that. It prints the one line that goes back (`vercel rollback`), or, when there is no version before, the one that takes the site offline.
 
 **Ctrl+C** stops it at the end of the step. A second one stops it at once, and may leave a folder `leafpeek-site-…` among the temporary files.

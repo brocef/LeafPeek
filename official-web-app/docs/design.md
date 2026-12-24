@@ -312,14 +312,17 @@ Decided by the owner on 2026-12-22.
 
 ## The database
 
-- The files in `database/migrations/` are applied in order, all in one transaction. Next.js starts only at the number it expects.
+- The files in `database/migrations/` are applied in order, all in one transaction. Next.js starts only when the database is not behind the number it expects.
+- **A migration leaves the version before it working.** At the official site the database changes first and the site moves a minute later, and a way back to the version before needs no way back of the
+  database. So a migration may add, and a column or a table goes only in a version after the last one that uses it. `migrate()` itself refuses a database that is ahead, so in Docker an older version
+  still stops at its start.
 - The files are numbered 1, 2, 3 and so on with no gap, which a test checks: a number left out and merged later would never be applied. A file is
   never edited once it is merged.
 - **Supabase's sign-in program makes its own tables,** in the schema `auth`. Of these only the id of a player, `auth.users.id`, is promised to stay, so a table of ours may point to that alone.
 - A backup holds that schema too. Without it the same player would get a new id.
 - **Each new table gets row level security in the file that makes it,** with no policy and no grant. Supabase has a web access of its own to every table in the schema `public`, and it must give nothing of
   ours. The app owns its tables, and an owner is not held back. `test/database/supabase-postgres.test.ts` fails for a table without it.
-- **A program ends when the database has another number, and not when the database does not answer** (`instrumentation.ts`). Else every page would fail while only the database is away.
+- **A program ends when the database is behind its number, and not when the database does not answer** (`instrumentation.ts`). Else every page would fail while only the database is away.
 
 ## The container
 
