@@ -1843,7 +1843,7 @@ from artwork alone, so it never depends on the font set.
   Arial on Windows, so its letters are learned from pictures in their own item
   (2026-12-12-learn-the-bold-description-letters-from-windows-pictures).
 - **The windows overlays so far** (2026-12-13): `names` (the d's shape and 13 letters' spacing, and five signs the Mac's letters lack), `mesos` (only the comma,
-  whose next digit starts a column further on) and `minimap`, learned from Windows titles alone (51 entries on 2026-12-24, enough for 217 of the 378 titles;
+  whose next digit starts a column further on) and `minimap`, learned from Windows titles alone (51 entries on 2026-12-24, enough for at most 198 of the 378 titles;
   `tasks/win-minimap-letters.yaml` asks for more). Counts and the other
   files read as shared. Windows draws some minimap title letter pairs touching, with no empty column between them (the W
   and a of Warning, the V and i of Victoria). A title letter may therefore be an entry of two characters (decided

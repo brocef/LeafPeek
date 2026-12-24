@@ -311,7 +311,9 @@ def test_a_title_with_touching_letters_reads_with_the_windows_letters():
 @pytest.mark.parametrize("name, title", [
     ("warning-street-the-swamp-of-despair-i", ("Warning Street", "The Swamp of Despair I")), ("victoria-road-ellinia", ("Victoria Road", "Ellinia")),
     ("victoria-road-remains-cliff", ("Victoria Road", "Remains <Cliff>")), ("hidden-street-free-market-10", ("Hidden Street", "Free Market <10>")),
-    ("hidden-street-happyville", ("Hidden Street", "Happyville")), ("kerning-city-subway-line-1-area-1", ("Kerning City Subway", "Line 1 <Area 1>")),
+    ("hidden-street-happyville", ("Hidden Street", "Happyville")),
+    *((f"hidden-street-free-market-{n}", ("Hidden Street", f"Free Market <{n}>")) for n in (3, 4, 5, 7)),
+    ("kerning-city-subway-line-1-area-1", ("Kerning City Subway", "Line 1 <Area 1>")),
     ("victoria-road-tree-dungeon-forest-up-north-vi", ("Victoria Road", "Tree Dungeon, Forest Up North VI"))])
 def test_the_titles_that_taught_the_rest_of_the_letters_read(name, title):
     """The l has the ink of the I, so without it Ellinia read as letters that no map has."""
@@ -321,8 +323,8 @@ def test_the_titles_that_taught_the_rest_of_the_letters_read(name, title):
 
 
 def as_windows_draws(font, text, letter_gap, space_gap):
-    """A line's ink with each touching pair as its one entry; None where a letter is not known."""
-    ink, at, last = np.zeros((11, 600), bool), 0, None
+    """A line's ink with each touching pair as its one entry, and whether two of its entries touch or overlap; None where a letter is not known."""
+    ink, at, last, touching = np.zeros((11, 600), bool), 0, None, False
     for word in text.split(" "):
         inside = False
         while word:
@@ -331,29 +333,33 @@ def as_windows_draws(font, text, letter_gap, space_gap):
                 return None
             if last is not None:
                 expected = font.expected_gap(last[-1], entry[0]) if inside else space_gap
-                at += letter_gap if expected is None else max(1, expected)
+                at += letter_gap if expected is None else expected
+                touching |= expected is not None and expected < 1
             letter = font.letters[entry]
-            ink[:, at:at + letter.shape[1]] = letter
+            ink[:, at:at + letter.shape[1]] |= letter
             at, last, inside, word = at + letter.shape[1], entry, True, word[len(entry):]
-    return ink[:, :at]
+    return ink[:, :at], touching
 
 
-@pytest.mark.parametrize("which, least", [("street", 11), ("name", 218)])
-def test_every_title_in_the_windows_letters_reads_as_itself_alone(which, least):
-    """A wrong map is worse than none. Each street and name that the letters can write, at every gap seen between letters and between words."""
+@pytest.mark.parametrize("which, least, touch", [("street", 11, 0), ("name", 199, 19)])
+def test_every_title_in_the_windows_letters_reads_as_itself_alone(which, least, touch):
+    """A wrong map is worse than none. Each street and name that the letters can write, at every gap seen between letters and between words. One whose
+    letters touch where no entry holds the pair, such as the y and s of Henesys, reads as nothing."""
     from leafpeek.builtin import minimap
     from leafpeek.tables import straight
 
     font = reading("windows", minimap.title_font)
     texts = {straight(getattr(one, which)) for one in minimap.maps.table()}
-    read = set()
+    read, silent = set(), set()
     for text in texts:
         for letter_gap, space_gap in product(font.letter_gaps, font.space_gaps):
-            if (ink := as_windows_draws(font, text, letter_gap, space_gap)) is not None:
+            if (drawn := as_windows_draws(font, text, letter_gap, space_gap)) is not None:
+                ink, touching = drawn
                 found = set(font.fitting(font.readings(ink) or [], texts))
-                assert found <= {text}, text
+                assert found <= (set() if touching else {text}), text
                 read |= found
-    assert len(read) >= least
+                silent |= {text} if touching else set()
+    assert len(read) >= least and len(silent) == touch
 
 
 def test_the_minimap_overlay_is_learned_from_windows_pictures_alone():

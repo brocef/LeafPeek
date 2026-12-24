@@ -4,7 +4,7 @@ Built by the Windows session on branch `minimap-letters`, worktree `.claude/work
 
 - **Why the letters were left out:** no Windows picture had settled them. They come in now by the same proof: exactly one grouping of the ink fits, and a letter has the same ink each time.
 - **New, 17 entries:** `, 0 1 3 4 5 7 A L N T U b h l` and the touching pairs `VI` and `vi`, 51 entries in all. The tool found no contradiction and left no word open.
-- **Titles that can be read:** 217 of 378, before 41.
+- **Titles that can be read:** 217 of 378 have only learned letters, before 41; round 2 corrects this to at most 198.
 - **The minimized bar:** "Victoria Road :" has 7 empty columns before its colon on Windows; the limit was 6.
 
 **Every title against every other:** all 11 streets and 218 names that the letters can write, at every gap seen, read as themselves alone. No two titles of the table are the same when l is drawn as I.

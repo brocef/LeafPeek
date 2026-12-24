@@ -143,7 +143,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Item names in descriptions | Supported | Only names whose letters are learned. An improved item's "(+N)" is read for 1 to 7, 9 and 10; with any other N the whole name stays unread. | [item descriptions][cap-descriptions], [the "(+N)" on Windows][w-plus-n], [the "(+5)"][w-plus-5] |
 | Equipment stats in descriptions | Supported | Every Type, and every attack speed that a weapon in the item data has. 59 of the 67 different pieces in the pictures kept until 2026-12-22 read before "Very Fast" did (many daggers); it was not counted again since. Not yet: a piece whose "(+N)" is 8 or more than 10. The stats and remaining slots alone (`equipment_numbers`) need neither the name nor the words: they read in 33 of the 34 descriptions kept in the repository. Not yet: a bow's, whose "Knockback Chance" has a "%". | [item descriptions][cap-descriptions], [Windows stat letters][w-type-words] |
 | EXP, meso and item messages | Supported | Shown in one recording: every EXP and meso message and 20 of 22 item messages are read. | [gain messages][cap-gains] |
-| Map name from the minimap | Supported | Open minimap: only titles whose letters are learned, 217 of 378. Minimized: the seven titles seen so far were read. | [minimap][cap-minimap] |
+| Map name from the minimap | Supported | Open minimap: only titles whose letters are learned, at most 198 of 378. Minimized: the seven titles seen so far were read. | [minimap][cap-minimap] |
 
 ### Learning items, the overlay and plugins
 
