@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: Players can attach a screenshot of the game to a problem report, if they want
+  to
+stage: request
+priority: medium
