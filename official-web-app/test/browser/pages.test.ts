@@ -1,9 +1,11 @@
 // The pages in a real browser, at an https address, with Next.js as in production (the spec's criterion 3).
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { BODIES } from "../../scripts/site/firewall.ts";
 import { Between } from "../between.ts";
 import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
+import { holdsFor } from "../firewall.ts";
 import { Server } from "../server.ts";
 import { Visitor } from "../visitor.ts";
 import { expire, fiveMinutes, hearsNews, ourCookies as cookiesOf, startChromium, visitorOf } from "./chromium.ts";
@@ -406,6 +408,14 @@ it("the browser reaches no address but the test's own", async () => {
   for (const address of ["https://example.com/", "https://discord.com:444/", "http://192.0.2.1/"]) {
     await expect(page.goto(address), address).rejects.toThrow(/ERR_NAME_NOT_RESOLVED/);
   }
+});
+
+it("every request that the pages made above names the length of its body where it can have one, and the official site's firewall lets it through", () => {
+  const withBody = front.asked.filter(({ method }) => method !== "GET" && method !== "HEAD");
+  const paths = new Set(withBody.map(({ path }) => path));
+  for (const path of ["/sign-in/start", "/news", "/sign-out", "/sign-out/everywhere"]) expect(paths).toContain(path); // so that it does not pass on nothing
+  expect(withBody.filter(({ headers }) => headers["content-length"] === undefined)).toEqual([]);
+  expect(front.asked.filter((asked) => holdsFor(BODIES, asked)).map(({ what }) => what)).toEqual([]);
 });
 
 it("the output holds nothing of a player and no secret", () => {

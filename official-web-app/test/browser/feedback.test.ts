@@ -4,8 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { BODIES } from "../../scripts/site/firewall.ts";
 import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
+import { holdsFor } from "../firewall.ts";
 import { makeRealReader, whySkipped } from "../real-reader.ts";
 import { Server } from "../server.ts";
 import { Silent } from "../silent.ts";
@@ -102,6 +104,21 @@ it("a player sends an idea without a share, keeps what they wrote on the way, an
   expect(await rows()).toEqual([{ kind: "idea", words: "A map of <b>Kerning City</b>\nwith \"quotes\"", details: { format: 1, site: expect.any(String) }, state: "new" }]);
   const [idea, ...others] = await whatISent();
   expect([idea, others]).toEqual([expect.stringMatching(/ · Idea · Received\s+A map of <b>Kerning City<\/b>\nwith "quotes"$/), []]);
+});
+
+it("the longest words that a player can send are saved, and the official site's firewall lets their form through", async () => {
+  await toFeedback();
+  await press("I have an idea");
+  const words = "\u{1F341}".repeat(2000); // each has 12 bytes in a form, the most that a letter can have
+  await field(IDEA).fill(words);
+  await press("Send");
+  await says(SENT);
+  expect(await rows()).toMatchObject([{ kind: "idea", words }]);
+  await whatISent();
+  const asked = front.asked.filter(({ path }) => path.startsWith("/feedback"));
+  expect(asked.map(({ what }) => what)).toEqual(["POST /feedback", "POST /feedback/mine"]);
+  expect(Number(asked[0]!.headers["content-length"])).toBeGreaterThan(24_000);
+  expect(front.asked.filter((one) => holdsFor(BODIES, one)).map(({ what }) => what)).toEqual([]);
 });
 
 it.skipIf(skipped)("a player who reads the game sends a problem with exactly what the page shows, without a name of the picture, and the share runs on", async () => {
