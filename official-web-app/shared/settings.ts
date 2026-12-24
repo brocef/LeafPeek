@@ -6,6 +6,7 @@ export type Settings = {
   database: string;
   supabaseUrl: string;
   supabaseKey: string;
+  contact?: string; // whom players may write to: an e-mail address, or one that begins with https://
   discord: boolean; // whether one signs in with Discord: not in local development without its settings
   nameSignIn: boolean; // whether one signs in by typing any name: only in local development
 };
@@ -41,6 +42,14 @@ function supabaseProblem(address: string): string | undefined {
   const url = URL.parse(address);
   const isRight = url?.origin === address && (url.protocol === "https:" || (url.protocol === "http:" && ["localhost", "auth"].includes(url.hostname)));
   return isRight ? undefined : "must be your project's address, https://<its word>.supabase.co, with nothing after it. Only a sign-in program on localhost, or that of Docker, may do without https.";
+}
+
+/** What is wrong with the address that players may write to, or nothing. */
+export function contactProblem(contact: string): string | undefined {
+  const url = URL.parse(contact);
+  const isPage = url?.protocol === "https:" && !url.username && !url.password && !/\s/.test(contact);
+  // Only what needs no care in a link: no name around it, no second address, and nothing that a mail program would take for more than the address.
+  if (!isPage && !/^[\w.+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(contact)) return "must be an e-mail address, such as privacy@play.example, or the address of a page that begins with https://.";
 }
 
 export const NOT_STARTED_BY_DEV = "it was not started by `npm run dev`";
@@ -100,11 +109,14 @@ export function readSettings(environment: Environment, more?: typeof dockerSetti
   const supabaseUrl = read("SUPABASE_URL", "Set it to your project's address, https://<its word>.supabase.co.", supabaseProblem);
   const supabaseKey = read("SUPABASE_SECRET_KEY", 'Copy a secret key from your project at Supabase, "API Keys".', (key) =>
     supabaseUrl.startsWith("https:") && !key.startsWith("sb_secret_") ? "must be a secret key of your project, which begins with sb_secret_. No other kind makes Supabase count each player by themselves." : undefined);
+  const contact = environment.LEAFPEEK_CONTACT || undefined;
+  const wrongContact = contact && contactProblem(contact);
+  if (wrongContact) problems.push(`LEAFPEEK_CONTACT ${wrongContact}`);
   const nameSignIn = Boolean(environment.LEAFPEEK_NAME_SIGN_IN);
   const nameProblem = nameSignIn && nameSignInProblem(environment);
   if (nameProblem) problems.push(nameProblem);
   more?.(read, environment);
 
   if (problems.length > 0) throw new StartProblem(problems.join("\n"));
-  return { address, database, supabaseUrl, supabaseKey, discord: !nameSignIn || Boolean(environment.DISCORD_CLIENT_ID), nameSignIn };
+  return { address, database, supabaseUrl, supabaseKey, contact, discord: !nameSignIn || Boolean(environment.DISCORD_CLIENT_ID), nameSignIn };
 }
