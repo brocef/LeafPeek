@@ -397,8 +397,11 @@ describe("two tabs", () => {
     const first = await signedIn();
     const second = await anotherTab();
     await toReading(first);
-    await set(second, { chooser: "closed" });
+    await set(second, { chooser: "waits" });
     await useItHere(second);
+    await second.waitForFunction(() => window.stand.loading === "leafpeek"); // its reader runs, and is all but loaded
+    await sideBarSays(first, /^Reading/);
+    await second.evaluate(() => window.stand.choose("closed"));
     await says(second, NO_WINDOW);
     await says(second, ELSEWHERE);
     await canPress(second, "Use it here", true);

@@ -22,6 +22,8 @@ type Stand = {
   /** How many shares run. */
   running(): number;
   readers: Worker[];
+  /** What the newest reader loads, as it said last. */
+  loading: string | null;
   /** The newest view that the reader gave the page, whatever the page draws of it. */
   view: { plugins: { name: string; on: boolean }[] } | null;
   /** Stands in each look from now on as the reason why the newest picture was not read. */
@@ -67,7 +69,7 @@ export async function standIn(context: BrowserContext, { shows = "double", platf
     let tracks: MediaStreamTrack[] = [];
     let settle: Stand["choose"] | undefined;
     const stand: Stand = window.stand = {
-      shows, chooser: "canvas", calls: [], readers: [], view: null, problem: null,
+      shows, chooser: "canvas", calls: [], readers: [], loading: null, view: null, problem: null,
       choose: (how) => settle!(how),
       endShare: () => {
         for (const track of tracks.filter(({ readyState }) => readyState === "live")) {
@@ -103,6 +105,7 @@ export async function standIn(context: BrowserContext, { shows = "double", platf
         super(address, options);
         stand.readers.push(this);
         this.addEventListener("message", (event) => {
+          if (event.data.type === "loading") stand.loading = event.data.part;
           if (event.data.type === "view") stand.view = JSON.parse(event.data.view);
           if (event.isTrusted && event.data.type === "look" && stand.problem !== null) {
             event.stopImmediatePropagation();
