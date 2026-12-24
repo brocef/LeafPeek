@@ -86,7 +86,7 @@ def walk(folder: Path, level_40: np.ndarray, level_41: np.ndarray) -> DrivenHost
     host.send({"type": "click", "plugin": "progression_tracker", "id": "Start session"})  # answered by a step without a picture
     assert buttons(plugin(host, "progression_tracker")) == ["Start session"]
     step()
-    assert buttons(plugin(host, "progression_tracker")) == ["Pause", "End"] and plugin(host, "progression_tracker")["data"]["status"] == "running"
+    assert buttons(plugin(host, "progression_tracker")) == ["Pause", "End", "Not now"] and plugin(host, "progression_tracker")["data"]["status"] == "running"
 
     first = tables(plugin(host, "market_analyzer")["web_panel"])["newest"]
     host.send({"type": "page", "plugin": "market_analyzer", "id": "newest", "offset": len(first["rows"])})
@@ -154,7 +154,7 @@ def damaged(folder: Path, picture: np.ndarray) -> list[str]:
     host.send({"type": "setting", "owner": "core", "name": "font_set", "value": "windows"})
     host.send({"type": "click", "plugin": "progression_tracker", "id": "Start session"})
     host.step()
-    assert all_run(host) and buttons(plugin(host, "progression_tracker")) == ["Pause", "End"]
+    assert all_run(host) and buttons(plugin(host, "progression_tracker")) == ["Pause", "End", "Not now"]
     host.stop()
     kept = [next(p for p in folder.rglob("*") if p.is_file() and p.name != Path(name).name and p.read_bytes() == text.encode()) for name, text in DAMAGED.items()]
     assert "font_set: windows" in (folder / "settings" / "core.yaml").read_text(encoding="utf-8")

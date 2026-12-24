@@ -128,6 +128,13 @@ def test_what_is_stored_during_a_pause_is_no_loss_and_no_gain(game):
     assert items(game) == [f"{CAP}: at least 6"]
 
 
+def test_the_mark_goes_at_once_with_a_pause_or_a_shop(game):
+    game.press("Start session").show("etc").close(20)
+    put(game, "etc", 0, CAP, 9).show("etc").close()
+    assert items(game) == [f"{CAP}: 4 (checked in your bag)"]
+    assert items(game.play(0.5, shop="shop")) == [f"{CAP}: at least 4"]
+
+
 def test_a_gain_from_before_the_click_on_pause_that_is_told_after_it(game):
     game.press("Start session").show("etc").close(20).press("Pause")
     game.tracker.add(Event("item_gained", 1, game.time - 0.1, 1, {"item": CAP, "count": 1, "category": "Etc", "id": None}))
@@ -141,6 +148,22 @@ def test_the_bag_of_another_character_is_no_gain(game):
     assert put(game, "etc", 0, CAP, 83).show("etc").tracker.session.items == {CAP: 3}
 
 
+def test_the_larger_tab_of_another_character(game):
+    """How far down its end lies is found anew."""
+    names = [f"thing {i}" for i in range(45)]
+    game.bags["etc"] = {i: things(p0=(name, 1))[0] for i, name in enumerate(names)}
+    bag = game.press("Start session").show("etc", part=15).show("etc", part=166, down=2).tracker.session.bags["etc"]
+    assert "whole" in bag.looked()
+    game.tell("stint_started", size=(1, 1)).play(0.5).show("etc", part=15).show("etc", part=166, down=3)
+    assert "whole" in bag.looked()
+
+
+def test_things_that_only_the_bag_told_of_stand_in_the_order_of_their_names(game):
+    game.press("Start session").show("etc").close(20)
+    game.bags["etc"] |= {10 + i: things(p0=(f"thing {name}", 2))[0] for i, name in enumerate("febdca")}
+    assert [row.split(":")[0] for row in items(game.show("etc"))] == [f"thing {name}" for name in "abcdef"]
+
+
 @pytest.mark.parametrize("shop", ["shop", "player_shop"])
 def test_what_is_bought_and_sold_is_no_gain_and_no_loss(game, shop):
     game.press("Start session").show("use").show("use", 3.0, shop=shop)
@@ -149,7 +172,7 @@ def test_what_is_bought_and_sold_is_no_gain_and_no_loss(game, shop):
 
 
 def test_a_shop_that_was_open_during_the_pause_still_counts_as_open(game):
-    game.press("Start session").press("Pause").show("use", 2.0, shop="shop").press("Resume").show("use", 2.0)
+    game.press("Start session").press("Pause").show("use", 2.0, shop="shop").show("use", 0.5).press("Resume").show("use", 3.5)
     put(game, "use", 0, POTION, 400).show("use", 10.0)
     assert items(game) == []
 
@@ -327,3 +350,34 @@ def test_an_ended_session_in_the_file_has_the_counts_of_the_bag(game, tmp_path):
     game.tracker.close()
     (session,) = ended(tmp_path)
     assert session["items"] == [{"name": CAP, "game_id": None, "count": 10, "tab": "etc", "used": 0, "by_messages": 2}]
+
+
+# The game closed or hidden at any moment
+
+
+def gone(game, seconds, kind):
+    """The game's window is lost or minimised: nothing is in sight, no picture comes, and the host still draws."""
+    game.tracker.add(Event(kind, 1, game.time, 1, {"reason": "minimized"}))
+    tab, game.tab = game.tab, None
+    game._read()
+    for _ in range(round(seconds * 2)):
+        game.time += 0.5
+        state = game.state()
+        game.tracker.rows(type(state)(state.time, state.values, {}, picture_time=None, new_picture_time=None))
+    game.tab = tab
+    game.tracker.add(Event({"game_window_lost": "game_window_found", "capture_paused": "capture_resumed"}[kind], 1, game.time, 1, {}))
+    return game
+
+
+@pytest.mark.parametrize("kind", ["game_window_lost", "capture_paused"])
+@pytest.mark.parametrize("shown", [0.5, 1.0, 3.0])
+def test_the_game_goes_away_while_the_bag_is_shown(game, kind, shown):
+    game.press("Start session").show("etc", shown)
+    gone(game, 90, kind).show("etc", 3.0)
+    assert put(game, "etc", 0, CAP, 9).show("etc").tracker.session.items == {CAP: 4}
+
+
+def test_the_game_goes_away_after_end(game, tmp_path):
+    game.press("Start session").show("etc").close(20).message(CAP).play(1.0).press("End")
+    gone(game, 61, "game_window_lost")
+    assert [(i["name"], i["count"]) for i in ended(tmp_path)[0]["items"]] == [(CAP, 1)]

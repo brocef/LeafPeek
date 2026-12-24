@@ -97,9 +97,10 @@ where the data folder lacks it, as other tests of recordings are.
 
 ## Step 5: the asking line, and the wait at End
 
-**Files:** the same two as step 4.
+**Files:** the same two as step 4, `bag.py`, `looks.py`, `tests/made_up_grinds.py`, `tests/test_progression_asking.py`, and `tests/test_overlay_layout.py`, whose tracker says `Not now`.
 
-- After Start, Resume and a shop the line of the spec stands under the buttons, with what was seen and `Not now`. `ASK_FOR = 300` seconds. `Not now` holds until the next Start, Resume or shop.
+- **A resting hand at End** (`Bag.ending`): what it covers is taken from the look before when nothing may have been moved; at most 10 covered places. `looked` gives when a part was last seen, not when its oldest place was read.
+- After Start, Resume, a shop and another character the line of the spec stands under the buttons, with what was seen and `Not now`. `ASK_FOR = 300` seconds. `Not now` holds until the next Start, Resume or shop.
 - The line at End names only the tabs that the wait still needs.
 - Another character (`stint_started`) in the wait ends it before anything of that character counts, looks included.
 - `end()` sets `_write_at` to 60 seconds ahead when a tab was seen in the session, and to `LATE` as today otherwise. In the wait looks still count, and events later than the click do not.
@@ -111,7 +112,7 @@ where the data folder lacks it, as other tests of recordings are.
 
 ## Step 6: join the top and the end of a larger tab
 
-**Files:** `leafpeek/plugins/progression_tracker/bag.py`, `tests/test_progression_bag.py`; `model/joined.py` goes, as its code moves into `bag.py`.
+**Files:** `leafpeek/plugins/progression_tracker/bag.py`, `tests/test_progression_bag.py`; `model/joined.py` is gone, as its code moved into `bag.py`; `model.py --apart` still tries the rule without it.
 
 - After a look at the top (15) or the end (166), with a look at the other at most 10 seconds old: the end is laid 1 to 5 rows further down than the top. A fit has 3 different names in common and no place that differs in its item;
   a thing without a name may be any thing. If exactly one fits, the rows of both make one whole look.
@@ -119,8 +120,7 @@ where the data folder lacks it, as other tests of recordings are.
 - A gain told between the readings of the two halves counts once (part 5 of the rule).
 - Two halves between which something was moved do not fit, and wait for the next look.
 - A part seen later than the last whole look can still raise a count, never lower it.
-- **To settle in this step:** what a part had more before the first whole look is left out of the count once there is a whole look, which only makes it too low. The counts found so far could be kept, as
-  `forget` does, when the two halves fit for the first time.
+- **Settled:** what a part had more before the first whole look is kept with that look (`Sight.before`) and added to what the whole tab finds from then on.
 
 **Proof** (criteria 1 and 2): the scenes with 40 places, where every count is now right in the plain one. Two halves that fit in two ways, that have two things in common, and between which a stack was moved. A tab of 65
 places, which stays in parts. On the owner's recording `auto-session-20261204-105026`: the etc tab becomes whole, with 2 rows between the halves.

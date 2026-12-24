@@ -221,7 +221,7 @@ def test_a_host_without_an_overlay_or_a_game(tmp_path, monkeypatch):
         until(ready)  # all of it while pictures come: 3 seconds without one count as the game lost
         assert one.view()["picture"] == (1366, 768) and one.view()["status_bar"] and two.view()["picture"] is None
         one.send({"type": "click", "plugin": "progression_tracker", "id": "Start session"})
-        until(lambda: buttons(tracker(one)) == ["Pause", "End"])
+        until(lambda: buttons(tracker(one)) == ["Pause", "End", "Not now"])
         assert buttons(tracker(two)) == ["Start session"]
         assert tracker(one)["data"]["status"] == "running" and json.dumps(one.view(), allow_nan=False)
         one.send({"type": "turn", "plugin": "debugger", "on": False})
@@ -261,7 +261,7 @@ def test_an_overlay_that_is_connected_only_by_lines(tmp_path, monkeypatch):
         size, click = map(json.loads, out.getvalue().splitlines())
         assert size == {"type": "text_size", "size": 1.0}  # said at the first view
         host.send(click)
-        until(lambda: buttons(tracker(host)) == ["Pause", "End"])
+        until(lambda: buttons(tracker(host)) == ["Pause", "End", "Not now"])
     finally:
         host.stop()
 
@@ -476,7 +476,7 @@ def test_a_flood_of_clicks_does_not_keep_a_plugin_from_saving(tmp_path):
     try:
         until(lambda: buttons(tracker(host)))
         host.send({"type": "click", "plugin": "progression_tracker", "id": "Start session"})
-        until(lambda: buttons(tracker(host)) == ["Pause", "End"])
+        until(lambda: buttons(tracker(host)) == ["Pause", "End", "Not now"])
         for _ in range(3000):
             host.send({"type": "click", "plugin": "progression_tracker", "id": "nothing"})
     finally:
@@ -515,7 +515,7 @@ def test_the_example_web_page(tmp_path, monkeypatch):
             == ask("/view", Host="elsewhere.example")[0] == 403
         assert ask("/send", b"[1", Origin=own)[0] == 400 and buttons(tracker(host)) == ["Start session"]
         assert ask("/send", click, Origin=own)[0] == 204
-        until(lambda: buttons(tracker(host)) == ["Pause", "End"])
+        until(lambda: buttons(tracker(host)) == ["Pause", "End", "Not now"])
     finally:
         server.shutdown()
         server.server_close()

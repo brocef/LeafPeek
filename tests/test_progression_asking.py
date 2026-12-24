@@ -207,6 +207,30 @@ def test_a_tab_of_which_one_end_was_seen_waits_for_that_end(game, tmp_path):
     assert asked(game.show("etc", part=TOP)) == []
 
 
+def test_a_tab_seen_only_in_its_middle_is_not_asked_for(game):
+    assert asked(game.press("Start session").show("etc", part=90).close(20).press("End")) == []
+
+
+@pytest.mark.parametrize("before, after", [((TOP, END), ("whole",)), (("whole",), (TOP, END))])
+def test_a_tab_whose_size_changed_is_seen_all_the_same(game, before, after):
+    game.press("Start session")
+    for part in before:
+        game.show("etc", part=part)
+    game.close(20).press("End")
+    for part in after:
+        assert asked(game) != []
+        game.show("etc", part=part)
+    assert asked(game) == []
+
+
+def test_another_character_just_after_the_click(tmp_path):
+    game = Game(tmp_path, every=0.125)
+    caps(game, 5).press("Start session").show("etc").close(20).press("End").tell("stint_started", size=(1, 1)).play(0.25)
+    caps(game, 50).show("etc", 0.25).close(0.125)
+    caps(game, 60).show("etc", 2.0)
+    assert ended(tmp_path)[0]["items"] == []
+
+
 def test_a_tab_that_is_open_at_the_click_needs_no_showing(game, tmp_path):
     game.press("Start session").show("etc", 20)
     caps(game, 6).press("End").play(LATE + 0.5)
@@ -276,6 +300,13 @@ def test_a_crash_in_the_wait_leaves_an_ended_session(game, tmp_path):
     assert session["ended"] == clicked and session["items"][0]["count"] == 2
     assert again.lines() == ["Start session"] and not (tmp_path / "current.json").exists()
     assert len(ended(tmp_path)) == 1 and Game(tmp_path).lines() == ["Start session"]
+
+
+def test_a_crash_in_the_wait_of_a_second_session(game, tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "_date", (f"2026-12-24T20:00:{second:02}+00:00" for second in range(60)).__next__)  # both are over within one second here
+    game.press("Start session").message(CAP).play(1.0).press("End").play(LATE + 1).press("Start session").show("etc").message(CAP, times=2).play(1.0).press("End")
+    assert Game(tmp_path).lines() == ["Start session"]
+    assert [session["items"][0]["count"] for session in ended(tmp_path)] == [1, 2]
 
 
 def test_a_crash_between_the_two_files_writes_no_second_line(game, tmp_path):

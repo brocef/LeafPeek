@@ -565,8 +565,15 @@ def test_what_lies_under_the_hand_keeps_its_count():
     assert player.gained("Leaf") == 2 and not player.bag.checked("Leaf") and player.gained() == 4
 
 
-@pytest.mark.parametrize("after", [caps(5, 9), caps(5) | {21: EMPTY}, caps(5) | {9: Thing("Leaf", 7)}, caps(5) | {21: UNNAMED}],
-                         ids=["a thing moved", "a thing left", "what was under the hand elsewhere", "a thing lost its name"])
+def test_a_thing_of_which_one_stack_is_under_the_hand():
+    """Its messages told of the same ones that the stack in sight shows."""
+    player = after_end(Player().show(caps(77) | caps(53, 1)).close().told(times=43)).show(caps(77) | caps(98, 1), covered={0})
+    assert player.gained() == 43
+    assert player.show(caps(100) | caps(98, 1)).gained() == 68
+
+
+@pytest.mark.parametrize("after", [caps(5, 9), caps(5) | {21: EMPTY}, caps(5) | {9: Thing("Leaf", 7)}, caps(5) | {21: UNNAMED}, caps(5) | {9: UNNAMED}],
+                         ids=["a thing moved", "a thing left", "what was under the hand elsewhere", "a thing lost its name", "a thing without a name came"])
 def test_a_tab_in_which_something_may_have_moved_waits_for_the_hand(after):
     player = after_end(Player().show(caps(5)).close())
     seen = player.bag.looked()
@@ -682,16 +689,26 @@ def test_halves_with_two_names_in_common_are_not_joined():
 
 
 def test_halves_between_which_a_stack_was_moved_wait_for_the_next_look():
-    player = Larger().tour(caps(40, 12)).close()
-    player.half(caps(40, 12), TOP).half(caps(40, 36), END)
-    assert player.gained() == 0
-    assert player.half(caps(40, 36), TOP).gained() == 0 and player.close().tour(caps(43, 36)).gained() == 3
+    opal = Thing("Opal Ore", 30)
+    for before, after in ((caps(40, 12), caps(40, 36)), (caps(40, 2), caps(40, 12)), (caps(40, 12) | {2: opal}, caps(40, 2) | {12: opal})):
+        player = Larger().tour(before).close()
+        player.half(before, TOP).half(after, END)
+        assert player.gained() == 0 and player.gained("Opal Ore") == 0
+        assert player.half(after, TOP).gained() == 0 and player.close().tour(after | caps(3, 38)).gained() == 3
+
+
+@pytest.mark.parametrize("parts", [(TOP, END), (END, TOP)])
+def test_the_newer_reading_of_a_place_in_both_halves_counts(parts):
+    player = Larger().tour(caps(5, 12)).close()
+    player.half(caps(5, 12), parts[0]).half(caps(6, 12), parts[1])
+    assert player.gained() == 1 and player.bag.checked(CAP)
 
 
 def test_a_thing_without_a_name_in_one_half_is_the_other_halfs():
-    player = Larger().tour(caps(5, 12)).close()
-    player.half({12: UNNAMED}, TOP).half(caps(9, 12), END)
-    assert player.gained() == 4
+    for first, second in (({12: UNNAMED}, caps(9, 12)), (caps(9, 12), {12: UNNAMED})):
+        player = Larger().tour(caps(5, 12)).close()
+        player.half(first, TOP).half(second, END)
+        assert player.gained() == 4 and player.bag.checked(CAP) and player.bag.looked()[WHOLE] == player.time
 
 
 def test_nothing_fits_in_a_much_larger_tab():
@@ -748,3 +765,94 @@ def test_after_end_a_half_beside_the_hand_makes_no_whole():
     player.half(caps(9), TOP, 4.0, covered={10}).half(caps(9), END)
     looked = player.bag.looked()
     assert looked[WHOLE] == before and min(looked[TOP], looked[END]) > before and player.gained() == 4
+    assert player.close().tour(caps(9)).bag.looked()[WHOLE] == player.time
+
+
+def test_no_mark_when_a_half_had_counted_before_the_tab_was_first_whole():
+    player = Larger().half(caps(5), TOP, 3.0).half(caps(8), TOP).half(caps(8), END).close().tour(caps(12))
+    assert player.gained() == 7 and not player.bag.checked(CAP)
+
+
+def test_what_comes_while_the_first_whole_look_settles():
+    player = Larger().half(caps(5, 37), END).close(20).half(caps(5, 37), TOP).half(caps(5, 37), END, 1.0).half(caps(6, 37), END, 1.0)
+    assert player.gained() == 1
+    assert player.close().tour(caps(6, 37)).gained() == 1
+
+
+def test_potions_thrown_down_and_picked_up_before_the_tab_was_first_whole():
+    player = Larger("use").half(caps(80), TOP).half({}, TOP).told(count=80, after=0.5).half(caps(80), TOP).half(caps(80), END)
+    assert player.close().told(times=2).tour(caps(82)).bag.count(CAP) == (2, 0)
+    assert player.close().tour(caps(30)).bag.count(CAP) == (2, 52)
+
+
+# Names that a message shortens because its line is too long
+
+CRYSTAL, SHORT = "Dexterity Crystal", "Dexterity Cry..."
+
+
+def crystals(count):
+    return {4: Thing(CRYSTAL, count)}
+
+
+def test_a_shortened_name_told_after_the_look_that_shows_the_gain():
+    player = Player().show(crystals(5)).show(crystals(6), 1.0)
+    player.bag.closed()
+    assert player.told(SHORT, after=1.0).gained(CRYSTAL) == 1
+
+
+def test_messages_with_a_shortened_name_that_were_read_twice_are_set_down():
+    player = Player().show(crystals(5)).close().told(SHORT, times=3).show(crystals(7))
+    assert player.gained(CRYSTAL) == 2 and player.gained(SHORT) == 0 and not player.bag.checked(CRYSTAL)
+
+
+def test_what_was_told_by_a_shortened_name_and_handed_in_stays():
+    player = Player().show(crystals(9)).show(crystals(5)).close().told(SHORT, times=3).show(crystals(5))
+    assert player.gained(CRYSTAL) == 3
+
+
+def test_how_many_were_told_holds_the_shortened_name_too():
+    player = Player().show(crystals(5)).told(CRYSTAL).told(SHORT, times=2)
+    assert player.bag.told_of(CRYSTAL) == 3
+
+
+def test_a_shortened_name_has_the_straight_apostrophe_where_the_table_has_a_curly_one():
+    name = "Zelya\N{RIGHT SINGLE QUOTATION MARK}s Golden Statue"
+    player = Player().show({4: Thing(name, 1)}).close().told("Zelya's Golden St...")
+    assert player.gained(name) == 1 and player.gained("Zelya's Golden St...") == 0
+
+
+def test_a_message_with_a_shortened_name_between_the_readings_of_the_first_look():
+    for has_it in (0, 1):
+        two = {4: Thing(CRYSTAL, 90), 5: Thing(CRYSTAL, 5)}
+        player = Player().show(two, 1.0).told(SHORT, after=0.2).show(two, 1.5, covered={4})
+        player.close().show({4: Thing(CRYSTAL, 90), 5: Thing(CRYSTAL, 6 - has_it)})
+        assert player.gained(CRYSTAL) == 1
+
+
+def test_a_second_gain_told_by_a_shortened_name_just_after_the_look_that_shows_the_first():
+    player = Player().show(crystals(5)).told(SHORT, after=0.2).show(crystals(6), 1.0)
+    player.bag.closed()
+    assert player.told(SHORT, after=1.0).gained(CRYSTAL) == 2
+
+
+def test_a_shortened_name_told_between_the_readings_of_two_halves():
+    def halves(first, second, count):
+        return [(Thing(CRYSTAL, 90), first), (Thing(CRYSTAL, count), second)] + [(EMPTY, second)] * (SLOTS - 2)
+    bag = Bag("etc")
+    bag._compare(5.0, WHOLE, halves(5.0, 5.0, 5))
+    bag._compare(10.0, WHOLE, halves(10.0, 10.0, 5))
+    bag.told(12.0, SHORT, 1)
+    bag._compare(13.0, WHOLE, halves(11.0, 13.0, 6))
+    assert bag.count(CRYSTAL) == (1, 0)
+
+
+def test_it_says_when_a_count_may_be_another_one():
+    """The tracker works its counts out only then."""
+    player = Player().show(caps(5))
+    for do in (player.told, player.bag.forget, lambda: player.bag.keep(CAP, 2, 0, 2), lambda: player.show(caps(6))):
+        before = player.bag.changes
+        do()
+        assert player.bag.changes > before
+    before = player.bag.changes
+    player.close()
+    assert player.bag.changes == before

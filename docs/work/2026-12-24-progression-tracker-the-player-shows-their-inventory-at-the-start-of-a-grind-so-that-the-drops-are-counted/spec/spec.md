@@ -41,6 +41,9 @@ Messages from before the first look and after the newest one are added.
 - **A piece of equipment** is no gain when another left the tab in the same look: it was put on or taken off.
 - **What was seen to go and is told within 30 seconds** was picked up again, and is no drop.
 - **The top and the end,** read within 10 seconds, make a whole tab when they fit in exactly one way with 3 different names in common. That way is kept for the session, and must fit again.
+- **What the parts had found** before the tab was first whole stays counted.
+- **After End** what a resting hand covers is taken as it lay in the look before, unless something may have been moved since. The things under it are left alone; beside an empty place under it a look only raises counts.
+- **A shortened name** in a message counts with the one thing in the bag that it fits. Where it fits several, only what the bag does not show stays under it.
 - **A shop, the Pause button, a restart or a new character** ends the comparing. What was found stays, and the next look is a first one. End does not end it.
 - **A shop is open** while its area is in `state.areas`, and for 5 seconds after: a covered coin looks like a closed shop.
 
@@ -51,9 +54,9 @@ Messages from before the first look and after the newest one are added.
 | Messages alone, as today | 0% | 0% | 100% | 70% |
 | 30 places; also with 60% missed, or with stacks that run over | 100% | 0% | 0% | 100% |
 | 40 places, joined | 99% | 0% | 1% | 100% |
-| 40 places, not joined | 33% | 0% | 67% | 87% |
-| Hand and descriptions in the way | 69% | 0% | 31% | 97% |
-| The same, with stacks moved, 40 places | 41% | 0.1% | 59% | 85% |
+| 40 places, not joined | 29% | 0% | 71% | 87% |
+| Hand and descriptions in the way | 74% | 0% | 26% | 97% |
+| The same, with stacks moved, 40 places | 45% | 0.1% | 55% | 88% |
 | 5 things without a name, 3 named later | 48% | 0% | 52% | 91% |
 | One picture a second | 90% | 0% | 10% | 99% |
 | A shop, bag shown before and after; also with its coin covered | 69% | 0% | 31% | 99% |
@@ -62,12 +65,12 @@ Messages from before the first look and after the newest one are added.
 | Handed in or thrown away, once in 8 minutes for each item | 30% | 0% | 70% | 81% |
 | Thrown down and picked up again | 98% | 1.9% | 0% | 102% |
 | Equipment put on and taken off | 65% | 0.9% | 35% | 90% |
-| Everything at once, 40 places | 3% | 0.3% | 97% | 81% |
+| Everything at once, 40 places | 5% | 0.4% | 95% | 84% |
 
 **It takes for granted** that the bag is shown after Start and at End, that nobody hunts before the first showing or after End, two pictures a second, and 100 in a stack.
 
 - **Too high** is by 1 or 2, but for a stack that was seen to move, or was thrown down, only in part: it can count whole. That was so in at most 2 of 1,600 counts of a case, and in the 1.9%.
-- **In the use tab** gained stays at the messages' 70%. Used reaches 75% of the truth, 22% when everything comes at once, and is a stack too high in about 1 of 1,000 counts where stacks are moved.
+- **In the use tab** gained stays at the messages' 70%. Used reaches 75% of the truth, 26% when everything comes at once, and is up to a stack too high in 1 or 2 of 1,000 counts where stacks are moved.
 - **The mark** was right in 99 to 100% of its counts, but in 83% if the hunt went on while the bag was first shown, and in 73% if things were handed in between two looks.
 
 ## What the player reads
@@ -79,14 +82,15 @@ The page and the overlay draw the same rows.
 2. **Collected, seen since its last message:** `Horny Mushroom Cap: 20 (checked in your bag)`. After the next message: `Horny Mushroom Cap: at least 21`.
 3. **A potion:** `Blue Potion: at least 12 gained, at least 50 used or gone`.
 4. **Things without a name:** `etc: 4 things have no name here, so their drops count only from messages`.
-5. **After a shop or Resume:** `Show equip, use and etc again, so that new drops are checked`, with `Not now`.
-6. **At End,** if a tab was seen: `Show use and etc once more, or click Finish`, naming only the tabs it waits for, with `Finish`, for at most 60 seconds. Another character ends the wait
+   With several such tabs: `Things without a name here: use 1, etc 4. Their drops count only from messages`.
+5. **After a shop, Resume or another character:** `Show equip, use and etc again, so that new drops are checked`, with `Not now`. If no tab was seen yet, it is the sentence of the start.
+6. **At End,** if a tab was seen since comparing last began: `Show use and etc once more, or click Finish`, naming only the tabs it waits for, with `Finish`, for at most 60 seconds. Another character ends the wait
    before anything of it counts.
 
 A session in which no tab was seen keeps today's rows, `20 × Horny Mushroom Cap`.
 
 **`(checked in your bag)`** is only for etc. It needs a whole tab first seen within 60 seconds of Start and before any message, with nothing coming or going while that look settled. Since
-then: no shop, pause or restart, no fall or later message of that item, and no more messages than the bag rose. It speaks of the difference in the bag, and README says so: what came and went
+then: no shop, pause or restart, no fall or later message of that item, no more messages than the bag rose, and no hand over it for more than 10 seconds. It speaks of the difference in the bag, and README says so: what came and went
 between two looks cannot be told apart.
 
 ## Without names for all items

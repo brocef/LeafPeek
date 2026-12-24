@@ -2249,6 +2249,36 @@ that writes without end to about a fifth of a core, as the pause did, however fa
 machine. The pause it replaces (four times as long as each line took, at least 20 ms) also held back plugins that were not
 flooding at all, so replies piled up in the pipe behind stale ones.
 
+**The Progression Tracker counts items from the messages and from the inventory** (decided by the owner, 2026-12-24). The messages miss many gains, most of all in a party; the bag misses none but does not say how
+they came. While the inventory is closed each message counts at once. A tab in sight sets its items right, up or down.
+
+- **The rule** is `leafpeek/plugins/progression_tracker/bag.py`, one `Bag` for each of equip, use and etc. It knows no clock, no panel and no file. Each look at a tab is compared with the first one. For what is only
+  collected the rise in the bag is the count. In the use tab the larger of the messages and the rise was gained, and what is missing then was used or is gone.
+- **A look** needs each of the 30 places read alike in two pictures in a row. `looks.py` gives it each new picture once.
+- **A tab of more than 30 places** is compared as a whole when its top and its end were read within 10 seconds and fit in just one way, with 3 different names in common. How far down the end lies is then kept for the session.
+  Else each part is compared with itself alone, and can only raise a count. What the parts had found before the tab was first whole stays counted.
+- **What ends the comparing:** a shop, the Pause button, a restart and another character. What was found stays.
+- **After End** the bag still counts for up to a minute, and events no longer do. A hand that rests over a tab does not keep it from being seen then: what it covers is taken as it lay in the look before, unless something
+  may have been moved since. The things under it are left alone, and beside an empty place under it a look only raises counts.
+- **A shortened name** that fits several items of the game counts with the one thing in the bag that it fits. Where it fits several, only what the bag does not show stays under it.
+- **What is kept** is each item's count, tab, what was used and what the messages told (`tab`, `used`, `by_messages`); no look is. Each name is there once, so that an older version reads every count.
+- **`checked in your bag`** stands only beside a difference between two looks at the whole etc tab, the first within 60 seconds of Start and before any message.
+
+Tried on 400 made-up grinds of ten minutes a case with 30% of the messages missed, for things that are only collected (`tests/made_up_grinds.py`; the item's `plan/model/model.py` prints them all):
+
+| Case | Right | Too high | Too low | Share of the truth |
+|---|---|---|---|---|
+| Messages alone, as before | 0% | 0% | 100% | 70% |
+| 30 places; also with 60% missed | 100% | 0% | 0% | 100% |
+| 40 places | 99% | 0% | 1% | 100% |
+| Hand and descriptions in the way | 74% | 0% | 26% | 97% |
+| The same, with stacks moved, 40 places | 45% | 0.1% | 55% | 88% |
+| A shop, bag shown before and after | 69% | 0% | 31% | 99% |
+| Handed in or thrown away | 30% | 0% | 70% | 81% |
+| Everything at once, 40 places | 5% | 0.4% | 95% | 84% |
+
+Work item 2026-12-24-progression-tracker-the-player-shows-their-inventory-at-the-start-of-a-grind-so-that-the-drops-are-counted.
+
 **The Market Analyzer's verdict on scrolled equipment** (decided 2026-12-14). While the mouse is on a scrolled piece of
 equipment in another player's shop and its description is read whole, the plugin draws to the right of the description (the owner, 2026-12-22; below it where the worn item's box stands there or the picture ends) what it would
 cost on average to buy a clean one of standard stats and scroll it to at least the same stats, starting again with a clean

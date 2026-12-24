@@ -470,7 +470,7 @@ def test_run_shows_the_page_and_its_buttons_work_without_the_overlay(without_ove
         until(lambda: buttons(tracker()) == ["Start session"])
         click = json.dumps({"type": "click", "plugin": "progression_tracker", "id": "Start session"}).encode()
         assert _ask(port, "/send", click, Origin=own)[0] == 204
-        until(lambda: buttons(tracker()) == ["Pause", "End"])
+        until(lambda: buttons(tracker()) == ["Pause", "End", "Not now"])
 
     without_overlay.steps = [on_the_page]
     assert run._run(_command("--port", "0")) == 0

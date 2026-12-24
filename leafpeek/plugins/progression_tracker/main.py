@@ -86,9 +86,8 @@ class Session:
         """`old_exp`: the accepted EXP when it is not up to date. The next gain is counted from it, so it began before the click."""
         if self._paused_at is not None:
             self._leave_out(self._paused_at, now)
-        if self._resumed_at is None:
-            for bag in self.bags.values():
-                bag.start = now
+        for bag in self.bags.values():
+            bag.start = now
         self.running_since, self._resumed_at, self._paused_at, self._old_exp = now, now, None, old_exp
 
     def forget(self, another: bool = False) -> None:

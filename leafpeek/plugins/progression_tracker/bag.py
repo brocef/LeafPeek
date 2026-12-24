@@ -203,7 +203,7 @@ class Bag:
     # What it says
 
     def names(self) -> set[str]:
-        return set(self.messages).union(self._kept, self._seen_names())
+        return set(self.messages).union(self._seen_names())
 
     def _seen_names(self) -> set[str]:
         return set().union(*(sight.newest for stretch in self._stretches for sight in stretch.sights.values()))
@@ -322,8 +322,8 @@ class Bag:
 
     def _look_beside_the_hand(self, time: float, part: float | str) -> None:
         """After End a hand that rests over the tab must not keep it from being seen. What it covers is taken as it lay in the look before,
-        unless something may have been moved since. The things under it are left alone, as nobody sees them. An empty place under it can hold
-        more of anything by now, so beside one a look only raises counts."""
+        unless something may have been moved since. The things under it are left alone, as nobody sees all of them. An empty place under it can
+        hold more of anything by now, so beside one a look only raises counts."""
         stretch = self._stretches[-1]
         sight = stretch.sights.get(part)
         if sight is None or sum(placed is None for placed in self._places) > MOST_COVERED:

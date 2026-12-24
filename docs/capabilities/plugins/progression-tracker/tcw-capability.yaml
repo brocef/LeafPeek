@@ -12,6 +12,9 @@ Gaps: Not yet run for a session on Windows; in Windows pictures the level (but a
   there (gain messages' gaps). The share sends about two pictures a second; on 11 recordings with about 20 messages that told as much as four a second, and 2.00 a second were
   measured on the owner's share. The share's picture sent again while the game stands still counts nothing. Mesos or an item gained just before
   Start or Resume can be counted too, usually from less than a second before the click, and from up to about 4 seconds before it when something
-  covered the messages.
+  covered the messages. Items count from the inventory only where it is read and named, so not from a browser at the interface's normal size, where the tracker asks for it all the same.
+  A larger tab is seen whole only when its top and end have three different things in common, so a nearly empty one counts in parts. In the use tab what was gained is at least what the messages told, and what was
+  used at least what is missing then. What was thrown away, handed in or traded while the inventory was closed makes a count too low; a stack thrown down and picked up again, or moved while it was covered, can
+  rarely make one too high. Drops from before the inventory was first shown count only from messages, and then no count is marked as checked. Not yet tried in play.
 Subject:
 - leafpeek.taxonomy/helper-library
