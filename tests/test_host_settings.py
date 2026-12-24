@@ -157,10 +157,10 @@ def test_declared_settings_reach_the_plugin_in_order_and_wrong_ones_are_left_out
 
 def test_a_missing_setting_is_added_and_started_false_is_kept(tmp_path):
     """Criterion 3, through the host."""
-    write(tmp_path, "debugger", "started: false\n")
+    write(tmp_path, "progression_tracker", "started: false\n")  # a plugin that is on by default
     host = make(tmp_path)
-    assert on_disk(tmp_path, "debugger") == {"started": False, **declared("debugger")}
-    assert not entry(host, "debugger")["on"] and entry(host, "debugger")["started"] is False
+    assert on_disk(tmp_path, "progression_tracker") == {"started": False, **declared("progression_tracker")}
+    assert not entry(host, "progression_tracker")["on"] and entry(host, "progression_tracker")["started"] is False
 
 
 # As LeafPeek wrote the Debugger's file while it was on by default. It wrote `started: true` at the first start, so that such a file

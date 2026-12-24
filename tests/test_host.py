@@ -590,11 +590,11 @@ def test_a_setting_sent_just_before_stopping_is_written(tmp_path, started):
     if started:
         host.start()
     try:
-        host.send({"type": "setting", "owner": "debugger", "name": "started", "value": False})
+        host.send({"type": "setting", "owner": "debugger", "name": "started", "value": True})  # the Debugger is off by default
         host.send({"type": "setting", "owner": "core", "name": "font_set", "value": "windows"})
     finally:
         host.stop()
-    assert yaml.safe_load((tmp_path / "settings/plugins/debugger.yaml").read_text(encoding="utf-8"))["started"] is False
+    assert yaml.safe_load((tmp_path / "settings/plugins/debugger.yaml").read_text(encoding="utf-8"))["started"] is True
     assert yaml.safe_load((tmp_path / "settings/core.yaml").read_text(encoding="utf-8"))["font_set"] == "windows"
 
 
@@ -602,10 +602,10 @@ def test_one_queued_message_that_fails_does_not_keep_the_rest_from_being_handled
     import yaml
     host = leafpeek.Host(PushInput(), tmp_path)
     host.send({"type": "click", "plugin": "debugger", "id": "x"})
-    host.send({"type": "setting", "owner": "debugger", "name": "started", "value": False})
+    host.send({"type": "setting", "owner": "debugger", "name": "started", "value": True})
     monkeypatch.setattr(host._by_name["debugger"], "click", lambda id: 1 / 0)
     host.stop()
-    assert yaml.safe_load((tmp_path / "settings/plugins/debugger.yaml").read_text(encoding="utf-8"))["started"] is False and "ZeroDivisionError" in caplog.text
+    assert yaml.safe_load((tmp_path / "settings/plugins/debugger.yaml").read_text(encoding="utf-8"))["started"] is True and "ZeroDivisionError" in caplog.text
 
 
 # The development folder (design section 12.5): only a plugin found there may collect, and only when the host has a collector.
