@@ -494,3 +494,21 @@ def test_a_stint_that_starts_forgets_how_fast_the_lines_faded():
     assert helper._speed != fresh._speed
     helper._start()
     assert helper._speed == fresh._speed
+
+
+def test_messages_from_while_nobody_needed_them_are_told_to_nobody():
+    """The status bar and the messages are given to the state as the engine gives them (`Engine._need`)."""
+    def frame(s, *new, needed=True):
+        s.time += 0.25
+        s.lines = [[line, strength - s.fade] for line, strength in s.lines if strength - s.fade > 0]
+        s.lines = ([[line, 0.98] for line in reversed(new)] + s.lines)[:6]
+        seen = tuple([replace(line, strength=strength) if strength >= 0.45 else None for line, strength in s.lines] + [None] * (6 - len(s.lines)))
+        values = {n: Reading.of(v) for n, v in START.items()} | {"gain_lines": Reading.of(seen) if needed else Reading.none("not_needed")}
+        events = s.state.observe(s.time, WINDOW, values, unneeded=frozenset() if needed else frozenset({"gain_lines", "gain_unread"}))
+        return [tuple(e.data.values()) for e in events + s.running.run(s.time, events) if e.kind in KINDS]
+
+    s = Screen()
+    assert frame(s) == [] and frame(s, EXP) == [(11, False)]
+    assert [frame(s, *new, needed=False) for new in ((), (MESOS,), (POTION, PARTY))] == [[]] * 3
+    assert frame(s) == []  # three of them are still on the screen
+    assert frame(s, EXP) == [(11, False)] and frame(s) == []  # the next one, once

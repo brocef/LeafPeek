@@ -870,6 +870,14 @@ On every pass the engine gives every panel definition, built-in or from an exten
 its normal size. Nothing is remembered from the picture before. When `locate` answers with a reason, such as `not_open` for a
 closed panel, the panel's readers do not run, and their values are `None` with that reason.
 
+**A panel that nobody needs is found and not read** (decided 2026-12-24). The host tells the engine which panels somebody needs (12.5); an engine by
+itself reads all of them. The others are looked for like these, but their readers do not run: the values are `None` with the reason `not_needed`, the area keeps its
+place and has the same reason, and what the search says of parts that do not read is left out. Only a panel that was found has this reason. One that is not open keeps
+`not_open`, since new item pictures are learned only while no description is open.
+
+Looking for them costs little and is worth it: the overlay keeps clear of every open window, a plugin knows that a shop is open though it does not need
+what stands in it, a sender of parts goes on naming the panel, and it is read with the next picture once somebody needs it.
+
 **In a picture sent in parts** (5.5) only the panels it names are looked for. The values of the others are `None` with the reason
 `not_looked_for`. A named panel that is found, but whose areas do not lie wholly inside its place, has moved: it is not read, and the reason is
 `moved`. What of an area lies off the picture does not count. Such a panel, and one that is not found, is **lost**: its values are no longer
@@ -1359,6 +1367,11 @@ values keep their time and whether they are visible, and nothing held for a seco
 value is not judged. `state.areas()` keeps the panel's areas, while the areas of the picture itself, which naming and learning items use, do
 not have them; nor does a kept picture (14.5). New item pictures are learned from whole pictures only: in a part, a description could cover the item
 unseen. A helper that counts looks at a value goes by its `read_at`, since `visible` stays true while nobody looks (8.3).
+
+**Values that nobody needs** (6.3, decided 2026-12-24) are forgotten with the next picture, and the areas that a part of a picture does not name get the reason
+`not_needed` then too. So nothing from before is ever compared with what is read once they are needed again: that is their first value. The helper of the gain messages begins anew
+while there are none, so the lines on the screen when they are needed again are told to nobody, and each later one once. One exception: a line that does not read in the first of
+those pictures can be told with the second. The status bar is always needed, so level-ups, deaths, EXP and which character plays never depend on this.
 
 The game state keeps **whole values only**. A value made of a list, such as a shop's rows, is read again whole in every picture: a
 picture in which the mouse covers one row is a new value in which that row is None, accepted at once, so the covered row is gone from

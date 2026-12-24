@@ -48,7 +48,10 @@ class Gains(Helper):
         if any(e.kind == "stint_started" for e in events):
             self._start()
         now = state.get("gain_lines")
-        if now is None or not now.visible:
+        if now is None:  # not read yet, or not any more, since nobody needs them: lines from before are not compared with later ones
+            self._start()
+            return
+        if not now.visible:
             return
         lines, time = list(now.value), now.read_at
         if time == self._time:  # not read again, for example during an identity check
