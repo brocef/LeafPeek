@@ -765,7 +765,8 @@ class Tracker:
                 Row(*last, tone="bad" if self.notice else "neutral", mark="auto", wrap=True)]
 
     def _numbers(self, session: Session) -> PerHour:
-        """The card's numbers per hour: those of the last drawing in which they were made, until NEW_NUMBERS seconds have passed or the session began, paused, went on or ended."""
+        """The card's numbers per hour: those of the last drawing in which they were made, until NEW_NUMBERS seconds have passed or the session began, paused, went on or ended, or the
+        game or the player went away or came back."""
         of, kept = (session, session.running_since, session.left_out.since, self.ended), self._per_hour
         if kept is None or kept.of != of or not 0 <= self.now - kept.made < NEW_NUMBERS:
             seconds, found = session.length(self.now), self._found

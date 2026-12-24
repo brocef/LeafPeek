@@ -180,6 +180,11 @@ plugin.run()
   sort by it, and do not keep it for another visit: once the list changes, the same name can mean another page. `shop.pages` is how many there are, or `None`.
 - `leafpeek.helpers.ShopSlots` gives each row of the open player's shop its true place in the shop, 7 to 12 on the second page: call `follow(state)` with
   every state, then `text(k)` or `spot(k)` for row k of the picture, from 0. `7?` is likely only, and `?+1` a row whose page is not known (design section 8).
+- `leafpeek.helpers.Presence` says whether the player is there, from what the game shows: make one with a time, give it each event (`hear`) and each state
+  (`see`), and `away_since` is the time of the last sign once there was none for two minutes, else None. For `item_gained`, `mesos_gained`, `exp_received`,
+  `item_not_in_table`, `exp_progress`, `stint_started`, `game_window_found` and `capture_resumed`, name the events in your `plugin.yaml`.
+- `leafpeek.helpers.Stretches` holds time that does not count, each second once: `add(start, end)`, or `begin(reason, time)` and `end(reason, time)`.
+  `RateTracker(left_out=stretches)` leaves it out of a rate, which stands still while a stretch goes on.
 - `state.values["inventory_part"].value` says which part of the open inventory's tab is in sight, by its scroll bar: `"whole"` when all of it is, else a number that grows as the player scrolls down, 15 at the top and 166 at the end.
   While the bar is covered it is not read, and the last value stays with an older `read_at`.
 - In `state.values["inventory"].value["slots"]`, a slot that is neither `empty` nor named says in `covered` whether the mouse covers it: `True` when
@@ -280,7 +285,7 @@ def card(state):
 - **Ids:** an id may be in the card and also in the panel or the web panel, if it does the same there. So `Button("Pause", tracker.pause)` can be in both. A function made anew each time, such as a `lambda`,
   is not the same, and the choices of a `Chips` part never are. Within the card an id stands once.
 - **Errors:** one in this function shows on the card alone. After one in `draw` the card shows that error and the function is not asked, since it would show old figures as if they were current.
-- **Room:** a card always has room for 288 pixels of parts, so that nothing below it moves while less than that is in it. It gets higher when more is in it.
+- **Room:** a card always has room for 288 pixels of parts, the line about a problem of your plugin included, so that nothing below it moves while less than that is in it. It gets higher when more is in it.
   Always give the same parts in the same order: an empty row, or a stat with `–`, rather than none.
 - **How it is laid out:** stats stand two beside two, and every other part takes the whole width. The columns of a table have fixed widths, 48% for the first and the rest shared by the others, whatever is in them,
   so use at most four. A long text wraps.
@@ -427,7 +432,7 @@ of the protocol. The overlay draws a thickness of 1 or 2 as that many times the 
 | letters | 20,000 | every text and id in the drawing, shapes, panel, web panel and overview together: a button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice |
 | ids | 200, each at most 500 letters | everything that can be clicked, typed in or paged |
 | buttons in rows | 30 | the buttons in `row` parts: each is a window on today's overlay |
-| one text | 500 letters | every text but a button's |
+| one text | 500 letters | every text but a button's. The kit cuts the text of an error that it shows in place of a list, and your plugin's log has all of it |
 | button text | 40 letters | a row's button, a value's `button`, an `input`'s `button` and a choice |
 
 They were measured: a drawing at every limit at once, written with letters outside the basic range (each 12 bytes in JSON) and

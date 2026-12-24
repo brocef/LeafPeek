@@ -169,6 +169,47 @@ def test_after_an_error_in_draw_the_card_shows_it_and_the_function_is_not_asked(
     assert message["overview"] == message["panel"] == ERROR and asked == [1] and plugin._actions["click"] == {}
 
 
+@pytest.mark.parametrize("where", ["draw", "web", "card"])
+def test_a_long_error_is_cut_so_that_the_host_takes_the_drawing(where, capsys):
+    """One text may have 500 letters, and the host refuses a drawing with a longer one whole."""
+    def fails(state):
+        raise RuntimeError("wrong " * 200)
+
+    given = {"draw": lambda state: [Notice("on the game")], "web": lambda state: [Notice("on the page")], "card": lambda state: [Notice("on the card")]}
+    drawn = Drawing.of(last(started(**given | {where: fails})))
+    said = {"draw": drawn.panel, "web": drawn.web_panel, "card": drawn.overview}
+    text = said[where][0]["pieces"][0]["text"]
+    assert text.startswith("RuntimeError: wrong wrong") and text.endswith("…") and 490 < len(text) <= 500
+    assert where == "draw" or said["draw"][0]["text"] == "on the game"
+    assert where == "web" or said["web"][0]["text"] == "on the page"
+    assert "wrong " * 200 in capsys.readouterr().err  # the log has it whole
+
+
+@pytest.mark.parametrize("where", ["draw", "web", "card"])
+def test_an_error_with_half_a_letter_is_shown_with_a_question_mark_for_it(where, capsys):
+    """As in the name of a file that is not valid text. The host refuses a drawing with such a text whole."""
+    def fails(state):
+        raise RuntimeError("no file caf\udce9.txt")
+
+    drawn = Drawing.of(last(started(**{where: fails})))
+    said = {"draw": drawn.panel, "web": drawn.web_panel, "card": drawn.overview}[where]
+    assert said[0]["pieces"][0]["text"] == "RuntimeError: no file caf?.txt"
+
+
+def test_an_error_is_cut_only_beyond_the_limit_and_never_within_a_path():
+    """The host writes a folder of the computer by its name, and would not know half of one."""
+    def said(words):
+        def fails(state):
+            raise RuntimeError(words)
+        return last(started(fails))["panel"][0]["parts"][0]["text"]
+
+    most = 500 - len("RuntimeError: ")
+    assert said("x" * most) == "RuntimeError: " + "x" * most
+    assert said("x" * (most + 1)) == "RuntimeError: " + "x" * (most - 1) + "…"
+    for path in ("/Users/somebody/data/file", r"C:\Users\somebody\file"):
+        assert said("x" * (most - 12) + f" '{path}' is not there") == "RuntimeError: " + "x" * (most - 12) + " …"
+
+
 @pytest.mark.parametrize("wrong", [Box(1, 2, 3, 4), Outline(1, 2, 3, 4), "text", When([Notice("x")], counts=True),
                                    Explains(Notice("x"), [("player_shop", "seller", "unread")])], ids=lambda wrong: type(wrong).__name__)
 def test_what_is_not_a_part_is_an_error_there(wrong, capsys):

@@ -1,16 +1,16 @@
 "use client";
 // The Overview: the cards that plugins give themselves, the status bar's values, "What is read", then the other plugins' cards, and last those of the plugins that the player
 // turned off. Beside the heading stands what does not read, since "What is read" can be below the window's edge.
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import { LookContext } from "../look/LookContext.js";
 import { PartsContext } from "../parts/context.js";
 import { PartList } from "../parts/Parts.js";
 import { markOf, toneClasses } from "../parts/tone.js";
 import type { ReadPart } from "../read/types.js";
-import type { ViewNow, ViewPlugin, ViewValue } from "../read/view.js";
+import type { Reading, ViewNow, ViewPlugin, ViewValue } from "../read/view.js";
 import { Banner } from "./Banner.js";
 import { Link } from "./navigation.js";
-import { Now } from "./Now.js";
+import { Now, type Told } from "./Now.js";
 import { RunSwitch } from "./PluginPage.js";
 import { forParts, type Sender } from "./send.js";
 import { waitsToStart } from "./State.js";
@@ -24,11 +24,11 @@ export function preview(panel: ReadPart[]): ReadPart[] {
   return first ? [first] : panel.slice(0, 3);
 }
 
-/** Where a plugin's card stands: 0, before the core's cards, for one that gives its card, also while it has a problem and so perhaps no drawing; 1, after them, for the others
- * that are on by their setting; 2 for those that the player turned off. `given`: the plugins that have given a card since the page was opened. */
+/** Where a plugin's card stands: 0, before the core's cards, for one that gives its card, also while it has no drawing: after a problem, or when it was just turned on; 1, after
+ * them, for the others that are on by their setting; 2 for those that the player turned off. `given`: the plugins that have given a card since the page was opened. */
 function group(plugin: ViewPlugin, given: ReadonlySet<string>): 0 | 1 | 2 {
   if (plugin.entry.started === false) return 2;
-  return plugin.overview !== null || (plugin.problem !== "" && given.has(plugin.name)) ? 0 : 1;
+  return plugin.overview !== null || given.has(plugin.name) ? 0 : 1;
 }
 
 /** `first`: it stands before the core's cards, where a card takes the whole width of a narrower window. */
@@ -60,25 +60,30 @@ function UnreadLine({ now }: { now: ViewNow[] | null }) {
 
 interface OverviewProps {
   plugins: ViewPlugin[];
-  /** The plugins that have given a card of their own since the page was opened: such a card keeps its place while its plugin has a problem. */
+  /** The plugins that have given a card of their own since the page was opened: such a card keeps its place while its plugin is on and has no drawing. */
   given: ReadonlySet<string>;
   areas: string[];
   /** What the host says of each panel, or null from a host that does not say. */
   now: ViewNow[] | null;
+  reading: Reading;
   /** The status bar's values, or null when the host gives none: there is then no card for them. */
   values: Record<string, ViewValue> | null;
   send: Sender | null;
 }
 
-export function Overview({ plugins, given, areas, now, values, send }: OverviewProps) {
+export function Overview({ plugins, given, areas, now, reading, values, send }: OverviewProps) {
+  // While a picture is missing, the line beside the heading and "What is read" stay as they were. Without any picture there is nothing to say.
+  const [before, setBefore] = useState<Told | null>(null);
+  const told = reading.state !== "reading" ? null : reading.missed ? before : { areas, now };
+  if (told?.areas !== before?.areas || told?.now !== before?.now) setBefore(told); // kept while drawing, as React has it for what an earlier view said
   // One list, each card with its key, so that a card that changes its place stays the same element.
   const cards = (wanted: 0 | 1 | 2) => plugins.filter((plugin) => group(plugin, given) === wanted)
     .map((plugin) => <PluginCard key={`plugin ${plugin.name}`} plugin={plugin} first={wanted === 0} send={send} />);
   return (
     <>
-      <header className="lp-page-head lp-overview-head"><h1>Overview</h1><UnreadLine now={now} /></header>
+      <header className="lp-page-head lp-overview-head"><h1>Overview</h1><UnreadLine now={told?.now ?? null} /></header>
       <div className="lp-grid">
-        {[...cards(0), ...(values === null ? [] : [<StatusBar key="status bar" values={values} />]), <Now key="now" areas={areas} now={now} />, ...cards(1), ...cards(2)]}
+        {[...cards(0), ...(values === null ? [] : [<StatusBar key="status bar" values={values} />]), <Now key="now" told={told} />, ...cards(1), ...cards(2)]}
       </div>
     </>
   );

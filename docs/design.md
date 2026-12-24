@@ -1760,6 +1760,19 @@ real gains (work item 2026-12-19 on gain messages from a pause, which also has t
 `RateTracker` turns any numeric value or running total into a rate per hour over a chosen time window, ignoring
 gaps when asked to: the window is of time that counts, so after a gap left out the rate goes on from where it stood. The EXP tracker uses it for EXP per hour; the same class gives mesos per hour.
 
+`Stretches` (`leafpeek/helpers/stretches.py`) holds the time that does not count: stretches that touch or overlap are one, so each second is left
+out once, whatever for. The Progression Tracker has one for each session, with the pauses by hand, the time without the game and the time without
+the player. The session's length is all its time less what the list covers, and both rates rest on the same list (work item 2026-12-24 on the
+player who is away).
+
+`Presence` (`leafpeek/helpers/presence.py`) says since when the player gives no sign of themselves, from what the game shows and from nothing else:
+no keys, no mouse, no idle time of the computer (section 2). A sign is EXP that rises, a gain message, HP or MP that falls, another map, a window that
+opens or closes, another page of a player's shop, another item under the pointer, or the game coming back from being minimised or closed. HP and MP that
+rise come by themselves, and the rows of the player's own shop change when somebody buys, so they are none. After two minutes without one the
+player is away, since the last sign; while grinding, the longest silence measured was 41 seconds. In doubt they are there: after two pictures more than 5
+seconds apart the two minutes begin again. A picture handed in again counts as a picture, since a browser's share gives no new one while the
+game's window stands still.
+
 `covered` (`leafpeek/helpers/covered.py`) says when a place of a list that is not read now (the mouse covers it) may be shown as it
 was read before: only while everything read shows that the list has not moved (the same key fields where both are known, the same
 number of places, at least one place read both times and every such place the same, and no other shift, among the shifts that
@@ -2269,8 +2282,8 @@ the Progression Tracker's had one of its four numbers and the Market Analyzer's 
   have notes and rows that open); the deals in the panel (the overlay would grow, where the percent stands beside each row already); a mark on parts of `web_panel` (the card needs other columns and words than any part of the page has).
 - **The page's order:** the cards that plugins give, "Status bar" and "What is read", the other plugins that are on, and last those turned off. With the core's cards first, the tracker's figures ended at 1,085 pixels in a window of
   1,000 × 800, out of sight. The player sees level, HP and MP in the game itself.
-- **A card keeps its place while its plugin has a problem,** since a crash takes its drawing away for a moment. The page remembers which plugins have given a card. The Debugger gives none, so with a problem it does not push the deals down.
-- **Nothing moves:** a card has room for its fullest usual state, 288 pixels, and a table's columns there have fixed widths. Under 1,200 pixels each of these cards takes the whole width, since a figure of seven digits did not fit half of it.
+- **A card keeps its place as long as its plugin is on,** since a crash takes its drawing away for a moment, and one that is turned on again has none yet. The page remembers which plugins have given a card. The Debugger gives none, so it never pushes the deals down.
+- **Nothing moves:** a card has room for its fullest usual state, 288 pixels, also after a crash of its plugin, and a table's columns there have fixed widths. Under 1,200 pixels each of these cards takes the whole width, since a figure of seven digits did not fit half of it.
 - **After an error in `draw` the card shows that error alone.** It is made from what the drawing kept, so it would show old figures as if they were current.
 - **An id may be on the card and elsewhere,** if it does the same there: Pause is on the overlay's panel and on the card.
 - **The Market Analyzer's card has all rows in sight, in the shop's order,** and not the deals alone: those would need an order and a sentence about the rest, and would hide that a row waits for a hover.

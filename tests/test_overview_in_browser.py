@@ -48,7 +48,7 @@ def row(text):
     return {"type": "row", "pieces": [{"text": text}]}
 
 
-def view(number, market, tracker, short="", others=True, warning=False):
+def view(number, market, tracker, short="", others=True, warning=False, problems=("", "")):
     """The whole page: both cards, "What is read" with a fault or without, and the Debugger and one more plugin, on or off. The state's number stands in the Debugger's title."""
     fault = [{"text": "Row 5 from the top does not read, though nothing covers it.", "do": "", "short": short, "told_by": []}] if short else []
     return {"picture": [1366, 768], "scale": 1, "status_bar": None, "areas": {"hp_text": [0, 0, 1, 1], "minimap": [0, 0, 1, 1], "player_shop": [0, 0, 1, 1]}, "minimap_right": None,
@@ -60,7 +60,8 @@ def view(number, market, tracker, short="", others=True, warning=False):
                        "character_name": {"value": "Madeup", "age": None}},
             "plugins": [plugin("debugger", f"Debugger {number}", others, panel=[row("Stint 1, 24 min"), row("level_up 12 min ago"), row("mesos_gained 8 s ago")] if others else []),
                         plugin("development", "Development", others, panel=[row("No collection task waits"), row("0 reports today")] if others else []),
-                        plugin("market_analyzer", TITLES[0], overview=market), plugin("progression_tracker", TITLES[1], overview=tracker)]}
+                        plugin("market_analyzer", TITLES[0], overview=market, problem=problems[0]),
+                        plugin("progression_tracker", TITLES[1], overview=tracker, problem=problems[1])]}
 
 
 class Page:
@@ -135,6 +136,10 @@ def with_numbers(number):
 FULL, RUNNING = MARKET["a shop with deals"], TRACKER["running"]
 WHOLE_PAGES = [{"short": SHORT}, {"short": SHORT, "others": False}, {"short": SHORT, "warning": True}, {"short": LONGEST, "warning": True, "others": False}]
 EIGHT, SEVEN = 98_765_432, 9_876_543
+CRASH = "It stopped (exit code 1), and is started again in 10 seconds."
+WITHOUT = {  # a card or both without a drawing, after the page has seen them: what is given for each, and its problem
+    "the Market Analyzer crashed": ((None, RUNNING), (CRASH, "")), "the Progression Tracker crashed": ((FULL, None), ("", CRASH)), "both crashed": ((None, None), (CRASH, CRASH)),
+    "LeafPeek was started again": ((None, None), ("", ""))}
 
 
 @pytest.fixture(scope="module", params=[0.0, 0.03], ids=["as it is", "letters 3% further apart"])
@@ -149,6 +154,7 @@ def measured(request, tmp_path_factory):
                     "states": {pair: page.look(MARKET[pair[0]], TRACKER[pair[1]], short=("", SHORT, LONGEST)[n % 3]) for n, pair in enumerate(states())},
                     "whole": [page.look(FULL, RUNNING, **more) for more in WHOLE_PAGES],
                     "lines": {short: page.look(FULL, RUNNING, short=short) for short in (SHORT, LONGEST, "")},
+                    "without": {name: page.look(*given, problems=problems) for name, (given, problems) in WITHOUT.items()},
                     "numbers": {number: page.look(FULL, with_numbers(number)) for number in (EIGHT, SEVEN)}}
         finally:
             page.close()
@@ -174,6 +180,17 @@ def test_no_card_moves_or_grows_in_any_state(measured):
         for name, sides in ((TITLES[0], ("top", "bottom")), (TITLES[1], ("top", "bottom")), ("Status bar", ("top",)), ("What is read", ("top",))):
             found = {pair: [cards(one[width])[name][side] for side in sides] for pair, one in frames.items()}
             assert len({tuple(places) for places in found.values()}) == 1, (width, name, found)
+
+
+def test_no_card_moves_or_shrinks_while_one_has_no_drawing(measured):
+    """After a crash, with its problem above, and before the first drawing."""
+    for width in WIDTHS:
+        usual = cards(measured["lines"][""][width])
+        for state, frames in measured["without"].items():
+            found = cards(frames[width])
+            for title in TITLES:
+                assert [found[title][side] for side in ("top", "bottom")] == [usual[title][side] for side in ("top", "bottom")], (width, state, title)
+            assert found["Status bar"]["top"] == usual["Status bar"]["top"], (width, state)
 
 
 def test_every_column_begins_at_the_same_place_in_every_state(measured):

@@ -155,6 +155,15 @@ describe("the cards' order", () => {
     expect(order()).toEqual(before);
   });
 
+  it("stays when LeafPeek was started again while the page is open, before any plugin has drawn", () => {
+    const connection = new FakeConnection(shows([plain("Debugger"), own("Market"), own("Tracker")]));
+    overview(connection);
+    const element = card("Market");
+    connection.set(shows([plain("Debugger", { panel: [] }), own("Market", { overview: null }), own("Tracker", { overview: null })]));
+    expect(order()).toEqual(["Market", "Tracker", ...CORE, "Debugger"]);
+    expect(card("Market")).toBe(element);
+  });
+
   it("remembers who gave a card while another page is shown", () => {
     const connection = new FakeConnection(shows([own("Market")]));
     const page = (route: Route) => <App connection={connection} look={realLook()} route={route} go={() => undefined} />;
@@ -172,11 +181,13 @@ describe("the cards' order", () => {
     expect(order()).toEqual(["Market", ...CORE, "Debugger"]);
   });
 
-  it("puts one that the player turned off last, though it gave a card, and one that waits for its start among the others", () => {
+  it("puts one that the player turned off last, though it gave a card, and back in its place as soon as it is turned on, before it has drawn", () => {
     const connection = new FakeConnection(shows([own("Market"), own("Tracker"), plain("Debugger")]));
     overview(connection);
-    connection.set(shows([own("Market", { ...off, overview: null }), own("Tracker", { on: false, overview: null }), plain("Debugger")]));
-    expect(order()).toEqual([...CORE, "Tracker", "Debugger", "Market"]);
+    connection.set(shows([own("Market", { ...off, overview: null }), own("Tracker", { on: false, overview: null }), plain("Debugger", off)]));
+    expect(order()).toEqual(["Tracker", ...CORE, "Market", "Debugger"]); // the Tracker waits for its start
+    connection.set(shows([own("Market", { overview: null }), own("Tracker"), plain("Debugger", { panel: [] })]));
+    expect(order()).toEqual(["Market", "Tracker", ...CORE, "Debugger"]); // the Debugger never gave a card
     connection.set(shows([own("Market", { ...off, overview: null, problem: "Market stopped" }), own("Tracker"), plain("Debugger")]));
     expect(order()).toEqual(["Tracker", ...CORE, "Debugger", "Market"]);
   });
@@ -205,6 +216,24 @@ describe("the line beside the heading", () => {
   it("is not there when all reads, when what does not read has no short form, and with an older host", () => {
     for (const now of [undefined, null, [], [shop([])], [shop([part("")])]]) expect(line(now)).toBeNull();
     expect(line([shop([part("", { do: "Move the mouse." }), part("Row 5")])])).toBe("! Row 5");
+  });
+
+  it("stays while a picture is missing, as the lines of \"What is read\" do, and goes once there is no picture", () => {
+    const reading = (more: object) => ({ state: "reading", reason: null, per_second: 4, ...more });
+    const nothing = { areas: {}, now: [] };
+    const connection = new FakeConnection(view({ areas: { player_shop: [0, 0, 1, 1] }, now: [shop([part("Row 5")])], reading: reading({ missed: false }) }));
+    overview(connection);
+    const says = () => [document.querySelector(".lp-unread")?.textContent ?? null, card("What is read").textContent!.includes("Row 5 at length.")];
+    expect(says()).toEqual(["! Row 5", true]);
+    for (let missed = 0; missed < 2; missed += 1) {
+      connection.set(view({ ...nothing, reading: reading({ missed: true }) }));
+      expect(says()).toEqual(["! Row 5", true]);
+    }
+    connection.set(view({ ...nothing, reading: reading({ missed: false }) }));
+    expect(says()).toEqual([null, false]);
+    connection.set(view({ now: [shop([part("Row 5")])], reading: reading({ missed: false }) }));
+    connection.set(view({ ...nothing, reading: { state: "no_picture", reason: "minimized", per_second: null, missed: false } }));
+    expect(says()).toEqual([null, false]);
   });
 });
 

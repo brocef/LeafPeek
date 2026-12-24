@@ -667,6 +667,7 @@ def test_an_open_box_without_a_place_stays_on_the_card_while_pictures_come_in_pa
     assert entries(two_lines(), whole) == box == entries(two_lines(), part)
     assert entries(two_lines(), Parts(None, False, {"descriptions": (0, 0, 60, 60)})) == [] == entries(two_lines(), part)  # looked for there, and not found
     assert entries(two_lines(), whole) == box and entries(None) == [] == entries(two_lines(), part)
+    assert entries(two_lines(), whole) == box == entries(two_lines(), part) and entries(None) == [] == entries(two_lines(), part)  # the same where the box is only perhaps open
 
 
 def test_a_search_that_gave_up_gives_no_entry_in_the_parts_after_it():

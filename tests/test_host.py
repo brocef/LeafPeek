@@ -847,16 +847,16 @@ def test_the_view_says_how_reading_goes(tmp_path):
     view = host.view()
     assert set(view) == OLD_KEYS | {"reading", "declarations", "values", "unsaved", "icons", "text_size", "earlier", "share", "now"}
     assert {key for p in view["plugins"] for key in p} == OLD_PLUGIN_KEYS | {"settings", "own_page", "web_panel", "overview", "groups", "explains"}
-    assert view["reading"] == {"state": "waiting", "reason": None, "per_second": None}
+    assert view["reading"] == {"state": "waiting", "reason": None, "per_second": None, "missed": False}
     assert json.dumps(host.view(), allow_nan=False) == json.dumps(host.view(), allow_nan=False)
     blank, window = np.zeros((48, 64, 3), np.uint8), GameWindow(1, "MapleStory Worlds", "MapleStory Worlds", Rect(0, 0, 64, 48), Size(64, 48))
     for i in range(26):  # pictures at 4 a second, from 0 to 6.25
         host.engine.process(Observation(i / 4, window, blank, None))
         if i / 4 == 6.0:
             at_six = json.dumps(host.view()["reading"])
-    assert json.dumps(host.view()["reading"]) == at_six and host.view()["reading"] == {"state": "reading", "reason": None, "per_second": 4}
+    assert json.dumps(host.view()["reading"]) == at_six and host.view()["reading"] == {"state": "reading", "reason": None, "per_second": 4, "missed": False}
     host.engine.process(Observation(7.0, None, None, CaptureReason.WINDOW_GONE))
-    assert host.view()["reading"] == {"state": "no_picture", "reason": "window_gone", "per_second": None}
+    assert host.view()["reading"] == {"state": "no_picture", "reason": "window_gone", "per_second": None, "missed": False}
     json.dumps(host.view(), allow_nan=False)
 
 
