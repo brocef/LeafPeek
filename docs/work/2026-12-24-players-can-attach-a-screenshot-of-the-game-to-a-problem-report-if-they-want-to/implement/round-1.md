@@ -13,7 +13,7 @@ Steps 1 to 3 of the plan, on the branch `report-pictures`, worktree `.claude/wor
 - **The owner's pictures** (read only, counts alone kept): 1,559 pictures compared, as sent from both systems, at normal and double size and in a high window. 1,970 names could be read in the whole ones, none in the covered picture and none in the frame's. 3 values differ, 2 of them below a covered maker's line.
 - **Made-up games** that differ in the names alone give the same pictures: with a shop anywhere, windows over each other, descriptions with a maker, no status bar, both systems, both sizes. The same through the whole reader in Chromium, where 0 pixels differ in either picture.
 - **The part of the page,** driven by hand-written steps in Chromium with two sets of names: the four files (covered, with a frame over the shop's title and chat, covered by hand, that cover taken away) are the same byte for byte.
-- **Each rule was taken away once,** and tests failed: 13 rules of step 1, 15 of step 2, 20 of step 3. Two of step 3 were not noticed at first (the check sums, the largest frame) and got tests. The test in the browser failed with one name left uncovered.
+- **Each rule was taken away once,** and tests failed: 14 rules of step 1, 15 of step 2, 20 of step 3. Two of step 3 were not noticed at first (the check sums, the largest frame) and got tests. The test in the browser failed with one name left uncovered.
 
 **Known gap:** a shop of which another window hides both the coin and an arrow is not found. Its names can then be in the frame's picture, never in the covered one.
 
@@ -25,7 +25,7 @@ In Chromium without a window, behind another tab: the page's own timer of 100 ms
 
 | Command | Result |
 |---|---|
-| `pytest -n 3 -rs` on 13 files near the change | 257 passed, none skipped |
+| `pytest -n 3 -rs` on 14 files near the change | 257 passed, none skipped |
 | `npm test` at the root | 1,020 and 14 passed |
 | `npm test` in `official-web-app` | 813 passed |
 | `npm run check:next` (after step 2) | passed |
