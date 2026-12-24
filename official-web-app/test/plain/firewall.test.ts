@@ -85,9 +85,10 @@ describe("what the command says of Vercel's settings", () => {
     })).toEqual([]);
   });
 
-  it.each(["Reader files", "Bodies"])("names the rule %s when it is missing, switched off, or only logs", (name) => {
+  it.each(["Reader files", "Bodies"])("names the rule %s when it is missing, switched off, not valid, or only logs", (name) => {
     expect(said((answer) => { answer.rules = answer.rules.filter((one) => one.name !== name); })).toEqual([expect.stringMatching(new RegExp(`"${name}" is missing`))]);
     expect(said((answer) => { rule(answer, name).active = false; })).toEqual([expect.stringMatching(new RegExp(`"${name}" is switched off`))]);
+    expect(said((answer) => { Object.assign(rule(answer, name), { valid: false }); })).toEqual([expect.stringMatching(new RegExp(`"${name}" is not valid`))]);
     expect(said((answer) => { rule(answer, name).action.mitigate = { action: "log" }; })).toEqual([expect.stringMatching(new RegExp(`"${name}" at Vercel is another`))]);
   });
 
@@ -132,7 +133,8 @@ describe("what the command says of Vercel's settings", () => {
 it("the page for whoever runs the site has the rules' names and numbers", () => {
   const page = read("docs/official-site.md");
   for (const text of [READER_FILES.name, BODIES.name, `${MOST} requests`, `${WINDOW / 60} minutes`, "10,000 bytes", "100,000 bytes"]) expect(page).toContain(text);
-  // The rule stands there as it is typed in.
+  // The rule stands there as it is typed in. It only logs until somebody has looked, and refuses after a second command.
   const typed = page.match(/--data '(\{.+\})'/)![1]!;
-  expect(JSON.parse(typed)).toEqual(BODIES);
+  expect(JSON.parse(typed)).toEqual({ ...BODIES, action: { mitigate: { action: "log" } } });
+  expect(page).toContain(`vercel firewall rules update "${BODIES.name}" --action ${BODIES.action.mitigate.action}`);
 });

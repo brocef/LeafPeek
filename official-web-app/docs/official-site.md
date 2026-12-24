@@ -66,12 +66,12 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 
 ## Limits on requests
 
-Vercel's firewall limits requests, so that one visitor cannot use up what is meant for all. The rules hold for every version, and a change of them needs no new one. `scripts/site/firewall.ts` has them word for word: whoever changes a number at Vercel changes it there too.
+Vercel's firewall limits requests, so that one visitor cannot use up what is meant for all. The rules hold for every version, and a change of them needs no new one. `scripts/site/firewall.ts` has them word for word: whoever changes a number at Vercel changes it there too. **`Bodies` is not set yet** (2026-12-23), and until then each new version comes with a "NOTE:" about it.
 
 | Name | What it does |
 |---|---|
 | `Reader files` | One address gets at most 120 requests below `/reader/` in 10 minutes. After that it is answered 429 until the 10 minutes are over |
-| `Bodies` | Refuses a body of 10,000 bytes or more, and for `/feedback` one of 100,000 bytes or more. Refuses a request other than GET and HEAD that does not say how long its body is. The answer is 403 |
+| `Bodies` | Refuses a request that says its body has 10,000 bytes or more, and for `/feedback` 100,000 bytes or more. Refuses a request other than GET and HEAD that does not say how long its body is. The answer is 403 |
 | Bot Protection | Vercel's own look at whether a browser asks |
 
 **To set `Reader files`:** Vercel > the project > Firewall > Configure > New Rule.
@@ -83,13 +83,12 @@ Vercel's firewall limits requests, so that one visitor cannot use up what is mea
 **To set `Bodies`:** in a terminal, with `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` set as in `settings/env.site.local`:
 
 ```sh
-vercel firewall rules add --data '{"name":"Bodies","conditionGroup":[{"conditions":[{"type":"path","op":"neq","value":"/feedback"},{"type":"header","key":"content-length","op":"re","value":"^[0-9]{5,}$"}]},{"conditions":[{"type":"header","key":"content-length","op":"re","value":"^[0-9]{6,}$"}]},{"conditions":[{"type":"method","op":"ninc","value":["GET","HEAD"]},{"type":"header","key":"content-length","op":"nex"}]}],"action":{"mitigate":{"action":"deny"}}}'
-vercel firewall rules update "Bodies" --action log
+vercel firewall rules add --data '{"name":"Bodies","conditionGroup":[{"conditions":[{"type":"path","op":"neq","value":"/feedback"},{"type":"header","key":"content-length","op":"re","value":"^[0-9]{5,}$"}]},{"conditions":[{"type":"header","key":"content-length","op":"re","value":"^[0-9]{6,}$"}]},{"conditions":[{"type":"method","op":"ninc","value":["GET","HEAD"]},{"type":"header","key":"content-length","op":"nex"}]}],"action":{"mitigate":{"action":"log"}}}'
 vercel firewall diff
 vercel firewall publish
 ```
 
-So it only logs at first. Sign in, share the game, send an idea and sign out: Firewall > Traffic must show nothing for this rule. Then it is switched to refusing:
+So it only logs at first. When the first command asks whether to publish at once, answer No and look at the difference. Then sign in, share the game, send an idea and sign out: Firewall > Traffic must show nothing for this rule. Then it is switched to refusing:
 
 ```sh
 vercel firewall rules update "Bodies" --action deny

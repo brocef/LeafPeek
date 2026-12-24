@@ -49,7 +49,7 @@ function inOneText({ conditionGroup, action: { mitigate: { action, rateLimit } }
   return JSON.stringify([groups, action, limit]);
 }
 
-type Config = { configured?: boolean; firewallEnabled?: boolean; rules?: (Rule & { active?: boolean })[]; managedRules?: { bot_protection?: { active?: boolean } } };
+type Config = { configured?: boolean; firewallEnabled?: boolean; rules?: (Rule & { active?: boolean; valid?: boolean })[]; managedRules?: { bot_protection?: { active?: boolean } } };
 
 const UNSEEN = "Whether Vercel's firewall holds the site's rules could not be seen.";
 const WHERE = "docs/official-site.md says how to set it.";
@@ -65,6 +65,7 @@ export function whatIsUnguarded(api: Api, project: string): string[] {
       const there = rules.find(({ name }) => name === rule.name);
       if (!there) return [`The firewall's rule "${rule.name}" is missing at Vercel. ${WHERE}`];
       if (!there.active) return [`The firewall's rule "${rule.name}" is switched off at Vercel. ${WHERE}`];
+      if (there.valid === false) return [`Vercel says that the firewall's rule "${rule.name}" is not valid. ${WHERE}`];
       return inOneText(there) === inOneText(rule) ? [] : [`The firewall's rule "${rule.name}" at Vercel is another than the one in scripts/site/firewall.ts. ${WHERE}`];
     });
     // "Log" and "Challenge" both count as switched on.
