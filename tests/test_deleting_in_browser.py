@@ -11,15 +11,16 @@ from test_reader_in_browser import chromium_or_skip
 from test_reader_page_in_browser import played
 
 HERE = Path(__file__).parent
-STORE = HERE.parent / "web" / "library" / "dist" / "reader" / "store.js"
+READER = HERE.parent / "web" / "library" / "dist" / "reader"
 
 
 def test_what_is_kept_can_be_counted_and_deleted_while_others_use_it(tmp_path):
     program = chromium_or_skip()
-    if not STORE.is_file():
+    if not (READER / "silent.js").is_file():
         pytest.skip("the library is not built: npm ci, then npm run build")
     scripts = {name: (HERE / "reader_page" / name).read_bytes() for name in ("deleting.js", "deleting-worker.js")}
-    seen = played(program, {"index.html": b'<!doctype html><script type="module" src="/deleting.js"></script>', "lib/store.js": STORE.read_bytes(), **scripts}, tmp_path / "profile")
-    assert seen["there"] == {"none": [], "both": [{"part": "empty", "bytes": None}, {"part": "two files", "bytes": 7}], "after": [], "lost": ["deleted", "deleted"], "others": ["other"]}
+    seen = played(program, {"index.html": b'<!doctype html><script type="module" src="/deleting.js"></script>', **{f"lib/{path.name}": path.read_bytes() for path in READER.glob("*.js")}, **scripts}, tmp_path / "profile")
+    before = [{"part": "both", "bytes": 7}, {"part": "empty", "bytes": None}, {"part": "first only", "bytes": 7}, {"part": "second only", "bytes": 7}]  # two copies count once
+    assert seen["there"] == {"none": [], "before": before, "after": [], "lost": ["deleted"] * 5, "names": [["other"], []]}
     assert seen["saves"] == {"lost": "deleted", "after": []}  # its later saves made no new database
     assert seen["hangs"] == {"before": False, "after": []}  # it waited, and went on once the reader was ended

@@ -1,6 +1,6 @@
 // What of LeafPeek's folder is kept in the browser, when it is saved, and what is done when that goes wrong. The folder, the store and the clock are given to it.
 import type { Keeping as Told } from "./messages.js";
-import { unlessSilent } from "./pair.js";
+import { unlessSilent } from "./silent.js";
 import type { List, Store } from "./store.js";
 
 /** A file of LeafPeek's folder: its path below it, its size, and when it was last changed, in milliseconds since 1970. */

@@ -1,6 +1,6 @@
-// A store without a browser, for keeping.test.ts and pair.test.ts.
+// Stores without a browser, for keeping.test.ts, pair.test.ts and deleting.test.ts.
 import { type Mock, vi } from "vitest";
-import type { List, Store } from "../../src/reader/store.js";
+import type { Copy, List, Store } from "../../src/reader/store.js";
 
 export const bytes = (text: string) => new TextEncoder().encode(text);
 export const text = (data: Uint8Array | undefined) => data && new TextDecoder().decode(data);
@@ -36,3 +36,21 @@ export class MadeUpStore implements Store {
   }
   all = () => Object.fromEntries([...this.files].map(([path, data]) => [path, text(data)]));
 }
+
+/** A place for one copy. `there` is what lies in it, and null when nothing does. */
+export class Place implements Copy {
+  there: MadeUpStore | null = null;
+  open = vi.fn(async (): Promise<Store> => (this.there ??= new MadeUpStore()));
+  find = vi.fn(async (): Promise<Store | null> => this.there);
+  remove = vi.fn(async () => { this.there = null; });
+  /** As a save with this count left it. */
+  holds(count: number, files: Record<string, string>): MadeUpStore {
+    this.there = new MadeUpStore();
+    this.there.fill(files);
+    this.there.held = { ...this.there.held!, count, savedAt: count };
+    return this.there;
+  }
+}
+
+/** Once everything that waits for nothing else is done. */
+export const settled = async () => { for (let turn = 0; turn < 100; turn++) await Promise.resolve(); };

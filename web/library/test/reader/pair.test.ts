@@ -1,27 +1,13 @@
 // @vitest-environment node
 // One store made of two copies (src/reader/pair.ts), with made-up copies. tests/test_store_in_browser.py has the real ones, in a browser that is killed.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { type After, Pair, Silent } from "../../src/reader/pair.js";
-import type { Copy, List, Store } from "../../src/reader/store.js";
-import { bytes, MadeUpStore } from "./made-up-store.js";
+import { Pair } from "../../src/reader/pair.js";
+import { type After, Silent } from "../../src/reader/silent.js";
+import type { List, Store } from "../../src/reader/store.js";
+import { bytes, type MadeUpStore, Place, settled } from "./made-up-store.js";
 
-/** A place for one copy. `there` is what lies in it, and null when nothing does. */
-class Place implements Copy {
-  there: MadeUpStore | null = null;
-  open = vi.fn(async (): Promise<Store> => (this.there ??= new MadeUpStore()));
-  find = vi.fn(async (): Promise<Store | null> => this.there);
-  remove = vi.fn(async () => { this.there = null; });
-  /** As a save with this count left it. */
-  holds(count: number, files: Record<string, string>): MadeUpStore {
-    this.there = new MadeUpStore();
-    this.there.fill(files);
-    this.there.held = { ...this.there.held!, count, savedAt: count };
-    return this.there;
-  }
-}
 const listOf = (files: Record<string, string>, savedAt = 100): List => ({ format: 1, savedAt, files: new Map(Object.entries(files).map(([path, what]) => [path, what.length])) });
 const map = (files: Record<string, string>) => new Map(Object.entries(files).map(([path, what]) => [path, bytes(what)]));
-const settled = async () => { for (let turn = 0; turn < 50; turn++) await Promise.resolve(); };
 
 /** The time limits that run, each with its milliseconds. */
 let limits: Map<() => void, number>;

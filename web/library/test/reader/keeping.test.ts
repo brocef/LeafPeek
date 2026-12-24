@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import { type Folder, Keeping, MOST_KEPT } from "../../src/reader/keeping.js";
 import type { Keeping as Told } from "../../src/reader/messages.js";
-import { Silent } from "../../src/reader/pair.js";
+import { Silent } from "../../src/reader/silent.js";
 import type { List, Store } from "../../src/reader/store.js";
 import { bytes, MadeUpStore, text } from "./made-up-store.js";
 

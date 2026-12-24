@@ -1,11 +1,16 @@
 // Deletes what is kept in a real browser while workers use it, and tells the test's server what was there before and after.
-import { deleteKept, keptParts, openStore } from "/lib/store.js";
+import { copiesOf, deleteKept, keptParts } from "/lib/store.js";
 
 function worker(what) {
   const one = new Worker("/deleting-worker.js", { type: "module" }), said = [], waiting = [];
   one.onmessage = ({ data }) => { said.push(data); waiting.splice(0).forEach((go) => go()); };
   one.postMessage(what);
   return { end: () => one.terminate(), hears: async (count) => { while (said.length < count) await new Promise((go) => waiting.push(go)); return said[count - 1]; } };
+}
+/** The names of the databases in the usual storage and in the bucket, asked of the browser itself. */
+async function names() {
+  const usual = await indexedDB.databases(), bucket = (await navigator.storageBuckets.keys()).includes("leafpeek-second") ? await navigator.storageBuckets.open("leafpeek-second") : null;
+  return [usual, bucket ? await bucket.indexedDB.databases() : []].map((all) => all.map(({ name }) => name).sort());
 }
 const parts = async () => (await keptParts()).sort((one, two) => (one.part < two.part ? -1 : 1));
 
@@ -15,7 +20,7 @@ async function whileItSaves() {
   await deleteKept("saves");
   const lost = await one.hears(2); // after 5 more saves that it tried
   one.end();
-  return { lost, after: (await parts()).filter(({ part }) => part === "saves") };
+  return { lost, after: (await names()).flat().filter((name) => name === "leafpeek:saves") };
 }
 
 async function whileOneHangs() {
@@ -27,17 +32,18 @@ async function whileOneHangs() {
   const before = gone;
   one.end();
   await deleted;
-  return { before, after: (await parts()).filter(({ part }) => part === "hangs") };
+  return { before, after: (await names()).flat().filter((name) => name === "leafpeek:hangs") };
 }
 
-/** Two parts, one of them without a save, beside a database of somebody else's. */
+/** One part in both copies, one in each of them alone, and one without a save, beside a database of somebody else's. */
 async function whatThereIs() {
-  const [none, store, empty] = [await parts(), await openStore("two files"), await openStore("empty")];
+  const none = await parts(), all = copiesOf("both"), stores = [await all[0].open(), await all[1].open(), await copiesOf("first only")[0].open(), await copiesOf("second only")[1].open()];
+  const empty = await copiesOf("empty")[0].open();
   await new Promise((done, fail) => Object.assign(indexedDB.open("other"), { onsuccess: ({ target }) => { target.result.close(); done(); }, onerror: fail }));
-  await store.save(new Map([["a", new Uint8Array(3)], ["b", new Uint8Array(4)]]), [], { format: 1, savedAt: 1, files: new Map([["a", 3], ["b", 4]]) });
-  const both = await parts();
-  await Promise.all([deleteKept("two files"), deleteKept("empty")]);
-  return { none, both, after: await parts(), lost: [store.lost(), empty.lost()], others: (await indexedDB.databases()).map(({ name }) => name) };
+  for (const store of stores) await store.save(new Map([["a", new Uint8Array(3)], ["b", new Uint8Array(4)]]), [], { format: 1, savedAt: 1, files: new Map([["a", 3], ["b", 4]]) });
+  const before = await parts();
+  await Promise.all(before.map(({ part }) => deleteKept(part)));
+  return { none, before, after: await parts(), lost: [...stores, empty].map((store) => store.lost()), names: await names() };
 }
 
 try {

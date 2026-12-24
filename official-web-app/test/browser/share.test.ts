@@ -748,7 +748,12 @@ describe("what LeafPeek keeps in this browser", () => {
 });
 
 describe("deleting while tabs read", () => {
-  const what = (page: Page) => page.evaluate(async () => [(await indexedDB.databases()).length, Object.keys(localStorage).length]);
+  /** How many databases there are in both storages together, and how many marks. */
+  const what = (page: Page) => page.evaluate(async () => {
+    const { storageBuckets } = navigator as unknown as { storageBuckets: { open(name: string): Promise<{ indexedDB: IDBFactory }> } };
+    const bucket = await storageBuckets.open("leafpeek-second");
+    return [(await indexedDB.databases()).length + (await bucket.indexedDB.databases()).length, Object.keys(localStorage).length];
+  });
   /** One tab that reads, another that waits for its turn, and the questions that both asked before they were left. */
   async function twoTabs(): Promise<{ reads: Page; waits: Page; asked: string[] }> {
     const reads = await signedIn(), waits = await context.newPage(), asked: string[] = [];
