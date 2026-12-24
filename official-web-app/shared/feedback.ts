@@ -15,6 +15,15 @@ export const LIMITS = {
   details: 8000, // bytes as JSON
 } as const;
 
+/** Of the picture that a player can add to a problem. Nothing takes one yet: that comes with the address for it, and with a privacy notice that says so. */
+export const PICTURES = {
+  bytes: 2_600_000, // of one file
+  minutes: 60, // after its report
+  account: 3, // kept at a time
+  site: 100_000_000, // bytes, kept at a time
+  days: 28, // so that 30 days hold even when nobody looks for old ones on two days
+} as const;
+
 /** Where a player is on the way to sharing the game, and what can go wrong there (app/(player)/sharing.ts). */
 export const STAGES = ["before", "loading", "checking", "reading", "ended"] as const;
 export const TROUBLES = ["no window", "ended before Start", "not shared", "not loaded", "reader stopped"] as const;

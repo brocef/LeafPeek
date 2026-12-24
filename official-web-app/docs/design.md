@@ -273,6 +273,9 @@ What a player reports or suggests. The page is `app/(player)/Feedback.tsx` with 
 - **The table has no check on a player's text.** Postgres would write a row that it refuses into its log, so all of it is looked at before.
 - **The profile's list waits for a button,** since going to a page asks the server for nothing.
 - **Whoever runs the site reads it by a command** (`npm run site -- feedback`), which shows a player's text as text only.
+- **A picture with a problem is prepared, and nothing shows or sends one yet.** No page takes in the part for it (`app/(player)/ReportPicture.tsx` with `report-picture.ts`), which `test/plain/report-picture.test.ts` checks. There is no address and no table for it. Those come together with a privacy notice that says so.
+  - **The page's canvas is the picture:** what the player looks at is what would be sent. It holds the parts that LeafPeek knows to be harmless, one frame that the player adds, and on top of both what the player covers.
+  - **A file is read before it is kept** (`shared/png.ts`): a PNG as a canvas writes it, unpacked no further than its size says. Only its header, its pixels and its end are written anew, so no text or second picture goes along.
 
 ## The privacy notice
 
