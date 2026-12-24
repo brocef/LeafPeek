@@ -72,7 +72,7 @@ A test counts the steps of Python's code for a message and a look after ten minu
 ## Tests
 
 - **Seen failing:** run against the code of round 2, 62 of the new and changed tests failed. The others hold rules that were right but untested, and were checked by breaking them.
-- **Broken one by one:** 70 parts of the new rules in a copy. In the first go 20 were not noticed: they got a test, or were needless and went. In the second go four were not noticed, and each has a test now.
+- **Broken one by one:** 70 parts of the new rules in a copy. In the first go 20 were not noticed: they got a test, or were needless and went. In the second go six were not noticed: five have a test now, and one part was needless and went.
 - **The three rules that broke unnoticed** (`ended` is the click's time, the second line regards `ended`, the file is cut back) have tests, and breaking each is noticed.
 - **`gains-bright-2`** still gives 0.
 - **Result:** the tracker's files, the two browser tests, and those of the overlay, the inventory, `browser-app` and the host pass, and only one test was skipped (it needs Windows). `check-rules` and `tcw validate` pass. No full run was

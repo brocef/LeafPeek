@@ -1096,6 +1096,13 @@ def test_a_look_and_a_message_take_as_long_after_two_hours_as_after_ten_minutes(
     assert needed[1] <= needed[0] * 1.1
 
 
+def test_what_went_is_forgotten_when_its_message_can_no_longer_come():
+    player = Player().show(caps(100))
+    for count in range(99, 20, -1):
+        player.show(caps(count), 5.0)
+    assert len(player.bag._stretches[-1].gone[CAP]) <= BACK / 5 + 1
+
+
 def test_the_running_sums_of_messages_are_the_sums():
     draw = random.Random(1)
     for _ in range(200):

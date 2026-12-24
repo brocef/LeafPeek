@@ -407,7 +407,7 @@ class Bag:
         for i, place in enumerate(places):
             if place is None:
                 continue
-            if (now := self._now[i]) is not None and place != UNNAMED and (went := _fewer(now[0], place)) > (1 if self.collected else A_SECOND * (time - now[1])):
+            if (now := self._now[i]) is not None and (went := _fewer(now[0], place)) > (1 if self.collected else A_SECOND * (time - now[1])):
                 self._left[self._part, i] = now[0].name, Gone(now[1], went, True)
             self._now[i] = place, time
             if self._before is None or self._before[i] != place:
