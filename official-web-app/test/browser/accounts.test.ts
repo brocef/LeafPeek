@@ -5,7 +5,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
-import { expire, fiveMinutes, hearsNews, ourCookies, startChromium } from "./chromium.ts";
+import { ONLY_NOW } from "../visitor.ts";
+import { expire, fiveMinutes, hearsNews, namesOfCookies, ourCookies, startChromium, visitorOf } from "./chromium.ts";
 import { Front, NAMES } from "./front.ts";
 
 const HOME = "https://play.example/";
@@ -162,24 +163,100 @@ describe("Ann's page has not heard of it,", () => {
   });
 });
 
-it("an answer that renews Ann's sign-in, and comes only after Bob has signed in, leaves him signed in", async () => {
-  await annSignsIn();
-  await expire(context);
-  const [ready, over] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-  front.holds = (what) => {
-    if (what !== "POST /news") return undefined;
-    front.holds = () => undefined; // only this one
-    ready.resolve();
-    return over.promise;
-  };
-  await fiveMinutes(annsPage);
-  await ready.promise; // the server has renewed Ann's sign-in and answered
-  await bobSignsIn(); // Ann's page hears of it, and gives its question up
-  await player(annsPage, bob).waitFor();
-  const cookies = await ourCookies(context);
-  over.resolve();
-  await hearsNews(annsPage, () => fiveMinutes(annsPage));
-  expect(await ourCookies(context)).toEqual(cookies);
-  await bobsPage.reload();
-  await player(bobsPage, bob).waitFor();
+describe("an answer to Ann that arrives only after Bob has signed in", () => {
+  /** Holds back the next answer to this request, once the server has given it. */
+  function hold(request: string) {
+    const [ready, over] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    front.holds = (what) => {
+      if (what !== request) return undefined;
+      front.holds = () => undefined; // only this one
+      ready.resolve();
+      return over.promise;
+    };
+    return { ready: ready.promise, letGo: () => over.resolve() };
+  }
+  /** Bob signs in after somebody has cleared the cookies. His tab tells nothing, so no page of Ann's gives up what it asked. */
+  async function bobBegins(): Promise<void> {
+    await bobsPage.addInitScript(() => { BroadcastChannel.prototype.postMessage = () => undefined; });
+    await context.clearCookies();
+    server.discord.player = newPlayer();
+    bob = server.discord.player.global_name;
+    await bobsPage.goto(HOME);
+    await bobsPage.getByRole("button", { name: "Sign in with Discord" }).click();
+    await bobsPage.getByRole("link", { name: "Authorize" }).waitFor();
+  }
+  async function bobEnds(): Promise<void> {
+    await bobsPage.getByRole("link", { name: "Authorize" }).click();
+    await player(bobsPage, bob).waitFor();
+  }
+  /** Sends it from a page that follows no news, and so gives nothing up. Gives what is settled once the browser has the answer. */
+  async function send(path: string, form: Record<string, string> = {}): Promise<{ answered: Promise<number> }> {
+    await annsPage.goto(`${HOME}privacy`);
+    return { answered: annsPage.evaluate(async ([path, form]) => (await fetch(path, { method: "POST", body: new URLSearchParams(form) })).status, [path, form] as const) };
+  }
+  /** Ann's page presses this button of the profile. Once the answer is there, the browser leads her page on to Bob's. */
+  async function press(name: string): Promise<{ answered: Promise<unknown> }> {
+    await annsPage.goto(`${HOME}#/profile`);
+    await annsPage.getByRole("button", { name, exact: true }).click();
+    return { answered: Promise.resolve() };
+  }
+
+  const ways: [string, string, () => Promise<{ answered: Promise<unknown> }>][] = [
+    ["to a question for news, which renews her sign-in", "POST /news", async () => { await expire(context); return send("/news"); }],
+    ["to the opening of a page, which renews her sign-in", "GET /", async () => { await expire(context); return { answered: annsPage.goto(HOME) }; }],
+    ["to Sign out", "POST /sign-out", () => press("Sign out")],
+    ["to Sign out everywhere", "POST /sign-out/everywhere", () => press("Sign out everywhere")],
+    ["to the deletion of her account", "POST /delete-account", async () => send("/delete-account", { account: (await visitorOf(context)).session!.user.id })],
+  ];
+  it.each(ways)("%s, leaves him signed in", async (_, request, ask) => {
+    await annSignsIn();
+    const held = hold(request);
+    const { answered } = await ask();
+    await held.ready;
+    await bobBegins();
+    await bobEnds();
+    const his = await ourCookies(context);
+    held.letGo();
+    await answered;
+    if (request !== "POST /news" && request !== "POST /delete-account") await player(annsPage, bob).waitFor(); // her page has gone on, and found him
+
+    await bobsPage.reload();
+    await player(bobsPage, bob).waitFor();
+    expect(await ourCookies(context)).toEqual(his); // and nothing of hers is left
+    const { session } = await visitorOf(context);
+    await expire(context);
+    await bobsPage.reload();
+    await player(bobsPage, bob).waitFor();
+    expect((await visitorOf(context)).session!.refresh_token).not.toBe(session!.refresh_token);
+    expect(await namesOfCookies(context)).toEqual(his.map(({ name }) => name).sort());
+  });
+
+  it("and out again: nobody is signed in then", async () => {
+    await annSignsIn();
+    await expire(context);
+    const held = hold("POST /news");
+    const { answered } = await send("/news");
+    await held.ready;
+    await bobBegins();
+    await bobEnds();
+    await bobsPage.goto(`${HOME}#/profile`);
+    await bobsPage.getByRole("button", { name: "Sign out", exact: true }).click();
+    await bobsPage.waitForURL(`${HOME}sign-in`);
+    held.letGo();
+    expect(await answered).toBe(204);
+    await bobsPage.goto(HOME);
+    await bobsPage.waitForURL(`${HOME}sign-in`);
+    expect(await namesOfCookies(context)).toEqual(ONLY_NOW);
+  });
+
+  it("at Discord, but has not come back yet, does not break his sign-in off", async () => {
+    await annSignsIn();
+    const held = hold("POST /sign-out");
+    await press("Sign out");
+    await held.ready;
+    await bobBegins();
+    held.letGo();
+    await annsPage.waitForURL(`${HOME}sign-in`);
+    await bobEnds();
+  });
 });

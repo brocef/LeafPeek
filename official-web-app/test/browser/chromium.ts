@@ -41,6 +41,9 @@ const HOME = "https://play.example/";
 /** Our cookies in this browser. */
 export const ourCookies = async (context: BrowserContext) => (await context.cookies(HOME)).filter(({ name }) => name.includes("leafpeek"));
 
+/** Their names. */
+export const namesOfCookies = async (context: BrowserContext) => (await ourCookies(context)).map(({ name }) => name).sort();
+
 /** What the sign-in's cookie in this browser holds, as a visitor who has the same cookies. */
 export async function visitorOf(context: BrowserContext): Promise<Visitor> {
   const visitor = new Visitor(HOME);
