@@ -1,17 +1,18 @@
 """Shows on the game everything that LeafPeek reads, and where. Its panel lists what it noticed last, and the items on screen. Each kind
 of drawing (inventory, NPC shops, player shops, item descriptions, gain messages, the other read areas, the recent events) is a group that a
-display can hide; the Debugger draws all of them always. A shop row or inventory slot the mouse covers is drawn from the Debugger's own memory of earlier pictures, by the rule it
-shares with the Market Analyzer (`leafpeek.helpers.covered`), and a read area's label not read now is the game state's last accepted
-value: both in violet with their age, never as if read now."""
+display can hide; the Debugger draws all of them always. A place that something covers is drawn as it was read before: a row of a player's shop by
+`leafpeek.helpers.RememberedShop`, as the Market Analyzer's web page shows it, and an NPC shop's row or an inventory slot from the Debugger's own memory
+(`leafpeek.helpers.covered`). A read area's label not read now is the game state's last accepted value. All of these are in violet with their age, never as
+if read now."""
 
 from __future__ import annotations
 
 from collections import deque
 from dataclasses import replace
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from typing import Any
 
-from leafpeek.helpers import ShopSlots, covered
+from leafpeek.helpers import RememberedRow, RememberedShop, ShopSlots, covered
 from leafpeek.plugin import Area, Box, Event, Plugin, Row, State, Text, Value, When, same_name
 
 GREEN, RED, OWN = "#00ff00", "#ff5050", "#60c0ff"  # OWN: the player's own shop
@@ -39,13 +40,19 @@ SAME_PLACE = {"name_folded_text"}
 
 
 class Remembered:
-    """The Debugger's own memory of the lists it drew, one per list (`player_shop`, `shop.stock`, `shop.own`, `inventory`), so
-    that a place the mouse covers now can be drawn as it was read before (leafpeek.helpers.covered). It is the plugin's memory,
-    not the game state's, which keeps whole values only."""
+    """The Debugger's own memory of the lists it drew, one per list (`shop.stock`, `shop.own`, `inventory`), so that a place the mouse covers now can be drawn
+    as it was read before (leafpeek.helpers.covered). It is the plugin's memory, not the game state's, which keeps whole values only. A player's shop has a
+    helper of its own, which knows that its bar turns whole pages, and says by itself when the shop is closed."""
 
     def __init__(self) -> None:
         self.memories: dict[str, covered.Memory] = {}
+        self.player_shop = RememberedShop()
         self.slots = ShopSlots()  # numbers the rows of a player's shop by their true place in it, as the Market Analyzer's checks do
+
+    def follow(self, state: State) -> None:
+        """Every state, also those without a shop."""
+        self.player_shop.follow(state)
+        self.slots.follow(state)
 
     def keep(self, name: str, key: tuple, picture: list, read_at: float, shifts: Iterable[int] | None = None) -> list[covered.Kept]:
         self.memories[name], kept = covered.remember(self.memories.get(name), key, picture, read_at, _same, _complete, shifts)
@@ -57,8 +64,7 @@ class Remembered:
             del self.memories[name]
 
     def clear(self) -> None:
-        self.memories.clear()
-        self.slots = ShopSlots()
+        self.__init__()
 
 
 def _fields(entry: Mapping[str, Any]) -> dict[str, Any]:
@@ -112,6 +118,7 @@ UNNAMED = {True: "covered", False: "unknown", None: "unknown or covered"}
 
 # The same of a shop's row that was not read, by its entry in the shop's `covered`
 UNREAD = {True: "covered", False: "unreadable", None: "unreadable or covered"}
+PAST_THE_END = "covered, but the list ends before it"  # a place of a player's shop that was seen empty before
 
 
 def _slot_read(slot: Mapping[str, Any]) -> bool:
@@ -161,9 +168,10 @@ PART_SHOWN = {(True, True): "start and end of the list shown", (True, False): "s
               (False, True): "end of the list shown", (False, False): "middle of the list shown"}
 
 
-def player_shop(area: Area, value: Mapping[str, Any], player: str | None = None, kept: list[covered.Kept] | None = None,
+def player_shop(area: Area, value: Mapping[str, Any], player: str | None = None, kept: Sequence[RememberedRow] | None = None,
                 now: float = 0.0, slots: ShopSlots | None = None) -> Iterator[Box | Text | Row]:
-    """Rows that cannot be read have a number and no outline. Each row's number is its slot in the shop (`slots.text`). The player's own shop (its seller is `player`, the character's
+    """Rows that cannot be read have a number and no outline. `kept`: the rows as `RememberedShop` gives them, fewer than the value's where the list is known
+    to end before the last ones. Each row's number is its slot in the shop (`slots.text`). The player's own shop (its seller is `player`, the character's
     name as `character_name_folded` gives it, every capital I written as a lowercase l) says so, and its rows are in another
     colour. The seller and `player` are compared by `same_name`, the rule the Market Analyzer uses."""
     part = PART_SHOWN.get((value.get("first_row_visible"), value.get("last_row_visible")), "part of the list unknown")
@@ -176,16 +184,17 @@ def player_shop(area: Area, value: Mapping[str, Any], player: str | None = None,
     if slots is None:
         slots = ShopSlots()
         slots.take(value)
-    for k, (raw, (row, place, read_at, remembered), over) in enumerate(zip(rows, kept or _as_read(rows), _covered(value, len(rows)))):
-        number = slots.text(k)
-        if row is None:
-            yield Row(f"{number:>3}. {UNREAD[over]}", colour=RED)
+    known = [RememberedRow(row) for row in rows] if kept is None else kept
+    for k, over in enumerate(_covered(value, len(rows))):
+        number, one = slots.text(k), known[k] if k < len(known) else None
+        if one is None or one.entry is None:
+            yield Row(f"{number:>3}. {PAST_THE_END if one is None else UNREAD[over]}", colour=RED)
         else:
-            shown = REMEMBERED if remembered else colour
-            yield from _outline(area, place, shown, number)
+            row, shown = one.entry, REMEMBERED if one.remembered else colour
+            yield from _outline(area, row["place"], shown, number)
             state = "sold" if row["sold"] else f"{row['count']} left"
             yield Row(f"{number:>3}. {row['name']}" + (f" #{row['id']}" if row["id"] is not None else "")
-                      + f", {row['per_bundle']} for {row['price']:,} mesos, {state}" + (_since(raw, row, now, read_at) if remembered else ""), colour=shown)
+                      + f", {row['per_bundle']} for {row['price']:,} mesos, {state}" + (f", from {_age(now, one.read_at)}" if one.remembered else ""), colour=shown)
 
 
 def descriptions(area: Area, value: list[Mapping[str, Any]]) -> Iterator[Box | Text | Row]:
@@ -218,11 +227,10 @@ def _picture(raw: list, read: Callable[[Mapping[str, Any]], bool] = bool) -> lis
     return [(entry if entry and read(entry) else None, entry.get("place") if entry else None) for entry in raw]
 
 
-def _remembered(name: str, value: Mapping[str, Any], read_at: float, memory: Remembered) -> dict[str, list[covered.Kept]]:
+def _remembered(name: str, value: Mapping[str, Any], read_at: float, memory: Remembered) -> dict[str, Sequence[Any]]:
     """What each list of a value keeps from the memory, as the drawing function of `name` takes it."""
     if name == "player_shop":
-        key = tuple(value.get(n) for n in ("title", "seller", "first_row_visible", "last_row_visible", "scroll_position"))
-        return {"kept": memory.keep("player_shop", key, _picture(value["rows"]), read_at)}
+        return {"kept": memory.player_shop.rows}
     if name == "shop":  # its two lists scroll separately; these keys are weak, and forgetting a shop not drawn separates shops
         return {"kept_stock": memory.keep("shop.stock", (value["buy_back"],), _picture(value["stock"]), read_at),
                 "kept_own": memory.keep("shop.own", (value["own_tab"],), _picture(value["own"]), read_at)}
@@ -234,10 +242,10 @@ def _remembered(name: str, value: Mapping[str, Any], read_at: float, memory: Rem
 
 
 def items(state: State, *, memory: Remembered | None = None) -> Iterator[When]:
-    """An outline around each item, and what is known about it in the panel, each kind in its group. With `memory`, a place the mouse covers is drawn as it was read before while its list has surely not moved, in `REMEMBERED`
-    with its age; a value not drawn is forgotten."""
+    """An outline around each item, and what is known about it in the panel, each kind in its group. With `memory`, a place that something covers is drawn as it was read before, in `REMEMBERED` with its age:
+    in a player's shop as long as `RememberedShop` says that the shop shows its page, elsewhere while the list has surely not moved, and there a value not drawn is forgotten."""
     if memory is not None:
-        memory.slots.follow(state)
+        memory.follow(state)
     for name, show in ITEMS.items():
         if not (name in state.areas and not state.areas[name].reason and name in state.values
                 and state.time - state.values[name].read_at < OLD):

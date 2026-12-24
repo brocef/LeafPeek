@@ -172,7 +172,7 @@ plugin.run()
   before brings back its whole page, and another row of it can have changed meanwhile. A row that was read without the seller's name, or that is shown while the name is covered, says
   `left` too: it is known only by the shop's title and a row, and another shop can have both. Where that is not enough, show such a shop's rows only while they read, as the Market Analyzer does.
 
-  **It is for showing only.** What a plugin stores or counts must come from `state.values`, since a covered row can have changed. The Market Analyzer's web page uses it.
+  **It is for showing only.** What a plugin stores or counts must come from `state.values`, since a covered row can have changed. The Market Analyzer's web page and the Debugger use it.
 
   **`shop.page` is good for telling pages apart, and for nothing else.** It is `top`, `bottom`, the scroll bar's place between them, or `None` while not known. Do not count or
   sort by it, and do not keep it for another visit: once the list changes, the same name can mean another page. `shop.pages` is how many there are, or `None`.
