@@ -47,3 +47,11 @@ So the way of telling gained from used that stands above is wrong as an exact co
 - **The count of missed messages** should be measured by the way: the difference of the inventory against what the messages said, for things that are only collected, alone and in a party. Nobody has a number for a party yet.
 
 **EXP:** the tracker counts it from the status bar (`exp_progress`) and not from the messages, so messages that are missed take nothing from its total. What is counted from messages, such as the party's bonus, is too low in the same way. To be checked in the spec, with a recording of a party.
+
+**How much the messages miss is measured already, by EXP:** the sum of the EXP messages against the rise of the EXP in the status bar (the owner's reminder of 24 December 2026). Two numbers that exist: 57 % in a browser's pictures (5,550 of 9,726; the item of 2026-12-18 on gain messages from a browser's pictures, implement round 1), and 431 of 604 messages when one picture a second is read (`docs/design.md`).
+
+**So the comparison can be made in each session as it runs,** and say how far the items from messages can be trusted: "the messages showed about 60 % of what you gained". To settle in the spec:
+
+- Whether the share of missed EXP messages also holds for items. Both stand in the same few lines and are pushed out in the same way, but an item's line is harder to read. The inventory of things that are only collected gives the second number to compare with.
+- The number of items is not multiplied by it: a guess never stands as a count. It is said beside it, and it is a reason to ask for the inventory.
+- In a party the bonus has a line of its own for each kill, so more lines are pushed out. The recordings say how much more, if one with a party exists.
