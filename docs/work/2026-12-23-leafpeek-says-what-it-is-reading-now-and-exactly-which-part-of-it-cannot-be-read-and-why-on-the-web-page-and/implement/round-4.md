@@ -26,4 +26,18 @@ Beside them: what a reader of others puts in `unread` cannot lose a picture, wha
 
 ## Time
 
-TIME
+On a quiet Windows PC (3 % busy), against 52d77f4e, milliseconds. The limit is 1 ms at the median and the 95th percentile.
+
+| What | Pictures | Median | 95th percentile | Largest |
+|---|---|---|---|---|
+| **As in play:** one after another, with an engine's memory, the quickest of 5 passes | 535 | -0.19 | **+0.81** | +10.2 |
+| `measure_reasons.py`, desktop | 292 | +0.40 | +2.80 | +10.17 |
+| of these, a part failed | 20 | +3.46 | +4.87 | +10.17 |
+| the noise beside it | 292 | +0.09 | +1.04 | +1.85 |
+| `measure_reasons.py --in-browser` | 292 | +1.00 | +6.80 | +14.60 |
+| of these, a part failed | 20 | +7.30 | +11.30 | +14.60 |
+| the noise beside it | 292 | +0.10 | +0.90 | +1.20 |
+
+- **As in play the limit holds** on the desktop. That was not measured in a browser.
+- **The tool ends with exit code 1.** It reads each picture without the memory, so it shows what a first search costs: 3 to 5 ms on the desktop, 7 to 11 in a browser. In play that is paid once for a box, and again when something moves over its name.
+- **The tool's +0.40 where nothing failed is not the reader's.** Each version alone, three times in turns, took 29.13, 28.96 and 28.94 ms before and 29.07, 29.07 and 29.11 after.
