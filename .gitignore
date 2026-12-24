@@ -46,3 +46,9 @@ recordings/
 node_modules/
 web/next-check/.next/
 web/next-check/next-env.d.ts
+
+# Databases and logs: they can hold names of players
+*.sqlite
+*.sqlite3
+*.db
+*.log
