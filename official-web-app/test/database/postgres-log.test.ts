@@ -14,7 +14,7 @@ it("Postgres's own log holds no row and no statement", async () => {
   } finally {
     await postgres.stop();
   }
-});
+}, 120_000); // it starts a Postgres of its own, which takes long on a busy computer
 
 it("a Postgres of a test leaves no container behind, also when a program is still connected to it", async () => {
   const { address, program, stop } = await startPostgres();
@@ -29,4 +29,4 @@ it("a Postgres of a test leaves no container behind, also when a program is stil
   } finally {
     await stop();
   }
-});
+}, 120_000); // it starts a Postgres of its own, which takes long on a busy computer
