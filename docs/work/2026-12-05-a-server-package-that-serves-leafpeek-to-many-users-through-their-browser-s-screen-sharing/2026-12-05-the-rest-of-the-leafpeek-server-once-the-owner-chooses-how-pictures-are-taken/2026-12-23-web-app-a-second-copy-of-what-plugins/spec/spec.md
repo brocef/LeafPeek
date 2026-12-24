@@ -62,6 +62,7 @@ Written on 2026-12-23. "The saving" is `2026-12-22-plugins-data-saved-in-the-bro
 | A private file, then the database (trial) | 300 | 0 | 2 | 0 |
 | **The finished code,** before the time limit of section 4 | 900 | 17 | 12 | 0 |
 | **The finished code,** with it and the mends of the code's review | 900 | 19 | 20 | 0 |
+| **The finished code,** with the page's mark gone each time | 1,800 | 55 | 43 | 0 |
 
 **Edge 159 on Windows** lost no database in 360 kills of the saving's own test, with one copy (tried by the session there). So the fault was seen with Chromium on the Mac only.
 
@@ -202,7 +203,7 @@ The room on the disk doubles too: 400 MB at the limit. The pause after a save is
 
 | Risk | What is done |
 |---|---|
-| **The browser tidies the first copy's files while the second is written,** and a kill then damages both | Nothing. It is not in our hands. It did not happen in 600 kills of the trial, nor in 1,800 of the finished code, in which one copy was deleted 68 times |
+| **The browser tidies the first copy's files while the second is written,** and a kill then damages both | Nothing. It is not in our hands. It did not happen in 600 kills of the trial, nor in 3,600 of the finished code, in which one copy was deleted 166 times |
 | **Writing twice wears the disk twice** | Only heavy players after months, as the saving's spec says of a single copy |
 | **A write that never settles stops the saving,** and there are now two that could | The page says so after 30 seconds, as today, and asks when the player leaves (section 3). The one known cause is the trap above, and a test saves more than 60 MB |
 | **A power cut** | Not tried. Both copies ask for `strict` |
