@@ -37,14 +37,14 @@ describe("Next.js ends at its start and answers nothing", () => {
     expect(program.output).toContain(`The database is at ${NUMBER - 1}, this program expects ${NUMBER}.`);
   });
 
-  it("when the database is one number ahead", async () => {
-    await using ahead = await serverDatabase();
-    await ahead.ask("insert into migrations (number) values ($1)", [NUMBER + 1]);
-    await using program = start(ahead.address);
-    expect(await endsUnanswered(program)).toBe(2);
-    expect(program.output).toContain(`The database is at ${NUMBER + 1}, this program expects ${NUMBER}.`);
-  });
+});
 
+it("Next.js starts with a database that is one number ahead, as while a new version goes online, and is well", async () => {
+  await using ahead = await serverDatabase();
+  await ahead.ask("insert into migrations (number) values ($1)", [NUMBER + 1]);
+  await using program = start(ahead.address);
+  const [site] = await program.line(ADDRESS);
+  expect((await fetch(`${site}/health`)).status).toBe(200);
 });
 
 it.each([
