@@ -35,5 +35,5 @@ def test_the_window_lies_partly_outside_every_monitor_and_never_on_a_second_one(
 
 
 def test_it_starts_nothing_without_the_owner_s_word():
-    said = subprocess.run([sys.executable, measuring.__file__], capture_output=True, text=True, timeout=60)
+    said = subprocess.run([sys.executable, measuring.__file__], capture_output=True, encoding="utf-8", timeout=60)
     assert said.returncode == 1 and said.stdout == "" and ("--the-owner-said-now" in said.stderr or "Windows only" in said.stderr)
