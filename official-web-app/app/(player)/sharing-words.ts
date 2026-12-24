@@ -27,15 +27,23 @@ export const CANNOT: Record<"browser" | "site", string> = {
   site: "This site was set up without LeafPeek's reader, so no game can be shared here.",
 };
 
-/** In the button's place while LeafPeek runs in another tab. */
-export const ELSEWHERE = "LeafPeek runs in another tab of this browser. Close that tab, and you can share the game here.";
+/** While LeafPeek runs in another tab, above the button that brings it here. */
+export const elsewhereWords = ({ tookOver }: Pick<SharingState, "tookOver">): string => `LeafPeek runs in another tab of this browser${tookOver ? " now" : ""}.`;
+export const USE_IT_HERE = "Use it here";
+export const BEFORE_TAKING_OVER = "You choose the game's window again. Then the other tab saves and stops, and LeafPeek goes on here.";
+export const WAITS_FOR_THE_SAVE = "The other tab saves what it has read. Then LeafPeek goes on here.";
+export const NO_ANSWER = "The other tab does not answer. It may not be able to save; look there first. Close it, and LeafPeek goes on here by itself.";
+/** In the other tab, which has not saved yet. */
+export const HANDS_OVER = "LeafPeek is to go on in another tab of this browser.";
+export const LET_GO_UNSAVED = "Go on there without saving";
 
 const LOADS: Record<Loading, string> = { python: "Python (1 of 3)", packages: "its packages (2 of 3)", leafpeek: "LeafPeek itself (3 of 3)" };
 export const loadingWords = (loading: Loading): string => `LeafPeek is loading: ${LOADS[loading]}`;
 
 /** What the side bar says in place of the library's own sentence; null where that one is right. */
-export function sideBarSays({ stage, leaving }: Pick<SharingState, "stage" | "leaving">): Sentence | null {
+export function sideBarSays({ stage, leaving, waitsFor }: Pick<SharingState, "stage" | "leaving" | "waitsFor">): Sentence | null {
   if (leaving) return { text: SAVING, tone: "info", banner: false };
+  if (waitsFor === "the player") return { text: "The other tab does not answer", tone: "warning", banner: false };
   switch (stage) {
     case "loading": return { text: "LeafPeek is loading", tone: "info", banner: false };
     case "checking": return { text: "Checking the window", tone: "info", banner: false };

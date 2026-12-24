@@ -4,13 +4,13 @@ import { MOST_KEPT, type Keeping } from "@leafpeek/web/reader";
 import type { Share } from "@leafpeek/web/share";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Sharing, type Loading, type Reader } from "../../app/(player)/sharing.ts";
-import { AGAIN, CANNOT, CANNOT_SEE, ELSEWHERE, keepingWords, keptQuestion, loadingWords, NORMAL_SIZE, notSaved, seenWords, sideBarSays, troubleWords, windowWords } from "../../app/(player)/sharing-words.ts";
+import { AGAIN, CANNOT, CANNOT_SEE, elsewhereWords, keepingWords, keptQuestion, loadingWords, NO_ANSWER, NORMAL_SIZE, notSaved, seenWords, sideBarSays, troubleWords, windowWords } from "../../app/(player)/sharing-words.ts";
 
 const OPENING: Keeping = { state: "opening", why: null, lost: [], empty: false, files: 0, bytes: 0, savedAt: null };
 
 /** Does what the library's `BrowserReader` does, in the order in which it does it. */
 class MadeUpReader implements Reader {
-  state: ReturnType<Reader["current"]> & { sharing: boolean } = { stage: "loading", loading: "python", why: null, keeping: OPENING, look: null, sharing: false };
+  state: ReturnType<Reader["current"]> & { sharing: boolean } = { stage: "loading", loading: "python", why: null, keeping: OPENING, leaving: false, look: null, sharing: false };
   view: unknown = null;
   #shared = false;
   #over: ((error: string | null) => void) | undefined;
@@ -20,6 +20,7 @@ class MadeUpReader implements Reader {
   readonly #changes = new Set<() => void>();
   readonly #views = new Set<() => void>();
   readonly begin = vi.fn();
+  readonly take = vi.fn();
   readonly #snapshots = new Map<unknown, Snapshot>();
   readonly connection: Connection = {
     current: () => {
@@ -65,6 +66,14 @@ class MadeUpReader implements Reader {
     if (why === null) this.stopAs("ended", null);
     return why;
   });
+
+  /** Another tab asks for the data: the worker ends the share and saves by itself, and the page hears of it. */
+  letGo(saves: Promise<string | null>): void {
+    this.saves = () => saves;
+    this.set({ leaving: true });
+    this.shareOver(null);
+    void saves.then((why) => { if (why === null) this.stopAs("ended", null); });
+  }
 
   shareOver(error: string | null): void {
     if (!this.state.sharing) return;
@@ -142,6 +151,7 @@ const make = (version: string | null = "v1", lacks: string[] = []) => new Sharin
     events.push(`reader ${JSON.stringify(options)}`);
     addresses.push(address);
     readers.push(new MadeUpReader());
+    if (options.waits) readers.at(-1)!.keeps({ state: "waiting" });
     return readers.at(-1)!;
   },
   choose: () => {
@@ -232,8 +242,7 @@ describe("another tab of this browser", () => {
     tabs.held = true;
     await watch();
     expect(sharing.current()).toMatchObject({ stage: "before", elsewhere: true, trouble: null });
-    expect(ELSEWHERE).toBe("LeafPeek runs in another tab of this browser. Close that tab, and you can share the game here.");
-    await sharing.share();
+    expect(elsewhereWords(sharing.current())).toBe("LeafPeek runs in another tab of this browser.");
     expect(events).toEqual([]);
     await otherTab(false);
     expect(sharing.current().elsewhere).toBe(false);
@@ -332,6 +341,199 @@ describe("another tab of this browser", () => {
     tabs.held = true;
     await watch();
     expect([sharing.current().elsewhere, tabs.taken.size]).toEqual([false, 0]);
+  });
+});
+
+describe("`Use it here`", () => {
+  let unwatch: () => void;
+  beforeEach(async () => {
+    tabs.held = true;
+    unwatch = sharing.watch();
+    await settled();
+  });
+  afterEach(() => unwatch());
+  /** The reader has asked, and got the part. */
+  const gets = () => { reader().keeps({ state: "asking" }); reader().keeps({ state: "opening" }); };
+
+  it("makes a reader that waits and opens the chooser at once, and asks the other tab only once a window was chosen", async () => {
+    void sharing.share();
+    expect(events).toEqual([`reader {"checking":true,"keep":"${PART}","waits":true}`, "chooser"]); // with no turn in between
+    expect(sharing.current()).toMatchObject({ stage: "before", elsewhere: true, choosing: true });
+    expect(reader().take).not.toHaveBeenCalled();
+    const share = madeUpShare();
+    chooser.give(share);
+    await settled();
+    expect(reader().take).toHaveBeenCalledOnce();
+    expect(reader().reads).toBe(share);
+    expect(sharing.current()).toMatchObject({ stage: "loading", waitsFor: null });
+    reader().keeps({ state: "asking" });
+    expect(sharing.current()).toMatchObject({ stage: "loading", waitsFor: "the save" });
+    reader().keeps({ state: "opening" });
+    expect(sharing.current()).toMatchObject({ stage: "loading", waitsFor: null, elsewhere: false });
+    reader().keeps({ state: "on" });
+    reader().set({ stage: "ready" });
+    reader().looks(GAME);
+    expect(sharing.current()).toMatchObject({ stage: "checking", canBegin: true, elsewhere: false, trouble: null });
+  });
+
+  it("with the chooser closed changes nothing: the reader goes, and the button stays until the other tab is closed", async () => {
+    void sharing.share();
+    chooser.refuse(Object.assign(new Error("Permission denied"), { name: "NotAllowedError" }));
+    await settled();
+    expect([reader().take.mock.calls.length, reader().end.mock.calls.length]).toEqual([0, 1]);
+    expect(sharing.current()).toMatchObject({ stage: "before", elsewhere: true, choosing: false, trouble: { what: "no window" } });
+    await otherTab(false);
+    expect(sharing.current().elsewhere).toBe(false);
+  });
+
+  it("without an answer says so, holds the window, and goes on by itself as soon as the other tab is gone", async () => {
+    const share = await choose();
+    reader().keeps({ state: "asking" });
+    reader().keeps({ state: "unanswered" });
+    expect(sharing.current()).toMatchObject({ stage: "loading", waitsFor: "the player" });
+    expect(NO_ANSWER).toBe("The other tab does not answer. It may not be able to save; look there first. Close it, and LeafPeek goes on here by itself.");
+    expect(sideBarSays(sharing.current())).toMatchObject({ text: "The other tab does not answer", tone: "warning" });
+    await pass(600);
+    expect(share.stop).not.toHaveBeenCalled();
+    expect(reader().end).not.toHaveBeenCalled();
+    reader().keeps({ state: "opening" });
+    reader().set({ stage: "ready" });
+    reader().looks(GAME);
+    expect(sharing.current()).toMatchObject({ stage: "checking", canBegin: true, waitsFor: null });
+  });
+
+  it.each<[string, (share: Share) => void]>([["by the button", () => sharing.stop()], ["by the browser", (share) => share.stop()]])(
+    "whose share ends before it has the data, %s, gives up: it must not get them later without a window", async (_, end) => {
+      const share = await choose();
+      reader().keeps({ state: "asking" });
+      end(share);
+      await settled();
+      expect(reader().end).toHaveBeenCalled();
+      expect(sharing.current()).toMatchObject({ stage: "before", elsewhere: true, waitsFor: null, trouble: { what: "ended before Start" } });
+    });
+
+  it("a share that ends once it has the data ends no reader", async () => {
+    await choose();
+    gets();
+    sharing.stop();
+    await settled();
+    expect(reader().end).not.toHaveBeenCalled();
+    expect(sharing.current()).toMatchObject({ stage: "before", elsewhere: false, trouble: { what: "ended before Start" } });
+  });
+
+  it("in two tabs at once: the one that is not first gives its window back, and has the button again", async () => {
+    const share = await choose();
+    reader().keeps({ state: "elsewhere" });
+    await settled();
+    expect(share.stop).toHaveBeenCalled();
+    expect(reader().end).toHaveBeenCalled();
+    expect(sharing.current()).toMatchObject({ stage: "before", elsewhere: true, trouble: null });
+  });
+
+  it("whose reader fails before it asks says so, and the button is there again", async () => {
+    await choose();
+    reader().stopAs("failed", "a file is missing");
+    await settled();
+    expect(sharing.current()).toMatchObject({ stage: "before", elsewhere: true, trouble: { what: "not loaded" } });
+  });
+});
+
+describe("another tab that takes over", () => {
+  let unwatch: () => void;
+  beforeEach(() => { unwatch = sharing.watch(); });
+  afterEach(() => unwatch());
+
+  it.each([["reads", start], ["checks", check]] as const)("a tab that %s saves, and then says where LeafPeek runs now", async (_, until) => {
+    const share = await until();
+    let saved!: (why: null) => void;
+    reader().letGo(new Promise((done) => { saved = done; }));
+    await settled();
+    expect(share.stop).toHaveBeenCalled();
+    expect(sharing.current()).toMatchObject({ handsOver: true, leaving: { asks: false, why: null } });
+    expect(sideBarSays(sharing.current())!.text).toBe("LeafPeek is saving");
+    expect(reader().end).not.toHaveBeenCalled();
+    expect(asks()).toBe(true); // closing it now would lose what is not saved yet
+    await sharing.share(); // nothing begins meanwhile
+    expect(readers).toHaveLength(1);
+    tabs.held = true; // the other tab stands in line
+    saved(null);
+    await settled();
+    expect(sharing.current()).toMatchObject({ stage: "before", handsOver: false, leaving: null, elsewhere: true, trouble: null });
+    expect(elsewhereWords(sharing.current())).toBe("LeafPeek runs in another tab of this browser now.");
+    expect(sharing.connection.current()).toMatchObject({ state: "not_shared", view: null });
+    expect(asks()).toBe(false);
+    await pass(60);
+    expect(sharing.current().leaving).toBeNull();
+
+    // And back again.
+    void sharing.share();
+    expect(events.at(-2)).toContain('"waits":true');
+    chooser.refuse(Object.assign(new Error(), { name: "NotAllowedError" }));
+  });
+
+  it("a tab that still loads has nothing to save", async () => {
+    await choose();
+    tabs.held = true;
+    reader().letGo(Promise.resolve(null));
+    await settled();
+    expect(sharing.current()).toMatchObject({ stage: "before", elsewhere: true, leaving: null, trouble: null });
+  });
+
+  it("a tab that cannot save keeps the last values, says why, and ends only when it could save or the player says so", async () => {
+    await start();
+    reader().letGo(Promise.resolve("The disk is full."));
+    await settled();
+    expect(sharing.current()).toMatchObject({ stage: "ended", handsOver: true, elsewhere: false, leaving: { asks: true, why: "The disk is full." } });
+    expect(sharing.connection.current().view).toBe(GAME);
+    await pass(600);
+    expect(reader().end).not.toHaveBeenCalled();
+    expect(asks()).toBe(true);
+    sharing.save();
+    await settled();
+    expect(sharing.current().leaving).toEqual({ asks: true, why: "The disk is full." });
+    tabs.held = true;
+    sharing.leaveNow();
+    await settled();
+    expect(reader().end).toHaveBeenCalledOnce();
+    expect(sharing.current()).toMatchObject({ stage: "before", elsewhere: true, leaving: null, handsOver: false });
+  });
+
+  it("a tab whose save gives no answer asks after 10 seconds, and goes on by itself when it comes after all", async () => {
+    await start();
+    let saved!: (why: null) => void;
+    reader().letGo(new Promise((done) => { saved = done; }));
+    await pass(10.1);
+    expect(sharing.current().leaving).toEqual({ asks: true, why: null });
+    tabs.held = true;
+    saved(null);
+    await settled();
+    expect(sharing.current()).toMatchObject({ stage: "before", elsewhere: true, leaving: null });
+  });
+
+  it("a page that is left at the same time goes as soon as that save is done", async () => {
+    await start();
+    let saved!: (why: null) => void;
+    reader().letGo(new Promise((done) => { saved = done; }));
+    const gone = vi.fn();
+    void sharing.leave().then(gone);
+    await settled();
+    expect(gone).not.toHaveBeenCalled();
+    expect(sharing.current()).toMatchObject({ handsOver: false, leaving: { asks: false } });
+    saved(null);
+    await settled();
+    expect(gone).toHaveBeenCalled();
+  });
+
+  it("a page that is left while its reader ends by another tab's asking goes too, though its own last answer was a failure", async () => {
+    await start();
+    reader().saves = async () => "The disk is full.";
+    const gone = vi.fn();
+    void sharing.leave().then(gone);
+    await settled();
+    expect(gone).not.toHaveBeenCalled();
+    reader().letGo(Promise.resolve(null));
+    await settled();
+    expect(gone).toHaveBeenCalled();
   });
 });
 

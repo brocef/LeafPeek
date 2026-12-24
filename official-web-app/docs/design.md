@@ -88,7 +88,11 @@ Decided by the owner on 2026-12-22: the player's browser reads the game. LeafPee
 **Two tabs.** Only one tab of a browser reads the game for a player. What is read is kept in the browser, and two readers would write over each other's data.
 
 - **The reader's worker holds a lock,** which the library asks the browser for under the name of the player's part (`keep`, the repository's `docs/design.md`, 12.5). It is held until that reader ends, so also after "Stop sharing".
-- **Another tab says so in place of the button.** `Sharing.watch()` looks when the page is drawn, and again whenever a reader of this browser gets the lock. The button comes back by itself when the lock is free.
+- **Another tab says so, and its button is "Use it here".** `Sharing.watch()` looks when the page is drawn, and again whenever a reader of this browser gets the lock. "Share the game" comes back by itself when the lock is free.
+- **"Use it here" opens the chooser at once,** since each tab needs a share of its own, and loads a reader meanwhile. The other tab notices nothing before a window was chosen. A closed chooser ends that reader, and so does a share that ends before the reader has the lock: it must not get the data later, without a window.
+- **The other tab saves and lets go by itself** (the repository's `docs/design.md`, 12.5), and then says that LeafPeek runs in another tab now. Until that save is confirmed the browser asks before that tab is closed.
+- **When it cannot save, it keeps its data, the lock and the last values,** and shows why, with "Try again" and "Go on there without saving". This tab says after 10 seconds that the other one does not answer. It sends the player there first, and only then says to close it, since closing it loses what could not be saved.
+  It goes on by itself once the lock is free.
 - **Two presses in the same moment:** the browser gives the lock to one. The other one's reader says so after 5 seconds, and ends with its share. It has loaded nothing until then.
 - **The part** (`shared/part.ts`) is a checksum of the player's id at Discord, or of the name where one signs in with a name. A deleted account that is made anew has the same part. The id is taken from the identity that Supabase holds, since the player can change what stands in `user_metadata`.
 

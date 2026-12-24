@@ -29,7 +29,9 @@ const MAC_REFUSES = "Did no list of windows open? Then macOS does not let this b
   + "Allow it in System Settings, under Privacy & Security, Screen & System Audio Recording, and open the browser again.";
 const LEVEL = "Level 41 · HP 1,381 of 1,381";
 const DOUBLE = "Double size: everything can be read";
-const ELSEWHERE = "LeafPeek runs in another tab of this browser. Close that tab, and you can share the game here.";
+const ELSEWHERE = "LeafPeek runs in another tab of this browser.";
+const ELSEWHERE_NOW = "LeafPeek runs in another tab of this browser now.";
+const NO_ANSWER = "The other tab does not answer. It may not be able to save; look there first. Close it, and LeafPeek goes on here by itself.";
 const THE_CHECK = "What LeafPeek sees in this window";
 const ENDED = "Sharing has ended. The last values stay.";
 const PLUGINS = ["Debugger", "Market Analyzer", "Progression Tracker"];
@@ -162,6 +164,14 @@ async function showsTheLevel(page: Page): Promise<void> {
   const card = page.getByRole("region", { name: "Status bar", exact: true });
   await there(page, card.getByText("1,381 / 1,381"));
   await there(page, card.getByText("41", { exact: true }));
+}
+
+const FAILS = /^LeafPeek cannot save: .+ What is new is lost when this page closes\. Free some space on the disk\.$/;
+/** Leaves the site no room, and gives what ends that. Before the first share: the browser asks how much room there is only once in 30 seconds, as long as there was enough. */
+async function noRoom(page: Page): Promise<() => Promise<unknown>> {
+  const devtools = await context.newCDPSession(page);
+  await devtools.send("Storage.overrideQuotaForOrigin", { origin: HOME, quotaSize: 1000 });
+  return () => devtools.send("Storage.overrideQuotaForOrigin", { origin: HOME });
 }
 
 it("a player shares the game, sees that it is read, starts, and uses every page, and the site learns nothing of it", async () => {
@@ -353,6 +363,115 @@ describe("two tabs", () => {
     await winner.close();
     await toTheCheck(loser);
   }, 120_000);
+
+  const useItHere = (page: Page) => press(page, "Use it here");
+
+  it("`Use it here` brings LeafPeek over with a setting changed a moment before, ends the share there, and back again", async () => {
+    const first = await signedIn();
+    const second = await anotherTab();
+    await toReading(first);
+    await allPluginsRun(first);
+    await says(second, ELSEWHERE);
+    await setDays(first, "14");
+    await useItHere(second);
+    await canPress(second, "Start", true);
+    expect(await calls(second)).toEqual([{ inPress: true, readers: 1 }]);
+    await says(first, ELSEWHERE_NOW);
+    await there(first, button(first, "Use it here"));
+    expect([await running(first), await running(second)]).toEqual([0, 1]);
+    await press(second, "Start");
+    await hasDays(second, "14");
+
+    await setDays(second, "21");
+    await useItHere(first);
+    await canPress(first, "Start", true);
+    await says(second, ELSEWHERE_NOW);
+    await press(first, "Start");
+    await hasDays(first, "21");
+    expect([await running(first), await running(second)]).toEqual([1, 0]);
+    await first.close();
+    await there(second, button(second, "Share the game"));
+  }, 180_000);
+
+  it("a chooser that is closed after `Use it here` leaves the other tab reading", async () => {
+    const first = await signedIn();
+    const second = await anotherTab();
+    await toReading(first);
+    await set(second, { chooser: "closed" });
+    await useItHere(second);
+    await says(second, NO_WINDOW);
+    await says(second, ELSEWHERE);
+    await canPress(second, "Use it here", true);
+    await showsTheLevel(first);
+    await sideBarSays(first, /^Reading/);
+    expect(await running(first)).toBe(1);
+    // Its reader is gone, so it does not take the data later by itself.
+    await first.close();
+    await there(second, button(second, "Share the game"));
+    expect(await second.evaluate(() => navigator.locks.query().then(({ held, pending }) => [...held!, ...pending!].filter(({ mode }) => mode === "exclusive").length))).toBe(0);
+  }, 120_000);
+
+  it("two tabs that press `Use it here` at once: one has it in the end, and the other has the button again", async () => {
+    const first = await signedIn();
+    const two = [await anotherTab(), await anotherTab()];
+    await toReading(first);
+    await setDays(first, "14");
+    await Promise.all(two.map((page) => there(page, button(page, "Use it here"))));
+    await Promise.all(two.map((page) => page.evaluate(() => [...document.querySelectorAll("button")].find(({ textContent }) => textContent === "Use it here")!.click())));
+    const count = async (name: string) => (await Promise.all(two.map((page) => page.getByRole("button", { name, exact: true, disabled: false }).count()))).reduce((all, one) => all + one, 0);
+    await expect.poll(async () => [await count("Start"), await count("Use it here")], { timeout: 2 * LIMIT }).toEqual([1, 1]);
+    await says(first, ELSEWHERE_NOW);
+    expect((await Promise.all([first, ...two].map(running))).sort()).toEqual([0, 0, 1]);
+    const winner = await button(two[0]!, "Start").count() === 1 ? two[0]! : two[1]!;
+    await press(winner, "Start");
+    await hasDays(winner, "14");
+  }, 180_000);
+
+  it("a tab that hangs is not ended: the player is told to close it, and then LeafPeek goes on without a press", async () => {
+    const first = await signedIn();
+    const second = await anotherTab();
+    mkdirSync(join(folder, "hangs", version), { recursive: true });
+    writeFileSync(join(folder, "hangs", version, "worker.js"), `onmessage = ({ data }) => { if (data.keep) navigator.locks.request("leafpeek:" + data.keep, () => { new BroadcastChannel("leafpeek:" + data.keep).postMessage("mine"); setTimeout(() => { for (;;); }); return new Promise(() => {}); }); };`);
+    front.reader = join(folder, "hangs");
+    await press(first, "Share the game");
+    await says(second, ELSEWHERE);
+    front.reader = join(folder, "reader");
+    await useItHere(second);
+    await says(second, "The other tab saves what it has read. Then LeafPeek goes on here.");
+    const asked = Date.now();
+    await says(second, NO_ANSWER);
+    expect(Date.now() - asked).toBeGreaterThan(8000); // it says so after 10 seconds, of which some can have gone by before the look
+    await sideBarSays(second, "The other tab does not answer");
+    expect(await running(second)).toBe(1); // the window waits
+    await first.close();
+    await canPress(second, "Start", true);
+    await says(second, LEVEL);
+    expect((await calls(second)).length).toBe(1);
+  }, 120_000);
+
+  it("a tab that cannot save keeps its data and says why, both tabs tell the player, and nothing is lost once there is room", async () => {
+    const first = await signedIn();
+    const second = await anotherTab();
+    const room = await noRoom(first);
+    await toReading(first);
+    await says(first, FAILS);
+    await setDays(first, "14");
+    await goTo(first, "#/");
+    await useItHere(second);
+    await says(first, /^LeafPeek could not save what is new: /);
+    await says(first, "LeafPeek is to go on in another tab of this browser.");
+    await showsTheLevel(first); // the last values stay
+    await says(second, NO_ANSWER);
+    await press(first, "Try again");
+    await says(first, /^LeafPeek could not save what is new: /);
+    expect(await second.evaluate(() => window.stand.view)).toBeNull(); // it still has not begun
+    await room();
+    await press(first, "Try again");
+    await says(first, ELSEWHERE_NOW);
+    await canPress(second, "Start", true);
+    await press(second, "Start");
+    await hasDays(second, "14");
+  }, 180_000);
 });
 
 it("a game at normal size is told in the check and after Start, and so is a picture that was not read", async () => {
@@ -571,14 +690,6 @@ describe("what LeafPeek keeps in this browser", () => {
     database.close();
     return new TextDecoder().decode(bytes);
   }), { timeout: LIMIT }).toContain(`lookback_days: ${days}`);
-  const FAILS = /^LeafPeek cannot save: .+ What is new is lost when this page closes\. Free some space on the disk\.$/;
-  /** Leaves the site no room, and gives what ends that. Before the first share: the browser asks how much room there is only once in 30 seconds, as long as there was enough. */
-  async function noRoom(page: Page): Promise<() => Promise<unknown>> {
-    const devtools = await context.newCDPSession(page);
-    await devtools.send("Storage.overrideQuotaForOrigin", { origin: HOME, quotaSize: 1000 });
-    return () => devtools.send("Storage.overrideQuotaForOrigin", { origin: HOME });
-  }
-
   it("without room the page says that LeafPeek cannot save, until there is room again; then a reload asks nothing and loses nothing", async () => {
     const page = await signedIn();
     const asked = questions(page);

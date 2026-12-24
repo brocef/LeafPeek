@@ -401,6 +401,7 @@ async function share() {                                         // called in th
 | `reader.begin()` | For a reader made with `{ checking: true }`: lets the plugins start ("Checking first", below). |
 | `reader.lines()` | The log as a list: the last 2,000 lines that the reader wrote into the browser's console, each cut at 2,000 characters. Also after the reader has failed or ended. |
 | `reader.silent()` | For how many milliseconds the reader has said nothing although it should. |
+| `reader.take()` | For a reader made with `waits`: takes the player's part over from another tab (below). |
 | `reader.finish()` | For a page that is about to go: ends the share and LeafPeek, whose plugins save, then saves for the last time and ends the reader. Settled with null once all is safe, else with the reason. The reader then stays, and `finish()` tries once more. |
 | `reader.goOn(answer)` | The player's answer when what is kept is damaged or from a newer LeafPeek (below). |
 | `reader.end()` | Ends it at once, without a save. Make a new `BrowserReader` to go on. |
@@ -410,6 +411,11 @@ async function share() {                                         // called in th
 - **One reader for each player:** with `new BrowserReader(address, { keep: "<part>" })` no two readers of a browser that name the same part run at once, in whatever tabs. The part is a name of your site's for one player: always the same for
   the same player, and another one for every other. The reader asks for it first, and loads Python once it has it. `current().keeping.state` is `opening`, `on` once the reader has it, or `elsewhere` when another reader has kept it for 5 seconds; this one then stays in line.
   A reader lets its part go only at its end, not when a share ends. What it keeps is stored under that name.
+- **To take a player's part over from another tab,** make the reader with `{ keep: "<part>", waits: true }`. It loads and touches nothing. Hand it a share, and then call `reader.take()`: once it has loaded, it asks the reader that has the part to let go.
+  `current().keeping.state` is `waiting` before, then `asking`, `opening` once it has the part, and `on`. When two ask at once, one gets `elsewhere`.
+  - **Nobody takes a part by force.** The other reader ends its share and LeafPeek, saves, and lets the part go only when that save is confirmed. After 10 seconds the state is `unanswered`: the other one hangs or cannot save. This one stays in line, and goes on by itself when that tab is closed.
+  - **The page that is asked** sees `current().leaving` become true, and `stage` become `ended` when all is saved. Call `reader.finish()` to learn how it goes: it makes no second save, and is settled with the reason when that one failed. The reader then stays with what is not saved, and `finish()` tries once more.
+  - **End a reader that is not to take over any more** with `reader.end()`, for example when the player closed the chooser. Else it gets the part some day.
 - **What a page can ask without a reader:** `heldElsewhere(part)` says whether a reader has the part, `whenFree(part)` is settled when none has it (look again then, since another one can stand in line), and `onTaken(part, listener)` calls you when
   a reader gets it. All three count the readers of your own page too.
 - **The pace** is the setting "Pictures per second", 2 without a choice, and always the newest picture. A slow computer reads fewer, since the reader rests after each picture for half the time that it took. After a minute of that,
@@ -435,6 +441,7 @@ async function share() {                                         // called in th
 | `state` | What it means |
 |---|---|
 | `opening`, `elsewhere` | It waits for the part or loads the files; another reader has the part (above) |
+| `waiting`, `asking`, `unanswered` | With `waits`: before `take()`; the other reader was asked to let go; it has not done so for 10 seconds (above) |
 | `newer` | What is there is from a newer LeafPeek. Nothing runs and nothing is changed until `goOn("keep nothing")`, after which nothing is saved. A page that is loaded again gets the newer reader. |
 | `damaged` | The files in `lost`, of `files` in all, cannot be read, or lie there without being part of the last save. Nothing runs and nothing is changed until `goOn("without the lost files")` or `goOn("keep nothing")`. To look once more, end the reader and make another. |
 | `on` | All is well. `empty` says that nothing was there, until the first save. |
