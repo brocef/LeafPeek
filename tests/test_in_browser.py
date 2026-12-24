@@ -193,6 +193,27 @@ def test_a_reader_that_checks_reads_and_starts_no_plugin_until_begin(tmp_path):
     reader.close()
 
 
+def test_a_page_s_files_from_before_turn_the_debugger_off_once_and_it_stays_on_when_turned_on_again(tmp_path):
+    """A browser keeps the files themselves (web/library/src/reader/keeping.ts), so they hold LeafPeek's comments too."""
+    file = tmp_path / "page/settings/plugins/debugger.yaml"
+    file.parent.mkdir(parents=True)
+    file.write_text("# Whether LeafPeek starts this plugin. (true or false; default: true)\nstarted: true\n", encoding="utf-8")
+
+    def visit(*messages):
+        reader = BrowserReader(str(tmp_path / "page"), lambda how, line: None)
+        for message in messages:
+            assert reader.send(json.dumps(message)) == "null"
+        reader.handle()
+        on = [plugin["name"] for plugin in reader.host.view()["plugins"] if plugin["on"]]
+        reader.close()
+        return on
+
+    assert visit() == ["market_analyzer", "progression_tracker"]
+    assert file.read_text(encoding="utf-8") == "# Whether LeafPeek starts this plugin. (true or false; default: false)\nstarted: false\n"
+    assert "debugger" in visit({"type": "turn", "plugin": "debugger", "on": True})
+    assert "debugger" in visit() and "debugger" in visit()
+
+
 def test_a_reader_that_does_not_check_cannot_begin(reader):
     with pytest.raises(ValueError, match="not checking"):
         reader.begin()

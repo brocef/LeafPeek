@@ -65,12 +65,13 @@ async function harm(how, only) {
   }
 }
 
-const SETTINGS = "settings/plugins/market_analyzer.yaml";
-async function daysKept() {
-  const store = await openStore(PART), text = new TextDecoder().decode(await store.read(SETTINGS));
+const SETTINGS = "settings/plugins/market_analyzer.yaml", DEBUGGER = "settings/plugins/debugger.yaml";
+async function kept(path) {
+  const store = await openStore(PART), text = new TextDecoder().decode(await store.read(path));
   store.close();
-  return Number(/lookback_days: (\d+)/.exec(text)[1]);
+  return text;
 }
+const daysKept = async () => Number(/lookback_days: (\d+)/.exec(await kept(SETTINGS))[1]);
 
 /** What refusing-worker.js says and is told. */
 const saves = new BroadcastChannel("saves");
@@ -181,6 +182,22 @@ async function second() {
     const finished = await reader.finish();
     stop();
     seen.copies.push({ gone, asked: states.includes("damaged"), finished, days: await daysKept(), whole: (await stored()).paths.includes(SETTINGS) });
+  }
+
+  // The Debugger's settings are from before it was off at first. It is turned off once, and stays on when the player turns it on again.
+  const old = new TextEncoder().encode("# Mine\n# Whether LeafPeek starts this plugin. (true or false; default: true)\nstarted: true\n");
+  await harm(async (store, list) => store.save(new Map([[DEBUGGER, old]]), [], { ...list, files: new Map(list.files).set(DEBUGGER, old.length) }));
+  seen.debugger = [];
+  for (const turn of [false, true, false]) {
+    reader = made(versions[1]);
+    await ready(reader);
+    void reader.read(await chooseWindow());
+    const { on } = await until(reader, (_, view) => plugin(view, "debugger") && { on: plugin(view, "debugger").started });
+    if (turn) {
+      await reader.connection.send({ type: "turn", plugin: "debugger", on: true });
+      await until(reader, (_, view) => plugin(view, "debugger").started);
+    }
+    seen.debugger.push([on, await reader.finish(), await kept(DEBUGGER)]);
   }
 
   // One file is gone, from both copies.

@@ -2204,7 +2204,7 @@ checks every value, notices a player's change to a file within about 3 seconds, 
 `setting` message (`docs/displays.md`); a damaged file or a value it cannot use is reported and never stops it. A file missing a
 setting, such as one a newer LeafPeek added, is saved again at start with valid values for all of them, so a value it cannot use
 is reset to its default then. Every plugin has
-`started` (whether it starts with LeafPeek, written only when the player turns it on or off). The core's settings include
+`started` (whether it starts with LeafPeek, written when the player turns it on or off, and once by LeafPeek itself for the Debugger, below). The core's settings include
 `pictures_per_second` (section 5.5; `auto` in the file until the player chooses), `record_moments` and `debug_pictures`, which say whether `leafpeek run` saves
 recordings and debug pictures by itself, and `font_set`, which chooses the letters for the text the operating system draws
 (section 9). The core's `data_folder` setting can put the data folder (what is collected) somewhere
@@ -2215,8 +2215,12 @@ The plugins that come with LeafPeek are the Debugger, the Progression Tracker an
 **The Debugger is off until the player turns it on** (asked by the owner, 2026-12-24): most players do not need it, and it uses everything that is read. Its `plugin.yaml` says `on: false`.
 
 - **What is read** is told without it: by the Overview, and by the line under the overlay's dock (section 6.4).
-- **A settings file from before is left as it is.** LeafPeek wrote `started: true` into it at the first start, so the file does not say whether the player chose that. The
-  Debugger therefore stays on there until the player turns it off.
+- **A settings file from before turns it off once** (decided by the owner, 2026-12-24), also where the player had chosen it: LeafPeek wrote `started: true` into it at the first start, so the value does not tell the two apart.
+  - **How such a file is known:** LeafPeek writes each setting's default into the comment above it, and an old file still says `default: true` there. At the start that comment gets the new default, and `started` becomes `false`.
+    Every other line stays. From then on the file is like a new one, so whoever turns the Debugger on keeps it on, by a button or in the file.
+  - **In a browser** it is the same, since the reader keeps the files themselves there.
+  - **A file without that comment,** because somebody took it out, stays as it is: nothing in it says how old it is.
+  - **No other plugin** is looked at (`TURNED_OFF_ONCE` in `leafpeek/host/settings.py`).
 - **Development mode changes nothing about it.** To have it on there alone, without writing the player's settings, a plugin would need a second kind of default. A developer turns it on once.
 
 Work item `2026-12-24-leafpeek-reads-only-what-a-running-plugin-or-an-open-page-needs-and-the-debugger-is-off-until-the-player`, part 1.

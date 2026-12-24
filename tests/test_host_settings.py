@@ -191,12 +191,79 @@ def test_the_debugger_stays_on_once_it_was_turned_on(tmp_path):
     assert on_disk(tmp_path, "debugger")["started"] is True and entry(make(tmp_path), "debugger")["on"]
 
 
-@pytest.mark.parametrize("on", [True, False])
-def test_a_settings_file_from_before_the_debugger_was_off_at_first_is_kept(tmp_path, on):
-    before = BEFORE.format(str(on).lower())
-    write(tmp_path, "debugger", before)
-    assert entry(make(tmp_path), "debugger")["on"] is on
-    assert settings_file(tmp_path, "debugger").read_text(encoding="utf-8") == before
+NOW = BEFORE.replace("default: true", "default: false")
+
+
+def text_of(tmp_path, owner):
+    return settings_file(tmp_path, owner).read_bytes().decode("utf-8")  # with its line ends
+
+
+@pytest.mark.parametrize("on", ["true", "false"])
+def test_a_file_from_before_the_debugger_was_off_at_first_turns_it_off_once(tmp_path, on):
+    write(tmp_path, "debugger", BEFORE.format(on))
+    write(tmp_path, "market_analyzer", "started: true\n")
+    host = make(tmp_path)
+    assert {p["name"]: p["on"] for p in host.view()["plugins"]} == {"debugger": False, "market_analyzer": True, "progression_tracker": True}
+    assert settings_file(tmp_path, "debugger").read_text(encoding="utf-8") == NOW.format("false")
+
+
+@pytest.mark.parametrize("on", ["true", "false"])
+@pytest.mark.parametrize("by_hand", [False, True], ids=["by its button", "in its file"])
+def test_whoever_turns_the_debugger_on_again_keeps_it_on(tmp_path, on, by_hand):
+    """Also who had turned it off before, and turns it on by changing that one word: the comment above must not look old then."""
+    write(tmp_path, "debugger", BEFORE.format(on))
+    host = make(tmp_path)
+    if by_hand:
+        write(tmp_path, "debugger", text_of(tmp_path, "debugger").replace("started: false", "started: true"))
+    else:
+        host.send({"type": "turn", "plugin": "debugger", "on": True})
+    host.stop()
+    for _ in range(3):
+        host = make(tmp_path)
+        assert entry(host, "debugger")["on"]
+        host.stop()
+    assert text_of(tmp_path, "debugger").replace("\r\n", "\n") == NOW.format("true")
+
+
+@pytest.mark.parametrize("line", ["started: true", "started:   yes  # I want it", '"started": true', "{started: true, mine: [1, 2]}"])
+@pytest.mark.parametrize("end", ["\n", "\r\n"])
+def test_a_file_edited_by_hand_keeps_its_other_lines_and_comments(tmp_path, line, end):
+    comment = BEFORE.splitlines()[-2]
+    lines = ["# My own note.", comment, line] + ([] if line[0] == "{" else ["# Another one: started: true", "mine: [1,   2]"])
+    path = settings_file(tmp_path, "debugger")
+    path.parent.mkdir(parents=True)
+    path.write_bytes(end.join([*lines, ""]).encode("utf-8"))
+    host = make(tmp_path)
+    assert not entry(host, "debugger")["on"]
+    assert on_disk(tmp_path, "debugger") == {"started": False, "mine": [1, 2]}
+    if line.startswith("started"):  # in another form the file is written anew, as after any change from a display
+        expected = [text.replace("default: true", "default: false") if text == comment else text for text in lines]
+        expected[2] = line.replace("true", "false").replace("yes", "false")
+        assert text_of(tmp_path, "debugger") == end.join([*expected, ""])
+
+
+def test_a_file_of_the_player_s_own_that_never_had_leafpeek_s_comment_is_left_as_it_is(tmp_path):
+    write(tmp_path, "debugger", "started: true\n")
+    assert entry(make(tmp_path), "debugger")["on"] and on_disk(tmp_path, "debugger") == {"started": True}
+
+
+def test_no_other_plugin_is_turned_off_by_an_old_comment(tmp_path):
+    """`off` says `on: false` in its manifest, as the Debugger does."""
+    write(tmp_path, "off", BEFORE.format("true"))
+    assert entry(make(tmp_path, "off"), "off")["on"]
+    assert settings_file(tmp_path, "off").read_text(encoding="utf-8") == BEFORE.format("true")
+
+
+def test_the_debugger_is_off_also_where_the_old_file_cannot_be_written(tmp_path):
+    folder = tmp_path / "read-only"
+    (folder / "plugins").mkdir(parents=True)
+    (folder / "plugins/debugger.yaml").write_text(BEFORE.format("true"), encoding="utf-8")
+    from system_help import unwritable
+
+    with unwritable(folder / "plugins"):  # skipped for root, who may write anyway
+        host = make(tmp_path, settings_folder=folder)
+        assert not entry(host, "debugger")["on"] and "settings/plugins/debugger.yaml could not be saved" in host.view()["notice"]
+    assert (folder / "plugins/debugger.yaml").read_text(encoding="utf-8") == BEFORE.format("true")
 
 
 def test_on_false_in_the_manifest_gives_started_false(tmp_path):
