@@ -1,6 +1,6 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
 // 36d68c00e25fe91d28076cd25301c1b673669001f56d88bf5eefa07fbb0855c9 web/library/src/reader/hold.ts
-// 8e7af1db1a4135ecf128b2fd8012a1607a1b2174873f8c09f6226aa07a8ec415 web/library/src/reader/keeping.ts
+// 0cf08f7d3f73054eb2c19c91c5e7bbc6e7ac1307d4737a27811d757d206a9414 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
 // 11fd49aec50dc1b3f4b780bfa20cbc5cd2f082aad8374f985696170e04496f51 web/library/src/reader/pair.ts
@@ -9,7 +9,7 @@
 // 68974720a5d1097a64d0b275df5464c63529c1fcece81f66c1797eae0b8a42b9 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// bc25d102f95dc3368399e962950f3747d5a15ee835e6d2cbd7ba29acbbb5ffd3 the rest of this file
+// 15e0116b4b978d3fd23461a9bd27702b1bbeb2a81abc302e2a1733a30475a49f the rest of this file
 // ../library/src/reader/hold.ts
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
 var PATIENCE = 5e3;
@@ -94,8 +94,8 @@ var words$1 = (error) => {
 	return message || name || String(error);
 };
 var TAKEN_AWAY = "the browser has deleted what was kept, or lost it";
-/** When it could not be loaded, which may be over at the next visit. */
-var notLoaded = (error) => `${words$1(error).replace(/\.$/, "")}. Whatever was kept before is untouched. Reload the page to try again`;
+/** When it could not be loaded, which may be over at the next visit. Whether the browser still has what was kept is not known here. */
+var notLoaded = (error) => `${words$1(error).replace(/\.$/, "")}. LeafPeek has changed nothing of what was kept before. Reload the page to try again`;
 var Keeping = class {
 	stores;
 	folder;

@@ -100,7 +100,10 @@ def test_a_browser_killed_while_it_saves_holds_the_last_confirmed_save_whole_or_
     def check(start, left, confirmed, deleted):
         if deleted:
             confirmed = 0
-        assert left["number"] >= confirmed and left["files"] == ([] if deleted or not start else WHOLE), (start, confirmed, left, deleted)
+        if deleted or not start:  # nothing at all: a list without its files would be a fault of ours
+            assert (left["number"], left["files"]) == (0, []), (start, left, deleted)
+        else:
+            assert left["number"] >= confirmed and left["files"] == WHOLE, (start, confirmed, left)
         if start == 0:
             refusals.append(left["refusals"])
         return confirmed
@@ -115,8 +118,10 @@ def test_with_two_copies_nothing_that_was_confirmed_is_lost_though_the_browser_d
     lost = [0, 0]
 
     def check(start, left, confirmed, deleted):
-        assert left["number"] >= confirmed and left["files"] == (WHOLE if start else []), (start, confirmed, left, deleted)
-        if start:
+        if not start:
+            assert (left["number"], left["files"]) == (0, []), left
+        else:
+            assert left["number"] >= confirmed and left["files"] == WHOLE, (start, confirmed, left, deleted)
             for n, number in enumerate(left["copies"]):
                 lost[n] += number is None
         return confirmed

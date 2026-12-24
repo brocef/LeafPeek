@@ -1,21 +1,24 @@
 import { expect, it, vi } from "vitest";
-import { type SignOut, signingOut } from "../../app/(player)/signing-out.ts";
+import { leaving, type Way } from "../../app/(player)/signing-out.ts";
 
 const EVERYWHERE = "/sign-out/everywhere";
 
 function made() {
   let saved: () => void = () => undefined;
   const leave = vi.fn(() => new Promise<void>((done) => { saved = done; }));
-  const send = vi.fn<(to: SignOut) => void>();
-  return { leave, send, press: signingOut(leave, send), save: async () => { saved(); await Promise.resolve(); await Promise.resolve(); } };
+  const send = vi.fn<(to: Way) => void>();
+  return { leave, send, press: leaving(leave, send), save: async () => { saved(); await Promise.resolve(); await Promise.resolve(); } };
 }
 
-it.each<[SignOut[], SignOut]>([
+it.each<[Way[], Way]>([
   [["/sign-out"], "/sign-out"],
   [["/sign-out", "/sign-out"], "/sign-out"],
   [["/sign-out", EVERYWHERE], EVERYWHERE],
   [[EVERYWHERE, "/sign-out"], EVERYWHERE],
-])("%j during the save: one form is sent, once it is over, to %s", async (presses, to) => {
+  [["/sign-in"], "/sign-in"],
+  [[EVERYWHERE, "/sign-in"], EVERYWHERE], // another tab has signed out meanwhile
+  [["/sign-in", "/sign-out"], "/sign-out"],
+])("%j during the save: the browser is sent once, when it is over, to %s", async (presses, to) => {
   const { leave, send, press, save } = made();
   for (const one of presses) press(one);
   await Promise.resolve();

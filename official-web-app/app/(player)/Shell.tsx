@@ -14,7 +14,7 @@ import { LeaveCard, ShareCard } from "./ShareCard.tsx";
 import { ShareStrip } from "./ShareStrip.tsx";
 import { sideBarSays } from "./sharing-words.ts";
 import { Sharing } from "./sharing.ts";
-import { sendForm, signingOut } from "./signing-out.ts";
+import { leaving as leavingFor, sendTo } from "./signing-out.ts";
 
 const LOOK = readLook(look);
 const NEW_VERSION = [{ text: "A new version of LeafPeek is ready. Reload when it suits you.", tone: "info" }] as const;
@@ -46,13 +46,13 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, versio
   const [sharing] = useState(() => new Sharing({
     version: reader, part, mark: { isThere: markIsThere, set: setMark }, tabs: { heldElsewhere, whenFree, onTaken }, make: (address, options) => new BrowserReader(address, options), choose: chooseWindow, missing,
   }));
-  const [signOut] = useState(() => signingOut(() => sharing.leave(), (to) => sendForm(to, account)));
+  const [goTo] = useState(() => leavingFor(() => sharing.leave(), (to) => sendTo(to, account)));
   const state = useSyncExternalStore(sharing.subscribe, sharing.current, sharing.current);
   const { stage, leaving } = state;
 
   useEffect(() => sharing.watch(), [sharing]);
   // The sign-in page leads on to `/` when somebody is signed in, so the page of another account is reached that way too.
-  useEffect(() => followNews({ account, leave: () => void sharing.leave().then(() => location.replace("/sign-in")), versionIs: setSites, cover }), [account, sharing]);
+  useEffect(() => followNews({ account, leave: () => goTo("/sign-in"), versionIs: setSites, cover }), [account, goTo]);
   // The page can be covered, as another account's. It draws nothing of the game any more, and what it asks must be seen.
   const asks = leaving?.asks ?? false;
   useEffect(() => { if (asks) cover(false); }, [asks]);
@@ -71,7 +71,7 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, versio
     <App connection={sharing.connection} look={LOOK} route={page === "profile" ? null : page} go={(route) => { location.hash = hashFromRoute(route); }} foot={foot}
       notices={sites === version ? undefined : NEW_VERSION} says={sideBarSays(state)} howToShare={<ShareCard sharing={sharing} state={state} />}
       top={leaving ? <LeaveCard sharing={sharing} leaving={leaving} /> : stage === "reading" || stage === "ended" ? <ShareStrip sharing={sharing} state={state} /> : undefined}>
-      {page === "profile" && <Profile name={name} signedInWith={signedInWith} account={account} failed={failed} endsReading={leaving !== null || (stage !== "before" && stage !== "loading")} signOut={signOut} />}
+      {page === "profile" && <Profile name={name} signedInWith={signedInWith} account={account} failed={failed} endsReading={leaving !== null || (stage !== "before" && stage !== "loading")} signOut={goTo} />}
     </App>
   );
 }

@@ -727,8 +727,13 @@ describe("what LeafPeek keeps in this browser", () => {
     for (const name of ["Sign out", "Sign out everywhere", "Sign out"]) await press(page, name);
     await sideBarSays(page, "LeafPeek is saving");
     expect(left).toEqual([]);
-    // Nor is it forgotten when the player goes to another page meanwhile.
+    // Nor is it forgotten when the player goes to another page meanwhile, or when the page learns that this browser was signed out elsewhere.
     await goTo(page, "#/settings");
+    await using accounts = signInDatabase();
+    await accounts.ask("delete from auth.sessions s using auth.identities i where i.user_id = s.user_id and i.provider_id = $1", [server.discord.player.id]);
+    const news = page.waitForResponse("**/news");
+    await page.evaluate(() => dispatchEvent(new Event("online")));
+    expect((await news).status()).toBe(401);
     await sideBarSays(page, "LeafPeek is saving");
     const STUCK = "LeafPeek has not finished saving. A plugin may be stuck.";
     expect(await text(page, STUCK).count()).toBe(0);
@@ -736,7 +741,7 @@ describe("what LeafPeek keeps in this browser", () => {
     await says(page, STUCK);
     expect(await button(page, "Try again").count()).toBe(0);
     await press(page, "Leave without saving");
-    await page.waitForURL(SIGN_IN);
+    await page.waitForURL(`${SIGN_IN}?problem=already_signed_out`); // it says that other devices may still be signed in
     expect(left.filter((url) => url.includes("/sign-out")).map((url) => new URL(url).pathname)).toEqual(["/sign-out/everywhere"]);
   }, 90_000);
 });
