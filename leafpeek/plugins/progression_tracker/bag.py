@@ -142,6 +142,7 @@ class Gone(NamedTuple):
     count: int
     earlier: bool = False  # before comparing began anew
     stack: bool = False  # in the use tab: only a message of as many tells of them, since bundles are also dropped
+    came: int = 0  # `Bag._came` of the thing when they left
 
     def of(self, count: int) -> int:
         """How many of a message were these."""
@@ -451,13 +452,14 @@ class Bag:
     def _take(self, time: float, places: Sequence[Place | None]) -> list[tuple[Place, Place]]:
         """Takes in each place on which this picture and the last agree. Returns what changed."""
         changes: list[tuple[Place, Place]] = []
+        lacking = []
         for i, place in enumerate(places):
             if place is None:
                 continue
             if (now := self._now[i]) is not None and now[0] != place != UNNAMED:
                 went = _fewer(now[0], place)
                 if went > (0 if self.collected else A_SECOND * max(A_SHOT, time - now[1])):
-                    self._left[self._part, i] = now[0].name, Gone(time, went, stack=not self.collected)
+                    self._left[self._part, i] = now[0].name, Gone(time, went, stack=not self.collected, came=self._came[now[0].name])
                     self._less[now[0].name] = time
                     self._moved = time
                 elif now[0] != EMPTY and not self._named_again(i, now[0], place):
@@ -474,9 +476,12 @@ class Bag:
                 continue  # it lost its name for a moment: the thing stays, with its old time
             if last is not None and last != place:
                 changes.append((last, place))
-                if (left := self._left.get((self._part, i))) is not None:  # not picked up by now, as this picture lacks them too
-                    self._left[self._part, i] = left[0], left[1]._replace(at=time)
+                lacking.append(i)
             self._places[i], self._last[i] = (place, time), place
+        for i in lacking:
+            of, gone = self._left.get((self._part, i), ("", None))
+            if gone is not None and self._came[of] == gone.came:  # not picked up by now, as this picture lacks them too
+                self._left[self._part, i] = of, gone._replace(at=time)
         return changes
 
     def _named_again(self, i: int, now: Place, place: Place) -> bool:

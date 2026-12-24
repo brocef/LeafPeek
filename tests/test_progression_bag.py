@@ -1472,3 +1472,71 @@ def test_the_running_sums_of_messages_are_the_sums():
         between = [(count, again) for time, count, again in plain if after < time <= until]
         assert told.between(after, until) == (sum(count for count, _ in between), sum(again for _, again in between))
         assert told.between(until, after) == (0, 0) or after == until
+
+
+# What no other test noticed when it was broken
+
+
+def test_a_message_of_another_thing_leaves_a_rise_alone():
+    player = Player().show(caps(5)).show(caps(6), 1.0).told("Tree Branch", after=0.5)
+    assert (player.gained("Tree Branch"), player.told(after=1.0).gained()) == (1, 1)
+
+
+def test_a_message_right_after_the_look_that_shows_it_leaves_the_mark():
+    player = Player().show(caps(5)).show(caps(6), 1.0).told(after=LATE - 0.5)
+    assert player.gained() == 1 and player.bag.checked(CAP)
+
+
+def test_as_many_of_another_thing_are_not_the_stack_that_just_left():
+    player = Player().show(caps(40)).show({}, 0.5).told("Tree Branch", 40)
+    assert player.gained("Tree Branch") == 40
+
+
+def test_a_stack_picked_up_in_two_halves_one_of_them_before_the_look():
+    player = Player().show(caps(50)).show({}, 0.5).told(count=30, after=0.2).show(caps(30), 1.0)
+    assert player.gained() == 0
+    assert player.told(count=20, after=0.2).show(caps(50)).gained() == 0
+
+
+@pytest.mark.parametrize("before_the_look", [True, False])
+def test_a_stack_that_lay_on_the_ground_is_back_with_one_message(before_the_look):
+    """Two shots were fired in the same moment, so the message told of four fewer. A bundle of four that comes later is a gain."""
+    player = Player("use").show(caps(80)).show({}, 0.5 if before_the_look else 1.0).told(count=76, after=0.2).show(caps(76), 1.0)
+    assert player.gained() == 0
+    assert player.told(count=4, after=0.2).show(caps(80)).gained() == 4
+
+
+def test_a_stack_split_under_the_hand_was_not_used():
+    player = Player("use").show(caps(50)).show(caps(20), covered={9})
+    assert player.bag.count(CAP) == (0, 0)
+    assert player.show(caps(20) | caps(30, 9)).bag.count(CAP) == (0, 0)
+
+
+def test_beside_a_resting_hand_a_new_thing_counts_but_not_one_that_may_have_come_from_under_it():
+    def ended(things):
+        player = Player().show(caps(50)).close()
+        player.bag.ending = True
+        return player, player.time, player.show(things, covered={0}).bag
+
+    player, _, _ = ended({5: Thing(DAGGER, 3)})
+    assert player.gained(DAGGER) == 3
+    _, click, bag = ended(caps(20, 5))
+    assert bag.looked()[WHOLE] < click
+
+
+def test_beside_a_resting_hand_one_thing_in_the_place_of_another_makes_no_look():
+    player = Player().show(caps(50)).close()
+    player.bag.ending, click = True, player.time
+    assert player.show({0: Thing(DAGGER, 3)}, covered={9}).bag.looked()[WHOLE] < click
+
+
+@pytest.mark.parametrize("tab, place", [("etc", 0), ("etc", 1), ("use", 0), ("use", 9)])
+def test_a_stack_picked_up_before_a_second_picture_lacks_it(tab, place):
+    """It comes back to the first free place, which can be another than it had."""
+    player = Player(tab).show(caps(80, 5)).show({}, 0.5).told(count=80, after=0.2).show(caps(80, place))
+    assert player.bag.count(CAP) == (0, 0)
+
+
+def test_one_told_while_two_pictures_lack_a_piece_is_another():
+    player = Player().show(caps(1)).show({}, 0.5).told(after=0.2).show({}, 0.5)
+    assert player.told(after=0.2).gained() == 1
