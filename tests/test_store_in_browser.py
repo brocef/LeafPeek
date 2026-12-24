@@ -71,21 +71,24 @@ def a_page_that_saves(folder, how):
 
 
 def killed_again_and_again(folder, how, kills, check):
-    """Kills a browser that saves without a pause, each time after a few saves. `check` gets what each start found, the last save that was confirmed before it, and whether the browser
+    """Kills a browser that saves without a pause, each time after a few saves and at any moment of one. `check` gets what each start found, the last save that was confirmed before it, and whether the browser
     says that it deleted a database, and gives the save that counts as confirmed from there on. The last one is given back."""
     chance, confirmed, most = random.Random(9), 0, 0
     with a_page_that_saves(folder, how) as (started, said):
         for start in range(kills + 1):
             log = folder / f"{start}.log"
             with started(log):
-                while (word := said.get(timeout=LIMIT))[0] == "/saved":  # still of the browser before
-                    confirmed = max(confirmed, word[1])
+                while (word := said.get(timeout=LIMIT))[0] in ("/saved", "/moment"):  # still of the browser before
+                    if word[0] == "/saved":
+                        confirmed = max(confirmed, word[1])
                 assert word[0] == "/left", word
                 confirmed = check(start, word[1], confirmed, DELETED in log.read_bytes())
-                for _ in range(chance.randint(1, 12)):
+                saves = chance.randint(1, 12)
+                while saves > 0 or where != "/moment":
                     where, what = said.get(timeout=LIMIT)
-                    assert where == "/saved", what
-                    confirmed = max(confirmed, what)
+                    assert where in ("/saved", "/moment"), what
+                    if where == "/saved":
+                        confirmed, saves = max(confirmed, what), saves - 1
                 most = max(most, confirmed)
     assert most > kills / 2  # it did save
     return most

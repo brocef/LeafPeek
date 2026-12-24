@@ -54,6 +54,8 @@ try {
     const files = new Map(PATHS.map((path) => [path, new Uint8Array(2_000_000).fill(number % 251)]));
     await store.save(files, [], { format: 1, savedAt: number, files: new Map([...files].map(([path, { length }]) => [path, length])) });
     void post("/saved", number);
+    // When the test may kill the browser: at any moment of the next save, and not only at its beginning. Right after a save hardly any kill does damage.
+    if (last === Infinity) setTimeout(() => post("/moment", number), Math.random() * 20);
   }
 } catch (error) {
   await post("/failed", String(error));
