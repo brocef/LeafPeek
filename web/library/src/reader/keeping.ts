@@ -1,5 +1,6 @@
 // What of LeafPeek's folder is kept in the browser, when it is saved, and what is done when that goes wrong. The folder, the store and the clock are given to it.
 import type { Keeping as Told } from "./messages.js";
+import { unlessSilent } from "./pair.js";
 import type { List, Store } from "./store.js";
 
 /** A file of LeafPeek's folder: its path below it, its size, and when it was last changed, in milliseconds since 1970. */
@@ -89,10 +90,14 @@ export class Keeping {
     const listed = list?.files ?? new Map<string, number>(), whole = new Map<string, Uint8Array>();
     // Of a file that is not listed nobody can say whether it belongs to the others, so it is not taken for good. Without a list that is each of them.
     const lost = paths.filter((path) => !listed.has(path)), all = listed.size + lost.length;
-    for (const [path, size] of listed) {
-      const bytes = await this.store.read(path).catch(() => undefined);
-      if (bytes instanceof Uint8Array && bytes.length === size) whole.set(path, bytes);
-      else lost.push(path);
+    try {
+      for (const [path, size] of listed) {
+        const bytes = await this.store.read(path).catch(unlessSilent);
+        if (bytes instanceof Uint8Array && bytes.length === size) whole.set(path, bytes);
+        else lost.push(path);
+      }
+    } catch (error) {
+      return this.stop(notLoaded(error));
     }
     if (lost.length > 0) {
       const answer = await this.ask({ state: "damaged", lost, files: all });

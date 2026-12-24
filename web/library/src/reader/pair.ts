@@ -3,6 +3,21 @@
 import type { Copy, List, Store } from "./store.js";
 
 const AGAIN = 60_000; // milliseconds until a copy that could not be written is tried again
+const PATIENCE = 10_000; // milliseconds for the answer to one question: an opening, a list, the paths, one file. A save has no limit, since no other write may begin beside it.
+
+/** The browser gave no answer to a question. Whether it still will is not known. */
+export class Silent extends Error {
+  constructor() {
+    super(`the browser gave no answer for ${PATIENCE / 1000} seconds`);
+  }
+}
+
+/** Calls once so many milliseconds are over, and gives what stops that. */
+export type After = (milliseconds: number, call: () => void) => () => void;
+const timer: After = (milliseconds, call) => {
+  const id = setTimeout(call, milliseconds);
+  return () => clearTimeout(id);
+};
 
 /** One copy, for one opening of the two. The store of an opening before goes on being asked while the copies are opened again, so it has its own. */
 interface One {
@@ -27,9 +42,17 @@ export class Pair {
   /** When a copy that could not be written may be written again. */
   private readonly due = new Map<Copy, number>();
   private told = false;
+  private readonly clock: () => number;
+  private readonly after: After;
+  private readonly warn: (line: string) => void;
 
-  /** @param copies the first is taken where both are alike. With one alone, this is only that one. */
-  constructor(private readonly copies: readonly Copy[], private readonly clock: () => number = () => performance.now(), private readonly warn: (line: string) => void = (line) => console.warn(line)) {}
+  /** @param copies the first is taken where both are alike. With one alone, this is only that one.
+   * @param given for a test */
+  constructor(private readonly copies: readonly Copy[], given: { clock?: () => number; after?: After; warn?: (line: string) => void } = {}) {
+    this.clock = given.clock ?? (() => performance.now());
+    this.after = given.after ?? timer;
+    this.warn = given.warn ?? ((line) => console.warn(line));
+  }
 
   /** Makes the copies that are not there, and writes nothing into any. */
   async open(): Promise<Store> {
@@ -41,7 +64,11 @@ export class Pair {
     return this.both((copy) => copy.find());
   }
 
-  private async both(get: (copy: Copy) => Promise<Store | null>): Promise<Store | null> {
+  private async both(ask: (copy: Copy) => Promise<Store | null>): Promise<Store | null> {
+    const get = async (copy: Copy) => {
+      const store = await this.answer(ask(copy), (late) => late?.close());
+      return store && this.patient(store);
+    };
     if (this.copies.length === 1) return get(this.copies[0]);
     const ones = this.copies.map((copy): One => ({ copy, store: null, behind: false })), [first, second] = ones;
     let one: Look, two: Look;
@@ -69,6 +96,48 @@ export class Pair {
     if (!its.whole && others.whole && others.count >= its.count - 1 && others.format === its.format) taken = taken === first ? second : first;
     for (const each of ones) each.behind = each !== taken && !(one.count === two.count && (one.whole && two.whole || one.count === NOTHING));
     return this.storeOf(ones, Math.max(one.count, two.count, 0));
+  }
+
+  /** What was asked, or `Silent` after the time limit. `late` gets an answer that comes after that. */
+  private answer<T>(asked: Promise<T>, late: (what: T) => void = () => undefined): Promise<T> {
+    return new Promise((done, fail) => {
+      let over = false;
+      const stop = this.after(PATIENCE, () => {
+        over = true;
+        fail(new Silent());
+      });
+      asked.then((what) => {
+        if (over) return late(what);
+        stop();
+        done(what);
+      }, (error: unknown) => {
+        stop();
+        fail(error);
+      });
+    });
+  }
+
+  /** The same store, whose questions have the time limit. Once it was silent it is not asked again: with 2,000 files that would take hours. */
+  private patient(store: Store): Store {
+    let silent: Silent | null = null;
+    const within = async <T>(ask: () => Promise<T>): Promise<T> => {
+      if (silent) throw silent;
+      try {
+        return await this.answer(ask());
+      } catch (error) {
+        if (error instanceof Silent) silent = error;
+        throw error;
+      }
+    };
+    return {
+      list: () => within(() => store.list()),
+      paths: () => within(() => store.paths()),
+      read: (path) => within(() => store.read(path)),
+      save: (changed, gone, list) => store.save(changed, gone, list),
+      lost: () => store.lost(),
+      behind: () => store.behind(),
+      close: () => store.close(),
+    };
   }
 
   private storeOf(ones: readonly One[], count: number): Store {
@@ -142,6 +211,11 @@ async function lookAt(store: Store | null): Promise<Look> {
   if (list === null) return { count: paths.length === 0 ? NOTHING : -1, format: undefined, whole: false };
   const files: unknown = list.files;
   let whole = files instanceof Map && files.size === paths.length;
-  for (const path of whole ? paths : []) whole &&= (await store!.read(path).catch(() => undefined))?.length === list.files.get(path);
+  for (const path of whole ? paths : []) whole &&= (await store!.read(path).catch(unlessSilent))?.length === list.files.get(path);
   return { count: list.count ?? 0, format: list.format, whole };
+}
+
+/** For a file that cannot be read: it counts as not there. But when the browser says nothing any more, nobody knows what is there. */
+export function unlessSilent(error: unknown): undefined {
+  if (error instanceof Silent) throw error;
 }

@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import { type Folder, Keeping, MOST_KEPT } from "../../src/reader/keeping.js";
 import type { Keeping as Told } from "../../src/reader/messages.js";
+import { Silent } from "../../src/reader/pair.js";
 import type { List, Store } from "../../src/reader/store.js";
 import { bytes, MadeUpStore, text } from "./made-up-store.js";
 
@@ -149,6 +150,14 @@ describe("loading", () => {
     await keeping.load();
     await step(60_000);
     expect([state().state, state().why, store.all()]).toEqual(["off", "no memory. LeafPeek has changed nothing of what was kept before. Reload the page to try again", { a: "one", b: "two" }]);
+  });
+
+  it("keeps nothing when the browser stops answering while the files are read, and does not call them damaged", async () => {
+    store.fill({ a: "one", b: "two" });
+    store.read = async () => { throw new Silent(); };
+    await keeping.load();
+    await step(60_000);
+    expect([state().state, state().lost, state().why, store.all()]).toEqual(["off", [], expect.stringContaining("LeafPeek has changed nothing"), { a: "one", b: "two" }]);
   });
 
   it.each(["list", "paths"] as const)("keeps nothing when the store opens but its %s cannot be read, and leaves what is there as it is", async (what) => {
@@ -359,6 +368,21 @@ describe("a store whose connection the browser has ended", () => {
     expect(state()).toMatchObject({ state: "failing", savedAt: first });
     await step(10_000);
     expect([state().state, other.all(), [...other.held.files.keys()]]).toEqual(["on", { a: "ONE", b: "two" }, ["a", "b"]]);
+  });
+
+  it("does not take a save that failed for the newest once a later one was made", async () => {
+    const REFUSED = store.refuses = new Error("the disk is full");
+    await step(1000);
+    const failed = now;
+    expect(state().why).toBe(REFUSED.message);
+    store.refuses = null;
+    await step(10_000);
+    expect(state()).toMatchObject({ state: "on", savedAt: now });
+    lose("closed");
+    other.held = { ...other.held!, savedAt: failed };
+    find.mockResolvedValue(other);
+    await step(1000);
+    expect(state()).toMatchObject({ state: "off", why: TAKEN_AWAY });
   });
 
   it("looks again after 10 seconds when the browser does not open it", async () => {

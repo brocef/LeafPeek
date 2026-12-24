@@ -1,5 +1,5 @@
 // Says what the last save left, and then saves without a pause: three files of 2 MB, each filled with the save's number, so that a mixture of two saves shows at once.
-// The worker's name says how: "one copy", or "two copies" as LeafPeek's reader has them, or "two copies, three saves".
+// The worker's name says how: "one copy", or "two copies" as LeafPeek's reader has them, or "two copies, <n> saves".
 import { Pair } from "/lib/pair.js";
 import { copiesOf, findStore, openStore } from "/lib/store.js";
 
@@ -49,7 +49,7 @@ try {
   const store = two ? await new Pair(copiesOf("killed")).open() : await openStore("killed");
   const found = await left(store);
   await post("/left", { ...found, copies, refusals: found.number === 0 && !two ? await refusals() : null });
-  const last = self.name.endsWith("three saves") ? found.number + 3 : Infinity;
+  const last = found.number + Number(/, (\d+) saves$/.exec(self.name)?.[1] ?? Infinity);
   for (let number = found.number + 1; number <= last; number++) {
     const files = new Map(PATHS.map((path) => [path, new Uint8Array(2_000_000).fill(number % 251)]));
     await store.save(files, [], { format: 1, savedAt: number, files: new Map([...files].map(([path, { length }]) => [path, length])) });

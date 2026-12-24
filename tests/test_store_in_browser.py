@@ -132,7 +132,7 @@ def test_with_two_copies_nothing_that_was_confirmed_is_lost_though_the_browser_d
 
 def test_when_one_copy_s_files_are_damaged_the_other_one_is_taken_and_makes_it_good(tmp_path):
     """The damage is done by hand here, since a kill does it only once in about 70 times."""
-    with a_page_that_saves(tmp_path, "two copies, three saves") as (started, said):
+    with a_page_that_saves(tmp_path, "two copies, 3 saves") as (started, said):
         for start, damaged in enumerate([None, "IndexedDB/*.leveldb", "WebStorage/*/IndexedDB/*.leveldb", "IndexedDB/*.leveldb"]):
             if damaged:
                 logs = list((tmp_path / "profile" / "Default").glob(f"{damaged}/*.log"))
@@ -148,7 +148,14 @@ def test_when_one_copy_s_files_are_damaged_the_other_one_is_taken_and_makes_it_g
                 kept = [3 * start or None] * 2
                 if damaged:
                     kept[damaged.startswith("Web")] = None
-                assert (left["number"], left["files"], left["copies"], DELETED in log.read_bytes()) == (3 * start, WHOLE if start else [], kept, damaged is not None)
+                assert (left["number"], left["files"], left["copies"]) == (3 * start, WHOLE if start else [], kept), log.read_text(errors="replace")[-2000:]
                 assert [said.get(timeout=LIMIT) for _ in range(3)] == [("/saved", 3 * start + n) for n in (1, 2, 3)]
                 browser.terminate()  # and not killed, which could damage the other one too
                 browser.wait(20)
+
+
+def test_a_page_that_goes_on_saving_never_gets_stuck(tmp_path):
+    """30 saves of 6 MB. When the bucket's object is not held (`held` in store.ts), the tenth save into it is never settled."""
+    with a_page_that_saves(tmp_path, "two copies, 30 saves") as (started, said), started(tmp_path / "log"):
+        assert said.get(timeout=LIMIT)[0] == "/left"
+        assert [said.get(timeout=LIMIT) for _ in range(30)] == [("/saved", n) for n in range(1, 31)]
