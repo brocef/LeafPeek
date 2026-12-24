@@ -2,7 +2,7 @@
 
 For who runs https://leafpeek.app. Nobody else needs this page: to host a copy of your own, see the [README](../README.md).
 
-Since 2026-12-23 anybody can open the site, and sign in with Discord. It is being tried out, and not announced. What the site keeps of a player stands at https://leafpeek.app/privacy.
+Since 2026-12-23 anybody can open the site, and sign in with Discord. It is being tried out. Since 2026-12-24 LeafPeek's README and documents link to it. What the site keeps of a player stands at https://leafpeek.app/privacy.
 
 ## What runs where
 

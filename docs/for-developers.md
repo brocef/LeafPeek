@@ -4,6 +4,8 @@ LeafPeek turns pictures of MapleStory Classic World into values and events. If y
 
 It is under the [MIT licence](../LICENSE). You need not take all of it: the ways below go from ten lines of Python to a web page in which the player's own browser reads the game.
 
+**To see LeafPeek at work first,** open https://leafpeek.app, its official web app. It runs in the browser with nothing to install, is in an early state, and asks for a sign-in with Discord.
+
 ## What is done for you
 
 | Part | What you get |

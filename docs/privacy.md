@@ -42,7 +42,7 @@ one whose address you typed. There is no password, and what goes over your netwo
 
 ## In the official web app
 
-This is LeafPeek's own site. It is being tried out, and not finished ([more about it](../official-web-app/README.md)). You sign in with Discord.
+This is LeafPeek's own site, https://leafpeek.app. It runs in your browser with nothing to install, is in an early state ([more about it](../official-web-app/README.md)), and asks you to sign in with Discord.
 
 ### How your browser reads the game
 
