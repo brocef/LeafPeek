@@ -20,7 +20,7 @@ from leafpeek.plugins.market_analyzer import groups, main, prices
 from leafpeek.plugins.market_analyzer import page as paging
 from leafpeek.plugins.market_analyzer.page import KEPT, Page
 from leafpeek.plugins.market_analyzer.store import Store
-from leafpeek.tables import equipment
+from leafpeek.tables import equipment, items
 from on_overlay import on_display
 from test_market_analyzer import row
 from test_market_checks import END, ME, TOP, Play, Shop
@@ -968,21 +968,36 @@ def counted(parts):
     return count
 
 
-TWO_OPEN = (True, 2, 6, 12, 27, 34)
+def fullest_card(page):
+    """The card on the Overview with the most in it: six rows with the longest name of the table and a deal each, the longest seller and title, and a problem."""
+    longest = max((item.name for item in items.table()), key=len)
+    rows = [{**on_sale(longest, 123_000_000, 1), "covered": 60} for _ in range(6)]
+    return [part.message() for part in page.card(open_shop(*rows, seller="W" * 40, title="W" * 60), ["W" * 300], -10, 10)]
 
 
-@pytest.mark.parametrize("pages, step", [(ORDINARY, (10, 5)), (TWO_OPEN, (3, 3)), (LONGEST, (3, 0)), (WORST, (0, 0))], ids=["ordinary", "two open", "longest", "worst"])
-def test_the_host_takes_each_page_with_the_fullest_overlay_and_panel(pages, step, monkeypatch):
-    """Criterion 12. Each page stands at its own step of `LINES`."""
+TWO_OPEN, FOUR_ROWS = (True, 2, 6, 12, 27, 34), (True, 2, 4, 12, 27, 34)
+
+
+@pytest.mark.parametrize("pages, step", [(ORDINARY, (10, 5)), (FOUR_ROWS, (3, 3)), (TWO_OPEN, (3, 0)), (LONGEST, (3, 0)), (WORST, (0, 0))], ids=["ordinary", "two open, four rows", "two open", "longest", "worst"])
+def test_the_host_takes_each_page_with_the_fullest_overlay_panel_and_card(pages, step, monkeypatch):
+    """Criterion 12, and criterion 10 of the Overview's cards. Each page stands at its own step of `LINES`."""
     page, shop = full_page(monkeypatch, *pages, clicked=pages == WORST)
     parts = drawn(page, *shop)
     count = counted(parts)
     assert count.letters <= paging.MOST_LETTERS and count.entries <= paging.MOST_ENTRIES and count.ids <= MOST_IDS - 10, count
-    message = {"type": "draw", "shapes": [shape_message(one) for one in OVERLAY], "panel": [one.message() for one in PANEL], "web_panel": parts, "data": None}
+    message = {"type": "draw", "shapes": [shape_message(one) for one in OVERLAY], "panel": [one.message() for one in PANEL], "web_panel": parts, "overview": fullest_card(page), "data": None}
     Drawing.of(json.loads(json.dumps(message)))
     found = lines_of(parts)
     now = max((max(one) for one in found), default=0), min(max(one) for one in found) if len(found) == pages[1] else 0
     assert now == step, (found, count)
+
+
+def test_the_fullest_card_takes_no_more_than_the_page_leaves_it():
+    card = fullest_card(page_of(Store(":memory:")))
+    assert len(card[1]["rows"]) == 6 and all(row["cells"][1]["chip"] for row in card[1]["rows"]) and len(card[2]["pieces"][0]["text"]) == 120
+    count = counted(card)
+    assert 600 < count.letters <= 800 and count.entries <= 40, count
+    assert (paging.MOST_LETTERS + 800, paging.MOST_ENTRIES + 40) == (18_000, 1_450)
 
 
 def test_the_two_last_steps_say_how_to_see_the_item(monkeypatch):

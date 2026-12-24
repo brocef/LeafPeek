@@ -15,7 +15,10 @@ part's place stays the same. So "Shop open now" has its table also while no shop
 
 The host refuses a whole drawing for one wrong field, so nothing from the game or the store is passed on unchecked: texts are cut (`words`),
 numbers and times that cannot be shown are "–" (`money`, `figure`, `age`), and each section, and each item in full, is built apart: one that
-raises leaves a line in its place."""
+raises leaves a line in its place.
+
+`Page.card` is the plugin's card on the web pages' Overview (`plugin.overview`): the rows of the open shop alone, to be read at a glance beside the game. Work item:
+2026-12-24-the-web-page-s-overview-shows-each-plugin-s-key-facts-the-deals-in-the-open-shop-and-exp-and-mesos-gained."""
 
 from __future__ import annotations
 
@@ -41,11 +44,12 @@ KEPT = 60.0  # seconds what was worked out is kept, even with no write to the st
 RETRY = 5.0  # seconds after which a section that could not be drawn is tried again
 ITEMS, NEWEST = 15, 10  # rows of a page of items, and of a page of the newest listings
 # The most lines of a table in an item in full: of the item opened last, and of the others. The page is built with the first pair, and cut to the first with
-# which it keeps within MOST_LETTERS and MOST_ENTRIES. The host refuses a drawing of more than 20,000 and 1,500, and the overlay and the panel need some of them.
+# which it keeps within MOST_LETTERS and MOST_ENTRIES. The host refuses a drawing of more than 20,000 and 1,500, of which the overlay and the panel need some, and the card on
+# the Overview up to 800 and 40.
 # 0: not even its other parts, but a line that says how to see it
 LINES = ((10, 5), (5, 5), (3, 3), (3, 0), (0, 0))
 UNCHECKED = 5  # lines at most of the rows that were not checked, which count for no price
-MOST_LETTERS, MOST_ENTRIES = 18_000, 1_450
+MOST_LETTERS, MOST_ENTRIES = 17_200, 1_410
 OPENED = 2  # rows that hold their item in full: the ones clicked last
 KINDS = ("Equip", "Use", "Etc", "Setup", "Cash")  # the items' categories, in the order of the game's inventory
 NAME, SELLER, TITLE, MAP, ASKED, PROBLEM = 60, 20, 50, 40, 40, 300  # letters shown of each text; the longest name of the item table has 54
@@ -68,6 +72,8 @@ NOTHING_UNDER = "Hold the mouse on the right end of a row to read its item."  # 
 UNDER_LINES, BLANK = 4, "\N{NO-BREAK SPACE}"  # the section always has as many, so that no row below it moves away from the mouse; an empty line would have no height
 UNDER_WITHOUT_SHOP = {"none in sight": "No player shop in sight.", "seller not read": "The seller's name is not read, so nothing is kept."}
 ALL = "kind all"
+CARD, CARD_TITLE, CARD_PROBLEM = "The card on the Overview", 30, 120  # letters shown there of a shop's title, so that it takes one line, and of a problem
+HOVER = Cell("hover", tone="unknown", mark="none", hint="hold the mouse on it in the game")
 
 
 def words(text: Any, most: int = NAME) -> str:
@@ -102,12 +108,15 @@ def percent(each: Any, against: Any) -> int | None:
     return prices.percent(each, against) if is_number(each) and is_number(against) and against > 0 else None
 
 
-def deal(p: int | None, good: int, bad: int, plain: bool = False) -> Cell | str:
+def deal(p: int | None, good: int, bad: int, plain: bool = False, only: bool = False) -> Cell | str:
     """How far a price is from the sold value, as a chip, or "–" where there is none: ▼ in the tone for good below it and ▲ in the tone for bad above it, at
-    full strength from the player's threshold on, and at two thirds from half of it. `plain` marks no deal: the percent alone."""
+    full strength from the player's threshold on, and at two thirds from half of it. `plain` marks no deal: the percent alone. `only`: a chip stands only where the
+    threshold is reached, and every other percent is a text, for a place that is looked at for a second."""
     if p is None:
         return NONE
     text = f"{p:+d}%" if p else "0%"
+    if only and (plain or not (p < 0 and p <= good or p > 0 and p >= bad)):  # as the overlay counts its deals
+        return text
     if plain or p == 0:
         return Cell(text, chip=True)
     limit = good if p < 0 else bad
@@ -214,6 +223,23 @@ def _stats(line: Mapping[str, Any]) -> Cell:
 def _covered(age: int) -> str:
     """What a covered row says of itself below its price: "covered now", and from 10 seconds on when it was read. So short that it wraps on no page."""
     return "covered now" if age < 10 else f"{age} s ago" if age < 60 else f"{age // 60} min ago"
+
+
+def _remembered(cell: Cell, **more: Any) -> Cell:
+    """What was read of a row that is covered now."""
+    return replace(cell, tone="remembered", **more)
+
+
+def _whose(shop: Mapping[str, Any], most: int) -> str:
+    """Whose the open shop is, and so many letters of its title."""
+    return ("Your shop" if shop["own"] else f"{words(shop['seller'], SELLER)}'s shop") + (f" · {words(shop['title'], most)}" if shop["title"] else "")
+
+
+def _covered_rows(ages: Sequence[int]) -> str:
+    """ "2 rows are covered: last read up to 20 s ago". `ages`, one or more, are in whole steps of 10 seconds, or of a minute, so the oldest was read before the next step."""
+    oldest = max(ages)
+    ago = f"{oldest + 10} s" if oldest < 50 else f"{oldest // 60 + 1} min"
+    return f"{'1 row is' if len(ages) == 1 else f'{len(ages)} rows are'} covered: last read up to {ago} ago"
 
 
 def named(name: str, item_id: Any, note: str | None = None) -> Cell:
@@ -406,6 +432,49 @@ class Page:
                 break
         return [search, *(part for part, _ in built)]
 
+    def card(self, shop: Mapping[str, Any] | None, problems: Sequence[str], good: int, bad: int) -> list[Part]:
+        """The plugin's card on the Overview, from what `parts` is given: whose shop is open, its rows as they stand in the game, and one more line. It always has the same three
+        parts, so that nothing on the page moves, and is kept as a section of the page is."""
+        problem = words(problems[0], CARD_PROBLEM) if problems else ""
+        made = self._section(CARD, (self.store.changes, shop, problem, good, bad), lambda: Section(CARD, self._card(shop, problem, good, bad)))
+        return list(made[LINES[0]][0].parts)
+
+    def _card(self, shop: Mapping[str, Any] | None, problem: str, good: int, bad: int) -> list[Part]:
+        shown = shop is not None and shop["open"]
+        unnamed = shown and shop["seller"] is None
+        plain, rows, ages = shown and (shop["own"] or unnamed), [], []
+        for one in shop["rows"] if shown else ():
+            if one is None:
+                rows.append([Cell("Not read", tone="unknown"), NONE, NONE])
+                continue
+            row, sold = one["row"], one["sold"]
+            name, price = Cell(words(row.name)), money(row.each)
+            if (age := one.get("covered")) is not None:
+                name, price = _remembered(name), _remembered(price)
+                ages.append(age)
+            of_it = SOLD if row.sold else HOVER if one["why"] == "check" else deal(percent(row.each, sold and sold.price), good, bad, plain=plain, only=True)
+            rows.append([name, of_it, price])
+        if problem:
+            last = Row(problem, tone="bad", mark="auto", wrap=True)
+        elif unnamed:
+            last = Row("Its seller is not known: nothing is recorded, and no deal is marked", tone="neutral", wrap=True)
+        elif ages:
+            last = Row(_covered_rows(ages), tone="remembered", wrap=True)
+        elif plain:
+            last = Row("No deal is marked in your own shop", tone="neutral", wrap=True)
+        else:
+            last = Row(self._recorded(), tone="neutral", wrap=True)
+        first = "No player shop in sight" if not shown else "A player's shop" if unnamed else _whose(shop, CARD_TITLE)
+        return [Row(first, tone="neutral", wrap=True), Table(["Item", "Deal", "Price, each"], rows, empty="Open a player's shop in the game, and its rows show here."), last]
+
+    def _recorded(self) -> str:
+        counted = asked(self.store.counts, refused=None)
+        if counted is None:
+            self._unread = True
+            return "The records cannot be read at the moment"
+        visits, listings = counted
+        return f"{visits:,} shop visit{'s' * (visits != 1)}, {listings:,} listing{'s' * (listings != 1)} recorded{self.store.until}"
+
     def _section(self, title: str, given: Any, build: Callable[[], Part]) -> dict[tuple[int, int], tuple[Part, Count]]:
         """While the database cannot be read, a section stays as it is, however old, until something else is asked of it. What is missing in it for
         that reason comes at the first drawing after."""
@@ -465,8 +534,7 @@ class Page:
         columns = ["Item", "Deal", "Price" if unnamed else "Recorded", *(("Market, sold", "Market, listed") if both else ("Market value",))]
         if shown:
             if not unnamed:
-                title = "Your shop" if shop["own"] else f"{words(shop['seller'], SELLER)}'s shop"
-                title += f" · {words(shop['title'], TITLE)}" if shop["title"] else ""
+                title = _whose(shop, TITLE)
             for one in shop["rows"]:
                 if one is None:
                     rows.append(TableRow(["Not read", *[NONE] * (len(columns) - 1)], tone="unknown"))
@@ -482,8 +550,7 @@ class Page:
                 if (age := one.get("covered")) is not None:
                     # What was read of the row takes the tone, and the deal's chip keeps its own. The words stand below the price, where the market value beside
                     # it has a line already, so no row gets higher under the mouse. A bundle has its own words there, and says it when it is pointed at
-                    said = {"tone": "remembered", "hint" if price.note else "note": _covered(age)}
-                    name, price = replace(name, tone="remembered"), replace(price, **said)
+                    name, price = _remembered(name), _remembered(price, **{"hint" if price.note else "note": _covered(age)})
                 cells = [name, SOLD if row.sold else deal(percent(row.each, sold and sold.price), good, bad, plain=plain), price, *values]
                 rows.append(self._row(f"shop {where[2]} {words(row.name)}", row.name, cells, good, bad, plain=plain, where=where,
                                       none=NONE_YET if unnamed else NONE_CHECKED))  # a hover is not kept there

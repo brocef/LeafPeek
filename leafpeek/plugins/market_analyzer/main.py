@@ -458,6 +458,14 @@ class Analyzer:
         problems = self.problems(wrong) + ([self._not_priced] if self._not_priced else [])
         return self.page.parts(problems, good, bad, self._page, self._verdict_words, self._under_lines)
 
+    def overview(self, settings: Mapping[str, Any]) -> list[Part]:
+        """The plugin's card on the web pages' Overview (`Page.card`), of the shop that the last drawing found, with the problems that the panel says."""
+        if self.page is None:
+            return []
+        given = {**DEFAULTS, **settings}
+        good, bad, wrong = self._thresholds(given["good_deal_percent"], given["bad_deal_percent"])
+        return self.page.card(self._page, self.problems(wrong), good, bad)
+
     def rows(self, state: State, settings: Mapping[str, Any]) -> Iterator[Row | Text | When]:
         """The panel's rows and the labels beside a shop's rows, those that a display can hide in their groups. `settings` are the plugin's (`plugin.settings`); a
         name missing from them takes its default. What is wrong is said last and stands first: the database can refuse any read of the drawing."""
@@ -943,6 +951,7 @@ plugin.on_start(lambda: analyzer.open(*Store.opened(plugin.data_folder / "scans.
 plugin.on_end(analyzer.close)
 plugin.draw(lambda state: list(analyzer.rows(state, plugin.settings)))  # read at each drawing, so a change applies at the next
 plugin.web_panel(lambda state: analyzer.web_panel(plugin.settings))
+plugin.overview(lambda state: analyzer.overview(plugin.settings))
 
 if __name__ == "__main__":
     plugin.run()

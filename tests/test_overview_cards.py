@@ -14,14 +14,15 @@ ABOUT = ("Both cards that LeafPeek's own plugins give for the Overview, in every
          "Written by python tests/test_overview_cards.py")
 
 if __name__ == "__main__":
-    sys.path[:0] = [str(HERE.parent), str(HERE)]
+    sys.path[:0] = [str(HERE), str(HERE.parent)]
 
+import test_market_overview  # noqa: E402
 import test_progression_overview  # noqa: E402
 
 
 def drawn(folder):
     """Each card's states, by the plugin's name. `folder` is a new and empty one."""
-    return {"progression_tracker": test_progression_overview.drawn(folder)}
+    return {"market_analyzer": test_market_overview.drawn(), "progression_tracker": test_progression_overview.drawn(folder)}
 
 
 def test_the_kept_drawings_are_today_s(tmp_path):
@@ -33,9 +34,8 @@ def test_the_kept_drawings_are_today_s(tmp_path):
 
 
 def write(folder):
-    kept = {"about": ABOUT, "market_analyzer": json.loads(KEPT.read_text(encoding="utf-8"))["market_analyzer"], **drawn(folder)}
     one_line = lambda value: json.dumps(value, ensure_ascii=False)  # noqa: E731
-    plugins = [f"{one_line(name)}: {{\n" + ",\n".join(f"  {one_line(state)}: {one_line(parts)}" for state, parts in states.items()) + "}" for name, states in kept.items() if name != "about"]
+    plugins = [f"{one_line(name)}: {{\n" + ",\n".join(f"  {one_line(state)}: {one_line(parts)}" for state, parts in states.items()) + "}" for name, states in drawn(folder).items()]
     KEPT.write_text("{" + ",\n ".join([f'"about": {one_line(ABOUT)}', *plugins]) + "}\n", encoding="utf-8")
 
 
