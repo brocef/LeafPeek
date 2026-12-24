@@ -480,10 +480,11 @@ describe("two tabs", () => {
     await hasDays(second, "14");
   }, 180_000);
 
-  /** From now on this page notes when its reader was asked for the data, and when it saved. */
+  /** From now on this page notes when its reader was asked for the data, and how often it saved, also as `window.heard`. */
   const listenTo = (page: Page) => page.evaluateHandle(() => {
     const [asked, saved] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-    const heard = { asked: asked.promise, saved: saved.promise, saves: 0, savesWhenAsked: 0, finished: 0 };
+    const heard = { asked: asked.promise, saved: saved.promise, saves: 0, savesWhenAsked: 0 };
+    Object.assign(window, { heard });
     let last: number | null | undefined;
     window.stand.readers.at(-1)!.addEventListener("message", ({ data }) => {
       if (data.type === "keeping") {
@@ -492,10 +493,30 @@ describe("two tabs", () => {
       } else if (data.type === "leaving") {
         heard.savesWhenAsked = heard.saves;
         asked.resolve();
-      } else if (data.type === "finished") heard.finished += 1;
+      }
     });
     return heard;
   });
+  /** Presses "Use it here" and waits until that tab's reader is loaded. It asks at once when a window is chosen, which `asksNow` does. */
+  async function readyToAsk(page: Page): Promise<void> {
+    await set(page, { chooser: "waits" });
+    await useItHere(page);
+    await page.waitForFunction(() => window.stand.loading === "leafpeek");
+    await expect.poll(() => page.workers()[0]!.evaluate(() => performance.getEntriesByType("resource").some(({ name }) => name.endsWith("/leafpeek.zip"))), { timeout: LIMIT }).toBe(true);
+  }
+  const asksNow = (page: Page) => page.evaluate(() => window.stand.choose("canvas"));
+  /** Changes the setting to 14 days, and right after a save to 21. The next save is due only a second later, so the other tab must ask before that: when it has asked, there must be no more
+   * saves than `saves`. One more means that this computer was too slow for the test. */
+  async function changeWithoutASave(page: Page) {
+    const heard = await listenTo(page);
+    await setDays(page, "14");
+    await heard.evaluate(({ saved }) => saved);
+    const saves = await heard.evaluate(({ saves }) => saves);
+    await daysOf(page).fill("21");
+    await daysOf(page).press("Enter");
+    await expect.poll(() => page.evaluate(() => JSON.stringify(window.stand.view)), { timeout: LIMIT, interval: 10 }).toMatch(/"lookback_days":\s*21\b/);
+    return { heard, saves };
+  }
   /** How many readers of this browser hold a player's data, or stand in line for them. */
   const locks = (page: Page) => page.evaluate(() => navigator.locks.query().then(({ held, pending }) => [...held!, ...pending!].filter(({ mode }) => mode === "exclusive").length));
 
@@ -543,26 +564,31 @@ describe("two tabs", () => {
       for (const page of [first, second]) page.on("dialog", (dialog) => { questions.push(dialog.type()); void dialog.accept(); });
       await toReading(first);
       await allPluginsRun(first);
-      await setDays(first, "14");
-      await goTo(first, "#/profile");
-      await there(first, button(first, "Sign out"));
-      let finished = 0;
+      let [finished, savesWhenAsked] = [0, 0];
       await first.exposeFunction("noteFinished", () => { finished += 1; });
+      await first.exposeFunction("noteAsked", (saves: number) => { savesWhenAsked = saves; });
+      await readyToAsk(second);
       await first.evaluate((before) => {
         // A listener that captures is called before the page's own, and one that is added now after it.
+        const { noteFinished, noteAsked } = window as unknown as { noteFinished: () => void; noteAsked: (saves: number) => void };
         window.stand.readers.at(-1)!.addEventListener("message", ({ data }) => {
-          if (data.type === "leaving") [...document.querySelectorAll("button")].find(({ textContent }) => textContent === "Sign out")!.click();
-          if (data.type === "finished") (window as unknown as { noteFinished: () => void }).noteFinished();
+          if (data.type === "finished") noteFinished();
+          if (data.type !== "leaving") return;
+          noteAsked((window as unknown as { heard: { saves: number } }).heard.saves);
+          [...document.querySelectorAll("button")].find(({ textContent }) => textContent === "Sign out")!.click();
         }, { capture: before });
       }, before);
-      await useItHere(second);
+      const { saves } = await changeWithoutASave(first);
+      await goTo(first, "#/profile");
+      await there(first, button(first, "Sign out"));
+      await asksNow(second);
       await first.waitForURL(SIGN_IN);
       await second.waitForURL(SIGN_IN);
-      expect([finished, questions]).toEqual([1, []]);
+      expect({ finished, savesWhenAsked, questions }).toEqual({ finished: 1, savesWhenAsked: saves, questions: [] });
       await second.close();
       await signIn(first);
       await toReading(first);
-      await hasDays(first, "14");
+      await hasDays(first, "21");
     }, 180_000);
 
   it("a tab that cannot save lets go without that when the player says so, and the other one goes on with what was saved before", async () => {
@@ -588,20 +614,11 @@ describe("two tabs", () => {
     const second = await anotherTab();
     await toReading(first);
     await allPluginsRun(first);
-    await set(second, { chooser: "waits" });
-    await useItHere(second);
-    await second.waitForFunction(() => window.stand.loading === "leafpeek");
-    await expect.poll(() => second.workers()[0]!.evaluate(() => performance.getEntriesByType("resource").some(({ name }) => name.endsWith("/leafpeek.zip"))), { timeout: LIMIT }).toBe(true);
-    const heard = await listenTo(first);
-    await setDays(first, "14");
-    await heard.evaluate(({ saved }) => saved);
-    const saves = await heard.evaluate(({ saves }) => saves);
-    await daysOf(first).fill("21");
-    await daysOf(first).press("Enter");
-    await expect.poll(() => first.evaluate(() => JSON.stringify(window.stand.view)), { timeout: LIMIT, interval: 10 }).toMatch(/"lookback_days":\s*21\b/);
-    await second.evaluate(() => window.stand.choose("canvas"));
+    await readyToAsk(second);
+    const { heard, saves } = await changeWithoutASave(first);
+    await asksNow(second);
     await heard.evaluate(({ asked }) => asked);
-    expect(await heard.evaluate(({ savesWhenAsked }) => savesWhenAsked), "saves until the other tab asked; one more means that this computer was too slow for this test").toBe(saves);
+    expect(await heard.evaluate(({ savesWhenAsked }) => savesWhenAsked)).toBe(saves);
     await canPress(second, "Start", true);
     await press(second, "Start");
     await hasDays(second, "21");
