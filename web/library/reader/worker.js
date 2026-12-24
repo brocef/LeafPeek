@@ -1,11 +1,342 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
+// 36d68c00e25fe91d28076cd25301c1b673669001f56d88bf5eefa07fbb0855c9 web/library/src/reader/hold.ts
+// a84c99c2fe71da28cea8a1ae25fa8eff2a42ee8717fe6f504863719db5f03f22 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
-// f45c7462f42ec1f78d671627bddaad5a1a2bd1dc6c5e268f7fcef13905fb78e9 web/library/src/reader/reading.ts
-// d5b24b6aa353706e97f2947889365133eaf76cf7b649bbc8f67e568717a8f254 web/library/src/reader/worker.ts
+// 85068117923b750fa635b647e1da76cde0f0ce2b3ee20c4b4828d89dd9db49fe web/library/src/reader/reading.ts
+// 69ba76780a297bcd9370281483e00d80a08321be9aab9271b9225bab4248e8fb web/library/src/reader/store.ts
+// 4409c5ab345bff4d9c9cc7c388852558ad9f47aa2c6c1c08d90e376e38545a95 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// a11c20a71d89f55e19dc3f6c9d6b5c1b00bf1502e0c5e7611b8f315aa1340367 the rest of this file
+// 8f370b12bcb6ac4ab2d8a70c1ded4cac972e319c154896ec78dd042251b5e7f8 the rest of this file
+// ../library/src/reader/hold.ts
+/** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
+var PATIENCE = 5e3;
+/** The name of the lock, and of the channel on which whoever has got it says so to the other tabs. */
+var nameOf = (part) => `leafpeek:${part}`;
+function browsersLocks() {
+	const { locks } = navigator;
+	if (!locks) throw new Error("This browser cannot keep two tabs apart: it has no Web Locks, or the page is not at https.");
+	return locks;
+}
+var browsersChannel = (name) => new BroadcastChannel(name);
+/** The lock, for the one that holds it. */
+var Hold = class {
+	part;
+	elsewhere;
+	locks;
+	channel;
+	release = null;
+	/** `elsewhere` is called when another reader has the lock and does not let it go. This one stays in line for it. */
+	constructor(part, elsewhere, locks = browsersLocks(), channel = browsersChannel) {
+		this.part = part;
+		this.elsewhere = elsewhere;
+		this.locks = locks;
+		this.channel = channel;
+	}
+	/** Settled as soon as it holds the lock, however long that takes. */
+	take() {
+		return new Promise((got, fail) => {
+			let mine = false;
+			const late = setTimeout(() => void heldElsewhere(this.part, this.locks).then((held) => {
+				if (held && !mine) this.elsewhere();
+			}, () => void 0), PATIENCE);
+			this.locks.request(nameOf(this.part), () => {
+				mine = true;
+				clearTimeout(late);
+				const channel = this.channel(nameOf(this.part));
+				channel.postMessage("mine");
+				channel.close();
+				const until = new Promise((release) => this.release = release);
+				got();
+				return until;
+			}).catch((error) => {
+				clearTimeout(late);
+				fail(error);
+			});
+		});
+	}
+	/** Lets the lock go. */
+	free() {
+		this.release?.();
+		this.release = null;
+	}
+};
+/** Whether a reader of this browser holds this part now, this page's own too. */
+async function heldElsewhere(part, locks = browsersLocks()) {
+	const { held = [] } = await locks.query();
+	return held.some(({ name, mode }) => name === nameOf(part) && mode === "exclusive");
+}
+// ../library/src/reader/keeping.ts
+/** The most that is kept for one player. A page can say so before it is reached. */
+var MOST_KEPT = {
+	bytes: 2e8,
+	files: 2e3
+};
+var OPENING = {
+	state: "opening",
+	why: null,
+	lost: [],
+	empty: false,
+	files: 0,
+	bytes: 0,
+	savedAt: null
+};
+var EVERY = 1e3;
+var TIMES = 10;
+var LONGEST = 3e4;
+var STUCK = 3e4;
+var AGAIN = 1e4;
+var LEFT_OUT = "logs/";
+var words$1 = (error) => {
+	const { name, message } = error ?? {};
+	return message || name || String(error);
+};
+var TAKEN_AWAY = "the browser has deleted what was kept, or lost it";
+/** When it could not be loaded, which may be over at the next visit. Whether the browser still has what was kept is not known here. */
+var notLoaded = (error) => `${words$1(error).replace(/\.$/, "")}. LeafPeek has changed nothing of what was kept before. Reload the page to try again`;
+var Keeping = class {
+	stores;
+	folder;
+	format;
+	tell;
+	clock;
+	date;
+	store = null;
+	told = OPENING;
+	/** What the store holds, as the folder's files were then. Null for one of which only the path is known, so that it is written anew or taken away. */
+	saved = /* @__PURE__ */ new Map();
+	/** The save, or the search for a store that was lost, that is under way. */
+	saving = null;
+	began = 0;
+	due = 0;
+	/** When a lost store may be looked for. */
+	searchDue = 0;
+	/** The times in the lists of the saves that failed since the last good one. Any of them can have reached the disk all the same. */
+	tried = /* @__PURE__ */ new Set();
+	/** Why the last save was not made, when nothing can be kept any more. */
+	missed = null;
+	answer = null;
+	/** @param stores is used once the lock is held
+	* @param format the number of what this LeafPeek keeps
+	* @param tell is called with each change */
+	constructor(stores, folder, format, tell, clock = () => performance.now(), date = Date.now) {
+		this.stores = stores;
+		this.folder = folder;
+		this.format = format;
+		this.tell = tell;
+		this.clock = clock;
+		this.date = date;
+	}
+	/** Puts what was kept into the folder. Until it is settled nothing may use the folder. It waits for the player's answer when it must not decide by itself, and never fails. */
+	async load() {
+		let list, paths;
+		try {
+			this.store = await this.stores.open();
+			list = await this.store.list();
+			if (list && !(list.format <= this.format)) {
+				await this.ask({ state: "newer" });
+				return this.stop("what is kept here is from a newer LeafPeek");
+			}
+			if (!(list?.files instanceof Map)) list = null;
+			paths = await this.store.paths();
+		} catch (error) {
+			return this.stop(notLoaded(error));
+		}
+		const listed = list?.files ?? /* @__PURE__ */ new Map(), whole = /* @__PURE__ */ new Map();
+		const lost = paths.filter((path) => !listed.has(path)), all = listed.size + lost.length;
+		for (const [path, size] of listed) {
+			const bytes = await this.store.read(path).catch(() => void 0);
+			if (bytes instanceof Uint8Array && bytes.length === size) whole.set(path, bytes);
+			else lost.push(path);
+		}
+		if (lost.length > 0) {
+			if (await this.ask({
+				state: "damaged",
+				lost,
+				files: all
+			}) === "keep nothing") return this.stop("you chose so");
+		}
+		try {
+			for (const [path, bytes] of whole) this.folder.write(path, bytes);
+			this.saved = new Map([...paths, ...listed.keys()].map((path) => [path, null]));
+			const now = this.date();
+			for (const file of this.kept()) if (whole.has(file.path)) this.saved.set(file.path, surely(file, now));
+		} catch (error) {
+			return this.stop(notLoaded(error));
+		}
+		this.say({
+			state: "on",
+			lost: [],
+			empty: list === null && paths.length === 0,
+			savedAt: list?.savedAt ?? null,
+			...sum([...whole.values()].map(({ length }) => length))
+		});
+	}
+	/** The player's answer, in the states `newer` and `damaged`. */
+	goOn(answer) {
+		this.answer?.(answer);
+		this.answer = null;
+	}
+	/** Call it between two steps of LeafPeek, as often as you like. It begins a save when something changed and one is due, and does not wait for it. */
+	look() {
+		if (!this.saves) return;
+		if (this.saving) {
+			if (this.clock() - this.began >= STUCK) this.say({
+				state: "failing",
+				why: "the browser has not finished the last save"
+			});
+			return;
+		}
+		if (this.store.lost()) {
+			if (this.clock() >= this.searchDue) this.search();
+		} else if (this.clock() >= this.due) this.save();
+	}
+	/** Saves whatever is not saved yet, for the last time: LeafPeek must have ended. Null when nothing is left to save, also when nothing was kept before this call, as the page has said then.
+	* Else why it could not be. Then it can be called again. */
+	async last() {
+		if (!this.saves) return this.missed;
+		await this.saving;
+		if (this.store?.lost()) {
+			this.search();
+			await this.saving;
+		}
+		if (this.store && !this.store.lost()) this.save();
+		await this.saving;
+		if (!this.saves) this.missed = this.told.why;
+		return this.told.state === "on" ? null : this.told.why;
+	}
+	close() {
+		this.store?.close();
+		this.store = null;
+	}
+	get saves() {
+		return this.store !== null && [
+			"on",
+			"failing",
+			"full"
+		].includes(this.told.state);
+	}
+	save() {
+		const began = this.began = this.clock(), now = this.date();
+		try {
+			const found = this.kept(), size = sum(found.map((file) => file.size));
+			if (size.bytes > MOST_KEPT.bytes || size.files > MOST_KEPT.files) {
+				this.due = began + EVERY;
+				return this.say({
+					state: "full",
+					why: "it holds as much as LeafPeek keeps in a browser",
+					...size
+				});
+			}
+			const changed = found.filter((file) => !same(file, this.saved.get(file.path)));
+			const there = new Set(found.map(({ path }) => path)), gone = [...this.saved.keys()].filter((path) => !there.has(path));
+			if (changed.length === 0 && gone.length === 0) return this.say({
+				state: "on",
+				why: null,
+				...size
+			});
+			const copies = new Map(changed.map(({ path }) => [path, this.folder.read(path)]));
+			const list = {
+				format: this.format,
+				savedAt: now,
+				files: new Map(found.map((file) => [file.path, copies.get(file.path)?.length ?? file.size]))
+			};
+			this.tried.add(now);
+			this.saving = this.store.save(copies, gone, list).then(() => {
+				this.saved = new Map(found.map((file) => [file.path, surely(file, now)]));
+				this.tried.clear();
+				const ended = this.clock();
+				this.due = Math.max(began + EVERY, Math.min(began + TIMES * (ended - began), ended + LONGEST));
+				this.say({
+					state: "on",
+					why: null,
+					empty: false,
+					savedAt: now,
+					...size
+				});
+			}).catch((error) => this.failed(error)).then(() => void (this.saving = null));
+		} catch (error) {
+			this.failed(error);
+		}
+	}
+	/** The state before stays in the store, whole. */
+	failed(error) {
+		this.due = this.clock() + AGAIN;
+		this.say({
+			state: "failing",
+			why: words$1(error)
+		});
+	}
+	/** The store is lost. If its data are still there, it goes on with them. If they were deleted, nothing is written back: clearing the site's data is how a player removes them. */
+	search() {
+		if (this.store.lost() === "deleted") return this.stop(TAKEN_AWAY);
+		this.began = this.clock();
+		this.saving = this.found().then((found) => {
+			if (!found) this.stop(TAKEN_AWAY);
+		}).catch((error) => {
+			this.searchDue = this.clock() + AGAIN;
+			this.failed(error);
+		}).then(() => void (this.saving = null));
+	}
+	/** Whether the store is there and holds the newest save. Then it takes the place of the lost one. */
+	async found() {
+		const store = await this.stores.find();
+		if (!store) return false;
+		try {
+			const savedAt = (await store.list())?.savedAt ?? null;
+			if (savedAt !== this.told.savedAt) {
+				if (savedAt === null || !this.tried.has(savedAt)) {
+					store.close();
+					return false;
+				}
+				this.saved = new Map((await store.paths()).map((path) => [path, null]));
+				this.say({
+					empty: false,
+					savedAt
+				});
+			}
+		} catch (error) {
+			store.close();
+			throw error;
+		}
+		this.store = store;
+		return true;
+	}
+	kept() {
+		return this.folder.walk().filter(({ path }) => !path.startsWith(LEFT_OUT));
+	}
+	ask(told) {
+		const answered = new Promise((answer) => this.answer = answer);
+		this.say(told);
+		return answered;
+	}
+	/** From here on nothing is kept, and what the store holds stays as it is. */
+	stop(why) {
+		this.close();
+		this.say({
+			state: "off",
+			why,
+			lost: []
+		});
+	}
+	say(change) {
+		const told = {
+			...this.told,
+			...change
+		};
+		if (JSON.stringify(told) === JSON.stringify(this.told)) return;
+		this.told = told;
+		this.tell(told);
+	}
+};
+var sum = (sizes) => ({
+	files: sizes.length,
+	bytes: sizes.reduce((all, one) => all + one, 0)
+});
+var same = (file, before) => !!before && file.size === before.size && file.changed === before.changed;
+/** One that changed in the very millisecond of the look can change once more within it, and nobody would see that. So it counts as unknown. */
+var surely = (file, now) => file.changed === now ? null : file;
 // ../library/src/reader/lines.ts
 var HOWS = [
 	"log",
@@ -130,6 +461,7 @@ var BROKEN = 5;
 var words = (error) => String(error?.message ?? error).trim().split("\n").at(-1);
 var Reading = class {
 	tell;
+	stepped;
 	core = null;
 	share = null;
 	broken = 0;
@@ -138,8 +470,10 @@ var Reading = class {
 	begins = false;
 	turn;
 	quiet;
-	constructor(tell) {
+	/** @param stepped is called after each step, when nothing of LeafPeek runs */
+	constructor(tell, stepped = () => void 0) {
 		this.tell = tell;
+		this.stepped = stepped;
 	}
 	/** Python is there. A share may have begun before: its older pictures were thrown away meanwhile. */
 	start(core) {
@@ -220,14 +554,33 @@ var Reading = class {
 		this.hidden = hidden;
 		if (hidden && this.share) this.share.minute.hidden = true;
 	}
-	/** Ends everything that goes on here. The page is told why. */
-	fail(error) {
-		if (this.failed) return;
+	/** Ends the share and LeafPeek, whose plugins save then. Nothing is read or handled any more. Says whether LeafPeek ran. */
+	finish() {
+		const { core, share } = this;
+		if (!core || this.failed) return false;
+		this.halt();
+		if (share) this.tell({
+			type: "ended",
+			error: null
+		});
+		try {
+			core.close();
+		} catch (error) {
+			console.error(error);
+		}
+		return true;
+	}
+	halt() {
 		this.failed = true;
 		clearTimeout(this.turn);
 		clearTimeout(this.quiet);
 		this.share?.newest.stop();
 		this.share = null;
+	}
+	/** Ends everything that goes on here. The page is told why. */
+	fail(error) {
+		if (this.failed) return;
+		this.halt();
 		console.error("LeafPeek's reader has failed.", error);
 		this.tell({
 			type: "failed",
@@ -318,6 +671,7 @@ var Reading = class {
 			type: "view",
 			view: step.view
 		});
+		this.stepped();
 	}
 	try(work) {
 		try {
@@ -357,6 +711,66 @@ var Reading = class {
 		};
 	}
 };
+// ../library/src/reader/store.ts
+var FILES = "files";
+var LIST = "/list";
+/** Opens a part's database, and makes it when there is none. */
+async function openStore(part, browsers = indexedDB) {
+	return await opened(part, true, browsers);
+}
+/** Opens a part's database, and gives null when there is none. It makes none. */
+function findStore(part, browsers = indexedDB) {
+	return opened(part, false, browsers);
+}
+function opened(part, make, browsers) {
+	return new Promise((done, fail) => {
+		let none = false;
+		const opening = browsers.open(`leafpeek:${part}`, 1);
+		opening.onupgradeneeded = () => {
+			if (make) return void opening.result.createObjectStore(FILES);
+			none = true;
+			opening.transaction.abort();
+		};
+		opening.onerror = () => none ? done(null) : fail(opening.error);
+		opening.onsuccess = () => done(storeOf(opening.result));
+	});
+}
+function storeOf(database) {
+	let lost = null;
+	database.onclose = () => lost = "closed";
+	database.onversionchange = () => {
+		lost = "deleted";
+		database.close();
+	};
+	const asked = (ask) => new Promise((done, fail) => {
+		const request = ask(database.transaction(FILES, "readonly").objectStore(FILES));
+		request.onsuccess = () => done(request.result);
+		request.onerror = () => fail(request.error);
+	});
+	return {
+		list: async () => await asked((files) => files.get(LIST)) ?? null,
+		paths: async () => (await asked((files) => files.getAllKeys())).map(String).filter((path) => path !== LIST),
+		read: (path) => asked((files) => files.get(path)),
+		save: (changed, gone, list) => new Promise((done, fail) => {
+			const change = database.transaction(FILES, "readwrite", { durability: "strict" });
+			let refused = null;
+			change.oncomplete = () => done();
+			change.onabort = () => fail(refused ?? change.error ?? /* @__PURE__ */ new Error("the browser broke off the save"));
+			try {
+				const files = change.objectStore(FILES);
+				for (const [path, bytes] of changed) files.put(bytes, path);
+				for (const path of gone) files.delete(path);
+				files.put(list, LIST);
+				change.commit();
+			} catch (error) {
+				refused = error;
+				change.abort();
+			}
+		}),
+		lost: () => lost,
+		close: () => database.close()
+	};
+}
 // ../library/src/reader/worker.ts
 var page = globalThis;
 var tell = (message) => page.postMessage(message);
@@ -364,16 +778,97 @@ var loading = (part) => tell({
 	type: "loading",
 	part
 });
-var reading = new Reading(tell);
+var reading = new Reading(tell, () => keeping?.look());
 tellLines(console, tell);
-async function load(checking) {
+var FOLDER = "/leafpeek-data";
+var hold;
+var keeping;
+/** Settled when no other reader of this browser has the part, and none can get it while this worker lives. */
+async function taken(part) {
+	hold = new Hold(part, () => tell({
+		type: "keeping",
+		...OPENING,
+		state: "elsewhere"
+	}));
+	await hold.take();
+	tell({
+		type: "keeping",
+		...OPENING
+	});
+}
+/** Nothing is loaded before the part is held, which takes no time when it is free. Else two tabs that share at once would load the same files at once, and the browser can break off one of
+* two downloads of a large file (net::ERR_CACHE_WRITE_FAILURE, where the file is too large for its cache), also that of the reader that has the part.
+* The core is made only once what lies there was loaded: it reads and writes there from its first moment on. */
+async function load(checking, keep) {
+	if (keep !== void 0) await taken(keep);
+	const python = await loadPython();
+	if (keep !== void 0) {
+		const format = python.runPython("from leafpeek.host.in_browser import KEPT_FORMAT; KEPT_FORMAT");
+		keeping = new Keeping({
+			open: () => openStore(keep),
+			find: () => findStore(keep)
+		}, folderOf(python.FS), format, (told) => tell({
+			type: "keeping",
+			...told
+		}));
+		await keeping.load();
+	}
+	return coreOf(python, checking);
+}
+/** Pyodide's `loadPyodide`, but that it fails when the WebAssembly cannot be loaded. Pyodide itself only writes that into the console, and is then never settled. */
+function start(loadPyodide, how) {
+	const { instantiateStreaming } = WebAssembly;
+	return new Promise((got, fail) => {
+		const watched = (...given) => {
+			const made = instantiateStreaming(...given);
+			made.catch(fail);
+			return made;
+		};
+		Object.assign(WebAssembly, { instantiateStreaming: watched });
+		loadPyodide(how).then(got, fail);
+	}).finally(() => Object.assign(WebAssembly, { instantiateStreaming }));
+}
+/** LeafPeek ends, and what is not saved yet is. A reader that still loads has nothing. When the last save fails, the lock stays, and the next call tries that again. */
+async function finish() {
+	if (!(reading.finish() || ended) || !keeping) return null;
+	ended = true;
+	const why = await keeping.last();
+	if (why !== null) return why;
+	keeping.close();
+	hold.free();
+	return null;
+}
+var ended = false;
+function folderOf(files) {
+	function* below(folder) {
+		for (const name of files.readdir(`${FOLDER}${folder}`)) {
+			if (name === "." || name === "..") continue;
+			const path = `${folder}/${name}`, { mode, size, mtime } = files.stat(`${FOLDER}${path}`);
+			if (files.isDir(mode)) yield* below(path);
+			else yield {
+				path: path.slice(1),
+				size,
+				changed: mtime.getTime()
+			};
+		}
+	}
+	return {
+		walk: () => files.analyzePath(FOLDER).exists ? [...below("")] : [],
+		read: (path) => files.readFile(`${FOLDER}/${path}`),
+		write(path, bytes) {
+			files.mkdirTree(`${FOLDER}/${path}`.replace(/\/[^/]*$/, ""));
+			files.writeFile(`${FOLDER}/${path}`, bytes);
+		}
+	};
+}
+async function loadPython() {
 	const here = new URL(".", location.href).href;
 	loading("python");
 	const { loadPyodide } = await import(
 		/* @vite-ignore */
 		`${here}pyodide.mjs`
 );
-	const python = await loadPyodide({
+	const python = await start(loadPyodide, {
 		indexURL: here,
 		packageBaseUrl: here,
 		stdout: (line) => console.log(line),
@@ -395,10 +890,10 @@ async function load(checking) {
 	if (!answer.ok) throw new Error(`leafpeek.zip could not be loaded (${answer.status}).`);
 	python.unpackArchive(await answer.arrayBuffer(), "zip", { extractDir: "/leafpeek" });
 	python.runPython("import sys; sys.path.insert(0, '/leafpeek')");
-	return coreOf(python, checking);
+	return python;
 }
 function coreOf(python, checking) {
-	const make = python.runPython("from leafpeek.host.in_browser import BrowserReader; lambda say, checking: BrowserReader('/leafpeek-data', say, checking)");
+	const make = python.runPython(`from leafpeek.host.in_browser import BrowserReader; lambda say, checking: BrowserReader('${FOLDER}', say, checking)`);
 	const read = python.runPython("lambda reader, pixels, width, height: reader.picture(pixels.to_bytes(), width, height)");
 	const reader = make((how, line) => console[how](line), checking);
 	const steps = (text) => JSON.parse(text);
@@ -431,13 +926,19 @@ function coreOf(python, checking) {
 			canvas = new OffscreenCanvas(1, 1);
 		},
 		begin: () => steps(reader.begin()),
-		send: (message) => JSON.parse(reader.send(JSON.stringify(message)))
+		send: (message) => JSON.parse(reader.send(JSON.stringify(message))),
+		close: () => reader.close()
 	};
 }
 page.onmessage = ({ data }) => {
-	if (data.type === "load") load(data.checking).then((core) => reading.start(core)).catch((error) => reading.fail(error));
+	if (data.type === "load") load(data.checking, data.keep).then((core) => reading.start(core)).catch((error) => reading.fail(error));
 	else if (data.type === "share") reading.follow(data.pictures, data.browser);
 	else if (data.type === "begin") reading.begin();
+	else if (data.type === "go_on") keeping?.goOn(data.answer);
+	else if (data.type === "finish") finish().catch(String).then((why) => tell({
+		type: "finished",
+		why
+	}));
 	else if (data.type === "send") reading.send(data.ask, data.message);
 	else reading.setHidden(data.hidden);
 };

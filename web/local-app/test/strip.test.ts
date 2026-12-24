@@ -4,7 +4,7 @@ import type { ReaderState } from "@leafpeek/web/reader";
 import { troubles, written } from "../reader/strip.js";
 
 const LOOK = { width: 2732, height: 1592, took: 100, perSecond: 2, again: false, slow: null, problem: null };
-const state = (change: Partial<ReaderState> = {}): ReaderState => ({ stage: "ready", loading: "leafpeek", why: null, sharing: true, look: LOOK, ...change });
+const state = (change: Partial<ReaderState> = {}): ReaderState => ({ stage: "ready", loading: "leafpeek", why: null, sharing: true, keeping: null, look: LOOK, ...change });
 const DOUBLE = { scale: 2, status_bar: 1500 };
 
 describe("the strip's sentences", () => {

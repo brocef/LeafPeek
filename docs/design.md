@@ -2658,6 +2658,23 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
 - **The title bar is not cut.** The browser does not say how high it is and the picture's size cannot tell, while the readers find each panel wherever it lies.
 - **A page can check before the plugins start** (`{ checking: true }`, then `begin()`): it is the host's own checking ("check first", above). The view has the map's name for it, beside the status bar's values.
 - **The log reaches the page through the worker's console:** the worker puts a function around `console.log`, `warn` and `error`, so Python's lines and its own come through one place. The page keeps the last 2,000 (`lines()`), also when the reader has failed.
+- **One reader of a browser holds a player's data** (`keep`, `hold.ts`). The reader's worker holds a Web Lock for as long as it lives, so whatever ends the worker frees the lock, and no page has to tidy up. The host is made only once the lock is held.
+  - **Python is loaded only then too.** Of two downloads of one large file at once, Chromium breaks one off when the file does not fit into its cache (`net::ERR_CACHE_WRITE_FAILURE`; seen each time in a browser context that keeps its cache in memory). When two tabs shared at once, that was the winner's in every second trial. A free lock costs no time.
+  - **Nobody takes the lock by force** (the browser's `steal`): the reader that lost it would go on, and write over what the new one saves.
+  - **A reader waits 5 seconds before it says that another one has the lock,** since a worker that is ended in the middle of an endless loop frees it only after 2 (measured in Chromium on a Mac and in Edge on Windows).
+- **What it keeps** (`keeping.ts`, `store.ts`; decided 2026-12-23): Python's files lie in memory, and the reader copies them into IndexedDB between two steps of the host. Then no plugin runs, so the files fit together.
+  - **One save is one transaction,** with the changed files and a list of all files and their sizes. It counts as done only when the browser says so (`strict`, which writes to the disk). So a killed browser leaves one whole save, or nothing: a kill in the middle of a write can damage the database's file, and Chromium then deletes the whole database at its next start. That happened after about one of twenty kills during saves of 6 MB without a pause (2026-12-23, 14 of 307); how often at LeafPeek's own small saves is not known. **Planned, not built:** a second copy in a storage of its own.
+  - **Why not Pyodide's own `syncfs`:** it leaves out files that the browser refuses without a word, and it reads and compares everything each time.
+  - **The list tells damage.** A file that is missing, unreadable, of another size or not in the list is named to the player, and nothing is changed before their answer. Files without a list count as damaged too, never as an empty start.
+  - **Changed is another size or time than at the last confirmed save.** A failed save is therefore tried again whole.
+  - **Data that are deleted while LeafPeek runs are not written back.** The player may have cleared the site's data on purpose. The page says that nothing is kept any more.
+  - **A connection that the browser closes does not prove that:** it also does so after one failed write of its own. So the reader opens the database again, without making one, and goes on if the newest save is still there. It looks for
+    this after each step, so it does not wait for a file to change.
+  - **The pause after a save is ten times its length, and 30 seconds at most,** since a computer that sleeps in the middle of a save makes it seem to have taken hours.
+  - **The format's number** (`KEPT_FORMAT` in `in_browser.py`) is raised when an older LeafPeek could no longer read what a newer one keeps, also when that is one of our plugins. An older reader then opens nothing. A plugin that only adds what an older one
+    passes over does not raise it.
+  - **The logs are not kept:** they are for a fault that is there now, and the page can save them as a file.
+- **Python whose WebAssembly could not be loaded is a failure** (`start` in `worker.ts`). Pyodide only writes it into the console and then waits for ever, so the page would say "loading" for ever. The worker watches `WebAssembly.instantiateStreaming` while Python starts.
 - **Nothing but the player ends a reader that is silent:** it may only have been put to sleep, and what it holds would be lost.
 - **`worker.js` is built and committed** (`npm run build:reader`), so that the reader's files can be made with Python alone. It begins with a checksum of each source, of its build's configuration and of itself, which a Python test compares. `npm run build:app` builds it first.
 - **An error while a picture is read** is caught and logged by the engine, as on the desktop. The reader hands it on to the page and reads on, however many come in a row: one screen of the game may cause it. Only errors of the step itself, five in a row, end the reader.
@@ -3712,3 +3729,6 @@ view gets no second field for it, and `docs/displays.md` names the keys a displa
 
 **The reader's files for a browser, code review (2026-12-23)**: the build step packed files that Git ignores or does not know, though what it makes is public; now only what Git tracks goes in. The packages were packed again without
 compression, so a web server that does not compress them would have sent 48 MB. They now stay as published: 20 MB at best and 23 where only script and WebAssembly are compressed (section 15).
+
+**What the reader keeps in the browser, code review (2026-12-23)**: one failed write of the browser's own closes the connection, and this was taken for data that the player had deleted, so nothing was kept for the rest of the visit. Now the reader
+looks whether the newest save is still there. The pause after a save has a bound, and a file that is not in the list waits for the player in place of being deleted (section 12.5).

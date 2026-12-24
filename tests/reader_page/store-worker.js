@@ -1,0 +1,49 @@
+// Says what the last save left, and then saves without a pause: three files of 2 MB, each filled with the save's number, so that a mixture of two saves shows at once.
+import { findStore, openStore } from "/lib/store.js";
+
+const post = (path, what) => fetch(path, { method: "POST", body: JSON.stringify(what) });
+const PATHS = ["a", "folder/b", "folder/c"];
+
+async function left(store) {
+  const list = await store.list();
+  if (!list) return { number: 0, files: [] };
+  const files = await Promise.all([...list.files].map(async ([path, size]) => {
+    const bytes = await store.read(path);
+    return [path, bytes.length === size, bytes.every((one) => one === list.savedAt % 251)];
+  }));
+  return { number: list.savedAt, files };
+}
+
+/** What a save does of which one file cannot be stored, and a database that is taken away. */
+async function refusals() {
+  const store = await openStore("refusals"), bytes = (text) => new TextEncoder().encode(text);
+  const list = (savedAt, sizes) => ({ format: 1, savedAt, files: new Map(Object.entries(sizes)) });
+  const now = async () => ({ savedAt: (await store.list()).savedAt, files: await Promise.all((await store.paths()).map(async (path) => [path, new TextDecoder().decode(await store.read(path))])) });
+  await store.save(new Map([["a", bytes("one")], ["b", bytes("two")]]), [], list(1, { a: 3, b: 3 }));
+  const before = await now();
+  const why = await store.save(new Map([["a", bytes("ONE")], ["b", () => "a function cannot be stored"], ["c", bytes("three")]]), ["a"], list(2, { b: 3, c: 5 })).then(() => null, ({ name }) => name);
+  const after = await now();
+  await store.save(new Map([["c", bytes("three")]]), ["a"], list(3, { b: 3, c: 5 }));
+  const later = await now();
+  const heldBefore = store.lost();
+  const another = await findStore("refusals"), found = (await another.list()).savedAt;
+  another.close();
+  // `blocked` can come while the connections above are still closing. Then the deleting waits for them.
+  await new Promise((done, fail) => Object.assign(indexedDB.deleteDatabase("leafpeek:refusals"), { onsuccess: done, onerror: fail }));
+  const closed = await store.save(new Map(), [], list(4, {})).then(() => null, ({ name }) => name);
+  const none = await findStore("refusals"), names = (await indexedDB.databases()).map(({ name }) => name);
+  return { before, why, after, later, heldBefore, found, lost: store.lost(), closed, none, made: names.includes("leafpeek:refusals") };
+}
+
+try {
+  const store = await openStore("killed");
+  const found = await left(store);
+  await post("/left", { ...found, refusals: found.number === 0 ? await refusals() : null });
+  for (let number = found.number + 1; ; number++) {
+    const files = new Map(PATHS.map((path) => [path, new Uint8Array(2_000_000).fill(number % 251)]));
+    await store.save(files, [], { format: 1, savedAt: number, files: new Map([...files].map(([path, { length }]) => [path, length])) });
+    void post("/saved", number);
+  }
+} catch (error) {
+  await post("/failed", String(error));
+}

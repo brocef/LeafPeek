@@ -22,17 +22,42 @@ export interface Look {
   problem: string | null;
 }
 
+/** How it stands with what the reader keeps in the browser. */
+export interface Keeping {
+  /** `opening`: it waits for the lock, or loads. `elsewhere`: another reader has the part, and this one waits on. `newer`: what is there is from a newer LeafPeek, and `damaged`: files
+   * could not be read; both wait for `goOn`, and nothing is changed until then. `on`: all is well. `failing`: the last save failed, and is tried again. `full`: it is too much. `off`: nothing is kept. */
+  state: "opening" | "elsewhere" | "newer" | "damaged" | "on" | "failing" | "full" | "off";
+  /** In words, in `failing`, `full` and `off`. */
+  why: string | null;
+  /** The files that could not be read, in `damaged`. */
+  lost: string[];
+  /** Nothing was there, and nothing has been saved since. */
+  empty: boolean;
+  /** How much there is to keep. In `damaged`, how many files there were. */
+  files: number;
+  bytes: number;
+  /** When the newest save was made, in milliseconds since 1970: everything up to then is safe. Null before the first. */
+  savedAt: number | null;
+}
+
 export type ToReader =
-  /** With `checking`, no plugin starts before `begin`. */
-  | { type: "load"; checking: boolean }
+  /** With `checking`, no plugin starts before `begin`. With `keep`, LeafPeek's files are kept in that part of the browser's storage, and no two readers of a browser that name the same part run at once. */
+  | { type: "load"; checking: boolean; keep?: string }
   | { type: "begin" }
+  /** The player's answer, while `keeping` is `newer` or `damaged`. */
+  | { type: "go_on"; answer: "without the lost files" | "keep nothing" }
+  /** LeafPeek ends: each plugin saves, and then the reader does. */
+  | { type: "finish" }
   | { type: "share"; pictures: ReadableStream<VideoFrame>; browser: string }
   | { type: "send"; ask: number; message: unknown }
   | { type: "hidden"; hidden: boolean };
 
 export type FromReader =
   | { type: "loading"; part: Loading }
+  | ({ type: "keeping" } & Keeping)
   | { type: "ready" }
+  /** The answer to `finish`: null when all is saved and the lock is free, else why it could not be saved. LeafPeek has ended either way, and `finish` tries the saving once more. */
+  | { type: "finished"; why: string | null }
   /** The view as JSON text, only when it changed. */
   | { type: "view"; view: string }
   /** `reason` is null when the host took the message. */
