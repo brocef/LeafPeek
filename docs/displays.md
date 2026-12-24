@@ -450,7 +450,7 @@ npm ci && npm run build:reader-page
 python tools/reader_page.py --open
 ```
 
-It gives out a small page on this computer alone, and takes nothing back. The page has a strip with the button to share, the numbers above, what an overlay would write on the game, and sentences on what is wrong. Below it are the library's
+It gives out a small page on this computer alone, and takes nothing back. The page has a strip with the button to share, the numbers above, what an overlay would write on the game, sentences on what is wrong, and links to the list of the reader's parts and to their licences. Below it are the library's
 pages. Its source is `web/local-app/reader/`. `--to FOLDER` writes everything into a folder for another web server.
 
 ## A host in a process of its own

@@ -263,8 +263,10 @@ Decided by the owner on 2026-12-23: Supabase signs players in. The more that Sup
 - **What a licence asks to be shown stands on the page itself:** FFmpeg with its source and recipes, the sentence of the Independent JPEG Group, the credit to OSMS Data Explorer, and that the game's names are Nexon's.
 - **The list of the reader's parts is asked for by the page's script** (`app/licences/Parts.tsx`), from `packages.json` beside the very files that the site gives out. So it cannot name another version. The texts are in
   `licences.txt` there, which LeafPeek's tool makes ([browser-reader.md](../../docs/browser-reader.md)). When the list does not come, the two links stand there alone; without a reader the whole passage is left out.
-- **The texts of React and Next.js** are in `app/licences/web.ts`, since the build takes them out of the scripts. `test/plain/licences.test.ts` compares them with the installed packages, and FFmpeg's facts with the reader's list. After a new version
-  of either it can fail: then take over the new text.
+- **The programs in the pages' own scripts** are in `app/licences/web.ts` with their texts, since the build takes the notices out: React, Next.js, and what Next.js adds, also in its file for older browsers. They were found by a
+  build with `productionBrowserSourceMaps`, which names the packages behind each script.
+- **`test/plain/licences.test.ts` compares** those texts with the installed packages, and FFmpeg's facts with the reader's list. It also fails when Next.js's file for older browsers is another one than was looked at, and says where its versions
+  stand. **It does not see a new package in the other scripts.** Whoever takes a new version of Next.js, or a new package for the pages, builds once with those source maps and looks.
 
 ## Signing in with a name alone
 
