@@ -249,7 +249,7 @@ def overlay(size: tuple[int, int]) -> Picture:
 
 # Every picture that can be made, and how. A page that has changed needs only its name on the command line.
 PICTURES = {
-    "market-analyzer": page("plugin/market_analyzer", (1120, 850)),
+    "market-analyzer": page("plugin/market_analyzer", (1120, 867)),
     "overview": page("overview", (1120, 760)),
     "overlay": overlay((960, 480)),
 }
