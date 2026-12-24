@@ -16,10 +16,13 @@ dependencies = [
     "tzdata; sys_platform == 'win32'",  # Windows has no time zone database of its own for zoneinfo
 ]
 
+# `websockets` (BSD licence, needs no other package) is in both extras for `leafpeek overlay --page` alone: it reads what a browser sends to the
+# overlay (leafpeek/host/page_link.py). It is pinned for the rules review of design section 2; the owner agreed to it on 2026-12-23.
 [project.optional-dependencies]
 mac = [
     "pyobjc-framework-ScreenCaptureKit",
     "pyobjc-framework-Quartz",
+    "websockets==17.4",
 ]
 # Windows.Graphics.Capture through PyWinRT (design section 5.3a). Every package, and every package they bring in, is pinned
 # for the rules review of design section 2; each installs only on Windows.
@@ -37,6 +40,7 @@ windows = [
     "winrt-Windows.Graphics.Imaging==4!10.0.28000.2957; sys_platform == 'win32'",
     "winrt-Windows.Storage.Streams==4!10.0.28000.2957; sys_platform == 'win32'",
     "typing-extensions==4.16.0; sys_platform == 'win32'",
+    "websockets==17.4; sys_platform == 'win32'",
 ]
 # pytest-xdist runs the tests in several processes at once, and execnet is the one package it brings in besides pytest. Both
 # are pinned, as the windows extra is, for the review of design section 2; both are used only by the tests.
