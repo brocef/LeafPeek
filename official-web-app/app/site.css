@@ -19,6 +19,9 @@ body { margin: 0; background: var(--loam); color: var(--vellum); font: var(--typ
 .site-text-part { display: grid; gap: var(--s4); min-width: 0; }
 .site-text h2 { margin: var(--s5) 0 0; font-size: var(--type-title-size); line-height: var(--type-title-line); font-weight: var(--type-title-weight); }
 .site-text :is(p, ul) { margin: 0; }
+.site-text summary { cursor: pointer; font-weight: var(--type-label-weight); }
+.site-text details > div { margin: var(--s4) 0; }
+.site-text pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 .site-text ul { display: grid; gap: var(--s3); padding-left: var(--s6); }
 
 .lp-foot .site-player { display: block; overflow: hidden; margin: 0 calc(var(--s3) * -1); padding: var(--s1) var(--s3); border-radius: var(--leaf-btn); color: var(--vellum);

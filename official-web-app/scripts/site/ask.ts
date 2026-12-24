@@ -25,7 +25,8 @@ function ask(vercel: Vercel, address: string, scratch: string, ...flags: string[
   return { status: Number(first.split(" ")[1]), headers, body: existsSync(body) ? readFileSync(body) : Buffer.alloc(0) };
 }
 
-const NEWS = ["--request", "POST", "--header", `Origin: ${SITE}`];
+/** As a page asks, with a body of length 0. Without `--data` curl would name no length, which the firewall's rule on bodies refuses (firewall.ts). */
+const NEWS = ["--request", "POST", "--header", `Origin: ${SITE}`, "--data", ""];
 
 /** The app's version that this address has, or nothing. */
 export const versionAt = (vercel: Vercel, address: string, scratch: string): string | undefined =>

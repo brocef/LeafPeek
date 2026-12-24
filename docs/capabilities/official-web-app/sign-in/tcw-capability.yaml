@@ -4,6 +4,5 @@ Status: Partial
 Subject:
 - leafpeek.taxonomy/official-web-app
 - leafpeek.taxonomy/account
-Gaps: 'Nothing limits how often somebody asks, so the app must not be open to the
-  internet: for now it is run on one''s own computer. Its container was tried on a
-  Mac only.'
+Gaps: A copy in Docker has no limit on requests yet, so it must not be open to the
+  internet. The container was tried on a Mac only.

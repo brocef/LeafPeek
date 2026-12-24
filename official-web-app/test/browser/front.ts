@@ -3,7 +3,7 @@
 import { createHash, X509Certificate } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { request, type IncomingMessage, type ServerResponse } from "node:http";
+import { request, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer } from "node:https";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -31,8 +31,8 @@ function certificate(): { key: Buffer; cert: Buffer } {
   }
 }
 
-/** A request at the server's own address: the method and the path, its body, and all that it holds, with its headers and its body. */
-type Asked = { what: string; body: string; whole: string };
+/** A request at the server's own address: the method and the path, its headers, its body, and all that it holds as one text. */
+type Asked = { what: string; method: string; path: string; headers: IncomingHttpHeaders; body: string; whole: string };
 
 export class Front {
   /** Where Next.js listens. A test changes it when it starts another. */
@@ -72,7 +72,8 @@ export class Front {
   }
 
   #note(from: IncomingMessage): void {
-    const asked = { what: `${from.method} ${from.url}`, body: "", whole: JSON.stringify([from.url, from.rawHeaders]) };
+    const { method, url, headers } = from as { method: string; url: string; headers: IncomingHttpHeaders };
+    const asked = { what: `${method} ${url}`, method, path: url, headers, body: "", whole: JSON.stringify([from.url, from.rawHeaders]) };
     this.asked.push(asked);
     from.on("data", (piece) => { asked.body += piece; asked.whole += piece; });
   }

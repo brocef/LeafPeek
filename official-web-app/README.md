@@ -15,7 +15,7 @@ A player can sign in and out, and sees LeafPeek's web interface with a profile p
   no picture of it is sent to the site, and nothing of what is read but the details that a player sends along with a problem. Settings, shop visits and sessions are kept in that browser, for each account. Removing the app or its database does not remove them; clearing the site's data in the browser does.
 - **With Docker no game can be shared yet:** the image does not hold LeafPeek's reader so far. The site says so in the place of the button.
 
-**Do not open it to the internet yet.** It has no limit on requests: a stranger could fill its database, and make it ask Discord so often that
+**Do not open a copy in Docker to the internet yet.** It has no limit on requests: a stranger could fill its database, and make it ask Discord so often that
 Discord refuses it. Use the domain `localhost`, on your own computer.
 
 ## Run it on your own computer
