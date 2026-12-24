@@ -8,9 +8,12 @@ import time
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
+from typing import NamedTuple
 
 from leafpeek.helpers.rates import RateTracker
 from leafpeek.plugin import Button, Event, Plugin, Row, State, Value, set_aside
+from leafpeek.plugins.progression_tracker.bag import Bag
+from leafpeek.plugins.progression_tracker.looks import Looks
 
 SAVE_EVERY = 10  # seconds
 LATE = 2  # seconds for which events from before the click on End may still arrive
@@ -22,11 +25,23 @@ RED = "#ff5050"
 WAIT, EXP_GAP = 5, 1  # seconds
 LEVEL_AREA, EXP_AREA = "level_badge", "exp_text"  # the readers' names (status_bar.Level and status_bar.Exp), as in state.areas
 WAITS = "EXP waits: level not read"  # it is counted, in one lump if need be, once it can be told again
+TABS = ("equip", "use", "etc")  # the inventory's tabs in which drops are counted, as the inventory's value names them
 
 
 def duration(seconds: float) -> str:
     minutes = int(seconds // 60)
     return f"{minutes // 60} h {minutes % 60:02} min" if minutes >= 60 else f"{minutes} min {int(seconds % 60):02} s"
+
+
+class Count(NamedTuple):
+    """How many of one thing were gained."""
+
+    name: str
+    tab: str  # "" when it is not known
+    gained: int
+    used: int = 0  # or gone; only for the use tab
+    checked: bool = False  # whether the bag itself says so
+    by_messages: int = 0
 
 
 class Session:
@@ -38,7 +53,13 @@ class Session:
         self.net = self.mesos = 0  # EXP gained less lost; a misread that is corrected later adds nothing
         self.lost = 0  # EXP lost in deaths
         self._fall: tuple[float | None, int] = (None, 0)  # when the EXP last fell, and by how much
-        self.items: Counter[str] = Counter()
+        self.bags = {tab: Bag(tab) for tab in TABS}
+        self.looks = Looks(self.bags)
+        # What no tab above holds, counted from the messages alone, by tab and name. The tab is "" where nobody told it, as in sessions
+        # that were kept before the tabs were.
+        self._others: Counter[tuple[str, str]] = Counter()
+        self._order: dict[str, None] = {}  # the names as they came, for things with equal counts
+        self._kept_looks = False  # whether the inventory was seen before the session was kept
         self.ids: dict[str, int] = {}  # the game's IDs (docs/game-data.md)
         self.exp_rate, self.meso_rate = RateTracker(), RateTracker()
         self.running_since: float | None = None
@@ -60,7 +81,16 @@ class Session:
         """`old_exp`: the accepted EXP when it is not up to date. The next gain is counted from it, so it began before the click."""
         if self._paused_at is not None:
             self._leave_out(self._paused_at, now)
+        if self._resumed_at is None:
+            for bag in self.bags.values():
+                bag.start = now
         self.running_since, self._resumed_at, self._paused_at, self._old_exp = now, now, None, old_exp
+
+    def forget(self) -> None:
+        """What happens to the inventory from now on, until it is seen again, is no gain and no loss. Not part of `pause`: End pauses too,
+        and the inventory shown just after it still counts."""
+        for bag in self.bags.values():
+            bag.forget()
 
     def pause(self, now: float) -> None:
         if self.running_since is not None:
@@ -121,17 +151,99 @@ class Session:
             self.mesos += d["amount"]
             self.meso_rate.add(event.time, d["amount"])
         elif event.kind == "item_gained":
-            self.items[d["item"]] += d["count"]
+            self._gained(event.time, d["item"], d["count"], (d.get("category") or "").lower())
             if d["id"] is not None:
                 self.ids[d["item"]] = d["id"]
         if self.exp != before:
             self.exp_rate.add(event.time, self.exp - before)
 
+    # The items
+
+    def _gained(self, time: float, name: str, count: int, tab: str) -> None:
+        self._order.setdefault(name)
+        if tab and ("", name) in self._others:
+            self._give(name, tab)
+        if tab in self.bags:
+            self.bags[tab].told(time, name, count)
+        else:
+            self._others[tab, name] += count
+
+    def _give(self, name: str, tab: str) -> None:
+        """An item that was kept without its tab gets it."""
+        count = self._others.pop(("", name))
+        if tab in self.bags:
+            self.bags[tab].keep(name, count, 0, count)
+        else:
+            self._others[tab, name] += count
+
+    def see(self, state: State, counts: bool) -> None:
+        """What the picture shows of the inventory. `counts`: whether the session runs."""
+        self.looks.see(state, counts)
+        loose = [name for tab, name in self._others if not tab]
+        if loose and self.looked:
+            from leafpeek.tables import items  # here, since few sessions need it and it takes 50 ms
+
+            for name in loose:
+                if len(tabs := {item.category.lower() for item in items.all_named(name)}) == 1:
+                    self._give(name, *tabs)
+
+    @property
+    def looked(self) -> bool:
+        """Whether a tab of the inventory was seen in this session."""
+        return self._kept_looks or any(bag.was_seen() for bag in self.bags.values())
+
+    def counts(self) -> list[Count]:
+        """What was gained or used, the most first. A name that is a thing in two tabs is there twice."""
+        found = [Count(name, tab, count, by_messages=count) for (tab, name), count in self._others.items()]
+        for tab, bag in self.bags.items():
+            for name in bag.names():
+                gained, used = bag.count(name)
+                if gained > 0 or used > 0:
+                    found.append(Count(name, tab, max(0, gained), used, bag.checked(name), bag.told_of(name)))
+        for count in sorted(found):  # those that only the inventory told of
+            self._order.setdefault(count.name)
+        place = {name: n for n, name in enumerate(self._order)}
+        return sorted(found, key=lambda count: (-count.gained, place[count.name], count.tab))
+
+    @property
+    def items(self) -> Counter[str]:
+        """How many of each name were gained."""
+        found: Counter[str] = Counter()
+        counts = self.counts()
+        for name in self._order:
+            if gained := sum(count.gained for count in counts if count.name == name):
+                found[name] = gained
+        return found
+
+    def _saved_items(self) -> list[dict]:
+        """Each name once, with its whole count, as the versions before read it. A name that is a thing in two tabs has both under `tabs`."""
+        found, counts = [], self.counts()
+        totals = self.items
+        for name in [*(name for name, _ in totals.most_common()), *dict.fromkeys(count.name for count in counts if count.name not in totals)]:
+            parts = [{"count": count.gained} | ({"tab": count.tab} if count.tab else {})
+                     | ({"used": count.used, "by_messages": count.by_messages} if self.looked and count.tab in self.bags else {})
+                     for count in counts if count.name == name]
+            saved = {"name": name, "game_id": self.ids.get(name), "count": totals[name]}
+            found.append(saved | parts[0] if len(parts) == 1 else saved | {"tabs": parts})
+        return found
+
+    def _keep_items(self, saved: list[dict]) -> None:
+        for item in saved:
+            name = item["name"]
+            self._order.setdefault(name)
+            for part in item.get("tabs", [item]):
+                tab, count, told = part.get("tab", ""), part["count"], part.get("by_messages")
+                self._kept_looks = self._kept_looks or told is not None
+                if tab in self.bags:
+                    self.bags[tab].keep(name, count, part.get("used", 0), count if told is None else told)
+                else:
+                    self._others[tab, name] += count
+
     def to_json(self, now: float) -> dict:
         # At least 0: the time away from the game is taken off with the event's own time, while Pause uses the time of the
         # last drawing, which can be a moment earlier, so a healthy session can measure a little less than nothing.
         return {"started": self.started, "seconds": max(0, round(self.length(now))), "exp": self.exp, "exp_lost": self.lost, "mesos": self.mesos,
-                "items": [{"name": name, "game_id": self.ids.get(name), "count": count} for name, count in self.items.most_common()]}
+                "items": self._saved_items()}
 
     @classmethod
     def of_json(cls, saved: dict) -> Session:
@@ -140,7 +252,7 @@ class Session:
         session = cls()
         session.started, session.seconds, session.mesos = saved["started"], max(0, saved["seconds"]), saved["mesos"]
         session.net, session.lost = saved["exp"] - saved["exp_lost"], saved["exp_lost"]
-        session.items = Counter({i["name"]: i["count"] for i in saved["items"]})
+        session._keep_items(saved["items"])
         # Sessions saved before the game's IDs were used kept meowdb's numbers under "id"; those are left out.
         session.ids = {i["name"]: i["game_id"] for i in saved["items"] if i.get("game_id") is not None}
         return session
@@ -176,6 +288,35 @@ def _check(saved: object) -> None:
             raise ValueError("each of its items must have a name and a whole number")
         if item.get("game_id") is not None and not _whole(item["game_id"]):
             raise ValueError("an item's game_id must be a whole number")
+        parts = item.get("tabs", [item])
+        if not isinstance(parts, list) or not parts:
+            raise ValueError("an item's tabs must be a list")
+        for part in parts:
+            if not isinstance(part, dict) or not isinstance(part.get("tab", ""), str) or not all(_whole(part.get(name, 0)) for name in ("used", "by_messages")) or not _whole(part.get("count")):
+                raise ValueError("an item's tab must be text, and its count, used and by_messages whole numbers")
+
+
+def _said(count: Count) -> str:
+    """A thing's row, once a tab of the inventory was seen."""
+    if count.checked:
+        return f"{count.name}: {count.gained:,} (checked in your bag)"
+    if not count.used:
+        return f"{count.name}: at least {count.gained:,}"
+    gained = f"at least {count.gained:,} gained, " if count.gained else ""
+    return f"{count.name}: {gained}at least {count.used:,} used or gone"
+
+
+def _nameless(session: Session) -> list[Row]:
+    """How many things in the inventory have no name, so that nobody can tell how many came."""
+    found = {tab: count for tab, bag in session.bags.items() if (count := bag.unnamed())}
+    if not found:
+        return []
+    if len(found) > 1:
+        said = ", ".join(f"{tab} {count}" for tab, count in found.items())
+        return [Row(f"Things without a name here: {said}. Their drops count only from messages", wrap=True)]
+    (tab, count), = found.items()
+    said = "1 thing has no name here, so its drops" if count == 1 else f"{count} things have no name here, so their drops"
+    return [Row(f"{tab}: {said} count only from messages", wrap=True)]
 
 
 class Tracker:
@@ -229,6 +370,7 @@ class Tracker:
 
     def pause(self) -> None:
         self.session.pause(self.now)
+        self.session.forget()
         self._keep()
 
     def resume(self) -> None:
@@ -272,6 +414,8 @@ class Tracker:
 
     def add(self, event: Event) -> None:
         if self.session is not None and (not self.ended or self._write_at is not None):
+            if event.kind == "stint_started":
+                self.session.forget()  # another character's inventory, or perhaps one that was changed meanwhile
             self.session.add(event)
 
     def _keep(self) -> None:
@@ -303,6 +447,7 @@ class Tracker:
         if session is None:
             return [Row(Button("Start session", self.start)), *([Row(self.notice, colour=RED)] if self.notice else [])]
         running = session.running_since is not None
+        session.see(state, running)
         if not self.ended and running and self.now - self._saved_at >= SAVE_EVERY:
             self._keep()
         if self._write_at is not None and self.now >= self._write_at:
@@ -323,8 +468,18 @@ class Tracker:
                 Row(f"time to level           {self._to_level(state, exp)}"),
                 Row(f"mesos                   {session.mesos:,}"),
                 Row(f"mesos per hour          {mesos:,.0f}" if mesos else "mesos per hour          -"),
-                Row(f"items                   {session.items.total():,}"),
-                *(Row(f"{count:5,} × {name}") for name, count in session.items.most_common())]
+                *self._items(session)]
+
+    @staticmethod
+    def _items(session: Session) -> list[Row]:
+        """Once a tab of the inventory was seen, each count says how sure it is."""
+        if not session.looked:
+            items = session.items
+            return [Row(f"items                   {items.total():,}"), *(Row(f"{count:5,} × {name}") for name, count in items.most_common())]
+        counts = session.counts()
+        least = "at least " if any(count.gained and not count.checked for count in counts) else ""
+        return [Row(f"items                   {least}{sum(count.gained for count in counts):,}"),
+                *(Row(_said(count), wrap=True) for count in counts), *_nameless(session)]
 
     def _level_unread(self, state: State, running: bool) -> str | None:
         """What to say under EXP gained when the EXP waits because the level is not read, or None. That is so while the EXP

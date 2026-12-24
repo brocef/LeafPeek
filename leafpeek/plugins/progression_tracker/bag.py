@@ -98,11 +98,19 @@ class Rise:
     count: int
 
 
+def _begins(name: str, short: str) -> bool:
+    """Whether this can be the thing that a message names only in part ("Overall Armor DE..."), as the game does where the line is too long.
+    The game's letters have the straight apostrophe alone."""
+    return short.endswith("...") and name.replace("\N{RIGHT SINGLE QUOTATION MARK}", "'").startswith(short[:-3])
+
+
 class Bag:
     def __init__(self, tab: str, start: float = 0.0) -> None:
         self.tab, self.start = tab, start  # `start`: when the session began
         self.collected = tab != "use"  # else its things are also used up
         self.messages: Counter[str] = Counter()  # all that was told
+        self._short: set[str] = set()  # the names among them that the game shortened and that could be several things
+        self._kept: dict[str, tuple[int, int]] = {}  # of a kept session: what its bag had more than the messages, and what was used
         self._stretches = [Stretch()]
         self._rises: list[Rise] = []
         self._first_message = math.inf
@@ -115,13 +123,25 @@ class Bag:
 
     # What comes in
 
+    def keep(self, name: str, gained: int, used: int, messages: int) -> None:
+        """Counts from before, of a session that was kept. No look of that time is known, so there is no mark from here on."""
+        more, gone = self._kept.get(name, (0, 0))
+        self._kept[name] = more + gained - messages, gone + used
+        self._tell(name, messages)
+        self._first_message = -math.inf
+
+    def _tell(self, name: str, count: int) -> None:
+        self.messages[name] += count
+        if name.endswith("..."):
+            self._short.add(name)
+
     def told(self, time: float, name: str, count: int) -> None:
         """A message. One of a gain that the bag showed already, a moment before, belongs to that look."""
-        self.messages[name] += count
+        self._tell(name, count)
         self._first_message = min(self._first_message, time)
         self._rises = [rise for rise in self._rises if rise.count and time <= rise.seen + LATE]
         for rise in self._rises:
-            if rise.name == name and count:
+            if (rise.name == name or _begins(rise.name, name)) and count:
                 matched = min(count, rise.count)
                 rise.count -= matched
                 count -= matched
@@ -159,15 +179,61 @@ class Bag:
     # What it says
 
     def names(self) -> set[str]:
-        return set(self.messages).union(*(sight.newest for stretch in self._stretches for sight in stretch.sights.values()))
+        return set(self.messages).union(self._kept, self._seen_names())
+
+    def _seen_names(self) -> set[str]:
+        return set().union(*(sight.newest for stretch in self._stretches for sight in stretch.sights.values()))
+
+    def was_seen(self) -> bool:
+        """Whether any look was made, also before comparing began anew."""
+        return any(stretch.sights for stretch in self._stretches)
 
     def count(self, name: str) -> tuple[int, int]:
-        """How many were gained, and how many were used or are gone (0 for a tab whose things are only collected)."""
-        gained, used = self.messages[name], 0
+        """How many were gained, and how many were used or are gone (0 for a tab whose things are only collected). What was told by a
+        shortened name counts with the one thing in the bag that it fits; where it fits several, it has a count of its own."""
+        fits = self._fits(name) if name in self._short else []
+        if len(fits) == 1:
+            return 0, 0
+        gained, used = self._own(name, fits)
+        for short in self._short:
+            if _begins(name, short) and self._fits(short) == [name]:
+                more, before = self._own(short, [name])
+                gained, used = gained + more, used + before
+                for stretch in self._stretches:
+                    left = self._untold(stretch, short, [name])[1]
+                    if (whole := stretch.sights.get(WHOLE)) is None:
+                        continue
+                    if not self.collected:
+                        used += left
+                    elif name not in whole.fell:  # the bag rose by less than was told
+                        gained -= left
+        return gained, used
+
+    def told_of(self, name: str) -> int:
+        """How many of this thing's count were told."""
+        return self.messages[name] + sum(self.messages[short] for short in self._short if _begins(name, short) and self._fits(short) == [name])
+
+    def _own(self, name: str, fits: Sequence[str]) -> tuple[int, int]:
+        """What was told by this very name, set right by the bag. `fits`: for a shortened name, the things that it could be."""
+        more, used = self._kept.get(name, (0, 0))
+        gained = self.messages[name] + more
         for stretch in self._stretches:
-            more, gone = self._correction(stretch, name)
+            more, gone = (-self._untold(stretch, name, fits)[0], 0) if fits else self._correction(stretch, name)
             gained, used = gained + more, used + gone
         return gained, used
+
+    def _fits(self, short: str) -> list[str]:
+        return sorted(name for name in self._seen_names() if _begins(name, short))
+
+    def _untold(self, stretch: Stretch, short: str, fits: Sequence[str]) -> tuple[int, int]:
+        """Of the messages with a shortened name between the looks: how many the bag shows as a rise of the things that they could be, and
+        so are counted there; and how many are left."""
+        between = [(sight.first[name].at, sight.newest[name].at) for sight in stretch.sights.values() for name in fits if name in sight.newest]
+        if not between:
+            return 0, 0
+        told = stretch.told(short, min(first for first, _ in between), max(newest for _, newest in between))
+        shown = min(told, sum(max(0, self._correction(stretch, name)[0]) for name in fits))
+        return shown, told - shown
 
     def looked(self) -> dict[float | str, float]:
         """For each part of the tab that was seen since comparing began: since when every place of it was read."""
@@ -186,10 +252,15 @@ class Bag:
             return False
         stretch = self._stretches[-1]
         later = [self._least(stretch, sight, name) for sight in stretch.sights.values() if sight.at > whole.at]
-        if any(least and least[1] for least in later) or stretch.told(name, whole.newest[name].at, math.inf):
+        names = self._told_as(name)
+        if any(least and least[1] for least in later) or any(stretch.told(told, whole.newest[name].at, math.inf) for told in names):
             return False
         # Fewer in the bag than were told: some went between two looks.
-        return whole.newest[name].count - whole.first[name].count >= self._told_between(stretch, whole, name)
+        return whole.newest[name].count - whole.first[name].count >= sum(self._told_between(stretch, whole, name, told) for told in names)
+
+    def _told_as(self, name: str) -> list[str]:
+        """The names by which messages may tell of this thing."""
+        return [name, *sorted(short for short in self._short if _begins(name, short))]
 
     # How a look is made
 
@@ -254,12 +325,14 @@ class Bag:
                 continue  # it may only have lost its name
             known = arrived[name] if old is not None else look.count if had_unnamed else arrived[name]
             known = max(0, min(known, risen))  # of the rise, what is no gain: a thing that was there before, or was carried here
-            untold = risen - known - stretch.told(name, before.at, look.at)
+            names = self._told_as(name)
+            untold = risen - known - sum(stretch.told(told, before.at, look.at) for told in names)
             if swapped and untold > 0:
                 known, untold = known + untold, 0  # a piece that was put on or taken off
                 sight.fell.add(name)
             if untold > 0:
-                untold -= stretch.bring_forward(name, look.at, time, untold)
+                for told in names:
+                    untold -= stretch.bring_forward(told, look.at, time, untold)
                 self._note_rise(stretch, name, time, look.at, untold)
             if not sight.settled:
                 sight.changed = sight.changed or risen != 0
@@ -304,7 +377,7 @@ class Bag:
 
     def _told_while_reading(self, sight: Sight, name: str, look: Look, time: float) -> None:
         """A gain told between the readings of an item's places: nobody knows whether the first look has it."""
-        if self._stretches[-1].told(name, look.at, time):
+        if any(self._stretches[-1].told(told, look.at, time) for told in self._told_as(name)):
             sight.fell.add(name)
             sight.changed = True
 
@@ -326,8 +399,8 @@ class Bag:
         return sight.newest[name].count - sight.first[name].count
 
     @staticmethod
-    def _told_between(stretch: Stretch, sight: Sight, name: str) -> int:
-        return stretch.told(name, sight.first[name].at, sight.newest[name].at)
+    def _told_between(stretch: Stretch, sight: Sight, name: str, told_as: str | None = None) -> int:
+        return stretch.told(told_as or name, sight.first[name].at, sight.newest[name].at)
 
     def _picked_up(self, stretch: Stretch, sight: Sight, name: str) -> int:
         """How many of those told had been seen to go just before, and so are no gain. One potion that goes was used."""

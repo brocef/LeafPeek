@@ -25,12 +25,17 @@ class Looks:
         self._shop_seen = -math.inf
         self._unsure: tuple[object, float] | None = None  # the tab, part and place of a single thing that may be covered, and since when
 
-    def see(self, state: State) -> None:
-        """Called before each drawing."""
+    def shop_open(self, now: float) -> bool:
+        return now - self._shop_seen <= STILL_OPEN
+
+    def see(self, state: State, counts: bool = True) -> None:
+        """Called before each drawing. `counts`: whether the session runs; while it does not, only a shop is noticed."""
         if any(shop in state.areas for shop in SHOPS):
             self._shop_seen = state.time
+        if not counts:
+            return
         inventory = state.values.get("inventory")
-        if state.time - self._shop_seen <= STILL_OPEN:
+        if self.shop_open(state.time):
             for bag in self._bags.values():
                 bag.forget()
             return
