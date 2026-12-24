@@ -1245,6 +1245,6 @@ it("the saved log holds how long the start took and what the reader wrote, and i
   const lines = readFileSync(await file.path(), "utf8").split("\n");
   expect(lines[0]).toBe(await page.evaluate(() => navigator.userAgent));
   expect(lines[1]).toMatch(/^First values \d+\.\d s after the press; window chosen after \d+\.\d s, LeafPeek loaded after \d+\.\d s\.$/);
-  expect(lines.filter((line) => /the plugin \w+ started|the game's picture is 2560×1440/.test(line))).toHaveLength(4);
+  expect(lines.filter((line) => /the plugin \w+ started|the game's picture is 2560×1440/.test(line))).toHaveLength(3); // the Debugger is off at first
   expect(front.asked).toEqual([]);
 }, 120_000);
