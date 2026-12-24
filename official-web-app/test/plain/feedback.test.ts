@@ -30,7 +30,8 @@ const SOURCE: Source = {
   },
   look: { width: 1922, height: 1112, took: 41.27, perSecond: 3.98, again: false, slow: "fewer", problem: `no bar in ${MARKER}` },
   lines: [
-    `${TIME} INFO engine.loop: hello ${MARKER}`, `${TIME} ERROR engine.loop: ${MARKER} broke`, `${TIME} ERROR engine.loop: again`, `${TIME} WARNING plugins.market_analyzer.shops: ${MARKER}`,
+    `${TIME} INFO engine.loop: hello ${MARKER}`, `${TIME} ERROR engine.loop: ${MARKER} broke`, `${TIME} ERROR engine.loop: again`, `${TIME} WARNING host.driven: the plugin market_analyzer broke at plugin.py:310 plugins/market_analyzer/main.py:88`,
+    `${TIME} WARNING host.driven: the plugin x broke at ${MARKER}.py:3 ../${MARKER}.py:4`,
     "Traceback (most recent call last):", `  File "${PACKAGE}/builtin/shop.py", line 120, in read`, `    name = "${MARKER}"`, `  File "/lib/python3.13/json/${MARKER}.py", line 3, in load`, `ValueError: ${MARKER}`,
     // An error's message with several lines, which look like the log's own.
     `${TIME} ERROR ${MARKER}: hello`, `${TIME} ERROR Quarmby7: hello`, `ERROR ${MARKER}: hello`, `  File "${PACKAGE}/${MARKER}.py", line 1, in read`, `  File "${PACKAGE}/builtin/Quarmby7.py", line 1, in read`,
@@ -50,8 +51,8 @@ const DETAILS = {
   name_read: true,
   settings: { core: { font_set: "windows", pictures_per_second: 4, dark: true }, market_analyzer: { limit: 20 } },
   plugins: [{ name: "market_analyzer", on: true, problem: true }, { name: "exp_tracker", on: false, problem: false }],
-  errors: [["ERROR", "engine.loop", 2], ["WARNING", "plugins.market_analyzer.shops", 1]],
-  places: ["builtin/shop.py:120"],
+  errors: [["ERROR", "engine.loop", 2], ["WARNING", "host.driven", 2]],
+  places: ["plugin.py:310", "plugins/market_analyzer/main.py:88", "builtin/shop.py:120"],
 };
 const json = (value: unknown) => JSON.parse(JSON.stringify(value));
 
@@ -76,6 +77,12 @@ describe("the details of a problem", () => {
     expect(details.name_read).toBe(true);
   });
 
+  it("hold a value of more than a billion, and that a name was read by either of its two readers", () => {
+    const values = { exp: { value: 1_500_000_000, age: null }, character_name_folded: { value: MARKER, age: null } };
+    expect(json(detailsOf({ ...SOURCE, view: { values } }))).toMatchObject({ name_read: true, values: { exp: { value: 1_500_000_000 } } });
+    expect(detailsOf({ ...SOURCE, view: { values: {} } }).name_read).toBe(false);
+  });
+
   it("are there before the reader has said anything", () => {
     const { site, browser } = SOURCE;
     expect(json(detailsOf({ ...SOURCE, reader: null, stage: "before", trouble: "no window", view: null, look: null, lines: [] }))).toEqual({ format: 1, site, browser, stage: "before", trouble: "no window" });
@@ -94,7 +101,7 @@ describe("the details of a problem", () => {
   it.each<[string, object]>([
     ["a name in the place of a job", { values: { job: { value: MARKER, age: 1 } } }], ["one of a stage", { stage: MARKER }], ["one of a trouble", { trouble: MARKER }], ["one of a reason", { reading: { reason: MARKER, state: MARKER } }],
     ["one of a part of the log", { errors: [["ERROR", MARKER, 1], ["ERROR", `${MARKER}.engine`, 1], ["INFO", "engine", 1]] }], ["one of a file", { places: [`${MARKER}.py:1`, `../${MARKER}.py:1`, "builtin/shop.py"] }],
-    ["one of a set of letters", { settings: { core: { font_set: MARKER, other: "windows" } } }], ["numbers that are none", { scale: "1", status_bar: 1.5, look: { took: null, width: 1e9 }, values: { hp: { value: "9" }, mp: { value: 1e12 } } }],
+    ["one of a set of letters", { settings: { core: { font_set: MARKER, other: "windows" } } }], ["numbers that are none", { scale: "1", status_bar: 1.5, look: { took: null, width: 1e9 }, values: { hp: { value: "9" }, mp: { value: 1e13 } } }],
     ["a version with other letters", { site: "1.0 beta", reader: "a".repeat(41) }], ["an area with another name", { areas: { "Quarmby 7": [1, 2, 3, 4], __proto__: [1, 2, 3, 4], ["a".repeat(41)]: [1, 2, 3, 4], good: [1, 2, 3], better: [1, 2, 3, 4.5] } }],
     ["a browser's or map's name too long, or with odd characters", { browser: "x".repeat(301), values: { map: { value: "a\u202eb" } } }], ["half a letter", { browser: "a\ud83d", values: { map: { value: "\udc00" } } }], ["an escape", { browser: "\u001b[2J" }], ["fields nobody knows", { notices: MARKER, character_name: MARKER }],
   ])("leave out %s", (_, given) => {

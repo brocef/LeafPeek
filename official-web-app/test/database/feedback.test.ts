@@ -2,11 +2,14 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "../../database/migrate.ts";
+import { openPool } from "../../shared/database.ts";
 import { LIMITS } from "../../shared/feedback.ts";
+import { saveFeedback } from "../../shared/feedback-store.ts";
 import { newPlayer } from "../discord.ts";
 import { emptyDatabase, type Database } from "../database.ts";
 import { startPostgres, type Postgres } from "../postgres.ts";
 import { Server } from "../server.ts";
+import { stepping } from "../stepping.ts";
 import { accountOn, type Answer, type Visitor } from "../visitor.ts";
 
 const FORM = { "content-type": "application/x-www-form-urlencoded" };
@@ -137,12 +140,37 @@ describe("nothing is saved, and nothing told,", () => {
   });
 });
 
+it("answers 503 within 3 seconds while somebody else holds the lock, and saves nothing", async () => {
+  const pool = openPool(database.address, 5000);
+  const holder = await pool.connect();
+  try {
+    await holder.query("begin");
+    await holder.query("select pg_advisory_xact_lock(5323276)");
+    const began = performance.now();
+    expect((await send()).status).toBe(503);
+    expect(performance.now() - began).toBeLessThan(3000);
+  } finally {
+    await holder.query("rollback");
+    holder.release();
+    await pool.end();
+  }
+  expect(await rows()).toEqual([]);
+  expect((await send()).status).toBe(204);
+});
+
 it("neither the server's log nor Postgres's holds what was sent, or whose it is", async () => {
-  await postgres.program.line(/players_id_fkey/); // so it did write of a refusal
+  // The other refusal: the account goes when its player is known already, between two questions.
+  const pool = openPool(database.address, 5000);
+  const gone = () => database.ask("delete from auth.users where id = $1", [account]);
+  await send();
+  const slow = stepping(pool, (question) => (question.startsWith("insert into feedback") ? gone() : undefined));
+  expect(await saveFeedback(slow, { id: randomUUID(), account, kind: "idea", words: "MARKER", details: { format: 1 } })).toBe("gone");
+  await pool.end();
+  for (const pointer of [/players_id_fkey/, /feedback_account_fkey/]) await postgres.program.line(pointer); // so it did write of both
   expect(server.leaks()).toEqual([]);
   expect(postgres.program.output).not.toContain("MARKER");
   // One exception: the number of an account that was just deleted stands in Postgres's own words about it.
-  const told = postgres.program.output.split("\n").filter((line) => !/DETAIL: +Key \(id\)=\([0-9a-f-]{36}\) is not present in table "users"/.test(line)).join("\n");
+  const told = postgres.program.output.split("\n").filter((line) => !/DETAIL: +Key \((id|account)\)=\([0-9a-f-]{36}\) is not present in table "(users|players)"/.test(line)).join("\n");
   expect(server.leaks(told)).toEqual([]);
 });
 

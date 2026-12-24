@@ -1,7 +1,7 @@
 -- What players report and suggest, and the table through which every table of players points to Supabase's own (docs/design.md, "The database").
 --
 -- At Supabase the app's user may point to nothing in the schema "auth". So there the operator makes "players" in the SQL Editor (`npm run site -- players`), and this file only looks whether
--- it is ours: without its pointer, or without the cascade, deleting an account would leave what the player wrote. LP001 is an error of our own, which migrate.ts explains.
+-- it is ours: without its pointer, or without the cascade, deleting an account would leave what the player wrote. LP001 and LP002 are errors of our own, which migrate.ts explains.
 
 do $$
 declare
@@ -25,12 +25,12 @@ begin
   end if;
   if not exists (select from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey)
       where c.conrelid = ours and c.contype = 'p' and cardinality(c.conkey) = 1 and a.attname = 'id' and a.atttypid = 'uuid'::regtype) then
-    raise exception using errcode = 'LP001', message = 'its key is not the column id';
+    raise exception using errcode = 'LP002', message = 'its key is not the column id';
   end if;
   if not exists (select from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey) join pg_attribute b on b.attrelid = c.confrelid and b.attnum = any (c.confkey)
       where c.conrelid = ours and c.contype = 'f' and c.conname = 'players_id_fkey' and c.confrelid = theirs and c.confdeltype = 'c' and c.convalidated and cardinality(c.conkey) = 1
       and a.attname = 'id' and b.attname = 'id') then
-    raise exception using errcode = 'LP001', message = 'it does not point to the accounts so that it goes with them';
+    raise exception using errcode = 'LP002', message = 'it does not point to the accounts so that it goes with them';
   end if;
   if not (has_table_privilege(ours, 'SELECT') and has_table_privilege(ours, 'INSERT') and has_table_privilege(ours, 'REFERENCES')) then
     raise exception using errcode = 'LP001', message = 'the app may not use it';

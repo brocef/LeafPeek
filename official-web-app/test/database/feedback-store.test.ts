@@ -1,11 +1,12 @@
 // Saving what players report: once, within the limits, and never waiting long for somebody else.
 import { randomUUID } from "node:crypto";
-import type pg from "pg";
+import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openPool } from "../../shared/database.ts";
 import { LIMITS, readDetails } from "../../shared/feedback.ts";
 import { feedbackOf, listFeedback, oneFeedback, saveFeedback, setState, type Feedback } from "../../shared/feedback-store.ts";
 import { serverDatabase, type Database } from "../database.ts";
+import { stepping } from "../stepping.ts";
 
 let database: Database;
 let pool: pg.Pool;
@@ -32,21 +33,6 @@ async function there(times: number, account?: string, age = "1 hour"): Promise<v
   await database.ask("insert into feedback (id, account, kind, words, details, created_at) select gen_random_uuid(), account, 'idea', 'x', '{}', now() - $2::interval from unnest($1::uuid[]) as account", [accounts, age]);
 }
 
-/** The pool, whose connections do this before each question. */
-const stepping = (step: (question: string) => Promise<unknown> | undefined): Pick<pg.Pool, "connect"> => ({
-  connect: (async () => {
-    const client = await pool.connect();
-    const query = client.query.bind(client) as (...values: unknown[]) => Promise<unknown>;
-    return new Proxy(client, {
-      get(target, name) {
-        if (name === "query") return async (...values: unknown[]) => { await step(String(values[0])); return query(...values); };
-        const value = Reflect.get(target, name);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    });
-  }) as pg.Pool["connect"],
-});
-
 describe("the same one twice", () => {
   it("leaves one row, one after the other and at the same moment, also as the last of the day", async () => {
     const feedback = one();
@@ -61,7 +47,7 @@ describe("the same one twice", () => {
     const feedback = one();
     await there(LIMITS.accountADay - 1, feedback.account);
     let stepped = false;
-    const slow = stepping((question) => {
+    const slow = stepping(pool, (question) => {
       if (stepped || !question.includes("count(*)")) return undefined;
       stepped = true;
       return saveFeedback(pool, feedback);
@@ -103,7 +89,7 @@ describe("the lock", () => {
       await holder.query("begin");
       let lock: string | undefined;
       const feedback = one();
-      await saveFeedback(stepping((question) => { lock ??= question.includes("advisory") ? question : undefined; return undefined; }), feedback);
+      await saveFeedback(stepping(pool, (question) => { lock ??= question.includes("advisory") ? question : undefined; return undefined; }), feedback);
       await holder.query(lock!, [5_323_276]);
       const began = performance.now();
       await expect(saveFeedback(pool, one())).rejects.toMatchObject({ code: "55P03" });
@@ -119,7 +105,7 @@ describe("the lock", () => {
   it("is taken from somebody who stops in the middle, and nothing of theirs is saved", async () => {
     const [holds, goOn] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
     let has = false;
-    const stalled = saveFeedback(stepping((question) => {
+    const stalled = saveFeedback(stepping(pool, (question) => {
       if (question.includes("advisory")) has = true;
       else if (has) { holds.resolve(); return goOn.promise; }
       return undefined;
@@ -134,6 +120,18 @@ describe("the lock", () => {
     await failed;
     expect(await count("words = 'stalled'")).toBe(0);
   });
+});
+
+it("works with one connection at a time, each for one use, as at Supabase's pooler", async () => {
+  const single = new pg.Pool({ connectionString: database.address, connectionTimeoutMillis: 5000, max: 1, maxUses: 1 });
+  try {
+    const wrong = saveFeedback(single, one({ kind: "other" as "idea" }));
+    const [first, failed, second] = await Promise.allSettled([saveFeedback(single, one()), wrong, saveFeedback(single, one())]);
+    expect([first, failed.status, second]).toEqual([{ status: "fulfilled", value: "saved" }, "rejected", { status: "fulfilled", value: "saved" }]);
+    expect(await count()).toBe(2);
+  } finally {
+    await single.end();
+  }
 });
 
 it("a failure throws the connection away, and the next one works", async () => {

@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vites
 import { migrate } from "../../database/migrate.ts";
 import { checkNumber, NUMBER, openPool } from "../../shared/database.ts";
 import { StartProblem } from "../../shared/start.ts";
+import { stepping } from "../stepping.ts";
 import { whatIsOpen } from "../../scripts/site/closed.ts";
 import { readDetails } from "../../shared/feedback.ts";
 import { feedbackOf, saveFeedback, setState } from "../../shared/feedback-store.ts";
@@ -141,19 +142,7 @@ describe("what players send hangs on their account", () => {
       const pool = openPool(ours, 5000);
       try {
         await saveFeedback(pool, feedback(ann)); // so that the account is among the players already
-        const slow = {
-          connect: async () => {
-            const client = await pool.connect();
-            const query = client.query.bind(client) as (...values: unknown[]) => Promise<unknown>;
-            return Object.assign(Object.create(client), {
-              query: async (...values: unknown[]) => {
-                if (String(values[0]).startsWith(before)) await ask(admin(), `delete from auth.users where id = '${ann}'`);
-                return query(...values);
-              },
-              on: client.on.bind(client), off: client.off.bind(client), release: client.release.bind(client),
-            });
-          },
-        } as unknown as pg.Pool;
+        const slow = stepping(pool, (question) => (question.startsWith(before) ? ask(admin(), `delete from auth.users where id = '${ann}'`) : undefined));
         expect(await saveFeedback(slow, feedback(ann)), before).toBe("gone");
         expect(await ask(ours, `select id from players where id = '${ann}' union all select id from feedback where account = '${ann}'`)).toEqual([]);
       } finally {
@@ -172,7 +161,7 @@ describe("the table of players is the operator's", () => {
   });
 
   /** A database of its own on this Postgres would have no schema "auth", so the one there is goes back to before the migration, and comes back afterwards. */
-  const without = async (change: string) => {
+  const without = async (change: string, then: (failure: Error | undefined) => Promise<void> = async () => undefined) => {
     await ask(ours, `drop table feedback; delete from migrations where number = ${NUMBER}`);
     await ask(owner, `drop table public.players; ${change}`);
     const tables = () => ask(owner, "select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' order by 1");
@@ -181,8 +170,10 @@ describe("the table of players is the operator's", () => {
       const failure = await migrate(ours).then(() => undefined, (error) => error as Error);
       expect(await tables()).toEqual(before);
       expect(await ask(ours, "select max(number) as number from migrations")).toEqual([{ number: NUMBER - 1 }]);
+      await then(failure);
       return failure;
     } finally {
+      await ask(ours, `drop table if exists feedback; delete from migrations where number = ${NUMBER}`);
       await ask(owner, `drop table if exists public.players; ${makePlayers}`);
       await migrate(ours);
     }
@@ -202,5 +193,24 @@ describe("the table of players is the operator's", () => {
     expect(failure).toBeInstanceOf(StartProblem);
     expect(failure!.message).toMatch(sentence);
     expect(failure!.message).toContain("npm run site -- players");
+  });
+
+  it.each<[string, string]>([["missing", ""], ["without a pointer", `${makePlayers} alter table public.players drop constraint players_id_fkey;`], ["closed to our user", `${makePlayers} revoke insert on public.players from ${USER};`]])(
+    "what the migration says to do about one that is %s is enough", async (_, change) => {
+      const failure = await without(change, async (failure) => {
+        const drop = /drop table public\.players;/.exec(failure!.message)?.[0] ?? "";
+        await ask(owner, drop + makePlayers);
+        await migrate(ours);
+      });
+      expect(failure).toBeInstanceOf(StartProblem);
+    });
+
+  it("on a site that has the user already, the first text fails and the second is enough", async () => {
+    await without("", async () => {
+      await expect(ask(owner, makeUser(newPassword()))).rejects.toMatchObject({ code: "42710" });
+      expect(await ask(owner, "select to_regclass('public.players') as there")).toEqual([{ there: null }]);
+      await ask(owner, makePlayers);
+      await migrate(ours);
+    });
   });
 });

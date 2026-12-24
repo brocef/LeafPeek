@@ -104,6 +104,8 @@ anything, and a name that LeafPeek misread cannot be found by searching for the 
 
 **Errors are counted by kind.** A line of the log begins with a time, a level and the part of LeafPeek that wrote it (`leafpeek/host/logs.py:83`). Of each `WARNING`, `ERROR` and `CRITICAL` only the level and the part are taken, with how often: `ERROR engine.loop × 3`.
 At most 20 such pairs. **A part, and a file, must begin with one of LeafPeek's own files or folders,** a fixed list that a test compares with the folder `leafpeek/`. Of a traceback, only the lines that name a file of LeafPeek are taken, as `builtin/shop.py:120`, at most the last 10. The text of an error is never taken.
+
+**A plugin that breaks:** in a browser its traceback goes into its own log, which stays there. So the host writes one more line into LeafPeek's log, "the plugin … broke at plugin.py:310 …", with the places in LeafPeek's own files alone (`leafpeek/host/driven.py`), and the details take them from there. *(added after the review of steps 1 to 3)*
 An error's message can have several lines, and the reader cuts at each `\n` (`web/library/src/reader/reader.ts:186`), so a line of a message can look like a line of the log. Therefore each line must fit **as a whole**: the full time, one of the three levels and a part's name; or `File "…/leafpeek/<path>.py", line <number>, in <name>`.
 
 **Names have one rule.** The name of a setting, a plugin, an area or a part of the log has small letters, digits, `_` and `.`, begins with a letter, and is at most 40 long. A file's path has small letters, digits, `_` and `/`, and is at most 80 long. **The few free texts** (browser, map, versions) may hold no control

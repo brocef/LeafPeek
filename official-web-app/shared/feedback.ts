@@ -52,7 +52,7 @@ export type Details = {
   look?: { width?: number; height?: number; took?: number; per_second?: number; slow?: string; not_read?: boolean };
   /** Each with its age in seconds, or null when it is of the newest picture. */
   values?: Record<string, { value: number | string; age: number | null }>;
-  /** Whether the character's name was read. The name itself is never taken. */
+  /** Whether the character's name was read, also by the reader that folds its letters. The name itself is never taken. */
   name_read?: boolean;
   /** By owner and name. */
   settings?: Record<string, Record<string, boolean | number | string>>;
@@ -66,8 +66,8 @@ export type Details = {
 const group = (value: unknown): Given => (typeof value === "object" && value !== null && !Array.isArray(value) ? value as Given : {});
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
-/** A number that a person can read; beyond a billion or with more than three decimals nothing here makes sense. */
-const number = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 1e9 ? Math.round(value * 1000) / 1000 || 0 : undefined);
+/** A number that a person can read, with at most three decimals. Beyond a billion no size, time or setting makes sense. */
+const number = (value: unknown, most = 1e9) => (typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= most ? Math.round(value * 1000) / 1000 || 0 : undefined);
 /** A whole number of up to seven digits: a place, a size, an age, how often. */
 const whole = (value: unknown) => (Number.isInteger(value) && Math.abs(value as number) < 1e7 ? (value as number) || 0 : undefined);
 const yesOrNo = (value: unknown) => (typeof value === "boolean" ? value : undefined);
@@ -107,7 +107,7 @@ function valuesOf(value: unknown): Details["values"] {
     const good = read(one);
     return good === undefined ? [] : [[name, { value: good, age: whole(age) ?? null }] as const];
   };
-  const all = [...VALUES.flatMap((name) => taken(name, number)), ...taken("job", (job) => oneOf(JOBS, job)), ...taken("map", (map) => free(map, 80))];
+  const all = [...VALUES.flatMap((name) => taken(name, (one) => number(one, 1e12))), ...taken("job", (job) => oneOf(JOBS, job)), ...taken("map", (map) => free(map, 80))];
   return all.length > 0 ? Object.fromEntries(all) : undefined;
 }
 
@@ -162,6 +162,9 @@ const bytesOf = (details: Details) => new TextEncoder().encode(JSON.stringify(de
 const LINE = new RegExp(`^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3} [+-]\\d{4} (${LEVELS.join("|")}) ([a-z][a-z0-9_.]{0,39}): `);
 const FILE = /^\s*File "[^"]*\/leafpeek\/([a-z0-9_/]+\.py)", line (\d{1,7}), in [\w<>.]+$/;
 
+/** What the host says of a plugin that broke in its own Python, as in a browser (leafpeek/host/driven.py). The plugin's traceback is in a log that never leaves the browser. */
+const BROKE = / WARNING host\.driven: the plugin [a-z0-9_]+ broke at ([a-z0-9_/.: ]+)$/;
+
 /** Counts the errors in the lines of the log, by level and part, and takes the places in LeafPeek out of the tracebacks. No text of a line is taken. */
 function errorsIn(lines: string[]): Pick<Details, "errors" | "places"> {
   const counts = new Map<string, number>();
@@ -171,6 +174,7 @@ function errorsIn(lines: string[]): Pick<Details, "errors" | "places"> {
     if (level) counts.set(`${level} ${part}`, (counts.get(`${level} ${part}`) ?? 0) + 1);
     const [, file, at] = FILE.exec(line) ?? [];
     if (file) places.push(`${file}:${at}`);
+    if (level) places.push(...(BROKE.exec(line)?.[1]?.split(" ") ?? []));
   }
   return { errors: [...counts].map(([both, count]) => [...both.split(" "), count] as [string, string, number]), places };
 }
@@ -199,7 +203,7 @@ export function detailsOf({ site, reader, browser, stage, trouble, view, look, l
     site, reader, browser, stage, trouble, picture, scale, status_bar, areas, reading,
     look: look === null ? undefined : { width, height, took, per_second: perSecond, slow, not_read: problem !== null && problem !== undefined },
     values,
-    name_read: view === null ? undefined : typeof group(group(values).character_name).value === "string",
+    name_read: view === null ? undefined : ["character_name", "character_name_folded"].some((name) => typeof group(group(values)[name]).value === "string"),
     settings: Object.assign(Object.create(null), { core: settings }, Object.fromEntries(all.map(({ name, settings }) => [String(name), settings]))),
     plugins: all.map(({ name, on, problem }) => ({ name, on, problem: Boolean(problem) })),
     ...errorsIn(lines),

@@ -33,14 +33,18 @@ export async function migrate(address: string, folder = FOLDER): Promise<void> {
       } catch (error) {
         log("a migration failed, and the database is as it was", { migration: number, error });
         // Of our own, from a file that looks for the table that only the operator can make at Supabase (0004-feedback.sql). Its message is a text of ours.
-        if ((error as pg.DatabaseError).code === "LP001") {
-          throw new StartProblem(`The table "players" cannot be used: ${(error as Error).message}. Run \`npm run site -- players\`, and the text that it prints in Supabase > SQL Editor. Then try again.`);
+        const { code, message } = error as pg.DatabaseError;
+        if (code === "LP001" || code === "LP002") {
+          throw new StartProblem(`The table "players" cannot be used: ${message}. ${code === "LP002" ? "If nothing needs what is in it, first run there: drop table public.players; " : ""}Run \`npm run site -- players\`, and the text that it prints in Supabase > SQL Editor. Then try again.`);
         }
         throw error;
       }
     }
     await client.query("commit");
     for (const { number } of pending) log("migration applied", { migration: number });
+    const { rows: [{ loose }] } = await client.query("select to_regclass('public.players') is not null and not exists (select from pg_constraint where conname = 'players_id_fkey') as loose");
+    // As in a test's database, or where the sign-in program had not made its tables yet.
+    if (loose) log("this database has no accounts to which the table players could point, so what a player sends stays when their account is deleted");
   } finally {
     await client.end(); // without a commit, Postgres undoes everything
   }

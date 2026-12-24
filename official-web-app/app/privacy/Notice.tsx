@@ -58,7 +58,8 @@ function Official({ contact }: Given) {
               </tr>
               <tr>
                 <td>What you send us with &quot;Report a problem or suggest something&quot;: your words, when you sent them, and what became of it. With a problem also the details that the page shows you before you send:
-                  versions, your browser, sizes and places in the picture, your character&apos;s level, job, EXP, HP, MP and map, your settings, and which part of LeafPeek failed. No character&apos;s name</td>
+                  versions, your browser, how far sharing had got and what stopped it, sizes, places and speed of the pictures, your character&apos;s level, job, EXP, HP, MP and map, whether its name was read, your
+                  settings, which plugins are on, and which part of LeafPeek failed. These details hold no character&apos;s name; what you write yourself, we keep as you wrote it</td>
                 <td>To find the fault, and to show you what becomes of it</td>
                 <td>your account is deleted</td>
               </tr>
@@ -74,7 +75,7 @@ function Official({ contact }: Given) {
       </Card>
       <Card title="Where, and who can see it">
         <ul>
-          <li><b>Mostly in the USA.</b> Two companies run the site for us. <a href="https://supabase.com">Supabase</a> keeps the accounts, in Oregon. Our program runs at <a href="https://vercel.com">Vercel</a>,
+          <li><b>Mostly in the USA.</b> Two companies run the site for us. <a href="https://supabase.com">Supabase</a> keeps the accounts and what you send us, in Oregon. Our program runs at <a href="https://vercel.com">Vercel</a>,
             in Oregon too. Your requests reach it through one of Vercel&apos;s computers near you, which can be in another country.</li>
           <li><b>Whoever runs LeafPeek</b> can see all of the above. No other player can.</li>
           <li><b>Discord</b> learns that you sign in to LeafPeek, and when.</li>
