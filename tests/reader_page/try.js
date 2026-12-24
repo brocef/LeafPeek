@@ -51,8 +51,9 @@ try {
   const overview = await shown(() => text().includes("244,913") && text());
   const troubles = [...document.querySelectorAll(".trouble")].map((one) => one.textContent);
   location.hash = document.querySelector('a[href*="debugger"]').getAttribute("href");
-  (await shown(() => document.querySelector('[role=switch][aria-checked="false"]:enabled'))).click(); // Run: the Debugger is off at first
-  const debuggerPage = await shown(() => text().includes("Moon Rock") && text());
+  const onItsPage = () => document.querySelector("h1")?.textContent === "Debugger"; // the Overview names the shop's items too, and has a switch for each plugin
+  (await shown(() => onItsPage() && document.querySelector('[role=switch][aria-checked="false"]:enabled'))).click(); // Run: the Debugger is off at first
+  const debuggerPage = await shown(() => onItsPage() && text().includes("Moon Rock") && text());
   const numbers = document.querySelector("#numbers").textContent;
   document.querySelector("#stop:enabled").click();
   await shown(() => text().includes("The share has ended."));
