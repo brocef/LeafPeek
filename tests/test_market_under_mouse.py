@@ -17,6 +17,7 @@ from leafpeek.engine.loop import Looked
 from leafpeek.engine.state import Accepted
 from leafpeek.host.now import Now, sentences
 from leafpeek.host.plugins import Drawing, find
+from leafpeek.host.ui_parts import read
 from leafpeek.plugin import Plugin, Unread, Value
 from leafpeek.plugins.market_analyzer.checks import needs_hover
 from leafpeek.plugins.market_analyzer.hovers import STATS_UNREAD, Numbers
@@ -872,7 +873,7 @@ class Both(Told):
         self.screen.now(picture=(1920, 1080))
         self.now += self.pace
         line = self.screen._unread_now(self.screen.view)
-        shown = panel(on_display(self.analyzer.rows(state, {}), **dict.fromkeys(hidden, False)))
+        shown = ["".join(piece["text"] for piece in one["pieces"]) for one in read(self.screen.view["plugins"][0], dict.fromkeys(hidden, False))["panel"]]
         return [one for one in shown[1:] if not one.startswith("Seller D")], line
 
     def hold(self, *given, **more):
@@ -928,6 +929,20 @@ def test_what_the_plugin_s_line_does_not_count_is_said_by_the_host():
     game.see(THREE)
     assert game.hold(THREE, NO_STATS, LAST, LEVEL) == (["Blue Avenger: not all lines of its stats read"], "The level the item needs does not read")
     assert game.hold(THREE, NO_STATS, LEVEL, KNOCKBACK) == (["“Knockback Chance” and 1 more do not read"], "")
+
+
+@pytest.mark.parametrize("pace", [0.25, 0.5])
+def test_a_seller_that_no_longer_reads_is_said_by_the_host_until_the_plugin_says_it(pace):
+    """For 2 seconds the plugin goes by the visit, which knows the seller, and says nothing of it. The host says it from the first second on, and then gives way."""
+    game = Both(pace)
+    for _ in range(4):
+        assert game.both(THREE, None) == ([], "")
+    said = [game.both(THREE, None, seller=None) for _ in range(int(4 / pace))]
+    held, gone = int(1 / pace), next(n for n, (plugins, _) in enumerate(said) if plugins)
+    assert held < gone and said[:held] == [([], "")] * held  # not said by anybody yet: it has to hold for a second
+    assert said[held:gone] == [([], "The seller's name does not read")] * (gone - held)
+    assert said[gone:] == [(["Seller's name not read, so nothing is recorded"], "")] * (len(said) - gone)
+    assert game.both(THREE, None) == ([], "")
 
 
 def test_the_seller_is_said_once():
