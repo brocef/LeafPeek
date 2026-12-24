@@ -2668,6 +2668,7 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
   - **The list tells damage.** A file that is missing, unreadable, of another size or not in the list is named to the player, and nothing is changed before their answer. Files without a list count as damaged too, never as an empty start.
   - **Changed is another size or time than at the last confirmed save.** A failed save is therefore tried again whole.
   - **Data that are deleted while LeafPeek runs are not written back.** The player may have cleared the site's data on purpose. The page says that nothing is kept any more.
+  - **Data that somebody deleted are no failed save.** The last save then answers that all is well, so no page asks whether to leave without saving. `keptParts` and `deleteKept` in `store.ts` count and delete what is kept, without the lock (decided 2026-12-23).
   - **A connection that the browser closes does not prove that:** it also does so after one failed write of its own. So the reader opens the database again, without making one, and goes on if the newest save is still there. It looks for
     this after each step, so it does not wait for a file to change.
   - **The pause after a save is ten times its length, and 30 seconds at most,** since a computer that sleeps in the middle of a save makes it seem to have taken hours.

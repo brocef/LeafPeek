@@ -1,14 +1,14 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
 // 36d68c00e25fe91d28076cd25301c1b673669001f56d88bf5eefa07fbb0855c9 web/library/src/reader/hold.ts
-// a84c99c2fe71da28cea8a1ae25fa8eff2a42ee8717fe6f504863719db5f03f22 web/library/src/reader/keeping.ts
+// b8ff6acdaecdca372f4bcb7ad3f6a71f9c5b9e65e020ee1582ad84b525fe2eac web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
 // 85068117923b750fa635b647e1da76cde0f0ce2b3ee20c4b4828d89dd9db49fe web/library/src/reader/reading.ts
-// 69ba76780a297bcd9370281483e00d80a08321be9aab9271b9225bab4248e8fb web/library/src/reader/store.ts
+// c2a4fb81c660adf7e337a0380572ef29812b998aaab4a86425986d08afa795fe web/library/src/reader/store.ts
 // 4409c5ab345bff4d9c9cc7c388852558ad9f47aa2c6c1c08d90e376e38545a95 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// 8f370b12bcb6ac4ab2d8a70c1ded4cac972e319c154896ec78dd042251b5e7f8 the rest of this file
+// 8d8499db7c52dbc7732c9eefcceaace4cd80e76eb0c2693e22d5153700d1aa01 the rest of this file
 // ../library/src/reader/hold.ts
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
 var PATIENCE = 5e3;
@@ -193,16 +193,20 @@ var Keeping = class {
 		} else if (this.clock() >= this.due) this.save();
 	}
 	/** Saves whatever is not saved yet, for the last time: LeafPeek must have ended. Null when nothing is left to save, also when nothing was kept before this call, as the page has said then.
-	* Else why it could not be. Then it can be called again. */
+	* Null too when somebody has deleted what was kept: that is what was wanted. Else why it could not be. Then it can be called again. */
 	async last() {
 		if (!this.saves) return this.missed;
 		await this.saving;
-		if (this.store?.lost()) {
+		if (this.store?.lost() === "closed") {
 			this.search();
 			await this.saving;
 		}
 		if (this.store && !this.store.lost()) this.save();
 		await this.saving;
+		if (this.store?.lost() === "deleted") {
+			this.search();
+			return null;
+		}
 		if (!this.saves) this.missed = this.told.why;
 		return this.told.state === "on" ? null : this.told.why;
 	}
@@ -712,6 +716,7 @@ var Reading = class {
 	}
 };
 // ../library/src/reader/store.ts
+var NAME = "leafpeek:";
 var FILES = "files";
 var LIST = "/list";
 /** Opens a part's database, and makes it when there is none. */
@@ -725,7 +730,7 @@ function findStore(part, browsers = indexedDB) {
 function opened(part, make, browsers) {
 	return new Promise((done, fail) => {
 		let none = false;
-		const opening = browsers.open(`leafpeek:${part}`, 1);
+		const opening = browsers.open(NAME + part, 1);
 		opening.onupgradeneeded = () => {
 			if (make) return void opening.result.createObjectStore(FILES);
 			none = true;

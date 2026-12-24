@@ -128,16 +128,20 @@ export class Keeping {
   }
 
   /** Saves whatever is not saved yet, for the last time: LeafPeek must have ended. Null when nothing is left to save, also when nothing was kept before this call, as the page has said then.
-   * Else why it could not be. Then it can be called again. */
+   * Null too when somebody has deleted what was kept: that is what was wanted. Else why it could not be. Then it can be called again. */
   async last(): Promise<string | null> {
     if (!this.saves) return this.missed;
     await this.saving;
-    if (this.store?.lost()) {
+    if (this.store?.lost() === "closed") {
       this.search();
       await this.saving;
     }
     if (this.store && !this.store.lost()) this.save();
     await this.saving;
+    if (this.store?.lost() === "deleted") { // before this call, or while it saved
+      this.search();
+      return null;
+    }
     if (!this.saves) this.missed = this.told.why;
     return this.told.state === "on" ? null : this.told.why;
   }
