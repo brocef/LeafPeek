@@ -179,7 +179,7 @@ New tests are in `tests/test_needed.py` unless another file is named.
 2. **The event `new_item`** is told from NPC shops, descriptions and gain messages (`engine/learning.py`), so a plugin that asks for it gets these three panels.
 3. **The words for `docs/privacy.md`,** in place of those in section 8:
 
-   > **LeafPeek reads what a plugin that is on needs.** It always reads the status bar and the minimap. It reads your inventory, NPC shops, players' shops, item descriptions and the gain messages only while a plugin that is on needs them, and "What is read" on the Overview says which are not read. It does look where these windows are and whether they are open: so that nothing is drawn over them, to see that you are there, and so that what you buy or sell is not counted as found.
+   > **While it runs with its plugins, LeafPeek reads what a plugin that is on needs.** It always reads the status bar and the minimap. It reads your inventory, NPC shops, players' shops, item descriptions and the gain messages only while a plugin that is on needs them, and "What is read" on the Overview says which are not read. It does look for where these windows are, also when it does not read them: so that the overlay can keep clear of them, and so that plugins know that one is open.
    >
    > With both plugins on, as at first, everything is read. A plugin of somebody else that does not say what it needs gets everything too, and so do the commands `leafpeek read`, `events` and `record` and programs of others that use LeafPeek. The pictures themselves are always whole, and so are the recordings.
 
@@ -191,3 +191,11 @@ New tests are in `tests/test_needed.py` unless another file is named.
 8. **The sentence for a silent plugin** also has to fit a slip in `reads`: *"Everything is read while Kill Counter is on, since LeafPeek cannot tell what it needs."*
 9. **Section 4, one more line:** with the gain messages unread, no debug picture of a message line that does not read is saved.
 10. **Plan:** the example plugin in `docs/for-developers.md` gets `reads: []`. `tools/build_reader.py` packs three `plugin.yaml` files; the Development plugin's goes in only with `--development`.
+
+### From the second look, on Windows
+
+11. **`docs/privacy.md` on the small pictures of items** ("No setting turns this off") is corrected in step 3 as well: none is kept while no plugin that is on needs the inventory or NPC shops. Criterion 14 allows this change.
+12. **`not_needed` is said only of a panel that was found.** One that is not open keeps `not_open`, also when nobody needs it, since item pictures are learned only while no description is open. Test, beside criterion 9: a plugin that needs only the inventory and NPC shops learns pictures while no description is open.
+13. **Goal 5 has one exception,** which the spec of the pause already allows: with the Market Analyzer off, turning the pages of one player's shop is no sign of the player, so the Tracker can wait meanwhile. `docs/bundled-plugins.md` names it.
+14. **Criterion 6** holds for lines that read in the first picture. An old line that did not read there can be told with the second. A Tracker that was just turned on is paused, so nothing is counted from it.
+15. **Development reports** count values that nobody needs neither as read nor as unread.
