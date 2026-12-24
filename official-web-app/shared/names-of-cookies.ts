@@ -10,8 +10,9 @@ const NUMBER = 1;
 export const NOW = `${PREFIX}-now${NUMBER}`;
 
 const SESSION = new RegExp(`^${PREFIX}(?=$|\\.\\d+$)`);
-/** Of a sign-in that was begun: what ties it to this browser until the player comes back from Discord. The library has three such names. */
-const ATTEMPT = new RegExp(`^${PREFIX}-.*code-verifier$`);
+/** Of a sign-in that was begun: what ties it to this browser until the player comes back from Discord. The library has these three names, and no other counts:
+ * one with an odd character could not be cleared. */
+const ATTEMPT = new RegExp(`^${PREFIX}-(?:flows-|flow-[A-Za-z0-9_-]{8,64}-)?code-verifier$`);
 const OWN = new RegExp(`^${PREFIX}-(?:in\\d+-[0-9a-f]{32}(?:\\.\\d+)?|now\\d+)$`);
 const TEXT = /^[0-9a-f]{32}$/;
 

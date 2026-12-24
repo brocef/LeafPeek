@@ -222,6 +222,7 @@ Decided by the owner on 2026-12-23: Supabase signs players in. The more that Sup
   player before touches only what counts no more.
     - **Only the end of a sign-in writes `-now1`, as the first of its cookies,** and nothing clears or renews it: such an answer could be the late one. So it stays after signing out, and runs out 400 days after signing in, which is the longest that browsers keep a cookie.
     - **Whatever counts no more is cleared** with the next answer. A sign-in of which only some pieces have arrived is cleared by nobody.
+    - **The cookies of an attempt** (`…-code-verifier`) are cleared only by the end of a sign-in that went well. So after "Cancel" at Discord they stay, for up to 400 days. Their names are the same for every attempt.
     - **Without `-now1` the name from before counts,** so nobody was signed out by the change.
     - **The number in the names is raised before the site goes forward again after it went back** to a version that does not know them (`docs/official-site.md`).
     - **The end of an earlier sign-in that arrives late still counts,** since it is a new sign-in too.
@@ -237,7 +238,7 @@ Decided by the owner on 2026-12-23: Supabase signs players in. The more that Sup
 - **Whose account it is, Supabase says, and never the page.** The app asks who the cookies are of, and deletes that account with its own key. A player's pass opens no such address at Supabase.
 - **The form names the account that the page shows,** which can only stop a deletion. When the browser's cookie is another account's by now, both stay, and the answer is 409.
 - **Only a POST from our own pages counts,** as for signing out. No link and no other site can delete anything.
-- **204 means that the account is gone,** also when it was gone before: an answer can get lost, and the player presses again. Only a pass that had run out before a press whose answer was lost cannot be told from a sign-in that has ended: 401. **401** means that nobody is signed in, and **503** that nobody can say. With 401 and 409 this press deleted nothing. With 503 and 409 no cookie changes, but for a renewed pass from `proxy.ts`, so that the next press can find out.
+- **204 means that the account is gone,** also when it was gone before: an answer can get lost, and the player presses again. Only a pass that had run out before a press whose answer was lost cannot be told from a sign-in that has ended: 401. **401** means that nobody is signed in, and **503** that nobody can say. With 401 and 409 this press deleted nothing. With 503 and 409 the sign-in's cookies stay, so that the next press can find out. `proxy.ts` may renew them, and clears those of earlier sign-ins.
 - **Everything that names a player must hang on the account,** so that it goes with it. `test/database/delete-account.test.ts` looks for the player in every table of both databases afterwards. The note of a sign-in that was broken off is the one exception.
 
 **On the page:**

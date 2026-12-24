@@ -65,6 +65,7 @@ The `1` is the number of these names (section 3). Below, `-now` and `-in-` stand
 - **A sign-out and a deletion clear a sign-in only when it could be read whole.** Else a request that left in between, with half of the new cookies, would clear them.
 - **A page behind a renewal gets `-now` too,** together with the cookies that count. Else it would find nobody.
 - **The cookies of attempts under way** (`…-code-verifier`) are left alone by renewals, sign-outs and deletions. The end of a sign-in that went well clears them all, by the form of their names.
+    - **Known, and left so:** the names of attempts are the same for all. So the late answer to one player's "Sign in" can replace the next player's attempt, who then has to start again at Discord. Nobody gets into another's account.
 - **Supabase's library keeps its own names.** `open` (`:65`) translates between them and those in the browser, and is the only place that knows both.
 
 ### 3. Those who are signed in already

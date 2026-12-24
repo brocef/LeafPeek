@@ -37,6 +37,9 @@ describe("what counts", () => {
   it("are the attempts too, in each of the library's three names, and nothing else that only looks like ours", () => {
     expect(read({ ...ATTEMPTS, "__Host-leafpeek-user": "u", "__Host-leafpeeks": "s", "__host-leafpeek": "l", "__Host-leafpeek.x": "x", leafpeek: "n" })).toEqual({ text: null, library: ATTEMPTS, left: [] });
   });
+
+  it.each(["-a b-code-verifier", "-é-code-verifier", "-user-code-verifier", "-flow-short-code-verifier", `-flow-${"a".repeat(65)}-code-verifier`, "-flow-0a1b 2c3d-code-verifier", "-xcode-verifier"])(
+    "is no attempt that is called %j", (name) => { expect(read({ [`__Host-leafpeek${name}`]: "v" })).toEqual({ text: null, library: {}, left: [] }); });
 });
 
 it("the browser's names are the library's with the text of the sign-in, and those of an attempt stay as they are", () => {

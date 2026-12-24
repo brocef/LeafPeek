@@ -4,7 +4,7 @@ import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { partOf } from "../../shared/part.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
-import { accountOn, nameOn, partOn, type Visitor } from "../visitor.ts";
+import { accountOn, nameOn, ONLY_NOW, partOn, type Visitor } from "../visitor.ts";
 
 const ALREADY = "You were already signed out in this browser. Your other devices may still be signed in: sign in again to sign out everywhere.";
 const SIGNED_OUT = { status: 307, to: "/sign-in" };
@@ -43,7 +43,7 @@ describe("signing out", () => {
     const other = await signedIn();
     const { session } = visitor;
     expect(await visitor.signOut()).toMatchObject({ status: 303, to: "/sign-in" });
-    expect(visitor.cookies.size).toBe(0);
+    expect(visitor.names).toEqual(ONLY_NOW);
     visitor.session = session;
     expect(await news(visitor)).toMatchObject({ status: 401, news: { account: null } });
     visitor.session = session;
@@ -57,7 +57,7 @@ describe("signing out", () => {
     const somebodyElse = await signedIn();
     const { session } = visitor;
     expect(await visitor.signOut("/sign-out/everywhere")).toMatchObject({ status: 303, to: "/sign-in" });
-    expect(visitor.cookies.size).toBe(0);
+    expect(visitor.names).toEqual(ONLY_NOW);
     visitor.session = session;
     for (const ended of [visitor, same]) expect(await news(ended)).toMatchObject({ status: 401, news: { account: null } });
     expect((await news(somebodyElse)).status).toBe(204);
@@ -71,7 +71,7 @@ describe("signing out", () => {
     for (const [path, to] of [["/sign-out", "/sign-in"], ["/sign-out/everywhere", "/sign-in?problem=already_signed_out"]] as const) {
       visitor.session = session;
       expect(await visitor.signOut(path, account)).toMatchObject({ status: 303, to });
-      expect(visitor.cookies.size).toBe(0);
+      expect(visitor.names).toEqual(ONLY_NOW);
       expect(await server.visitor().signOut(path, account)).toMatchObject({ status: 303, to });
       expect((await visitor.go(to)).text.includes(ALREADY)).toBe(path === "/sign-out/everywhere");
     }
@@ -84,7 +84,7 @@ describe("signing out", () => {
     for (const [who, path] of [[visitor, "/sign-out"], [same, "/sign-out/everywhere"]] as const) {
       who.expire();
       expect(await who.signOut(path, account)).toMatchObject({ status: 303, to: "/sign-in" });
-      expect(who.cookies.size).toBe(0);
+      expect(who.names).toEqual(ONLY_NOW);
     }
     expect(await accounts.ask("select from auth.sessions where user_id = $1", [account])).toEqual([]);
   });

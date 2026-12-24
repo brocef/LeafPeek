@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer, type MadeUpDiscord } from "../discord.ts";
 import { Server } from "../server.ts";
-import { BESIDE } from "../settings.ts";
+import { BESIDE, DEVELOPMENT_KEY } from "../settings.ts";
 import { accountOn, cookieOf, nameOn, ONLY_NOW, type Visitor } from "../visitor.ts";
 
 const CANCELLED = "You did not finish at Discord, so you are not signed in.";
@@ -18,7 +18,7 @@ let visitor: Visitor;
 
 beforeAll(async () => {
   [database, accounts] = [await serverDatabase(), signInDatabase()];
-  server = await Server.start(database.address);
+  server = await Server.start(database.address, { SUPABASE_SECRET_KEY: DEVELOPMENT_KEY! }); // with it an account can be deleted
   ({ discord } = server);
 });
 afterAll(async () => {
@@ -236,6 +236,29 @@ describe("the cookies of a sign-in", () => {
       expect(clears(cookies).sort(), path).toEqual(ann.sessionNames.sort());
     }
     expect(await sessions()).toBe(1);
+  });
+
+  it("of an attempt under way are cleared by no renewal, sign-out or deletion, since they can be the next player's by then", async () => {
+    const attempt = "__Host-leafpeek-code-verifier";
+    for (const path of ["/news", "/sign-out", "/sign-out/everywhere", "/delete-account"]) {
+      const who = await signedIn();
+      const account = accountOn(await who.go("/"));
+      const other = server.visitor();
+      await other.start();
+      who.cookies.set(attempt, other.cookies.get(attempt)!);
+      if (path === "/news") who.expire();
+      const { cookies } = await who.go(path, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: `account=${account}` });
+      expect(cookies.length, path).toBeGreaterThan(0); // it renewed the sign-in, or cleared it
+      expect(clears(cookies).filter((name) => name!.endsWith("code-verifier")), path).toEqual([]);
+      expect(who.cookies.has(attempt), path).toBe(true);
+    }
+  });
+
+  it("with an odd name that only looks like an attempt's break no sign-in off, and are not in the log", async () => {
+    const back = await discord.agree(await visitor.start());
+    const cookie = `${cookieOf(visitor)}; __Host-leafpeek-MARKER x-code-verifier=v`;
+    expect(await visitor.go(back, { headers: { cookie } })).toMatchObject({ status: 303, to: "/" });
+    expect(server.next.output).not.toContain("MARKER x");
   });
 
   it("stay as they are when a new sign-in fails, and so does -now", async () => {
