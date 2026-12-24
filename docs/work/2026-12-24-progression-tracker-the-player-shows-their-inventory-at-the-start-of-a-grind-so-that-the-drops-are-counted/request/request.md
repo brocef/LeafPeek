@@ -55,3 +55,15 @@ So the way of telling gained from used that stands above is wrong as an exact co
 - Whether the share of missed EXP messages also holds for items. Both stand in the same few lines and are pushed out in the same way, but an item's line is harder to read. The inventory of things that are only collected gives the second number to compare with.
 - The number of items is not multiplied by it: a guess never stands as a count. It is said beside it, and it is a reason to ask for the inventory.
 - In a party the bonus has a line of its own for each kill, so more lines are pushed out. The recordings say how much more, if one with a party exists.
+
+## Decided by the owner, 2026-12-24
+
+"The messages are a good way to track gains in realtime while the inventory is closed and we can re-sync the true counts once the inventory is open."
+
+So the design begins here:
+
+1. **Inventory closed:** each message adds to the count at once.
+2. **Inventory open:** each tab in sight sets the counts of what lies in it to the true ones, up or down. From there the messages count on.
+3. A count says whether it was seen in the inventory since the last message, or rests on messages after it.
+
+What is left to the spec: a tab that was not shown keeps its count from the messages; a gain whose message comes while the tab is in sight is not counted twice; and what a re-sync does to things that are also used, sold or put away (above).
