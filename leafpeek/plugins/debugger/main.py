@@ -265,9 +265,9 @@ def _a_row(one: Unread) -> bool:
     return (one.reader, one.part) == ("player_shop", "row") and parts.drawable(one.place) and type(one.facts.get("row")) is int and 1 <= one.facts["row"] <= ROWS
 
 
-def unread_rows(state: State, memory: Remembered | None = None, others: Iterable[When] | None = None) -> Iterator[Box | Text | Row]:
+def unread_rows(state: State, memory: Remembered | None = None, taken: Iterable[parts.Edges] = ()) -> Iterator[Box | Text | Row]:
     """Why each row of the player's shop that does not read does not: on the game a line for each row, in the panel one for all rows with the same reason.
-    A row that is remembered keeps its violet outline, and its line says how old it is. `others`: what `unread` gives, whose lines these may not lie over."""
+    A row that is remembered keeps its violet outline, and its line says how old it is. `taken`: where other texts are, over which these lines may not lie."""
     rows = [one for one in state.unread if _a_row(one)]
     if not rows:
         return
@@ -282,8 +282,7 @@ def unread_rows(state: State, memory: Remembered | None = None, others: Iterable
         if k not in since:
             yield Box(place[0], place[1], place[2] - place[0], place[3] - place[1], RED)
     window = parts.edges((area.x, area.y, area.width, area.height)) if area is not None else lines[0].place
-    drawn = [shape for one in (unread(state) if others is None else others) for shape in one.items]
-    yield from parts.rows_beside(lines, window, state, [*parts.details(parts.boxes(state), state.scale), *parts.texts(drawn)])
+    yield from parts.rows_beside(lines, window, state, [*parts.details(parts.boxes(state), state.scale), *taken])
     for (words, code), its in together.items():
         numbers, old = [number for number, _ in its], {}
         for number, how in its:
@@ -293,8 +292,9 @@ def unread_rows(state: State, memory: Remembered | None = None, others: Iterable
         yield Row(f"row{'s' * (len(numbers) > 1)} {parts.listed(numbers)}: {words}{ages} [player_shop row {code}]", tone="bad", mark="none", mono=True, wrap=True)
 
 
-def unread(state: State) -> Iterator[When]:
-    """Why each other part does not read, each reader's in its group: LeafPeek's own item details first, and the others as far as there is room."""
+def unread(state: State, taken: Iterable[parts.Edges] = ()) -> Iterator[When]:
+    """Why each other part does not read, each reader's in its group: LeafPeek's own item details first, and the others as far as there is room.
+    `taken`: where other texts are, over which no line may lie."""
     readers: dict[str, list[Unread]] = {}
     for one in state.unread:
         if not _a_row(one):
@@ -302,7 +302,7 @@ def unread(state: State) -> Iterator[When]:
     if not readers:
         return
     around, letters, outlines, left = parts.boxes(state), parts.MOST_LETTERS, parts.MOST_DRAWN, {}
-    others = parts.details(around, state.scale)
+    others, taken = parts.details(around, state.scale), [*taken]
     for reader, its in sorted(readers.items(), key=lambda one: one[0] != "descriptions"):
         every = parts.said(its, outlines)
         lines, letters = parts.within(every, letters)
@@ -310,25 +310,23 @@ def unread(state: State) -> Iterator[When]:
         if len(lines) < len(every):
             left[group_of(reader)] = left.get(group_of(reader), 0) + sum(len(line.parts) for line in every[len(lines):])
         if lines:
-            drawn = list(parts.beside(lines, around if reader == "descriptions" else [], state, RED, others))
-            others += parts.texts(drawn)
+            drawn = list(parts.beside(lines, around if reader == "descriptions" else [], state, RED, others, taken))
+            taken += parts.texts(drawn)
             yield When([*drawn, *parts.panel(lines)], **{group_of(reader): True})
     for group, count in left.items():
         yield When([Row(f"{count} more parts do not read: too many to show", tone="bad", mark="none", mono=True, wrap=True)], **{group: True})
 
 
-def items(state: State, *, memory: Remembered | None = None, others: Sequence[When] | None = None) -> Iterator[When]:
+def items(state: State, memory: Remembered | None = None) -> Iterator[When]:
     """An outline around each item, and what is known about it in the panel, each kind in its group. With `memory`, a place that something covers is drawn as it was read before, in `REMEMBERED` with its age:
     in a player's shop as long as `RememberedShop` says that the shop shows its page, elsewhere while the list has surely not moved, and there a value not drawn is forgotten.
-    `others`: what `unread` gives of this state, when it is known already."""
+    The rows that do not read are `unread_rows`."""
     if memory is not None:
         memory.follow(state)
     for name, show in ITEMS.items():
         if not _drawn(state, name):
             if memory is not None:
                 memory.forget(name)
-            if name == "player_shop" and state.unread:
-                yield When(unread_rows(state, memory, others), player_shops=True)
             continue
         found = state.values[name]
         # A value not read in the last picture (during an identity check) leaves the memory as it is
@@ -345,8 +343,20 @@ def items(state: State, *, memory: Remembered | None = None, others: Sequence[Wh
         else:
             drawn = show(state.areas[name], found.value, **given)
         yield When(drawn if found.visible else _all_remembered(drawn, _age(state.time, found.read_at)), **{group_of(name): True})
-        if name == "player_shop" and state.unread:
-            yield When(unread_rows(state, memory, others), player_shops=True)
+
+
+def placed(state: State, memory: Remembered | None = None, taken: Iterable[parts.Edges] = ()) -> tuple[list[When], list[When]]:
+    """The items with the lines of the shop's rows that do not read, and the lines of all other parts that do not. The Debugger's own texts have their fixed places, so they come
+    first; then the lines of the other parts, clear of them; then those of the rows, clear of both. `taken`: where still other texts are."""
+    found = [*items(state, memory)]
+    if not state.unread:
+        return found, []
+    taken = [*taken, *parts.texts(shape for one in found for shape in one.items)]
+    others = [*unread(state, taken)]
+    if rows := [*unread_rows(state, memory, [*taken, *parts.texts(shape for one in others for shape in one.items)])]:
+        at = max((n for n, one in enumerate(found, 1) if "player_shops" in one.groups), default=len(found))
+        found.insert(at, When(rows, player_shops=True))  # in the panel they follow the shop's other rows
+    return found, others
 
 
 def numbers(state: State) -> Iterator[Row]:
@@ -439,8 +449,9 @@ for kind in ("level_up", "died", "death_updated", "revived", "stint_started", "s
 
 @plugin.draw
 def draw(state: State) -> list[When]:
-    others = list(unread(state))  # placed first: the lines of a shop's rows keep clear of them
-    return [*boxes(state), When(noticed(last, state.time), recent_events=True), *items(state, memory=seen, others=others), When(numbers(state), descriptions=True), *others]
+    areas = [*boxes(state)]
+    found, others = placed(state, seen, parts.texts(shape for one in areas for shape in one.items) if state.unread else ())
+    return [*areas, When(noticed(last, state.time), recent_events=True), *found, When(numbers(state), descriptions=True), *others]
 
 
 if __name__ == "__main__":

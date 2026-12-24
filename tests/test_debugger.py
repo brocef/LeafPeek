@@ -38,7 +38,7 @@ def boxes(state):
 
 
 def items(state, memory=None):
-    return on_display(main.items(state, memory=memory))
+    return on_display(main.placed(state, memory)[0])
 
 
 def test_the_values_are_printed_above_their_places():

@@ -438,14 +438,14 @@ FAR = Area(900, 100, 1024, 800, "", 2)  # with room on its left
 
 def rows_said(state, memory):
     """The lines on the game with their colours, the panel's rows with a tone, and the outlines by their row."""
-    items = on_display(main.items(state, memory=memory))
+    items = on_display(main.placed(state, memory)[0])
     return ([(one.text, one.colour) for one in items if isinstance(one, Text) and "[" in one.text], [one.parts[0] for one in items if isinstance(one, Row) and one.tone],
             [(int((one.y - 312 - state.areas["player_shop"].y) // 80) + 1, one.colour) for one in items if isinstance(one, Box)])
 
 
 def test_a_covered_row_says_why_and_a_remembered_one_how_old_it_is():
     memory = main.Remembered()
-    list(main.items(shop_state(_covered(SIX_ROWS, 4), 1.0, area=FAR), memory=memory))
+    list(main.placed(shop_state(_covered(SIX_ROWS, 4), 1.0, area=FAR), memory)[0])
     game, panel, outlined = rows_said(shop_state(_covered(SIX_ROWS, 2, 4), 3.0, area=FAR), memory)
     assert game == [("3. covered, nothing read; from 2 s ago [row covered]", main.REMEMBERED), ("5. covered, nothing read [row covered]", main.RED)]
     assert panel == ["rows 3 and 5: covered, nothing read; 3 from 2 s ago [player_shop row covered]"]
@@ -461,7 +461,7 @@ def test_rows_with_different_reasons_have_a_line_each_in_the_panel():
 
 def test_a_place_past_the_list_s_end_says_so():
     memory = main.Remembered()
-    list(main.items(shop_state(SIX_ROWS[:2], 1.0), memory=memory))
+    list(main.placed(shop_state(SIX_ROWS[:2], 1.0), memory)[0])
     game, panel, _ = rows_said(shop_state([*SIX_ROWS[:2], None], 1.5), memory)
     assert game == [(f"3. covered, nothing read; {main.PAST_THE_END} [row covered]", main.RED)]
     assert panel == [f"row 3: covered, nothing read; {main.PAST_THE_END} [player_shop row covered]"]
@@ -488,7 +488,7 @@ def test_rows_are_named_beside_a_value_that_is_not_accepted_now(age, colour):
 @pytest.mark.parametrize("left, side", [(900, "left"), (200, "right"), (1500, "left"), (0, "right")])
 def test_a_shop_s_lines_stand_beside_its_window(left, side):
     state = shop_state([None] * 6, 1.0, area=Area(left, 100, 1024, 800, "", 2))
-    lines = [_rect(one) for one in on_display(main.items(state, memory=main.Remembered())) if isinstance(one, Text)]
+    lines = [_rect(one) for one in on_display(main.placed(state, main.Remembered())[0]) if isinstance(one, Text)]
     assert len(lines) == 6 and not any(_meet(a, b) for a, b in combinations(lines, 2))
     assert all(line[2] <= left if side == "left" else line[0] >= left + 1024 for line in lines)
     assert all(abs((line[1] + line[3]) / 2 - (100 + 312 + 80 * n + 36)) < 1 for n, line in enumerate(lines))  # level with its row
@@ -497,7 +497,7 @@ def test_a_shop_s_lines_stand_beside_its_window(left, side):
 def test_without_room_beside_the_window_the_lines_do_not_lie_over_the_rows():
     state = shop_state([None] * 6, 1.0, area=Area(100, 100, 1024, 800, "", 2))
     state = replace(state, areas={**state.areas, "exp_text": Area(0, 0, 1130, 900, "", 2)})
-    lines = [_rect(one) for one in on_display(main.items(state, memory=main.Remembered())) if isinstance(one, Text)]
+    lines = [_rect(one) for one in on_display(main.placed(state, main.Remembered())[0]) if isinstance(one, Text)]
     assert len(lines) == 6 and all(100 + 10 + 398 <= line[0] < 100 + 1024 for line in lines)
 
 
@@ -521,7 +521,7 @@ def shop_and_details(size, *rows, left=None, mouse=(29, 3), text_size=1.0, scale
     memory = main.Remembered()
     value = {**KEY, "rows": SIX_ROWS, "covered": [None] * 6}
     if remembered:
-        list(main.items(State(1.0, {"player_shop": Value(value, 1.0, True)}, areas, scale, text_size, picture_time=1.0), memory=memory))
+        list(main.placed(State(1.0, {"player_shop": Value(value, 1.0, True)}, areas, scale, text_size, picture_time=1.0), memory)[0])
     unread = [Unread("player_shop", "row", "covered", {"row": n, **its}, tuple(scale * v for v in (left + 5, 256 + 40 * (n - 1), 199, 36))) for n, its in rows]
     areas = {**areas, "descriptions": Area(scale * x, scale * y, scale * min(480, size[0] - x), scale * min(380, size[1] - y), "unreadable", scale)}
     values = {"player_shop": Value({**value, "rows": _covered(SIX_ROWS, *(n - 1 for n in facts)), "covered": [True if n + 1 in facts else None for n in range(6)]}, 2.0, True),
@@ -535,7 +535,7 @@ NOTHING, NO_PRICE, NO_COUNT = {"name": "not_read", "price": "not_read"}, {"name"
 def of_rows(state, memory):
     """The texts about the rows that do not read, by the row's number: its line, or its number alone."""
     found = {}
-    for one in on_display(main.items(state, memory=memory)):
+    for one in on_display(main.placed(state, memory)[0]):
         if isinstance(one, Text) and one.size != 8 * state.scale or isinstance(one, Text) and one.colour == main.RED:
             found[int(one.text.split(".")[0])] = one
     return found
@@ -549,7 +549,7 @@ def test_no_row_s_line_lies_over_the_item_details_or_their_lines(size, left, sca
         state, memory = shop_and_details(size, *rows, left=left, mouse=(29, row), text_size=text_size, scale=scale, parts=parts, remembered=remembered)
         case, box = (row, facts, parts, remembered), _whole(words.boxes(state)[0], scale)
         lines = {n: _rect(one) for n, one in of_rows(state, memory).items() if "." in one.text}
-        others = [_rect(one) for one in on_display(main.unread(state)) if isinstance(one, Text)]
+        others = [_rect(one) for one in on_display(main.placed(state, memory)[1]) if isinstance(one, Text)]
         assert all(_inside(line, size, scale) for line in [*lines.values(), *others]), case
         assert not any(_meet(line, one) for line in lines.values() for one in [box, *others]) and not any(_meet(a, b) for a, b in combinations(lines.values(), 2)), case
         for n, line in lines.items():  # level with its row, and not over any
@@ -565,7 +565,7 @@ def test_one_longer_reason_moves_no_line_to_the_other_side():
     found = of_rows(state, memory)
     assert {n: found[n] for n in (3, 4)} == before and all(one.text.endswith("from 1 s ago [row covered]") for one in before.values())
     assert found[2].text == "2. covered: name and price read, count not read; from 1 s ago" and _rect(found[2])[2] <= 2 * 330
-    assert "row 2: covered: name and price read, count not read; from 1 s ago [player_shop row covered]" in [one.parts[0] for one in on_display(main.items(state, memory=memory)) if isinstance(one, Row)]
+    assert "row 2: covered: name and price read, count not read; from 1 s ago [player_shop row covered]" in [one.parts[0] for one in on_display(main.placed(state, memory)[0]) if isinstance(one, Row)]
 
 
 @pytest.mark.parametrize("room, said", [
@@ -576,7 +576,7 @@ def test_a_line_is_shortened_as_far_as_it_must_be(room, said):
     state, memory = shop_and_details((room + 512, 720), (2, NO_COUNT), left=room, mouse=(203, 1), parts=0)
     found = of_rows(state, memory)
     assert (found[2].text if 2 in found else None) == said
-    drawn = on_display(main.items(state, memory=memory))
+    drawn = on_display(main.placed(state, memory)[0])
     assert "row 2: covered: name and price read, count not read; from 1 s ago [player_shop row covered]" in [one.parts[0] for one in drawn if isinstance(one, Row)]
     assert [(one.text, one.colour) for one in drawn if isinstance(one, Text) and one.text == "2"] == [("2", main.REMEMBERED)]
 
@@ -591,9 +591,49 @@ def test_a_line_moves_within_its_row_before_it_is_shortened():
         assert text.text == "1. covered, nothing read [row covered]" and text.y == pytest.approx(top) and text.right
 
 
+def drawn_whole(state):
+    """All texts on the game: the Debugger's own, and the lines and letters about what does not read."""
+    texts = [one for one in on_display(main.draw(state)) if isinstance(one, Text)]
+    ours = [one for one in texts if ". " in one.text[:5] or one.text in "abcdefghijklmnopqr"]
+    return [one for one in texts if one not in ours], ours
+
+
+@pytest.mark.parametrize("text_size", [1.0, 1.5, 2.0])
+def test_no_line_lies_over_the_debugger_s_own_texts(text_size, monkeypatch):
+    """HP, MP and EXP at the picture's foot, beside and below item details, and the numbers of an inventory right of a shop."""
+    for left, row, foot in product((0, 256, 512), (1, 3, 5), (600, 640, 700)):
+        state, memory = shop_and_details((1024, 768), (row, NO_COUNT), (row + 1, NOTHING), left=left, mouse=(29, row), text_size=text_size)
+        x, y = state.areas["descriptions"].x, state.areas["descriptions"].y
+        areas = {**state.areas, "hp_text": Area(x + 230, y + 130, 90, 12, "", 1), "mp_text": Area(x - 120, y + 60, 90, 12, "", 1), "exp_text": Area(x, foot, 90, 12, "", 1),
+                 "gain_lines": Area(824, 668, 200, 100, "", 1), "inventory": Area(left + 520, 240, 180, 260, "", 1)}
+        slots = [{"place": [6 + 36 * (n % 5), 6 + 36 * (n // 5), 32, 32], "name": None, "covered": True, "empty": False} for n in range(30)]
+        values = {**state.values, **{name: Value(v, 2.0, True) for name, v in (("hp", 812), ("hp_max", 950), ("mp", 5), ("mp_max", 250), ("exp", 1234), ("exp_percent", 12.34), ("inventory", {"tab": "etc", "mesos": 5, "slots": slots}))}}
+        monkeypatch.setattr(main, "seen", memory)
+        own, ours = drawn_whole(replace(state, areas=areas, values=values))
+        assert len(own) > 6 and ours
+        assert not any(_meet(_rect(a), _rect(b)) for a in ours for b in own), (left, row, foot, [(a.text, b.text) for a in ours for b in own if _meet(_rect(a), _rect(b))])
+
+
+def test_a_line_that_has_no_room_beside_the_debugger_s_own_texts_is_only_in_the_panel():
+    """Each place of the line is taken by a text, so its part keeps its outline and its letter."""
+    state = with_boxes(400, count=1)
+    line, = [one for one in on_display(main.unread(state)) if isinstance(one, Text) and len(one.text) > 3]
+    taken = [(0, 0, 395, 720), (627, 0, 1280, 100), (660, 100, 1280, 720), (0, 0, 1280, 185), (0, 470, 1280, 720)]
+    drawn = on_display(main.unread(state, taken))
+    texts = [one for one in drawn if isinstance(one, Text)]
+    assert line.text.startswith("a. ") and [one.text for one in texts] == ["a"] and not any(_meet(_rect(texts[0]), one) for one in taken)
+    assert len([one for one in drawn if isinstance(one, Box)]) == 1 and "letters_unread" in next(one.parts[0] for one in drawn if isinstance(one, Row))
+
+
+def test_the_rows_that_do_not_read_follow_the_shop_s_rows_in_the_panel():
+    state, memory = shop_and_details((1280, 720), (2, NOTHING))
+    drawn = [one for one in main.placed(state, memory)[0] if "player_shops" in one.groups]
+    assert len(drawn) == 2 and any(isinstance(one, Row) and "[player_shop row covered]" in one.parts[0] for one in drawn[1].items)
+
+
 def test_a_row_whose_page_was_perhaps_left_says_so_on_the_game_too():
     memory = main.Remembered()
-    list(main.items(shop_state(SIX_ROWS, 1.0, area=FAR), memory=memory))
+    list(main.placed(shop_state(SIX_ROWS, 1.0, area=FAR), memory)[0])
     game, panel, _ = rows_said(shop_state(_covered(SIX_ROWS, 2), 5.0, area=FAR), memory)
     assert game == [("3. covered, nothing read; from 4 s ago, page perhaps left since [row covered]", main.REMEMBERED)]
     assert panel == ["row 3: covered, nothing read; from 4 s ago, page perhaps left since [player_shop row covered]"]
@@ -611,7 +651,7 @@ def test_a_row_without_any_room_has_its_number_and_no_line():
     state, memory = shop_and_details((512 + 14, 720), (2, NOTHING), left=14, mouse=(203, 1), remembered=False)
     one = of_rows(state, memory)[2]
     assert one.text == "2" and _inside(_rect(one), (526, 720)) and not _meet(_rect(one), words.boxes(state)[0])
-    assert "row 2: covered, nothing read [player_shop row covered]" in [one.parts[0] for one in on_display(main.items(state, memory=memory)) if isinstance(one, Row)]
+    assert "row 2: covered, nothing read [player_shop row covered]" in [one.parts[0] for one in on_display(main.placed(state, memory)[0]) if isinstance(one, Row)]
 
 
 def test_the_lines_of_a_box_that_nothing_reads_of_and_a_shop_s_rows():

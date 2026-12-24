@@ -5,6 +5,7 @@ come from `State.unread` (docs/plugins.md, "Parts that do not read"), each pictu
   The words say what the reader saw where it gives that code, and no more: `tests/test_debugger_unread.py` has a picture for each.
 - **Parts of one kind that fail for one reason are one line,** which names each of them. Every one keeps its outline.
 - **On the game** the lines stand beside the open boxes, or beside the shop's window, and never over the item details or over a line that is there already (`free`).
+  Nor do they lie over the other texts that the Debugger draws in that picture (`taken`), such as HP or a row's number.
   A line that cannot stand level with its part has a letter, which stands at the part's height too. At most `MOST_LABELS` lines are drawn for one reader,
   and the last one says how many more the panel has.
 - **Without room** a line is shortened before it changes sides, and left out where even that does not fit. A row of a shop then has its number alone, another part its letter,
@@ -305,8 +306,9 @@ def texts(drawn: Iterable[Any]) -> list[Edges]:
     return [rect(one.x, one.y, one.text, one.size, one.right) for one in drawn if isinstance(one, Text)]
 
 
-def beside(lines: Sequence[Said], around: Sequence[Edges], state: State, colour: str, others: Sequence[Edges] = ()) -> Iterator[Box | Text]:
-    """The lines of one reader on the game: an outline at each place, and the words beside `around`, the boxes they are about. `others`: what they may not lie over.
+def beside(lines: Sequence[Said], around: Sequence[Edges], state: State, colour: str, others: Sequence[Edges] = (), taken: Sequence[Edges] = ()) -> Iterator[Box | Text]:
+    """The lines of one reader on the game: an outline at each place, and the words beside `around`, the boxes they are about. They lie over none of `others`, nor, like
+    the letters, over the texts at `taken`.
     Where there is no room for the words, each part has its letter, and the panel says the rest."""
     unit, size, end = state.scale, 10 * state.scale * state.text_size, picture_end(state)
     placed = [(number, line) for number, line in enumerate(lines) if line.places]
@@ -321,7 +323,7 @@ def beside(lines: Sequence[Said], around: Sequence[Edges], state: State, colour:
     more = [f"{len(placed) - len(shown)} more in the Debugger's panel"] if len(shown) < len(placed) else []
     every = [*around, *(place for _, line in placed for place in line.places)]
     wanted = [(line.places[0][1] + line.places[0][3] - size * LINE) / 2 for _, line in shown]
-    blocked = [*others, *(_whole(box, unit) for box in around)]
+    blocked = [*others, *taken, *(_whole(box, unit) for box in around)]
     side, column = next(((side, column) for side, column in _columns([[*whole, *more], [*plain, *more]], every, bool(around), wanted, unit, size, end)
                          if all(free(rect(x, y, text, size, side == "left"), end, blocked) for x, y, text in column)), ("", []))
     drawn = []
@@ -334,7 +336,7 @@ def beside(lines: Sequence[Said], around: Sequence[Edges], state: State, colour:
         beside_it = side == "right" and own[2] >= right - 1 or side == "left" and own[0] <= left + 1
         if n >= len(shown) or len(line.places) > 1 or not beside_it or abs(column[n][1] - wanted[n]) > unit:
             for place in line.places:
-                if (letter := _letter(tag(number), place, own, unit, colour, end, drawn)) is not None:
+                if (letter := _letter(tag(number), place, own, unit, colour, end, [*taken, *drawn])) is not None:
                     yield letter
                     drawn.append(rect(letter.x, letter.y, letter.text, letter.size, letter.right))
 
@@ -424,8 +426,10 @@ def rows_beside(rows: Sequence[ShopRow], window: Edges, state: State, others: Se
         _, top, _, bottom = row.place
         middle, small = (top + bottom - height) / 2, 8 * unit
         levels = (middle, top, bottom - height) if height < bottom - top else (middle,)
+        lowest, highest = max(bottom, levels[0] + height), min(top, levels[0])
+        near = [one for one in others if one[1] < lowest and one[3] > highest]
         tries = [*product((left, right), row.forms, levels), *product((left, right), (row.short,), levels), *product((inside,), (*row.forms, row.short), levels)]
-        found = next((Text(x, y, text, row.colour, size, right=over) for (x, over), text, y in tries if free(rect(x, y, text, size, over), end, others)), None)
+        found = next((Text(x, y, text, row.colour, size, right=over) for (x, over), text, y in tries if free(rect(x, y, text, size, over), end, near)), None)
         if found is None:
             if row.since:
                 continue
