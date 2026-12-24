@@ -1,0 +1,264 @@
+// @vitest-environment node
+// One store made of two copies (src/reader/pair.ts), with made-up copies. tests/test_store_in_browser.py has the real ones, in a browser that is killed.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Pair } from "../../src/reader/pair.js";
+import type { Copy, List, Store } from "../../src/reader/store.js";
+import { bytes, MadeUpStore } from "./made-up-store.js";
+
+/** A place for one copy. `there` is what lies in it, and null when nothing does. */
+class Place implements Copy {
+  there: MadeUpStore | null = null;
+  open = vi.fn(async (): Promise<Store> => (this.there ??= new MadeUpStore()));
+  find = vi.fn(async (): Promise<Store | null> => this.there);
+  remove = vi.fn(async () => { this.there = null; });
+  /** As a save with this count left it. */
+  holds(count: number, files: Record<string, string>): MadeUpStore {
+    this.there = new MadeUpStore();
+    this.there.fill(files);
+    this.there.held = { ...this.there.held!, count, savedAt: count };
+    return this.there;
+  }
+}
+const listOf = (files: Record<string, string>, savedAt = 100): List => ({ format: 1, savedAt, files: new Map(Object.entries(files).map(([path, what]) => [path, what.length])) });
+const map = (files: Record<string, string>) => new Map(Object.entries(files).map(([path, what]) => [path, bytes(what)]));
+const settled = async () => { for (let turn = 0; turn < 50; turn++) await Promise.resolve(); };
+
+let first: Place, second: Place, pair: Pair, now: number, warn: ReturnType<typeof vi.fn<(line: string) => void>>;
+beforeEach(() => {
+  [first, second, now, warn] = [new Place(), new Place(), 0, vi.fn<(line: string) => void>()];
+  pair = new Pair([first, second], () => now, warn);
+});
+const held = async (store: Store) => ({ at: (await store.list())?.savedAt, paths: (await store.paths()).sort() });
+
+describe("what is taken at the start", () => {
+  it("nothing, when both are empty", async () => {
+    const store = await pair.open();
+    expect([await store.list(), await store.paths(), store.behind()]).toEqual([null, [], false]);
+  });
+
+  it.each([[7, 8], [8, 7]])("the one with the higher count, of %i and %i, whatever the clock said", async (one, two) => {
+    first.holds(one, { a: "1" }).held!.savedAt = 100 - one;
+    second.holds(two, { a: "2" }).held!.savedAt = 100 - two;
+    const store = await pair.open();
+    expect([(await store.list())!.count, store.behind()]).toEqual([8, true]);
+  });
+
+  it("the first of two that are alike, and none is behind", async () => {
+    first.holds(7, { a: "one" });
+    second.holds(7, { a: "one" });
+    const store = await pair.open();
+    vi.spyOn(second.there!, "read");
+    await store.read("a");
+    expect([store.behind(), vi.mocked(second.there!.read).mock.calls.length]).toEqual([false, 0]);
+  });
+
+  const HARMS: [string, (there: MadeUpStore) => void][] = [["lacks a file", (there) => void there.files.delete("b")], ["has a file cut short", (there) => void there.files.set("b", bytes("t"))],
+    ["has a file that cannot be read", (there) => void there.unreadable.add("b")], ["has a file that is not listed", (there) => void there.files.set("c", bytes("?"))]];
+  it.each(HARMS)("the other one, when the newest %s and the other is whole and one save behind at most", async (_, harm) => {
+    for (const behind of [0, 1]) {
+      harm(first.holds(8, { a: "new", b: "two" }));
+      second.holds(8 - behind, { a: "old", b: "two" });
+      const store = await new Pair([first, second], () => now, warn).open();
+      expect([await held(store), store.behind()]).toEqual([{ at: 8 - behind, paths: ["a", "b"] }, true]);
+    }
+  });
+
+  it("the damaged newest, when the other is older than one save, or is of another format: the player is asked", async () => {
+    first.holds(8, { a: "new", b: "two" }).files.delete("b");
+    second.holds(6, { a: "old", b: "two" });
+    expect(await held(await pair.open())).toEqual({ at: 8, paths: ["a"] });
+    first.there!.held!.format = 2;
+    second.there!.held!.count = 7;
+    expect(await held(await new Pair([first, second], () => now, warn).open())).toEqual({ at: 8, paths: ["a"] });
+  });
+
+  it("whichever holds something, when the other is empty, also when that is damaged and has no list", async () => {
+    second.holds(3, { a: "one" });
+    expect(await held(await pair.open())).toEqual({ at: 3, paths: ["a"] });
+    second.there!.held = null;
+    expect(await held(await new Pair([first, second], () => now, warn).open())).toEqual({ at: undefined, paths: ["a"] });
+  });
+
+  it("an empty save that is the newest: what was deleted does not come back out of the other one", async () => {
+    first.holds(9, {});
+    second.holds(8, { a: "one" });
+    const store = await pair.open();
+    expect(await held(store)).toEqual({ at: 9, paths: [] });
+    await store.save(new Map(), [], listOf({}));
+    expect(second.there!.all()).toEqual({});
+  });
+
+  it("changes nothing", async () => {
+    first.holds(8, { a: "new" });
+    second.holds(3, { a: "old" });
+    await pair.open();
+    expect([first.there!.save.mock.calls.length, second.there!.save.mock.calls.length]).toEqual([0, 0]);
+  });
+
+  it("the first alone, when the second does not open; but nothing when the first is empty then, since the second may hold everything", async () => {
+    second.open.mockRejectedValue(new Error("the bucket does not open"));
+    await expect(pair.open()).rejects.toThrow("the bucket does not open");
+    first.holds(3, { a: "one" });
+    const store = await pair.open();
+    await store.save(map({ a: "ONE" }), [], listOf({ a: "ONE" }));
+    expect([first.there!.all(), store.behind(), warn.mock.calls.length]).toEqual([{ a: "ONE" }, false, 1]);
+  });
+
+  it("nothing, when the first does not open or its list cannot be read: it may be the newest", async () => {
+    second.holds(3, { a: "one" });
+    first.open.mockRejectedValueOnce(new Error("the database does not open"));
+    await expect(pair.open()).rejects.toThrow("the database does not open");
+    first.holds(4, { a: "new" }).list = async () => { throw new Error("the list cannot be read"); };
+    await expect(pair.open()).rejects.toThrow("the list cannot be read");
+  });
+
+  it("the only one, where a browser has no second storage", async () => {
+    const store = await new Pair([first]).open();
+    expect(store).toBe(first.there);
+  });
+});
+
+describe("saving", () => {
+  it("into one after the other, and it is done only when both have it", async () => {
+    const store = await pair.open(), done = vi.fn(), [one, two] = [first.there!, second.there!];
+    one.waits = two.waits = true;
+    const saving = store.save(map({ a: "one" }), [], listOf({ a: "one" })).then(done);
+    await settled();
+    expect([one.save.mock.calls.length, two.save.mock.calls.length]).toEqual([1, 0]);
+    one.settle();
+    await settled();
+    expect([one.all(), two.save.mock.calls.length, two.all(), done.mock.calls.length]).toEqual([{ a: "one" }, 1, {}, 0]);
+    two.settle();
+    await saving;
+    expect([two.all(), one.held!.count, two.held!.count]).toEqual([{ a: "one" }, 1, 1]);
+  });
+
+  it("only what changed, and what is gone, with a count that grows", async () => {
+    first.holds(7, { a: "one", b: "two" });
+    second.holds(7, { a: "one", b: "two" });
+    const store = await pair.open();
+    await store.save(map({ b: "TWO" }), ["a"], listOf({ b: "TWO" }));
+    for (const { there } of [first, second]) {
+      expect([[...there!.save.mock.lastCall![0].keys()], there!.all(), there!.held!.count]).toEqual([["b"], { b: "TWO" }, 8]);
+    }
+  });
+
+  it("first into the one that is behind, and whole: the only whole one must not be the one that is written", async () => {
+    first.holds(8, { a: "one", b: "two" });
+    second.holds(5, { a: "old", x: "gone since" });
+    const store = await pair.open(), [one, two] = [first.there!, second.there!];
+    one.waits = two.waits = true;
+    const saving = store.save(map({ b: "TWO" }), [], listOf({ a: "one", b: "TWO" }));
+    await settled();
+    expect([one.save.mock.calls.length, two.save.mock.calls.length]).toEqual([0, 1]);
+    two.settle();
+    await settled();
+    expect([two.all(), one.save.mock.calls.length, one.all()]).toEqual([{ a: "one", b: "TWO" }, 1, { a: "one", b: "two" }]);
+    one.settle();
+    await saving;
+    expect([one.all(), one.held!.count, two.held!.count, store.behind()]).toEqual([{ a: "one", b: "TWO" }, 9, 9, false]);
+  });
+
+  it.each([["second", () => second, () => first], ["first", () => first, () => second]] as const)("goes on with the other one when the %s refuses, says so once, and tries it again after a minute", async (_, refusing, other) => {
+    const store = await pair.open(), bad = refusing().there!, good = other().there!;
+    bad.refuses = new Error("no room there");
+    await store.save(map({ a: "1", b: "2" }), [], listOf({ a: "1", b: "2" }));
+    expect([good.all(), bad.all(), store.behind()]).toEqual([{ a: "1", b: "2" }, {}, false]);
+    now = 59_999;
+    await store.save(map({ a: "3" }), [], listOf({ a: "3", b: "2" }));
+    expect([bad.save.mock.calls.length, store.behind(), await held(store)]).toEqual([1, false, { at: 100, paths: ["a", "b"] }]);
+    now = 60_000;
+    expect(store.behind()).toBe(true);
+    await store.save(new Map(), [], listOf({ a: "3", b: "2" }));
+    expect([bad.save.mock.calls.length, store.behind()]).toEqual([2, false]);
+    now = 120_000;
+    bad.refuses = null;
+    await store.save(new Map(), [], listOf({ a: "3", b: "2" }));
+    expect([bad.all(), bad.held!.count === good.held!.count, warn.mock.calls]).toEqual([{ a: "3", b: "2" }, true, [[expect.stringContaining("no room there")]]]);
+  });
+
+  it("fails when both refuse, and the next one writes what changed into both", async () => {
+    const store = await pair.open();
+    first.there!.refuses = second.there!.refuses = new Error("the disk is full");
+    await expect(store.save(map({ a: "one" }), [], listOf({ a: "one" }))).rejects.toThrow("the disk is full");
+    first.there!.refuses = second.there!.refuses = null;
+    await store.save(map({ a: "one" }), [], listOf({ a: "one" }));
+    expect([first.there!.all(), second.there!.all()]).toEqual([{ a: "one" }, { a: "one" }]);
+  });
+
+  it.each([["cannot be read", () => void first.there!.unreadable.add("a")], ["was cut short", () => void first.there!.files.set("a", bytes("o"))]])("never passes on a file that %s", async (_, harm) => {
+    first.holds(8, { a: "one", b: "two" });
+    const store = await pair.open();
+    harm();
+    await store.save(map({ b: "TWO" }), [], listOf({ a: "one", b: "TWO" }));
+    expect([second.there!.all(), first.there!.held!.count]).toEqual([{}, 9]);
+  });
+});
+
+describe("a copy that is lost while LeafPeek runs", () => {
+  let store: Store;
+  beforeEach(async () => {
+    first.holds(7, { a: "one" });
+    second.holds(7, { a: "one" });
+    store = await pair.open();
+  });
+
+  it.each([["first", () => first], ["second", () => second]] as const)("deletes the other one too when the %s was deleted, so that nothing comes back at the next visit", async (_, which) => {
+    which().there!.gone = "deleted";
+    which().there = null;
+    expect([store.lost(), store.lost()]).toEqual(["deleted", "deleted"]);
+    await settled();
+    expect([first.there, second.there]).toEqual([null, null]);
+    expect(await new Pair([first, second]).find()).toBeNull();
+  });
+
+  it.each([["first", () => first], ["second", () => second]] as const)("says that it is closed when the %s is, deletes nothing, and finds both again", async (_, which) => {
+    which().there!.gone = "closed";
+    expect(store.lost()).toBe("closed");
+    await settled();
+    expect([first.remove.mock.calls.length, second.remove.mock.calls.length]).toEqual([0, 0]);
+    which().there!.gone = null;
+    const found = (await pair.find())!;
+    expect([found.lost(), await held(found), found.behind()]).toEqual([null, { at: 7, paths: ["a"] }, false]);
+  });
+
+  it.each(["finds both", "finds none", "fails"])("still says so while the search is under way and after it, when that %s", async (how) => {
+    const old = first.there!;
+    old.gone = "closed";
+    if (how === "finds none") first.there = second.there = null;
+    if (how === "fails") first.find.mockRejectedValue(new Error("the database does not open"));
+    const finding = pair.find().catch(() => null);
+    expect(store.lost()).toBe("closed"); // the reader asks after each of its steps
+    await finding;
+    expect([store.lost(), store.behind()]).toEqual(["closed", false]);
+    await expect(store.save(map({ a: "ONE" }), [], listOf({ a: "ONE" }))).resolves.toBeUndefined();
+  });
+
+  it("never makes one anew that is gone: the player may be clearing the site's data", async () => {
+    first.there = null;
+    const found = (await pair.find())!;
+    now = 1_000_000;
+    expect(found.behind()).toBe(false);
+    await found.save(map({ a: "ONE" }), [], listOf({ a: "ONE" }));
+    expect([first.there, second.there!.all(), first.open.mock.calls.length]).toEqual([null, { a: "ONE" }, 1]);
+  });
+
+  it("finds none when both are gone", async () => {
+    first.there = second.there = null;
+    expect(await pair.find()).toBeNull();
+  });
+
+  it("still waits its minute after the browser has closed the one that refused", async () => {
+    second.there!.refuses = new Error("no room there");
+    await store.save(map({ a: "ONE" }), [], listOf({ a: "ONE" }));
+    const found = (await pair.find())!;
+    expect(found.behind()).toBe(false);
+    now = 60_000;
+    expect(found.behind()).toBe(true);
+  });
+
+  it("closes both", () => {
+    store.close();
+    expect([first.there!.close.mock.calls.length, second.there!.close.mock.calls.length]).toEqual([1, 1]);
+  });
+});

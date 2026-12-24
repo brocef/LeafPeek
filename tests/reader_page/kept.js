@@ -1,7 +1,8 @@
 // What LeafPeek's reader keeps between two visits of a page, for tests/test_kept_in_browser.py. A canvas stands in for the game's window. The first visit ends by the browser being killed.
 import { BrowserReader } from "/lib/reader/index.js";
 import { heldElsewhere } from "/lib/reader/hold.js";
-import { openStore } from "/lib/reader/store.js";
+import { Pair } from "/lib/reader/pair.js";
+import { copiesOf, openStore } from "/lib/reader/store.js";
 import { chooseWindow } from "/lib/share/index.js";
 
 const tell = (address, what) => fetch(address, { method: "POST", body: JSON.stringify(what) });
@@ -40,18 +41,28 @@ async function game() {
   navigator.mediaDevices.getDisplayMedia = async () => canvas.captureStream();
 }
 
-/** What the database holds: what the list says, and the names of the files. */
-async function stored() {
-  const store = await openStore(PART), list = await store.list(), paths = (await store.paths()).sort();
+/** What a copy holds: what the list says, and the names of the files. */
+async function holds(copy) {
+  const store = await copy.find();
+  if (!store) return null;
+  const list = await store.list(), paths = (await store.paths()).sort();
   store.close();
-  return { format: list.format, savedAt: list.savedAt, listed: [...list.files.keys()].sort(), paths };
+  return list && { format: list.format, savedAt: list.savedAt, count: list.count, listed: [...list.files.keys()].sort(), paths };
 }
-/** Changes the database behind the reader's back. */
-async function harm(how) {
-  const store = await openStore(PART);
-  const list = await store.list();
-  await how(store, list);
-  store.close();
+/** What both copies hold, which must be the same once the reader has ended. While it runs they can differ by a save. */
+async function stored() {
+  const [one, two] = await Promise.all(copiesOf(PART).map(holds));
+  if (JSON.stringify(one) !== JSON.stringify(two)) throw new Error(`the copies differ: ${JSON.stringify([one, two])}`);
+  return one;
+}
+/** Changes copies behind the reader's back: both, or only the one with this number. */
+async function harm(how, only) {
+  for (const [n, copy] of copiesOf(PART).entries()) {
+    if (only !== undefined && n !== only) continue;
+    const store = await copy.open();
+    await how(store, await store.list());
+    store.close();
+  }
 }
 
 const SETTINGS = "settings/plugins/market_analyzer.yaml";
@@ -110,10 +121,11 @@ async function first() {
   const saved = (after) => until(reader, ({ keeping }) => keeping.savedAt > after && keeping.savedAt);
   const waited = (await saved(changed - 1)) - changed;
   // The session is written by its plugin each 10 seconds only.
-  let now = await stored();
+  const [copy] = copiesOf(PART);
+  let now = await holds(copy);
   while (!now.paths.includes("plugin-data/progression_tracker/current.json")) {
     await saved(now.savedAt);
-    now = await stored();
+    now = await holds(copy);
   }
   await tell("/kill", { databases, nothing, empty, taken, waited, stored: now });
 }
@@ -152,7 +164,26 @@ async function second() {
   letGo();
   seen.saved = { why: await finishing, stage: reader.current().stage, days: await daysKept() };
 
-  // One file is gone.
+  // One of the two copies is gone, and then the other one: nobody is asked, and it is made good though nothing changes.
+  // The refused saves above can have left the second copy behind, so a reader begins and ends first.
+  reader = made(versions[1]);
+  await ready(reader);
+  await reader.finish();
+  await stored();
+  seen.copies = [];
+  for (const copy of copiesOf(PART)) {
+    await copy.remove();
+    const gone = await holds(copy);
+    reader = made(versions[1]);
+    const states = [];
+    const stop = reader.subscribe(() => states.push(reader.current().keeping.state));
+    await ready(reader);
+    const finished = await reader.finish();
+    stop();
+    seen.copies.push({ gone, asked: states.includes("damaged"), finished, days: await daysKept(), whole: (await stored()).paths.includes(SETTINGS) });
+  }
+
+  // One file is gone, from both copies.
   await harm(async (store, list) => store.save(new Map(), [SETTINGS], list));
   const harmed = await stored();
   reader = made(versions[1]);
@@ -177,8 +208,9 @@ async function second() {
   seen.newer.same = JSON.stringify(await stored()) === JSON.stringify(newer);
 
   // The data are deleted while LeafPeek runs, which it notices though nothing changes. Nothing is written back.
-  const remove = () => new Promise((done, fail) => Object.assign(indexedDB.deleteDatabase(`leafpeek:${PART}`), { onsuccess: done, onerror: fail }));
-  await remove();
+  // Only the first copy is deleted, as by a script or by the developer tools. The reader takes the other one away.
+  const remove = () => copiesOf(PART)[0].remove();
+  for (const copy of copiesOf(PART)) await copy.remove();
   reader = made(versions[1]);
   await ready(reader);
   await set(reader, 21);
@@ -186,7 +218,9 @@ async function second() {
   await remove();
   const { why } = (await until(reader, ({ keeping }) => keeping.state === "off" && { keeping })).keeping;
   await set(reader, 22);
-  seen.deleted = { why, finished: await reader.finish(), databases: (await indexedDB.databases()).length };
+  seen.deleted = { why, finished: await reader.finish(), databases: (await indexedDB.databases()).length, second: await holds(copiesOf(PART)[1]) };
+  const left = await new Pair(copiesOf(PART)).find();
+  seen.deleted.left = left && (await left.list()).savedAt;
   await tell("/told", seen);
 }
 

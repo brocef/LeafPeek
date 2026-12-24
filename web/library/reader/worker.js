@@ -1,14 +1,15 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
 // 36d68c00e25fe91d28076cd25301c1b673669001f56d88bf5eefa07fbb0855c9 web/library/src/reader/hold.ts
-// 7428a6d4c4ec88c265e548458ffcf31d07f9b0c1fee4b4f499c551c43d0061d2 web/library/src/reader/keeping.ts
+// 8e7af1db1a4135ecf128b2fd8012a1607a1b2174873f8c09f6226aa07a8ec415 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
+// 11fd49aec50dc1b3f4b780bfa20cbc5cd2f082aad8374f985696170e04496f51 web/library/src/reader/pair.ts
 // 85068117923b750fa635b647e1da76cde0f0ce2b3ee20c4b4828d89dd9db49fe web/library/src/reader/reading.ts
-// 69ba76780a297bcd9370281483e00d80a08321be9aab9271b9225bab4248e8fb web/library/src/reader/store.ts
-// 4409c5ab345bff4d9c9cc7c388852558ad9f47aa2c6c1c08d90e376e38545a95 web/library/src/reader/worker.ts
+// 6b0ab69e39c2eacf29861be757bcc8e4d751df137415efcf3e2943cb7c285e9d web/library/src/reader/store.ts
+// 68974720a5d1097a64d0b275df5464c63529c1fcece81f66c1797eae0b8a42b9 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// 159306ad1112793ce9c74901d1e56100b23d398f14ffd66773efb8e8fc114012 the rest of this file
+// bc25d102f95dc3368399e962950f3747d5a15ee835e6d2cbd7ba29acbbb5ffd3 the rest of this file
 // ../library/src/reader/hold.ts
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
 var PATIENCE = 5e3;
@@ -86,7 +87,7 @@ var EVERY = 1e3;
 var TIMES = 10;
 var LONGEST = 3e4;
 var STUCK = 3e4;
-var AGAIN = 1e4;
+var AGAIN$1 = 1e4;
 var LEFT_OUT = "logs/";
 var words$1 = (error) => {
 	const { name, message } = error ?? {};
@@ -231,7 +232,7 @@ var Keeping = class {
 			}
 			const changed = found.filter((file) => !same(file, this.saved.get(file.path)));
 			const there = new Set(found.map(({ path }) => path)), gone = [...this.saved.keys()].filter((path) => !there.has(path));
-			if (changed.length === 0 && gone.length === 0) return this.say({
+			if (changed.length === 0 && gone.length === 0 && !this.store.behind()) return this.say({
 				state: "on",
 				why: null,
 				...size
@@ -262,7 +263,7 @@ var Keeping = class {
 	}
 	/** The state before stays in the store, whole. */
 	failed(error) {
-		this.due = this.clock() + AGAIN;
+		this.due = this.clock() + AGAIN$1;
 		this.say({
 			state: "failing",
 			why: words$1(error)
@@ -275,7 +276,7 @@ var Keeping = class {
 		this.saving = this.found().then((found) => {
 			if (!found) this.stop(TAKEN_AWAY);
 		}).catch((error) => {
-			this.searchDue = this.clock() + AGAIN;
+			this.searchDue = this.clock() + AGAIN$1;
 			this.failed(error);
 		}).then(() => void (this.saving = null));
 	}
@@ -358,6 +359,139 @@ function tellLines(to, tell) {
 			});
 		};
 	}
+}
+// ../library/src/reader/pair.ts
+var AGAIN = 6e4;
+var NOTHING = -2;
+var Pair = class {
+	copies;
+	clock;
+	warn;
+	/** When a copy that could not be written may be written again. */
+	due = /* @__PURE__ */ new Map();
+	told = false;
+	/** @param copies the first is taken where both are alike. With one alone, this is only that one. */
+	constructor(copies, clock = () => performance.now(), warn = (line) => console.warn(line)) {
+		this.copies = copies;
+		this.clock = clock;
+		this.warn = warn;
+	}
+	/** Makes the copies that are not there, and writes nothing into any. */
+	async open() {
+		return await this.both((copy) => copy.open());
+	}
+	/** Null when there is none. It makes none. */
+	find() {
+		return this.both((copy) => copy.find());
+	}
+	async both(get) {
+		if (this.copies.length === 1) return get(this.copies[0]);
+		const ones = this.copies.map((copy) => ({
+			copy,
+			store: null,
+			behind: false
+		})), [first, second] = ones;
+		let one, two;
+		try {
+			first.store = await get(first.copy);
+			one = await lookAt(first.store);
+			try {
+				second.store = await get(second.copy);
+				two = await lookAt(second.store);
+			} catch (error) {
+				if (one.count === NOTHING) throw error;
+				second.store?.close();
+				second.store = null;
+				two = await lookAt(null);
+				this.say(error);
+			}
+		} catch (error) {
+			for (const { store } of ones) store?.close();
+			throw error;
+		}
+		if (!first.store && !second.store) return null;
+		let taken = !first.store || two.count > one.count ? second : first;
+		const [its, others] = taken === first ? [one, two] : [two, one];
+		if (!its.whole && others.whole && others.count >= its.count - 1 && others.format === its.format) taken = taken === first ? second : first;
+		for (const each of ones) each.behind = each !== taken && !(one.count === two.count && (one.whole && two.whole || one.count === NOTHING));
+		return this.storeOf(ones, Math.max(one.count, two.count, 0));
+	}
+	storeOf(ones, count) {
+		const there = ones.filter((one) => one.store !== null);
+		const newest = () => there.find((one) => !one.behind).store;
+		const late = () => there.filter((one) => one.behind && this.clock() >= (this.due.get(one.copy) ?? 0));
+		let deleting = false;
+		/** Everything, for a copy of which it does not matter what it holds. */
+		async function whole(into, changed, list) {
+			const files = new Map(changed), from = newest();
+			for (const [path, size] of list.files) {
+				if (files.has(path)) continue;
+				const bytes = await from.read(path);
+				if (bytes?.length !== size) throw new Error(`${path} could not be read`);
+				files.set(path, bytes);
+			}
+			await into.save(files, (await into.paths()).filter((path) => !list.files.has(path)), list);
+		}
+		return {
+			list: () => newest().list(),
+			paths: () => newest().paths(),
+			read: (path) => newest().read(path),
+			behind: () => late().length > 0,
+			save: async (changed, gone, list) => {
+				const next = {
+					...list,
+					count: ++count
+				}, failed = [], done = [];
+				let why;
+				for (const one of [...late(), ...there.filter(({ behind }) => !behind)]) try {
+					await (one.behind ? whole(one.store, changed, next) : one.store.save(changed, gone, next));
+					done.push(one);
+				} catch (error) {
+					failed.push(one);
+					why = error;
+				}
+				if (done.length === 0) throw why;
+				for (const one of done) one.behind = false;
+				for (const one of failed) {
+					one.behind = true;
+					this.due.set(one.copy, this.clock() + AGAIN);
+				}
+				if (failed.length > 0) this.say(why);
+			},
+			lost: () => {
+				const how = there.map(({ store }) => store.lost());
+				if (!how.includes("deleted")) return how.includes("closed") ? "closed" : null;
+				if (!deleting) {
+					deleting = true;
+					for (const { store } of there) store.close();
+					for (const { copy } of ones) copy.remove().catch((error) => this.warn(`LeafPeek could not delete a copy of what it kept: ${String(error)}`));
+				}
+				return "deleted";
+			},
+			close: () => there.forEach(({ store }) => store.close())
+		};
+	}
+	say(error) {
+		if (this.told) return;
+		this.told = true;
+		this.warn(`LeafPeek keeps only one copy of its files in this browser for now, since the other one failed: ${String(error)}`);
+	}
+};
+async function lookAt(store) {
+	const list = await store?.list() ?? null, paths = await store?.paths() ?? [];
+	if (list === null) return {
+		count: paths.length === 0 ? NOTHING : -1,
+		format: void 0,
+		whole: false
+	};
+	const files = list.files;
+	let whole = files instanceof Map && files.size === paths.length;
+	for (const path of whole ? paths : []) whole &&= (await store.read(path).catch(() => void 0))?.length === list.files.get(path);
+	return {
+		count: list.count ?? 0,
+		format: list.format,
+		whole
+	};
 }
 // ../library/src/share/newest.ts
 /** Reads every picture of a share as it comes, keeps the newest and closes the others: pictures left open would make the browser stop giving new ones.
@@ -714,6 +848,39 @@ var Reading = class {
 // ../library/src/reader/store.ts
 var FILES = "files";
 var LIST = "/list";
+var SECOND = "leafpeek-second";
+/** Each bucket that was opened, for as long as this worker lives. When only its `indexedDB` is held, no save into it is ever settled after some 60 MB (Chromium 140 and 159). */
+var held = /* @__PURE__ */ new Set();
+/** Where a part's copies lie: in the browser's usual storage, and in a bucket. Only the first where the browser has no buckets. */
+function copiesOf(part) {
+	const { storageBuckets: buckets } = navigator;
+	const first = {
+		open: () => openStore(part),
+		find: () => findStore(part),
+		remove: () => removed(part, indexedDB)
+	};
+	if (!buckets) return [first];
+	const browsers = async () => {
+		const bucket = await buckets.open(SECOND, { durability: "strict" });
+		held.add(bucket);
+		return bucket.indexedDB;
+	};
+	const there = async () => (await buckets.keys()).includes(SECOND);
+	return [first, {
+		open: async () => openStore(part, await browsers()),
+		find: async () => await there() ? findStore(part, await browsers()) : null,
+		remove: async () => {
+			if (await there()) await removed(part, await browsers());
+		}
+	}];
+}
+function removed(part, browsers) {
+	return new Promise((done, fail) => {
+		const removing = browsers.deleteDatabase(`leafpeek:${part}`);
+		removing.onsuccess = () => done();
+		removing.onerror = () => fail(removing.error);
+	});
+}
 /** Opens a part's database, and makes it when there is none. */
 async function openStore(part, browsers = indexedDB) {
 	return await opened(part, true, browsers);
@@ -738,8 +905,8 @@ function opened(part, make, browsers) {
 function storeOf(database) {
 	let lost = null;
 	database.onclose = () => lost = "closed";
-	database.onversionchange = () => {
-		lost = "deleted";
+	database.onversionchange = ({ newVersion }) => {
+		lost = newVersion === null ? "deleted" : "closed";
 		database.close();
 	};
 	const asked = (ask) => new Promise((done, fail) => {
@@ -768,6 +935,7 @@ function storeOf(database) {
 			}
 		}),
 		lost: () => lost,
+		behind: () => false,
 		close: () => database.close()
 	};
 }
@@ -804,10 +972,7 @@ async function load(checking, keep) {
 	const python = await loadPython();
 	if (keep !== void 0) {
 		const format = python.runPython("from leafpeek.host.in_browser import KEPT_FORMAT; KEPT_FORMAT");
-		keeping = new Keeping({
-			open: () => openStore(keep),
-			find: () => findStore(keep)
-		}, folderOf(python.FS), format, (told) => tell({
+		keeping = new Keeping(new Pair(copiesOf(keep)), folderOf(python.FS), format, (told) => tell({
 			type: "keeping",
 			...told
 		}));

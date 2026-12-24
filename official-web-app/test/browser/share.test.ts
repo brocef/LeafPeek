@@ -509,11 +509,14 @@ describe("what LeafPeek keeps in this browser", () => {
     await press(page, "Sign out");
     await page.waitForURL(SIGN_IN);
   }
-  /** Changes the one database that is there, as the page's own scripts could. The reader's worker must have ended. */
-  const inTheDatabase = (page: Page, how: "newer" | "a file less" | "nothing") => page.evaluate(async (how) => {
-    const [{ name }] = await indexedDB.databases() as [{ name: string }];
+  /** Changes both copies of the one part that is there, as the page's own scripts could, and gives both lists. The reader's worker must have ended. */
+  const inTheDatabase = async (page: Page, how: "newer" | "a file less" | "nothing") => [await inOneCopy(page, how, false), await inOneCopy(page, how, true)].join();
+  const inOneCopy = (page: Page, how: "newer" | "a file less" | "nothing", second: boolean) => page.evaluate(async ([how, second]) => {
+    const { storageBuckets } = navigator as unknown as { storageBuckets: { open(name: string): Promise<{ indexedDB: IDBFactory }> } };
+    const bucket = second ? await storageBuckets.open("leafpeek-second") : null, browsers = bucket?.indexedDB ?? indexedDB;
+    const [{ name }] = await browsers.databases() as [{ name: string }];
     const settled = <T>(asked: IDBRequest<T>) => new Promise<T>((done, fail) => { asked.onsuccess = () => done(asked.result); asked.onerror = () => fail(asked.error); });
-    const database = await settled(indexedDB.open(name));
+    const database = await settled(browsers.open(name));
     const change = database.transaction("files", "readwrite"), files = change.objectStore("files");
     const over = new Promise((done) => { change.oncomplete = done; });
     const list = await settled(files.get("/list"));
@@ -521,15 +524,17 @@ describe("what LeafPeek keeps in this browser", () => {
     if (how === "a file less") files.delete("settings/plugins/market_analyzer.yaml");
     await over;
     // A reader that kept nothing must have changed nothing.
-    const held = JSON.stringify(list);
+    const held = JSON.stringify({ ...list, files: [...list.files] });
     database.close();
     return held;
-  }, how);
-  /** As when the browser deletes a site's data by itself. The mark in localStorage stays then. */
-  const deleteTheDatabase = (page: Page) => page.evaluate(async () => {
+  }, [how, second] as const);
+  /** With `both`, as when the browser deletes a site's data by itself: the mark in localStorage stays then. Without it, as when it deletes only the files that a kill has damaged. */
+  const deleteTheDatabase = (page: Page, both = true) => page.evaluate(async (both) => {
+    const { storageBuckets } = navigator as unknown as { storageBuckets: { delete(name: string): Promise<void> } };
     const [{ name }] = await indexedDB.databases() as [{ name: string }];
     await new Promise((done) => { indexedDB.deleteDatabase(name).onsuccess = done; });
-  });
+    if (both) await storageBuckets.delete("leafpeek-second");
+  }, both);
 
   it("a setting changed just before signing out is there for the same account, and not for another one in between", async () => {
     const page = await signedIn();
@@ -632,7 +637,9 @@ describe("what LeafPeek keeps in this browser", () => {
     });
     const inside = await context.newPage();
     await inside.goto("chrome://indexeddb-internals/");
-    await inside.getByText("Force close", { exact: true }).click();
+    const closes = inside.getByText("Force close", { exact: true }); // one for each of the two copies
+    await expect.poll(() => closes.count()).toBe(2);
+    for (const close of await closes.all()) await close.click();
     await another.evaluate(({ closed }) => closed);
     await inside.close();
     await setDays(page, "21");
@@ -654,6 +661,11 @@ describe("what LeafPeek keeps in this browser", () => {
     await allPluginsRun(page);
     await setDays(page, "14");
     const anew = async (how: () => Promise<unknown>) => { await signOut(page); await how(); await signIn(page); };
+
+    // Of the two copies one is gone, as after a crash in the middle of a save. Nothing is lost, and nobody is asked.
+    await anew(() => deleteTheDatabase(page, false));
+    await toReading(page);
+    await hasDays(page, "14");
 
     await anew(() => inTheDatabase(page, "a file less"));
     const lost = /^LeafPeek cannot read 1 of the \d+ files that it keeps here: settings\/plugins\/market_analyzer\.yaml\.$/;

@@ -4,9 +4,8 @@ import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import { type Folder, Keeping, MOST_KEPT } from "../../src/reader/keeping.js";
 import type { Keeping as Told } from "../../src/reader/messages.js";
 import type { List, Store } from "../../src/reader/store.js";
+import { bytes, MadeUpStore, text } from "./made-up-store.js";
 
-const bytes = (text: string) => new TextEncoder().encode(text);
-const text = (data: Uint8Array | undefined) => data && new TextDecoder().decode(data);
 
 /** Milliseconds, for the clock and the date alike. */
 let now: number;
@@ -18,36 +17,6 @@ class MadeUpFolder implements Folder {
   write = vi.fn((path: string, data: Uint8Array) => void this.files.set(path, { data, changed: now }));
   put(path: string, what: string): void { this.write(path, bytes(what)); }
   all = () => Object.fromEntries([...this.files].map(([path, { data }]) => [path, text(data)]));
-}
-
-class MadeUpStore implements Store {
-  held: List | null = null;
-  files = new Map<string, Uint8Array>();
-  gone: ReturnType<Store["lost"]> = null;
-  refuses: Error | null = null;
-  /** Which files cannot be read. */
-  unreadable = new Set<string>();
-  /** Saves wait for `settle` when this is set. */
-  waits = false;
-  settle: () => void = () => undefined;
-  list = async () => this.held;
-  paths = async () => [...this.files.keys()];
-  read = async (path: string) => { if (this.unreadable.has(path)) throw new Error("NotReadableError"); return this.files.get(path); };
-  save = vi.fn(async (changed: ReadonlyMap<string, Uint8Array>, gone: readonly string[], list: List) => {
-    if (this.waits) await new Promise<void>((done) => (this.settle = done));
-    if (this.refuses) throw this.refuses;
-    for (const [path, data] of changed) this.files.set(path, data);
-    for (const path of gone) this.files.delete(path);
-    this.held = list;
-  });
-  lost = () => this.gone;
-  close = vi.fn();
-  /** As an earlier visit left it. */
-  fill(files: Record<string, string>, format = 1): void {
-    this.files = new Map(Object.entries(files).map(([path, what]) => [path, bytes(what)]));
-    this.held = { format, savedAt: 5, files: new Map([...this.files].map(([path, data]) => [path, data.length])) };
-  }
-  all = () => Object.fromEntries([...this.files].map(([path, data]) => [path, text(data)]));
 }
 
 let folder: MadeUpFolder, store: MadeUpStore, told: Told[], keeping: Keeping;
@@ -447,4 +416,15 @@ describe("the last save", () => {
     expect(await keeping.last()).toBeNull();
     expect(store.all()).toEqual({ a: "1" });
   });
+});
+
+it("saves once when a copy is behind, though no file has changed", async () => {
+  store.fill({ a: "one" });
+  folder.write.mockImplementation((path, data) => void folder.files.set(path, { data, changed: now - 1 }));
+  await keeping.load();
+  store.isBehind = true;
+  store.save.mockImplementationOnce(async (_changed, _gone, list) => { [store.isBehind, store.held] = [false, list]; });
+  await step(1);
+  await step(5000);
+  expect([store.save.mock.calls.length, store.save.mock.lastCall![0].size, state().state, [...store.held!.files.keys()]]).toEqual([1, 0, "on", ["a"]]);
 });

@@ -161,7 +161,7 @@ export class Keeping {
       }
       const changed = found.filter((file) => !same(file, this.saved.get(file.path)));
       const there = new Set(found.map(({ path }) => path)), gone = [...this.saved.keys()].filter((path) => !there.has(path));
-      if (changed.length === 0 && gone.length === 0) return this.say({ state: "on", why: null, ...size });
+      if (changed.length === 0 && gone.length === 0 && !this.store!.behind()) return this.say({ state: "on", why: null, ...size });
       const copies = new Map(changed.map(({ path }) => [path, this.folder.read(path)]));
       const list: List = { format: this.format, savedAt: now, files: new Map(found.map((file) => [file.path, copies.get(file.path)?.length ?? file.size])) };
       this.tried.add(now);

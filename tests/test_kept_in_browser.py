@@ -74,7 +74,8 @@ def test_settings_a_session_and_a_shop_are_there_after_the_browser_was_killed_an
     assert second == {
         "days": 14, "empty": False, "session": True, "finished": [None, "ended", False], "after": 15, "again": None,
         "refused": {"why": "a made-up full disk", "stage": "ready", "held": True, "days": 15}, "waits": {"held": True, "over": False}, "saved": {"why": None, "stage": "ended", "days": 16},
+        "copies": [{"gone": None, "asked": False, "finished": None, "days": 16, "whole": True}] * 2,
         "damaged": {"lost": ["settings/plugins/market_analyzer.yaml"], "stage": "loading", "same": True, "days": second["damaged"]["days"], "finished": None},
         "newer": {"stage": "loading", "state": "off", "finished": None, "same": True},
-        "deleted": {"why": "the browser has deleted what was kept, or lost it", "finished": None, "databases": 0}}
+        "deleted": {"why": "the browser has deleted what was kept, or lost it", "finished": None, "databases": 0, "second": None, "left": None}}
     assert second["damaged"]["days"] not in (14, 15, 16)  # the setting's own value again, since its file was lost

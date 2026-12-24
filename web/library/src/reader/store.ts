@@ -1,5 +1,6 @@
 // Where a player's files lie in the browser: one IndexedDB database for each part, `leafpeek:<part>`. Each save is one transaction, so it is whole or did not happen.
 // Which files, and when, is said in keeping.ts. Only the reader that holds the part's lock (hold.ts) opens it.
+// There are two such databases, in storages with files of their own, and pair.ts makes one store of them: when Chromium finds one storage's files damaged, it deletes all that lies in it.
 
 /** What one save holds. */
 export interface List {
@@ -9,6 +10,8 @@ export interface List {
   savedAt: number;
   /** Each file's size, by its path below LeafPeek's folder. */
   files: Map<string, number>;
+  /** One more with each save. It says which of two copies is newer, which `savedAt` cannot: a computer's clock can be set back. pair.ts writes it. */
+  count?: number;
 }
 
 export interface Store {
@@ -23,10 +26,58 @@ export interface Store {
   /** Why nothing can be read or saved through this one any more, or null. `deleted`: somebody deletes the database. `closed`: the browser ended the connection, because it deleted the data, or
    * because one write of its own failed. Then the data are still there, and `findStore` tells the two apart. */
   lost(): "deleted" | "closed" | null;
+  /** One of its copies lacks something, and a save would bring it there now, also one without a change. */
+  behind(): boolean;
   close(): void;
 }
 
+/** A place where a part's database lies. */
+export interface Copy {
+  /** Makes an empty one when there is none. */
+  open(): Promise<Store>;
+  /** Null when there is none. */
+  find(): Promise<Store | null>;
+  /** Settled once it is gone, also when there was none. */
+  remove(): Promise<void>;
+}
+
+/** What is used of the browser's storage buckets, which Chrome and Edge have: storages beside the usual one, each with files of its own. */
+interface Buckets {
+  keys(): Promise<string[]>;
+  open(name: string, how: { durability: "strict" }): Promise<{ indexedDB: IDBFactory }>;
+}
+
 const FILES = "files", LIST = "/list"; // no file's path begins with a stroke
+
+const SECOND = "leafpeek-second"; // the bucket with the second copies of all parts
+/** Each bucket that was opened, for as long as this worker lives. When only its `indexedDB` is held, no save into it is ever settled after some 60 MB (Chromium 140 and 159). */
+const held = new Set<object>();
+
+/** Where a part's copies lie: in the browser's usual storage, and in a bucket. Only the first where the browser has no buckets. */
+export function copiesOf(part: string): Copy[] {
+  const { storageBuckets: buckets } = navigator as { storageBuckets?: Buckets };
+  const first: Copy = { open: () => openStore(part), find: () => findStore(part), remove: () => removed(part, indexedDB) };
+  if (!buckets) return [first];
+  const browsers = async () => {
+    const bucket = await buckets.open(SECOND, { durability: "strict" });
+    held.add(bucket);
+    return bucket.indexedDB;
+  };
+  const there = async () => (await buckets.keys()).includes(SECOND); // opening it would make it
+  return [first, {
+    open: async () => openStore(part, await browsers()),
+    find: async () => (await there() ? findStore(part, await browsers()) : null),
+    remove: async () => { if (await there()) await removed(part, await browsers()); },
+  }];
+}
+
+function removed(part: string, browsers: IDBFactory): Promise<void> {
+  return new Promise((done, fail) => {
+    const removing = browsers.deleteDatabase(`leafpeek:${part}`);
+    removing.onsuccess = () => done();
+    removing.onerror = () => fail(removing.error);
+  });
+}
 
 /** Opens a part's database, and makes it when there is none. */
 export async function openStore(part: string, browsers: IDBFactory = indexedDB): Promise<Store> {
@@ -55,8 +106,8 @@ function opened(part: string, make: boolean, browsers: IDBFactory): Promise<Stor
 function storeOf(database: IDBDatabase): Store {
   let lost: ReturnType<Store["lost"]> = null;
   database.onclose = () => (lost = "closed");
-  database.onversionchange = () => { // somebody deletes it: let them
-    lost = "deleted";
+  database.onversionchange = ({ newVersion }) => { // somebody deletes it, or a newer LeafPeek changes it: let them
+    lost = newVersion === null ? "deleted" : "closed";
     database.close();
   };
 
@@ -88,6 +139,7 @@ function storeOf(database: IDBDatabase): Store {
       }
     }),
     lost: () => lost,
+    behind: () => false,
     close: () => database.close(),
   };
 }
