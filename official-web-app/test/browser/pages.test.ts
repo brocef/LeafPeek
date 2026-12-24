@@ -398,6 +398,9 @@ it("the page of the licences names each part of the reader's list, and leads to 
       expect.stringMatching(/^Part\s+Version\s+Licence\s+Source$/i), expect.stringMatching(/^One\s+1\.0 of One\s+Licence of One\s+Source$/), expect.stringMatching(/^Two\s+f{40}\s+Licence of Two\s+Source, how it was built$/),
     ]);
     expect(await rows.nth(2).getByRole("link").evaluateAll((links) => links.map((link) => (link as HTMLAnchorElement).href))).toEqual(["https://example.org/Two", "https://example.org/how"]);
+    const opened = page.locator("details");
+    for (const one of await opened.all()) await one.locator("summary").click();
+    await opened.filter({ hasText: "core-js 3.38.1" }).getByText("Copyright (c) 2014-2024 Denis Pushkarev").waitFor();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
     const texts = page.getByRole("link", { name: "The texts of all these licences", exact: true });
     await texts.click();

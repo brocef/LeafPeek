@@ -37,8 +37,13 @@ export default async function Licences() {
       </Card>
       {reader && <Card title="What reads the game in your browser"><Parts reader={reader} /></Card>}
       <Card title="The pages of this site">
-        <p>Their scripts hold {WEB.map(({ name, address }, index) => <span key={name}>{index > 0 && " and "}<a href={address}>{name}</a></span>)}, under these licences:</p>
-        {WEB.map(({ name, text }) => <section key={name} className="site-text-part" aria-label={`The licence of ${name}`}><h3>{name}</h3><pre>{text}</pre></section>)}
+        <p>Their scripts hold these programs and pictures by others. Each opens to the text of its licence.</p>
+        {WEB.map(({ name, version, address, text }) => (
+          <details key={name}>
+            <summary>{name}{version && ` ${version}`}</summary>
+            <div className="site-text-part"><p><a href={address}>Where it comes from</a></p><pre>{text}</pre></div>
+          </details>
+        ))}
       </Card>
     </TextPage>
   );
