@@ -110,6 +110,24 @@ def test_a_window_of_another_size_loses_its_drawings_at_once_and_is_told_after_t
     assert len(logged()) == 2
 
 
+@pytest.mark.parametrize("wrong, told", [
+    ({"picture": [1920, 1080], "share": {"surface": "monitor"}}, "KeyError"),  # no `scale` and no `plugins`
+    ({"picture": [1920, 1080], "share": {"surface": "window"}}, "KeyError"),
+    ({"picture": [1920, 1080]}, "Error"),  # without `share`, as ever
+    ({"picture": [1920], "share": {"surface": "window"}}, "TypeError"),
+    ({"picture": ["wide", "high"]}, "TypeError"),
+])
+def test_a_wrong_view_is_told_on_the_game_and_does_not_end_the_overlay(tmp_path, monkeypatch, caplog, wrong, told):
+    """A server of somebody's own can send anything."""
+    playing = Playing(tmp_path, monkeypatch)
+    for _ in range(3):
+        _, shapes = playing.draws(wrong, after=3)
+        assert len(shapes) == 1 and told in shapes[0].text
+    assert caplog.text.count("the overlay's shapes could not be made") == 1  # not at each drawing
+    window, shapes = playing.draws(view())
+    assert window.screen == RETINA.frame and MARK in words(shapes)
+
+
 def test_the_log_says_what_the_system_did_not(tmp_path, monkeypatch, caplog):
     caplog.set_level(logging.INFO)
     playing = Playing(tmp_path, monkeypatch, replace(RETINA, frame=None), None)
