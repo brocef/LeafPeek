@@ -960,7 +960,8 @@ It needs the Python package `websockets`, which the extras `mac` and `windows` b
 - **The address itself is not handed to the system,** since it could then stand in a log or in the list of running programs. The browser is given
   `overlay-join.html` in the LeafPeek folder, a small file that leads on to it. It is deleted once the page has joined, after 10 minutes, and when the
   overlay ends. On a Mac only the player can read these two files; on Windows they lie in the player's own folder.
-- **The page takes the code out of its address** before it does anything else, and leaves `#/overlay`.
+- **The page takes the code out of its address** before it does anything else, and leaves `#/overlay`. So it stands neither in the address bar nor in the page's history any more. The browser still tells the
+  page's own scripts which address was opened, and no page can change that.
 
 ### Who gets in
 
@@ -1017,23 +1018,45 @@ Without a view the overlay shows its dock and one line that says what to do. Whe
 ```ts
 import { OverlayLink, SAYS, takeCodes } from "@leafpeek/web/overlay";
 
-let link: OverlayLink | null = null;
 const connection = reader.connection;                          // a BrowserReader's
-const key = localStorage.getItem("overlay-key");
-if (key) link = new OverlayLink({ connection, by: "key", secret: key });
+let link: OverlayLink | null = null;                           // made from the key
+let fresh: OverlayLink | null = null;                          // made from a code: it waits for the press, and link works on meanwhile
+
+function followed(made: OverlayLink): OverlayLink {
+  made.subscribe(() => {
+    const { stage, reached } = made.current();
+    localStorage.setItem("overlay-reached", String(reached));  // before the key is kept, so that another tab finds both
+    if (made === fresh && stage === "joined") [link, fresh] = [fresh, null]; // the library has ended the link before it
+  });
+  return made;
+}
+const reached = () => localStorage.getItem("overlay-reached") === "true";
+
+function byKey(secret: string | null): void {
+  link?.end();
+  link = secret ? followed(new OverlayLink({ connection, by: "key", secret, reached: reached() })) : null;
+}
+
 takeCodes((code) => {                                          // before anything else of the page runs
-  link = new OverlayLink({ connection, by: "code", secret: code, keep: (made) => localStorage.setItem("overlay-key", made) });
-  // now show a button that calls link.connect()
+  fresh?.end();
+  fresh = followed(new OverlayLink({ connection, by: "code", secret: code, reached: reached(), keep: (key) => localStorage.setItem("overlay-key", key) }));
+  // now show a button that calls fresh.connect(). Until it is pressed, and until the overlay has taken the code, nothing changes
+});
+byKey(localStorage.getItem("overlay-key"));
+addEventListener("storage", ({ key, newValue }) => {           // another tab has joined, and the overlay knows only its key from now on
+  if (key === "overlay-key") byKey(newValue);
 });
 
 let last = reader.current().look;
 reader.subscribe(() => {
   const { look } = reader.current();
-  if (look && look !== last) link?.look();                     // a new look, and nothing else
+  if (look && look !== last) for (const each of [link, fresh]) each?.look(); // a new look, and nothing else
   last = look;
 });
-// when the share has ended: link?.nothing()
+// when the share has ended: for (const each of [link, fresh]) each?.nothing()
 ```
+
+The tab in which the player joined may be another one than the tab that reads the game. The second one hears of the new key by the event `storage`, and has the overlay from its next look on.
 
 | | |
 |---|---|
@@ -1042,17 +1065,22 @@ reader.subscribe(() => {
 | `link.look()` | Once for each new look at the game. Sends the view if what the overlay draws of it has changed, else `same`. Without a connection it tries for one, at most every 5 seconds, if the page has a key and the browser need not ask. |
 | `link.nothing()` | No game is shared any more. The connection stays. |
 | `link.end()` | Ends it for good, as when the player says so. |
-| `link.current()`, `link.subscribe(listener)` | `stage`: `apart`, `connecting`, `joined` or `ended`; `why` there is no connection; the overlay's LeafPeek version; and whether the browser ever let the page through (`reached`). |
+| `link.current()`, `link.subscribe(listener)` | `stage`: `apart`, `connecting`, `joined` or `ended`; `why` there is no connection; the overlay's LeafPeek version; and `reached`, below. |
 | `SAYS[why]` | A sentence for the player. |
 | `permission()` | What the browser says of the permission: `granted`, `denied` or `prompt`. It asks the player nothing. |
 
 - **What it sends:** the view without `values`, `declarations`, `settings` and `unsaved`, and each plugin without `data`, `settings` and `web_panel`, since the overlay draws none of these. No picture.
 - **What it lets through to the host:** a `click`, a plugin's `started`, and `text_size`. It drops all else, and tells the host `{"type": "text_size", "size": null}` when a connection ends.
-- **One connection for each page.** A second link that connects ends the first.
-- **It uses no timer** to send or to try again, since browsers slow the timers of a hidden page. One timer gives up a program that has not joined 5 seconds after the connection opened.
+- **One joined link for each page.** A link for which the player pressed ends the page's other links that were connected before, once it has joined. Until then they work on, so a wrong code costs the player nothing. A look never takes
+  the overlay from another link of the page. Call `end()` on a link that you will not use any more.
+- **It uses no timer** to send or to try again, since browsers slow the timers of a hidden page. One timer gives up a program that has not joined after 5 seconds. They count from the beginning where the browser says `granted`,
+  else from the player's Allow or from the opened connection, whichever is first: the player may read the browser's question as long as they like.
 - **The key** lets its holder take the page's place. Keep it in the browser only, and out of your logs. The link itself puts neither the code nor the key into an error, a log or its state.
 
 **The browser's question.** Chrome and Edge ask the player whether the site may "Access other apps and services on this device". The permission is called `loopback-network`. A page on this computer itself is not asked.
+
+**A look never brings the question up.** It connects only where the browser says `granted`, or where it says `prompt` and is known to ask nobody, as for a page at `http://localhost`. That second case is what `reached` holds: whether the
+browser said `prompt` while the page was connected. Keep it beside the key after each change, true or false, and give it to the next link. When the player sets the permission back, `why` is `ask` again.
 
 | The player | `why` | What helps |
 |---|---|---|
