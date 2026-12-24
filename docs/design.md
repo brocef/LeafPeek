@@ -2737,6 +2737,16 @@ What it asks of the browser and what it never does stands at the top of `share.t
 - **The page stays in front** after the choice, as in the first trial, because the check of what is read comes next.
 - **Turned down:** a way for browsers without `MediaStreamTrackProcessor` on the page. It would double the code to review, for browsers in which LeafPeek was never seen working.
 
+**The page's end of the overlay's connection** (`@leafpeek/web/overlay`, in `web/library/src/overlay/`; decided 2026-12-23) lets a page that reads the game in the browser draw on it through `leafpeek overlay --page`.
+The messages and the proofs are in [displays.md](displays.md), "The overlay for a page in your browser".
+
+- **Only the port can be chosen,** never the address: it connects to 127.0.0.1 and nowhere else.
+- **Another program at the port gets random bytes and no more,** since the overlay proves itself first. The secret is turned at once into a key that the browser does not give back to any script.
+- **It leaves out what the overlay does not draw,** and does not pick what it draws. So a key that a later overlay needs is not forgotten here.
+- **What a view says is compared as it is sent,** without the ages of values, so a game that stands still costs one short message a look.
+- **It never brings up the browser's question by itself.** That takes the player's press.
+- **It says "blocked" only when the browser does.** A question closed with X looks the same to a page as a program that does not run, so one sentence covers both.
+
 **LeafPeek's reader in a web page** (`@leafpeek/web/reader`, in `web/library/src/reader/`; decided 2026-12-23) runs `DrivenHost` in a worker of the page, with Python compiled for the browser.
 How a page uses it is in [displays.md](displays.md), and its files are in [browser-reader.md](browser-reader.md).
 

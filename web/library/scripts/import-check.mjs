@@ -2,3 +2,4 @@
 await import("@leafpeek/web");
 await import("@leafpeek/web/share");
 await import("@leafpeek/web/reader");
+await import("@leafpeek/web/overlay");

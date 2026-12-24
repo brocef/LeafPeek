@@ -941,7 +941,7 @@ core, so "Open logs" in the settings window cannot reach `overlay.log`; open it 
 
 `leafpeek overlay --page https://example.org` draws what a page reads that is open in a browser on the same computer. The page is the host, and
 speaks with the overlay by a WebSocket at `ws://127.0.0.1:8773/`. Nothing goes over the internet. A page takes part when its maker has built the page's
-end of what follows.
+end of what follows. `@leafpeek/web/overlay` is that end, ready to use ("The page's end", below).
 
 | Option | What it does |
 |---|---|
@@ -1009,6 +1009,61 @@ the code or the key.
 - **A page should not trust all it gets** from the overlay: let through what a display needs, and no other setting.
 
 Without a view the overlay shows its dock and one line that says what to do. When its port fails while it runs, that line says to start the overlay again; a page that is connected still draws. Configure and Open logs say where these are on the page.
+
+### The page's end: `@leafpeek/web/overlay`
+
+`OverlayLink` does all of the above for a page that has a `Connection`, such as `reader.connection` of the reader in the browser. It uses no React.
+
+```ts
+import { OverlayLink, SAYS, takeCodes } from "@leafpeek/web/overlay";
+
+let link: OverlayLink | null = null;
+const connection = reader.connection;                          // a BrowserReader's
+const key = localStorage.getItem("overlay-key");
+if (key) link = new OverlayLink({ connection, by: "key", secret: key });
+takeCodes((code) => {                                          // before anything else of the page runs
+  link = new OverlayLink({ connection, by: "code", secret: code, keep: (made) => localStorage.setItem("overlay-key", made) });
+  // now show a button that calls link.connect()
+});
+
+let last = reader.current().look;
+reader.subscribe(() => {
+  const { look } = reader.current();
+  if (look && look !== last) link?.look();                     // a new look, and nothing else
+  last = look;
+});
+// when the share has ended: link?.nothing()
+```
+
+| | |
+|---|---|
+| `takeCodes(take)` | Takes a code out of the page's address and gives it to `take`: now, and when somebody pastes such an address into the open page. |
+| `link.connect()` | Connects. Call it in the player's press, since the browser may ask them. |
+| `link.look()` | Once for each new look at the game. Sends the view if what the overlay draws of it has changed, else `same`. Without a connection it tries for one, at most every 5 seconds, if the page has a key and the browser need not ask. |
+| `link.nothing()` | No game is shared any more. The connection stays. |
+| `link.end()` | Ends it for good, as when the player says so. |
+| `link.current()`, `link.subscribe(listener)` | `stage`: `apart`, `connecting`, `joined` or `ended`; `why` there is no connection; the overlay's LeafPeek version; and whether the browser ever let the page through (`reached`). |
+| `SAYS[why]` | A sentence for the player. |
+| `permission()` | What the browser says of the permission: `granted`, `denied` or `prompt`. It asks the player nothing. |
+
+- **What it sends:** the view without `values`, `declarations`, `settings` and `unsaved`, and each plugin without `data`, `settings` and `web_panel`, since the overlay draws none of these. No picture.
+- **What it lets through to the host:** a `click`, a plugin's `started`, and `text_size`. It drops all else, and tells the host `{"type": "text_size", "size": null}` when a connection ends.
+- **One connection for each page.** A second link that connects ends the first.
+- **It uses no timer** to send or to try again, since browsers slow the timers of a hidden page. One timer gives up a program that has not joined 5 seconds after the connection opened.
+- **The key** lets its holder take the page's place. Keep it in the browser only, and out of your logs. The link itself puts neither the code nor the key into an error, a log or its state.
+
+**The browser's question.** Chrome and Edge ask the player whether the site may "Access other apps and services on this device". The permission is called `loopback-network`. A page on this computer itself is not asked.
+
+| The player | `why` | What helps |
+|---|---|---|
+| has not been asked yet | `ask` | a press on your button, which calls `connect()` |
+| chose Block | `blocked` | only the browser's settings for the site |
+| closed the question with X, **or the overlay does not run** | `unanswered` | start the overlay, and press again |
+| chose Allow, and no overlay for this page runs | `none` | start the overlay |
+
+The browser gives the page no reason: each time the connection closes with the code 1006. Block shows in the permission. The X does not differ from a closed program, since the browser asks only once something answers at the port.
+
+If your page has a policy (`Content-Security-Policy`), its `connect-src` needs `ws://127.0.0.1:8773`. The browser does not say when that is missing: `why` is then `none` or `unanswered`, and the reason stands in its console.
 
 ### The connection's number
 
