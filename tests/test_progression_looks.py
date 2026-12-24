@@ -87,6 +87,17 @@ def test_without_the_part_in_sight_no_look_is_made_and_nothing_breaks():
     assert screen.gained() == 3
 
 
+def test_a_part_that_was_read_before_this_picture_says_nothing():
+    """The tab can have been scrolled since."""
+    screen = Screen().show(cap(5))
+    more = plain(Inventory("etc", (cap(9),) + (Slot(empty=True),) * (SLOTS - 1), 1000))
+    for _ in range(4):
+        screen.time = screen.new = screen.time + 0.5
+        screen.values = screen.values | {"inventory": Value(more, screen.time, True)}
+        screen.draw()
+    assert screen.values["inventory_part"].visible and screen.gained() == 0
+
+
 def test_nothing_breaks_before_the_inventory_was_ever_open():
     screen = Screen()
     screen.areas, screen.new = {}, None

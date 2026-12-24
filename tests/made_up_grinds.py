@@ -53,6 +53,14 @@ class Scene:
     always: bool = False  # the tab stays open
     arrows: int = 0  # in the use tab: `a` are arrows that come by the bundle, so many at once, and go two or three at a shot
     few: bool = False  # the player has so few of them that their stacks are used up to the last one
+    puts: float = 0.0  # a second, while the tab is in sight: a stack is put onto another of its kind, or split in two; the hand then rests there
+    scrolls: bool = False  # on the way the player looks through the whole tab, not at one part of it
+    lies: tuple[float, float] = (1, 6)  # how many seconds a stack that was thrown down lies there
+    pairs: bool = False  # two alike pieces are thrown down together
+    undressed: float = 0.0  # a second, while the tab is in sight: a worn piece is only taken off, or put on again
+    late: float = 1.3  # the most seconds between a gain and its message
+    blind: bool = False  # what lies in one column of the tab has no name, and gets it back in another place
+    bundles: int = 1  # so many come with one drop
 
 
 @dataclass
@@ -127,7 +135,7 @@ class World:
     def tell(self, name: str, count: int = 1) -> None:
         draw, scene = self.draw, self.scene
         if draw.random() >= scene.missed:
-            when = self.now + draw.random() ** 3 * 1.3
+            when = self.now + draw.random() ** 3 * scene.late
             self.told.append((when, name, count))
             if draw.random() < scene.twice:
                 self.told.append((when + draw.uniform(0.3, 2), name, count))
@@ -135,7 +143,7 @@ class World:
     def hunt(self, seconds: float) -> None:
         draw, scene = self.draw, self.scene
         for name in [*self.kinds, *list(self.learned)[:4]]:
-            count = scene.arrows if name == "a" and scene.arrows else 1
+            count = scene.arrows if name == "a" and scene.arrows else scene.bundles
             if draw.random() < scene.drops * seconds * (0.3 if name == "n" else 1) and self.put(name, count):
                 self.gained[name] += count * self.running
                 self.tell(name, count)
@@ -169,10 +177,16 @@ class World:
         draw, scene = self.draw, self.scene
         if scene.picked_up and draw.random() < scene.picked_up * seconds and (at := [i for i in rows if self.places[i] and self.places[i].name in self.kinds]):
             i = draw.choice(at)
-            self.ground.append((self.now + draw.uniform(1, 6), *self.places[i]))
-            self.places[i] = None
+            alike = self.of(self.places[i].name)[:2] if scene.pairs else [i]
+            for i in alike:
+                self.ground.append((self.now + draw.uniform(*scene.lies), *self.places[i]))
+                self.places[i] = None
         if scene.worn and draw.random() < scene.worn * seconds:
             self._wear(rows)
+        if scene.undressed and draw.random() < scene.undressed * seconds:
+            self._undress()
+        if scene.puts and draw.random() < scene.puts * seconds and (put := self._put_together(rows)) is not None:
+            return put
         if not scene.moves or draw.random() >= scene.moves * seconds:
             return None
         i, j = draw.sample(rows, 2)
@@ -190,6 +204,33 @@ class World:
             self.places[i], self.places[j] = there, here
         return j
 
+    def _put_together(self, rows: range) -> int | None:
+        here = [i for i in rows if self.places[i] and self.places[i].name in self.kinds]
+        pairs = [(i, j) for i in here for j in here if i != j and self.places[i].name == self.places[j].name and self.places[j].count < self.most(self.places[j].name)]
+        if pairs and self.draw.random() < 0.6:
+            i, j = self.draw.choice(pairs)
+            count = min(self.places[i].count, self.most(self.places[i].name) - self.places[j].count)
+            self.places[j] = Thing(self.places[j].name, self.places[j].count + count)
+            self.take(i, count)
+            return j
+        large, free = [i for i in here if self.places[i].count > 1], [i for i in rows if self.places[i] is None]
+        if not large or not free:
+            return None
+        i, j = self.draw.choice(large), self.draw.choice(free)
+        count = self.draw.randint(1, self.places[i].count - 1)
+        self.places[j] = Thing(self.places[i].name, count)
+        self.take(i, count)
+        return j
+
+    def _undress(self) -> None:
+        """A piece that is taken off goes to the first free place."""
+        slot = self.draw.choice([1, 2])
+        name = f"w{slot - 1}"
+        if self.body[slot] == name and self.put(name):
+            self.body[slot] = None
+        elif self.body[slot] is None and (at := self.of(name)):
+            self.places[at[0]], self.body[slot] = None, name
+
     def _wear(self, rows: range) -> None:
         """Mostly a swap, in which the piece that was worn takes the place of the other; else one is only put on or only taken off."""
         slot, i = self.draw.randrange(len(self.body)), self.draw.choice(rows)
@@ -202,6 +243,8 @@ class World:
         thing, draw, scene = self.places[i], self.draw, self.scene
         if thing is None:
             return EMPTY
+        if scene.blind and i % IN_A_ROW == 3:
+            return UNNAMED
         if self.now < self.learned.get(thing.name, 0) or draw.random() < scene.flicker:
             return UNNAMED
         return Thing(thing.name, draw.randint(1, 99)) if scene.misread and draw.random() < scene.misread else thing
@@ -251,7 +294,9 @@ class Timetable:
         while at < ENDED - 30:
             at += self.draw.expovariate(self.scene.looks)
             seconds = self.draw.choice([1.5, 4, 15, 60])
-            if at < ENDED - 30:
+            if at < ENDED - 30 and self.scene.scrolls:
+                at = self._tour(at)
+            elif at < ENDED - 30:
                 self.showings.append((at, min(at + seconds, ENDED - 10), self.draw.randint(0, self.rows)))
             at += seconds
 
@@ -274,6 +319,8 @@ def grind(seed: int, scene: Scene, bag_of: Callable[[str], Bag]) -> list[Result]
         trades.append((draw.uniform(start, end - 1), "b" if scene.tab == "use" and draw.random() < 0.5 else draw.choice("ac")))
     before_end: set[float | str] = set()  # the ends of the tab that were seen before End, for which the tracker waits then
     highest: Counter[str] = Counter()
+    # What the character wore at first came with it: none of that is a gain.
+    scored = [*world.kinds, *(["w0", "w1"] if world.equipment else []), *(name for name, at in world.learned.items() if at < 1e9)]
     step, tick = 0.1, 0
     while world.now < ENDED + WAIT:
         tick += 1
@@ -327,15 +374,17 @@ def grind(seed: int, scene: Scene, bag_of: Callable[[str], Bag]) -> list[Result]
             bag.look(now, None if now <= cover[0] and cover[2] else times.part(row), places)
         for _, name, count in () if messages_first else told:
             bag.told(now, name, count)
-        for name in world.kinds:
+        for name in scored:
             highest[name] = max(highest[name], bag.count(name)[0] - world.gained[name])
         ends = {part for part, at in bag.looked().items() if part in (WHOLE, TOP, END) and (at > ENDED) == (now > ENDED)}
         if now <= ENDED:
             before_end |= ends
         elif now >= ENDED + 2 and before_end <= ends:
             break  # everything that was seen before End was seen once more
-    names = [*world.kinds, *(name for name, at in world.learned.items() if at < 1e9)]
-    return [Result(name, *bag.count(name), bag.checked(name), world.gained[name], world.used[name], bag.messages[name], highest[name]) for name in names]
+    lying: Counter[str] = Counter()  # what was not picked up again is gone
+    for _, name, count in world.ground:
+        lying[name] += count
+    return [Result(name, *bag.count(name), bag.checked(name), world.gained[name], world.used[name] + lying[name], bag.messages[name], highest[name]) for name in scored]
 
 
 SCENES = {
@@ -372,10 +421,33 @@ SCENES = {
     "everything": Scene(moves=0.05, hand=0.02, covers=0.03, unnamed=4, learned=2, flicker=0.005, twice=0.01, shops=1, pauses=1),
     "everything, 40": Scene(size=40, moves=0.05, hand=0.02, covers=0.03, unnamed=4, learned=2, flicker=0.005, twice=0.01, shops=1, pauses=1),
 }
+PLAY = {  # kinds of play that a reviewer tried
+    "stacks put together": Scene(puts=0.2),
+    "40, stacks put together": Scene(size=40, puts=0.2, scrolls=True),
+    "40, put together, 1 picture a s": Scene(size=40, puts=0.2, scrolls=True, picture_every=1.0),
+    "40, put together, 10 pictures": Scene(size=40, puts=0.2, scrolls=True, picture_every=0.1),
+    "55, put together, moves": Scene(size=55, puts=0.1, moves=0.1, scrolls=True),
+    "40, puts, moves, hand, covers": Scene(size=40, puts=0.1, moves=0.1, scrolls=True, hand=0.03, covers=0.05),
+    "a column without names, moves": Scene(blind=True, moves=0.1),
+    "40, no names in a column, moves": Scene(size=40, blind=True, moves=0.1, scrolls=True),
+    "picked up after a while": Scene(picked_up=0.03, lies=(10, 120)),
+    "40, picked up after a while": Scene(size=40, picked_up=0.03, lies=(10, 120), scrolls=True),
+    "picked up after a shop": Scene(picked_up=0.03, lies=(10, 120), shops=2),
+    "messages up to 4 s late": Scene(late=4.0),
+    "40, messages up to 4 s late": Scene(size=40, late=4.0, scrolls=True),
+    "bundles": Scene(bundles=5),
+    "40, bundles, put together": Scene(size=40, bundles=5, puts=0.1, scrolls=True),
+    "40, handed in, put together": Scene(size=40, gone=0.002, puts=0.1, scrolls=True),
+    "40, two shops, put together": Scene(size=40, shops=2, puts=0.1, scrolls=True),
+}
 EQUIPMENT = {
     "equipment": Scene(tab="equip", drops=0.02),
     "equipment, put on and taken off": Scene(tab="equip", drops=0.02, worn=0.05),
     "equipment, picked up again": Scene(tab="equip", drops=0.02, picked_up=0.03),
+    "equipment, only taken off": Scene(tab="equip", drops=0.02, undressed=0.05),
+    "equipment, two thrown together": Scene(tab="equip", drops=0.02, picked_up=0.03, pairs=True),
+    "equipment, picked up late": Scene(tab="equip", drops=0.02, picked_up=0.03, lies=(10, 120)),
+    "equipment, late messages": Scene(tab="equip", drops=0.02, late=4.0),
 }
 ARROWS = {
     "arrows": Scene(tab="use", arrows=15),

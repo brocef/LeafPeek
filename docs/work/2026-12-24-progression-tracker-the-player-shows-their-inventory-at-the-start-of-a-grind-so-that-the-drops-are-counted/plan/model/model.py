@@ -1,5 +1,5 @@
 """Tries the counting rule of the program (`bag.py`) on made-up grinds and prints how often it was right. From the repository's top folder,
-`PYTHONPATH=.:tests python <this file> 400` for 400 grinds a scene, which takes 5 minutes on four processors. `--apart` never joins the top and the
+`PYTHONPATH=.:tests python <this file> 400` for 400 grinds a scene, which takes 8 minutes on four processors. `--apart` never joins the top and the
 end of a larger tab. Further words choose the scenes whose name holds one of them, and print the first counts that were wrong."""
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from functools import partial
 from multiprocessing import Pool
 
 from leafpeek.plugins.progression_tracker.bag import Bag
-from made_up_grinds import ARROWS, EQUIPMENT, SCENES, Scene, grind
+from made_up_grinds import ARROWS, EQUIPMENT, PLAY, SCENES, Scene, grind
 
 
 class Apart(Bag):
@@ -55,7 +55,7 @@ if __name__ == "__main__":
     with Pool(4) as pool:
         for tab in ("etc", "use", "equip"):
             print("==", tab, flush=True)
-            for name, scene in {"etc": SCENES, "use": SCENES | ARROWS, "equip": EQUIPMENT}[tab].items():
+            for name, scene in {"etc": SCENES | PLAY, "use": SCENES | PLAY | ARROWS, "equip": EQUIPMENT}[tab].items():
                 if words and not any(word in name for word in words):
                     continue
                 counts, wrong = score(replace(scene, tab=tab), int(sys.argv[1]), bag_of, pool)

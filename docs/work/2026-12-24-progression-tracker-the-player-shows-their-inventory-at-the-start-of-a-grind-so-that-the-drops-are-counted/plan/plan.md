@@ -39,28 +39,31 @@ The rule in the order in which it works, with what each part is for:
    forgotten, so that the tab is not whole until it is read again. When only a count rose, the covered places of that item are forgotten.
 3. **A look** needs all 30 places. An item's time is that of its own oldest place. A thing that was not in the first look is new from the time of that look's oldest empty place.
 4. **The first look** is replaced by newer ones for 2 seconds, or until its part goes out of sight.
-5. **A message and a rise find each other,** whichever comes first: a gain told after the item's oldest place was read, and by the time of the look that shows it, or within 2 seconds after that look, gets
-   the look's time. This also holds for a look from before a shop.
+5. **A message and a rise find each other,** whichever comes first: a gain told after the item's oldest place was read, and by the time of the look that shows it, or within 4 seconds after that look, gets
+   the look's time, or the older one of the part and the joined tab. This also holds for a look from before a shop.
 6. **A new name** in a tab that had unnamed things begins at its present count. So does a stack in a place that had no name before and, in a part of a larger tab, any stack in a place new to it.
+   When a thing without a name left its place, no rise is a gain unless a message tells of it within those 4 seconds.
 7. **A count that fell while more things have no name** than at that item's last look is not taken.
-8. **Equipment:** when a piece left in the same look, what rose beyond the messages is no gain.
-9. **An item seen to fall,** in the tab or in a part of it, takes the larger of messages and rise from then on. A message within 30 seconds tells of the same ones, picked up again: one of a single
-   piece after one left (not in the use tab, where one was used), one of several after a stack left its place. In the use tab a stack was thrown down only as the spec says (changed after the review of round 2).
+8. **Equipment:** when a piece left in the same look, or the tab stayed in sight since the last one, what rose beyond the messages is no gain.
+9. **An item seen to fall,** in the tab or in a part of it, takes the larger of messages and rise from then on. A message within 3 minutes tells of the same ones, picked up again: one of a single
+   piece after one left (not in the use tab, where one was used), one of several after a stack left its place. In the use tab a stack was thrown down only as the spec says. A whole tab of things that are collected
+   that has fewer than were told says the same of those (changed after the reviews of round 2).
 10. **The correction,** with the rise since the first look and the messages between the two looks: collected and whole, the rise less the messages; otherwise the rise less the messages, at least 0.
     Of several parts the largest counts, and a part seen after the whole tab can only raise a count.
 
 **Proof** (criteria 1 to 5): one test for each of criteria 2 to 5, with message and look given in both orders. The first look after messages; a gain in the gap before `forget`; a name learned; a stack moved, split and
 put onto another under the hand; a stack that runs over into a second one; a piece put on and one taken off; what is handed in, and what is thrown down and picked up; the mark in each case that takes it away.
 Then 6 grinds, seeds 5000 to 5005, of these scenes, for a collected and for a use tab: plain, 40 places, stacks run over, moves, "40, hand, covers, moves", "5 unnamed, 3 learned", 60% missed,
-a shop with its coin covered, handed in, "everything, 40"; and equipment that is put on and taken off. At most 10 seconds of one processor. The limits at the end of each grind:
+a shop with its coin covered, handed in, "everything, 40"; equipment that is put on and taken off, only taken off, and thrown down; and the kinds of play of the second review (`PLAY`). At most 10 seconds of one processor. The limits at the end of each grind:
 
 | Scenes | Limit |
 |---|---|
 | Plain, stacks run over and 60% missed, collected | every count is right and has the mark |
-| All others | no count is more than 2 above the truth, and used is never above it |
+| All others | no count is more than 2 above the truth, also at no moment on the way, and used is never above it |
+| Kinds of play in which no picture can show what was done (`UNSEEN` in the test) | at most 2 counts of the 24 or so are too high, and none of them has the mark |
 | Moves with a rule that never forgets covered places; unnamed and learned with one that counts a new name from 0 | the test's own check: a count is more than 20 too high |
 
-A limit that fails on these seeds is a fault to look into, not a limit to loosen. After any change of the rule, run all scenes with 400 grinds by hand (`PYTHONPATH=.:tests python …/plan/model/model.py 400`, 5 minutes on four processors)
+A limit that fails on these seeds is a fault to look into, not a limit to loosen. After any change of the rule, run all scenes with 400 grinds by hand (`PYTHONPATH=.:tests python …/plan/model/model.py 400`, 8 minutes on four processors)
 and compare with the spec's table.
 
 ## Step 3: from the game's pictures to looks

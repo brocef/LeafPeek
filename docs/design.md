@@ -2254,11 +2254,12 @@ they came. While the inventory is closed each message counts at once. A tab in s
 
 - **The rule** is `leafpeek/plugins/progression_tracker/bag.py`, one `Bag` for each of equip, use and etc. It knows no clock, no panel and no file. Each look at a tab is compared with the first one. For what is only
   collected the rise in the bag is the count. In the use tab the larger of the messages and the rise was gained, and what is missing then was used or is gone.
-- **What was thrown down and picked up again** is no gain: a message within 30 seconds after as many were seen to go. In the use tab arrows, throwing stars and potions go several at a time and arrows drop by the bundle.
+- **What was thrown down and picked up again** is no gain: a message within 3 minutes after as many were seen to go, whatever came between. In etc and equip the whole tab has the last word: what was told beyond its rise was
+  only picked up. In the use tab arrows, throwing stars and potions go several at a time and arrows drop by the bundle.
   So there only a stack counts of which more left between two pictures than anybody uses in that time (10 a second), and only a message of as many. Else what was told is always a gain.
 - **A look** needs each of the 30 places read alike in two pictures in a row. `looks.py` gives it each new picture once.
 - **A tab of more than 30 places** is compared as a whole when its top and its end were read within 10 seconds and fit in just one way, with 3 different names in common. How far down the end lies is then kept for the session.
-  Else each part is compared with itself alone, and can only raise a count. What the parts had found before the tab was first whole stays counted.
+  The two are not joined when something was moved or landed between their readings. Else each part is compared with itself alone, and can only raise a count. What the parts had found before the tab was first whole stays counted.
 - **What ends the comparing:** a shop, the Pause button, a restart and another character. What was found stays.
 - **After End** the bag still counts for up to a minute, and events no longer do. A hand that rests over a tab does not keep it from being seen then: what it covers is taken as it lay in the look before, unless something
   may have been moved since. The things under it are left alone, and beside an empty place under it a look only raises counts.
@@ -2267,7 +2268,10 @@ they came. While the inventory is closed each message counts at once. A tab in s
 - **A long session takes no longer than a short one.** The messages of each name have running sums, what went is forgotten once its message can no longer come, and what was found before a shop is added up once.
 - **Who is not asked for the inventory:** a player who clicked `Not now` and showed no tab, for the rest of that session; and anybody whose pictures come from a browser at the interface's normal size, where none is read.
   A plugin is told of no browser. The tracker goes by running inside a page, and for `browser-app` by the name of its data folder.
-- **`checked in your bag`** stands only beside a difference between two looks at the whole etc tab, the first within 60 seconds of Start and before any message.
+- **Where the rule cannot know, it takes the lower number, `at least` and no mark** (decided 2026-12-24, after a second review found five ways to count too high). So a rise that nobody told of is no gain when a thing without
+  a name left its place, when some of the item had left a place of a larger tab, and for equipment while the tab stays in sight or when another piece went. A piece taken off while the tab was closed does count: nothing tells it from a drop.
+- **`checked in your bag`** stands only beside a difference between two looks at the whole etc tab, the first within 60 seconds of Start and before any message, with a name for everything in it and no message of several.
+  What came out of the storage or from a trade is in that difference too.
 
 Tried on 400 made-up grinds of ten minutes a case with 30% of the messages missed, for things that are only collected (`tests/made_up_grinds.py`; the item's `plan/model/model.py` prints them all):
 

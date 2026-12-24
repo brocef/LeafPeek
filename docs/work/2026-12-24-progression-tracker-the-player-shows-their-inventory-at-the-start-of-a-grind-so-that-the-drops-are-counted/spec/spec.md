@@ -34,15 +34,20 @@ The quick slots; comparing EXP with its messages; the storage and trades; tellin
 Messages from before the first look and after the newest one are added.
 
 - **A look** needs all 30 places, each read alike in two pictures in a row. The first one settles for 2 seconds, or until its part goes out of sight.
-- **A message** belongs to a look if it was told before it, or comes within 2 seconds after it and the bag had already risen by it.
+- **A message** belongs to a look if it was told before it, or comes within 4 seconds after it and the bag had already risen by it.
 - **A new name** in a tab with unnamed things begins at its present count: it may only just have been learned.
+- **A thing without a name that was moved** can be any that came. So when one left its place, what rose is no gain unless it is told. One that has its name again in the same place was not moved.
 - **A covered place** keeps its item until something in the tab may have been moved, or that item's count changes.
-- **Each part of a larger tab** is compared only with itself. A stack new to a part is not counted there: it may have been moved.
-- **A piece of equipment** is no gain when another left the tab in the same look: it was put on or taken off.
-- **What was seen to go and is told within 30 seconds** was picked up again, and is no drop.
+- **Each part of a larger tab** is compared only with itself. A stack new to a part is not counted there, nor is a rise after some of that item left a place: it may have been carried.
+- **A piece of equipment that nobody told of** is no gain when it turns up while the tab stays in sight, or when another left in the same look: it was put on or taken off. One that turned up while the tab was closed
+  counts, with `at least`: nothing on the screen tells it from a drop.
+- **What was seen to go and is told within 3 minutes** was picked up again, and is no drop, also when the tab was closed or a shop was open in between. One picture that lacks it is enough until a look says
+  otherwise. What lay on the ground at a first look is no gain when it is back.
+- **In etc and equip the whole tab has the last word:** if it has fewer than were told since the last look, those told were only picked up again.
 - **In the use tab** arrows, throwing stars and potions go several at a time, and arrows also drop by the bundle. So there only a stack was thrown down of which more left between two pictures
   than anybody uses in that time (10 a second). The tab must have as many fewer, and the message must tell of as many, each give or take a tenth. All else that is told is a gain.
 - **The top and the end,** read within 10 seconds, make a whole tab when they fit in exactly one way with 3 different names in common. That way is kept for the session, and must fit again.
+  They are not joined when something was moved after the older of the two was read, when a new thing landed in a place of both, or when a stack in both changed by more than 5 beyond what was told.
 - **What the parts had found** before the tab was first whole stays counted.
 - **After End** what a resting hand covers is taken as it lay in the look before, unless something may have been moved since. The things under it are left alone; beside an empty place under it a look only raises counts.
 - **A shortened name** in a message counts with the one thing in the bag that it fits. Where it fits several, only what the bag does not show stays under it.
@@ -97,8 +102,10 @@ The page and the overlay draw the same rows.
 A session in which no tab was seen keeps today's rows, `20 × Horny Mushroom Cap`.
 
 **`(checked in your bag)`** is only for etc. It needs a whole tab first seen within 60 seconds of Start and before any message, with nothing coming or going while that look settled. Since
-then: no shop, pause or restart, no fall or later message of that item, no more messages than the bag rose, and no hand over it for more than 10 seconds. It speaks of the difference in the bag, and README says so: what came and went
-between two looks cannot be told apart.
+then: no shop, pause or restart, no fall or later message of that item, no more messages than the bag rose, and no hand over it for more than 10 seconds. Nor does it stand while anything in the tab has no name, as that
+can be more of the same, or after a message that told of several, as what is collected drops one at a time.
+
+It speaks of the difference in the bag, and README says so: what came and went between two looks cannot be told apart, and what was taken out of the storage or got in a trade looks like a drop.
 
 ## Without names for all items
 
@@ -118,10 +125,11 @@ stays as today, and nothing is asked for.
 
 1. The made-up grinds stay within the limits of the plan's step 2.
 2. An etc tab seen, 12 messages or none, then 20 more in the bag: `20 (checked in your bag)`.
-3. One gain, told before, with or after the look that shows it: 1, also at the next look and when a shop comes between. One told between the readings of a tab's top and end: 1.
+3. One gain, told before, with or after the look that shows it: 1, also at the next look and when a shop comes between. One told between the readings of a tab's top and end, or just after the second: 1.
 4. 100 potions, 12 messages, then 62: `at least 12 gained, at least 50 used or gone`. An archer with the use tab open gains every bundle that was told.
 5. A slot of 87 that gains its name adds nothing. A stack moved or split under the hand changes no count. 50 handed in do not hide 20 drops that were told.
-6. The recording `gains-bright-2`, where the owner dropped two own pieces and picked them up again: 0, not 2.
+   So does a stack put onto another between the readings of a tab's two ends, and one without a name that was moved and has a name in its new place.
+6. The recording `gains-bright-2`, where the owner dropped two own pieces and picked them up again: 0, not 2. The same with a stack, with the bag closed or a shop open before it is told. A worn piece taken off in sight: 0.
 7. The part in sight is right on made pictures, as a browser sends them, and on the owner's recordings.
 8. Each sentence above shows and goes as said. With no look, the rows are as before.
 9. Old sessions load, and a crash in the wait leaves an ended session. A line that was only half written spoils no other.

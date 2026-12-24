@@ -259,8 +259,8 @@ Counts EXP, mesos and items in sessions you start, pause and end.
 What the rows say, once a tab was seen:
 
 - `Horny Mushroom Cap: 20 (checked in your bag)`: your bag has 20 more than at the start. This is only for etc, and only if you showed the tab soon after Start, before the first drop. What came and
-  went between two looks cannot be told apart.
-- `at least 21`: the messages told of so many, or the bag shows them, and there can be more.
+  went between two looks cannot be told apart, and what you took out of the storage or got in a trade looks like a drop. It never stands while something in the tab has no name here.
+- `at least 21`: the messages told of so many, or the bag shows them, and there can be more. A piece of equipment that you took off while its tab was closed counts here too, since nothing on the screen tells it from a drop.
 - `Leaf (etc)`: a name that is a thing in two tabs says which one it is.
 - `Blue Potion: at least 12 gained, at least 50 used or gone`: in the use tab nobody can tell a potion that you drank from one that you threw away or traded. Arrows count in the same way.
 - `etc: 4 things have no name here, so their drops count only from messages`: LeafPeek does not know their pictures.

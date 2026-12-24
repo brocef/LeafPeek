@@ -326,7 +326,7 @@ def test_an_old_session_loads_and_is_saved_as_it_was(old):
 def test_an_old_item_gets_its_tab_from_the_table_or_from_a_message(old):
     old.press("Resume").show("etc").close(20)
     old.bags["etc"] = things(p0=(CAP, 8), p3=("Leaf", 9))
-    old.show("etc").close()
+    old.show("etc").close(5)
     assert old.tracker.session.items == {CAP: 5, "Leaf": 9}
     assert items(old) == ["Leaf: at least 7", f"{CAP}: at least 5", "Leaf (etc): at least 2"]  # nobody knows yet whose the seven are
     old.message("Leaf").play(1.0)
