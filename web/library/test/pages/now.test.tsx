@@ -91,6 +91,12 @@ describe("a plugin that says itself what does not read", () => {
     expect(shown(market(), "plugin")).toEqual(["The pointer hides the name", "2 good deals", "Last", "Too many"]);
   });
 
+  it("leaves out a marked row in no group too, such as the one about a shop's seller, and nothing else", () => {
+    const seller = market({ explains: [1], panel: [row("Market Analyzer: 0 shop visits"), row("Seller's name not read, so nothing is recorded"), row("Another")] });
+    expect(shown(seller, "overview")).toEqual(["Market Analyzer: 0 shop visits", "Another"]);
+    expect(shown(seller, "plugin")).toEqual(["Market Analyzer: 0 shop visits", "Seller's name not read, so nothing is recorded", "Another"]);
+  });
+
   it("is drawn whole from an older host, and where what it explains is odd", () => {
     for (const explains of [undefined, null, "x", { a: 1 }, [], [9, -1, "0", null, {}]]) {
       expect(shown(market({ explains }), "overview")).toEqual(["The pointer hides the name", "2 good deals", "Last"]);
