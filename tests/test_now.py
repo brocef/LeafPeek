@@ -26,7 +26,7 @@ from leafpeek.host.now import HOLDS, SHORT, Now, sentences
 from leafpeek.host.plugins import Drawing
 from leafpeek.host.settings import Group
 from leafpeek.host.ui_parts import Wrong
-from leafpeek.plugin import Button, Explains, Plugin, Row, Text, When
+from leafpeek.plugin import NAMED, Button, Explains, Plugin, Row, Text, When
 from leafpeek.plugin import Unread as Failed
 
 PANEL_OF = {reader.name: reader.panel for extension in BUILT_IN_EXTENSIONS for reader in extension.readers}
@@ -402,6 +402,33 @@ def test_a_sentence_of_several_reasons_is_told_only_where_each_of_them_is():
     assert said(one={2: first | second}) == [[("one", [[2], [2]])]] and said(one={0: first, 1: second, 5: first}) == [[("one", [[1], [0, 5]])]]
 
 
+def marks(*parts):
+    """What a row tells that is marked with these parts, as the host takes it."""
+    made = drawing(Explains(Row("x"), [Failed(one.reader, one.part, one.code, dict(one.facts), None) for one in parts]))
+    return Drawing.of(made, []).explains[0]
+
+
+def test_a_part_that_is_marked_tells_only_of_itself():
+    """Each stat and each row that the sentence names must be told, though all have one code."""
+    player, dex = Player(), part("stat", "value_unread", box=1, line=2, stat="DEX", lines=5, read=4)
+    player.rest(["descriptions"], KNOCKBACK, dex)
+    said = lambda **its: list(told(player, **its).values())  # noqa: E731
+    assert said(one={0: marks(KNOCKBACK)}) == said(one={0: marks(dex)}) == said(one={0: marks(KNOCKBACK)}, two={0: marks(dex)}) == [[]]
+    assert said(one={0: marks(KNOCKBACK, dex)}) == [[("one", [[0], [0]])]] == said(one={0: {STAT}})  # a code alone stands for all with it
+    assert said(one={0: marks(KNOCKBACK), 3: marks(dex)}) == [[("one", [[3], [0]])]]  # DEX comes first, by its letters
+    how_far = part("stat", "value_unread", box=1, line=3, stat="DEX", lines=6, read=2)
+    assert said(one={0: marks(KNOCKBACK, how_far)}) == [[("one", [[0], [0]])]]  # a mark can be of the picture before
+    assert said(one={0: marks(KNOCKBACK, part("stat", "value_unread", box=2, line=2, stat="DEX"))}) == [[]]  # the worn item's
+    assert said(one={0: marks(KNOCKBACK, part("stat", "change_unread", box=1, line=2, stat="DEX"))}) == [[]]  # another reason
+
+
+def test_two_rows_of_a_shop_with_one_code_are_told_each_by_itself():
+    player = Player()
+    player.rest(["player_shop"], row(2, "in_view"), row(5, "in_view"), player_shop=shop())
+    assert list(told(player, one={0: marks(row(2, "in_view"))}).values()) == [[]]
+    assert list(told(player, one={0: marks(row(2, "in_view")), 1: marks(row(5, "in_view"))}).values()) == [[("one", [[0], [1]])]]
+
+
 def test_no_plugin_speaks_for_the_worn_item():
     """What it tells is a reader's part and code, which can be of the hovered item."""
     player = Player()
@@ -420,9 +447,18 @@ def test_a_plugin_marks_the_part_of_its_panel_that_tells_it():
     one = Failed("descriptions", "stat", "value_unread", {"box": 1, "line": 4}, None)
     marked = drawing(Row("Title"), Text(1, 2, "a label"), Explains(Row("STR does not read"), [one, one, ("descriptions", "name", "covered")]),
                      When([Explains(Row("no seller"), [("player_shop", "seller", "unread")])], checks=True), Explains(Row("nothing"), []))
-    assert marked["explains"] == [{"at": 1, "of": [list(STAT), list(NAME)]}, {"at": 2, "of": [["player_shop", "seller", "unread"]]}]
+    assert marked["explains"] == [{"at": 1, "of": [[*STAT, {"box": 1}], list(NAME)]}, {"at": 2, "of": [["player_shop", "seller", "unread"]]}]
     made = Drawing.of(marked, [Group("checks", "x")])
-    assert made.explains == {1: {STAT, NAME}, 2: {("player_shop", "seller", "unread")}} and made.to_json()["explains"] == [1, 2]
+    assert made.explains == {1: {(*STAT, (("box", 1),)), NAME}, 2: {("player_shop", "seller", "unread")}} and made.to_json()["explains"] == [1, 2]
+
+
+def test_a_mark_sends_the_facts_by_which_a_sentence_tells_parts_apart_and_no_others():
+    """Else two stats would be one, or a drawing with hundreds of parts of somebody's own reader would be too large."""
+    for panel, its in hosts._words()["panels"].items():
+        named = {name for words in its.get("parts", ()) for name in [*re.findall("{(.*?)}", words["say"]), *([words["with"]] if "with" in words else [])]} - {"count"}
+        assert {"box" if name == "item" else name for name in named} == set(NAMED.get(panel, ())), panel
+    facts = {"box": 1, "stat": "STR", "line": 4, "read": 3}
+    assert Explains(Row("x"), [Failed(*STAT, facts, None), Failed("somebody.names", "name", "torn", facts, None)]).of == ((*STAT, (("box", 1), ("stat", "STR"))), ("somebody.names", "name", "torn"))
 
 
 def test_an_older_host_draws_a_marked_part_as_before():
@@ -452,7 +488,8 @@ def test_a_drawing_that_fails_tells_nothing():
 
 
 @pytest.mark.parametrize("wrong", ["Garnet", {"at": 0}, [3], [{"at": 0}], [{"of": []}], [{"at": 1, "of": []}], [{"at": -1, "of": []}], [{"at": True, "of": []}], [{"at": 0, "of": "abc"}],
-                                   [{"at": 0, "of": ["abc"]}], [{"at": 0, "of": [["Garnet", "b"]]}], [{"at": 0, "of": [["a", "b", 3]]}], [{"at": 0, "of": [], "Garnet": 1}],
+                                   [{"at": 0, "of": ["abc"]}], [{"at": 0, "of": [["Garnet", "b"]]}], [{"at": 0, "of": [["a", "b", 3]]}], *([{"at": 0, "of": [["a", "b", "c", facts]]}] for facts in ("Garnet", None, ["Garnet"], {"Garnet": None}, {"Garnet": True}, {"x": 1.5}, {"x": "y" * 9999})),
+                                   [{"at": 0, "of": [["a", "b", "c", {}, "Garnet"]]}], [{"at": 0, "of": [], "Garnet": 1}],
                                    [{"at": 0, "of": [["a", "b", "c"]] * 1600}]])
 def test_the_host_refuses_a_mark_that_is_wrong_and_never_quotes_it(wrong):
     with pytest.raises(Wrong) as refused:

@@ -11,7 +11,7 @@
 - **The status bar** has no sentences: the view's `values` say of each of its values whether it was read now, and how long ago.
 - **Who else says it:** a plugin marks the parts of its panel that tell the player what does not read (`leafpeek.plugin.Explains`). `told_by` names the plugins that tell all of a sentence in what they
   draw now, and a display that shows that part of their panel leaves the sentence out, so that the player does not read it twice. A plugin that says nothing in some case marks nothing then, so
-  somebody always says it.
+  somebody always says it. What a sentence names, each stat and each row, must be marked by itself (`_which`), or by its code for all of them.
 
 Work item: 2026-12-23-leafpeek-says-what-it-is-reading-now-and-exactly-which-part-of-it-cannot-be-read-and-why-on-the-web-page-and, step 4 of its plan."""
 
@@ -36,7 +36,9 @@ WORDS = Path(__file__).parents[1] / "reasons.yaml"
 
 
 Code = tuple[str, str, str]  # what does not read, by its reader, part and code
-Telling = Mapping[int, Collection[Code]]  # what the parts of a plugin's panel tell of it, by their numbers from 0
+Told = tuple[Any, ...]  # what a plugin tells: a `Code`, for all parts with it, or that and a fourth, the facts of one part as pairs of a name and a value
+Telling = Mapping[int, Collection[Told]]  # what the parts of a plugin's panel tell of it, by their numbers from 0
+Which = tuple[int, int, tuple[str, ...]]  # the item that a part is of, which of the words fit it, and the facts that they name
 
 
 @dataclass(frozen=True)
@@ -49,7 +51,7 @@ class Said:
     do: str = ""
     short: str = ""
     worn: bool = False  # it is about the worn item's box beside the hovered one: a plugin's reader, part and code do not say which of the two it means
-    of: frozenset[Code] = frozenset()  # the parts that it is about
+    of: frozenset[tuple[Code, Which]] = frozenset()  # the parts that it is about, as far as it tells them apart
 
 
 @cache
@@ -83,8 +85,8 @@ def _facts(parts: Sequence[UnreadPart]) -> dict[str, str]:
 NEEDS = {"level": "level", "str": "STR", "dex": "DEX", "int": "INT", "luk": "LUK", "fame": "fame"}
 
 
-def _codes(parts: Iterable[UnreadPart]) -> frozenset[Code]:
-    return frozenset((one.reader, one.part, one.code) for one in parts)
+def _about(panel: str, parts: Iterable[UnreadPart]) -> frozenset[tuple[Code, Which]]:
+    return frozenset(((one.reader, one.part, one.code), _which(one, panel)[0]) for one in parts)
 
 
 def _sentence(panel: str, words: Mapping[str, Any], parts: Sequence[UnreadPart], box: int) -> Said:
@@ -92,7 +94,7 @@ def _sentence(panel: str, words: Mapping[str, Any], parts: Sequence[UnreadPart],
     several = len(parts) > 1
     facts = {**_facts(parts), "item": "the item" if box == 1 else "the worn item", "count": str(len(parts))}
     short = words.get("short_many" if several and "short_many" in words else "short", "") if box == 1 or parts[0].part == "box" else ""
-    return Said(panel, parts[0].part, words["many" if several and "many" in words else "say"].format_map(facts), words.get("do", ""), short.format_map(facts), box != 1, _codes(parts))
+    return Said(panel, parts[0].part, words["many" if several and "many" in words else "say"].format_map(facts), words.get("do", ""), short.format_map(facts), box != 1, _about(panel, parts))
 
 
 def _other(panel: str, parts: Sequence[UnreadPart]) -> Said:
@@ -101,7 +103,7 @@ def _other(panel: str, parts: Sequence[UnreadPart]) -> Said:
     text = words["many" if len(parts) > 1 else "say"].format(count=len(parts))
     room = SHORT - len(text) - 2
     title = title_of(panel)
-    return Said(panel, parts[0].part, text, "", f"{title if len(title) <= room else title[:room - 1] + '…'}: {text}", of=_codes(parts))
+    return Said(panel, parts[0].part, text, "", f"{title if len(title) <= room else title[:room - 1] + '…'}: {text}", of=_about(panel, parts))
 
 
 def sentences(panel: str, parts: Iterable[UnreadPart]) -> list[Said]:
@@ -122,16 +124,22 @@ def _kind(one: UnreadPart, panel: str, entries: Sequence[Mapping[str, Any]]) -> 
     return box if type(box) is int else 1, fits
 
 
+def _which(one: UnreadPart, panel: str) -> tuple[Which, Mapping[str, Any]]:
+    """What the words tell of a part, by which they tell it from others, and those words."""
+    entries = _words()["panels"].get(panel, {}).get("parts", ())
+    box, fits = _kind(one, panel, entries)
+    words = entries[fits] if fits < len(entries) else {"say": ""}
+    return (box, fits, tuple(_written(name, value) for name, value in one.facts if f"{{{name}}}" in words["say"])), words
+
+
 def _failing(panel: str, parts: Iterable[UnreadPart]) -> Iterable[tuple[Hashable, tuple[UnreadPart, float]]]:
     """Each part, and for how many seconds it must have failed, by what makes it the same one in the next picture: which words fit it, and the facts that they name. How far the reading came changes nothing. Parts that the
     words do not tell apart, such as two lines of the stats without a name, are counted: the first of them is the same as long as there is one."""
-    entries, alike = _words()["panels"].get(panel, {}).get("parts", ()), Counter()
+    alike: Counter[Which] = Counter()
     for one in parts:
-        box, fits = _kind(one, panel, entries)
-        words = entries[fits] if fits < len(entries) else {"say": ""}
-        named = tuple(_written(name, value) for name, value in one.facts if f"{{{name}}}" in words["say"])
-        alike[box, fits, named] += 1
-        yield (panel, box, fits, named, alike[box, fits, named]), (one, words.get("holds", HOLDS))
+        which, words = _which(one, panel)
+        alike[which] += 1
+        yield (panel, which, alike[which]), (one, words.get("holds", HOLDS))
 
 
 class Now:
@@ -210,10 +218,15 @@ class Now:
 
 
 def _told_by(one: Said, telling: Mapping[str, Telling]) -> list[dict[str, Any]]:
-    """The plugins that tell all of it on their panel now, each with the parts of its panel that do: for every reason those that tell it, of which a display must draw one."""
+    """The plugins that tell all of it on their panel now, each with the parts of its panel that do: for every reason, and every stat or row that it names, those that tell it, of which a
+    display must draw one."""
     if one.worn:
         return []
-    found = {name: [sorted(at for at, codes in its.items() if code in codes) for code in sorted(one.of)] for name, its in telling.items()}
+
+    def tells(told: Told, code: Code, which: Which) -> bool:
+        return told[:3] == code and (len(told) == 3 or _which(UnreadPart(*told), one.panel)[0] == which)
+
+    found = {name: [sorted(at for at, marks in its.items() if any(tells(told, *each) for told in marks)) for each in sorted(one.of)] for name, its in telling.items()}
     return [{"plugin": name, "at": each} for name, each in found.items() if all(each)]
 
 

@@ -41,6 +41,8 @@ from leafpeek.ui_parts import (TONES, Band, Button, Cell, Chart, Chips, Choice, 
 __all__ = ["TONES", "Area", "Band", "Box", "Button", "Cell", "Chart", "Chips", "Choice", "Event", "Explains", "Input", "Label", "Line", "Notice",
            "Outline", "Pairs", "Plugin", "Progress", "Reference", "Row", "Section", "Series", "Stat", "State", "Table", "TableRow",
            "Text", "TimeRange", "Unread", "Value", "When", "same_name", "set_aside"]
+# The facts by which LeafPeek's own sentences tell one part from another (leafpeek/reasons.yaml), by the reader. A mark sends no others
+NAMED = {"descriptions": ("box", "stat", "need"), "player_shop": ("row",)}
 SHAPES = {"box": Box, "line": Line, "text": Text, "outline": Outline, "label": Label}
 AGAIN_EVERY = 60.0  # seconds between two lines counting the same error again
 # Set only while a host loads a plugin's file in its own Python (leafpeek/host/driven.py): `Plugin.run` hands the plugin to it.
@@ -74,16 +76,21 @@ class When:
 class Explains:
     """A part of the panel that tells the player what does not read, such as `Explains(Row("“STR” does not read"), [one])`, with the parts of `State.unread` that it is about.
     LeafPeek then does not say it too in its own line on the overlay, while the player sees this part (docs/plugins.md, "Saying yourself what does not read").
-    What is not in `State.unread` is named by its reader, part and code: `("player_shop", "seller", "unread")`."""
+    A reader, a part and a code stand for all parts with that code, also for what is not in `State.unread`: `("player_shop", "seller", "unread")`."""
 
     item: Part
-    of: tuple[tuple[str, str, str], ...]  # reader, part and code, each once
+    of: tuple[tuple[Any, ...], ...]  # each once: reader, part and code, and for one of `State.unread` also its facts of `NAMED`, by their names
 
     def __init__(self, item: Part, of: Iterable[Unread | tuple[str, str, str]]) -> None:
         if not isinstance(item, Part):
             raise TypeError(f"Explains needs a part of the panel, not {type(item).__name__}")
         object.__setattr__(self, "item", item)
-        object.__setattr__(self, "of", tuple(dict.fromkeys((one.reader, one.part, one.code) if isinstance(one, Unread) else tuple(one) for one in of)))
+        object.__setattr__(self, "of", tuple(dict.fromkeys(_marked(one) if isinstance(one, Unread) else tuple(one) for one in of)))
+
+
+def _marked(one: Unread) -> tuple[Any, ...]:
+    facts = tuple((name, one.facts[name]) for name in NAMED.get(one.reader, ()) if name in one.facts)
+    return (one.reader, one.part, one.code, facts) if facts else (one.reader, one.part, one.code)
 
 
 def shape_message(shape: Box | DrawnLine | Text | Shape) -> dict[str, Any]:
@@ -404,7 +411,7 @@ class Plugin:
                 when = {} if groups is None else {"when": dict(groups)}
                 if isinstance(item, Explains):
                     if item.of:
-                        explains.append({"at": len(panel), "of": [list(one) for one in item.of]})
+                        explains.append({"at": len(panel), "of": [[*one[:3], *map(dict, one[3:])] for one in item.of]})
                     item = item.item
                 if isinstance(item, Part):
                     panel.append(item.message() | when)
