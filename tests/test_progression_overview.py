@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -38,6 +39,7 @@ class Playing(Game):
 
     def __init__(self, folder, **more):
         super().__init__(folder, **more)
+        self.gone = False
         self.settings = {"pause_when_away": False}  # nobody plays in these long times; tests/test_progression_away.py is about that
         self.exp = 20_000  # what the status bar says; a `Value` is one that is not accepted anew
         self._draws()
@@ -88,19 +90,26 @@ class Playing(Game):
     def away(self, kind="capture_paused"):
         """The game is minimised or closed at this moment: the host still draws, without a picture."""
         self.tracker.add(Event(kind, 1, self.time, 1, {"reason": "minimized"}))
+        self.gone = True
         return self
+
+    def state(self, after=0.05):
+        if not self.gone:
+            return super().state(after)
+        return State(self.time + after, {name: replace(value, visible=False) for name, value in self.values.items()}, {}, self.scale)
 
     def without_a_picture(self, seconds):
         """The card and the panel's lines at each drawing meanwhile."""
         seen = []
         for _ in range(round(seconds / self.every)):
             self.time = round(self.time + self.every, 3)
-            state = State(self.time + 0.05, dict(self.values), {}, self.scale)
+            state = self.state()
             lines = ["".join(getattr(piece, "text", piece) for piece in row.parts) for row in self.tracker.rows(state)]
             seen.append((self.card(state), lines))
         return seen
 
     def back(self, kind="capture_resumed"):
+        self.gone = False
         self.tracker.add(Event(kind, 1, self.time, 1, {}))
         return self
 

@@ -17,6 +17,10 @@ class Stretches:
         """Since when no time counts, or None while it does."""
         return min(self._open.values(), default=None)
 
+    def begun(self, reason: str) -> float | None:
+        """Since when this one goes on, or None."""
+        return self._open.get(reason)
+
     def goes_on(self, reason: str) -> bool:
         return reason in self._open
 
