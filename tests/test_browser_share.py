@@ -460,7 +460,7 @@ def test_the_app_writes_only_in_its_own_folder_and_saves_when_asked_to_stop(shar
         connection.request("POST", "/send", json.dumps({"type": "click", "plugin": "progression_tracker", "id": "Start session"}),
                            {"Origin": f"http://{own}"})
         assert connection.getresponse().status == 204
-        until(lambda: tracker_buttons() == ["Pause", "End", "Not now"], 20, "the tracker took the click and its session started")
+        until(lambda: tracker_buttons() == ["Pause", "End"], 20, "the tracker took the click and its session started")
         app.ask_to_stop()
         assert app.wait(10) == 0
     finally:
