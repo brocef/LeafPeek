@@ -1770,7 +1770,8 @@ no keys, no mouse, no idle time of the computer (section 2). A sign is EXP that 
 opens or closes, another page of a player's shop, another item under the pointer, or the game coming back from being minimised or closed. HP and MP that
 rise come by themselves, and the rows of the player's own shop change when somebody buys, so they are none. After two minutes without one the
 player is away, since the last sign; while grinding, the longest silence measured was 41 seconds. In doubt they are there: after two pictures more than 5
-seconds apart the two minutes begin again. A picture handed in again counts as a picture, since a browser's share gives no new one while the
+seconds apart the two minutes begin again. After two minutes or more without any picture the first one after it tells: with a sign, such as more EXP, somebody
+played meanwhile, and without one they were away. So the computer's sleep does not count, during which Python's clock runs on under Windows. A picture handed in again counts as a picture, since a browser's share gives no new one while the
 game's window stands still.
 
 `covered` (`leafpeek/helpers/covered.py`) says when a place of a list that is not read now (the mouse covers it) may be shown as it

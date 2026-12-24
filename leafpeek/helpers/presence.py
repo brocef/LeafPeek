@@ -73,7 +73,9 @@ class Presence:
         time = state.picture_time
         if time is None or time < self._last_picture:
             return None
-        if time - self._last_picture > GAP and self._found_at is None:
+        # Nothing is known of a gap, so the time begins again after it. One as long as the whole time, such as the computer's sleep, is judged by the first picture after it:
+        # with a sign in it somebody played meanwhile, and without one they were away.
+        if GAP < time - self._last_picture < self.away_after and self._found_at is None:
             self._quiet_since = max(self._quiet_since, time)
         self._last_picture = time
         if name := self._found(state):
@@ -90,10 +92,11 @@ class Presence:
             self._values[name] = value
             if before is not None and _is_sign(name, before, value):
                 found.append(NAMES[name])
-        windows = frozenset(name for name in WINDOWS if name in state.areas)
-        if self._windows is not None:
-            found += [WINDOWS[name] for name in sorted(windows ^ self._windows)]
-        self._windows = windows
+        if state.areas:  # with none at all nothing was looked at, as while a capture fails for a moment, and that closes no window
+            windows = frozenset(name for name in WINDOWS if name in state.areas)
+            if self._windows is not None:
+                found += [WINDOWS[name] for name in sorted(windows ^ self._windows)]
+            self._windows = windows
         return found[0] if found else ""
 
     @staticmethod

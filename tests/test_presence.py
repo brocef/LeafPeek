@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from leafpeek.helpers.presence import AWAY_AFTER, GAP, Presence
@@ -86,6 +88,19 @@ def test_a_window_that_opens_or_closes(away, window, sign):
     assert away.picture().sign == sign
 
 
+def test_a_capture_that_fails_for_a_moment_closes_no_window(away):
+    """The engine then has no areas and no value is visible, and the picture's time stays the last one's for 3 seconds. The picture after it has the windows again."""
+    windows, last = set(away.windows), away.time
+    away.windows.clear()
+    for later in (0.1, 0.2, 2.9):
+        state = away.state(unread=VALUES)
+        assert state.picture_time == last and away.presence.see(replace(state, time=last + later)) is None
+    away.windows |= windows
+    assert away.picture(4) is None and away.presence.away_since == 1000.0
+    away.windows -= {"player_shop"}
+    assert away.picture().sign == "a shop"
+
+
 def test_other_areas_come_and_go(away):
     away.windows ^= {"exp_text", "gain_lines", "minimap"}
     assert away.picture() is None
@@ -115,6 +130,15 @@ def test_pictures_far_apart_say_nothing():
     assert seen.quiet(1).presence.away_since == last
     assert seen.picture(60) is None and seen.presence.away_since == last  # an absence that was found goes on over a gap
     assert seen.quiet(3 * GAP, every=GAP).presence.away_since == last
+
+
+def test_no_picture_for_longer_than_the_time():
+    """As when the computer slept, whose clock runs on, or a browser's page in the background. The first picture after it tells."""
+    seen = Seen().quiet(90)
+    assert seen.picture(3 * 3600) is None and seen.presence.away_since == 1000.0  # nothing happened: they were away since the last sign
+    seen = Seen().quiet(90)
+    silence = seen.picture(3 * 3600, exp=5000)
+    assert silence.sign == "EXP" and not silence.away and seen.presence.away_since is None  # they played, and nobody saw it
 
 
 def test_without_a_picture_nothing_is_said():

@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import io
 import json
 import random
+import runpy
 
 import pytest
 
 from leafpeek.helpers.rates import SHORTEST
 from leafpeek.plugin import Button, Event, State, Value
+from leafpeek.plugins.progression_tracker import main
 from leafpeek.plugins.progression_tracker.main import Tracker, duration
 
 LINE = "You seem to be away. The last {} do not count. It goes on by itself."
@@ -122,6 +125,7 @@ def test_what_the_player_sees(play):
     for waited in (120, 180, 3600, 7500):
         play.quiet(waited - (play.time - 1600))
         shown = play.text().splitlines()
+        assert next(row.tone for row in play.rows() if str(row.parts[0]).startswith("You seem")) == "warning"
         assert shown[0] == "PauseEnd" and shown.index("session waits           10 min 00 s") + 1 == shown.index(LINE.format({120: "2 min", 180: "3 min", 3600: "1 h 00 min", 7500: "2 h 05 min"}[waited]))
         assert play.rate == before and play.tracker.data()["status"] == "waits" and play.tracker.data()["seconds"] == 600
     first, *_, last = play.tracker.overview(play.state())
@@ -198,6 +202,12 @@ def test_a_crash_while_it_waits(play):
     assert play.length == 120
 
 
+def test_leafpeek_stopped_while_it_waits(play):
+    """Not crashed: the plugin is told, and keeps the session once more."""
+    play.grind(1).quiet(300).tracker.close()
+    assert play.kept()["seconds"] == 60
+
+
 def test_a_session_kept_by_an_older_version_goes_on(tmp_path):
     """It has only its seconds: they are neither lost nor counted twice, also over pauses, a wait and another start."""
     (tmp_path / "current.json").write_text(json.dumps({"started": "2026-12-24T10:00:00-05:00", "seconds": 5000, "exp": 90, "exp_lost": 0, "mesos": 7, "items": []}), encoding="utf-8")
@@ -227,6 +237,69 @@ def test_the_log(play, capsys):
     assert capsys.readouterr().out == "no sign of the player for 31 s, then EXP\nno sign of the player for 46 s, then EXP\nno sign of the player for 300 s, then a click\n"
 
 
+@pytest.mark.parametrize("exp, length", [(0, 1200), (5000, 1290 + 3 * 3600)])
+def test_the_computer_sleeps(play, exp, length):
+    """On Windows the clock runs on. Where nothing changed the sleep does not count; more EXP says that somebody played and no picture told of it."""
+    play.grind(20).quiet(90)
+    play.time += 3 * 3600 - 1
+    if exp:
+        play.gain(exp)
+    else:
+        play.quiet(1)
+    assert play.length == length and play.tracker.session.waits is (exp == 0)
+
+
+def test_the_request_for_the_inventory_waits_too(play):
+    """Its five minutes begin again when the player is back."""
+    asks = "Open your inventory"
+    play.grind(1)
+    assert asks in play.text()
+    play.quiet(900).gain()
+    assert asks in play.quiet(4).text()
+    for _ in range(4):
+        play.quiet(70).gain()
+    assert asks in play.text() and asks not in play.quiet(20).text()
+
+
+def test_the_card_s_last_line_in_its_order(play, tmp_path):
+    """First what went wrong, then the wait, then the request for the inventory."""
+    last = lambda: play.tracker.overview(play.state())[-1].parts  # noqa: E731
+    play.grind(1)
+    assert last()[0].startswith("Show your equip")
+    play.quiet(200)
+    assert last() == (LINE.format("3 min"),)
+    play.tracker.notice = "could not save the session: the disk is full"
+    assert last() == (play.tracker.notice,)
+    play.tracker.notice = ""
+    assert "Show your equip" in play.gain().tracker.overview(play.state())[-1].parts[0]
+
+
+def test_not_now_is_a_sign(play):
+    play.grind(1).quiet(200).press("Not now")
+    assert not play.tracker.session.waits and play.length == 60 and play.quiet(119).length == 179
+
+
+def test_the_settings_reach_the_tracker(tmp_path, capsys):
+    """Through the plugin, as the host sends them, and also when they change."""
+    copy = runpy.run_path(main.__file__, run_name="tracker_under_test")
+    plugin, out = copy["plugin"], io.StringIO()
+    plugin._out = out
+
+    def shown(first, last):
+        for t in range(first, last + 1):
+            plugin.receive({"type": "state", "time": t, "picture_time": t, "values": {}, "areas": {}, "scale": 1, "text_size": 1.0})
+        return "seem to be away" in out.getvalue().splitlines()[-1]
+
+    plugin.receive({"type": "hello", "data_folder": str(tmp_path), "settings": {"pause_when_away": True, "away_after_minutes": 5}})
+    shown(1000, 1000)
+    plugin.receive({"type": "click", "id": "Start session"})
+    assert not shown(1001, 1299) and shown(1300, 1300)
+    plugin.receive({"type": "settings", "settings": {"pause_when_away": False, "away_after_minutes": 1}})
+    assert not shown(1301, 1500)
+    plugin.receive({"type": "settings", "settings": {"pause_when_away": True, "away_after_minutes": 1}})
+    assert not shown(1501, 1560) and shown(1561, 1561)
+
+
 class Plain:
     """The same worked out second by second: whether each second counts, and what was gained in it."""
 
@@ -241,7 +314,7 @@ class Plain:
         self.quiet += 1
         self.picture += 1
         if picture:
-            if self.picture > 5 and not self.away:
+            if 5 < self.picture < 120 and not self.away:
                 self.quiet = 0
             self.picture = 0
         if sign:
@@ -274,7 +347,7 @@ def test_against_a_plain_count_of_each_second(tmp_path, seed):
     chance = random.Random(seed)
     play, plain = Play(tmp_path).press("Start session"), Plain()
     for _ in range(40):
-        what, seconds = chance.choice(("plays", "plays", "away", "away", "minimised", "failed", "slow", "click")), chance.choice((3, 20, 60, 119, 120, 121, 200, 700))
+        what, seconds = chance.choice(("plays", "plays", "away", "away", "minimised", "failed", "slow", "sleeps", "click")), chance.choice((3, 20, 60, 119, 120, 121, 200, 700))
         if what == "click":
             if plain.runs:
                 plain.sign()
@@ -290,7 +363,10 @@ def test_against_a_plain_count_of_each_second(tmp_path, seed):
         for second in range(1, seconds + 1):
             play.time += 1
             back = what in ("minimised", "failed") and second == seconds
-            picture = back or what in ("plays", "away") or what == "slow" and second % 10 == 0
+            if what == "sleeps" and second < seconds:  # nothing at all is told meanwhile
+                plain.second(False, False, 0)
+                continue
+            picture = back or what == "sleeps" or what in ("plays", "away") or what == "slow" and second % 10 == 0
             gain = 900 if what == "plays" and second % 7 == 0 else 0
             play.picture_time = play.time if picture else play.picture_time
             state_first = chance.random() < 0.5

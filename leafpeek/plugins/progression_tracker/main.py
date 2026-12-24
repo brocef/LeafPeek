@@ -640,6 +640,8 @@ class Tracker:
         running = session.running_since is not None
         if session.watch(state, self._away_after):
             self._keep()  # so that a crash loses nothing of what was just taken off
+        if session.waits and self._asks_since is not None:
+            self._asks_since = self.now  # the player shall have the whole time to see it once they are back
         session.see(state, running or self._looks_on)
         if session.looks.shop_open(self.now):
             self.finish()
