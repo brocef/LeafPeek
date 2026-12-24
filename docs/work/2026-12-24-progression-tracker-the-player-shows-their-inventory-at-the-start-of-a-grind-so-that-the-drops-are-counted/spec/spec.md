@@ -70,7 +70,8 @@ Messages from before the first look and after the newest one are added.
 | 5 things without a name, 3 named later | 48% | 0% | 52% | 91% |
 | The same, with stacks moved | 26% | 0% | 74% | 89% |
 | One picture a second | 90% | 0% | 10% | 99% |
-| A shop, bag shown before and after; also with its coin covered | 65% | 0.1% | 35% | 99% |
+| 40 places, scrolled back up after the first showing | 99% | 0% | 1% | 100% |
+| A shop, bag shown before and after; also with its coin covered | 65% | 0% | 35% | 99% |
 | A pause, bag shown before and after | 72% | 3.2% | 25% | 100% |
 | Never shown at Start | 12% | 0% | 88% | 93% |
 | Handed in or thrown away, once in 8 minutes for each item | 30% | 0% | 70% | 81% |
@@ -78,7 +79,7 @@ Messages from before the first look and after the newest one are added.
 | The same, but only after 10 to 120 seconds | 95% | 0.3% | 5% | 99% |
 | Thrown down, bag closed, picked up, then a shop | 48% | 0% | 52% | 94% |
 | Equipment put on and taken off | 70% | 0.6% | 29% | 86% |
-| Everything at once, 40 places | 2% | 0.2% | 98% | 81% |
+| Everything at once, 40 places | 2% | 0.1% | 98% | 81% |
 
 **It takes for granted** that the bag is shown after Start and at End, that nobody hunts before the first showing or after End, two pictures a second, and 100 in a stack.
 

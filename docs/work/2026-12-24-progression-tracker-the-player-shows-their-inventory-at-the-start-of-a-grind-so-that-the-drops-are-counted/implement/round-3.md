@@ -102,7 +102,7 @@ The second reviewer found eight ways to count wrong (A to H). `handoff-20261224T
 - **Breakages:** each comparison, condition and choice of `bag.py` and `looks.py` was broken in a copy, 544 in all, and the tracker's tests were run. 442 were noticed. Of the 102 others, 13 showed something that no test held and have one now, each seen to fail.
   By reading, most of the rest only move a limit by nothing (`<` for `<=`), save time, or repeat what another part does. A few were not looked into: they concern things without a name beside a resting hand, and a part of a tab that was seen after the whole.
 
-**The model** (`plan/model/model.py 400`, now 122 scenes) gives the numbers in the spec. In etc no scene has more than 3.2% of its counts too high, which is the pause, there by 1 or 2.
+**The model** (`plan/model/model.py 400`, now 123 scenes) gives the numbers in the spec. In etc no scene has more than 3.2% of its counts too high, which is the pause, there by 1 or 2.
 
 ## The third review
 
@@ -110,7 +110,7 @@ A fresh reviewer read everything since bd58b83c and found no fault in the newest
 
 - **Mended: one drop counted twice, with the mark, after scrolling back up** in a tab of 40 places. Within 10 seconds of the first showing the other end's reading was the time of both the first and the newest look at the whole tab, so the
   drop's message counted as told before both. In 200 made-up grinds with 8 seconds of hunting there, 20 of 800 counts in etc were too high, all with the mark, and 6 of 1,200 pieces of equipment; now none. The fault was there since bd58b83c, and no
-  scene scrolled back. Three do now ("40, back to the first end").
+  scene scrolled back. Three do now ("40, back to the first end"). No other scene got worse by it, and some counts that were 1 or 2 too high on the way no longer are.
 - **Mended: `items 0` without `at least`** where every message was missed and the tabs were first shown late, or again after a shop. The sum is now without it only if all three tabs were seen whole soon after Start, before any message, and
   without a shop or a pause since.
 - **Mended after the full run:** the tracker asked by itself which system it runs on. `leafpeek.platform.in_a_web_page` says it now.
