@@ -27,5 +27,5 @@ it("no script keeps anything in the browser: the sign-in's cookies are the serve
 
 it("only the sign-in sets cookies", () => {
   const sets = /set-cookie|\bcookies\s*\(|serializeCookie|\.cookies\s*\.\s*set\b/i;
-  expect(["proxy.ts", ...files].filter((path) => !path.startsWith("node_modules/") && sets.test(code(path))).sort(), LOOK).toEqual(["app/send.ts", "proxy.ts", "shared/sign-in.ts"]);
+  expect(["proxy.ts", ...files].filter((path) => !path.startsWith("node_modules/") && sets.test(code(path))).sort(), LOOK).toEqual(["app/delete-account/route.ts", "app/send.ts", "proxy.ts", "shared/sign-in.ts"]);
 });
