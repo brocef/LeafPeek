@@ -1,6 +1,6 @@
 import type { FormEvent } from "react";
 import { Problem } from "../Problem.tsx";
-import { SIGNING_OUT_ENDS_IT } from "./sharing-words.ts";
+import { DATA_STAY, SIGNING_OUT_ENDS_IT } from "./sharing-words.ts";
 
 /** What the profile shows of an account. */
 export type Account = {
@@ -15,7 +15,7 @@ export type Account = {
 const AccountField = ({ account }: Pick<Account, "account">) => <input type="hidden" name="account" value={account} />;
 
 /** @param failed whether a sign-out has just failed
- * @param endsReading whether LeafPeek runs on this page
+ * @param endsReading whether LeafPeek runs on this page, or is saving for the last time: then a second press waits for the same save as the first
  * @param leave ends it, and is settled when all is saved */
 export function Profile({ name, signedInWith, account, failed, endsReading, leave }: Account & { failed: boolean; endsReading: boolean; leave: () => Promise<void> }) {
   /** The form is sent once LeafPeek has saved. Without LeafPeek, or without a script, it is sent as any other. */
@@ -38,7 +38,7 @@ export function Profile({ name, signedInWith, account, failed, endsReading, leav
       </section>
       <section className="lp-card site-profile" aria-label="Signing out">
         <h2 className="lp-card-title">Signing out</h2>
-        {endsReading && <p className="site-promise">{SIGNING_OUT_ENDS_IT}</p>}
+        <p className="site-promise">{endsReading && `${SIGNING_OUT_ENDS_IT} `}{DATA_STAY}</p>
         <form action="/sign-out" method="post" onSubmit={afterSaving}>
           <AccountField account={account} />
           <button className="lp-button">Sign out</button>

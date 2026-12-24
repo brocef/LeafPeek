@@ -17,7 +17,9 @@ export const ABOUT_THE_LOG = "It can hold names from the game. It is saved on yo
 export const WHAT_IT_SEES = "What LeafPeek sees in this window";
 export const HAS_ENDED = "Sharing has ended. The last values stay.";
 /** Beside the profile's buttons, while something is read. */
-export const SIGNING_OUT_ENDS_IT = "Reading the game ends too. What LeafPeek keeps for you stays in this browser.";
+export const SIGNING_OUT_ENDS_IT = "Reading the game ends too.";
+/** Said always: on a computer that several people use it matters most to those who do not read the game now. */
+export const DATA_STAY = "What LeafPeek keeps for you stays in this browser.";
 
 /** What stands in the button's place where no game can be shared. */
 export const CANNOT: Record<"browser" | "site", string> = {

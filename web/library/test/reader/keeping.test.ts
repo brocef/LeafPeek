@@ -168,7 +168,7 @@ describe("loading", () => {
   it("goes on without a store that does not open, and says why", async () => {
     keeping = make(() => Promise.reject(new DOMException("The user denied permission", "SecurityError")));
     await keeping.load();
-    expect(state()).toMatchObject({ state: "off", why: "The user denied permission" });
+    expect(state()).toMatchObject({ state: "off", why: "The user denied permission. Whatever was kept before is untouched. Reload the page to try again" });
     folder.put("a", "one");
     await step(60_000);
     expect(await keeping.last()).toBeNull();
@@ -179,7 +179,17 @@ describe("loading", () => {
     folder.write.mockImplementationOnce((path, data) => void folder.files.set(path, { data, changed: now })).mockImplementationOnce(() => { throw new Error("no memory"); });
     await keeping.load();
     await step(60_000);
-    expect([state().state, state().why, store.all()]).toEqual(["off", "no memory", { a: "one", b: "two" }]);
+    expect([state().state, state().why, store.all()]).toEqual(["off", "no memory. Whatever was kept before is untouched. Reload the page to try again", { a: "one", b: "two" }]);
+  });
+
+  it.each(["list", "paths"] as const)("keeps nothing when the store opens but its %s cannot be read, and leaves what is there as it is", async (what) => {
+    store.fill({ a: "one" });
+    vi.spyOn(store, what).mockRejectedValue(new Error("the disk does not answer"));
+    await keeping.load();
+    folder.put("b", "new");
+    await step(60_000);
+    expect(await keeping.last()).toBeNull();
+    expect([state().state, state().why, store.save.mock.calls.length, store.all()]).toEqual(["off", "the disk does not answer. Whatever was kept before is untouched. Reload the page to try again", 0, { a: "one" }]);
   });
 });
 
@@ -404,6 +414,8 @@ describe("the last save", () => {
     now += 1;
     folder.put("a", "2");
     const last = keeping.last();
+    await settled();
+    expect(store.save).toHaveBeenCalledTimes(1); // two at once could end in the wrong order
     store.waits = false;
     store.settle();
     expect(await last).toBeNull();

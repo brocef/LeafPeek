@@ -43,6 +43,8 @@ const words = (error: unknown): string => {
   return message || name || String(error);
 };
 const TAKEN_AWAY = "the browser has deleted what was kept, or lost it";
+/** When it could not be loaded, which may be over at the next visit. */
+const notLoaded = (error: unknown): string => `${words(error).replace(/\.$/, "")}. Whatever was kept before is untouched. Reload the page to try again`;
 
 export type Answer = "without the lost files" | "keep nothing";
 
@@ -82,7 +84,7 @@ export class Keeping {
       if (!(list?.files instanceof Map)) list = null;
       paths = await this.store.paths();
     } catch (error) {
-      return this.stop(words(error));
+      return this.stop(notLoaded(error));
     }
     const listed = list?.files ?? new Map<string, number>(), whole = new Map<string, Uint8Array>();
     // Of a file that is not listed nobody can say whether it belongs to the others, so it is not taken for good. Without a list that is each of them.
@@ -102,7 +104,7 @@ export class Keeping {
       const now = this.date();
       for (const file of this.kept()) if (whole.has(file.path)) this.saved.set(file.path, surely(file, now));
     } catch (error) {
-      return this.stop(words(error)); // a folder that is there in part must never replace what is kept
+      return this.stop(notLoaded(error)); // a folder that is there in part must never replace what is kept
     }
     this.say({ state: "on", lost: [], empty: list === null && paths.length === 0, savedAt: list?.savedAt ?? null, ...sum([...whole.values()].map(({ length }) => length)) });
   }

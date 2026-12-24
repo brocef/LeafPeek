@@ -69,7 +69,7 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, versio
     <App connection={sharing.connection} look={LOOK} route={page === "profile" ? null : page} go={(route) => { location.hash = hashFromRoute(route); }} foot={foot}
       notices={sites === version ? undefined : NEW_VERSION} says={sideBarSays(state)} howToShare={<ShareCard sharing={sharing} state={state} />}
       top={leaving ? <LeaveCard sharing={sharing} leaving={leaving} /> : stage === "reading" || stage === "ended" ? <ShareStrip sharing={sharing} state={state} /> : undefined}>
-      {page === "profile" && <Profile name={name} signedInWith={signedInWith} account={account} failed={failed} endsReading={stage !== "before" && stage !== "loading"} leave={() => sharing.leave()} />}
+      {page === "profile" && <Profile name={name} signedInWith={signedInWith} account={account} failed={failed} endsReading={leaving !== null || (stage !== "before" && stage !== "loading")} leave={() => sharing.leave()} />}
     </App>
   );
 }

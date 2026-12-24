@@ -1,6 +1,6 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
 // 36d68c00e25fe91d28076cd25301c1b673669001f56d88bf5eefa07fbb0855c9 web/library/src/reader/hold.ts
-// 056a60c365a86b6b13ef9aa09a22dc2eba9a50bb4ce19f7f3c650832fafc98ab web/library/src/reader/keeping.ts
+// 383b8f39ae8bd0e95b39d8b17988c0af43062fcc0c28d44c120bc2ea39ed9df7 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
 // 85068117923b750fa635b647e1da76cde0f0ce2b3ee20c4b4828d89dd9db49fe web/library/src/reader/reading.ts
@@ -8,7 +8,7 @@
 // 4409c5ab345bff4d9c9cc7c388852558ad9f47aa2c6c1c08d90e376e38545a95 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// 817345f2b7b63506ce8a861c01ee0cd2c0067ff93a43a2c0dccd3d96277a19f6 the rest of this file
+// 7cf7bc18f08c5ab0c30460878a5d7913a2541053607487ed524ce7a783cbfa31 the rest of this file
 // ../library/src/reader/hold.ts
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
 var PATIENCE = 5e3;
@@ -93,6 +93,8 @@ var words$1 = (error) => {
 	return message || name || String(error);
 };
 var TAKEN_AWAY = "the browser has deleted what was kept, or lost it";
+/** When it could not be loaded, which may be over at the next visit. */
+var notLoaded = (error) => `${words$1(error).replace(/\.$/, "")}. Whatever was kept before is untouched. Reload the page to try again`;
 var Keeping = class {
 	stores;
 	folder;
@@ -139,7 +141,7 @@ var Keeping = class {
 			if (!(list?.files instanceof Map)) list = null;
 			paths = await this.store.paths();
 		} catch (error) {
-			return this.stop(words$1(error));
+			return this.stop(notLoaded(error));
 		}
 		const listed = list?.files ?? /* @__PURE__ */ new Map(), whole = /* @__PURE__ */ new Map();
 		const lost = paths.filter((path) => !listed.has(path)), all = listed.size + lost.length;
@@ -161,7 +163,7 @@ var Keeping = class {
 			const now = this.date();
 			for (const file of this.kept()) if (whole.has(file.path)) this.saved.set(file.path, surely(file, now));
 		} catch (error) {
-			return this.stop(words$1(error));
+			return this.stop(notLoaded(error));
 		}
 		this.say({
 			state: "on",

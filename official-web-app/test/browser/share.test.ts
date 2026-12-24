@@ -411,6 +411,9 @@ it("a site without the reader says so", async () => {
   } finally {
     front.port = port;
   }
+  // On a computer that several people use this matters without a reader too.
+  await goTo(page, "#/profile");
+  await says(page, "What LeafPeek keeps for you stays in this browser.");
 }, 90_000);
 
 it.each([["MacIntel", 1], ["Win32", 0]] as const)("on %s the page says what to do when no window was chosen, and what else the chooser says", async (platform, macs) => {
@@ -706,6 +709,12 @@ describe("what LeafPeek keeps in this browser", () => {
     await press(page, "Sign out");
     await sideBarSays(page, "LeafPeek is saving");
     expect(await text(page, THE_CHECK).count()).toBe(0);
+    // A second press waits for the same save. It must not leave the page past it.
+    const left: string[] = [];
+    page.on("request", (request) => { if (request.isNavigationRequest()) left.push(request.url()); });
+    for (const name of ["Sign out", "Sign out everywhere"]) await press(page, name);
+    await sideBarSays(page, "LeafPeek is saving");
+    expect(left).toEqual([]);
     const STUCK = "LeafPeek has not finished saving. A plugin may be stuck.";
     expect(await text(page, STUCK).count()).toBe(0);
     await page.clock.runFor(10_100);
