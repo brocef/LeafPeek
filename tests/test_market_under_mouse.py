@@ -5,6 +5,7 @@ spec's). Every reason comes from whole hovers in made-up shops, picture by pictu
 from __future__ import annotations
 
 from dataclasses import asdict, replace
+from itertools import product
 from pathlib import Path
 
 import pytest
@@ -664,6 +665,7 @@ KNOCKBACK = part("stat", "value_unread", line=4, stat="Knockback Chance", lines=
 LEVEL, JOBS = part("requirement", "unread", need="level"), part("jobs", "unread")
 LAST, WORD = part("stats", "no_last_line", lines=4, read=4), part("stat", "word_unread", line=1, stat="Type", lines=5, read=5)
 LABEL = part("stat", "label_unread", line=3, lines=5, read=4)
+SUM = part("stat", "sum_differs", line=2, stat="STR", lines=5, read=4)  # it reads, and its numbers do not add up
 ON_NAME = part("name", "covered")
 POINTER = "The mouse pointer lies on its name, which does not read. Move the mouse a little up or down."
 NO_STATS = mouse(2, stats=None)
@@ -687,6 +689,10 @@ def with_parts(game, rows, hover, *unread, seconds=None, **given):
     ([part("requirement", "unread", need="int")], "The INT it needs does not read, so its stats are not kept.", "Blue Avenger: the INT it needs does not read"),
     ([part("stats", "no_type", lines=4, read=4)], "“Type” does not read, so its stats are not kept.", "Blue Avenger: “Type” does not read"),
     ([LEVEL, JOBS, WORD, KNOCKBACK], "“Knockback Chance” and 2 more do not read, so none are kept.", "“Knockback Chance” and 2 more do not read"),
+    ([SUM], "The numbers of “STR” do not add up, so none are kept.", "Blue Avenger: “STR” does not add up"),
+    ([replace(SUM, facts={"box": 1, "line": 2})], "The numbers of line 2 of its stats do not add up, so none are kept.", "Line 2 of its stats does not add up"),
+    ([SUM, replace(SUM, facts={**SUM.facts, "line": 3, "stat": "DEX"})], "“STR” and 1 more do not add up, so none are kept.", "Blue Avenger: 2 lines of its stats do not add up"),
+    ([SUM, KNOCKBACK, LEVEL], "3 of its lines do not read or add up, so none are kept.", "3 of its lines do not read or add up"),
     ([], UNREAD, OVERLAY[UNREAD]), ([WORD], UNREAD, OVERLAY[UNREAD]),  # an older host, and a word that the numbers do without
     ([replace(KNOCKBACK, facts={**KNOCKBACK.facts, "box": 2})], UNREAD, OVERLAY[UNREAD]),  # the worn item's, beside it
 ])
@@ -703,10 +709,11 @@ def test_the_part_that_does_not_read_is_named(game, unread, sentence, line):
 
 def test_every_sentence_has_room():
     longest = max(LABELS, key=len)
-    for parts in ((f"“{longest}”",), (f"“{longest}”",) * 9, ("Line 12 of its stats",) * 9):
+    codes = [tuple(("descriptions", "stat", code) for code in some) for some in ((), ("sum_differs",), ("sum_differs", "value_unread"))]
+    for parts, its in product(((f"“{longest}”",), (f"“{longest}”",) * 9, ("Line 12 of its stats",), ("Line 12 of its stats",) * 9), codes):
         under_mouse = UnderMouse()
         given = Numbers("Heckler", 0, None, None, None, None)
-        under_mouse.see(1.0, Seen(given, (frozenset(), None), STATS_UNREAD, True, None, False, parts), False)
+        under_mouse.see(1.0, Seen(given, (frozenset(), None), STATS_UNREAD, True, None, False, parts, its), False)
         assert len(under_mouse.lines(1.0)[2]) <= 72 and len(under_mouse.line(1.0)) <= LETTERS
     assert all(len(one) <= 72 for page, _ in WORDS.values() for one in page)
 
@@ -906,7 +913,8 @@ OF_THE_PLUGIN = {  # what the Market Analyzer says of each part and code while a
     ("box", "covered"): "The pointer hides the name: move up or down", ("box", "no_dot"): "Its name was not found", ("box", "normal_size"): "Item details do not read at this picture size",
     ("name", "covered"): "The pointer hides the name: move up or down", ("stats", "no_type"): "Blue Avenger: “Type” does not read", ("stats", "no_last_line"): "Blue Avenger: not all lines of its stats read",
     ("requirement", "unread"): "Blue Avenger: the level it needs does not read", ("jobs", "unread"): "Blue Avenger: the row of its jobs does not read",
-    **{("stat", code): "Blue Avenger: “Knockback Chance” does not read" for code in ("value_unread", "change_unread", "sum_differs")},
+    **{("stat", code): "Blue Avenger: “Knockback Chance” does not read" for code in ("value_unread", "change_unread")},
+    ("stat", "sum_differs"): "Blue Avenger: “Knockback Chance” does not add up",
     **{("stat", code): "Blue Avenger: line 4 of its stats does not read" for code in ("label_unread", "no_value")}}
 CODES = [(kind, code) for kind, codes in REASONS.parts.items() for code in codes]
 

@@ -4,6 +4,7 @@ themselves, over the made-up pictures of test_unread.py, or are made here where 
 
 from __future__ import annotations
 
+import re
 import sys
 from dataclasses import replace
 from itertools import combinations, product
@@ -57,15 +58,20 @@ def said_of(state):
 # --- what it says itself, so that LeafPeek's own line does not (docs/plugins.md, "Saying yourself what does not read") ---------------
 
 
-def told_of(state):
-    """By the group, the parts that the Debugger's real drawing says it tells of, after the host has checked it."""
+def marked_rows(state):
+    """The Debugger's real drawing after the host has checked it, and the codes and facts that each marked row of its panel tells of."""
     made = Plugin()
     made.draw(lambda _: [one for some in main.placed(state) for one in some])
-    drawing, found = Drawing.of(made.drawing(state), Manifest.read(Path(main.__file__).parent).groups), {}
-    for at, codes in drawing.explains.items():
-        when = drawing.panel[at]["when"]
-        assert list(when.values()) == [True]
-        found.setdefault(*when, set()).update(codes)
+    drawing = Drawing.of(made.drawing(state), Manifest.read(Path(main.__file__).parent).groups)
+    return [(drawing.panel[at], told) for at, told in drawing.explains.items()]
+
+
+def told_of(state):
+    """By the group, the parts that the Debugger says it tells of, by their reader, part and code."""
+    found = {}
+    for its, told in marked_rows(state):
+        assert list(its["when"].values()) == [True]
+        found.setdefault(*its["when"], set()).update(one[:3] for one in told)
     return found
 
 
@@ -79,6 +85,18 @@ def test_it_tells_of_each_row_of_a_shop_and_of_a_reader_of_others_in_their_group
     rows = [Unread("player_shop", "row", code, {"row": n}, (10, 40 * n, 200, 36)) for n, code in enumerate(("covered", "in_view", "in_view", "perhaps_covered"), 1)]
     assert told_of(State(1.0, {}, {}, unread=(*rows, Unread("somebody.quests", "step", "torn", {}, None)))) == {
         "player_shops": {("player_shop", "row", code) for code in ("covered", "in_view", "perhaps_covered")}, "read_areas": {("somebody.quests", "step", "torn")}}
+
+
+def test_each_line_of_the_panel_tells_only_of_the_parts_that_it_names():
+    """Two rows of a shop with one code can stand in two lines, one of them behind "N more"."""
+    rows = [Unread("player_shop", "row", code, {"row": n, "price": price}, (10, 40 * n, 200, 36))
+            for n, (code, price) in enumerate((("covered", "read"), ("in_view", "read"), ("perhaps_covered", "read"), ("in_view", "not_read"), ("in_view", "read")), 1)]
+    told = {panel["pieces"][0]["text"].split(":")[0]: its for panel, its in marked_rows(State(1.0, {}, {}, unread=tuple(rows)))}
+    of = lambda code, *numbers: {("player_shop", "row", code, (("row", n),)) for n in numbers}  # noqa: E731
+    assert told == {"row ?+1": of("covered", 1), "rows ?+2 and ?+5": of("in_view", 2, 5), "row ?+3": of("perhaps_covered", 3), "row ?+4": of("in_view", 4)}
+    stats = [Unread("descriptions", "stat", "value_unread", {"box": 1, "line": n, "stat": stat}, (10, 40 * n, 200, 18)) for n, stat in ((2, "STR"), (3, "DEX"))]
+    (line, its), = marked_rows(State(1.0, {}, {}, unread=tuple(stats)))  # one line names both
+    assert its == {("descriptions", "stat", "value_unread", (("box", 1), ("stat", stat))) for stat in ("STR", "DEX")} and {"STR", "DEX"} <= set(re.findall(r"\w+", line["pieces"][0]["text"]))
 
 
 def test_it_does_not_tell_of_the_parts_for_which_it_had_no_room():

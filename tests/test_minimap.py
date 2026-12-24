@@ -421,7 +421,7 @@ def test_no_street_is_another_followed_by_more_words():
     assert not [(a, b) for a in streets for b in streets if b.startswith(a + " ")]
 
 
-@pytest.mark.parametrize("gap", [2, 3, 4, 5])
+@pytest.mark.parametrize("gap", [2, 3, 4, 5, 7])
 def test_the_gap_before_the_bar_s_colon_may_vary(gap):
     found = read(bar("Florina Road", "A Look-Out Shed Around the Beach", colon_gap=gap))
     assert (found.value.street, found.value.name) == ("Florina Road", "A Look-Out Shed Around the Beach")

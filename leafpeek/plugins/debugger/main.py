@@ -280,20 +280,20 @@ def unread_rows(state: State, memory: Remembered | None = None, taken: Iterable[
         k = one.facts["row"] - 1
         number, words, place = slots.text(k), parts.row_words(one), parts.edges(one.place)
         past = PAST_THE_END if k >= places else ""
-        together.setdefault((f"{words}; {past}" if past else words, one.code), []).append((number, since.get(k, "")))
+        together.setdefault((f"{words}; {past}" if past else words, one.code), []).append((number, since.get(k, ""), one))
         lines.append(parts.ShopRow(place, number, one, words, REMEMBERED if k in since else RED, since.get(k, ""), past))
         if k not in since:
             yield Box(place[0], place[1], place[2] - place[0], place[3] - place[1], RED)
     window = parts.edges((area.x, area.y, area.width, area.height)) if area is not None else lines[0].place
     yield from parts.rows_beside(lines, window, state, [*parts.details(parts.boxes(state), state.scale), *taken])
     for (words, code), its in together.items():
-        numbers, old = [number for number, _ in its], {}
-        for number, how in its:
+        numbers, old = [number for number, _, _ in its], {}
+        for number, how, _ in its:
             if how:
                 old.setdefault(how, []).append(number)
         ages = "".join(f"; {parts.listed(of) + ' ' if of != numbers else ''}{how}" for how, of in old.items())
         yield Explains(Row(f"row{'s' * (len(numbers) > 1)} {parts.listed(numbers)}: {words}{ages} [player_shop row {code}]", tone="bad", mark="none", mono=True, wrap=True),
-                       [("player_shop", "row", code)])
+                       [one for _, _, one in its])
 
 
 def unread(state: State, taken: Iterable[parts.Edges] = ()) -> Iterator[When]:
