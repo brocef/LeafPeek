@@ -22,7 +22,8 @@ On the Mac, just before this record was written:
 - The library's 763 tests and the local app's 14 passed. `check-rules` ended with 0, `tcw validate` found nothing.
 - `tests/test_reader_page_in_browser.py` ran in a real browser with a canvas in the place of the game. It failed with the worker from before.
 
-Each new test was seen failing first. The tests of the placing were also run against seven mistakes made on purpose, and each was found.
+The new tests were seen failing first, but for those of the measuring script, which were run against four mistakes made on purpose afterwards. The tests of the placing were run against seven such mistakes. Each was found.
+The new test for Windows was never run.
 
 ## What the plan or spec got wrong
 
