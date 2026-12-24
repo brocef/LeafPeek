@@ -14,8 +14,8 @@ from leafpeek.platform.win.windows import GAME_CLASS, Seen, WinWindowFinder, cho
 
 
 def seen(handle=0x207BC, window_class=GAME_CLASS, title="MapleStory", visible=True, minimized=False, cloaked=False,
-         inside=Rect(0, 0, 2560, 1440), on_monitor=True):
-    return Seen(handle, window_class, title, visible, minimized, cloaked, inside, on_monitor)
+         inside=Rect(0, 0, 2560, 1440), on_monitor=True, frame=None):
+    return Seen(handle, window_class, title, visible, minimized, cloaked, inside, on_monitor, frame)
 
 
 def test_only_a_visible_unminimized_game_class_window_of_at_least_800_by_600_is_chosen():
@@ -50,6 +50,18 @@ def test_the_game_window_is_built_from_the_drawing_area():
     window = window_from(seen(inside=Rect(-2560, 31, 1366, 768)))
     assert window == GameWindow(id=0x207BC, owner=GAME_CLASS, title="MapleStory", screen=Rect(-2560, 31, 1366, 768),
                                 drawing=Size(1366, 768))
+
+
+def test_the_frame_is_the_visible_window_and_stays_the_last_one_while_minimized():
+    """A browser's picture of the window holds its title bar, so the overlay needs where all of it stands."""
+    whole = Rect(99, 69, 1368, 800)
+    window = window_from(seen(inside=Rect(100, 100, 1366, 768), frame=whole))
+    assert window.frame == whole and window.screen == Rect(100, 100, 1366, 768)
+    minimized = seen(minimized=True, inside=Rect(0, 0, 0, 0), frame=Rect(-32000, -32000, 160, 28))
+    assert refreshed(window, minimized).frame == whole
+    moved = Rect(199, 69, 1368, 800)
+    assert refreshed(window, seen(inside=Rect(200, 100, 1366, 768), frame=moved)).frame == moved
+    assert window_from(seen()).frame is None  # Windows did not say
 
 
 def test_each_reason_without_a_picture_in_the_table_s_order():

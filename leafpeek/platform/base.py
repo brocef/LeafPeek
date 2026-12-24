@@ -38,7 +38,8 @@ class GameWindow:
     """The game's window as found at one moment.
 
     `screen` is the drawing area (title bar and border excluded) in screen position; `drawing` is the size in
-    pixels at which the game draws, which is the size every frame is captured at.
+    pixels at which the game draws, which is the size every frame is captured at. `frame` is the whole window with its
+    title bar, in screen position, which is what a browser pictures; None when the system does not say.
     """
 
     id: int
@@ -46,6 +47,7 @@ class GameWindow:
     title: str
     screen: Rect
     drawing: Size
+    frame: Rect | None = None
 
 
 @dataclass(frozen=True)
