@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: 'Market Analyzer: count more hovers, where the mouse moved within its row or
+  the row was read just before'
+stage: request
+priority: medium
