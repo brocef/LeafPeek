@@ -84,3 +84,8 @@ Not tested: the examples with the running game.
 10. Every name in them is one of the script's invented ones, and no path or address is in them.
 11. Each has at most 300,000 bytes, an `alt` text, and a line on what it shows. The README says that the data is invented.
 12. `docs/screenshots/README.md` and the script say how names are to be covered.
+
+## Added later on 2026-12-24: where each part runs
+
+13. The README's section names three ways, and for each where the engine, the plugins, the web page, the saved data and the overlay are. It says what is on the player's computer in every way, and one drawing shows the way in which the browser reads.
+14. No document outside `docs/work/` tells of the server as the only other way. The design's decisions of 2026-12-03 and 2026-12-15 stay as written, with what came later after them.

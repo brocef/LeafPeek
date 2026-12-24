@@ -129,18 +129,47 @@ use those, and the plugins are shown by displays. Nothing is ever sent back to t
 
 ### Where each part runs
 
-Only the game, the sharing of its screen and the overlay have to be on the player's computer.
+There are three ways to run LeafPeek. In each of them the game, what takes or shares its pictures, and the overlay, if there is one, are on the player's
+computer. The rest differs:
 
-| Way | Who reads the game | What the player installs |
-|---|---|---|
-| `leafpeek run` | the player's computer | LeafPeek, as [Install](#install) says |
-| A web page with LeafPeek's reader, such as the official web app | the player's browser | nothing |
-| A web app that reads on its server | the server, from pictures that the browser sends | nothing; the overlay for drawings on the game |
+| | `leafpeek run` | A web page that reads in the browser | A server that reads |
+|---|---|---|---|
+| **For** | players who [install](#install) LeafPeek, and developers | players who install nothing | developers who host one |
+| **The engine with its readers** | the player's computer | the player's browser | the server |
+| **The plugins** | the player's computer | the player's browser | the server |
+| **The web page** | given out by LeafPeek on that computer | given out by the site | given out by the server |
+| **Saved data** | on the player's computer | in the player's browser | on the server |
+| **Pictures of the game go** | nowhere | nowhere | to the server |
+| **The overlay** | with `--overlay` | none | [`leafpeek overlay`](docs/displays.md#the-overlay-for-a-host-somewhere-else), which the developer connects to the server |
 
-- **To play with everything** that LeafPeek can read, and with the overlay, install it. A browser's pictures can be read less well
-  ([docs/compatibility.md](docs/compatibility.md)).
-- **The official LeafPeek web app** is LeafPeek's own site. It is built with the library and is no part of it. It is being tried out,
-  and not finished yet: [official-web-app/](official-web-app/README.md) says more.
+**The official LeafPeek web app** reads in the browser. The site gives out files and keeps the account; the game's pictures stay with the player:
+
+```mermaid
+flowchart LR
+    subgraph Site["The site"]
+        Files["Files: the web pages, and LeafPeek for the browser"]
+        Account["The account, and problems that the player reports"]
+    end
+
+    subgraph Player["Player's computer"]
+        Game["The game"]
+        subgraph Browser["The player's browser"]
+            Reader["LeafPeek: engine and readers, plugins"]
+            Page["The web pages"]
+            Saved["Saved data: settings, sessions, shop visits"]
+        end
+    end
+
+    Files -->|"downloaded"| Page
+    Files -->|"downloaded"| Reader
+    Game -->|"pictures of the shared window"| Reader
+    Reader <-->|"views, and clicks and settings back"| Page
+    Reader <--> Saved
+    Page -->|"sign-in, and reports with their details"| Account
+```
+
+- **It is LeafPeek's own site,** built with the library and no part of it. It is being tried out, and not finished yet: [official-web-app/](official-web-app/README.md) says more.
+- **`leafpeek run` reads more.** From a browser's pictures some things do not read ([docs/compatibility.md](docs/compatibility.md)), and there is no overlay beside such a page.
 - **To build a page or a server of your own,** see [docs/for-developers.md](docs/for-developers.md).
 
 ## Install

@@ -1,9 +1,14 @@
 # Running without an overlay, and showing plugins elsewhere
 
-LeafPeek has three parts: the **core**, which reads pictures of the game; the **plugins**; and the **displays**, which show the plugins. They exchange JSON messages. Only the overlay has to run on the computer with the game, and it is optional.
+LeafPeek has three parts: the **core**, which reads pictures of the game; the **plugins**; and the **displays**, which show the plugins. They exchange JSON messages. On the computer with the game there must be only what takes or shares its pictures, and the overlay, which is optional.
 
-`leafpeek run` puts all three on the player's computer: it shows the plugins on a web page there, and draws the overlay on the game only with `--overlay`. A server can run the core and the plugins instead, from pictures that the player's browser shares, and show the plugins on a web page. Or a web page runs both in the player's browser, and no picture leaves it
-([LeafPeek's reader in a page of your own](#leafpeeks-reader-in-a-page-of-your-own)). [for-developers.md](for-developers.md) compares these ways.
+The core and the plugins can run in three places:
+
+- **On the player's computer:** `leafpeek run` shows the plugins on a web page there, and with `--overlay` on the game too.
+- **In the player's browser:** a web page runs both, and no picture leaves the browser ([LeafPeek's reader in a page of your own](#leafpeeks-reader-in-a-page-of-your-own)). No overlay draws what such a page reads.
+- **On a server,** from pictures that the player's browser shares. It shows the plugins on a web page, and can send the views to an overlay ([below](#the-overlay-for-a-host-somewhere-else)).
+
+[The README](../README.md#where-each-part-runs) shows where each part is, and [for-developers.md](for-developers.md) has an example for each way.
 
 Anyone can build such a server or page as described here. Accounts, consent, privacy and encryption are up to whoever makes it. The pictures show other players' names and chat.
 

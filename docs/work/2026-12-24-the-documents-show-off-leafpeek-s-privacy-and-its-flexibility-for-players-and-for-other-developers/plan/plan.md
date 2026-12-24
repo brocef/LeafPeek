@@ -27,3 +27,5 @@
 10. **Wait** until the orchestrator says that `main` has the Overview's card, and merge `main`.
 11. **Make the pictures,** look at each, and put them into `README.md`. Give the banner its full address too.
 12. **A second implement round.**
+
+13. **"Where each part runs"** in `README.md`, the beginning of `docs/displays.md`, sections 1.1 and 12.5 of `docs/design.md`, and `official-web-app/README.md`. Search all documents for "web server", "browser tab" and "not open yet". A third implement round.

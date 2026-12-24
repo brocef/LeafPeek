@@ -33,3 +33,10 @@ What must hold for them:
 - **Nothing of the game's own art,** no private path or address.
 - **Three or four pictures,** one near the top and the others where their part is described, each with a line on what it shows and an `alt` text that says the same. At most about 300 KB each, in `docs/` and not in the package.
 - **One command makes them again.** They are taken once the Overview's new card "What is read" is in `main`.
+
+**Later the same day,** the owner adds: "The 'Where each part must run' section in the readme is outdated, make sure the agent updates it".
+
+- It knew two ways, everything at home or pictures sent to a web server, and said that no web app is available. The way in which the player's own browser reads was missing.
+- The README shows the three ways short: where the engine, the plugins, the web page, the saved data and the overlay are, and what must be on the player's computer in each.
+- Of the overlay beside a page that reads in the browser, only what works on `main` today is said.
+- The same outdated picture is mended in the other documents. An old decision in the design stays as it was written, and what was decided later is added.
