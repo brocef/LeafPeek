@@ -250,17 +250,40 @@ def page(state):
     return [Input("search", "Search", search), Table(["Item", "Price"], rows())]
 ```
 
-- **Who draws it:** the plugin's own page on LeafPeek's web page, in place of the panel. The overlay and the Overview go on drawing the panel.
+- **Who draws it:** the plugin's own page on LeafPeek's web page, in place of the panel. The overlay goes on drawing the panel, and so does the plugin's card on the
+  Overview, unless the plugin gives that card itself (below).
 - **When it is asked:** right after `draw`, with the same state, at every drawing. Keep what is slow to work out until something changes.
 - **What it may hold:** parts, as in the panel, and no shapes. Clicks, typing and paging work as in the panel. No id may be in both.
-- **What it counts for:** the limits below count the panel and the web panel together.
+- **What it counts for:** the limits below count all the lists of a drawing together.
 - **Errors:** one in this function shows on the plugin's page, and the panel and the shapes are still drawn. One in `draw` shows in the panel,
-  so on the overlay and the Overview, and the page still draws the web panel.
+  so on the overlay, and on the Overview, and the page still draws the web panel.
 
 A plugin without one has its panel drawn everywhere. An older LeafPeek ignores the web panel and draws the panel.
 
 A web page keeps what the player typed, opened or sorted only while a part keeps its place in the list, so always give the same parts in the
 same order, and an empty one rather than none.
+
+**The plugin's card on the Overview.** The web page's Overview has a card for each plugin, which the player looks at for a second while playing. Without more it draws the
+first stat or section of the panel, or else its first three parts. A plugin that knows better what matters gives a third list of parts:
+
+```python
+@plugin.overview                 # what the plugin's card on the Overview shows
+def card(state):
+    return [Stat("Kills", kills), Stat("Kills per hour", rate), Row("last one 8 s ago")]
+```
+
+- **Who draws it:** the Overview alone. These cards stand first there, before the core's own. The overlay and the plugin's own page do not draw it.
+- **When it is asked:** last, after `draw` and the web panel, with the same state, at every drawing. It should change nothing that the plugin remembers.
+- **What it may hold:** parts, and no shapes, no `When` and no `Explains`: "What is read" stands on the same page. The limits below count it with the other lists.
+- **Ids:** an id may be in the card and also in the panel or the web panel, if it does the same there. So `Button("Pause", tracker.pause)` can be in both. A function made anew each time, such as a `lambda`,
+  is not the same, and the choices of a `Chips` part never are. Within the card an id stands once.
+- **Errors:** one in this function shows on the card alone. After one in `draw` the card shows that error and the function is not asked, since it would show old figures as if they were current.
+- **Room:** a card always has room for 288 pixels of parts, so that nothing below it moves while less than that is in it. It gets higher when more is in it.
+  Always give the same parts in the same order: an empty row, or a stat with `–`, rather than none.
+- **How it is laid out:** stats stand two beside two, and every other part takes the whole width. The columns of a table have fixed widths, 48% for the first and the rest shared by the others, whatever is in them,
+  so use at most four. A long text wraps.
+
+A plugin that gives none keeps the card made from its panel. An older LeafPeek ignores the list and draws that card too.
 
 **Tones** (`TONES` in the kit):
 
@@ -391,7 +414,7 @@ yield the overlay's own `Box`, `Text` and `Line` (from `leafpeek.overlay`); thei
 shape drawn without it. For a thicker line or outline, or a tone, use the kit's `Line` and `Outline` above, whose `thickness` is part
 of the protocol. The overlay draws a thickness of 1 or 2 as that many times the interface scale, and a `remembered` outline dashed.
 
-**Limits.** They count the panel and the web panel together. A drawing beyond one is refused whole (see "In another language"):
+**Limits.** They count the panel, the web panel and the card on the Overview together. A drawing beyond one is refused whole (see "In another language"):
 
 | Limit | Value | What counts |
 |---|---|---|
@@ -399,7 +422,7 @@ of the protocol. The overlay draws a thickness of 1 or 2 as that many times the 
 | panel entries | 1,500 | parts at every depth, pieces, table rows, cells, pairs, choices, series, bands, references and ranges; not rows from before UI parts |
 | shapes and rows from before UI parts | 2,000 together | shapes, and the pieces of rows without a `type` (a row with no pieces counts as one), counted as before UI parts |
 | chart points | 4,000 | each series point, each band's point and each spark number |
-| letters | 20,000 | every text and id in the drawing, shapes, panel and web panel together: a button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice |
+| letters | 20,000 | every text and id in the drawing, shapes, panel, web panel and overview together: a button's text and its id both count, so a `Button` with no `id` of its own, which sends its text again as its id, counts its text twice |
 | ids | 200, each at most 500 letters | everything that can be clicked, typed in or paged |
 | buttons in rows | 30 | the buttons in `row` parts: each is a window on today's overlay |
 | one text | 500 letters | every text but a button's |
@@ -558,7 +581,8 @@ def draw(state):
 - **Several parts in one sentence** of LeafPeek's: it gives way where the plugin tells of each of them, in one drawn part or in several.
 - **The worn item** beside the hovered one: LeafPeek's sentence about it never gives way, whatever is marked.
 - On the web page, the Overview's "What is read" says it, so the plugin's card there leaves marked parts out. The plugin's own page has them.
-- `Explains` is for parts at the top of the panel, not for shapes and not for a web panel. An older LeafPeek draws a marked part like any other.
+  A plugin that gives the card itself (`plugin.overview`) says there what follows from it, such as that nothing is recorded, and not what does not read.
+- `Explains` is for parts at the top of the panel, not for shapes, not for a web panel and not for the card on the Overview. An older LeafPeek draws a marked part like any other.
 
 ## On a web page, and for other programs
 
@@ -734,6 +758,9 @@ shapes `box` and `text` (`{"shape": "text", "x": 5, "y": 6, "text": "+8%", "colo
 
 `web_panel` is optional: a list of parts like `panel`, which web pages draw in place of it ("Parts for web pages alone" above). Leave it out,
 or send `null`, for none; an empty list is a page with nothing on it. Its places are named `web panel 2` in a refusal.
+
+`overview` is optional in the same way: a list of parts, which the web page's Overview draws on the plugin's card ("The plugin's card on the Overview" above). Leave it out, or send
+`null`, for a card made from the panel. No part in it has a `when`. The host does not look whether an id does the same as elsewhere in the drawing: a click comes with the id alone. Its places are named `overview 2` in a refusal.
 
 **The host checks the newest drawing**, and refuses one it cannot use whole: a part, shape, tone, mark or field it does not know, a
 value of the wrong kind, a number out of range, a drawing beyond a limit, a line too long to be a message (1 MB), or a line

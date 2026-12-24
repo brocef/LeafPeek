@@ -219,9 +219,10 @@ leafpeek run        # reads the game and starts the plugins, shown at http://127
 ```
 
 `leafpeek run` shows the plugins on a web page on this computer and prints its address; nothing is drawn on the game. The
-page has a sidebar with each plugin and whether it is on, off or has a problem; an Overview with your character's name, job,
-level, EXP, HP and MP, a card for each plugin and what LeafPeek is reading; a page for each plugin; and Settings, where the core's and each plugin's settings can be changed. **Pictures per second** there
+page has a sidebar with each plugin and whether it is on, off or has a problem; an Overview; a page for each plugin; and Settings, where the core's and each plugin's settings can be changed. **Pictures per second** there
 says how many pictures of the game LeafPeek reads each second at most (1 to 5, usually 4): fewer leaves more of the computer to the game, but at 1 many short messages are missed.
+The Overview is for a look while you play. First come the cards of the Market Analyzer and the Progression Tracker, then your character's name, job, level, EXP, HP and MP
+and what LeafPeek is reading, then the other plugins, and last those you turned off. When something in the game does not read, a line beside the heading says so.
 Each plugin can be turned on and off there, and its buttons work. `--port` picks another port. LeafPeek does not start on a port that another program, or another LeafPeek, already serves; it says so in one line.
 
 `leafpeek run --overlay` also draws the plugins on top of the game, with **Settings** and **Hide** buttons at its top. The
@@ -247,6 +248,7 @@ Shows everything that is read and where, outlined on the game, and each part tha
 ### Progression Tracker
 
 Counts EXP, mesos and items in sessions you start, pause and end.
+Its card on the web page's Overview has the session's buttons, the EXP and mesos you gained, and both per hour: over the last 10 minutes, and below that over the whole session.
 
 **Items** are counted from the game's messages, of which many are missed, most of all in a party. So the tracker also counts them from your inventory, when you show it:
 
@@ -287,6 +289,9 @@ it sold for: `DEX 6, 7 left` and `2 shops sold 320K-410K`. `clean, average` is a
 Equipment that takes no scrolls is priced by its name, like other items. A name that different items share, such as Leaf, gets only the recorded price and `market -`, and so does equipment you did not hover. What is shown beside a row needs `--overlay`.
 
 Each of these can be hidden: open Settings on the game, choose the Market Analyzer, and turn off Deals, Values, Own prices or Checks. Its web page and its records stay the same.
+
+Its card on the web page's Overview lists the rows of the open shop that are in sight, in the shop's order, each with its percent and its price for one. Only a price that reaches your good or bad deal setting is green or red there,
+`hover` stands where a row still waits for your mouse, and a violet row is covered now and shown as it was last read.
 
 On its page on `leafpeek run`'s web page, "Under the mouse" shows the name and stats read of the item you hold the mouse on, and says whether they are kept for its row or what to do. "Shop open now" shows the same for each row of the shop open in the game, your own shop too, with how many shops a market value rests on, or why there is none. A row that something covers stays there as it was last read, in violet, and says how long ago that was.
 
