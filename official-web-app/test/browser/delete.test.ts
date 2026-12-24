@@ -171,7 +171,7 @@ describe("the account", () => {
         await expire(context);
         expect(await button("Keep my account").count()).toBe(0); // nobody can promise that now
         await press("Not now"); // the page follows the news again
-        await page.evaluate(() => dispatchEvent(new Event("online")));
+        await page.evaluate(() => dispatchEvent(new Event("online"))).catch(() => undefined); // it may have gone to the sign-in page by itself already
       }
       await page.waitForURL(`${SIGN_IN}?problem=perhaps_deleted`);
       await says(PERHAPS);
