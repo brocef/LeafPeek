@@ -1,0 +1,61 @@
+# What the host says of each panel in the view's `now`: what is read of it, or which part does not read and why (leafpeek/host/now.py, docs/displays.md).
+# The words of one place, for every display. Each sentence says what the reader saw where it gives that code, and no more: tests/test_now.py has every code.
+#
+# - `reads`: said while nothing of the panel fails. A panel without it is only "in the picture": its reader does not say which parts fail, so nobody knows that all of it reads.
+# - `parts`: only for LeafPeek's own reader, which has the panel's name; what somebody's own reader says of the same panel gets the words of `other`.
+#   The first entry that fits counts, and a panel's sentences come in this order. `with`: only for a part that has this fact.
+#   `many`: for several parts of one kind. `do`: what the player can do. `short`: for a place with room for 48 letters, such as the overlay; without it
+#   nothing is said there, since it is no fault (something covers a row), or would stay for as long as the player is on a map.
+#   `holds`: for how many seconds it must have been so, instead of 1. The item details and the mouse cover other rows with every movement, so of those it is said only where some
+#   stay covered, and not which: with their numbers the sentence changed all the time.
+# - {item} is "the item" or "the worn item", {count} how many parts; any other name in braces is that fact of the parts.
+
+other: {say: This part does not read., many: "{count} parts do not read."}
+
+panels:
+  descriptions:
+    title: Item descriptions
+    reads: {name: The item's name is read., stats: The item's name and stats are read.}
+    parts:
+      - {part: box, codes: [normal_size], say: Item details do not read in a shared picture of the game at this size.,
+         do: "They read from a window at least 1,440 pixels tall, with UI Size Ideal.", short: Item details do not read at this picture size}
+      - {part: box, codes: [covered], say: "The mouse pointer lies where the name of {item} begins, so no item details are read.",
+         do: Move the mouse a little up or down., short: "The pointer is where the name begins: move it"}
+      - {part: box, codes: [no_dot], say: "LeafPeek does not find where the name of {item} begins, so no item details are read.", short: The beginning of the name was not found}
+      - {part: box, codes: [gave_up], say: "Too many places look like item details, so none are read.", short: Too many places look like item details}
+      - {part: name, codes: [covered], say: "The mouse pointer lies on the line of the name of {item}, which does not read.",
+         do: Move the mouse a little up or down., short: "The pointer is on the item's name: move it"}
+      - {part: name, codes: [no_ink, letters_unread], say: "The name of {item} does not read.", short: The item's name does not read}
+      - {part: name, codes: [several_texts, wrong_colour], say: "The name of {item} does not read for certain.", short: The item's name does not read for certain}
+      - {part: name, codes: [no_such_item], say: "The name of {item}, as read, is not in LeafPeek's list.", short: The item's name is not in LeafPeek's list}
+      - {part: stat, codes: [value_unread, change_unread], with: stat, say: "{stat} of {item} does not read.", many: "{stat} of {item} do not read.",
+         short: "{stat} does not read", short_many: "{count} lines of the item's stats do not read"}
+      - {part: stat, codes: [sum_differs], with: stat, say: "{stat} of {item} reads, but its numbers do not add up.", many: "{stat} of {item} read, but their numbers do not add up.",
+         short: "{stat} does not add up", short_many: "{count} lines of its stats do not add up"}
+      - {part: stat, codes: [word_unread], with: stat, say: "LeafPeek finds no word it knows after {stat} of {item}.", many: "LeafPeek finds no words it knows after {stat} of {item}."}
+      - {part: stat, codes: [label_unread, no_value, value_unread, change_unread, sum_differs, word_unread], say: "A line of the stats of {item} does not read.",
+         many: "{count} lines of the stats of {item} do not read.", short: A line of the item's stats does not read, short_many: "{count} lines of the item's stats do not read"}
+      - {part: stats, codes: [no_last_line], say: "The last line of the stats of {item} was not found.", short: The last line of its stats was not found}
+      - {part: stats, codes: [no_type], say: "None of the lines found says the type of {item}.", short: The item's type was not found}
+      - {part: requirement, codes: [unread], with: need, say: "The {need} that {item} needs does not read.", many: "The {need} that {item} needs do not read.",
+         short: "The {need} the item needs does not read", short_many: "{count} of the item's needs do not read"}
+      - {part: jobs, codes: [unread], say: "The row with the jobs of {item} does not read.", short: The row of the item's jobs does not read}
+  player_shop:
+    title: Player shop
+    reads: {all: The seller's name and every row in sight are read.}
+    parts:
+      - {part: seller, codes: [unread], say: The seller's name does not read., short: The seller's name does not read}
+      - {part: row, codes: [in_view], with: row, say: "Row {row} from the top does not read, though nothing covers it.", many: "Rows {row} from the top do not read, though nothing covers them.",
+         short: "Row {row} of the shop does not read", short_many: "{count} rows of the shop do not read"}
+      - {part: row, codes: [perhaps_covered], holds: 5, say: Some of the list does not read.}
+      - {part: row, codes: [covered], holds: 5, say: Something covers some of the list.}
+  minimap:
+    title: Minimap
+    reads: {all: The map's name is read.}
+    parts:
+      - {part: map, codes: [unreadable], say: The map's name does not read.}
+      - {part: map, codes: [not_in_table], say: "The map's name, as read, is not in LeafPeek's list."}
+  status_bar: {title: Status bar}
+  gain_messages: {title: Gain messages}
+  inventory: {title: Inventory}
+  shop: {title: NPC shop}

@@ -13,6 +13,7 @@ import pytest
 from leafpeek.plugin import Row as PanelRow
 from leafpeek.plugins.market_analyzer import store as storing
 from leafpeek.plugins.market_analyzer.main import RED
+from leafpeek.plugins.market_analyzer.names import Names
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import GONE, JOIN, WRITE_EVERY, Row, Visit
 from on_overlay import on_display
@@ -340,3 +341,27 @@ def test_the_parts_of_the_own_shop_are_kept_in_order_with_their_sales(tmp_path):
     free, locked, said = with_and_without_a_lock(tmp_path, pictures, player="Hero A")
     assert locked == free and [sale[4] for sale in locked[1]] == [4, 3]
     assert "3 shop visits " in said[-1]
+
+
+def test_a_visit_that_is_stored_is_not_called_lost_when_the_sums_in_memory_fail(store, monkeypatch, capsys):
+    """They are only a copy of what the file holds, so they are read from it again."""
+    game = Game(store)
+    assert store.counts() == (1, 1)
+    monkeypatch.setattr(Names, "write", lambda *_: 1 / 0)
+    game.show(shop([row("Opal", 800, 5)], "Seller A"))
+    game.show(shop([row("Opal", 800, 5)], "Seller A"))
+    assert "ZeroDivisionError" in capsys.readouterr().out
+    monkeypatch.undo()
+    assert store.counts() == (2, 2)
+    game.analyzer.close()
+    assert "could not be kept" not in capsys.readouterr().out
+
+
+def test_a_write_that_the_database_refuses_leaves_the_sums_in_memory(store, monkeypatch):
+    assert store.counts() == (1, 1)
+    every = store._every
+    with Locked(store):
+        refused(store, visit("Seller A"), True, [], {})
+    assert store._every is every and store.counts() == (1, 1)
+    store.write(visit("Seller A"), True, [], {})
+    assert store._every is every and store.counts() == (2, 2)

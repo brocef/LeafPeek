@@ -14,7 +14,7 @@ from typing import Any
 
 from leafpeek.builtin.player_shop import ROWS
 from leafpeek.helpers import RememberedRow, RememberedShop, ShopSlots, covered
-from leafpeek.plugin import Area, Box, Event, Plugin, Row, State, Text, Unread, Value, When, same_name
+from leafpeek.plugin import Area, Box, Event, Explains, Plugin, Row, State, Text, Unread, Value, When, same_name
 from leafpeek.plugins.debugger import unread as parts
 
 GREEN, RED, OWN = "#00ff00", "#ff5050", "#60c0ff"  # OWN: the player's own shop
@@ -267,7 +267,7 @@ def _a_row(one: Unread) -> bool:
     return (one.reader, one.part) == ("player_shop", "row") and parts.drawable(one.place) and type(one.facts.get("row")) is int and 1 <= one.facts["row"] <= ROWS
 
 
-def unread_rows(state: State, memory: Remembered | None = None, taken: Iterable[parts.Edges] = ()) -> Iterator[Box | Text | Row]:
+def unread_rows(state: State, memory: Remembered | None = None, taken: Iterable[parts.Edges] = ()) -> Iterator[Box | Text | Explains]:
     """Why each row of the player's shop that does not read does not: on the game a line for each row, in the panel one for all rows with the same reason.
     A row that is remembered keeps its violet outline, and its line says how old it is. `taken`: where other texts are, over which these lines may not lie."""
     rows = [one for one in state.unread if _a_row(one)]
@@ -278,20 +278,22 @@ def unread_rows(state: State, memory: Remembered | None = None, taken: Iterable[
     lines, together = [], {}
     for one in rows:
         k = one.facts["row"] - 1
-        number, words, place = slots.text(k), parts.row_words(one) + (f"; {PAST_THE_END}" if k >= places else ""), parts.edges(one.place)
-        together.setdefault((words, one.code), []).append((number, since.get(k, "")))
-        lines.append(parts.ShopRow(place, number, one, words, REMEMBERED if k in since else RED, since.get(k, "")))
+        number, words, place = slots.text(k), parts.row_words(one), parts.edges(one.place)
+        past = PAST_THE_END if k >= places else ""
+        together.setdefault((f"{words}; {past}" if past else words, one.code), []).append((number, since.get(k, ""), one))
+        lines.append(parts.ShopRow(place, number, one, words, REMEMBERED if k in since else RED, since.get(k, ""), past))
         if k not in since:
             yield Box(place[0], place[1], place[2] - place[0], place[3] - place[1], RED)
     window = parts.edges((area.x, area.y, area.width, area.height)) if area is not None else lines[0].place
     yield from parts.rows_beside(lines, window, state, [*parts.details(parts.boxes(state), state.scale), *taken])
     for (words, code), its in together.items():
-        numbers, old = [number for number, _ in its], {}
-        for number, how in its:
+        numbers, old = [number for number, _, _ in its], {}
+        for number, how, _ in its:
             if how:
                 old.setdefault(how, []).append(number)
         ages = "".join(f"; {parts.listed(of) + ' ' if of != numbers else ''}{how}" for how, of in old.items())
-        yield Row(f"row{'s' * (len(numbers) > 1)} {parts.listed(numbers)}: {words}{ages} [player_shop row {code}]", tone="bad", mark="none", mono=True, wrap=True)
+        yield Explains(Row(f"row{'s' * (len(numbers) > 1)} {parts.listed(numbers)}: {words}{ages} [player_shop row {code}]", tone="bad", mark="none", mono=True, wrap=True),
+                       [one for _, _, one in its])
 
 
 def unread(state: State, taken: Iterable[parts.Edges] = ()) -> Iterator[When]:
@@ -306,7 +308,7 @@ def unread(state: State, taken: Iterable[parts.Edges] = ()) -> Iterator[When]:
     around, letters, outlines, left = parts.boxes(state), parts.MOST_LETTERS, parts.MOST_DRAWN, {}
     others, taken = parts.details(around, state.scale), [*taken]
     for reader, its in sorted(readers.items(), key=lambda one: one[0] != "descriptions"):
-        every = parts.said(its, outlines)
+        every = parts.said(its, outlines, parts.picture_end(state))
         lines, letters = parts.within(every, letters)
         outlines -= sum(len(line.places) for line in lines)
         if len(lines) < len(every):
@@ -314,7 +316,7 @@ def unread(state: State, taken: Iterable[parts.Edges] = ()) -> Iterator[When]:
         if lines:
             drawn = list(parts.beside(lines, around if reader == "descriptions" else [], state, RED, others, taken))
             taken += parts.texts(drawn)
-            yield When([*drawn, *parts.panel(lines)], **{group_of(reader): True})
+            yield When([*drawn, *(Explains(row, line.parts) for row, line in zip(parts.panel(lines), lines, strict=True))], **{group_of(reader): True})
     for group, count in left.items():
         yield When([Row(f"{count} more parts do not read: too many to show", tone="bad", mark="none", mono=True, wrap=True)], **{group: True})
 

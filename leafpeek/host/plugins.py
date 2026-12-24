@@ -26,9 +26,10 @@ from leafpeek.host.hide import Hide
 from leafpeek.host.logs import LogFile
 from leafpeek.host.logs import sizes as logs_of  # `logs` is also the name of Plugins' folder of logs
 from leafpeek.host.settings import ADDED, Group, excerpt
+from leafpeek.host.now import Telling
 from leafpeek.host.settings import groups as groups_declared
 from leafpeek.engine.subscriptions import RENAMED, Subscription
-from leafpeek.host.ui_parts import FARTHEST, LONGEST_BUTTON, LONGEST_ID, LONGEST_TEXT, Count, Wrong, check_grouped, check_panel, check_shape, items_in, with_texts  # noqa: F401  (named here too)
+from leafpeek.host.ui_parts import FARTHEST, LONGEST_BUTTON, LONGEST_ID, LONGEST_TEXT, Count, Wrong, check_explains, check_grouped, check_panel, check_shape, items_in, with_texts  # noqa: F401  (named here too)
 from leafpeek.plugin import Area
 
 log = logging.getLogger("leafpeek")
@@ -175,6 +176,7 @@ class Drawing:
     panel: tuple[dict[str, Any], ...] = ()  # UI parts, each with a `type`
     web_panel: tuple[dict[str, Any], ...] | None = None  # parts a web page draws in place of the panel; None when the plugin sent none
     data: Any = None  # for programs and web pages
+    explains: Telling = field(default_factory=dict)  # by the number of a part of the panel, what does not read and is told there, for the host's own words (leafpeek/host/now.py)
     items: frozenset[int] = frozenset()  # the IDs its tables name, gathered once here, so that no view has to look through it
 
     @classmethod
@@ -192,6 +194,7 @@ class Drawing:
             shapes = tuple(check_grouped(entry, place := (f"shape {number}",), count, names, lambda one, place=place: check_shape(one, place, count))
                            for number, entry in enumerate(message["shapes"], 1))
             panel, web_panel = tuple(check_panel(message["panel"], count, groups=names)), None
+            explains = check_explains(message["explains"], len(panel), count) if message.get("explains") is not None else {}
             if message.get("web_panel") is not None:  # counted with the panel: one drawing's limits hold both
                 web_panel = tuple(check_panel(message["web_panel"], count, "web panel"))
         except RecursionError:  # nested deeper than Python's own limit, far past what a part may be
@@ -208,12 +211,13 @@ class Drawing:
             raise Wrong("its data cannot be sent as JSON") from None
         if len(encoded) > MOST_DATA:
             raise Wrong("too much data")
-        return cls(shapes, panel, web_panel, message.get("data"), items_in([*panel, *(web_panel or ())]))
+        return cls(shapes, panel, web_panel, message.get("data"), explains, items_in([*panel, *(web_panel or ())]))
 
     def to_json(self) -> dict[str, Any]:
         """The drawing as the view holds it: nothing in it that was not checked, and only the new forms."""
         return {"shapes": list(self.shapes), "panel": list(self.panel),
-                "web_panel": None if self.web_panel is None else list(self.web_panel), "data": self.data}
+                "web_panel": None if self.web_panel is None else list(self.web_panel), "data": self.data, "explains": sorted(self.explains)}
+
 
 
 class _Process:
