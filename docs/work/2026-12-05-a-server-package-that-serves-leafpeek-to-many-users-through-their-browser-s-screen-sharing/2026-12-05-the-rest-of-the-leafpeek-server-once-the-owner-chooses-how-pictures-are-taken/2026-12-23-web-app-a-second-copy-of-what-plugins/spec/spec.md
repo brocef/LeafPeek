@@ -11,7 +11,7 @@ Written on 2026-12-23. "The saving" is `2026-12-22-plugins-data-saved-in-the-bro
 | 2 | The condition for lists without a count. The bucket that must be held has a test |
 | 3 | What holds with one working copy, and what `finish()` waits for |
 | 4 | A question that the browser never answers. After the review of the code: a browser that refuses buckets, and a second copy that was ahead and is silent |
-| 5 | `keptParts()` and `deleteKept(part)` in full |
+| 5 | `keptParts()` and `deleteKept(part)` in full. Later the same day they were built here too, as the version with one copy had gone online |
 
 ## Capability changes
 
@@ -26,14 +26,14 @@ Written on 2026-12-23. "The saving" is `2026-12-22-plugins-data-saved-in-the-bro
 ## Goals
 
 1. While both copies work, a killed or crashed browser never costs a save that was confirmed (`savedAt`). With one working copy it can, as with the saving alone.
-2. Data that were deleted do not come back out of the second copy. **The one exception:** somebody deletes one of the two databases by hand, between two visits, or during one when the browser is killed before the reader has deleted the other.
+2. Data that were deleted do not come back out of the second copy. **Two exceptions:** somebody deletes one of the two databases by hand, between two visits, or during one when the browser is killed before the reader has deleted the other; and a page that is still of the version with one copy deletes (section 5).
 3. A browser that has no second storage works as it does today.
 
 ## Non-goals
 
 | Left out | Where it belongs |
 |---|---|
-| Deleting the data by a button (`keptParts()`, `deleteKept(part)`) | `2026-12-20-server-part-8-kept-between-visits`. Section 5 says what it must do |
+| The pages and buttons that delete the data | `2026-12-20-server-part-8-kept-between-visits`. What they call is in section 5 |
 | Older saves to go back to | nowhere yet. Both copies hold the newest save |
 | A copy outside this browser | the saving's children 10, 11 and 29 |
 | A second copy in Firefox and Safari | nowhere. LeafPeek reads the game in Chrome and Edge |
@@ -72,7 +72,8 @@ Written on 2026-12-23. "The saving" is `2026-12-22-plugins-data-saved-in-the-bro
 - **The first** is the ordinary database, as today. **The second** is a database of the same name in the bucket `leafpeek-second`, which holds the second copies of all parts.
 - **A new file `pair.ts`** makes one store of the two, behind the interface `Store`. `store.ts` says where the copies lie, and `keeping.ts` hardly changes.
 - **Each list gets `count`:** one more than the highest that either copy had. The computer's clock can be set back, so `savedAt` cannot say which copy is newer. A list without a count, as the saving wrote it so far, counts as 0.
-- **A condition:** the version with one copy never goes online by itself. Its pages would write newer lists without a count, and older data would win over them. None was ever online.
+- **The version with one copy is online** since the evening of 2026-12-23, so its lists without a count are the usual case at the first start after the update. They are taken over whole, and the first save writes the second copy before anything else.
+- **A tab can still have that version and save later,** after this one did. So when one of two lists has no count, the time of the save decides, and a damaged one of them is not replaced by the other without the player's answer. Only a clock that was set back in between can mislead that.
 
 ### 3. Saving
 
@@ -120,28 +121,29 @@ Written on 2026-12-23. "The saving" is `2026-12-22-plugins-data-saved-in-the-bro
 | How data are deleted | Why they do not come back |
 |---|---|
 | The player clears the site's data | The browser takes both |
-| `deleteKept(part)`, to be built | It must take both, as below |
+| `deleteKept(part)`, which the site's buttons call | It takes both, as below |
 | Something deletes one database while LeafPeek runs (`versionchange`) | The reader deletes the other one too, and keeps nothing from then on |
 | The browser clears the data while LeafPeek runs | The connections close. A copy that is gone is never made anew during a visit |
 | Somebody deletes one database by hand in the developer tools, while LeafPeek does not run | **They do come back.** Nothing tells this from a damage. The tools' "Clear site data" takes both |
 
-**What `keptParts()` and `deleteKept(part)` must do** (they are built on `delete-account`, for one database so far)
+**`keptParts()` and `deleteKept(part)`** (in `store.ts`; only `storages()` there knows where copies lie)
 
-| | |
-|---|---|
-| The names | The database is `leafpeek:<part>` in both storages. The bucket is `leafpeek-second`, one for all parts |
-| Reaching both | `copiesOf(part)` in `store.ts` gives the places, each with `open`, `find` and `remove`. `find` and `remove` make nothing |
-| `keptParts()` | The names from `indexedDB.databases()`, and from the bucket's own `indexedDB.databases()`: the first does not list the second. It opens the bucket only when `navigator.storageBuckets.keys()` names it, as opening makes it. Each part once, also when only one copy is there |
+- **The names:** the database is `leafpeek:<part>` in both storages. The bucket is `leafpeek-second`, one for all parts.
+- **`keptParts()`** asks each storage for its own databases, since `indexedDB.databases()` does not list a bucket's. Each part comes once, and its bytes are those of the newer copy, not of both.
+- **`deleteKept(part)`** does this:
+  1. It looks for both copies, without making any, and reads their counts.
+  2. It saves an empty list into each, with a count a million above both.
+  3. When both have confirmed that, it deletes both databases. It never deletes the bucket, where other parts lie.
+  4. It is done when both are gone, and fails when the browser refuses one.
+- **A copy that cannot take the empty list,** or gives no answer for 10 seconds, is deleted all the same, and before the other one. Until it is gone the other one keeps its empty list, which is the newer one. So nothing comes back, also when the browser refuses to delete it.
+- **The deleting itself has no time limit.** It waits for a tab that holds on, and the page tells the player after 10 seconds, as before.
 
-`deleteKept(part)`, in this order:
+**A reader may still run** while `deleteKept` does this, in this tab or another: it needs no lock.
 
-1. It holds the part's lock (`hold.ts`), so no reader runs.
-2. It looks for both copies with `find`, and reads the `count` of each list.
-3. **It saves an empty list into each copy that is there,** and takes all its files away in the same save. The count is one above both.
-4. **Only when each of these saves was confirmed** does it delete the databases, both with `remove`. "One has it and the other has failed" does not do here: the other one would come back. If one fails, it stops and says so.
-5. It is done only when both are gone. It deletes the database in the bucket, and never the bucket, where the other parts lie.
+- The deletion lets such a reader know (`versionchange`). It ends its save, lets both copies go, asks for the other one's deletion too, and writes nothing more.
+- Between the empty lists and that moment, a few milliseconds, it can save over an empty list. The deletion that follows takes that away as well. Only if the browser is killed in that very moment is something left: some files with a list that does not fit them, about which the player is asked. The player was not told by then that the data are gone.
 
-If the browser is killed in between, whatever is left is empty and the newest, or the player was never told that the data are gone. **A deletion can wait for ever** for a connection that somebody holds, so it needs a time limit too.
+**Not mended: a page of the version with one copy** that is still open deletes only the first copy. If this version has already written the second one in that browser, the data come back at the next visit. The reader cannot tell this from a damage.
 
 ### 6. The cost (tried; the middle of 5 to 21 saves, two rounds)
 
@@ -166,7 +168,9 @@ The room on the disk doubles too: 400 MB at the limit. The pause after a save is
 6. Without `navigator.storageBuckets` there is one copy, and it works as before.
 7. With a newer format or a damaged file, neither copy changes before the player's answer.
 8. A question of the second copy that is never answered costs 10 seconds once (30 for a file), and one of the first ends in a failure after that time. A store that comes late is closed, and nothing is written into it.
-9. `npm test` in both places, the site's `share.test.ts`, `test_kept_in_browser.py`, `check-rules` and `tcw validate` pass.
+9. What the version with one copy kept is taken over whole and gets its second copy. What it saves after that, from a tab that is still open, wins.
+10. After `deleteKept` neither storage has the part, also while a reader saves without a pause. At no moment in between would the next start find anything but an empty save.
+11. `npm test` in both places, the site's `share.test.ts`, `test_kept_in_browser.py`, `check-rules` and `tcw validate` pass.
 
 ## Risks
 

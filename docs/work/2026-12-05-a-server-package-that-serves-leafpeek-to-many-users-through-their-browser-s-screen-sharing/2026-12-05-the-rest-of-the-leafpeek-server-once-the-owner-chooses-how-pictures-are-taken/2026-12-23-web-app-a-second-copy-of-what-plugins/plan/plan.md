@@ -14,7 +14,8 @@ After each step the tests pass. `reader/` is `web/library/src/reader/`.
 3. **Where the copies lie.** Change `reader/store.ts`: `copiesOf(part)`, with the bucket held for as long as the worker lives. Change `reader/worker.ts` to use the pair. Proof: `npm test`.
 4. **The kill test's second form.** Change `tests/test_store_in_browser.py` and `tests/reader_page/store-worker.js`: 100 kills with both copies. Proof: criterion 1; it fails when only the first copy is used.
 5. **The whole reader.** Change `tests/reader_page/kept.js`, `tests/test_kept_in_browser.py` and `official-web-app/test/browser/share.test.ts`: whatever harms or deletes the data does so in both copies, and one copy alone that is gone is made good. Proof: criteria 5 to 9.
-6. **The built files:** `npm run build:app`. Proof: `tests/test_built_app.py`.
+6. **After the version with one copy had gone online** *(added)*: lists without a count (`reader/pair.ts`, `tests/reader_page/one-copy.js`), and the deletion of both copies (`keptParts` and `deleteKept` in `reader/store.ts`, the time limit in `reader/silent.ts`, `web/library/test/reader/deleting.test.ts`, `tests/reader_page/deleting.js`, `official-web-app/test/browser/delete.test.ts`). Proof: criteria 9 and 10.
+7. **The built files:** `npm run build:app`. Proof: `tests/test_built_app.py`.
 
 ## Documentation Sync
 

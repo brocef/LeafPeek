@@ -412,7 +412,7 @@ async function share() {                                         // called in th
   A reader lets its part go only at its end, not when a share ends. What it keeps is stored under that name.
 - **What a page can ask without a reader:** `heldElsewhere(part)` says whether a reader has the part, `whenFree(part)` is settled when none has it (look again then, since another one can stand in line), and `onTaken(part, listener)` calls you when
   a reader gets it. All three count the readers of your own page too.
-- **What this browser keeps, for a page that wants to show or delete it:** `keptParts()` gives each part with the size of its files in `bytes`, null when that could not be read. `deleteKept(part)` deletes one and needs no reader. It is settled once all is gone, and fails when
+- **What this browser keeps, for a page that wants to show or delete it:** `keptParts()` gives each part with the size of its files in `bytes`, counted once though there are two copies, null when that could not be read. `deleteKept(part)` deletes one and needs no reader. It is settled once all is gone, and fails when
   the browser refuses. A reader that runs lets go by itself and writes nothing back, but a tab that hangs holds the data until it is closed, so set a time after which you tell the player. End your own page's reader with `end()` first.
 - **The pace** is the setting "Pictures per second", 2 without a choice, and always the newest picture. A slow computer reads fewer, since the reader rests after each picture for half the time that it took. After a minute of that,
   `current().look.slow` says so, and `SLOW` has a sentence for the player.
@@ -428,7 +428,7 @@ async function share() {                                         // called in th
 - **When:** a second after a change at the earliest. A large amount is saved less often: after a save the reader waits ten times as long as that took, but 30 seconds at most. A save is whole or did not happen, also when the browser is killed in the middle of it.
 - **Twice, in Chrome and Edge:** a kill in the middle of a save can damage the browser's database, and Chromium then deletes all of it at its next start. So a second copy lies in the storage bucket `leafpeek-second`, and the next reader takes whichever is whole and newer. Both count for the room that your site has.
   A browser without storage buckets has one copy, and can lose everything that way: `empty` is true again.
-- **To delete a player's data** yourself, delete the database `leafpeek:<part>` in both places, while no reader has the part. `indexedDB.databases()` does not list the one in the bucket. If you delete only one, the reader takes it for damaged and makes it good from the other.
+- **To delete a player's data** use `deleteKept(part)` (above), which takes both. If you delete only one database, the reader takes it for damaged and makes it good from the other.
 - **What can be lost** without `finish()`: what changed after `current().keeping.savedAt` (milliseconds since 1970), and what a plugin has not written yet. LeafPeek's own write an open shop and a running session every 10 seconds.
 - **At most** 200 MB and 2,000 files (`MOST_KEPT`). Beyond that nothing new is saved until it is less.
 
