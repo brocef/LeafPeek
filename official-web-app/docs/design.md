@@ -56,8 +56,7 @@ leads on to `/` when somebody is signed in. How the page learns of it stands bel
 - **The account is named by its id at Supabase,** which opens nothing. The page gets it when it is drawn, and compares it with the one in the news.
 - **Both sign-out forms hold it.** When the cookie is another account's, no session ends and no cookie changes, and the browser gets that account's profile.
 - **"Sign out everywhere" without a session ends nothing,** since the cookie alone says which account is meant. The sign-in page then says that other devices may still be signed in.
-- **Not promised:** a page on another computer may show the account for 5 minutes after "Sign out everywhere", and longer while that computer sleeps. The server refuses what it asks at once. And a
-  late answer to a sign-out can still clear a newer cookie.
+- **Not promised:** a page on another computer may show the account for 5 minutes after "Sign out everywhere", and longer while that computer sleeps. The server refuses what it asks at once.
 - **The browser gets the player's name, how they sign in and the account's id and part ("Two tabs", below), and nothing else of the account:** what `Shell` is given is sent to it.
 
 **Around them**
@@ -149,8 +148,7 @@ Decided by the owner on 2026-12-23: a page asks the server only when there is a 
 **Tabs of one browser** (`app/tabs.ts`) tell each other when they open for whom the server drew them, over a `BroadcastChannel`. A tab that hears of somebody else asks the server, since what
 another tab says may be old.
 
-**Any answer can bring a new cookie, once an hour** ("Signing in", below). A browser takes it from an answer before any script sees it, so a late one could replace that of a newer sign-in. A page
-gives its question up when another tab signs out or in, so such an answer does not arrive. If one did, the player would have to sign in again, and nobody would be in another's account.
+**Any answer can bring a new cookie, once an hour** ("Signing in", below). One that comes late does not touch a newer sign-in.
 
 ## The reader's files
 
@@ -217,13 +215,21 @@ Decided by the owner on 2026-12-23: Supabase signs players in. The more that Sup
   for a day or somewhat longer. No table of ours holds a player. `test/database/kept.test.ts` has the whole list.
 - **No e-mail address:** the server sets what Discord is asked for to `identify`. Supabase must allow players without an address, and "Confirm email" must stay on: else whoever types another player's
   address at Discord gets into that account, if it has one stored.
-- **A sign-in lasts until signing out.** Its pass, a signed text that names the player, counts for an hour. `proxy.ts` runs before our pages and addresses, renews the pass when it runs out, and sets
+- **A sign-in lasts until signing out, or for 400 days.** Its pass, a signed text that names the player, counts for an hour. `proxy.ts` runs before our pages and addresses, renews the pass when it runs out, and sets
   the new cookie.
 - **Every request asks Supabase who is signed in,** since a pass alone does not tell that its sign-in has ended. So an ended one, or a deleted account, is refused at once.
 - **A failure of Supabase means "away", and never "nobody".** Pages then say that the sign-in is not answering, and nobody is signed out. "Sign out" works all the same in this browser.
 - **Only a refusal that is about the player means "nobody",** by its code (`ENDED` in `shared/sign-in.ts`). Any other counts as a failure, as when our key is wrong or there were too many questions. The library
   alone would remove the cookies then, and so sign out everybody whose pass has run out.
 - **A question to Supabase may take 10 seconds, and all of them for one request 15.** `proxy.ts` tells the page behind it in a header when that time is over.
+- **Each sign-in has cookies with names of its own** (`shared/names-of-cookies.ts`), made of a random text, and the cookie `-now1` says which sign-in counts. An answer sets and clears cookies by their names as soon as it arrives. So a late renewal, sign-out or deletion of the
+  player before touches only what counts no more.
+    - **Only the end of a sign-in writes `-now1`, as the first of its cookies,** and nothing clears or renews it: such an answer could be the late one. So it stays after signing out, and runs out 400 days after signing in, which is the longest that browsers keep a cookie.
+    - **Whatever counts no more is cleared** with the next answer. A sign-in of which only some pieces have arrived is cleared by nobody.
+    - **The cookies of an attempt** (`…-code-verifier`) are cleared only by the end of a sign-in that went well. So after "Cancel" at Discord they stay, for up to 400 days. Their names are the same for every attempt.
+    - **Without `-now1` the name from before counts,** so nobody was signed out by the change.
+    - **The number in the names is raised before the site goes forward again after it went back** to a version that does not know them (`docs/official-site.md`).
+    - **The end of an earlier sign-in that arrives late still counts,** since it is a new sign-in too.
 - **The cookies** begin with `__Host-leafpeek`, which keeps out those of neighbouring hosts, and no script can read them. A script on our page could else take the sign-in away with it.
 - **The player's address goes along to Supabase** in a header, on the official site alone. Else all players would share the limits of our server's address.
 - **Outside Supabase's cloud the server takes `/auth/v1` off each address,** which their gateway does there.
@@ -236,7 +242,7 @@ Decided by the owner on 2026-12-23: Supabase signs players in. The more that Sup
 - **Whose account it is, Supabase says, and never the page.** The app asks who the cookies are of, and deletes that account with its own key. A player's pass opens no such address at Supabase.
 - **The form names the account that the page shows,** which can only stop a deletion. When the browser's cookie is another account's by now, both stay, and the answer is 409.
 - **Only a POST from our own pages counts,** as for signing out. No link and no other site can delete anything.
-- **204 means that the account is gone,** also when it was gone before: an answer can get lost, and the player presses again. Only a pass that had run out before a press whose answer was lost cannot be told from a sign-in that has ended: 401. **401** means that nobody is signed in, and **503** that nobody can say. With 401 and 409 this press deleted nothing. With 503 and 409 no cookie changes, but for a renewed pass from `proxy.ts`, so that the next press can find out.
+- **204 means that the account is gone,** also when it was gone before: an answer can get lost, and the player presses again. Only a pass that had run out before a press whose answer was lost cannot be told from a sign-in that has ended: 401. **401** means that nobody is signed in, and **503** that nobody can say. With 401 and 409 this press deleted nothing. With 503 and 409 the sign-in's cookies stay, so that the next press can find out. `proxy.ts` may renew them, and clears those of earlier sign-ins.
 - **Everything that names a player must hang on the account,** so that it goes with it. `test/database/delete-account.test.ts` looks for the player in every table of both databases afterwards. The note of a sign-in that was broken off is the one exception.
 
 **On the page:**

@@ -4,7 +4,7 @@ import { Between } from "../between.ts";
 import { serverDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
-import { accountOn, nameOn, type Visitor } from "../visitor.ts";
+import { accountOn, nameOn, ONLY_NOW, type Visitor } from "../visitor.ts";
 
 const AWAY = "The sign-in is not answering. Try again in a minute.";
 const STILL = "You are still signed in, because the sign-in is not answering. Try again in a minute.";
@@ -97,7 +97,7 @@ describe.each(WAYS)("Supabase %s:", (_, goAway, comeBack) => {
     await goAway();
     try {
       expect(await visitor.signOut("/sign-out", account)).toMatchObject({ to: "/sign-in" });
-      expect(visitor.cookies.size).toBe(0);
+      expect(visitor.names).toEqual(ONLY_NOW);
     } finally {
       await comeBack();
     }

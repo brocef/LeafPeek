@@ -20,7 +20,9 @@ const InYourBrowser = () => (
   <Card title="In your browser">
     <ul>
       <li><b>Cookies</b> whose names begin with <code>__Host-leafpeek</code>. They keep you signed in, and serve nothing else. They hold the facts about your account that this page names, and the passes that
-        keep you signed in. No script can read them. They go from this browser when you sign out, or about 400 days after your last visit.</li>
+        keep you signed in. No script can read them. They go from this browser when you sign out, or about 400 days after your last visit. You stay signed in for about 400 days at
+        most. One cookie stays after you sign out, with a random number that names nobody. It says which sign-in in this browser is the newest, and goes about 400 days after it. If you press
+        &quot;Sign in&quot; and then cancel at Discord, the cookies of that attempt stay for up to 400 days, or until you sign in.</li>
       <li><b>What LeafPeek keeps for you:</b> your settings, the shops that you looked at, with prices and the names of their sellers, and your sessions. It stays on your computer when you sign out, until you
         or the browser delete it. We never get it.</li>
       <li><b>Whoever uses the same browser on your computer can read it,</b> also when you are signed out.</li>
@@ -106,7 +108,8 @@ function Official({ contact }: Given) {
             In your other browsers it stays until you delete it there. Only the note of a sign-in that you broke off stays, for a day or somewhat longer. In the logs
             above we can still find you for about a day.</li>
           <li><b>Only what is in this browser:</b> the button above, under &quot;In your browser&quot;, also without signing in. It takes what LeafPeek keeps of every player there. For yours alone: Profile &gt; &quot;Delete my data in
-            this browser, and sign out&quot;. The cookies go when you sign out.</li>
+            this browser, and sign out&quot;. The cookies go when you sign out, but for one with a random number that names nobody, and those of a sign-in that you
+            cancelled at Discord.</li>
           <li><b>At Discord:</b> User Settings &gt; Authorized Apps, and take LeafPeek away. We cannot do that for you.</li>
           <li><b>Copies:</b> we make no backups today, so nothing comes back.</li>
         </ul>
