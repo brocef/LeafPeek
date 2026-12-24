@@ -819,6 +819,20 @@ def test_a_place_that_cannot_be_drawn_is_left_out_and_counted(place):
     assert outlined == 1 and panel == ["a. dot does not read (1 of its 1 place not outlined) [somebody.radar dot torn]"]
 
 
+@pytest.mark.parametrize("place", [(-90, 10, 50, 20), (10, -90, 50, 20), (1290, 10, 50, 20), (10, 730, 50, 20), (300, 300, 0, 0)])
+def test_the_panel_says_where_no_outline_can_be_seen(place):
+    """The picture is 1280 x 720."""
+    text = "outside the picture as far as is known, or of size 0, so without an outline to see"
+    _, panel = drawn_for_others(radar(place), radar((300, 300, 50, 20)))
+    assert panel == [f"a. dot does not read in 2 places (1 of its 2 places {text}) [somebody.radar dot torn]"]
+    _, panel = drawn_for_others(radar(place))
+    assert panel == [f"a. dot does not read (its place {text}) [somebody.radar dot torn]"]
+    x, y, wide, high = place
+    if wide:  # one that reaches into the picture
+        _, panel = drawn_for_others(radar((min(max(x, -40), 1270), min(max(y, -10), 710), wide, high)))
+        assert panel == ["a. dot does not read [somebody.radar dot torn]"]
+
+
 def test_more_parts_than_a_drawing_holds():
     """The host refuses a drawing with more than 20,000 letters or 2,000 shapes. LeafPeek's own parts come first, and the panel says how many are left out."""
     kinds = [radar((n % 1200, 300, 5, 5), {"a": "x" * 40}, part=f"dot_{n}") for n in range(900)]

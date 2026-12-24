@@ -76,6 +76,7 @@ STATS = {"no_type": "none of the {} lines found is the Type", "no_last_line": f"
 NEEDS = {"level": "level", "str": "STR", "dex": "DEX", "int": "INT", "luk": "LUK", "fame": "fame"}
 ROW = {"covered": "covered", "in_view": "in plain view, but not read", "perhaps_covered": "not read, perhaps covered"}
 SHORT_ROW = {"covered": "covered", "in_view": "not read", "perhaps_covered": "perhaps covered"}
+NO_OUTLINE = "outside the picture as far as is known, or of size 0, so without an outline to see"
 CAME = {"read": "read", "not_read": "not read", "not_known": "fits no item, or several"}
 
 
@@ -184,8 +185,14 @@ def row_words(one: Unread) -> str:
     return ": ".join([ROW[one.code], ", ".join(f"{listed(names)} {how}" for how, names in came.items())]) if came else ROW[one.code]
 
 
-def said(unread: Iterable[Unread], outlines: int = MOST_DRAWN) -> list[Said]:
-    """The lines for one reader's parts, the hovered item's box first, and from the top down. `outlines`: how many places may be drawn at most."""
+def _hidden(place: Edges, end: tuple[float, float]) -> bool:
+    """Whether no outline can be seen there, as far as is known (`picture_end`)."""
+    left, top, right, bottom = place
+    return right <= 0 or bottom <= 0 or left >= end[0] or top >= end[1] or (left, top) == (right, bottom)
+
+
+def said(unread: Iterable[Unread], outlines: int = MOST_DRAWN, end: tuple[float, float] = (FARTHEST, FARTHEST)) -> list[Said]:
+    """The lines for one reader's parts, the hovered item's box first, and from the top down. `outlines`: how many places may be drawn at most. `end`: the picture's."""
     together: dict[tuple, list[Unread]] = {}
     for one in unread:
         together.setdefault((box_of(one) or 0, one.part, one.code), []).append(one)
@@ -197,6 +204,8 @@ def said(unread: Iterable[Unread], outlines: int = MOST_DRAWN) -> list[Said]:
         outlines -= len(drawn)
         if len(drawn) < len(places):
             more = "; ".join(filter(None, [more, f"{len(places) - len(drawn)} of its {len(places)} place{'s' * (len(places) > 1)} not outlined"]))
+        if hidden := sum(_hidden(place, end) for place in drawn):
+            more = "; ".join(filter(None, [more, f"{f'{hidden} of its {len(places)} places' if len(places) > 1 else 'its place'} {NO_OUTLINE}"]))
         short = _description(parts, names=False)[0] if parts[0].reader == "descriptions" else words
         found.append(Said(tuple(parts), cut(words, LONGEST_WORDS), more, short, drawn))
     return found

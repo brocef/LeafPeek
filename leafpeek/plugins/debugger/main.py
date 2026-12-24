@@ -307,7 +307,7 @@ def unread(state: State, taken: Iterable[parts.Edges] = ()) -> Iterator[When]:
     around, letters, outlines, left = parts.boxes(state), parts.MOST_LETTERS, parts.MOST_DRAWN, {}
     others, taken = parts.details(around, state.scale), [*taken]
     for reader, its in sorted(readers.items(), key=lambda one: one[0] != "descriptions"):
-        every = parts.said(its, outlines)
+        every = parts.said(its, outlines, parts.picture_end(state))
         lines, letters = parts.within(every, letters)
         outlines -= sum(len(line.places) for line in lines)
         if len(lines) < len(every):
