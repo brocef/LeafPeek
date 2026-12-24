@@ -2368,15 +2368,17 @@ is kept with the shop's visit and shown on the web page. It says in which price 
     the page is not known, only rows read alike in both of the hover's own pictures count.
   - No row well above may be unread, since another window may lie over the list then.
   - All is forgotten with another seller or title, another number of rows on a page, a row that reads otherwise at its place, or a shop out of sight.
-- **What the player is told of a hover** (`under_mouse.py`; decided 2026-12-24). The page's section "Under the mouse" has the item's name, its stats and one sentence; the overlay's panel has a line only while something is
-  missing. The sentences and the rules are in section 2 of the spec of `2026-12-23-leafpeek-says-what-it-is-reading-now-and-exactly-which-part-of-it-cannot-be-read-and-why-on-the-web-page-and`.
+- **What the player is told of a hover** (`under_mouse.py`; decided 2026-12-24). The page's section "Under the mouse" has the item's name, its stats, what is and what to do, always on four lines, so that the tables below stay where
+  they are; the overlay's panel has a line only while something is missing. The sentences and the rules are in section 2 of the spec of `2026-12-23-leafpeek-says-what-it-is-reading-now-and-exactly-which-part-of-it-cannot-be-read-and-why-on-the-web-page-and`.
   - **It decides nothing.** `Places` says beside its ties why there is none (`why`), and what is told changes no check and nothing stored.
   - **A reason is given only where a row in question can be the hovered item.** Else the item can be one of the player's own inventory, and to do as told would change nothing. An edge moves a box only up and to the left, so rows
     above or left of it are in no question.
   - **Numbers that cannot be kept come first:** stats that did not read, or that fit no such item. Whatever is done about the row, nothing would be kept.
-  - **"Kept" is asked of the row and not of the tie.** With alike rows and an unknown page a check of no slot is made, and the row still asks for a hover.
+  - **Nor where the advice would do nothing:** the row, or the scroll bar, did not read in the last two pictures without a description either. While the page is not known, the rows of the page before count as known, until a
+    picture speaks against it.
+  - **"Kept" is asked of the row and not of the tie,** and its check must have the numbers shown. With alike rows and an unknown page a check of no slot is made, and the row still asks for a hover. It goes with the check.
   - **The advice for an unknown page is the right end of the row,** after a moment off the list. The box begins 6 pixels right of the mouse, so there it lies beside the rows. In 495 pictures from Chrome the hovered row read in 33 of
-    36 hovers 180 pixels or more from the window's left, and in 3 of 78 under 150. To hover the first row again as before fails each time, since the box covers the whole list.
+    36 hovers 180 pixels or more from the window's left, and in 3 of 78 under 150. The empty section names it from the start. To hover the first row again as before fails each time, since the box covers the whole list.
   - **A line comes with the second picture and belongs to its item:** it goes with the first picture of another one, or of the same one over other rows. It stays for 2 seconds after the box has closed.
 - **How long a check holds** (`checks.py`): for the visit, also when the shop is opened again within a minute, and into the next part of the own shop's visit. It
   belongs to a **slot** of the shop, a page and a row on it, while that shows the same item, price and bundle; when the piece sells there, the check goes with it. Two

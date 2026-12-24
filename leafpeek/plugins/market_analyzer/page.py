@@ -63,7 +63,8 @@ LEFT = "Enhancements left"
 NO_SHOP = {"none in sight": "No player shop in sight. Open one in the game, and its rows show here with their market value.",
            "seller not read": "The seller's name is not read, so nothing is recorded."}
 UNDER = "Under the mouse"
-NOTHING_UNDER = "Hold the mouse on an item to read its details."
+NOTHING_UNDER = "Hold the mouse on the right end of a row to read its item."  # there the box with the details lies beside the row, which then reads at once
+UNDER_LINES, BLANK = 4, "\N{NO-BREAK SPACE}"  # the section always has as many, so that no row below it moves away from the mouse; an empty line would have no height
 UNDER_WITHOUT_SHOP = {"none in sight": "No player shop in sight.", "seller not read": "The seller's name is not read, so nothing is kept."}
 ALL = "kind all"
 
@@ -381,6 +382,7 @@ class Page:
         if shop is None or not shop["open"]:
             under = UNDER_WITHOUT_SHOP[shop["why"] if shop else "none in sight"],
         under = tuple(under) or (NOTHING_UNDER,)
+        under = tuple(line or BLANK for line in (*under, *[""] * (UNDER_LINES - len(under))))
         sections = [self._section("Recorded so far", (self.store.changes, problems), lambda: self.status(problems)),
                     self._section(UNDER, under, lambda: Section(UNDER, [Row(words(line, VERDICT), wrap=True) for line in under])),
                     self._section("Shop open now", (now, shop, verdict), lambda: self.shop_section(shop, verdict, good, bad)),

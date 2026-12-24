@@ -18,7 +18,8 @@ from test_market_analyzer import row
 from test_market_checks import CLEAN, HIDDEN, ME, NEIGHBOURS, OTHERS, THREE, TOP, Play, avenger, mouse, opal, panel, pointed, under
 
 AVENGER = ("Blue Avenger (+6)", "DEX 9 (+3), LUK 10 (+10), MaxMP 5, Weapon Def. 83, 0 enhancements left")
-IDLE = ("Hold the mouse on an item to read its details.",)
+IDLE = ("Hold the mouse on the right end of a row to read its item.",)
+BLANK = "\N{NO-BREAK SPACE}"  # a line of the section without words
 KEPT = "Kept for this row."
 COVERED = "The shop's row at this place cannot be read now. Move the mouse off the list for a moment."
 PAGE = "The shop's scroll bar could not be read, so the row is not certain. Move the mouse off the list, then hold it on the right end of the row."
@@ -48,7 +49,9 @@ class Told(Play):
         parts = self.page()
         Drawing.of({"type": "draw", "shapes": [], "panel": [], "web_panel": parts, "data": None})
         assert parts[2]["title"] == "Under the mouse"
-        lines = tuple("".join(piece["text"] for piece in one["pieces"]) for one in parts[2]["parts"])
+        name, stats, *said = ["".join(piece["text"] for piece in one["pieces"]) for one in parts[2]["parts"]]
+        assert len(said) == 2 and "" not in (name, stats, *said)  # always four lines, so that nothing below moves; a line without a letter would have no height
+        lines = tuple(line for line in (name, stats, " ".join(line for line in said if line != BLANK)) if line not in ("", BLANK))
         hidden = panel(on_display(raw, checks=False))
         said = [line for line in panel(on_display(raw)) if line not in hidden]
         assert len(said) < 2
@@ -285,6 +288,143 @@ def test_another_window_over_the_list(game):
     """A row well above does not read, so nobody knows what lies there."""
     for rows, hover in ((under(THREE, 0, 2), mouse(2)), (under(THREE, 0), mouse(2)), ([None, opal(), opal(), avenger(), avenger(9)], mouse(3, 34))):
         silent(Told(game.pace).rest(rows, hover))
+
+
+CLEANED = "Blue Avenger (+6)", "DEX 6, MaxMP 5, Weapon Def. 83, 10 enhancements left"
+END = (False, True, 186)  # the scroll bar at the list's end
+
+
+def test_kept_is_not_said_of_another_piece_at_the_same_price(game):
+    """The row has a check, of the piece that stood there before."""
+    says(game.rest(THREE, mouse(2)), KEPT)
+    game.see(THREE, seconds=9)
+    silent(game.see(THREE, mouse(2, 4, stats=CLEAN, slots=10)), CLEANED)
+    says(game.see(THREE, mouse(2, 8, stats=CLEAN, slots=10)), STILL, CLEANED)
+    silent(game.see(THREE), CLEANED)
+    game.see(THREE, {**mouse(2, 4), "improved": 5})
+    says(game.see(THREE, {**mouse(2, 8), "improved": 5}), STILL, ("Blue Avenger (+5)", AVENGER[1]))
+    assert [(c.slots, c.ended) for c in game.checks] == [(0, None)]
+    says(game.rest(THREE, mouse(2, 8, stats=CLEAN, slots=10)), KEPT, CLEANED)
+
+
+def test_nor_when_the_mouse_moves_over_a_piece_whose_name_does_not_read(game):
+    """What did read is what the check has."""
+    says(game.rest(THREE, mouse(2)), KEPT)
+    game.see(THREE, seconds=9)
+    game.see(THREE, mouse(2, 4, name=None))
+    says(game.see(THREE, mouse(2, 8, name=None)), KEPT, ("Name not read", AVENGER[1]))
+
+
+def test_kept_goes_with_its_check(game):
+    """The box hid the scroll bar, and the next picture shows another page: nobody knows any more which page the row was on."""
+    game.see(FIRST, bar=TOP)
+    says(game.rest(beside(FIRST, 0), right_end(0), bar=HIDDEN), KEPT)
+    silent(game.see([opal(n) for n in range(601, 607)], bar=END, seconds=0.1))
+    assert [c.spot for c in game.checks] == [None]
+
+
+def test_kept_is_not_said_when_another_hover_s_check_is_the_row_s(game):
+    """Both waited for the row. The one hovered last has one picture alone, and what its first hover read was read before the other's."""
+    fast = Told(0.25)
+    fast.rest(under(THREE, 2, 3), mouse(2))
+    fast.rest(under(THREE, 2, 3), mouse(2, stats=CLEAN, slots=10))
+    fast.see(under(THREE, 2, 3), mouse(2))
+    silent(fast.see(THREE))
+    assert [c.slots for c in fast.checks if c.ended is None] == [10]
+
+
+def test_kept_stays_when_the_piece_sells(game):
+    says(game.rest(THREE, mouse(2)), KEPT)
+    says(game.see([*THREE[:2], avenger(sold=True), *THREE[3:]], seconds=0.1), KEPT)
+
+
+def test_a_row_that_never_reads_is_not_said_to_read_with_the_mouse_away(game):
+    game.see(under(THREE, 2))
+    game.see(under(THREE, 2))
+    for hover in (mouse(2), mouse(2, 14), mouse(2, 18), mouse(2, at_edge=True), mouse(2, 30)):
+        silent(game.see(under(THREE, 2, 3), hover))
+        silent(game.see(under(THREE, 2, 3), hover))
+        silent(game.see(under(THREE, 2)))
+    silent(game.rest(under(THREE, 2, 3), mouse(2, stats=None)), (AVENGER[0], "Stats not read"))
+    game.see(under(THREE, 2), seconds=9)
+    says(game.rest(THREE, mouse(2, stats=None)), UNREAD, AVENGER[:1])  # it reads after all
+    game.see(THREE)
+    says(game.rest(under(THREE, 2, 3), mouse(2)), COVERED)
+
+
+def test_one_picture_without_the_row_says_nothing_yet(game):
+    game.see(THREE)
+    game.see(under(THREE, 2))
+    says(game.rest(under(THREE, 2, 3), mouse(2)), COVERED)
+
+
+def test_two_rows_of_which_one_never_reads(game):
+    """The mouse can be on either, so the other one alone would make no check."""
+    rows = [avenger(), avenger(900_000), *OTHERS[:4]]
+    for _ in range(2):
+        game.see(under(rows, 0))
+    silent(game.rest(under(rows, 0, 1), mouse(0, 34)))
+    says(game.rest(under(rows, 0, 1), mouse(1, 30)), COVERED)
+
+
+def test_a_row_that_never_reads_beside_the_one_under_the_mouse(game):
+    """The row above never reads: further down in its own row the piece is kept, also without the row above."""
+    rows = [opal(1), avenger(), *OTHERS[:4]]
+    for _ in range(2):
+        game.see(under(rows, 0))
+    says(game.rest(under(rows, 0), mouse(1)), UNSURE)
+    says(game.rest(under(rows, 0), mouse(1, 30)), KEPT)
+
+
+@pytest.mark.parametrize("given", [{}, {"at_edge": True}])
+def test_the_inventory_over_rows_that_all_read_while_the_bar_is_hidden(game, given):
+    """They are another item's on the page that was last seen, so the scroll bar has nothing to do with it."""
+    game.see(OTHERS, bar=TOP)
+    silent(game.rest([None] * 6, mouse(1, **given), bar=HIDDEN))
+    silent(game.see([None] * 6, mouse(1, 14, **given), bar=HIDDEN))
+    game.see(FIRST, bar=END)
+    says(game.rest([None] * 6, mouse(0, **given), bar=HIDDEN), EDGE if given else PAGE)
+
+
+def test_a_page_turned_while_the_bar_was_hidden_is_not_the_one_seen_before(game):
+    """A row reads otherwise, so what stood on the page before says nothing."""
+    game.see(OTHERS, bar=TOP)
+    game.rest([None, None, opal(9), None, None, None], mouse(5, name="Opal", stats=None), bar=HIDDEN)
+    says(game.rest([None] * 6, mouse(1), bar=HIDDEN), PAGE)
+    game.see(OTHERS, bar=TOP)
+    silent(game.rest([None] * 6, mouse(1), bar=HIDDEN))
+    says(game.rest([None] * 3, mouse(1), bar=HIDDEN), PAGE)  # nor has it as many rows
+
+
+def test_a_row_that_reads_first_while_the_bar_is_hidden(game):
+    game.see(under(OTHERS, 1), bar=TOP)
+    silent(game.rest(OTHERS, mouse(1, stats=None), bar=HIDDEN), (AVENGER[0], "Stats not read"))
+
+
+def test_a_bar_that_never_reads_is_not_said_to_read_with_the_mouse_away(game):
+    for _ in range(2):
+        game.see(ALIKE, bar=HIDDEN)
+    silent(game.rest([None] * 6, mouse(0), bar=HIDDEN))
+    silent(game.rest(ALIKE, mouse(0), bar=HIDDEN))
+    silent(game.see(ALIKE, mouse(0, 14), bar=HIDDEN))
+
+
+def test_a_row_that_is_checked_already_while_the_bar_is_hidden(game):
+    game.see(FIRST, bar=TOP)
+    says(game.rest(beside(FIRST, 0), right_end(0), bar=HIDDEN), KEPT)
+    game.see(FIRST, bar=TOP, seconds=9)
+    silent(game.rest([None] * 6, mouse(0), bar=HIDDEN))
+    says(game.rest([None] * 6, mouse(0, stats=CLEAN, slots=10), bar=HIDDEN), PAGE, CLEANED)  # another piece
+
+
+def test_an_item_without_stats_that_shares_a_piece_s_name(game):
+    """Hero's Gladius is a sword, or an Etc item, whose description has no stats. Only a piece has a number behind its name."""
+    rows = [*OTHERS[:2], row("Hero's Gladius", 9, category=None), *OTHERS[2:5]]
+    etc = {**mouse(2, name="Hero's Gladius", stats=None), "improved": 0}
+    silent(game.rest(rows, etc), ("Hero's Gladius",))
+    silent(game.see(rows, {**etc, "place": mouse(2, 14)["place"]}), ("Hero's Gladius",))
+    silent(Told(game.pace).rest(under(rows, 2, 3), etc), ("Hero's Gladius",))
+    assert Told(game.pace).rest(rows, {**etc, "improved": 1})[0] == ("Hero's Gladius (+1)", UNREAD)
 
 
 # When a line comes and goes (criteria 4 and 5)

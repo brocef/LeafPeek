@@ -63,6 +63,7 @@ import math
 import sqlite3
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import replace
 from functools import lru_cache
 from itertools import product
 from typing import Any
@@ -600,17 +601,22 @@ class Analyzer:
         places, under = self._places, self._under
         if self.slots.number != before:  # what was said is of another list, or of one that was out of sight
             under.forget()
+        holds = under.at is not None and self._keeps(under.last[0], *under.at)
         if places.shown is not None:
-            asks = [self._mark(row, spot) is not None for row, spot in places.concerned()]
-            why, found = places.why, places.found
+            rows, why, found, numbers = places.concerned(), places.why, places.found, places.shown[0]
             if found is not None and why not in (hovers.STATS_UNREAD, hovers.STATS_UNFIT) and self._mark(*found) is None:
-                why = hovers.KEPT
-            elif asks and not any(asks):  # nothing is missing
-                why = None
-            under.see(now, Seen(*places.shown, why, places.sure, bool(asks) and not any(asks), places.waits(*places.shown)))
+                why = hovers.KEPT if self._keeps(numbers, *found) else why  # else the check is of a piece that stood there before
+            elif rows and all(self._mark(*at) is None for at in rows) and (places.where is not None or any(self._keeps(numbers, *at) for at in rows)):
+                why = None  # nothing is missing; while the page is not known, only where one of the checks is this item's
+            under.see(now, Seen(*places.shown, why, places.sure, found, places.waits(*places.shown)), holds)
         else:
-            kept = any(tie.fits and under.is_of(tie.numbers, tie.spot) and self._mark(tie.row, tie.spot) is None for tie in ties)
-            under.miss(now, kept, under.last is not None and places.waits(*under.last))
+            made = next(((tie.row, tie.spot) for tie in ties if tie.fits and under.is_of(tie.numbers, tie.spot) and self._keeps(tie.numbers, tie.row, tie.spot)), None)
+            under.miss(now, made, under.last is not None and places.waits(*under.last), holds)
+
+    def _keeps(self, numbers: hovers.Numbers, row: ShopRow, spot: checks.Spot | None) -> bool:
+        """Whether the row's check has what the description says, as far as that read. The piece can have sold since."""
+        found = self._held(row, spot) or self._held(replace(row, sold=True), spot)
+        return found is not None and (found.stats, found.slots) == (numbers.stats, numbers.slots) and numbers.improved in (None, found.improved)
 
     def _remember(self, visit: Visit) -> None:
         """Asks the store what the shop's earlier visits saw: once, and again when the title or the map reads otherwise. Not while a visit that has ended

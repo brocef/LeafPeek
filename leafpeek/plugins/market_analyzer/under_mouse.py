@@ -11,24 +11,26 @@ from dataclasses import dataclass
 from leafpeek.helpers.shop_slots import Spot
 from leafpeek.plugins.market_analyzer.hovers import EDGE, KEPT, MOUSE_MOVED, PAGE_UNKNOWN, ROW_COVERED, ROW_UNSURE, STATS_UNFIT, STATS_UNREAD, Numbers
 from leafpeek.plugins.market_analyzer.page import stats_text
+from leafpeek.plugins.market_analyzer.visits import Row
 
 STAYS = 2.0  # seconds that what was said stays after the box has closed
 LETTERS = 48  # of a line that the overlay's panel does not cut
-WORDS = {  # on the page, and on the overlay, where a word before the colon is the item's name
-    KEPT: ("Kept for this row.", None),
-    ROW_COVERED: ("The shop's row at this place cannot be read now. Move the mouse off the list for a moment.", "Move the mouse off the list to read the row"),
-    PAGE_UNKNOWN: ("The shop's scroll bar could not be read, so the row is not certain. Move the mouse off the list, then hold it on the right end of the row.",
+WORDS = {  # the page's two lines, what is and what to do, and the overlay's one
+    KEPT: (("Kept for this row.", ""), None),
+    ROW_COVERED: (("The shop's row at this place cannot be read now.", "Move the mouse off the list for a moment."), "Move the mouse off the list to read the row"),
+    PAGE_UNKNOWN: (("The shop's scroll bar could not be read, so the row is not certain.", "Move the mouse off the list, then hold it on the right end of the row."),
                    "Leave the list, then hold the row's right end"),
-    ROW_UNSURE: ("Not sure which of two rows this is. Move the mouse up or down within the row.", "Not sure which row: move up or down within it"),
-    EDGE: ("The screen's edge may have moved the details, so the row is not certain. Move the shop's window further up or to the left.",
+    ROW_UNSURE: (("Not sure which of two rows this is.", "Move the mouse up or down within the row."), "Not sure which row: move up or down within it"),
+    EDGE: (("The screen's edge may have moved the details, so the row is not certain.", "Move the shop's window further up or to the left."),
            "Near the screen's edge: move the shop away"),
-    MOUSE_MOVED: ("Hold the mouse still for a moment.", "Hold the mouse still for a moment"),
-    STATS_UNREAD: ("Its stats did not read, so they are not kept.", "Its stats did not read"),
-    STATS_UNFIT: ("Its stats, as read, fit no such item, so they are not kept.", "Its stats fit no such item"),
+    MOUSE_MOVED: (("Hold the mouse still for a moment.", ""), "Hold the mouse still for a moment"),
+    STATS_UNREAD: (("Its stats did not read, so they are not kept.", ""), "Its stats did not read"),
+    STATS_UNFIT: (("Its stats, as read, fit no such item, so they are not kept.", ""), "Its stats fit no such item"),
 }
 OF_THE_ITEM = (STATS_UNREAD, STATS_UNFIT)  # the overlay says whose stats, where there is room
 NAME_NOT_READ, STATS_NOT_READ = "Name not read", "Stats not read"
 Rows = tuple[frozenset[int], str | None]  # the rows the mouse can be on, and their page (`Places.rows_of`)
+At = tuple[Row, Spot | None]  # a row and its slot
 
 
 @dataclass(frozen=True)
@@ -38,7 +40,7 @@ class Seen:
     rows: Rows
     why: str | None  # one of `WORDS`, or None
     sure: bool  # whether two pictures say so; one alone takes nothing back
-    checked: bool  # whether every known row it can be of is checked
+    at: At | None  # the row that it belongs to, where that is known
     waits: bool  # whether LeafPeek waits for one of its rows to be read
 
 
@@ -52,24 +54,27 @@ class UnderMouse:
         self._item: tuple[Numbers, Rows] | None = None  # the last one that was under the mouse
         self._why: str | None = None
         self._closed: float | None = None  # when its box was first seen closed
+        self._at: At | None = None  # the row that it was said to be kept for
 
-    def see(self, now: float, seen: Seen) -> None:
-        """Takes in a picture with a description. What was said of another item, or of this one over other rows, is gone."""
+    def see(self, now: float, seen: Seen, holds: bool) -> None:
+        """Takes in a picture with a description. What was said of another item, or of this one over other rows, is gone. `holds`: whether the row that `kept`
+        was said of still has the check."""
         was = self._why if (seen.numbers, seen.rows) == self._item and self._stands(now) else None
         if seen.why is None:
-            stays = {KEPT: seen.checked, ROW_COVERED: seen.waits, MOUSE_MOVED: False}.get(was, not seen.sure)
+            stays = {KEPT: holds, ROW_COVERED: seen.waits, MOUSE_MOVED: False}.get(was, not seen.sure)
         else:  # to move the mouse is what these two ask for
             stays = seen.why == MOUSE_MOVED and was in (ROW_UNSURE, PAGE_UNKNOWN)
         self._item, self._why, self._closed = (seen.numbers, seen.rows), was if stays else seen.why, None
+        self._at = seen.at if seen.why == KEPT else self._at if self._why == KEPT else None
 
-    def miss(self, now: float, kept: bool, waits: bool) -> None:
-        """Takes in a picture without one. `kept`: the check of the last item was made just now, as its row could be read."""
+    def miss(self, now: float, made: At | None, waits: bool, holds: bool) -> None:
+        """Takes in a picture without one. `made`: the row for which the last item's check was made just now, as it could be read. `holds`: as for `see`."""
         if self._item is None:
             return
-        if kept:
-            self._why, self._closed = KEPT, now
-        elif self._why == MOUSE_MOVED or (self._why == ROW_COVERED and not waits):
-            self._why = None
+        if made is not None:
+            self._why, self._at, self._closed = KEPT, made, now
+        elif self._why == MOUSE_MOVED or (self._why == ROW_COVERED and not waits) or (self._why == KEPT and not holds):
+            self._why = self._at = None
         self.pause(now)
 
     def pause(self, now: float) -> None:
@@ -86,6 +91,11 @@ class UnderMouse:
         return self._item
 
     @property
+    def at(self) -> At | None:
+        """The row that the last item was said to be kept for."""
+        return self._at
+
+    @property
     def why(self) -> str | None:
         """The reason that was given for it last, also when it is no longer shown."""
         return self._why
@@ -94,17 +104,14 @@ class UnderMouse:
         return self._item is not None and (self._closed is None or now - self._closed < STAYS)
 
     def lines(self, now: float) -> tuple[str, ...]:
-        """The page's lines: the name, the stats and what is to be said; none when no item was under the mouse just now."""
+        """The page's four lines: the name, the stats, what is and what to do, each empty where there is nothing to say; none when no item was under the mouse
+        just now."""
         if not self._stands(now):
             return ()
         numbers = self._item[0]
         name = NAME_NOT_READ if numbers.name is None else f"{numbers.name} (+{numbers.improved})" if numbers.improved else numbers.name
-        found = [name]
-        if numbers.read:
-            found.append(stats_text(numbers.stats, numbers.slots))
-        elif numbers.needs_check and self._why != STATS_UNREAD:
-            found.append(STATS_NOT_READ)
-        return (*found, WORDS[self._why][0]) if self._why is not None else tuple(found)
+        stats = stats_text(numbers.stats, numbers.slots) if numbers.read else STATS_NOT_READ if numbers.needs_check and self._why != STATS_UNREAD else ""
+        return name, stats, *(WORDS[self._why][0] if self._why is not None else ("", ""))
 
     def line(self, now: float) -> str | None:
         """The overlay's line, or None when nothing is missing."""

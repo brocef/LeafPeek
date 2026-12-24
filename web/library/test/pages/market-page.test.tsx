@@ -50,11 +50,12 @@ it("shows the search, the figures, the item under the mouse, the open shop, the 
 it("says what was read of the item under the mouse, and has the section in its place without a shop too", () => {
   const { then } = page("a shop opens");
   const lines = () => [...section(UNDER).querySelectorAll(".lp-part-row")].map((line) => line.textContent);
-  expect(lines()).toEqual(["Hold the mouse on an item to read its details."]);
+  const blank = "\u00a0"; // four lines always, so that the tables below stay where they are
+  expect(lines()).toEqual(["Hold the mouse on the right end of a row to read its item.", blank, blank, blank]);
   then("another shop is recorded");
-  expect(lines()).toEqual(["Blue Avenger (+6)", "DEX 9 (+3), 0 enhancements left", "Kept for this row."]);
+  expect(lines()).toEqual(["Blue Avenger (+6)", "DEX 9 (+3), 0 enhancements left", "Kept for this row.", blank]);
   then("the shop closes");
-  expect(lines()).toEqual(["No player shop in sight."]);
+  expect(lines()).toEqual(["No player shop in sight.", blank, blank, blank]);
   expect(title(UNDER)).toBe("Under the mouse");
 });
 

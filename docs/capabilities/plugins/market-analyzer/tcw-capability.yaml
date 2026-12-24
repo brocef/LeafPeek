@@ -97,7 +97,7 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   price changed, or when it cannot be told from another one of the same item, price and bundle. Where such a piece was swapped for another in the
   same place, or a shop full of them was set up anew, a row can keep the stats of the one before. A hover counts only when one row is certain: beside a row of the same name only part of the row''s height works.
   What is told of the item under the mouse has no reason where LeafPeek cannot tell it from one in my own inventory, as when every row it can be on is another item, or another row well above
-  does not read; and a hover kept while I am on the next item already is told only by its row. A window of the game over the hovered
+  does not read. It has none either where the row or the scroll bar did not read with the mouse away; and a hover kept while I am on the next item already is told only by its row. A window of the game over the hovered
   row that showed a piece of the same name just there can give the row that piece''s stats, if it goes within 3 seconds.'
 Subject:
 - leafpeek.taxonomy/app

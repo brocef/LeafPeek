@@ -17,7 +17,7 @@ from leafpeek.plugins.market_analyzer import groups, main, prices
 from leafpeek.plugins.market_analyzer import page as paging
 from leafpeek.plugins.market_analyzer.checks import Check
 from leafpeek.plugins.market_analyzer.page import ITEMS as ON_A_PAGE
-from leafpeek.plugins.market_analyzer.page import KEPT, LINES, NEWEST, OPENING, RETRY, Page
+from leafpeek.plugins.market_analyzer.page import BLANK, KEPT, LINES, NEWEST, OPENING, RETRY, UNDER_LINES, Page
 from leafpeek.plugins.market_analyzer.sold import Seen, sales
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Row, Sale, Visit
@@ -408,11 +408,23 @@ def test_the_categories_are_counted_and_choose_what_the_list_holds():
     assert chips["choices"] == [{"id": "kind all", "text": "All", "count": 5}, {"id": "kind Equip", "text": "Equip", "count": 1}, {"id": "kind Etc", "text": "Etc", "count": 4}]
 
 
+@pytest.mark.parametrize("why, words", [(None, "Hold the mouse on the right end of a row to read its item."), ("none in sight", "No player shop in sight."),
+                                        ("seller not read", "The seller's name is not read, so nothing is kept.")])
+@pytest.mark.parametrize("said", [(), ("Opal", "", "", ""), ("Name not read", "Stats not read", "Its row", "Move")])
+def test_the_section_of_the_item_under_the_mouse_is_always_as_high(why, words, said):
+    """Else the tables below it would move while the player is about to click a row. An empty line has no height on the page."""
+    page, _, _ = shown()
+    shop = open_shop(*SIX_ROWS) if why is None else {"open": False, "why": why, "days": 7}
+    lines = [line["pieces"][0]["text"] for line in drawn(page, (), -10, 10, shop, None, said)[2]["parts"]]
+    expected = [words] if why or not said else [line or BLANK for line in said]
+    assert lines == expected + [BLANK] * (4 - len(expected)) and BLANK.isspace() and UNDER_LINES == 4
+
+
 def test_a_name_of_several_items_says_so():
     page, store, _ = shown()
     visited(store, "Seller D", NOW - 60, ("Leaf", 5))
     page.search("Leaf")
-    (_under, warning, _all) = of("row", drawn(page))
+    warning = of("row", drawn(page))[UNDER_LINES]  # after the lines of "Under the mouse"
     assert warning["tone"] == "warning" and warning["pieces"][0]["text"].startswith("Several of the game's items have this name")
 
 
