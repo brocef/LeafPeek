@@ -1,6 +1,6 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
 // 2ca674e2ceb91e45d1b4b69d2a71240446af0cda313f2fda679a0ad1d8cc7f95 web/library/src/reader/hold.ts
-// 7c333efd1387e7421f702012034f6e0b5688b4c5925294e9e2eb135ff5923ad4 web/library/src/reader/keeping.ts
+// 056a60c365a86b6b13ef9aa09a22dc2eba9a50bb4ce19f7f3c650832fafc98ab web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
 // 85068117923b750fa635b647e1da76cde0f0ce2b3ee20c4b4828d89dd9db49fe web/library/src/reader/reading.ts
@@ -8,7 +8,7 @@
 // 36d4f30a791040dd4060036aa23042396a7bd0321baa167897496ca3f34c5796 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// 8e8b8653b273967d2e9373e16fe8ea4d6100f254e2d70279b11478664c7119b9 the rest of this file
+// 454e9d458cee18759c4a637dcaa1443ad4d8343d9af4bb35c9eb5ff1b58acf5b the rest of this file
 // ../library/src/reader/hold.ts
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
 var PATIENCE = 5e3;
@@ -68,7 +68,7 @@ async function heldElsewhere(part, locks = browsersLocks()) {
 	return held.some(({ name, mode }) => name === nameOf(part) && mode === "exclusive");
 }
 // ../library/src/reader/keeping.ts
-/** The most that is kept for one player (section 9 of the official web app's spec). A page can say so before it is reached. */
+/** The most that is kept for one player. A page can say so before it is reached. */
 var MOST_KEPT = {
 	bytes: 2e8,
 	files: 2e3

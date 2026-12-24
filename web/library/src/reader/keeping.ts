@@ -26,7 +26,7 @@ export interface Stores {
   find(): Promise<Store | null>;
 }
 
-/** The most that is kept for one player (section 9 of the official web app's spec). A page can say so before it is reached. */
+/** The most that is kept for one player. A page can say so before it is reached. */
 export const MOST_KEPT = { bytes: 200_000_000, files: 2000 };
 
 export const OPENING: Told = { state: "opening", why: null, lost: [], empty: false, files: 0, bytes: 0, savedAt: null };
