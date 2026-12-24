@@ -52,7 +52,7 @@ panels:
     reads: {all: The map's name is read.}
     parts:
       - {part: map, codes: [unreadable], say: The map's name does not read.}
-      - {part: map, codes: [not_in_table], say: LeafPeek does not know a map with the name shown.}
+      - {part: map, codes: [not_in_table], say: "The map's name, as read, is not in LeafPeek's list."}
   status_bar: {title: Status bar}
   gain_messages: {title: Gain messages}
   inventory: {title: Inventory}

@@ -960,7 +960,8 @@ So far the item descriptions and the rows of a player's shop name their parts (d
   A declaration in `plugin.yaml` did not do: the Market Analyzer says nothing in some cases, such as of a name whose letters do not read, and then nobody did (2026-12-24). The page has the host's sentences on the Overview alone,
   and leaves the marked parts out of the plugins' cards there. A plugin's own page keeps its own words.
 - **The overlay's line is no notice,** since nothing is wrong with LeafPeek. It is placed last and moves nothing: under the dock, else under the notices, right of the dock or above it, else nowhere.
-- **A row that something covers, and an unknown map, are said on the page only.** The item details cover rows whenever the player opens them.
+- **A row that something covers, and a map's name that is not in LeafPeek's list, are said on the page only.** The item details cover rows whenever the player opens them. The name may be of a map that the
+  list lacks, or have a letter misread, as with Ellinia on Windows: so the sentence says "as read", and never that LeafPeek does not know the map.
 
 **The Debugger shows every one of them** (2026-12-24, `leafpeek/plugins/debugger/unread.py`), in each picture as it is:
 

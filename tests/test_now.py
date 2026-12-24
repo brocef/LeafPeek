@@ -117,7 +117,7 @@ SENTENCES = [
     ([row(5, "perhaps_covered"), row(6, "perhaps_covered")], "Rows 5 and 6 from the top do not read.", "", ""),
     ([UnreadPart("player_shop", "seller", "unread")], "The seller's name does not read.", "", "The seller's name does not read"),
     ([UnreadPart("minimap", "map", "unreadable")], "The map's name does not read.", "", ""),
-    ([UnreadPart("minimap", "map", "not_in_table")], "LeafPeek does not know a map with the name shown.", "", ""),
+    ([UnreadPart("minimap", "map", "not_in_table")], "The map's name, as read, is not in LeafPeek's list.", "", ""),
 ]
 
 
@@ -164,7 +164,7 @@ def test_an_item_without_stats_is_not_said_to_have_them():
 
 def test_a_small_minimap_that_shows_no_name_is_no_fault():
     assert Player().rest({"minimap": area("no_name_shown")}) == {"minimap": []}
-    assert Player().rest({"minimap": area("not_in_table")}) == {"minimap": ["LeafPeek does not know a map with the name shown."]}
+    assert Player().rest({"minimap": area("not_in_table")}) == {"minimap": ["The map's name, as read, is not in LeafPeek's list."]}
 
 
 def test_a_panel_that_is_not_open_has_no_entry():
