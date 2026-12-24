@@ -313,6 +313,7 @@ class Analyzer:
         """`notice` says what happened to the database, if anything did (`Store.opened`); it is shown on the panel."""
         self.store, self.notice, self.page = store, notice, Page(store, self.clock)
         store.clock = self.clock
+        asked(store.counts, refused=None)  # reads all visits once, so that no drawing waits for that
         if notice:
             print(notice)  # to the plugin's log
 
