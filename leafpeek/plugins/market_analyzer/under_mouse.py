@@ -123,7 +123,7 @@ class UnderMouse:
             stays = seen.why == MOUSE_MOVED and was in (ROW_UNSURE, PAGE_UNKNOWN)
         self._item, self._why, self._closed = (seen.numbers, seen.rows), was if stays else seen.why, None
         self._at = seen.at if seen.why == KEPT else self._at if self._why == KEPT else None
-        self._parts, self._codes = (seen.parts, seen.codes) if self._why == STATS_UNREAD else ((), ())
+        self._parts, self._codes = seen.parts, seen.codes
         self._box = None
 
     def see_box(self, why: str) -> None:
