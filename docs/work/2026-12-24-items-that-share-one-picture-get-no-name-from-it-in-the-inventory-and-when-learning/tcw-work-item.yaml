@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: Items that share one picture get no name from it, in the inventory and when
+  learning
+stage: request
+priority: medium
