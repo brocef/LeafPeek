@@ -147,6 +147,16 @@ def test_a_newer_row_does_not_vouch_for_older_ones_it_was_never_read_with():
     assert game.look("A....F") == "A....F"  # B is above F, but was read before it
 
 
+def test_a_row_that_waits_never_takes_the_place_of_a_newer_reading():
+    """B was seen sold while the bar was covered. The bar then brings back the rows of long ago, B unsold among them."""
+    game, sold = Looks(), raw("B", sold=True)
+    for rows, bar in (("AB....", FIRST), ("GHIJKL", SECOND), (".....F", FIRST), ("GHIJKL", SECOND)):
+        game.look(rows, bar)
+    game.look("AB...F", HIDDEN, B=sold)
+    assert game.look("A.....", FIRST) == "Ab...f"
+    assert game.shop.rows[1].entry == sold
+
+
 def test_rows_that_wait_without_a_seller_are_given_up_once_others_read():
     """They can be of another shop with the same title, so they are kept no longer than before."""
     assert play(("AB....", FIRST, None), ("..X...", FIRST, None), ("..X...", FIRST, None), ("A.....", FIRST, None))[1:] == ["..X...", "..X...", "A....."]

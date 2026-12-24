@@ -57,6 +57,12 @@ def test_the_panel_and_the_page_say_once_that_nothing_is_recorded_and_why():
     assert [line for line in lines(section) if "recorded" in line and "name" in line] == [PAGE] and lines(section)[0] == PAGE
 
 
+def test_the_column_of_prices_is_not_called_recorded_there():
+    game = Watched()
+    named, unnamed = game.see(FIRST), game.see(FIRST, seller=None, title="Another")
+    assert named["parts"][0]["columns"][2] == "Recorded" and unnamed["parts"][0]["columns"][2] == "Price"
+
+
 def test_the_page_says_that_the_shop_s_own_prices_can_be_among_the_market_value():
     """Nobody knows whose they are, so they cannot be left out."""
     game = Watched()

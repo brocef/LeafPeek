@@ -458,7 +458,7 @@ class Page:
         unnamed = shown and shop["seller"] is None
         plain = shown and (shop["own"] or unnamed)
         both = shown and shop["own"]  # another player's shop shows nothing of what shops ask
-        columns = ["Item", "Deal", "Recorded", *(("Market, sold", "Market, listed") if both else ("Market value",))]
+        columns = ["Item", "Deal", "Price" if unnamed else "Recorded", *(("Market, sold", "Market, listed") if both else ("Market value",))]
         if shown:
             if not unnamed:
                 title = "Your shop" if shop["own"] else f"{words(shop['seller'], SELLER)}'s shop"

@@ -119,7 +119,8 @@ class _Page:
         """Takes in what is read there now, and brings back the rows that it speaks for. `bar`: whether the bar was read too, and `sure`: the seller."""
         back = self.spoken_for(read, looked, bar)
         for k, kept in back.items():
-            self.rows[k], kept.older = kept, False
+            if k not in self.rows:  # else it was read since, and what waits is older
+                self.rows[k], kept.older = kept, False
         self.waiting = {k: kept for k, kept in self.waiting.items() if k not in back}
         for k, kind in read.items():
             self.rows[k] = _Kept(kind, rows[k], looked, sure=sure)
