@@ -51,7 +51,7 @@ class BrowserReader:
         logging.getLogger().addHandler(self._console)
         early.hold(echo=False)  # what is logged while the host is made reaches its log too
         self._frames = PushInput()  # none ever waits: each is read by the call that brings it
-        self.host = DrivenHost(self._frames, folder, browser=True, checking=checking)
+        self.host = DrivenHost(self._frames, folder, browser=True, checking=checking, reads=())
         self.host.start()
         self._last: np.ndarray | None = None  # the share's last picture, for while its window does not change
         self._told = ""

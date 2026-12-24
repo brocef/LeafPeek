@@ -3,12 +3,14 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
 from leafpeek.engine.inputs import MOST_WAITING
 from leafpeek.engine.learning import OFTEN
-from leafpeek.extend import AreaSpec, Extension
+from leafpeek.extend import AreaSpec, Extension, Reading, Reasons, Unread
 from leafpeek.host.plugins import areas_for_plugins, plain
 from leafpeek.plugin import Area, State, Value
 from parts_pictures import DESCRIPTION_AT, INVENTORY_AT, PANELS, WITH_A_DESCRIPTION, WITH_A_PLAYER_SHOP, only, paste, scene
@@ -244,6 +246,52 @@ def test_a_kept_picture_has_only_the_areas_that_were_looked_at_in_it():
     kept = reads.engine._kept_picture()
     assert "inventory" in reads.engine.state.areas() and "inventory" not in kept.areas and "player_shop" in kept.areas
     assert kept.readings["inventory"].reason == "not_looked_for"
+
+
+# --- Panels that nobody needs (work item 2026-12-24-leafpeek-reads-only-what-a-running-plugin-…, part 2)
+
+ALWAYS = {"status_bar", "minimap"}
+
+
+@sizes
+def test_a_panel_that_becomes_needed_between_two_parts_is_read_with_the_next_one(drawn):
+    """Its place was known all along, so the part names it."""
+    whole, parts = Reads(), Reads()
+    parts.engine._need(ALWAYS)
+    picture = drawn(scene(WITH_A_PLAYER_SHOP))
+    for way in ("P", "whole", "part"):
+        whole.show(picture, "P")
+        parts.show(picture, way)
+    assert parts.value("player_shop") is None and parts.engine.state.areas()["player_shop"].reason == "not_needed"
+    parts.engine._need(None)
+    whole.show(picture, "P")
+    seen = parts.show(picture, "part")
+    assert set(seen.parts.places) == set(WITH_A_PLAYER_SHOP)
+    assert parts.engine.state.snapshot() == whole.engine.state.snapshot() and parts.engine.state.areas() == whole.engine.state.areas()
+
+
+def test_what_a_part_does_not_name_is_let_go_too_once_nobody_needs_it():
+    """The area keeps its place, and the rows that did not read, and what the search said of a panel without a place, are not carried on."""
+    class Hidden(Corner):
+        def locate(self, pixels):
+            return Reading.none("covered", (Unread("box", "covered"),))
+
+    hidden = Extension("hidden", (Hidden("hidden", {"all": AreaSpec(0, 0, 10, 10)}),), (Told("told", "hidden", ("nothing",)),), reasons=Reasons({"box": ("covered",)}))
+    picture = scene(WITH_A_PLAYER_SHOP, rows=(row("No Such Thing", 33333, 18), row("Blue Moon", 1111, 5)))
+
+    def after_a_part(need):
+        reads = Reads(extensions=[hidden])
+        for way in ("P", "whole"):
+            reads.show(picture, way)
+        reads.engine._need(need)
+        reads.show(picture, "part", {name: place for name, place in reads.named().items() if name not in ("player_shop", "hidden")})
+        return reads.engine.state
+
+    kept, left = after_a_part(None), after_a_part({*ALWAYS, "inventory"})
+    assert [one.reader for one in kept.unread()] == ["player_shop"] and [one.reader for one in kept._looked.perhaps] == ["told"]
+    assert left.unread() == () and left._looked.perhaps == ()
+    assert left.areas()["player_shop"] == replace(kept.areas()["player_shop"], reason="not_needed") and kept.areas()["player_shop"].reason == ""
+    assert "player_shop" in kept.snapshot() and "player_shop" not in left.snapshot() and "inventory" in left.snapshot()
 
 
 # --- Pictures sent again, dropped, or alike

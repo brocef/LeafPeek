@@ -81,7 +81,10 @@ A plugin is a program that LeafPeek starts. It gets events and values, and says 
 title: Map Log
 command: [python, main.py]
 events: ["value_changed:map"]
+reads: []
 ```
+
+`reads` names the panels of the game that it takes values from, beside the status bar and the minimap, which are always read ([plugins.md](plugins.md#what-your-plugin-reads)).
 
 `main.py`:
 
@@ -176,7 +179,7 @@ One host is LeafPeek with its plugins for one player:
 import leafpeek
 
 frames = leafpeek.PushInput(pictures_from="mac")        # or "windows": which letters the game's text has
-host = leafpeek.Host(frames, "players/17")              # everything that it writes goes into this folder
+host = leafpeek.Host(frames, "players/17", reads=())     # everything that it writes goes into this folder; only what its plugins need is read
 host.start()
 
 frames.submit(open("game.png", "rb").read())            # again for each new picture, from any thread

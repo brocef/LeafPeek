@@ -1,4 +1,5 @@
 title: Development
 command: [python, main.py]
 events: []
+reads: []  # it records pictures and uses no value of them, so that development mode reads what a player's LeafPeek reads
 on: true

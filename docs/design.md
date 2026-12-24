@@ -870,6 +870,14 @@ On every pass the engine gives every panel definition, built-in or from an exten
 its normal size. Nothing is remembered from the picture before. When `locate` answers with a reason, such as `not_open` for a
 closed panel, the panel's readers do not run, and their values are `None` with that reason.
 
+**A panel that nobody needs is found and not read** (decided 2026-12-24). The host tells the engine which panels somebody needs (12.5); an engine by
+itself reads all of them. The others are looked for like these, but their readers do not run: the values are `None` with the reason `not_needed`, the area keeps its
+place and has the same reason, and what the search says of parts that do not read is left out. Only a panel that was found has this reason. One that is not open keeps
+`not_open`, since new item pictures are learned only while no description is open.
+
+Looking for them costs little and is worth it: the overlay keeps clear of every open window, a plugin knows that a shop is open though it does not need
+what stands in it, a sender of parts goes on naming the panel, and it is read with the next picture once somebody needs it.
+
 **In a picture sent in parts** (5.5) only the panels it names are looked for. The values of the others are `None` with the reason
 `not_looked_for`. A named panel that is found, but whose areas do not lie wholly inside its place, has moved: it is not read, and the reason is
 `moved`. What of an area lies off the picture does not count. Such a panel, and one that is not found, is **lost**: its values are no longer
@@ -1003,7 +1011,8 @@ texts by their exact ink, as the NPC shop and the descriptions do (work item 202
 
 ### 6.5 Built-in panels and readers
 
-These ship with the framework and are added through the same extension interface as any other:
+These ship with the framework and are added through the same extension interface as any other. The status bar and the minimap are always read, and the others only while a
+plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
 
 - **Status bar**: EXP (the number and percentage; the game shows the percentage alone from about level 57, which is not
   read yet, see the capability's gaps), level, HP (current/max), MP (current/max), character name and job. The EXP text is
@@ -1359,6 +1368,11 @@ values keep their time and whether they are visible, and nothing held for a seco
 value is not judged. `state.areas()` keeps the panel's areas, while the areas of the picture itself, which naming and learning items use, do
 not have them; nor does a kept picture (14.5). New item pictures are learned from whole pictures only: in a part, a description could cover the item
 unseen. A helper that counts looks at a value goes by its `read_at`, since `visible` stays true while nobody looks (8.3).
+
+**Values that nobody needs** (6.3, decided 2026-12-24) are forgotten with the next picture, and the areas that a part of a picture does not name get the reason
+`not_needed` then too. So nothing from before is ever compared with what is read once they are needed again: that is their first value. The helper of the gain messages begins anew
+while there are none, so the lines on the screen when they are needed again are told to nobody, and each later one once. One exception: a line that does not read in the first of
+those pictures can be told with the second. The status bar is always needed, so level-ups, deaths, EXP and which character plays never depend on this.
 
 The game state keeps **whole values only**. A value made of a list, such as a shop's rows, is read again whole in every picture: a
 picture in which the mouse covers one row is a new value in which that row is None, accepted at once, so the covered row is gone from
@@ -2172,12 +2186,13 @@ The protocol's messages (`docs/plugins.md`, "In another language", has every fie
 **Planned, not built** (milestone 3): the same protocol over a WebSocket, for plugins on other computers, with a token when
 one is required, subscribing while connected, and **resume**, reconnecting from a sequence number (section 7.6).
 
-The protocol offers nothing that acts on the game or on the engine's analysis. A plugin can only listen and ask.
+The protocol offers nothing that acts on the game or on the engine's analysis. A plugin can only listen and ask. Which panels are read for it stands in its `plugin.yaml` and not in a message (`reads`, section 12.5),
+so that the host knows it before the plugin's program runs.
 
 ### 12.4 Using helpers
 
 Helpers run in the engine (section 8). The host turns on every built-in one, so a plugin only names their events in its
-`plugin.yaml`. A program that embeds an engine asks for them: `Engine(helpers=["exp_progress", "deaths"])`.
+`plugin.yaml`. The helper of the gain messages tells nothing while no plugin that is on needs them; one that names its events does (section 12.5). A program that embeds an engine asks for them: `Engine(helpers=["exp_progress", "deaths"])`.
 
 ```python
 from leafpeek.helpers import RateTracker       # rates are worked out in the plugin itself
@@ -2240,6 +2255,20 @@ The plugins that come with LeafPeek are the Debugger, the Progression Tracker an
 - **Development mode changes nothing about it.** To have it on there alone, without writing the player's settings, a plugin would need a second kind of default. A developer turns it on once.
 
 Work item `2026-12-24-leafpeek-reads-only-what-a-running-plugin-or-an-open-page-needs-and-the-debugger-is-off-until-the-player`, part 1.
+
+**Only what somebody needs is read** (asked by the owner, decided 2026-12-24). The status bar and the minimap are always read. The gain messages, NPC shops, players' shops, the inventory and item descriptions are read only while
+a plugin that is on needs them.
+
+- **A plugin says it in its `plugin.yaml`,** in the line `reads` (docs/plugins.md, "What your plugin reads"). An event brings the panels that it is told from, so that nobody can ask for an event that never comes.
+- **One that does not say gets everything,** and so does one with a slip in the line. The other choice, to give it nothing, would have broken every plugin from before without a word. The log and the page name such a plugin.
+- **So does a program that makes a `Host`** and does not say what it needs, since it can take any value from `host.engine`. LeafPeek's own programs say `reads=()`.
+- **It goes by which plugins are on,** a crashed one that waits to be started again included. Who looks at the page does not count: it shows the status bar, the map and what the plugins draw.
+- **A change holds from the next picture on.** The host tells the engine after it has handled what the player clicked. The panels are still looked for (6.3), and values from before are forgotten (7.3).
+- **The page says it:** "not read, since no plugin that is on needs it", in place of saying that the panel is not in the picture. The log has a line for each change.
+- **With the plugins as they are at first nothing changes,** since the Progression Tracker and the Market Analyzer together need all five.
+- **One thing is lost:** with the Market Analyzer off, turning the pages of one player's shop is no sign that the player is there.
+
+Work item `2026-12-24-leafpeek-reads-only-what-a-running-plugin-or-an-open-page-needs-and-the-debugger-is-off-until-the-player`, part 2.
 
 **The overlay keeps its own settings** (asked by the owner, decided 2026-12-23). What the player chooses about the overlay is kept in `overlay.json` alone, which only
 the overlay reads and writes: which plugins it shows, the text size, the Capture delay, and which groups of a plugin's drawings are hidden.
@@ -3986,3 +4015,6 @@ so that nobody said it (section 6.4).
 
 **The Debugger's lines, code review (2026-12-24)**: a line said "label read" where the reader had not looked at the label, and "of 5" where a hidden line is not counted. The lines of a shop's rows lay over the item details in a small window. The fact `box` of another reader
 was taken for LeafPeek's own, and one of -1 lost the whole drawing. All are mended (section 6.4), and every code's words are now tested on a picture that gives it.
+
+**Only what somebody needs is read, spec review (2026-12-24)**: the first draft counted a value of a panel that is not needed as a failure once a plugin was turned on, and saved a debug picture of it. It gave `not_needed` to closed panels too, which would have stopped the
+learning of item pictures. Found only while building: the sentence for the privacy page said that `leafpeek read` and `record` read everything; the first reads the status bar alone, and the second reads nothing (sections 6.3, 7.3 and 12.5).

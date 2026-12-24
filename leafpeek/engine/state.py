@@ -147,12 +147,17 @@ class GameState:
     # What the engine feeds
 
     def observe(self, time: float, window: GameWindow, readings: Mapping[str, Reading], again: bool = False,
-                unseen: frozenset[str] = frozenset()) -> list[Event]:
+                unseen: frozenset[str] = frozenset(), unneeded: frozenset[str] = frozenset()) -> list[Event]:
         """`again`: the picture is the last one once more, pixel for pixel (the browser share sends its last picture again while
         the game stands still). Its readings are the last ones, so they keep the values current but are no second reading: they
         neither confirm a held change or a different name, nor count against it (design 7.2). `unseen`: the values that were not looked
-        for, in a picture sent in parts. They stay as they are, visible or not, and a group that has one of them is not judged (7.3)."""
+        for, in a picture sent in parts. They stay as they are, visible or not, and a group that has one of them is not judged (7.3).
+        `unneeded`: the values that were not read since nobody needs them. They are forgotten, with the groups that have one of them, so that
+        what is read later is never compared with what was read before (7.3)."""
         self._again = again
+        for unit in self._units if unneeded else ():
+            if not unneeded.isdisjoint(unit.names):
+                unit.forget()
         out = _Events()
         if self._window is not None and self._window.id != window.id:
             self._lose_window(out, time, "another_window")
@@ -165,14 +170,14 @@ class GameState:
             out.other.append(self._event("capture_resumed", time, reason=reason, length=time - since))
             self._paused = None
         read = {n: r.value for n, r in readings.items() if r.value is not None}
-        self._visible = frozenset(read) | unseen & self._visible
+        self._visible = (frozenset(read) | unseen & self._visible) - unneeded
         if self._check and not self._panel & read.keys():
             self._check.seen_at = None
         if not self._same_character(out, time, read):
             self._visible = frozenset()  # nothing read now is accepted, so no old value is current (design 7.3)
         else:
             for unit in self._units:
-                if unseen.isdisjoint(unit.names) and (new := unit.complete(read)) is not None:
+                if unseen.isdisjoint(unit.names) and unneeded.isdisjoint(unit.names) and (new := unit.complete(read)) is not None:
                     self._judge(out, time, unit, new, worked_out=any(n not in read for n in unit.names))
         if self._panel & read.keys():
             self._panel_seen = time

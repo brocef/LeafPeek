@@ -110,6 +110,43 @@ describe("What is read", () => {
     expect(lines({ now: "x" })["NPC shop"]).toEqual(["?", "not in the picture"]);
   });
 
+  const UNNEEDED = "not read, since no plugin that is on needs it";
+  const notes = (fields: Record<string, unknown>) => {
+    const { unmount } = render(<App connection={new FakeConnection(view(fields))} look={realLook()} route={{ page: "overview" }} go={() => undefined} />);
+    const found = [...screen.getByRole("region", { name: "What is read" }).querySelectorAll("p")].map((one) => one.textContent);
+    unmount();
+    return found;
+  };
+
+  it("says of a panel that no plugin needs that it is not read, open or not and whatever else is said, without a warning", () => {
+    const fields = { areas: { shop: [0, 0, 1, 1], inventory: [0, 0, 1, 1], minimap: [0, 0, 1, 1] }, now: [entry("shop", [part("Row 1.")]), entry("inventory"), entry("minimap")] };
+    const said = lines({ ...fields, not_needed: ["shop", "player_shop"] });
+    expect(said).toMatchObject({ "NPC shop": ["?", UNNEEDED], "Player shop": ["?", UNNEEDED], Inventory: ["✓", "in the picture"], Minimap: ["✓", "in the picture"], "Item descriptions": ["?", "not in the picture"] });
+    expect(lines(fields)["NPC shop"]).toEqual(["!", "Row 1."]); // an older host names none
+    expect(lines({ now: [entry("quest_log")], not_needed: ["quest_log"] }).quest_log).toEqual(["?", UNNEEDED]);
+  });
+
+  it("says below the list for which plugins everything is read, by their titles", () => {
+    const plugins = [pluginEntry("kills", { title: "Kill Counter" }), pluginEntry("market", { title: "Market Analyzer" })];
+    expect(notes({ plugins, silent: ["kills"] })).toEqual(["Everything is read while Kill Counter is on, since LeafPeek cannot tell what it needs."]);
+    expect(notes({ plugins, silent: ["market", "gone"] })).toEqual(["Market Analyzer", "gone"].map((title) => `Everything is read while ${title} is on, since LeafPeek cannot tell what it needs.`));
+    expect(notes({ plugins })).toEqual([]);
+  });
+
+  it("keeps both while a picture is missing, and says neither without a picture", () => {
+    const reading = (more: object) => ({ state: "reading", reason: null, per_second: 4, missed: false, ...more });
+    const connection = new FakeConnection(view({ not_needed: ["shop"], silent: ["kills"], reading: reading({}) }));
+    render(<App connection={connection} look={realLook()} route={{ page: "overview" }} go={() => undefined} />);
+    const card = () => screen.getByRole("region", { name: "What is read" }).textContent;
+    const before = card();
+    expect(before).toContain(UNNEEDED);
+    expect(before).toContain("Everything is read while kills is on");
+    connection.set(view({ reading: reading({ missed: true }) }));
+    expect(card()).toBe(before);
+    connection.set(view({ not_needed: ["shop"], silent: ["kills"], reading: reading({ state: "no_picture", reason: "minimized" }) }));
+    expect(card()).not.toContain("needs");
+  });
+
   it("stands right after the status bar's values, before the plugins", () => {
     render(<App connection={new FakeConnection(view({ values: {}, plugins: [pluginEntry("a", { title: "A" })] }))} look={realLook()} route={{ page: "overview" }} go={() => undefined} />);
     expect([...document.querySelector(".lp-grid")!.children].map((card) => card.getAttribute("aria-label"))).toEqual(["Status bar", "What is read", "A"]);

@@ -50,6 +50,14 @@ try {
   await shown(() => /\d pictures a second/.test(text()));
   const overview = await shown(() => text().includes("244,913") && text());
   const troubles = [...document.querySelectorAll(".trouble")].map((one) => one.textContent);
+  // What is read of each panel, by the panel's name, before and after the Tracker is turned off
+  const read = () => Object.fromEntries([...document.querySelectorAll(".lp-read-line")].map((line) => [line.querySelector(".lp-read-name").textContent, line.querySelector(".lp-read-state").textContent]));
+  const needed = read(), home = location.hash;
+  location.hash = document.querySelector('a[href*="progression_tracker"]').getAttribute("href");
+  (await shown(() => document.querySelector("h1")?.textContent === "Progression Tracker" && document.querySelector('[role=switch][aria-checked="true"]:enabled'))).click();
+  await shown(() => document.querySelector('[role=switch][aria-checked="false"]:enabled'));
+  location.hash = home || "#/";
+  const unneeded = await shown(() => text().includes("no plugin that is on needs it") && read());
   location.hash = document.querySelector('a[href*="debugger"]').getAttribute("href");
   const onItsPage = () => document.querySelector("h1")?.textContent === "Debugger"; // the Overview names the shop's items too, and has a switch for each plugin
   (await shown(() => onItsPage() && document.querySelector('[role=switch][aria-checked="false"]:enabled'))).click(); // Run: the Debugger is off at first
@@ -64,7 +72,7 @@ try {
   await shown(() => /^(Loading|Ready)/.test(document.querySelector("[role=status]").textContent) && !document.querySelector("#numbers"));
   const links = {};
   for (const link of document.querySelectorAll('.strip a[href*="/reader/"]')) links[link.textContent] = [link.href.split("/").at(-1), await fetch(link.href).then((answer) => answer.text())];
-  await tell("/told", { links, overview, troubles, debuggerPage, numbers, after, shares, share });
+  await tell("/told", { links, needed, unneeded, overview, troubles, debuggerPage, numbers, after, shares, share });
 } catch (error) {
   await tell("/failed", String(error?.stack ?? error));
 }

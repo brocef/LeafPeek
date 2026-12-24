@@ -11,7 +11,8 @@ It is an unofficial fan project, not made or endorsed by Nexon ([Disclaimer](#di
 ## Your game stays with you
 
 - **Read on your own computer.** `leafpeek run` reads the game there and keeps what it saves there. You need
-  no account. It contacts one web site, for the icons of items, and you can turn that off.
+  no account. It contacts one web site, for the icons of items, and you can turn that off. Of the game's windows it reads
+  only what a plugin that is on needs ([Privacy](docs/privacy.md#what-is-read-and-when)).
 - **Or in your own browser.** At https://leafpeek.app, [the official web app](official-web-app/README.md), there is nothing to
   install. It is in an early state, and asks you to sign in with Discord. LeafPeek itself runs inside the page, compiled to
   WebAssembly, a form of program that browsers can run. No picture of the game is sent to the site, and nothing that is read

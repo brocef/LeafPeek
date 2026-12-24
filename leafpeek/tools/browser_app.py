@@ -46,7 +46,7 @@ def host_for(data_folder: Path, leafpeek_folder: Path, share: str, tell: Callabl
     they are not the player's, and the same for everyone. `tell` is given why the
     share cannot be read (`SharedInput`)."""
     return Host(SharedInput(share, tell=tell), data_folder / "browser-app", [leafpeek_folder / "plugins"], browser=True,
-                learned=data_folder / "items", icons=ItemIcons(data_folder / "item-icons"))
+                learned=data_folder / "items", icons=ItemIcons(data_folder / "item-icons"), reads=())
 
 
 def _run(args: argparse.Namespace) -> int:

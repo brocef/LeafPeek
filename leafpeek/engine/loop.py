@@ -14,7 +14,7 @@ import numpy as np
 
 from leafpeek import extend
 from leafpeek.builtin import descriptions, gain_messages, inventory, minimap, player_shop, shop, status_bar
-from leafpeek.engine.analysis import ReadArea, UnreadPart, analyse, panels_by_name
+from leafpeek.engine.analysis import NOT_NEEDED, ReadArea, UnreadPart, analyse, panels_by_name
 from leafpeek.engine.asking import Asking
 from leafpeek.engine.glyphs import choose_set
 from leafpeek.engine.helping import Running
@@ -163,6 +163,7 @@ class Engine:
         self._value_samples_failed = False
         self._asking = asking
         self._panel_of = {reader.name: reader.panel for extension in self._extensions for reader in extension.readers}
+        self._needed: frozenset[str] | None = None  # the panels whose contents are read (`_need`); replaced whole, never changed in place
 
     def start(self) -> None:
         """Runs in the background and returns at once. Raises an error when something the input needs is missing."""
@@ -216,6 +217,20 @@ class Engine:
         self._subscriptions.on(kind, function)
         return function
 
+    def _need(self, panels: Iterable[str] | None) -> None:
+        """From the next picture on only these panels are read, None for all, as at first (design section 6.3). The others are still looked for. From any
+        thread. For the host only, which always names the status bar: which character plays is told by it."""
+        self._needed = None if panels is None else frozenset(panels)
+
+    def _left_out(self, needed: frozenset[str] | None) -> tuple[frozenset[str], frozenset[str]]:
+        """The readers of the panels that nobody needs, and the values that only they give."""
+        if needed is None:
+            return frozenset(), frozenset()
+        readers = [reader for extension in self._extensions for reader in extension.readers]
+        out = [reader for reader in readers if reader.panel not in needed]
+        read = {name for reader in readers if reader.panel in needed for name in reader.produces}
+        return frozenset(reader.name for reader in out), frozenset(name for reader in out for name in reader.produces) - read
+
     def font_set(self) -> str:
         """The font set a new picture is read with now (design section 9)."""
         return choose_set(self._font_set, self._frames.pictures_from)
@@ -241,17 +256,19 @@ class Engine:
             self._letters = used
             unseen: set[str] = set()
             lost: set[str] = set()
-            readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used, seen.parts, unseen, lost, self._steps, unread)
+            needed = self._needed  # once: the host can replace it while this picture is read
+            left_out, unneeded = self._left_out(needed)
+            readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used, seen.parts, unseen, lost, self._steps, unread, needed)
             readings, new = self._learn(lambda learner: learner.complete(seen.pixels, readings_seen, areas)) or (readings_seen, [])
             readings = self._name(seen.pixels, readings, areas, used)
             self._keep_sample(seen.pixels, readings_seen, areas, used)
-            events = self._game.observe(seen.time, seen.window, readings, again=seen.again, unseen=frozenset(unseen))
+            events = self._game.observe(seen.time, seen.window, readings, again=seen.again, unseen=frozenset(unseen), unneeded=unneeded)
             if seen.parts is not None and seen.parts.places is not None:  # a panel that was not looked for is still where it was
                 unnamed = {reader.name for extension in self._extensions for reader in extension.readers if reader.panel not in seen.parts.places}
-                shown = {name: area for name, area in self.state.areas().items() if name in unnamed} | areas
+                shown = {name: replace(area, reason=NOT_NEEDED) if name in left_out else area for name, area in self.state.areas().items() if name in unnamed} | areas
                 # One of a panel without an area is not looked for before the next whole picture, so nobody knows whether it is still open
-                perhaps = [part for part in (*self.state._looked.unread, *self.state._looked.perhaps) if part.reader in unnamed - shown.keys()]
-                unread = [part for part in self.state.unread() if part.reader in unnamed & shown.keys()] + unread
+                perhaps = [part for part in (*self.state._looked.unread, *self.state._looked.perhaps) if part.reader in unnamed - shown.keys() - left_out]
+                unread = [part for part in self.state.unread() if part.reader in (unnamed & shown.keys()) - left_out] + unread
             if self._asking is not None:
                 self._asking.seen(seen.time, (seen.pixels.shape[1], seen.pixels.shape[0]), seen.parts, areas, self._panel_of, lost)
         events += self._explain(seen)

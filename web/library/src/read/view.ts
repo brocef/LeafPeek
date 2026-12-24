@@ -101,6 +101,10 @@ export interface ReadView {
   areas: string[];
   /** What is read of each panel in the picture, or which part is not and why; null when the view does not say, as from an older host. */
   now: ViewNow[] | null;
+  /** The panels whose contents are not read, open or not, since no plugin that is on needs them. Empty from an older host, which reads everything. */
+  not_needed: string[];
+  /** The plugins, by name, for which everything is read while they are on, since LeafPeek cannot tell what they need. Empty from an older host. */
+  silent: string[];
   /** The status bar's values by the game state's names, without those not read; null when the view has none, as from an older
    * host. */
   values: Record<string, ViewValue> | null;
@@ -181,10 +185,14 @@ function icons(value: Json): Record<string, string> | null {
   return found;
 }
 
+function names(value: Json): string[] {
+  return Array.isArray(value) ? value.filter((name): name is string => typeof name === "string") : [];
+}
+
 function unsaved(value: Json): Record<string, string[]> {
   const found: Record<string, string[]> = {};
-  for (const [owner, names] of Object.entries(dict(value))) {
-    if (Array.isArray(names)) found[owner] = names.filter((name): name is string => typeof name === "string");
+  for (const [owner, list] of Object.entries(dict(value))) {
+    if (Array.isArray(list)) found[owner] = names(list);
   }
   return found;
 }
@@ -226,6 +234,8 @@ export function readView(view: Json): ReadView {
     }),
     areas: Object.keys(dict(found.areas)),
     now: now(found.now),
+    not_needed: names(found.not_needed),
+    silent: names(found.silent),
     values: values(found.values),
     icons: icons(found.icons),
   };
