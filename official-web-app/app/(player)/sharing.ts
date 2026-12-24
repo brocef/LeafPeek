@@ -80,7 +80,7 @@ type Given = {
   tabs: { heldElsewhere(part: string): Promise<boolean>; whenFree(part: string, signal: AbortSignal): Promise<void>; onTaken(part: string, listener: () => void): () => void };
   /** Whether something was once kept here for this player (mark-of-data.ts). */
   mark: { isThere(part: string): boolean | undefined; set(part: string): void };
-  make: (address: string, options: { checking: true; keep: string; marked: boolean | undefined }) => Reader;
+  make: (address: string, options: { checking: true; keep: string; marked: () => boolean | undefined }) => Reader;
   /** Opens the browser's chooser. */
   choose: () => Promise<Share>;
   /** What this browser lacks for sharing. */
@@ -393,7 +393,7 @@ export class Sharing {
 
   #make(): Run {
     const { version, part, mark } = this.#given;
-    const reader = this.#given.make(`/reader/${version}/worker.js`, { checking: true, keep: part, marked: mark.isThere(part) });
+    const reader = this.#given.make(`/reader/${version}/worker.js`, { checking: true, keep: part, marked: () => mark.isThere(part) });
     const run: Run = { reader, began: false, gone: false, readyAt: null, start: null, looked: false, marked: false, broken: [] };
     this.#run = run;
     reader.subscribe(() => this.#hear(run));

@@ -41,9 +41,10 @@ export interface Keeping {
 }
 
 export type ToReader =
-  /** With `checking`, no plugin starts before `begin`. With `keep`, LeafPeek's files are kept in that part of the browser's storage, and no two readers of a browser that name the same part run at once. `marked` as in
-   * `ReaderOptions`. */
-  | { type: "load"; checking: boolean; keep?: string; marked?: boolean }
+  /** With `checking`, no plugin starts before `begin`. With `keep`, LeafPeek's files are kept in that part of the browser's storage, and no two readers of a browser that name the same part run at once. */
+  | { type: "load"; checking: boolean; keep?: string }
+  /** The answer to the reader's `marked`: `marked` of `ReaderOptions` as it is at that moment. */
+  | { type: "marked"; is: boolean | undefined }
   | { type: "begin" }
   /** The player's answer, while `keeping` is `newer` or `damaged`. */
   | { type: "go_on"; answer: "without the lost files" | "keep nothing" }
@@ -56,6 +57,8 @@ export type ToReader =
 export type FromReader =
   | { type: "loading"; part: Loading }
   | ({ type: "keeping" } & Keeping)
+  /** Is the page's mark there? It waits 3 seconds for the answer. */
+  | { type: "marked" }
   | { type: "ready" }
   /** The answer to `finish`: null when all is saved and the lock is free, else why it could not be saved. LeafPeek has ended either way, and `finish` tries the saving once more. */
   | { type: "finished"; why: string | null }

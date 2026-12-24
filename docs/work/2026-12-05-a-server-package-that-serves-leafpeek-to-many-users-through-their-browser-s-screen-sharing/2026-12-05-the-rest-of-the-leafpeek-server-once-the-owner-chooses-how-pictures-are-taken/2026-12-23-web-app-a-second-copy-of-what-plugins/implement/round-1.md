@@ -42,6 +42,12 @@ Added after it, each with a test that fails without it:
 - **A small database that is left over** is taken away by the deletion, and by a reader that finds neither copy. A test kills the deletion after each step, and then lets only the second copy take the next save. It found one step where that save would have been lost, which is mended.
 - **A fault of this change, found by `test_kept_in_browser.py`:** the reader's end cut off the deletion of the other copy. Now it waits for it.
 
+The second review found three things more:
+
+- **The mark was read too early,** when the player pressed Share. Data that an old page deleted while Python loaded came back. Now the reader asks when it finds the first copy empty.
+- **No test had a real damage while the deleting rule was active.** Now the kills and the damage by hand run with the mark gone.
+- **The empty save of a deletion could be too low** when a copy gave no answer.
+
 Each new rule was broken on purpose, and a test noticed each. The deletion by an old page was also tried with the worker and the `deleteKept` of the version that was online (5926d27a).
 
 ## Test results on the Mac, at de4c83c1

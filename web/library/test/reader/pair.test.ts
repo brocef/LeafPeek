@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Pair } from "../../src/reader/pair.js";
 import { type After, Silent } from "../../src/reader/silent.js";
 import type { List, Store } from "../../src/reader/store.js";
-import { bytes, type MadeUpStore, Place, settled } from "./made-up-store.js";
+import { bytes, MadeUpStore, Place, settled } from "./made-up-store.js";
 
 const listOf = (files: Record<string, string>, savedAt = 100): List => ({ format: 1, savedAt, files: new Map(Object.entries(files).map(([path, what]) => [path, what.length])) });
 const map = (files: Record<string, string>) => new Map(Object.entries(files).map(([path, what]) => [path, bytes(what)]));
@@ -203,7 +203,7 @@ describe("a list without a count, from the version that knew one copy only", () 
 describe("a page of the version with one copy, which deletes the first copy only and takes the page's mark", () => {
   /** All that such a page leaves, and what the page of today says of its mark. */
   const deleted = () => { [first.there, first.had] = [null, true]; };
-  const start = (marked: boolean | undefined) => new Pair([first, second], { clock: () => now, after, warn, marked }).open();
+  const start = (marked: boolean | undefined) => new Pair([first, second], { clock: () => now, after, warn, marked: async () => marked }).open();
   beforeEach(() => { second.holds(9, { a: "deleted" }); });
 
   it("has the second one deleted at the next start, which begins with nothing", async () => {
@@ -224,9 +224,34 @@ describe("a page of the version with one copy, which deletes the first copy only
     expect([await store.read("a"), second.remove.mock.calls.length]).toEqual([bytes("deleted"), 0]);
   });
 
+  it("is told by the mark of that moment: it is asked for only once the first one was found empty, and at no other start", async () => {
+    let marked = true;
+    first.holds(9, { a: "deleted" }).held!.count = 9;
+    first.had = true;
+    const isMarked = vi.fn(async () => marked), begin = () => new Pair([first, second], { clock: () => now, after, warn, marked: isMarked }).open();
+    expect(await (await begin()).read("a")).toEqual(bytes("deleted"));
+    expect(isMarked).not.toHaveBeenCalled();
+    first.open.mockImplementationOnce(async () => { // the old page is quicker than this opening
+      deleted();
+      marked = false;
+      return (first.there = new MadeUpStore());
+    });
+    const store = await begin();
+    expect([await store.paths(), second.there!.all(), isMarked.mock.calls.length]).toEqual([[], {}, 1]);
+  });
+
+  it.each([["fails", () => Promise.reject(new Error("no")), settled], ["gives no answer for 3 seconds", never, async () => { expect([...limits.values()]).toEqual([3_000]); await tooLate(); }]] as [string, () => Promise<never>, () => Promise<void>][])(
+    "is not suspected when the page %s: the second one is taken", async (_, marked, wait) => {
+      deleted();
+      const opening = new Pair([first, second], { clock: () => now, after, warn, marked }).open();
+      await settled();
+      await wait();
+      expect([await (await opening).read("a"), second.remove.mock.calls.length]).toEqual([bytes("deleted"), 0]);
+    });
+
   it("is not suspected while a lost store is looked for", async () => {
     deleted();
-    expect(await new Pair([first, second], { clock: () => now, after, warn, marked: false }).find().then((store) => store!.read("a"))).toEqual(bytes("deleted"));
+    expect(await new Pair([first, second], { clock: () => now, after, warn, marked: async () => false }).find().then((store) => store!.read("a"))).toEqual(bytes("deleted"));
   });
 
   it.each([["does not say whether the first one held something", () => void first.remembers.mockRejectedValue(new Error("no")), "taken"], ["refuses to delete the second one", () => void second.remove.mockRejectedValue(new Error("no")), "fails"]])(

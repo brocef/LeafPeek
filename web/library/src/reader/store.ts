@@ -68,6 +68,8 @@ const HAD = "leafpeek-had:";
 const FILES = "files", LIST = "/list"; // no file's path begins with a stroke
 /** What a count jumps by where the other copy can hold a higher one than is known. */
 export const FAR_AHEAD = 1_000_000;
+/** What the empty save of a deletion jumps by when a copy did not say its count, which may be many such jumps ahead. A thousand of these still fit into a number. */
+const BEYOND_ALL = 2 ** 40;
 
 const SECOND = "leafpeek-second"; // the bucket with the second copies of all parts
 /** Each bucket that was opened, for as long as this worker lives. When only its `indexedDB` is held, no save into it is ever settled after some 60 MB (Chromium 140 and 159). */
@@ -172,7 +174,7 @@ export async function deleteKept(part: string, copies: readonly Copy[] = copiesO
     }
   }));
   // Far ahead, since a reader that still runs may save until it hears of the deleting.
-  const empty: List = { format: 1, savedAt: Date.now(), files: new Map(), count: Math.max(...found.map(({ count }) => count)) + FAR_AHEAD };
+  const empty: List = { format: 1, savedAt: Date.now(), files: new Map(), count: Math.max(...found.map(({ count }) => count)) + (found.every(({ reached }) => reached) ? FAR_AHEAD : BEYOND_ALL) };
   const emptied = await Promise.all(found.map(async ({ store, paths, reached }) => {
     try {
       if (reached && store) await answered(store.save(new Map(), paths, empty), after);

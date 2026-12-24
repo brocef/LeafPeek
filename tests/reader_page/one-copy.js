@@ -29,7 +29,7 @@ try {
   const back = await visit();
   await deletesInOneCopy(PART);
   const left = await copies(), start = async (marked) => {
-    const store = await new Pair(copiesOf(PART), { marked }).open(), list = await store.list();
+    const store = await new Pair(copiesOf(PART), { marked: async () => marked }).open(), list = await store.list();
     store.close();
     return { taken: list && list.files.size, copies: await copies(), remembered: (await indexedDB.databases()).some(({ name }) => name === `leafpeek-had:${PART}`) };
   };

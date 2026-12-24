@@ -25,9 +25,9 @@ export interface ReaderOptions {
   /** Keeps LeafPeek's files in the browser from now on: settings, and what plugins store. This is the name of the player's part there, which the site chooses: the same for the same player, and another
    * one for every other. No two readers of a browser that name the same part run at once. `current().keeping` says how it goes. */
   keep?: string;
-  /** With `keep`: whether the page still has a mark of its own that something is kept under that name, set once `savedAt` was told and taken away when the data are deleted. Leave it out when the page has
-   * no such mark, or cannot read it. False lets the reader tell data that a page of before 2026-12-24 deleted, in one of their two copies only, from a copy that was damaged. */
-  marked?: boolean;
+  /** With `keep`: says whether the page has a mark of its own now that something is kept under that name, set once `savedAt` was told and taken away when the data are deleted; undefined when it cannot be read.
+   * Leave it out when the page has no such mark. The reader asks only when one of its two copies is gone. False lets it tell data that a page of before 2026-12-24 deleted, in one copy only, from a damage. */
+  marked?: () => boolean | undefined;
 }
 
 export const NOT_RUNNING = "LeafPeek is not running.";
@@ -77,12 +77,13 @@ export class BrowserReader {
   private pending = false; // a `finish` waits for its answer
   private heard = 0; // when the reader last said something
   private log: string[] = [];
+  private readonly marked: () => boolean | undefined;
   private checking: boolean; // until `begin`
   private ending: { answer: Promise<string | null>; settle: (why: string | null) => void } | null = null; // the last `finish`
   private over: ((error: string | null) => void) | null = null; // settles the `read` under way
 
   /** `address` is that of `worker.js` among the reader's files, on the page's own site. It begins to load at once. `make` is for tests. */
-  constructor(address: string, { checking = false, keep, marked }: ReaderOptions = {}, make = (from: string): Worker => new Worker(from, { type: "module", name: "LeafPeek" })) {
+  constructor(address: string, { checking = false, keep, marked = () => undefined }: ReaderOptions = {}, make = (from: string): Worker => new Worker(from, { type: "module", name: "LeafPeek" })) {
     this.connection = {
       current: () => this.snapshot, subscribe: this.views.subscribe, send: (message) => this.send(message),
       close: () => {
@@ -91,11 +92,12 @@ export class BrowserReader {
       },
     };
     this.checking = checking;
+    this.marked = marked;
     if (keep !== undefined) this.state = { ...this.state, keeping: OPENING };
     this.worker = make(address);
     this.worker.onmessage = ({ data }: MessageEvent<FromReader>) => this.hear(data);
     this.worker.onerror = (event) => this.stop("failed", event.message || `${address} could not be loaded.`);
-    this.post({ type: "load", checking, ...(keep !== undefined && { keep }), ...(marked !== undefined && { marked }) });
+    this.post({ type: "load", checking, ...(keep !== undefined && { keep }) });
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", this.tellHidden);
       this.tellHidden();
@@ -202,6 +204,9 @@ export class BrowserReader {
         this.set({ keeping });
         break;
       }
+      case "marked":
+        this.post({ type: "marked", is: this.marked() });
+        break;
       case "ready":
         this.set({ stage: "ready" });
         this.show();

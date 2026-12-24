@@ -55,15 +55,22 @@ async function taken(part: string): Promise<void> {
   tell({ type: "keeping", ...OPENING });
 }
 
+/** Asks the page whether its mark is there now. */
+const isMarked = () => new Promise<boolean | undefined>((said) => {
+  marked = said;
+  tell({ type: "marked" });
+});
+let marked: (is: boolean | undefined) => void = () => undefined;
+
 /** Nothing is loaded before the part is held, which takes no time when it is free. Else two tabs that share at once would load the same files at once, and the browser can break off one of
  * two downloads of a large file (net::ERR_CACHE_WRITE_FAILURE, where the file is too large for its cache), also that of the reader that has the part.
  * The core is made only once what lies there was loaded: it reads and writes there from its first moment on. */
-async function load(checking: boolean, keep?: string, marked?: boolean): Promise<Core> {
+async function load(checking: boolean, keep?: string): Promise<Core> {
   if (keep !== undefined) await taken(keep);
   const python = await loadPython();
   if (keep !== undefined) {
     const format = python.runPython("from leafpeek.host.in_browser import KEPT_FORMAT; KEPT_FORMAT") as number;
-    keeping = new Keeping(new Pair(copiesOf(keep), { marked }), folderOf(python.FS), format, (told) => tell({ type: "keeping", ...told }));
+    keeping = new Keeping(new Pair(copiesOf(keep), { marked: isMarked }), folderOf(python.FS), format, (told) => tell({ type: "keeping", ...told }));
     await keeping.load();
   }
   return coreOf(python, checking);
@@ -174,9 +181,10 @@ function coreOf(python: Python, checking: boolean): Core {
 }
 
 page.onmessage = ({ data }) => {
-  if (data.type === "load") load(data.checking, data.keep, data.marked).then((core) => reading.start(core)).catch((error: unknown) => reading.fail(error));
+  if (data.type === "load") load(data.checking, data.keep).then((core) => reading.start(core)).catch((error: unknown) => reading.fail(error));
   else if (data.type === "share") reading.follow(data.pictures, data.browser);
   else if (data.type === "begin") reading.begin();
+  else if (data.type === "marked") marked(data.is);
   else if (data.type === "go_on") keeping?.goOn(data.answer);
   else if (data.type === "finish") finish().catch(String).then((why) => tell({ type: "finished", why }));
   else if (data.type === "send") reading.send(data.ask, data.message);

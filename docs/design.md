@@ -2674,7 +2674,7 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
       going on with the first; the first one's means `off`, since it may be the newer one.
       When the first goes on alone like that, its count jumps ahead by a million. Else a second copy that had been ahead would win later, with older data than the player saw last. A save has no limit: no other write may begin beside it, and the page asks the player after 10 seconds of leaving.
     - **The version with one copy was online from 2026-12-23,** and its lists have no count. When one of two lists has none, the time of the save decides, since a tab can still have that version and save later.
-      Such a tab's "delete" takes only the first copy, and the page's mark. The reader then deletes the second one at its next start. It does so only when the page says that its mark is gone, the first copy is empty, and a small database beside it says that it held something.
+      Such a tab's "delete" takes only the first copy, and the page's mark. The reader then deletes the second one at its next start. It does so only when the first copy is empty, a small database beside it says that it held something, and the page, asked at that moment, says that its mark is gone.
       The mark alone would not do: it reaches the disk 5 seconds late, so a crash can lose it together with the first copy.
       The small database alone would not do either: Chromium 159 can already keep each database in a file of its own, though that is not on yet. A damage then takes the first copy and leaves the small database.
       `deleteKept` takes the small database away before the copies, and a reader does when it finds neither copy.

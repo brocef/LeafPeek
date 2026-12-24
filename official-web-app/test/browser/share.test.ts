@@ -723,6 +723,25 @@ describe("what LeafPeek keeps in this browser", () => {
     await toReading(page);
     await hasDays(page, "7");
     expect(await text(page, /^This browser has deleted what LeafPeek kept here/).count()).toBe(0); // somebody did, and knows it
+
+    // The same while this page's reader still loads. The mark was there when Share was pressed.
+    await setDays(page, "14");
+    await isKept(page, "14");
+    await signOut(page);
+    await signIn(page);
+    const held = Promise.withResolvers<void>();
+    front.holds = (what) => (what.includes("/reader/") && what.includes("worker.js") ? held.promise : undefined);
+    try {
+      await press(page, "Share the game");
+      await says(page, "LeafPeek is loading: Python (1 of 3)");
+      await deleteTheDatabase(page, "old page");
+    } finally {
+      front.holds = () => undefined;
+      held.resolve();
+    }
+    await canPress(page, "Start", true);
+    await press(page, "Start");
+    await hasDays(page, "7");
   }, 180_000);
 
   it("a reader that gives no answer is asked about after 10 seconds, and only the player ends it", async () => {

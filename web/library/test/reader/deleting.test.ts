@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Pair } from "../../src/reader/pair.js";
 import type { After } from "../../src/reader/silent.js";
-import { deleteKept } from "../../src/reader/store.js";
+import { deleteKept, FAR_AHEAD } from "../../src/reader/store.js";
 import { MadeUpStore, Place, settled } from "./made-up-store.js";
 
 let first: Place, second: Place, limits: Set<() => void>;
@@ -73,6 +73,19 @@ it.each([["refuses", () => Promise.reject(new Error("no")), settled], ["does not
   expect([first.there, second.there]).toEqual([null, null]);
 });
 
+it.each([["first", () => [first, second]], ["second", () => [second, first]]] as [string, () => Place[]][])("the empty save wins also over a %s copy that says nothing, cannot be deleted, and is ahead by many jumps", async (_, which) => {
+  const [silent, other] = which();
+  silent.holds(900 * FAR_AHEAD, { a: "deleted" });
+  silent.find.mockImplementation(never);
+  silent.remove.mockRejectedValue(new Error("the browser refuses"));
+  const deleting = expect(go()).rejects.toThrow("the browser refuses");
+  await settled();
+  await tooLate();
+  await deleting;
+  silent.find.mockImplementation(async () => silent.there);
+  expect([other.there!.all(), Number.isSafeInteger(other.there!.held!.count! * 1000), await nextVisit()]).toEqual([{}, true, EMPTY]);
+});
+
 it("writes a list that every version can read", async () => {
   const there = first.there!;
   there.held = { ...there.held!, format: 9 };
@@ -125,7 +138,7 @@ describe.each([["first", () => [first, second]], ["second", () => [second, first
 
 describe("what is left over never makes a later save look like a deletion, when only the second copy takes that save", () => {
   const files = new Map([["a", new Uint8Array([1])]]), list = { format: 1, savedAt: 9, files: new Map([["a", 1]]) };
-  const start = (marked: boolean) => new Pair([first, second], { after, marked, warn: () => undefined }).open();
+  const start = (marked: boolean) => new Pair([first, second], { after, marked: async () => marked, warn: () => undefined }).open();
   const MARKS: [boolean, boolean][] = [[true, true], [false, false], [true, false]];
   async function savedAndThere([before, then]: [boolean, boolean]) {
     const store = await start(before);
@@ -141,14 +154,14 @@ describe("what is left over never makes a later save look like a deletion, when 
   });
 
   /** Each step of the browser's is one: a database deleted, or the small one. After so many of them the browser is killed. */
-  const killed = async (steps: number) => {
+  const killed = async (steps: number, what: () => Promise<unknown> = go) => {
     const step = (what: () => void) => async () => { if (steps-- <= 0) return never(); what(); };
     for (const place of [first, second]) {
       const [copy, small] = [step(() => { place.there = null; }), step(() => { place.had = false; })];
       place.remove.mockImplementation(async () => { await copy(); await small(); });
       place.forget.mockImplementation(small);
     }
-    void go();
+    void what();
     await settled();
     await tooLate();
     for (const place of [first, second]) {
@@ -157,6 +170,13 @@ describe("what is left over never makes a later save look like a deletion, when 
       if (place.there) place.there.refuses = null;
     }
   };
+  /** A page of the version with one copy has deleted, and the start that deletes the second copy too is killed. */
+  it.each([true, false].flatMap((then) => [1, 2, 3, 4].map((steps) => [steps, then] as const)))("with a start that was killed after %i steps of its deletion (the mark after the save: %s)", async (steps, then) => {
+    [first.there, first.had] = [null, true];
+    await killed(steps, () => start(false));
+    expect(await savedAndThere([false, then])).toEqual(["a"]);
+  });
+
   const NOT_EMPTIED: [string, () => void][] = [["both take the empty save", () => undefined], ["the first refuses it", () => void (first.there!.refuses = new Error("no"))], ["the second refuses it", () => void (second.there!.refuses = new Error("no"))]];
   describe.each(NOT_EMPTIED)("with a deletion that was killed, where %s", (_, make) => {
     it.each(MARKS.flatMap((marks) => [0, 1, 2, 3, 4, 5, 6].map((steps) => [steps, ...marks] as const)))("after %i steps (the mark: %s, %s)", async (steps, ...marks) => {

@@ -129,6 +129,8 @@ async function otherTab(held: boolean): Promise<void> {
 }
 
 /** Whether something was once kept in this browser. */
+/** Each reader's question for the mark. */
+let asked: (() => boolean | undefined)[];
 let marked: boolean | undefined; // undefined: the browser refuses to say
 const mark = { isThere: (part: string) => part === PART && marked, set: vi.fn(() => { marked = true; }) };
 
@@ -141,6 +143,7 @@ const make = (version: string | null = "v1", lacks: string[] = []) => new Sharin
   make: (address, options) => {
     events.push(`reader ${JSON.stringify(options)}`);
     addresses.push(address);
+    asked.push(options.marked);
     readers.push(new MadeUpReader());
     return readers.at(-1)!;
   },
@@ -179,7 +182,7 @@ async function start(): Promise<Share> {
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(2026, 11, 23, 9, 5, 7) });
   [readers, addresses, events, page] = [[], [], [], new EventTarget()];
-  marked = false;
+  [marked, asked] = [false, []];
   mark.set.mockClear();
   tabs = { held: false, waiting: [], taken: new Set() };
   vi.stubGlobal("addEventListener", page.addEventListener.bind(page));
@@ -195,7 +198,7 @@ afterEach(() => {
 describe("the press", () => {
   it("makes the reader and opens the chooser at once, in this order, and waits for nothing in between", async () => {
     void sharing.share();
-    expect(events).toEqual([`reader {"checking":true,"keep":"${PART}","marked":false}`, "chooser"]); // with no turn in between
+    expect(events).toEqual([`reader {"checking":true,"keep":"${PART}"}`, "chooser"]); // with no turn in between
     expect(addresses).toEqual(["/reader/v1/worker.js"]);
     expect(sharing.current()).toMatchObject({ stage: "before", choosing: true });
     void sharing.share(); // a second press while the chooser is open
@@ -774,10 +777,13 @@ describe("what is kept in this browser", () => {
     expect(sharing.current().deleted).toBe(false);
   });
 
-  it.each([[true, ',"marked":true'], [false, ',"marked":false'], [undefined, ""]])("the reader is told whether the mark is there: %s", async (is, says) => {
-    marked = is;
+  it("the reader is told whether the mark is there at the moment when it asks", async () => {
+    marked = true;
     await choose();
-    expect(events.find((one) => one.startsWith("reader"))).toBe(`reader {"checking":true,"keep":"${PART}"${says}}`);
+    for (const is of [true, false, undefined]) {
+      marked = is;
+      expect(asked.at(-1)!()).toBe(is);
+    }
   });
 
   it("nothing is said of lost data when the browser refuses to show the mark", async () => {

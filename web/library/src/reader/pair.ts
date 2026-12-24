@@ -6,6 +6,8 @@ import { type Copy, FAR_AHEAD, type List, type Store } from "./store.js";
 const AGAIN = 60_000; // milliseconds until a copy that could not be written is tried again
 const FOR_A_FILE = 30_000; // milliseconds for the answer to the question for one file, which can be large. A save has no limit, since no other write may begin beside it.
 
+const FOR_THE_PAGE = 3_000; // milliseconds for the page to say whether its mark is there
+
 /** One copy, for one opening of the two. The store of an opening before goes on being asked while the copies are opened again, so it has its own. */
 interface One {
   copy: Copy;
@@ -34,15 +36,15 @@ export class Pair {
   private readonly due = new Map<Copy, number>();
   private told = false;
   private remembered = false;
-  private readonly marked: boolean | undefined;
+  private readonly marked: () => Promise<boolean | undefined>;
   private readonly clock: () => number;
   private readonly after: After;
   private readonly warn: (line: string) => void;
 
   /** @param copies the first is taken where both are alike. With one alone, this is only that one.
-   * @param given `marked`: whether the page still has its own mark that something is kept, where it can say so. The others are for a test */
-  constructor(private readonly copies: readonly Copy[], given: { marked?: boolean; clock?: () => number; after?: After; warn?: (line: string) => void } = {}) {
-    this.marked = given.marked;
+   * @param given `marked` asks the page whether its own mark that something is kept is there now; undefined when it cannot say. The others are for a test */
+  constructor(private readonly copies: readonly Copy[], given: { marked?: () => Promise<boolean | undefined>; clock?: () => number; after?: After; warn?: (line: string) => void } = {}) {
+    this.marked = given.marked ?? (async () => undefined);
     this.clock = given.clock ?? (() => performance.now());
     this.after = given.after ?? timer;
     this.warn = given.warn ?? ((line) => console.warn(line));
@@ -95,7 +97,7 @@ export class Pair {
       for (const { store } of ones) store?.close(); // the one that failed may be the newest, so the other one is not taken in its place
       throw error;
     }
-    if (starts && this.marked === false && one.count === NOTHING && two.count !== NOTHING && await this.wasDeleted(first.copy)) {
+    if (starts && one.count === NOTHING && two.count !== NOTHING && await this.wasDeleted(first.copy)) {
       for (const { store } of ones) store?.close();
       await answered(second.copy.remove(), this.after);
       await answered(first.copy.remove(), this.after); // with what it remembers, which is of no use any more
@@ -116,9 +118,14 @@ export class Pair {
 
   /** A page of the version that knew one copy only, which was online from 2026-12-23, deletes the first copy and takes the page's mark. That can stand in a tab for long.
    * The mark alone does not tell it from a damage: it reaches the disk only some 5 seconds after a save, so a crash can lose it together with the first copy.
-   * What the first copy remembers alone does not either: Chromium 159 can already keep each database in a file of its own (`IdbSqliteBackingStore`, not on yet), and then a damage takes the first copy only. */
+   * What the first copy remembers alone does not either: Chromium 159 can already keep each database in a file of its own (`IdbSqliteBackingStore`, not on yet), and then a damage takes the first copy only.
+   * The page is asked only now, after the first copy was found empty: it can have been deleted while this page loaded its reader, and the mark goes after it. */
   private async wasDeleted(first: Copy): Promise<boolean> {
-    return answered(first.remembers(), this.after).catch(() => false);
+    try {
+      return await answered(first.remembers(), this.after) && await answered(this.marked(), this.after, FOR_THE_PAGE) === false;
+    } catch {
+      return false;
+    }
   }
 
   /** The same store, whose questions have the time limit. Once it was silent it is not asked again: with 2,000 files that would take hours. */

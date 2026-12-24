@@ -134,7 +134,7 @@ Written on 2026-12-23. "The saving" is `2026-12-22-plugins-data-saved-in-the-bro
 - **`keptParts()`** asks each storage for its own databases, since `indexedDB.databases()` does not list a bucket's. Each part comes once, and its bytes are those of the newer copy, not of both.
 - **`deleteKept(part)`** does this:
   1. It looks for both copies, without making any, and reads their counts.
-  2. It saves an empty list into each, with a count a million above both.
+  2. It saves an empty list into each, with a count a million above both. When one did not say its count, the jump is 2^40, about a million times as far: the silent copy can be ahead by many jumps of a million (section 4).
   3. When both have confirmed that, it deletes both databases. It never deletes the bucket, where other parts lie.
   4. It is done when both are gone, and fails when the browser refuses one.
 - **A copy that cannot take the empty list,** or gives no answer for 10 seconds, is deleted all the same, and before the other one. Until it is gone the other one keeps its empty list, which is the newer one. So nothing comes back, also when the browser refuses to delete it.
@@ -147,7 +147,7 @@ Written on 2026-12-23. "The saving" is `2026-12-22-plugins-data-saved-in-the-bro
 
 **A page of the version with one copy** can stay open for long, and its button deletes only the first copy and then the page's mark in `localStorage`. The reader deletes the second copy at its next start, and begins with nothing, when all four hold:
 
-1. The page says that its mark is gone (`marked: false`, a new option beside `keep`). A page that cannot read `localStorage`, or has no mark, says nothing.
+1. The page says that its mark is gone (`marked`, a new option beside `keep`: a function). **The reader asks only when the other three hold.** Loading Python takes seconds, in which the old page can delete, so an answer from the beginning would be too old. No answer within 3 seconds, a page without a mark, and one that cannot read `localStorage` all count as "nobody can say".
 2. The first copy is empty or not there.
 3. The second one holds something.
 4. **The first storage remembers** that the first copy held something: a small, empty database `leafpeek-had:<part>` beside it, made after the first save into the first copy.
@@ -157,7 +157,12 @@ Written on 2026-12-23. "The saving" is `2026-12-22-plugins-data-saved-in-the-bro
 - **When one is missing** the second copy is taken, as with a damage. If the browser refuses the deletion, nothing is kept (`off`), and the next start tries again.
 - **A small database that is left over** would later make a damage look like a deletion. So `deleteKept` takes it away after the empty saves and before it deletes any copy, also one that refused the empty save, and goes on if the browser refuses that. A reader that finds neither copy takes it away at its start.
 - A reader that deletes the second copy takes the small database away last, so that a deletion that broke off is told at the next start. `keptParts` does not count it.
-- **What stays:** if the old page is closed in the half second between its deletion and the taking of the mark, the data come back.
+
+**Known, and not mended:**
+
+- After a damage, a return of the site to the version with one copy (5926d27a) and forward again: the small first copy without a count wins by its time over the whole second one. The operators' guide says not to go back behind the version with two copies.
+- The first copy refused saves for a while, and an old tab then saves into it: the later time wins, over what only the second one has.
+- An old page that is closed between its deletion and the taking of its mark, before it told the player that it was done: the data come back.
 
 ### 6. The cost (tried; the middle of 5 to 21 saves, two rounds)
 
@@ -174,7 +179,7 @@ The room on the disk doubles too: 400 MB at the limit. The pause after a save is
 
 "Browser" is Chromium without a window, and a kill is SIGKILL.
 
-1. 100 kills at random moments of saves without a pause *("random" added while building: right after a save hardly any kill does damage)*: each time what is loaded is one whole save, not older than the last confirmed one. The test says how often the browser deleted a copy. Another test damages each copy by hand *(added while building)*, since 100 kills can go by without a damage.
+1. 100 kills at random moments of saves without a pause *("random" added while building: right after a save hardly any kill does damage)*: each time what is loaded is one whole save, not older than the last confirmed one. The test says how often the browser deleted a copy. Another test damages each copy by hand *(added while building)*, since 100 kills can go by without a damage. In all of them the page's mark counts as gone, so they also show that the browser takes the small database of section 5 with a damaged copy.
 2. The two writes never overlap, and `savedAt` changes only after the second one, or after its failure.
 3. Each row of section 4's first table has a test. So has "a copy that is behind is written first, and whole".
 4. When the second copy refuses every save, the state stays `on`, the first copy has each save, and the second is tried again after a minute.
@@ -184,7 +189,7 @@ The room on the disk doubles too: 400 MB at the limit. The pause after a save is
 8. A question of the second copy that is never answered costs 10 seconds once (30 for a file), and one of the first ends in a failure after that time. A store that comes late is closed, and nothing is written into it.
 9. What the version with one copy kept is taken over whole and gets its second copy. What it saves after that, from a tab that is still open, wins.
 10. After `deleteKept` neither storage has the part, also while a reader saves without a pause. At no moment in between would the next start find anything but an empty save.
-11. When a page of the version with one copy has deleted, the next start finds nothing, and the second storage holds nothing. With any one of the four conditions missing, the second copy is taken. No small database is left after a deletion that broke off, or where neither copy holds anything.
+11. When a page of the version with one copy has deleted, the next start finds nothing, and the second storage holds nothing, also when it deleted while the new page's reader was still loading. With any one of the four conditions missing, the second copy is taken. No small database is left after a deletion that broke off, or where neither copy holds anything.
 12. `npm test` in both places, the site's `share.test.ts`, `test_kept_in_browser.py`, `check-rules` and `tcw validate` pass.
 
 ## Risks

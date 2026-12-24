@@ -3,14 +3,14 @@
 // f7d5fa31a038423d8defcfcd11727fb53d945a2116ab7d7509b428bce1b440f1 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
-// 91d1a734e8fe5a479c15eca8fbcb6a9ef5affc13d3375e4a78c8ddf575a9b0e2 web/library/src/reader/pair.ts
+// c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
 // 85068117923b750fa635b647e1da76cde0f0ce2b3ee20c4b4828d89dd9db49fe web/library/src/reader/reading.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
-// 3a6893e39366bc12d00fa34b6886f9c95c72b813d31ff27f949a95d80d5f484b web/library/src/reader/store.ts
-// 401a052a242790b21b6e29fa0e1453a11982f0122839069d1e389845c8ae6d54 web/library/src/reader/worker.ts
+// 63729a0ed8626556e6a23903c60a5cf818491fc0ed0a4af9a26c28a249826237 web/library/src/reader/store.ts
+// 030f03e03ae43d106173cc4fb3d087adfe69b6ff2482b5e59216c5befa3ea998 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// 25683226ee960f6ba09bebb015f423890eb90095bb2b7066ff351ad3990b25d8 the rest of this file
+// d81d454586fd4196bc085808fe92a15f284b9393202971e63eeae64b7c7f2d76 the rest of this file
 // ../library/src/reader/hold.ts
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
 var PATIENCE$1 = 5e3;
@@ -529,6 +529,7 @@ function storeOf(database) {
 // ../library/src/reader/pair.ts
 var AGAIN = 6e4;
 var FOR_A_FILE = 3e4;
+var FOR_THE_PAGE = 3e3;
 var NOTHING = -2;
 var Pair = class {
 	copies;
@@ -541,10 +542,10 @@ var Pair = class {
 	after;
 	warn;
 	/** @param copies the first is taken where both are alike. With one alone, this is only that one.
-	* @param given `marked`: whether the page still has its own mark that something is kept, where it can say so. The others are for a test */
+	* @param given `marked` asks the page whether its own mark that something is kept is there now; undefined when it cannot say. The others are for a test */
 	constructor(copies, given = {}) {
 		this.copies = copies;
-		this.marked = given.marked;
+		this.marked = given.marked ?? (async () => void 0);
 		this.clock = given.clock ?? (() => performance.now());
 		this.after = given.after ?? timer;
 		this.warn = given.warn ?? ((line) => console.warn(line));
@@ -598,7 +599,7 @@ var Pair = class {
 			for (const { store } of ones) store?.close();
 			throw error;
 		}
-		if (starts && this.marked === false && one.count === NOTHING && two.count !== NOTHING && await this.wasDeleted(first.copy)) {
+		if (starts && one.count === NOTHING && two.count !== NOTHING && await this.wasDeleted(first.copy)) {
 			for (const { store } of ones) store?.close();
 			await answered(second.copy.remove(), this.after);
 			await answered(first.copy.remove(), this.after);
@@ -615,9 +616,14 @@ var Pair = class {
 	}
 	/** A page of the version that knew one copy only, which was online from 2026-12-23, deletes the first copy and takes the page's mark. That can stand in a tab for long.
 	* The mark alone does not tell it from a damage: it reaches the disk only some 5 seconds after a save, so a crash can lose it together with the first copy.
-	* What the first copy remembers alone does not either: Chromium 159 can already keep each database in a file of its own (`IdbSqliteBackingStore`, not on yet), and then a damage takes the first copy only. */
+	* What the first copy remembers alone does not either: Chromium 159 can already keep each database in a file of its own (`IdbSqliteBackingStore`, not on yet), and then a damage takes the first copy only.
+	* The page is asked only now, after the first copy was found empty: it can have been deleted while this page loaded its reader, and the mark goes after it. */
 	async wasDeleted(first) {
-		return answered(first.remembers(), this.after).catch(() => false);
+		try {
+			return await answered(first.remembers(), this.after) && await answered(this.marked(), this.after, FOR_THE_PAGE) === false;
+		} catch {
+			return false;
+		}
 	}
 	/** The same store, whose questions have the time limit. Once it was silent it is not asked again: with 2,000 files that would take hours. */
 	patient(store) {
@@ -1106,15 +1112,21 @@ async function taken(part) {
 		...OPENING
 	});
 }
+/** Asks the page whether its mark is there now. */
+var isMarked = () => new Promise((said) => {
+	marked = said;
+	tell({ type: "marked" });
+});
+var marked = () => void 0;
 /** Nothing is loaded before the part is held, which takes no time when it is free. Else two tabs that share at once would load the same files at once, and the browser can break off one of
 * two downloads of a large file (net::ERR_CACHE_WRITE_FAILURE, where the file is too large for its cache), also that of the reader that has the part.
 * The core is made only once what lies there was loaded: it reads and writes there from its first moment on. */
-async function load(checking, keep, marked) {
+async function load(checking, keep) {
 	if (keep !== void 0) await taken(keep);
 	const python = await loadPython();
 	if (keep !== void 0) {
 		const format = python.runPython("from leafpeek.host.in_browser import KEPT_FORMAT; KEPT_FORMAT");
-		keeping = new Keeping(new Pair(copiesOf(keep), { marked }), folderOf(python.FS), format, (told) => tell({
+		keeping = new Keeping(new Pair(copiesOf(keep), { marked: isMarked }), folderOf(python.FS), format, (told) => tell({
 			type: "keeping",
 			...told
 		}));
@@ -1238,9 +1250,10 @@ function coreOf(python, checking) {
 	};
 }
 page.onmessage = ({ data }) => {
-	if (data.type === "load") load(data.checking, data.keep, data.marked).then((core) => reading.start(core)).catch((error) => reading.fail(error));
+	if (data.type === "load") load(data.checking, data.keep).then((core) => reading.start(core)).catch((error) => reading.fail(error));
 	else if (data.type === "share") reading.follow(data.pictures, data.browser);
 	else if (data.type === "begin") reading.begin();
+	else if (data.type === "marked") marked(data.is);
 	else if (data.type === "go_on") keeping?.goOn(data.answer);
 	else if (data.type === "finish") finish().catch(String).then((why) => tell({
 		type: "finished",
