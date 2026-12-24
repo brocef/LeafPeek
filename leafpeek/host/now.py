@@ -4,7 +4,8 @@
   words and whole numbers go into a sentence: never a seller, a title, a name or any other text read from the game.
 - **Calm:** a part is named once it has failed for one reason for `HOLDS` seconds, in at least two pictures, and no longer with the first picture in which it does not. Meanwhile the panel is only "in the
   picture". So nothing changes with every picture while the mouse moves, and nothing is shown that the last picture took back. Each part has a time of its own (`_failing`), and a sentence is made
-  of those that have failed for long enough: one that always fails is said, whatever comes and goes beside it.
+  of those that have failed for long enough: one that always fails is said, whatever comes and goes beside it. Covered rows are no fault, and change with every movement of the mouse: the words have a longer
+  time for them (`holds`), and do not say which they are.
 - **A panel that is not open** has no entry: that is no fault. One that is open has one from the first picture, also where nothing of it reads and it has no place. Where too many places look like item
   details (`gave_up`), nobody knows whether they are open, so they have an entry only once that is said.
 - **The status bar** has no sentences: the view's `values` say of each of its values whether it was read now, and how long ago.
@@ -121,15 +122,16 @@ def _kind(one: UnreadPart, panel: str, entries: Sequence[Mapping[str, Any]]) -> 
     return box if type(box) is int else 1, fits
 
 
-def _failing(panel: str, parts: Iterable[UnreadPart]) -> Iterable[tuple[Hashable, UnreadPart]]:
-    """Each part with what makes it the same one in the next picture: which words fit it, and the facts that they name. How far the reading came changes nothing. Parts that the
+def _failing(panel: str, parts: Iterable[UnreadPart]) -> Iterable[tuple[Hashable, tuple[UnreadPart, float]]]:
+    """Each part, and for how many seconds it must have failed, by what makes it the same one in the next picture: which words fit it, and the facts that they name. How far the reading came changes nothing. Parts that the
     words do not tell apart, such as two lines of the stats without a name, are counted: the first of them is the same as long as there is one."""
     entries, alike = _words()["panels"].get(panel, {}).get("parts", ()), Counter()
     for one in parts:
         box, fits = _kind(one, panel, entries)
-        named = tuple(_written(name, value) for name, value in one.facts if f"{{{name}}}" in entries[fits]["say"]) if fits < len(entries) else ()
+        words = entries[fits] if fits < len(entries) else {"say": ""}
+        named = tuple(_written(name, value) for name, value in one.facts if f"{{{name}}}" in words["say"])
         alike[box, fits, named] += 1
-        yield (panel, box, fits, named, alike[box, fits, named]), one
+        yield (panel, box, fits, named, alike[box, fits, named]), (one, words.get("holds", HOLDS))
 
 
 class Now:
@@ -139,7 +141,7 @@ class Now:
         """`panel_of`: each reader's panel, by the reader's name."""
         self._panel_of = panel_of
         self._looked: Looked | None = None
-        self._found: tuple[Any, dict[Hashable, UnreadPart | Said]] = None, {}  # what the last picture gave, and what holds in it: the parts that fail, and what is read. Most pictures give the same again
+        self._found: tuple[Any, dict[Hashable, tuple[UnreadPart | Said, float]]] = None, {}  # what the last picture gave, and what holds in it, the parts that fail and what is read, with the seconds after which it is said. Most pictures give the same again
         self._since: dict[Hashable, float] = {}  # the same, each with the time of the first picture of those in a row in which it held
         self._made: tuple[Any, tuple[Said, ...]] = None, ()  # what the last sentences were made from, and they
         self._shown: tuple[tuple[str, ...], tuple[Said, ...]] = (), ()  # the panels that are open for certain, and what is said; replaced whole
@@ -160,13 +162,13 @@ class Now:
             self._found = given, dict(self._holding(*given))
         now = self._found[1]
         self._since = {one: min(self._since.get(one, looked.time), looked.time) for one in now}
-        long = tuple(one for one, since in self._since.items() if looked.time - since >= HOLDS)
+        long = tuple(one for one, since in self._since.items() if looked.time - since >= now[one][1])
         if (given, long) != self._made[0]:
-            self._made = (given, long), tuple(self._say([now[one] for one in long]))
+            self._made = (given, long), tuple(self._say([now[one][0] for one in long]))
         self._shown = known, self._made[1]
 
-    def _holding(self, unread: Sequence[UnreadPart], panels: Sequence[str], minimap: str | None, seller: bool | None, item: str | None) -> Iterable[tuple[Hashable, UnreadPart | Said]]:
-        """The parts that fail in one picture, and what is read of the panels of which none does."""
+    def _holding(self, unread: Sequence[UnreadPart], panels: Sequence[str], minimap: str | None, seller: bool | None, item: str | None) -> Iterable[tuple[Hashable, tuple[UnreadPart | Said, float]]]:
+        """The parts that fail in one picture, and what is read of the panels of which none does, as `_found` has them."""
         parts: dict[str, list[UnreadPart]] = {panel: [] for panel in panels}
         for one in unread:
             parts[self._panel_of.get(one.reader, one.reader)].append(one)
@@ -180,7 +182,7 @@ class Now:
             if its:
                 yield from _failing(panel, its)
             elif whole.get(panel) is not None:
-                yield (reads := Said(panel, "", _words()["panels"][panel]["reads"][whole[panel]])), reads
+                yield (reads := Said(panel, "", _words()["panels"][panel]["reads"][whole[panel]])), (reads, HOLDS)
 
     def _say(self, long: Iterable[UnreadPart | Said]) -> Iterable[Said]:
         """What is said of all that has held for long enough."""

@@ -6,6 +6,8 @@
 #   The first entry that fits counts, and a panel's sentences come in this order. `with`: only for a part that has this fact.
 #   `many`: for several parts of one kind. `do`: what the player can do. `short`: for a place with room for 48 letters, such as the overlay; without it
 #   nothing is said there, since it is no fault (something covers a row), or would stay for as long as the player is on a map.
+#   `holds`: for how many seconds it must have been so, instead of 1. The item details and the mouse cover other rows with every movement, so of those it is said only where some
+#   stay covered, and not which: with their numbers the sentence changed all the time.
 # - {item} is "the item" or "the worn item", {count} how many parts; any other name in braces is that fact of the parts.
 
 other: {say: This part does not read., many: "{count} parts do not read."}
@@ -45,8 +47,8 @@ panels:
       - {part: seller, codes: [unread], say: The seller's name does not read., short: The seller's name does not read}
       - {part: row, codes: [in_view], with: row, say: "Row {row} from the top does not read, though nothing covers it.", many: "Rows {row} from the top do not read, though nothing covers them.",
          short: "Row {row} of the shop does not read", short_many: "{count} rows of the shop do not read"}
-      - {part: row, codes: [perhaps_covered], with: row, say: "Row {row} from the top does not read.", many: "Rows {row} from the top do not read."}
-      - {part: row, codes: [covered], with: row, say: "Something covers row {row} from the top.", many: "Something covers rows {row} from the top."}
+      - {part: row, codes: [perhaps_covered], holds: 5, say: Some of the list does not read.}
+      - {part: row, codes: [covered], holds: 5, say: Something covers some of the list.}
   minimap:
     title: Minimap
     reads: {all: The map's name is read.}

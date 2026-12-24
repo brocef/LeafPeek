@@ -109,12 +109,12 @@ SENTENCES = [
     ([part("requirement", "unread", box=1, need="level")], "The level that the item needs does not read.", "", "The level the item needs does not read"),
     ([part("requirement", "unread", box=1, need="level"), part("requirement", "unread", box=1, need="str")], "The level and STR that the item needs do not read.", "", "2 of the item's needs do not read"),
     ([part("jobs", "unread", box=1)], "The row with the jobs of the item does not read.", "", "The row of the item's jobs does not read"),
-    ([row(3)], "Something covers row 3 from the top.", "", ""),
-    ([row(2), row(3), row(4)], "Something covers rows 2, 3 and 4 from the top.", "", ""),
+    ([row(3)], "Something covers some of the list.", "", ""),
+    ([row(2), row(3), row(4)], "Something covers some of the list.", "", ""),
     ([row(3, "in_view")], "Row 3 from the top does not read, though nothing covers it.", "", "Row 3 of the shop does not read"),
     ([row(1, "in_view"), row(3, "in_view")], "Rows 1 and 3 from the top do not read, though nothing covers them.", "", "2 rows of the shop do not read"),
-    ([row(5, "perhaps_covered")], "Row 5 from the top does not read.", "", ""),
-    ([row(5, "perhaps_covered"), row(6, "perhaps_covered")], "Rows 5 and 6 from the top do not read.", "", ""),
+    ([row(5, "perhaps_covered")], "Some of the list does not read.", "", ""),
+    ([row(5, "perhaps_covered"), row(6, "perhaps_covered")], "Some of the list does not read.", "", ""),
     ([UnreadPart("player_shop", "seller", "unread")], "The seller's name does not read.", "", "The seller's name does not read"),
     ([UnreadPart("minimap", "map", "unreadable")], "The map's name does not read.", "", ""),
     ([UnreadPart("minimap", "map", "not_in_table")], "The map's name, as read, is not in LeafPeek's list.", "", ""),
@@ -176,7 +176,8 @@ def test_a_panel_that_is_not_open_has_no_entry():
 
 def test_nothing_is_said_to_be_read_beside_a_part_that_does_not():
     player = Player()
-    assert player.rest(["player_shop"], row(2), player_shop=shop()) == {"player_shop": ["Something covers row 2 from the top."]}
+    assert player.rest(["player_shop"], row(2), player_shop=shop()) == {"player_shop": []}  # covered, which is said later
+    assert player.rest(["player_shop"], row(6, "in_view"), player_shop=shop()) == {"player_shop": ["Row 6 from the top does not read, though nothing covers it."]}
     assert player.rest(["descriptions"], KNOCKBACK, equipment_numbers=item(stats=None)) == {"descriptions": ["“Knockback Chance” of the item does not read."]}
 
 
@@ -202,10 +203,10 @@ def test_the_values_of_an_identity_check_say_nothing():
 
 
 def test_the_hovered_item_comes_before_the_worn_one_and_what_can_be_done_first():
-    said = Player().rest(["descriptions", "player_shop"], part("name", "letters_unread", box=2), KNOCKBACK, POINTER, row(1), player_shop=shop(None))
+    said = Player().rest(["descriptions", "player_shop"], part("name", "letters_unread", box=2), KNOCKBACK, POINTER, row(1, "in_view"), player_shop=shop(None))
     assert said == {"descriptions": ["The mouse pointer lies on the line of the name of the item, which does not read. Move the mouse a little up or down.",
                                      "“Knockback Chance” of the item does not read.", "The name of the worn item does not read."],
-                    "player_shop": ["The seller's name does not read.", "Something covers row 1 from the top."]}
+                    "player_shop": ["The seller's name does not read.", "Row 1 from the top does not read, though nothing covers it."]}
 
 
 @pytest.mark.parametrize("pace", [0.2, 0.5, 1.3])
@@ -244,6 +245,28 @@ def test_what_always_fails_is_said_though_something_else_fails_in_every_second_p
     assert said == [[SIX], [SIX], *[["Rows 3 and 6 from the top do not read, though nothing covers them."]] * 2]  # n = 8 read it
     assert player.see(["player_shop"], row(6, "in_view"), player_shop=shop()) == {"player_shop": [SIX]}  # at once: row 3 reads
     assert player.see(["player_shop"], row(3, "in_view"), player_shop=shop()) == {"player_shop": []}
+
+
+COVERED = "Something covers some of the list."
+
+
+@pytest.mark.parametrize("code, sentence", [("covered", COVERED), ("perhaps_covered", "Some of the list does not read.")])
+@pytest.mark.parametrize("pace", [0.25, 0.5, 1.5])
+def test_covered_rows_are_said_only_where_some_stay_covered_and_the_same_whichever_they_are(pace, code, sentence):
+    """The item details and the mouse cover other rows with every movement, which is no fault. In 676 seconds of real shopping the card changed three times as often with a second and the rows' numbers."""
+    player, moves = Player(), [(5, 6), (6,), (6, 7), (3, 4, 5, 6)]
+    said = [player.see(["player_shop"], *(row(k, code) for k in moves[n % 4]), player_shop=shop(), seconds=pace)["player_shop"] for n in range(40)]
+    quiet = next(n for n in range(40) if n * pace >= 5)
+    assert said == [[]] * quiet + [[sentence]] * (40 - quiet)
+    assert player.see(["player_shop"], player_shop=shop(), seconds=pace) == {"player_shop": []}  # at once: nothing covers it any more
+    for n in range(40):  # one short look at an item after the other
+        assert player.see(["player_shop"], *([row(1 + n % 6, code)] if n % 3 else []), player_shop=shop(), seconds=pace) != {"player_shop": [sentence]}
+
+
+def test_a_fault_beside_covered_rows_is_said_as_soon_as_ever():
+    player = Player()
+    said = [player.see(["player_shop"], row(1 + n % 5), row(6, "in_view"), player_shop=shop())["player_shop"] for n in range(12)]
+    assert said == [[]] * 2 + [[SIX]] * 8 + [[SIX, COVERED]] * 2
 
 
 def test_a_line_without_a_name_is_said_though_it_is_another_line_each_time():

@@ -13,6 +13,19 @@ Branch `host-now`, after daff1a8c. Not merged. Each point is a commit of its own
 - **The seller's sentence** no longer stands twice on the Overview.
 - **A line of a test that tested nothing** is an assertion now.
 
+A second reviewer read 3,615 stored pictures on Windows. After that:
+
+- **The map's name** "as read, is not in LeafPeek's list". The old words said that LeafPeek does not know the map, over maps that it knows: a letter was misread.
+- **A seller that read before:** for up to 2 seconds the Market Analyzer goes by the visit and says nothing of the seller. The mark covers this too, and has a test.
+- **Covered rows** made the card restless, more so after each part had its own time. They are said after 5 seconds, and without their numbers.
+
+| 488 real shopping pictures of 2026-12-19 | Changes of the sentences a minute, 614 s | The same, 62 s |
+|---|---|---|
+| before this round | 4.6 | 11.6 |
+| each part with its own time, rows by number | 9.2 | 18.3 |
+| covered rows without numbers, after 1 second | 7.8 | 14.5 |
+| covered rows without numbers, after 5 seconds | 2.9 | 7.7 |
+
 ## Autonomous decisions
 
 1. **The mark replaces `explains` in `plugin.yaml`.** Nothing had been released with it. It is smaller for an author: one word around the part, with entries of `state.unread`.

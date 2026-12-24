@@ -179,6 +179,7 @@ known, though ("Keys that a display must know", below).
 - `short` is the same in at most 48 letters. It is `""` for what is no fault, such as a row under the item details: a place with little room then says nothing.
 - **The words are complete.** Show them as they are; they are in `leafpeek/reasons.yaml`. They never hold text from the game.
 - **They are calm.** A part is named once it has failed for one reason for a second, and no longer with the first picture in which it does not. What comes and goes beside it does not hold it up.
+  That rows of a shop are covered is said after five seconds, and without their numbers, since the item details cover other rows with every movement of the mouse.
 - `told_by` names the plugins that run and tell all of it themselves in what they draw now. `when` has the groups that must be shown (`true`) or hidden (`false`) for that, as a part's `when`; a plugin can be there
   more than once. A display that shows that panel leaves the sentence out, so that the player does not read it twice. The overlay does so while the plugin's card is open. LeafPeek's page shows all sentences on
   its Overview, and leaves the parts named in `explains` out of the plugins' cards there.
