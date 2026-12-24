@@ -60,6 +60,7 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 - **In step 4 or 5** the domain is as it was. A change of the database stays, and the version that is online goes on working with it. Put right what failed, and run the command again.
 - **After step 6** the new version is live, and the command does not undo that. It prints the one line that goes back (`vercel rollback`), or, when there is no version before, the one that takes the site offline.
 - **Do not go back to a version before the one with two copies of the players' data** (merged after 2026-12-23), not even for a short time. It knows only the first copy. Where a browser has just lost that one, it begins with nothing, and what it saves then wins over the whole second copy later.
+- **Before the site goes forward again after `vercel rollback`** to a version from before `shared/names-of-cookies.ts`, raise `NUMBER` in that file. Else a cookie from before could open the account of whoever was signed in then.
 
 **Ctrl+C** stops it at the end of the step. A second one stops it at once, and may leave a folder `leafpeek-site-…` among the temporary files.
 

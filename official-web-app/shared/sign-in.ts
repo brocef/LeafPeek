@@ -1,16 +1,17 @@
 // Signing in with Discord, or in local development with a name alone, through Supabase Auth, which keeps the accounts and the sign-ins. The only file that imports Supabase's packages: everything
 // else asks the functions here. This server stands between the page and Supabase, so no script of a page ever sees a token.
+import { randomBytes } from "node:crypto";
 import { createServerClient, parseCookieHeader, serializeCookieHeader } from "@supabase/ssr";
 import { isAuthApiError, isAuthSessionMissingError, type User } from "@supabase/supabase-js";
 import { log } from "./log.ts";
 import { nameFrom } from "./names.ts";
+import { isAttempt, isSession, isWhole, NOW, outward, PREFIX, readCookies } from "./names-of-cookies.ts";
 import { partOf } from "./part.ts";
 import type { Problem } from "./problems.ts";
 import { readSettings } from "./settings.ts";
 
-/** The front of every cookie's name. Browsers take a cookie named __Host-… only from this host, over https, for the whole site. */
-const PREFIX = "__Host-leafpeek";
 const MARKS = { httpOnly: true, secure: true, sameSite: "lax", path: "/" } as const;
+const LONGEST = 400 * 24 * 60 * 60; // seconds for which browsers keep a cookie at most, as the library has it too
 
 /** Milliseconds that one question to Supabase may take, and all of them together for one request of a player. The library alone would try for 25 seconds, in proxy.ts and again for the page. */
 const QUESTION_LIMIT = 10_000;
@@ -61,11 +62,19 @@ const asker = (request: Headers, until: number) => async (to: string | URL | Req
   return whetherSignedIn && !answer.ok ? refusalOfPlayer(answer) : answer;
 };
 
-/** Supabase's library for one request: it reads the request's cookies, and gathers those to set. */
-function open(request: Headers) {
+const clear = (name: string) => serializeCookieHeader(name, "", { ...MARKS, maxAge: 0 });
+
+/** Supabase's library for one request: it reads the request's cookies, and gathers those to set. It knows the sign-in under one name, and the browser each under its own (names-of-cookies.ts).
+ * @param isNew for beginning and ending a sign-in: the library does not see the one that was there */
+function open(request: Headers, isNew = false) {
   const { supabaseUrl, supabaseKey } = readSettings(process.env);
-  const held = new Map(parseCookieHeader(request.get("cookie") ?? "").filter(({ name }) => name.startsWith(PREFIX)).map(({ name, value }) => [name, value]));
-  const changed = new Map<string, string>();
+  const { text: before, library: held, left } = readCookies(parseCookieHeader(request.get("cookie") ?? "").map(({ name, value = "" }) => ({ name, value })));
+  const [text, whole] = [isNew ? randomBytes(16).toString("hex") : before, isNew || isWhole(held)];
+  if (isNew) for (const name of [...held.keys()].filter(isSession)) {
+    held.delete(name);
+    left.push(outward(name, before));
+  }
+  const changed = new Map<string, string>(); // by the browser's names
   const until = Math.min(Number(request.get(UNTIL)) || Infinity, Date.now() + REQUEST_LIMIT);
   const ask = asker(request, until);
   const { auth } = createServerClient(supabaseUrl, supabaseKey, {
@@ -74,17 +83,26 @@ function open(request: Headers) {
       getAll: () => [...held].map(([name, value]) => ({ name, value })),
       setAll: (cookies) => {
         for (const { name, value, options } of cookies) {
-          if (options.maxAge === 0) held.delete(name);
+          const removes = options.maxAge === 0;
+          // The library removes the attempts too when a sign-in ends. By the time that this answer arrives they can be of the next one.
+          if (removes && (isAttempt(name) ? !isNew : !whole)) continue;
+          if (removes) held.delete(name);
           else held.set(name, value);
-          changed.set(name, serializeCookieHeader(name, value, options));
+          changed.set(outward(name, text), serializeCookieHeader(outward(name, text), value, options));
         }
       },
     },
     global: { fetch: ask },
   });
   return {
-    auth, ask, held, until,
+    auth, ask, until,
     cookies: () => [...changed.values()],
+    /** What clears the sign-ins that count no more. */
+    clearLeft: () => left.map(clear),
+    /** The cookies of a new sign-in that has ended well. `-now` comes first: a browser takes them one after the other, and a request that leaves in between must not bring the new ones as left over. */
+    begun: () => [serializeCookieHeader(NOW, text!, { ...MARKS, maxAge: LONGEST }), ...changed.values(), ...[...left, ...[...held.keys()].filter(isAttempt)].map(clear)],
+    /** What the browser will send from now on, for whoever reads this request after us. */
+    header: () => [...(text === null ? [] : [[NOW, text]]), ...[...held].map(([name, value]) => [outward(name, text), value])].map(([name, value]) => `${name}=${encodeURIComponent(value!)}`).join("; "),
     /** Waits for this until the request's time is over, and fails then. The library waits between its tries, which no signal ends. */
     inTime<T>(answer: Promise<T>): Promise<T> {
       const over = limit(until - Date.now());
@@ -93,9 +111,9 @@ function open(request: Headers) {
         over.addEventListener("abort", () => fail(over.reason));
       })]);
     },
-    /** Removes every cookie of ours that the browser still has. */
+    /** Removes the sign-in from the browser, when it is there with all its pieces. */
     forget() {
-      for (const name of held.keys()) changed.set(name, serializeCookieHeader(name, "", { ...MARKS, maxAge: 0 }));
+      if (whole) for (const name of [...held.keys()].filter(isSession).map((name) => outward(name, text))) changed.set(name, clear(name));
     },
   };
 }
@@ -110,7 +128,7 @@ function refused(problem: Problem, cookies: string[] = []): Step {
 /** Begins a sign-in: the address at Discord to send the browser to, and the cookies that tie the attempt to this browser. */
 export async function startSignIn(request: Headers): Promise<Step> {
   try {
-    const { auth, ask, cookies } = open(request);
+    const { auth, ask, cookies } = open(request, true);
     const { data } = await auth.signInWithOAuth({
       provider: "discord",
       // "none" skips Discord's page for a player who allowed this application before.
@@ -141,9 +159,9 @@ export async function finishSignIn(request: Headers, query: URLSearchParams): Pr
   if (isOver(code)) return refused("expired");
   const given = query.get("code");
   if (!given || query.has("error")) return refused("failed");
-  const { auth, cookies } = open(request);
+  const { auth, cookies, begun } = open(request, true);
   const { error } = await auth.exchangeCodeForSession(given).catch((error) => ({ error }));
-  if (!error) return { to: "/", cookies: cookies() };
+  if (!error) return { to: "/", cookies: begun() };
   if (isOver(error.code)) return refused("expired", cookies());
   log("a sign-in broke off", { error });
   return refused(error.code ? "failed" : "database", cookies()); // without a code it says nothing of this attempt
@@ -157,10 +175,10 @@ export async function signInByName(request: Headers, typed: string | null): Prom
   if (!readSettings(process.env).nameSignIn) throw new Error("nobody signs in with a name alone here");
   const name = nameFrom(typed);
   if (!name) return { to: "/sign-in?problem=name", cookies: [] };
-  const { auth, cookies } = open(request);
+  const { auth, begun } = open(request, true);
   await auth.admin.createUser({ ...accountOfName(name), email_confirm: true }); // fails when it is there, and that is as good
   const { error } = await auth.signInWithPassword(accountOfName(name));
-  if (!error) return { to: "/", cookies: cookies() };
+  if (!error) return { to: "/", cookies: begun() };
   log("a sign-in with a name broke off", { error });
   return failed("database");
 }
@@ -203,15 +221,16 @@ export async function currentPlayer(request: Headers): Promise<Player | "nobody"
 }
 
 /** Renews the sign-in of a request when its pass is about to run out, for proxy.ts. Gives the request's headers with the new cookies and the end of its time, for all that comes
- * after, and the cookies for the browser. */
+ * after, and the cookies for the browser, which also clear the sign-ins that count no more. */
 export async function renew(request: Headers): Promise<{ headers: Headers; cookies: string[] }> {
   const headers = new Headers(request);
   headers.delete(UNTIL); // a browser's own
-  const { auth, held, until, cookies, inTime } = open(headers);
+  const { auth, until, cookies, clearLeft, header, inTime } = open(headers);
   await inTime(auth.getClaims()).catch(() => undefined); // a cookie that is none of ours, or no time left. Whoever asks who is signed in hears of it
   headers.set(UNTIL, String(until));
-  if (cookies().length > 0) headers.set("cookie", [...held].map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join("; "));
-  return { headers, cookies: cookies() };
+  const changed = [...cookies(), ...clearLeft()];
+  if (changed.length > 0) headers.set("cookie", header());
+  return { headers, cookies: changed };
 }
 
 const stillSignedIn: Step = { to: "/?problem=still_signed_in#/profile", cookies: [] };

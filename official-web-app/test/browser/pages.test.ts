@@ -11,7 +11,7 @@ import { newPlayer } from "../discord.ts";
 import { holdsFor } from "../firewall.ts";
 import { makeVersion } from "../reader.ts";
 import { Server } from "../server.ts";
-import { Visitor } from "../visitor.ts";
+import { ONLY_NOW, Visitor } from "../visitor.ts";
 import { expire, fiveMinutes, hearsNews, ourCookies as cookiesOf, startChromium, visitorOf } from "./chromium.ts";
 import { Front, NAMES, NEIGHBOUR } from "./front.ts";
 
@@ -107,7 +107,7 @@ it("a player signs in, sees the name in a second tab too, and signing out in the
   await nameOf(first).click();
   await heading(first, "Profile");
   await Promise.all([first, second].map((page) => page.waitForURL(SIGN_IN)).concat(button(first, "Sign out")));
-  expect(await ourCookies()).toEqual([]);
+  expect((await ourCookies()).map(({ name }) => name)).toEqual(ONLY_NOW);
   await Promise.all([isSignedIn(second), signIn(first)]);
 });
 
@@ -212,7 +212,7 @@ it("a neighbouring host can neither sign a player in to its own account nor use 
   expect([news.status(), "leafpeek-news" in news.headers(), read]).toEqual([403, false, [0]]); // and its page is not even told that it was refused
   const [answer] = await Promise.all([other.waitForResponse("**/sign-out/everywhere"), button(other, "Win a prize")]);
   expect(answer.status()).toBe(403);
-  expect((await answer.request().allHeaders()).cookie).toMatch(/__Host-leafpeek(\.0)?=/);
+  expect((await answer.request().allHeaders()).cookie).toMatch(/__Host-leafpeek-in1-[0-9a-f]{32}(\.0)?=/);
   await page.reload();
   await isSignedIn(page);
 });

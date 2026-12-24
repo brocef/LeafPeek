@@ -37,11 +37,14 @@ export const partOn = ({ html }: Answer): string | undefined => html.match(/\\"p
 /** The name of the player that LeafPeek's interface on this page says is signed in; undefined without the interface. */
 export const nameOn = ({ text }: Answer): string | undefined => text.match(/Signed in as\n+([^\n]+)/)?.[1];
 
-/** The sign-in's cookie. A long one stands in several, whose names end in .0, .1 and so on. */
-const SESSION = /^__Host-leafpeek(\.\d)?$/;
+/** Every name that a cookie of ours may have: the sign-in, which a long one holds in several, whose names end in .0, .1 and so on; which one counts; and an attempt that is under way. */
+const NAMES = /^__Host-leafpeek(-in1-[0-9a-f]{32}(\.\d)?|-now1|(-flow-[\w-]+|-flows)?-code-verifier|(\.\d)?)$/;
 type Session = { access_token: string; refresh_token: string; expires_at: number; user: { id: string } };
 
 type Request = { method?: string; origin?: string | null; headers?: Record<string, string>; body?: string };
+
+/** What is left in a browser after a sign-out: the text of a sign-in that is gone. */
+export const ONLY_NOW = ["__Host-leafpeek-now1"];
 
 /** What a browser with this visitor's cookies sends as its `Cookie`. */
 export const cookieOf = ({ cookies }: Visitor) => [...cookies].map(([name, value]) => `${name}=${value}`).join("; ");
@@ -89,16 +92,33 @@ export class Visitor {
 
   #keep(line: string): void {
     const [, name, value, marks] = line.match(/^([^=]+)=([^;]*)(.*)$/)!;
-    expect(name).toMatch(/^__Host-leafpeek/);
+    const isCleared = /Max-Age=0\b/.test(marks!);
+    expect(isCleared ? name!.replace(/-(now|in)\d+/, "-$11") : name).toMatch(NAMES); // those of another number are only ever cleared
     expect(marks!.split("; ").slice(1).filter((mark) => !/^Max-Age=\d+$/.test(mark)).sort(), line).toEqual(["HttpOnly", "Path=/", "SameSite=Lax", "Secure"]);
-    if (/Max-Age=0\b/.test(marks!)) return void this.cookies.delete(name!);
+    if (isCleared) return void this.cookies.delete(name!);
     this.cookies.set(name!, value!);
     Visitor.secrets.add(value!);
   }
 
+  /** The name of the cookies of the sign-in that counts. */
+  get sessionName(): string {
+    const now = this.cookies.get("__Host-leafpeek-now1");
+    return now === undefined ? "__Host-leafpeek" : `__Host-leafpeek-in1-${now}`;
+  }
+  /** The names of all of them that are there. */
+  get sessionNames(): string[] {
+    const { sessionName } = this;
+    return [...this.cookies.keys()].filter((name) => name === sessionName || /^\.\d$/.test(name.replace(sessionName, "")));
+  }
+
+  /** The names of all cookies that are there. */
+  get names(): string[] {
+    return [...this.cookies.keys()].sort();
+  }
+
   /** What the sign-in's cookie holds; undefined without one, or when it is none. */
   get session(): Session | undefined {
-    const value = [...this.cookies].filter(([name]) => SESSION.test(name)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([, value]) => value).join("");
+    const value = this.sessionNames.sort().map((name) => this.cookies.get(name)).join("");
     try {
       return JSON.parse(stringFromBase64URL(value.replace(/^base64-/, "")));
     } catch {
@@ -108,8 +128,8 @@ export class Visitor {
 
   /** Puts another in its place, or none. */
   set session(session: Session | undefined) {
-    for (const name of [...this.cookies.keys()].filter((name) => SESSION.test(name))) this.cookies.delete(name);
-    if (session) for (const { name, value } of createChunks("__Host-leafpeek", `base64-${stringToBase64URL(JSON.stringify(session))}`)) this.cookies.set(name, value);
+    for (const name of this.sessionNames) this.cookies.delete(name);
+    if (session) for (const { name, value } of createChunks(this.sessionName, `base64-${stringToBase64URL(JSON.stringify(session))}`)) this.cookies.set(name, value);
   }
 
   /** As when an hour has passed: the pass counts no more, and has to be renewed. */

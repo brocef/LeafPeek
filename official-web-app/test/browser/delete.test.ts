@@ -7,7 +7,8 @@ import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
 import { DEVELOPMENT_KEY } from "../settings.ts";
-import { expire, hearsNews, ourCookies, startChromium } from "./chromium.ts";
+import { ONLY_NOW } from "../visitor.ts";
+import { expire, hearsNews, namesOfCookies, ourCookies, startChromium } from "./chromium.ts";
 import { Front, NAMES } from "./front.ts";
 
 const HOME = "https://play.example/";
@@ -118,7 +119,7 @@ describe("the account", () => {
     await page.waitForURL(`${SIGN_IN}?problem=deleted`);
     await says(DONE);
     expect(await page.getByRole("alert").filter({ hasText: /\S/ }).count()).toBe(0); // it is no warning
-    expect([await kept(), await isThere(), await ourCookies(context)]).toEqual([[[OTHER], [OTHER]], false, []]);
+    expect([await kept(), await isThere(), await namesOfCookies(context)]).toEqual([[[OTHER], [OTHER]], false, ONLY_NOW]);
   });
 
   it("stays with everything when the player keeps it, presses Escape or leaves", async () => {
@@ -180,7 +181,7 @@ describe("the account", () => {
         await expire(context);
         expect(await button("Keep my account").count()).toBe(0); // nobody can promise that now
         await press("Not now"); // the page follows the news again
-        await page.evaluate(() => dispatchEvent(new Event("online")));
+        await page.evaluate(() => dispatchEvent(new Event("online"))).catch(() => undefined); // it may have gone to the sign-in page by itself already
       }
       await page.waitForURL(`${SIGN_IN}?problem=perhaps_deleted`);
       await says(PERHAPS);
@@ -224,7 +225,7 @@ it("the data of this player alone go also while the sign-in is away, and the acc
   await says(/^This deletes what LeafPeek keeps for you in this browser \(3 MB\): /);
   await press("Delete my data here");
   await page.waitForURL(`${SIGN_IN}**`);
-  expect([await kept(), await isThere(), await ourCookies(context)]).toEqual([[[OTHER], [OTHER]], true, []]);
+  expect([await kept(), await isThere(), await namesOfCookies(context)]).toEqual([[[OTHER], [OTHER]], true, ONLY_NOW]);
 });
 
 describe("the privacy page", () => {
