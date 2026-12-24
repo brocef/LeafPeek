@@ -113,6 +113,45 @@ def test_a_row_read_again_does_not_make_the_rows_that_wait_new():
     assert game.look("A.....") == "A....."  # also once the page was left again
 
 
+def test_rows_that_wait_are_kept_while_nothing_speaks_against_them():
+    """Page 2 is looked at twice, and in between only a row of page 1 reads that was not known: it says nothing for A and B, and nothing against them."""
+    looks = ("AB....",), ("GHIJKL", SECOND), (".....F",), ("GHIJKL", SECOND)
+    assert play(*looks, ("A.....",), ("A....F",))[2:] == [".....F", "GHIJKL", "Ab....", "Ab...F"]
+    assert play(*looks, (".....F",), (".B....",))[4:] == [".....F", "aB...f"]
+    assert play(*looks, ("..C...",), ("GHIJKL", SECOND), ("..C...",), (".B...F",))[4:] == ["..C...", "GHIJKL", "..C...", "aBc..F"]  # three times
+
+
+def test_rows_from_before_the_page_was_last_left_come_back_only_with_the_bar():
+    """They are too old a sign of which page it is: another one can have a row like theirs."""
+    looks = ("AB....",), ("GHIJKL", SECOND), (".....F",), ("GHIJKL", SECOND)
+    assert play(*looks, ("A.....", HIDDEN), (".B....", FIRST))[4:] == ["A.....", "aB...."]
+    assert play(*looks, (".....F", HIDDEN), ("A.....", HIDDEN), ("......", FIRST), ("A.....", FIRST))[4:] == [".....F", "A.....", "......", "Ab...."]
+    assert play(*looks, ("A.....",), (".B....", HIDDEN))[4:] == ["Ab....", "aB...."]
+    assert play(*looks, ("A.....",), ("GHIJKL", SECOND), ("A.....", HIDDEN))[4:] == ["Ab....", "GHIJKL", "Ab...."]  # read again, they are as good a sign as any
+
+
+def test_rows_that_wait_are_given_up_once_one_reads_otherwise():
+    looks = ("AB....",), ("GHIJKL", SECOND), (".....F",), ("GHIJKL", SECOND)
+    assert play(*looks, ("X.....",), (".B....",), (".....F",))[4:] == ["X.....", "xB....", "xb...F"]
+
+
+def test_a_newer_row_does_not_vouch_for_older_ones_it_was_never_read_with():
+    """A and B were read more than a minute ago, and F just now. Each goes by its own readings."""
+    game = Looks()
+    for rows, bar, seconds in (("AB....", FIRST, 0.5), ("GHIJKL", SECOND, 61), (".....F", FIRST, 0.5), ("GHIJKL", SECOND, 0.5)):
+        game.look(rows, bar, seconds=seconds)
+    assert game.look(".....F") == ".....F" and game.look("A.....") == "A....f" and game.look(".B....") == "aB...f"
+    game = Looks()
+    for rows, bar, seconds in (("AB....", FIRST, 0.5), ("GHIJKL", SECOND, 61), (".....F", FIRST, 0.5), ("GHIJKL", SECOND, 0.5)):
+        game.look(rows, bar, seconds=seconds)
+    assert game.look("A....F") == "A....F"  # B is above F, but was read before it
+
+
+def test_rows_that_wait_without_a_seller_are_given_up_once_others_read():
+    """They can be of another shop with the same title, so they are kept no longer than before."""
+    assert play(("AB....", FIRST, None), ("..X...", FIRST, None), ("..X...", FIRST, None), ("A.....", FIRST, None))[1:] == ["..X...", "..X...", "A....."]
+
+
 def test_what_went_unseen_is_shown_until_a_row_differs():
     """The price of the rule: B went while page 2 was open. It was decided on 2026-12-24, since these rows are marked."""
     game, shown = back("A.....", 1)
@@ -210,7 +249,8 @@ def test_old_rows_without_a_page_s_name_still_wait_once_they_have_it():
     game = Looks()
     game.look("ABC...")
     game.look("...DEF", HIDDEN, seconds=61)
-    assert game.look("...D..", FIRST) == "...D.." and game.look(".....F", FIRST) == "abcdeF"
+    assert game.look("...D..", FIRST) == "...D.." and game.look(".....F", FIRST) == "...deF"  # A to C were never read with F
+    assert game.look("..C...", FIRST) == "abCdef"
 
 
 # No row and no bar
@@ -306,10 +346,17 @@ def test_a_second_shop_whose_seller_does_not_read_shows_nothing_of_the_first(tit
 def test_a_covered_seller_needs_the_title_and_a_row_that_agree():
     game = Looks()
     game.look("ABCDEF")
-    assert game.look("A.....", FIRST, None) == "Abcdef" and not any(one.left for one in game.shop.rows)
+    assert game.look("A.....", FIRST, None) == "Abcdef" and [one.left for one in game.shop.rows] == [False] + [True] * 5  # from the first picture on
     assert game.look("..C...", HIDDEN, None) == "abCdef" and [one.left for one in game.shop.rows] == [True, True, False, True, True, True]
     assert game.look("......", FIRST, None) == "......" and game.look("A.....", FIRST, None, None) == "A....."
     assert game.look("......") == "......" and game.look("A.....") == "Abcdef"  # Ann's again: in between it can have been another's
+
+
+def test_after_a_picture_without_seller_and_title_a_row_must_agree():
+    game = Looks()
+    game.look("ABCDEF")
+    game.look("......", FIRST, None, None)
+    assert game.look("......") == "......" and game.look(".....F") == "abcdeF"
 
 
 def test_what_is_read_while_the_seller_is_covered_is_not_kept():
@@ -323,6 +370,23 @@ def test_a_shop_whose_seller_never_reads_goes_by_its_title():
     assert play(*looks)[1:] == ["Abcdef", "......"]
     assert play(*looks, ("...D..", FIRST, "Ann"))[3] == "abcDef" and play(*looks, ("X.....", FIRST, "Bob"), ("......", FIRST, "Bob"))[3:] == ["X.....", "x....."]
     assert play(("ABCDEF", FIRST, None, None), ("A.....", FIRST, None, None))[1] == "A....."  # neither reads
+
+
+def test_a_shop_whose_seller_was_not_read_can_be_another_in_the_next_picture():
+    """Two shops can have the same title and one row alike. So a row read without the seller is marked as left at once, whoever sells in the next picture."""
+    for seller in (None, "Bob"):
+        game = Looks()
+        game.look("ABCDEF", FIRST, None)
+        assert game.look("A.....", FIRST, seller) == "Abcdef" and [one.left for one in game.shop.rows] == [False] + [True] * 5
+        assert game.look("A.....", FIRST, seller) == "Abcdef" and all(one.left for one in game.shop.rows[1:])
+        assert game.look("ABCDEF", FIRST, seller) == "ABCDEF" and game.look("A.....", FIRST, seller) == "Abcdef"
+        assert any(one.left for one in game.shop.rows) is (seller is None)  # with the seller read in both, nothing was left
+
+
+@pytest.mark.parametrize("bar", [FIRST, HIDDEN])
+def test_without_the_seller_a_row_that_was_never_read_there_brings_back_none(bar):
+    """The next shop has the title too, and no row of the first one."""
+    assert play(("AB....", FIRST, None), ("..X...", bar, None), ("..X...", bar, None))[1:] == ["..X..."] * 2
 
 
 def test_a_covered_seller_brings_back_no_other_page_than_one_that_a_row_speaks_for():

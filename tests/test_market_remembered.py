@@ -80,6 +80,15 @@ def test_a_row_of_a_page_that_was_left_is_marked_at_once_until_it_is_read_again(
     assert cells(game.see(under(FIRST, 0, 5), bar=TOP)) == before
 
 
+def test_a_covered_row_is_marked_at_once_while_the_seller_s_name_is_covered_too():
+    """Another shop with the same title and the same first row can have been opened."""
+    game = Watched()
+    game.see(FIRST)
+    for _ in range(2):
+        after = cells(game.see(under(FIRST, 1, 2), seller=None))
+        assert [one[2].get("tone") for one in after] == [None, "remembered", "remembered", None, None, None]
+
+
 def test_a_covered_sold_row_still_says_so_in_words():
     game = Watched()
     game.see(FIRST)

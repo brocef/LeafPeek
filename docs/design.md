@@ -1720,18 +1720,21 @@ one picture only counts as a move; what it keeps then needs the bar read and unc
 thumb's rule (a later item) addresses. Since 2026-12-19 the bar is read more often, from its thumb alone, whatever covers the rest.
 
 **The covered rows of a player's shop** (`leafpeek/helpers/remembered.py`, asked by the owner 2026-12-23, decided 2026-12-24). `RememberedShop` follows the states and holds
-every page seen since the shop was opened. In doubt it shows nothing old and forgets nothing: the next sign brings the rows back. It is for showing only, never for storing.
+every page seen since the shop was opened. In doubt it shows nothing old, and what is known waits: the next sign brings the rows back. Only what speaks against them makes it forget. It is for showing only, never for storing.
 
 - **The bar names the page.** While the page is not left, its rows stay, also with every row covered. It counts as left once another page or no shop was in sight, a picture left the page
   in doubt, or the helper was told nothing for more than 2 seconds.
 - **A page that comes back needs a row that agrees,** and none that differs. Within 60 seconds of the page's newest reading that row brings back all of it. Later it speaks only for itself
   and those above it, since a row taken out moves only those below.
+- **A row speaks only for those that were certain together with it** when their page was left (2026-12-24). The others go on waiting: they are not given up because another row of the page was read
+  meanwhile, and that row does not vouch for them. Once the page was left a second time they come back only where the bar names the page, since a row from so long ago is a poor sign of which page it is.
 - **The price of that minute** (decided 2026-12-24): a row taken out while another page was open can be shown until a row differs. So a row of a page that was left says so (`left`), and
   is marked at once.
 - **With the bar covered** the page is the one where a row that is the only one of its kind there reads as before, and none otherwise. Where two pages fit, or only alike rows
   agree, nothing old is shown. With no row either, the item under the mouse counts on its own remembered row alone, and only where the page has it once.
 - **A row taken out or put in on any page** forgets them all. Rows read without the bar have no page's name until the bar reads together with one of them.
-- **Another shop:** another seller or title, or 2 seconds and two pictures without one. While a seller that was read is covered, the title and a row must both agree.
+- **Another shop:** another seller or title, or 2 seconds and two pictures without one. While a seller that was read is covered, the title and a row must both agree, and what is shown is marked from the first such picture on.
+  In a shop whose seller never read, each picture can be of another shop with the same title (2 of 58 titles belonged to two sellers): a row must agree each time, and rows that others replaced are given up.
 - **On 495 of Chrome's pictures from Windows** (`tools/count_remembered.py`), of the covered rows that were read before the web page kept 248 of 300 in other players' shops (172
   of 301 before) and 118 of 121 in the own shop (44 before). None was wrong. For 37 only the rule's own signs say which page it was. Of the 15 lost, 13 are in shops whose seller never reads.
 
