@@ -203,6 +203,7 @@ class Store:
     unread: str | None = None  # why the database last refused to be read, until it answers again
     clock: Callable[[], float] = time.time  # the Market Analyzer sets its own
     _unread_since: float | None = None  # when it refused last; None: it is asked at the next read
+    _usual_wait: int | None = None  # milliseconds a lock is waited for otherwise, while `hurry` holds
     _every: Names | None = None  # what is kept of all visits (`_all`), None until they are read
     _version: int | None = None  # what SQLite counted of other programs' writes when they were read
 
@@ -210,7 +211,6 @@ class Store:
         """Raises Damaged when the file is not a database it can use, and any other sqlite3.Error when it cannot be opened.
         The file is closed before any error leaves."""
         self._db = sqlite3.connect(str(path), check_same_thread=False)
-        self._usual_wait: int | None = None  # milliseconds a lock is waited for otherwise, while `hurry` holds
         self._db.execute(IN_MEMORY)
         try:
             self._check()
@@ -614,7 +614,8 @@ class Store:
         left, shops = [row[:5] for row in found.values()], []
         dates = Dates(left, self.clock())
         while left:
-            shop = list(same_shop(left, None, None, left[0][3], dates))
+            _, _, _, began, seen = left[0]
+            shop = list(same_shop(left, None, None, min(began, seen), dates))  # by its dates it can end before it began: the clock was set back meanwhile
             left = left[len(shop):]
             shops.append([({"visit": visit, "time": dates.right(visit, began), "seller": seller, "server": server, "title": title, "channel": channel, "map": place,
                             "own": None if own is None else bool(own)}, (last, read, bool(certain)))

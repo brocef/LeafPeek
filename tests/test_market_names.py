@@ -246,3 +246,30 @@ def test_a_database_that_another_program_holds_is_told_of_and_forgiven(tmp_path)
     assert store.counts() == counts and store.unread is None
     other.close()
     store.close()
+
+
+def test_a_database_opened_for_reading_only_that_is_held_says_so(tmp_path):
+    path = tmp_path / "scans.sqlite3"
+    years(path, 3).close()
+    reading = Store.read_only(path)
+    reading._db.execute("pragma busy_timeout = 0")
+    other = sqlite3.connect(path, isolation_level=None)
+    other.execute("begin exclusive")
+    with pytest.raises(sqlite3.OperationalError, match="locked"):
+        reading.last_seen()
+    other.close()
+    assert "locked" in reading.unread
+    reading.close()
+
+
+@pytest.mark.parametrize("title", [None, "Shop"])
+def test_a_visit_during_which_the_clock_was_set_back_is_still_one_of_its_shop(tmp_path, title):
+    """It was last seen long before it began, by its dates. The sold row that both visits saw is one sale."""
+    store = Store(tmp_path / "scans.sqlite3")
+    store.clock = lambda: NOW
+    for started, seen, its in ((NOW - 8 * DAY - 90, NOW - 8 * DAY - 60, "Shop"), (NOW - 60, NOW - 8 * DAY, title)):
+        store.write(Visit("Seller 1", its, None, 1, "Free Market <1>", started, seen, Counter({Row("Opal", 1, "Etc", 5, 1, 1, True): 1})), True, [], {})
+    visits = store._visits_of("Seller 1", None)
+    assert sorted(at["visit"] for shop in visits for at, _ in shop) == [1, 2]
+    assert len(visits) == 1 and len(store.sold("Opal")) == 1
+    store.close()
