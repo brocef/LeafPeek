@@ -28,3 +28,12 @@ The owner in chat on 2026-12-24: "make sure there's a work item to optionally ac
 - `leafpeek.work/2026-12-24-the-documents-show-off-leafpeek-s-privacy-and-its-flexibility-for-players-and-for-other-developers`: its sentences on pictures change with this item
 
 No blockers.
+
+## Added 2026-12-24
+
+From the owner in chat, the same day: "The screenshot should be done on a timer with configurable delay as well like we have in the overlay".
+
+- **The picture is taken after a countdown** that the player sees and can cancel. So they have time to go back to the game and to open the shop, or to hold the mouse on the item, that does not read: the page and the game cannot both be in front.
+- **The delay can be set** and is remembered, as for the overlay's Capture button: whole seconds from 0 to 30 (`capture_delay`, `leafpeek/host/overlay_settings.py`).
+- **The page is mostly hidden by then.** A browser slows down the timers of a page that is out of sight, so the spec has to say how the countdown stays right there, and how the player notices that the picture was taken.
+- After the countdown the preview stands on the page, and nothing is sent before the player says so.
