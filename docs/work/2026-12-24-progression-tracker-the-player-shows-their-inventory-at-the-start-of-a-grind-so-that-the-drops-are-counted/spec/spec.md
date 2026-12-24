@@ -2,124 +2,108 @@
 
 ## Capability changes
 
-`plugins/progression-tracker`: the inventory sets items right, and the tracker asks to see it. `reading/inventory`: tells whether the window shows a
-tab whole, its top, its middle or its end.
+`plugins/progression-tracker`: the inventory sets items right, and the tracker asks to see it. `reading/inventory`: tells which part of a tab is in sight.
 
 ## Problem
 
-Items are the sum of `item_gained` (`leafpeek/plugins/progression_tracker/main.py:124`), so a missed message is lost. Plugins already get the
-`inventory` value, but it holds 30 places (`leafpeek/builtin/inventory.py:26`) and does not say which part of a tab they are.
+Items are the sum of the game's messages (`leafpeek/plugins/progression_tracker/main.py:124`), so a missed one is lost. The inventory's value holds 30 places
+(`leafpeek/builtin/inventory.py:26`) and does not say which part of a tab they are.
 
-**Measured on 2026-12-24** on stored pictures: few different inventories, all the owner's.
-
-| | LeafPeek's own capture | Chrome, double size |
-|---|---|---|
-| Slots named, window uncovered | equip 6,076 of 6,121; use 5,187 of 5,205; etc 6,039 of 6,087 | 568 of 575 |
-| Slots named, all pictures | 85%, 93%, 88% | 342 of 625 (one recording) |
-| Counts read on named slots | 19,447 of 19,619 (use, etc); none seen wrong | 575 slots: none unread |
-
-- **An unnamed slot** looks the same from picture to picture in LeafPeek's own capture, not from a browser. The value holds no picture of it.
-- **Tabs scroll by whole rows.** The owner's use and etc tabs have 40 places: never whole in one picture. The scroll bar tells the top and the end
-  exactly, in Chrome too, and is grey when all fits. Views joined by their names were never joined wrongly.
-- **Slot and message change in the same picture:** 2 of 2 cases. Messages were first read at most about 1.3 seconds old.
-- **Buying gives no message:** 4 purchases, 0 messages.
-- **EXP by messages against the status bar,** at about 4, 2 and 1 pictures a second. Party: 99, 97, 68% (211 s); 97, 92, 40% (30 s). Alone:
-  100, 100, 90% (30 s). Items fell alike or further (65, 63, 43 and 11, 8, 4 in the party). No recording gives the items' own missed share.
+**In the owner's recordings** nobody was asked to show anything. Equip fits the window: seen whole in 7 of 7 visits, after 0.2 to 20 seconds. Use and etc have 40 places:
+seen whole in 1 of 19 visits, after 32 seconds. The 30 places in sight were read in 16 of the 19, mostly within 0.3 seconds.
 
 ## Goals
 
-1. Messages add at once. A tab seen whole sets its items right, up or down.
-2. No gain counts twice, whichever source is read first.
-3. What was not seen never counts as gone, and a lowest number is shown as one.
+1. Inventory closed: each message adds at once. Open: a tab in sight sets its items right.
+2. No gain counts twice, and what was not seen is never taken for gone.
 
 ## Non-goals
 
-- The quick slots: closed in all 10 recordings sampled. The owner's earlier program read counts there (`docs/findings-m0-situations.md`), so they are
-  worth an item of their own, which needs a recording.
-- Correcting from part of a tab, following unnamed slots, telling pieces of one name apart, reading the storage or trades.
+The quick slots, and the hint that compares EXP with its messages (each an item of its own). The storage, trades, and telling pieces of one name apart.
 
 ## Design
 
-**A sight** is a tab with every place read.
+**A count is the messages plus a correction from the bag.** Each look at a tab is compared with the first one:
 
-- A place is read when two different pictures in a row agree (`State.looked_at`). It stays read for 10 seconds.
-- A tab is whole when the scroll bar says so, or when views from top to end join: exactly one shift of 1 to 5 rows fits, with 3 named slots in common.
-- A covered place is not read. An unnamed one in plain view keeps the item last read there, or is left out.
-- Only the sum for each name counts, so moving things changes nothing. A piece of equipment counts as one.
+| What is seen | Gained | Used |
+|---|---|---|
+| etc or equip, whole tab | the rise in the bag, up or down, never below 0 | not said |
+| use, whole tab | the larger of the messages and the rise | gained less the rise |
+| a part of a larger tab | the larger of the messages and the rise | the fall in that part |
 
-**The first sight** changes no number: counting from the inventory begins there. After it, for each item:
+Messages from before the first look and after the newest one are added.
 
-- *difference* = the count now, less the count at the last settled sight;
-- *gained* = the larger of the messages in between and the difference;
-- *used or gone* = gained less the difference.
+- **A look counts** when two pictures in a row agree on all 30 places. The first settles after 2 seconds, or when its tab goes out of sight.
+- **A message** belongs to a look if it was told before its item's places were read, or within 2 seconds after the bag rose by it.
+- **A new name** in a tab that had things without a name begins at its present count: LeafPeek may only just have learned it.
+- **A covered place** keeps its item until something in the tab may have been moved.
+- **Each part of a larger tab** is compared only with itself. A stack new to a part is not counted there: it may have been moved.
+- **The top and the end,** read within 10 seconds, make a whole tab when they fit in exactly one way with 3 named things in common.
+- **A shop, a pause, a restart or a new character** ends the comparing. What was found stays, and the next look is a first one.
 
-**Not counted twice:** the sources are compared, never added. A message told
+**The model** (`../plan/model/`): 400 made-up grinds a case, 30% of messages missed, counts at the end of things only collected.
 
-- up to the moment the sight's oldest place was read is one of those compared;
-- after that, until 2 seconds after the sight, adds nothing: the inventory has that gain, now or at the next sight;
-- later adds at once.
+| Case | Right | Too high | Too low | Share of the truth |
+|---|---|---|---|---|
+| Messages alone, as today | 0% | 0% | 100% | 70% |
+| 30 places, or 40 joined; also with 60% missed | 100% | 0% | 0% | 100% |
+| 40 places, not joined | 34% | 0% | 66% | 89% |
+| Hand and descriptions in the way | 51% | 0% | 49% | 95% |
+| 5 things without a name, 3 named later | 48% | 0% | 52% | 91% |
+| A shop, bag shown before and after | 83% | 0.2% | 16% | 99.6% |
+| Everything at once, 40 places | 3% | 0.4% | 96% | 81% |
 
-A sight is settled once the tab is out of sight for 2 seconds. Until then a newer one replaces it, so a passing misread leaves nothing. In 2,400 made-up grinds
-the difference was always exact. Gained was never above the truth, but for 1 too many in 4 of the 1,200 with a scrolled tab.
+- **Too high** is by 2 at most, most often after a pause (4% of counts). Until the next look it can be a whole stack, in at most 4 of 1,000 counts where stacks are moved under the hand.
+- **In the use tab** gained stays at the messages' 70%, and used reaches 75% of the truth. Used is a stack too high in about 3 of 1,000 counts of a 40-place tab in which stacks are moved.
+- **Things thrown away or handed in** lower what is gained, or count as used in the use tab.
 
-**Beginning anew.** A pause, a restart, a new stint, or a shop in sight settles what was seen; the next sight is a first one.
+## What the player reads
 
-**What the player sees,** on the web page and the overlay:
+The page and the overlay draw the same rows.
 
-- After Start and Resume, one plain line: `Show your inventory for true counts: equip, use, etc`, and `Not now`. A seen tab gets a ✓, one seen in part
-  `scroll to its end`. It goes when all are seen, on `Not now`, or after 5 minutes. A tab shown later still counts from then on.
-- `20 × Horny Mushroom Cap ✓`: its tab was seen since the last message.
-- `12+ × Blue Potion ✓   used or gone 50+`: `+` means "at least". Things of the use tab always have it once seen.
-- At End, if a tab was seen in the session, the clock stops and `Show them once more, or Finish` waits up to 60 seconds.
+1. **After Start:** `Open your inventory and show equip, use and etc. Scroll each to its end, and show it again before you sell.` Below it `seen: equip, use (not its end)` and the
+   button `Not now`. It goes once all are seen, on `Not now`, or after 5 minutes.
+2. **Collected, seen since its last message:** `Horny Mushroom Cap: 20 (checked in your bag)`. After the next message: `Horny Mushroom Cap: at least 21`.
+3. **A potion:** `Blue Potion: at least 12 gained, at least 50 used`.
+4. **Things without a name:** `etc: 4 things have no name here, so their drops count only from messages`.
+5. **After a shop or Resume:** `Show equip, use and etc again, so that new drops are checked`, with `Not now`.
+6. **At End,** if a tab was seen: `Show equip, use and etc once more, or click Finish`, with `Finish`, for at most 60 seconds.
 
-**EXP as a hint.** `exp_received` is added up and compared with the EXP counted. After 30 messages and below 90%: `Messages showed 60% of your EXP: items may be missing
-too`. Rises over 5 times the largest message, such as a quest's, are left out. No count is multiplied.
+A session in which no tab was seen keeps today's rows, `20 × Horny Mushroom Cap`.
 
-**Saving.** Items may also have `gone` and `by_messages`, sessions `exp_by_messages`; these will show how much is missed. Old sessions load as they are.
+**`(checked in your bag)`** needs a whole tab first seen within 60 seconds of Start and before any message, and since then no shop, pause, restart, loss of that item or later message.
+98 to 100% of such counts were right in the model; 85% if the hunt went on while the bag was first shown, 79% if things were often thrown away.
 
-**Cost and browsers.** The window takes 12 ms a picture today (2560 × 1440), 3 ms from Chrome; the scroll bar adds 14 × 206 pixels. The official site runs the same tracker,
-so it gets this with its next deployment, at double size. At normal size only messages count.
+## Without names for all items
+
+- **LeafPeek's own capture** names nearly all of the owner's bag, from what it learned.
+- **The official site, double size,** names about 100 items: 115 of 390 things in the newest stored Chrome pictures, and 33 of the 47 kinds the owner's hunts gained. Those counts are
+  set right. All others stay as today, and the player is told.
+- **A browser at normal size** reads no inventory, so all stays as today.
 
 ## Decided
 
-- **A fall never lowers gained.** Things leave the bag in many ways; a message told twice is rare. "Down" shows as `used or gone`.
-- **Part of a tab changes nothing.** A message could belong to the part in sight or to the rest. The price: a 40-place tab is set right only when scrolled through.
-- **Shops are left out,** as purchases have no message. Loot must be shown before it is sold.
-- **In doubt the lower number:** the next sight sets it right.
-- **`inventory_part` is a value of its own,** so `inventory` and its area stay as they are.
+- **Joining is built, as the last step.** Whole tabs were hardly ever seen by chance, but Start asks for both ends. Without it the owner's own use and etc could never be set down.
+- **Shared pictures are mended first** (2026-12-24-items-that-share-one-picture-get-no-name-from-it-…). Torn Ledger Pages' picture belongs to nine other items too, and a wrong name would show a drop that never was.
+- **A name never seen in the bag is not corrected:** its slot may have no name.
+- **After a shop the mark stays away:** drops just before it could be missed.
+- **Events after End do not count;** the bag shown then does. A crash in the wait leaves an ended session with the time of the click.
+- **An item is kept with its tab.** One saved without it keeps its count, and is compared once a message or the item table says its tab.
 
 ## Acceptance criteria
 
-Tests with made-up messages and inventory values.
-
-1. A tab seen, 12 messages or none, then 20 more in the bag: 20 with ✓.
-2. One gain, told 1 second before, with, or 1 second after the sight that shows it: 1, also at the next sight.
-3. 100 potions, 12 messages, then 62: `12+`, used or gone `50+`.
-4. A message 3 seconds after a sight adds at once and removes the ✓.
-5. A covered slot, the top alone, views that do not join, a slot that lost its name: no count changes.
-6. A moved stack changes nothing. Nor do purchases in a shop, or changes in a pause or over a restart.
-7. A count misread in one picture, or an item missing for 1 second in an open tab, leaves no trace.
-8. With no sight, the item rows are as before.
-9. The asking line goes in each of its three ways. The wait at End ends by all three tabs, Finish, Start, closing or 60 seconds, and each saves.
-10. The EXP hint shows at 60%; not at 95%, below 30 messages, or for a quest's reward.
-11. Old sessions load. Wrong new fields set a session aside, as today.
-12. `inventory_part` is right on made pictures (whole, top, middle, end, covered, off the edge), also as a browser sends them, and on the owner's recordings.
+1. The made-up grinds stay within the limits of the plan's step 2.
+2. A tab seen, 12 messages or none, then 20 more in the bag: `20 (checked in your bag)`.
+3. One gain, told before, with or after the look that shows it: 1, also at the next look. One told 1 second after the last look before a shop counts too.
+4. 100 potions, 12 messages, then 62: `at least 12 gained, at least 50 used`.
+5. A slot of 87 that gains its name adds nothing. A stack moved or split under the hand changes no count.
+6. The recording `gains-bright-2`, where the owner dropped two own pieces and picked them up again: 0, not 2.
+7. The part in sight is right on made pictures, as a browser sends them, and on the owner's recordings.
+8. Each sentence above shows and goes as said. With no look, the rows are as before.
+9. Old sessions load, and a crash in the wait leaves an ended session.
 
 ## Risks
 
-- Things put on or taken off, stored or traded count as gone or gained. The README says so.
-- A tab with few things may not join, and a new player may have more unnamed items. Those stay on messages.
-- Two cases are little proof that slot and message change together. If a slot changed later, the next picture would put it right.
-
-## QA plan
-
-For the owner on the Mac, then once on the official site at double size.
-
-1. **Start, show equip, use and etc,** scrolling to the end: each gets a ✓, and the line goes.
-2. **Hunt 10 minutes in a party, inventory closed,** using potions: items count at once. Shown again, collected things match the bag and potions say `+`.
-3. **Hunt with etc open:** no drop counts twice.
-4. **Show the tabs, then sell and buy:** gained stays, and nothing bought is added.
-5. **Pause, store things, resume:** nothing changes.
-6. **`Not now`:** all as before. **End** after a shown inventory: it asks once, and Finish saves.
-
-Not tested: Windows, trades, a browser at normal size.
+- **Joining rests on one real case.** A wrong fit makes a count wrong by a stack until the next look.
+- **The model's hunting rates and its 100 in a stack** are assumptions.
+- **A tab that gets more places** during a session makes its end look different until the next session.
