@@ -38,7 +38,7 @@ Placed = tuple[Place, float]  # what lies in a place, and when that was last rea
 class Look(NamedTuple):
     """One item in one look at a part."""
 
-    at: float  # when the oldest of its places was read
+    at: float  # when the oldest of its places was read; the time of the look for one that is not in the tab
     count: int
     unnamed: int  # how many things had no name in that look
 
@@ -243,7 +243,7 @@ class Bag:
         arrived, had_unnamed = self._arrived(sight, part, places), any(place == UNNAMED for place, _ in sight.places)
         swapped = self.tab == "equip" and self._some_left(sight, now, unnamed)
         for name in set(now) | set(sight.newest):
-            look, old = Look(read.get(name, empty), now[name], unnamed), sight.newest.get(name)
+            look, old = Look(read.get(name, time), now[name], unnamed), sight.newest.get(name)
             before = old if old is not None else Look(sight.start, 0, 0) if sight.places else None
             if before is None:
                 sight.first[name] = sight.newest[name] = look
@@ -357,16 +357,16 @@ class Bag:
         if whole is not None and (least := self._least(stretch, whole, name)) is not None:
             difference, more, back = least
             told = self._told_between(stretch, whole, name)
-            gained = max(0, difference) - told if self.collected and name not in whole.fell else more - back
+            gained = difference - told if self.collected and name not in whole.fell else more - back
             used = 0 if self.collected else told + gained - difference
-        parts = [least for part, sight in stretch.sights.items() if part != WHOLE and (whole is None or sight.at > whole.at)
+        parts = [(sight, *least) for part, sight in stretch.sights.items() if part != WHOLE and (whole is None or sight.at > whole.at)
                  and (least := self._least(stretch, sight, name)) is not None]
-        if parts:
-            more = max(more for _, more, _ in parts)
-            if whole is None:
-                gained = more - max(back for _, _, back in parts)
-            elif more:
-                gained = max(gained, more)
-            if not self.collected:
-                used = max(used, *(-difference for difference, _, _ in parts))
+        if whole is None and parts:
+            gained = max(more for _, _, more, _ in parts) - max(back for *_, back in parts)
+        elif whole is not None:
+            # What a part has more is added where it was first seen after the whole tab; else the whole tab may have some of it already.
+            since = whole.newest[name].at if name in whole.newest else whole.at
+            gained = max([gained, *((gained if sight.first[name].at >= since else 0) + more for sight, _, more, _ in parts if more)])
+        if not self.collected:
+            used = max([used, *(-difference for _, difference, _, _ in parts)])
         return gained, used

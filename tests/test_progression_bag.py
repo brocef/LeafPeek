@@ -1,0 +1,526 @@
+"""The Progression Tracker's counting rule for one tab of the inventory (`bag.py`): single cases, and the made-up grinds of tests/made_up_grinds.py."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+import pytest
+
+from leafpeek.plugins.progression_tracker.bag import ASK, BACK, EMPTY, LATE, SLOTS, UNNAMED, WHOLE, Bag, Thing
+from made_up_grinds import EQUIPMENT, SCENES, grind
+
+CAP, POTION, BOOTS, DAGGER = "Horny Mushroom Cap", "Blue Potion", "Bronze Aroa Boots", "Forked Dagger"
+TOP, MIDDLE = 15, 90
+OTHERS = {20: Thing("Leaf", 7), 21: Thing("Tree Branch", 3)}  # what else lies in the tab
+
+
+class Player:
+    """Shows a tab, two pictures a second."""
+
+    def __init__(self, tab="etc", start=0.0):
+        self.bag, self.time = Bag(tab, start), start
+
+    def show(self, things, seconds=3.0, part=WHOLE, covered=()):
+        places = [None if i in covered else (OTHERS | things).get(i, EMPTY) for i in range(SLOTS)]
+        for _ in range(round(seconds * 2)):
+            self.time += 0.5
+            self.bag.look(self.time, part, places)
+        return self
+
+    def close(self, seconds=60.0):
+        self.bag.closed()
+        self.time += seconds
+        return self
+
+    def told(self, name=CAP, count=1, times=1, after=0.0):
+        for _ in range(times):
+            self.bag.told(self.time + after, name, count)
+        return self
+
+    def gained(self, name=CAP):
+        return self.bag.count(name)[0]
+
+
+def caps(count, place=0):
+    return {place: Thing(CAP, count)}
+
+
+# The bag sets the messages right
+
+
+@pytest.mark.parametrize("messages", [0, 12])
+def test_what_the_bag_has_more_was_gained_whatever_the_messages_missed(messages):
+    player = Player().show(caps(5)).close().told(times=messages).show(caps(25))
+    assert player.gained() == 20 and player.bag.checked(CAP)
+    player.time += LATE
+    player.told()
+    assert player.gained() == 21 and not player.bag.checked(CAP)
+
+
+def test_messages_read_twice_are_set_down():
+    player = Player().show(caps(5)).close().told(times=23)
+    assert player.gained() == 23
+    assert player.show(caps(25)).gained() == 20
+
+
+def test_without_a_look_the_messages_count():
+    player = Player().told(times=3)
+    assert player.gained() == 3 and not player.bag.checked(CAP) and player.bag.names() == {CAP}
+
+
+def test_an_item_new_to_the_bag():
+    player = Player().show({}).close().told().show(caps(4))
+    assert player.gained() == 4 and player.bag.checked(CAP)
+
+
+def test_messages_from_before_the_first_look_are_added():
+    player = Player().told(times=3)
+    player.time += 10
+    player.show(caps(5)).close().show(caps(9))
+    assert player.gained() == 7 and not player.bag.checked(CAP)
+
+
+def test_what_the_hand_covers_when_the_tab_opens_is_not_remembered_from_before():
+    player = Player().show(caps(5)).close().show(caps(9), covered={20})
+    assert player.gained() == 0
+    assert player.show(caps(9)).gained() == 4
+
+
+def test_a_first_look_ends_when_the_tab_closes():
+    """Else what came until the next one, soon after, would be taken for something that was there before."""
+    player = Player().show(caps(5), 1.0).close(0.5).show(caps(8), 1.0)
+    assert player.gained() == 3
+
+
+# One gain counts once
+
+
+def test_a_gain_told_before_the_look_that_shows_it():
+    player = Player().show(caps(5)).told(after=0.2)
+    assert player.gained() == 1
+    assert player.show(caps(6)).gained() == 1
+    assert player.close().show(caps(6)).gained() == 1
+
+
+@pytest.mark.parametrize("message_first", [True, False])
+def test_a_gain_told_in_the_picture_that_shows_it(message_first):
+    player = Player().show(caps(5)).show(caps(6), 0.5)
+    if message_first:
+        player.told(after=0.5).show(caps(6), 0.5)
+    else:
+        player.show(caps(6), 0.5).told()
+    assert player.gained() == 1
+    assert player.show(caps(6)).gained() == 1
+
+
+def test_a_gain_told_after_the_look_that_shows_it():
+    player = Player().show(caps(5)).show(caps(6), 1.0)
+    assert player.gained() == 1
+    player.told(after=1.0)
+    assert player.gained() == 1
+    assert player.show(caps(6)).gained() == 1
+
+
+def test_a_gain_told_later_than_a_message_can_be_is_another():
+    player = Player().show(caps(5)).show(caps(6), 1.0)
+    assert player.told(after=LATE + 0.1).gained() == 2
+
+
+def test_a_gain_told_after_a_shop_that_the_look_before_it_showed():
+    player = Player().show(caps(5)).show(caps(6), 1.0)
+    player.bag.forget()
+    assert player.gained() == 1
+    assert player.told(after=1.0).gained() == 1
+
+
+@pytest.mark.parametrize("shop_first", [True, False])
+def test_a_gain_between_the_last_look_and_a_shop(shop_first):
+    player = Player().show(caps(5))
+    if shop_first:
+        player.bag.forget()
+        player.told(after=1.0)
+    else:
+        player.told(after=1.0).bag.forget()
+    assert player.gained() == 1
+    player.time += 20
+    assert player.show(caps(2)).gained() == 1  # the rest was sold
+
+
+def test_a_gain_told_while_another_stack_of_the_item_is_covered():
+    """The item's look has the time of its oldest place, which is before the message, though it shows the gain."""
+    two = caps(90) | caps(5, 1)
+    player = Player().show(two).show(two, 2.0, covered={0}).told(after=0.2).show(caps(90) | caps(6, 1), 1.0, covered={0})
+    # the covered stack may be the one that grew, so nothing is known until it is read again
+    player.show(caps(90) | caps(6, 1), 1.0)
+    assert player.gained() == 1
+
+
+def test_a_gain_told_between_the_readings_of_the_first_look():
+    """The first look may have it or not: it counts once all the same."""
+    for has_it in (0, 1):
+        two = caps(90) | caps(5, 1)
+        player = Player().show(two, 1.0).told(after=0.2).show(two, 1.5, covered={0})
+        player.close().show(caps(90) | caps(5 + 1 - has_it, 1))
+        assert player.gained() == 1 and not player.bag.checked(CAP)
+
+
+def test_a_gain_told_between_the_readings_of_two_halves():
+    """As when the top and the end of a larger tab are laid together: the look has the time of the item's older half."""
+    def halves(first, second, count):
+        return [(Thing(CAP, 90), first), (Thing(CAP, count), second)] + [(EMPTY, second)] * (SLOTS - 2)
+    bag = Bag("etc")
+    bag._compare(5.0, WHOLE, halves(5.0, 5.0, 5))
+    bag._compare(10.0, WHOLE, halves(10.0, 10.0, 5))
+    bag.told(12.0, CAP, 1)
+    bag._compare(13.0, WHOLE, halves(11.0, 13.0, 6))
+    assert bag.count(CAP) == (1, 0)
+    bag._compare(20.0, WHOLE, halves(20.0, 20.0, 6))
+    assert bag.count(CAP) == (1, 0)
+
+
+def test_a_gain_told_while_the_place_where_it_lies_is_covered():
+    """It came while the first look settled, and that look does not have it."""
+    player = Player().show({}, 1.0).told(after=0.2).show(caps(1, 9), 2.5, covered={9}).show(caps(1, 9))
+    assert player.gained() == 1
+
+
+# What is gained and used at the same time
+
+
+def test_potions_are_gained_and_used():
+    player = Player("use").show({0: Thing(POTION, 100)}).close().told(POTION, times=12).show({0: Thing(POTION, 62)})
+    assert player.bag.count(POTION) == (12, 50) and not player.bag.checked(POTION)
+
+
+def test_more_potions_in_the_bag_than_were_told():
+    player = Player("use").show({0: Thing(POTION, 10)}).close().told(POTION, times=2).show({0: Thing(POTION, 15)})
+    assert player.bag.count(POTION) == (5, 0)
+
+
+# What is no gain
+
+
+def test_a_thing_that_gets_its_name_adds_nothing():
+    player = Player().show(caps(5) | {3: UNNAMED}).close().show(caps(5) | caps(87, 3))
+    assert player.gained() == 0
+    assert player.close().told(times=2).show(caps(8) | caps(87, 3)).gained() == 3
+
+
+def test_an_item_of_which_a_stack_got_its_name_takes_the_larger_of_messages_and_rise():
+    """Some may have come or gone in the same look."""
+    player = Player().show(caps(5) | {3: UNNAMED}).close().show(caps(5) | caps(87, 3)).close().told(times=4).show(caps(8) | caps(87, 3))
+    assert player.gained() == 4 and not player.bag.checked(CAP)
+
+
+def test_an_item_that_gets_its_only_name_adds_nothing():
+    player = Player().show({3: UNNAMED}).close().show(caps(87, 3))
+    assert player.gained() == 0 and not player.bag.checked(CAP)
+    assert player.close().show(caps(90, 3)).gained() == 3
+
+
+def test_a_stack_in_a_place_that_was_empty_while_other_things_have_no_name():
+    """Its thing may have had no name in another place before."""
+    player = Player().show({3: UNNAMED}).close().show({3: UNNAMED, 4: Thing(CAP, 87)})
+    assert player.gained() == 0
+
+
+@pytest.mark.parametrize("flicker", [0.5, 1.0])
+def test_a_name_lost_for_a_moment_changes_nothing(flicker):
+    player = Player().show(caps(5)).show({0: UNNAMED}, flicker).show(caps(8))
+    assert player.gained() == 3 and player.bag.checked(CAP)
+
+
+def test_a_name_that_stays_lost_is_no_loss():
+    player = Player().show(caps(5)).close().show(caps(25)).show({0: UNNAMED}, 5.0)
+    assert player.gained() == 20 and player.bag.unnamed() == 1
+
+
+def test_a_count_read_wrong_in_one_picture_changes_nothing():
+    player = Player().show(caps(5)).show(caps(95), 0.5)
+    assert player.gained() == 0
+    assert player.show(caps(5)).gained() == 0 and player.bag.checked(CAP)
+
+
+@pytest.mark.parametrize("after", [caps(40, 7), caps(15) | caps(25, 7), caps(25) | caps(15, 7)], ids=["moved", "split", "the larger part moved"])
+def test_a_stack_moved_under_the_hand(after):
+    """The hand rests over the place where the stack goes, which was seen empty."""
+    player = Player().show(caps(40)).show(after, 2.0, covered={7})
+    assert player.gained() == 0
+    assert player.show(after).gained() == 0
+    assert player.close().show(after | caps(10, 9)).gained() == 10
+
+
+def test_a_stack_moved_from_under_the_hand():
+    """The hand rests over the place that the stack left, and the stack is in sight where it was put."""
+    player = Player().show(caps(40)).show(caps(40, 7), 2.0, covered={0})
+    assert player.gained() == 0
+    assert player.show(caps(40, 7)).gained() == 0
+
+
+def test_a_stack_put_onto_another():
+    player = Player().show(caps(40) | caps(30, 7)).show(caps(70, 7), 2.0, covered={0})
+    assert player.gained() == 0
+    assert player.show(caps(70, 7)).gained() == 0
+
+
+def test_a_stack_moved_after_it_was_read_only_once():
+    """The place to which it goes was seen empty twice, with the hand over the stack at first."""
+    player = Player().show(caps(40), 0.5, covered={0}).show(caps(40), 0.5).show(caps(40, 7), 4.0, covered={7}).show(caps(40, 7))
+    assert player.gained() == 0
+
+
+def test_a_stack_under_the_hand_was_not_used():
+    player = Player("use").show(caps(40)).show(caps(40, 7), 2.0, covered={7})
+    assert player.bag.count(CAP) == (0, 0)
+
+
+def test_a_stack_that_runs_over_into_a_second_one():
+    player = Player().show(caps(98)).close().show(caps(100) | caps(6, 1))
+    assert player.gained() == 8 and player.bag.checked(CAP)
+
+
+# A part of a larger tab
+
+
+def test_a_part_is_compared_only_with_itself():
+    player = Player().show(caps(40), part=TOP).show(caps(60), part=MIDDLE)
+    assert player.gained() == 0
+    assert player.show(caps(45), part=TOP).gained() == 5
+    assert player.show(caps(62), part=MIDDLE).gained() == 5
+
+
+def test_a_stack_new_to_a_part_is_not_counted():
+    player = Player().show({}, part=TOP).close().show(caps(40), part=TOP)
+    assert player.gained() == 0
+    assert player.close().show(caps(43), part=TOP).gained() == 3
+
+
+def test_a_part_never_lowers_what_was_told():
+    player = Player().show(caps(40), part=TOP).close().told(times=6).show(caps(10), part=TOP)
+    assert player.gained() == 6 and not player.bag.checked(CAP)
+
+
+def test_a_part_seen_after_the_whole_tab_can_only_raise_a_count():
+    """The tab got more places, so that it no longer fits the window."""
+    player = Player().show(caps(5)).close().told(times=9).show(caps(12)).close()
+    assert player.gained() == 7
+    assert player.show(caps(12), part=TOP).gained() == 7
+    assert player.show(caps(21), part=TOP).gained() == 16
+
+
+def test_a_part_seen_before_the_whole_tab_does_not_change_what_that_says():
+    player = Player().show(caps(5)).show(caps(5), part=TOP).show(caps(9), part=TOP).close().told(times=9).show(caps(12))
+    assert player.gained() == 7
+
+
+def test_what_falls_in_a_part_was_used():
+    player = Player("use").show({0: Thing(POTION, 100)}, part=TOP).close().show({0: Thing(POTION, 60)}, part=TOP)
+    assert player.bag.count(POTION) == (0, 40)
+
+
+def test_a_picture_without_the_scroll_bar_says_nothing():
+    player = Player().show(caps(5)).show(caps(50), part=None)
+    assert player.gained() == 0
+
+
+# What goes
+
+
+def test_what_is_handed_in_does_not_hide_the_drops_that_were_told():
+    player = Player().show(caps(60)).close().told(times=20).show(caps(80)).show(caps(30))
+    assert player.gained() == 20 and not player.bag.checked(CAP)
+    assert player.close().told(times=5).show(caps(35)).gained() == 25
+
+
+def test_a_drop_told_just_after_a_stack_was_handed_in():
+    player = Player().show(caps(80)).show(caps(30)).told(after=0.5).show(caps(31))
+    assert player.gained() == 1
+
+
+def test_what_goes_between_two_looks_lowers_the_count_and_takes_the_mark():
+    player = Player().show(caps(60)).close().told(times=20).show(caps(70))
+    assert player.gained() == 10 and not player.bag.checked(CAP)
+
+
+def test_a_fall_seen_in_a_part_holds_for_the_whole_tab():
+    player = Player().show(caps(60)).show(caps(60), part=TOP).show(caps(40), part=TOP).close().told(times=15).show(caps(62))
+    assert player.gained() == 15 and not player.bag.checked(CAP)
+
+
+def pieces(*names):
+    return dict(enumerate(Thing(name, 1) for name in names))
+
+
+@pytest.mark.parametrize("told_after", [False, True])
+def test_a_piece_thrown_down_and_picked_up_is_no_drop(told_after):
+    player = Player("equip").show(pieces(BOOTS)).show({}, 2.0)
+    if told_after:
+        player.show(pieces(BOOTS), 1.0).told(BOOTS, after=0.5)
+    else:
+        player.told(BOOTS, after=0.5).show(pieces(BOOTS), 1.0)
+    assert player.gained(BOOTS) == 0
+    assert player.close().show(pieces(BOOTS)).gained(BOOTS) == 0
+
+
+def test_a_piece_told_long_after_another_went_is_a_drop():
+    player = Player("equip").show(pieces(BOOTS)).show({}, 2.0).close(BACK).told(BOOTS).show(pieces(BOOTS))
+    assert player.gained(BOOTS) == 1
+
+
+@pytest.mark.parametrize("tab", ["etc", "use"])
+def test_a_stack_thrown_down_and_picked_up_is_no_gain(tab):
+    player = Player(tab).show(caps(80)).show({}, 2.0).told(count=80, after=0.5).show(caps(80))
+    assert player.bag.count(CAP) == (0, 0)
+
+
+def test_a_stack_thrown_down_while_the_tab_was_closed():
+    player = Player().show(caps(80)).close().show({}, 2.0).told(count=80, after=0.5).show(caps(80))
+    assert player.gained() == 0
+
+
+def test_a_stack_thrown_down_in_the_look_that_shows_a_gain():
+    """The bag has only one less."""
+    player = Player().show(caps(2) | caps(50, 1)).told(after=0.2).show(caps(51, 1), 2.0).told(count=2, after=0.5).show(caps(2) | caps(51, 1))
+    assert player.gained() == 1
+
+
+def test_a_stack_thrown_down_and_picked_up_in_a_part():
+    player = Player().show(caps(80), part=TOP).show({}, 2.0, part=TOP).told(count=80, after=0.5).show(caps(80), part=TOP)
+    assert player.gained() == 0
+
+
+def test_a_potion_gained_just_after_one_was_used_is_a_gain():
+    player = Player("use").show({0: Thing(POTION, 50)}).show({0: Thing(POTION, 49)}, 2.0).told(POTION, after=0.5).show({0: Thing(POTION, 50)})
+    assert player.bag.count(POTION) == (1, 1)
+
+
+# Equipment
+
+
+def test_a_piece_that_takes_the_place_of_one_put_on_is_no_gain():
+    player = Player("equip").show(pieces(BOOTS)).show(pieces(DAGGER))
+    assert player.gained(DAGGER) == 0 and player.gained(BOOTS) == 0
+
+
+def test_a_piece_put_on_that_had_no_name():
+    player = Player("equip").show({0: UNNAMED, 1: Thing(DAGGER, 1)}).show({1: Thing(DAGGER, 1), 2: Thing(DAGGER, 1)})
+    assert player.gained(DAGGER) == 0
+
+
+def test_only_equipment_is_put_on():
+    player = Player().show(caps(5) | {8: Thing("Snail Shell", 9)}).close().show(caps(9))
+    assert player.gained() == 4
+
+
+@pytest.mark.parametrize("told_after", [False, True])
+def test_a_drop_told_while_another_piece_was_put_on(told_after):
+    player = Player("equip").show(pieces(BOOTS)).close()
+    if told_after:
+        player.show({1: Thing(DAGGER, 1)}, 1.0).told(DAGGER, after=0.5).show({1: Thing(DAGGER, 1)})
+    else:
+        player.told(DAGGER).show({1: Thing(DAGGER, 1)})
+    assert player.gained(DAGGER) == 1
+
+
+def test_pieces_are_counted_and_never_marked():
+    player = Player("equip").show(pieces(BOOTS)).close().show(pieces(BOOTS, DAGGER, DAGGER))
+    assert player.gained(DAGGER) == 2 and not player.bag.checked(DAGGER)
+
+
+# The mark
+
+
+def test_no_mark_when_the_bag_was_first_shown_late():
+    player = Player()
+    player.time = ASK
+    assert not player.show(caps(5)).close().show(caps(9)).bag.checked(CAP)
+
+
+def test_the_mark_goes_by_the_time_of_start():
+    player = Player(start=1000.0)
+    assert player.show(caps(5)).close().show(caps(9)).bag.checked(CAP)
+
+
+def test_no_mark_when_something_came_while_the_first_look_settled():
+    player = Player().show(caps(5), 1.0).show(caps(5) | {8: Thing("Snail Shell", 1)}).close().show(caps(9) | {8: Thing("Snail Shell", 1)})
+    assert player.gained() == 4 and not player.bag.checked(CAP)
+
+
+def test_no_mark_after_a_shop():
+    player = Player().show(caps(5)).close()
+    player.bag.forget()
+    assert player.show(caps(5)).close().show(caps(9)).gained() == 4 and not player.bag.checked(CAP)
+
+
+def test_no_mark_after_a_shop_soon_after_start():
+    player = Player().show(caps(5))
+    player.bag.forget()
+    assert not player.show(caps(5)).show(caps(9)).bag.checked(CAP)
+
+
+def test_no_mark_once_some_were_seen_to_go():
+    player = Player().show(caps(5)).close().show(caps(25)).show(caps(24)).show(caps(26))
+    assert player.gained() == 21 and not player.bag.checked(CAP)
+
+
+def test_no_mark_when_a_part_showed_more_since():
+    player = Player().show(caps(5)).close().show(caps(12))
+    assert player.bag.checked(CAP)
+    assert player.show(caps(12), part=TOP).show(caps(21), part=TOP).gained() == 16 and not player.bag.checked(CAP)
+
+
+def test_no_mark_on_the_first_look_alone():
+    assert not Player().show(caps(5), 1.0).bag.checked(CAP)
+
+
+# What was seen
+
+
+def test_since_when_each_part_was_seen_whole():
+    player = Player().show(caps(5), 1.0, part=TOP)
+    assert player.bag.looked() == {TOP: 1.0}
+    player.show(caps(5), 1.0, part=TOP, covered={9})
+    assert player.bag.looked() == {TOP: 1.0}
+    player.bag.forget()
+    assert player.bag.looked() == {}
+
+
+def test_a_tab_with_a_place_never_read_is_not_seen():
+    player = Player().show(caps(5), covered={9}).close().show(caps(50), covered={9})
+    assert player.gained() == 0 and player.bag.looked() == {}
+
+
+# Made-up grinds, whose truth is known. A limit that fails here is a fault to look into, not a limit to loosen (the item's plan, step 2).
+
+SEEDS = range(5000, 5006)
+SOUND = ("plain", "stacks run over", "party: 60% missed")
+OTHER = ("40 places", "moves", "40, hand, covers, moves", "5 unnamed, 3 learned", "a shop, its coin covered", "handed in or thrown away", "everything, 40")
+
+
+@pytest.mark.parametrize("name", SOUND)
+def test_sound_grinds_are_right_and_marked(name):
+    for seed in SEEDS:
+        for item in grind(seed, SCENES[name], Bag):
+            assert (item.gained, item.checked) == (item.truth, True), (seed, item)
+
+
+@pytest.mark.parametrize("name, tab", [*((name, "etc") for name in OTHER), *((name, "use") for name in SOUND + OTHER), *((name, "equip") for name in EQUIPMENT)])
+def test_no_grind_counts_too_much(name, tab):
+    for seed in SEEDS:
+        for item in grind(seed, replace((SCENES | EQUIPMENT)[name], tab=tab), Bag):
+            assert item.gained <= item.truth + 2 and (tab != "use" or item.used <= item.truly_used), (seed, item)
+
+
+class NeverForgets(Bag):
+    def _forget_covered(self, time, changes):
+        self._last = [None] * SLOTS
+
+
+class CountsNewNames(Bag):
+    def look(self, time, part, places):
+        super().look(time, part, [Thing("without a name", 1) if place == UNNAMED else place for place in places])
+
+
+@pytest.mark.parametrize("rule, scene", [(NeverForgets, replace(SCENES["open, moves, hand"], moves=0.1)), (CountsNewNames, SCENES["unnamed, learned, moves"])])
+def test_the_grinds_notice_a_rule_that_counts_too_much(rule, scene):
+    assert any(item.highest > 20 or item.gained > item.truth + 20 for seed in SEEDS for item in grind(seed, scene, rule))

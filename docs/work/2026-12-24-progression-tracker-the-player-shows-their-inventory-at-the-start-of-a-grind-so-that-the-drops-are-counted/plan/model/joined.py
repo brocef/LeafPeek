@@ -1,10 +1,10 @@
-"""The last step of the plan: a tab of 35 to 55 places counts as seen whole when its top and its end were both read and fit together."""
+"""The last step of the plan, tried here before it is part of `bag.py`: a tab of 35 to 55 places counts as seen whole when its top and its end were both read and fit together."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 
-from rule import EMPTY, END, SLOTS, TOP, UNNAMED, WHOLE, Bag, Placed, Thing
+from leafpeek.plugins.progression_tracker.bag import EMPTY, END, SLOTS, TOP, UNNAMED, WHOLE, Bag, Placed, Thing
 
 IN_A_ROW, MOST_ROWS = 5, 5  # an end more than five rows further down has nothing in common with the top
 JOIN = 10.0  # seconds between the two readings

@@ -1,7 +1,8 @@
 """Made-up grinds whose truth is known, to try the rule that counts items from the messages and the bag.
 
 A grind is a session of ten minutes with one tab. Everything the rule gets goes through its own functions, as from the tracker. It draws from
-a fixed seed and has no clock. What it takes for granted: the bag is shown after Start and again at End, nobody hunts before the first
+a fixed seed and has no clock. The command that scores many of them is `model.py` in the plan of the item
+2026-12-24-progression-tracker-the-player-shows-their-inventory-at-the-start-of-a-grind-so-that-the-drops-are-counted. What it takes for granted: the bag is shown after Start and again at End, nobody hunts before the first
 showing or after End, a message is read at most 1.3 seconds after its gain, and a stack holds 100."""
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from rule import EMPTY, END, SLOTS, TOP, UNNAMED, WHOLE, Bag, Place, Thing
+from leafpeek.plugins.progression_tracker.bag import EMPTY, END, SLOTS, TOP, UNNAMED, WHOLE, Bag, Place, Thing
 
 FULL = 100  # the most in one stack
 IN_A_ROW = 5

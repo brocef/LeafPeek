@@ -37,7 +37,7 @@ The rule in the order in which it works, with what each part is for:
 1. **Two pictures in a row agree** on a place, or it keeps what it held, with the old time. A thing that loses its name keeps it for 2 seconds.
 2. **Something may have been moved** when a place changes its item or its count falls, compared with the last thing read there, also if that was read only once. Then every place not read just now is
    forgotten, so that the tab is not whole until it is read again. When only a count rose, the covered places of that item are forgotten.
-3. **A look** needs all 30 places. An item's time is that of its own oldest place. For an item not in the tab it is that of the oldest empty place.
+3. **A look** needs all 30 places. An item's time is that of its own oldest place. A thing that was not in the first look is new from the time of that look's oldest empty place.
 4. **The first look** is replaced by newer ones for 2 seconds, or until its part goes out of sight.
 5. **A message and a rise find each other,** whichever comes first: a gain told after the item's oldest place was read, and by the time of the look that shows it, or within 2 seconds after that look, gets
    the look's time. This also holds for a look from before a shop.
@@ -46,7 +46,7 @@ The rule in the order in which it works, with what each part is for:
 8. **Equipment:** when a piece left in the same look, what rose beyond the messages is no gain.
 9. **An item seen to fall,** in the tab or in a part of it, takes the larger of messages and rise from then on. A message within 30 seconds tells of the same ones, picked up again: one of a single
    piece after one left (not in the use tab, where one was used), one of several after a stack left its place.
-10. **The correction,** with the rise since the first look and the messages between the two looks: collected and whole, the rise (at least 0) less the messages; otherwise the rise less the messages, at least 0.
+10. **The correction,** with the rise since the first look and the messages between the two looks: collected and whole, the rise less the messages; otherwise the rise less the messages, at least 0.
     Of several parts the largest counts, and a part seen after the whole tab can only raise a count.
 
 **Proof** (criteria 1 to 5): one test for each of criteria 2 to 5, with message and look given in both orders. The first look after messages; a gain in the gap before `forget`; a name learned; a stack moved, split and
@@ -60,7 +60,7 @@ a shop with its coin covered, handed in, "everything, 40"; and equipment that is
 | All others | no count is more than 2 above the truth, and used is never above it |
 | Moves with a rule that never forgets covered places; unnamed and learned with one that counts a new name from 0 | the test's own check: a count is more than 20 too high |
 
-A limit that fails on these seeds is a fault to look into, not a limit to loosen. After any change of the rule, run all scenes with 400 grinds by hand (`python model.py 400`, 5 minutes on four processors)
+A limit that fails on these seeds is a fault to look into, not a limit to loosen. After any change of the rule, run all scenes with 400 grinds by hand (`PYTHONPATH=.:tests python …/plan/model/model.py 400`, 5 minutes on four processors)
 and compare with the spec's table.
 
 ## Step 3: from the game's pictures to looks
@@ -119,6 +119,8 @@ where the data folder lacks it, as other tests of recordings are.
 - A gain told between the readings of the two halves counts once (part 5 of the rule).
 - Two halves between which something was moved do not fit, and wait for the next look.
 - A part seen later than the last whole look can still raise a count, never lower it.
+- **To settle in this step:** what a part had more before the first whole look is left out of the count once there is a whole look, which only makes it too low. The counts found so far could be kept, as
+  `forget` does, when the two halves fit for the first time.
 
 **Proof** (criteria 1 and 2): the scenes with 40 places, where every count is now right in the plain one. Two halves that fit in two ways, that have two things in common, and between which a stack was moved. A tab of 65
 places, which stays in parts. On the owner's recording `auto-session-20261204-105026`: the etc tab becomes whole, with 2 rows between the halves.

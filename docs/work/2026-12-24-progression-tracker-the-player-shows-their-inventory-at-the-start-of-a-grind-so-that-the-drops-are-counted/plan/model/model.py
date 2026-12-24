@@ -1,5 +1,6 @@
-"""Tries the counting rule on made-up grinds and prints how often it was right. `python model.py 400` for 400 grinds a scene; `--apart` never joins the
-top and the end of a larger tab; further words choose the scenes whose name holds one of them, and print the first counts that were wrong."""
+"""Tries the counting rule of the program (`bag.py`) on made-up grinds and prints how often it was right. From the repository's top folder,
+`PYTHONPATH=.:tests python <this file> 400` for 400 grinds a scene, which takes 5 minutes on four processors. `--apart` never joins the top and the
+end of a larger tab. Further words choose the scenes whose name holds one of them, and print the first counts that were wrong."""
 
 from __future__ import annotations
 
@@ -9,9 +10,10 @@ from dataclasses import replace
 from functools import partial
 from multiprocessing import Pool
 
-from grinds import EQUIPMENT, SCENES, Scene, grind
 from joined import Joined
-from rule import Bag
+
+from leafpeek.plugins.progression_tracker.bag import Bag
+from made_up_grinds import EQUIPMENT, SCENES, Scene, grind
 
 
 def one(seed: int, scene: Scene, bag_of: type[Bag]) -> tuple[int, list]:
