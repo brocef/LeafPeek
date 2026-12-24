@@ -65,17 +65,21 @@ interface OverviewProps {
   areas: string[];
   /** What the host says of each panel, or null from a host that does not say. */
   now: ViewNow[] | null;
+  /** The panels that are left unread, since no plugin that is on needs them. */
+  not_needed: string[];
+  /** The plugins, by name, for which everything is read, since LeafPeek cannot tell what they need. */
+  silent: string[];
   reading: Reading;
   /** The status bar's values, or null when the host gives none: there is then no card for them. */
   values: Record<string, ViewValue> | null;
   send: Sender | null;
 }
 
-export function Overview({ plugins, given, areas, now, reading, values, send }: OverviewProps) {
+export function Overview({ plugins, given, areas, now, not_needed, silent, reading, values, send }: OverviewProps) {
   // While a picture is missing, the line beside the heading and "What is read" stay as they were. Without any picture there is nothing to say.
   const [before, setBefore] = useState<Told | null>(null);
-  const told = reading.state !== "reading" ? null : reading.missed ? before : { areas, now };
-  if (told?.areas !== before?.areas || told?.now !== before?.now) setBefore(told); // kept while drawing, as React has it for what an earlier view said
+  const told = reading.state !== "reading" ? null : reading.missed ? before : { areas, now, not_needed, silent };
+  if (told?.areas !== before?.areas || told?.now !== before?.now || told?.not_needed !== before?.not_needed || told?.silent !== before?.silent) setBefore(told); // kept while drawing, as React has it for what an earlier view said
   // One list, each card with its key, so that a card that changes its place stays the same element.
   const cards = (wanted: 0 | 1 | 2) => plugins.filter((plugin) => group(plugin, given) === wanted)
     .map((plugin) => <PluginCard key={`plugin ${plugin.name}`} plugin={plugin} first={wanted === 0} send={send} />);
@@ -83,7 +87,7 @@ export function Overview({ plugins, given, areas, now, reading, values, send }: 
     <>
       <header className="lp-page-head lp-overview-head"><h1>Overview</h1><UnreadLine now={told?.now ?? null} /></header>
       <div className="lp-grid">
-        {[...cards(0), ...(values === null ? [] : [<StatusBar key="status bar" values={values} />]), <Now key="now" told={told} />, ...cards(1), ...cards(2)]}
+        {[...cards(0), ...(values === null ? [] : [<StatusBar key="status bar" values={values} />]), <Now key="now" told={told} plugins={plugins} />, ...cards(1), ...cards(2)]}
       </div>
     </>
   );

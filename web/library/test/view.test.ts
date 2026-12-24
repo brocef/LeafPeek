@@ -11,6 +11,8 @@ const EMPTY: ReadView = {
   notices: [],
   areas: [],
   now: null,
+  not_needed: [],
+  silent: [],
   values: null,
   icons: null,
 };
@@ -25,6 +27,12 @@ describe("readView", () => {
     expect(readView({
       plugins: {}, reading: "reading", declarations: [], settings: [1], notices: "x", areas: ["hp_text"],
     })).toEqual(EMPTY);
+  });
+
+  it("reads which panels nobody needs and which plugins do not say, leaving out what is no name", () => {
+    const found = readView({ not_needed: ["shop", 3, null, "inventory"], silent: ["kills", {}] });
+    expect([found.not_needed, found.silent]).toEqual([["shop", "inventory"], ["kills"]]);
+    for (const odd of ["shop", { shop: true }, 3, null]) expect(readView({ not_needed: odd, silent: odd })).toEqual(EMPTY);
   });
 
   it("reads the values the host could not write, by owner, leaving out what is not a list of names", () => {

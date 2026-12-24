@@ -86,7 +86,7 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot, h
   } else if (route.page === "settings") {
     page = <Settings owner={route.owner} view={view} send={send} />;
   } else {
-    page = <Overview plugins={view.plugins} given={given.current} areas={view.areas} now={view.now} reading={view.reading} values={view.values} send={send} />;
+    page = <Overview plugins={view.plugins} given={given.current} areas={view.areas} now={view.now} not_needed={view.not_needed} silent={view.silent} reading={view.reading} values={view.values} send={send} />;
   }
   const live = route !== null && shared; // a page drawn from the view
   return (
