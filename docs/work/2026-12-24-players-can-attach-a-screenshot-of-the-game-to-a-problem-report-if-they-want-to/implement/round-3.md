@@ -18,21 +18,23 @@ This answers the review of round 2, which came as a message and not as a review 
 
 ## How point 1 was tried
 
-- **Made-up overlaps:** 5,896 with the final code, at places drawn by chance, in three rounds. 17 kinds of windows and plates with names lay over all panels, over four of the owner's real panels, and over windows cut by the picture's edge; sent as from both systems, at both sizes.
+- **Made-up overlaps:** 5,896 with the final code, at places drawn by chance, in three rounds. 20 kinds of windows and plates with names lay over all panels, over four of the owner's real panels, and over windows cut by the picture's edge; sent as from both systems, at both sizes.
 - **What was left:** in 2 of them a name of a made-up kind that no window of the game known to us has: letters without a border, on a row's exact colour, just where the row has its text. In the other 5,894 no pixel.
 - **The review's case:** 384 places at double size from Windows. The old rule left names in all of them, the new one in none. A test holds three places in all ways of sending; with the old rule it fails.
 - **The owner's pictures** (read only, no name kept): 545 of Chrome's and 354 made of captures, in both systems' ways. No name reads in a covered picture, and no value reads differently.
 
 **What the covered picture loses,** of what reads in the whole one:
 
-| Piece | Chrome's pictures | Captures, all ways |
+| Piece | Chrome's pictures | Captures, normal and double size |
 |---|---|---|
-| Rows of a player's shop | 438 of 1,701 | 0 |
-| Slots of the inventory | 219 of 3,400 | 198 of 953 |
-| The player's own rows in the game's shop | 3 of 96 | 0 |
-| Mesos, HP, tab, scroll bar | 1 to 3 each | 0 |
+| Rows of a player's shop | 438 of 1,701 | none of 108 |
+| Slots of the inventory | 59 of 3,400 | 60 of 824 |
+| The player's own rows in the game's shop | 3 of 96 | none |
+| Mesos, HP, tab, scroll bar | 1 to 3 each | none |
 
-The rows, looked at in a part of the pictures, lie below descriptions, dialogs or the mouse. Most of the slots do too; the others hold an item whose picture reaches far over the border.
+- **Rows:** 332 lie below a description, the mouse, or a name that is covered. Of the other 106 we looked at 36: about two thirds lie below another window. The rest are in plain view, and their item's picture reaches far over the border: wings, a staff, a scythe.
+- **Slots:** 59 lie below a description or the mouse. Of the other 60, nearly all of the 15 that we looked at are in plain view, with an item that reaches over the border: two scrolls and a glowing crystal.
+- **So a few items are covered although nothing lies over them.** Allowing more would let a name's plate through.
 
 ## Tests, run on the final code
 

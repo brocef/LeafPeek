@@ -296,6 +296,6 @@ npm run site -- feedback picture <id>     saves it as a file, and says where
 ## What the review of round 2 changed (2026-12-24): this holds over the text above
 
 1. **A piece is shown only when its own pixels prove that nothing lies over it.** The table of section 2 says where such pieces are, no longer what is shown. The proofs are in `docs/design.md`, section 12.5. A piece that cannot be proven is covered.
-2. **So the covered picture can hold less than before:** a row, a slot or a number that something lies over is covered whole, also where it could still be read. Where nothing lies over a panel, every value reads as from the whole picture, but for a few slots whose item reaches far over the border.
+2. **So the covered picture can hold less than before:** a row, a slot or a number that something lies over is covered whole, also where it could still be read. Where nothing lies over a panel, every value reads as from the whole picture, but for a few slots and rows whose item reaches far over the border.
 3. **A report takes one picture, once.** After the picture is deleted, the report takes no other. The page says so before a player deletes it.
 4. **28 days at the most** is what the player is told. The site deletes after 25, so that two daily looks can fail.
