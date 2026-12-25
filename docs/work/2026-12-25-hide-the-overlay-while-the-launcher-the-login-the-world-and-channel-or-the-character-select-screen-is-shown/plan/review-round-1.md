@@ -1,6 +1,11 @@
+---
+verdict: accepted
+judges: 1
+---
+
 # Review round 1 of the plan (25 December 2026)
 
-The review's points as the orchestrator passed them on, each checked against the code before it was written in. The verdict is the orchestrator's.
+The review's points as the orchestrator passed them on, each checked against the code before it was written in. The orchestrator read the corrected plan in full and accepts it.
 
 | # | Finding | Checked | Changed |
 |---|---|---|---|
