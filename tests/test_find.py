@@ -176,3 +176,33 @@ def test_the_searches_hold_one_picture_each_and_no_more():
         tracemalloc.stop()
     assert sum(one() is not None for one in seen) <= 2
     assert (7 + 4) * height * width * 0.9 < held <= (7 + 4) * height * width + 50_000
+
+
+def exact_places(template, pixels):
+    """Every place, looked at one by one."""
+    height, width = template.shape[:2]
+    return [(x, y) for y in range(pixels.shape[0] - height + 1) for x in range(pixels.shape[1] - width + 1) if (pixels[y:y + height, x:x + width] == template).all()]
+
+
+@pytest.mark.parametrize("few", [0, 5, 10 ** 9], ids=["the second pixel over the whole picture", "either way", "the second pixel place by place"])
+@pytest.mark.parametrize("seed", range(6))
+def test_the_exact_search_finds_every_place_however_many_the_first_pixel_leaves(seed, few, monkeypatch):
+    """Of three colours, so that its first pixels fit in hundreds of places."""
+    monkeypatch.setattr(find, "FEW", few)
+    random = np.random.default_rng(seed)
+    colours = np.array([(90, 90, 90), (10, 20, 30), (200, 100, 50)], np.uint8)
+    template = colours[random.integers(0, 3, (3, 2))]
+    pixels = colours[random.integers(0, 3, (60, 80))]
+    pixels[20:23, 30:32] = pixels[20:23, 32:34] = pixels[57:60, 78:80] = template
+    got = Finder(template).places(pixels)
+    assert got == exact_places(template, pixels) and {(30, 20), (32, 20), (78, 57)} <= set(got)
+
+
+def test_the_second_pixel_is_tested_over_the_whole_picture_only_where_the_first_leaves_many_places(monkeypatch):
+    compared, real = [], cv2.compare
+    monkeypatch.setattr(cv2, "compare", lambda *given: compared.append(1) or real(*given))
+    finder = Finder(TEMPLATE)
+    assert finder.places(picture_with(TEMPLATE, [(20, 50)])) == [(20, 50)] and len(compared) == 1
+    compared.clear()
+    pixels = np.full((120, 160, 3), TEMPLATE[finder._points[0]], np.uint8)
+    assert finder.places(pixels) == [] and len(compared) == 2

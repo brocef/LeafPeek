@@ -19,6 +19,9 @@ MOST = 2000  # `Finder.near`: places left after those pixels, beyond which the p
 # about as much at a few thousand places. The minimap's button leaves about 28,000 places in a browser's picture, the shops' coins
 # about 4,800 (work item 2026-12-21-find-the-panels-faster-in-browser-pictures-look-near-where-each-was-last-and-search-for-the-description).
 MANY = 8000
+# `Finder.places`: places left after the first pixel, up to which the second is tested place by place and not over the whole picture. Most first
+# pixels, the rarest colour of what is looked for, leave none.
+FEW = 1000
 # `Finder.near`: the rows and columns apart of the pixels summed first, for every place at once. A place whose sum over them alone
 # already reaches the limit cannot be near, as the other pixels only add to it. On the inventory's title it leaves about 10 places
 # of 300 to sum in full.
@@ -114,14 +117,16 @@ class Finder:
         if rows <= 0 or columns <= 0:
             return []
         packed = _packed(pixels)
-        # The first two pixels over the whole picture with OpenCV, on the packed pixels read as signed numbers: the same bits are
-        # equal either way. Listed row by row, left to right, as NumPy lists them.
-        signed, possible = packed.view(np.int32), None
+        # The first pixel over the whole picture with OpenCV, and the second too while many places are left, on the packed pixels read as
+        # signed numbers: the same bits are equal either way. Listed row by row, left to right, as NumPy lists them.
+        signed, possible, tested = packed.view(np.int32), None, 0
         for y, x in self._points[:2]:
+            if tested and cv2.countNonZero(possible) <= FEW:
+                break
             fits = cv2.compare(signed[y:y + rows, x:x + columns], int(self._picture[y, x].view(np.int32)), cv2.CMP_EQ)
-            possible = fits if possible is None else cv2.bitwise_and(possible, fits)
+            possible, tested = fits if possible is None else cv2.bitwise_and(possible, fits), tested + 1
         tops, lefts = _listed(possible)
-        for y, x in self._points[2:]:
+        for y, x in self._points[tested:]:
             fits = packed[tops + y, lefts + x] == self._picture[y, x]
             tops, lefts = tops[fits], lefts[fits]
         return [(int(x), int(y)) for y, x in zip(tops, lefts) if (packed[y:y + height, x:x + width] == self._picture)[self._only].all()]
