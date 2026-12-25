@@ -134,6 +134,7 @@ class Screen:
         self._own = OverlaySettings(file, lambda text: self._reports.put((text, "warning")))
         self._said: float | None = None  # when the host was last told the text size
         self._due: float | None = None  # when a delayed capture is taken
+        self._size: str | None = None  # this size of the picture, by its name among the kept places; None before the first picture
         self._places: dict[str, tuple[float, float]] = {}  # of the groups that were dragged, in pixels of the game's interface, for this size of the picture
 
     # the overlay's own settings
@@ -177,6 +178,8 @@ class Screen:
         def drag(dx: float, dy: float, done: bool) -> None:
             if group in self._places or dx or dy:  # a click alone moves nothing
                 self._places[group] = ((x + dx) / scale, (y + dy) / scale)
+                if self._size is not None:
+                    self._own.places[self._size] = self._places  # only now, so that the sizes of a window being resized leave nothing behind
             if done:
                 self._save()
 
@@ -368,7 +371,8 @@ class Screen:
             self._save()
         self._own.keep_trying(now)
         self._say_text_size(view, now)
-        self._places = self._own.places.setdefault("x".join(map(str, picture)), {}) if picture else {}  # nothing can be moved before the first picture
+        self._size = "x".join(map(str, picture)) if picture else None  # nothing can be moved before the first picture
+        self._places = self._own.places.get(self._size, {}) if self._size is not None else {}
         self._plugins = [self._shown(p) for p in view["plugins"]]
         icons = view.get("icons")  # an older host sends none
         self._versions = icons if self._pixels is not None and isinstance(icons, Mapping) else None

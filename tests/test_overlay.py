@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import traceback
 from dataclasses import replace
 
 import pytest
@@ -341,6 +342,30 @@ def test_the_pointer_is_mapped_into_the_picture_and_none_without_a_window():
     overlay.step(10)
     canvas.point = (1, 1)
     assert overlay.pointer() is None
+
+
+def test_of_an_error_deep_inside_many_calls_only_the_last_five_places_are_read(monkeypatch, caplog):
+    """An error can come back at every drawing, so no more of it is read than is said."""
+    def deep(left):
+        if left:
+            deep(left - 1)
+        raise ValueError("a word of the view")
+
+    class Counted(traceback.FrameSummary):
+        lines = []
+
+        @property
+        def line(self):
+            self.lines.append(self.lineno)
+            return super().line
+
+    monkeypatch.setattr(traceback, "FrameSummary", Counted)
+    canvas = Remembering()
+    overlay = Overlay(lambda: deep(200), platform=replace(fake_platform(FakeGame()), overlay=lambda: canvas), log_words=False)
+    overlay.step(0)
+    said = [r.getMessage() for r in caplog.records if r.name == "leafpeek"]
+    assert len(said) == 1 and said[0].count("test_overlay.py:") == 5 and "a word of the view" not in said[0]
+    assert len(Counted.lines) == 5
 
 
 def test_a_canvas_that_does_not_read_the_pointer_gives_none():
