@@ -1,4 +1,6 @@
-# A description's name under the glow of the item's picture
+# A description's name under the glow of the item's picture, or above its tip
+
+Revised 2026-12-25, after the first review: Crescent Polearm's cause, names cut short, and what a further look refuses.
 
 ## Capability changes
 
@@ -12,23 +14,30 @@ Measured there: 19 pixels of the letters "ark S" are off white, by at most 10 in
 
 **A second fault, found while measuring.** A glow can also make a wrong name today. A "j" with only its tail under the glow has the exact ink of an "i", so "SF Ninja Mask" reads as "SF Ninia Mask" with the Mac's letters. No stored picture shows it; drawn names do.
 
+**A third fault, found in review.** A faint glow from "Striped" on makes "Orange Striped Trainer" read as "Orange", which is an item too.
+
+**Crescent Polearm has another cause: the picture itself, and not a glow.** Its letters are exact white. The tip of the item's picture stands solid under them, in the name's rows 10 to 12, and two of its pixels are exact white.
+
 ## Goals
 
-- Such a name reads, white or orange, in LeafPeek's own pictures and a browser's.
+- Such a name reads, and so does one above such a tip, white or orange, in LeafPeek's own pictures and a browser's.
 - No name is read as another one because of it.
 - Nothing that reads today changes in any stored picture.
 
 ## Non-goals
 
-- **A picture that hides the letters.** An opaque part of it over the name leaves nothing to read.
+- **A picture that hides the letters.** An opaque part of it over the name leaves nothing to read. Nor is a tip removed that touches the letters.
+- **A name cut at a word** by the picture's edge or another window, in exact colours: a new item, `2026-12-25-descriptions-a-name-cut-at-a-word-by-the-picture-s-edge-or-another-window-reads-as-a-shorter-item`.
 - **One box without a name makes all of `descriptions` unreadable.** It stays: the first description stands for the item under the mouse, so leaving one out would put the worn item in its place. `equipment_numbers` gives the rest.
 - **Learning letters** (`_name_line`) still takes exact white alone.
 
 ## Design
 
-- The name is read in exact colours first, as today. If that gives a name of the tables, it is the answer.
+- The name is read in exact colours first, as today. If that gives a name of the tables, and no near-coloured pixel stands in it or just after it, it is the answer.
 - Otherwise the name's rows are looked at once more, with each pixel at most 25 off white or orange taken as that colour. Only a name of the tables is taken then.
-- If the second look gives none, the first one's answer and its reason stand.
+- If that gives none, white (or orange) in rows 10 to 12 that touches no ink above is left out: first pieces of two pixels or more, then every piece. The last pixel of a "y" and of the Mac's ")" is such a loose pixel, which is why there are two steps.
+- A further look's name is refused where ink under a stronger glow follows it, or where the picture ends less than 13 columns after it.
+- If no further look gives a name, the first one's answer and its reason stand.
 - **From a browser** the second look takes the browser's own pixels, not the copy in exact colours: up to 25 off white in brightness, and 10 off orange. Soft edges were 49 off white, in all but one of 253 names, and 25 off orange.
 
 25 lies between the two measured numbers: 10 for the glow and 50 for a soft edge.
@@ -37,7 +46,7 @@ Measured there: 19 pixels of the letters "ark S" are off white, by at most 10 in
 
 - **In the pictures kept:** 253 different texts of names read, and Dark Seraphim's is the only one a glow keeps from reading.
 - **In the tables:** not answered. LeafPeek ships no item pictures, and the owner's data folder has no fetched ones. An answer needs about 5,000 downloads, and also where the game places each picture, which the files may not say.
-- **Crescent Polearm:** its report is on the Windows PC. Whether its picture is a glow or hides the letters was not seen.
+- **Crescent Polearm:** its picture's tip stands under the letters. How many other pictures do that is as open as how many glow.
 
 ## Acceptance criteria
 
@@ -47,6 +56,8 @@ Measured there: 19 pixels of the letters "ark S" are off white, by at most 10 in
 4. A text that is no name of the tables stays unread under a glow, with `letters_unread`. So does a name under a glow that takes 30%.
 5. "SF Ninja Mask" with the glow on the tail of its "j" gives that name.
 6. Every stored picture that had a value has the same value as before.
+7. Crescent Polearm's rows from the report give that name with the Windows letters, exact and as Chrome sends them. Names with a "y" or a ")" above a tip read too.
+8. "Orange Striped Trainer" with a faint glow from "Striped" on gives the whole name. With a faint glow on "Orange" and a strong one on the rest it gives none.
 
 ## Risks
 
