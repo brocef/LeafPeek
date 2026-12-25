@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: On the Windows overlay at normal size, the last pixel column of a text can
   be cut off
-stage: review
+stage: completed
 priority: low
 parent: leafpeek.work/2026-12-01-milestone-6-windows
