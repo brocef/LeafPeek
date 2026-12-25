@@ -974,6 +974,7 @@ dragged and the folded cards. The core never reads that file, and the overlay ch
 ## The overlay for a host somewhere else
 
 `leafpeek overlay` runs on the computer with the game. It reads views on standard input and writes messages on standard output, one JSON object per line. Connect those to your server in any way you like.
+For a host in a page of a browser on the same computer, see the next section.
 
 **Where it draws** follows from the view's `share`:
 
@@ -997,3 +998,174 @@ never sent anywhere. Its settings window works as `leafpeek run`'s does, except 
 Its own log is `logs/overlay.log` in the data folder of the computer it runs on (`~/LeafPeekData/logs/overlay.log` unless the core's
 `data_folder` setting names another), kept to the logs' default sizes. The core's and the plugins' logs are on the computer that runs the
 core, so "Open logs" in the settings window cannot reach `overlay.log`; open it there.
+
+## The overlay for a page in your browser
+
+`leafpeek overlay --page https://example.org` draws what a page reads that is open in a browser on the same computer. The page is the host, and
+speaks with the overlay by a WebSocket at `ws://127.0.0.1:8773/`. Nothing goes over the internet. A page takes part when its maker has built the page's
+end of what follows. `@leafpeek/web/overlay` is that end, ready to use ("The page's end", below).
+
+| Option | What it does |
+|---|---|
+| `--page ADDRESS` | The one page that this overlay serves. `https`, or `http` at `localhost` and `127.0.0.1`. Only its scheme, name and port count |
+| `--join` | Joins the page anew: for another browser, or when the page does not know this overlay any more. The last browser that joined counts |
+| `--port NUMBER` | Another port, for tests |
+
+It needs the Python package `websockets`, which the extras `mac` and `windows` bring. `leafpeek overlay` without `--page` needs it not.
+
+### Joining
+
+- **The first time,** and with `--join`, the overlay makes a one-time code and opens the browser at `<page's address>/#/overlay/<code>`. It prints that
+  address too. The code works once and for 10 minutes, while that overlay runs.
+- **From the code both work out a lasting key,** which is never sent. The overlay keeps it in `overlay-page.json` in the LeafPeek folder, one for each
+  page's address. A joining that fails leaves the old key as it was.
+- **The address itself is not handed to the system,** since it could then stand in a log or in the list of running programs. The browser is given
+  `overlay-join.html` in the LeafPeek folder, a small file that leads on to it. It is deleted once the page has joined, after 10 minutes, and when the
+  overlay ends. On a Mac only the player can read these two files; on Windows they lie in the player's own folder.
+- **The page takes the code out of its address** before it does anything else, and leaves `#/overlay`. So it stands neither in the address bar nor in the page's history any more. The browser still tells the
+  page's own scripts which address was opened, and no page can change that.
+
+### Who gets in
+
+A connection gets 403, with nothing said about why, unless its `Host` is `127.0.0.1:8773`, its `Origin` is exactly the page's address, and its path is `/`.
+A browser writes both names itself, so no other site gets further. Another program can write what it likes, so both ends then prove that they know the secret:
+the code or the key.
+
+| | From | Message |
+|---|---|---|
+| 1 | page | `{"type": "hello", "link": 1, "by": "code" or "key", "n": …}` |
+| 2 | overlay | `{"type": "hello", "link": 1, "m": …, "proof": …}` |
+| 3 | page, once the overlay's proof is right | `{"type": "proof", "proof": …}` |
+| 4 | overlay, once the page's proof is right | `{"type": "joined", "leafpeek": "<its version>"}` |
+
+- **`n` and `m`** are 32 random bytes each, new for every connection. Bytes are written in base64url without `=`: 43 letters.
+- **A proof** is an HMAC-SHA-256 with the secret's 32 bytes as its key. It is made over six lines, joined by line feeds: `leafpeek-overlay-1`, the word `overlay` or `page` for who
+  makes it, the page's address as in `Origin`, the port, `n`, and `m`.
+- **The lasting key** is the same with the word `key`, from the connection in which the code was used. The overlay saves it before it says `joined`,
+  and the page when it hears that. Whoever has both the code and a recording of that connection can work out the key; either alone gives nothing.
+- **The page must check the overlay's proof first,** and send nothing more when it is wrong: another program may have taken the port. An
+  overlay that does not know the secret greets all the same, with a proof that cannot be right.
+- **Wrong or late:** a wrong proof, any other message, or no proof within 5 seconds ends the connection. The seconds count from its beginning, for all
+  messages together. Until the page's proof is right
+  the overlay sends its greeting alone, and draws and keeps nothing.
+- **Limits:** 1 MB a message, and at most 4 connections at once that have proved nothing.
+
+[`tests/overlay_link/examples.json`](../tests/overlay_link/examples.json) holds examples of the proofs and the key, for a page's own tests.
+
+### After `joined`
+
+| From | Message | |
+|---|---|---|
+| page | `{"type": "view", "view": …}` | A view, with `share` as above |
+| page | `{"type": "same"}` | A new look at the game found nothing new: the last view holds. After `nothing` it says only that the page is there |
+| page | `{"type": "nothing"}` | No game is shared. Only a new `view` draws again, so send it whole, also when it is the same one as before |
+| overlay | `{"type": "send", "message": …}` | A display's message (above, "The view and the messages"), such as `setting` or `text_size` |
+| overlay | `{"type": "replaced"}` | Another page has proved itself and is the overlay's now. The connection ends, and this page should not connect again by itself |
+
+- **Messages of an unknown type** are passed over. Anything that is not a JSON object ends the connection, and so do `NaN`, `Infinity` and a number too large
+  to hold, such as `1e999`: JSON has none of them.
+- **A view must fit:** `scale` from 0.25 to 16, each side of `picture` from 1 to 16,384 (or `picture` null, before the first one), and `plugins` a list of at most 200. Any other
+  view is passed over like a message of an unknown type, and `overlay.log` says so once. The view before it stays, so send no `same` for it.
+- **What a view may hold:** choices under `earlier` count only for plugins that the view lists, at most 1,000 in all. `short_title` is cut to 16 letters, and a label's `size` to the
+  picture's height. A view that cannot be drawn is told on the game, and `overlay.log` gets the error's kind and place alone.
+- **When nothing comes for 5 seconds after a view,** or the connection ends, all drawings go. So a page sends `same` for each new look, and for nothing
+  else. After `nothing`, and before its first view, a page may be silent.
+- **A page that takes no message for 2 seconds,** since it reads nothing any more, loses its connection. So does one for which more than 100 messages wait.
+- **Ctrl+C ends the overlay cleanly,** and so do Ctrl+Break on Windows and SIGTERM elsewhere: the page hears it, and `overlay-join.html` goes. Closing the console window on
+  Windows stops it by force: the file stays until the next start, but its code is worth nothing once the overlay has ended.
+- **An overlay that is stopped by force** cannot say that it goes. So when the connection ends, the page tells its host `{"type": "text_size", "size": null}`.
+- **A page should not trust all it gets** from the overlay: let through what a display needs, and no other setting.
+
+Without a view the overlay shows its dock and one line that says what to do. When its port fails while it runs, that line says to start the overlay again; a page that is connected still draws. Configure and Open logs say where these are on the page.
+
+### The page's end: `@leafpeek/web/overlay`
+
+`OverlayLink` does all of the above for a page that has a `Connection`, such as `reader.connection` of the reader in the browser. It uses no React.
+
+```ts
+import { OverlayLink, SAYS, takeCodes } from "@leafpeek/web/overlay";
+
+const connection = reader.connection;                          // a BrowserReader's
+let link: OverlayLink | null = null;                           // made from the key
+let fresh: OverlayLink | null = null;                          // made from a code: it waits for the press, and link works on meanwhile
+
+function followed(made: OverlayLink): OverlayLink {
+  made.subscribe(() => {
+    const { stage, reached } = made.current();
+    localStorage.setItem("overlay-reached", String(reached));  // before the key is kept, so that another tab finds both
+    if (made === fresh && stage === "joined") [link, fresh] = [fresh, null]; // the library has ended the link before it
+  });
+  return made;
+}
+const reached = () => localStorage.getItem("overlay-reached") === "true";
+
+function byKey(secret: string | null): void {
+  link?.end();
+  link = secret ? followed(new OverlayLink({ connection, by: "key", secret, reached: reached() })) : null;
+}
+
+takeCodes((code) => {                                          // before anything else of the page runs
+  fresh?.end();
+  fresh = followed(new OverlayLink({ connection, by: "code", secret: code, reached: reached(), keep: (key) => localStorage.setItem("overlay-key", key) }));
+  // now show a button that calls fresh.connect(). Until it is pressed, and until the overlay has taken the code, nothing changes
+});
+byKey(localStorage.getItem("overlay-key"));
+addEventListener("storage", ({ key, newValue }) => {           // another tab has joined, and the overlay knows only its key from now on
+  if (key === "overlay-key") byKey(newValue);
+});
+
+let last = reader.current().look;
+reader.subscribe(() => {
+  const { look } = reader.current();
+  if (look && look !== last) for (const each of [link, fresh]) each?.look(); // a new look, and nothing else
+  last = look;
+});
+// when the share has ended: for (const each of [link, fresh]) each?.nothing()
+```
+
+The tab in which the player joined may be another one than the tab that reads the game. The second one hears of the new key by the event `storage`, and has the overlay from its next look on.
+
+| | |
+|---|---|
+| `takeCodes(take)` | Takes a code out of the page's address and gives it to `take`: now, and when somebody pastes such an address into the open page. |
+| `link.connect()` | Connects. Call it in the player's press, since the browser may ask them. |
+| `link.look()` | Once for each new look at the game. Sends the view if what the overlay draws of it has changed, else `same`. Without a connection it tries for one, at most every 5 seconds, if the page has a key and the browser need not ask. |
+| `link.nothing()` | No game is shared any more. The connection stays. |
+| `link.end()` | Ends it for good, as when the player says so. |
+| `link.current()`, `link.subscribe(listener)` | `stage`: `apart`, `connecting`, `joined` or `ended`; `why` there is no connection; the overlay's LeafPeek version; and `reached`, below. |
+| `SAYS[why]` | A sentence for the player. |
+| `permission()` | What the browser says of the permission: `granted`, `denied` or `prompt`. It asks the player nothing. |
+
+- **What it sends:** the view without `values`, `declarations`, `settings` and `unsaved`, and each plugin without `data`, `settings` and `web_panel`, since the overlay draws none of these. No picture.
+- **What it lets through to the host:** a `click`, a plugin's `started`, and `text_size`. It drops all else, and tells the host `{"type": "text_size", "size": null}` when a connection ends.
+- **One joined link for each page.** A link for which the player pressed ends the page's other links that were connected before, once it has joined. Until then they work on, so a wrong code costs the player nothing. A look never takes
+  the overlay from another link of the page. Call `end()` on a link that you will not use any more.
+- **It uses no timer** to send or to try again, since browsers slow the timers of a hidden page. One timer gives up a program that has not joined after 5 seconds. They count from the beginning where the browser says `granted`,
+  else from the player's Allow or from the opened connection, whichever is first: the player may read the browser's question as long as they like.
+- **The key** lets its holder take the page's place. Keep it in the browser only, and out of your logs. The link itself puts neither the code nor the key into an error, a log or its state.
+
+**The browser's question.** Chrome and Edge ask the player whether the site may "Access other apps and services on this device". The permission is called `loopback-network`. A page on this computer itself is not asked.
+
+**A look never brings the question up.** It connects only where the browser says `granted`, or where it says `prompt` and is known to ask nobody, as for a page at `http://localhost`. That second case is what `reached` holds: whether the
+browser said `prompt` while the page was connected. Keep it beside the key after each change, true or false, and give it to the next link. When the player sets the permission back, `why` is `ask` again.
+
+| The player | `why` | What helps |
+|---|---|---|
+| has not been asked yet | `ask` | a press on your button, which calls `connect()` |
+| chose Block | `blocked` | only the browser's settings for the site |
+| closed the question with X, **or the overlay does not run** | `unanswered` | start the overlay, and press again |
+| chose Allow, and no overlay for this page runs | `none` | start the overlay |
+
+The browser gives the page no reason: each time the connection closes with the code 1006. Block shows in the permission. The X does not differ from a closed program, since the browser asks only once something answers at the port.
+
+If your page has a policy (`Content-Security-Policy`), its `connect-src` needs `ws://127.0.0.1:8773`. The browser does not say when that is missing: `why` is then `none` or `unanswered`, and the reason stands in its console.
+
+### The connection's number
+
+`link` is the number, today 1. **It rises only when an older overlay would draw something wrong,** and only when a release has an overlay with the new number
+already, since a player who is told to update must find something to update to. What is only new needs no new number: the overlay passes it over.
+
+- The greetings and the proofs stay the same for every number, `leafpeek-overlay-1` included. **Both ends prove themselves first, also when the numbers differ.** So no
+  stranger can make the overlay show a line on the game.
+- After the page's right proof the overlay says which of the two is too old, and ends the connection without `joined`. No key is saved, and the code is not used up.
+- The page knows the overlay's number from its greeting, and says the same with the command that updates LeafPeek.

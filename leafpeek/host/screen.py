@@ -21,6 +21,7 @@ from leafpeek.host import settings_window
 from leafpeek.host.host import MOST_WANTED
 from leafpeek.host.overlay_layout import CardBox, Cards, DockItem, Notice, Rect, Sizes
 from leafpeek.host.overlay_settings import MOST_DELAY, OverlaySettings
+from leafpeek.host.plugins import SHORT_TITLE
 from leafpeek.host.settings_window import Controls, SettingsWindow
 from leafpeek.host.targets import RemoteTargets, Targets
 from leafpeek.host.ui_parts import _holds, groups_of, read
@@ -315,7 +316,7 @@ class Screen:
         shown, panel = {group.name: group.shown for group in groups} | chosen, plugin.get("panel")
         return Shown(name, plugin["title"], plugin["on"], plugin["problem"],
                      read({**plugin, "web_panel": None, "overview": None}, chosen),  # the parts for web pages are not drawn here, so they are not read at every view
-                     self._own.is_shown(name), short if isinstance(short, str) else None,
+                     self._own.is_shown(name), short[:SHORT_TITLE] if isinstance(short, str) else None,
                      groups, tuple(number for number, part in enumerate(panel if isinstance(panel, list) else ()) if _holds(part, shown)))
 
     def _take_reports(self, now: float) -> list[tuple[str, str, float]]:

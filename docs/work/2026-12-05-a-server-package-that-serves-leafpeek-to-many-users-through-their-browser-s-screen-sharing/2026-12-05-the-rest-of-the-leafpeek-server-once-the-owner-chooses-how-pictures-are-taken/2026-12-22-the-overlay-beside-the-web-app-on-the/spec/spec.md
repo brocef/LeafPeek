@@ -118,11 +118,16 @@ From then on both know each other. The page says "Joined", and that tab can be c
   read, and has the browser open that file. The file is deleted once the page has joined, when the code is too old, and when the overlay ends.
 - **Whoever is not signed in yet** signs in first and then opens the printed address once more, since the way over Discord loses what stands behind `#`.
 - **From it both work out the lasting key,** with the random bytes of that connection. So an old address in the browser's history opens nothing.
+- **Whoever has both the code and a recording of that one joining can work out the key,** since the random bytes are sent openly. Either alone gives nothing. The connection stays on this computer, where recording it usually needs an
+  administrator's rights.
 - **The overlay keeps the key** in `overlay-page.json` in the LeafPeek folder, one for each page. On a Mac only the player can read that file; on Windows it lies in the player's own folder.
 - **The page keeps it** in `localStorage`, for the browser and not for a player's account.
 
 **What the page takes from the overlay:** a click on a plugin's button, starting or stopping a plugin, and the text size. Every other message is dropped, so no other setting can be changed from there. The host checks them as it
 does the page's own.
+
+**What the overlay takes from the page:** a view whose `scale` is from 0.25 to 16, whose `picture` has sides from 1 to 16,384 pixels or is not there yet, and which has at most 200 plugins. Any other is passed over, and logged once.
+`NaN`, `Infinity` and numbers too large to hold are no JSON, so they end the connection.
 
 **What the page sends:** the view without what the overlay does not draw: no `values`, `declarations`, `settings` or `unsaved`, and of each plugin no `data`, `settings` or `web_panel`. Never a picture.
 
@@ -133,6 +138,7 @@ does the page's own.
 | **A program that runs under the player's own name and means harm** | It can read the key's file and the browser's data, and can photograph the game itself. No program can protect another from that |
 | **A program that opens the page with a code of its own** and asks for the press | The sentence of step 2 is the only guard. It would then learn what LeafPeek reads, and no password |
 | **An extension of the browser** that may read the site | It sees the page anyway |
+| **A program that comes back again and again** without the secret | Each of its connections is cut 5 seconds after its beginning, whatever it does, and its place is free at once. But one that returns each time can still take the four places before the page does. It learns and draws nothing |
 
 ### 4. What the player sees
 
@@ -146,6 +152,8 @@ does the page's own.
 | Views arrive | everything, where "The game's place" says |
 | After a view, nothing has come for 5 seconds, or the connection is gone | at once no drawing any more, the dock, and "The page in your browser says nothing. Is its tab still open?" |
 
+- **After "nothing is shared" only a new view draws again.** "Still the same" then says no more than that the page is there, and brings no old view back.
+- **When the overlay's port fails while it runs,** no page can connect any more. The page that is there still draws. Without its drawings the overlay says "This overlay cannot be reached any more. Close it and start it again."
 - **A page that shares nothing says so once and is then silent.** So the 5 seconds count only after a view. If its connection ends then, the notice stays as it is, since the tab in which the player joined may be closed.
 - **No view has ever come in the first three states.** The dock is then drawn from an empty view of the overlay's own, without plugins.
 
@@ -215,7 +223,7 @@ The site changes whenever it is brought online, and the overlay when the player 
 | | Criterion | Checked in |
 |---|---|---|
 | 1 | Another `Origin`, none, and another `Host` get 403, and nothing of what the overlay knows | `tests/test_page_link.py` |
-| 2 | With the right `Origin` and a wrong proof, a repeated older proof, the overlay's own proof sent back, or none within 5 seconds: the connection ends, nothing was drawn, and no message was sent but the overlay's greeting | the same |
+| 2 | With the right `Origin` and a wrong proof, a repeated older proof, the overlay's own proof sent back, or none within 5 seconds of the connection's beginning, however many messages or pings came: the connection ends, nothing was drawn, and no message was sent but the overlay's greeting | the same |
 | 3 | The page's side sends no view, and nothing but its greeting, to a server that gives a wrong proof, a repeated one or none | `web/library/test/overlay/` |
 | 4 | Both sides make the same proofs and the same key from one file of examples | `tests/overlay_link/examples.json`, read by both of the above |
 | 5 | A code works once, not after 10 minutes, and not for another page's address. A failed joining leaves the old key as it was | `tests/test_page_link.py` |

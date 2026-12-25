@@ -143,6 +143,15 @@ def test_pictures_from_no_browser_lie_on_the_drawing_area_as_before(tmp_path, mo
     assert window.screen == RETINA.screen and window.drawing == Size(2732, 1536) and MARK in words(shapes)
 
 
+def test_a_line_null_after_a_view_clears_the_drawings(tmp_path, monkeypatch):
+    playing = Playing(tmp_path, monkeypatch)
+    assert MARK in words(playing.draws(view())[1])
+    playing.connected._views = ["null"]
+    playing.connected.read()
+    assert playing.draws()[1] == []
+    assert MARK in words(playing.draws(view())[1])
+
+
 def test_a_view_that_comes_between_the_placing_and_the_shapes_waits_for_the_next_drawing(tmp_path, monkeypatch):
     """Views come on a thread of their own. The shapes of one never lie by the size of another."""
     playing = Playing(tmp_path, monkeypatch)
