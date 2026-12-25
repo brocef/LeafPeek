@@ -265,7 +265,8 @@ Each plugin can be turned on and off there, and its buttons work. `--port` picks
 
 *The Overview, with a shop open and a session running. The data is invented.*
 
-`leafpeek run --overlay` also draws the plugins on top of the game, with **Settings** and **Hide** buttons at its top. The
+`leafpeek run --overlay` also draws the plugins on top of the game, with **Settings** and **Hide** buttons at its top. On the
+login, channel and character screens only a small **Show** button is left, so far only with the game at 1366 × 768. The
 settings window starts, stops, shows and hides each plugin, saves the picture on screen (**Capture**), opens the web page (**Open web UI**) and shuts LeafPeek down
 ([docs/plugins.md](docs/plugins.md)).
 
