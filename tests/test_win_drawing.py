@@ -326,23 +326,26 @@ def _drawings(rng):
 @pytest.mark.parametrize("seed", range(8))
 @pytest.mark.parametrize("scale", [1.0, 1.5])
 def test_a_picture_drawn_again_only_where_it_changed_equals_one_drawn_whole(seed, scale):
+    def full(text, font, size):  # ink everywhere, in the room at both ends too
+        return np.full_like(coverage(text, font, size), 255)
+
     rng = np.random.default_rng(seed)
     kept_picture, kept_controls, last = None, None, None
     for shapes in _drawings(rng):
         plain = [s for s in shapes if isinstance(s, (Box, Line, Text, RoundedBox, Dot))]
         controls_shapes = [s for s in shapes if isinstance(s, (Button, Dialog))]
         floor = 1 if rng.random() < 0.2 else 0
-        whole_picture = drawing.picture(plain, SIZE, scale, measure, coverage)
-        whole_controls = drawing.controls(controls_shapes, SIZE, scale, measure, coverage, floor)
+        whole_picture = drawing.picture(plain, SIZE, scale, measure, full)
+        whole_controls = drawing.controls(controls_shapes, SIZE, scale, measure, full, floor)
         if last is None:
             kept_picture, kept_controls = whole_picture.copy(), whole_controls.copy()
         else:
             area = drawing.changed(last[0], plain, scale, measure, same)
             if area is not None:
-                drawing.picture(plain, SIZE, scale, measure, coverage, into=kept_picture, area=area)
+                drawing.picture(plain, SIZE, scale, measure, full, into=kept_picture, area=area)
             area = drawing.changed(last[1], controls_shapes, scale, measure, same) if floor == last[2] else (0, 0, *SIZE)
             if area is not None:
-                drawing.controls(controls_shapes, SIZE, scale, measure, coverage, floor, into=kept_controls, area=area)
+                drawing.controls(controls_shapes, SIZE, scale, measure, full, floor, into=kept_controls, area=area)
         assert np.array_equal(kept_picture, whole_picture)
         assert np.array_equal(kept_controls, whole_controls)
         last = (plain, controls_shapes, floor)

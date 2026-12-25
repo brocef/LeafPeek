@@ -14,3 +14,5 @@ Branch and worktree `last-column`.
 | 2x | 0 | |
 
 No pixel became more see-through: the change only adds ink. Drawing the sheet takes as long as before (0.3 seconds for the four).
+
+**A reviewer's look:** no defect. Over 32,000 pictures updated part by part (real GDI text, scales 1, 1.25, 1.5 and 2, also with the whole room full of ink) were the same as those drawn whole. Greek, Cyrillic, Korean, Chinese and more accents fit the room too. One test was made stricter: the drawings that change at random now have ink in the room.
