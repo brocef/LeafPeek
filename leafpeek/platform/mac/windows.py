@@ -10,6 +10,9 @@ Rules, from the probe run on 2026-12-01:
   off-screen 500 × 500 window. Windows smaller than the game's smallest size, 800 × 600 points, are ignored and
   the largest match wins. (The limit was 400 × 300 until 2026-12-02, when the live check found that while the
   game starts the 500 × 500 window is the only one, and the recorder followed it for 16 seconds.)
+  The launcher belongs to the same application, and its window is 802 × 600 with its title bar (a recording of 2026-12-02 and
+  the core's log of 2026-12-16 and 2026-12-25), so that limit does not leave it out. It is left out by exactly that size: a
+  game's window is a game size plus its title bar, 800 × 628 at the smallest. A launcher of another size would be taken for the game.
   The window layer is not used: the game's main window was on layer 0 in one probe and layer 26 in the next.
 - The window's bounds include the macOS title bar (1366 × 796 for a 1366 × 768 game). The drawing area is found
   by matching the window's width to one of the game's sizes and taking the extra height, up to 40 points, as the
@@ -30,6 +33,7 @@ from leafpeek.platform.base import GameWindow, Rect, Size, WindowFinder
 
 NAME = "maplestory"
 MIN_WIDTH, MIN_HEIGHT = 800, 600  # the smallest game size; no smaller window can hold the game
+LAUNCHER = (802, 600)  # the launcher's whole window
 MAX_TITLE_BAR = 40
 # Every windowed size the game offers (from the reference project's ui_layout.py GAME_SIZES).
 GAME_SIZES = ((800, 600), (1024, 768), (1280, 720), (1366, 768), (1920, 1080), (1920, 1200), (2560, 1440),
@@ -61,7 +65,8 @@ def window_from_info(info: dict[str, Any]) -> GameWindow:
 def is_game(info: dict[str, Any]) -> bool:
     text = str(info.get("kCGWindowOwnerName") or "").lower()
     b = info.get("kCGWindowBounds") or {}
-    return (NAME in text and b.get("Width", 0) >= MIN_WIDTH and b.get("Height", 0) >= MIN_HEIGHT)
+    width, height = b.get("Width", 0), b.get("Height", 0)
+    return NAME in text and width >= MIN_WIDTH and height >= MIN_HEIGHT and (round(width), round(height)) != LAUNCHER
 
 
 def choose(infos: Iterable[dict[str, Any]]) -> GameWindow | None:
