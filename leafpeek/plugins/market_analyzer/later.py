@@ -128,19 +128,33 @@ def _alike(now: Mapping[int, Shown]) -> Counter:
     return Counter(shown.what[0] for shown in now.values() if shown.what is not None)
 
 
+def _first_page(earlier: Earlier, now: Mapping[int, Shown], total: int | None) -> dict[int, set[int]]:
+    """`origins` where the two visits counted other numbers of pages: every row past the first page can be any. One of the first page can come from where the first
+    pages alone say, and from where all slots say, by the numbers they have: a later page can show that rows moved up. Where all slots together say nothing, it must
+    be the only one of its kind in both visits too."""
+    first, first_now = ({slot: shown for slot, shown in slots.items() if slot <= PAGE} for slots in (earlier.slots, now))
+    came = origins(replace(earlier, slots=first), first_now, None) if first and first_now else None
+    every = origins(earlier, now, total)
+    then, alike = _alike(earlier.slots), _alike(now)
+
+    def known(slot: int) -> bool:
+        what = now[slot].what
+        return came is not None and slot <= PAGE and (every is not None or what is None or then[what[0]] <= 1 == alike[what[0]])
+
+    return {slot: came[slot] | (every or came)[slot] if known(slot) else {UNSEEN, *earlier.slots} for slot in now}
+
+
 def origins(earlier: Earlier, now: Mapping[int, Shown], total: int | None, pages: int | None = None) -> dict[int, set[int]] | None:
     """For each slot now, the slots of an earlier visit it can come from, by the numbers that visit gave them (`NEW`, `UNSEEN`). None when more than a
     third of the rows known have changed: the shop was set up anew, and slots say nothing.
 
     `pages`: how many the shop has now, as far as known. The number is the fewest that fit the bar's places seen, so it can be too low, and then every number past
-    the first page is. Where that visit counted with another one, only the first page is compared, and any row past it can be any other.
+    the first page is. Where that visit counted with another one, a row past the first page can be any other (`_first_page`).
 
     A last page whose number is not certain (`7?`) is tried as each page it can be. The fewest changes decide, rows put up counted too, and of places
     that are equally good every origin is given."""
     if earlier.pages not in (None, 1, pages) and (pages is not None or earlier.pages == NOT_STORED):
-        first, first_now = ({slot: shown for slot, shown in slots.items() if slot <= PAGE} for slots in (earlier.slots, now))
-        came = origins(replace(earlier, slots=first, pages=None), first_now, None) if first and first_now else None
-        return {slot: {UNSEEN, *earlier.slots} if came is None or slot > PAGE else came[slot] for slot in now}
+        return _first_page(replace(earlier, pages=None), now, total)
     guessed, guessed_now = (any(not shown.certain for shown in slots.values()) for slots in (earlier.slots, now))
     if guessed and guessed_now:
         places = [(0, 0), (0, PAGE), (PAGE, 0)]  # how much further down that page stands, then and now
@@ -292,7 +306,7 @@ def seen_then(checks: Checks, spot: Spot, fits: Callable[[Check], bool]) -> Chec
         if (what := _last_shown(checks.earlier, shown, asked[1], checks.pages, slot)) is not None:
             now = {**shown, slot: replace(shown[slot], what=(what, False))}
             found = taken_over(checks.earlier, now, *asked[1:], checks.pages).get(slot)
-            if found is not None and not any(slot in _says(sight, now, asked[1], checks.pages, _alike(now), [slot])[0] for sight in checks.sights):
+            if found is not None and not any(slot in _says(sight, now, asked[1], checks.pages, _alike(now), [slot])[0] for _, sight in checks.sights):
                 checks.guess = question, found
     found = checks.guess[1]
     return found if found is not None and fits(found) else None
@@ -307,11 +321,11 @@ def _keep_sight(checks: Checks, shown: Mapping[int, Shown], spots: Mapping[int, 
     before, checks.last = checks.last, (at, Earlier(shown, pages=checks.pages, gives=False))
     if before is None:
         return
-    was, sight = before
+    was, _ = before
     page, row = [(TOP, -1), *was][-1]  # they come in the shop's order
     says_more = any(spot not in at or changed(one, at[spot]) for spot, one in was.items()) or (row + 1 < PAGE and (page, row + 1) in at)
-    if says_more and sight not in checks.sights:
-        checks.sights.append(sight)
+    if says_more and all(before[1] != sight for _, sight in checks.sights):  # a place read a pixel off is the same slot
+        checks.sights.append(before)
 
 
 def _shown(checks: Checks) -> tuple[dict[int, Shown], dict[int, Spot]]:
@@ -335,7 +349,7 @@ def follow(checks: Checks, now: float) -> None:
     checks.over = {}
     given = taken_over(checks.earlier, *asked, checks.pages)
     alike, against = _alike(shown), set()
-    for sight in checks.sights if given else ():
+    for _, sight in checks.sights if given else ():
         against |= _says(sight, shown, asked[1], checks.pages, alike, list(given))[0]
     for slot, check in given.items():
         if slot in against:

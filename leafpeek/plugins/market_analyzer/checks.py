@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from leafpeek.plugins.market_analyzer.later import Earlier, Shown
     from leafpeek.plugins.market_analyzer.visits import Row
 
+Sight = tuple[dict[Spot, "Shown"], "Earlier"]  # what a visit's slots showed, by place and as an earlier visit has it
 Kind = tuple[str, int, int]  # an item, its price and its bundle: rows alike in these are not told apart
 
 
@@ -123,6 +124,7 @@ class Checks:
         self.pages: int | None = None  # how many the shop has, when known
         self._count: int | None = None  # and when that was last known
         self._number: int | None = None  # `ShopSlots.number`
+        self._apart = False  # whether the shop was out of sight since some page past the first was seen
         self._bar = False  # whether it was read in the last picture
         self._sure = self._now()
         self.earlier: Sequence[Earlier] = ()  # what the shop's earlier visits saw, the newest first
@@ -130,8 +132,9 @@ class Checks:
         self.over: dict[Spot, Check] = {}  # the checks taken over from them, by the slot in which their piece stands now
         self.asked: object = None  # what that was worked out from
         self.guess: tuple[object, Check | None] = None, None  # what `later.seen_then` was last asked, and its answer
-        self.sights: list[Earlier] = []  # what this visit's own slots showed before something in them changed: it speaks as an earlier visit does
-        self.last: tuple[dict[Spot, Shown], Earlier] | None = None  # and what they showed when the bar was last read, by place too
+        self.sights: list[Sight] = []  # what this visit's own slots showed before something in them changed: it speaks as an earlier visit does
+        self._others = 0  # so many of them, the first, can be of another list than the one in sight
+        self.last: Sight | None = None  # and what they showed when the bar was last read
 
     def _now(self) -> tuple[list[Check], set, dict, dict, set[Check]]:
         return list(self._held), set(self._tried), dict(self._seen), dict(self._rows), set(self._gone)
@@ -183,9 +186,10 @@ class Checks:
         return self._every_slot and sum(can_be(name) for (name, _, _), _ in self._seen.values()) == 1
 
     def see(self, rows: Sequence[Row | None], whole: bool, spots: Sequence[Spot | None], now: float, page: str | None = None,
-            pages: int | None = None, number: int | None = None) -> None:
+            pages: int | None = None, number: int | None = None, followed: bool = True) -> None:
         """The rows of a new picture, with each one's slot. `whole`: the list is in sight whole. `page`: the page, when the bar was read.
-        `pages`: how many the shop has, when known. `number`: another one says that the list may be another (`ShopSlots.number`)."""
+        `pages`: how many the shop has, when known. `number`: another one says that the list may be another (`ShopSlots.number`).
+        `followed`: whether the shop was in sight ever since the picture before."""
         if page is not None and self._page not in (None, page):
             before = {held.read for held in self._sure[0]}
             since = [replace(held, spot=None) for held in self._held if held.read not in before]
@@ -195,14 +199,19 @@ class Checks:
         shown = self._seen  # before `_move`, which can forget the page
         self.pages = pages if number != self._number else pages or self.pages
         self._number = number
+        self._apart = self._apart or (not followed and bool(self._lengths.keys() - {TOP}))
         if pages is not None:
-            # More pages than thought, and each place seen between the ends is a page of so many too: it is the same list, so each row stays at its place
+            # More pages than thought, and each place seen between the ends is a page of so many too: it is the same list, so each row stays at its place. But
+            # not once the shop was out of sight since one of them was seen: rows can have been put up then
             between = self._lengths.keys() - {TOP, BOTTOM}
-            more = self._count is not None and pages > self._count and bool(between) and all(slot_of((at, 0), pages) for at in between)
+            more = not self._apart and self._count is not None and pages > self._count and bool(between) and all(slot_of((at, 0), pages) for at in between)
             if (self._count not in (None, pages) and not more) or pages == 1:  # past the first page, a place of the bar is another page now
                 if self._count is not None and pages < self._count and not self._maybe:
                     self._maybe[TOP] = set()  # a row was taken out, perhaps there
                 self._loosen(set(self._lengths) - {TOP}, now)
+                self._apart, self._others = False, len(self.sights) + 1  # what `last` has can still become one
+            elif more:
+                self.sights[self._others:] = [self._numbered(sight, pages) for sight in self.sights[self._others:]]
             self._count = pages
         if page is not None:
             self._move(page, rows, now)
@@ -235,6 +244,14 @@ class Checks:
         if page is not None:
             self._page = page
             self._keep()
+
+    def _numbered(self, sight: Sight, pages: int) -> Sight:
+        """What the visit showed before, with the numbers that its places have in a list of so many pages."""
+        at, earlier = sight
+        numbers = {spot: slot_of(spot, pages) for spot in at}
+        if earlier.pages != self._count or None in numbers.values():
+            return sight
+        return at, replace(earlier, slots={numbers[spot][0]: shown for spot, shown in at.items()}, pages=pages)
 
     def _take_back(self, rows: Sequence[Row | None], spots: Sequence[Spot | None]) -> None:
         """Undoes the sales that one picture alone showed, where this one, the next that reads the slot, has the same row for sale. Not once another page was

@@ -8,7 +8,7 @@ import sqlite3
 import pytest
 
 from leafpeek.plugins.market_analyzer.checks import Checks
-from leafpeek.plugins.market_analyzer.later import Earlier, taken_over
+from leafpeek.plugins.market_analyzer.later import Earlier, Shown, taken_over
 from leafpeek.plugins.market_analyzer.store import Store
 from test_market_checks import DAY, Shop, blue, check, letters, numbers, on, pointed
 from test_market_later import slots
@@ -112,6 +112,99 @@ def test_a_shop_that_really_has_another_number_of_pages_now_keeps_no_place():
         turn(shop, page, row, three)
     turn(shop, 2, None, [*three, "S"])
     assert [held.spot for held in shop.holding] == [("top", 0), None, None]
+
+
+# What the review of the first build found (review round 1)
+
+def paged(rows):
+    return [rows[at:at + 6] for at in range(0, len(rows), 6)]
+
+
+OTHER_ROWS = "BCDFGHIJLMNOPQRSTUVWXYZ"
+
+
+@pytest.mark.parametrize("rows, gone, hovers, seen", [
+    ("ABCDEKK" + OTHER_ROWS[4:16], 6, [(1, 6), (2, 1)], (1, 2, 3)),  # four pages, then three: slot 7 is slot 6 now
+    ("K" * 7 + OTHER_ROWS[:12], 1, [*((1, row) for row in range(1, 7)), (2, 1)], (1, 2, 3)),
+    ("ABCDEKK" + OTHER_ROWS[4:22], 6, [(1, 6), (2, 1)], (1, 3)),  # five pages, of which the second visit sees two and counts three
+])
+def test_a_row_that_moved_up_onto_the_first_page_does_not_get_the_check_of_the_one_before_it(rows, gone, hovers, seen):
+    before, now = paged(rows), paged(rows[:gone - 1] + rows[gone:])
+    shop = hovered(*((page, None) for page in range(1, len(before) + 1)), *hovers, pages=before)
+    for page in seen:
+        turn(shop, page, None, now)
+    assert turn(shop, 1, None, now) == [None] * 6
+
+
+def test_where_the_pages_under_wrong_numbers_say_nothing_only_a_row_without_an_alike_one_keeps_its_check():
+    pages = ["ABCDEF", "GHIJKL", "MNOPQA", "STUVWX", "YZ"]
+    shop = hovered((1, 1), (1, 2), *((page, None) for page in (2, 3, 4, 5)), pages=pages)
+    turn(shop, 1, None, pages), turn(shop, 3, None, pages)
+    assert turn(shop, 1, None, pages) == [None, 2, None, None, None, None]
+
+
+GREW = ["ABCDEF", "KKKKKK", "KKKKKK", "LMNOPQ", "WX"]  # from ABCDEF KKKKKK LMN: place 93 was page 2 and is page 3
+
+
+@pytest.mark.parametrize("seen", [(2,), (1, 3, 2)])
+@pytest.mark.parametrize("away", ["closed", "one picture without it", "a shop without a name", "another shop", "no picture"])
+def test_a_shop_that_was_out_of_sight_keeps_no_check_at_its_place_when_it_has_more_pages_after(away, seen):
+    shop, three = Shop(), ["ABCDEF", "KKKKKK", "LMN"]
+    shop.now = DAY
+    for page, row in ((1, None), (2, 2), (3, None)):
+        turn(shop, page, row, three)
+    visit = shop.analyzer.visits.open
+    if away == "closed":
+        shop.show(None, 1), shop.show(None, 30), shop.show(None)
+    elif away == "one picture without it":
+        shop.show(None)
+    elif away == "a shop without a name":
+        shop.look(letters("ABCDEF"), bar=(True, False, 0), seller=None, title="Other wares")
+    elif away == "another shop":
+        shop.look(letters("AB"), seller="Seller F")
+    else:
+        shop.now += 30
+    for page in seen:
+        turn(shop, page, None, GREW)
+    assert shop.analyzer.visits.open is visit
+    assert turn(shop, 2, None, GREW) == turn(shop, 3, None, GREW) == [None] * 6
+
+
+def test_once_its_places_were_given_up_a_shop_that_was_out_of_sight_keeps_new_ones_again():
+    checks = Checks()
+
+    def see(place, pages, followed=True):
+        checks.see([blue()], False, on(place, 1), float(pages), place, pages, followed=followed)
+        checks.add(check(blue(), read=float(pages), spot=(place, 0)))
+
+    see("93", 3)
+    see("62", 4, followed=False)
+    checks.see([blue()], False, on("31", 1), 9.0, "31", 7)
+    assert [held.spot for held in checks if held.ended is None and held.spot] == [("62", 0)]
+
+
+def test_what_the_visit_showed_under_a_lower_number_of_pages_speaks_of_its_places_and_not_of_its_old_numbers():
+    """The last row of page 1 changes while the count is three. The rows of the other pages did not, so their checks stay."""
+    pages = ["ABCDEF", "GHIJKL", "MNOPQR", "STUVWX", "YZ"]
+    other = ["ABCDEZ", *pages[1:]]
+    shop = hovered(*((page, 1) for page in (1, 2, 3, 4)), (5, None), pages=pages)
+    for page, shown in ((1, pages), (3, pages), (1, other)):
+        turn(shop, page, None, shown)
+    assert [turn(shop, page, None, other)[0] for page in (2, 3, 4)] == [7, 13, 19]
+    assert not any(held.ended for held in shop.checks)
+
+
+def test_what_it_showed_of_another_list_keeps_its_old_numbers():
+    checks = Checks()
+    old = {("93", 0): Shown(None)}, Earlier({7: Shown(None)}, pages=3, gives=False)
+    checks.see([blue()], False, on("93", 1), 1.0, "93", 3)
+    checks.sights.append(old)
+    checks.see([blue()], False, on("62", 1), 2.0, "62", 4)  # the list has another length
+    checks.see([blue()], False, on("93", 1), 3.0, "93", 3)
+    early = {("bottom", 0): Shown(None)}, Earlier({7: Shown(None, False)}, gives=False)  # from before the number of pages was known
+    checks.sights += [old, early]
+    checks.see([blue()], False, on("46", 1), 4.0, "46", 5)
+    assert checks.sights == [old, old, early]
 
 
 def test_a_first_page_not_seen_in_a_visit_that_counted_otherwise_asks():
