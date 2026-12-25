@@ -3,7 +3,7 @@
 A window that lies over a panel can hold another player's name, and LeafPeek does not find every window. So nothing here asks what lies over a piece. **A piece counts only when its own pixels
 prove that nothing does:**
 
-- a slot, and a row of a shop: the light gap all round it, its own edges just inside that gap, and in a row nothing but text on the row's own colour, on its two lines
+- a slot, and a row of a shop: the whole light gap all round it, its own edges just inside that gap, and in a row nothing but text on the row's own colour, on its two lines
 - the chosen slot: the lines of its blue frame, a light, a blue and a dark one
 - the box with the mesos: its dark border all round, and a number that reads
 - a coin, an arrow, the scroll bar's handle, the title, the status bar's labels: every pixel is that of LeafPeek's own picture of it
@@ -34,9 +34,10 @@ Colour = tuple[int, int, int]
 # How far a pixel may be from the colour that the game draws there: in brightness, which a browser sends for every pixel, and in the channel that is farthest off, which takes some of its
 # neighbours' colour.
 LIGHT, CHANNEL = 5, 40
-# A window, a box or a name's plate that comes into a piece from outside breaks its border at a corner, or over its own whole width or height. The lowest of them has one line of text, 11
-# pixels high without any margin. What breaks a border over fewer pixels, away from the corners, is a picture: an item's, or a finger of the mouse's hand.
-BREAK = 10
+# A window, a box or a name's plate that comes into a piece from outside breaks its border at a corner, or over its own whole width or height, and a name without a plate by at least one letter.
+# What breaks a border over fewer pixels than the lowest letters have, away from the corners, is a picture: an item's, or a finger of the mouse's hand.
+BREAK = 4
+TEXT_HIGH = 11  # a line of text
 
 
 def pieces(whole: np.ndarray, name: str, place: PanelPlace) -> list[Rect]:
@@ -64,9 +65,10 @@ class _Panel:
         return area is not None and bool(near(area, *its, channel=channel).all())
 
     def closed(self, line: Rect, *its: Colour) -> bool:
-        """Whether this line, one pixel wide, has only these colours, but for one break of at most BREAK pixels away from its ends: there a large item's own picture reaches over it."""
+        """Whether this line has only these colours, but for one break of at most BREAK pixels away from its ends: there a large item's own picture reaches over it. When it is more than one pixel
+        wide, the breaks in all of its width count together."""
         area = self.cut(line)
-        return area is not None and _one_break(~near(area, *its).reshape(-1))
+        return area is not None and _one_break((~near(area, *its)).any(axis=0 if line[3] < line[2] else 1))
 
     def edged(self, part: Rect) -> bool:
         """Whether a slot itself begins just inside this part's edges, with its own dark line above and on the left, and its ground on the right and below. A window with the gap's own colour could
@@ -159,13 +161,30 @@ def _inventory(panel: _Panel) -> Iterator[Rect]:
 
 
 def _slot(panel: _Panel, x: int, y: int) -> bool:
-    """Whether the line one pixel wide round this slot is the gap, and the slot begins inside it; or that line is the frame of the chosen slot."""
+    """Whether all the gap between this slot and those beside it is in plain view, and the slot begins inside it; or the line round it belongs to the frame of the chosen slot."""
     size = slots.SIZE
     above, below, left, right = (x - 1, y - 1, size + 2, 1), (x - 1, y + size, size + 2, 1), (x - 1, y, 1, size), (x + size, y, 1, size)
     if all(panel.has(side, *CHOSEN) for side in (above, below, left, right)):
         return _chosen_frame(panel, x, y)
-    return panel.edged((x, y, size, size)) and panel.closed(left, GAP) and panel.closed(right, GAP) and \
-        (panel.closed(above, GAP) or panel.closed(above, *CHOSEN_DARK)) and (panel.closed(below, GAP) or panel.closed(below, *CHOSEN_LIGHT))
+    if not panel.edged((x, y, size, size)):
+        return False
+    across, down = inventory.PITCH[0] - size, inventory.PITCH[1] - size
+    for frame, first, way in ((CHOSEN_DARK, -1, -1), (CHOSEN_LIGHT, size, 1)):  # above and on the left; below and on the right
+        rows, columns = ([first + way * out for out in range(wide)] for wide in (down, across))
+        if not _gap(panel, [(x - 1, y + row, size + 2, 1) for row in rows], frame) or not _gap(panel, [(x + column, y, 1, size) for column in columns], frame):
+            return False
+    return True
+
+
+def _gap(panel: _Panel, lines: list[Rect], frame: tuple[Colour, ...]) -> bool:
+    """Whether the gap on one side of a slot is closed: all its lines, from the slot outwards, with their breaks counted together. One line can fall between two letters of a name without a plate; the
+    whole gap is wider than what is between them. When the slot there is the chosen one, two lines of its `frame` lie over the last two."""
+    areas = [panel.cut(line) for line in lines]
+    if any(area is None for area in areas):
+        return False
+    plain = [~near(area, GAP).reshape(-1) for area in areas]
+    beside = [*plain[:-2], ~near(areas[-2], *frame).reshape(-1), ~near(areas[-1], *CHOSEN).reshape(-1)]
+    return any(_one_break(np.any(broken, axis=0)) for broken in (plain, beside))
 
 
 def _chosen_frame(panel: _Panel, x: int, y: int) -> bool:
@@ -203,22 +222,22 @@ ROW_HIGH, SLOT_WIDE, TEXT_LEFT, TEXT_WIDE = 35, 35, 37, 162  # of a row: the ite
 SOLD_GAP = (253, 253, 252)  # the light line above a sold row, left of it, and between its picture and its text
 NAME_LINE, NPC_PRICE_BELOW, TEXT_FROM = 5, 18, 2  # the first row of the name, how far below it the game's shop has the price, and the first column in which a letter was seen
 DIVIDER, DIVIDER_COLOUR = 17, (255, 255, 253)  # the row of the thin line between the two lines of text
+GAP_LEFT, GAP_RIGHT = 3, 5  # how many columns of the gap's colour stand beside a row
 NPC_COIN = (42, 20, 13, 13)  # the small coin in the text of a row of the game's shop
 
 
 def _row(panel: _Panel, x: int, y: int, ink: Colour, npc: bool = False) -> bool:
     """Whether the gap all round the row and between its picture and its text is there, the row's own edges stand inside it, and nothing but text on the row's own colour is in the box."""
     wide, down, text = TEXT_LEFT + TEXT_WIDE + 2, ROW_HIGH + 2, (x + TEXT_LEFT, y, TEXT_WIDE, ROW_HIGH)
-    outside = *((x - 1, at, wide, 1) for at in (y - 2, y + ROW_HIGH, y + ROW_HIGH + 1)), (x + TEXT_LEFT + TEXT_WIDE, y - 1, 1, down)
-    columns = x - 1, x + SLOT_WIDE, x + SLOT_WIDE + 1
+    outside = (x - 1, y - 2, wide, 1), (x - 1, y + ROW_HIGH, wide, 2), (x - GAP_LEFT, y - 1, GAP_LEFT - 1, down), (x + TEXT_LEFT + TEXT_WIDE, y - 1, GAP_RIGHT, down)
     if not all(panel.closed(line, GAP) for line in outside):
         return False
-    if all(panel.closed(line, GAP) for line in ((x - 1, y - 1, wide, 1), *((at, y - 1, 1, down) for at in columns))):
+    if all(panel.closed(line, GAP) for line in ((x - 1, y - 1, wide, 1), (x - GAP_LEFT, y - 1, GAP_LEFT, down), (x + SLOT_WIDE, y - 1, 2, down))):
         looks = ((ink,), (shop.PLAIN,)), (((shop.INK,) * 3, shop.WHITE), shop.SELECTED)
         return panel.edged((x, y, SLOT_WIDE, ROW_HIGH)) and any(_only_text(panel.cut(text), *its, npc) for its in looks)
     # A sold row is as light as the gap. Its text's box has a darker line on the right and at the bottom, and its slot at the bottom.
     left, top, width, height = text
-    light = (x - 1, y - 1, wide - 2, 1), *((at, y - 1, 1, down - 2) for at in columns)
+    light = (x - 1, y - 1, wide - 2, 1), (x - 1, y - 1, 1, down - 2), (x + SLOT_WIDE, y - 1, 2, down - 2)
     dark = (left + width - 1, top, 1, height), (left, top + height - 1, width, 1)
     return all(panel.closed(line, SOLD_GAP) for line in light) and all(panel.has(line, shop.PLAIN) for line in dark) and \
         panel.closed((x + 1, y + ROW_HIGH - 1, SLOT_WIDE - 1, 1), slots.EMPTY) and _only_text(panel.cut((left, top, width - 1, height - 1)), player_shop.SOLD[:1], player_shop.SOLD[1:], npc)
@@ -263,7 +282,7 @@ def _player_shop(panel: _Panel) -> Iterator[Rect]:
             plain[down:down + len(thumb)] = [True] * len(thumb)
     ends = np.flatnonzero(np.diff([False, *plain, False]))
     for first, end in zip(ends[::2].tolist(), ends[1::2].tolist()):
-        if end - first > BREAK + 1:  # more than a line of text has: a window of nearly the track's grey can look like it in single lines
+        if end - first > TEXT_HIGH:  # a window of nearly the track's grey can look like it in single lines
             yield left, top + first, width, end - first
 
 

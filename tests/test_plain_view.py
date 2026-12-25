@@ -68,25 +68,44 @@ def a_trade(which):
     return window
 
 
+FRAME = (221, 170, 119), (204, 136, 68), (136, 51, 0)  # of the chosen slot, from the upper left to the lower right: light, blue, dark
 # The blue rows of the game's dialog ("How many are you willing to sell?"), from above, each with how many rows have it: measured on `sweatbottom-shop`
 DIALOG = (((145, 88, 31), 1), ((161, 104, 47), 1), ((191, 149, 107), 1), ((176, 119, 62), 1), ((183, 126, 69), 1), ((188, 131, 74), 26), ((187, 136, 68), 32), ((204, 170, 119), 1), ((187, 136, 68), 1), ((153, 85, 17), 1))
 
 
-def a_dialog(which):
-    """Drawn as the game does, as large, but without the field for a number, as one that only says or asks something. Its blue is one of the colours of the chosen slot's frame."""
+def a_dialog(which, ground=None):
+    """Drawn as the game does, as large, but without the field for a number, as one that only says or asks something. Its blue is one of the colours of the chosen slot's frame.
+    `ground`: one plain colour in its place."""
     blue = np.repeat([colour for colour, _ in DIALOG], [rows for _, rows in DIALOG], axis=0)
     pixels = np.full((112, 260, 3), 221, np.uint8)
     cv2.rectangle(pixels, (0, 0), (259, 111), (255, 255, 255), 1)
     cv2.rectangle(pixels, (1, 1), (258, 110), (154, 120, 89), 1)
     pixels[6:8 + len(blue), 5:255] = 255
-    pixels[7:7 + len(blue), 6:254] = blue[:, None]
+    pixels[7:7 + len(blue), 6:254] = blue[:, None] if ground is None else ground
     text(pixels, LETTERS[which][0], 18, 22, (255, 255, 255))
     text(pixels, "asks you:", 120, 22, (255, 255, 255))
     text(pixels, LETTERS[which][5], 210, 50, (255, 255, 255))
     return pixels
 
 
-FRAME = (221, 170, 119), (204, 136, 68), (136, 51, 0)  # of the chosen slot, from the upper left to the lower right: light, blue, dark
+def dead(which):
+    """The game's dialog for a dead character has about this ground."""
+    return a_dialog(which, (188, 128, 72))
+
+
+def over_white(which):
+    """So blue is an item's see-through description over something white."""
+    return a_dialog(which, (132, 84, 80))
+
+
+def friends(which):
+    """A window with a blue bar, higher than a slot's gap and lower than a slot, and names on plain white below it, as the game's list of friends has."""
+    pixels = full_of_names((255, 255, 255), (0, 0, 0))(which)
+    pixels[20:47] = FRAME[1]
+    text(pixels, LETTERS[which][1], 100, 28, (255, 255, 255))
+    return pixels
+
+
 BLACK, WHITE, DARK = (0, 0, 0), (255, 255, 255), (30, 30, 30)
 OVER = {
     "a player's shop": a_players_shop, "a trade": a_trade, "a chat": full_of_names(WHITE, BLACK, border=(109, 84, 54)), "a dark chat": full_of_names(DARK, WHITE),
@@ -94,7 +113,7 @@ OVER = {
     "names on a sold row's colour": full_of_names(player_shop.SOLD[1], player_shop.SOLD[0]), "names on the bar's colour": full_of_names(v.BEHIND[5], WHITE),
     "a dark plate": plate(DARK, WHITE, 14), "a plate of the gap's colour": plate(slots.FRAME, BLACK, 13), "a plate of a slot's colour": plate(slots.EMPTY, BLACK, 13),
     "a plate of a row's colour": plate(shop.PLAIN, BLACK, 17), "a white plate": plate(WHITE, BLACK, 13),
-    "a dialog": a_dialog, "names on the chosen slot's blue": full_of_names(FRAME[1], WHITE), "names on a chosen row's colour": full_of_names(shop.SELECTED[0], WHITE),
+    "a dialog": a_dialog, "a list of friends": friends, "the dialog of a dead character": dead, "a description over white": over_white, "names on the chosen slot's blue": full_of_names(FRAME[1], WHITE), "names on a chosen row's colour": full_of_names(shop.SELECTED[0], WHITE),
 }
 # Each panel: its window, where its title or corner is in that, and the place whose pieces are of interest
 PANELS = {"inventory": (an_inventory, (EDGE, EDGE), (0, 0, 206, 288)), "player_shop": (a_shop, (0, 0), (0, 125, 240, 275)), "shop": (the_games_shop, (0, 0), (0, 55, 461, 315))}
@@ -205,11 +224,11 @@ def test_what_the_picture_s_edge_cuts_is_not_shown_and_the_rest_is(name):
 
 
 def test_a_large_item_may_reach_over_a_slot_s_border_and_a_window_may_not():
-    """Ten pixels in the middle of a side, as a large item's picture does. The lowest window with a name in it is higher."""
+    """Four pixels in the middle of a side, as a large item's picture does. The letters of a name are higher."""
     pixels, place, _ = panel("inventory")
     x, y = place.x + 2 * inventory.PITCH[0], place.y + inventory.FIRST[1] + 2 * inventory.PITCH[1]
     slot = x - 1, y - 1, slots.SIZE + 2, slots.SIZE + 2
-    for part, kept in ((np.s_[y + 8:y + 18, x + 28:x + 33], True), (np.s_[y + 8:y + 19, x + 28:x + 33], False), (np.s_[y - 1:y + 4, x + 28:x + 33], False), (np.s_[y + 8:y + 18, x + 28:x + 33], True)):
+    for part, kept in ((np.s_[y + 8:y + 12, x + 28:x + 33], True), (np.s_[y + 8:y + 13, x + 28:x + 33], False), (np.s_[y - 1:y + 3, x + 28:x + 33], False), (np.s_[y + 8:y + 12, x + 28:x + 36], True)):
         covered = pixels.copy()
         covered[part] = BLACK
         assert (slot in seen(covered, "inventory", place)[0]) == kept
@@ -266,6 +285,80 @@ def test_no_pixel_of_a_dialog_is_shown_whose_blue_is_that_of_the_chosen_slot_s_f
         x, y = int(rng.integers(left - 100, left + 60)), int(rng.integers(top + 20, top + height - 60))
         shown, _ = seen(laid(pixels, window, x, y), "inventory", place, system, size)
         assert not [part for part in shown if x < part[0] + part[2] and part[0] < x + across and y < part[1] + part[3] and part[1] < y + down], (x, y)
+
+
+@pytest.mark.parametrize("window", [a_dialog(0), friends(0), dead(0), over_white(0)], ids=["a dialog", "a list of friends", "the dialog of a dead character", "a description over white"])
+def test_no_place_on_a_blue_window_is_a_slot(window):
+    """A slot at every other place that touches the window, also where only its upper or its lower side lies on a bar."""
+    base = np.full((window.shape[0] + 80, window.shape[1] + 80, 3), slots.FRAME, np.uint8)
+    base[40:-40, 40:-40] = window
+    base = SENDERS["windows"](base)
+    down, across = window.shape[:2]
+    assert not [(x - 40, y - 40) for y in range(6, down + 40) for x in range(6 + y % 2, across + 40, 2) if v._slot(v._Panel(base, x, y), 0, 0)]
+
+
+def test_of_one_plain_colour_nothing_but_a_tab_is_shown_whatever_the_colour():
+    """Any colour can be the ground of a window. A tab is shown by five pixels of one colour, which hold no letter."""
+    for blue in range(0, 256, 17):
+        for green in range(0, 256, 17):
+            for red in range(0, 256, 17):
+                assert not v._slot(v._Panel(np.full((42, 42, 3), (blue, green, red), np.uint8), 5, 5), 0, 0), (blue, green, red)
+    colours = [(blue, green, red) for blue in range(0, 256, 51) for green in range(0, 256, 51) for red in range(0, 256, 51)]
+    colours += [slots.FRAME, slots.EMPTY, *v.SLOT_LINE, *v.CHOSEN, *v.CHOSEN_LIGHT, *v.CHOSEN_DARK, shop.PLAIN, *shop.SELECTED, player_shop.SOLD[1], v.SOLD_GAP, *v.BOX_LINE, *v.TAB_COLOURS, shop.CHOSEN, shop.NOT_CHOSEN, *v.BEHIND]
+    for name in PIECES:
+        for colour in colours:
+            its = v.pieces(np.full((420, 640, 3), colour, np.uint8), name, PanelPlace(20, 20))
+            assert all(part[2:] == (5, 1) for part in its), (name, colour)
+
+
+def lettered(name, high):
+    """A name drawn so high, from the top of its capitals to the lowest letter."""
+    ink = font().draw(name)
+    ink = ink[np.ix_(np.flatnonzero(ink.any(axis=1)), np.arange(np.flatnonzero(ink.any(axis=0))[-1] + 1))].astype(np.uint8)
+    return cv2.resize(ink, (round(ink.shape[1] * (0.5 + 0.5 * high / len(ink))), high), interpolation=cv2.INTER_NEAREST).astype(bool)
+
+
+LONG = [name for names in LETTERS for name in names if len(name) > 5]
+
+
+# Of 60 names of each height that lie over a gap between two slots: of how many more than half of the letters may show, for letters 6, 7 and 8 high; of higher ones none in this sample, and 8 of 1,200 in a larger one
+@pytest.mark.parametrize("ink, ground, most", [(BLACK, None, (30, 20, 2)), (WHITE, None, (30, 20, 2)), (WHITE, DARK, ()), (BLACK, WHITE, ())], ids=["black", "white", "on a dark plate", "on a white plate"])
+def test_how_many_names_without_a_window_still_show(ink, ground, most):
+    """A name straight on the picture, or on a plate as large as its letters. Without a plate it is the limit of what the pixels can prove: the gap can fall where the name has only small parts of
+    letters. The game's own letters are 9 to 11 high. A name that lies wholly in one slot is not counted, since nothing tells it from an item's picture."""
+    pixels, place, (left, top, width, height) = panel("inventory")
+    rng, shown = np.random.default_rng(7), dict.fromkeys(range(6, 12), 0)
+    for high in shown:
+        for number in range(60):
+            mask = lettered(LONG[number % len(LONG)], high)
+            x, y = int(rng.integers(left, left + width - mask.shape[1])), int(rng.integers(top + 45, top + height - 40))
+            if (x - place.x) % inventory.PITCH[0] + mask.shape[1] <= slots.SIZE + 1:
+                x += slots.SIZE // 2 if x < left + 100 else -slots.SIZE // 2
+            over = pixels.copy()
+            under = over[y:y + high, x:x + mask.shape[1]]
+            if ground is not None:
+                under[:] = ground
+            under[mask] = ink
+            uncovered = np.zeros(pixels.shape[:2], bool)
+            for a, b, wide, tall in seen(over, "inventory", place, list(SENDERS)[number % 2], ("normal", "double")[number // 2 % 2])[0]:
+                uncovered[b:b + tall, a:a + wide] = True
+            shown[high] += bool(uncovered[y:y + high, x:x + mask.shape[1]][mask].mean() > 0.5)
+    assert all(count <= limit for count, limit in zip(shown.values(), (*most, *[0] * 6))), list(shown.values())
+
+
+@pytest.mark.parametrize("name", ["player_shop", "shop"])
+def test_no_name_that_crosses_the_side_of_a_row_shows(name):
+    """Straight on the picture, in the height of the game's letters and in the row's own ink, at every place where it lies partly on the line with the item's name and partly beside the row."""
+    pixels, place, _ = panel(name)
+    x, y = player_shop.ROW_PLACE[:2] if name == "player_shop" else next(iter(shop.PICTURE.values()))
+    row = place.x + x - 1, place.y + y + 2 * shop.PITCH - 2, v.TEXT_LEFT + v.TEXT_WIDE + 2, v.ROW_HIGH + 4
+    assert row in seen(pixels, name, place)[0]
+    mask = lettered("Quarmby7", 9)
+    for inside in range(4, mask.shape[1] - 5):
+        over = pixels.copy()
+        left, top = row[0] + row[2] - inside, row[1] + 2 + v.NAME_LINE
+        over[top:top + 9, left:left + mask.shape[1]][mask] = BLACK if name == "player_shop" else (shop.INK,) * 3
+        assert row not in seen(over, name, place, "windows", "normal")[0], inside
 
 
 def test_no_single_line_of_a_window_is_shown_that_looks_like_the_scroll_track():

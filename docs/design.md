@@ -2953,15 +2953,15 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
 
     | Piece | Its proof |
     |---|---|
-    | A slot of the inventory | the light gap all round it, and the slot's own edges just inside. For the chosen slot its blue frame: on every side a light, a blue and a dark line, but for the dark one below, over which the frame of the next slot can lie. The blue line alone is not enough, since the game's dialogs have a ground of that blue |
-    | A row of a shop | the gap all round it and between picture and text, the slot's edges, and beside the picture nothing but text on the row's own colour, on its two lines |
+    | A slot of the inventory | the whole light gap between it and the slots beside it, four columns wide and two rows high, and the slot's own edges just inside. For the chosen slot its blue frame: on every side a light, a blue and a dark line, but for the dark one below, over which the frame of the next slot can lie. The blue line alone is not enough, since the game's dialogs have a ground of that blue |
+    | A row of a shop | the gap all round it, as wide as it is, and between picture and text, the slot's edges, and beside the picture nothing but text on the row's own colour, on its two lines |
     | A coin, an arrow, the scroll bar's handle, a title, a label | every pixel is that of LeafPeek's own picture of it |
     | The scroll track of a player's shop | each line is that of the empty track or of the whole handle, in more lines together than a line of text is high |
     | The mesos | the box's dark border, and a number that reads |
     | A tab | five pixels of one colour, too few for a letter |
     | The level, the job and the numbers on the status bar | they read, and beside the level and the numbers is the bar's own colour |
 
-  - **An item's picture may reach over a slot's border,** over at most ten pixels away from the corners, or where nothing in it is as light as the gap. The lowest window with a line of text is higher than ten pixels.
+  - **An item's picture may reach over a slot's border,** over at most four pixels away from the corners. On the slot's own edges it may cover more where nothing in it is as light as the gap. A window, a plate and nearly every letter are higher than four pixels. A larger number let names without a plate through, a smaller one costs over 5% of the slots.
   - **What is covered in both pictures** are the names whose place LeafPeek knows. In the picture for a frame nothing else is covered.
   - **Where it is not sure, it covers.** A coin alone does not make a window a shop: a second mark has to be there. A box in the colours of a description that LeafPeek did not find covers the whole panel it lies over.
   - **To cover, it looks more loosely than to read.** At normal size from a Mac a player's shop does not read, but its coin still tells where its names are. So do the two arrows of its scroll bar when something lies over the coin.
@@ -2971,7 +2971,12 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
   - **When it is due, the reader rests first,** as after every look. The oldest of the pictures that waited would be taken otherwise. It does not wait for the next turn of the pace.
   - **Only of a window that is shared alone,** and the reader itself refuses the rest, so it holds for every page. In a shared screen another program can lie over a part that is shown.
   - **The view and the look are told just before the picture,** so a report's words and its picture are of one moment.
-  - **What stays possible:** in the picture for a frame, every name whose place LeafPeek does not know, such as those of a shop whose coin and one arrow are hidden. In the covered picture, three things. Two look like what belongs there: something small that lies wholly inside one slot, away from its edges, and letters in a row's own ink and on its own colour, without a border, just where the row has its text. Text without a plate behind it, straight on the picture, can also show across several slots, since a border may be broken over ten pixels: each slot then shows its part of it. No window of the game that we know draws any of these. Whoever sends a picture has to look at it first.
+  - **What stays possible:** in the picture for a frame, every name whose place LeafPeek does not know, such as those of a shop whose coin and one arrow are hidden. In the covered picture:
+    - **What lies wholly inside one slot,** away from its edges, up to about 30 pixels wide: a short name, with or without a plate. Nothing tells it from an item's picture. The same holds for the picture of a shop's row.
+    - **Letters in a row's own ink and on its own colour,** without a border, just where the row has its text.
+    - **Very small text without a plate,** straight on the picture, across several slots. A gap may be broken over four pixels, and small letters of a text 6 or 7 pixels high are no higher. Of 400 black names of each height, laid over the gaps of the inventory at places drawn by chance, more than half of the letters showed in 199 at 6 pixels, in 126 at 7 and in 10 at 8. At 9 to 11 pixels, which is how high the game writes, it was 8 of 1,200. On a plate as tight as the letters it was none at any height.
+
+    No window of the game that we know draws any of these. Whoever sends a picture has to look at it first.
 - **A shop visit ends by pictures as well as by seconds,** because a browser's pictures come unevenly: 2 seconds without the shop, and a second picture without it, or none at all.
 
 **A host without threads or programs** (decided 2026-12-22, for the web app, whose Python runs in the player's browser): `DrivenHost`
