@@ -92,6 +92,7 @@ It is said only for a name in the item table, and not for one that a piece has t
 - **When a part does not read then,** the overlay says `Kept for this row`. Else the host's line would say that the part does not read, and the page has no such line to replace it.
 - **Once there, that line stays** until the hover ends or the check goes. Else it would come and go with a stat that reads in some pictures only.
 - **It does not come for the word after Type** (`word_unread`): the host has no short line for that, so there is nothing to replace.
+- **The row can read later than the stats.** The check is then made in a picture whose stats may not read, and `Kept for this row.` comes with the next picture (review round 2).
 - **With no database** the page's words are 49 letters long and the overlay has room for 47 (`LETTERS`), so the overlay leaves out the row.
 
 ### 2. When a row counts as checked already
@@ -104,6 +105,9 @@ All of these hold in the newest picture:
 4. **The row has a check now,** made or taken over before this picture's own hover is counted.
 5. **No number speaks against it.** Of the stats, the enhancements left, the (+N) and the gender, each that reads is the check's.
    The (+N) and the gender are read with the name. Where the name did not read, now or when the check was made, neither says anything. "No (+N)" is a (+0), and differs from a (+6).
+   **A number that spoke against it counts until the hover ends** (review round 2), though it does not read any more. The hover ends with another item or another row under the mouse, or 2 seconds after the box has closed,
+   as for `Kept for this row.` A check made since is another one, and nothing speaks against it. One misread picture therefore silences the sentence for that hover.
+   Two pictures that agree with the check while the row reads give `Kept for this row.`, as today, and what spoke against it is forgotten.
 6. **The page is known** (`Places.where`). Where it is not: every slot of the shop was read in this visit, and only one row of the shop can have this name. The place is then that of the page before, as `Places._last_page` gives it.
 
 **When a description is an old one.** For the ties, a page that becomes known or unknown counts as turned, and that stays so. For what is told alone it is asked more finely, since a description often hides the scroll bar and all rows,
@@ -132,6 +136,7 @@ Without this rule the overlay asks `Move the mouse off the list to read the row`
 4. **The newest earlier visit that says anything of that slot showed a row for sale there,** and nothing leaves open which row of then stands there now.
 5. **With that row in the slot, the usual rules give it a check** (`later.taken_over`), and this visit's own earlier sights do not speak against it.
 6. **That check has the same name and exactly these numbers.** The (+N) and the gender are left out where the check was made without a name.
+   As in section 2, numbers of this hover that spoke against it count until the hover ends, also once the row reads.
 
 - **Why rule 5 is asked so:** it makes `later.py`'s own rules decide about another piece, an ended check, a sale, and a visit whose title did not read. There is no second set of rules. The one thing assumed is that the row is still the one last seen there, and rule 6 tests that.
 - **A visit in between that only looked** does not stop it: it showed the same row, and speaks neither for nor against.
@@ -221,7 +226,7 @@ Criteria 1 to 3 hold also for a check made while the name did not read.
 5. The box is at the edge: said where one row in question can be the item, and not where two can.
 6. The name does not read: said with the numbers read. With nothing read, said where the hand shows the row. In both cases no line asks to move the mouse.
 7. The mouse moves within the row, read or covered: said in each picture, and `Hold the mouse still for a moment` in none.
-8. With other stats, enhancements left or (+N) than the check's: never said, with the row read or covered.
+8. With other stats, enhancements left or (+N) than the check's: never said, with the row read or covered, nor later in that hover when they do not read any more.
 9. Beside a piece of the same name without a check, at every height of the mouse on either row: never said while the mouse is on that other row.
 10. After a page turned under the mouse, with the old description still there: not said.
 11. The first hover of a piece says `Kept for this row.`, and goes on saying it while the mouse stays on the row: also when it moves within the row, and when a stat reads in some pictures only.
@@ -238,6 +243,7 @@ Criterion 14 covers 16 to 18 too.
 
 ## Risks
 
+- **A shop opened again within a minute, after a page turned with the bar hidden:** the sentence can stay while the old description does, though rows of the other page are in sight (`MA/hovers.py`, `_follow` and `_note`).
 - **The player's own inventory over the list.** A piece of the same name, just over the checked row, with stats that do not read, gets the sentence. It is true of the row, and stores nothing. Where its stats read and differ, it is not said.
 - **A wrong check is now said aloud.** A check that was carried over to a swapped piece (measured before: up to 1.8 of 100, on made-up shops) is shown beside the row already. Where the numbers read, the sentence is not said, and a new check takes its place.
 - **More lines on the overlay.** One stands there for each checked piece under the mouse. The owner asked for it, and the group `checks` hides it.
