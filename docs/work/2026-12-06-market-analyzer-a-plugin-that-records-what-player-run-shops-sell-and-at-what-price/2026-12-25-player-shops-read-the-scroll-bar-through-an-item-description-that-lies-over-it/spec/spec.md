@@ -277,6 +277,7 @@ The known faults:
 **Existing tests whose expected values change** (57 cases failed with the trial in place, 1,076 passed, in seven test files): `test_player_shop.py` (the hand on the thumb, a thumb with one pixel or its first or last line covered, frame 000305),
 `test_player_shop_browser.py::test_the_scroll_bar_gives_its_place_or_nothing` (48 of its cases, the thumb with a strip over it), and `test_remembered_on_real_pictures.py` (three pieces that now read, and the row numbers of one).
 Each asked for "not known" where the true place is now read.
+One more was found by the full run: `test_showable.py`, on the owner's own pictures from Chrome, asked that a report's picture still shows every place that reads. It does not show a thumb under a description (non-goals), so the test now allows for that one.
 
 ## `docs/compatibility.md`
 

@@ -376,8 +376,9 @@ SETS = [(name, letters, step) for name, letters, step in (("player-shops-2026121
 
 @pytest.mark.owner_data
 @pytest.mark.skipif(not SETS, reason="needs the owner's pictures from Chrome")
-def test_the_owner_s_pictures_read_the_same_and_hold_no_name_that_reads():
-    """What reads in the covered picture is what reads in the whole one. A row or a slot that something lies over is covered, also where it could still be read."""
+def test_the_owner_s_pictures_read_the_same_and_hold_no_name_that_reads(monkeypatch):
+    """What reads in the covered picture is what reads in the whole one. A row or a slot that something lies over is covered, also where it could still be read,
+    and so is the scroll bar's thumb under an item's description."""
     names, read, lost = 0, 0, 0
     for folder, letters, step in SETS:
         for name, pixels in readable(FOLDER / folder, [path.name for path in sorted((FOLDER / folder).glob("*.png"))[::step]]):
@@ -385,7 +386,12 @@ def test_the_owner_s_pictures_read_the_same_and_hold_no_name_that_reads():
             pictures = covered(pixels, found)
             whole, seen = by_piece(values(pixels, letters)), by_piece(values(saved(pictures[0]), letters))
             assert {one for one, value in seen.items() if value is not None and value != whole.get(one)} == set(), (folder, name)
-            assert {one for one, value in whole.items() if value is not None and seen.get(one) is None and not isinstance(one, tuple)} == set(), (folder, name)
+            gone = {one for one, value in whole.items() if value is not None and seen.get(one) is None and not isinstance(one, tuple)}
+            if "place in the list" in gone:
+                with monkeypatch.context() as patched:
+                    patched.setattr(player_shop, "_scrolled", player_shop._in_plain_sight)
+                    gone -= {"place in the list"} if by_piece(values(pixels, letters))["place in the list"] is None else set()
+            assert gone == set(), (folder, name)
             read, lost = read + sum(value is not None for value in whole.values()), lost + sum(value is not None and seen.get(one) is None for one, value in whole.items())
             told = [_names(picture, letters) for picture in (pixels, *pictures)]
             names += told[0]
