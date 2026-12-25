@@ -3,15 +3,18 @@ an item's description (`leafpeek/builtin/shop_bar.py`). Work item 2026-12-25-pla
 
 **Real pictures.** Give it folders of whole pictures (PNG), which it looks through at any depth. For each folder, and for all together, it counts the
 pictures with a player's shop, the places read by the quick rule and by both, and the pictures where the two differ. A damaged picture is counted and passed
-over. It prints numbers, file names and places, and nothing else of a picture; what it writes shows the bar's 25 columns alone.
+over. It prints numbers, the given folders, file names and places, and nothing else of a picture; what it writes shows the bar's 25 columns alone. The folders
+inside the given ones are numbered, since their names can be a shop's or a player's.
 
     --browser            the pictures came through a browser's screen sharing; without it they are LeafPeek's own captures
     --names "*-own.png"  only files with such names; can be given more than once
     --leave-out FOLDER   passes this folder over; can be given more than once
     --once               pictures with the same pixels of the bar count once, over all folders
-    --list               names each picture that the two rules read differently, with both places
+    --list               names each picture that the two rules read differently, with its folder's number and both places
+    --show-folders       writes the folders' names in place of their numbers: for your own eyes, not for a report
     --crops FOLDER       writes the bar of each of these pictures, with the new place marked beside it, for a look by eye. Not inside a repository
-    --truth FILE         compares with known places: JSON, a file's name and its place for each. The exit code is 1 when one is read otherwise
+    --truth FILE         compares with known places: JSON, a file's name and its place for each. Where several pictures have the name, write as much of the
+                         path before it as tells them apart ("first/000001.png"). The exit code is 1 when one is read otherwise
 
 The exit code is 1 also when a place that the quick rule reads is another one with both.
 
@@ -129,9 +132,22 @@ def once(reads: Iterable[Read]) -> list[Read]:
     return kept
 
 
+def known_places(file: Path, paths: list[Path]) -> dict[Path, int]:
+    """The true places by picture. A name in the file stands for the one picture whose path ends with it."""
+    named, places = {}, {}
+    for path in paths:
+        named.setdefault(path.name, []).append(path)
+    for number, (name, place) in enumerate(json.loads(file.read_text(encoding="utf-8")).items(), 1):
+        parts = Path(name).parts
+        fit = [path for path in named.get(parts[-1] if parts else "", ()) if path.resolve().parts[-len(parts):] == parts]
+        if len(fit) > 1:
+            raise SystemExit(f"known place {number}, {parts[-1]}, fits {len(fit)} pictures: write more of its path in {file.name}")
+        places |= {path: place for path in fit}
+    return places
+
+
 def measure_pictures(options: argparse.Namespace, crops: Path | None) -> int:
     left_out = [folder.expanduser().resolve() for folder in options.leave_out]
-    truth = json.loads(options.truth.read_text(encoding="utf-8")) if options.truth else {}
     given, taken = {}, set()
     for folder in options.folders:
         if not folder.is_dir():
@@ -141,11 +157,17 @@ def measure_pictures(options: argparse.Namespace, crops: Path | None) -> int:
     jobs = [(path, options.browser, options.font_set) for paths in given.values() for path in paths]
     if not jobs:
         raise SystemExit("no pictures there")
+    truth = known_places(options.truth, [path for path, *_ in jobs]) if options.truth else {}
+    numbers = {folder: number for number, folder in enumerate(sorted({path.parent for path, *_ in jobs}), 1)}
     with Pool(options.at_once) as pool:
         reads = pool.map(read, jobs, chunksize=8)
     if options.once:
         reads = once(reads)
     folders = {path: folder for folder, paths in given.items() for path in paths}
+
+    def name(path: Path) -> str:
+        return path.relative_to(folders[path]).as_posix() if options.show_folders else f"folder {numbers[path.parent]}/{path.name}"
+
     for folder in given:
         print(report(str(folder), (one for one in reads if folders[one.path] == folder)))
     if len(given) > 1:
@@ -154,16 +176,16 @@ def measure_pictures(options: argparse.Namespace, crops: Path | None) -> int:
         print(f"the slower rule was asked {len(slow)} times and took {1000 * np.median(slow):.1f} ms in the middle, {1000 * max(slow):.1f} at most")
     new = [one for one in reads if one.quick != one.both]
     for number, one in enumerate(new, 1):
-        name = one.path.relative_to(folders[one.path]).as_posix()
         if options.list:
-            print(f"{number:4} {name}: {one.quick} -> {one.both}")
+            print(f"{number:4} {name(one.path)}: {one.quick} -> {one.both}")
         if crops:
             pictures.write(crops / f"{number:04}-{one.path.stem}-{one.quick}-to-{one.both}.png", marked(one))
     if crops:
         print(f"{len(new)} crops are in {crops}")
-    wrong = [one for one in reads if one.both is not None and one.path.name in truth and (0 if one.both == SHORT else one.both) != truth[one.path.name]]
+    wrong = [one for one in reads if one.both is not None and one.path in truth and (0 if one.both == SHORT else one.both) != truth[one.path]]
     if options.truth:
-        print(f"of {sum(one.path.name in truth for one in reads)} known places {len(wrong)} are read otherwise" + "".join(f"\n     {one.path.name}: {one.both}, truly {truth[one.path.name]}" for one in wrong))
+        print(f"of {sum(one.path in truth for one in reads)} known places {len(wrong)} are read otherwise"
+              + "".join(f"\n     {name(one.path)}: {one.both}, truly {truth[one.path]}" for one in wrong))
     return 1 if wrong or any(one.quick is not None for one in new) else 0
 
 
@@ -232,11 +254,13 @@ def main() -> int:
     parser.add_argument("--leave-out", type=Path, action="append", default=[], metavar="FOLDER", help="pass this folder over")
     parser.add_argument("--once", action="store_true", help="count pictures with the same pixels of the bar once")
     parser.add_argument("--list", action="store_true", help="name each picture that the two rules read differently")
+    parser.add_argument("--show-folders", action="store_true", help="write the folders' names in place of their numbers. They can hold a shop's or a player's name, so do not pass such a list on")
     parser.add_argument("--crops", type=Path, metavar="FOLDER", help="write the bar of each of these pictures there, outside any repository")
-    parser.add_argument("--truth", type=Path, metavar="FILE", help="JSON with the true place for each file name")
+    parser.add_argument("--truth", type=Path, metavar="FILE", help="JSON with the true place for each file name, with as much of its path as tells it from others")
     parser.add_argument("--made", type=int, metavar="N", help="measure so many made-up bars of each kind instead")
     parser.add_argument("--at-once", type=int, default=max(1, min(6, (os.cpu_count() or 2) - 1)), metavar="N", help="how many pictures are read at the same time")
     options = parser.parse_args()
+    sys.stdout.reconfigure(errors="backslashreplace")  # a file's name may have letters that the output cannot show, as in a Windows terminal
     if options.made:
         return measure_made(options.made, options.at_once)
     if not options.folders:
