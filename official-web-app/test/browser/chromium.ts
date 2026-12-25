@@ -14,15 +14,19 @@ function program(): string {
   return found;
 }
 
-const how = (names: string[], port: number, key: string) => ({
+const how = (names: string[], port: number, key: string, overlay?: number) => ({
   executablePath: program(),
-  args: [`--ignore-certificate-errors-spki-list=${key}`, `--host-resolver-rules=${[...names.map((name) => `MAP ${name}:443 127.0.0.1:${port}`), "MAP * ~NOTFOUND", "EXCLUDE localhost"].join(", ")}`],
+  args: [`--ignore-certificate-errors-spki-list=${key}`, `--host-resolver-rules=${[...names.map((name) => `MAP ${name}:443 127.0.0.1:${port}`), ...(overlay ? [`MAP 127.0.0.1:8773 127.0.0.1:${overlay}`] : []),
+    "MAP * ~NOTFOUND", "EXCLUDE localhost"].join(", ")}`, ...(overlay ? [`--ip-address-space-overrides=127.0.0.1:${port}=public`] : [])],
 });
 
 /** Starts it. These names lead to this port of this computer, and every other name nowhere, so no request leaves it.
  * @param key names the key of the certificate that it trusts there (Front). With a certificate that it does not trust, it keeps nothing, and
  *   asks for the tab's icon at each change of `#` */
 export const startChromium = (names: string[], port: number, key = ""): Promise<Browser> => chromium.launch(how(names, port, key));
+
+/** The same for the tests of the overlay: the pages count as those of a site on the internet, so the browser asks before one of them reaches this computer. Where a page looks for the overlay it finds this port. */
+export const startChromiumBesideOverlay = (names: string[], port: number, key: string, overlay: number): Promise<Browser> => chromium.launch(how(names, port, key, overlay));
 
 /** The same as a player's own browser, which keeps what it loads in this folder. The other one keeps no large file. */
 export const startChromiumIn = (folder: string, names: string[], port: number, key: string): Promise<BrowserContext> =>

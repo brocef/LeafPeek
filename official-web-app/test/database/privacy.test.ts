@@ -7,6 +7,7 @@ import { Server } from "../server.ts";
 import type { Visitor } from "../visitor.ts";
 
 const CONTACT = "privacy@example.org";
+const OVERLAYS_KEY = "If you use LeafPeek's overlay on the game, a key by which this browser and the overlay on your computer know each other. We never get it.";
 const between = new Between();
 let questions = 0; // to Supabase
 let database: Database;
@@ -77,6 +78,7 @@ describe("says who runs the app", () => {
     expect(text).not.toContain("Anthropic");
     expect(text).not.toContain("something new was sent to us");
     expect(text.replace(/\s+/g, " ")).toMatch(/a picture of the game, if you add one\. The app deletes a picture after 28 days at the most/);
+    expect(text.replace(/\s+/g, " ")).toContain(OVERLAYS_KEY);
     expect(html).toContain(`<a href="mailto:${CONTACT}">${CONTACT}</a>`);
     expect(text).not.toMatch(/Oregon|Vercel|Supabase|Anthropic|hobby|leafpeek\.app/);
   });
@@ -95,6 +97,10 @@ describe("says who runs the app", () => {
     // The AI assistant is named before "nobody else", and what was sent under the notice before is left out.
     expect(text.replace(/\s+/g, " ")).toMatch(/An AI assistant from Anthropic may read the problems that you report.* What was sent before has none, and we do not give it to the assistant\. We give it to nobody else, unless a law forces us to\./);
     expect(html).toContain('<a href="https://www.anthropic.com/legal/privacy">');
+    // The overlay's key: that it lies in the browser, and each way to delete it.
+    for (const sentence of [OVERLAYS_KEY, "It takes what LeafPeek keeps of every player there, and the overlay's key.", 'Only the overlay\'s key: "Overlay on the game", at the foot of the side bar > "Forget the overlay".']) {
+      expect(text.replace(/\s+/g, " ")).toContain(sentence);
+    }
     // The picture that a player can add to a problem: that it is sent, for how long it is kept, that the assistant gets it too, and how it is deleted.
     for (const sentence of [/No picture of the game is sent to this site, unless you add one to a problem report\./, /the report is dealt with, after 28 days at the most, or you delete it or your account\./, /It gets your words, the details that went with them, the picture if you added one,/, /A picture that you sent: Profile > "What you sent" > "Delete the picture"\./,
       // What Discord learns, also by the message to whoever runs the site (shared/feedback-telling.ts).

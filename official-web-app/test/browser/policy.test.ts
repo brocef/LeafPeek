@@ -54,6 +54,8 @@ it("a visit to every page, and to one that does not exist, breaks no rule", asyn
   await heading(page, "Settings");
   await page.getByRole("link", { name: server.discord.player.global_name, exact: true }).click();
   await heading(page, "Profile");
+  await page.getByRole("link", { name: "Overlay on the game", exact: true }).click();
+  await heading(page, "Overlay");
 
   const answer = await page.goto(`${HOME}nowhere`);
   expect(answer!.status()).toBe(404);
@@ -89,6 +91,8 @@ it("what does not belong to the page is refused: a script in it or of another si
     ["a script of another site", (from) => { document.body.append(Object.assign(document.createElement("script"), { src: `${from}a.js` })); }, `script-src-elem ${elsewhere}a.js`],
     ["a request to another site", (to) => { void fetch(`${to}told`, { mode: "no-cors" }).catch(() => undefined); }, `connect-src ${elsewhere}told`],
     ["a WebSocket to another site", () => { try { new WebSocket("wss://neighbour.play.example/ws"); } catch { /* refused at once */ } }, `connect-src wss://${NEIGHBOUR}/ws`],
+    ["a program on this computer at another port than the overlay's", () => { try { new WebSocket("ws://127.0.0.1:8774/"); } catch { /* refused at once */ } }, "connect-src ws://127.0.0.1:8774/"],
+    ["the overlay's port by a plain request", () => { void fetch("http://127.0.0.1:8773/", { mode: "no-cors" }).catch(() => undefined); }, "connect-src http://127.0.0.1:8773/"],
     ["a picture of another site", (from) => { new Image().src = `${from}told.png`; }, `img-src ${elsewhere}told.png`],
     ["a frame", (from) => { document.body.append(Object.assign(document.createElement("iframe"), { src: from })); }, `frame-src ${elsewhere.slice(0, -1)}`],
     ["a worker out of text", () => { try { new Worker(URL.createObjectURL(new Blob(["1"]))); } catch { /* refused at once */ } }, "worker-src blob"],

@@ -14,11 +14,13 @@ export const LEAVE_THEM: Record<What, string> = { account: "Go on without that",
 
 const size = (bytes: number) => (bytes < 1e6 ? "less than 1 MB" : `${numberText(Math.round(bytes / 1e6))} MB`);
 
+const OVERLAY_TOO = "If you use the overlay on the game, you join it to this browser anew afterwards.";
+
 /** What the question says, each as a paragraph. */
 export function questionWords(what: What, bytes: number | null): string[] {
-  if (what === "data") return [`This deletes what LeafPeek keeps for you in this browser${bytes === null ? "" : ` (${size(bytes)})`}: settings, shop visits and sessions. It cannot be brought back.`, "Your account stays."];
+  if (what === "data") return [`This deletes what LeafPeek keeps for you in this browser${bytes === null ? "" : ` (${size(bytes)})`}: settings, shop visits and sessions. It cannot be brought back.`, OVERLAY_TOO, "Your account stays."];
   return ["This deletes your account here with all that you sent us, and what LeafPeek keeps for you in this browser: settings, shop visits and sessions. It cannot be brought back.",
-    "Your other devices are signed out. What LeafPeek keeps in browsers there stays, until you delete it there: the privacy page has a button for that."];
+    "Your other devices are signed out. What LeafPeek keeps in browsers there stays, until you delete it there: the privacy page has a button for that.", OVERLAY_TOO];
 }
 
 export const noAnswer = (account: string) => `LeafPeek got no answer, and does not know whether your account is deleted. Try again in a minute. What it keeps in this browser is untouched. Your account number is ${account}.`;
@@ -40,12 +42,14 @@ export const refusedWords = (what: What, why: string) =>
 export const NOTHING_HERE = "LeafPeek keeps nothing in this browser now.";
 export const CANNOT_SAY = "This browser does not say what LeafPeek keeps in it.";
 export const DELETE_ALL = "Delete all of it";
-export const DELETE_ALL_ASKS = "Delete all of it? This is what LeafPeek keeps of every player who used it in this browser: settings, shop visits and sessions. It cannot be brought back. Accounts and sign-ins stay.";
+export const DELETE_ALL_ASKS = "Delete all of it? This is what LeafPeek keeps of every player who used it in this browser: settings, shop visits and sessions, and the key of the overlay on the game. It cannot be brought back. Accounts and sign-ins stay.";
 export const KEEP_ALL = "Keep it";
 export const DELETES_ALL = "It is being deleted.";
 export const ELSEWHERE_ALL = ELSEWHERE;
 export const ALL_DELETED = "It is deleted. LeafPeek keeps nothing in this browser now.";
 export const allRefused = (why: string) => refusedWords("data", why);
+
+export const KEY_HERE = "LeafPeek keeps the key of the overlay on the game in this browser.";
 
 /** @param bytes of all; null when nobody can say */
 export const hereWords = (players: number, bytes: number | null) =>

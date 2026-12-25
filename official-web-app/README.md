@@ -15,6 +15,7 @@ A player can sign in and out, and sees LeafPeek's web interface with a profile p
 
 - **On the official site, and with `npm run dev`** (below, "For developers"), a player shares the game's window in Chrome or Edge, and sees on the site what LeafPeek reads. The browser reads the game itself:
   no picture of it is sent to the site, and nothing of what is read, but the details that a player sends along with a problem, and one picture if they add it. Settings, shop visits and sessions are kept in that browser, for each account. Removing the app or its database does not remove them; clearing the site's data in the browser does.
+- **LeafPeek's overlay can draw on the game what the page reads,** when it runs on the same computer: `leafpeek overlay --page https://leafpeek.app`, or with the address of your own copy. The page "Overlay on the game" says how.
 - **With Docker no game can be shared yet:** the image does not hold LeafPeek's reader so far. The site says so in the place of the button.
 
 **Do not open a copy in Docker to the internet yet.** It has no limit on requests: a stranger could fill its database, and make it ask Discord so often that

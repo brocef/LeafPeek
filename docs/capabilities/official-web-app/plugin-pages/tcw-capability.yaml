@@ -5,4 +5,4 @@ Subject:
 - leafpeek.taxonomy/official-web-app
 - leafpeek.taxonomy/web-library
 Gaps: Changes in Settings, and what the plugins gathered, are gone when the page is
-  closed or loaded again. There are no item icons and no overlay.
+  closed or loaded again. There are no item icons.
