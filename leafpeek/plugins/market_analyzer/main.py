@@ -649,7 +649,7 @@ class Analyzer:
         if self.slots.number != number_of_list:  # what was said is of another list, or of one that was out of sight
             self._under.forget()
         already = self._checked_already(state.time)  # before this picture's own checks are made, as for the ties
-        had = [tie.fits and self._agrees(tie.numbers, tie.row, tie.spot) for tie in ties]
+        had = [tie.fits and self._agrees(tie.numbers, tie.row, tie.spot) and not self._under.spoke_against(self._check_of(tie.row, tie.spot)) for tie in ties]
         for number, tie in enumerate(ties):
             row, numbers = tie.row, tie.numbers
             if tie.fits:
@@ -662,28 +662,47 @@ class Analyzer:
 
     def _checked_already(self, now: float) -> tuple[str, At] | None:
         """Whether the row under the mouse has a check of what the description says, as far as that reads, or its piece had one in an earlier visit: the reason, and
-        the row. None where that is not certain. It is only told, and changes nothing (the spec of
+        the row. None where that is not certain, or where a number of this hover spoke against that check, now or before. It is only told, and changes nothing (the spec of
         2026-12-25-market-analyzer-hovering-a-shop-s-piece-that-was-checked-before-says-so-on-the-overlay-and-the-page-and-asks, sections 2 and 2a)."""
         places, checked = self._places, self.visits.open.checks
         if places.shown is None:
             return None
         numbers, (_, page) = places.shown
-        if (at := places.one_row) is not None:
-            if not self._agrees(numbers, *at) or ((page is None or places.perhaps_turned) and not checked.one_named(numbers.may_be_called)):
+        at, spot = places.one_row, places.unread_slot
+        self._under.follow(now, *places.shown, spot if at is None else at[1])
+        if (unfit := places.unfit_row) is not None:
+            self._confirms(numbers, unfit[1], self._check_of(*unfit))
+        if at is not None:
+            if not self._confirms(numbers, at[1], self._check_of(*at)) or ((page is None or places.perhaps_turned) and not checked.one_named(numbers.may_be_called)):
                 return None
             # One picture alone can show the text of the row before, so where not all reads it takes two
             return (hovers.CHECKED, at) if numbers.read or places.sure or self._under.told_of(at, now) else None
-        spot = places.unread_slot
         if spot is None or not (numbers.name and numbers.read):
             return None
         row = next((row for at, _, _, row, _, _ in checked.spots() if at == spot), None)
         if row is not None:  # it read before the shop was closed and opened again, in the same visit
-            return (hovers.CHECKED, (row, spot)) if self._agrees(numbers, row, spot) else None
-        return (hovers.CHECKED_EARLIER, (None, spot)) if later.seen_then(checked, spot, numbers.agree) is not None else None
+            return (hovers.CHECKED, (row, spot)) if self._confirms(numbers, spot, self._check_of(row, spot)) else None
+        found = later.seen_then(checked, spot, lambda check: self._confirms(numbers, spot, check))
+        return (hovers.CHECKED_EARLIER, (None, spot)) if found is not None else None
+
+    def _confirms(self, numbers: hovers.Numbers, spot: checks.Spot, check: checks.Check | None) -> bool:
+        """Whether nothing that the hover said so far speaks against this check of the slot. What does is remembered until the hover ends, but not where the
+        description can be an old one, of another page."""
+        if check is None:
+            return False
+        if not numbers.agree(check):
+            if not self._places.perhaps_turned:
+                self._under.speaks_against(numbers, spot, check)
+            return False
+        return not self._under.spoke_against(check)
+
+    def _check_of(self, row: ShopRow, spot: checks.Spot | None) -> checks.Check | None:
+        """The row's check. The piece can have sold since."""
+        return self._held(row, spot) or self._held(replace(row, sold=True), spot)
 
     def _agrees(self, numbers: hovers.Numbers, row: ShopRow, spot: checks.Spot | None) -> bool:
-        """Whether the row has a check, and nothing that the description says speaks against it. The piece can have sold since."""
-        found = self._held(row, spot) or self._held(replace(row, sold=True), spot)
+        """Whether the row has a check, and nothing that the description says now speaks against it."""
+        found = self._check_of(row, spot)
         return found is not None and numbers.agree(found)
 
     def _still(self) -> bool:
@@ -698,6 +717,8 @@ class Analyzer:
         parts of the picture that did not read. `already`: from `_checked_already`."""
         places, under = self._places, self._under
         holds = self._still()
+        # The row that the last item's check was made for just now, and whether it had that check before
+        made, had = next((((tie.row, tie.spot), had) for tie, had in ties if tie.fits and under.is_of(tie.numbers, tie.spot) and self._keeps(tie.numbers, tie.row, tie.spot)), (None, False))
         if places.shown is not None:
             rows, why, found, numbers = places.concerned(), places.why, places.found, places.shown[0]
             if already is not None:  # nothing is missing, whatever else could be said
@@ -709,11 +730,11 @@ class Analyzer:
             if why is None and places.sure and numbers.name is None and name_covered(unread):  # what is said of the row comes first
                 why = NAME_COVERED
             failing = numbers_unread(unread) if why == hovers.STATS_UNREAD else ()
-            under.see(now, Seen(*places.shown, why, places.sure, found, places.waits(*places.shown), not_read(failing), codes(failing), every_code(unread)), holds)
+            under.see(now, Seen(*places.shown, why, places.sure, found, places.waits(*places.shown), not_read(failing), codes(failing), every_code(unread),
+                                None if made is None or had else (under.last[0], made)), holds)
         elif (box := unread_box(unread)) is not None:
             under.see_box(box)
         else:
-            made, had = next((((tie.row, tie.spot), had) for tie, had in ties if tie.fits and under.is_of(tie.numbers, tie.spot) and self._keeps(tie.numbers, tie.row, tie.spot)), (None, False))
             if made is None and under.why == hovers.CHECKED_EARLIER and (row := places.row_at(under.at[1])) is not None and self._agrees(under.last[0], row, under.at[1]):
                 made, had = (row, under.at[1]), True  # it reads now, and is still that piece
             under.miss(now, made, under.last is not None and places.waits(*under.last), holds, had)

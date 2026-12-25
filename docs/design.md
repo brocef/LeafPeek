@@ -2601,6 +2601,7 @@ is kept with the shop's visit and shown on the web page. It says in which price 
   - **A row that is checked already says so, and asks for nothing** (asked by the owner, 2026-12-25; work item `2026-12-25-market-analyzer-hovering-a-shop-s-piece-that-was-checked-before-says-so-on-the-overlay-and-the-page-and-asks`): `This row is checked already`, on the
     overlay and the page, before every other reason. It is said where one row alone can be the item, the row has a check, and no number that reads speaks against it. Where all numbers read it comes with the first picture.
     Where the page is not known, every slot must have been seen and only one row can have the name. A check made while the name did not read knows neither the (+N) nor the gender, so these do not speak against it.
+    A number that spoke against the check counts until that hover ends or the row has another check (`UnderMouse.spoke_against`), so a swapped piece is not called checked once its stats do not read any more.
   - **A scroll bar that begins or ceases to read during the hover has turned no page there,** if the page is the one before, or if every slot was seen and only one row can have the name (after the code review, 2026-12-25). The ties stay
     stricter: for them each such change leaves an old description (`Places._old` beside `Places._turn`).
   - **It is said of the row and not of the item,** since the box can be of a piece in the player's own inventory. `Kept for this row.` stays for the hover that made the check, by its slot: the numbers and the rows in question change while the mouse moves.
@@ -4104,3 +4105,4 @@ in this visit though an earlier one had checked its piece, and it told the hover
 
 **The same, code review (2026-12-25)**: a check made while the name did not read counted as another piece's once the name read; the sentence went when the scroll bar began or ceased to read; and the overlay's `Kept for this row` came and went with a stat
 that reads in some pictures only, and did not say that without a database it is kept only until the Market Analyzer stops. All four were mended in what is told; no tie and no check changed.
+A second review found that only the newest picture was asked: a piece whose stats had just read as others than the check's was called checked once they did not read. What spoke against the check now counts until the hover ends.

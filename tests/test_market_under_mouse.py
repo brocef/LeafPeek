@@ -22,7 +22,7 @@ from leafpeek.host.now import Now, sentences
 from leafpeek.host.plugins import Drawing, find
 from leafpeek.host.ui_parts import read
 from leafpeek.plugin import Plugin, Unread, Value
-from leafpeek.plugins.market_analyzer.checks import needs_hover
+from leafpeek.plugins.market_analyzer.checks import Check, needs_hover
 from leafpeek.plugins.market_analyzer.hovers import STATS_UNREAD, Numbers
 from leafpeek.plugins.market_analyzer.main import Analyzer
 from leafpeek.plugins.market_analyzer.store import Store
@@ -1195,6 +1195,195 @@ def test_other_numbers_than_the_check_s_are_never_called_checked(game, wait, oth
         assert CHECKED not in said and EARLIER not in said
         made = made or KEPT in said
     assert made is not (bool(hidden) or "gender" in more)  # no Blue Avenger is for men only
+
+
+# What a hover read of another piece counts until the hover ends (review round 2)
+
+OTHER = mouse(2, stats=CLEAN, slots=10)
+FAILS = {"a stat": (NO_STATS, KNOCKBACK), "the name": (NAMELESS, ON_NAME), "all but the slots": ({**NO_STATS, "enhancements": 0}, KNOCKBACK)}
+
+
+def nameless_check(game, rows):
+    """The check was made while the name did not read."""
+    game.see(rows)
+    assert game.rest(rows, mouse(2, name=None))[0][-1] == KEPT
+    game.see(rows)
+    return game
+
+
+@pytest.mark.parametrize("hover, unread", FAILS.values(), ids=FAILS)
+@pytest.mark.parametrize("named", [True, False])
+@pytest.mark.parametrize("pace", [0.5, 1.3])
+def test_numbers_of_another_piece_count_while_the_hover_lasts(pace, named, wait, hover, unread):
+    """The row is covered. Then its stats do not read any more, and LeafPeek's own line says so."""
+    game = checked(Both(pace), THREE, mouse(2)) if named else nameless_check(Both(pace), THREE)
+    wait(game, (THREE, WHOLE))
+    covered = under(THREE, 2, 3)
+    assert [game.both(covered, OTHER) for _ in range(2)] == [([], "")] * 2
+    said = [game.both(covered, hover, unread) for _ in range(5)]
+    assert not any(OVERLAY[CHECKED] in lines for lines, _ in said)
+    assert [bool(lines or line) for lines, line in said[-3:]] == [True] * 3  # it waits a second
+    with_parts(game, covered, None, box("covered", box=1))  # the box was under the hand for two pictures
+    with_parts(game, covered, None, box("covered", box=1))
+    assert not any(OVERLAY[CHECKED] in game.both(covered, hover, unread)[0] for _ in range(3))
+    assert not any(OVERLAY[CHECKED] in game.both(covered, mouse(2, 14, stats=None), KNOCKBACK)[0] for _ in range(3))  # it moves within the row
+    assert len(game.checks) == 1
+
+
+@pytest.mark.parametrize("named", [True, False])
+def test_so_do_they_where_the_row_reads_in_one_picture_only(game, wait, named):
+    checked(game, THREE, mouse(2)) if named else nameless_check(game, THREE)
+    wait(game, (THREE, WHOLE))
+    game.see(THREE, OTHER)
+    for _ in range(4):
+        assert CHECKED not in game.see(THREE, mouse(2, stats=None))[0]
+    says(game.rest(THREE, OTHER), KEPT, CLEANED)  # the check is this hover's own now
+    for _ in range(3):
+        assert game.see(THREE, mouse(2, stats=None))[0][-1] == KEPT
+
+
+def test_a_misread_picture_silences_the_sentence_for_that_hover_only(game, wait):
+    checked(game, THREE, mouse(2))
+    wait(game, (THREE, WHOLE))
+    covered = under(THREE, 2, 3)
+    for between in ("another item", "another row", "nothing"):
+        assert CHECKED not in game.see(covered, mouse(2, slots=1))[0]
+        for hover in (mouse(2), mouse(2), mouse(2, 14), mouse(2, stats=None)):
+            assert CHECKED not in game.see(covered, hover)[0]
+        if between == "nothing":
+            game.see(covered, seconds=2.1)
+        else:
+            game.see(covered, pointed(0, 10, name="Opal", stats=None) if between == "another item" else pointed(3, 10, name=None, stats=None))
+        says(game.see(covered, mouse(2)), CHECKED)
+        game.see(THREE, seconds=9)
+
+
+def test_a_misread_picture_does_not_stop_kept(game, wait):
+    """Two pictures that agree with the check, with the row read, are a hover that would have made it."""
+    checked(game, THREE, mouse(2))
+    wait(game, (THREE, WHOLE))
+    game.see(THREE, mouse(2, slots=1))
+    says(game.rest(THREE, mouse(2)), KEPT)
+    assert game.see(THREE, mouse(2, stats=None))[0][-1] == KEPT
+    assert len([c for c in game.checks if c.ended is None]) == 1
+
+
+def test_a_check_confirmed_as_the_mouse_leaves_is_kept_and_not_checked_before(game, wait):
+    checked(game, THREE, mouse(2))
+    wait(game, (THREE, WHOLE))
+    game.see(under(THREE, 2, 3), mouse(2, slots=1))
+    game.rest(under(THREE, 2, 3), mouse(2))
+    says(game.see(THREE, seconds=0.1), KEPT)
+    game.see(THREE, mouse(2, stats=None))
+    assert game.see(THREE, mouse(2, stats=None))[0][-1] == KEPT
+    assert len(game.checks) == 1
+
+
+@pytest.mark.parametrize("before", [True, False])
+def test_a_check_made_once_the_row_reads_and_the_stats_do_not_is_kept(game, before):
+    """The hover waited for its row. `before`: whether the row had the check of another piece."""
+    if before:
+        checked(game, THREE, mouse(2)).now += 9
+    game.see(THREE)
+    game.rest(under(THREE, 2, 3), OTHER)
+    game.see(THREE, mouse(2, stats=None))
+    for _ in range(3):
+        assert game.see(THREE, mouse(2, stats=None))[0][-1] == KEPT
+    assert [c.slots for c in game.holding] == [10]
+    game.see(THREE, pointed(0, 10, name="Opal", stats=None))
+    says(game.see(THREE, OTHER), CHECKED, CLEANED)
+
+
+def test_so_is_one_that_is_confirmed_then_after_a_misread_picture(game):
+    checked(game, THREE, mouse(2)).now += 9
+    game.see(THREE)
+    game.see(under(THREE, 2, 3), mouse(2, slots=1))
+    game.rest(under(THREE, 2, 3), mouse(2))
+    game.see(THREE, mouse(2, stats=None))
+    assert game.see(THREE, mouse(2, stats=None))[0][-1] == KEPT
+    assert len(game.checks) == 1
+
+
+def test_what_spoke_against_one_check_says_nothing_of_another():
+    under_mouse, numbers = UnderMouse(), Numbers("Blue Avenger", 6, None, None, CLEAN, 10)
+    one = Check("Blue Avenger", None, 1_200_000, 1, SCROLLED, 0, 6, None, None, 1.0)
+    under_mouse.speaks_against(numbers, ("top", 2), one)
+    assert under_mouse.spoke_against(replace(one, sold=True)) and not under_mouse.spoke_against(replace(one, read=2.0))
+
+
+def test_nor_is_it_kept_to_a_hover_that_came_after(game):
+    """The mouse is on another item when the row reads and the check is made."""
+    game.see(THREE)
+    game.rest(under(THREE, 2, 3), OTHER)
+    game.see(THREE, pointed(0, 10, name="Opal", stats=None))
+    says(game.see(THREE, OTHER), CHECKED, CLEANED)
+
+
+@pytest.mark.parametrize("between", ["another item over the same row", "nameless, between two rows", "between two other rows"])
+def test_what_spoke_against_a_check_goes_with_the_item_and_the_row(game, between):
+    rows = [*OTHERS[:2], avenger(), avenger(900_000), avenger(800_000), OTHERS[2]]
+    if between == "nameless, between two rows":
+        rows[3:5] = row("Bazlud", 5, category="Equip"), OTHERS[3]
+    hover = {"another item over the same row": mouse(2, name="Opal", stats=None), "between two other rows": mouse(3, 34),
+             "nameless, between two rows": mouse(2, 34, **{**BAZLUD, "name": None})}[between]
+    checked(game, rows, pointed(2, 10))
+    game.see(rows, seconds=9)
+    named = {"name": None} if between == "nameless, between two rows" else {}
+    game.see(under(rows, 2), pointed(2, 10, slots=1, **named))
+    assert CHECKED not in game.see(under(rows, 2), pointed(2, 10, **named))[0]
+    game.see(rows, hover)
+    assert game.see(rows, pointed(2, 10, **named))[0][-1] == CHECKED
+
+
+def test_a_misread_picture_counts_too_in_a_shop_opened_again_within_a_minute(game):
+    on_page_2(game)
+    leave(game, 5)
+    game.see(OTHERS, bar=TOP)
+    for hover in (pointed(2, 10, slots=1), pointed(2, 10)):
+        assert CHECKED not in game.see(UNREAD_2, hover, bar=END)[0]
+
+
+def test_a_window_over_the_list_does_not_speak_against_a_check(game):
+    checked(game, THREE, mouse(2)).now += 9
+    game.see(THREE)
+    game.see(under(THREE, 0), pointed(2, 10, name=None, stats=WRONG))
+    game.see(THREE, pointed(2, 10, name=None, stats=None))
+    assert game.see(THREE, pointed(2, 10, name=None, stats=None))[0][-1] == CHECKED
+
+
+def test_numbers_that_fit_no_such_piece_count_too_where_the_name_does_not_read(game, wait):
+    checked(game, THREE, mouse(2))
+    wait(game, (THREE, WHOLE))
+    for hover in (pointed(2, 10, name=None, stats=WRONG), *[pointed(2, 10, name=None, stats=None)] * 3):
+        assert CHECKED not in game.see(under(THREE, 2, 3), hover)[0]
+
+
+@pytest.mark.parametrize("old", [pointed(0, 10, stats=CLEAN, slots=10), pointed(0, 10, name=None, stats=WRONG)])
+@pytest.mark.parametrize("hides", [True, False])
+def test_an_old_description_does_not_speak_against_the_new_page_s_check(game, old, hides):
+    """The page turned under it. `hides`: while the bar was hidden."""
+    first, second = [avenger(), *OTHERS[:5]], [avenger(900_000), *(opal(n) for n in range(601, 606))]
+    checked(game, second, pointed(0, 10), bar=END)
+    game.see(first, bar=TOP, seconds=9)
+    game.see(under(first, 0), old, bar=TOP)
+    if hides:
+        game.see(NOTHING, old, bar=HIDDEN)
+    game.rest(NOTHING, old, bar=END)
+    game.see(second, bar=END, seconds=0.1)
+    says(game.see(second, pointed(0, 10), bar=END), CHECKED)
+
+
+def test_numbers_against_an_earlier_visit_s_check_count_once_the_row_reads(game):
+    on_page_2(game)
+    leave(game)
+    game.see(OTHERS, bar=TOP)
+    for hover in (pointed(2, 10, slots=1), pointed(2, 10)):  # one picture was misread, or the other
+        assert EARLIER not in game.see(UNREAD_2, hover, bar=END)[0]
+    for _ in range(4):
+        said = game.see(PAGE_2, pointed(2, 10, stats=None), bar=END)[0]
+        assert CHECKED not in said and EARLIER not in said
+    game.see(PAGE_2, bar=END, seconds=2.1)
+    says(game.see(PAGE_2, pointed(2, 10), bar=END), CHECKED)
 
 
 NEXT = {"alike": avenger(), "another price": avenger(900_000), "never read": None}

@@ -408,6 +408,16 @@ class Places:
         return (rows[found], (page, found)) if hover.clear_above(found) else None
 
     @property
+    def unfit_row(self) -> tuple[Row, Spot] | None:
+        """The one row in question, with its slot, where the name did not read and the numbers are of no such piece: they speak against its check. None as for `one_row`."""
+        hover = self._hover
+        if hover is None or hover.where is None or self._turn is not None or hover.sight.numbers.name or not hover.sight.numbers.read or len(asked := hover.in_question()) != 1:
+            return None
+        found, = asked
+        row = self._known[hover.where].get(found)
+        return (row, (hover.where, found)) if row is not None and not hover.sight.numbers.may_be(row) and hover.clear_above(found) else None
+
+    @property
     def unread_slot(self) -> Spot | None:
         """The one slot in question, where its row was never read here and the page is known: for what is told alone. None as for `one_row`."""
         hover = self._hover

@@ -12,9 +12,10 @@ from dataclasses import dataclass
 
 from leafpeek.helpers.shop_slots import Spot
 from leafpeek.plugin import Unread
-from leafpeek.plugins.market_analyzer.checks import kind, needs_hover
+from leafpeek.plugins.market_analyzer.checks import Check, kind, needs_hover
 from leafpeek.plugins.market_analyzer.hovers import (CHECKED, CHECKED_EARLIER, EDGE, KEPT, MOUSE_MOVED, PAGE_UNKNOWN, ROW_COVERED, ROW_UNSURE, STATS_UNFIT,
                                                      STATS_UNREAD, Numbers)
+from leafpeek.plugins.market_analyzer.later import Name, name_of
 from leafpeek.plugins.market_analyzer.page import stats_text
 from leafpeek.plugins.market_analyzer.visits import Row
 from leafpeek.tables import items
@@ -111,6 +112,7 @@ class Seen:
     parts: tuple[str, ...] = ()  # what of its numbers does not read (`not_read`)
     codes: tuple[Code, ...] = ()  # the same as the reader says it (`codes`)
     every: tuple[Code, ...] = ()  # and all that does not read of it (`every_code`)
+    made: tuple[Numbers, At] | None = None  # what the item before was, and its row, where its check was made only now: the row can read later than the stats
 
 
 def _needs_none(name: str | None) -> bool:
@@ -123,6 +125,11 @@ def _same_slot(one: At, other: At) -> bool:
     if None not in (one[1], other[1]):
         return one[1] == other[1]
     return None not in (one[0], other[0]) and kind(one[0]) == kind(other[0])
+
+
+def _off(spot: Spot, rows: Rows) -> bool:
+    """Whether the mouse, which can be on these rows, is on another one than this slot's. At an edge nothing says so."""
+    return bool(rows[0]) and (spot[1] not in rows[0] or rows[1] not in (None, spot[0]))
 
 
 class UnderMouse:
@@ -139,6 +146,8 @@ class UnderMouse:
         self._at: At | None = None  # the row that it was said to be kept for, or to be checked
         self._made: tuple[Numbers, At] | None = None  # what this hover made a check of, until it ends: that row is not "checked already" to the player
         self._partly = False  # whether a part did not read during that hover, so that the overlay says `KEPT_NOW` until it ends
+        # Once a number of this hover spoke against the row's check, until the hover ends: the item's name as it read then, the slot, and which check
+        self._against: tuple[str | None, Spot, Name] | None = None
         self._parts: tuple[str, ...] = ()  # what did not read, while that is why
         self._codes: tuple[Code, ...] = ()  # and the same as the reader says it
         self._box: tuple[str, int] | None = None  # the reason of a box of which nothing reads, and for how many pictures it is open
@@ -148,6 +157,8 @@ class UnderMouse:
         """Takes in a picture with a description. What was said of another item, or of this one over other rows, is gone. `holds`: whether the row that `at`
         gives still has the check."""
         was = self._why if (seen.numbers, seen.rows) == self._item and self._stands(now) else None
+        if seen.made is not None:
+            self._made, self._against = seen.made, None
         if self._made is not None and (self._left(seen) or not (self._stands(now) or self._box is not None)):
             self._made, self._partly = None, False
         why = KEPT if seen.why == CHECKED and self._made is not None and _same_slot(self._made[1], seen.at) else seen.why
@@ -159,7 +170,7 @@ class UnderMouse:
         self._item, self._why, self._closed = (seen.numbers, seen.rows), was if stays else why, None
         self._at = seen.at if why in HAS_CHECK else self._at if self._why in HAS_CHECK else None
         if seen.why == KEPT:
-            self._made = seen.numbers, seen.at
+            self._made, self._against = (seen.numbers, seen.at), None  # the check is this hover's own
         self._parts, self._codes = seen.parts, seen.every if self._why in HAS_CHECK else seen.codes
         self._partly = self._partly or (self._why == KEPT and any(code != SILENT for code in self._codes))
         self._box = None
@@ -167,10 +178,28 @@ class UnderMouse:
     def _left(self, seen: Seen) -> bool:
         """Whether another item is under the mouse than the one that a check was made of, or the mouse is on another row. What does not read says nothing."""
         was, (_, spot) = self._made
-        now, (rows, page) = seen.numbers, seen.rows
+        now = seen.numbers
         if any(None not in pair and pair[0] != pair[1] for pair in ((was.name, now.name), (was.improved, now.improved), (was.stats, now.stats), (was.slots, now.slots))):
             return True
-        return spot is not None and bool(rows) and (spot[1] not in rows or page not in (None, spot[0]))
+        return spot is not None and _off(spot, seen.rows)
+
+    def follow(self, now: float, numbers: Numbers, rows: Rows, spot: Spot | None) -> None:
+        """Before anything is asked of a new picture with a description: forgets what spoke against the row's check, if that hover has ended. `spot`: the row's slot,
+        where that is certain. Other numbers alone are no other hover: one picture can be misread."""
+        if self._against is None:
+            return
+        name, at, _ = self._against
+        if (not (self._stands(now) or self._box is not None) or (None not in (name, numbers.name) and name != numbers.name) or spot not in (None, at)
+                or _off(at, rows)):
+            self._against = None
+
+    def speaks_against(self, numbers: Numbers, spot: Spot, check: Check) -> None:
+        """These numbers of the item under the mouse are not those of the row's check."""
+        self._against = numbers.name, spot, name_of(check)
+
+    def spoke_against(self, check: Check) -> bool:
+        """Whether a number of this hover did so. A check made since is another one."""
+        return self._against is not None and self._against[2] == name_of(check)
 
     def see_box(self, why: str) -> None:
         """Takes in a picture with a box of which nothing reads, not even which item it is of. What was said of another item is gone. As every reason, this
@@ -178,8 +207,9 @@ class UnderMouse:
         with the box."""
         first, count = self._box is None, self._box[1] + 1 if self._box is not None and self._box[0] == why else 1
         before, made, partly = (self._item, self._made, self._partly) if first else (None, None, False)
+        against = self._against  # the box is still open, and the next picture that reads says whether the mouse is on another row
         self.forget()
-        self._box, self._before, self._made, self._partly = (why, count), before, made, partly
+        self._box, self._before, self._made, self._partly, self._against = (why, count), before, made, partly, against
 
     def miss(self, now: float, made: At | None, waits: bool, holds: bool, already: bool = False) -> None:
         """Takes in a picture without a description. `made`: the row for which the last item's check was made just now, as it could be read; or, with `already`,
@@ -192,7 +222,7 @@ class UnderMouse:
         if made is not None and already:
             self._why, self._at = KEPT if self._made is not None and _same_slot(self._made[1], made) else CHECKED, made
         elif made is not None:
-            self._why, self._at, self._closed, self._made = KEPT, made, now, (self._item[0], made)
+            self._why, self._at, self._closed, self._made, self._against = KEPT, made, now, (self._item[0], made), None
         elif self._why in (MOUSE_MOVED, NAME_COVERED) or (self._why == ROW_COVERED and not waits) or (self._why in HAS_CHECK and not holds):
             self._why = self._at = None
         self.pause(now)
