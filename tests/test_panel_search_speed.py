@@ -16,7 +16,7 @@ import pytest
 from chrome_like import STARTS, through_browser
 from conftest import owner_data_folder
 from owner_pictures import readable
-from test_before_play import book, noise
+from test_before_play import book, doubled, large, noise
 from test_descriptions_browser import ground, piece, put
 
 from leafpeek import extend
@@ -521,7 +521,7 @@ def test_the_description_panel_is_looked_for_quickly():
 
 
 @pytest.mark.timing
-@pytest.mark.parametrize("picture", [book, noise], ids=["the book", "no book"])
+@pytest.mark.parametrize("picture", [book, noise, large, lambda: large(noise()), lambda: doubled(noise())], ids=["the book", "no book", "the book at 2560", "no book at 2560", "no book doubled"])
 def test_the_book_before_play_is_looked_for_quickly(picture):
     """At most 1 ms more for a picture without a status bar; about 0.04 ms on the Mac where it was measured. With a status bar it is not looked
     for at all (`test_before_play.test_in_play_the_book_is_not_looked_for`)."""

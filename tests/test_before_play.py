@@ -34,6 +34,11 @@ def book(width=WIDTH, height=HEIGHT, without=()):
     return made
 
 
+def large(pixels=None):
+    """As the game draws it at 2560 x 1440: the same book, enlarged and smoothed. The four places are where the owner's pictures from Windows have them."""
+    return cv2.resize(book() if pixels is None else pixels, (2560, 1440), interpolation=cv2.INTER_LINEAR)
+
+
 def framed(pixels, rows=28):
     """With a title bar above, as a browser sends the window."""
     return np.vstack([np.full((rows, pixels.shape[1], 3), 200, np.uint8), pixels])
@@ -112,14 +117,48 @@ def test_a_fading_book_is_still_the_book():
 
 @pytest.mark.parametrize("width, height, known", [
     (1366, 768, True), (1366, 796, True), (1366, 808, True), (2732, 1536, True), (2732, 1592, True),
-    (1366, 767, False), (1366, 809, False), (1367, 768, False), (1024, 768, False), (1920, 1080, False), (2560, 1440, False),
+    (2560, 1440, True), (2560, 1480, True), (5120, 2880, True), (5120, 2936, True),
+    (1366, 767, False), (1366, 809, False), (1367, 768, False), (1024, 768, False), (1920, 1080, False), (2560, 1439, False), (2560, 1481, False),
     (2732, 1537, False), (2732, 1618, False), (800, 600, False), (1, 1, False),
 ])
 def test_the_sizes_whose_places_were_measured(width, height, known):
-    assert before_play.known_size(np.zeros((height, width, 3), np.uint8)) is known
+    pixels = np.zeros((height, width, 3), np.uint8)
+    assert before_play.book_known(pixels) is known
+    assert before_play.grid_known(pixels) is (known and width in (1366, 2732))  # what a reader with places at 1366 x 768 asks
 
 
-@pytest.mark.parametrize("width, height", [(1920, 1080), (2560, 1440), (1367, 768), (1366, 809)])
+def test_the_book_at_2560_by_1440_is_given_as_it_came():
+    """Not made smaller to 1366 x 768, so a reader that needs those places must ask `grid_known`."""
+    made = large()
+    assert before_play.book_at(made) is made
+    assert before_play.book_at(chrome_like(framed(made))).shape == (1468, 2560, 3)
+    assert before_play.book_at(chrome_like(doubled(made))).shape == (1440, 2560, 3)
+
+
+@pytest.mark.parametrize("covered", range(4))
+def test_at_2560_by_1440_too_one_mark_may_be_covered_and_not_two(covered):
+    assert before_play.book_at(large(book(without=[covered]))) is not None
+    assert before_play.book_at(large(book(without=[covered, (covered + 1) % 4]))) is None
+    assert before_play.book_at(large(noise())) is None
+
+
+def test_each_size_is_looked_at_with_its_own_places():
+    """1366 x 768 doubled is 2732 x 1536, near 2560 x 1440: the places of the one do not find the book of the other."""
+    assert before_play.book_at(doubled(book())[-1440:, :2560]) is None
+    assert before_play.book_at(cv2.copyMakeBorder(large(), 96, 0, 0, 172, cv2.BORDER_CONSTANT)) is None  # 2732 x 1536
+    assert before_play.book_at(doubled(book())).shape == (HEIGHT, WIDTH, 3)
+
+
+@pytest.mark.parametrize("picture", [noise, lambda: large(noise()), lambda: doubled(noise())], ids=["1366 x 768", "2560 x 1440", "doubled"])
+def test_only_small_pieces_are_made_smaller_unless_the_book_is_found(picture, monkeypatch):
+    pixels, sizes, resize = picture(), [], cv2.resize
+    before_play.book_at(pixels)  # the marks are enlarged once, and kept
+    monkeypatch.setattr(before_play.cv2, "resize", lambda source, *more, **named: sizes.append(source.size) or resize(source, *more, **named))
+    assert before_play.book_at(pixels) is None
+    assert all(size < 200_000 for size in sizes)
+
+
+@pytest.mark.parametrize("width, height", [(1920, 1080), (1367, 768), (1366, 809)])
 def test_at_another_size_the_book_is_not_looked_for(width, height):
     """Also where the marks stand at the very same places, or the whole book is drawn larger."""
     assert before_play.book_at(book(width, height)) is None
@@ -148,6 +187,12 @@ def test_the_real_screens(recording, number, is_book):
     assert (before_play.book_at(pixels) is not None) is is_book
     for sent in (chrome_like(pixels), chrome_like(framed(pixels)), chrome_like(doubled(pixels))):
         assert (before_play.book_at(sent) is not None) is is_book
+
+
+def test_the_real_screens_enlarged_to_2560_by_1440():
+    """No picture of the book at that size is on the Mac; the 69 that the places were measured in are on the owner's Windows PC."""
+    assert before_play.book_at(large(real("login-channel-2026-12-25", 60))) is not None
+    assert before_play.book_at(large(real("login-channel-2026-12-25", 123))) is None
 
 
 # From pictures to the flag: each row of the spec's table (section 2), with a clock that the test moves
@@ -224,6 +269,10 @@ def test_one_picture_of_something_else_is_not_enough_however_late(shown):
 def test_the_book_between_them_starts_the_two_seconds_anew(shown):
     shown.show(BOOK)
     assert all(shown.show(pixels, 1.5)[0] for pixels in (BLACK, BLACK, BOOK, BLACK, BLACK))
+
+
+def test_the_book_at_2560_by_1440_begins_it(shown):
+    assert shown.show(large()) == (True, False)
 
 
 def test_time_without_a_picture_is_not_time_of_something_else(shown):
