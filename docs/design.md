@@ -2530,6 +2530,18 @@ switch "Own prices" hides it. Equipment that needs a hover gets none, since a sh
 neither does a name of different items. The prices are not kept apart by server, as no server is read yet. Work item
 2026-12-19-market-analyzer-remember-the-last-price-the-player-listed-an-item-for-and-show-it-on-the-web-page-and-on-the.
 
+**A stack of throwing stars has one price, however many stars it holds** (the owner, 2026-12-25: "A stack of 100 kumbis should be considered equivalent to a stack of 1 when it comes to price"). Stars are always sold as an
+entire stack, so a row's price is the price of the stack, for every item with a number from 2070000 to 2079999. `stacks.py` alone says so, and all that works out a price for one, stock or sales asks it. Other goods sold in bundles have
+their price for one as before, and so has a row whose item has no number.
+
+- **The number of stars is stored as the row says it,** and only what is worked out from it changed. So older records count right, and an older LeafPeek still opens them. Two stored numbers came from the price of a single star, the old price
+  (`was`) and a noticed sale's, and the store puts them right while it reads (`Store._stack_was`, `Store._stacks_sold`).
+- **A sold stack** is read as `1 for 730,000`. It is the same row as the stack for sale at that price, so it is noticed as one sale, in the player's own shop too.
+- **A stack with fewer stars** is another one, or was used. It is no sale, and at the same price no new price.
+- **What is read** has no "each" for a stack. The page says how many stars it holds: `a stack of 700`.
+
+Work item `2026-12-25-market-analyzer-a-stack-of-throwing-stars-counts-as-one-item-in-prices-however-many-stars-it-holds`.
+
 **Two market values** (asked by the owner and decided 2026-12-22). Every item has a **sold value**, what buyers paid, and a **listed value**, what shops ask. Each is made from its own
 prices only and always shown with its word. Before, there was one: what shops ask, or the middle of 10 noticed sales, which the records never held.
 

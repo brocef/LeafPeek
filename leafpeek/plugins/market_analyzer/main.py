@@ -594,7 +594,7 @@ class Analyzer:
             second = average is not None and not (mine and None not in known)  # in the own shop both values of its own group come before it
             percent = prices.percent(row.each, known.sold.price) if not row.sold and known.sold is not None else None
             now = None if group is None else self.clock()
-            words = prices.value_words(row.each, known, row.per_bundle > 1, mine and not second, row.sold, few, now, found is not UNREAD)
+            words = prices.value_words(row.each, known, row.bundle > 1, mine and not second, row.sold, few, now, found is not UNREAD)
             last = asked(self._own_words, row, refused=()) if not mine and not row.sold else ()
             mark = mark_of[number]
             names = (groups.named(group), groups.short(group)) if group is not None and known.sold is None else ()
@@ -922,7 +922,7 @@ class Analyzer:
         if checks.needs_hover(row.name) or equipment.shared(row.name) == equipment.DIFFERENT:
             return ()
         last = self.own_last(row.name)
-        return () if last is None or last.low is None else prices.own_words(last, self.clock(), row.per_bundle > 1)
+        return () if last is None or last.low is None else prices.own_words(last, self.clock(), row.bundle > 1)
 
     @staticmethod
     def _beside_row(place: Any, percent: int | None, values: prices.Words, own: tuple[str, ...], good: int, bad: int, area: Area,
