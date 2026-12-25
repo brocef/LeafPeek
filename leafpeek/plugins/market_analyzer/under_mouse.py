@@ -12,11 +12,12 @@ from dataclasses import dataclass
 
 from leafpeek.helpers.shop_slots import Spot
 from leafpeek.plugin import Unread
-from leafpeek.plugins.market_analyzer.checks import kind
+from leafpeek.plugins.market_analyzer.checks import kind, needs_hover
 from leafpeek.plugins.market_analyzer.hovers import (CHECKED, CHECKED_EARLIER, EDGE, KEPT, MOUSE_MOVED, PAGE_UNKNOWN, ROW_COVERED, ROW_UNSURE, STATS_UNFIT,
                                                      STATS_UNREAD, Numbers)
 from leafpeek.plugins.market_analyzer.page import stats_text
 from leafpeek.plugins.market_analyzer.visits import Row
+from leafpeek.tables import items
 
 # Reasons that the reader gives, beside those of `hovers`: the pointer's hand lies on the name, no name's beginning is found in a box that is open, and a
 # shared picture shows the game's interface at its normal size, where no description reads
@@ -46,6 +47,7 @@ SOME_LINES = "Some lines of its stats"  # nobody knows which: every line that wa
 OF_THE_ITEM = (STATS_UNREAD, STATS_UNFIT)  # the overlay says whose stats, where there is room
 HAS_CHECK = (KEPT, CHECKED, CHECKED_EARLIER)  # nothing is missing, whatever does not read now
 KEPT_NOW = "Kept for this row"  # the overlay's words of `KEPT`, only while a part does not read: else LeafPeek's own line would say that it does not
+NO_CHECK = "This item needs no check."  # on the page alone: nothing is missing, and the overlay would have it for every potion
 NAME_NOT_READ, STATS_NOT_READ = "Name not read", "Stats not read"
 Rows = tuple[frozenset[int], str | None]  # the rows the mouse can be on, and their page (`Places.rows_of`)
 At = tuple[Row | None, Spot | None]  # a row and its slot; no row with `CHECKED_EARLIER`, since it has not read
@@ -107,6 +109,11 @@ class Seen:
     parts: tuple[str, ...] = ()  # what of its numbers does not read (`not_read`)
     codes: tuple[Code, ...] = ()  # the same as the reader says it (`codes`)
     every: tuple[Code, ...] = ()  # and all that does not read of it (`every_code`)
+
+
+def _needs_none(name: str | None) -> bool:
+    """Whether every item of this name is known, and none is a piece that needs a check."""
+    return bool(name and items.all_named(name)) and not needs_hover(name)
 
 
 def _same_slot(one: At, other: At) -> bool:
@@ -230,7 +237,7 @@ class UnderMouse:
         numbers = self._item[0]
         name = NAME_NOT_READ if numbers.name is None else f"{numbers.name} (+{numbers.improved})" if numbers.improved else numbers.name
         stats = stats_text(numbers.stats, numbers.slots) if numbers.read else STATS_NOT_READ if numbers.needs_check and self._why not in (STATS_UNREAD, *HAS_CHECK) else ""
-        return name, stats, *(self._words[0] if self._why is not None else ("", ""))
+        return name, stats, *(self._words[0] if self._why is not None else (NO_CHECK if _needs_none(numbers.name) else "", ""))
 
     @property
     def _words(self) -> tuple[tuple[str, str], str | None]:

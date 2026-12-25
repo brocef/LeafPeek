@@ -285,11 +285,11 @@ def test_a_piece_over_rows_of_other_items_that_read(game):
 
 @pytest.mark.parametrize("name", ["Opal", "Red Potion", "Stone Golem Hat"])
 def test_an_item_that_needs_no_check(game, name):
-    rows = [row(name, 5), *OTHERS[:5]]
+    rows, said = [row(name, 5), *OTHERS[:5]], (NO_CHECK,) if name != "Stone Golem Hat" else ()  # which no table has, so nobody knows
     game.see(rows)
     for hover in (mouse(0, name=name, stats=None), mouse(0, name=name, stats=None, at_edge=True)):
-        silent(game.rest([None] * 6, hover, bar=HIDDEN), (f"{name} (+6)",))
-        silent(game.rest(under(rows, 0), hover), (f"{name} (+6)",))
+        silent(game.rest([None] * 6, hover, bar=HIDDEN), (f"{name} (+6)", *said))
+        silent(game.rest(under(rows, 0), hover), (f"{name} (+6)", *said))
 
 
 def test_a_known_page_is_not_called_unknown(game):
@@ -514,7 +514,7 @@ BAZLUD_READ = ("Bazlud (+6)", "Weapon Attack 62, 7 enhancements left")
     (UNSURE, [avenger(), avenger(9), *OTHERS[:4]], mouse(0, 34), {}), (EDGE, THREE, mouse(2, at_edge=True), {}), (UNREAD, THREE, mouse(2, stats=None), {}),
     (UNFIT, THREE, mouse(2, stats=WRONG), {})])
 def test_a_line_goes_at_once_with_its_item(game, sentence, rows, hover, given):
-    for other, read in ((mouse(3, **BAZLUD), BAZLUD_READ), (mouse(3, name="Opal", stats=None), ("Opal (+6)",)), (mouse(2, stats=CLEAN, slots=10), None)):
+    for other, read in ((mouse(3, **BAZLUD), BAZLUD_READ), (mouse(3, name="Opal", stats=None), ("Opal (+6)", NO_CHECK)), (mouse(2, stats=CLEAN, slots=10), None)):
         play = Told(game.pace)
         assert play.rest(rows, hover, **given)[0][-1] == sentence
         lines, line = play.see(rows, other, **given)
@@ -758,7 +758,7 @@ def test_a_pointer_on_the_name(game):
     assert with_parts(game, THREE, nameless, ON_NAME) == (("Name not read",), None)
     said = ("Name not read", POINTER), "The pointer hides the name: move up or down"
     assert with_parts(game, THREE, nameless, ON_NAME, seconds=0.1) == said
-    assert with_parts(game, THREE, mouse(2, name="Opal", stats=None)) == (("Opal (+6)",), None)
+    assert with_parts(game, THREE, mouse(2, name="Opal", stats=None)) == (("Opal (+6)", NO_CHECK), None)
     with_parts(game, THREE, nameless, ON_NAME)
     assert with_parts(game, THREE, nameless, ON_NAME, seconds=0.1) == said
     assert game.see(THREE) == (("Name not read",), None)
@@ -989,6 +989,7 @@ def test_the_seller_is_said_once():
 # "criterion" and "section" are its own from here on)
 
 ONE_SHOP = [avenger(), *OTHERS[:5]]
+NO_CHECK = "This item needs no check."
 LATER = {"same visit": 9.0, "a day later": DAY}
 
 
@@ -1401,3 +1402,17 @@ def test_no_check_slot_or_visit_differs_by_what_is_told(monkeypatch):
         assert not {"checked", "checked_earlier"} & before
         seen |= reasons
     assert {"kept", "checked", "checked_earlier"} <= seen
+
+
+# An item that needs no check (criterion 13)
+
+@pytest.mark.parametrize("name, stats, said", [
+    ("Opal", None, True), ("Red Potion", None, True), ("No Such Thing", None, False), ("Hero's Gladius", None, False), ("Blue Avenger", None, False), (None, None, False)])
+def test_only_an_item_in_the_table_that_no_piece_is_called_is_said_to_need_no_check(game, name, stats, said):
+    """Hero's Gladius is an Etc item and a sword."""
+    rows = [*OTHERS[:2], row(name or "Opal", 9, category=None), *OTHERS[2:5]]
+    for _ in range(3):
+        lines, line = game.see(rows, {**mouse(2, name=name, stats=stats), "improved": 0})
+        assert (lines[-1] == NO_CHECK) is said and line in (None, "Its stats did not read", OVERLAY[UNREAD])
+    if said:
+        assert game.see(rows)[0][-1] == NO_CHECK and line is None
