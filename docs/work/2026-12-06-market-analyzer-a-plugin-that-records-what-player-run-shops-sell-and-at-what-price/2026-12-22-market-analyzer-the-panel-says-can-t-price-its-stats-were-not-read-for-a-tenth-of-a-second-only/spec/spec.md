@@ -15,4 +15,4 @@ of whose description did not. It came once for each name until the plugin was st
 Chosen without the owner, as the simplest: the words of 2, rule 3, and that the line goes with the box, not 2 seconds later.
 
 How often it happens: never in the stored pictures of player shops (535 as a browser sends them and 535 of LeafPeek's own, of which one
-cannot be opened). 282 equipment descriptions were found in them: 279 read in full, 3 whose stats did not read, none of this kind.
+cannot be opened). 280 equipment descriptions were found in them: 277 read in full, 3 whose stats did not read, none of this kind.
