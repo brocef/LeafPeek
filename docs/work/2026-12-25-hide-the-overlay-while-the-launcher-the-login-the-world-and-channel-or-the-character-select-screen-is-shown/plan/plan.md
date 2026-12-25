@@ -27,13 +27,13 @@ Tests pass after each step. Near tests run while building; the full suite once b
 - **Files:** new `leafpeek/engine/before_play.py` (`BeforePlay`, fed with each observation, with no clock of its own); `leafpeek/engine/loop.py`; `tests/test_before_play.py`.
 - `Engine.process` tells it the time, the window's number, the reason for no picture, whether the status bar's panel was found or `covered`, `again` and `parts`. `book_at` is called only when the bar is not there and the picture is whole and new.
 - The answers are two new fields of `Looked`, `before_play` and `played` (this window has shown a status bar), so they are of one picture with the areas. An observation without a picture keeps both; a window that is gone or replaced sets both back.
-- `StateView.in_play(time)` answers True when the last picture is the one of that time, `played` is on and `before_play` is off. Step 5 asks it.
+- `StateView._in_play(time)` answers True when the last picture is the one of that time, `played` is on and `before_play` is off. Step 5 asks it.
 - To know about the status bar, `process` takes the `level` area and the reason of its reading. Nothing is searched for twice.
 - **Proof:** criteria 1 to 5 and 13. The speed is checked beside the others in `tests/test_panel_search_speed.py`.
 
 ### 4. The view and the overlay
 
-- **Files:** `leafpeek/host/host.py` (`view`), `leafpeek/host/placing.py` (`bare`), `leafpeek/host/screen.py`, `leafpeek/tools/overlay.py`, `tests/test_overlay.py`, `tests/test_host.py`, `tests/test_placing.py`, `tests/test_overlay_command.py`.
+- **Files:** `leafpeek/host/host.py` (`view`), `leafpeek/host/placing.py` (`bare`), `leafpeek/host/screen.py`, `leafpeek/tools/overlay.py`, new `tests/test_overlay_before_play.py`, `tests/test_overlay_page.py`, `tests/test_host.py`, `tests/test_placing.py`.
 - `Screen` keeps `_opened`, whether Show was pressed in this stretch. `minimized` is `not self._opened if before_play else self.hidden`; every place that asks `self.hidden` for drawing asks this instead (`screen.py:381`, `:387`).
 - `_toggle`, `_hide_all` and `_settings_button` set `_opened` before play and `hidden` in play, through one small method, so that none is forgotten.
 - When `before_play` goes on, the settings window is closed; when it goes off, `_opened` is forgotten.
@@ -43,8 +43,9 @@ Tests pass after each step. Near tests run while building; the full suite once b
 ### 5. Nothing from before play is saved by itself
 
 - **Files:** `leafpeek/host/diagnostics.py`, `leafpeek/frames/clips.py`, `leafpeek/tools/run.py` (`build`), `tests/test_clips.py`, and the tests of `Failures` (find them with `grep -rl Failures tests`).
+- **Which picture (found while building).** `Clips.latest` can be the first picture of the login, which the engine has not read yet, while the watcher still acts on the one before. So `Clips.latest_in_play` gives the newest picture noted as play, and a debug picture is of that one.
 - **Debug pictures.** Before play `Watcher.step` gives `Failures.of` None for the areas, as without a picture. While `played` is off, `Failures.of` leaves `status_bar` out.
-- **Automatic recordings.** `Clips` gets a function `in_play`, which `build` sets to the engine's `StateView.in_play`, beside `clips.kept`. Without one it saves everything, as today.
+- **Automatic recordings.** `Clips` gets a function `in_play`, which `build` sets to the engine's `StateView._in_play`, beside `clips.kept`. Without one it saves everything, as today.
 - **When it is asked.** `next()` hands a picture on before the engine has read it. So at the start of the following `next()` `Clips` asks about the picture before, and notes the answer beside it in `_kept`. Only then does it go into an automatic recording. A picture that the engine could not handle is left out; an observation without a picture always goes in. The last one is asked about before the recording ends.
 - `save` puts only those pictures of `_kept` into the queue that were noted as play. When none is left, `_write` makes no recording instead of failing on its first picture.
 - `capture`, `capture_to`, `record_to` and `save(…, until_closed=True)` (`--record`) take every picture at once, as today.
@@ -53,7 +54,7 @@ Tests pass after each step. Near tests run while building; the full suite once b
 ### 6. Checks
 
 - `check-rules leafpeek/`, `npm test` (the view's examples in `web/library/test/pages/views.ts` get the new key), and `tests/test_reader_in_browser.py` run and not skipped, since the engine changes.
-- `npm run build:app` only if anything under `web/library/` or `web/local-app/` had to change; none is expected.
+- `npm run build:app`: the examples in `views.ts` count as an input of the built web app, so its `built-from.json` changes, and nothing else in it.
 
 ### 7. Documentation Sync
 
