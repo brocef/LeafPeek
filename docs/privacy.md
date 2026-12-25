@@ -72,8 +72,10 @@ chooser, and the page reads it there.
 | Your Discord id, username, display name, and the address of your Discord picture | you delete your account |
 | When your account was made, and when you last signed in | you delete your account |
 | For each browser that you are signed in with: since when, when that was last renewed, and your internet address then | you sign out, or delete your account |
-| What you report or suggest: your words, and with a problem the details above | you delete your account |
+| What you report or suggest: your words, whether it had a picture, and with a problem the details above | you delete your account |
 | A picture that you add to a problem report | the report is dealt with, after 28 days at the most, or you delete it in your profile |
+
+**The 28 days have two exceptions.** If the site stands still for longer, the picture goes as soon as the site runs again. A copy that we saved to look at it goes when we next look at the reports.
 
 - **Two companies run the site,** Vercel and Supabase, and both keep logs of the requests that reach them: the time, the page, your internet address and your browser. Supabase also logs your account's number and
   your Discord username when you sign in or out, and about once an hour while you use LeafPeek. So the logs show when you had it open.

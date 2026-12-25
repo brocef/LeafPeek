@@ -61,6 +61,7 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 - **After step 6** the new version is live, and the command does not undo that. It prints the one line that goes back (`vercel rollback`), or, when there is no version before, the one that takes the site offline.
 - **Do not go back to a version before the one with two copies of the players' data** (merged after 2026-12-23), not even for a short time. It knows only the first copy. Where a browser has just lost that one, it begins with nothing, and what it saves then wins over the whole second copy later.
 - **Before the site goes forward again after `vercel rollback`** to a version from before `shared/names-of-cookies.ts`, raise `NUMBER` in that file. Else a cookie from before could open the account of whoever was signed in then.
+- **While `vercel rollback` keeps the site at a version from before the pictures of reports,** nothing deletes old pictures. Run this version's `npm run site -- feedback` once a day until the site is forward again.
 
 **Ctrl+C** stops it at the end of the step. A second one stops it at once, and may leave a folder `leafpeek-site-…` among the temporary files.
 
@@ -128,7 +129,7 @@ npm run site -- feedback set <state> <id>            new, planned, done or decli
 
 ## Pictures that go by themselves
 
-Vercel asks for `/health` once a day (`vercel.json`, "schedules"), and that deletes pictures from 26 days ago or earlier. The notice promises 28 at the most, so two days on which it fails do no harm. The day after the first version with it: Vercel > the project > Schedules must list `old-pictures` with a run that went well.
+Vercel asks for `/health` once a day (`vercel.json`, "schedules"), and that deletes pictures from 25 days ago or earlier. The notice promises 28 at the most, so two days on which it fails do no harm. **Each call of `npm run site -- feedback`** deletes them too, and says how many it found. When it says that the daily look should have deleted some, look at Schedules. The day after the first version with it: Vercel > the project > Schedules must list `old-pictures` with a run that went well.
 
 **After Supabase has paused the project, or after a backup was put back,** run `npm run site -- feedback` at once: it deletes the pictures that should be gone by then.
 
