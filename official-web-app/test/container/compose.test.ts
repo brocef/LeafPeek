@@ -93,6 +93,14 @@ describe("the settings files", () => {
     expect(await has({ LEAFPEEK_DOMAIN: "other.example" })).toEqual(["https://other.example", "10.213.77.0/29"]);
   });
 
+  it("the address for news of reports reaches the look at the settings and the server, and may be missing", async () => {
+    const has = async () => [...(await config()).output.matchAll(/LEAFPEEK_DISCORD_WEBHOOK: (.*)/g)].map(([, value]) => value);
+    app.writeSettings();
+    expect(await has()).toEqual(['""', '""']);
+    app.writeSettings({ LEAFPEEK_DISCORD_WEBHOOK: "https://discord.com/api/webhooks/1/made-up" });
+    expect(await has()).toEqual(Array(2).fill("https://discord.com/api/webhooks/1/made-up"));
+  });
+
   it.each(["LEAFPEEK_SECRET", "LEAFPEEK_DATABASE_PASSWORD", "DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET"])("nothing starts when %s is left in a plain .env or stands in the environment", async (name) => {
     app.writeSettings();
     const says = `${name} is not taken from a plain .env or from the environment. Move it to official-web-app/.env.production.local`;
