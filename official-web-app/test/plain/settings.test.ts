@@ -62,7 +62,7 @@ describe("whom players may write to", () => {
 });
 
 describe("where news of a report goes", () => {
-  it.each(["https://discord.com/api/webhooks/123456789012345678/Made-up_Word", "http://localhost:4000/api/webhooks/1/a"])("may be %s", (webhook) => {
+  it.each(["https://discord.com/api/webhooks/123456789012345678/Made-up_Word", "https://canary.discord.com/api/webhooks/1/a", "https://ptb.discord.com/api/webhooks/1/a", "http://localhost:4000/api/webhooks/1/a"])("may be %s", (webhook) => {
     expect(readSettings({ ...GOOD, LEAFPEEK_DISCORD_WEBHOOK: webhook }).webhook).toBe(webhook);
   });
 
@@ -70,7 +70,7 @@ describe("where news of a report goes", () => {
     expect(readSettings({ ...GOOD, LEAFPEEK_DISCORD_WEBHOOK: webhook }).webhook).toBeUndefined();
   });
 
-  it.each(["MARKER", "http://discord.com/api/webhooks/1/MARKER", "https://discord.com.MARKER.example/api/webhooks/1/a", "https://MARKER@discord.com/api/webhooks/1/a", "https://discord.com/api/webhooks/1/MARKER/github", "https://discord.com/api/webhooks/1/MARKER?wait=true",
+  it.each(["MARKER", "http://discord.com/api/webhooks/1/MARKER", "https://discord.com.MARKER.example/api/webhooks/1/a", "https://MARKER@discord.com/api/webhooks/1/a", "https://MARKER.discord.com/api/webhooks/1/a", "https://discord.com/api/webhooks/1/MARKER/github", "https://discord.com/api/webhooks/1/MARKER?wait=true",
     "https://discord.com/api/webhooks/1/MARKER#a", "https://discord.com/api/webhooks/1/", "https://discord.com/api/webhooks/1/MARKER\n", " https://discord.com/api/webhooks/1/MARKER", "https://discord.com/api/webhooks/MARKER/a", "https://discord.com:444/api/webhooks/1/MARKER",
     "http://localhost/api/webhooks/1/MARKER", "http://127.0.0.1:4000/api/webhooks/1/MARKER", "http://localhost:4000.MARKER.example/api/webhooks/1/a"])("is refused as %j, and not shown", (webhook) => {
     const [sentence, ...more] = sentences({ LEAFPEEK_DISCORD_WEBHOOK: webhook });

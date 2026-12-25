@@ -96,7 +96,7 @@ export async function feedback(words: string[], address: string, say: (text: str
       const [all, found] = [await countFeedback(pool), await listFeedback(pool, what === undefined ? "new" : LISTS[what]!)];
       say(found.length === 0 ? `Nothing is new${what === "for-assistant" ? " that an AI assistant may read" : ""}. In all there are ${all}.` : [WARNING, ...found.map((one) => `\n${heading(one)}\n${strange(one.words)}`), `\nShown: ${found.length}. In all there are ${all}.`].join("\n"));
       const failed = await failedAt(pool);
-      if (failed) say(`NOTE: the message about something new, of ${day(failed)} UTC, did not go out. Look at the webhook (docs/official-site.md).`);
+      if (failed) say(`NOTE: Discord did not confirm the message about something new, of ${day(failed)} UTC. Look at the webhook (docs/official-site.md).`);
     });
   } finally {
     await pool.end();

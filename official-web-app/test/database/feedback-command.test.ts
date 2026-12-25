@@ -126,7 +126,7 @@ it("says under each list when the last message about something new did not go ou
   for (const said of await lists()) expect(said).not.toContain("NOTE");
   await tried("2 hours", "not told");
   const [{ at }] = await database.ask("select to_char(tried_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI') as at from feedback_telling");
-  const note = `\nNOTE: the message about something new, of ${at} UTC, did not go out. Look at the webhook (docs/official-site.md).`;
+  const note = `\nNOTE: Discord did not confirm the message about something new, of ${at} UTC. Look at the webhook (docs/official-site.md).`;
   for (const said of await lists()) expect(said.endsWith(note), said).toBe(true);
   expect(await run("show", id)).not.toContain("NOTE");
   await run("set", "done", id);

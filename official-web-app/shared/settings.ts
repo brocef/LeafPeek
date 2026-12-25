@@ -62,7 +62,7 @@ export function contactProblem(contact: string): string | undefined {
 
 /** What is wrong with the address that takes messages for a Discord channel, or nothing. Tests have a server of their own in Discord's place, on this computer. */
 function webhookProblem(webhook: string): string | undefined {
-  if (/^(https:\/\/discord\.com|http:\/\/localhost:\d+)\/api\/webhooks\/\d+\/[\w-]+$/.test(webhook)) return;
+  if (/^(https:\/\/((canary|ptb)\.)?discord\.com|http:\/\/localhost:\d+)\/api\/webhooks\/\d+\/[\w-]+$/.test(webhook)) return;
   return 'must be a webhook\'s address, https://discord.com/api/webhooks/<number>/<word>, with nothing after it. Copy it at Discord: Server Settings > Integrations > Webhooks > "Copy Webhook URL".';
 }
 

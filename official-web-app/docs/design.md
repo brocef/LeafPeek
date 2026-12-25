@@ -279,7 +279,7 @@ What a player reports or suggests. The page is `app/(player)/Feedback.tsx` with 
   - **At most one message in 40 minutes,** and none for 6 hours after one that failed, since Discord asks not to go on calling a webhook that is gone. A process asks the database at most once a minute.
   - **The table `feedback_telling` has one row:** when the last message was begun, and up to when all is told. Whoever begins one notes it in the same statement that finds the news, so of several calls at once one sends.
   - **A report counts once it is a minute old,** so that one which is just being saved is not passed over.
-  - **Told is only what Discord confirms.** When its answer is lost, the same news can come twice. The operator's command says for a day that the last message did not go out.
+  - **Told is only what Discord confirms.** When its answer is lost, the same news can come twice. The operator's command says for a day that the last message was not confirmed.
   - **Why not another way:** mail needs an account at one more company. A webhook of Supabase's would hand on the player's words. Vercel tells of its own events only. The operator's computer sleeps at times, and nobody would notice.
 - **An AI assistant from Anthropic may read problems** (decided by the owner, 2026-12-24), at the official site only. Ideas were no part of that decision, so the notice leaves them out. The form says so beside a problem, and the notice says what it gets.
 - **Whether it may read this one stands in the details, as `ai_may_read`.** The page adds it when its form has said so. A date could not tell: a tab opened before the notice changed still shows the old form, and sends without it.
