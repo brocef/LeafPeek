@@ -10,6 +10,7 @@ export type Settings = {
   supabaseUrl: string;
   supabaseKey: string;
   contact?: string; // whom players may write to: an e-mail address, or one that begins with https://. Two have a comma between them
+  webhook?: string; // where whoever runs the app is told that something new was reported: a Discord channel's own address, which is a secret. Without it nobody is told
   discord: boolean; // whether one signs in with Discord: not in local development without its settings
   nameSignIn: boolean; // whether one signs in by typing any name: only in local development
 };
@@ -57,6 +58,12 @@ export function contactProblem(contact: string): string | undefined {
   if (all.length > 2 || !all.every(isContact)) {
     return "must be an e-mail address, such as privacy@play.example, or the address of a page that begins with https:// and has no # in it. Two have a comma between them, and no space.";
   }
+}
+
+/** What is wrong with the address that takes messages for a Discord channel, or nothing. Tests have a server of their own in Discord's place, on this computer. */
+function webhookProblem(webhook: string): string | undefined {
+  if (/^(https:\/\/((canary|ptb)\.)?discord\.com|http:\/\/localhost:\d+)\/api\/webhooks\/\d+\/[\w-]+$/.test(webhook)) return;
+  return 'must be a webhook\'s address, https://discord.com/api/webhooks/<number>/<word>, with nothing after it. Copy it at Discord: Server Settings > Integrations > Webhooks > "Copy Webhook URL".';
 }
 
 export const NOT_STARTED_BY_DEV = "it was not started by `npm run dev`";
@@ -119,11 +126,14 @@ export function readSettings(environment: Environment, more?: typeof dockerSetti
   const contact = environment.LEAFPEEK_CONTACT || undefined;
   const wrongContact = contact && contactProblem(contact);
   if (wrongContact) problems.push(`LEAFPEEK_CONTACT ${wrongContact}`);
+  const webhook = environment.LEAFPEEK_DISCORD_WEBHOOK || undefined;
+  const wrongWebhook = webhook && webhookProblem(webhook);
+  if (wrongWebhook) problems.push(`LEAFPEEK_DISCORD_WEBHOOK ${wrongWebhook}`);
   const nameSignIn = Boolean(environment.LEAFPEEK_NAME_SIGN_IN);
   const nameProblem = nameSignIn && nameSignInProblem(environment);
   if (nameProblem) problems.push(nameProblem);
   more?.(read, environment);
 
   if (problems.length > 0) throw new StartProblem(problems.join("\n"));
-  return { address, database, supabaseUrl, supabaseKey, contact, discord: !nameSignIn || Boolean(environment.DISCORD_CLIENT_ID), nameSignIn };
+  return { address, database, supabaseUrl, supabaseKey, contact, webhook, discord: !nameSignIn || Boolean(environment.DISCORD_CLIENT_ID), nameSignIn };
 }

@@ -1,0 +1,7 @@
+tcw-version: 4.4.2
+name: Be told that players reported or suggested something
+Status: Partial
+Subject:
+- leafpeek.taxonomy/official-web-app/feedback
+Gaps: It was tried with a small server in Discord's place only, not yet with Discord
+  and Vercel's hourly call.

@@ -93,22 +93,32 @@ describe("the settings files", () => {
     expect(await has({ LEAFPEEK_DOMAIN: "other.example" })).toEqual(["https://other.example", "10.213.77.0/29"]);
   });
 
-  it.each(["LEAFPEEK_SECRET", "LEAFPEEK_DATABASE_PASSWORD", "DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET"])("nothing starts when %s is left in a plain .env or stands in the environment", async (name) => {
+  it("the address for news of reports reaches the look at the settings and the server, and may be missing", async () => {
+    const has = async () => [...(await config()).output.matchAll(/LEAFPEEK_DISCORD_WEBHOOK: (.*)/g)].map(([, value]) => value);
+    app.writeSettings();
+    expect(await has()).toEqual(['""', '""']);
+    app.writeSettings({ LEAFPEEK_DISCORD_WEBHOOK: "https://discord.com/api/webhooks/1/made-up" });
+    expect(await has()).toEqual(Array(2).fill("https://discord.com/api/webhooks/1/made-up"));
+  });
+
+  it.each(["LEAFPEEK_SECRET", "LEAFPEEK_DATABASE_PASSWORD", "DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", "LEAFPEEK_DISCORD_WEBHOOK"])("nothing starts when %s is left in a plain .env or stands in the environment", async (name) => {
     app.writeSettings();
     const says = `${name} is not taken from a plain .env or from the environment. Move it to official-web-app/.env.production.local`;
     const file = join(app.folder, "official-web-app/.env");
+    const left = app.settings[name] ?? "https://discord.com/api/webhooks/1/MARKER"; // the webhook need not be set
     try {
-      for (const value of [app.settings[name]!, ""]) {
+      for (const value of [left, ""]) {
         writeFileSync(file, `${name}=${value}\n`);
         const { code, output } = await app.run(UP);
         expect(code).not.toBe(0);
         expect(output).toContain(says);
+        expect(output).not.toContain("MARKER");
         expect(app.secretsIn(output)).toEqual([]);
       }
     } finally {
       rmSync(file, { force: true });
     }
-    const { good, output } = await config({ [name]: app.settings[name]! });
+    const { good, output } = await config({ [name]: left });
     expect(good).toBe(false);
     expect(output.includes(says)).toBe(true); // not toContain: it would print the settings
     await noContainer();

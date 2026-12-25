@@ -6,7 +6,7 @@ import { StartProblem } from "./start.ts";
 import { SUPABASE_ROOT } from "./supabase-root.ts";
 
 /** The last migration this version of the server knows. The database must be at exactly this one. */
-export const NUMBER = 5;
+export const NUMBER = 6;
 
 /** Supabase's pooler, a program that lends out its connections to Postgres, is known by its name. */
 const isPooler = (address: string) => /\.pooler\.supabase\.com\.?$/i.test(URL.parse(address)?.hostname ?? "");

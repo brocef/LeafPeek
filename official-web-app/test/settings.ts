@@ -27,6 +27,8 @@ export const BROKEN: [string, Record<string, string>][] = [
   ["LEAFPEEK_DATABASE", { LEAFPEEK_DATABASE: "postgres://postgres:MARKERmarker@database/leafpeek" }],
   ["SUPABASE_URL", { SUPABASE_URL: "http://MARKER.example" }],
   ["SUPABASE_SECRET_KEY", { SUPABASE_SECRET_KEY: "MARKERmarker" }],
+  ["LEAFPEEK_DISCORD_WEBHOOK", { LEAFPEEK_DISCORD_WEBHOOK: "https://discord.com/api/webhooks/MARKER/marker" }],
+  ["LEAFPEEK_DISCORD_WEBHOOK", { LEAFPEEK_DISCORD_WEBHOOK: "https://MARKER.example/api/webhooks/1/marker" }],
 ];
 
 /** The administrator's key of the sign-in program of compose.dev.yaml, which the tests run. */

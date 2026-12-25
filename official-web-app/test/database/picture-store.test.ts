@@ -172,7 +172,7 @@ describe("a picture goes", () => {
     expect(await oneFeedback(pool, mine.id)).toMatchObject({ state: "new", picture: { bytes: 100 } });
   });
 
-  it("25 days after it came, and not after 24, so that the 28 days hold when two daily looks fail", async () => {
+  it("25 days after it came, and not after 24, so that the 28 days hold when the site's looks fail for two days", async () => {
     const [old, young] = [await report(), await report()];
     for (const [{ id, account }, age] of [[old, "25 days"], [young, "24 days 23 hours"]] as const) {
       await save({ id, account });
@@ -185,7 +185,7 @@ describe("a picture goes", () => {
     expect(await dropOldPictures(pool)).toEqual({ found: 0, late: 0 });
   });
 
-  it("late, when no look a day found it, and that is told", async () => {
+  it("late, when no look found it for more than a day, and that is told", async () => {
     for (const age of ["25 days 1 hour", "26 days 1 hour", "26 days 3 hours", "40 days"]) {
       const mine = await report();
       await save(mine);

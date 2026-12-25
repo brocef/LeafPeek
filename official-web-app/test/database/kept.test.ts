@@ -34,6 +34,7 @@ it("our own tables keep of a player only what they send as feedback", async () =
   const columns = await database.ask("select table_name || '.' || column_name as name from information_schema.columns where table_schema not in ('pg_catalog', 'information_schema') order by 1");
   expect(columns.map(({ name }) => name), LOOK).toEqual(["feedback.account", "feedback.created_at", "feedback.details", "feedback.had_picture", "feedback.id", "feedback.kind", "feedback.led_to", "feedback.state", "feedback.state_since", "feedback.words",
     "feedback_pictures.bytes", "feedback_pictures.created_at", "feedback_pictures.feedback", "feedback_pictures.height", "feedback_pictures.png", "feedback_pictures.width",
+    "feedback_telling.only_row", "feedback_telling.tried_at", "feedback_telling.up_to", // of the messages to whoever runs the app, and nothing of a player
     "migrations.applied_at", "migrations.number", "players.id"]);
 });
 
