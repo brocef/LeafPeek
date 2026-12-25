@@ -31,7 +31,7 @@ A, C and D need nothing from the owner. B also waits for the spec's first open q
 ### 3. Which channel counts, and how long
 
 - **Files:** new `leafpeek/engine/whereabouts.py` (`Whereabouts`, with no clock of its own), new `tests/test_whereabouts.py`.
-- It is fed `Seen` or None with the time, the window's number, the reason for no picture, `again`, and whether the picture's size has known places (the first item's `known_size`). It holds the candidate and the two kept values.
+- It is fed `Seen` or None with the time, the window's number, the reason for no picture, `again`, and whether the picture has the places of 1366 × 768 (the first item's `grid_known`; at 2560 × 1440 the book is known, but not yet this reader's places). It holds the candidate and the two kept values.
 - **Proof:** criteria 6 and 7, written first, each row of the spec's two tables as one case, and the four that criterion 6 names.
 
 ### 4. Into the engine

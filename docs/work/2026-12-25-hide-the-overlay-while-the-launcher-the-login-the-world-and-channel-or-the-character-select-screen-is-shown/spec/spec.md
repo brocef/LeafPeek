@@ -37,7 +37,7 @@ Written 2026-12-25 at the spec stage, and corrected the same day after its revie
 
 ## What was measured
 
-All on 2026-12-25, with scripts that are not kept. Three recordings and four debug pictures hold these screens, all at 1366 × 768 from the Mac:
+All on 2026-12-25, with scripts that are not kept. On the Mac, three recordings and four debug pictures hold these screens, all at 1366 × 768. (2560 × 1440 was measured on the Windows PC, below.)
 
 | Recording | Date | Holds |
 |---|---|---|
@@ -66,6 +66,25 @@ The marks were tried on every stored picture: 8,229 in recordings, browser check
 - Three marks at 0.9 or more were found in exactly the 163 pictures that show the book.
 - In the other 8,061 that were counted, the best single mark was 0.705, and the third best mark of any picture 0.213.
 - 546 of the pictures came from a browser.
+
+### At 2560 × 1440
+
+Measured on the Windows PC in 69 pictures of its own capture (12 and 13 December): the world and channel screen and the character screen. The login itself, and a browser's picture at that size, were not seen.
+
+- **The same book, 1.875 times as large.** The marks, in the same order: (356, 90, 131, 64), (2062, 112, 159, 131), (2034, 1219, 197, 178), (281, 1294, 281, 112).
+- **The marks enlarged to these sizes** (OpenCV's `INTER_LINEAR`) reached at least 0.997, 0.991, 0.986 and 0.991. In 4,743 other pictures of that size the best single mark was 0.646, and the third best mark of any picture 0.166.
+- **From the last picture of the book to the first status bar:** 0.5 to 0.79 seconds.
+- **A trial replay:** on in pictures 1 to 19, 1 to 18 and 1 to 19 of the three `auto-new-level-digit` recordings of 12 and 13 December, and 23 to 32 and 70 to 81 of the fourth. Off with the first status bar each time, and never on in 5 map changes.
+
+### From play back to these screens
+
+`character-switch-there-and-back` (2560 × 1440, Windows, 4 pictures a second) goes twice from play to the character screen:
+
+1. Play darkens alone.
+2. 5 pictures, 0.25 to 1.25 seconds after the last status bar, are wholly black.
+3. The book fades in alone at 1.5 seconds, and is recognised in its first picture (marks 0.991 or more).
+
+**No picture showed play and the book together**, so none with the login showing through play counts as play. A blend shorter than 0.25 seconds cannot be ruled out. Leaving to the login itself was not recorded; it is taken to look the same **(assumption)**.
 
 ### What stands between the screens
 
@@ -98,9 +117,11 @@ Asked in this order, so that play costs nothing more:
 2. **Book**: at least three of the four marks reach 0.9. One can then be covered by the hand or a window.
 3. **Something else**, wholly black pictures among them.
 
-**Where the marks are looked for:** only where they were seen. The picture is 1366 wide and 768 tall, or up to 40 taller, as a browser sends a window with its title bar; the marks are placed from the bottom. A picture of exactly twice that, as a browser sends from a Retina screen, is halved first.
+**Where the marks are looked for:** only where they were seen. The picture is 1366 wide and 768 tall, or up to 40 taller, as a browser sends a window with its title bar; the marks are placed from the bottom. The same holds at 2560 × 1440, with places of its own and the marks enlarged. In a picture of exactly twice one of these sizes, as a browser sends from a Retina screen, the pieces are halved first. 1366 × 768 doubled is 2732 wide, so it is never taken for 2560.
 
-**At every other size the book is not recognised, and the overlay stays as it is today.** How the game draws the book there has not been seen. A collection task asks for it at 2560 × 1440, `tasks/before-play-2560.yaml`. Each size becomes one more row in a table of places, never a search.
+**At every other size the book is not recognised, and the overlay stays as it is today.** How the game draws the book there has not been seen. Each size becomes one more row in a table of places, never a search.
+
+**What a later reader gets.** `book_at` gives the picture at the size that the game drew it: 1366 or 2560 wide. `book_known` says whether the book would be recognised at a picture's size, and `grid_known` whether what is given has the places of 1366 × 768. The channel's reader asks the second.
 
 ### 2. From pictures to "before play"
 
@@ -178,22 +199,20 @@ This touches `leafpeek/platform/`, so the merge is named to the owner.
 4. It is never on while replaying `map-change-1` to `-4`, `gains-bright`, `gains-bright-2` and `auto-new-level-digit-20261211-113610`, which hold black pictures of map changes.
 5. Made-up pictures give each row of the table in section 2, with a clock that the test moves.
 6. The marks are found with any one of them painted over, and not with two.
-7. They are found in `chrome_like` pictures at 1×, at 1× with 28 rows above, and at 2×.
+7. They are found in `chrome_like` pictures at 1×, at 1× with 28 rows above, and at 2×; and at 2560 × 1440 in the enlarged book.
 8. A picture of another size than those of section 1 never sets the flag by its book.
 9. With `before_play` true, `Screen.shapes` gives the same shapes as after Hide; a click on Show gives everything; after false and true again it is minimized once more; a `Screen` that the player hid in play gives everything after Show before play, and is hidden again once `before_play` is false; "Hide all drawings" pressed before play minimizes it and leaves nothing hidden in play.
 10. A view without `before_play` gives the same shapes as today. `bare` keeps the view's value, and the view of a page that went silent has none.
 11. `windows.choose` gives None for an 802 × 600 window of the application, the game's when both are there, and still the game's at 800 × 628.
 12. No debug picture is asked for in 60 seconds of book pictures, nor in 60 seconds of a new window that never showed a status bar. One is asked for after 5 seconds without a status bar in a window that had shown one, as today.
     An automatic recording asked for 3 seconds after the login holds no picture from before play, and one that runs on into a login ends without it. A capture, a task's recording and `--record` hold them all.
-13. In play, a picture with its status bar takes no measurable time more. One without it takes at most 1 ms more at 1366 × 768.
+13. In play, a picture with its status bar takes no measurable time more. One without it takes at most 1 ms more at 1366 × 768, at 2560 × 1440 and at twice 1366 × 768; only the four pieces are resized, unless the book is found.
 14. The committed marks are cut pieces without a name, an ID or a logo.
 
 ## Risks
 
-- **Logging out was never recorded: how play goes over into the login is not known.** If the one fades into the other, a picture that shows both can count as play, and one or a few of them can be saved in an automatic recording. Mixed from pictures of
-  `login-channel-2026-12-25`, the book is found down to about 80% login and no longer at 75%, and the status bar only from 45% login downwards. Between the two a picture is "something else", which in play counts as play. `tasks/logging-out.yaml` asks for the recording.
 - **The game redraws the book** (a season, a new version). Then the overlay stays as it is today. Version 3.1.0 is what was measured.
 - **The overlay in the picture.** Sharing a whole screen puts LeafPeek's own drawings into the picture; three marks of four allow for one that is covered. Such a share gets no drawings on the game anyway.
 - **A window whose status bar never reads** (such as under UI Size Default) gives no debug picture any more, of whatever does not read. A player who reports it can still use Capture.
-- **Windows' own pictures of the book were never seen.** The game's art is the same there elsewhere **(assumption)**; if not, nothing is recognised.
+- **At 1366 × 768 on Windows, the book was never seen,** nor the login at 2560 × 1440. The game's art is the same there elsewhere **(assumption)**; if not, nothing is recognised.
 - **`leafpeek record` can no longer record the launcher,** since it uses the same choice of window. Nothing needs that now.

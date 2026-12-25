@@ -265,4 +265,4 @@ Part B gets its criteria when the recording is there; the spec is then revised.
 - **The box blocks clicks on the grid (assumption).** If it did not, a channel clicked under it would empty the first one's cell in the next picture, unless the characters come first.
 - **The chosen channel is the one entered (assumption).** If the game ever sends a player to another channel, for example when one is full, the ring would be wrong. Part B's window can check it.
 - **The game changes the grid or adds worlds.** Then nothing is read, until its pieces are cut again.
-- **Only 1366 × 768** until `tasks/before-play-2560.yaml` of the first item is recorded.
+- **Only 1366 × 768.** At 2560 × 1440 the first item knows the book, 1.875 times as large, but this reader's places were not measured there.

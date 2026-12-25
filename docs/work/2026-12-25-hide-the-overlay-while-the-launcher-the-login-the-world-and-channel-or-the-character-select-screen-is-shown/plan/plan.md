@@ -18,7 +18,7 @@ Tests pass after each step. Near tests run while building; the full suite once b
 ### 2. What one picture shows
 
 - **Files:** new `leafpeek/builtin/before_play.py`; new `leafpeek/builtin/templates/before-play.png` (the four marks side by side, cut from picture 11 of `login-channel-2026-12-25`); new `tests/test_before_play.py`; `pyproject.toml` only if its list of packaged files does not take in the new template by itself.
-- `book_at(pixels)` gives the picture at normal size when the book is found, else None; the other item reads that picture. The marks' places stand in a table by picture size, with one row, 1366 × 768. `known_size(pixels)` says whether the table has the picture's size; the other item asks that too.
+- `book_at(pixels)` gives the picture at normal size when the book is found, else None; the other item reads that picture. The marks' places stand in a table by picture size, with two rows, 1366 × 768 and 2560 × 1440 (added in round 2). `book_known(pixels)` says whether the table has the picture's size, and `grid_known(pixels)` whether the picture given has the places of 1366 × 768; the other item asks the second.
 - Look at the cut marks before committing them: no name, ID or logo (criterion 14).
 - **Proof:** criteria 6, 7 and 8, on a made-up picture: the marks pasted on noise. The real book from the recordings, where the data folder has them; those tests skip elsewhere, as others do.
 
@@ -62,20 +62,18 @@ Tests pass after each step. Near tests run while building; the full suite once b
 |---|---|
 | `docs/design.md` | 5.3: the launcher's size and why the 800 × 600 limit does not leave it out. A short section after 6.3 on the screens before play. 12.5: the overlay before play. Where it tells of automatic recordings and debug pictures: what they leave out. |
 | `docs/displays.md` | `before_play` in the view. |
-| `docs/compatibility.md` | Rows "Minimized before play": supported at 1366 × 768 on the Mac; not yet at other sizes; untested on Windows and from a browser. |
-| `docs/privacy.md` | At "What it saves by itself": pictures of the login, the channel and the character screens are left out where LeafPeek recognises them, at 1366 × 768. At another size one can still be saved after logging out of the game. |
+| `docs/compatibility.md` | Rows "Minimized before play": supported at 1366 × 768 on the Mac and at 2560 × 1440 on Windows; not at other sizes; untested from a browser. |
+| `docs/privacy.md` | At "What it saves by itself": pictures of the login, the channel and the character screens are left out where LeafPeek recognises them, at 1366 × 768 and 2560 × 1440. At another size one can still be saved after logging out of the game. |
 | `docs/recordings.md` | "Debug pictures": the status bar's absence is none before play, nor until the window has shown one. Automatic recordings: what they leave out, and that captures, tasks and `--record` stay whole. |
 | `README.md` | One sentence, only if its part on the overlay tells when it hides. |
-| `docs/release-notes/upcoming/<this item's folder name>.md` | "Changed" and "Fixed" (the launcher). It says that this works at 1366 × 768, and that at every other window size, such as 1920 × 1080 or 2560 × 1440, the overlay stays open on these screens for now. |
+| `docs/release-notes/upcoming/<this item's folder name>.md` | "Changed" and "Fixed" (the launcher). It says that this works at 1366 × 768 and 2560 × 1440, and that at every other window size, such as 1920 × 1080, the overlay stays open on these screens for now. |
 | Capabilities and taxonomy | As `capabilities.yaml` names them. |
 
 Not fired: `docs/plugins.md` (plugins get nothing new), `docs/screenshots/`, `AGENTS.md`, `CONTRIBUTING.md`.
 
-### 8. Later, when the recording is there
+### 8. 2560 × 1440
 
-`tasks/before-play-2560.yaml` asks for the screens at 2560 × 1440. When it arrives: measure the four marks there, add a row to the table of places, extend the tests and `docs/compatibility.md`, and delete the task. The merge does not wait for it.
-
-`tasks/logging-out.yaml` asks for a logout at 1366 × 768 (the spec's first risk). When it arrives: replay it, and see that no picture with the login in it counts as play. If one does, leave out the pictures just before the book too. The merge does not wait for it either.
+Done in round 2: the places were measured on the Windows PC, so no collection task is needed, and `tasks/before-play-2560.yaml` is gone. Another size is one more row in the table.
 
 ## Verification
 

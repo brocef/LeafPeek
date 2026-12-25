@@ -923,7 +923,8 @@ Decided 2026-12-25. The login, "Select a world/channel" and "Select a character"
 
 **The book.** The game draws the same open book behind all three. Four pieces of the book's edge are its marks (`leafpeek/builtin/before_play.py`), each compared in grey by
 correlation at its one place, and three of the four must reach 0.9. In 163 stored pictures with the book at least three did; in 8,061 others the best single mark reached 0.705.
-A picture that is not in colour, or not of whole bytes, never shows it. They are looked for only where they were measured: at 1366 × 768, also with a browser's title bar above and at twice the size. At every other size the book is not
+A picture that is not in colour, or not of whole bytes, never shows it. They are looked for only where they were measured: at 1366 × 768 and at 2560 × 1440, where the same book is 1.875 times as large
+(measured on Windows' own capture; the login screen itself and a browser's picture there are untested), also with a browser's title bar above and at twice the size. Only the four pieces are compared and halved, never the whole picture unless the book is found. At every other size the book is not
 recognised, and all is as if there were no such screen. A size is added by measuring the marks there, never by searching for them.
 
 **From pictures to before play** (`leafpeek/engine/before_play.py`):
