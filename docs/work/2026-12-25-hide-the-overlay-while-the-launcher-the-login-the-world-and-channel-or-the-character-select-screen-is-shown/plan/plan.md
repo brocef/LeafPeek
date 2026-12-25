@@ -25,7 +25,7 @@ Tests pass after each step. Near tests run while building; the full suite once b
 ### 3. The flag in the engine
 
 - **Files:** new `leafpeek/engine/before_play.py` (`BeforePlay`, fed with each observation, with no clock of its own); `leafpeek/engine/loop.py`; `tests/test_before_play.py`.
-- `Engine.process` tells it the time, the window's number, the reason for no picture, whether the status bar's panel was found or `covered`, `again` and `parts`. `book_at` is called only when the bar is not there and the picture is whole and new.
+- `Engine.process` tells it the time, the window's number, the reason for no picture, whether the status bar's panel was found or `covered`, `again` and `parts`. `book_at` is called only when the bar is not there and the picture is whole; one sent again too.
 - The answers are two new fields of `Looked`, `before_play` and `played` (this window has shown a status bar), so they are of one picture with the areas. An observation without a picture keeps both; a window that is gone or replaced sets both back.
 - `StateView._in_play(time)` answers True when the last picture is the one of that time, `played` is on and `before_play` is off. Step 5 asks it.
 - To know about the status bar, `process` takes the `level` area and the reason of its reading. Nothing is searched for twice.
@@ -44,7 +44,7 @@ Tests pass after each step. Near tests run while building; the full suite once b
 
 - **Files:** `leafpeek/host/diagnostics.py`, `leafpeek/frames/clips.py`, `leafpeek/tools/run.py` (`build`), `tests/test_clips.py`, and the tests of `Failures` (find them with `grep -rl Failures tests`).
 - **Which picture (found while building).** `Clips.latest` can be the first picture of the login, which the engine has not read yet, while the watcher still acts on the one before. So `Clips.latest_in_play` gives the newest picture noted as play, and a debug picture is of that one.
-- **Debug pictures.** Before play `Watcher.step` gives `Failures.of` None for the areas, as without a picture. While `played` is off, `Failures.of` leaves `status_bar` out.
+- **Debug pictures.** Before play, and while `played` is off, `Watcher.step` gives `Failures.of` None for the areas, as without a picture.
 - **Automatic recordings.** `Clips` gets a function `in_play`, which `build` sets to the engine's `StateView._in_play`, beside `clips.kept`. Without one it saves everything, as today.
 - **When it is asked.** `next()` hands a picture on before the engine has read it. So at the start of the following `next()` `Clips` asks about the picture before, and notes the answer beside it in `_kept`. Only then does it go into an automatic recording. A picture that the engine could not handle is left out; an observation without a picture always goes in. The last one is asked about before the recording ends.
 - `save` puts only those pictures of `_kept` into the queue that were noted as play. When none is left, `_write` makes no recording instead of failing on its first picture.
@@ -74,6 +74,8 @@ Not fired: `docs/plugins.md` (plugins get nothing new), `docs/screenshots/`, `AG
 ### 8. Later, when the recording is there
 
 `tasks/before-play-2560.yaml` asks for the screens at 2560 × 1440. When it arrives: measure the four marks there, add a row to the table of places, extend the tests and `docs/compatibility.md`, and delete the task. The merge does not wait for it.
+
+`tasks/logging-out.yaml` asks for a logout at 1366 × 768 (the spec's first risk). When it arrives: replay it, and see that no picture with the login in it counts as play. If one does, leave out the pictures just before the book too. The merge does not wait for it either.
 
 ## Verification
 

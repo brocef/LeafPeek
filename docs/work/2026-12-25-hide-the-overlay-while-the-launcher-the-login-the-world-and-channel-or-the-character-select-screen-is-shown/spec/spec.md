@@ -1,7 +1,7 @@
 # Spec: the overlay is minimized before play
 
 Work item: `leafpeek.work/2026-12-25-hide-the-overlay-while-the-launcher-the-login-the-world-and-channel-or-the-character-select-screen-is-shown`.
-Written 2026-12-25 at the spec stage, and corrected the same day after its review (`spec/review-round-1.md`). What was measured, what was decided and what is only assumed are kept apart; assumptions are marked **(assumption)**.
+Written 2026-12-25 at the spec stage, and corrected the same day after its review (`spec/review-round-1.md`) and after the first review of the code (`review/round-1.md`). What was measured, what was decided and what is only assumed are kept apart; assumptions are marked **(assumption)**.
 
 "The book" below is the open book on a wooden table that the game draws behind the login, "Select a world/channel" and "Select a character".
 
@@ -113,10 +113,13 @@ One flag, `before_play`, kept by the engine, `False` at first and for each new w
 | something else, while on | off after 2 seconds of such pictures, at least two of them |
 | something else, while off | stays off: a map change in play does not minimize the overlay |
 | no picture | stays as it is; a window that is gone or replaced begins anew |
-| the last picture sent again, or one sent in parts | only "game" counts; otherwise it stays as it is |
+| one sent in parts | only "game" counts; otherwise it stays as it is |
+| a whole picture that is the last one sent again | "game" and "book" count as in any other; as something else it changes nothing, and is no second such picture |
 
 - **One picture is enough for the book.** The distance between 0.9 and 0.213 leaves no room for a chance match, and a second picture would only cost a quarter of a second.
 - **The 2 seconds are for a status bar that cannot be read**, such as under UI Size Default. Without them the overlay would stay minimized for the whole session. They also bridge the black before the game: 1.5 seconds at the most, in three recordings.
+- **A picture sent again can be the first whole one.** A page may send the login in parts, whose book is not looked for, and then the very same picture whole, when the reader wishes for it (`host-process --less`).
+  The two seconds go by the times of the new pictures alone.
 - **Black pictures need no rule of their own.** On a slower computer the black could last longer than 2 seconds; the overlay would then come back that much too early, over a black picture.
 - **The game's opening is not counted as before play.** For about 10 seconds the overlay lies over a black or white window with Nexon's logo, which has no buttons.
 
@@ -157,7 +160,8 @@ This touches `leafpeek/platform/`, so the merge is named to the owner.
 **Debug pictures**
 
 - While `before_play` is on, nothing counts as a failure, and no failure's 5 seconds run.
-- A missing status bar is no failure either until this window has shown one (`played`). This covers the opening, and the first login at every size.
+- The same holds until this window has shown a status bar (`played`). This covers the opening, and the first login at every size.
+- **Why nothing at all, and not only the missing status bar:** no picture from that time may be saved. A failure that counted would be noted as saved without one, and not be saved later either.
 
 **Automatic recordings** (a level-up, a death, a level that does not read)
 
@@ -186,8 +190,10 @@ This touches `leafpeek/platform/`, so the merge is named to the owner.
 
 ## Risks
 
+- **Logging out was never recorded: how play goes over into the login is not known.** If the one fades into the other, a picture that shows both can count as play, and one or a few of them can be saved in an automatic recording. Mixed from pictures of
+  `login-channel-2026-12-25`, the book is found down to about 80% login and no longer at 75%, and the status bar only from 45% login downwards. Between the two a picture is "something else", which in play counts as play. `tasks/logging-out.yaml` asks for the recording.
 - **The game redraws the book** (a season, a new version). Then the overlay stays as it is today. Version 3.1.0 is what was measured.
 - **The overlay in the picture.** Sharing a whole screen puts LeafPeek's own drawings into the picture; three marks of four allow for one that is covered. Such a share gets no drawings on the game anyway.
-- **A status bar that never reads in a window** (such as under UI Size Default) gives no debug picture any more. A player who reports it can still use Capture.
+- **A window whose status bar never reads** (such as under UI Size Default) gives no debug picture any more, of whatever does not read. A player who reports it can still use Capture.
 - **Windows' own pictures of the book were never seen.** The game's art is the same there elsewhere **(assumption)**; if not, nothing is recognised.
 - **`leafpeek record` can no longer record the launcher,** since it uses the same choice of window. Nothing needs that now.

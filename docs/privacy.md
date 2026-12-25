@@ -40,6 +40,7 @@ always whole, and so are the recordings.
 - **A recording** around each level-up, each death and each level that it cannot read, and **a picture** where something does not read. These show other players' names and chat. Both can be turned off. A recording stays until you delete it.
   Pictures of the login, the channels and your characters are left out where LeafPeek recognises these screens, which is in a window of 1366 × 768, and at every size until your character first stands in the game. At another size, one can still be saved
   after you log out of the game: as such a picture after 5 seconds, or in a recording whose moment was less than 15 seconds before you logged out or less than 10 seconds after you came back.
+  How the game goes over into the login when you log out has not been recorded yet: if it fades, a picture from the middle of it, with the login showing through, could be saved at 1366 × 768 too.
 - **Small pictures of items,** cut out of your inventory and of shops, so that LeafPeek knows them again. No new one is kept while no plugin that is on needs the inventory or NPC shops; no setting turns it off.
 - **What the plugins note,** such as your sessions, and the shops that you opened with their sellers' names. They stay until you delete them.
 - **Logs.** They hold no pictures, and no chat or names of other players, though the message of an error can quote what it failed on. Your own character's name may stand in them.

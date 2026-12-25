@@ -923,7 +923,7 @@ Decided 2026-12-25. The login, "Select a world/channel" and "Select a character"
 
 **The book.** The game draws the same open book behind all three. Four pieces of the book's edge are its marks (`leafpeek/builtin/before_play.py`), each compared in grey by
 correlation at its one place, and three of the four must reach 0.9. In 163 stored pictures with the book at least three did; in 8,061 others the best single mark reached 0.705.
-They are looked for only where they were measured: at 1366 × 768, also with a browser's title bar above and at twice the size. At every other size the book is not
+A picture that is not in colour, or not of whole bytes, never shows it. They are looked for only where they were measured: at 1366 × 768, also with a browser's title bar above and at twice the size. At every other size the book is not
 recognised, and all is as if there were no such screen. A size is added by measuring the marks there, never by searching for them.
 
 **From pictures to before play** (`leafpeek/engine/before_play.py`):
@@ -932,7 +932,8 @@ recognised, and all is as if there were no such screen. A size is added by measu
 - One picture of the book begins it.
 - Pictures of anything else end it after 2 seconds, so that a status bar that cannot be read does not keep the overlay minimized for the whole session. The black pictures between the characters and the game took
   1.5 seconds at the most. They never begin it, since a map change is black too.
-- Without a picture it stays as it is, and a window that is gone or replaced begins anew. In a picture sent again, or sent in parts, only the status bar counts.
+- Without a picture it stays as it is, and a window that is gone or replaced begins anew. In a picture sent in parts only the status bar counts. A whole one that is sent again
+  can begin it, since the page may have sent the same picture in parts before; but it is no second picture of something else.
 
 `Looked.played` says whether this window of the game has shown a status bar yet. Together the two say whether a picture shows play, which is asked before anything is saved by itself (12.8).
 
@@ -3210,6 +3211,7 @@ and is not in LeafPeek's own pictures, which are of the game's window alone. The
 (`leafpeek/frames/clips.py`), and a picture when something could not be read for 5 seconds (`leafpeek/frames/debug.py`).
 Neither holds a picture from before play (6.3a), nor one from before the game's window first showed its status bar: the login shows part of the login ID, and the characters their names (decided 2026-12-25).
 A picture goes into such a recording only once the engine has read it and it shows play, and a debug picture is the newest of these. What the player asks for (Capture, a collection task, `--record`) holds every picture.
+So until the window has shown a status bar, nothing counts as a failure at all: one that counted would be noted as saved, without a picture. A failure that lasts is saved 5 seconds after the first status bar.
 Only clicks on a button or the settings window do not reach the game, and the keyboard always stays with the game. Nothing is ever sent to the game. A button can also be dragged, which the host uses for the dock's mark and the cards' title bars. `Overlay.pointer()` gives where the mouse pointer is, in pixels of the game's picture, from `Canvas.pointer` (`NSEvent.mouseLocation` on the Mac, `GetCursorPos` on Windows): it is only read, on the game's computer, never moved, and nothing is sent (section 2); the host uses it to draw a faded card solid while the pointer is over it. A button may have a `detail`, drawn at its right with its text at its left.
 Mac and Windows have one: on the Mac, each button is a small window of its own; on Windows, one see-through controls window
 holds every button and the settings window, and takes the mouse only where they are drawn (section 5.3a). On the game's own
