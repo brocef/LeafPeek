@@ -8,8 +8,9 @@ Each step is one commit, and the tests of the files it touches pass after it.
 4. **The gain messages.** `leafpeek/builtin/gain_messages.py`, `tests/test_gain_messages.py`, under their own item.
 5. **The white line in a browser's pictures.** `leafpeek/builtin/descriptions.py`. `tests/test_panel_search_speed.py` compares it with the older search already.
 6. **The pools.** `leafpeek/platform/mac/windows.py`, `leafpeek/platform/mac/overlay.py`, `tests/test_mac_windows.py`, `tests/test_mac_overlay.py`. The riskiest, so it stands alone and can be taken back alone.
-7. **The proof.** All stored pictures, old against new (criterion 1); the times (criterion 2); the memory (criterion 3).
-8. **The full suite,** `check-rules`, `tcw validate`.
+7. **The hand's tables** (added while building). `leafpeek/builtin/pointer.py`, `tests/test_pointer_hand.py`, `tests/test_pointer_browser_search.py`. Done when they agree with a correlation over areas of many sizes.
+8. **The proof.** All stored pictures, old against new (criterion 1); the times (criterion 2); the memory (criterion 3).
+9. **The full suite,** `check-rules`, `tcw validate`.
 
 ## Documentation Sync
 

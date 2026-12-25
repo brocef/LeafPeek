@@ -863,6 +863,8 @@ was made for the player's browser, where Python runs as WebAssembly and reading 
 - **The exact search** tests its second pixel over the whole picture only where the first one leaves more than 1,000 places (`find.FEW`).
 - **The gain messages:** one multiplication asks all 21 phrases at once, and the exact check decides on those it leaves. An item's last bracket is asked for before the whole line is worked out.
 - **A browser's white line** of a description is looked for channel by channel.
+- **The hand's counts inside an area** (`pointer._Inside`) are held for an area of 32 by 32 alone, 16 KB for each form, and every larger area takes its numbers from there. They were held for each of the 32 sizes used last, which came to 600 MB with the
+  mouse on equipment, since an area cut from the picture at a description has a new size nearly every time.
 
 Learning is left out for such pictures, but items learned from the game's own pictures can name items in them (section 6.5, "Learning"). With nothing open, the tolerant searches add 4 to 5 ms to a picture (4.2 to 4.75 ms measured on the nine Chrome pictures, against a limit of 5 ms; most of it is the title's and the coin's searches); looking for other panels
 only in the halved picture, once the status bar is found only there, saves more than that. The interface at normal size, where

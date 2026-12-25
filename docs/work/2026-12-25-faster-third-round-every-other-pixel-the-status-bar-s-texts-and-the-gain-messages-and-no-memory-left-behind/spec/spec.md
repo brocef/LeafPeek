@@ -32,6 +32,10 @@ The gain messages take 1.5 to 2.4 ms. They have their own item, 2026-12-24-the-g
 **In a browser's pictures** the search for a description's white line takes 2.2 to 3.2 ms with a shop open, most of it in steps over two or three channels at a time, which NumPy does slowly
 (`leafpeek/builtin/descriptions.py`, `_near_line_boxes`).
 
+**The pointer's hand keeps 600 MB** (found while building, on every system; `leafpeek/builtin/pointer.py`, `_inside`). For each size of area it was searched in, the 32 used last, it held 27 tables with a
+number for each place: 21 MB for a shop's window. With the mouse on equipment, the area is cut from the picture at the description, so it has a new size nearly every time. Over the long session of 955 pictures the
+program grew to 878 MB. Working the tables out for a new size also takes several milliseconds.
+
 **On the Mac, memory grows as long as LeafPeek runs.** macOS puts what it hands out in an "autorelease pool", and frees it when that pool closes. LeafPeek closes none.
 
 | Where | For each call | An hour |
@@ -44,7 +48,8 @@ The gain messages take 1.5 to 2.4 ms. They have their own item, 2026-12-24-the-g
 
 1. Reading a picture while grinding, and at 2560 × 1440 with windows open, takes at least a quarter less processor time.
 2. On the Mac, asking for the window list and drawing the overlay leave next to nothing behind.
-3. Every value, reason, area, unread part and event stays as it is, byte for byte.
+3. The hand's tables take no more room for more sizes.
+4. Every value, reason, area, unread part and event stays as it is, byte for byte.
 
 ## Non-goals
 
@@ -58,6 +63,7 @@ The gain messages take 1.5 to 2.4 ms. They have their own item, 2026-12-24-the-g
 - **The job and the name keep their answers** by the one way there is for it, `@kept` (`leafpeek/engine/kept.py`): the key is every byte of the area, the font set, and whether the picture is a browser's.
 - **The second pixel** is tested over the whole picture only where the first leaves more than 1,000 places. Every pixel is tested at every place left all the same, in the same order.
 - **The white line:** the same sums and limits, channel by channel with OpenCV.
+- **The hand's tables** are held for an area of 32 by 32 alone. How many pixels of a form fall inside an area depends only on how much of its square is cut off, so every larger area has the same numbers.
 - **A pool for each call,** around the body of `_window_list` and around one drawing of the Mac's canvas. What leaves `_window_list` is turned into Python's own values inside it.
 
 ## Acceptance criteria
@@ -71,5 +77,6 @@ The gain messages take 1.5 to 2.4 ms. They have their own item, 2026-12-24-the-g
 ## Risks
 
 - **OpenCV on another system could choose another pixel.** The test compares both ways over many sizes and will run on Windows too. Windows was not measured here.
+- **The hand's counts are now rounded** to whole numbers. On the Mac they were whole before (off by at most 2e-12). On Windows, a correlation can be a little off, so at an exact tie the answer is now the one the Mac gives.
 - **A key that lacks something** would give an old name for a new one. The step gets the area alone, and `@kept` refuses it the rest of the picture.
 - **An object of the system used after its pool closed** would end the program. Nothing but plain values leaves `_window_list`, and Python holds the canvas's windows itself.
