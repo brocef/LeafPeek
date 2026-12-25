@@ -63,6 +63,7 @@ def test_a_row_shown_that_was_not_read_there_is_wrong():
 
 def test_it_prints_counts_and_no_name(monkeypatch, capsys):
     folders = {"a": pictures(("ABCDEF", TOP), ("AB....", TOP)), "b": pictures(("ABCDEF", TOP), ("A.....", TOP)), "c": pictures(("AB", TOP), ("A.", TOP), seller=None)}
+    monkeypatch.setattr(tool, "with_pictures", lambda folders: folders)
     monkeypatch.setattr(tool, "read", lambda folder, font_set, damaged: folders[folder.name])
     monkeypatch.setattr(sys, "argv", ["count_remembered.py", "a", "b", "c", "--apart", "3"])
     tool.main()

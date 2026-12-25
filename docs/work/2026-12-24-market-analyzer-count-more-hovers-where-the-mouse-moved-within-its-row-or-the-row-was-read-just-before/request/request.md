@@ -17,3 +17,14 @@ The spec of 2026-12-23-leafpeek-says-what-it-is-reading-now-… (its section 1) 
 - `leafpeek/plugins/market_analyzer/hovers.py`
 
 No blockers. The first rule changes the same file as "Under the mouse", which is to be merged before.
+
+## Added 2026-12-25: tried, and not to be built with the pictures there are
+
+Rule 1 was tried outside the code on 24 December and again on 25 December on Windows, with the same numbers (the comment of 24 December has them).
+
+- **It adds wrong records.** In 1,000 made-up shops a case, with alike neighbouring rows: with the text two pictures late 62 wrong prices where today's rule has 14, and with pages turned 29 wrong slots where today's has 3.
+  Text that is two pictures late was never seen in a real picture.
+- **It gains 3 checks** on the stored browser pictures, not 14. In most of the others the row itself did not read in both pictures.
+- **Rule 2 stays turned down** for the reason above.
+
+**What the item waits for:** the pictures of `tasks/shop-hovers-browser-windows.yaml`. If ordinary shopping shows many more such hovers, count again, and then only with three pictures in place of two, and no slot while the scroll bar is hidden.

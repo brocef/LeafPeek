@@ -12,7 +12,7 @@ covered in it, and was read before on the page it stands on, is one of these:
 
 The true page comes from the scroll bar: read in that picture, or read alike in the nearest pictures before and after that read it, where no row read in between
 speaks against it. **No seller, title or item is ever printed**, and nothing is written.
-A picture that cannot be opened is left out, and told by its number.
+A picture that cannot be opened is left out, and told by its number. A folder that is not there, or has no pictures, stops the count.
 
     .venv/bin/python tools/count_remembered.py FOLDER [FOLDER ...] [--apart 3] [--font-set windows|crossover]
 
@@ -32,7 +32,7 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
-from count_hovers import EXTENSIONS, Read, left_out, read  # noqa: E402
+from count_hovers import EXTENSIONS, Read, left_out, read, with_pictures  # noqa: E402
 
 from leafpeek.engine.state import GameState  # noqa: E402
 from leafpeek.host.plugins import plain  # noqa: E402
@@ -156,7 +156,7 @@ def main() -> None:
     given = parser.parse_args()
     counted, many = {title: Counter() for title in (OTHERS, APART, OWN)}, Counter()
     damaged: list[list[int]] = [[] for _ in given.folders]
-    every = [shop for folder, its in zip(given.folders, damaged) for shop in shops(play(read(folder, given.font_set, its)))]
+    every = [shop for folder, its in zip(with_pictures(given.folders), damaged) for shop in shops(play(read(folder, given.font_set, its)))]
     for number, shop in enumerate(every, 1):
         title = OWN if any(one.own for one in shop) else APART if given.apart and number % given.apart == given.apart - 1 else OTHERS
         many[title] += 1

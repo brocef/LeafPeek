@@ -8,7 +8,7 @@ seconds apart, as if the mouse had rested a little longer.
 A hover is one item over the same rows, for as many pictures as show it. Only pieces that need a check are counted, in other players' shops and in the player's own
 apart. It prints how many hovers ended with each reason (`under_mouse.WORDS`; "no reason" where nothing was said), and how many checks were made, also those that
 came while the next item was under the mouse, which are told of no hover. **No seller, title or character's name, and no item, is ever printed**, and nothing is written.
-A picture that cannot be opened is left out, and told by its number.
+A picture that cannot be opened is left out, and told by its number. A folder that is not there, or has no pictures, stops the count.
 
     .venv/bin/python tools/count_hovers.py FOLDER [FOLDER ...] [--times 2] [--font-set windows|crossover]
 
@@ -71,6 +71,7 @@ class Hovers:
 
 def read(folder: Path, font_set: str, damaged: list[int]) -> Iterable[Read]:
     """The folder's pictures in the order of their names. One that cannot be opened is left out, and its number, from 1 on, goes into `damaged`."""
+    cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_SILENT)  # it would print the path of a file that it cannot open
     for number, path in enumerate(sorted(folder.glob("*.png")), 1):
         pixels = cv2.imread(str(path))
         if pixels is None:
@@ -79,6 +80,14 @@ def read(folder: Path, font_set: str, damaged: list[int]) -> Iterable[Read]:
         areas: dict[str, Any] = {}
         unread: list[Any] = []
         yield path.stat().st_mtime, analyse(pixels, EXTENSIONS, areas, browser=True, font_set=font_set, unread=unread), areas, unread
+
+
+def with_pictures(folders: Sequence[Path]) -> Sequence[Path]:
+    """These folders, when each has pictures. A wrong one would count as nothing, without a word."""
+    for number, folder in enumerate(folders, 1):
+        if not any(folder.glob("*.png")):
+            raise SystemExit(f"folder {number} is not there, or has no PNG pictures")
+    return folders
 
 
 def left_out(damaged: Sequence[Sequence[int]]) -> Iterable[str]:
@@ -123,7 +132,7 @@ def main() -> None:
     given = parser.parse_args()
     counted = Hovers()
     damaged: list[list[int]] = [[] for _ in given.folders]
-    for folder, its in zip(given.folders, damaged):
+    for folder, its in zip(with_pictures(given.folders), damaged):
         play(read(folder, given.font_set, its), given.times, counted)
     for own, title in ((False, "In other players' shops"), (True, "In the player's own shop")):
         reasons = {why: n for (whose, why), n in counted.ended.items() if whose is own}
