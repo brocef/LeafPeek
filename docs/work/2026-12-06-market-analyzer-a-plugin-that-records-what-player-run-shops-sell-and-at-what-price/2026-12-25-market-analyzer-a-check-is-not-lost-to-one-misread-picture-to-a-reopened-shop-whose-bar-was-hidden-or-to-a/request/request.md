@@ -15,6 +15,25 @@ Played with made-up shops at commit 1196259b. How often they happen in play is n
 
 A sale that one picture alone shows is taken back already (`Checks._take_back`). Another price or name is not.
 
+## Added on 2026-12-25: a fifth case
+
+| Case | What happens | Where |
+|---|---|---|
+| E. A checked piece is hovered again while its name does not read, for example with the pointer on it | the new check replaces the fuller one, so the number behind the name, (+N), and the gender are lost. No row asks | `MA/checks.py:91-92`, `340`, `344-345` |
+
+Found by a reviewer of `checked-before`, who played it. Wanted: where the stats and the enhancements left are the same and the new hover only knows less, the fuller check stays. Where both know something and it differs, it is another
+piece, as today.
+
+## Added on 2026-12-25: what planning found
+
+The cases were played again at commit 13a050c5 and counted on the stored pictures. Three claims above are corrected:
+
+- **B:** only the rows of the page whose bar was shown ask, and not all of the shop. In a shop of three pages it also happens the other way round, with the bar of page 2 over the rows of page 1.
+- **C:** only in a shop of two pages, or where a page was not seen. In a longer one the check comes back once every page was seen, if only one row is like it. The lines are 180-184, and 171-174 is why such a check then never counts.
+- **D:** a glance in which the rows are in sight unread and the bar reads is no fault: it speaks against nothing.
+
+A to D happened in none of the 974 stored pictures of players' shops. The spec has the numbers.
+
 ## What must stay true
 
 A check on a wrong piece is worse than a hover too many (docs/design.md, "Checks of equipment"). So each case needs made-up shops at every order of events, and a measurement that no more checks end up on a wrong piece than before.

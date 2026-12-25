@@ -1,6 +1,8 @@
 tcw-version: 4.4.2
 title: 'Market Analyzer: a check is not lost to one misread picture, to a reopened
   shop whose bar was hidden, or to a glance in which nothing read'
-stage: request
+stage: plan
 priority: high
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
+blocked-by:
+- leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price/2026-12-25-market-analyzer-hovering-a-shop-s-piece-that-was-checked-before-says-so-on-the-overlay-and-the-page-and-asks
