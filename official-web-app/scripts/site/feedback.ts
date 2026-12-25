@@ -3,6 +3,7 @@ import type pg from "pg";
 import { checkNumber, openPool } from "../../shared/database.ts";
 import { STATES, type State } from "../../shared/feedback.ts";
 import { countFeedback, listFeedback, oneFeedback, setState, type Listed, type Which } from "../../shared/feedback-store.ts";
+import { failedAt } from "../../shared/feedback-telling.ts";
 import { dropOldPictures, pictureOf, whichHavePictures } from "../../shared/picture-store.ts";
 import { readPicture } from "../../shared/png.ts";
 import { StartProblem } from "../../shared/start.ts";
@@ -94,6 +95,8 @@ export async function feedback(words: string[], address: string, say: (text: str
       }
       const [all, found] = [await countFeedback(pool), await listFeedback(pool, what === undefined ? "new" : LISTS[what]!)];
       say(found.length === 0 ? `Nothing is new${what === "for-assistant" ? " that an AI assistant may read" : ""}. In all there are ${all}.` : [WARNING, ...found.map((one) => `\n${heading(one)}\n${strange(one.words)}`), `\nShown: ${found.length}. In all there are ${all}.`].join("\n"));
+      const failed = await failedAt(pool);
+      if (failed) say(`NOTE: the message about something new, of ${day(failed)} UTC, did not go out. Look at the webhook (docs/official-site.md).`);
     });
   } finally {
     await pool.end();
