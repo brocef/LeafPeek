@@ -129,6 +129,7 @@ class Checks:
         self.earlier_of: tuple[str, str | None] | None = None  # the title and map they were asked for with
         self.over: dict[Spot, Check] = {}  # the checks taken over from them, by the slot in which their piece stands now
         self.asked: object = None  # what that was worked out from
+        self.guess: tuple[object, Check | None] = None, None  # what `later.seen_then` was last asked, and its answer
         self.sights: list[Earlier] = []  # what this visit's own slots showed before something in them changed: it speaks as an earlier visit does
         self.last: tuple[dict[Spot, Shown], Earlier] | None = None  # and what they showed when the bar was last read, by place too
 
@@ -168,10 +169,18 @@ class Checks:
     def _live(self) -> list[Check]:
         return [held for held in self._held if held.ended is None and held not in self._gone]
 
+    @property
+    def _every_slot(self) -> bool:
+        """Whether every slot of the shop was seen."""
+        return self.pages == len(self._lengths) and len(self._seen) == sum(self._lengths.values())
+
     def _only(self, key: tuple[Kind, bool]) -> bool:
         """Whether every slot of the shop was seen, and just one has such a row."""
-        lengths = self._lengths
-        return self.pages == len(lengths) and len(self._seen) == sum(lengths.values()) and sum(shown == key for shown in self._seen.values()) == 1
+        return self._every_slot and sum(shown == key for shown in self._seen.values()) == 1
+
+    def one_named(self, can_be: Callable[[str], bool]) -> bool:
+        """Whether every slot of the shop was seen, and just one has a row with such a name."""
+        return self._every_slot and sum(can_be(name) for (name, _, _), _ in self._seen.values()) == 1
 
     def see(self, rows: Sequence[Row | None], whole: bool, spots: Sequence[Spot | None], now: float, page: str | None = None,
             pages: int | None = None, number: int | None = None) -> None:

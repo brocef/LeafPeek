@@ -2585,7 +2585,7 @@ is kept with the shop's visit and shown on the web page. It says in which price 
   - No row well above may be unread, since another window may lie over the list then.
   - All is forgotten with another seller or title, another number of rows on a page, a row that reads otherwise at its place, or a shop out of sight.
 - **What the player is told of a hover** (`under_mouse.py`; decided 2026-12-24). The page's section "Under the mouse" has the item's name, its stats, what is and what to do, always on four lines, so that the tables below stay where
-  they are; the overlay's panel has a line only while something is missing. The sentences and the rules are in section 2 of the spec of `2026-12-23-leafpeek-says-what-it-is-reading-now-and-exactly-which-part-of-it-cannot-be-read-and-why-on-the-web-page-and`.
+  they are; the overlay's panel has a line while something is missing, or when the row is checked already. The sentences and the rules are in section 2 of the spec of `2026-12-23-leafpeek-says-what-it-is-reading-now-and-exactly-which-part-of-it-cannot-be-read-and-why-on-the-web-page-and`.
   - **It decides nothing.** `Places` says beside its ties why there is none (`why`), and what is told changes no check and nothing stored.
   - **A reason is given only where a row in question can be the hovered item.** Else the item can be one of the player's own inventory, and to do as told would change nothing. An edge moves a box only up and to the left, so rows
     above or left of it are in no question.
@@ -2598,6 +2598,18 @@ is kept with the shop's visit and shown on the web page. It says in which price 
   - **It names the part that does not read** (2026-12-24), from `State.unread`: one part by its name, more by the first and how many more. A stat's name is one of LeafPeek's own list. With an older host the sentence is the general one.
   - **Where the pointer lies on the name** it says to move the mouse up or down, since only that moves the box off the hand. Where nothing of a box reads, the section says so in place of the item before.
   - **A line comes with the second picture and belongs to its item:** it goes with the first picture of another one, or of the same one over other rows. It stays for 2 seconds after the box has closed.
+  - **A row that is checked already says so, and asks for nothing** (asked by the owner, 2026-12-25; work item `2026-12-25-market-analyzer-hovering-a-shop-s-piece-that-was-checked-before-says-so-on-the-overlay-and-the-page-and-asks`): `This row is checked already`, on the
+    overlay and the page, before every other reason. It is said where one row alone can be the item, the row has a check, and no number that reads speaks against it. Where all numbers read it comes with the first picture.
+    Where the page is not known, every slot must have been seen and only one row can have the name. A check made while the name did not read knows neither the (+N) nor the gender, so these do not speak against it.
+    A number that spoke against the check counts until that hover ends or the row has another check (`UnderMouse.spoke_against`), so a swapped piece is not called checked once its stats do not read any more.
+  - **A scroll bar that begins or ceases to read during the hover has turned no page there,** if the page is the one before, or if every slot was seen and only one row can have the name (after the code review, 2026-12-25). The ties stay
+    stricter: for them each such change leaves an old description (`Places._old` beside `Places._turn`).
+  - **It is said of the row and not of the item,** since the box can be of a piece in the player's own inventory. `Kept for this row.` stays for the hover that made the check, by its slot: the numbers and the rows in question change while the mouse moves.
+    The overlay says it only once a part did not read that LeafPeek's own line would name, and then until that hover ends. With no database it says `Kept until the Market Analyzer stops`, since the page's words have no room there.
+  - **A row that has not read in this visit** can say `Checked on an earlier visit` (`later.seen_then`). The row last seen in that slot is put there, the rules for the checks of earlier visits are asked as always, and the check must have
+    exactly the numbers of the description. It makes no check. The page must be known, and one single row in question; else all is as before.
+  - **LeafPeek's own line gives way there** for every part of the item that does not read, since nothing is missing. After another item of which the same part did not read, it can still stand for one picture.
+  - **An item without stats says on the page alone that it needs no check,** if its name is in the item table and no piece has it too.
 - **How long a check holds** (`checks.py`): for the visit, also when the shop is opened again within a minute, and into the next part of the own shop's visit. It
   belongs to a **slot** of the shop, a page and a row on it, while that shows the same item, price and bundle; when the piece sells there, the check goes with it. Two
   rows alike in all three are two pieces and each needs its own hover (the owner, 2026-12-22).
@@ -4087,3 +4099,10 @@ a piece is shown only when its own pixels prove that nothing lies over it (secti
 
 **The overlay beside a page in the browser, reviews (2026-12-23 and 2026-12-24)**: the review of the spec asked for a proof from both ends, since any program on the computer can take the port or write any `Origin`. The reviews of the code found that
 connections which prove nothing could keep the page out, so each is cut 5 seconds after its beginning, and that a page's first look must not bring up the browser's question (sections 2, 12.5 and 12.8).
+
+**A row that is checked already, spec review (2026-12-25)**: the first draft put the item's name before the overlay's words, which is untrue over a piece of the player's own. It also still asked for a mouse move over a row that had not read
+in this visit though an earlier one had checked its piece, and it told the hover that made a check from a later one by its numbers, which change while the mouse moves (section 12.5, "Checks of equipment").
+
+**The same, code review (2026-12-25)**: a check made while the name did not read counted as another piece's once the name read; the sentence went when the scroll bar began or ceased to read; and the overlay's `Kept for this row` came and went with a stat
+that reads in some pictures only, and did not say that without a database it is kept only until the Market Analyzer stops. All four were mended in what is told; no tie and no check changed.
+A second review found that only the newest picture was asked: a piece whose stats had just read as others than the check's was called checked once they did not read. What spoke against the check now counts until the hover ends.

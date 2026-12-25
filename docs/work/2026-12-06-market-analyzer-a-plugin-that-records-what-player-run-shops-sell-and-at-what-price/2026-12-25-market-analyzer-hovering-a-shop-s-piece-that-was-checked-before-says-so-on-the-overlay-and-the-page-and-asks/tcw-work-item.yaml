@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Market Analyzer: hovering a shop''s piece that was checked before says so,
   on the overlay and the page, and asks for nothing'
-stage: plan
+stage: qa
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
