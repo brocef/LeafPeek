@@ -62,6 +62,21 @@ def test_another_window_s_bar_under_a_box_has_no_place(at, box, where, way, seed
     assert place(sent(under(bar(at), box, *where), way, seed), way is not None) in (at, None)
 
 
+@pytest.mark.parametrize("off", [-3, 3])
+def test_a_box_that_lets_the_bar_through_a_little_otherwise_gives_no_place(off):
+    """In the game's own pixels a colour through the box is worked out to within 1.6 (`NEAR_THROUGH`). One that is off by 3 is no such colour."""
+    read = 0
+    for box in BOXES:
+        for at in (0, 62, 93, 124, 186):
+            drawn = under(bar(at), box)
+            behind = (drawn != bar(at)).any(-1)
+            if behind[TOP + at:TOP + at + shop_bar.THUMB, shop_bar.MIDDLE].all() and place(drawn) == at:  # the whole thumb lies under the box
+                read += 1
+                drawn[behind] = np.clip(drawn[behind].astype(int) + off, 0, 255)
+                assert place(drawn) is None, (box, at)
+    assert read >= 20
+
+
 @every_way
 def test_the_middle_pages_are_never_taken_for_each_other(way):
     """Criterion 4: 62 and 124 with four pages, 93 with three."""
