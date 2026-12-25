@@ -142,7 +142,7 @@ computer. The rest differs:
 | **The web page** | given out by LeafPeek on that computer | given out by the site | given out by the server |
 | **Saved data** | on the player's computer | in the player's browser | on the server |
 | **Pictures of the game go** | nowhere | nowhere, unless the page's maker sends them; the official web app sends one only when the player adds it to a problem report | to the server |
-| **The overlay** | with `--overlay` | none | [`leafpeek overlay`](docs/displays.md#the-overlay-for-a-host-somewhere-else), which the developer connects to the server |
+| **The overlay** | with `--overlay` | with [`leafpeek overlay --page`](#beside-the-official-web-app), if the page takes part, as the official web app does | [`leafpeek overlay`](docs/displays.md#the-overlay-for-a-host-somewhere-else), which the developer connects to the server |
 
 **The official LeafPeek web app** reads in the browser. The site gives out files and keeps the account; the game's pictures stay with the player, but for one that they add to a problem report:
 
@@ -155,17 +155,19 @@ flowchart TB
             Page["The web pages"]
             Saved["Saved data"]
         end
+        Overlay["The overlay, if you start it"]
     end
     Site["The site: files, accounts, reports"]
 
     Game -->|"pictures"| Reader
     Reader <--> Page
     Reader <--> Saved
+    Page <-->|"what to draw,<br/>and clicks back"| Overlay
     Page <-->|"files, sign-in,<br/>reports you send"| Site
 ```
 
 - **It is LeafPeek's own site,** built with the library and no part of it. It is being tried out, and not finished yet: [official-web-app/](official-web-app/README.md) says more.
-- **`leafpeek run` reads more.** From a browser's pictures some things do not read ([docs/compatibility.md](docs/compatibility.md)), and there is no overlay beside such a page.
+- **`leafpeek run` reads more.** From a browser's pictures some things do not read ([docs/compatibility.md](docs/compatibility.md)).
 - **To build a page or a server of your own,** see [docs/for-developers.md](docs/for-developers.md).
 
 ## Install
@@ -267,6 +269,18 @@ Each plugin can be turned on and off there, and its buttons work. `--port` picks
 settings window starts, stops, shows and hides each plugin, saves the picture on screen (**Capture**), opens the web page (**Open web UI**) and shuts LeafPeek down
 ([docs/plugins.md](docs/plugins.md)).
 
+### Beside the official web app
+
+You can play with https://leafpeek.app in your browser and still see LeafPeek on top of the game. This is new, and was not tried with the running game yet. You need LeafPeek [installed](#install) on the same computer, and Chrome or Edge.
+
+1. Sign in on the site.
+2. Run `leafpeek overlay --page https://leafpeek.app`. Your browser opens the site. If it is not Chrome or Edge, open the address that the command prints in one of them.
+3. Press **Connect the overlay**, and choose **Allow** when the browser asks. This is needed once.
+4. Share the game on the site and press **Start**. The overlay appears on the game.
+
+After that, sharing the game and running the command are enough, in any order. **Overlay on the game**, at the foot of the site's side bar, shows the command and what is wrong when something is. What is read goes from your browser to the overlay
+on your computer, and not over the internet.
+
 ### On Windows
 
 - The game is pictured even when other windows cover it.
@@ -335,7 +349,7 @@ show names alone. The `leafpeek tables` commands, for developers, also download 
 | Command | |
 |---|---|
 | `leafpeek run` | Reads the game, starts the plugins that are on and shows them on a web page. `--overlay` also draws on the game; `--port` picks the page's port; `--record` records everything. `--page`, once needed for the page, is still accepted and changes nothing. |
-| `leafpeek overlay --page ADDRESS` | Draws on the game what a web page made for it reads in a browser on the same computer. The first time you join the two in the browser; `--join` does that anew ([docs/displays.md](docs/displays.md#the-overlay-for-a-page-in-your-browser)). |
+| `leafpeek overlay --page ADDRESS` | Draws on the game what a web page made for it reads in a browser on the same computer. The official web app is [such a page](#beside-the-official-web-app). The first time you join the two in the browser; `--join` does that anew ([docs/displays.md](docs/displays.md#the-overlay-for-a-page-in-your-browser)). |
 | `leafpeek doctor` | Checks that LeafPeek can see the game. |
 | `leafpeek browser-check` | Shows what LeafPeek reads from a browser's screen sharing ([docs/displays.md](docs/displays.md)). |
 | `leafpeek check-rules FOLDER` | Scans Python files for what the rules forbid. |

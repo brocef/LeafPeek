@@ -127,12 +127,15 @@ Steps 1 and 3 share only the examples file, so two agents can build them side by
 - **The code's address** is `<the page's address>/#/overlay/<code>`, the code being 32 bytes in base64url, 43 letters *(settled in step 1b)*.
 - **The code** is taken by the library's `takeCodes`, called when the module is loaded: from `location.hash` then **and at each `hashchange`**, and the address becomes `#/overlay` with `history.replaceState`, before anything is drawn. Its listener is added when the module is
   loaded, so it is called before those of the pages. `pages.ts` knows `#/overlay` alone. A later code replaces one that was not used.
+- **At the start that is too late** *(found while building)*: Next.js notes the address before the page's modules are loaded, and writes it back. So a script in the head of every page (`app/early.ts`) takes the code out first and hands it to that
+  module. `takeCodes` stays for a code that comes into the open page.
+- **The sign-in page takes the code out as well** *(added while building)*, drops it, and says to sign in and to open the address once more (spec, section 3).
 - **A browser that cannot share** (`sharing.current().cannot` is `browser`) is not joined: no button, no connection, and the code is taken from the address and dropped. The overlay's code is not used up by that.
 - **The line to start the overlay** is made by one function in `overlay-words.ts` from the site's address and whether this browser has a key: without one it ends in `--join`. The command that updates the overlay stands there too.
-- **The key** lies at `leafpeek-overlay` in `localStorage`. The other tab hears of it by the event `storage`.
+- **The key** lies at `leafpeek-overlay` in `localStorage`, in one entry with `asks`. The other tab hears of it by the event `storage`.
 - **The policy** is one more word in `connect-src`. `version.ts` counts the headers, so open pages say that there is a new version.
-- **The browser test** starts Chromium with the front's port as `public`, and `MAP * ~NOTFOUND` gets `EXCLUDE 127.0.0.1` beside it. The permission is given with Playwright's `grantPermissions`; its list in 1.66.1 names
-  `local-network-access`, which Chrome takes for both. The overlay there is a small server in the test, with the examples' secret, and not Python.
+- **The browser test** starts Chromium with the front's port as `public`. The browser is led from the overlay's port to a free one *(changed while building)*, so an overlay that runs on the same computer is not touched. The permission is set
+  through the browser's debugging interface (`Browser.setPermission`), which also knows `denied` and `prompt`. The overlay there is a small server in the test (`test/overlay-program.ts`), and not Python; the examples of the proofs hold for it too.
 - The words for the player are those of the spec, sections 3 to 5.
 
 **Whenever the connection's number rises later,** the release comes first, and the site right after it. The number 1 needs no such order.

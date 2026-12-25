@@ -5,7 +5,7 @@ LeafPeek has three parts: the **core**, which reads pictures of the game; the **
 The core and the plugins can run in three places:
 
 - **On the player's computer:** `leafpeek run` shows the plugins on a web page there, and with `--overlay` on the game too.
-- **In the player's browser:** a web page runs both. LeafPeek's reader sends no picture anywhere; the page around it is its maker's, and could ([LeafPeek's reader in a page of your own](#leafpeeks-reader-in-a-page-of-your-own)). No overlay draws what such a page reads.
+- **In the player's browser:** a web page runs both. LeafPeek's reader sends no picture anywhere; the page around it is its maker's, and could ([LeafPeek's reader in a page of your own](#leafpeeks-reader-in-a-page-of-your-own)). An overlay on the same computer can draw what such a page reads, if the page's maker has built that in ([below](#the-overlay-for-a-page-in-your-browser)).
 - **On a server,** from pictures that the player's browser shares. It shows the plugins on a web page, and can send the views to an overlay ([below](#the-overlay-for-a-host-somewhere-else)).
 
 [The README](../README.md#where-each-part-runs) shows where each part is, and [for-developers.md](for-developers.md) has an example for each way.
@@ -1003,7 +1003,7 @@ core, so "Open logs" in the settings window cannot reach `overlay.log`; open it 
 
 `leafpeek overlay --page https://example.org` draws what a page reads that is open in a browser on the same computer. The page is the host, and
 speaks with the overlay by a WebSocket at `ws://127.0.0.1:8773/`. Nothing goes over the internet. A page takes part when its maker has built the page's
-end of what follows. `@leafpeek/web/overlay` is that end, ready to use ("The page's end", below).
+end of what follows. `@leafpeek/web/overlay` is that end, ready to use ("The page's end", below). The official web app, https://leafpeek.app, takes part.
 
 | Option | What it does |
 |---|---|

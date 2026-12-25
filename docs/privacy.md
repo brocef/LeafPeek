@@ -63,7 +63,17 @@ chooser, and the page reads it there.
   You see it before you send it, can add one more part, and can cover whatever you like. A name that you leave in it is sent.
 - **Nothing that is read is sent,** but the details that go along with a problem that you report. The page shows them before you send: among them your character's level, job, EXP, HP, MP and
   map, and your settings, but no character's name.
-- **The browser holds the page to this in part.** The site's rules for it (its Content-Security-Policy) let its scripts contact no other site, and let the reader load its own files and nothing else.
+- **The browser holds the page to this in part.** The site's rules for it (its Content-Security-Policy) let its scripts contact no other site, and let the reader load its own files and nothing else. The one other place that the page may
+  reach is LeafPeek's overlay on your own computer.
+
+### With the overlay on the game
+
+If you start LeafPeek's overlay on your computer and join it to the page (`leafpeek overlay --page`), the page gives it what it draws: the cards and marks, with what was read of the game. That goes from your browser to a program on the
+same computer, and not over the internet. No picture goes with it, and the site gets nothing of it.
+
+- **Only the two that you joined speak with each other.** Each proves to the other that it knows a key, before anything is said.
+- **The key** lies in your browser and in the LeafPeek folder (`overlay-page.json`). The site never gets it.
+- **Another program that you run on the same computer** could read that key, as it could read anything else of yours. LeafPeek cannot prevent that.
 
 ### What the site keeps
 
@@ -91,7 +101,7 @@ The site's own privacy notice, at `/privacy` there, tells all of it, with the sm
 ### What your browser keeps
 
 Your settings, your sessions, and the shops that you looked at, with the sellers' names. The site gets none of it but the settings that go along with a problem that you report. It stays in the browser when you
-sign out, and whoever uses the same browser on your computer can read it. The page `/privacy` has a button that deletes it, also when you are signed out.
+sign out, and whoever uses the same browser on your computer can read it. If you joined the overlay, its key lies there too. The page `/privacy` has a button that deletes all of it, also when you are signed out.
 
 Cookies keep you signed in, and serve nothing else.
 

@@ -242,10 +242,11 @@ What such a reader keeps for the player lies there twice where the browser has s
 | Feature | 1× interface | 2× interface | Note | Evidence |
 |---|---|---|---|---|
 | Learning items' pictures | Not supported | Not supported | Items learned by `leafpeek run` on the same computer are used at 2×. | [learned items][cap-learned] |
-| Overlay on the game | Not supported | Not supported | | [overlay][cap-overlay], [browser share][cap-share] |
+| Overlay on the game, beside the official web app in Chrome or Edge on Windows | Untested | Untested | `leafpeek overlay --page`, on the same computer. The connection was tried in Chromium without a window, with made-up pictures and a made-up overlay, and in Chrome and Edge on Windows with a stand-in page. The owner's check with the site and the game is still to come. | [on the site][cap-site-overlay], [overlay.test.ts][t-site-overlay], [test_overlay_page_in_browser.py][t-overlay-page] |
+| Overlay on the game, with `browser-share` or `browser-app` | Not supported | Not supported | They draw none. | [overlay][cap-overlay], [browser share][cap-share] |
 | Market Analyzer's record of player shops and their prices | Not supported | Supported | With player shops as above: measured from Chrome on Windows, from a Mac only in simulated pictures. A shop whose seller's name is covered is not recorded, and its rows are shown all the same: 4 of the 64 shops, about 1 in 16, on the evening measured. | [Market Analyzer][cap-market], [from a browser][b-player-shops] |
-| Market Analyzer's marks on equipment to hover, and what a hover reads | Not supported | Untested | No marks, since there is no overlay on the game. The checks are made all the same, and the web page shows their stats, or `not checked`: of 88 recorded hovers, 33 count with one good picture. | [Market Analyzer][cap-market] |
-| Market Analyzer's market values of equipment, by the stats that a hover read | Not supported | Untested | On the web page only, since there is no overlay on the game. Tested with made-up shops only. From a game on Windows a bow never gets one, since the "%" of its "Knockback Chance" does not read. | [Market Analyzer][cap-market] |
+| Market Analyzer's marks on equipment to hover, and what a hover reads | Not supported | Untested | Marks only with an overlay beside the page (above). The checks are made in any case, and the web page shows their stats, or `not checked`: of 88 recorded hovers, 33 count with one good picture. | [Market Analyzer][cap-market] |
+| Market Analyzer's market values of equipment, by the stats that a hover read | Not supported | Untested | On the game only with an overlay beside the page (above). Tested with made-up shops only. From a game on Windows a bow never gets one, since the "%" of its "Knockback Chance" does not read. | [Market Analyzer][cap-market] |
 | Market Analyzer's verdict on a scrolled item | Not supported | Untested | It would have appeared in none of the 495 pictures from Chrome on Windows, though scrolled items' names now read for "(+1)" to "(+7)", "(+9)" and "(+10)". Mostly no one row of the shop was certain: the description or the pointer covered it, or the mouse was on no row. The mouse also has to rest on one row for two pictures. Two scrolled items did so: one's Type did not read, and the other's shop had a seller whose name did not. Expect it seldom. | [Market Analyzer][cap-market], [from a browser][b-descriptions], [the "(+N)" on Windows][w-plus-n] |
 | Progression Tracker sessions | Untested | Untested | | [Progression Tracker][cap-tracker] |
 | Progression Tracker's wait while the player is away | Untested | Untested | Tested with made-up play only. While the game's window stands still or is minimised, a share gives no new picture, and that counts as time without a sign. A page that the browser puts to sleep never makes the player away. | [Progression Tracker][cap-tracker], [test_progression_away.py][t-away] |
@@ -312,6 +313,9 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [cap-push]: capabilities/frames/push/tcw-capability.yaml
 [cap-agent]: capabilities/frames/capture-agent/tcw-capability.yaml
 [cap-overlay]: capabilities/apps/overlay/tcw-capability.yaml
+[cap-site-overlay]: capabilities/official-web-app/overlay/tcw-capability.yaml
+[t-site-overlay]: ../official-web-app/test/browser/overlay.test.ts
+[t-overlay-page]: ../tests/test_overlay_page_in_browser.py
 [cap-web-page]: capabilities/tools/plugins-web-page/tcw-capability.yaml
 [t-web-page]: ../tests/test_web_page.py
 [cap-overlay-tool]: capabilities/tools/overlay/tcw-capability.yaml
