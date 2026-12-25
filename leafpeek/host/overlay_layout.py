@@ -476,7 +476,10 @@ class Cards:
 
     def _piece_width(self, piece: Piece) -> float:
         found = width(self.measure, piece.text, piece.font)
-        return found + (max(self.sizes.chip_pad, 0) if piece.click is not None or piece.fill is not None else 0)
+        if piece.click is None and piece.fill is None:
+            return found
+        found += max(self.sizes.chip_pad, 0)
+        return max(found, self.sizes.hit) if piece.click is not None else found
 
     def _pieces_width(self, pieces: Sequence[Piece]) -> float:
         return sum(self._piece_width(p) for p in pieces) + self.sizes.column_gap / 2 * max(len(pieces) - 1, 0)
@@ -511,12 +514,50 @@ class Cards:
             x += w + self.sizes.column_gap / 2
         return shapes, used
 
+    def _fitted(self, pieces: Sequence[Piece], room: float) -> Sequence[Piece]:
+        """The pieces of a line, made to fit in `room`. Buttons stay whole and the texts give way: the first that does not fit is
+        cut, and its "…" stands for the texts after it too. Where not even the buttons fit, the line ends in a "…" at the first
+        that does not. Only a button too wide for a line of its own is cut."""
+        if self._pieces_width(pieces) <= room:
+            return pieces
+        gap = self.sizes.column_gap / 2
+        sign = Piece("…", pieces[0].font, LICHEN)
+        least = self._piece_width(sign)
+        most = room if len(pieces) == 1 else room - 2 * (least + gap)  # beside a cut text and the line's own "…"
+        kept: list[Piece] = []
+        needed, texts = 0.0, False  # the buttons whole, all texts together one "…", and the gap after each
+        for number, piece in enumerate(pieces):
+            if piece.click is not None and self._piece_width(piece) > most:
+                sides = self._piece_width(piece) - width(self.measure, piece.text, piece.font)
+                piece = replace(piece, text=cut(self.measure, piece.text, piece.font, max(most - sides, 0)))
+            more = self._piece_width(piece) + gap if piece.click is not None else 0 if texts else least + gap
+            if needed + more + (least if number < len(pieces) - 1 else -gap) > room + 1e-6:
+                kept.append(sign)
+                break
+            needed, texts = needed + more, texts or piece.click is None
+            kept.append(piece)
+        fits = [piece.click is not None or piece is sign for piece in kept]
+        left = room - sum(self._piece_width(piece) + gap for piece, whole in zip(kept, fits) if whole)  # for the texts and the gaps between them
+        waiting = self._pieces_width([piece for piece, whole in zip(kept, fits) if not whole])  # the texts not placed yet
+        found: list[Piece] = []
+        done = False  # whether a text was cut
+        for piece, whole in zip(kept, fits):
+            if whole or not done:
+                w = self._piece_width(piece)
+                if not whole:
+                    if waiting > left + 1e-6 and w + gap + least > left + 1e-6:
+                        done = True  # cut also where it alone would fit, since more texts come after it
+                        piece = replace(piece, text=cut(self.measure, piece.text, piece.font, min(left, w - 0.01)))
+                    waiting, left = waiting - w - gap, left - w - gap
+                found.append(piece)
+        return found
+
     def _line(self, pieces: list[Piece], font: Font, starts: bool, units: int = 1) -> CardLine:
         buttons = sum(p.click is not None for p in pieces)
         height = max(font.line, self.sizes.hit) if buttons else font.line
         line_width = self._pieces_width(pieces)
         return CardLine(units, height, line_width, starts,
-                        lambda x, y, w, budget: self._draw_pieces(pieces, x, y, height, budget, w), buttons)
+                        lambda x, y, w, budget: self._draw_pieces(self._fitted(pieces, w), x, y, height, budget, w), buttons)
 
     def _wrapped(self, pieces: Sequence[Piece]) -> list[list[Piece]]:
         """The pieces laid into lines no wider than a card's widest line. Text breaks at spaces, the words of one text on one
@@ -654,8 +695,8 @@ class Cards:
 
     def _pair(self, pair: Mapping[str, Any], click: Callable[[str], Callable[[], object]], starts: bool,
               tone: str) -> CardLine:
-        """A label and its value. In toned pairs the sign is before the first label, a value with no tone of its own is in the
-        pairs' tone, and a value too wide for the card leaves room for the sign and the label's "…"."""
+        """A label and its value. In toned pairs the sign is before the first label, and a value with no tone of its own is in the
+        pairs' tone. A value too wide for the card leaves room for the label's "…", and for the sign before it."""
         sign = self._sign(tone) if starts else []
         label = [*sign, Piece(pair.get("label", ""), self.body, LICHEN)]
         value = self.value_pieces(in_part_tone(pair.get("value", {}), tone, own_mark=False), self.body, click)
@@ -663,9 +704,8 @@ class Cards:
         height = max(self.body.line, self.sizes.hit) if buttons else self.body.line
         value_width = self._pieces_width(value)
         line_width = self._pieces_width(label) + self.sizes.column_gap + value_width
-        if tone != "neutral":
-            least = min(self._pieces_width(label), self._pieces_width([*sign, Piece("…", self.body, LICHEN)]))
-            value_width = min(value_width, self.inner - self.sizes.column_gap - least)
+        least = min(self._pieces_width(label), self._pieces_width([*sign, Piece("…", self.body, LICHEN)]))
+        value_width = min(value_width, self.inner - self.sizes.column_gap - least)
 
         def draw(x: float, y: float, w: float, budget: int) -> tuple[list[Shape], int]:
             shapes, _ = self._draw_pieces(label, x, y, height, 0, max(w - value_width - self.sizes.column_gap, 0))
@@ -786,8 +826,6 @@ class Cards:
             for number, pieces in enumerate(cells):
                 button, place = pieces[-1].click is not None, places.get(number, 0.0)
                 w = place + self._pieces_width(pieces)
-                if button:
-                    w += max(self.sizes.hit - self._piece_width(pieces[-1]), 0)
                 cut_down = min(w, place + self._pieces_width([*pieces[:-1], Piece("…", pieces[-1].font, VELLUM)]))
                 widths[number] = max(widths[number], w)
                 least[number] = max(least[number], cut_down)
@@ -856,9 +894,9 @@ class Cards:
             starts = False
         for row, pieces_of in zip(shown, cells):
             row_id = row.get("id")
-            height = max(self.body.line, self.sizes.hit if row_id is not None else 0, self.sizes.icon if places else 0)
             items = [cell.get("item") for cell in row.get("cells", [])]
             inner = sum(p.click is not None for pieces in pieces_of for p in pieces)
+            height = max(self.body.line, self.sizes.hit if row_id is not None or inner else 0, self.sizes.icon if places else 0)
 
             def draw_row(x: float, y: float, w: float, budget: int, pieces_of=pieces_of, row_id=row_id, height=height,
                          items=items) -> tuple[list[Shape], int]:

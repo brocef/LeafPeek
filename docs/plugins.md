@@ -138,7 +138,9 @@ plugin.run()
   any other colour as it is. `Row(..., tone=, mark=, mono=, wrap=)` is the typed row part instead; it takes no `colour`. With `wrap=True` a
   row too long for one line of a card is drawn on as many lines as it needs, broken at spaces (a word longer than a whole
   line between letters, and a button moved whole to the next line), instead of being cut with "…"; each line counts toward
-  the card's 14. Leave it off for rows lined up with spaces.
+  the card's 14. Leave it off for rows lined up with spaces. Without `wrap`, a row too wide for its card on the overlay keeps its
+  buttons whole and cuts its texts: the first that does not fit ends in "…", which stands for the texts after it too. Where not
+  even the buttons fit, the row ends in "…" at the first that does not.
 - **`Box` and `Text`** are drawn as an `Outline` and a `Label`, their colours turned into tones in the same way. A `Text`
   can have a `background`, a colour drawn solid behind it; it is then a chip in its own two colours.
 - A value is current when it was accepted from the newest picture: `state.picture_time is not None and value.read_at >=
