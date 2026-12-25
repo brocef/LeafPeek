@@ -114,14 +114,14 @@ describe("/health has whoever runs the app told of something new", () => {
     const [site] = await program.line(ADDRESS);
     expect(await health(site)).toEqual([200, "ok", "no-store"]);
     // Had it waited for Discord, the message would have failed by now.
-    expect(program.output).not.toContain("nobody could be told");
+    expect(program.output).not.toContain("not confirmed that anybody was told");
     await webhook.came(1);
     expect(await health(site)).toEqual([200, "ok", "no-store"]);
     expect(await telling(own)).toEqual({ tried: true, told: false });
     answers(200)(held!);
     await vi.waitUntil(async () => (await telling(own)).told, 10_000);
     expect(webhook.said).toEqual([message]);
-    expect(program.output).not.toContain("nobody could be told");
+    expect(program.output).not.toContain("not confirmed that anybody was told");
     expect(holdsASecret(program.output)).toBe(false);
   });
 
@@ -132,7 +132,7 @@ describe("/health has whoever runs the app told of something new", () => {
     await using program = start(own.address, { LEAFPEEK_DISCORD_WEBHOOK: webhook.address });
     const [site] = await program.line(ADDRESS);
     expect(await health(site)).toEqual([200, "ok", "no-store"]);
-    await program.line(/ nobody could be told of what is new error=Error code=HTTP_404$/m);
+    await program.line(/ it is not confirmed that anybody was told of what is new error=Error code=HTTP_404$/m);
     expect(await health(site)).toEqual([200, "ok", "no-store"]);
     expect(holdsASecret(program.output)).toBe(false);
     expect(program.output).not.toMatch(/^\s+at /m); // no stack of an error

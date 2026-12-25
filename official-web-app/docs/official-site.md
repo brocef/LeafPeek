@@ -145,7 +145,7 @@ The site can write into a Discord channel of yours when players have reported or
 | 4 | this computer | Before the first version with this: look that the day at the top of the privacy notice is today's ("Bringing a new version", above). Then `npm run site -- deploy`. A setting counts only for versions that are sent up after it |
 | 5 | https://leafpeek.app | Report something yourself, wait for more than a minute, and open https://leafpeek.app/health. It says "ok", and the message comes at once. **If something was new already, the message came during step 4,** since that opens the same page: then your own report is told of only after 40 minutes. The first message counts everything that is still new, also from before |
 | 6 | Vercel | An hour or two later: the project > Observability > Schedules must list `hourly` with a run that went well. Without it, or without the setting, no message comes and nothing says so |
-| 7 | Vercel | The project > Logs, the call of `/health` that brought the message: does the webhook's address stand anywhere there? **Until you have looked, let no assistant read those logs.** If it stands there, let none read them later either |
+| 7 | Vercel | The project > Logs, the call of `/health` that brought the message: does the webhook's address stand anywhere there? Look too at what Vercel shows of the request to Discord: the project > Observability, under the outgoing requests ("External APIs") and the traces. **Until you have looked, let no assistant read any of these pages.** Where it stands, let none read later either |
 
 **The message does not come?**
 

@@ -45,7 +45,7 @@ alter table feedback_telling enable row level security;
 - `newsWords(news, official)` makes the text of the spec's section 3.
 - `tellOfNews(database, webhook, official)` calls `takeNews`, sends, and calls `toldNews` after an answer from 200 to 299. It never throws.
 - It sends a POST to the webhook with `?wait=true`, since otherwise Discord reports no message that it did not save. The body is `{ content, allowed_mentions: { parse: [] } }`, with `redirect: "error"` and `AbortSignal.timeout(5000)`.
-- Any failure is `log("nobody could be told of what is new", { error })`. For another answer the error has the code `HTTP_<status>`. No body of an answer is read.
+- Any failure is `log("it is not confirmed that anybody was told of what is new", { error })`. For another answer the error has the code `HTTP_<status>`. No body of an answer is read.
 
 **Tests:** the words for one, several and no idea, and for a copy. With a small server on `localhost` in Discord's place: criteria 1, 4 and 6. For "no answer" that server keeps the request open, and the limit is an argument with 5,000 as its default.
 

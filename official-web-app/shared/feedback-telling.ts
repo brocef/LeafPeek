@@ -63,7 +63,7 @@ export async function tellNow(database: Pool, webhook: string, official: boolean
     await toldNews(database, taken.at);
   } catch (error) {
     // `fetch` hides why a connection failed in the cause of its own error.
-    log("nobody could be told of what is new", { error: (error as Error).cause ?? error });
+    log("it is not confirmed that anybody was told of what is new", { error: (error as Error).cause ?? error });
   }
 }
 

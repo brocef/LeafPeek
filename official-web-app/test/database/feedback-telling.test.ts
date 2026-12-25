@@ -125,7 +125,7 @@ describe("when Discord does not take it", () => {
     await sent("problem");
     await tell(200);
     expect(webhook.asked).toHaveLength(1);
-    expect(output.trimEnd().split("\n")).toEqual([expect.stringMatching(/^\S+Z nobody could be told of what is new error=/)]);
+    expect(output.trimEnd().split("\n")).toEqual([expect.stringMatching(/^\S+Z it is not confirmed that anybody was told of what is new error=/)]);
     expect(output.trimEnd()).toMatch(ending);
     expect(await failedAt(pool)).toBeInstanceOf(Date);
     webhook.answer = answers(200);
@@ -145,7 +145,7 @@ describe("when Discord does not take it", () => {
     await sent("problem");
     await tellNow(pool, address, true);
     webhook = await new Webhook().open();
-    expect(output).toMatch(/nobody could be told of what is new error=\w+ code=ECONNREFUSED\n$/);
+    expect(output).toMatch(/it is not confirmed that anybody was told of what is new error=\w+ code=ECONNREFUSED\n$/);
     expect(output).not.toContain("MARKER");
   });
 
@@ -158,6 +158,26 @@ describe("when Discord does not take it", () => {
     await later("2 hours");
     expect(await failedAt(pool)).toBeUndefined();
   });
+});
+
+it("Discord has 5 seconds to answer", async () => {
+  const limits = vi.spyOn(AbortSignal, "timeout");
+  await sent("problem");
+  await tell();
+  expect(webhook.said).toEqual([SAYS("1 problem")]);
+  expect(limits.mock.calls).toContainEqual([5000]);
+});
+
+it("when the database goes away after the message was sent, the line does not say that nobody was told, and the news comes again after 6 hours", async () => {
+  await sent("problem");
+  let asked = 0;
+  const lost = { query: (...what: [string, unknown[]]) => ++asked === 1 ? pool.query(...what) : Promise.reject(Object.assign(new Error("MARKER"), { code: "ECONNRESET" })) };
+  await tellNow(lost as unknown as pg.Pool, webhook.address, true);
+  expect([webhook.said, asked]).toEqual([[SAYS("1 problem")], 2]);
+  expect(output).toMatch(/^\S+Z it is not confirmed that anybody was told of what is new error=\w+ code=ECONNRESET\n$/);
+  await later("7 hours");
+  await tell();
+  expect(webhook.said).toEqual([SAYS("1 problem"), SAYS("1 problem")]);
 });
 
 it("a message that is confirmed late, after another try has begun, does not count for that one", async () => {
@@ -175,7 +195,7 @@ it("while the database is away nothing is sent, and one line says so", async () 
   const away = openPool("postgres://localhost:9/MARKER", 5000);
   await tellNow(away, webhook.address, true).finally(() => away.end());
   expect(webhook.asked).toEqual([]);
-  expect(output).toMatch(/^\S+Z nobody could be told of what is new error=\w+ code=ECONNREFUSED\n$/);
+  expect(output).toMatch(/^\S+Z it is not confirmed that anybody was told of what is new error=\w+ code=ECONNREFUSED\n$/);
 });
 
 it("a process asks the database at most once a minute, whoever asks it", async () => {
@@ -187,7 +207,9 @@ it("a process asks the database at most once a minute, whoever asks it", async (
     await tellOfNews(pool, webhook.address, true);
     expect([webhook.asked, await row()]).toEqual([[], NEVER]);
     vi.setSystemTime(Date.now() + 1000);
+    const questions = vi.spyOn(pool, "query");
     await Promise.all([tellOfNews(pool, webhook.address, true), tellOfNews(pool, webhook.address, true)]);
+    expect(questions).toHaveBeenCalledTimes(2); // both by the first: what is new, and that it was told
     expect(webhook.said).toEqual([SAYS("1 problem")]);
   } finally {
     vi.useRealTimers();
