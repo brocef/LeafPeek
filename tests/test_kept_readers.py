@@ -9,11 +9,12 @@ import pytest
 
 from chrome_like import LINED_UP, as_shown
 from fakes import hand, pasted
-from leafpeek.builtin import inventory, player_shop, shop, slots
+from leafpeek.builtin import inventory, player_shop, shop, slots, status_bar
 from leafpeek.engine import kept
 from leafpeek.engine.analysis import analyse
 from leafpeek.tables import items
 from test_inventory import PICTURE, window
+from test_status_bar import frame_with
 from test_shop_row_covered import AT, npc, players, unreadable
 
 GREEN = (40, 200, 40)  # no colour of a window's frame, nor a shadow on one
@@ -84,3 +85,28 @@ def test_single_pixels_changed_are_read_as_without_a_memory(made, browser, monke
             changed[where] += alone != expected
     assert min(changed.values()) >= 2, changed
     assert worked[memory] < worked[None], worked  # though it read twice as many pictures
+
+
+@pytest.mark.parametrize("browser", [False, LINED_UP], ids=["exact", "browser"])
+def test_the_job_and_the_name_are_worked_out_once_while_they_look_the_same(browser, monkeypatch):
+    """And again for any pixel that changed: each reading is the one without a memory."""
+    clean = frame_with("level-41").pixels
+    names, seen = ("job", "character_name", "character_name_folded"), as_shown(clean, browser)
+    areas = {}
+    expected = analyse(seen, [status_bar.EXTENSION], areas, browser=bool(browser))
+    assert expected["job"].value == "Bandit"
+    counted, real, memory = [], kept._worked_out, kept.Kept()
+    monkeypatch.setattr(kept, "_worked_out", lambda *step: counted.append(1) or real(*step))
+    for _ in range(3):
+        assert analyse(seen, [status_bar.EXTENSION], browser=bool(browser), kept=memory) == expected
+    assert len(counted) == len(names)
+    random, others = np.random.default_rng(2), set()
+    for reader in ("job_text", "name_text"):
+        area = areas[reader]
+        for _ in range(25):
+            copy = seen.copy()
+            copy[area.y + random.integers(area.height), area.x + random.integers(60)] ^= np.uint8(random.choice((1, 16, 255)))
+            alone = analyse(copy, [status_bar.EXTENSION], browser=bool(browser))
+            assert analyse(copy, [status_bar.EXTENSION], browser=bool(browser), kept=memory) == alone
+            others |= {name for name in names if alone[name] != expected[name]}
+    assert "job" in others  # some of the pixels mattered

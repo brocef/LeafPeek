@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 import os
 import time
+from functools import cache
 
 import AppKit
 import objc
@@ -34,9 +35,13 @@ WEIGHTS = {"regular": "NSFontWeightRegular", "medium": "NSFontWeightMedium", "se
            "bold": "NSFontWeightBold"}
 
 
+@cache
 def font(face: str, weight: int, points: float):
     """`system`: the system font with equal-width digits; `mono`: the fixed-width system font, each at the named weight. Letters
-    missing from it come from macOS's own fallback."""
+    missing from it come from macOS's own fallback.
+
+    Each font is made once and held. macOS sometimes gives nothing for a font that was freed and is asked for again, which happens as soon as a pool
+    closes round each use (found 2026-12-25: after some hundred texts). There are few: one for each face, weight and size shown."""
     named = getattr(AppKit, WEIGHTS[look.weight_name(weight)])
     if face == "system":
         return AppKit.NSFont.monospacedDigitSystemFontOfSize_weight_(points, named)
@@ -44,8 +49,10 @@ def font(face: str, weight: int, points: float):
 
 
 def measure(text: str, face: str, weight: int, points: float) -> float:
-    """The width AppKit draws `text` at, in points."""
-    return AppKit.NSString.stringWithString_(text).sizeWithAttributes_({AppKit.NSFontAttributeName: font(face, weight, points)}).width
+    """The width AppKit draws `text` at, in points. A pool of its own frees what macOS hands out for it, about 900 bytes for each text
+    (`leafpeek.platform.mac.windows._window_list`); only the number leaves it."""
+    with objc.autorelease_pool():
+        return float(AppKit.NSString.stringWithString_(text).sizeWithAttributes_({AppKit.NSFontAttributeName: font(face, weight, points)}).width)
 
 
 def text_widths(texts) -> list[float]:
@@ -222,7 +229,7 @@ def _today_text(shape: Text, s: float, dx: float, dy: float) -> None:
     """A text as it was always drawn: fixed-width, medium, on its backing."""
     attributes = {AppKit.NSForegroundColorAttributeName: _colour(shape.colour),
                   AppKit.NSBackgroundColorAttributeName: _colour(shape.background) if shape.background else _colour(GLASS.hex, GLASS.opacity),
-                  AppKit.NSFontAttributeName: AppKit.NSFont.monospacedSystemFontOfSize_weight_(shape.size * s, AppKit.NSFontWeightMedium)}
+                  AppKit.NSFontAttributeName: font("mono", 500, shape.size * s)}
     text = AppKit.NSString.stringWithString_(shape.text)
     left = (shape.x + dx) * s - (text.sizeWithAttributes_(attributes).width if shape.right else 0)
     text.drawAtPoint_withAttributes_((left, (shape.y + dy) * s), attributes)
@@ -420,6 +427,12 @@ class MacCanvas(Canvas):
         return float(location.x), float(screens[0].frame().size.height - location.y)
 
     def show(self, window: GameWindow, shapes) -> None:
+        # What macOS hands out for a drawing is freed when this pool closes. Without one it stayed as long as LeafPeek ran: about 4 KB for
+        # each drawing, 10 times a second (`leafpeek.platform.mac.windows._window_list`). Its own windows and views are held by this canvas.
+        with objc.autorelease_pool():
+            self._show(window, shapes)
+
+    def _show(self, window: GameWindow, shapes) -> None:
         info = windows.window_info(window.id)
         if info is None or not info.get("kCGWindowIsOnscreen"):  # closed, minimised, or on another desktop
             self.hide()

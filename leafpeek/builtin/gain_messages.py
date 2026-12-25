@@ -188,6 +188,13 @@ def _layouts() -> tuple[_Layout, ...]:
 
 
 @per_set
+def _brighter() -> np.ndarray:
+    """One row for each of `_layouts`: multiplied with a line's brightness, pixel by pixel, it gives how much brighter the phrase's ink is than its shadow."""
+    shares = [layout.ink / layout.ink.sum() - layout.shadow / layout.shadow.sum() for layout in _layouts()]
+    return np.array(shares).reshape(len(shares), ROWS * WIDTH)
+
+
+@per_set
 def _digits() -> dict[str, np.ndarray]:
     return {c: font().draw(c, width=font().advance(c), start=0) for c in "0123456789" if font().can_draw(c)}
 
@@ -240,11 +247,18 @@ def _could_be_another(line: np.ndarray, columns: slice, digit: str, low: float) 
     return bool((((looks == others) & differ).sum(axis=(1, 2)) >= FOR_ANOTHER * many).any())
 
 
+BRIGHTER = 50  # how much brighter than its shadow a phrase's ink is at least
+
+
 def _phrase(line: np.ndarray) -> GainLine | None:
     light = line[..., 1:].min(axis=-1)
     best = None
-    for layout in _layouts():
-        if light[layout.ink].mean() - light[layout.shadow].mean() < 50:  # most places hold no such phrase, and this is quick to see
+    # One multiplication asks all the phrases at once. Its sums can differ from the exact ones below in their last digits, so it only rules out
+    # what is clearly under their limit, and they still decide.
+    for layout, brighter in zip(_layouts(), (_brighter() @ light.reshape(-1)).tolist()):
+        if brighter < BRIGHTER - 1:
+            continue
+        if light[layout.ink].mean() - light[layout.shadow].mean() < BRIGHTER:  # most places hold no such phrase, and this is quick to see
             continue
         strength = min(1.0, np.percentile(light[layout.ink], 5) / 255)  # some of the ink is always on something dark
         for colour in COLOURS if strength >= FAINTEST else ():
@@ -408,9 +422,9 @@ def _item(line: np.ndarray) -> GainLine | None:
     top = line[bracket][:, 1:].min() / 255
     for colour in COLOURS if top >= FAINTEST else ():
         for lower in (0.0, 0.03, 0.06, 0.11):  # the bracket may be on something bright
-            ink = _in_range(line, colour, top - lower)
-            if not ink[bracket].all():
+            if not _in_range(line[bracket], colour, top - lower).all():  # of the bracket alone first: most places hold no message
                 continue
+            ink = _in_range(line, colour, top - lower)
             start = _first_column(ink)
             if start is None:  # its beginning may be left of the area
                 continue

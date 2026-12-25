@@ -145,6 +145,69 @@ def test_a_minimised_window_is_still_followed_and_reported_minimized(monkeypatch
     assert windows.window_info(99999) is None
 
 
+def handed_out(kept):
+    """An object as macOS hands them out: freed when the innermost pool closes. A reference that does not hold it is added to `kept`."""
+    import AppKit
+    import objc
+
+    made = AppKit.NSObject.alloc().init()
+    made.retain().autorelease()
+    kept.append(objc.WeakRef(made))
+
+
+@pytest.mark.parametrize("ask", [lambda: windows.window_info(5), lambda: windows.windows_above(5), lambda: windows.MacWindowFinder().find_game_window()],
+                         ids=["one window", "the windows above it", "the search"])
+def test_what_the_system_hands_out_for_the_window_list_is_freed_at_once(monkeypatch, ask):
+    """Without a pool of its own each call left memory behind for as long as LeafPeek ran."""
+    kept = []
+
+    class HandsOut(QuartzSeenWhileMinimised):
+        def CGWindowListCopyWindowInfo(self, options, window_id):  # noqa: N802  (Quartz's name)
+            handed_out(kept)
+            return super().CGWindowListCopyWindowInfo(options, window_id)
+
+        def CGWindowListCreateDescriptionFromArray(self, ids):  # noqa: N802
+            handed_out(kept)
+            return super().CGWindowListCreateDescriptionFromArray(ids)
+
+    monkeypatch.setitem(sys.modules, "Quartz", HandsOut([entry(5, 0, 0, 1366, 796, onscreen=True)]))
+    assert ask()
+    assert len(kept) == 1 and kept[0]() is None
+
+
+def test_what_the_system_hands_out_for_the_screen_s_scale_is_freed_at_once(monkeypatch):
+    """The same for how many of the screen's pixels a point has. The screen is a made-up one."""
+    import AppKit
+
+    kept = []
+
+    class Screen:
+        def frame(self):
+            return AppKit.NSMakeRect(0, 0, 1800, 1169)
+
+        def backingScaleFactor(self):  # noqa: N802  (AppKit's name)
+            return 2
+
+    class Screens:
+        @staticmethod
+        def screens():
+            handed_out(kept)
+            return [Screen()]
+
+    monkeypatch.setattr(AppKit, "NSScreen", Screens)
+    scale = windows.MacWindowFinder().backing_scale(windows.window_from_info(entry(5, 0, 0, 1366, 796)))
+    assert type(scale) is float and scale == 2.0
+    assert len(kept) == 1 and kept[0]() is None
+
+
+def test_the_window_list_gives_python_s_own_values():
+    """Nothing of the system's leaves the pool. The list is the real one, which macOS gives without asking the player."""
+    plain = {bool, int, float, str}
+    for info in windows._window_list():
+        assert {type(value) for value in info.values()} <= plain | {dict}
+        assert {type(value) for value in info["kCGWindowBounds"].values()} == {float}
+
+
 GAME = {**entry(5, 0, 0, 1366, 796, onscreen=True), "kCGWindowOwnerPID": 50}
 
 
