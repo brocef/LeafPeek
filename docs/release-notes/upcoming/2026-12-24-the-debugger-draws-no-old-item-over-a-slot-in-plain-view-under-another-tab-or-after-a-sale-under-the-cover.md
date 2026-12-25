@@ -1,0 +1,1 @@
+The Debugger no longer draws an old item over an inventory slot or a shop's row where something else lies in plain view, under a tab that does not read, or on your side of an NPC's shop after something was bought or sold.

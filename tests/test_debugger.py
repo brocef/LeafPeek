@@ -691,6 +691,76 @@ def test_an_npc_shop_remembers_each_list_by_itself():
     assert not _remembered_rows(other_tab)
 
 
+def _with(state, name=None, part=None, **fields):
+    """The state with these fields of its value, and `part` as the inventory's part in sight."""
+    name = name or next(iter(state.values))
+    state.values[name] = Value({**state.values[name].value, **fields}, state.time, True)
+    if part is not None:
+        state.values["inventory_part"] = Value(part, state.time, True)
+    return state
+
+
+def test_an_old_item_is_never_drawn_over_a_slot_in_plain_view():
+    """An item without a name in LeafPeek's list took the slot: the reader says that nothing covers it. What was there is forgotten, also once the slot is covered again."""
+    other = {**_slot(1), "covered": False}
+    states = [_inventory(SLOTS, 1.0), _inventory([SLOTS[0], other, *SLOTS[2:]], 2.0), _inventory([SLOTS[0], {**_slot(1), "covered": True}, *SLOTS[2:]], 3.0)]
+    for last, said in ((2, "unknown"), (3, "covered")):
+        drawing = _in_turn(*states[:last])
+        assert not _remembered_rows(drawing) and (f"  2. {said}", main.RED) in _rows(drawing)
+
+
+@pytest.mark.parametrize("side", ["stock", "own"])
+def test_an_old_row_of_an_npc_shop_is_never_drawn_over_one_in_plain_view(side):
+    lists = {"stock": STOCK, "own": OWN}
+    hidden = {**lists, side: [lists[side][0], None, lists[side][2]]}
+    at = 1 if side == "stock" else 4
+    for covered, remembered in ((True, 1), (None, 1), (False, 0)):
+        drawing = _in_turn(_npc(STOCK, OWN, 1.0), _with(_npc(hidden["stock"], hidden["own"], 2.0), covered=[covered if n == at else None for n in range(6)]))
+        assert len(_remembered_rows(drawing)) == remembered, covered
+
+
+def test_a_tab_that_does_not_read_shows_no_old_item_and_takes_none_into_the_next_tab():
+    covered = [SLOTS[0], _slot(1), *SLOTS[2:]]
+    other = [_slot(0, "Leaf", 9), _slot(1), *[_slot(n, empty=True) for n in range(2, 30)]]
+    unread = _inventory(covered, 2.0, tab=None)
+    assert not _remembered_rows(_in_turn(_inventory(SLOTS, 1.0), unread))
+    assert not _remembered_rows(_in_turn(_inventory(SLOTS, 1.0), _inventory([_slot(n) for n in range(30)], 2.0, tab=None), _inventory(other, 3.0, tab="etc")))
+    # the same tab again: nothing says that it changed
+    assert _remembered_rows(_in_turn(_inventory(SLOTS, 1.0), unread, _inventory(covered, 3.0))) == ["  2. 3 × Blue Potion, from 2 s ago"]
+
+
+def test_empty_slots_that_agree_do_not_say_that_the_list_stood_still():
+    """Two rows of a tab can have their empty slot in the same place."""
+    full = [*[_slot(n, f"Thing {n}", 1) for n in range(29)], _slot(29, empty=True)]
+    assert not _remembered_rows(_in_turn(_inventory(full, 1.0), _inventory([*[_slot(n) for n in range(29)], full[29]], 2.0)))
+    assert len(_remembered_rows(_in_turn(_inventory(full, 1.0), _inventory([full[0], *[_slot(n) for n in range(1, 29)], full[29]], 2.0)))) == 28
+
+
+def test_an_old_slot_goes_when_another_part_of_the_tab_is_in_sight():
+    """The same two items stand in the same places of both parts, so the slots alone would not say it."""
+    covered = [SLOTS[0], _slot(1), *SLOTS[2:]]
+    first, other, unread = _with(_inventory(SLOTS, 1.0), part=15), _with(_inventory(covered, 3.0), part=90), _inventory(covered, 2.0)
+    assert not _remembered_rows(_in_turn(first, other))
+    assert len(_remembered_rows(_in_turn(first, unread))) == 1  # the bar is covered as well: the slots that agree decide
+    assert not _remembered_rows(_in_turn(first, unread, other)), "the part from before the bar was covered is forgotten"
+    assert len(_remembered_rows(_in_turn(first, unread, _with(_inventory(covered, 3.0), part=15)))) == 1
+
+
+def test_an_npc_shop_s_own_side_is_forgotten_once_the_mesos_changed():
+    """The third row was sold under the cover, and the one below moved up into it. The rows above it still agree."""
+    own = [*OWN, _ware("Leaf", 5, 1)]
+    def shop(own, mesos, time, stock=STOCK):
+        return _with(_npc(stock, own, time), mesos=mesos)
+
+    covered = [*OWN[:2], None, None]
+    assert len(_remembered_rows(_in_turn(shop(own, 100, 1.0), shop(covered, 100, 2.0)))) == 2
+    assert not _remembered_rows(_in_turn(shop(own, 100, 1.0), shop(covered, 140, 2.0)))
+    assert len(_remembered_rows(_in_turn(shop(own, 100, 1.0), shop(covered, None, 2.0)))) == 2  # the mesos are covered as well
+    assert not _remembered_rows(_in_turn(shop(own, 100, 1.0), shop(covered, None, 2.0), shop(covered, 140, 3.0)))
+    # what the shop sells stands still
+    assert _remembered_rows(_in_turn(shop(own, 100, 1.0), shop(own, 140, 2.0, [STOCK[0], None, STOCK[2]]))) == ["  2. Opal, 20 mesos, from 1 s ago"]
+
+
 @pytest.mark.parametrize("kind", ["inventory slot", "NPC shop row"])
 def test_a_hidden_count_is_remembered(kind):
     """Criterion 10: the pointer's hand hides the digits (the owner's Windows task captures 6 and 8), so the name is read and

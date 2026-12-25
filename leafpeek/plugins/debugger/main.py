@@ -56,8 +56,22 @@ class Remembered:
         self.player_shop.follow(state)
         self.slots.follow(state)
 
-    def keep(self, name: str, key: tuple, picture: list, read_at: float, shifts: Iterable[int] | None = None) -> list[covered.Kept]:
-        self.memories[name], kept = covered.remember(self.memories.get(name), key, picture, read_at, _same, _complete, shifts)
+    def keep(self, name: str, tab: Any, others: tuple, picture: list, in_view: Sequence[bool], read_at: float, shifts: Iterable[int] | None = None) -> list[covered.Kept]:
+        """The rule of `leafpeek.helpers.covered`, and four of the Debugger's own, since these lists have no title and change under the cover:
+
+        - while the tab does not read nothing old is drawn, and the memory waits for a picture in which it does;
+        - `others`, which say as well that the list is another one or has changed, count from when each was last read: one that is covered now and then reads otherwise is a change;
+        - empty places that agree do not say that the list stood still;
+        - a place in plain view (`in_view`) that does not read never shows what was there, which is forgotten."""
+        if tab is None:
+            return [(entry, place, read_at, False) for entry, place in picture]
+        memory, key = self.memories.get(name), (tab, *others)
+        if covered.unmoved(memory, key, picture, _same, shifts) and any(not now.get("empty") for now, _ in covered.pairs(memory.places, picture, 0)):
+            key = tuple(then if now is None else now for now, then in zip(key, memory.key))
+            memory.places = [(None, *place[1:]) if seen and entry is None else place for (entry, _), place, seen in zip(picture, memory.places, in_view)]
+        else:
+            memory = None
+        self.memories[name], kept = covered.remember(memory, key, picture, read_at, _same, _complete, shifts)
         return kept
 
     def forget(self, value: str) -> None:
@@ -232,16 +246,19 @@ def _picture(raw: list, read: Callable[[Mapping[str, Any]], bool] = bool) -> lis
     return [(entry if entry and read(entry) else None, entry.get("place") if entry else None) for entry in raw]
 
 
-def _remembered(name: str, value: Mapping[str, Any], read_at: float, memory: Remembered) -> dict[str, Sequence[Any]]:
-    """What each list of a value keeps from the memory, as the drawing function of `name` takes it."""
+def _remembered(name: str, value: Mapping[str, Any], read_at: float, memory: Remembered, part: str | int | None = None) -> dict[str, Sequence[Any]]:
+    """What each list of a value keeps from the memory, as the drawing function of `name` takes it. `part`: as `inventory` takes it."""
     if name == "player_shop":
         return {"kept": memory.player_shop.rows}
     if name == "shop":  # its two lists scroll separately; these keys are weak, and forgetting a shop not drawn separates shops
-        return {"kept_stock": memory.keep("shop.stock", (value["buy_back"],), _picture(value["stock"]), read_at),
-                "kept_own": memory.keep("shop.own", (value["own_tab"],), _picture(value["own"]), read_at)}
+        stock, own = _picture(value["stock"]), _picture(value["own"])
+        in_view = [over is False for over in _covered(value, len(stock) + len(own))]
+        # what is sold leaves its row to the one below; nothing else says so while both are covered
+        return {"kept_stock": memory.keep("shop.stock", value["buy_back"], (), stock, in_view[:len(stock)], read_at),
+                "kept_own": memory.keep("shop.own", value["own_tab"], (value["mesos"],), own, in_view[len(stock):], read_at)}
     if name == "inventory":
         n = len(value["slots"])
-        return {"kept": memory.keep("inventory", (value["tab"],), _picture(value["slots"], _slot_read), read_at,
+        return {"kept": memory.keep("inventory", value["tab"], (part,), _picture(value["slots"], _slot_read), [slot.get("covered") is False for slot in value["slots"]], read_at,
                                     [k for k in range(-(n - 1), n) if k % COLUMNS == 0])}
     return {}
 
@@ -333,12 +350,14 @@ def items(state: State, memory: Remembered | None = None) -> Iterator[When]:
                 memory.forget(name)
             continue
         found = state.values[name]
+        part = state.values.get("inventory_part") if name == "inventory" else None
+        part = part.value if part is not None and _current(state, part) else None
         # A value not read in the last picture (during an identity check) leaves the memory as it is
-        given = {} if memory is None or not found.visible else _remembered(name, found.value, found.read_at, memory)
+        given = {} if memory is None or not found.visible else _remembered(name, found.value, found.read_at, memory, part)
         if given:
             given["now"] = state.time
-        if name == "inventory" and (part := state.values.get("inventory_part")) is not None and _current(state, part):
-            given["part"] = part.value
+        if part is not None:
+            given["part"] = part
         if name == "player_shop":  # it tells the player's own shop by the character's name
             # the last name read, also while the status bar is hidden: it changes only with the character, and the core
             # forgets it then. The Market Analyzer takes it the same way, so the two agree.
