@@ -14,6 +14,7 @@ export const countdownWords = (left: number): string => (left > 0 ? `The picture
 
 export const THIS_IS_SENT = "This is what will be sent. LeafPeek has covered all that it does not know to be harmless. Is somebody's name still in it? Draw over it to cover it.";
 export const DRAW_A_FRAME = "Draw a frame around what does not read. Only what is inside is added. Keep other players' names and chat out of it: LeafPeek does not know every name in this picture, so look for them yourself.";
+export const NOTHING_SHOWN = "The covered picture shows nothing. Draw a frame yourself, or send the report without a picture.";
 export const NOTHING_KNOWN = "LeafPeek has covered no names here, since it knows nothing in this picture. Look for them yourself.";
 export const SHOW_MORE = "Show one more part";
 export const ADD_NOTHING = "Add no part";
@@ -26,7 +27,6 @@ export const TAKE_ANOTHER = "Take another";
 export const LEAVE_IT_OUT = "Leave the picture out";
 export const WHO_SEES_IT = "Whoever runs LeafPeek looks at it. It is deleted when the report is dealt with, after 28 days at the latest. You can delete it yourself in your profile.";
 export const MAY_TAKE_LONGER = "The privacy notice says when it can take longer.";
-export const ALONE = "Without a frame the report goes without a picture.";
 export const CHOOSE_FIRST = "Draw the frame, or add no part, before you send.";
 export const KEEP_OR_DRAW = "Draw another in the place of the part that is there, or keep that one, before you send.";
 export const STILL_GOES = "The picture is left out. The details above still go with your report, as LeafPeek read them when the picture was taken.";

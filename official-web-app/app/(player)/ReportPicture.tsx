@@ -4,7 +4,7 @@ import { Alert } from "../Problem.tsx";
 import { prepareSound } from "./picture-sound.ts";
 import { keepWishes, SECONDS, wishesOf } from "./picture-wishes.ts";
 import { boxBetween, hasSomething, largestFrame, pixelsOf, type PictureState, type Point, type ReportPicture, type Shown } from "./report-picture.ts";
-import { A_PICTURE, ABOUT_DESCRIPTIONS, ADD_A_PICTURE, ADD_NOTHING, ALONE, CANCEL, CHOOSE_FIRST, countdownWords, DRAW_A_FRAME, KEEP_OR_DRAW, KEEP_THE_PART, LEAVE_IT_OUT, LOOK_CLOSELY, MAY_TAKE_LONGER, NOTHING_KNOWN, PAGE_WIDE, REAL_SIZE, SHOW_MORE, STILL_GOES, TAKE_ANOTHER, TAKE_IT,
+import { A_PICTURE, ABOUT_DESCRIPTIONS, ADD_A_PICTURE, ADD_NOTHING, CANCEL, CHOOSE_FIRST, countdownWords, DRAW_A_FRAME, KEEP_OR_DRAW, KEEP_THE_PART, LEAVE_IT_OUT, LOOK_CLOSELY, MAY_TAKE_LONGER, NOTHING_KNOWN, NOTHING_SHOWN, PAGE_WIDE, REAL_SIZE, SHOW_MORE, STILL_GOES, TAKE_ANOTHER, TAKE_IT,
   TAKE_IT_IN, THIS_IS_SENT, TOO_LARGE, UNDO, WHO_SEES_IT, WITH_A_SOUND, WRONG } from "./report-picture-words.ts";
 
 /** @param part the player's part of the browser's storage, where delay and sound are remembered
@@ -64,8 +64,8 @@ function Preview({ picture, state, again, closed }: { picture: ReportPicture; st
   const share = (part: number, whole: number) => `${(100 * part) / whole}%`;
   return (
     <>
-      {!found && <Alert text={NOTHING_KNOWN} />}
-      <p className="lp-card-text">{adds ? `${DRAW_A_FRAME} ${frame ? KEEP_OR_DRAW : found ? CHOOSE_FIRST : ALONE}` : THIS_IS_SENT}</p>
+      {!found && <Alert text={frame ? NOTHING_KNOWN : `${NOTHING_SHOWN} ${NOTHING_KNOWN}`} />}
+      <p className="lp-card-text">{adds ? [DRAW_A_FRAME, frame ? KEEP_OR_DRAW : found && CHOOSE_FIRST].filter(Boolean).join(" ") : THIS_IS_SENT}</p>
       <div className="site-preview" tabIndex={0} role="region" aria-label={A_PICTURE}>
         <div className={real ? undefined : "site-page-wide"}>
           <canvas ref={canvas} width={width} height={height} onPointerDown={(event) => { if (closed) return; event.currentTarget.setPointerCapture(event.pointerId); setDrawn({ from: at(event), to: at(event) }); }}
