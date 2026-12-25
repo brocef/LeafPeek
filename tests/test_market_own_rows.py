@@ -161,11 +161,11 @@ def test_made_up_shops_left_open_record_no_sale_too_many():
     assert recorded > 400
 
 
-def played(*pictures):
-    """The parts of the own shop's visit from single pictures, each its rows as given."""
+def played(*pictures, whole=False):
+    """The parts of the own shop's visit from single pictures, each its rows as given; with `whole`, of a list too short to scroll."""
     parts, visits = [], Visits(parted=lambda _: True)
     for now, rows in enumerate(pictures):
-        parts += [visit for visit, ended in visits.see(shop(rows, top=True), {}, now) if ended]
+        parts += [visit for visit, ended in visits.see(shop(rows, top=True, bottom=True if whole else None), {}, now) if ended]
     return parts + [visits.open]
 
 
@@ -206,6 +206,40 @@ def test_a_first_reading_waits_for_its_row_too():
     assert sales(played(covered, first, *[covered, first] * 2, *[covered, sold] * 2)) == [3]
 
 
+def test_a_reading_waits_while_two_pictures_confirm_other_rows():
+    """The second picture confirms the first five rows, and covers the last one, which the first had read. Six different items, seldom covered: the
+    last row's count is known once it is read again."""
+    first, sold, covered = BELOW[:5] + opals(5), BELOW[:5] + opals(3), BELOW[:5] + opals(None)
+    parts = played(first, covered, first, sold, sold, sold)
+    assert sales(parts) == [2] and parts[1].started == 3
+    assert sales(played(covered, first, covered, first, sold, sold)) == [2]  # read by the second picture alone
+    assert sales(played(first, covered, sold, sold, sold)) == []  # its first count was read once only
+    assert len(played(first, covered, BELOW[:5], first)) == 1  # one picture with a row less, which says nothing of the row that waits
+
+
+def test_a_change_waits_while_two_pictures_confirm_a_row_not_read_before():
+    before, sold = opals(5) + BELOW[:4], opals(3) + BELOW[:4]
+    parts = played(before + [None], before + [None], sold + [None], opals(None) + BELOW[:5], opals(None) + BELOW[:5], sold + BELOW[4:5])
+    assert sales(parts) == [2] and parts[1].started == 2
+
+
+def test_a_sale_has_the_time_of_its_own_reading():
+    """Not that of a row misread long before, nor of one read for the first time long before."""
+    before, sold = opals(5) + BELOW[:5], opals(5) + [row("Garnet", 100, 3)] + BELOW[1:5]
+    hidden, garnet_hidden = opals(None) + BELOW[:5], opals(5, None) + BELOW[1:5]
+    parts = played(before, before, opals(3) + BELOW[:5], *[hidden] * 37, opals(None) + sold[1:], garnet_hidden, sold, sold)
+    assert sales(parts, "Garnet") == [2] and sales(parts) == [0] and parts[1].started == 40
+    parts = played(hidden, hidden, before, *[hidden] * 37, opals(None) + sold[1:], sold, sold)
+    assert sales(parts, "Garnet") == [2] and parts[1].started == 40
+
+
+def test_a_row_put_in_long_before_does_not_date_a_sale():
+    """A short list: the third row was put in and read once, then covered until the second one is sold from."""
+    before, after = opals(5) + BELOW[:1], opals(5) + [row("Garnet", 100, 3)]
+    parts = played(before, before, before + BELOW[1:2], *[before + [None]] * 37, after + [None], after + BELOW[1:2], after + BELOW[1:2], whole=True)
+    assert sales(parts, "Garnet") == [2] and parts[1].started == 40
+
+
 def test_a_sale_that_covered_rows_leave_undecided_waits_for_them():
     """The first row shows as many as the second one had, with all below it covered: sold from, or taken out, and the second one moved up?"""
     before, seen = opals(5, 3) + BELOW[:4], opals(3) + [None] * 5
@@ -213,6 +247,9 @@ def test_a_sale_that_covered_rows_leave_undecided_waits_for_them():
     parts = played(before, before, *[seen] * 4, opals(3, 3) + BELOW[:4])
     assert sales(parts) == [2] and parts[1].started == 2
     assert sales(played(before, before, *[seen] * 4, *[opals(3) + BELOW[:5]] * 2)) == [0]
+    last = [row("Amethyst", 400, 2)]  # another row's change, read once before, waits meanwhile
+    parts = played(before, before, before[:5] + last, seen, seen, opals(3, 3) + BELOW[:3] + last)
+    assert sales(parts) == [2] and sales(parts, "Amethyst") == [3]
 
 
 def test_made_up_runs_with_rows_covered_now_and_then_record_no_sale_too_many():

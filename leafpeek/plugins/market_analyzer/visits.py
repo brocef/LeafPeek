@@ -24,7 +24,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Container, Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, NamedTuple
 
 from leafpeek.builtin.player_shop import ROWS
 from leafpeek.plugin import same_name
@@ -175,9 +175,38 @@ def confirmed(top: Picture | None, held: Picture, now: Picture) -> Picture | Non
     return view
 
 
-def filled(picture: Picture, other: Picture | None) -> Picture:
+def filled(picture: Picture, other: Picture) -> Picture:
     """The picture, with what `other` reads at the places that it does not. Both have as many places."""
-    return picture if other is None else [old if new is None else new for new, old in zip(picture, other)]
+    return [old if new is None else new for new, old in zip(picture, other)]
+
+
+class Waiting(NamedTuple):
+    """Rows read and not confirmed yet, place by place, each with the time since when it was read so. Two that are put together have as many places."""
+    rows: Picture
+    since: list[float]
+
+    def over(self, older: Waiting | None) -> Waiting:
+        """With what `older` reads at the places that this one does not. A row that both read alike is as old as in `older`."""
+        if older is None:
+            return self
+        keep = [new is None or old is not None and _shows(old) == _shows(new) for new, old in zip(self.rows, older.rows)]
+        return Waiting(filled(self.rows, older.rows), [old if kept else new for kept, new, old in zip(keep, self.since, older.since)])
+
+    def at(self, picture: Picture) -> Waiting:
+        """Only what lies at the places that the picture reads."""
+        return Waiting([None if new is None else row for row, new in zip(self.rows, picture)], self.since)
+
+    def without(self, picture: Picture, top: Picture | None) -> Waiting | None:
+        """Only what lies at the places that the picture does not read, or None when that is no news for the view."""
+        rest = [row if new is None else None for row, new in zip(self.rows, picture)]
+        return Waiting(rest, self.since) if any(row is not None for row in rest) and news(top, rest) else None
+
+    def began(self, top: Picture, view: Picture) -> float:
+        """When the first of the changes between two views was read: of the rows that the old one knew, or of all when their number is another."""
+        if len(top) != len(view):
+            return min(self.since)
+        return min(since for old, new, since in zip(top, view, self.since)
+                   if old is not None and new is not None and old is not PAST_END and _shows(old) != _shows(new))
 
 
 def own_shop(visit: Visit) -> bool:
@@ -217,8 +246,8 @@ class Visit:
     written: float = float("-inf")
     player: str | None = None  # the character's name, as last known during the visit, with I and l as one letter
     top: Picture | None = None  # the top view: the rows of the list's first places, each read alike in two pictures in a row
-    held: tuple[float, Picture] | None = None  # a picture at the top with news for the view, with its time, until confirmed
-    earlier: tuple[float, Picture] | None = None  # what was read, and not confirmed, at the places that `held` does not read
+    held: Waiting | None = None  # a picture at the top with news for the view, until confirmed
+    earlier: Waiting | None = None  # what was read, and not confirmed, at the places that `held` does not read
     last: Counter = field(default_factory=Counter)  # the rows read in the visit's newest picture
     stacks: list[Stack] = field(default_factory=list)  # the rows read alike in two pictures in a row, each known through its counts
     order: dict[Row, None] = field(default_factory=dict)  # every row so read, as first seen: the order in which they are stored
@@ -361,31 +390,31 @@ class Visits:
         changes a place the view held, the part is written as finished and the next part begins with the new view. A
         picture with no news drops what is held of the places that it reads (a misreading in one picture makes nothing); one with news
         that does not confirm the held one is held in its place. A place that a picture does not read keeps what was last read there,
-        and the next picture that reads it is compared with that."""
-        began, held = visit.held or (now, None)
-        if visit.earlier is not None and len(visit.earlier[1]) == len(picture):
-            seen, waiting = visit.earlier
-            again = [None if new is None else old for old, new in zip(waiting, picture)]  # the places read now
-            if held is not None and news(visit.top, again):
-                began = min(began, seen)
-            held = filled(held, again) if held is not None and len(held) == len(picture) else held
-        view = None if held is None else confirmed(visit.top, held, picture)
+        and the next picture that reads it is compared with that, also when two pictures confirm other places meanwhile. Each reading has
+        its own time, so that a change has the time of the first reading of a row that changed, and not of one that never was confirmed."""
+        held, earlier = (kept if kept is not None and len(kept.rows) == len(picture) else None for kept in (visit.held, visit.earlier))
+        if earlier is not None:
+            again = earlier.at(picture)
+            held = again if held is None else held.over(again)
+        view = None if held is None else confirmed(visit.top, held.rows, picture)
         if view is None or view == visit.top:  # not alike, or what is new was read in one of the two only
             return visit, self._hold(visit, picture, now)
-        found, together = SAME if visit.top is None else change(visit.top, view), filled(picture, held)
+        found, together = SAME if visit.top is None else change(visit.top, view), Waiting(picture, [now] * len(picture)).over(held)
         if found == IN_PLACE:
             several = {kind for kind, times in visit.kinds().items() if times > 1}
-            if rows_moved_up(visit.top, together, several):  # perhaps no sale at all: a row may have been taken out
-                if not rows_moved_up(visit.top, filled(together, visit.top), several):  # but not if the places not read are as before: they decide it
-                    visit.held, visit.earlier = (began, together), None
+            if rows_moved_up(visit.top, together.rows, several):  # perhaps no sale at all: a row may have been taken out
+                if not rows_moved_up(visit.top, filled(together.rows, visit.top), several):  # but not if the places not read are as before: they decide it
+                    visit.held, visit.earlier = together, earlier and earlier.without(together.rows, visit.top)
                     return visit, self._rows(None)
                 found = OTHERWISE
+        both = [new if old is not None and new is not None else None for old, new in zip(held.rows, picture)]
         visit.held = visit.earlier = None
         if found == SAME:  # only places never read before are taken
-            visit.top = view
-            return visit, self._rows([row for row, old, new in zip(view, held, picture) if old is not None and new is not None])
+            visit.top, visit.earlier = view, together.over(earlier).without(both, view)
+            return visit, self._rows([row for row, read in zip(view, both) if read is not None])
+        began = held.began(visit.top, both)
         if found == OTHERWISE:  # the list itself changed: what the old view held at an unread place is not kept
-            view = [new if old is not None and new is not None else None for old, new in zip(held, picture)]
+            view = both
         visit.seen = began  # the part lasted until the change was first seen
         out.append((visit, True))
         part = Visit(visit.seller, visit.title, visit.server, visit.channel, visit.map, began, now, player=visit.player,
@@ -396,16 +425,16 @@ class Visits:
 
     def _hold(self, visit: Visit, picture: Picture, now: float) -> Counter:
         """After a picture at the top that confirms nothing: what is held from now on, and the rows to gather."""
-        began, waiting = now, None
+        waiting = None
         for kept in (visit.earlier, visit.held):  # the newer one last, whose readings count
-            if kept is not None and visit.top is not None and len(kept[1]) == len(visit.top) == len(picture):
-                began, waiting = min(began, kept[0]), filled(kept[1], waiting)
+            if kept is not None and visit.top is not None and len(kept.rows) == len(visit.top) == len(picture):
+                waiting = kept.over(waiting)
+        read = Waiting(picture, [now] * len(picture))
         if news(visit.top, picture):
-            unread = waiting and [old if new is None else None for old, new in zip(waiting, picture)]
-            visit.held, visit.earlier = (now, picture), (began, unread) if unread and news(visit.top, unread) else None
+            visit.held, visit.earlier = read, waiting and waiting.without(picture, visit.top)
             return self._rows(None)
-        together = filled(picture, waiting)
-        visit.held, visit.earlier = (began, together) if news(visit.top, together) else None, None
+        together = read.over(waiting)
+        visit.held, visit.earlier = together if news(visit.top, together.rows) else None, None
         return self._rows([row for row, new in zip(visit.top, picture) if new is not None])
 
     @staticmethod
