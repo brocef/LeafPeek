@@ -9,3 +9,5 @@ After a side review of round 1:
 - `docs/design.md` and the rules' page say that an unread part or unread mesos hide nothing.
 
 **Counted again** on the stored pictures: the same as in round 1. The same 14 places go, and none comes new.
+
+The reviewer read this round too and found no old item drawn against what was seen. Three lines without a test got one.

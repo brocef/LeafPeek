@@ -8,4 +8,7 @@ The Debugger's memory of the inventory and an NPC's shop (`Remembered.keep`) get
 3. **A slot or row in plain view that does not read** (`covered` False) is drawn as not read, and what was there is forgotten.
 4. **The mesos read otherwise** than when they were last read: the own side of an NPC's shop is forgotten. Its stock is not.
 
+**Known and accepted:** without its tab a picture names a few items otherwise, those that share their picture with an item of another tab, and some shortened names. That counts as a change, so a covered place can then stay hidden
+until it is read again.
+
 **Too strict** would be a rule that hides many true ones. Counted on the stored pictures before and after.

@@ -761,6 +761,25 @@ def test_with_every_item_covered_the_old_ones_wait_for_one_that_reads(last):
     assert len(_remembered_rows(_in_turn(_inventory(full, 1.0), all_covered, _inventory([full[0], *[_slot(n) for n in range(1, 29)], last], 3.0)))) == 28
 
 
+def test_an_item_that_reads_for_the_first_time_does_not_say_that_the_others_stood_still():
+    full = [_slot(0), *[_slot(n, f"Thing {n}", 1) for n in range(1, 29)], _slot(29, empty=True)]
+    drawing = _in_turn(_inventory(full, 1.0), _inventory([_slot(0, "Leaf", 1), *[_slot(n) for n in range(1, 29)], full[29]], 2.0))
+    assert not _remembered_rows(drawing)
+
+
+def test_mesos_first_read_without_the_tab_count_from_then_on():
+    own = [OWN[0], None, OWN[2]]
+    first, unread = _npc(STOCK, OWN, 1.0), _with(_npc(STOCK, own, 2.0, own_tab=None), mesos=100)
+    for mesos, remembered in ((100, 1), (140, 0)):
+        assert len(_remembered_rows(_in_turn(first, unread, _with(_npc(STOCK, own, 3.0), mesos=mesos)))) == remembered, mesos
+
+
+def test_a_list_of_another_length_ends_the_old_one_also_without_the_tab():
+    own = [OWN[0], None, OWN[2]]
+    longer = _npc(STOCK, [*own, _ware("Leaf", 5, 1)], 2.0, own_tab=None)
+    assert not _remembered_rows(_in_turn(_npc(STOCK, OWN, 1.0), longer, _npc(STOCK, own, 3.0)))
+
+
 def test_a_row_in_plain_view_still_tells_that_the_list_stood_still():
     """Only the third row rules out that the list moved by two."""
     own = [_ware(name, 5) for name in ("Leaf", "Hat", "Cap", "Hat", "Shoe", "Hat")]
