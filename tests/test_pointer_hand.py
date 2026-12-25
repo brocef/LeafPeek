@@ -348,7 +348,7 @@ def searched_in_full(area):
     if int(own.sum()) < pointer.HAND_SEEN:
         return []
     padded, out, found = np.pad(own.astype(np.float32), pointer.OUT), pointer.OUT, []
-    for (name, solid, picture, mine, *_), own_in in zip(forms, pointer._inside(height, width)[0]):
+    for (name, solid, picture, mine, *_), own_in in zip(forms, (table[:, :] for table in pointer._inside(height, width)[0])):
         got = cv2.matchTemplate(padded, mine.astype(np.float32), cv2.TM_CCORR)
         for y, x in zip(*np.nonzero((got >= own_in - 0.5) & (own_in >= pointer.HAND_SEEN - 0.5))):
             top, left = int(y) - out, int(x) - out
@@ -383,3 +383,24 @@ def test_the_first_test_finds_what_a_search_in_full_finds():
         assert pointer.search(area) == expected, n
         found += bool(expected)
     assert found >= 50  # the hands were found often enough for the comparison to mean something
+
+
+def test_the_counts_inside_an_area_are_those_of_a_correlation_over_it():
+    """For any size, though only an area of 32 by 32 is counted: as whole tables, parts of them, and single placements. And as a fact about sizes: they take
+    no more room however many there were, where each size once took a table of its own for every form."""
+    forms, random = pointer._forms()[0], np.random.default_rng(3)
+    sizes = [(1, 1), (31, 32), (32, 33), (33, 31), (63, 64), (5, 300), (407, 492), *random.integers(1, 200, (20, 2)).tolist()]
+    for height, width in sizes:
+        padded = pointer._padded(np.ones((height, width), bool))
+        for which, tables in zip((3, 1), pointer._inside(height, width)):
+            form = int(random.integers(len(forms)))
+            table, whole = tables[form], np.rint(cv2.matchTemplate(padded, forms[form][which].astype(np.float32), cv2.TM_CCORR))
+            assert table.shape == whole.shape and np.array_equal(table[:, :], whole)
+            top, left = int(random.integers(whole.shape[0])), int(random.integers(whole.shape[1]))
+            assert np.array_equal(table[top:top + 40, left:left + 9], whole[top:top + 40, left:left + 9]) and table[top, left] == whole[top, left]
+            ys, xs = random.integers(whole.shape[0], size=30), random.integers(whole.shape[1], size=30)
+            assert np.array_equal(table[ys, xs], whole[ys, xs])
+        fewest = np.minimum.reduce([table[:, :] for table in pointer._inside(height, width)[0]])
+        assert np.array_equal(pointer._fewest_inside(height, width), np.maximum(fewest, pointer.HAND_SEEN))
+    large = [pointer._small_inside(min(height, 32), min(width, 32)) for height, width in ((407, 492), (1440, 2560), (33, 900))]
+    assert large[0] is large[1] is large[2]

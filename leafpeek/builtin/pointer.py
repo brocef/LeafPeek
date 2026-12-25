@@ -17,6 +17,7 @@ import functools
 from collections.abc import Callable
 from functools import cache, lru_cache
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
@@ -94,16 +95,41 @@ def _padded(mask: np.ndarray) -> np.ndarray:
     return found
 
 
-@lru_cache(maxsize=32)  # window sizes are few; a size from elsewhere must not grow it without end
-def _inside(height: int, width: int) -> tuple[list[np.ndarray], list[np.ndarray], list[np.ndarray]]:
+class _Inside:
+    """How many pixels of a part of a form fall inside an area, at each placement (as `cv2.matchTemplate` gives them over the padded area): `[y, x]`, for
+    numbers, slices or arrays of both.
+
+    That depends only on how much of the 32 by 32 square is cut off, so the placements of any larger area have the counts of an area of 32 by 32. Only those
+    are held, 16 KB; a whole table takes 4 bytes for each placement. There were 27 for each size of area, 20 MB for a shop's window, and an area cut from
+    the picture at a description has a new size nearly every time: LeafPeek held 600 MB more after some minutes with the mouse on equipment (2026-12-25)."""
+
+    def __init__(self, counts: np.ndarray, height: int, width: int) -> None:
+        self._counts, self.shape = counts, (height + OUT, width + OUT)
+
+    def __getitem__(self, at: tuple[Any, Any]) -> np.ndarray:
+        rows, columns = (_as_in_a_small_area(length)[one] for one, length in zip(at, self.shape))
+        return self._counts[rows][:, columns] if isinstance(at[0], slice) else self._counts[rows, columns]
+
+
+@lru_cache(maxsize=64)
+def _as_in_a_small_area(placements: int) -> np.ndarray:
+    """For each of so many placements along an area, the one along an area of at most SIZE where as much is cut off, at the same end."""
+    here = np.arange(placements)
+    return np.minimum(here, np.maximum(OUT, here - max(0, placements - OUT - SIZE)))
+
+
+@lru_cache(maxsize=32)
+def _small_inside(height: int, width: int) -> tuple[list[np.ndarray], list[np.ndarray], list[np.ndarray]]:
+    """`_inside` for an area of at most SIZE by SIZE. Counts are whole numbers, and a correlation can be a little off them on some computers."""
+    inside, forms = _padded(np.ones((height, width), bool)), _forms()[0]
+    return tuple([np.rint(cv2.matchTemplate(inside, part.astype(np.float32), cv2.TM_CCORR)) for part in parts]
+                 for parts in ([form[3] for form in forms], [form[1] for form in forms], [form[4][BLACK] for form in forms]))
+
+
+def _inside(height: int, width: int) -> tuple[list[_Inside], list[_Inside], list[_Inside]]:
     """Per form and placement, how many of its own pixels, of all its pixels, and of its black outline pixels fall inside an
     area of this size."""
-    inside = _padded(np.ones((height, width), bool))
-    forms = _forms()[0]
-    own = [cv2.matchTemplate(inside, form[3].astype(np.float32), cv2.TM_CCORR) for form in forms]
-    every = [cv2.matchTemplate(inside, form[1].astype(np.float32), cv2.TM_CCORR) for form in forms]
-    outline = [cv2.matchTemplate(inside, form[4][BLACK], cv2.TM_CCORR) for form in forms]
-    return own, every, outline
+    return tuple([_Inside(counts, height, width) for counts in every] for every in _small_inside(min(height, SIZE), min(width, SIZE)))
 
 
 def _near(area: np.ndarray, colour: tuple[int, int, int], limit: int) -> np.ndarray:
@@ -255,7 +281,7 @@ def _best(shared: list[tuple[float, str, int, int]], clearly: bool = False) -> l
 
 def _browser_placements(area: np.ndarray, rough: tuple[np.ndarray, np.ndarray, np.ndarray], near: dict[tuple[int, int, int], np.ndarray],
                         name: str, mine: np.ndarray, by_colour: dict[tuple[int, int, int], np.ndarray],
-                        own_in: np.ndarray, every_in: np.ndarray, outline_in: np.ndarray) -> list[tuple[float, str, int, int]]:
+                        own_in: _Inside, every_in: _Inside, outline_in: _Inside) -> list[tuple[float, str, int, int]]:
     """In a browser's pictures, one form's placements that fit the area, each with its share (`search`). `rough`: where the
     area is dark, where it is near white, and where it is near one of the forms' own colours, each padded; `near`: each
     colour's padded mask, made when first needed and kept for the other forms.
@@ -266,12 +292,12 @@ def _browser_placements(area: np.ndarray, rough: tuple[np.ndarray, np.ndarray, n
     they would (`_by_counting`), with the same correlations over the same boxes as before there was a quicker way, so the hands
     found are the same on any computer."""
     own_got = cv2.matchTemplate(rough[2], mine.astype(np.float32), cv2.TM_CCORR)
-    candidates = (own_got >= HAND_SHARE * own_in - 0.5) & (own_got >= HAND_SEEN - 0.5)
+    candidates = (own_got >= HAND_SHARE * own_in[:, :] - 0.5) & (own_got >= HAND_SEEN - 0.5)
     if not candidates.any():
         return []
     got = own_got + sum(cv2.matchTemplate(mask, part, cv2.TM_CCORR)
                         for mask, part in zip(rough[:2], (by_colour.get(BLACK), by_colour.get(WHITE))) if part is not None)
-    candidates &= got >= HAND_SHARE * every_in - 0.5
+    candidates &= got >= HAND_SHARE * every_in[:, :] - 0.5
     if not candidates.any():  # much quicker to ask than to list them
         return []
     ys, xs = np.nonzero(candidates)
@@ -283,9 +309,9 @@ def _browser_placements(area: np.ndarray, rough: tuple[np.ndarray, np.ndarray, n
         hits += these
         if colour == BLACK:
             outline = these
-    return [(float(hits[y - top, x - left] / every_in[y, x]), name, int(y) - OUT, int(x) - OUT) for y, x in zip(ys, xs)
-            if hits[y - top, x - left] >= HAND_SHARE * every_in[y, x] - 0.5
-            and outline[y - top, x - left] >= OUTLINE_SHARE * outline_in[y, x] - 0.5]
+    return [(float(hits[y - top, x - left] / every), name, int(y) - OUT, int(x) - OUT) for y, x, every, edge in zip(ys, xs, every_in[ys, xs], outline_in[ys, xs])
+            if hits[y - top, x - left] >= HAND_SHARE * every - 0.5
+            and outline[y - top, x - left] >= OUTLINE_SHARE * edge - 0.5]
 
 
 # The quicker way. A count is a whole number of pixels, and the limits (a share of a count, less 0.5) fall on quarters; a
@@ -302,7 +328,7 @@ def _browser_placements(area: np.ndarray, rough: tuple[np.ndarray, np.ndarray, n
 # 2026-12-22-read-each-picture-faster-second-round-skip-what-did-not-change-and-make-npc-shops-cheap-enough-for-a-browser).
 
 def _by_counting(area: np.ndarray, its_own: np.ndarray, rough: tuple[np.ndarray, np.ndarray, np.ndarray], near: dict[tuple[int, int, int], np.ndarray],
-                 own_inside: list[np.ndarray], every_inside: list[np.ndarray], outline_inside: list[np.ndarray],
+                 own_inside: list[_Inside], every_inside: list[_Inside], outline_inside: list[_Inside],
                  ) -> dict[str, list[tuple[float, str, int, int]] | None]:
     """What the tests (`_browser_placements`) give for each form that fits somewhere, or None for a form where counting cannot say.
     Test 1 and the outline come first, at every placement; then test 2 and all the pixels are counted at the placements left,
@@ -414,10 +440,15 @@ def _counted(mask: np.ndarray, part: np.ndarray, ys: np.ndarray, xs: np.ndarray)
 
 
 @lru_cache(maxsize=32)
+def _small_fewest(height: int, width: int) -> np.ndarray:
+    """`_fewest_inside` for an area of at most SIZE by SIZE."""
+    return np.maximum(np.minimum.reduce(_small_inside(height, width)[0]), HAND_SEEN)
+
+
 def _fewest_inside(height: int, width: int) -> np.ndarray:
     """Per placement, the fewest own pixels any form has inside an area of this size, and never fewer than HAND_SEEN: the
     fewest pixels of the forms' own colours a placement's 32 by 32 square must hold for any form to fit there."""
-    return np.maximum(np.minimum.reduce(_inside(height, width)[0]), HAND_SEEN)
+    return _Inside(_small_fewest(min(height, SIZE), min(width, SIZE)), height, width)[:, :]
 
 
 def _regions(exact: np.ndarray) -> tuple[np.ndarray, np.ndarray, list[tuple[int, int, int, int]]]:
@@ -438,7 +469,7 @@ def _regions(exact: np.ndarray) -> tuple[np.ndarray, np.ndarray, list[tuple[int,
     return held, groups, [(int(top), int(left), int(tall), int(wide)) for left, top, wide, tall, _ in stats[1:count]]
 
 
-def _exact_candidates(exact: np.ndarray, held: np.ndarray, groups: np.ndarray, mine: np.ndarray, own_in: np.ndarray,
+def _exact_candidates(exact: np.ndarray, held: np.ndarray, groups: np.ndarray, mine: np.ndarray, own_in: _Inside,
                       regions: list[tuple[int, int, int, int]]) -> tuple[np.ndarray, np.ndarray]:
     """The placements (rows, columns, row by row) where every one of the form's own pixels inside the area has one of the own
     colours and HAND_SEEN of them are inside: the same placements a correlation over the whole area would give, looked for

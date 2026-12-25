@@ -40,7 +40,7 @@ def searched_as_before(area):
     own = np.logical_or.reduce([pointer._near(area, c, limit) for c in own_colours])
     if int(own.sum()) < pointer.HAND_SEEN:
         return []
-    own_inside, every_inside, outline_inside = pointer._inside(height, width)
+    own_inside, every_inside, outline_inside = ([table[:, :] for table in tables] for tables in pointer._inside(height, width))
     found, shared, out = [], [], pointer.OUT
     black, white = pointer.BLACK, pointer.WHITE
     near = {}
@@ -167,15 +167,15 @@ def pushed_off_whole_numbers(monkeypatch, by=1e-4):
         rows, columns = np.indices(result.shape)
         return result + np.float32(by) * (((rows * 7 + columns * 13 + result.shape[0] * 5 + result.shape[1]) % 3) - 1).astype(np.float32)
 
-    pointer._inside.cache_clear()
-    pointer._fewest_inside.cache_clear()
+    pointer._small_inside.cache_clear()
+    pointer._small_fewest.cache_clear()
     monkeypatch.setattr(cv2, "matchTemplate", pushed)
     try:
         yield
     finally:
         monkeypatch.setattr(cv2, "matchTemplate", correlate)
-        pointer._inside.cache_clear()
-        pointer._fewest_inside.cache_clear()
+        pointer._small_inside.cache_clear()
+        pointer._small_fewest.cache_clear()
 
 
 @pytest.mark.parametrize("which", list(WINDOWS))
@@ -211,7 +211,7 @@ def test_a_hand_exactly_at_the_outline_s_limit_is_decided_as_before(monkeypatch)
         inside = image[pointer.OUT:-pointer.OUT, pointer.OUT:-pointer.OUT].all()  # `_inside`'s count of the area itself
         return result - np.float32(1e-4) if result.shape == whole and not inside else result
 
-    pointer._inside.cache_clear()  # it holds each form's counts, in `_forms`'s order
+    pointer._small_inside.cache_clear()  # it holds each form's counts, in `_forms`'s order
     monkeypatch.setattr(cv2, "matchTemplate", low_over_the_whole_area)
     try:
         found = [searched_as_before(area) for area in areas]
@@ -219,7 +219,7 @@ def test_a_hand_exactly_at_the_outline_s_limit_is_decided_as_before(monkeypatch)
         assert [pointer.search(area) for area in areas] == found
     finally:
         monkeypatch.setattr(cv2, "matchTemplate", correlate)
-        pointer._inside.cache_clear()
+        pointer._small_inside.cache_clear()
 
 
 def test_two_forms_that_fit_equally_well_are_told_apart_by_the_tests_themselves():
