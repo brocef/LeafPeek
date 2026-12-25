@@ -3,9 +3,10 @@ engine's state as those of pictures do. Every seller is invented."""
 
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -60,12 +61,14 @@ def test_each_hover_counts_once_with_its_last_reason(times, shown, ended, checks
     assert ({why: n for (_, why), n in counted.ended.items()}, counted.checks) == (ended, checks)
 
 
-def test_a_file_that_opencv_cannot_open_is_left_out_and_its_path_is_not_printed(tmp_path, capfd):
-    """OpenCV writes the path itself, past Python's own output."""
-    gone = SimpleNamespace(glob=lambda pattern: [tmp_path / "of-somebody" / "1.png"])  # as when a file goes away meanwhile; one without permission says the same
-    damaged = []
-    assert list(count_hovers.read(gone, "windows", damaged)) == [] and damaged == [1]
-    assert capfd.readouterr() == ("", "")
+def test_a_file_that_opencv_cannot_open_is_left_out_and_its_path_is_not_printed(tmp_path):
+    """OpenCV writes the path itself, past Python's own output and on Windows past `capfd` too. So this looks at what a program of its own prints."""
+    script = """import sys; from pathlib import Path; from types import SimpleNamespace; import count_hovers
+gone = SimpleNamespace(glob=lambda pattern: [Path(sys.argv[1])])  # as when a file goes away meanwhile; one without permission says the same
+damaged = []; print(list(count_hovers.read(gone, "windows", damaged)), damaged)"""
+    done = subprocess.run([sys.executable, "-c", script, str(tmp_path / "of-somebody" / "1.png")], capture_output=True, text=True, timeout=60, cwd=Path(count_hovers.__file__).parent,
+                          env={**os.environ, "PYTHONPATH": os.pathsep.join(map(str, (Path(count_hovers.__file__).parent, Path(count_hovers.__file__).parents[1])))})
+    assert (done.stdout, done.stderr, done.returncode) == ("[] [1]\n", "", 0)
 
 
 @pytest.mark.parametrize("tool", ["count_hovers", "count_remembered"])
