@@ -9,7 +9,7 @@ export function pluginEntry(name: string, fields: Record<string, unknown> = {}):
 
 export function view(fields: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    picture: [1366, 768], scale: 1, status_bar: null, areas: {}, minimap_right: null, notices: [], notice: "",
+    picture: [1366, 768], scale: 1, status_bar: null, areas: {}, minimap_right: null, notices: [], notice: "", before_play: false,
     settings: {}, reading: { state: "reading", reason: null, per_second: 4 }, declarations: { core: [] }, plugins: [],
     ...fields,
   };

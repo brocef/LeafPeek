@@ -212,9 +212,11 @@ def test_what_kept_a_page_from_joining_is_said_until_one_joins(told, says):
 
 def test_without_a_view_nothing_is_left_of_what_the_last_one_said():
     """The settings window still lists the plugins; their problems and the host's notices are of the past."""
-    last = {**view(), "notices": [{"text": "the host's notice", "tone": "bad"}], "text_size": None}
+    last = {**view(), "notices": [{"text": "the host's notice", "tone": "bad"}], "text_size": None, "before_play": True}
     last["plugins"][0]["problem"] = "it stopped"
     playing = Playing().hears("joined", ("view", last))
+    assert [s.text for s in playing.draws() if isinstance(s, Button)] == ["", "Show"]
+    playing.press("Show")
     assert "the host's notice" in words(playing.draws()) and "it stopped" in words(playing.draws())
     playing.hears("gone")
     playing.link.sent.clear()

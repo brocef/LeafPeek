@@ -41,6 +41,7 @@ from leafpeek.engine.reading_status import WAITING
 from leafpeek.platform.base import CaptureReason, GameWindow, Rect, Size
 from leafpeek.tools.overlay import Connected
 from test_overlay import Remembering
+from test_before_play import book
 from test_status_bar import frame_with
 
 
@@ -860,7 +861,7 @@ def test_the_view_says_how_reading_goes(tmp_path):
     """Criteria 5 and 6, and 13's keys: observations go straight to the engine, so no thread and no real time is involved."""
     host = leafpeek.Host(PushInput(), tmp_path / "player", [], local=True)
     view = host.view()
-    assert set(view) == OLD_KEYS | {"reading", "declarations", "values", "unsaved", "icons", "text_size", "earlier", "share", "now", "not_needed", "silent"}
+    assert set(view) == OLD_KEYS | {"reading", "declarations", "values", "unsaved", "icons", "text_size", "earlier", "share", "now", "not_needed", "silent", "before_play"}
     assert {key for p in view["plugins"] for key in p} == OLD_PLUGIN_KEYS | {"settings", "own_page", "web_panel", "overview", "groups", "explains"}
     assert view["reading"] == {"state": "waiting", "reason": None, "per_second": None, "missed": False}
     assert json.dumps(host.view(), allow_nan=False) == json.dumps(host.view(), allow_nan=False)
@@ -891,6 +892,15 @@ def test_the_view_says_what_kind_of_share_its_pictures_come_from(tmp_path, caplo
     _reads(host, frames)
     assert host.view()["share"] == host.view()["share"] == {"surface": surface}
     assert [r.getMessage() for r in caplog.records if r.getMessage().startswith("the browser")] == ([line] if line else [])
+
+
+def test_the_view_says_whether_the_game_is_before_play(tmp_path):
+    host = leafpeek.Host(frames := PushInput(), tmp_path)
+    assert host.view()["before_play"] is False
+    for pixels, before in ((book(), True), (frame_with("level-41").pixels, False)):
+        frames.submit(pixels)
+        host.engine.process(frames.poll())
+        assert host.view()["before_play"] is before
 
 
 def _reads(host, frames, width=64):
