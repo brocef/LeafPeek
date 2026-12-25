@@ -15,7 +15,7 @@ Steps 1 to 3 of the plan, on the branch `report-pictures`, worktree `.claude/wor
 - **The part of the page,** driven by hand-written steps in Chromium with two sets of names: the four files (covered, with a frame over the shop's title and chat, covered by hand, that cover taken away) are the same byte for byte.
 - **Each rule was taken away once,** and tests failed: 14 rules of step 1, 15 of step 2, 20 of step 3. Two of step 3 were not noticed at first (the check sums, the largest frame) and got tests. The test in the browser failed with one name left uncovered.
 
-**Known gap:** a shop of which another window hides both the coin and an arrow is not found. Its names can then be in the frame's picture, never in the covered one.
+**Known gap:** a shop of which another window hides both the coin and an arrow is not found. Its names can then be in the frame's picture. They could also be in the covered one, where that shop lay over the inventory: the review found it, and round 3 mends it.
 
 ## The countdown on a hidden page
 

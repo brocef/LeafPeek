@@ -7,7 +7,7 @@ Written on 2026-12-24, and made smaller the same day after an independent review
 
 | Changed | What changes |
 |---|---|
-| `official-web-app/feedback` | With a problem I can send one picture, covered but for what LeafPeek knows to be harmless, and see it before it goes. The gap "I can add no picture" goes. New gap: a description over a player's shop stays covered |
+| `official-web-app/feedback` | With a problem I can send one picture, covered but for what LeafPeek knows to be harmless, and see it before it goes. The gap "I can add no picture" goes. New gap: over a player's shop, parts of a description stay covered |
 | `official-web-app/read-feedback` | I can save a report's picture as a file and look at it |
 | `official-web-app/profile` | It says which report has a picture, and I can delete that picture |
 | `official-web-app/share-screen` | "no picture of it is sent to the site" gets "unless I add one to a problem report" |
@@ -42,7 +42,7 @@ Written on 2026-12-24, and made smaller the same day after an independent review
 Below the details of a problem stands a closed part, "A picture of the game". A report without one is as it was.
 
 1. **"Add a picture"** opens it: "Take it in N seconds", with N from 0 to 30 and 5 at first, and "Play a sound when it is taken", ticked at first. Both are remembered. Below stands:
-   "To show an item's description, hold the mouse on the item in your inventory. Over a player's shop it stays covered."
+   "To show an item's description, hold the mouse on the item in your inventory, away from a player's shop. Over one, parts of it stay covered, and LeafPeek may miss names beside it."
 2. **The countdown,** with "Cancel" and "Go to the game now, and open what does not read."
 3. **The picture,** as wide as the page, or in its real pixels at a press. "This is what will be sent. LeafPeek has covered all that it does not know to be harmless. Is somebody's name still in it? Draw over it to cover it."
    Buttons: "Show one more part", "Take away the last cover", "Take another", "Leave the picture out".
@@ -81,7 +81,7 @@ Below the details of a problem stands a closed part, "A picture of the game". A 
 
 - **What holds names is covered last,** also where it lies over another panel's part, and also inside the player's frame. So a frame never uncovers them.
 - **Descriptions, gain messages and the minimap are left to the frame.** They are see-through or lie on the scene, where players' names stand.
-- **A description over a player's shop stays covered** where it lies over the visitors and the chat. The page says so before the countdown. For an item that the player does not have, this gap stays.
+- **A description over a player's shop stays covered in part, also in a frame:** where it lies over the title, the visitors and the chat of a shop that LeafPeek found. The page says so before the countdown. For an item that the player does not have, this gap stays.
 - **The player's own name** is covered like any other. So a fault in reading a name, a title or a seller cannot be shown by a picture.
 - **A cover is full:** nothing of what was below is in the file.
 - **The list stands in one Python file** beside `WITHHELD` (`leafpeek/host/readings_file.py:20`), which holds the same rule for text. A test fails when a panel is neither in it nor among those left to the frame.
@@ -283,7 +283,7 @@ npm run site -- feedback picture <id>     saves it as a file, and says where
    - A shop's window is found by its coin, also a poorly seen one, or by the two arrows of its scroll bar. Its rows are shown only with a second mark of the shop.
    - Without the status bar, the places where the character's name and a shop could be are covered at both sizes.
    - The maker's line of a description is covered unless it is certain that no description is there. A box in a description's colours that LeafPeek does not find as one hides the whole part below it.
-3. **A name can still be in the frame's picture** when another window hides both the coin and an arrow of a shop. The covered picture does not show it.
+3. **A name can still be in the frame's picture** when another window hides both the coin and an arrow of a shop. The first rule for the covered picture left it there too, where that shop lay over the inventory (review of round 2). Since round 3 it does not: see the last section.
 4. **The sentence at the frame** joins the spec's two: LeafPeek does not know every name in the picture, so the player is asked to look at every frame.
 
 ## What building steps 3 to 6 showed (2026-12-24): this holds over the text above
@@ -292,3 +292,10 @@ npm run site -- feedback picture <id>     saves it as a file, and says where
 2. **A picture follows its report's mark** for the AI assistant. The form and the notice name the picture beside the words and the details, for problems at the official site alone. A copy of the app names no assistant.
 3. **While nobody knows whether a picture was saved,** the page sends nothing else, until the player sends it again, leaves it out, or goes to another page. Then the page says once that it may have been saved, and that the profile tells.
 4. **Enter in the fields for the picture** does not send the report.
+
+## What the review of round 2 changed (2026-12-24): this holds over the text above
+
+1. **A piece is shown only when its own pixels prove that nothing lies over it.** The table of section 2 says where such pieces are, no longer what is shown. The proofs are in `docs/design.md`, section 12.5. A piece that cannot be proven is covered.
+2. **So the covered picture can hold less than before:** a row, a slot or a number that something lies over is covered whole, also where it could still be read. Where nothing lies over a panel, every value reads as from the whole picture, but for a few slots whose item reaches far over the border.
+3. **A report takes one picture, once.** After the picture is deleted, the report takes no other. The page says so before a player deletes it.
+4. **28 days at the most** is what the player is told. The site deletes after 25, so that two daily looks can fail.

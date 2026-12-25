@@ -39,7 +39,7 @@ declare global {
   interface Window { stand: Stand }
 }
 
-/** `scene(WITH_A_PLAYER_SHOP)` of tests/parts_pictures.py, 1280 × 720: made of the repository's own pieces, with made-up names. */
+/** `scene(WITH_A_PLAYER_SHOP)` of tests/parts_pictures.py, 1280 × 720: made of the repository's own pieces, with made-up names; with the borders that the game draws round rows and slots (`rows_as_drawn` and `slot_edges` of tests/test_showable.py). */
 const GAME = `data:image/png;base64,${readFileSync(new URL("game.png", import.meta.url)).toString("base64")}`;
 
 type Options = {

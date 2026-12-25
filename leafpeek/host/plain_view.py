@@ -9,7 +9,7 @@ prove that nothing does:**
 - a tab: a few pixels of one colour, which can hold no letter
 - the status bar's level, job and numbers, which have no border: they read, and all beside the letters is the bar in the colour of its row
 
-What is larger than a slot or a row has to cross its border. What is smaller, and lies wholly inside, cannot be told from an item's picture in a slot, and in a row only by its colours.
+What is larger than a slot or a row has to cross its border. What is smaller, and lies wholly inside, cannot be told from an item's picture in a slot, and in a row only by its colours and its place.
 
 What cannot be proven is left out, also where only the mouse lies over it, and where the picture's edge cuts it. All places are x, y, width and height in pixels of the interface."""
 

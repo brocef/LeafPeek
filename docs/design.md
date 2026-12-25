@@ -2940,16 +2940,30 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
 - **A picture for somebody else** (decided 2026-12-24, for a report of a fault): `leafpeek/host/showable.py` says which parts of the last picture may be shown. Other players' names stand in it, who agreed to nothing (14.5).
   - **It lists what may be shown, not what must be hidden.** Everything else is covered, so a name that nobody thought of is covered too. A test fails for a panel that nobody has decided about.
 
-    | Panel | Shown | Covered last, over everything else |
+    | Panel | Shown, each piece only in plain view | Covered also in the picture for a frame |
     |---|---|---|
-    | Status bar | the badge, the level, the job, HP, MP and EXP | the character's name |
-    | Player's shop | the coin, the rows and their scroll bar | all the rest of its window: title, seller, visitors, chat |
-    | Shop of the game, inventory | the window | nothing |
+    | Status bar | the badge, the level, the job, HP, MP and EXP with their labels | the character's name |
+    | Player's shop | the coin, each row, and the scroll bar | all the rest of its window: title, seller, visitors, chat |
+    | Shop of the game | the coin, the mesos, the tabs, and each row | nothing |
+    | Inventory | the title, the tabs, each slot, the mesos, and the scroll bar's arrows and handle | nothing |
     | Item descriptions | nothing | the line with the name of the item's maker |
     | Gain messages, minimap | nothing | nothing |
 
-  - **What is covered last is covered everywhere,** also where it lies over a part that is shown.
-  - **Where it is not sure, it covers.** A coin alone does not make a window a shop: a second mark has to be there. A box in the colours of a description that LeafPeek did not find covers the whole part it lies over.
+  - **A piece is shown only when its own pixels prove that nothing lies over it** (`leafpeek/host/plain_view.py`). A window that LeafPeek does not know or did not find can hold a name, so nothing asks which windows are there. What cannot be proven is covered, also below the mouse and at the picture's edge.
+
+    | Piece | Its proof |
+    |---|---|
+    | A slot of the inventory | the light gap all round it, and the slot's own edges just inside. The chosen slot's blue frame counts too |
+    | A row of a shop | the gap all round it and between picture and text, the slot's edges, and beside the picture nothing but text on the row's own colour, on its two lines |
+    | A coin, an arrow, the scroll bar's handle, a title, a label | every pixel is that of LeafPeek's own picture of it |
+    | The scroll track of a player's shop | each line is that of the empty track or of the whole handle |
+    | The mesos | the box's dark border, and a number that reads |
+    | A tab | five pixels of one colour, too few for a letter |
+    | The level, the job and the numbers on the status bar | they read, and beside the level and the numbers is the bar's own colour |
+
+  - **An item's picture may reach over a slot's border,** over at most ten pixels away from the corners, or where nothing in it is as light as the gap. The lowest window with a line of text is higher than ten pixels.
+  - **What is covered in both pictures** are the names whose place LeafPeek knows. In the picture for a frame nothing else is covered.
+  - **Where it is not sure, it covers.** A coin alone does not make a window a shop: a second mark has to be there. A box in the colours of a description that LeafPeek did not find covers the whole panel it lies over.
   - **To cover, it looks more loosely than to read.** At normal size from a Mac a player's shop does not read, but its coin still tells where its names are. So do the two arrows of its scroll bar when something lies over the coin.
   - **The places are looked for in the very picture.** Those of the engine can be of the picture before: after an error in a step the newest picture is there with the old places. So nothing may be shown after an error, after a refused picture, or when the search for a panel failed.
   - **A page asks for it** (`takePicture`), and no other message of the worker holds pixels. The worker makes two pictures out of its canvas: the covered one, and the whole one without the known names, from which the player can add a part by hand.
@@ -2957,7 +2971,7 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
   - **When it is due, the reader rests first,** as after every look. The oldest of the pictures that waited would be taken otherwise. It does not wait for the next turn of the pace.
   - **Only of a window that is shared alone,** and the reader itself refuses the rest, so it holds for every page. In a shared screen another program can lie over a part that is shown.
   - **The view and the look are told just before the picture,** so a report's words and its picture are of one moment.
-  - **What stays possible:** a window that LeafPeek does not know, or a shop whose marks are all hidden, can lie over a shown part. Whoever sends such a picture has to look at it first.
+  - **What stays possible:** in the picture for a frame, every name whose place LeafPeek does not know, such as those of a shop whose coin and one arrow are hidden. In the covered picture, two things that look like what belongs there: something small that lies wholly inside one slot, away from its edges, and letters in a row's own ink and on its own colour, without a border, just where the row has its text. No window of the game that we know draws either. Whoever sends a picture has to look at it first.
 - **A shop visit ends by pictures as well as by seconds,** because a browser's pictures come unevenly: 2 seconds without the shop, and a second picture without it, or none at all.
 
 **A host without threads or programs** (decided 2026-12-22, for the web app, whose Python runs in the player's browser): `DrivenHost`
@@ -3373,7 +3387,7 @@ LeafPeek/
     tools/                 # the command-line tools (section 13), one file each
     tables/                # the fixed game tables: items.json, maps.json and equipment.json (one generation), meowdb.json, pictures
     host/                  # leafpeek run: host.py, plugins.py, settings, logs, the overlay's layout, collecting.py (collection tasks)
-                           # driven.py: a host without threads or programs; in_browser.py: that host in a web page; showable.py: what of a picture may be shown to somebody else (12.5)
+                           # driven.py: a host without threads or programs; in_browser.py: that host in a web page; showable.py and plain_view.py: what of a picture may be shown to somebody else (12.5)
       web/app/             # the built web app
     look/                  # the shared look: look.json and what is made from it (12.8)
     plugins/               # debugger, market_analyzer, progression_tracker
@@ -4039,3 +4053,6 @@ was taken for LeafPeek's own, and one of -1 lost the whole drawing. All are mend
 
 **Only what somebody needs is read, spec review (2026-12-24)**: the first draft counted a value of a panel that is not needed as a failure once a plugin was turned on, and saved a debug picture of it. It gave `not_needed` to closed panels too, which would have stopped the
 learning of item pictures. Found only while building: the sentence for the privacy page said that `leafpeek read` and `record` read everything; the first reads the status bar alone, and the second reads nothing (sections 6.3, 7.3 and 12.5).
+
+**A picture for somebody else, code review (2026-12-24)**: an item's description hid the coin and one arrow of a player's shop, so LeafPeek did not find the shop, and its title, seller and chat stood in the uncovered part of the inventory below it. The rule is turned round:
+a piece is shown only when its own pixels prove that nothing lies over it (section 12.5).
