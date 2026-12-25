@@ -71,9 +71,9 @@ If a test here asks for another change in a plugin, stop: the spec says that non
 Files: `tools/measure_shop_bar.py` (new), `tests/test_measure_shop_bar.py` (new).
 
 - **Real pictures:** folders in, with pictures at any depth; counts out, for each folder by itself and together: places read with today's rule alone, with both, and those that differ. `--leave-out FOLDER` passes a folder over.
-  With `--truth FILE` it compares with known places.
+  With `--truth FILE` it compares with known places; where several pictures have one file name, the file gives enough of the path to tell them apart.
 - **Pictures with the same pixels of the bar are counted once** (`--once`), and a damaged picture is counted and passed over.
-- **`--list`:** for each picture in which the two differ, its file name, today's place and the new one. Nothing else of a picture is ever printed.
+- **`--list`:** for each picture in which the two differ, its file name, its folder's number, today's place and the new one. Nothing else of a picture is ever printed. `--show-folders` writes the folders' names, which can be a shop's.
 - **`--crops FOLDER`:** the bar's 25 columns alone of each of these pictures, with the new place marked, for a look by eye. The folder is named by the caller and refused inside the repository.
 - **Made-up ones:** `--made N` for boxes, hands, solid covers and another window's bar under a box, with today's rule beside it.
 - Criteria 1, 2, 5 and 12, **with the built rule, which compares all 187 places,** and not with the trial, which compared the best 12. The time is taken with nothing else running.
@@ -98,6 +98,8 @@ In PowerShell, from the worktree's top folder, in one line, where `DATA` is the 
 - no place that is read today changes;
 - none of the new places is wrong by eye, in the crops;
 - the number that stays unread is reported. It has no limit of its own.
+
+**Done on 2026-12-25 at 2d23a1de, and passed.** The numbers are in `implement/round-2.md`.
 
 ## 8. Documentation Sync
 

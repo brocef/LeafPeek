@@ -172,12 +172,30 @@ In the browser's pictures the hovered row is mostly covered too, and they are se
 
 - What was last read at each place is held, until a picture reads that place again. If it then shows the same, the change is confirmed. If it shows the row as it was, the change is dropped, as today.
 - Two readings of the changed row are still needed, with none between them that says otherwise. Nothing read once makes a sale.
+- This holds also while two pictures confirm other rows: what they did not confirm goes on waiting. After a sale is confirmed it does not, as before; keeping it there too found 0.02% more in made-up runs.
+- **Each reading has its own time.** A sale has the time of the first reading, still waiting, of a row that changed. A row misread long before, or read for the first time long before, does not date it.
+  Two sales confirmed by the same pictures have one time, that of the earlier one, since a part of the visit has one beginning.
 - A list with another number of places is treated as today.
 - A picture in which one changed place is covered and another one is read confirms neither at once, as today.
 - **Where covered rows leave two answers,** whether the list moved up or a row changed, the change waits for the covered rows. It is not taken as a change of the list meanwhile.
 
 Made-up runs of a shop, from one start with a box over some rows in many pictures (24,000 runs; 196,875 items sold): today's code counts 185,325 with the bar hidden, 161,954 with the bar read, and the new one 183,887. The few that are still
-missing lie in a shop's first seconds, or where two rows have the same item and price. With no misread row it never counts too many.
+missing lie in a shop's first seconds, just after the list changed (a row taken out, so that the counts of the rows covered then are not known yet), or where two rows have the same item and price.
+After a change of the list they are lost also where all rows differ, and today's code loses them too, with the bar hidden or read. With no misread row it never counts too many.
+
+Counted again after the code review, over 42,000 other runs, half of them with 2% of the pictures misread:
+
+| | Bar | Sold | Counted | Missed | Too many | Time off by more than two pictures |
+|---|---|---|---|---|---|---|
+| **No misreads:** the code before this item | hidden | 258,705 | 236,951 | 21,754 | 0 | 36,667 |
+| the same | read | 258,705 | 238,699 | 20,006 | 0 | 16,825 |
+| the new one | read | 258,705 | **244,717** | 13,988 | 0 | 3,399 |
+| **2% misread:** the code before this item | hidden | 259,430 | 237,067 | 22,363 | 8 | 38,598 |
+| the same | read | 259,430 | 238,818 | 20,612 | 34 | 18,646 |
+| the new one | read | 259,430 | **245,083** | 14,347 | 45 | 4,842 |
+
+- "Counted", "missed" and "too many" are items. The last column counts stored sales, against the first picture in which the sale could be read; rows of an item that the shop has twice are left out of it.
+- **With misreads the new code counts 11 items too many more than the old one with the bar read, and 37 more than with it hidden,** of 259,430. Probably since more pictures count as ones at the top, so that a misreading is more often confirmed by another one.
 
 ## What was measured
 
@@ -292,7 +310,8 @@ rests on made-up pictures. The systems, sizes and settings that work do not chan
   That is so today. With more bars read it can come up more often, and it is put right as soon as another place is seen. A check made on that page can meanwhile be given to another slot. It has an item of its own,
   `2026-12-25-market-analyzer-a-check-made-on-the-middle-page-of-a-five-page-shop-is-not-given-to-another-slot`, and is not mended here.
 - **The rule must be as exact in a browser's own Python.** The same code runs there, and `tests/test_reader_in_browser.py` compares it.
-- **Windows was hardly tried.** The bar's own pictures are the same there. Three small pieces cut from Windows captures, which the tests already had, now read rightly under a box (0, 186 and 186). More is step 7's.
+- **On Windows** the bar's own pictures are the same. 493 own captures from there, none used for the limits, were read on 2026-12-25 (plan, step 7): 345 places before, 481 now, none changed and none wrong.
+  All five new places in the middle of the bar under a description are 93, so 62 and 124 rest on the four-page recording alone.
 
 ## Corrections after the review
 
@@ -314,6 +333,15 @@ rests on made-up pictures. The systems, sizes and settings that work do not chan
 | Design 8: a change with two answers waits for the covered rows | Made-up runs lost sales there |
 | The track begins one line below the arrow | The trial counted from the arrow, so its places were off by one in the drawing, not in the results |
 | The tool's fourth made-up kind is another window's bar under a box | That is where a wrong place was found; covers of the whole track gave nothing that today's rule does not give |
+
+## Corrections after the code review
+
+| What | Why |
+|---|---|
+| Design 8: a reading waits also while other rows are confirmed | A row's first count was dropped, and its sale then missed |
+| Design 8: each reading has its own time | A sale read at 40 s was stored as at 2 s, the time of another row's misreading |
+| Design 8: where sales are still lost | The list's changes were not named |
+| The tool numbers folders, and tells pictures with one file name apart | A folder's name can be a shop's; two folders can each have a 000001.png |
 
 ## A short look: the rows through the box
 

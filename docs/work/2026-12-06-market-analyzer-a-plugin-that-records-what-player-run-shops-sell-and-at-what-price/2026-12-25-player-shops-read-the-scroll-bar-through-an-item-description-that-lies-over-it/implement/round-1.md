@@ -6,7 +6,7 @@ Branch `bar-through-box`, worktree `.claude/worktrees/agent-a425362bd41c6d386`. 
 
 1. **Pieces for the tests** (`tests/fixtures/shop-bar`, `tests/shop_bar.py`): 52 real bars and 12 real boxes. Each was looked at: none holds a name, a title or chat.
 2. **The thumb held by the mouse and with the mouse on it:** two new pictures among the templates.
-3. **The rule** (`leafpeek/builtin/shop_bar.py`). Each limit was broken once, and a test failed each time.
+3. **The rule** (`leafpeek/builtin/shop_bar.py`). Each limit was broken once, and a test failed each time. (Corrected in round 2: `NEAR_THROUGH` was broken only downwards. No test failed when it was loosened from 1.6 to 4 or 10.)
 4. **The reader asks it** only where today's rule gives no place.
 5. **A sale in the player's own shop** (`visits.py`): what was last read at a place waits until that place is read again. The test failed on the old code. Tests for the hover with a slot, for faults B and C and for a page turned under a box need no other change in a plugin.
 6. **The tool** `tools/measure_shop_bar.py`, and the measurements below.

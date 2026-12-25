@@ -2478,7 +2478,7 @@ before. Counting sales by the place that changed was tried and made up more sale
 `2026-12-19-market-analyzer-a-part-of-the-own-shop-that-holds-two-counts-of-one-row-makes-a-later-sale-too-high`.
 
 **A picture in which a changed row of the own shop is covered says nothing about it** (decided 2026-12-25). A change at the top of the list needs two readings. Since the scroll bar reads through a description, a picture with the
-changed row under the box counts as one of the top too, and used to drop the change. Now what was last read at a place waits until that place is read again. Where the covered rows leave open whether the list moved up or a row changed,
+changed row under the box counts as one of the top too, and used to drop the change. Now what was last read at a place waits until that place is read again, also while two pictures confirm other rows. Each reading keeps its own time, so a sale is not dated by another row's misreading. Where the covered rows leave open whether the list moved up or a row changed,
 the change waits for them too. Work item `2026-12-25-player-shops-read-the-scroll-bar-through-an-item-description-that-lies-over-it`.
 
 **The last price the player listed an item for** (decided 2026-12-19). It is worked out from the visits marked as the player's own shop,
@@ -4109,6 +4109,7 @@ connections which prove nothing could keep the page out, so each is cut 5 second
 
 **The scroll bar through a description, reviews (2026-12-25)**: the review of the spec found that another window's bar under a box was believed, since the columns beside the thumb were asked in plain sight only, and that a sale in the player's own shop could go
 unrecorded once the bar reads. Made-up bars found while building that one fitting pixel in each column was not enough either (section 10's list of readers, and section 12.5).
+The review of the code found that a row's first count was dropped when the next picture covered it and confirmed the others, so that its sale was missed, and that a sale could be stored with the time of another row's misreading.
 
 **A row that is checked already, spec review (2026-12-25)**: the first draft put the item's name before the overlay's words, which is untrue over a piece of the player's own. It also still asked for a mouse move over a row that had not read
 in this visit though an earlier one had checked its piece, and it told the hover that made a check from a later one by its numbers, which change while the mouse moves (section 12.5, "Checks of equipment").
