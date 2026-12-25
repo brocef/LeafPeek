@@ -138,6 +138,7 @@ it("joins at the player's press, and from then on connects by itself when the pa
   await page.getByRole("link", { name: "Overlay on the game", exact: true }).click();
   await says(`${LINE} --join`);
   expect(await button("Connect the overlay").count()).toBe(0);
+  expect(await page.locator(".site-line").evaluate((line) => line.scrollWidth - line.clientWidth)).toBe(0); // the whole line is seen, with its end
 
   const code = program.secret;
   await page.goto("about:blank");
