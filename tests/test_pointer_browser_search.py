@@ -31,8 +31,14 @@ from leafpeek.frames import data, pictures
 SEARCHED = [form[0] for form in pointer._forms()[0] if not form[5].any()]
 
 
+def correlated(mask, part):
+    """At each placement, how many of the part's pixels fall on the mask."""
+    return np.rint(cv2.matchTemplate(mask, part, cv2.TM_CCORR))
+
+
 def searched_as_before(area):
-    """`pointer.search` in a browser's pictures at commit 60b6d706, before the quick test: its browser parts, unchanged."""
+    """`pointer.search` in a browser's pictures at commit 60b6d706, before the quick test: its browser parts. One thing is changed: the counts are rounded, as they are
+    now. Unrounded, a count a little off its whole number chose on Windows between two forms that fit equally well."""
     area = np.ascontiguousarray(area)
     height, width = area.shape[:2]
     forms, own_colours = pointer._forms()
@@ -48,11 +54,11 @@ def searched_as_before(area):
     for (name, solid, colours, mine, by_colour, other), own_in, every_in, outline_in in zip(forms, own_inside, every_inside, outline_inside):
         if pointer.BROWSER_FORMS_ONLY_UNCOVERED and other.any():
             continue
-        own_got = cv2.matchTemplate(rough[2], mine.astype(np.float32), cv2.TM_CCORR)
+        own_got = correlated(rough[2], mine.astype(np.float32))
         candidates = (own_got >= pointer.HAND_SHARE * own_in - 0.5) & (own_got >= pointer.HAND_SEEN - 0.5)
         if not candidates.any():
             continue
-        got = own_got + sum(cv2.matchTemplate(mask, part, cv2.TM_CCORR)
+        got = own_got + sum(correlated(mask, part)
                             for mask, part in zip(rough[:2], (by_colour.get(black), by_colour.get(white))) if part is not None)
         candidates &= got >= pointer.HAND_SHARE * every_in - 0.5
         if not candidates.any():
@@ -63,7 +69,7 @@ def searched_as_before(area):
         for colour, where in by_colour.items():
             if colour not in near:
                 near[colour] = pointer._padded(pointer._near(area, colour, limit))
-            these = cv2.matchTemplate(np.ascontiguousarray(near[colour][top:bottom + out, left:right + out]), where, cv2.TM_CCORR)
+            these = correlated(np.ascontiguousarray(near[colour][top:bottom + out, left:right + out]), where)
             hits += these
             if colour == black:
                 outline = these
@@ -180,12 +186,12 @@ def pushed_off_whole_numbers(monkeypatch, by=2e-4):
 
 @pytest.mark.parametrize("which", list(WINDOWS))
 def test_correlations_a_little_off_whole_numbers_change_nothing(which, monkeypatch):
-    """What the search as before finds with exact correlations. It could itself choose another of two forms that fit equally well where they were off, as its counts
-    were not rounded (`pointer._correlated`)."""
+    """What the search as before finds with exact correlations, and so does it with these."""
     areas = made(which, STARTS[0], places=3) + made(which, STARTS[3], places=3, seed=1)
     found = [searched_as_before(area) for area in areas]
     with pushed_off_whole_numbers(monkeypatch):
         assert [pointer.search(area) for area in areas] == found
+        assert [searched_as_before(area) for area in areas] == found
     assert sum(map(bool, found)) >= 10
 
 
