@@ -54,7 +54,7 @@ Windows stay on that computer, like any other, and are sorted there.
 
 ## Debug pictures
 
-While the core's `debug_pictures` setting is on (the default), `leafpeek run` saves a picture in `debug/` in the data folder when something could not be read for 5 seconds in a row, at most one a minute for the same failure, and a picture of the message area alone when a message cannot be read or names an item the table does not have. The `.json` file beside it says what failed and why.
+While the core's `debug_pictures` setting is on (the default), `leafpeek run` saves a picture in `debug/` in the data folder when something could not be read for 5 seconds in a row (the time in which a panel is closed does not count), at most one a minute for the same failure, and a picture of the message area alone when a message cannot be read or names an item the table does not have. The `.json` file beside it says what failed and why.
 They show other players' names, like recordings. Once the cause is known, offer them for deletion.
 LeafPeek keeps at most `debug_pictures_kept` of them (100 unless `settings/core.yaml` says otherwise): after each picture, and when `leafpeek run` starts, it deletes the oldest by the time in their names, both files of each, at most 10 at a time, and names each one it deletes in `logs/core.log`. To keep one, move both its files into a folder inside `debug/`.
 
