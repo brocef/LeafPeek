@@ -42,3 +42,7 @@ What this adds to this item:
   2026-12-21-market-analyzer-shows-two-values-for-scrolled-or-uneven-equipment-one-for-its-stats-one-for-a-clean-average (filed the same day). This item uses it
   for inventory equipment once that lands.
 - The title says "the item under the mouse"; the request stage should widen it to every inventory item.
+
+## Added 2026-12-24: slots that something covers
+
+How a covered slot may be shown from memory, and when it no longer holds, is settled in `spec/inventory-and-npc-shop.md` of the item `2026-12-23-plugins-keep-showing-what-was-read-before-while-something-covers-it-…`. **The first of two items that is built takes those rules into a helper for all plugins:** this one, or `2026-12-13-party-quester-…`.
