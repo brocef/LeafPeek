@@ -14,6 +14,7 @@ import numpy as np
 from leafpeek.builtin.exp_need import EXACT, NEED_FELL, NEXT, NOT_TOLD, SAME, may_be_same, need, relation
 from leafpeek.frames import pictures
 from leafpeek.engine.glyphs import TEMPLATES, Font, columns, overlaid, per_set
+from leafpeek.engine.kept import kept
 from leafpeek.extend import AreaSpec, Extension, GroupCheck, PanelDefinition, PanelPlace, Reader, Reading, ValueDefinition, from_browser
 
 LABELS = {"lv": (0, 0, 27, 13), "hp": (207, -6, 18, 9), "mp": (316, -6, 19, 9), "exp": (428, -6, 21, 9)}  # x, y, width, height
@@ -246,29 +247,46 @@ def _text_ink(area: np.ndarray, text: str) -> np.ndarray | None:
     return ink
 
 
+# The job and the name look the same in nearly every picture, and nothing of the game's world shows through them, so their answers are kept
+# (`leafpeek.engine.kept`): the three took a sixth of the time of a picture with nothing open.
+KEPT = 4
+
+
+@kept(most=KEPT)
+def _job(area: np.ndarray) -> Reading:
+    ink = _text_ink(area, "job")
+    if ink is None:
+        return Reading.none("covered")
+    letters = _names()  # a job the font set cannot draw is not among those it can read
+    found = [job for job in JOBS if letters.can_draw(job) and np.array_equal(letters.draw(job, ink.shape[1], start=4), ink)]
+    return Reading.of(found[0]) if len(found) == 1 else Reading.none("unreadable")
+
+
+@kept(most=KEPT)
+def _name(area: np.ndarray, folded: bool) -> Reading:
+    """The character's name; `folded`: with every capital I written as a lowercase l. A capital I and a lowercase l have the same pixels, so a name with
+    either is ambiguous when it is not folded."""
+    ink = _text_ink(area, "name")
+    if ink is None:
+        return Reading.none("covered")
+    texts = (_names_folded() if folded else _names()).texts(ink, start=4, limit=2)
+    if len(texts) > 1:
+        return Reading.none("ambiguous")
+    return Reading.of(texts[0]) if texts else Reading.none("unreadable")
+
+
 class Job(Reader):
     name, panel, area, produces = "job_text", "status_bar", "job", ("job",)
 
     def read(self, area: np.ndarray) -> dict[str, Reading]:
-        ink = _text_ink(area, "job")
-        if ink is None:
-            return {"job": Reading.none("covered")}
-        letters = _names()  # a job the font set cannot draw is not among those it can read
-        found = [job for job in JOBS if letters.can_draw(job) and np.array_equal(letters.draw(job, ink.shape[1], start=4), ink)]
-        return {"job": Reading.of(found[0]) if len(found) == 1 else Reading.none("unreadable")}
+        return {"job": _job(area)}
 
 
 class Name(Reader):
     name, panel, area, produces = "name_text", "status_bar", "name", ("character_name",)
 
     def read(self, area: np.ndarray) -> dict[str, Reading]:
-        ink = _text_ink(area, "name")
-        if ink is None:
-            return {"character_name": Reading.none("covered")}
-        texts = _names().texts(ink, start=4, limit=2)
-        if len(texts) > 1:
-            return {"character_name": Reading.none("ambiguous")}  # a capital I and a lowercase l have the same pixels
-        return {"character_name": Reading.of(texts[0]) if texts else Reading.none("unreadable")}
+        return {"character_name": _name(area, False)}
 
 
 class FoldedName(Reader):
@@ -280,13 +298,7 @@ class FoldedName(Reader):
     name, panel, area, produces = "name_folded_text", "status_bar", "name", ("character_name_folded",)
 
     def read(self, area: np.ndarray) -> dict[str, Reading]:
-        ink = _text_ink(area, "name")
-        if ink is None:
-            return {"character_name_folded": Reading.none("covered")}
-        texts = _names_folded().texts(ink, start=4, limit=2)
-        if len(texts) > 1:
-            return {"character_name_folded": Reading.none("ambiguous")}
-        return {"character_name_folded": Reading.of(texts[0]) if texts else Reading.none("unreadable")}
+        return {"character_name_folded": _name(area, True)}
 
 
 class _AtMost(GroupCheck):
