@@ -175,6 +175,31 @@ def test_what_the_system_hands_out_for_the_window_list_is_freed_at_once(monkeypa
     assert len(kept) == 1 and kept[0]() is None
 
 
+def test_what_the_system_hands_out_for_the_screen_s_scale_is_freed_at_once(monkeypatch):
+    """The same for how many of the screen's pixels a point has. The screen is a made-up one."""
+    import AppKit
+
+    kept = []
+
+    class Screen:
+        def frame(self):
+            return AppKit.NSMakeRect(0, 0, 1800, 1169)
+
+        def backingScaleFactor(self):  # noqa: N802  (AppKit's name)
+            return 2
+
+    class Screens:
+        @staticmethod
+        def screens():
+            handed_out(kept)
+            return [Screen()]
+
+    monkeypatch.setattr(AppKit, "NSScreen", Screens)
+    scale = windows.MacWindowFinder().backing_scale(windows.window_from_info(entry(5, 0, 0, 1366, 796)))
+    assert type(scale) is float and scale == 2.0
+    assert len(kept) == 1 and kept[0]() is None
+
+
 def test_the_window_list_gives_python_s_own_values():
     """Nothing of the system's leaves the pool. The list is the real one, which macOS gives without asking the player."""
     plain = {bool, int, float, str}

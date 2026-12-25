@@ -160,6 +160,13 @@ class MacWindowFinder(WindowFinder):
         return window_from_info(info) if info is not None else None
 
     def backing_scale(self, window: GameWindow) -> float | None:
+        """A pool of its own frees what macOS hands out for the screens, about 330 bytes for each call (`_window_list`); only the number leaves it."""
+        import objc
+
+        with objc.autorelease_pool():
+            return self._backing_scale(window)
+
+    def _backing_scale(self, window: GameWindow) -> float | None:
         import AppKit
 
         screens = AppKit.NSScreen.screens()

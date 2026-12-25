@@ -44,8 +44,10 @@ def font(face: str, weight: int, points: float):
 
 
 def measure(text: str, face: str, weight: int, points: float) -> float:
-    """The width AppKit draws `text` at, in points."""
-    return AppKit.NSString.stringWithString_(text).sizeWithAttributes_({AppKit.NSFontAttributeName: font(face, weight, points)}).width
+    """The width AppKit draws `text` at, in points. A pool of its own frees what macOS hands out for it, about 900 bytes for each text
+    (`leafpeek.platform.mac.windows._window_list`); only the number leaves it."""
+    with objc.autorelease_pool():
+        return float(AppKit.NSString.stringWithString_(text).sizeWithAttributes_({AppKit.NSFontAttributeName: font(face, weight, points)}).width)
 
 
 def text_widths(texts) -> list[float]:

@@ -167,6 +167,17 @@ def test_what_the_system_hands_out_for_a_drawing_is_freed_at_once(canvas, monkey
     _check_order(canvas)
 
 
+def test_what_macos_hands_out_for_a_text_s_width_is_freed_at_once(monkeypatch):
+    """Without a pool of its own each new text left memory behind for as long as LeafPeek ran. No window is made."""
+    from leafpeek.platform.mac import overlay
+    from test_mac_windows import handed_out
+    kept, font = [], overlay.font
+    monkeypatch.setattr(overlay, "font", lambda *given: handed_out(kept) or font(*given))
+    width = overlay.measure("12,345 EXP", "system", 500, 12.0)
+    assert type(width) is float and width > 0
+    assert len(kept) == 1 and kept[0]() is None
+
+
 def test_of_overlapping_buttons_the_first_lies_on_top(canvas):
     """The order Windows' canvas paints in (part 3, leafpeek.platform.win.drawing.TOP_FIRST): the first button in the list
     lies nearest the front, the dialog's buttons too."""
