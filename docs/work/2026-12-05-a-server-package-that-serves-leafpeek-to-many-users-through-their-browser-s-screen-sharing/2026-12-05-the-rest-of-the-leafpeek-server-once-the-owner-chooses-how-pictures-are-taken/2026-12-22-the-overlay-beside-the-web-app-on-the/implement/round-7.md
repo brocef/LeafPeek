@@ -26,12 +26,12 @@ Each was checked against the code first. All held.
 - **The page's line names the program by its place,** `.venv\Scripts\leafpeek` or `.venv/bin/leafpeek`, and says in which folder. So nothing has to be typed first. The other way, a line that activates the environment, fails where PowerShell refuses to
   run scripts, and the README already names this way out. A test compares the line with the README.
 - **The words for an overlay that runs already have one rule, to close it.** The printed address would help only while its code is unused and younger than 10 minutes, and an overlay that was started with a key has printed none.
-- **The line wraps.** With the program's place it was longer than its box, and `--join` was cut off.
+- **The line wraps.** With the program's place it was longer than its box, and `--join` was cut off. It breaks only between words, so that nobody types `-- join`.
 
 ## Seen failing
 
 - 15 mends were taken out one at a time, and `test/plain/overlay.test.ts` failed each time.
-- The new browser tests, and the notice's new sentence, failed on the build from before the mends. The check of the line's width failed on the build before it.
+- The new browser tests, and the notice's new sentence, failed on the build from before the mends. The checks of the line failed on the builds before them: its width, and `--join` in one piece.
 - The key's sentence was taken out of a build, and both tests of the notice failed.
 
 ## Test results
