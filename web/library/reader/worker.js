@@ -1,16 +1,40 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
+// 0c91d025bdbb905b9a99fea552a1f4694739c8fe245c2f64a90ff8b595f7855e web/library/src/reader/covering.ts
 // 273f40140dea99874fd3d5848cf6da43272383e5d2804dc209146d0f850aa62c web/library/src/reader/hold.ts
 // 5b5816587cf91010efdfddf9645f809e3fc4237317d44e7af99640a7b969eba1 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
-// d03a82ea3f5bf944819d7c83fad7c9b326ef7bb51e8f23f5c88f2badb6db4190 web/library/src/reader/pace.ts
+// d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
-// bea4f192a52b2897949fdbcd2b961f7d04bb66f978fd94157057d8a1aaf74f3c web/library/src/reader/reading.ts
+// 455f75317f1b0fea500f7fbce83fce538ab7b3ed81bec253a3ac7fad6c90edd3 web/library/src/reader/reading.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // 578173de0ddff791f875e103f51e7033d3dadb74ae354cbe3075dd65a07d1a5b web/library/src/reader/store.ts
-// af7a5a75c532e8f7255f9375bbfd7aad94ed2e5e7a907e51533fc10ae14c1ef2 web/library/src/reader/worker.ts
+// 575065fe4e820ff2fa27686b95358a401317e132c86556832c1485ad25b63ff5 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// 060b11ed1dc5a7c51274953a67aa745b90f5dbe0024663d53a23cbcc2ce965c1 the rest of this file
+// 53623853bd593d464f639f065a21b58a13914ed76618a5344de58193e0fa439c the rest of this file
+// ../library/src/reader/covering.ts
+/** Makes both pictures. `pixels` becomes the nearly whole one. */
+function cover(pixels, width, height, { shown, hidden, cover: colour }) {
+	const row = new Uint8ClampedArray(4 * width);
+	for (let at = 0; at < row.length; at += 4) row.set([...colour, 255], at);
+	const covered = new Uint8ClampedArray(4 * width * height);
+	for (let y = 0; y < height; y += 1) covered.set(row, 4 * width * y);
+	const each = ([x, y, across, down], work) => {
+		for (let line = y; line < y + down; line += 1) work(4 * (width * line + x), 4 * (width * line + x + across));
+	};
+	for (const place of shown) each(place, (from, to) => covered.set(pixels.subarray(from, to), from));
+	for (const place of hidden) each(place, (from, to) => {
+		covered.set(row.subarray(0, to - from), from);
+		pixels.set(row.subarray(0, to - from), from);
+	});
+	return {
+		width,
+		height,
+		covered,
+		nearlyWhole: pixels,
+		found: shown.length > 0
+	};
+}
 // ../library/src/reader/hold.ts
 /** How long a reader waits for the lock before it says that another one has it. A worker that was ended in the middle of an endless loop frees its lock only after 2 seconds. */
 var PATIENCE$1 = 5e3;
@@ -832,6 +856,10 @@ var Pace = class {
 	wait(now) {
 		return Math.max(0, this.last + 1e3 / this.perSecond - now, this.free - now);
 	}
+	/** How long the rest after the last look still takes, whether or not it is the next picture's turn. */
+	resting(now) {
+		return Math.max(0, this.free - now);
+	}
 	/** A picture is taken now. The next is counted from when this one was due, so that waiting for one to arrive slows nothing down in the mean;
 	* from now, when this one is late by a whole turn. */
 	take(now) {
@@ -842,6 +870,10 @@ var Pace = class {
 	* due: they all arrive meanwhile, and the newest is left. */
 	rest(milliseconds, now) {
 		this.free = now + milliseconds;
+	}
+	/** Something else was done for the page after a look. The rest is as long as for a look, and never shorter than it was. */
+	alsoTook(milliseconds, now) {
+		this.free = Math.max(this.free, now + REST * milliseconds);
 	}
 	/** A look took so long: at a new picture, or at the last one again, which is often quicker and says nothing of how slow the computer is. */
 	took(milliseconds, now, again) {
@@ -874,6 +906,8 @@ var Reading = class {
 	begins = false;
 	turn;
 	quiet;
+	/** The picture that the page asked for, and when it is due. */
+	wanted = null;
 	/** @param stepped is called after each step, when nothing of LeafPeek runs */
 	constructor(tell, stepped = () => void 0) {
 		this.tell = tell;
@@ -955,6 +989,61 @@ var Reading = class {
 		this.share?.pace.rest(LOADED, performance.now());
 		this.sleep(QUIET);
 	}
+	/** A picture for somebody else, so many seconds from now. The countdown is here and not in the page, whose timers the browser slows while it is hidden, as it is behind the game. What counts is the
+	* moment: it is looked at when the timer fires and with each arriving picture, so the picture can come a little late, and never early. */
+	picture(ask, seconds) {
+		if (this.failed) return;
+		this.unwanted("cancelled");
+		this.wanted = {
+			ask,
+			due: performance.now() + 1e3 * seconds,
+			timer: void 0
+		};
+		if (!this.share) this.unwanted("share over");
+		else if (this.share.surface !== "window") this.unwanted("not a window");
+		else this.take(this.share);
+	}
+	noPicture(ask) {
+		if (this.wanted?.ask === ask) this.unwanted("cancelled");
+	}
+	unwanted(why) {
+		const wanted = this.wanted;
+		if (!wanted) return;
+		clearTimeout(wanted.timer);
+		this.wanted = null;
+		this.tell({
+			type: "picture",
+			ask: wanted.ask,
+			picture: null,
+			why
+		});
+	}
+	/** Takes the picture that the page asked for, if it is due. Else it sets the timer anew. */
+	take(share) {
+		const wanted = this.wanted, now = performance.now();
+		clearTimeout(wanted.timer);
+		const wait = Math.max(wanted.due - now, share.pace.resting(now));
+		if (wait > 0) {
+			wanted.timer = setTimeout(() => this.wanted === wanted && this.take(share), Math.ceil(wait));
+			return;
+		}
+		const newest = this.core && share.newest.take();
+		if (newest) this.look(share, newest);
+		if (this.wanted !== wanted) return;
+		const began = performance.now();
+		this.try(() => {
+			const picture = this.core?.covered();
+			if (!picture) return;
+			this.wanted = null;
+			this.tell({
+				type: "picture",
+				ask: wanted.ask,
+				picture
+			});
+		});
+		if (this.wanted === wanted) this.unwanted("none");
+		share.pace.alsoTook(performance.now() - began, performance.now());
+	}
 	setHidden(hidden) {
 		this.hidden = hidden;
 		if (hidden && this.share) this.share.minute.hidden = true;
@@ -976,6 +1065,7 @@ var Reading = class {
 		return true;
 	}
 	halt() {
+		this.unwanted("share over");
 		this.failed = true;
 		clearTimeout(this.turn);
 		clearTimeout(this.quiet);
@@ -997,6 +1087,8 @@ var Reading = class {
 		clearTimeout(this.turn);
 		const share = this.share;
 		if (!share || !this.core || this.failed) return;
+		if (this.wanted) this.take(share);
+		if (this.failed) return;
 		const wait = share.pace.wait(performance.now());
 		if (wait > 0) {
 			this.turn = setTimeout(() => this.wake(), Math.ceil(wait));
@@ -1063,6 +1155,7 @@ var Reading = class {
 	over(error) {
 		clearTimeout(this.turn);
 		if (this.failed) return;
+		this.unwanted("share over");
 		this.share = null;
 		if (this.core) this.try(() => this.core.shareOver());
 		this.tell({
@@ -1118,7 +1211,8 @@ var Reading = class {
 };
 // ../library/src/reader/worker.ts
 var page = globalThis;
-var tell = (message) => page.postMessage(message);
+/** The pixels of a picture for the page are handed over and not copied. */
+var tell = (message) => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer] : []);
 var loading = (part) => tell({
 	type: "loading",
 	part
@@ -1275,6 +1369,7 @@ function coreOf(python, checking) {
 	const reader = make((how, line) => console[how](line), checking);
 	const steps = (text) => JSON.parse(text);
 	let canvas = new OffscreenCanvas(1, 1), pen = null;
+	let same = false;
 	/** The picture's pixels, whole, with the window's title bar: the browser does not say how high that is, and the readers do not mind it. */
 	function pixelsOf(picture) {
 		const { displayWidth: width, displayHeight: height } = picture;
@@ -1291,14 +1386,23 @@ function coreOf(python, checking) {
 	return {
 		sharedFrom: (browser, surface) => reader.shared_from(browser, surface),
 		picture(picture) {
-			const { data, width, height } = pixelsOf(picture);
-			return steps(read(reader, data, width, height));
+			same = false;
+			const { data, width, height } = pixelsOf(picture), step = steps(read(reader, data, width, height));
+			same = true;
+			return step;
 		},
 		again: () => steps(reader.again()),
 		step: () => steps(reader.step()),
 		handle: () => steps(reader.handle()),
+		covered() {
+			const places = same && pen ? JSON.parse(reader.showable()) : null;
+			if (!places) return null;
+			const { width, height } = canvas;
+			return cover(pen.getImageData(0, 0, width, height).data, width, height, places);
+		},
 		shareOver() {
 			reader.share_over();
+			same = false;
 			pen = null;
 			canvas = new OffscreenCanvas(1, 1);
 		},
@@ -1316,5 +1420,7 @@ page.onmessage = ({ data }) => {
 	else if (data.type === "take") take();
 	else if (data.type === "finish") finish();
 	else if (data.type === "send") reading.send(data.ask, data.message);
+	else if (data.type === "picture") reading.picture(data.ask, data.seconds);
+	else if (data.type === "no_picture") reading.noPicture(data.ask);
 	else reading.setHidden(data.hidden);
 };

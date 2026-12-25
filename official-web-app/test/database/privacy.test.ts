@@ -74,6 +74,8 @@ describe("says who runs the app", () => {
   it("on a copy: not LeafPeek's makers, and nothing of the companies or the logs that only the official site has", async () => {
     const { text, html } = await server.visitor().go("/privacy");
     expect(text).toContain("This copy of LeafPeek is not run by LeafPeek's makers.");
+    expect(text).not.toContain("Anthropic");
+    expect(text.replace(/\s+/g, " ")).toMatch(/a picture of the game, if you add one\. The app deletes a picture after 28 days at the most/);
     expect(html).toContain(`<a href="mailto:${CONTACT}">${CONTACT}</a>`);
     expect(text).not.toMatch(/Oregon|Vercel|Supabase|Anthropic|hobby|leafpeek\.app/);
   });
@@ -92,6 +94,10 @@ describe("says who runs the app", () => {
     // The AI assistant is named before "nobody else", and what was sent under the notice before is left out.
     expect(text.replace(/\s+/g, " ")).toMatch(/An AI assistant from Anthropic may read the problems that you report.* What was sent before has none, and we do not give it to the assistant\. We give it to nobody else, unless a law forces us to\./);
     expect(html).toContain('<a href="https://www.anthropic.com/legal/privacy">');
+    // The picture that a player can add to a problem: that it is sent, for how long it is kept, that the assistant gets it too, and how it is deleted.
+    for (const sentence of [/No picture of the game is sent to this site, unless you add one to a problem report\./, /the report is dealt with, after 28 days at the most, or you delete it or your account\./, /It gets your words, the details that went with them, the picture if you added one,/, /A picture that you sent: Profile > "What you sent" > "Delete the picture"\./]) {
+      expect(text.replace(/\s+/g, " ")).toMatch(sentence);
+    }
     expect(html).toContain('Write to <a href="https://example.org/contact">https://example.org/contact</a> or <a href="mailto:support@example.org">support@example.org</a>'); // scripts/site/ask.ts looks for it
   });
 

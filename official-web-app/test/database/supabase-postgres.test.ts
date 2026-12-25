@@ -14,6 +14,7 @@ import { stepping } from "../stepping.ts";
 import { whatIsOpen } from "../../scripts/site/closed.ts";
 import { readDetails } from "../../shared/feedback.ts";
 import { feedbackOf, saveFeedback, setState } from "../../shared/feedback-store.ts";
+import { picturesKept, savePicture } from "../../shared/picture-store.ts";
 import { changePassword, makePlayers, makeUser, newPassword, USER } from "../../scripts/site/user.ts";
 import { startPostgres, type Postgres } from "../postgres.ts";
 
@@ -136,6 +137,25 @@ describe("what players send hangs on their account", () => {
     }
   });
 
+  it("and a picture goes with the account too, as the sign-in program deletes it", async () => {
+    const [ann, bob] = [await account(), await account()];
+    const pool = openPool(ours, 5000);
+    try {
+      for (const of of [ann, bob]) {
+        const problem = { ...feedback(of), kind: "problem" as const };
+        await saveFeedback(pool, problem);
+        expect(await savePicture(pool, problem.id, of, { png: Buffer.from("x"), width: 1, height: 1 })).toBe("saved");
+      }
+      await ask(admin(), `delete from auth.users where id = '${ann}'`);
+      expect(await picturesKept(pool)).toEqual({ pictures: 1, bytes: 1 });
+      expect(await ask(ours, "select account from feedback join feedback_pictures on feedback = id")).toEqual([{ account: bob }]);
+      await ask(admin(), `delete from auth.users where id = '${bob}'`);
+      expect(await picturesKept(pool)).toEqual({ pictures: 0, bytes: 0 });
+    } finally {
+      await pool.end();
+    }
+  });
+
   it("and goes also when the account is deleted between two questions of a send", async () => {
     for (const before of ["insert into players", "insert into feedback"]) {
       const ann = await account();
@@ -153,6 +173,8 @@ describe("what players send hangs on their account", () => {
 });
 
 describe("the table of players is the operator's", () => {
+  const OF_PLAYERS = 4; // the migration that looks for it
+
   it("its text can be run again, and changes nothing", async () => {
     const all = () => ask(owner, "select relacl::text, relrowsecurity, (select json_agg(p) from pg_policies p where tablename = 'players') as policies, (select json_agg(conname order by conname) from pg_constraint where conrelid = c.oid) as rules from pg_class c where oid = 'public.players'::regclass");
     const before = await all();
@@ -162,18 +184,18 @@ describe("the table of players is the operator's", () => {
 
   /** A database of its own on this Postgres would have no schema "auth", so the one there is goes back to before the migration, and comes back afterwards. */
   const without = async (change: string, then: (failure: Error | undefined) => Promise<void> = async () => undefined) => {
-    await ask(ours, `drop table feedback; delete from migrations where number = ${NUMBER}`);
+    await ask(ours, `drop table feedback_pictures, feedback; delete from migrations where number >= ${OF_PLAYERS}`);
     await ask(owner, `drop table public.players; ${change}`);
     const tables = () => ask(owner, "select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' order by 1");
     try {
       const before = await tables();
       const failure = await migrate(ours).then(() => undefined, (error) => error as Error);
       expect(await tables()).toEqual(before);
-      expect(await ask(ours, "select max(number) as number from migrations")).toEqual([{ number: NUMBER - 1 }]);
+      expect(await ask(ours, "select max(number) as number from migrations")).toEqual([{ number: OF_PLAYERS - 1 }]);
       await then(failure);
       return failure;
     } finally {
-      await ask(ours, `drop table if exists feedback; delete from migrations where number = ${NUMBER}`);
+      await ask(ours, `drop table if exists feedback_pictures, feedback; delete from migrations where number >= ${OF_PLAYERS}`);
       await ask(owner, `drop table if exists public.players; ${makePlayers}`);
       await migrate(ours);
     }

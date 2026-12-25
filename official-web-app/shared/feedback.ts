@@ -15,6 +15,15 @@ export const LIMITS = {
   details: 8000, // bytes as JSON
 } as const;
 
+/** Of the picture that a player can add to a problem (shared/picture-store.ts). The notice and the page say how long it is kept: 28 days at the most. */
+export const PICTURES = {
+  bytes: 2_600_000, // of one file
+  minutes: 60, // after its report
+  account: 3, // kept at a time
+  site: 100_000_000, // bytes, kept at a time
+  days: 25, // so that the 28 hold when two daily looks for old ones fail: the third comes up to three days later
+} as const;
+
 /** Where a player is on the way to sharing the game, and what can go wrong there (app/(player)/sharing.ts). */
 export const STAGES = ["before", "loading", "checking", "reading", "ended"] as const;
 export const TROUBLES = ["no window", "ended before Start", "not shared", "not loaded", "reader stopped"] as const;

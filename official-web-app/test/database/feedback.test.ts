@@ -42,7 +42,7 @@ async function signedIn(): Promise<[Visitor, string]> {
   return [one, id];
 }
 beforeEach(async () => {
-  await database.ask("truncate players, feedback");
+  await database.ask("truncate players cascade");
   [visitor, account] = await signedIn();
 });
 
@@ -94,7 +94,7 @@ it("a player's list holds their own alone, newest first, as it was typed", async
   await send({ account: his, words: "of somebody else" }, bob);
   const answer = await mine();
   expect(answer.status).toBe(200);
-  expect(JSON.parse(answer.html)).toEqual([{ day: expect.stringMatching(/^\d{4}-/), kind: "idea", words, state: "new" }, { day: expect.any(String), kind: "problem", words: "first", state: "new" }]);
+  expect(JSON.parse(answer.html)).toEqual([{ id: expect.any(String), picture: false, day: expect.stringMatching(/^\d{4}-/), kind: "idea", words, state: "new" }, { id: expect.any(String), picture: false, day: expect.any(String), kind: "problem", words: "first", state: "new" }]);
   expect(await mine(bob)).toMatchObject({ status: 409, html: "" });
 });
 

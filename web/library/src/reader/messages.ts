@@ -1,5 +1,6 @@
 // What a page and LeafPeek's reader in its worker say to each other. A page uses `BrowserReader` (reader.ts), which speaks them for it.
 import type { Surface } from "../share/share.js";
+import type { TakenPixels } from "./covering.js";
 
 /** What the reader loads, in this order. */
 export type Loading = "python" | "packages" | "leafpeek";
@@ -22,6 +23,10 @@ export interface Look {
   /** Why the newest picture was not read, or null. */
   problem: string | null;
 }
+
+/** Why the reader gives no picture. `cancelled`: by the page, or another picture was asked for. `share over`: nothing is shared, or not any more. `not a window`: only of a window alone is it certain that no
+ * other program lies over the game. `none`: no picture came yet, or the newest was refused or not read to its end, or LeafPeek could not look for its panels. */
+export type NoPicture = "cancelled" | "share over" | "not a window" | "none";
 
 /** How it stands with what the reader keeps in the browser. */
 export interface Keeping {
@@ -58,6 +63,10 @@ export type ToReader =
   /** `surface` as the share says it when it is handed over. A share of the page's own may leave it out. */
   | { type: "share"; pictures: ReadableStream<VideoFrame>; browser: string; surface?: Surface }
   | { type: "send"; ask: number; message: unknown }
+  /** Asks for a picture without the names that LeafPeek knows the place of, so many seconds from now. One at a time: a new one ends the one before. */
+  | { type: "picture"; ask: number; seconds: number }
+  /** The page does not want that picture any more. */
+  | { type: "no_picture"; ask: number }
   | { type: "hidden"; hidden: boolean };
 
 export type FromReader =
@@ -75,6 +84,9 @@ export type FromReader =
   /** `reason` is null when the host took the message. */
   | { type: "answer"; ask: number; reason: string | null }
   | ({ type: "look" } & Look)
+  /** The answer to `picture`, and the only message that holds pixels. The view and the look that belong to it were told just before. */
+  | { type: "picture"; ask: number; picture: TakenPixels }
+  | { type: "picture"; ask: number; picture: null; why: NoPicture }
   /** What was written into the worker's console, by the function `how`. */
   | { type: "line"; how: "log" | "warn" | "error"; text: string }
   /** The share's pictures are over, and none is being read any more. */

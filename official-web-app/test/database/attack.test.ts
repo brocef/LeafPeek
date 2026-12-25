@@ -86,7 +86,7 @@ it.each(["/", "/news", "/nowhere", "/_next/hmr"])("Next.js opens no WebSocket at
   expect(error).toMatchObject({ code: "ECONNRESET" });
 });
 
-const ROUTES = ["/", "/delete-account", "/feedback", "/feedback/mine", "/health", "/licences", "/news", "/privacy", "/sign-in", "/sign-in/end", "/sign-in/start", "/sign-out", "/sign-out/everywhere"];
+const ROUTES = ["/", "/delete-account", "/feedback", "/feedback/mine", "/feedback/picture", "/feedback/picture/delete", "/health", "/licences", "/news", "/privacy", "/sign-in", "/sign-in/end", "/sign-in/start", "/sign-out", "/sign-out/everywhere"];
 
 it.each(ROUTES)("a form at %s whose connection is cut off writes nothing of what it holds into the log", async (path) => {
   const before = server.next.output.length;

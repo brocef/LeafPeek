@@ -1,11 +1,10 @@
 import { ourDatabase } from "../../shared/database.ts";
 import { KINDS, readDetails, readWords, type Kind } from "../../shared/feedback.ts";
 import { saveFeedback } from "../../shared/feedback-store.ts";
-import { forPlayer, refuse } from "./answer.ts";
+import { forPlayer, isId, refuse } from "./answer.ts";
 
 /** Bytes of the largest form: 2,000 letters at 12 bytes each, and the details at three times their size, since a form writes most signs as three. */
 const LONGEST = 60_000;
-const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 const isKind = (text: string): text is Kind => (KINDS as readonly string[]).includes(text);
 
@@ -21,7 +20,7 @@ function parsed(text: string | null): unknown {
 /** Saves what a player reports or suggests. Everything is looked at before the database is asked, which would write a row that it refuses into its log. */
 export const POST = (request: Request): Promise<Response> => forPlayer(request, LONGEST, async (form, account) => {
   const [id, kind, words, sent] = [form.get("id") ?? "", form.get("kind") ?? "", readWords(form.get("words") ?? ""), parsed(form.get("details"))];
-  if (!ID.test(id) || !isKind(kind) || words === undefined || sent === undefined) return refuse(422);
+  if (!isId(id) || !isKind(kind) || words === undefined || sent === undefined) return refuse(422);
   const { format, site, ...more } = readDetails(sent);
   const details = kind === "idea" ? { format, ...(site && { site }) } : { format, ...(site && { site }), ...more };
   const outcome = await saveFeedback(ourDatabase(), { id, account, kind, words, details });
