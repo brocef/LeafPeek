@@ -48,3 +48,11 @@ A reviewer who had not built it tried a67d0e29: 112 made pictures and 258 events
 - **`new_item` also brings the inventory,** since a description is only looked at for a new item while the inventory or an NPC's shop is read. The test had named the inventory itself and hid this.
 - **The core's log names a plugin without `reads`, and what is read, at each start.** Both lines were logged before the log was open and never reached the file. The test looks into the file now.
 - **`docs/privacy.md`** names `leafpeek recording moments` among the commands that read everything.
+
+## After the review on Windows (2026-12-24)
+
+The full run of a67d0e29 on Windows is green (14,587 and 139 passed), and a real start without the game logs and shows the right panels at each turn. Mended on top of 8662c8bc:
+
+- **A false sign of the player:** `Presence` kept a panel's last value while nobody needed the panel. With a shop open, its page turned while the Market Analyzer was off, and the player away, turning the Market Analyzer on again counted as "another page of a shop", and the waiting session ran. The value is forgotten now while the area says `not_needed`. The same holds for a description that only a plugin of somebody else needs.
+- **Two tests held less than their names say.** The one on learning learned from the NPC shop alone; there is one with nothing but the inventory needed. The one on samples watched the stat values alone; there is one for the names. Both new ones failed with the code broken on purpose.
+- **"What is read" without a picture of the game** goes on saying "no picture" in every line; section 5 of the spec says so.

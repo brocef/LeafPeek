@@ -9,10 +9,13 @@ from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import leafpeek
 
+from leafpeek.builtin import slots
+from leafpeek.builtin.inventory import CHOSEN, TAB_ROW, TABS
 from leafpeek.engine import samples
 from leafpeek.engine.analysis import ReadArea, analyse
 from leafpeek.engine.inputs import PushInput
@@ -28,7 +31,10 @@ from leafpeek.plugins.debugger import main as debugger
 from leafpeek.tools import browser_app, run
 from parts_pictures import PANELS, READERS, paste, scene
 from parts_sender import Reads
+from test_learning import art
 from test_parts_reading import doubled, names_of
+from test_samples import frame as unread_name
+from test_samples import kept, twice
 from test_shop_row_covered import AT, npc
 
 ALWAYS = frozenset({"status_bar", "minimap"})
@@ -253,6 +259,37 @@ def test_no_picture_is_learned_under_a_description_that_is_not_read(ran, tmp_pat
     assert pictures == 0 and "descriptions" not in ran and reads.engine.state.areas()["descriptions"].reason == "not_needed"
     _, pictures = learned(tmp_path / "closed", need, tuple(set(PANELS) - {"descriptions"}))
     assert pictures > 0  # nobody needs descriptions here either, and none is open
+
+
+def test_an_item_of_the_inventory_is_learned_only_while_no_description_is_open(tmp_path):
+    """The same with nothing but the inventory needed, and an item in it that nobody knows."""
+    shown = scene(("status_bar", "inventory"))
+    readings, areas, _ = read(shown)
+    inventory, (x, y, *_) = areas["inventory"], readings["inventory"].value.slots[0].place
+    for folder, more in (("open", ("descriptions",)), ("closed", ())):
+        pixels = scene(("status_bar", "inventory", *more))
+        slot = np.full((slots.SIZE + 2, slots.SIZE + 2, 3), slots.FRAME, np.uint8)  # with its frame, by which the learner sees that nothing covers it
+        slot[1:-1, 1:-1] = art(2)
+        paste(pixels, slot, (inventory.x + x - 1, inventory.y + y - 1))
+        pixels[inventory.y + TAB_ROW, inventory.x + TABS["etc"]] = CHOSEN  # it learns only from a tab that it knows
+        reads = Reads(learn=tmp_path / folder)
+        reads.engine._need(ALWAYS | {"inventory"})
+        for _ in range(OFTEN):
+            reads.show(pixels, "P")
+        reads.engine.stop()
+        assert ("descriptions" in reads.engine.state.areas()) is bool(more)
+        learned_ones = [picture for _, picture in reads.engine._learner.seen.pictures()]
+        assert learned_ones == [] if more else any((picture == art(2)).all() for picture in learned_ones)
+
+
+def test_samples_of_names_are_not_taken_from_a_description_that_nobody_needs(tmp_path):
+    engine = leafpeek.Engine(frames=leafpeek.Replay("unused"), font_set="windows", keep_samples=tmp_path / "samples")
+    engine._need(ALWAYS | {"shop"})
+    twice(engine, 0.0, unread_name())
+    assert "descriptions" in engine.state.areas() and kept(tmp_path) == []
+    engine._need(ALWAYS | {"shop", "descriptions"})
+    twice(engine, 0.25, unread_name())
+    assert len(kept(tmp_path)) == 1
 
 
 def test_samples_of_the_letters_are_not_taken_from_a_description_that_nobody_needs(tmp_path, monkeypatch):
