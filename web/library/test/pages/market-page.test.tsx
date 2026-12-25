@@ -137,6 +137,19 @@ it("draws names and titles with HTML in them as text", () => {
   expect(document.querySelector(".lp-grid b, .lp-grid i")).toBeNull();
 });
 
+it("shows what is opened under a row in the part of the table that is in view, however wide the table is", () => {
+  withStyles(); // the places themselves need a real browser: tests/test_opened_row_in_browser.py measures them
+  page("no shop");
+  const table = rowOf(ITEMS, "Meat").closest(".lp-table")!;
+  const measured = () => getComputedStyle(table).getPropertyValue("container-type");
+  expect(measured()).toBe("normal"); // a table with no open row takes its width as ever
+  fireEvent.click(rowOf(ITEMS, "Meat"));
+  expect(measured()).toBe("inline-size");
+  const part = getComputedStyle(under(rowOf(ITEMS, "Meat"))!.querySelector(":scope > td > .lp-part")!);
+  const cell = getComputedStyle(under(rowOf(ITEMS, "Meat"))!.querySelector(":scope > td")!);
+  expect([part.position, part.left]).toEqual(["sticky", cell.paddingLeft]);
+});
+
 it("does not let an item opened under a row make the row's own table wider, so its columns stay in view", () => {
   withStyles(); // the widths themselves need a real browser: the work item's implement round 2 has them
   page("no shop");
