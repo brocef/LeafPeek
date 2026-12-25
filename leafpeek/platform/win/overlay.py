@@ -32,7 +32,7 @@ from leafpeek.platform.win import drawing, stacking
 
 log = logging.getLogger("leafpeek")
 
-CLASS = "LeafPeekOverlay"
+CLASS = "LeafPeekOverlay"  # never to be changed: by it one LeafPeek's overlay knows another's, of any version (`_read`)
 SMOOTH = 0.03  # seconds between two pictures of the overlay while something is dragged, as on the Mac
 CONTROLS = (Button, Dialog, ScrollArea)  # the shapes the controls window paints and takes the mouse for
 DRAG_FLOOR = 1  # the smallest alpha that still makes Windows send this window the mouse (plan step 1: 1 of 255)
@@ -572,6 +572,8 @@ class WinCanvas(Canvas):
         user, dwm = self._sys.user, self._sys.dwm
         if not user.IsWindowVisible(handle):
             return stacking.Above(handle, visible=False)
+        name = ctypes.create_unicode_buffer(len(CLASS) + 2)  # room for one letter more, so that a longer name is another
+        user.GetClassNameW(handle, name, len(name))
         style = user.GetWindowLongPtrW(handle, GWL_EXSTYLE) or 0
         cloaked = wintypes.DWORD(0)
         if dwm.DwmGetWindowAttribute(handle, 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked)) != 0:  # DWMWA_CLOAKED
@@ -580,7 +582,7 @@ class WinCanvas(Canvas):
         found = dwm.DwmGetWindowAttribute(handle, 9, ctypes.byref(bounds), ctypes.sizeof(bounds))  # DWMWA_EXTENDED_FRAME_BOUNDS
         rect = Rect(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top) if found == 0 else None
         return stacking.Above(handle, visible=True, minimized=bool(user.IsIconic(handle)), cloaked=bool(cloaked.value),
-                              click_through=bool(style & WS_EX_TRANSPARENT), topmost=bool(style & WS_EX_TOPMOST), rect=rect)
+                              click_through=bool(style & WS_EX_TRANSPARENT), topmost=bool(style & WS_EX_TOPMOST), rect=rect, overlay=name.value == CLASS)
 
     def _topmost(self, handle: int) -> bool:
         return bool((self._sys.user.GetWindowLongPtrW(handle, GWL_EXSTYLE) or 0) & WS_EX_TOPMOST)
@@ -599,12 +601,16 @@ class WinCanvas(Canvas):
         placed = stacking.placement(stacking.covered(area, records, self._own), stacking.reference(records, self._own, game),
                                     self._topmost(game))
         drawing_window, controls_window = self._drawing.handle, self._controls.handle
+        others = {record.handle for record in records if record.overlay}
         if isinstance(placed, stacking.Topmost):
+            # Beside another LeafPeek's overlay, only when it is needed: else each would place itself above the other at every drawing.
+            if others and [handle for handle in above if handle in self._own and self._topmost(handle)] == [drawing_window, controls_window]:
+                return
             self._act("place", drawing_window, HWND_TOPMOST, 0, 0, 0, 0, PLACE)
             self._act("place", controls_window, HWND_TOPMOST, 0, 0, 0, 0, PLACE)  # the last placed lies highest
             return
         hidden = {record.handle for record in records if not record.visible}
-        shown = [handle for handle in above if handle not in hidden]
+        shown = [handle for handle in above if handle not in hidden and handle not in others]
         if stacking.in_place(shown, drawing_window, controls_window, self._topmost(controls_window), placed):
             return
         # Directly beneath R, and topmost or not as R is: a topmost window of ours placed beneath an ordinary one becomes
