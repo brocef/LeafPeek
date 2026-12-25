@@ -414,8 +414,10 @@ assume the picture is clean.
   only window while the game starts), the window layer is not used (it changes between runs),
   and the largest match wins. The window's bounds include the macOS title bar, which the frame source leaves
   out.
-- **What macOS hands out** is freed at once: asking for the window list, and each drawing of the overlay, have an "autorelease pool" of their own (a scope at whose end macOS frees what it
-  handed out in it). A program that closes none keeps it all: about 290 MB an hour for an overlay with six buttons, 29 for the engine, and 240 while the game was looked for (measured 2026-12-25).
+- **What macOS hands out** is freed at once: asking for the window list, and each drawing of the overlay, have an "autorelease pool" of their own, as have a text's width and the screen's scale (a scope at whose end macOS frees what it
+  handed out in it). A program that closes none keeps it all: about 290 MB an hour for an overlay with six buttons, 29 for the engine, and 240 while the game was looked for (measured 2026-12-25). The overlay still grew by about 30 MB an hour with the first two pools: about 4 to 6 come from
+  its `wait`, and where the rest comes from isn't known. The overlay holds each font it uses: macOS sometimes gives
+  nothing for one that was freed and is asked for again.
 - **Taking pictures**: ScreenCaptureKit, Apple's current screen-capture system, through the PyObjC bindings.
   Its single-picture call captures one window alone, at the screen's real-pixel size and in the sRGB colour space. On
   a Retina screen the source then keeps one pixel of each 2 × 2 block, finding for each picture whether the blocks
@@ -859,12 +861,13 @@ was made for the player's browser, where Python runs as WebAssembly and reading 
 **The third round of 2026-12-25** (work items `2026-12-25-faster-third-round-every-other-pixel-the-status-bar-s-texts-and-the-gain-messages-and-no-memory-left-behind` and
 `2026-12-24-the-gain-messages-read-a-little-faster-two-shortcuts-with-the-same-answers`) was made for LeafPeek's own capture. Every answer stayed the same:
 
-- **Every other pixel** of an interface at exactly double size is taken by OpenCV (`analysis._every_other`): 0.1 ms at 2560 × 1440, where NumPy took 2.4, and learning took it a second time.
+- **Every other pixel** of an interface at exactly double size is taken by OpenCV (`analysis._every_other`): 0.1 ms at 2560 × 1440, where NumPy took 2.4, and learning took it a second time. Pictures sent in parts at double size go the same way.
 - **The exact search** tests its second pixel over the whole picture only where the first one leaves more than 1,000 places (`find.FEW`).
 - **The gain messages:** one multiplication asks all 21 phrases at once, and the exact check decides on those it leaves. An item's last bracket is asked for before the whole line is worked out.
-- **A browser's white line** of a description is looked for channel by channel.
+- **A browser's white line** of a description is looked for channel by channel. Of the channels' own limits only blue's is asked for: over all 16,777,216 colours, one whose green or red is too far off is never bright enough.
 - **The hand's counts inside an area** (`pointer._Inside`) are held for an area of 32 by 32 alone, 16 KB for each form, and every larger area takes its numbers from there. They were held for each of the 32 sizes used last, which came to 600 MB with the
-  mouse on equipment, since an area cut from the picture at a description has a new size nearly every time.
+  mouse on equipment, since an area cut from the picture at a description has a new size nearly every time. These counts and the picture's own (`pointer._correlated`) are rounded to whole numbers, since a correlation is up to
+  0.00018 off them on Windows: a hand exactly at a limit is then found on every computer.
 
 Learning is left out for such pictures, but items learned from the game's own pictures can name items in them (section 6.5, "Learning"). With nothing open, the tolerant searches add 4 to 5 ms to a picture (4.2 to 4.75 ms measured on the nine Chrome pictures, against a limit of 5 ms; most of it is the title's and the coin's searches); looking for other panels
 only in the halved picture, once the status bar is found only there, saves more than that. The interface at normal size, where

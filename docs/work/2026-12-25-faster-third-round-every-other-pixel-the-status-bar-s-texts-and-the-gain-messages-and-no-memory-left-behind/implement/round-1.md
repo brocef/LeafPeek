@@ -36,18 +36,19 @@ Processor time in ms, the middle of 6 rounds (least to most). Old and new were r
 
 - **The hand's counts** (every system): over the long session of 955 pictures the program ended at 878 MB before and 146 MB after. Over the player's shop: 288 and 119 MB.
 - **The Mac's pools**, by the hour at the usual rates: the overlay with six buttons 294 to 30 MB, the engine 29 to 0 MB, the search for a closed game's window 240 to 0 MB. Measured call by call, not over an hour.
+- **What still grows:** of the overlay's 30 MB, about 6 come from its `wait` (a review's measurement; 4 to 6 when measured again). Where the rest comes from isn't known.
 
 ## Tests
 
 - The full suite, once, at 1029fd67: 15,381 passed and 241 skipped; the timing tests: 141 passed and 4 skipped.
 - The reader in a real browser was skipped there, as the web library was not built. Built, and run again with two files beside it: 17 passed, 2 skipped (one is only for Windows, one needs the small page).
-- Each new test was seen to fail with its change broken. One breakage was not noticed: the exact search testing its remaining points from the third on. The final comparison of the whole picture still gives the same answer then.
+- Each change was broken once, and a test failed, with three exceptions. Two of them the reviews found (review round 1 of both items): red left out of the white line's check, and another strength in the gain messages' bracket shortcut. The third is the exact search testing its remaining points from the third on. That one is no fault: the final comparison of the whole picture still gives the same answer.
 - `check-rules` and `tcw validate`: no findings.
 
 ## What the plan and the spec got wrong
 
 - **The largest cost in memory was not known.** The hand's counts were found only when memory was followed over a long session. The step was added to the plan, and the spec, while building.
-- **The test for the white line did not cover red alone,** as the plan said it did: leaving red out passed. Values of each channel alone were added (2f27a052).
+- **The test for the white line did not cover red alone,** as the plan said it did: leaving red out passed. Values of each channel alone were added (2f27a052), and it still passed, since red changes no colour's answer (review round 1).
 - **The second pixel** gains too little to see in the time of a whole picture. It shows only when each search is timed both ways: 1.31 to 1.04 ms, with no overlap.
 
 ## Not checked

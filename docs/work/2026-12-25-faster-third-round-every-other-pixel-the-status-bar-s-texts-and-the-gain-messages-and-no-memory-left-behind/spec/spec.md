@@ -77,6 +77,6 @@ program grew to 878 MB. Working the tables out for a new size also takes several
 ## Risks
 
 - **OpenCV on another system could choose another pixel.** The test compares both ways over many sizes and will run on Windows too. Windows was not measured here.
-- **The hand's counts are now rounded** to whole numbers. On the Mac they were whole before (off by at most 2e-12). On Windows, a correlation can be a little off, so at an exact tie the answer is now the one the Mac gives.
+- **The hand's counts are now rounded** to whole numbers. On the Mac they were whole before (off by at most 2e-12). On Windows a correlation is up to 0.00018 off, so at an exact tie the answer is now the one the Mac gives. That needs the picture's own counts rounded too, which review round 1 added.
 - **A key that lacks something** would give an old name for a new one. The step gets the area alone, and `@kept` refuses it the rest of the picture.
 - **An object of the system used after its pool closed** would end the program. Nothing but plain values leaves `_window_list`, and Python holds the canvas's windows itself.
