@@ -247,6 +247,130 @@ def test_every_height_of_the_mouse_ties_its_own_row_or_none(kind, side, maker, s
     assert found == (36 if kind == "another item" else 32 if (side == -1) == maker else 8)
 
 
+# Which one row a description belongs to, for what is told alone (work item
+# 2026-12-25-market-analyzer-hovering-a-shop-s-piece-that-was-checked-before-says-so-on-the-overlay-and-the-page-and-asks, section 2 of its spec)
+
+def one_row(game):
+    found = game.analyzer._places.one_row
+    return found and (found[0].price, found[1])
+
+
+@pytest.mark.parametrize("hand", [False, True])
+@pytest.mark.parametrize("covered", [False, True])
+@pytest.mark.parametrize("maker", [False, True])
+@pytest.mark.parametrize("side", [-1, 1])
+@pytest.mark.parametrize("kind", NEIGHBOURS)
+def test_at_every_height_the_one_row_is_the_mouse_s_own_or_none(kind, side, maker, covered, hand):
+    rows = [opal(501), opal(502), avenger(), opal(503), opal(504)]
+    rows[2 + side] = NEIGHBOURS[kind]
+    found = 0
+    for into in range(36):
+        game = Play()
+        game.look(rows)
+        game.look([None if covered and k > 1 else one for k, one in enumerate(rows)], (pointed if hand else mouse)(2, into, maker=maker))
+        assert one_row(game) in (None, (1_200_000, ("top", 2)))
+        found += one_row(game) is not None
+    assert found == 36 if hand or kind == "another item" else 0 < found < 36
+
+
+def test_there_is_no_one_row_where_the_place_or_the_rows_leave_it_open():
+    def after(rows, hover, first=None, **given):
+        game = Play()
+        game.look(first or rows, bar=TOP)
+        game.look(rows, hover, **{"bar": TOP, **given})
+        return one_row(game)
+
+    rows = [*OTHERS[:2], avenger(), *OTHERS[2:5]]
+    two = [avenger(), *OTHERS[:4], avenger(900_000)]
+    assert after(rows, None) is None
+    for hover in (mouse(2), mouse(2, stats=None), mouse(2, name=None), mouse(2, at_edge=True), pointed(2, 10, name=None, stats=None)):
+        assert after(rows, hover) == (1_200_000, ("top", 2))
+    first = rows[2:] + rows[:2]  # the box covers the whole list
+    assert after([None] * 6, mouse(0), first=first, bar=HIDDEN) == (1_200_000, ("top", 0))  # by the page before
+    assert after([None] * 6, pointed(0, 10, name=None, stats=None), first=first, bar=HIDDEN) is None  # nothing says that it is still that page
+    assert after(two, mouse(0, at_edge=True)) is None and after(two, mouse(5, at_edge=True)) == (900_000, ("top", 5))
+    assert after([None, *rows[1:]], mouse(2)) is None  # another window can lie there
+    assert after([*rows[:2], None, *rows[3:]], mouse(2), first=[*rows[:2], None, *rows[3:]]) is None  # it was never read
+    assert after(rows, mouse(2, name="Opal", stats=None)) is None
+
+
+@pytest.mark.parametrize("shown", [avenger(900_000), None])
+@pytest.mark.parametrize("hand", [True, False])
+def test_an_old_description_over_a_turned_page_has_no_one_row(hand, shown):
+    game, hover = Play(), (pointed if hand else mouse)(2, 30)
+    game.hover([avenger()] * 6, hover, bar=TOP)
+    for _ in range(3):
+        game.look([*OTHERS[:2], shown, *OTHERS[2:5]], hover, bar=(False, False, 93))
+        assert one_row(game) is None and game.analyzer._places.unread_slot is None
+    game.look([*OTHERS[:2], shown, *OTHERS[2:5]], {**hover, "enhancements": 1}, bar=(False, False, 93))  # it says something else now
+    assert (one_row(game) if shown else game.analyzer._places.unread_slot) is not None
+
+
+def test_a_page_is_turned_perhaps_where_the_bar_comes_back_with_another_page_or_list():
+    game, hover, nothing = Play(), pointed(0, 10), [None] * 6
+    places = game.analyzer._places
+    for rows, bar in (([avenger(900_000), *(opal(n) for n in range(601, 606))], END), ([avenger(), *OTHERS[:5]], TOP)):
+        game.look(rows, bar=bar)
+    game.look(nothing, hover, bar=TOP)
+    game.look(nothing, hover, bar=END)  # known in both pictures, though no row reads
+    assert one_row(game) is None
+
+    def again(rows, bar):
+        game.look([avenger(), *OTHERS[:5]], bar=TOP)
+        for at in (TOP, HIDDEN):
+            game.look(nothing, hover, bar=at)
+            assert one_row(game) == (1_200_000, ("top", 0)) and not places.perhaps_turned
+        game.look(rows, hover, bar=bar)
+        return one_row(game), places.perhaps_turned
+
+    assert again(nothing, TOP) == ((1_200_000, ("top", 0)), False)
+    assert again(nothing, END) == ((900_000, ("bottom", 0)), True)
+    assert again([avenger(900_000), *OTHERS[:5]], TOP) == ((900_000, ("top", 0)), True)  # the same page of another list
+
+
+def test_a_check_is_spoken_against_only_by_what_both_know():
+    """The (+N) and the gender are read with the name. None is "not read" where the (+N) is None, and else "no gender"; a (+0) is "no (+N)"."""
+    def agree(here, there):
+        numbers = hovers.Numbers("Blue Avenger" if here[0] is not None else None, *here, "Overall", SCROLLED, 0)
+        return numbers.agree(Check("Blue Avenger", None, 1_200_000, 1, SCROLLED, 0, *there, "Overall", 1.0))
+
+    unread = None, None
+    assert agree(unread, unread) and agree((6, None), unread) and agree((0, "M"), unread) and agree(unread, (6, "M"))
+    for one in ((6, None), (0, None), (6, "M"), (0, "F")):
+        for other in ((6, None), (0, None), (6, "M"), (0, "F")):
+            assert agree(one, other) is (one == other)
+    check = Check("Blue Avenger", None, 1_200_000, 1, SCROLLED, 0, None, None, None, 1.0)
+    assert not hovers.Numbers("Blue Avenger", 6, None, None, CLEAN, 0).agree(check) and not hovers.Numbers(None, None, None, None, SCROLLED, 1).agree(check)
+    assert not hovers.Numbers("Steel Shield", 6, None, None, SCROLLED, 0).agree(check) and hovers.Numbers("Blue Avenger", 6, None, None, None, None).agree(check)
+
+
+def test_the_unread_slot_is_the_single_one_in_question_on_a_page_that_is_known():
+    def after(rows, hover, **given):
+        game = Play()
+        game.look(rows, hover, **{"bar": TOP, **given})
+        return game.analyzer._places.unread_slot
+
+    rows = [*OTHERS[:2], None, None, None, None]
+    assert after(rows, pointed(2, 10)) == after(rows, mouse(2, 30)) == ("top", 2)
+    assert after(rows, mouse(2, 34)) is None  # the row below is in question too
+    assert after(rows, pointed(2, 10), bar=HIDDEN) is None
+    assert after([*OTHERS[:2], avenger(), None, None, None], pointed(2, 10)) is None
+    assert after([None, OTHERS[1], None, None, None, None], pointed(2, 10)) is None
+
+
+def test_one_named_counts_the_slots_of_every_page():
+    def named(*pages, count):
+        checks = Checks()
+        for now, (page, rows) in enumerate(pages, 1):
+            checks.see([Row(one["name"], None, "", one["price"], 1, 1, False) for one in rows], count == 1, [(page, k) for k in range(len(rows))], now, page, count, 1)
+        return checks.one_named(lambda name: name == "Blue Avenger")
+
+    first, second, last = ("top", [avenger(), *OTHERS[:5]]), ("93", OTHERS), ("bottom", OTHERS[:2])
+    assert named(first, count=1) and named(first, second, last, count=3)
+    assert not named(first, last, count=3)  # a page was not seen
+    assert not named(first, second, ("bottom", [avenger(900_000)]), count=3) and not named(second, count=1)
+
+
 PIECES = ["Blue Avenger", "Work Gloves", "Steel Shield", "Bazlud", "Red Headband", "Hero's Gladius"]
 PIECES_FOR_SALE = [row(name, 1_000_000 + n, category="Equip") for n, name in enumerate(PIECES)]
 
