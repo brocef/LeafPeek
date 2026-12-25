@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Windows: two LeafPeek overlays on one computer no longer change places at
   every drawing'
-stage: request
+stage: review
 priority: low
 parent: leafpeek.work/2026-12-01-milestone-6-windows

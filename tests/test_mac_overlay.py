@@ -261,7 +261,7 @@ def _windows_alpha(shapes, width, height, scale):
         return 8 * len(text), size
 
     def coverage(text, font, size):
-        return np.zeros((size, 8 * len(text)), np.uint8)
+        return np.zeros((size, 8 * len(text) + 2 * drawing.overhang(size)), np.uint8)
 
     return drawing.picture(list(shapes), (width, height), scale, measure, coverage)[..., 3].astype(float) / 255
 

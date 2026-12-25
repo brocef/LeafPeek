@@ -288,6 +288,39 @@ def test_beneath_a_topmost_window_they_lie_above_the_stand_in_and_return_there_f
     drawn(canvas, standin)
     assert topmost(ours[0]) and topmost(ours[1])
 
+
+def test_two_overlays_over_one_game_come_to_rest(standin, canvas):
+    """As `leafpeek run --overlay` and `leafpeek overlay` on one computer. Without knowing each other, each placed itself beneath the other at every drawing."""
+    from leafpeek.platform.win.overlay import WinCanvas
+
+    second = WinCanvas()
+    both, moved = (canvas, second), []
+    try:
+        for each in both:
+            act = each._act
+            each._act = lambda verb, *given, act=act: (moved.append(verb) if verb == "place" else None, act(verb, *given))[1]
+
+        def at_rest(covered):
+            for each in both * 2:  # each finds its place
+                drawn(each, standin)
+            moved.clear()
+            before = above(standin.main, 1000)
+            for each in both * 5:
+                drawn(each, standin)
+            ours = [handle for each in both for handle in (each._drawing.handle, each._controls.handle)]
+            assert moved == [] and [h for h in above(standin.main, 1000) if h in ours] == [h for h in before if h in ours]
+            assert all(topmost(handle) != covered and handle in before for handle in ours) and visible(canvas) and visible(second)
+
+        at_rest(covered=False)
+        screen = standin.window.screen
+        assert standin.ask(f"cover {screen.x} {screen.y} {screen.width // 2} {screen.height}") == "ok"
+        at_rest(covered=True)
+        assert standin.ask("uncover") == "ok"
+        at_rest(covered=False)
+    finally:
+        second.close()
+
+
 def _covered_and_uncovered(standin, each_step):
     """What the stand-in's windows receive over 20 steps, its cover and its topmost window shown and hidden between them:
     (window, message) pairs."""
