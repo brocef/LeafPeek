@@ -528,13 +528,13 @@ def test_an_older_database_gives_both_values_and_gets_no_table_or_column_for_the
         store.close()
     if opening == Store.read_only:
         assert tables(path) == before
-    elif schema is SCHEMA_BEFORE:  # an index is neither
-        assert [one for one in tables(path) if one[0] != "index"] == [one for one in before if one[0] != "index"]
+    elif schema is SCHEMA_BEFORE:  # an index is neither, and the number of pages is of a later item
+        assert [(kind, name, sql and sql.replace(", pages integer", "")) for kind, name, sql in tables(path) if kind != "index"] == [one for one in before if one[0] != "index"]
     else:  # only what earlier items add
         db = sqlite3.connect(path)
         added = {table: [column[1] for column in db.execute(f"pragma table_info({table})")][count:] for table, count in (("visits", 9), ("listings", 10), ("sales", 7))}
         db.close()
-        assert added == {"visits": ["own"], "listings": [], "sales": []}
+        assert added == {"visits": ["own", "pages"], "listings": [], "sales": []}
         assert {name for kind, name, _ in tables(path) if kind == "table"} == {"visits", "listings", "sales", "checks", "slots"}
 
 
