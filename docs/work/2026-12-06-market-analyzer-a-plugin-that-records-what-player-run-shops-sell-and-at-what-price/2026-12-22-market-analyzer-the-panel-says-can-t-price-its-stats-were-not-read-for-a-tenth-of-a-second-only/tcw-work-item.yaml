@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Market Analyzer: the panel says "Can''t price …: its stats were not read"
   for a tenth of a second only'
-stage: request
+stage: completed
 priority: low
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
