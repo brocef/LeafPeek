@@ -1,6 +1,11 @@
+---
+verdict: accepted
+judges: 1
+---
+
 # Review round 1
 
-A review of the code at 2d23a1de. The agent that mended the findings wrote this round, so **the verdict is left to the orchestrator.** What was done is in `implement/round-2.md`.
+A review of the code at 2d23a1de. The agent that mended the findings wrote this round, and **the orchestrator accepted it,** who wrote none of the code. What was done is in `implement/round-2.md`.
 
 ## The findings
 
@@ -19,7 +24,9 @@ Each of 1, 2 and 5 was first shown by a test that failed.
 - **One picture with page 1's bar and page 2's rows** (fault B) has its own item, `2026-12-25-market-analyzer-a-check-is-not-lost-to-one-misread-picture-…`.
 - **Two sales confirmed by the same pictures** have one time, that of the earlier one. A part of the visit has one beginning.
 
-## Open for the verdict
+## Weighed for the verdict
 
 - With misread pictures, more is counted too many than before this item: 45 items of 259,430, against 34 with today's code and the bar read, and 8 with it hidden. This round's mends did not raise it.
-- Nobody but its author has looked at the code of implement round 2.
+- **Accepted:** these are 2 of 10,000 items, only with 2% of the rows misread, while 6,000 to 8,000 more true sales are counted and far fewer have a wrong time.
+- The orchestrator read the code of 5847f664 in full: nothing is counted before two pictures agree on a row, and each waiting row has its own time.
+- Windows still runs the full suite on the last code before the merge.
