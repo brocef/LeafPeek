@@ -701,8 +701,8 @@ def test_a_mark_the_main_font_lacks_is_measured_and_drawn_from_segoe_ui_symbol_o
     assert text.measure("ok ✓▲", ("Segoe UI", 600), 12) == (3 * 8 + 2 * 10, 12 + 4)  # ascent the larger, descent the larger
     gdi.texts.clear()
     found = text.coverage("ok ✓▲", ("Segoe UI", 600), 12)
-    assert found.shape == (16, 44)
-    assert gdi.texts == [("Segoe UI", 0, 1, "ok "), ("Segoe UI Symbol", 24, 0, "✓▲")]  # the main font's top 1 lower: one baseline
+    assert found.shape == (16, 4 + 44 + 4)  # room at each end for ink past the measured width
+    assert gdi.texts == [("Segoe UI", 4, 1, "ok "), ("Segoe UI Symbol", 4 + 24, 0, "✓▲")]  # the main font's top 1 lower: one baseline
     symbol = [(weight, height) for face, weight, height in gdi.fonts.values() if face == "Segoe UI Symbol"]
     assert symbol == [(400, -12)]  # regular, whatever the main text's weight, and one for the size
     text.measure("✓", ("Consolas", 700), 12)
@@ -717,7 +717,7 @@ def test_a_letter_neither_font_has_stays_with_the_main_font_where_font_linking_d
         gdi.texts.clear()
         assert text.measure(words, ("Segoe UI", 400), 12) == (8 * len(words), 14)
         text.coverage(words, ("Segoe UI", 400), 12)
-        assert gdi.texts == [("Segoe UI", 0, 0, words)]
+        assert gdi.texts == [("Segoe UI", 4, 0, words)]
 
 
 def test_close_deletes_every_font_of_every_weight_segoe_ui_symbol_s_included(made):

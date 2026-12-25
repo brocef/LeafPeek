@@ -268,20 +268,22 @@ class GdiText:
         return width, height
 
     def coverage(self, text: str, font: tuple[str, int], size: int) -> np.ndarray:
+        """With `drawing.overhang(size)` columns more than the measured width at each end, for ink that reaches past it."""
         key = (text, *font, size)
         if key in self._kept:
             return self._kept[key]
         width, height, placed = self._layout(text, font, size)
         if width <= 0 or height <= 0:
             return np.zeros((max(height, 0), max(width, 0)), np.uint8)
-        surface = Surface(self._gdi, self._structures, width, height)
+        margin = drawing.overhang(size)
+        surface = Surface(self._gdi, self._structures, width + 2 * margin, height)
         try:
             surface.pixels[...] = 0
             self._gdi.SetTextColor(surface.dc, 0x00FFFFFF)
             self._gdi.SetBkMode(surface.dc, TRANSPARENT)
             for letters, used, x, y in placed or ((text, font, 0, 0),):
                 self._gdi.SelectObject(surface.dc, self._font(*used, size))
-                self._gdi.TextOutW(surface.dc, x, y, letters, self._units(letters))
+                self._gdi.TextOutW(surface.dc, margin + x, y, letters, self._units(letters))
             found = surface.pixels[..., :3].max(axis=2).copy()
         finally:
             surface.close()

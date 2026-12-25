@@ -492,7 +492,9 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
     Windows refuses (the window above the game gone meanwhile) is made again at the next drawing. The game's window is only
     ever asked about.
   - **The shapes' drawing** is a pure module (`platform/win/drawing.py`), tested on any computer. Text comes from GDI, with
-    greyscale smoothing (Consolas for texts, Segoe UI for buttons).
+    greyscale smoothing (Consolas for texts, Segoe UI for buttons). GDI's width of a text is where the next letter would begin, and ink may
+    reach past it on either side (at 10 pixels the last column of a "t"), so a text is drawn with a few columns of room at each end
+    (`drawing.overhang`). The measured width alone still places it, so the room moves nothing.
   - **Tk windows** (the label window) are not rescaled between monitors.
   - **Gaps**: in exclusive full screen the overlay may not show, but the game uses borderless full screen. On Windows the
     mouse wheel goes to the window with the keyboard focus, so wheel turns over the settings window go to the game.

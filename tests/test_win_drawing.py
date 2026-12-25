@@ -20,7 +20,36 @@ def measure(text, font, size):
 def coverage(text, font, size):
     cell = np.zeros((size, 8), np.uint8)
     cell[1:-1, 1:-1] = 255
-    return np.tile(cell, (1, len(text))) if text else np.zeros((size, 0), np.uint8)
+    return np.pad(np.tile(cell, (1, len(text))), ((0, 0), (drawing.overhang(size),) * 2)) if text else np.zeros((size, 0), np.uint8)
+
+
+def test_ink_past_the_measured_width_is_drawn_and_the_backing_and_the_place_stay():
+    def spilling(text, font, size):
+        found = coverage(text, font, size)
+        found[:, 0], found[:, -1] = 255, 255  # the farthest columns there may be
+        return found
+
+    for right in (False, True):
+        shape = Text(30 if not right else 46, 20, "ab", size=12, colour="#ffffff", right=right)
+        found = drawing.picture([shape], SIZE, 1.0, measure, spilling)
+        margin = drawing.overhang(12)
+        columns = np.flatnonzero(found[20:32, :, 3].any(axis=0))
+        assert (columns[0], columns[-1]) == (30 - margin, 46 + margin - 1)
+        assert tuple(found[25, 30 - margin]) == tuple(found[25, 46 + margin - 1]) == bgra("#ffffff")
+        assert np.array_equal(found[20:32, 30:46], picture(shape)[20:32, 30:46])
+        # taken away again, nothing of it is left
+        dirty = drawing.changed([shape], [], 1.0, measure, same)
+        drawing.picture([], SIZE, 1.0, measure, spilling, into=found, area=dirty)
+        assert not found.any()
+
+
+def test_ink_past_a_button_s_edge_is_cut_to_the_button():
+    def full(text, font, size):
+        return np.full_like(coverage(text, font, size), 255)
+
+    found = drawing.controls([Button(20, 20, 16, 14, "ab", lambda: None)], SIZE, 1.0, measure, full)
+    columns = np.flatnonzero(found[..., 3].any(axis=0))
+    assert (columns[0], columns[-1]) == (20, 35)
 
 
 def picture(*shapes, scale=1.0):
@@ -196,7 +225,7 @@ def test_the_area_drawn_again_is_exactly_the_union_of_the_old_and_new_shapes_tha
     moved = Text(220, 60, "abcd", size=12)
     assert drawing.changed([box, line, text], [box, line, text], 1.0, measure, same) is None
     # one text changed: its old rectangle (200..224 x 50..62) and its new one (220..252 x 60..72)
-    assert drawing.changed([box, line, text], [box, line, moved], 1.0, measure, same) == (200, 50, 252, 72)
+    assert drawing.changed([box, line, text], [box, line, moved], 1.0, measure, same) == (200 - 4, 50, 252 + 4, 72)
     # a shape added at the end, and one taken away: only that shape
     assert drawing.changed([box], [box, line], 1.0, measure, same) == (100, 90, 141, 101)
     assert drawing.changed([box, line], [box], 1.0, measure, same) == (100, 90, 141, 101)
@@ -208,19 +237,19 @@ def test_the_area_drawn_again_is_exactly_the_union_of_the_old_and_new_shapes_tha
     # buttons and the dialog: their rectangles (contents are cut to them)
     button, dialog = Button(5, 5, 50, 20, "b", lambda: None), Dialog(100, 100, 200, 150, (Text(120, 120, "in"),))
     assert drawing.changed([button], [button, dialog], 1.0, measure, same) == (100, 100, 300, 250)
-    assert drawing.bounds(Text(300, 40, "xy", size=10, right=True), 1.0, measure) == (284, 40, 300, 50)
+    assert drawing.bounds(Text(300, 40, "xy", size=10, right=True), 1.0, measure) == (284 - 3, 40, 300 + 3, 50)  # and the room for ink past its width
 
 
 def test_an_old_shape_s_area_is_the_rectangle_it_was_painted_in_never_measured_again():
     text, box = Text(200, 50, "abc", size=12), Box(10, 10, 30, 20)
     kept = drawing.rects([text, box], 1.0, measure)
-    assert kept == [(200, 50, 224, 62), (10, 10, 41, 31)]
+    assert kept == [(200 - 4, 50, 224 + 4, 62), (10, 10, 41, 31)]
 
     def wider(words, font, size):  # the same text now measures wider, as a font that changed meanwhile could
         return 20 * len(words), size
 
-    # the text is taken away: its old area is the kept one, not a new measure (200..260)
-    assert drawing.compare([text, box], kept, [box], 1.0, wider, same)[0] == (10, 10, 224, 62)
+    # the text is taken away: its old area is the kept one, not a new measure (196..264)
+    assert drawing.compare([text, box], kept, [box], 1.0, wider, same)[0] == (10, 10, 224 + 4, 62)
     # unchanged shapes keep their rectangles and are not measured; a changed one gets its new rectangle
     calls = []
 
@@ -229,7 +258,7 @@ def test_an_old_shape_s_area_is_the_rectangle_it_was_painted_in_never_measured_a
         return measure(words, font, size)
 
     area, now = drawing.compare([text, box], kept, [text, Box(10, 10, 31, 20)], 1.0, counted, same)
-    assert calls == [] and now == [(200, 50, 224, 62), (10, 10, 42, 31)] and area == (10, 10, 42, 31)
+    assert calls == [] and now == [(196, 50, 228, 62), (10, 10, 42, 31)] and area == (10, 10, 42, 31)
 
 
 KINDS = 8  # boxes, lines, texts, buttons, rounded boxes, dots, thick or dashed boxes and lines, texts with the new fields
@@ -450,8 +479,8 @@ def test_text_without_a_backing_and_text_centred_in_its_line():
     assert (rows.min(), rows.max()) == (20, 35)  # its backing fills the 16-pixel line
     letters = np.argwhere((lined[..., 2] > 200) & (lined[..., 1] > 200))[:, 0]
     assert (letters.min(), letters.max()) == (23, 32)  # the 12-pixel letters (a 1-pixel edge each side) 2 pixels down
-    assert drawing.bounds(Text(10, 20, "ab", size=12, line=16), 1.0, measure) == (10, 20, 26, 36)
-    assert drawing.bounds(Text(10, 20, "ab", size=12, line=8), 1.0, measure) == (10, 18, 26, 30)  # letters taller than the line
+    assert drawing.bounds(Text(10, 20, "ab", size=12, line=16), 1.0, measure) == (10 - 4, 20, 26 + 4, 36)
+    assert drawing.bounds(Text(10, 20, "ab", size=12, line=8), 1.0, measure) == (10 - 4, 18, 26 + 4, 30)  # letters taller than the line
 
 
 def test_a_text_s_face_and_weight_reach_its_font():
