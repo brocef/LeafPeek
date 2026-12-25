@@ -492,8 +492,9 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
     Windows refuses (the window above the game gone meanwhile) is made again at the next drawing. The game's window is only
     ever asked about. **Another LeafPeek's overlay over the same game** (`leafpeek overlay` beside `leafpeek run --overlay`) covers nothing and is
     never placed beneath. It is known by its window class, `LeafPeekOverlay`, which every version has had and which must stay. Beside one, ours are made topmost only
-    when they are not already, since each would else rise above the other at every drawing. An older LeafPeek, which does not know this, comes to rest too: it
-    lies beneath the newer one's, which does not answer (measured with two programs, 2026-12-24).
+    when they are not already, since each would else rise above the other at every drawing. So beside one, ours do not rise again above another program's topmost window
+    that opened over them without covering the game; alone they do. One older LeafPeek, which does not know this, comes to rest too: it
+    lies beneath the newer one's, which does not answer (measured with two programs, 2026-12-24). Two older ones go on changing places.
   - **The shapes' drawing** is a pure module (`platform/win/drawing.py`), tested on any computer. Text comes from GDI, with
     greyscale smoothing (Consolas for texts, Segoe UI for buttons).
   - **Tk windows** (the label window) are not rescaled between monitors.

@@ -414,6 +414,30 @@ def test_beside_another_overlay_they_are_made_topmost_again_when_they_are_not_in
     assert placements(made) == [(made.drawing_window, HWND_TOPMOST), (made.controls_window, HWND_TOPMOST)]
 
 
+def test_beside_another_overlay_and_a_window_that_does_not_cover_the_game_they_are_topmost(made):
+    beside_another_overlay(made, *THEIRS, COVER, topmost=THEIRS)
+    made.system.user.records[COVER] = {"rect": (900, 50, 100, 100)}
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == [(made.drawing_window, HWND_TOPMOST), (made.controls_window, HWND_TOPMOST)]
+
+
+def test_alone_they_are_made_topmost_at_every_drawing_even_in_place(made):
+    """So they rise again above another program's topmost window that does not cover the game."""
+    ours = made.drawing_window, made.controls_window
+    made.system.user.chain(*ours)
+    made.system.user.records.update({handle: {"style": overlay.WS_EX_TOPMOST} for handle in ours})
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == [(made.drawing_window, HWND_TOPMOST), (made.controls_window, HWND_TOPMOST)]
+
+
+@pytest.mark.parametrize("name", ["LeafPeekOverlay2", "LeafPeekOverlayOther", "LeafPeekOverla"])
+def test_a_window_whose_class_is_only_like_the_overlay_s_covers_the_game(made, name):
+    made.system.user.chain(COVER)
+    made.system.user.records[COVER] = {"class": name}
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == [(made.controls_window, COVER), (made.drawing_window, made.controls_window)]
+
+
 def test_covered_beside_another_overlay_they_go_beneath_the_cover_and_never_beneath_the_other(made):
     beside_another_overlay(made, *THEIRS, COVER)
     made.show(GAME_WINDOW, [])
