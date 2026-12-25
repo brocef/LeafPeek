@@ -24,3 +24,7 @@ Unchanged shops of one to four pages keep every check, with every kind of gap an
 ## Together with `bar-through-box`
 
 The code merges cleanly. 3,434 tests near the two pass, and with the bar read during every hover no piece was newly wrong in 800 shops.
+
+## The final version, 503662ac
+
+All branches of 2026-12-25 together. **Windows:** 16,183 passed and 501 skipped, timing 139 passed and 5 skipped. A run before that had one failure, a browser test that got no answer in 180 s; alone it passed 6 of 6. **Mac:** 16,260 passed and 241 skipped, timing 141 passed and 4 skipped. The browser tests that were skipped there for want of the built library passed afterwards, the one that timed out 4 of 4.

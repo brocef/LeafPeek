@@ -30,3 +30,7 @@ Each of 1, 2 and 5 was first shown by a test that failed.
 - **Accepted:** these are 2 of 10,000 items, only with 2% of the rows misread, while 6,000 to 8,000 more true sales are counted and far fewer have a wrong time.
 - The orchestrator read the code of 5847f664 in full: nothing is counted before two pictures agree on a row, and each waiting row has its own time.
 - Windows still runs the full suite on the last code before the merge.
+
+## The final version, 503662ac
+
+All branches of 2026-12-25 together. **Windows:** 16,183 passed and 501 skipped, timing 139 passed and 5 skipped. A run before that had one failure, a browser test that got no answer in 180 s; alone it passed 6 of 6. **Mac:** 16,260 passed and 241 skipped, timing 141 passed and 4 skipped. The browser tests that were skipped there for want of the built library passed afterwards, the one that timed out 4 of 4.

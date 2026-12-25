@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Player shops: read the scroll bar through an item description that lies over
   it'
-stage: implement
+stage: review
 priority: high
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price

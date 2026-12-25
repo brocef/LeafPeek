@@ -52,3 +52,7 @@ Now the new search, with errors, must find what the older one finds without them
 ## Not checked
 
 The overlay on a real screen, and an hour of LeafPeek running.
+
+## The final version, 503662ac
+
+All branches of 2026-12-25 together. **Windows:** 16,183 passed and 501 skipped, timing 139 passed and 5 skipped. A run before that had one failure, a browser test that got no answer in 180 s; alone it passed 6 of 6. **Mac:** 16,260 passed and 241 skipped, timing 141 passed and 4 skipped. The browser tests that were skipped there for want of the built library passed afterwards, the one that timed out 4 of 4.
