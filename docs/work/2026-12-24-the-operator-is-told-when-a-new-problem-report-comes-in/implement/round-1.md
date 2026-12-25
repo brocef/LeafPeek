@@ -19,8 +19,11 @@ The entry in `.env.example` came last, once the builder was allowed to open that
 - `test/database`, the 14 files that this touches or could: all passed, against the built app.
 - `test/two-builds/deploy.test.ts`: 52 passed. `test/container/compose.test.ts`, only "the settings files": 14 passed.
 - `check-rules` and `tcw validate`: nothing found.
-- Not run: the browser tests, the other container tests, the full suite.
+- `test/browser/pages.test.ts` and `delete.test.ts`, which open the notice: 41 passed.
+- Not run: the other browser and container tests, the full suite.
 
 **What the plan got wrong** stands at its end. Neither `app/feedback/` nor `shared/feedback-store.ts` has changed (criterion 5).
 
-**Open:** the notice's day is 25 December 2026. It has to be the day on which this goes online.
+**Open:** the notice's day is 25 December 2026. It has to be the day on which this goes online; `docs/official-site.md` says so before the deployment.
+
+**Also changed:** what the command and the comments call the site's look for old pictures, since it is hourly now. What the code does there is as it was.

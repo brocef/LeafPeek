@@ -224,12 +224,12 @@ describe("a picture", () => {
     expect([await database.ask("select feedback as id from feedback_pictures"), files()]).toEqual([[{ id: young }], [nameOf(young, day(1))]]);
   });
 
-  it("that is old is counted by every call, and the site's daily look is named when it should have found it", async () => {
+  it("that is old is counted by every call, and the site's hourly look is named when it should have found it", async () => {
     expect(await run()).not.toContain("Old pictures");
     await pictured(MARKED, "25 days 1 hour");
     expect(await run("for-assistant")).toMatch(/^Old pictures deleted: 1\.\n\n/);
     for (const age of ["25 days", "27 days", "30 days"]) await pictured(MARKED, age);
-    expect(await run()).toMatch(/^Old pictures deleted: 3\. The site's daily look should have deleted 2 of them before: see "Pictures that go by themselves" in docs\/official-site\.md\.\n\n/);
+    expect(await run()).toMatch(/^Old pictures deleted: 3\. The site's hourly look should have deleted 2 of them before: see "Pictures that go by themselves" in docs\/official-site\.md\.\n\n/);
     expect(await run()).not.toContain("Old pictures");
   });
 

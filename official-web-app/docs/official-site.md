@@ -40,6 +40,8 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 
 ## Bringing a new version
 
+**When the text of `/privacy` has changed,** set the day at its top first: `CHANGED` in `app/privacy/Notice.tsx` is the day on which the new text goes online. Commit it to `main`, and then run the command.
+
 `npm run site -- deploy`, with `main` checked out and no change that is in no commit. It takes these steps, and stops at the first that fails:
 
 1. Look at the settings, at `vercel`, at the commit, that Vercel has the address for players, and that it lets no stranger in. It also looks at the firewall's rules ("Limits on requests", below). One that is missing stops nothing.
@@ -140,7 +142,7 @@ The site can write into a Discord channel of yours when players have reported or
 | 1 | Discord | In a server of your own, make a channel that only you can see, such as `leafpeek-reports`. Set its notifications to "All Messages", also on your phone |
 | 2 | Discord | Server Settings > Integrations > Webhooks > New Webhook. Choose the channel from step 1, and press "Copy Webhook URL" |
 | 3 | Vercel | The project > Settings > Environment Variables > Add. Name: `LEAFPEEK_DISCORD_WEBHOOK`. Value: paste the address. Type: Secret. Only for Production |
-| 4 | this computer | `npm run site -- deploy`. A setting counts only for versions that are sent up after it |
+| 4 | this computer | Before the first version with this: look that the day at the top of the privacy notice is today's ("Bringing a new version", above). Then `npm run site -- deploy`. A setting counts only for versions that are sent up after it |
 | 5 | https://leafpeek.app | Report something yourself, wait for more than a minute, and open https://leafpeek.app/health. It says "ok", and the message comes at once. The first message counts everything that is still new, also from before |
 | 6 | Vercel | An hour or two later: the project > Schedules must list `hourly` with a run that went well. Without it, or without the setting, no message comes and nothing says so |
 | 7 | Vercel | The project > Logs, the call of `/health` that brought the message: does the webhook's address stand anywhere there? **Until you have looked, let no assistant read those logs.** If it stands there, let none read them later either |
@@ -155,7 +157,7 @@ The site can write into a Discord channel of yours when players have reported or
 
 ## Pictures that go by themselves
 
-Vercel asks for `/health` once an hour (`vercel.json`, "schedules"), and that deletes pictures from 25 days ago or earlier. The notice promises 28 at the most, so two days on which it fails do no harm. **Each call of `npm run site -- feedback`** deletes them too, and says how many it found. When it says that the daily look should have deleted some, look at Schedules. The day after the first version with it: Vercel > the project > Schedules must list `hourly` with a run that went well. (Before the site told you of reports it was `old-pictures`, once a day.)
+Vercel asks for `/health` once an hour (`vercel.json`, "schedules"), and that deletes pictures from 25 days ago or earlier. The notice promises 28 at the most, so two days on which it fails do no harm. **Each call of `npm run site -- feedback`** deletes them too, and says how many it found. When it says that the hourly look should have deleted some, look at Schedules. The day after the first version with it: Vercel > the project > Schedules must list `hourly` with a run that went well. (Before the site told you of reports it was `old-pictures`, once a day.)
 
 **After Supabase has paused the project, or after a backup was put back,** run `npm run site -- feedback` at once: it deletes the pictures that should be gone by then.
 
