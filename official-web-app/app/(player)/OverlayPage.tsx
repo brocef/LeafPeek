@@ -6,6 +6,9 @@ import { CONNECT, FORGET, HOW_TO_INSTALL, INSTALL, NOT_HERE, NOT_NOW, overlaySay
 import type { SharingState } from "./sharing.ts";
 import { CANNOT } from "./sharing-words.ts";
 
+/** What the player types. Only between two words does it go on in the next line, so that nobody types `-- join`. */
+const Typed = ({ text }: { text: string }) => <pre className="site-line"><code>{text.split(/(\s+)/).map((word, index) => (word.trim() ? <span key={index}>{word}</span> : word))}</code></pre>;
+
 function State({ overlay, now, reading }: { overlay: Overlay; now: OverlayNow; reading: boolean }) {
   const { says, warns, press, busy, drops, joins, updates } = overlaySays(now, reading);
   const onMac = navigator.platform.startsWith("Mac");
@@ -22,7 +25,7 @@ function State({ overlay, now, reading }: { overlay: Overlay; now: OverlayNow; r
       <section className="lp-card site-profile" aria-label="Start it">
         <h2 className="lp-card-title">Start it</h2>
         <p className="site-promise">{startIt(onMac)}</p>
-        <pre className="site-line"><code>{startLine(location.origin, joins, onMac)}</code></pre>
+        <Typed text={startLine(location.origin, joins, onMac)} />
         <p className="lp-card-text"><a href={INSTALL} target="_blank" rel="noopener noreferrer">{HOW_TO_INSTALL}</a></p>
       </section>
       <section className="lp-card site-profile" aria-label="This browser">
@@ -32,7 +35,7 @@ function State({ overlay, now, reading }: { overlay: Overlay; now: OverlayNow; r
         {updates && (
           <>
             <p className="site-promise">{UPDATE_IT}</p>
-            <pre className="site-line"><code>{updateLines(onMac).join("\n")}</code></pre>
+            <Typed text={updateLines(onMac).join("\n")} />
           </>
         )}
         {(press || drops || now.known) && (

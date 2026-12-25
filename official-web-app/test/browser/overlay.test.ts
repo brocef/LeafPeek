@@ -138,7 +138,16 @@ it("joins at the player's press, and from then on connects by itself when the pa
   await page.getByRole("link", { name: "Overlay on the game", exact: true }).click();
   await says(`${LINE} --join`);
   expect(await button("Connect the overlay").count()).toBe(0);
-  expect(await page.locator(".site-line").evaluate((line) => line.scrollWidth - line.clientWidth)).toBe(0); // the whole line is seen, with its end
+  // The whole line is seen, `--join` is not broken in two, and a press marks the line to copy it.
+  await page.locator(".site-line").click();
+  expect(await page.locator(".site-line").evaluate((line) => {
+    const texts = document.createTreeWalker(line, NodeFilter.SHOW_TEXT), word = document.createRange();
+    while (!texts.nextNode()!.textContent!.includes("--join"));
+    const text = texts.currentNode, at = text.textContent!.indexOf("--join");
+    word.setStart(text, at);
+    word.setEnd(text, at + "--join".length);
+    return [line.scrollWidth - line.clientWidth, word.getClientRects().length, getSelection()!.toString().trim()];
+  })).toEqual([0, 1, `${LINE} --join`]);
 
   const code = program.secret;
   await page.goto("about:blank");
