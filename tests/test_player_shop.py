@@ -180,8 +180,8 @@ def test_the_scroll_bar_says_which_end_of_the_list_is_shown(name, first, last, p
 
 
 @pytest.mark.parametrize("down", range(0, 211 - 28 + 1, 30))
-def test_the_scroll_bar_is_read_unless_the_pointer_is_on_the_thumb(down):
-    """The thumb is at the top, 25 lines high, so only the first of these places of the pointer touches it."""
+def test_the_scroll_bar_is_read_with_the_pointer_on_it(down):
+    """The thumb is at the top, 25 lines high, so only the first of these places of the pointer touches it, and leaves enough of it in sight."""
     pixels = capture("capture-20261208-123008").copy()
     place = (slice(152 + 117, 152 + 145), slice(422 + 127, 422 + 150))  # beside the buttons in -123018
     pointer, without = capture("capture-20261208-123018")[place], pixels[place]
@@ -190,7 +190,7 @@ def test_the_scroll_bar_is_read_unless_the_pointer_is_on_the_thumb(down):
     under[mask] = pointer[mask]
     shop = analyse(pixels, [player_shop.EXTENSION])["player_shop"].value
     seen = (shop.first_row_visible, shop.last_row_visible, shop.scroll_position)
-    assert seen == ((None, None, None) if down == 0 else (True, False, 0))
+    assert seen == (True, False, 0)
 
 
 def test_a_thumb_between_the_ends_shows_neither_end():
@@ -275,22 +275,35 @@ def test_a_whole_thumb_is_read_whatever_covers_the_rest(at, arrows):
         assert _bar(window) == (at == 0, at == 186, at)
 
 
-@pytest.mark.parametrize("change", ["two thumbs", "a pixel changed", "its first line covered", "its last line covered", "no arrow in sight", "a grey arrow",
-                                    "an empty track", "a covered track"])
+@pytest.mark.parametrize("change", ["two thumbs", "most of it covered", "no arrow in sight", "a grey arrow", "an empty track", "a covered track"])
 def test_a_doubtful_bar_gives_no_position(change):
     """Criterion 4. The lines 130 to 150 are covered in every one, so that today's rule for a free track decides none."""
     window = {"two thumbs": lambda: _bar_window(0, 93, arrows=BLUE),
-              "a pixel changed": lambda: _bar_window(93, arrows=BLUE),
-              "its first line covered": lambda: _over_lines(_bar_window(93, arrows=BLUE), 80, 94),
-              "its last line covered": lambda: _over_lines(_bar_window(93, arrows=BLUE), 117, 140),
+              "most of it covered": lambda: _over_lines(_bar_window(93, arrows=BLUE), 80, 114),
               "no arrow in sight": lambda: _bar_window(93),
               "a grey arrow": lambda: _bar_window(93, arrows=("blue", "grey")),
               "an empty track": lambda: _bar_window(arrows=BLUE),
               "a covered track": lambda: _bar_window()}[change]()
+    assert _bar(_over_lines(window, 130, 150)) == (None, None, None)
+
+
+@pytest.mark.parametrize("change", ["a pixel changed", "its first line covered", "its last line covered"])
+def test_a_thumb_with_little_over_it_gives_its_place(change):
+    """Unread until 2026-12-25: the rest of it says where it is (`shop_bar`)."""
+    window = _bar_window(93, arrows=BLUE)
     if change == "a pixel changed":
         left, top = player_shop.TRACK[:2]
         window[top + 93 + 12, left + 10] += 1
-    assert _bar(_over_lines(window, 130, 150)) == (None, None, None)
+    else:
+        _over_lines(window, *((80, 94) if "first" in change else (117, 140)))
+    assert _bar(_over_lines(window, 130, 150)) == (False, False, 93)
+
+
+def test_the_quick_rule_is_asked_first_and_alone_where_it_reads(monkeypatch):
+    """Criterion 12, and a short list, which the quick rule tells."""
+    monkeypatch.setattr(player_shop.shop_bar, "place", lambda bar: pytest.fail("the slow rule was asked"))
+    assert _bar(_over_lines(_bar_window(93, arrows=BLUE), 130, 150)) == (False, False, 93)
+    assert _bar(_bar_window(arrows=GREY)) == (True, True, 0)
 
 
 def _six(window, rows):
@@ -389,11 +402,11 @@ def _fitting(track):
     return found
 
 
-@pytest.mark.parametrize("frame, at, read", [("000305.png", 93, None), ("000304.png", 186, 186)])
+@pytest.mark.parametrize("frame, at, read", [("000305.png", 93, 93), ("000304.png", 186, 186)])
 def test_a_thumb_between_the_ends_is_drawn_as_at_the_ends(frame, at, read):
     """Criterion 4, a guard against going backwards (it passes before the change). m0-p2-dell-2-2026-12-03: a 14-row list
     moved by clicks on its track, with the pointer over the track. Every line the pointer does not cover is the empty track
-    or the thumb at one place, and no other place fits. In 305 the pointer is on the thumb, so the reading gives no position."""
+    or the thumb at one place, and no other place fits. In 305 the pointer is on the thumb, whose rest gives its place."""
     window = _window("m0-p2-dell-2-2026-12-03", frame)
     left, top, width, height = player_shop.TRACK
     assert _fitting(window[top:top + height, left:left + width]) == {at: 21}

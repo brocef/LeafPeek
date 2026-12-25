@@ -5,7 +5,7 @@ The crops in fixtures/windows/covered are cut from the owner's Windows pictures 
 shop's rows and scroll bar, and the inventory's tabs and slots, never a title, a seller or another player's name (design 14.5).
 crops.json says where each comes from, what the Windows session read in it, and which picture of the same shop or inventory
 came before it. Each crop is pasted at its region into a black window of its panel's size and read with the `windows` font
-set, so the title and the seller are None (the scroll bar is unread in 7 of the 14 shop pictures too). A player's shop goes by
+set, so the title and the seller are None (the scroll bar is unread in one of the 14 shop pictures, t10, where the item's picture lies over its thumb). A player's shop goes by
 `leafpeek.helpers.RememberedShop` since 2026-12-24, which shows nothing old of a shop that neither names, so there a made-up title and
 seller stand in for them ("full key"), or a title alone ("title only"). The expected results are those of the Windows session's simulation of the revised rule, except
 that rows 1, 2, 4 and 6 of t5 to t9 and the shortened scroll rows of 184020, 184227, 184236 and 184311, unread then, are now
@@ -69,7 +69,7 @@ def _key(value: dict, key: str) -> dict:
     return {**named, **{n: None for n in BAR}} if key == "no bar" else named
 
 
-NUMBERED = re.compile(r" *(?:\?\+)?(\d+)\. ")  # a row's number, also in a player's shop whose page is not known: `?+2`
+NUMBERED = re.compile(r" *(?:\?\+)?(\d+)\??\. ")  # a row's number, also in a player's shop whose page is not known, `?+2`, or whose last page alone is, `10?`
 
 
 def remembered(before: str | dict, after: str, key: str = "full key") -> tuple[list[int], list[int]]:
@@ -85,7 +85,9 @@ def remembered(before: str | dict, after: str, key: str = "full key") -> tuple[l
     whole = [text for text in rows if text.endswith(", from 3 s ago")]
     part = [text for text in rows if text.endswith(" from 3 s ago") and not text.endswith(", from 3 s ago")]
     assert len(whole) + len(part) == len(rows), rows
-    return [int(NUMBERED.match(text)[1]) for text in whole], [int(NUMBERED.match(text)[1]) for text in part]
+    # a last page's rows are numbered from the shop's first page: here as places in the picture, 1 to 6
+    six = reading(after).get("scroll_position") == player_shop.SCROLL_END and key != "no bar"
+    return tuple([int(NUMBERED.match(text)[1]) - 6 * six for text in kind] for kind in (whole, part))
 
 
 @pytest.mark.parametrize("crop", CROPS)
