@@ -37,6 +37,7 @@ from leafpeek.plugin import (Button, Cell, Chart, Chips, Choice, Input, Notice, 
 from leafpeek.plugins.market_analyzer import groups, prices
 from leafpeek.plugins.market_analyzer.checks import Check, needs_hover
 from leafpeek.plugins.market_analyzer.groups import CLEAN_AVERAGE, Group
+from leafpeek.plugins.market_analyzer.stacks import whole_stack
 from leafpeek.plugins.market_analyzer.store import Store, asked
 from leafpeek.tables import equipment, straight
 
@@ -258,6 +259,8 @@ def _where(row: dict[str, Any]) -> str:
 
 
 def _stock(row: dict[str, Any], sold: bool = False) -> Cell:
+    if not sold and whole_stack(row["id"]):
+        return figure(1, f"stack of {row['per_bundle']:,}")
     return SOLD if sold else figure(row["count"], f"× {row['per_bundle']:,}" if row["per_bundle"] > 1 else None)
 
 
@@ -546,7 +549,7 @@ class Page:
                           for which, some in zip(prices.Values._fields if both else ("sold",), one["few"])]
                 note = stats_words(one["check"]) if "check" in one else None
                 where = self._settle(shop["seller"], shop["list"], one)
-                name, price = named(row.name, row.id, note), money(row.each, note=prices.bundle_words(row.price, row.per_bundle))
+                name, price = named(row.name, row.id, note), money(row.each, note=prices.bundle_words(row.price, row.per_bundle, row.id))
                 if (age := one.get("covered")) is not None:
                     # What was read of the row takes the tone, and the deal's chip keeps its own. The words stand below the price, where the market value beside
                     # it has a line already, so no row gets higher under the mouse. A bundle has its own words there, and says it when it is pointed at
@@ -555,8 +558,9 @@ class Page:
                 rows.append(self._row(f"shop {where[2]} {words(row.name)}", row.name, cells, good, bad, plain=plain, where=where,
                                       none=NONE_YET if unnamed else NONE_CHECKED))  # a hover is not kept there
             days = "day" if shop["days"] == 1 else f"{shop['days']} days"
+            stacks = ", and for throwing stars for a whole stack" * any(one is not None and whole_stack(one["row"].id) for one in shop["rows"])
             others = "this shop's own among them, if it has any on record" if unnamed else "without this shop's own prices"  # nobody knows which are its own
-            below = [*([NO_SHOP["seller not read"]] if unnamed else []), *([verdict] if verdict else []), f"Prices are for one item. Market value: the last {days}, {others}. "
+            below = [*([NO_SHOP["seller not read"]] if unnamed else []), *([verdict] if verdict else []), f"Prices are for one item{stacks}. Market value: the last {days}, {others}. "
                      f"The percent compares with the sold value; it is “{NONE}” where too few were seen sold"
                      + " or the records cannot be read now" * any(one is not None and one["why"] == "unread" for one in shop["rows"]) + "."
                      + f" Equipment that takes scrolls: the last {max(shop['days'], prices.EQUIPMENT_DAYS)} days, only pieces whose stats were read under the mouse, "
@@ -660,27 +664,29 @@ class Page:
             return self._equipment(name, good, bad, item_id, titled, plain, key, name if where is None else where, none)
         now = self.clock()
         found = prices.item(self.store, name, now)
-        summary = found["summary"]
+        summary, stack = found["summary"], whole_stack(found["id"])
         cells = {"Sold": _value(summary["sold"], "few sold", now), "Listed": _value(summary["listed"], "few listed", now), "Your last price": self._own_last(name, now),
                  "Lowest now": money(summary["lowest_listed"]), "Highest now": money(summary["highest_listed"]), "Average sold": money(summary["average_sold"]),
                  "Average listed": money(summary["average_listed"]), "Seen sold": figure(summary["seen_sold"]), "Seen listed": figure(summary["seen_listed"])}
         if titled:
             cells = {"Item": named(name, item_id or found["id"], _note(found["category"], NAME)), **cells}
-        parts: list[Part] = [Table(list(cells), [list(cells.values())], title="The last 7 days, every shop's prices, for one")]
+        parts: list[Part] = [Table(list(cells), [list(cells.values())], title=f"The last 7 days, every shop's prices, for {'a stack' if stack else 'one'}")]
         if found["several_items"]:
             parts.append(Row("Several of the game's items have this name, and a shop does not say which one it sells, so these prices can be of different items.",
                              tone="warning", wrap=True))
         last = key == self.last
-        return [*parts, self._chart(found, now), self._listings(found, good, bad, plain, last, "Listed now", "Not listed in the last 7 days.")]
+        return [*parts, self._chart(found, now, "Price of a stack, last 7 days") if stack else self._chart(found, now),
+                self._listings(found, good, bad, plain, last, "Listed now", "Not listed in the last 7 days.", stack=stack)]
 
-    def _listings(self, found: dict[str, Any], good: int, bad: int, plain: bool, last: bool, title: str, empty: str, stats: bool = False) -> Lines:
+    def _listings(self, found: dict[str, Any], good: int, bad: int, plain: bool, last: bool, title: str, empty: str, stats: bool = False,
+                  stack: bool = False) -> Lines:
         """Who lists an item now, the cheapest first."""
         def row(r: Mapping[str, Any]) -> list[Any]:
             return [_seller(r), money(r["each"], note=self._was(r)), *([_stats(r)] if stats else []), deal(r["vs_sold"], good, bad, plain=plain or bool(r["own"])),
                     _stock(r), _where(r), age(r["time"])]
 
         return _in_full(f"{title}, cheapest first", found["listings"], row, LINES[0][0 if last else 1], f"{title}, the {{}} cheapest", sort=1, empty=empty, last=last,
-                        columns=["Seller", "Price, each", *(["Stats"] if stats else []), "Against sold", "In stock", "Where", "Seen"])
+                        columns=["Seller", "Price of a stack" if stack else "Price, each", *(["Stats"] if stats else []), "Against sold", "In stock", "Where", "Seen"])
 
     def _equipment(self, name: str, good: int, bad: int, item_id: int | None, titled: bool, plain: bool, key: str, where: Hashable, none: str) -> list[Part]:
         """A piece of equipment that takes scrolls, in full: the one that is set, by its price group, or the clean, average one. Its figures, which pieces count,
@@ -813,7 +819,7 @@ class Page:
         rows, key, found = [], _keys(), self.store.listings(newest=NEWEST, offset=first)
         checked = self._groups_of([r for r in found if needs_hover(r["name"])])
         for r in found:
-            cells = [named(r["name"], r["id"], checked.get(_record(r)) or None), money(r["each"], note=prices.bundle_words(r["price"], r["per_bundle"])), _stock(r, r["sold"]), _seller(r),
+            cells = [named(r["name"], r["id"], checked.get(_record(r)) or None), money(r["each"], note=prices.bundle_words(r["price"], r["per_bundle"], r["id"])), _stock(r, r["sold"]), _seller(r),
                      _where(r), age(r["time"])]
             rows.append(self._row(key(f"new {r['visit']}", r["name"]), r["name"], cells, good, bad))
         return Section("Newest listings", [Table(["Item", "Price, each", "In stock", "Seller", "Where", "Seen"], rows, id="newest", total=total, offset=first,

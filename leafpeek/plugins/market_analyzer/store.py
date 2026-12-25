@@ -10,7 +10,7 @@ import sqlite3
 import time
 import traceback
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import replace
 from pathlib import Path
@@ -22,6 +22,7 @@ from leafpeek.plugins.market_analyzer.checks import PAGE, Check
 from leafpeek.plugins.market_analyzer.later import NOT_STORED, Earlier, Shown, name_of
 from leafpeek.plugins.market_analyzer.names import Name, Names
 from leafpeek.plugins.market_analyzer.sold import Piece, Priced, Seen, sales
+from leafpeek.plugins.market_analyzer.stacks import priced_as, whole_stack
 from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Row, Sale, Visit
 
 SCHEMA = """
@@ -547,8 +548,21 @@ class Store:
         query += f" limit {int(newest)} offset {int(offset)}" if newest is not None else ""
         given = (since, name, since) if name is not None else (since,)
         keys = ("name", "id", "category", "price", "per_bundle", "count", "sold", "rows", "was", "visit", "seller", "title", "server", "channel", "map", "time", "own")
-        return [{**dict(zip(keys, row)), "sold": bool(row[6]), "each": row[3] / row[4], "own": None if row[16] is None else bool(row[16])}
-                for row in self._ask(query, given)]
+        found = [{**dict(zip(keys, row)), "sold": bool(row[6]), "each": row[3] / priced_as(row[1], row[4]), "own": None if row[16] is None else bool(row[16])}
+                 for row in self._ask(query, given)]
+        for row in found:
+            if row["was"] is not None and whole_stack(row["id"]):
+                row["was"] = self._stack_was(row)
+        return found
+
+    def _stack_was(self, row: Mapping[str, Any]) -> float | None:
+        """The old price of a listing of throwing stars, as `compare` finds it. The stored one can be the price of a single star, by which an older LeafPeek
+        compared: it also took a stack with fewer stars for a new price."""
+        earlier = self._ask("select id from visits where seller = ? and server is ? and finished = 1 and id < ? order by id desc limit 1",
+                            (row["seller"], row["server"], row["visit"])).fetchone()
+        before, now = ({price for price, in self._ask("select price from listings where visit = ? and name = ?", (visit, row["name"]))}
+                       for visit in (earlier and earlier[0], row["visit"]))
+        return float(min(before)) if before and not before & now else None
 
     def checked_listings(self, name: str, since: float = 0.0) -> list[dict[str, Any]]:
         """As `listings`, of one item, each with its `checks`: what was read of its pieces and did not end, each with its slot's number, None where that
@@ -589,9 +603,10 @@ class Store:
         sellers = list({seller for seller, _ in shops})
         theirs = f"v.seller in ({', '.join('?' * len(sellers))})"
         rows: defaultdict[int, Counter] = defaultdict(Counter)  # each visit's sold rows, by price and bundle
-        for visit, price, bundle, times in self._ask(f"""select v.id, l.price, l.per_bundle, sum(l.rows) from listings l join visits v on v.id = l.visit
+        item = None
+        for visit, price, bundle, times, its in self._ask(f"""select v.id, l.price, l.per_bundle, sum(l.rows), max(l.item_id) from listings l join visits v on v.id = l.visit
                 where l.name = ? and l.sold = 1 and {theirs} group by 1, 2, 3""", (name, *sellers)):
-            rows[visit][price, bundle] = times
+            rows[visit][price, bundle], item = times, its or item
         checks: defaultdict[int, dict[Piece, tuple[bool, bool]]] = defaultdict(dict)
         places: defaultdict[int, dict[Piece, int]] = defaultdict(dict)
         kept: dict[Piece, list] = {}
@@ -619,7 +634,7 @@ class Store:
                 for number, (price, bundle), piece, times in sales(seen):
                     at, _ = visits[number]
                     if at["time"] >= since:
-                        found.append({**at, "price": price, "per_bundle": bundle, "each": price / bundle, "rows": times,
+                        found.append({**at, "price": price, "per_bundle": bundle, "each": price / priced_as(item, bundle), "rows": times,
                                       "check": None if piece is None else replace(_check(*kept[piece]), sold=True)})
         return sorted(found, key=lambda one: -one["time"])
 
@@ -641,18 +656,32 @@ class Store:
                           for visit, title, place, began, _, channel, own, last, read, certain in (found[one[0]] for one in reversed(shop))])
         return shops
 
-    def own_listings(self, name: str) -> tuple[float, list[tuple[int, int, bool, str]]] | None:
+    def own_listings(self, name: str) -> tuple[float, list[tuple[int, int, bool, str, int | None]]] | None:
         """The rows of an item in the newest record of the player's own shop that lists it: when that record was last seen, and each
-        row's price, bundle, whether it is sold, and category. None when no visit marked as the own shop lists it."""
+        row's price, bundle, whether it is sold, category, and item's ID. None when no visit marked as the own shop lists it."""
         if not self._marked:  # an older database opened for reading only: no visit is marked
             return None
-        rows = self._ask("""select v.id, v.seen, l.price, l.per_bundle, l.sold, l.category from listings l join visits v on v.id = l.visit
+        rows = self._ask("""select v.id, v.seen, l.price, l.per_bundle, l.sold, l.category, l.item_id from listings l join visits v on v.id = l.visit
                                 where l.name = ? and v.own = 1 order by v.seen desc, v.id desc""", (name,)).fetchall()
-        return (rows[0][1], [(price, bundle, bool(sold), category or "") for visit, _, price, bundle, sold, category in rows if visit == rows[0][0]]) if rows else None
+        return (rows[0][1], [(price, bundle, bool(sold), category or "", item) for visit, _, price, bundle, sold, category, item in rows if visit == rows[0][0]]) if rows else None
 
     def sales(self, name: str, since: float = 0.0) -> list[dict[str, Any]]:
-        query = "select s.each, s.items, s.time, v.seller from sales s join visits v on v.id = s.visit where s.name = ? and s.time >= ? order by s.time"
-        return [dict(zip(("each", "items", "time", "seller"), row)) for row in self._ask(query, (name, since))]
+        """An item's noticed sales since then, the first one first."""
+        query = "select s.each, s.items, s.time, v.seller, s.visit, s.item_id from sales s join visits v on v.id = s.visit where s.name = ? and s.time >= ? order by s.time"
+        found = []
+        for each, items, time_, seller, visit, item in self._ask(query, (name, since)).fetchall():
+            if whole_stack(item):
+                each, items = self._stacks_sold(name, visit, each, items)
+            if items:
+                found.append({"each": each, "items": items, "time": time_, "seller": seller})
+        return found
+
+    def _stacks_sold(self, name: str, visit: int, each: float, items: int) -> tuple[float, int]:
+        """The price and the number of the stacks of throwing stars in a stored sale. One that an older LeafPeek stored can have the price of a single star, and
+        can be a stack that only held fewer stars than before. A stack that was sold is a sold row of the visit, so there are no more than those."""
+        rows = self._ask("select price, per_bundle, rows from listings where visit = ? and name = ? and sold = 1", (visit, name)).fetchall()
+        whole = each if any(price == each for price, _, _ in rows) else next((float(price) for price, bundle, _ in rows if price / bundle == each), each)
+        return whole, min(items, sum(times for price, _, times in rows if price == whole))
 
     def identity(self, name: str) -> tuple[int | None, str]:
         """An item's ID and category, as its first record has them."""
