@@ -71,8 +71,10 @@ def known_size(pixels: np.ndarray) -> bool:
 
 
 def book_at(pixels: np.ndarray) -> np.ndarray | None:
-    """The picture at the game's normal size when it shows the book, else None. A title bar above the game stays in it, so places in it are
-    counted from the bottom."""
+    """The picture at the game's normal size when it shows the book, else None, as for all that is no colour picture of whole bytes. A title bar
+    above the game stays in it, so places in it are counted from the bottom."""
+    if pixels.dtype != np.uint8 or pixels.ndim != 3 or pixels.shape[2] != 3:
+        return None
     size = _measured(pixels)
     if size is None:
         return None

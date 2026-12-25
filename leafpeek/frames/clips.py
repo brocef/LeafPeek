@@ -38,7 +38,8 @@ class Clips(FrameInput):
         self.kept: Callable[[], int] = kept or (lambda: keeping.default("screenshots_kept"))
         self._lock = threading.Lock()
         # Whether the last observation is the picture taken at this time, and shows play (`StateView._in_play`). A recording that LeafPeek makes by
-        # itself holds only such pictures, so that no login and no character's name is saved without being asked for. None: it holds every picture.
+        # itself holds only such pictures, and the times without one, so that no login and no character's name is saved without being asked for.
+        # None: it holds every picture.
         self.in_play: Callable[[float], bool] | None = None
         self._kept: deque[Observation] = deque()
         self._left_out: deque[Observation] = deque()  # those of `_kept` that do not show play, or are not known to
@@ -131,7 +132,8 @@ class Clips(FrameInput):
 
     def save(self, what: str, until_closed: bool = False) -> None:
         """Starts a recording, or lengthens the one being written. Before the first picture there is nothing to save, and nothing happens. It holds
-        only pictures of play (`in_play`), and none is made when there are none; with `until_closed`, which the player asked for, it holds them all."""
+        only pictures of play (`in_play`) and the reasons why there was none for a time. With neither of them no recording is made; one that holds such
+        reasons alone is. With `until_closed`, which the player asked for, it holds every picture."""
         with self._lock:
             if not self._kept or self._task:  # a task recording's pictures are in it anyway
                 return
@@ -293,7 +295,7 @@ class Clips(FrameInput):
             _tell(told, "started", f"recording {name}")
         try:
             first = waiting.get()
-            if first is None:  # nothing of it showed play
+            if first is None:  # no picture of play, and no time without a picture
                 log.info("the recording %s was not made: it would have held no picture of play", name)
                 return
             with writer or RecordingWriter(path, notes=notes, start=first.time) as writer:

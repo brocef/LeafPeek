@@ -149,6 +149,16 @@ def test_the_time_without_a_picture_is_in_an_automatic_recording(clips):
     assert kinds == ["frame"] * 8 + ["capture_failure"] + ["frame"] * 7
 
 
+def test_an_automatic_recording_of_nothing_but_times_without_a_picture_is_made(clips):
+    clips._source._platform.frames.script += ["frame"] * 4 + ["minimized"] + ["frame"] * 3
+    clips.in_play = lambda time: False
+    clips.run(2)
+    clips.save("died")
+    clips.close()
+    path = next(data.recordings_folder().iterdir())
+    assert [e["type"] for e in recording.read_entries(path) if e["type"] in ("frame", "capture_failure")] == ["capture_failure"]
+
+
 def test_what_the_player_asks_for_holds_the_screens_before_play_too(clips, tmp_path):
     clips.in_play = lambda time: False
     clips.run(1)
@@ -261,15 +271,6 @@ def test_a_missing_status_bar_is_a_failure_but_a_missing_picture_is_not():
     assert f.of({}, 0) == {} and f.of({}, 5) == {"status_bar": "not found"}
     f = Failures()
     assert f.of({}, 0) == f.of(None, 3) == f.of({}, 6) == {}  # None: no picture could be taken, for example of a minimised window
-
-
-def test_a_missing_status_bar_is_no_failure_before_the_window_showed_one():
-    """The game's opening, and the first login at every size. What else does not read is a failure then too."""
-    f, bad = Failures(), {"shop": ReadArea(0, 0, 1, 1, "unreadable")}
-    assert [f.of({}, t, played=False) for t in range(60)] == [{}] * 60
-    assert f.of({}, 60) == {} and f.of({}, 65) == {"status_bar": "not found"}
-    f = Failures()
-    assert f.of(bad, 0, played=False) == {} and f.of(bad, 5, played=False) == {"shop": "unreadable"}
 
 
 def test_the_failures_of_one_moment_share_a_picture_and_soon_after_there_is_no_other():
@@ -572,8 +573,8 @@ def watched(clips, monkeypatch):
     monkeypatch.setattr(diagnostics.time, "monotonic", lambda: now[0])
     watcher = diagnostics.Watcher(engine, clips)
 
-    def shows(seconds, **looked):
-        engine.state._looked = Looked({}, **looked)
+    def shows(seconds, areas={}, **looked):
+        engine.state._looked = Looked(areas, **looked)
         for _ in range(seconds):
             clips.run(1)
             watcher.step()
@@ -585,12 +586,25 @@ def watched(clips, monkeypatch):
 @pytest.mark.parametrize("looked", [{"before_play": True}, {"before_play": True, "played": True}, {"played": False}], ids=["login", "logged out", "new window"])
 def test_no_debug_picture_is_asked_for_before_play(clips, monkeypatch, looked):
     shows, asked, _ = watched(clips, monkeypatch)
+    clips.in_play = lambda time: True  # so that only the watcher keeps it from being asked for
     shows(60, **looked)
     assert asked == []
     shows(5, played=True)  # no time from before play counts
     assert asked == []
     shows(1, played=True)
     assert len(asked) == 1
+
+
+def test_what_failed_before_the_window_s_first_status_bar_is_saved_once_it_shows_play(clips, monkeypatch):
+    """No picture from before it may be saved. A failure that lasts must not count as saved then, or it never would be."""
+    shows, asked, engine = watched(clips, monkeypatch)
+    shop = {"shop": ReadArea(0, 0, 1, 1, "unreadable")}
+    play = 8
+    clips.in_play = lambda time: time >= play
+    shows(play, areas=shop)
+    assert asked == []
+    shows(6, areas=shop | {"exp_text": ReadArea(0, 0, 1, 1, "")}, played=True)
+    assert len(asked) == 1 and asked[0] >= play
 
 
 def test_a_debug_picture_is_never_the_one_that_the_engine_has_not_read_yet(clips, monkeypatch):

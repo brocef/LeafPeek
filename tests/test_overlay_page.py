@@ -228,6 +228,16 @@ def test_without_a_view_nothing_is_left_of_what_the_last_one_said():
     assert "Tracker" in words(window.contents)
 
 
+def test_a_page_that_went_silent_before_play_leaves_the_whole_dock():
+    """The game may have gone on since. Nobody pressed Show, which would open the dock by itself."""
+    playing = Playing().hears("joined", ("view", {**view(), "before_play": True}))
+    small = ["", "Show"]
+    assert [s.text for s in playing.draws() if isinstance(s, Button)] == small
+    assert notice(playing.draws(after=5.1)) == SILENT
+    assert {"Hide", "Settings"} <= {s.text for s in playing.draws() if isinstance(s, Button)}
+    assert notice(playing.hears("gone").draws()) == SILENT
+
+
 def test_the_text_size_is_said_to_each_page_that_does_not_know_it():
     unknown = ("view", {**view(), "text_size": None})
     playing = Playing().hears("joined", unknown)

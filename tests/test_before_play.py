@@ -76,6 +76,36 @@ def test_the_book_is_found_in_a_browser_s_pictures(send):
     assert before_play.book_at(send(doubled(framed(book())))).shape == (HEIGHT + 28, WIDTH, 3)
 
 
+def alike(likeness, seed=5):
+    """The made-up picture with each mark mixed with noise, so that its correlation with the real mark is `likeness`."""
+    made, random = noise(), np.random.default_rng(seed)
+    for (x, y, w, h), mark in zip(PLACES, before_play.marks()):
+        own = mark.astype(float) - mark.mean()
+        own /= np.linalg.norm(own)
+        other = random.normal(size=mark.shape)
+        other -= other.mean()
+        other -= np.vdot(other, own) * own  # nothing of the mark is left in it
+        other /= np.linalg.norm(other)
+        mixed = likeness * own + np.sqrt(1 - likeness ** 2) * other
+        made[y:y + h, x:x + w] = np.clip(128 + 25 * mixed / mixed.std(), 0, 255).round().astype(np.uint8)[..., None]
+    return made
+
+
+@pytest.mark.parametrize("likeness, is_book", [(0.95, True), (0.92, True), (0.88, False), (0.8, False), (0.65, False)])
+def test_how_alike_the_marks_must_be(likeness, is_book):
+    """0.9: the book reached 0.992 in every stored picture, and another picture's best single mark 0.705."""
+    assert (before_play.book_at(alike(likeness)) is not None) is is_book
+
+
+@pytest.mark.parametrize("change", [lambda p: p[..., 0], lambda p: p[..., :1], lambda p: np.dstack([p, p[..., 0]]), lambda p: p.astype(np.float64), lambda p: p.astype(np.uint16)],
+                         ids=["grey", "one channel", "four channels", "float64", "uint16"])
+def test_what_is_no_colour_picture_of_whole_bytes_is_no_book_and_stops_nothing(change):
+    """A program may hand such a picture to the engine, which then gives no values, as for any picture without a status bar."""
+    made = change(book())
+    assert before_play.book_at(made) is None
+    assert Shown().show(made) == (False, False)
+
+
 def test_a_fading_book_is_still_the_book():
     assert before_play.book_at((book() * 0.4).astype(np.uint8)) is not None
 
@@ -170,6 +200,16 @@ def test_a_status_bar_that_is_covered_is_the_game(shown):
     assert "level_badge" not in shown.engine.state.areas()
 
 
+def test_a_level_that_does_not_read_is_the_game(shown):
+    """Its badge shows where the status bar is."""
+    unread = GAME.copy()
+    x, y = (WIDTH - 1024) // 2 + 125, HEIGHT - 24
+    unread[y:y + 13, x + 27:x + 62] = 0  # the digits beside the badge
+    shown.show(BOOK)
+    assert shown.show(unread) == (False, True)
+    assert shown.engine.state.areas()["level_badge"].reason == "unreadable"
+
+
 def test_something_else_ends_it_after_two_seconds(shown):
     shown.show(BOOK)
     assert [shown.show(BLACK, 0.5)[0] for _ in range(5)] == [True, True, True, True, False]
@@ -224,12 +264,28 @@ def test_a_window_that_was_replaced_begins_anew(shown, next_one):
 PART = Parts(None, False, {"status_bar": (0, HEIGHT - 60, WIDTH, 60)})
 
 
-@pytest.mark.parametrize("how", [{"again": True}, {"parts": PART}], ids=["again", "parts"])
-def test_only_the_game_counts_in_a_picture_sent_again_or_in_parts(shown, how):
+@pytest.mark.parametrize("how", [{"parts": PART}, {"parts": PART, "again": True}], ids=["parts", "parts again"])
+def test_only_the_game_counts_in_a_picture_sent_in_parts(shown, how):
     assert shown.show(BOOK, **how) == (False, False)
     shown.show(BOOK)
     assert {shown.show(OTHER, 3, **how) for _ in range(3)} == {(True, False)}
     assert shown.show(GAME, **how) == (False, True)
+
+
+def test_a_whole_picture_sent_again_can_begin_and_end_it(shown):
+    """After a login that came in parts, whose book was not looked for, the reader wishes for the whole picture, and the page sends the same one whole."""
+    assert shown.show(BOOK, parts=PART) == (False, False)
+    assert shown.show(BOOK, again=True) == (True, False)
+    assert shown.show(GAME, again=True) == (False, True)
+
+
+def test_a_picture_sent_again_is_no_second_picture_of_something_else(shown):
+    shown.show(BOOK)
+    shown.show(OTHER)
+    assert {shown.show(OTHER, 3, again=True) for _ in range(3)} == {(True, False)}
+    shown.show(BOOK)
+    assert {shown.show(OTHER, 3, again=True) for _ in range(3)} == {(True, False)}
+    assert shown.show(OTHER)[0]  # the first new one
 
 
 def test_a_difference_of_the_whole_picture_is_a_whole_picture(shown):

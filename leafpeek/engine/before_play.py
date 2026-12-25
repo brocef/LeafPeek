@@ -14,7 +14,8 @@ class BeforePlay:
 
     One picture of the book begins it, and one of the status bar ends it. Pictures of something else, such as the black ones before the
     game, end it only after `ELSE` seconds: a status bar that cannot be read must not keep the overlay minimized for the whole session. They
-    never begin it, since a map change is black too."""
+    never begin it, since a map change is black too. A whole picture sent again can show the book for the first time, after one that came in
+    parts; but it is no second picture of something else."""
 
     def __init__(self) -> None:
         self._window: int | None = None  # the number of the game's window
@@ -38,12 +39,12 @@ class BeforePlay:
         elif game:
             self.on, self.played = False, True
             self._no_longer_else()
-        elif seen.again or seen.parts is not None and seen.parts.places is not None:
-            pass  # nothing new was seen, or only some places were sent, and the book's are not among them
+        elif seen.parts is not None and seen.parts.places is not None:
+            pass  # only some places were sent, and the book's are not among them
         elif before_play.book_at(seen.pixels) is not None:
             self.on = True
             self._no_longer_else()
-        elif self.on:
+        elif self.on and not seen.again:
             self._else += 0.0 if self._last is None else seen.time - self._last
             self._last = seen.time
             if self._else >= ELSE:

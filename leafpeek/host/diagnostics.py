@@ -56,14 +56,14 @@ class Failures:
         self._left_out: dict[str, float] = {}  # for how many seconds each of those was closed before, which do not count
         self._saved: dict[str, float] = {}
 
-    def of(self, areas: Mapping[str, ReadArea] | None, now: float, played: bool = True) -> dict[str, str]:
-        """What fails now and why, if that is worth a picture. `areas` is None when there is no picture of the game, or one from before play.
-        `played`: this window of the game has shown a status bar; until then a missing one is no failure."""
+    def of(self, areas: Mapping[str, ReadArea] | None, now: float) -> dict[str, str]:
+        """What fails now and why, if that is worth a picture. `areas` is None when there is no picture of the game, or none that may be
+        saved: one from before play, or from before the window's first status bar. What fails then would count as saved without a picture."""
         if areas is None:
             self._since, self._closed, self._left_out = {}, {}, {}
             return {}
         # What nobody needs was not read, which is no failure, and it ends the time of an earlier one: it counts as nothing wrong
-        reasons = {name: "" if area.reason == NOT_NEEDED else area.reason for name, area in areas.items()} | {"status_bar": "" if "exp_text" in areas or not played else "not found"}
+        reasons = {name: "" if area.reason == NOT_NEEDED else area.reason for name, area in areas.items()} | {"status_bar": "" if "exp_text" in areas else "not found"}
         failed = {name: reason for name, reason in reasons.items() if reason and reason not in ("ambiguous", "off_screen")}  # some names can never be read for sure, and the player can move windows over the edge
         for name in self._since:
             if name in reasons:
@@ -147,8 +147,8 @@ class Watcher:
             if moments:
                 self._clips.save(what)
         seen = self._clips.latest
-        shown = seen is not None and seen.pixels is not None and not looked.before_play
-        if failed := self._failures.of(areas if shown else None, now, looked.played):
+        shown = seen is not None and seen.pixels is not None and looked.played and not looked.before_play
+        if failed := self._failures.of(areas if shown else None, now):
             self._picture(failed)
 
     def _messages(self, now: float, failed: Mapping[str, str], force: bool = False, said: str = "") -> None:
