@@ -351,6 +351,9 @@ export class Sharing {
     return { stage: this.#state.stage, trouble: this.#trouble?.what ?? null, view: reader?.connection.current().view ?? null, look: reader?.current().look ?? null, lines: reader?.lines() ?? [] };
   }
 
+  /** The reader's last look at the shared window: another object after each look, and the same one until then, whatever else changes. */
+  readonly lastLook = (): object | null => this.#run?.reader.current().look ?? null;
+
   /** Whether a game is shared now, so that a picture of it can be taken for a problem (report-picture.ts). */
   readonly isShared = (): boolean => this.#read !== null && this.#runs;
 

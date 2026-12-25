@@ -20,7 +20,7 @@ Decided by the owner on 2026-12-22.
 ## What it may do
 
 - LeafPeek's rules about the game (section 2 of LeafPeek's design) hold here unchanged.
-- It talks to Supabase, to Discord and to players' browsers, and to nothing else.
+- It talks to Supabase, to Discord and to players' browsers, and to nothing else. A player's page also talks to LeafPeek's overlay on the player's own computer ("The overlay on the game").
 - **It receives no picture of the game, and nothing of what is read,** but the details that a player sends along with a problem, and one picture if they add it ("Feedback"). The player's own browser reads the window that the player chose.
 
 ## The server
@@ -39,10 +39,10 @@ Decided by the owner on 2026-12-22: a signed-in player sees LeafPeek's existing 
 
 - **There is one page, `/`.** The server says who is signed in and draws the side bar. What stands beside it, the script draws.
 - **The interface is the library's `App`,** in `app/(player)/Shell.tsx`. Overview, Settings and each plugin's page are the library's.
-- **Two pages are our own,** drawn beside the side bar: the profile, to which the player's name at the side bar's foot leads, and the page for problems and suggestions, by the link below it.
+- **Three pages are our own,** drawn beside the side bar: the profile, to which the player's name at the side bar's foot leads, and the pages for problems and suggestions and about the overlay on the game, by the links below it.
 - **What the pages show comes from `app/(player)/sharing.ts`;** see "Sharing the game".
 
-**Which page is shown stands behind `#`** (`app/(player)/pages.ts`), as in the local app: `#/settings`, `#/plugin/<name>`, and `#/profile` and `#/feedback`, which are ours.
+**Which page is shown stands behind `#`** (`app/(player)/pages.ts`), as in the local app: `#/settings`, `#/plugin/<name>`, and `#/profile`, `#/feedback` and `#/overlay`, which are ours.
 
 - A browser never sends that part. So going to a page asks the server for nothing, works while the site cannot be reached, and tells the server nothing.
 - **All of the script is loaded with the page,** and no part of it later, so an open page needs none of its old files after an update. `test/plain/imports.test.ts` refuses
@@ -119,15 +119,51 @@ Decided by the owner on 2026-12-22: the player's browser reads the game. LeafPee
 
 **The log** is saved as a file on the player's computer and sent nowhere. It holds the browser's name, how long the start took, and the reader's last 2,000 lines.
 
+## The overlay on the game
+
+Decided by the owner on 2026-12-23: LeafPeek's overlay, a program on the player's computer, draws on the game what the page reads. The spec is that of `2026-12-22-the-overlay-beside-the-web-app-on-the` under `docs/work/`.
+
+**The library has the connection** (`@leafpeek/web/overlay`; the messages and the proofs are in the repository's `docs/displays.md`, "The overlay for a page in your browser"). The class `Overlay` in `app/(player)/overlay.ts`, without React, says when it is used.
+
+- **By itself only while the page reads the game,** with the key, and where the browser need not ask the player. Else at the press of "Connect the overlay": with a new code at any time, and by the key only while the page reads. The overlay goes to whoever connected last, and the tab that reads would not get it back.
+- **The overlay hears of each new look of the reader at the game, and of nothing else** (`lastLook()` in `sharing.ts`). It takes that as the sign that its drawings hold. `Sharing` tells its listeners much more, also each second that a reader hangs.
+- **When the share ends the page says so,** and the drawings go. The connection stays.
+- **After another page got the overlay, it comes back with the next share here,** and not by itself. After the first joining this is the usual end: the tab that reads gets the overlay, and the one in which the player joined says that it can be closed.
+- **A code never hides a connection that works.** The player can put it away, whether it waits or has failed.
+- **It may send a click on a plugin's button, the start and stop of a plugin, and the text size.** The library drops all else.
+
+**The joining code** comes in the address, as `#/overlay/<code>`, once.
+
+- **The first script of each page that `app/layout.tsx` draws takes it out** (`app/early.ts`), before the page is drawn. A script of the build would be too late: Next.js reads the address as it starts and writes it back.
+- **A code that is pasted into an open page** is taken by the library's `takeCodes` (`app/overlay-code.ts`), on each of these pages.
+- **It lies in the page's memory alone,** until the overlay has taken it.
+- **Whoever is not signed in** is sent to the sign-in page, and the browser takes what stands behind `#` along. So the code is taken out there too, and dropped, and the page says to sign in first and then to open the address once more. The overlay's code is not used up by that.
+- **While the sign-in is away** the code is dropped as well, and the page says to open the address once more when the site works again (`app/OverlayWaits.tsx`).
+- **A browser that cannot share the game** drops it too, and the page names Chrome and Edge.
+
+**The key** (`overlay-key.ts`) lies in `localStorage` as `leafpeek-overlay`.
+
+- It belongs to the browser and not to an account, since the overlay belongs to the computer. Signing out leaves it.
+- Beside it stands whether this browser asks before a page reaches the overlay (`asks`). At `http://localhost` it does not, though it says that it would.
+- Another tab hears of a new key, or that it was deleted, by the event `storage`.
+- "Forget the overlay", on the page about it, takes away the key alone and ends the connection. Deleting the account, one's own data, or all data on `/privacy` takes it away too.
+
+**The page `#/overlay`** says how the overlay is started, with this site's own address in the line, how it stands with it, and what helps. The texts are in `overlay-words.ts`, and most of what went wrong is told in the library's words.
+
+- **The line ends in `--join` as long as this browser has no key,** and when the overlay does not know the key: only then does an overlay that has a key of its own make a new code.
+- **It names the program by its place in LeafPeek's folder,** since a new window does not know `leafpeek` alone. A test compares it with the README.
+- **The strip has one line,** only while the page reads, when this browser is joined and something is wrong that the player can mend. An overlay that does not run is nothing wrong.
+
 ## The pages' policy
 
 **The browser itself holds a page to its own site** (`shared/policy.ts`, the header `Content-Security-Policy`). A script that came in from elsewhere could otherwise send away what is read.
 
-- **Scripts, styles, workers and connections come from the site alone.** Pictures may also stand in the page itself (`data:`).
+- **Scripts, styles, workers and connections come from the site alone,** but for one address: `ws://127.0.0.1:8773`, where the overlay listens on the player's own computer. No other port and no other address of it is open. Pictures may also stand in the page itself (`data:`).
 - **An inline script runs only with the random text of that one answer.** So the policy cannot stand in `next.config.mjs`, and `proxy.ts` puts it on each answer. Next.js writes the text on its own scripts.
 - **The page for unknown addresses is drawn for each request,** since one made at the build could not have that text.
 - **`npm run dev` also allows `'unsafe-eval'` and inline styles,** which Next.js's development tools need. A build never does.
-- **`Permissions-Policy`** (`next.config.mjs`) lets the site alone ask for a window, and nobody for camera, microphone or place.
+- **`Permissions-Policy`** (`next.config.mjs`) lets the site alone ask for a window and for programs on the player's computer (`loopback-network`), and nobody for camera, microphone, place or the home network.
+- **`Cross-Origin-Opener-Policy: same-origin`** goes with every answer that has the pages' headers. The way over Discord stays in one tab, so it is not touched by that.
 - **Not covered by it:** the build's own files, and the reader's, which have a policy of their own ("The reader's files").
 
 ## The news
@@ -489,6 +525,8 @@ It runs at Vercel and Supabase, and none of the containers is there. [official-s
 - Help with a slow computer, and with a reader that says nothing.
 
 ## What reviews changed
+
+- **The overlay on the game (2026-12-25).** Building it showed that a code taken out of the address by the page's own script came back: Next.js had read the address before. Hence the first script of each page. Two reviews of the code then found that a tab that did not read could take the overlay from the one that did, and that the tab in which a player joined ended with the wrong advice.
 
 - **Telling whoever runs the site (2026-12-24).** The review of the spec found that Discord takes the message only when it says that it is JSON, and that every test could have passed without that. So the tests' server refuses anything else too. It also
   found that the command would have gone on naming a failure that nobody can do anything about any more.

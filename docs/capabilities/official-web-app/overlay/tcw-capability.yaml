@@ -1,0 +1,10 @@
+tcw-version: 4.4.2
+name: See on the game what the official LeafPeek web app reads
+Status: Partial
+Subject:
+- leafpeek.taxonomy/official-web-app
+- leafpeek.taxonomy/overlay
+Gaps: It was tried in Chromium only, with made-up pictures and a made-up overlay,
+  not yet at the real site with the game. LeafPeek has to be installed on the computer,
+  and the overlay is started by a command. It has no Capture, no pictures of items,
+  and no report of a problem on the site.

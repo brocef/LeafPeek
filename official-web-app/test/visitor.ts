@@ -8,7 +8,8 @@ import type { MadeUpDiscord } from "./discord.ts";
 import { GOOD } from "./settings.ts";
 
 const PAGE_HEADERS = {
-  "permissions-policy": "display-capture=(self), camera=(), microphone=(), geolocation=()",
+  "permissions-policy": "display-capture=(self), camera=(), microphone=(), geolocation=(), loopback-network=(self), local-network=()",
+  "cross-origin-opener-policy": "same-origin",
   "referrer-policy": "same-origin",
   "x-content-type-options": "nosniff",
 };

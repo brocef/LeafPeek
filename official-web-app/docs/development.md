@@ -30,6 +30,9 @@ After any change here, run `npm test` and `npm run test:full`. After a change to
   downloads these tests are skipped and name that command. With `LEAFPEEK_READER_DOWNLOADS` set they fail in place of that.
 - **No test shares a real window.** `test/browser/canvas.ts` takes the browser's `getDisplayMedia` away before the page loads, and puts a canvas with a made picture in its place. A test that shares goes through it.
 
+- **The overlay in the tests is a made-up one** (`test/overlay-program.ts`), on a free port to which the browser is led, so a real overlay on the same computer is not touched. `test/browser/overlay.test.ts` has the pages count as those of a site on the internet,
+  so that the browser asks before one of them reaches the computer. The test gives the answer through the browser's debugging interface.
+
 **Next.js allows one `next dev` in a folder at a time.** So only `test/database/name-sign-in.test.ts` may run it among the database tests, which run side by side,
 and no `npm run dev` of your own may run in this folder meanwhile.
 

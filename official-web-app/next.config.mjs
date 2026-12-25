@@ -7,10 +7,12 @@ import { FORM, rulesFor } from "./shared/reader-files.ts";
 
 const root = dirname(fileURLToPath(import.meta.url));
 
-// With no-referrer, the sign-in form's Origin would read "null" and sign-in would be refused. Only our own pages may ask to share a window.
+// With no-referrer, the sign-in form's Origin would read "null" and sign-in would be refused. Only our own pages may ask to share a window,
+// and to reach a program on the player's computer, as LeafPeek's overlay is (app/(player)/overlay.ts). Nobody may ask for the home network.
 // The pages' policy for scripts and all else that they load is another one for each answer, so proxy.ts adds it.
 const headers = [
-  { key: "Permissions-Policy", value: "display-capture=(self), camera=(), microphone=(), geolocation=()" },
+  { key: "Permissions-Policy", value: "display-capture=(self), camera=(), microphone=(), geolocation=(), loopback-network=(self), local-network=()" },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   { key: "Referrer-Policy", value: "same-origin" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Cache-Control", value: "no-store" },

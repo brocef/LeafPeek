@@ -140,11 +140,10 @@ written again before use. Any other address or use needs a new decision by the o
 anything but pictures and the window list. Plugins and extensions receive values, events and, when they ask,
 pictures; never a window handle or any path back to the game's computer.
 
-**The overlay connected to a server** (decided 2026-12-15, plugin-architecture item, part C). A server can now drive a
-program on the game's computer: the overlay, joined to a player's sign-in. Connected to a server, the overlay receives
-only views to draw and sends only display messages. It reads nothing of the game but its window's place, which is
-already allowed, and it sends no pictures and no values. Its network code, and the WebSocket package it needs, are
-reviewed by a person like the platform layer.
+**The overlay joined to a page in the browser** (decided 2026-12-23, in the place of an overlay joined to a sign-in on a server). The overlay can be joined to one page that is open in a browser
+on the same computer (`leafpeek overlay --page`). It listens on 127.0.0.1 alone, receives only views to draw, and sends only display messages. It reads nothing of the game but its window's place, which is
+already allowed, and it sends no pictures and no values. Its network code, `leafpeek/host/page_link.py`, and the WebSocket package that it needs are
+reviewed by a person like the platform layer. How the two know each other is in `docs/displays.md`, "The overlay for a page in your browser".
 
 **How the rules are checked:**
 
@@ -2850,18 +2849,19 @@ run in each:
 | All local (`leafpeek run`; `--overlay` for drawings on the game) | everything | nothing | for players who share nothing, and developers |
 
 All local keeps the web app too: it is prebuilt and served by `leafpeek run` with no Node (since 2026-12-16 the page is always served, and `--page` is no longer needed). The app is built in the repository with `npm run build:app` into `leafpeek/host/web/app/` and committed, with `built-from.json` holding the hash of every input (the files Git tracks under `web/library/` and `web/local-app/`, and the root's `package.json` and `package-lock.json`) and every output; a Python test fails, naming that command, when the build is older than its sources, and the server reads that list on each load of the page, so a rebuild shows on the next reload (decided 2026-12-16, web redesign part 3). In "local overlay only"
-the player signs in to a web app that somebody hosts, shares the game's window there, and runs the overlay on the same computer. The
-overlay is paired with that sign-in (a code shown on the overlay and confirmed on the website), draws every plugin's
-shapes and cards, and sends clicks and settings back; it takes no pictures (part C of the plugin-architecture item).
+the player shares the game's window with a web app that somebody hosts, and runs the overlay on the same computer. The overlay draws every plugin's
+shapes and cards, and sends clicks and settings back; it takes no pictures. Whoever makes such a server connects the two themselves ([displays.md](displays.md), "The overlay for a host somewhere else").
 
 **A fourth way since then: the player's browser reads** (decided by the owner, 2026-12-22, and built). The core and the plugins run in a worker of a web page, as Python compiled to WebAssembly (`DrivenHost`, below).
 The server gives out files, and gets no picture. The official web app works this way, in the place of "Server only"; it gets a picture only when a player adds one to a problem report. The other ways stay supported: all local, and a server that somebody makes with the library.
 
 | Way | Player installs | Runs in the player's browser | Runs on the server |
 |---|---|---|---|
-| Browser reads | nothing | core, plugins, web app, and the saved data | nothing of LeafPeek: it gives out the files |
+| Browser reads | nothing; the overlay, for drawings on the game | core, plugins, web app, and the saved data | nothing of LeafPeek: it gives out the files |
 
-- **No overlay** draws what such a page reads: `leafpeek overlay` takes views on its standard input, which no web page can reach (checked 2026-12-24).
+- **The overlay** draws what such a page reads when both run on the same computer and the player has joined them once (`leafpeek overlay --page`; decided 2026-12-23). Nothing of it goes through the server. The official web app
+  takes part.
+- **Why a program and not the browser's own small window** (Document Picture-in-Picture): that window cannot be see-through, a page cannot lay it on the game, and it takes clicks. So it could show cards, and never a mark on a shop's row.
 - **Less is read** from a browser's pictures than from LeafPeek's own ([compatibility.md](compatibility.md)).
 
 **The web library and the workspace** (decided 2026-12-16, web redesign part 1). The web code is an npm workspace rooted at
@@ -3159,7 +3159,8 @@ computer, all plugins share the host's overlay.
 - **Not measured yet:** that Chrome's picture of a window on Windows is just the visible frame (`tests/platform_contract/measure_browser_picture.py`). If it is not, nothing is drawn on the game in a window. In full screen both are the
   whole screen.
 
-**The overlay for a server** (decided 2026-12-15, plugin-architecture item; **planned, not built**: its part C). With the core on a server, the same overlay draws that server's view.
+**The overlay for a page in the browser** (decided 2026-12-23; the program's side is `leafpeek/host/page_link.py`). `leafpeek overlay --page` draws what a page on the same computer reads. When nothing has come from that page for 5 seconds after
+a view, or the connection ends, all drawings go and the dock stays, with one line that says what to do. An overlay joined to a player's sign-in on a server, planned before, is not needed for this and is not built.
 
 **The shared look** (decided 2026-12-15, the overlay and web redesigns). LeafPeek's colours, tones, type, spacing and
 corners live in one file, `leafpeek/look/look.json`, so that the overlay and the web pages look like one product. The
@@ -3641,7 +3642,7 @@ list; what else it named, except chat, is read by now (section 6.5).
 9. **Frame rate for hosted services.** How low can the frame rate and how small the areas sent go before events
    are noticeably late or missed? Milestone 4 measures this.
 10. **Overlays across machines.** Answered (2026-12-15, plugin-architecture item): one overlay, the host's, draws every
-    plugin, either on the game's computer or connected to a player's sign-in on a server (12.5, 12.8). Plugins
+    plugin, either of the host on the game's computer or of a page in a browser there (12.5, 12.8; 2026-12-23). Plugins
     do not draw windows of their own.
 11. **Resource use with many engines.** A hosted service running many engines, each with several extension
     processes, may run short of processor time, and readers inside one engine process compete for Python's
@@ -4083,3 +4084,6 @@ learning of item pictures. Found only while building: the sentence for the priva
 
 **A picture for somebody else, code review (2026-12-24)**: an item's description hid the coin and one arrow of a player's shop, so LeafPeek did not find the shop, and its title, seller and chat stood in the uncovered part of the inventory below it. The rule is turned round:
 a piece is shown only when its own pixels prove that nothing lies over it (section 12.5).
+
+**The overlay beside a page in the browser, reviews (2026-12-23 and 2026-12-24)**: the review of the spec asked for a proof from both ends, since any program on the computer can take the port or write any `Origin`. The reviews of the code found that
+connections which prove nothing could keep the page out, so each is cut 5 seconds after its beginning, and that a page's first look must not bring up the browser's question (sections 2, 12.5 and 12.8).
