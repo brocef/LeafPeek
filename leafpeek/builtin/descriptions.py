@@ -769,14 +769,14 @@ def _near_dots(pixels: np.ndarray) -> list[tuple[int, int]]:
 
 def _as_white_as_the_line(area: np.ndarray) -> np.ndarray:
     """Where `colours.in_inks` gives N_LINE's white, for wide rows. Whole numbers say it for nearly every pixel (they are at most a half
-    off); only those near the limit are compared exactly."""
+    off); only those near the limit are compared exactly. Of the channels, blue alone is asked for here: a pixel whose green or red is too far
+    off is never bright enough."""
     white = np.zeros(area.shape[:2], bool)
     if area.size:
         light, limit = cv2.max(*cv2.split(_light(area))), 255 - N_LINE.light
         white = light > limit + 1
         near = (light >= limit - 1) & ~white
-        blue, green, red = cv2.split(area)
-        white &= cv2.min(cv2.min(blue, green), red) >= 255 - N_LINE.channel
+        white &= cv2.extractChannel(area, 0) >= 255 - N_LINE.channel
         white[near] = _is(colours.in_inks(area[near][None], (N_LINE,)), WHITE)[0]
     return white
 

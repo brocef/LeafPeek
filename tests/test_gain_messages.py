@@ -77,6 +77,16 @@ def test_a_faded_number_is_never_read_wrongly(behind):
     assert behind == "bright" or right >= 25
 
 
+@pytest.mark.parametrize("light", [230, 255])
+def test_an_item_line_whose_last_bracket_is_on_something_bright_is_read(light):
+    """The bracket then looks stronger than the line, and has too much blue for yellow ink of that strength. Only one of the lower strengths fits it and the line."""
+    picture = background("dark")
+    picture[AREA.height - 12:, AREA.width - font().advance(")"):] = light
+    line = read(write(picture, 0, "Orange Potion x1 earned. (Use)", YELLOW, 0.9))[0]
+    assert line and (line.kind, line.amount, line.item, line.category) == ("item", 1, "Orange Potion", "Use")
+    assert line.strength == pytest.approx(0.9, abs=0.01)
+
+
 def test_lines_are_listed_newest_first():
     picture = background("dark")
     for slot, (text, _) in enumerate(MESSAGES[:4]):
