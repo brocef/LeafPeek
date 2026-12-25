@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 import os
 import time
+from functools import cache
 
 import AppKit
 import objc
@@ -34,9 +35,13 @@ WEIGHTS = {"regular": "NSFontWeightRegular", "medium": "NSFontWeightMedium", "se
            "bold": "NSFontWeightBold"}
 
 
+@cache
 def font(face: str, weight: int, points: float):
     """`system`: the system font with equal-width digits; `mono`: the fixed-width system font, each at the named weight. Letters
-    missing from it come from macOS's own fallback."""
+    missing from it come from macOS's own fallback.
+
+    Each font is made once and held. macOS sometimes gives nothing for a font that was freed and is asked for again, which happens as soon as a pool
+    closes round each use (found 2026-12-25: after some hundred texts). There are few: one for each face, weight and size shown."""
     named = getattr(AppKit, WEIGHTS[look.weight_name(weight)])
     if face == "system":
         return AppKit.NSFont.monospacedDigitSystemFontOfSize_weight_(points, named)
@@ -224,7 +229,7 @@ def _today_text(shape: Text, s: float, dx: float, dy: float) -> None:
     """A text as it was always drawn: fixed-width, medium, on its backing."""
     attributes = {AppKit.NSForegroundColorAttributeName: _colour(shape.colour),
                   AppKit.NSBackgroundColorAttributeName: _colour(shape.background) if shape.background else _colour(GLASS.hex, GLASS.opacity),
-                  AppKit.NSFontAttributeName: AppKit.NSFont.monospacedSystemFontOfSize_weight_(shape.size * s, AppKit.NSFontWeightMedium)}
+                  AppKit.NSFontAttributeName: font("mono", 500, shape.size * s)}
     text = AppKit.NSString.stringWithString_(shape.text)
     left = (shape.x + dx) * s - (text.sizeWithAttributes_(attributes).width if shape.right else 0)
     text.drawAtPoint_withAttributes_((left, (shape.y + dy) * s), attributes)

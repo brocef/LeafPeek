@@ -178,6 +178,16 @@ def test_what_macos_hands_out_for_a_text_s_width_is_freed_at_once(monkeypatch):
     assert len(kept) == 1 and kept[0]() is None
 
 
+def test_a_font_is_held_so_that_it_is_there_when_it_is_asked_for_again():
+    """macOS sometimes gives nothing for a font that was freed before. Without holding them this fails after some hundred texts. No window is made."""
+    from leafpeek.platform.mac import overlay
+    assert overlay.font("mono", 500, 12.0) is overlay.font("mono", 500, 12.0)
+    sizes = [8 + step * 1.25 for step in range(20)]
+    first = [overlay.measure("0", "mono", 400, size) for size in sizes]
+    for number in range(100):
+        assert [overlay.measure(f"{number:02}", "mono", 400, size) for size in sizes] == pytest.approx([2 * width for width in first])
+
+
 def test_of_overlapping_buttons_the_first_lies_on_top(canvas):
     """The order Windows' canvas paints in (part 3, leafpeek.platform.win.drawing.TOP_FIRST): the first button in the list
     lies nearest the front, the dialog's buttons too."""
