@@ -1557,11 +1557,26 @@ def test_the_panel_does_not_say_that_numbers_were_not_read_when_they_were():
     numbers = mouse(0, name="Bazlud", stats=(("Weapon Attack", 62, 0),), slots=7)
     whole = [{"name": "Bazlud", "improved": 0, "gender": None, "id": None, "equipment": None, "place": numbers["place"], "at_edge": False}]
     shown = [row("Bazlud", 5, category="Equip")]
-    said = [line for line in panel(Play().look(shown, numbers, whole=whole)) if "Can't price" in line]
-    assert said == ["Can't price Bazlud: its description was not read in full"]
     game = Play()
     said = panel(game.hover(shown, {**numbers, "stats": None}, whole=whole))
-    assert "Bazlud: its stats did not read" in said and not any("Can't price" in line for line in said)
+    assert "Bazlud: its stats did not read" in said and main.NO_COST not in said
+
+
+def test_the_panel_says_that_a_scrolled_piece_has_no_cost_to_make_for_as_long_as_the_mouse_is_on_it():
+    """Its speed word did not read: `descriptions` has no stats, `equipment_numbers` has. The page names it."""
+    def look(game, improved, **more):
+        numbers = {**mouse(0, name="Bazlud", stats=(("Weapon Attack", 62, 0),), slots=4), "improved": improved}
+        whole = [{"name": "Bazlud", "improved": improved, "gender": None, "id": None, "equipment": None, "place": numbers["place"], "at_edge": False}]
+        return panel(game.look([row("Bazlud", 5, category="Equip")], numbers, whole=whole, **more))
+
+    game = Play()
+    for _ in range(5):
+        assert look(game, 3).count(main.NO_COST) == 1
+        assert game.analyzer._not_priced == "Can't price Bazlud: its description was not read in full"
+    assert main.NO_COST not in panel(game.look([row("Bazlud", 5, category="Equip")])) and game.analyzer._not_priced is None
+    assert look(game, 3).count(main.NO_COST) == 1  # and again the next time
+    assert len(main.NO_COST) <= under_mouse.LETTERS
+    assert main.NO_COST not in look(Play(), 0)  # a clean piece has none in any case
 
 
 # What is kept (criterion 12)

@@ -98,6 +98,7 @@ OWN_TEXT, OWN_BACKING = look.colour("canopy").hex, look.colour("lantern").hex  #
 SOLD_TEXT, SOLD_BACKING = look.colour("vellum").hex, look.colour("bark").hex  # a sold row's values: light on dark, told apart at a glance
 MARK_TEXT, MARK_UNKNOWN, MARK_WARNING = look.colour("canopy").hex, look.tone("unknown").fill.hex, look.tone("warning").fill.hex  # a mark, and its backing
 TO_CHECK, NOT_READ = "hover to check", "could not read"
+NO_COST = "No cost to make: not all of its details read"  # of the scrolled piece under the mouse, as long as the overlay's panel has room for
 SELLER_NOT_READ = "Seller's name not read, so nothing is recorded"  # as long as the overlay's panel has room for
 CHAT = 35  # interface pixels from a row's right edge to the chat box beside the list's scroll bar
 LETTER, LINE = 0.6, 1.2  # a monospaced font's letter width and line height, for its size: for the verdict's lines, and LETTER for placing one line beside a row
@@ -293,7 +294,6 @@ class Analyzer:
         # the description and the row it was paired with in the last drawing, and when the description and the shop were read in
         # the first picture that paired them so
         self._hover: tuple[tuple, tuple[float, float]] | None = None
-        self._told: set[str] = set()  # names whose description was not read in full, already said on the panel this run
         self._said: tuple[int, int] | None = None  # the wrong thresholds last written to the log
         self._memory: covered.Memory | None = None  # dropped whenever no shop with a known seller is in sight, so no other shop takes it
         self.slots = ShopSlots()  # which slots of the open shop are in sight, as the Debugger numbers them
@@ -740,16 +740,14 @@ class Analyzer:
             return
         name, kit = hovered.get("name") or "", hovered.get("equipment")
         if kit is None:
-            if equipment.of(name):
+            if equipment.of(name) and hovered.get("improved"):  # a clean piece has no cost to make in any case
                 numbers = state.values.get("equipment_numbers")
                 read = any(isinstance(one, Mapping) and one.get("stats") is not None and list(one["place"][:2]) == list(hovered["place"][:2])
                            for one in (numbers.value or () if numbers is not None and numbers.visible else ()))
                 if not read:  # `_under` says it, for a piece whose stats count
                     return
                 self._not_priced = f"Can't price {name}: its description was not read in full"
-                if name not in self._told:
-                    self._told.add(name)
-                    yield Row(self._not_priced, colour=GREY)
+                yield Row(NO_COST, colour=GREY)
             return
         if hovered.get("at_edge", True):
             return

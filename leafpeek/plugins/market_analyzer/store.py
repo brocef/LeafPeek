@@ -412,7 +412,7 @@ class Store:
                 self._every = every if every.write(visit.number, kept.get(visit.number, {})) else None
             except Exception as error:
                 # To the plugin's log: where it was, but not what the error says, which can hold a seller's words
-                where = ", ".join(f"{Path(at.filename).name}:{at.lineno}" for at in traceback.extract_tb(error.__traceback__)[-5:])
+                where = ", ".join(f"{Path(at.filename).name}:{at.lineno}" for at in traceback.extract_tb(error.__traceback__, limit=-5))
                 print(f"the sums of the records are read again: {type(error).__name__} at {where}")
         self.changes += 1
         self._written[visit.seller] += 1
