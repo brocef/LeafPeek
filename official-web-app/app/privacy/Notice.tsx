@@ -28,6 +28,8 @@ const InYourBrowser = () => (
       <li><b>Whoever uses the same browser on your computer can read it,</b> also when you are signed out.</li>
       <li><b>For each player who used LeafPeek here,</b> a mark that it keeps something, so that it can tell you when the browser has deleted it.</li>
       <li><b>For each player who has chosen it here,</b> how long LeafPeek waits before it takes a picture for a problem report, and whether it plays a sound then.</li>
+      <li><b>If you use LeafPeek&apos;s overlay on the game,</b> a key by which this browser and the overlay on your computer know each other. We never get it. What the overlay draws goes to it from your
+        browser, on your computer, and not over the internet.</li>
       <li><b>A log that you save</b> is a file on your computer. It can hold names from the game. Look at it before you give it to somebody.</li>
     </ul>
     <DataHere />
@@ -121,7 +123,7 @@ function Official({ contact }: Given) {
             above we can still find you for about a day. What the AI assistant
             has read of your reports by then, we cannot take back.</li>
           <li><b>A picture that you sent:</b> Profile &gt; &quot;What you sent&quot; &gt; &quot;Delete the picture&quot;. The report stays and takes no other picture. A copy that we saved can stay too, until we next look at the reports. What the AI assistant has seen by then, we cannot take back.</li>
-          <li><b>Only what is in this browser:</b> the button above, under &quot;In your browser&quot;, also without signing in. It takes what LeafPeek keeps of every player there. For yours alone: Profile &gt; &quot;Delete my data in
+          <li><b>Only what is in this browser:</b> the button above, under &quot;In your browser&quot;, also without signing in. It takes what LeafPeek keeps of every player there, and the overlay&apos;s key. For yours alone, and the key: Profile &gt; &quot;Delete my data in
             this browser, and sign out&quot;. The cookies go when you sign out, but for one with a random number that names nobody, and those of a sign-in that you
             cancelled at Discord.</li>
           <li><b>At Discord:</b> User Settings &gt; Authorized Apps, and take LeafPeek away. We cannot do that for you.</li>

@@ -94,6 +94,8 @@ const kept = (on = page) => on.evaluate(async () => {
   if (one.join() !== two.join()) throw new Error(`the first storage holds ${one.join()}, and the second ${two.join()}`);
   return [one, Object.keys(localStorage).map((name) => name.replace("leafpeek-kept-", "")).sort()];
 });
+/** Puts the overlay's key there, which belongs to the browser and to no player. */
+const joinsOverlay = () => page.evaluate(() => localStorage.setItem("leafpeek-overlay", JSON.stringify({ key: "k".repeat(43), asks: true })));
 const both = () => [part, OTHER].sort();
 const isThere = async () => (await accounts.ask("select from auth.identities where provider_id = $1", [server.discord.player.id])).length === 1;
 /** Another tab that has a part's data open and does not let them go. */
@@ -109,7 +111,8 @@ async function hangs(part: string): Promise<Page> {
 }
 
 describe("the account", () => {
-  it("goes with this player's data and the cookies, and the sign-in page says so", async () => {
+  it("goes with this player's data, the overlay's key and the cookies, and the sign-in page says so", async () => {
+    await joinsOverlay();
     await profile();
     const [{ id }] = await accounts.ask("select user_id as id from auth.identities where provider_id = $1", [server.discord.player.id]);
     await says(id); // the account number, for whoever writes to us
@@ -218,11 +221,13 @@ describe("the account", () => {
   });
 });
 
-it("the data of this player alone go also while the sign-in is away, and the account stays", async () => {
+it("the data of this player alone, with the overlay's key, go also while the sign-in is away, and the account stays", async () => {
+  await joinsOverlay();
   await profile();
   between.instead = () => ({ status: 503, body: "{}" });
   await press("Delete my data in this browser, and sign out");
   await says(/^This deletes what LeafPeek keeps for you in this browser \(3 MB\): /);
+  await says("If you use the overlay on the game, you join it to this browser anew afterwards.");
   await press("Delete my data here");
   await page.waitForURL(`${SIGN_IN}**`);
   expect([await kept(), await isThere(), await namesOfCookies(context)]).toEqual([[[OTHER], [OTHER]], true, ONLY_NOW]);
@@ -245,6 +250,26 @@ describe("the privacy page", () => {
     expect([await kept(), await isThere()]).toEqual([[[], []], true]);
     await page.reload();
     await says(NOTHING);
+  });
+
+  it("takes the overlay's key along, also where no player's data are left, and an open page lets go of it", async () => {
+    await joinsOverlay();
+    const other = await context.newPage();
+    await other.goto(`${HOME}#/overlay`);
+    await says("leafpeek overlay --page https://play.example", other);
+    await page.goto(`${HOME}privacy`);
+    await says("LeafPeek keeps the key of the overlay on the game in this browser.");
+    await press("Delete all of it");
+    await press("Delete all of it");
+    await says("It is deleted. LeafPeek keeps nothing in this browser now.");
+    await says("leafpeek overlay --page https://play.example --join", other);
+    await joinsOverlay();
+    await page.reload();
+    await says("LeafPeek keeps the key of the overlay on the game in this browser.");
+    await press("Delete all of it");
+    await press("Delete all of it");
+    await says("It is deleted. LeafPeek keeps nothing in this browser now.");
+    expect(await kept()).toEqual([[], []]);
   });
 
   it("waits for a tab that holds on to the data, and says so", async () => {

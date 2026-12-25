@@ -3,9 +3,11 @@
 // going to one changes only the part of the address behind #, so it needs no server.
 import { App, hashFromRoute, readLook } from "@leafpeek/web";
 import look from "@leafpeek/web/look.json";
+import { OverlayLink } from "@leafpeek/web/overlay";
 import { BrowserReader, heldElsewhere, keptParts, onTaken, whenFree } from "@leafpeek/web/reader";
 import { chooseWindow, missing } from "@leafpeek/web/share";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { codes } from "../overlay-code.ts";
 import { tellTabs } from "../tabs.ts";
 import { deletePart } from "./delete-part.ts";
 import { Deleting, isUnderWay } from "./deleting.ts";
@@ -13,7 +15,11 @@ import { FeedbackPage } from "./Feedback.tsx";
 import { TO_IT } from "./feedback-words.ts";
 import { followNews } from "./follow-news.ts";
 import { markIsThere, setMark } from "./mark-of-data.ts";
-import { FEEDBACK, pageAt, PROFILE } from "./pages.ts";
+import { Overlay } from "./overlay.ts";
+import { keepKey, keptKey, onKeyChanged } from "./overlay-key.ts";
+import { stripSays, TO_THE_OVERLAY } from "./overlay-words.ts";
+import { OverlayPage } from "./OverlayPage.tsx";
+import { FEEDBACK, OVERLAY, pageAt, PROFILE } from "./pages.ts";
 import { tellTaken } from "./picture-sound.ts";
 import { Profile, type Account } from "./Profile.tsx";
 import { ReportPicture } from "./report-picture.ts";
@@ -57,6 +63,8 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, offici
   const [sharing] = useState(() => new Sharing({
     version: reader, part, mark: { isThere: markIsThere, set: setMark }, tabs: { heldElsewhere, whenFree, onTaken }, make: (address, options) => new BrowserReader(address, options), choose: chooseWindow, missing,
   }));
+  const [overlay] = useState(() => new Overlay({ sharing, codes, key: { kept: keptKey, keep: keepKey, onChanged: onKeyChanged }, make: (options) => new OverlayLink(options) }));
+  const overlayNow = useSyncExternalStore(overlay.subscribe, overlay.current, overlay.current);
   const [feedback] = useState(() => new Feedback(account, new ReportPicture({ sharing: sharing.isShared, takePicture: sharing.picture, tellTaken })));
   const feedbackState = useSyncExternalStore(feedback.subscribe, feedback.current, feedback.current);
   const [goTo] = useState(() => leavingFor(() => sharing.leave(), (to) => sendTo(to, account)));
@@ -71,6 +79,7 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, offici
   const { stage, leaving } = state;
 
   useEffect(() => sharing.watch(), [sharing]);
+  useEffect(() => overlay.watch(), [overlay]);
   // The sign-in page leads on to `/` when somebody is signed in, so the page of another account is reached that way too.
   // While an account is being deleted nobody follows them: the news that nobody is signed in would send the page away in the middle.
   useEffect(() => (deletes ? undefined : followNews({ account, leave: () => deleting.leave(), versionIs: setSites, cover: (is) => { if (is) feedback.drop(); cover(is); }, asks: () => mustBeSeen(sharing.current()) })), [account, deleting, deletes, feedback, sharing]);
@@ -98,14 +107,16 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, offici
     <>
       <div>Signed in as</div>
       <a href={PROFILE} className="site-player" aria-current={page === "profile" ? "page" : undefined}>{name}</a>
-      <a href={FEEDBACK} className="site-to-feedback" aria-current={writes ? "page" : undefined}>{TO_IT}</a>
+      <a href={FEEDBACK} className="site-foot-link" aria-current={writes ? "page" : undefined}>{TO_IT}</a>
+      <a href={OVERLAY} className="site-foot-link" aria-current={page === "overlay" ? "page" : undefined}>{TO_THE_OVERLAY}</a>
     </>
   );
   return (
-    <App connection={sharing.connection} look={LOOK} route={page === "profile" || page === "feedback" ? null : page} go={(route) => { location.hash = hashFromRoute(route); }} foot={foot}
+    <App connection={sharing.connection} look={LOOK} route={typeof page === "string" ? null : page} go={(route) => { location.hash = hashFromRoute(route); }} foot={foot}
       notices={sites === version ? undefined : NEW_VERSION} says={sideBarSays(state)} howToShare={deletes ? undefined : <ShareCard sharing={sharing} state={state} />}
-      top={deletes && elsewhere ? <section className="site-strip" aria-label="Deleting"><Doing deleting={deleting} state={deletingState} account={account} /></section> : leaving ? <LeaveCard sharing={sharing} leaving={leaving} handsOver={state.handsOver} /> : stage === "reading" || stage === "ended" ? <ShareStrip sharing={sharing} state={state} /> : undefined}>
+      top={deletes && elsewhere ? <section className="site-strip" aria-label="Deleting"><Doing deleting={deleting} state={deletingState} account={account} /></section> : leaving ? <LeaveCard sharing={sharing} leaving={leaving} handsOver={state.handsOver} /> : stage === "reading" || stage === "ended" ? <ShareStrip sharing={sharing} state={state} overlay={page === "overlay" ? null : stripSays(overlayNow)} /> : undefined}>
       {writes && <FeedbackPage feedback={feedback} state={feedbackState} part={part} />}
+      {page === "overlay" && <OverlayPage overlay={overlay} now={overlayNow} sharing={state} />}
       {page === "profile" && <Profile name={name} signedInWith={signedInWith} account={account} failed={failed} endsReading={leaving !== null || (stage !== "before" && stage !== "loading")} signOut={(to) => deleting.signOut(to)}
         deleting={deleting} deletingState={deletingState} leaves={leaving !== null} />}
     </App>

@@ -1,5 +1,8 @@
-// What a page of the app may load and run, and where it may send anything: only its own site. The browser holds it to that (Content-Security-Policy).
+// What a page of the app may load and run, and where it may send anything: only its own site, and LeafPeek's overlay on the player's own computer. The browser holds it to that (Content-Security-Policy).
 // proxy.ts puts it on every answer. The reader's worker has a policy of its own, in reader-files.ts.
+
+/** Where LeafPeek's overlay listens, on the computer on which the browser runs: `PORT` of the library's `@leafpeek/web/overlay`. The player's page connects there and nowhere else (app/(player)/overlay.ts). */
+export const OVERLAY = "ws://127.0.0.1:8773";
 
 /** The policy of one answer.
  * @param once a random text of this answer alone. Next.js writes it on the inline scripts of the page, and the browser runs no others
@@ -12,7 +15,7 @@ export const policyFor = (once: string, development: boolean, supabase = ""): st
   "font-src 'self'",
   "img-src 'self' data:",
   "worker-src 'self'",
-  "connect-src 'self'",
+  `connect-src 'self' ${OVERLAY}`,
   "frame-ancestors 'none'",
   "base-uri 'none'",
   // Chrome holds every redirect after the sign-in form to this. The form leads to Discord, and for a player who allowed us before, Discord may lead

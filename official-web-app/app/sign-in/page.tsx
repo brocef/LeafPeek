@@ -5,6 +5,7 @@ import { Gate } from "../Gate.tsx";
 import { whoAsks } from "../player.ts";
 import { Alert, Away, Good } from "../Problem.tsx";
 import { ByName } from "./ByName.tsx";
+import { OverlayWaits } from "./OverlayWaits.tsx";
 import { Tabs } from "./Tabs.tsx";
 
 export default async function SignIn({ searchParams }: { searchParams: Promise<{ problem?: string | string[] }> }) {
@@ -23,6 +24,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
       {player === "away" ? <Away /> : (
         <>
           <Tabs />
+          <OverlayWaits />
           {deleted && <Good text={DELETED.text} />}
           {problem && <Alert text={problem} />}
           {discord && (

@@ -17,11 +17,11 @@ vi.mock(import("../../shared/sign-in.ts"), async (original) => ({
   }),
 }));
 
-const OF_A_BUILD = "default-src 'none'; script-src 'self' 'nonce-abc'; style-src 'self'; font-src 'self'; img-src 'self' data:; worker-src 'self'; connect-src 'self'; "
+const OF_A_BUILD = "default-src 'none'; script-src 'self' 'nonce-abc'; style-src 'self'; font-src 'self'; img-src 'self' data:; worker-src 'self'; connect-src 'self' ws://127.0.0.1:8773; "
   + "frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://discord.com";
 
 describe("the policy", () => {
-  it("of a build lets a page use its own site alone, and run no script that the server did not write", () => {
+  it("of a build lets a page use its own site and the overlay on the same computer alone, and run no script that the server did not write", () => {
     expect(policyFor("abc", false)).toBe(OF_A_BUILD);
   });
 

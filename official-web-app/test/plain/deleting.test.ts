@@ -171,6 +171,7 @@ describe("a browser that does not delete", () => {
 it("the words say what is gone and what is not", () => {
   expect(refusedWords("account", "Internal error")).toMatch(/^Your account is deleted\. This browser did not delete LeafPeek's data: Internal error\. /);
   expect(refusedWords("data", "Internal error")).not.toContain("account");
+  for (const what of ["data", "account"] as const) expect(questionWords(what, null)).toContain("If you use the overlay on the game, you join it to this browser anew afterwards.");
   expect(questionWords("data", 3_400_000)[0]).toContain("in this browser (3 MB): settings");
   expect(questionWords("data", 0)[0]).toContain("(less than 1 MB)");
   expect(questionWords("data", null)[0]).toContain("in this browser: settings");
