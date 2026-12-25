@@ -183,7 +183,7 @@ def test_nothing_is_said_of_whose_shop_it_is_and_no_deal_is_marked():
         assert not any(word in said for word in ("your shop", "'s shop:", "deals", '"good"', '"bad"', '"mark"'))
         assert [one.colour for one in labels(game.drawn) if one.text.endswith("%")] == [BLACK, BLACK]
     game.see(rows)
-    assert "1 good deal, 1 bad deal" in panel(game.drawn)[-1]
+    assert "1 good and 1 bad deal" in panel(game.drawn)[-1]
 
 
 def test_an_item_opened_there_marks_no_deal():

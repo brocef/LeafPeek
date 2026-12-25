@@ -259,14 +259,14 @@ def test_the_count_of_deals_is_the_same_with_and_without_own_prices():
     game = game_with(row("Opal", 1050), row("Garnet", 77))
     rows = row("Opal", 900), row("Opal", 1100), row("Garnet", 80), row("Opal", 1000)
     counts = [panel(drawn_of(game, *rows, shown={"own_prices": on}))[-1] for on in (True, False)]
-    assert counts == ["Seller D's shop: 1 good deal, 1 bad deal on screen"] * 2
+    assert counts == ["Seller D's shop: 1 good and 1 bad deal"] * 2
 
 
 def test_each_of_the_two_settings_turns_off_its_own_label():
     """Criterion 9."""
     game = game_with(row("Opal", 1050))
-    for deals, own, expected, said in ((True, True, ["-10%", "yours 1,050"], ": 1 good deal, 0 bad deals on screen"),
-                                       (True, False, ["-10%"], ": 1 good deal, 0 bad deals on screen"),
+    for deals, own, expected, said in ((True, True, ["-10%", "yours 1,050"], ": 1 good and 0 bad deals"),
+                                       (True, False, ["-10%"], ": 1 good and 0 bad deals"),
                                        (False, True, ["yours 1,050"], ""), (False, False, [], "")):
         drawn = drawn_of(game, row("Opal", 900), shown={"deals": deals, "own_prices": own})
         assert [d.text for d in labels(drawn)] == expected and panel(drawn)[-1] == "Seller D's shop" + said

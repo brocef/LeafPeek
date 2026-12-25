@@ -186,7 +186,7 @@ def test_a_lock_that_begins_within_a_drawing_is_told_in_that_drawing(store, path
         other.execute("rollback")
     other.close()
     said = panel(drawn)
-    assert said[0].startswith("Market Analyzer: ") and said[1].startswith(UNREAD) and said[1] in red(drawn) and said[2] == "Seller A's shop"
+    assert said[0].endswith(" listings kept") and said[1].startswith(UNREAD) and said[1] in red(drawn) and said[2] == "Seller A's shop"
     assert words(drawn) == ["500"] and capsys.readouterr().out.count("cannot be read") == 1
 
 
