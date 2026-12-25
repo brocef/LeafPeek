@@ -55,7 +55,9 @@ export function pixelsOf({ picture, frame, covers, adds }: Shown): Uint8ClampedA
 }
 
 /** Whether there is something in it to send. Without a part that LeafPeek knows and without a frame it is one flat colour. */
-export const canBeSent = ({ picture, frame, adds }: Shown): boolean => !adds && (picture.found || frame !== null);
+export const hasSomething = ({ picture, frame }: Shown): boolean => picture.found || frame !== null;
+/** While the player adds a part, they do not see what would be sent. */
+export const canBeSent = (shown: Shown): boolean => !shown.adds && hasSomething(shown);
 
 /** The file with exactly what the page shows. The canvas has no transparency, so the file holds red, green and blue alone (shared/png.ts). */
 function pngOf(shown: Shown): Promise<Blob> {

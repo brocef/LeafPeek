@@ -3,8 +3,8 @@ import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import { Alert } from "../Problem.tsx";
 import { prepareSound } from "./picture-sound.ts";
 import { keepWishes, SECONDS, wishesOf } from "./picture-wishes.ts";
-import { boxBetween, largestFrame, pixelsOf, type PictureState, type Point, type ReportPicture, type Shown } from "./report-picture.ts";
-import { A_PICTURE, ABOUT_DESCRIPTIONS, ADD_A_PICTURE, ADD_NOTHING, ALONE, CANCEL, CHOOSE_FIRST, countdownWords, DRAW_A_FRAME, LEAVE_IT_OUT, NOTHING_KNOWN, PAGE_WIDE, REAL_SIZE, SHOW_MORE, STILL_GOES, TAKE_ANOTHER, TAKE_IT,
+import { boxBetween, hasSomething, largestFrame, pixelsOf, type PictureState, type Point, type ReportPicture, type Shown } from "./report-picture.ts";
+import { A_PICTURE, ABOUT_DESCRIPTIONS, ADD_A_PICTURE, ADD_NOTHING, ALONE, CANCEL, CHOOSE_FIRST, countdownWords, DRAW_A_FRAME, KEEP_OR_DRAW, KEEP_THE_PART, LEAVE_IT_OUT, NOTHING_KNOWN, PAGE_WIDE, REAL_SIZE, SHOW_MORE, STILL_GOES, TAKE_ANOTHER, TAKE_IT,
   TAKE_IT_IN, THIS_IS_SENT, TOO_LARGE, UNDO, WHO_SEES_IT, WITH_A_SOUND, WRONG } from "./report-picture-words.ts";
 
 /** @param part the player's part of the browser's storage, where delay and sound are remembered
@@ -49,7 +49,7 @@ export function PicturePart({ picture, state, part, closed, leftOut, tooLarge }:
 }
 
 function Preview({ picture, state, again, closed }: { picture: ReportPicture; state: Shown; again: () => void; closed: boolean }) {
-  const { picture: { width, height, found }, covers, adds } = state;
+  const { picture: { width, height, found }, frame, covers, adds } = state;
   const canvas = useRef<HTMLCanvasElement>(null), [real, setReal] = useState(false), [drawn, setDrawn] = useState<{ from: Point; to: Point } | null>(null);
   // Without transparency, so that the file made of this very canvas has red, green and blue alone.
   const pen = () => canvas.current!.getContext("2d", { alpha: false, colorSpace: "srgb" })!;
@@ -65,7 +65,7 @@ function Preview({ picture, state, again, closed }: { picture: ReportPicture; st
   return (
     <>
       {!found && <Alert text={NOTHING_KNOWN} />}
-      <p className="lp-card-text">{adds ? `${DRAW_A_FRAME} ${found ? CHOOSE_FIRST : ALONE}` : THIS_IS_SENT}</p>
+      <p className="lp-card-text">{adds ? `${DRAW_A_FRAME} ${frame ? KEEP_OR_DRAW : found ? CHOOSE_FIRST : ALONE}` : THIS_IS_SENT}</p>
       <div className="site-preview" tabIndex={0} role="region" aria-label={A_PICTURE}>
         <div className={real ? undefined : "site-page-wide"}>
           <canvas ref={canvas} width={width} height={height} onPointerDown={(event) => { if (closed) return; event.currentTarget.setPointerCapture(event.pointerId); setDrawn({ from: at(event), to: at(event) }); }}
@@ -77,7 +77,7 @@ function Preview({ picture, state, again, closed }: { picture: ReportPicture; st
         </div>
       </div>
       <div className="site-buttons">
-        {adds ? found && <button type="button" className="lp-button" onClick={() => picture.add(false)}>{ADD_NOTHING}</button> : <button type="button" className="lp-button" onClick={() => picture.add(true)}>{SHOW_MORE}</button>}
+        {adds ? hasSomething(state) && <button type="button" className="lp-button" onClick={() => picture.add(false)}>{frame ? KEEP_THE_PART : ADD_NOTHING}</button> : <button type="button" className="lp-button" onClick={() => picture.add(true)}>{SHOW_MORE}</button>}
         {covers.length > 0 && <button type="button" className="lp-button" onClick={() => picture.undo()}>{UNDO}</button>}
         <button type="button" className="lp-button" onClick={() => setReal(!real)}>{real ? PAGE_WIDE : REAL_SIZE}</button>
         <button type="button" className="lp-button" onClick={again}>{TAKE_ANOTHER}</button>

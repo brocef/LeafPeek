@@ -1,7 +1,7 @@
 // What a player writes to whoever runs the site, with the picture that they may add to a problem, and what they sent before: the requests, as a state without React.
 // It lives as long as the page, so the words stay when the player looks at another part of it. The picture does not.
 import { detailsOf, LIMITS, PICTURES, readDetails, readWords, type Details, type Kind, type Source, type State } from "../../shared/feedback.ts";
-import { ReportPicture, type PictureState } from "./report-picture.ts";
+import { hasSomething, ReportPicture, type PictureState } from "./report-picture.ts";
 
 /** What the player sees of what they sent, as `/feedback/mine` answers. */
 export type Sent = { id: string; day: string; kind: Kind; words: string; state: State; picture: boolean };
@@ -37,7 +37,7 @@ function whatIsWrong(words: string): FeedbackState["wrong"] {
 }
 
 /** Whether the player has to say first what the picture is to be: it is not taken yet, or they are choosing a part of it, and what they look at is not what would be sent. */
-export const choosesPart = ({ picture }: FeedbackState): boolean => picture.step === "taken" && picture.adds && picture.picture.found;
+export const choosesPart = ({ picture }: FeedbackState): boolean => picture.step === "taken" && picture.adds && hasSomething(picture);
 const isBusy = ({ step, after }: FeedbackState) => step === "sends" || after === "sends" || after === "failed";
 export const maySend = (state: FeedbackState): boolean => state.wrong === null && !isBusy(state) && state.picture.step !== "counts" && !choosesPart(state);
 

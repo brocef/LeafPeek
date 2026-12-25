@@ -5,7 +5,7 @@ import type { NoPicture } from "./report-picture.ts";
 export const A_PICTURE = "A picture of the game";
 export const ADD_A_PICTURE = "Add a picture";
 export const TAKE_IT_IN = "Seconds until it is taken";
-export const ABOUT_DESCRIPTIONS = "To show an item's description, hold the mouse on the item in your inventory. Over a player's shop it stays covered.";
+export const ABOUT_DESCRIPTIONS = "To show an item's description, hold the mouse on the item in your inventory, away from a player's shop. Over one, parts of it stay covered, and LeafPeek may miss names beside it.";
 export const WITH_A_SOUND = "Play a sound when it is taken";
 export const TAKE_IT = "Take the picture";
 export const TAKEN_TITLE = "Picture taken";
@@ -17,6 +17,7 @@ export const DRAW_A_FRAME = "Draw a frame around what does not read. Only what i
 export const NOTHING_KNOWN = "LeafPeek has covered no names here, since it knows nothing in this picture. Look for them yourself.";
 export const SHOW_MORE = "Show one more part";
 export const ADD_NOTHING = "Add no part";
+export const KEEP_THE_PART = "Keep the part that is there";
 export const UNDO = "Take away the last cover";
 export const REAL_SIZE = "Show it in its real size";
 export const PAGE_WIDE = "Show it as wide as the page";
@@ -25,6 +26,7 @@ export const LEAVE_IT_OUT = "Leave the picture out";
 export const WHO_SEES_IT = "Whoever runs LeafPeek looks at it. It is deleted when the report is dealt with, after 28 days at the latest. You can delete it yourself in your profile.";
 export const ALONE = "Without a frame the report goes without a picture.";
 export const CHOOSE_FIRST = "Draw the frame, or add no part, before you send.";
+export const KEEP_OR_DRAW = "Draw another in the place of the part that is there, or keep that one, before you send.";
 export const STILL_GOES = "The picture is left out. The details above still go with your report, as LeafPeek read them when the picture was taken.";
 export const TOO_LARGE = "This picture is too large. Draw a smaller frame.";
 
@@ -42,6 +44,7 @@ export const LEAVE_OUT_NOW = "Leave it out";
 
 export const WITH_A_PICTURE = "with a picture";
 export const DELETE_IT = "Delete the picture";
+export const ONE_FOR_EACH = "A report has one picture. Once that is deleted or left out, this report takes no other.";
 export const DELETES_IT = "It is being deleted.";
 export const NOT_DELETED = "The picture could not be deleted. Try again in a minute.";
 

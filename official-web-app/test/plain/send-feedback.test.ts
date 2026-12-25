@@ -194,6 +194,29 @@ describe("a picture with a problem", () => {
     expect([paths(), shown().after]).toEqual([["/feedback"], null]);
   });
 
+  it("holds the report back too while another part is chosen in the place of the one that is there, also when LeafPeek knew nothing; kept or drawn anew, it goes", async () => {
+    for (const found of [true, false]) {
+      next = async () => ({ ...TAKEN, found });
+      for (const goOn of [() => feedback.picture.add(false), () => feedback.picture.draw([1, 0], [1, 0])]) {
+        asked = [];
+        feedback.write("It broke");
+        await take();
+        feedback.picture.add(true);
+        feedback.picture.draw([0, 0], [0, 0]);
+        expect(maySend(shown())).toBe(true);
+        feedback.picture.add(true);
+        expect(maySend(shown())).toBe(false);
+        await feedback.send();
+        expect(asked).toEqual([]);
+        goOn();
+        const expected = pixelsOf(feedback.picture.current() as Shown);
+        await feedback.send();
+        expect(paths()).toEqual(["/feedback", PICTURE]);
+        expect(new Uint8ClampedArray(await (asked[1]!.body as Blob).arrayBuffer()).subarray(0, 8)).toEqual(expected);
+      }
+    }
+  });
+
   it("that is left out is said to be so, with whose details still go", async () => {
     await take();
     feedback.picture.drop();
