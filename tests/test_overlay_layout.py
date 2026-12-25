@@ -722,6 +722,11 @@ def test_what_a_row_too_wide_for_its_card_shows(given, said):
     assert room == pytest.approx(340) and [s.text for s in shapes if s.text] == said
 
 
+def test_a_whole_text_that_ends_in_three_dots_does_not_stand_for_a_button_left_out():
+    _, shapes = row_line([{"button": "Reset", "id": "r"}, {"text": "Loading…"}, {"button": "w" * 40, "id": "b"}], Sizes(1, 1))
+    assert [s.text for s in shapes] == ["Reset", "Loading…", "…"]
+
+
 @pytest.mark.parametrize("columns", [8, 10])
 def test_a_short_button_in_a_narrow_column_keeps_its_letter(columns):
     """It is as wide as the least size to click, or as its column: more than its letter and its sides need."""

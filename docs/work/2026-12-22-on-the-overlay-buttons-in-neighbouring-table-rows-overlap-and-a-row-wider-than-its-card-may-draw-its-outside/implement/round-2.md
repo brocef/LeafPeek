@@ -8,3 +8,5 @@ After the first review. Each case was a failing test first.
 - Found on the way: a row exactly as wide as its card could be cut because of rounding.
 
 Known and left: where the row's own "…" gives way to that of the text before it, that text does not use the room this frees, about two letters.
+
+Mended after the second review: a whole text that ends in "…" by its plugin's own words was taken for the sign of what is left out.

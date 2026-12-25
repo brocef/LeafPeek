@@ -534,19 +534,21 @@ class Cards:
         texts = [piece for piece, whole in zip(pieces, stays) if not whole]
         left = room - sum(self._piece_width(piece) + gap for piece, whole in zip(pieces, stays) if whole)
         shown: list[Piece] = []
+        short: Piece | None = None  # the text that is cut
         while texts:
             piece = texts.pop(0)
             w = self._piece_width(piece)
             if self._pieces_width([piece, *texts]) > left and w + gap + least > left:
-                shown.append(replace(piece, text=cut(self.measure, piece.text, piece.font, min(left, w - 0.01))))  # also where it alone would fit
+                short = replace(piece, text=cut(self.measure, piece.text, piece.font, min(left, w - 0.01)))  # also where it alone would fit
+                shown.append(short)
                 break
             shown.append(piece)
             left -= w + gap
         # each text that is shown in its place, and none for the others
         rest = iter(shown)
         found = [one for piece, whole in zip(pieces, stays) if (one := piece if whole else next(rest, None)) is not None]
-        if len(found) > 1 and found[-1] is sign and found[-2].click is None and found[-2].text.endswith("…"):
-            found.pop()  # the text's own stands for the rest
+        if len(found) > 1 and found[-1] is sign and found[-2] is short:
+            found.pop()  # the text's own "…" stands for the rest
         return found
 
     def _ended(self, pieces: list[Piece], sign: Piece, room: float) -> list[Piece]:
