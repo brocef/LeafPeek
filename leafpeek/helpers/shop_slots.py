@@ -5,7 +5,7 @@ rows. The bar's thumb has the same size whatever the list's length, so where it 
 P pages, page k of 0 to P - 1 stands at SCROLL_END x k / (P - 1). A position between the ends gives P, the fewest pages that have one there. At the
 bottom, with nothing between seen yet, the shop has two pages or more, and the slot is a likely one only: `7?`.
 
-A description hides the bar. The page is then the one before, while every row read is one that page had; two pages that look alike cannot be told
+A description lies over the bar, whose place is mostly read through it. Where the item's picture or a window hides the thumb, the page is the one before, while every row read is one that page had; two pages that look alike cannot be told
 apart so. A program that keeps something for a slot must allow for that when the bar is read again (`read`, `page`).
 
 The Debugger's numbers and the Market Analyzer's checks both come from here, each plugin following the same states with a `ShopSlots` of its own, so

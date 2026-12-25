@@ -34,7 +34,7 @@ Files: `leafpeek/builtin/shop_bar.py` (new), `tests/test_shop_bar.py` (new).
 
 - `place(bar) -> int | None`, on the bar's 239 rows and 25 columns, with nothing of the window around it.
 - The spec's design 1 as constants with their measurements beside them: the ways a pixel is seen (`GROUND`, `PANEL`), the limits for exact and for browser's pixels, `LEAST` 60, `AGAINST` 8, `AHEAD` 20, `BESIDE` 3, `ARROW_SEEN` 100.
-- No side column may be without a pixel that fits the track, in plain sight or not: so no `PLAIN` limit is needed (criterion 11).
+- Each side column has to fit the track in more than half of the rows seen there, in plain sight or not (`COLUMN`, `ALIKE_IN_A_ROW`; criterion 11). One pixel was asked at first, and was not enough.
 - **Written for speed,** since a browser's own Python is the slowest place it runs: the colours of the thumb seen in each way are worked out once and kept (`functools.cache`), each colour is looked for once in the whole track, and the counts are taken over all 187 places at once.
 - It is a file of its own, so that it can be tested alone. Nothing uses it yet.
 
@@ -75,7 +75,7 @@ Files: `tools/measure_shop_bar.py` (new), `tests/test_measure_shop_bar.py` (new)
 - **Pictures with the same pixels of the bar are counted once** (`--once`), and a damaged picture is counted and passed over.
 - **`--list`:** for each picture in which the two differ, its file name, today's place and the new one. Nothing else of a picture is ever printed.
 - **`--crops FOLDER`:** the bar's 25 columns alone of each of these pictures, with the new place marked, for a look by eye. The folder is named by the caller and refused inside the repository.
-- **Made-up ones:** `--made N` for boxes, hands, solid covers and covers of the whole track, with today's rule beside it.
+- **Made-up ones:** `--made N` for boxes, hands, solid covers and another window's bar under a box, with today's rule beside it.
 - Criteria 1, 2, 5 and 12, **with the built rule, which compares all 187 places,** and not with the trial, which compared the best 12. The time is taken with nothing else running.
 - **Time in a browser's own Python,** with the Chromium and the downloads that `tests/test_reader_in_browser.py` uses. The aim is 10 ms a picture; the round says what it is.
 - The tool has to run on Windows as it is: only `leafpeek`, NumPy and OpenCV, no path of the Mac in it.

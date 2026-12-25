@@ -1096,6 +1096,9 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   A seller's name with anything over it is left unread, and is not worked out from the letters in view. The seller's own character stands above the name, and what it holds or wears can cover it in every picture: in 4 of 64 shops, about 1 in 16, on the evening measured. The Market Analyzer does not record those shops, but shows their rows (section 12.5) (2026-12-22, work item `2026-12-21-player-shops-some-sellers-names-are-never-read-from-a-browser-s-pictures-so-those-shops-are-not-recorded`).
   A row is read only when its name line and its price line begin at the game's column (`ROW_PEN`), as the title must at its own, from any kind of picture. A cover of the row's own colour cannot be seen, and what it left of a line passed as a whole one: "690 for 49 mesos" read as "90 for 49 mesos", and the price of one item came out too high. Every line read in 495 pictures from Chrome on Windows and in the Mac's recordings begins there. Two things stay open: such a cover can still make a 3 of an 8, and can hide the end of a name so that another item is read, since the game writes nothing after a name (2026-12-22, work item `2026-12-22-player-shops-from-a-browser-a-pale-strip-can-hide-the-first-digits-of-a-price-line-so-a-price-reads-too-low`).
   The scroll bar's place is read from its one whole thumb, whatever covers the rest of the track, when at least one of the bar's blue arrows is in sight and none is grey; the arrow is asked for because other windows draw the same thumb. Two thumbs, or one that something cuts, give no place. A list of six rows or fewer cannot scroll: it has no thumb and grey arrows, so one grey arrow with no thumb and no blue arrow says that the whole list is in sight (its first and last row are visible, and its place is 0). An empty track alone says nothing, since its thumb may be covered or not drawn yet (2026-12-19, work item `2026-12-19-player-shops-read-the-scroll-bar-when-its-thumb-is-in-sight-though-something-covers-the-rest-and-know-a-list`).
+  Where that gives no place, a second rule looks through an item's description (`shop_bar.py`; 2026-12-25, work item `2026-12-25-player-shops-read-the-scroll-bar-through-an-item-description-that-lies-over-it`). The box lets the same share of what is behind it through everywhere, so each pixel is asked whether it can be the empty track or a pixel of the thumb,
+  in plain sight or through the box. What fits neither says nothing. All 187 places compete, and one is taken only when enough pixels speak for it, hardly any against it, every other place fits clearly worse, and the track shows in each column beside the thumb, by which another window's bar is told apart.
+  It also knows the thumb held by the mouse, and with the mouse on it. **Decided:** it never picks the nearest of the known places, nor uses the rows or the page before: that would be a guess that looks like a reading. A list too short to scroll is still known by a grey arrow in plain sight only.
 - **Party list** (**planned, not built**, work item `2026-12-06-read-the-party-size-from-the-party-list`): party size.
 
 ### 6.6 Observation and group checks
@@ -1838,7 +1841,7 @@ on the second page. The Debugger shows these numbers and the Market Analyzer kee
   rows of another: then the bar moved, and not the page.
 - 186 is the last page of any list, so until a place between was seen the number is a likely one, `7?`, as for two pages. Where the page is not known at all, the
   rows are `?+1` to `?+6`.
-- A description hides the bar. The page is then the one before, while every row read is one that page had. **Known limit:** a page turned meanwhile to one that looks
+- A description lies over the bar, and its place is mostly read through it. Where the item's own picture or a window hides the thumb, the page is the one before, while every row read is one that page had. **Known limit:** a page turned meanwhile to one that looks
   the same is noticed only when the bar is read again.
 
 ## 9. Two kinds of text in the game
@@ -2474,6 +2477,10 @@ be listed twice and a sale missed, but none is counted too many: a part counts n
 before. Counting sales by the place that changed was tried and made up more sales among equal stacks. Work item
 `2026-12-19-market-analyzer-a-part-of-the-own-shop-that-holds-two-counts-of-one-row-makes-a-later-sale-too-high`.
 
+**A picture in which a changed row of the own shop is covered says nothing about it** (decided 2026-12-25). A change at the top of the list needs two readings. Since the scroll bar reads through a description, a picture with the
+changed row under the box counts as one of the top too, and used to drop the change. Now what was last read at a place waits until that place is read again. Where the covered rows leave open whether the list moved up or a row changed,
+the change waits for them too. Work item `2026-12-25-player-shops-read-the-scroll-bar-through-an-item-description-that-lies-over-it`.
+
 **The last price the player listed an item for** (decided 2026-12-19). It is worked out from the visits marked as the player's own shop,
 with nothing new stored: the price for one item in the newest record that lists it, from the rows for sale, or the sold ones when all
 are sold (`prices.own_last`). Any of the player's characters counts, it has no age limit, and a visit that is not marked never counts. Two prices
@@ -2580,7 +2587,7 @@ is kept with the shop's visit and shown on the web page. It says in which price 
   - The numbers must fit the item; without a name, exactly one of the rows the mouse can be on.
   - A description covers its row, so the row may be read a little later: within 3 seconds of the description, or, when it was read at that place before and
     reads the same, within 3 seconds of the last description of the list. So a player can go up a list row by row. A row read only before the hover never counts.
-    "At that place" is the page the scroll bar shows. A description hides the bar; the page is then the one before, while every row read is one that page had. Where
+    "At that place" is the page the scroll bar shows, mostly also through the description. Where the thumb is hidden, the page is the one before, while every row read is one that page had. Where
     the page is not known, only rows read alike in both of the hover's own pictures count.
   - No row well above may be unread, since another window may lie over the list then.
   - All is forgotten with another seller or title, another number of rows on a page, a row that reads otherwise at its place, or a shop out of sight.
@@ -4087,3 +4094,6 @@ a piece is shown only when its own pixels prove that nothing lies over it (secti
 
 **The overlay beside a page in the browser, reviews (2026-12-23 and 2026-12-24)**: the review of the spec asked for a proof from both ends, since any program on the computer can take the port or write any `Origin`. The reviews of the code found that
 connections which prove nothing could keep the page out, so each is cut 5 seconds after its beginning, and that a page's first look must not bring up the browser's question (sections 2, 12.5 and 12.8).
+
+**The scroll bar through a description, reviews (2026-12-25)**: the review of the spec found that another window's bar under a box was believed, since the columns beside the thumb were asked in plain sight only, and that a sale in the player's own shop could go
+unrecorded once the bar reads. Made-up bars found while building that one fitting pixel in each column was not enough either (section 10's list of readers, and section 12.5).

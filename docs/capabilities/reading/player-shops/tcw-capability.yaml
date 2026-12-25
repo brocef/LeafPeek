@@ -10,7 +10,9 @@ Gaps: 'Only the six visible rows: the scroll bar tells whether the list''s first
   at 0, 93 and 186; how the mouse wheel and the arrow buttons move the list and the
   thumb is not recorded. No other place of the thumb was seen. The grey arrows of a
   list too short to scroll were seen on Windows only, in LeafPeek''s own captures and from a browser;
-  the blue ones are the same on both systems. An empty row shows that the list''s
+  the blue ones are the same on both systems. The thumb is
+  not read where the drawing or the text of an item''s description, the hand or a window hides too much of it or of the track beside it. Its
+  looks under the mouse were seen on the Mac only, and the description''s blend was measured exactly there and in Chrome''s pictures from Windows. An empty row shows that the list''s
   end is visible; the start still comes from the scroll bar alone, so with its thumb
   covered it is not known. A thumb that stops a pixel short of an
   end reads as that end not visible. From a browser''s pictures it is read only with
