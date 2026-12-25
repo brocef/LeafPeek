@@ -490,9 +490,15 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
     game that is itself topmost, ours lie directly beneath that window, topmost too. A walk up the windows that does not reach
     the top (1000 windows, one met twice, or one gone meanwhile) keeps the placement before it, and is logged once, and a placement
     Windows refuses (the window above the game gone meanwhile) is made again at the next drawing. The game's window is only
-    ever asked about.
+    ever asked about. **Another LeafPeek's overlay over the same game** (`leafpeek overlay` beside `leafpeek run --overlay`) covers nothing and is
+    never placed beneath. It is known by its window class, `LeafPeekOverlay`, which every version has had and which must stay. Beside one, ours are made topmost only
+    when they are not already, since each would else rise above the other at every drawing. So beside one, ours do not rise again above another program's topmost window
+    that opened over them without covering the game; alone they do. One older LeafPeek, which does not know this, comes to rest too: it
+    lies beneath the newer one's, which does not answer (measured with two programs, 2026-12-24). Two older ones go on changing places.
   - **The shapes' drawing** is a pure module (`platform/win/drawing.py`), tested on any computer. Text comes from GDI, with
-    greyscale smoothing (Consolas for texts, Segoe UI for buttons).
+    greyscale smoothing (Consolas for texts, Segoe UI for buttons). GDI's width of a text is where the next letter would begin, and ink may
+    reach past it on either side (at 10 pixels the last column of a "t"), so a text is drawn with a few columns of room at each end
+    (`drawing.overhang`). The measured width alone still places it, so the room moves nothing.
   - **Tk windows** (the label window) are not rescaled between monitors.
   - **Gaps**: in exclusive full screen the overlay may not show, but the game uses borderless full screen. On Windows the
     mouse wheel goes to the window with the keyboard focus, so wheel turns over the settings window go to the game.
@@ -560,7 +566,8 @@ measured in a separate Chrome on made video). A message in the game stays readab
 so two pictures a second should see most; on 11 recordings with about 20 messages, two a second told as much as four, and one a
 second missed some. Sending only the message area more often is kept for later, and
 for the internet, if two whole pictures a second prove too few or too heavy. `SharedInput` keeps one picture waiting for the
-engine, so a slow engine reads the newest.
+engine, so a slow engine reads the newest. The page and `SharedInput` can each be stopped and started again at once: what was
+under way before sends, or hands on, nothing beside the new one (work item 2026-12-21 on two at the same time).
 
 **Frames must stay lossless.** The game's lettering is one or two pixels wide, so `PushInput.submit` raises `ValueError` for
 any picture file but a PNG, such as a JPEG, rather than reading it badly. A browser's screen sharing must therefore take

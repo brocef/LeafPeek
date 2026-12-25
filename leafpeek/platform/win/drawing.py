@@ -8,7 +8,7 @@ are `uint8` arrays of shape (height, width, 4) in that order: blue, green, red, 
 Shapes are placed in pixels of the game's picture; `scale` is screen pixels per such pixel (`base.canvas_scale`). This module
 alone rounds them to whole screen pixels, once, as each shape is drawn. Text comes from two functions the caller gives, since only
 Windows' GDI draws it: `measure(text, font, size) -> (width, height)` and `coverage(text, font, size) -> uint8 array (height,
-width)`, how much of each pixel the letters cover (0 to 255). `font` is a GDI face and weight (`font_for`), `size` the font's
+width + 2 * overhang(size))`, how much of each pixel the letters cover (0 to 255), with room at each end for ink past the measured width. `font` is a GDI face and weight (`font_for`), `size` the font's
 height in screen pixels.
 
 Rounded surfaces, dots and rings are coverage masks: how much of each pixel the shape covers, worked out from each pixel centre's
@@ -439,10 +439,17 @@ def _icon(target: np.ndarray, shape: Picture, scale: float, clip: Clip) -> None:
     region[...] = np.clip(np.rint(region * (1 - over[..., 3:] / 255)) + np.rint(over), 0, 255).astype(np.uint8)
 
 
+def overhang(size: int) -> int:
+    """The columns at each end of a text's coverage beyond its measured width. GDI's width is where the next letter would begin: a
+    letter's ink may reach past it, as the "t" does at 10 pixels, or begin before its place, as the "j" does. More than any Latin
+    letter of the look's faces needs (measured from 9 to 80 pixels, 2026-12-24)."""
+    return 2 + size // 6
+
+
 def _letters(target: np.ndarray, words: str, font: Font, size: int, left: int, top: int, colour: str, coverage: Coverage,
              clip: Clip, alpha: float = 1.0) -> None:
     if words:
-        _blend(target, left, top, coverage(words, font, size).astype(np.float32) / 255.0, colour, alpha, clip)
+        _blend(target, left - overhang(size), top, coverage(words, font, size).astype(np.float32) / 255.0, colour, alpha, clip)
 
 
 def font_pixels(size: float, scale: float) -> int:
@@ -463,8 +470,10 @@ def _text_rect(shape: Text, scale: float, measure: Measure) -> tuple[int, Clip, 
 
 
 def _text_bounds(shape: Text, scale: float, measure: Measure) -> Clip:
-    """Its backing's rectangle and its letters' together: with a `line` lower than the letters, they reach past it."""
+    """Its backing's rectangle and its letters' together: their ink may reach past its sides (`overhang`), and with a `line` lower than the letters past it too."""
     size, (left, top, right, bottom), letters = _text_rect(shape, scale, measure)
+    if shape.text:
+        left, right = left - overhang(size), right + overhang(size)
     if shape.line <= 0:
         return left, top, right, bottom
     height = measure(shape.text, font_for(shape.face, shape.weight), size)[1]

@@ -114,6 +114,9 @@ class Share:
                     self._answer(413)
                     return
                 body = self.rfile.read(length)
+                if len(body) < length:  # the page gave it up on its way, as it does when sharing stops
+                    self.close_connection = True
+                    return
                 if self.path != "/picture" or not body.startswith(b"\x89PNG\r\n\x1a\n"):
                     self._answer(400, b"a PNG picture is needed")
                     return
@@ -230,7 +233,11 @@ class SharedInput(FrameInput):
     read the share: the first time, again when the reason changes, and once when it reads again (`why`); and which system the
     browser runs on, at the first picture and whenever it changes. A share that refuses it (`REFUSED`) is not asked again until the
     input is opened again, since the same address would be refused again. `pictures_from` is that system for the newest picture
-    handed on (`system_of`), so that `font_set: auto` reads it with that system's letters. Each picture has its kind of share (`Observation.surface`)."""
+    handed on (`system_of`), so that `font_set: auto` reads it with that system's letters. Each picture has its kind of share (`Observation.surface`).
+
+    Each opening has a thread and an Event of its own. A thread whose question is still out when the input is closed ends after it, and hands nothing on, also
+    when the input was opened again meanwhile. A picture handed on before the closing may still wait for the engine, with the time it came. Open and close it
+    from one thread at a time."""
 
     retry = 1.0  # seconds to wait after a question that failed
 
@@ -239,7 +246,8 @@ class SharedInput(FrameInput):
         self.address = address
         self._tell = tell
         self._frames = PushInput(clock, most_waiting=1)  # an engine slower than the share reads the newest picture (picture rate, D5)
-        self._closed = threading.Event()
+        self._closed = threading.Event()  # the newest opening's
+        self._handing = threading.Lock()  # held while a picture is handed on, and to close
         self._from: str | None = None
         self._told_from: tuple[str | None] | None = None  # the system last told, once one has been
 
@@ -248,8 +256,9 @@ class SharedInput(FrameInput):
         return self._from
 
     def open(self) -> None:
-        self._closed.clear()
-        threading.Thread(target=self._follow, name="leafpeek-shared-input", daemon=True).start()
+        self.close()  # an input opened twice has one thread too
+        self._closed = threading.Event()
+        threading.Thread(target=self._follow, args=(self._closed,), name="leafpeek-shared-input", daemon=True).start()
 
     def next(self, stopped: Stopped) -> Observation | None:
         return self._frames.next(stopped)
@@ -259,6 +268,8 @@ class SharedInput(FrameInput):
 
     def close(self) -> None:
         self._closed.set()  # the thread ends after its question; nobody waits for it
+        with self._handing:  # but for a picture that it is just handing on
+            pass
 
     def _say(self, line: Callable[[], str]) -> bool:
         """Tells the line `line` makes; whether it was told. Nothing in it may end the thread."""
@@ -270,11 +281,11 @@ class SharedInput(FrameInput):
             pass
         return True
 
-    def _follow(self) -> None:
+    def _follow(self, closed: threading.Event) -> None:
         share, number = None, 0
         told = None  # the reason last told, until the share answers again
         handed = None  # the PNG handed on last, to know a picture the page sends again (`again`)
-        while not self._closed.is_set():
+        while not closed.is_set():
             try:
                 found = latest(self.address, number)
             except Exception as error:  # the share is not running (yet, or any more), or answered something unexpected
@@ -282,16 +293,16 @@ class SharedInput(FrameInput):
                     line = why(error, self.address, WAIT + 2)
                 except Exception:
                     line = None
-                if self._closed.is_set():  # closing cut the question off, or it failed after closing: nothing to tell
+                if closed.is_set():  # closing cut the question off, or it failed after closing: nothing to tell
                     break
                 if isinstance(error, Answered) and error.status == REFUSED:  # the same address would be refused again
                     self._say(lambda: f"{line} It is not asked again until this program is started again.")
                     break
                 if line is not None and line != told and self._say(lambda: line):
                     told = line
-                self._closed.wait(self.retry)
+                closed.wait(self.retry)
                 continue
-            if found is None or self._closed.is_set():
+            if found is None or closed.is_set():
                 continue
             if told is not None:
                 self._say(lambda: f"Reading the share at {self.address}: it answers again.")
@@ -309,15 +320,18 @@ class SharedInput(FrameInput):
                 if pixels is None:
                     raise ValueError("this is not a picture that can be read")
                 system = system_of(about.get("browser"))
-                self._from = system  # before the picture is handed on: it is read with its own system's letters
-                self._frames.surface = about.get("surface")
-                # Sent again, and the very picture handed on last. A picture this reader skipped may lie between, so the
-                # page's mark alone is not enough; when in doubt it counts as new. Whether the engine read the picture it
-                # repeats is for PushInput to tell.
-                self._frames.submit(pixels, again=about.get("again") is True and png == handed)
+                with self._handing:
+                    if closed.is_set():
+                        break
+                    self._from = system  # before the picture is handed on: it is read with its own system's letters
+                    self._frames.surface = about.get("surface")
+                    # Sent again, and the very picture handed on last. A picture this reader skipped may lie between, so the
+                    # page's mark alone is not enough; when in doubt it counts as new. Whether the engine read the picture it
+                    # repeats is for PushInput to tell.
+                    self._frames.submit(pixels, again=about.get("again") is True and png == handed)
                 handed = png
             except Exception:  # not a picture that can be read; the next one may be. The thread must never end on its own
-                self._closed.wait(self.retry)
+                closed.wait(self.retry)
                 continue
             if self._told_from != (system,):
                 browser = str(about.get("browser") or "not told")
