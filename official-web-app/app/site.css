@@ -37,7 +37,7 @@ body { margin: 0; background: var(--loam); color: var(--vellum); font: var(--typ
 .lp-foot .site-foot-link:is(:hover, [aria-current]) { color: var(--vellum); }
 
 .site-says { display: grid; gap: var(--s4); }
-.site-line { box-sizing: border-box; max-width: 100%; margin: 0; padding: var(--s4) var(--s5); border: var(--border) solid var(--bark); border-radius: var(--leaf-btn); background: var(--loam); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.site-line { box-sizing: border-box; max-width: 100%; margin: 0; padding: var(--s4) var(--s5); border: var(--border) solid var(--bark); border-radius: var(--leaf-btn); background: var(--loam); overflow: auto; user-select: all; }
 
 .site-feedback { max-width: calc(var(--s8) * 24); }
 .site-feedback form { display: grid; gap: var(--s5); justify-items: start; }

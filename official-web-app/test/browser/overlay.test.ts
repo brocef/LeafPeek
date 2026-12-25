@@ -22,7 +22,7 @@ const ASKS = "LeafPeek's overlay on this computer wants to draw what this page r
 const JOINED = "Joined. The overlay is connected, LeafPeek 9.8.7.";
 const BLOCKED = /^Your browser does not let this site reach the overlay\. Open the site's settings beside the address, /;
 const CLOSED = "The overlay was not reached. Check that it runs, press Connect the overlay again, and choose Allow if your browser asks.";
-const SIGN_IN_FIRST = "LeafPeek's overlay wants to join this site. Sign in first. Then open the address that the overlay printed once more.";
+const SIGN_IN_FIRST = "LeafPeek's overlay wants to join this site. Sign in first. Then open once more the address that the overlay printed.";
 const NOT_CONNECTED = "The overlay on the game is not connected.";
 
 const skipped = whySkipped();

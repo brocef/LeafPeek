@@ -34,7 +34,7 @@ let part: string;
 beforeAll(async () => {
   await between.open();
   [database, accounts] = [await serverDatabase(), signInDatabase()];
-  server = await Server.start(database.address, { SUPABASE_URL: between.address, SUPABASE_SECRET_KEY: DEVELOPMENT_KEY! });
+  server = await Server.start(database.address, { SUPABASE_URL: between.address, SUPABASE_SECRET_KEY: DEVELOPMENT_KEY!, LEAFPEEK_READER_VERSION: "v1" }); // no file of it: nothing is shared here
   front = new Front(Number(new URL(server.address).port), server.discord);
   browser = await startChromium(NAMES, await front.open(), front.key);
 });
