@@ -322,8 +322,8 @@ def _analyse(pixels: np.ndarray, extensions: Iterable[Extension], areas: dict[st
     if parts is not None:
         scale, (down, across), exact = 1 if parts.start is None else 2, parts.start or (0, 0), parts.exact
         height, width = (pixels.shape[0] - down) // scale * scale, (pixels.shape[1] - across) // scale * scale  # whole blocks
-        pixels = pixels[down:down + height:scale, across:across + width:scale]
-        pixels = pixels.view() if scale == 1 else np.ascontiguousarray(pixels)
+        pixels = pixels[down:down + height, across:across + width]
+        pixels = pixels.view() if scale == 1 else _every_other(pixels)
         unnamed = set() if parts.places is None else panels.keys() - parts.places.keys()
         known = {name: Reading.none("not_looked_for") for name in unnamed}
     else:

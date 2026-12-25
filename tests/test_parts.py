@@ -494,7 +494,10 @@ def test_a_rebuilt_picture_passes_the_test_for_a_double():
 
 @pytest.mark.parametrize("down, across", [(0, 0), (1, 0), (0, 1), (1, 1)])
 def test_every_other_pixel_is_what_numpy_s_steps_take(down, across):
-    """OpenCV takes them where both sides are even. Also from a part of a larger picture, whose rows do not lie side by side in memory."""
+    """OpenCV takes them where both sides are even. Also from a part of a larger picture, whose rows do not lie side by side in memory.
+
+    `_every_other` rests on OpenCV's "nearest" taking the first pixel of each block, and this test guards that: a version of OpenCV that takes another one fails here.
+    A browser has an OpenCV of its own, which tests/test_reader_in_browser.py asks with doubled pictures."""
     random = np.random.default_rng(1)
     for height, width in [(1, 1), (2, 2), (1440, 2560), (1441, 2560), (1440, 2561), *random.integers(1, 700, (60, 2)).tolist()]:
         larger = random.integers(0, 256, (height + 3, width + 5, 3), np.uint8)

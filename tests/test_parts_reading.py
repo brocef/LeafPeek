@@ -89,6 +89,18 @@ def test_an_interface_at_normal_size_reads_the_same(shown, monkeypatch):
     alike(scene(shown), None, False, False, monkeypatch)
 
 
+@pytest.mark.parametrize("start", [(0, 0), (0, 1), (1, 0), (1, 1)])
+@pytest.mark.parametrize("height, width", [(720, 1280), (721, 1281)])
+def test_the_readers_get_the_first_pixel_of_each_whole_block(start, height, width, monkeypatch):
+    """Of a picture whose blocks are not copies, so that another pixel or an average would show."""
+    full, (down, across) = np.random.default_rng(2).integers(0, 256, (height, width, 3), np.uint8), start
+    given, frame = [], analysis.extend.Frame
+    monkeypatch.setattr(analysis.extend, "Frame", lambda pixels, start=None: given.append(pixels) or frame(pixels, start=start))
+    analyse(full, [], parts=Parts(start, True, None))
+    rows, columns = (height - down) // 2, (width - across) // 2
+    assert np.array_equal(given[0], full[down::2, across::2][:rows, :columns])
+
+
 # --- Only the named panels, in their places (criteria 9 to 11)
 
 def part_of(pixels, but=(), **changed):
