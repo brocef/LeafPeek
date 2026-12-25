@@ -669,7 +669,7 @@ class Analyzer:
             return None
         numbers, (_, page) = places.shown
         if (at := places.one_row) is not None:
-            if not self._agrees(numbers, *at) or (page is None and not checked.one_named(numbers.may_be_called)):
+            if not self._agrees(numbers, *at) or ((page is None or places.perhaps_turned) and not checked.one_named(numbers.may_be_called)):
                 return None
             # One picture alone can show the text of the row before, so where not all reads it takes two
             return (hovers.CHECKED, at) if numbers.read or places.sure or self._under.told_of(at, now) else None

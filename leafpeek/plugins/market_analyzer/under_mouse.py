@@ -46,7 +46,9 @@ NEEDS = {"level": "level", "str": "STR", "dex": "DEX", "int": "INT", "luk": "LUK
 SOME_LINES = "Some lines of its stats"  # nobody knows which: every line that was found reads, and the one that ends every description is not among them
 OF_THE_ITEM = (STATS_UNREAD, STATS_UNFIT)  # the overlay says whose stats, where there is room
 HAS_CHECK = (KEPT, CHECKED, CHECKED_EARLIER)  # nothing is missing, whatever does not read now
-KEPT_NOW = "Kept for this row"  # the overlay's words of `KEPT`, only while a part does not read: else LeafPeek's own line would say that it does not
+KEPT_NOW = "Kept for this row"  # the overlay's words of `KEPT`, only once a part did not read: else LeafPeek's own line would say that it does not
+KEPT_UNTIL = "Kept{}"  # and where it is not for good, with `UnderMouse.until`: there is no room for the row
+SILENT = ("descriptions", "stat", "word_unread")  # the one part of which LeafPeek's own line says nothing: the numbers do without it
 NO_CHECK = "This item needs no check."  # on the page alone: nothing is missing, and the overlay would have it for every potion
 NAME_NOT_READ, STATS_NOT_READ = "Name not read", "Stats not read"
 Rows = tuple[frozenset[int], str | None]  # the rows the mouse can be on, and their page (`Places.rows_of`)
@@ -136,6 +138,7 @@ class UnderMouse:
         self._closed: float | None = None  # when its box was first seen closed
         self._at: At | None = None  # the row that it was said to be kept for, or to be checked
         self._made: tuple[Numbers, At] | None = None  # what this hover made a check of, until it ends: that row is not "checked already" to the player
+        self._partly = False  # whether a part did not read during that hover, so that the overlay says `KEPT_NOW` until it ends
         self._parts: tuple[str, ...] = ()  # what did not read, while that is why
         self._codes: tuple[Code, ...] = ()  # and the same as the reader says it
         self._box: tuple[str, int] | None = None  # the reason of a box of which nothing reads, and for how many pictures it is open
@@ -146,7 +149,7 @@ class UnderMouse:
         gives still has the check."""
         was = self._why if (seen.numbers, seen.rows) == self._item and self._stands(now) else None
         if self._made is not None and (self._left(seen) or not (self._stands(now) or self._box is not None)):
-            self._made = None
+            self._made, self._partly = None, False
         why = KEPT if seen.why == CHECKED and self._made is not None and _same_slot(self._made[1], seen.at) else seen.why
         if why is None:
             checked = holds and not seen.sure  # two pictures that do not find that row any more say more than what was found before
@@ -158,6 +161,7 @@ class UnderMouse:
         if seen.why == KEPT:
             self._made = seen.numbers, seen.at
         self._parts, self._codes = seen.parts, seen.every if self._why in HAS_CHECK else seen.codes
+        self._partly = self._partly or (self._why == KEPT and any(code != SILENT for code in self._codes))
         self._box = None
 
     def _left(self, seen: Seen) -> bool:
@@ -173,9 +177,9 @@ class UnderMouse:
         one comes with the second picture, and nothing is said with the first: where a browser sends parts, the box is not looked for in most pictures. It goes
         with the box."""
         first, count = self._box is None, self._box[1] + 1 if self._box is not None and self._box[0] == why else 1
-        before, made = (self._item, self._made) if first else (None, None)
+        before, made, partly = (self._item, self._made, self._partly) if first else (None, None, False)
         self.forget()
-        self._box, self._before, self._made = (why, count), before, made
+        self._box, self._before, self._made, self._partly = (why, count), before, made, partly
 
     def miss(self, now: float, made: At | None, waits: bool, holds: bool, already: bool = False) -> None:
         """Takes in a picture without a description. `made`: the row for which the last item's check was made just now, as it could be read; or, with `already`,
@@ -198,7 +202,7 @@ class UnderMouse:
         self._box = None
         self._closed = now if self._closed is None else self._closed
         if self._item is None:
-            self._made = None
+            self._made, self._partly = None, False
 
     def is_of(self, numbers: Numbers, spot: Spot | None) -> bool:
         """Whether a hover with these numbers that belongs to this slot was the last item's."""
@@ -243,7 +247,7 @@ class UnderMouse:
     def _words(self) -> tuple[tuple[str, str], str | None]:
         """The words of the reason that is given: the page's two lines, and the overlay's one."""
         if self._why == KEPT:
-            return (f"Kept for this row{self.until}.", ""), KEPT_NOW if self._codes else None
+            return (f"Kept for this row{self.until}.", ""), None if not self._partly else KEPT_UNTIL.format(self.until) if self.until else KEPT_NOW
         if self._why != STATS_UNREAD or not self._parts:
             return WORDS[self._why]
         first, *more = self._parts

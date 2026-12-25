@@ -306,6 +306,44 @@ def test_an_old_description_over_a_turned_page_has_no_one_row(hand, shown):
     assert (one_row(game) if shown else game.analyzer._places.unread_slot) is not None
 
 
+def test_a_page_is_turned_perhaps_where_the_bar_comes_back_with_another_page_or_list():
+    game, hover, nothing = Play(), pointed(0, 10), [None] * 6
+    places = game.analyzer._places
+    for rows, bar in (([avenger(900_000), *(opal(n) for n in range(601, 606))], END), ([avenger(), *OTHERS[:5]], TOP)):
+        game.look(rows, bar=bar)
+    game.look(nothing, hover, bar=TOP)
+    game.look(nothing, hover, bar=END)  # known in both pictures, though no row reads
+    assert one_row(game) is None
+
+    def again(rows, bar):
+        game.look([avenger(), *OTHERS[:5]], bar=TOP)
+        for at in (TOP, HIDDEN):
+            game.look(nothing, hover, bar=at)
+            assert one_row(game) == (1_200_000, ("top", 0)) and not places.perhaps_turned
+        game.look(rows, hover, bar=bar)
+        return one_row(game), places.perhaps_turned
+
+    assert again(nothing, TOP) == ((1_200_000, ("top", 0)), False)
+    assert again(nothing, END) == ((900_000, ("bottom", 0)), True)
+    assert again([avenger(900_000), *OTHERS[:5]], TOP) == ((900_000, ("top", 0)), True)  # the same page of another list
+
+
+def test_a_check_is_spoken_against_only_by_what_both_know():
+    """The (+N) and the gender are read with the name. None is "not read" where the (+N) is None, and else "no gender"; a (+0) is "no (+N)"."""
+    def agree(here, there):
+        numbers = hovers.Numbers("Blue Avenger" if here[0] is not None else None, *here, "Overall", SCROLLED, 0)
+        return numbers.agree(Check("Blue Avenger", None, 1_200_000, 1, SCROLLED, 0, *there, "Overall", 1.0))
+
+    unread = None, None
+    assert agree(unread, unread) and agree((6, None), unread) and agree((0, "M"), unread) and agree(unread, (6, "M"))
+    for one in ((6, None), (0, None), (6, "M"), (0, "F")):
+        for other in ((6, None), (0, None), (6, "M"), (0, "F")):
+            assert agree(one, other) is (one == other)
+    check = Check("Blue Avenger", None, 1_200_000, 1, SCROLLED, 0, None, None, None, 1.0)
+    assert not hovers.Numbers("Blue Avenger", 6, None, None, CLEAN, 0).agree(check) and not hovers.Numbers(None, None, None, None, SCROLLED, 1).agree(check)
+    assert not hovers.Numbers("Steel Shield", 6, None, None, SCROLLED, 0).agree(check) and hovers.Numbers("Blue Avenger", 6, None, None, None, None).agree(check)
+
+
 def test_the_unread_slot_is_the_single_one_in_question_on_a_page_that_is_known():
     def after(rows, hover, **given):
         game = Play()

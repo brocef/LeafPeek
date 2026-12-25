@@ -28,6 +28,7 @@ EDGE, MOUSE_MOVED, STATS_UNREAD, STATS_UNFIT = "edge", "mouse_moved", "stats_unr
 # And that nothing is missing, since the row was checked before this hover, or its piece in an earlier visit. `main` finds these two. Work item:
 # 2026-12-25-market-analyzer-hovering-a-shop-s-piece-that-was-checked-before-says-so-on-the-overlay-and-the-page-and-asks
 CHECKED, CHECKED_EARLIER = "checked", "checked_earlier"
+TURNED, PERHAPS = "turned", "perhaps"  # `Places._turn`
 NOT_SEEN = "not seen"  # the picture does not say whether a description is open
 
 
@@ -80,9 +81,10 @@ class Numbers:
         return needs_hover(name) and (verdict.shows(name, self.name) if self.name else self.fit(name))
 
     def agree(self, check: Check) -> bool:
-        """Whether nothing that read speaks against this check: the name, the stats, the enhancements left, the number behind the name and the gender."""
-        return (not self.name or verdict.shows(check.name, self.name)) and all(
-            here in (None, there) for here, there in zip((self.stats, self.slots, self.improved, self.gender), check.shows()))
+        """Whether nothing that read speaks against this check: the name, the stats, the enhancements left, the number behind the name and the gender. These
+        last two are read with the name, and the number is None only where that did not read, now or for the check: then neither says anything."""
+        return (not self.name or verdict.shows(check.name, self.name)) and self.stats in (None, check.stats) and self.slots in (None, check.slots) and (
+            None in (self.improved, check.improved) or (self.improved, self.gender) == (check.improved, check.gender))
 
 
 @dataclass(frozen=True)
@@ -172,10 +174,11 @@ class Places:
 
     def __init__(self, slots: ShopSlots) -> None:
         self.slots = slots
-        # `forget` leaves these three
-        self._shown: tuple[Sight, str | None, dict[int, Row]] | None = None  # the last description seen, with the page and the rows read then
+        # `forget` leaves these four
+        self._shown: tuple[Sight, str | None, dict[int, Row], tuple[int, str | None]] | None = None  # the last description seen, with the page, the rows read and `_told_page` then
         self._without = 0  # for how many pictures none was open since
         self._old: Numbers | None = None  # what a description says that was there before the rows changed under it
+        self._turn: str | None = None  # for what is told alone, while `_old` is set: whether the page was `TURNED`, or only `PERHAPS`; None where it was not
         self.forget()
 
     def forget(self) -> None:
@@ -224,8 +227,8 @@ class Places:
             if hover.where == self.where:
                 hover.rows.update(read)
         self._hover, last = None, self._hover
-        self._follow(sight, read)
         self._note(sight, len(rows), read, unread)
+        self._follow(sight, read)
         sight = None if sight == NOT_SEEN else sight
         if self._old is not None:
             last = None
@@ -269,15 +272,20 @@ class Places:
         if sight is None:
             self._without += 1
             if self._shown is None or not self._shown[0].at_edge or self._without > 1:
-                self._shown = self._old = None
+                self._shown = self._old = self._turn = None
             return
         if self._old is not None and sight.numbers != self._old:
-            self._old = None
+            self._old = self._turn = None
         elif self._shown is not None and self._shown[0].numbers == sight.numbers:
-            _, where, rows = self._shown
+            _, where, rows, page = self._shown
             if where != self.where or any(kind(rows[i]) != kind(row) for i, row in read.items() if i in rows):
                 self._old = sight.numbers
-        self._shown, self._without = (sight, self.where, read), 0
+                # A bar that only began or ceased to read has turned no page. While it did not read, one can have been turned unseen
+                if None not in (where, self.where):
+                    self._turn = TURNED
+                elif page != self._told_page:
+                    self._turn = self._turn or PERHAPS
+        self._shown, self._without = (sight, self.where, read, self._told_page), 0
 
     def _note(self, sight: Sight | str | None, length: int, read: Mapping[int, Row], unread: frozenset[int]) -> None:
         """Keeps what `_say` asks for: what stays unread also with the mouse away, and whether the page is still the one of the bar's last reading."""
@@ -295,6 +303,16 @@ class Places:
     def _last_page(self) -> str | None:
         """The page whose rows can be under the mouse: the one shown, or, while that is not known, the one before, as far as no picture speaks against it."""
         return self.where if self.where is not None or self._turned else self._page
+
+    @property
+    def _told_page(self) -> tuple[int, str | None]:
+        """That page and the list it is of, to be compared with those of another picture."""
+        return self.slots.number, self._last_page
+
+    @property
+    def perhaps_turned(self) -> bool:
+        """Whether the description in the last picture can be an old one, of another page, as far as `one_row` knows."""
+        return self._turn == PERHAPS
 
     def _over(self, hover: Hover, now: float) -> bool:
         """Rule 5: whether the time of a row still missing is over. One known here before the hover has it from the last picture with a
@@ -372,10 +390,10 @@ class Places:
     @property
     def one_row(self) -> tuple[Row, Spot] | None:
         """The one row that the description in the last picture can belong to, by all that was read on its page now or before, with its slot: for what is told
-        alone. None where a row in question was never read, where two can be the item's, where another window may lie there, or where the description can be an old
-        one. Where neither the name nor the numbers read, only a mouse on a single row says which it is."""
+        alone. None where a row in question was never read, where two can be the item's, where another window may lie there, or where the description is an old
+        one (see `perhaps_turned` too). Where neither the name nor the numbers read, only a mouse on a single row says which it is."""
         hover, page = self._hover, self._last_page
-        if hover is None or page is None or self._old is not None:
+        if hover is None or page is None or self._turn == TURNED:
             return None
         numbers, asked, rows = hover.sight.numbers, hover.in_question(), {**self._known.get(page, {}), **hover.latest}
         if not asked <= rows.keys() or (numbers.name and not numbers.needs_check):
@@ -393,7 +411,7 @@ class Places:
     def unread_slot(self) -> Spot | None:
         """The one slot in question, where its row was never read here and the page is known: for what is told alone. None as for `one_row`."""
         hover = self._hover
-        if hover is None or hover.where is None or self._old is not None or len(asked := hover.in_question()) != 1:
+        if hover is None or hover.where is None or self._turn is not None or len(asked := hover.in_question()) != 1:
             return None
         found, = asked
         return (hover.where, found) if found not in self._known[hover.where] and hover.clear_above(found) else None
