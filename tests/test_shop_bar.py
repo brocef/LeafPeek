@@ -33,7 +33,7 @@ def test_every_place_under_every_box():
     """Criterion 3, in the game's own pixels, each box where it lay."""
     seen = {(at, box): place(under(bar(at), box)) for at in PLACES for box in BOXES}
     assert [(key, found) for key, found in seen.items() if found not in (None, key[0])] == []
-    assert sum(found is not None for found in seen.values()) >= 2150  # of 2,244
+    assert sum(found is not None for found in seen.values()) >= 2080  # of 2,244
 
 
 @every_way
@@ -43,6 +43,23 @@ def test_every_place_as_a_browser_sends_it(way):
     seen = {at: place(sent(under(bar(at), boxes[(at + first) % len(boxes)]), way, at), way is not None) for at in PLACES}
     assert [(at, found) for at, found in seen.items() if found not in (None, at)] == []
     assert sum(found is not None for found in seen.values()) >= 170
+
+
+def of_another_window(at, narrow=False):
+    """A bar with the same thumb and arrows, whose track differs in columns 23 and 24, or in 24 alone, as in two windows of the owner's recordings."""
+    drawn = bar(at)
+    for column, colour in [(24, (158, 123, 91))] if narrow else [(23, (154, 120, 89)), (24, (255, 255, 255))]:
+        drawn[TOP:TOP + shop_bar.TRACK, column] = colour
+    return drawn
+
+
+# Where letters of the box have the track's colour just over the columns that differ: the hardest of 300,000 made-up bars
+@pytest.mark.parametrize("at, box, where, way, seed, narrow", [
+    (58, 254, (5, 5), ("windows", (0, 1)), 1369, False), (147, 102, (-3, 109), ("windows", (1, 1)), 20, True), (92, 157, (-75, 3), None, 579, False),
+    (68, 449, (-79, -21), ("windows", (0, 1)), 1006, True), (124, 449, (-79, 32), ("windows", (1, 0)), 794, True), (33, 157, (-79, -57), None, 99, False)])
+def test_another_window_s_bar_under_a_box_has_no_place(at, box, where, way, seed, narrow):
+    assert place(sent(under(of_another_window(at, narrow), box, *where), way, seed), way is not None) is None
+    assert place(sent(under(bar(at), box, *where), way, seed), way is not None) in (at, None)
 
 
 @every_way

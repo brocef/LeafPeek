@@ -9,7 +9,7 @@ be worked out, and the empty track and the thumb stay apart there by 35 of 255 i
 The rule. Each pixel of the track is asked what it can be: the empty track, or a certain pixel of the thumb, each in plain sight or through the
 box. It speaks only where it fits one of the two and not the other: text, the item's picture, the mouse's hand or another window fit neither,
 and say nothing. All 187 places of the thumb compete, and one is taken only when enough pixels speak for it (`LEAST`), hardly any against it
-(`AGAINST`), every other place explains the picture clearly worse (`AHEAD`), the track shows beside the thumb in every column (`BESIDE`), and
+(`AGAINST`), every other place explains the picture clearly worse (`AHEAD`), the track shows beside the thumb in every column (`BESIDE`, `COLUMN`), and
 one of the bar's two blue arrows is in sight (`ARROW_SEEN`). Otherwise there is no answer. A wrong place is worse than none.
 
 No place is preferred: not those of a known number of pages, nor the one before. And nothing is said here of a list too short to scroll, which
@@ -53,14 +53,15 @@ AGAINST = 8  # at most one for so many of them speaks for an empty track at the 
 # At every other place the thumb explains the picture worse by so many pixels, where one that it does not explain counts `WORSE` times. The weakest
 # true readings have 20, 21 and 27: the thumb's middle rows look much alike, so without its ends it cannot be told from the place beside it.
 AHEAD, WORSE = 20, 3
-# Beside the thumb, at least one pixel fits the empty track for so many that speak for the thumb, and some do in each column. Other windows
-# draw the same thumb on a track that differs only there: with columns 23 and 24, or 24 alone, otherwise, in the owner's recordings.
+# Beside the thumb, at least one pixel fits the empty track for so many that speak for the thumb.
 BESIDE = 3
-EACH_COLUMN = 1  # so many in each column, in the game's own pictures, where nothing else has just the track's colour
-# In a browser's, a white letter of the box is near enough to it. So there the five columns on one side of a row count only where `ALIKE_IN_A_ROW` of them
-# are seen in one way, and of these only the pixels seen that way. Of 49,632 made-up bars of another window under a box, none is then believed (10 with
-# `ALIKE_IN_A_ROW` 1); the true readings have 10 or more in each column, but for five that are given up.
-EACH_COLUMN_SHARED, ALIKE_IN_A_ROW = 4, 3
+# And each of the ten columns there shows the track by itself, since other windows draw the same thumb on a track that differs only in one or two of them:
+# in 23 and 24, or 24 alone, in the owner's recordings. A letter of the box can have the track's colour by chance, so on each side of a row the five
+# columns count only where `ALIKE_IN_A_ROW` of them are seen in the same way, and of these only the pixels seen that way. A column has to fit the
+# track in more than this share of the rows that count. Of 262,623 made-up bars of another window under a box, where all else spoke for a place, eight
+# had just half and none more; 2,422 passed when a single pixel was enough. That gives up 23 of the 354 pictures of the owner's in which all
+# else speaks for the true place: text or the hand lies along most of a column there.
+COLUMN, ALIKE_IN_A_ROW = 0.5, 3
 # An arrow is told by the pixels that fit the blue one and not the grey one, of 154 that can: it is in sight with so many, and less than
 # `ARROW_DOUBT` the other way. One grey arrow, by `GREY_SEEN` pixels, refuses every place.
 ARROW_SEEN, ARROW_DOUBT, GREY_SEEN = 100, 15, 60
@@ -167,7 +168,8 @@ class _Best(NamedTuple):
     look: int
     pro: int  # the pixels there that only the thumb explains
     con: int  # those that only an empty track explains
-    beside: tuple[int, ...]  # `_Track.beside` there
+    beside: tuple[int, ...]  # in each of the columns `SIDES`, how many pixels beside the thumb fit the empty track, in the way that most of their side of the row is seen
+    share: float  # the least that any of these columns has of the rows seen on its side
 
 
 class _Track:
@@ -175,7 +177,7 @@ class _Track:
 
     def __init__(self, track: np.ndarray, shared: bool) -> None:
         empty = _in_any_way("track", shared)
-        self.shared, self.empty = shared, _fits(track, Range(empty.low[:, None], empty.high[:, None]))
+        self.empty = _fits(track, Range(empty.low[:, None], empty.high[:, None]))
         self.bare = self.empty[..., MIDDLE].any(0)  # which pixels fit the empty track, in any way
         wanted, count, self.looks = _looks(shared)
         middle, fits = np.ascontiguousarray(track[:, MIDDLE]), np.zeros((count, *self.bare.shape), np.uint8)
@@ -191,17 +193,16 @@ class _Track:
             at = int(np.argmax((pro - WORSE * con) * 1000 + pro))  # of two alike, the one with more for it
             found.append((int(pro[at] - WORSE * con[at]), int(pro[at]), int(con[at]), number, at))
         _, pro, con, number, at = max(found)
-        return _Best(at, number, pro, con, self.beside(at))
+        return _Best(at, number, pro, con, *self.beside(at))
 
-    def beside(self, at: int) -> tuple[int, ...]:
-        """In each of the columns `SIDES`, how many pixels beside a thumb at this place fit the empty track."""
+    def beside(self, at: int) -> tuple[tuple[int, ...], float]:
+        """`beside` and `share` of a thumb at this place (`_Best`)."""
         ways = self.empty[:, at:at + THUMB, SIDES]
-        if not self.shared:
-            return tuple(np.count_nonzero(ways.any(0), axis=0).tolist())
         halves = ways.reshape(len(ways), THUMB, 2, -1)  # the five columns on the left, and those on the right
         alike = np.count_nonzero(halves, axis=-1)
-        most = np.take_along_axis(halves, alike.argmax(0)[None, ..., None], 0)[0] & (alike.max(0) >= ALIKE_IN_A_ROW)[..., None]
-        return tuple(np.count_nonzero(most.reshape(THUMB, -1), axis=0).tolist())
+        rows = alike.max(0) >= ALIKE_IN_A_ROW
+        fit = np.count_nonzero(np.take_along_axis(halves, alike.argmax(0)[None, ..., None], 0)[0] & rows[..., None], axis=0)
+        return tuple(fit.ravel().tolist()), float((fit / np.maximum(np.count_nonzero(rows, axis=0), 1)[:, None]).min())
 
     def ahead(self, best: _Best) -> int:
         """How much better the thumb at this place explains the whole track than it does at any other place, in any look: the pixels that only this
@@ -234,6 +235,6 @@ def place(bar: np.ndarray) -> int | None:
     best = track.best()
     if best.pro < LEAST or best.con * AGAINST > best.pro:
         return None
-    if min(best.beside) < (EACH_COLUMN_SHARED if shared else EACH_COLUMN) or sum(best.beside) * BESIDE < best.pro:
+    if best.share <= COLUMN or sum(best.beside) * BESIDE < best.pro:
         return None
     return best.at if track.ahead(best) >= AHEAD else None
