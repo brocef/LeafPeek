@@ -7,7 +7,7 @@ import type { Sharing } from "./sharing.ts";
 export type Link = Pick<OverlayLink, "current" | "subscribe" | "connect" | "look" | "nothing" | "end">;
 
 export type OverlayNow = {
-  /** Whether this browser and an overlay know each other; null until it was looked for. */
+  /** Whether this browser and an overlay know each other; null until it was looked for, and where no game can be shared. */
   known: boolean | null;
   /** The connection by the key; null without one. */
   link: OverlayState | null;
@@ -111,13 +111,13 @@ export class Overlay {
   /** Something in `sharing` has changed. Only a new look at the game is passed on: the overlay takes it as the sign that its drawings hold. */
   #hear(): void {
     const { sharing } = this.#given, reading = sharing.current().stage === "reading", look = sharing.lastLook();
-    const [begins, ends, isNew] = [reading && !this.#reading, !reading && this.#reading, look !== null && look !== this.#look];
+    const [begins, isNew] = [reading && !this.#reading, look !== null && look !== this.#look];
     [this.#reading, this.#look] = [reading, look];
     // Another page had the overlay. The player has shared the game here since, so it comes back.
     if (begins && this.#link?.current().why === "replaced") this.#byKey(this.#kept);
     for (const link of [this.#link, this.#fresh]) {
-      if (reading && isNew) link?.look();
-      else if (ends) link?.nothing();
+      if (!reading) link?.nothing(); // it says so once
+      else if (isNew) link?.look();
     }
   }
 

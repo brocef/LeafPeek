@@ -40,7 +40,7 @@ export function OverlayPage({ overlay, now, sharing: { cannot, stage } }: { over
         <p className="lp-card-text">{WHERE_IT_GOES}</p>
         {cannot && <p className="site-promise" role="status">{cannot === "browser" ? NOT_HERE : CANNOT[cannot]}</p>}
       </section>
-      {!cannot && now.known !== null && <State overlay={overlay} now={now} reading={stage === "reading"} />}
+      {now.known !== null && <State overlay={overlay} now={now} reading={stage === "reading"} />}
     </>
   );
 }

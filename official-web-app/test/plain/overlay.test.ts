@@ -168,7 +168,7 @@ describe("joining by a code", () => {
     comes(program.secret);
     overlay.connect();
     await joined();
-    expect(kept!.asks).toBe(false);
+    expect(keptAs).toEqual([{ key: program.secret, asks: false }]); // together, since another tab reads it as soon as the key is there
     stop();
     make(); // the page is loaded again
     await reads();
