@@ -10,7 +10,7 @@ docs/design.md, "Checks of equipment", and in work item 2026-12-22-market-analyz
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping, Sequence, Set
+from collections.abc import Callable, Mapping, Sequence, Set
 from dataclasses import dataclass, field, replace
 
 from leafpeek.helpers.shop_slots import TOP, Spot
@@ -163,6 +163,15 @@ def origins(earlier: Earlier, now: Mapping[int, Shown], total: int | None) -> di
     return came
 
 
+def _then(places: Set[int], read: Mapping[int, Shown], end: bool) -> tuple[Shown | None, bool]:
+    """The row of an earlier visit that stands in a slot now, which can come from these slots of then (`origins`); and whether that visit speaks against any
+    check there: nobody can say which piece it is, or it was not there yet. `read`: the rows it read. `end`: whether it saw the list's end."""
+    here = [read[at] for at in places if at in read]
+    if here and len(places) == 1:
+        return here[0], False
+    return None, bool(here) or (places == {NEW} and end)
+
+
 def _says(earlier: Earlier, now: Mapping[int, Shown], total: int | None, alike: Mapping[Kind, int], slots: Sequence[int]) -> tuple[set[int], list[tuple[int, Check]]]:
     """What one earlier visit says of these slots now: those it speaks against, for which no older visit is asked, and the checks it has for others.
     `alike`: how many rows of each kind the shop shows now."""
@@ -185,10 +194,8 @@ def _says(earlier: Earlier, now: Mapping[int, Shown], total: int | None, alike: 
         only = then[kind] == 1 == alike[kind]
         piece = None  # the row then that this one is
         if came is not None:
-            here = [read[at] for at in came[slot] if at in read]
-            if here and len(came[slot]) == 1:
-                piece, = here
-            elif here or (came[slot] == {NEW} and end):  # nobody can say which piece it is, or it was not there yet
+            piece, against = _then(came[slot], read, end)
+            if against:
                 closed.add(slot)
         elif not then[kind] and (whole or kind[0] in names):  # not there, or at another price
             closed.add(slot)
@@ -242,6 +249,45 @@ def taken_over(earlier: Sequence[Earlier], now: Mapping[int, Shown], total: int 
     return given
 
 
+def _last_shown(earlier: Sequence[Earlier], now: Mapping[int, Shown], total: int | None, slot: int) -> Kind | None:
+    """The row that the newest earlier visit which says anything of this slot showed there, sold or not. None where it leaves open which one that is."""
+    for visit in earlier:
+        read = _read(visit.slots)
+        if not read:
+            if visit.slots or visit.listings:
+                continue
+            return None  # it saw the shop empty
+        if (came := origins(visit, now, total)) is None:
+            return None
+        piece, against = _then(came[slot], read, max(visit.slots) % PAGE > 0)
+        if piece is not None:
+            return piece.what[0]
+        if against:
+            return None
+    return None
+
+
+def seen_then(checks: Checks, spot: Spot, fits: Callable[[Check], bool]) -> Check | None:
+    """The check of an earlier visit that the piece in this slot gets once its row reads, if that is still the row last seen there: for a slot in sight whose
+    row this visit has not read, and for what is told alone. `fits`: whether a check has what the description says, which is what tests that guess. All else is
+    decided as `follow` decides it, and nothing is kept but the answer, since it is asked with every picture."""
+    shown, spots = _shown(checks)
+    slot = next((slot for slot, at in spots.items() if at == spot), None)
+    if slot is None or shown[slot].what is not None:
+        return None
+    asked = shown, checks.last_slot(), frozenset(map(name_of, checks.own))
+    question = asked, slot, len(checks.sights), checks.earlier
+    if question != checks.guess[0]:
+        checks.guess = question, None
+        if (what := _last_shown(checks.earlier, shown, asked[1], slot)) is not None:
+            now = {**shown, slot: replace(shown[slot], what=(what, False))}
+            found = taken_over(checks.earlier, now, *asked[1:]).get(slot)
+            if found is not None and not any(slot in _says(sight, now, asked[1], _alike(now), [slot])[0] for sight in checks.sights):
+                checks.guess = question, found
+    found = checks.guess[1]
+    return found if found is not None and fits(found) else None
+
+
 def _keep_sight(checks: Checks, shown: Mapping[int, Shown], spots: Mapping[int, Spot]) -> None:
     """Keeps what this visit's slots showed before, once what they show now does not say it any more: a slot shows another piece or is not known now, or
     a row stands after what was the last one. Places of the bar are compared and not numbers, which change when the number of pages becomes known."""
@@ -258,13 +304,18 @@ def _keep_sight(checks: Checks, shown: Mapping[int, Shown], spots: Mapping[int, 
         checks.sights.append(sight)
 
 
+def _shown(checks: Checks) -> tuple[dict[int, Shown], dict[int, Spot]]:
+    """What this visit's slots show, with the checks made in it, and where each stands."""
+    shown, spots = {}, {}
+    for spot, slot, certain, row, _, held in checks.spots():
+        shown[slot], spots[slot] = Shown(None if row is None else (kind(row), row.sold), certain, held), spot
+    return shown, spots
+
+
 def follow(checks: Checks, now: float) -> None:
     """Gives a visit's checks those of the earlier visits, worked out anew when what its slots show or its own checks have changed. What the visit itself
     showed before speaks against them as a visit in between does; a check that only this speaks against ends, since no later visit could tell."""
-    shown: dict[int, Shown] = {}
-    spots = {}
-    for spot, slot, certain, row, _, held in checks.spots():
-        shown[slot], spots[slot] = Shown(None if row is None else (kind(row), row.sold), certain, held), spot
+    shown, spots = _shown(checks)
     if checks.certain:  # a row that only one picture had as sold can be misread: until the second one it counts as for sale, which a sale does not speak against
         _keep_sight(checks, {slot: replace(one, what=(one.what[0], False)) if one.what and spots[slot] in checks.once else one for slot, one in shown.items()}, spots)
     asked = shown, checks.last_slot(), frozenset(map(name_of, checks.own))

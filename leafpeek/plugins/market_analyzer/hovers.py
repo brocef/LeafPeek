@@ -13,7 +13,7 @@ from typing import Any
 
 from leafpeek.plugins.market_analyzer import groups, verdict
 from leafpeek.helpers.shop_slots import ShopSlots, Spot
-from leafpeek.plugins.market_analyzer.checks import kind, needs_hover
+from leafpeek.plugins.market_analyzer.checks import Check, kind, needs_hover
 from leafpeek.plugins.market_analyzer.visits import Row
 from leafpeek.tables import equipment, items
 
@@ -25,6 +25,9 @@ NOT_CERTAIN, WAITING = "not certain", "waiting"  # `Hover.row`: it belongs to no
 # 2026-12-23-leafpeek-says-what-it-is-reading-now-and-exactly-which-part-of-it-cannot-be-read-and-why-on-the-web-page-and
 KEPT, ROW_COVERED, PAGE_UNKNOWN, ROW_UNSURE = "kept", "row_covered", "page_unknown", "row_unsure"
 EDGE, MOUSE_MOVED, STATS_UNREAD, STATS_UNFIT = "edge", "mouse_moved", "stats_unread", "stats_unfit"
+# And that nothing is missing, since the row was checked before this hover, or its piece in an earlier visit. `main` finds these two. Work item:
+# 2026-12-25-market-analyzer-hovering-a-shop-s-piece-that-was-checked-before-says-so-on-the-overlay-and-the-page-and-asks
+CHECKED, CHECKED_EARLIER = "checked", "checked_earlier"
 NOT_SEEN = "not seen"  # the picture does not say whether a description is open
 
 
@@ -70,7 +73,16 @@ class Numbers:
 
     def may_be(self, row: Row) -> bool:
         """Whether the row can be the piece's, as far as the name says, or, where it did not read, the numbers."""
-        return needs_hover(row.name) and (verdict.shows(row.name, self.name) if self.name else self.fit(row.name))
+        return self.may_be_called(row.name)
+
+    def may_be_called(self, name: str) -> bool:
+        """The same of a row's name."""
+        return needs_hover(name) and (verdict.shows(name, self.name) if self.name else self.fit(name))
+
+    def agree(self, check: Check) -> bool:
+        """Whether nothing that read speaks against this check: the name, the stats, the enhancements left, the number behind the name and the gender."""
+        return (not self.name or verdict.shows(check.name, self.name)) and all(
+            here in (None, there) for here, there in zip((self.stats, self.slots, self.improved, self.gender), check.shows()))
 
 
 @dataclass(frozen=True)
@@ -356,6 +368,35 @@ class Places:
     def shown(self) -> tuple[Numbers, tuple[frozenset[int], str | None]] | None:
         """The description in the last picture, and the rows it can be of."""
         return None if self._hover is None else (self._hover.sight.numbers, self.rows_of(self._hover))
+
+    @property
+    def one_row(self) -> tuple[Row, Spot] | None:
+        """The one row that the description in the last picture can belong to, by all that was read on its page now or before, with its slot: for what is told
+        alone. None where a row in question was never read, where two can be the item's, where another window may lie there, or where the description can be an old
+        one. Where neither the name nor the numbers read, only a mouse on a single row says which it is."""
+        hover, page = self._hover, self._last_page
+        if hover is None or page is None or self._old is not None:
+            return None
+        numbers, asked, rows = hover.sight.numbers, hover.in_question(), {**self._known.get(page, {}), **hover.latest}
+        if not asked <= rows.keys() or (numbers.name and not numbers.needs_check):
+            return None
+        if numbers.name or numbers.read:
+            asked = {i for i in asked if numbers.may_be(rows[i])}
+        elif hover.where is None:
+            return None
+        if len(asked) != 1:
+            return None
+        found, = asked
+        return (rows[found], (page, found)) if hover.clear_above(found) else None
+
+    @property
+    def unread_slot(self) -> Spot | None:
+        """The one slot in question, where its row was never read here and the page is known: for what is told alone. None as for `one_row`."""
+        hover = self._hover
+        if hover is None or hover.where is None or self._old is not None or len(asked := hover.in_question()) != 1:
+            return None
+        found, = asked
+        return (hover.where, found) if found not in self._known[hover.where] and hover.clear_above(found) else None
 
     def waits(self, numbers: Numbers, rows: tuple[frozenset[int], str | None]) -> bool:
         """Whether a hover with these numbers over these rows waits for one of them to be read."""
