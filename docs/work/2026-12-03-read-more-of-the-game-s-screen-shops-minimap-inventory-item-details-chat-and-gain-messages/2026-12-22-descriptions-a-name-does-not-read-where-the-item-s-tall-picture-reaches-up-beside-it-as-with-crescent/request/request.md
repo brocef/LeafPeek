@@ -7,3 +7,9 @@ Found in the owner's report -230919 on the Windows PC, 2026-12-22: the name "Cre
 **Wanted:** the name reads. Also find out which other items have a picture that reaches into the name, since more than this one may be affected.
 
 The report's picture is on the Windows PC. It is a whole picture of the game, so it stays out of the repository.
+
+## Added 2026-12-25
+
+The owner's report `report-item-20261225-175123` (Mac, in the data folder's `reports`) shows the same with "Dark Seraphim", a Cash Shop weapon skin, and proves the cause. The item's picture has a faint glow that reaches above its panel, over the lower rows of the name. The letters "ark S" are a little off white there. The reader takes only exact white, so their last rows are missing and the name gives no text. "eraphim" reads.
+
+Here the whole description is lost, since a box without a name makes `descriptions` unreadable. The code before today's merge does the same.
