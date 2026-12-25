@@ -18,3 +18,13 @@ LeafPeek does not know which server and channel the player is on. The owner want
   read again. The spec should say how a change of channel is noticed, and how the player is asked (an overlay message,
   or a plugin's prompt).
 - A recording of the change-channel window is needed. The owner makes it with the game open.
+
+## Added 2026-12-25
+
+The owner also wants the world and the channel read from the **"Select a world/channel" screen** before the game, so that the channel is known from the start without asking.
+
+Recording: `login-channel-2026-12-25` in the data folder (158 pictures, 1366 × 768, 4 a second). Seen in it:
+
+- The scroll shows the world's name (Windia) over a grid of channels, CH.1 to CH.40. Another world, Zenith, has 10.
+- A red ring lies round the chosen channel. It moved from 35 to 27, and stays while "LOADING" is shown (pictures 100 to 106). The row under the mouse is only a lighter colour.
+- Character select and the game follow. "Choose another world" and "Back" there lead back to it.
