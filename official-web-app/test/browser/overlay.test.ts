@@ -278,6 +278,18 @@ it("the keyboard keeps its place at the button while the two connect, and is at 
   expect(await at()).toBe("This browser");
 });
 
+it("whoever has clicked elsewhere since the press keeps their place in the page", async () => {
+  await signIn();
+  await answers("prompt");
+  await page.evaluate((address) => { location.href = address; }, program.address);
+  await press("Connect the overlay");
+  await says(CLOSED);
+  await page.locator(".site-line").first().click();
+  await page.evaluate((address) => { location.href = address; }, `${SITE}/#/overlay/${newSecret()}`); // another code, which draws the part anew
+  await says(ASKS);
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+});
+
 it("whoever pressed Block is told where it is changed, and the next press works once it was", async () => {
   await signIn();
   await answers("denied");

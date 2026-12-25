@@ -39,7 +39,8 @@ function State({ overlay, now, reading }: { overlay: Overlay; now: OverlayNow; r
           </>
         )}
         {(press || drops || now.known) && (
-          <div className="site-buttons">
+          // Whoever goes elsewhere in the page after the press keeps that place. In another window, as for the browser's question, the button is still the page's active element.
+          <div className="site-buttons" onBlur={({ target }) => { if (document.activeElement !== target) pressed.current = false; }}>
             {press && <button key="connect" type="button" className="lp-button" aria-disabled={busy || undefined} onClick={busy ? undefined : does(() => overlay.connect())}>{CONNECT}</button>}
             {drops && <button key="drop" type="button" className="lp-button" onClick={does(() => overlay.dropCode())}>{NOT_NOW}</button>}
             {now.known && <button key="forget" type="button" className="lp-button" onClick={does(() => overlay.forget())}>{FORGET}</button>}

@@ -35,7 +35,8 @@ const JOINED_ELSEWHERE = "Joined. Another tab or browser has the overlay now, so
 const OR_HERE = "Or share the game here, to have the overlay here.";
 /** Where a press by the key would take the overlay from the tab that reads. */
 const SHARE_FIRST = "This page is not connected to the overlay. Share the game here first: the page then connects, or says what to do.";
-const NOT_NEEDED = "The code in the address that you opened did not work. You do not need it, since the two are joined.";
+const CODE_FAILED = "The code in the address that you opened did not work.";
+const NOT_NEEDED = `${CODE_FAILED} You do not need it, since the two are joined.`;
 const NOT_READING = "Share the game, and it draws. If LeafPeek is open in another tab already, you can close this one.";
 
 /** Only with a new code do the two find together again. */
@@ -75,7 +76,10 @@ export function overlaySays({ known, link, fresh }: OverlayNow, reading: boolean
   if (stage === "connecting") return said([...joined, "Connecting.", ALLOW], { press: true, busy: true });
   if (fresh) {
     if (why === null) return said([...joined, ASKS, ALLOW], { press: true, drops: true });
-    return joined.length > 0 ? said([...joined, NOT_NEEDED], { drops: true }) : warned(why, { press: PRESS_HELPS.includes(why), drops: true });
+    if (joined.length > 0) return said([...joined, NOT_NEEDED], { drops: true });
+    // A code works once. Whoever opens its address again needs no new one while the key is good.
+    if (known && JOINS_ANEW.includes(why) && !(link?.why && JOINS_ANEW.includes(link.why))) return said([CODE_FAILED, WAITS], { drops: true });
+    return warned(why, { press: PRESS_HELPS.includes(why), drops: true });
   }
   if (stage === "joined") return said([...joined, ...(reading ? [] : [NOT_READING])]);
   if (why === null) return said([WAITS]);

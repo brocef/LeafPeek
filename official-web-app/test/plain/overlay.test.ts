@@ -180,6 +180,29 @@ describe("joining by a code", () => {
     expect(says().says.slice(0, 2)).toEqual(["Joined. The overlay is connected, LeafPeek 9.8.7.", expect.stringMatching(/^LeafPeek's overlay on this computer wants to draw/)]);
   });
 
+  it("a page that is joined says so also while a code connects", async () => {
+    know();
+    make();
+    await reads();
+    reader.looks();
+    await joined();
+    comes(newSecret());
+    overlay.connect();
+    await becomes(({ fresh }) => fresh?.stage === "connecting");
+    expect(says().says.slice(0, 2)).toEqual(["Joined. The overlay is connected, LeafPeek 9.8.7.", "Connecting."]);
+  });
+
+  it("a used code in a browser that knows the overlay asks for no new joining", async () => {
+    know();
+    make();
+    comes(newSecret()); // the address was opened once more, in a tab that does not read
+    overlay.connect();
+    await why("stranger");
+    expect(says()).toEqual({ says: ["The code in the address that you opened did not work.", expect.stringMatching(/^This browser and the overlay know each other\./)], warns: null, press: false, busy: false, drops: true, joins: false, updates: false });
+    // Where the key does not help either, a new code is what they need.
+    expect(overlaySays({ ...overlay.current(), link: { ...overlay.current().link!, why: "stranger" } }, false)).toMatchObject({ warns: SAYS.stranger, joins: true });
+  });
+
   it("the button stays while the two connect, and a second press does nothing", async () => {
     make();
     comes(program.secret);
@@ -370,6 +393,22 @@ it("the player has this browser forget the overlay: the key and the connection g
   reader.looks();
   await pass(30);
   expect([sockets.length, keptAs]).toEqual([1, []]);
+});
+
+it("a code that is connecting when the player forgets the overlay brings no key back, and one that waits still does", async () => {
+  know();
+  make();
+  comes(program.secret);
+  overlay.forget(); // it waits for the press
+  expect([code, overlay.current().fresh?.stage]).toEqual([program.secret, "apart"]);
+  know();
+  otherTab();
+  overlay.connect();
+  await becomes(({ fresh }) => fresh?.stage === "connecting");
+  overlay.forget();
+  await answered();
+  await pass(30);
+  expect([kept, keptAs, code, overlay.current()]).toEqual([null, [], null, { known: false, link: null, fresh: null }]);
 });
 
 describe("a browser that cannot share the game (criterion 22)", () => {

@@ -47,3 +47,11 @@ On the Mac, on the last code of the site:
 
 - As after round 6: the day at the top of the privacy notice, and all that only the owner can try. The site was still not tried with LeafPeek's own overlay program.
 - The record `official-web-app/plugin-pages` still says that settings and what the plugins gathered are gone when the page is closed. The privacy notice says that they are kept. This was not touched here.
+
+## Mends after a third review
+
+It looked at this round alone. Each has a test that failed before.
+
+- "Forget the overlay" while a code was connecting: the code brought a new key right after. It is put away first now. A code that waits for the press stays.
+- The printed address opened again in a browser that knows the overlay: the page asked for `--join`. It says now that the code did not work, and that the two connect by themselves.
+- The focus could go to the part's title long after the press. It stays now with whoever has clicked elsewhere meanwhile.

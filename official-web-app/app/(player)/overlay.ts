@@ -81,6 +81,7 @@ export class Overlay {
 
   /** The player wants no overlay any more: the key goes from this browser, and with it the connection, in the other tabs too. The overlay keeps its own, so the two have to be joined anew. */
   forget(): void {
+    if (this.#fresh?.current().stage === "connecting") this.dropCode(); // or it would bring a new key
     this.#given.key.forget();
     this.#byKey(null);
   }
