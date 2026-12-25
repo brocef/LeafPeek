@@ -105,3 +105,10 @@ For the owner, with the new version online and the webhook set. Needed: the phon
 5. Set the three to `done`. No further message comes.
 
 Not tested by hand: a failure at Discord, which the tests cover.
+
+## After building (2026-12-24): these hold over the text above
+
+- **Step 2:** `takeNews` counts only what came since the last message, as the spec's "After the review" asks. It also returns the time of its try, and `toldNews` takes it: a confirmation that comes after another try has begun does not count for that one.
+- **Step 3:** `tellOfNews` looks at most once a minute in a process, and calls `tellNow`, which does the work. The line in the log names the cause of a failed connection.
+- **Step 6:** `README.md` stays, since copies get no pages of their own about this. Switching off begins with the setting and a deployment, not with the webhook.
+- **Files not named above that had to change:** `test/webhook.ts` (the server in Discord's place), `test/database/migrate.test.ts` and `test/database/supabase-postgres.test.ts` (they list the tables), `test/container/compose.test.ts`.

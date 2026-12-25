@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: The operator is told when a new problem report comes in
-stage: request
+stage: implement
 priority: medium
 blocked-by:
 - leafpeek.work/2026-12-24-players-can-attach-a-screenshot-of-the-game-to-a-problem-report-if-they-want-to
