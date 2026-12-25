@@ -34,10 +34,24 @@ SCENES = {
     "a description": scene(WITH_A_DESCRIPTION, exp="245,013[75.56%]"),
     "a player shop again": scene(WITH_A_PLAYER_SHOP, exp="245,013[75.56%]", messages=("You received EXP (+100)",)),
 }
+
+
+def first_pixels_right(pixels):
+    """Doubled, and above the status bar only the first pixel of each block of four is right. So it reads only where the browser's OpenCV takes that one for "nearest",
+    as `leafpeek.engine.analysis._every_other` needs."""
+    full = pixels.repeat(2, 0).repeat(2, 1)
+    above = full[:-2 * 60]
+    wrong = 255 - above
+    wrong[::2, ::2] = above[::2, ::2]
+    above[:] = wrong
+    return full
+
+
 # How the pictures are sent, by what the engine is told of them: whether a browser shares them, and whose letters they show.
 WAYS = {
     "as they are": (False, "mac", lambda pixels: pixels),
     "doubled": (False, "mac", lambda pixels: pixels.repeat(2, 0).repeat(2, 1)),
+    "doubled, with the first pixels right alone": (False, "mac", first_pixels_right),
     "from Chrome on a Mac, a row off": (True, "mac", lambda pixels: SENDERS["mac"](moved(pixels.repeat(2, 0).repeat(2, 1), 1, 0))),
     "from Chrome on Windows": (True, "windows", lambda pixels: SENDERS["windows"](pixels.repeat(2, 0).repeat(2, 1))),
 }
@@ -64,7 +78,7 @@ def chromium_or_skip():
 
 
 def test_the_browser_reads_what_the_desktop_reads(tmp_path):
-    """Every kind of panel, sent in four ways, to one browser: starting it takes the longest. Values, reasons, areas, accepted values and events."""
+    """Every kind of panel, sent in five ways, to one browser: starting it takes the longest. Values, reasons, areas, accepted values and events."""
     (version, files), program = files_or_skip(), chromium_or_skip()
     listed = {package["name"]: package["version"] for package in build_reader.the_list()["packages"]}
     wrong = []
