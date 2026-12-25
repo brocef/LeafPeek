@@ -398,6 +398,10 @@ class Places:
         found, = asked
         return (hover.where, found) if found not in self._known[hover.where] and hover.clear_above(found) else None
 
+    def row_at(self, spot: Spot) -> Row | None:
+        """The row read last in this slot, or None."""
+        return self._known.get(spot[0], {}).get(spot[1])
+
     def waits(self, numbers: Numbers, rows: tuple[frozenset[int], str | None]) -> bool:
         """Whether a hover with these numbers over these rows waits for one of them to be read."""
         return any(hover.sight.numbers == numbers and self.rows_of(hover) == rows for hover in self._waiting)

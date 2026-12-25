@@ -80,7 +80,7 @@ from leafpeek.plugin import Area, Explains, Part, Plugin, Row, State, Text, Unre
 from leafpeek.plugins.market_analyzer import checks, groups, hovers, later, prices, verdict
 from leafpeek.plugins.market_analyzer.page import KEPT, Page
 from leafpeek.plugins.market_analyzer.store import Store, asked
-from leafpeek.plugins.market_analyzer.under_mouse import NAME_COVERED, Seen, UnderMouse, codes, name_covered, not_read, numbers_unread, unread_box
+from leafpeek.plugins.market_analyzer.under_mouse import NAME_COVERED, At, Seen, UnderMouse, codes, every_code, name_covered, not_read, numbers_unread, unread_box
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
 from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Visit, Visits, compare, own, row_of, rows_of
 from leafpeek.tables import equipment
@@ -646,6 +646,10 @@ class Analyzer:
                          slots.number)
         self._remember(visit)
         later.follow(visit.checks, now)
+        if self.slots.number != number_of_list:  # what was said is of another list, or of one that was out of sight
+            self._under.forget()
+        already = self._checked_already(state.time)  # before this picture's own checks are made, as for the ties
+        had = [tie.fits and self._agrees(tie.numbers, tie.row, tie.spot) for tie in ties]
         for number, tie in enumerate(ties):
             row, numbers = tie.row, tie.numbers
             if tie.fits:
@@ -654,35 +658,69 @@ class Analyzer:
             else:
                 visit.checks.tried(row, tie.spot)
         later.follow(visit.checks, now)  # a new check says more of the other rows too
-        self._tell(state.time, ties, number_of_list, state.unread)
+        self._tell(state.time, list(zip(ties, had)), state.unread, already)
 
-    def _tell(self, now: float, ties: Sequence[hovers.Tie], before: int, unread: Sequence[Unread]) -> None:
-        """Tells `_under` of the new picture, after its checks were made (`ties`). `before`: the list's `ShopSlots.number` in the picture before. `unread`: the
-        parts of the picture that did not read."""
+    def _checked_already(self, now: float) -> tuple[str, At] | None:
+        """Whether the row under the mouse has a check of what the description says, as far as that reads, or its piece had one in an earlier visit: the reason, and
+        the row. None where that is not certain. It is only told, and changes nothing (the spec of
+        2026-12-25-market-analyzer-hovering-a-shop-s-piece-that-was-checked-before-says-so-on-the-overlay-and-the-page-and-asks, sections 2 and 2a)."""
+        places, checked = self._places, self.visits.open.checks
+        if places.shown is None:
+            return None
+        numbers, (_, page) = places.shown
+        if (at := places.one_row) is not None:
+            if not self._agrees(numbers, *at) or (page is None and not checked.one_named(numbers.may_be_called)):
+                return None
+            # One picture alone can show the text of the row before, so where not all reads it takes two
+            return (hovers.CHECKED, at) if numbers.read or places.sure or self._under.told_of(at, now) else None
+        spot = places.unread_slot
+        if spot is None or not (numbers.name and numbers.read):
+            return None
+        row = next((row for at, _, _, row, _, _ in checked.spots() if at == spot), None)
+        if row is not None:  # it read before the shop was closed and opened again, in the same visit
+            return (hovers.CHECKED, (row, spot)) if self._agrees(numbers, row, spot) else None
+        return (hovers.CHECKED_EARLIER, (None, spot)) if later.seen_then(checked, spot, numbers.agree) is not None else None
+
+    def _agrees(self, numbers: hovers.Numbers, row: ShopRow, spot: checks.Spot | None) -> bool:
+        """Whether the row has a check, and nothing that the description says speaks against it. The piece can have sold since."""
+        found = self._held(row, spot) or self._held(replace(row, sold=True), spot)
+        return found is not None and numbers.agree(found)
+
+    def _still(self) -> bool:
+        """Whether the row that was said to be kept or checked still has its check."""
+        if self._under.at is None:
+            return False
+        (numbers, _), (row, spot) = self._under.last, self._under.at
+        return later.seen_then(self.visits.open.checks, spot, numbers.agree) is not None if row is None else self._agrees(numbers, row, spot)
+
+    def _tell(self, now: float, ties: Sequence[tuple[hovers.Tie, bool]], unread: Sequence[Unread], already: tuple[str, At] | None) -> None:
+        """Tells `_under` of the new picture, after its checks were made (`ties`, each with whether its row had that check before). `unread`: the
+        parts of the picture that did not read. `already`: from `_checked_already`."""
         places, under = self._places, self._under
-        if self.slots.number != before:  # what was said is of another list, or of one that was out of sight
-            under.forget()
-        holds = under.at is not None and self._keeps(under.last[0], *under.at)
+        holds = self._still()
         if places.shown is not None:
             rows, why, found, numbers = places.concerned(), places.why, places.found, places.shown[0]
-            if found is not None and why not in (hovers.STATS_UNREAD, hovers.STATS_UNFIT) and self._mark(*found) is None:
+            if already is not None:  # nothing is missing, whatever else could be said
+                why, found = already
+            elif found is not None and why not in (hovers.STATS_UNREAD, hovers.STATS_UNFIT) and self._mark(*found) is None:
                 why = hovers.KEPT if self._keeps(numbers, *found) else why  # else the check is of a piece that stood there before
             elif rows and all(self._mark(*at) is None for at in rows) and (places.where is not None or any(self._keeps(numbers, *at) for at in rows)):
                 why = None  # nothing is missing; while the page is not known, only where one of the checks is this item's
             if why is None and places.sure and numbers.name is None and name_covered(unread):  # what is said of the row comes first
                 why = NAME_COVERED
             failing = numbers_unread(unread) if why == hovers.STATS_UNREAD else ()
-            under.see(now, Seen(*places.shown, why, places.sure, found, places.waits(*places.shown), not_read(failing), codes(failing)), holds)
+            under.see(now, Seen(*places.shown, why, places.sure, found, places.waits(*places.shown), not_read(failing), codes(failing), every_code(unread)), holds)
         elif (box := unread_box(unread)) is not None:
             under.see_box(box)
         else:
-            made = next(((tie.row, tie.spot) for tie in ties if tie.fits and under.is_of(tie.numbers, tie.spot) and self._keeps(tie.numbers, tie.row, tie.spot)), None)
-            under.miss(now, made, under.last is not None and places.waits(*under.last), holds)
+            made, had = next((((tie.row, tie.spot), had) for tie, had in ties if tie.fits and under.is_of(tie.numbers, tie.spot) and self._keeps(tie.numbers, tie.row, tie.spot)), (None, False))
+            if made is None and under.why == hovers.CHECKED_EARLIER and (row := places.row_at(under.at[1])) is not None and self._agrees(under.last[0], row, under.at[1]):
+                made, had = (row, under.at[1]), True  # it reads now, and is still that piece
+            under.miss(now, made, under.last is not None and places.waits(*under.last), holds, had)
 
     def _keeps(self, numbers: hovers.Numbers, row: ShopRow, spot: checks.Spot | None) -> bool:
-        """Whether the row's check has what the description says, as far as that read. The piece can have sold since."""
-        found = self._held(row, spot) or self._held(replace(row, sold=True), spot)
-        return found is not None and (found.stats, found.slots) == (numbers.stats, numbers.slots) and numbers.improved in (None, found.improved)
+        """Whether the row's check has all the numbers of the description, which must all have read."""
+        return numbers.read and self._agrees(numbers, row, spot)
 
     def _remember(self, visit: Visit) -> None:
         """Asks the store what the shop's earlier visits saw: once, and again when the title or the map reads otherwise. Not while a visit that has ended

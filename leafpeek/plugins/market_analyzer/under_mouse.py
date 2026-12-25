@@ -1,6 +1,7 @@
 """What the player is told of the item under the mouse in a player's shop: what was read, what is missing, and what to do (`UnderMouse`). The page
-shows it in its section "Under the mouse", and the overlay's panel has a line only while something is missing. `hovers` finds the reasons. Work item:
-2026-12-23-leafpeek-says-what-it-is-reading-now-and-exactly-which-part-of-it-cannot-be-read-and-why-on-the-web-page-and; its spec's section 2 has the rules.
+shows it in its section "Under the mouse", and the overlay's panel has a line while something is missing, or when the row is checked already. `hovers` finds the
+reasons. Work items: 2026-12-23-leafpeek-says-what-it-is-reading-now-and-exactly-which-part-of-it-cannot-be-read-and-why-on-the-web-page-and; its spec's section 2
+has the rules; and 2026-12-25-market-analyzer-hovering-a-shop-s-piece-that-was-checked-before-says-so-on-the-overlay-and-the-page-and-asks, for a row checked already.
 
 The words must be true while the box is open and for `STAYS` seconds after, and also of an item in the player's own inventory, which has no row."""
 
@@ -11,7 +12,9 @@ from dataclasses import dataclass
 
 from leafpeek.helpers.shop_slots import Spot
 from leafpeek.plugin import Unread
-from leafpeek.plugins.market_analyzer.hovers import EDGE, KEPT, MOUSE_MOVED, PAGE_UNKNOWN, ROW_COVERED, ROW_UNSURE, STATS_UNFIT, STATS_UNREAD, Numbers
+from leafpeek.plugins.market_analyzer.checks import kind
+from leafpeek.plugins.market_analyzer.hovers import (CHECKED, CHECKED_EARLIER, EDGE, KEPT, MOUSE_MOVED, PAGE_UNKNOWN, ROW_COVERED, ROW_UNSURE, STATS_UNFIT,
+                                                     STATS_UNREAD, Numbers)
 from leafpeek.plugins.market_analyzer.page import stats_text
 from leafpeek.plugins.market_analyzer.visits import Row
 
@@ -22,6 +25,8 @@ BOX = {"covered": NAME_COVERED, "no_dot": NO_NAME, "normal_size": TOO_SMALL}  # 
 STAYS = 2.0  # seconds that what was said stays after the box has closed
 LETTERS = 47  # of a line that the overlay's panel does not cut: what the Mac's font leaves room for; Windows' has room for one more
 WORDS = {  # the page's two lines, what is and what to do, and the overlay's one
+    CHECKED: (("This row is checked already.", ""), "This row is checked already"),  # of the row and never of the item: the box can be of the player's own piece
+    CHECKED_EARLIER: (("Checked on an earlier visit.", ""), "Checked on an earlier visit"),
     ROW_COVERED: (("The shop's row at this place cannot be read now.", "Move the mouse off the list for a moment."), "Move the mouse off the list to read the row"),
     PAGE_UNKNOWN: (("The shop's scroll bar could not be read, so the row is not certain.", "Move the mouse off the list, then hold it on the right end of the row."),
                    "Leave the list, then hold the row's right end"),
@@ -39,9 +44,11 @@ WORDS = {  # the page's two lines, what is and what to do, and the overlay's one
 NEEDS = {"level": "level", "str": "STR", "dex": "DEX", "int": "INT", "luk": "LUK", "fame": "fame"}
 SOME_LINES = "Some lines of its stats"  # nobody knows which: every line that was found reads, and the one that ends every description is not among them
 OF_THE_ITEM = (STATS_UNREAD, STATS_UNFIT)  # the overlay says whose stats, where there is room
+HAS_CHECK = (KEPT, CHECKED, CHECKED_EARLIER)  # nothing is missing, whatever does not read now
+KEPT_NOW = "Kept for this row"  # the overlay's words of `KEPT`, only while a part does not read: else LeafPeek's own line would say that it does not
 NAME_NOT_READ, STATS_NOT_READ = "Name not read", "Stats not read"
 Rows = tuple[frozenset[int], str | None]  # the rows the mouse can be on, and their page (`Places.rows_of`)
-At = tuple[Row, Spot | None]  # a row and its slot
+At = tuple[Row | None, Spot | None]  # a row and its slot; no row with `CHECKED_EARLIER`, since it has not read
 Code = tuple[str, str, str]  # a part that does not read, by its reader, part and code
 
 
@@ -55,6 +62,11 @@ def codes(unread: Iterable[Unread]) -> tuple[Code, ...]:
     unread = tuple(unread)
     some = not_read(unread)[:1] == (SOME_LINES,)
     return tuple(dict.fromkeys((one.reader, one.part, one.code) for one in unread if not some or one.code == "no_last_line"))
+
+
+def every_code(unread: Iterable[Unread]) -> tuple[Code, ...]:
+    """All that does not read of the hovered item, whose box is found."""
+    return tuple(dict.fromkeys((one.reader, one.part, one.code) for one in unread if one.reader == "descriptions" and one.part != "box" and one.facts.get("box") == 1))
 
 
 def not_read(unread: Iterable[Unread]) -> tuple[str, ...]:
@@ -94,6 +106,14 @@ class Seen:
     waits: bool  # whether LeafPeek waits for one of its rows to be read
     parts: tuple[str, ...] = ()  # what of its numbers does not read (`not_read`)
     codes: tuple[Code, ...] = ()  # the same as the reader says it (`codes`)
+    every: tuple[Code, ...] = ()  # and all that does not read of it (`every_code`)
+
+
+def _same_slot(one: At, other: At) -> bool:
+    """Whether both are of one slot, or, where the page of either is not known, of rows that show the same."""
+    if None not in (one[1], other[1]):
+        return one[1] == other[1]
+    return None not in (one[0], other[0]) and kind(one[0]) == kind(other[0])
 
 
 class UnderMouse:
@@ -107,44 +127,62 @@ class UnderMouse:
         self._item: tuple[Numbers, Rows] | None = None  # the last one that was under the mouse
         self._why: str | None = None
         self._closed: float | None = None  # when its box was first seen closed
-        self._at: At | None = None  # the row that it was said to be kept for
+        self._at: At | None = None  # the row that it was said to be kept for, or to be checked
+        self._made: tuple[Numbers, At] | None = None  # what this hover made a check of, until it ends: that row is not "checked already" to the player
         self._parts: tuple[str, ...] = ()  # what did not read, while that is why
         self._codes: tuple[Code, ...] = ()  # and the same as the reader says it
         self._box: tuple[str, int] | None = None  # the reason of a box of which nothing reads, and for how many pictures it is open
         self._before: tuple[Numbers, Rows] | None = None  # the item before one picture with such a box: it can be the same, and its row can still read
 
     def see(self, now: float, seen: Seen, holds: bool) -> None:
-        """Takes in a picture with a description. What was said of another item, or of this one over other rows, is gone. `holds`: whether the row that `kept`
-        was said of still has the check."""
+        """Takes in a picture with a description. What was said of another item, or of this one over other rows, is gone. `holds`: whether the row that `at`
+        gives still has the check."""
         was = self._why if (seen.numbers, seen.rows) == self._item and self._stands(now) else None
-        if seen.why is None:
-            stays = {KEPT: holds, ROW_COVERED: seen.waits, MOUSE_MOVED: False, NAME_COVERED: False}.get(was, not seen.sure)
+        if self._made is not None and (self._left(seen) or not (self._stands(now) or self._box is not None)):
+            self._made = None
+        why = KEPT if seen.why == CHECKED and self._made is not None and _same_slot(self._made[1], seen.at) else seen.why
+        if why is None:
+            checked = holds and not seen.sure  # two pictures that do not find that row any more say more than what was found before
+            stays = {KEPT: holds, CHECKED: checked, CHECKED_EARLIER: checked, ROW_COVERED: seen.waits, MOUSE_MOVED: False, NAME_COVERED: False}.get(was, not seen.sure)
         else:  # to move the mouse is what these two ask for
-            stays = seen.why == MOUSE_MOVED and was in (ROW_UNSURE, PAGE_UNKNOWN)
-        self._item, self._why, self._closed = (seen.numbers, seen.rows), was if stays else seen.why, None
-        self._at = seen.at if seen.why == KEPT else self._at if self._why == KEPT else None
-        self._parts, self._codes = seen.parts, seen.codes
+            stays = why == MOUSE_MOVED and was in (ROW_UNSURE, PAGE_UNKNOWN)
+        self._item, self._why, self._closed = (seen.numbers, seen.rows), was if stays else why, None
+        self._at = seen.at if why in HAS_CHECK else self._at if self._why in HAS_CHECK else None
+        if seen.why == KEPT:
+            self._made = seen.numbers, seen.at
+        self._parts, self._codes = seen.parts, seen.every if self._why in HAS_CHECK else seen.codes
         self._box = None
+
+    def _left(self, seen: Seen) -> bool:
+        """Whether another item is under the mouse than the one that a check was made of, or the mouse is on another row. What does not read says nothing."""
+        was, (_, spot) = self._made
+        now, (rows, page) = seen.numbers, seen.rows
+        if any(None not in pair and pair[0] != pair[1] for pair in ((was.name, now.name), (was.improved, now.improved), (was.stats, now.stats), (was.slots, now.slots))):
+            return True
+        return spot is not None and bool(rows) and (spot[1] not in rows or page not in (None, spot[0]))
 
     def see_box(self, why: str) -> None:
         """Takes in a picture with a box of which nothing reads, not even which item it is of. What was said of another item is gone. As every reason, this
         one comes with the second picture, and nothing is said with the first: where a browser sends parts, the box is not looked for in most pictures. It goes
         with the box."""
         first, count = self._box is None, self._box[1] + 1 if self._box is not None and self._box[0] == why else 1
-        before = self._item if first else None
+        before, made = (self._item, self._made) if first else (None, None)
         self.forget()
-        self._box, self._before = (why, count), before
+        self._box, self._before, self._made = (why, count), before, made
 
-    def miss(self, now: float, made: At | None, waits: bool, holds: bool) -> None:
-        """Takes in a picture without a description. `made`: the row for which the last item's check was made just now, as it could be read. `holds`: as for `see`."""
+    def miss(self, now: float, made: At | None, waits: bool, holds: bool, already: bool = False) -> None:
+        """Takes in a picture without a description. `made`: the row for which the last item's check was made just now, as it could be read; or, with `already`,
+        which had it before. `holds`: as for `see`."""
         self._box = None
         if made is not None and self._item is None:
             self._item = self._before
         if self._item is None:
             return
-        if made is not None:
-            self._why, self._at, self._closed = KEPT, made, now
-        elif self._why in (MOUSE_MOVED, NAME_COVERED) or (self._why == ROW_COVERED and not waits) or (self._why == KEPT and not holds):
+        if made is not None and already:
+            self._why, self._at = KEPT if self._made is not None and _same_slot(self._made[1], made) else CHECKED, made
+        elif made is not None:
+            self._why, self._at, self._closed, self._made = KEPT, made, now, (self._item[0], made)
+        elif self._why in (MOUSE_MOVED, NAME_COVERED) or (self._why == ROW_COVERED and not waits) or (self._why in HAS_CHECK and not holds):
             self._why = self._at = None
         self.pause(now)
 
@@ -152,11 +190,17 @@ class UnderMouse:
         """No picture says any more that the box is open."""
         self._box = None
         self._closed = now if self._closed is None else self._closed
+        if self._item is None:
+            self._made = None
 
     def is_of(self, numbers: Numbers, spot: Spot | None) -> bool:
         """Whether a hover with these numbers that belongs to this slot was the last item's."""
         last = self._item or self._before
         return last is not None and spot is not None and last[0] == numbers and spot[0] == last[1][1] and spot[1] in last[1][0]
+
+    def told_of(self, at: At, now: float) -> bool:
+        """Whether it was just said of this row that it is kept or checked."""
+        return self._why in HAS_CHECK and self._stands(now) and _same_slot(self._at, at)
 
     @property
     def last(self) -> tuple[Numbers, Rows] | None:
@@ -165,7 +209,7 @@ class UnderMouse:
 
     @property
     def at(self) -> At | None:
-        """The row that the last item was said to be kept for."""
+        """The row that the last item was said to be kept for, or that was said to be checked."""
         return self._at
 
     @property
@@ -185,14 +229,14 @@ class UnderMouse:
             return ()
         numbers = self._item[0]
         name = NAME_NOT_READ if numbers.name is None else f"{numbers.name} (+{numbers.improved})" if numbers.improved else numbers.name
-        stats = stats_text(numbers.stats, numbers.slots) if numbers.read else STATS_NOT_READ if numbers.needs_check and self._why != STATS_UNREAD else ""
+        stats = stats_text(numbers.stats, numbers.slots) if numbers.read else STATS_NOT_READ if numbers.needs_check and self._why not in (STATS_UNREAD, *HAS_CHECK) else ""
         return name, stats, *(self._words[0] if self._why is not None else ("", ""))
 
     @property
     def _words(self) -> tuple[tuple[str, str], str | None]:
         """The words of the reason that is given: the page's two lines, and the overlay's one."""
         if self._why == KEPT:
-            return (f"Kept for this row{self.until}.", ""), None
+            return (f"Kept for this row{self.until}.", ""), KEPT_NOW if self._codes else None
         if self._why != STATS_UNREAD or not self._parts:
             return WORDS[self._why]
         first, *more = self._parts
@@ -211,7 +255,7 @@ class UnderMouse:
         return (f"{first} does not read, so {'they' if first.startswith('Line') else 'its stats'} are not kept.", ""), f"{first} does not read"
 
     def line(self, now: float) -> str | None:
-        """The overlay's line, or None when nothing is missing."""
+        """The overlay's line, or None when there is nothing to say."""
         if self._box is not None:
             return WORDS[self._box[0]][1] if self._box[1] > 1 else None
         if self._why is None or not self._stands(now) or (words := self._words[1]) is None:
@@ -221,7 +265,8 @@ class UnderMouse:
         return of_it if self._why in OF_THE_ITEM and name and len(of_it) <= LETTERS else words
 
     def tells(self) -> tuple[Code, ...]:
-        """The parts of which the overlay's line says that they do not read, so that LeafPeek does not say it too. None where the line is about something else, such as the row."""
+        """The parts of which the overlay's line says that they do not read, so that LeafPeek does not say it too; or, where the row has its check, all that do not
+        read, since nothing is missing then. None where the line is about something else, such as a row that is covered."""
         if self._box is not None:
             return tuple(("descriptions", "box", code) for code, why in BOX.items() if why == self._box[0])
         return (("descriptions", "name", "covered"),) if self._why == NAME_COVERED else self._codes
