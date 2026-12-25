@@ -164,7 +164,7 @@ This touches `leafpeek/platform/`, so the merge is named to the owner.
 - They leave out every picture from before play, and every one from before this window first showed its status bar. This holds for the 10 seconds before the moment and for the 15 after it.
 - What the player asks for stays whole: Capture, a collection task's recording, and `--record`.
 
-**What is left.** Where the book is not recognised (section 1), a player who logs **out** to the login can still have a picture of it saved: a debug picture after 5 seconds, or the end of a recording whose moment was less than 15 seconds before. `docs/privacy.md` says so. It ends for each size whose places are measured.
+**What is left.** Where the book is not recognised (section 1), a player who logs **out** to the login can still have a picture of it saved: a debug picture after 5 seconds, or part of a recording whose moment was less than 15 seconds before the logout or less than 10 seconds after the next login. `docs/privacy.md` says so. It ends for each size whose places are measured.
 
 ## Acceptance criteria
 
