@@ -2623,6 +2623,8 @@ is kept with the shop's visit and shown on the web page. It says in which price 
   - **A page that is another one now**, since the list has another number of pages or its last page grew or shows other rows: its checks are kept without a slot. A check without
     a slot counts for a row only once every slot of the shop was read and just that one has such a row.
     It ends where another slot showed such a row, since nobody could tell the two apart. Rows added to the last page leave its checks, unless the page is full now or a row is alike.
+  - **More pages than thought** (2026-12-25): where another place of the bar shows that the shop has more pages, and every place seen between the ends is a page of so many too, it is the same list. Its checks and rows stay at their places, and
+    their numbers follow from the new number of pages. Place 93 is page 2 of 3 and page 3 of 5, so it stays with five pages, but not with four.
   - **Known limits:** in a shop of two pages a check without a slot never counts, since nobody can say that no page lies between: no check is better than a wrong one. From five
     pages on, a page that was skipped can give a wrong number without a question mark. When the bar moves for a list that became shorter and no row of that picture reads, the
     numbers are those of the page the bar shows. And a piece taken out among alike ones, with an alike one moving up from a page not in sight, changes nothing that can be seen; the check then stays
@@ -2641,6 +2643,11 @@ is kept with the shop's visit and shown on the web page. It says in which price 
     - **A sale first seen on a wrong date** has the date by the clock of the visits around it, or it would be outside the days looked back on. Prices of items that need no hover still go by the dates as written.
     - **What it gets wrong:** wrong dates before all others, or up to now, look like a true gap, so a sold row that still stands counts again. So it can where a true gap lies within a time of wrong dates.
       A wrong date within 7 days of one across a true gap hides that gap, and a sale after it can be missed.
+  - **Only visits that count the pages alike are compared past the first page** (2026-12-25). The number of pages is the fewest that fit the places seen, so page 3 of a shop of five can be numbered 7 to 12, and nothing in a picture proves
+    that a shop has only three. Each visit stores the number it counted with (`visits.pages`). Where it is another one than now, only the first page is compared, and every row past it asks. A visit that an older LeafPeek stored has no such
+    number and agrees with none. So a shop that went from three pages to four asks again past its first page, once. In made-up shops a finer rule, which tried the larger number too, saved hovers in shops of five pages and more, but gave more wrong checks. Work item
+    `2026-12-25-market-analyzer-a-check-made-on-the-middle-page-of-a-five-page-shop-is-not-given-to-another-slot`.
+    **Known limits:** two visits that both count too few take pages that lie apart for neighbours when a piece is taken out. A last page at `7?` can still get the check of an alike row of a middle page.
   - **The fewest changes that explain the difference count** (`ways`): a piece taken out, which moves those below it up; another item or price in a slot, or a sold piece for sale again; two hovers that read
     other numbers in one place. A sale, and a piece put up at the end, are none. A row gets a check only when every way with so few changes puts that piece there.
   - **A visit in between can only speak against a check:** its slot showed something else, the row can be one of two pieces, the check ended, or the list was seen to its end without the row. A slot
@@ -2667,7 +2674,7 @@ is kept with the shop's visit and shown on the web page. It says in which price 
 - **The slots** themselves are kept too, in the table `slots`, every row and not only equipment: for each slot that was in sight what it showed last (name, ID, price, bundle, count, sold; empty where it was never read), when
   (`seen`), whether its number is `certain`, and the time of the check that holds there (`read`), only of one hovered in that visit. Later visits are compared with it. A page that nobody looked at since a
   piece before it was taken out is left out, since its rows have moved up under other numbers, and so is one before a page whose rows moved up from its top: the piece can have been taken out there. An older
-  LeafPeek leaves the table alone.
+  LeafPeek leaves the table alone. How many pages the numbers were counted with stands in `visits.pages`, empty while not known.
 - **In the player's own shop** a sale on the first page ends one part of the visit and begins the next. The finished part's check says for sale, as its listing does, also of a piece that sold in it on another page, and the
   next one's says sold. Only a piece that was cleared before the part ended stays sold there. A slot nobody hovered says for sale only when it was first seen sold once the next part had begun: of a sale before that, on another
   page, the next part may see nothing. So a sale past the first page has the time its part began, which can be hours before it.
