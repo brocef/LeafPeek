@@ -79,6 +79,7 @@ This is the change that a player sees. It stands alone, since step 1 has its par
   - `test_nor_when_the_mouse_moves_over_a_piece_whose_name_does_not_read`
   - `test_ten_items_quickly`: in its second round the pieces are checked, and the sentence comes with the first picture
   - `test_a_box_of_which_nothing_reads`: only its last line
+  - `test_a_kept_piece_does_without_its_name`: the pointer lies on the name, so the overlay has `Kept for this row` in place of LeafPeek's own line
 - `test_kept_is_not_said_of_another_piece_at_the_same_price` and `test_a_row_that_is_checked_already_while_the_bar_is_hidden` pass unchanged in the trial. If one fails, the code is wrong and not the test.
 
 **Done when** the files `tests/test_market_*.py`, `tests/test_hidden_drawings.py` and `tests/test_count_hovers.py` pass. No stored drawing should change.
@@ -89,7 +90,7 @@ This is the change that a player sees. It stands alone, since step 1 has its par
 
 **`tests/test_market_under_mouse.py`**
 
-- New: criterion 13, also for a name that is in no table, which gets no sentence.
+- New: criterion 13, also for a name that is in no table, which gets no sentence. (The tests' Stone Golem Hat is such a name.)
 - These hover an Opal or a potion, and change: `test_an_item_that_needs_no_check`, `test_a_line_goes_at_once_with_its_item`, `test_a_pointer_on_the_name`.
 
 **Done when** the same files pass as in step 2.
