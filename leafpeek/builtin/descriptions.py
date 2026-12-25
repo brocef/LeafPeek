@@ -772,10 +772,11 @@ def _as_white_as_the_line(area: np.ndarray) -> np.ndarray:
     off); only those near the limit are compared exactly."""
     white = np.zeros(area.shape[:2], bool)
     if area.size:
-        light, limit = _light(area).max(axis=-1), 255 - N_LINE.light
+        light, limit = cv2.max(*cv2.split(_light(area))), 255 - N_LINE.light
         white = light > limit + 1
         near = (light >= limit - 1) & ~white
-        white &= area.min(axis=-1) >= 255 - N_LINE.channel
+        blue, green, red = cv2.split(area)
+        white &= cv2.min(cv2.min(blue, green), red) >= 255 - N_LINE.channel
         white[near] = _is(colours.in_inks(area[near][None], (N_LINE,)), WHITE)[0]
     return white
 
@@ -794,8 +795,8 @@ def _near_line_boxes(pixels: np.ndarray) -> list[tuple[int, int]] | None:
     # the exact comparison: 17 pixels tell, at both columns and between.
     between = np.arange(0, width - half, half)[:, None] + np.arange(0, half + 1, half // 16)
     if len(rows) and between.size:
-        some = _light(pixels[rows[:, None], between.ravel()]) >= 255 - N_LINE.light - 1
-        rows = rows[some.any(axis=-1).reshape(len(rows), *between.shape).all(axis=-1).any(axis=-1)]
+        some = cv2.max(*cv2.split(_light(pixels[rows[:, None], between.ravel()]))) >= 255 - N_LINE.light - 1
+        rows = rows[some.reshape(len(rows), *between.shape).all(axis=-1).any(axis=-1)]
     white = np.zeros((len(rows), width + 2), np.int32)  # with a column that is not white at either end
     white[:, 1:-1] = _as_white_as_the_line(pixels[rows])
     before = np.cumsum(white, axis=1)  # how many white pixels each row has up to each column
