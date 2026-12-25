@@ -1,14 +1,22 @@
-"""The screens before play: the book behind the login, the channels and the characters."""
+"""The screens before play: the book behind the login, the channels and the characters, and the flag the engine makes of it."""
 
 from __future__ import annotations
+
+from dataclasses import replace
 
 import cv2
 import numpy as np
 import pytest
 from chrome_like import chrome_like, windows_like
 
+import leafpeek
 from leafpeek.builtin import before_play
+from leafpeek.engine.inputs import Observation
 from leafpeek.frames import data, pictures
+from leafpeek.frames.parts import Parts
+from leafpeek.platform.base import CaptureReason
+from conftest import make_window
+from test_status_bar import frame_with
 
 WIDTH, HEIGHT = 1366, 768
 PLACES = before_play.PLACES[WIDTH, HEIGHT]
@@ -110,3 +118,148 @@ def test_the_real_screens(recording, number, is_book):
     assert (before_play.book_at(pixels) is not None) is is_book
     for sent in (chrome_like(pixels), chrome_like(framed(pixels)), chrome_like(doubled(pixels))):
         assert (before_play.book_at(sent) is not None) is is_book
+
+
+# From pictures to the flag: each row of the spec's table (section 2), with a clock that the test moves
+
+BOOK, OTHER, GAME = book(), noise(), frame_with("level-41").pixels
+BLACK = np.zeros_like(BOOK)
+
+
+class Shown:
+    """An engine that is shown one observation after another."""
+
+    def __init__(self):
+        self.engine, self.now = leafpeek.Engine(frames=leafpeek.Replay("none")), 100.0
+
+    def show(self, pixels, after=0.25, reason=None, number=1, **more):
+        self.now += after
+        height, width = (HEIGHT, WIDTH) if pixels is None else pixels.shape[:2]
+        window = None if number is None else replace(make_window(width, height), id=number)
+        self.engine.process(Observation(self.now, window, pixels, reason, **more))
+        looked = self.engine.state._looked
+        return looked.before_play, looked.played
+
+    def fails(self, reason, **more):
+        return self.show(None, reason=reason, **more)
+
+
+@pytest.fixture
+def shown():
+    return Shown()
+
+
+def test_at_first_nothing_is_known(shown):
+    looked = shown.engine.state._looked
+    assert (looked.before_play, looked.played) == (False, False)
+
+
+def test_one_picture_of_the_book_is_enough_and_so_is_one_of_the_game(shown):
+    assert shown.show(BOOK) == (True, False)
+    assert shown.show(GAME) == (False, True)
+    assert shown.show(BOOK) == (True, True)  # logged out
+    assert shown.show(GAME) == (False, True)
+
+
+def test_a_status_bar_that_is_covered_is_the_game(shown):
+    covered = GAME.copy()
+    x, y = (WIDTH - 1024) // 2 + 125, HEIGHT - 24
+    covered[y:y + 13, x:x + 27] = 0  # the badge
+    shown.show(BOOK)
+    assert shown.show(covered) == (False, True)
+    assert "level_badge" not in shown.engine.state.areas()
+
+
+def test_something_else_ends_it_after_two_seconds(shown):
+    shown.show(BOOK)
+    assert [shown.show(BLACK, 0.5)[0] for _ in range(5)] == [True, True, True, True, False]
+
+
+def test_one_picture_of_something_else_is_not_enough_however_late(shown):
+    shown.show(BOOK)
+    assert shown.show(OTHER, 60)[0]
+    assert not shown.show(OTHER, 2)[0]
+
+
+def test_the_book_between_them_starts_the_two_seconds_anew(shown):
+    shown.show(BOOK)
+    assert all(shown.show(pixels, 1.5)[0] for pixels in (BLACK, BLACK, BOOK, BLACK, BLACK))
+
+
+def test_time_without_a_picture_is_not_time_of_something_else(shown):
+    shown.show(BOOK)
+    shown.show(BLACK)
+    assert shown.fails(CaptureReason.MINIMIZED, after=60) == (True, False)
+    assert shown.show(BLACK, 60)[0]
+    assert shown.show(BLACK, 1.75)[0]
+    assert not shown.show(BLACK)[0]
+
+
+def test_something_else_does_not_begin_it(shown):
+    shown.show(GAME)
+    assert {shown.show(BLACK, 1) for _ in range(5)} == {(False, True)}
+
+
+@pytest.mark.parametrize("reason", [CaptureReason.MINIMIZED, CaptureReason.TIMED_OUT, CaptureReason.OFF_SCREEN, CaptureReason.STREAM_LOST])
+def test_without_a_picture_all_stays(shown, reason):
+    shown.show(GAME)
+    assert shown.fails(reason) == (False, True)
+    shown.show(BOOK)
+    assert shown.fails(reason) == (True, True)
+
+
+def test_a_window_that_is_gone_begins_anew(shown):
+    shown.show(GAME)
+    shown.show(BOOK)
+    assert shown.fails(CaptureReason.WINDOW_GONE, number=None) == (False, False)
+
+
+@pytest.mark.parametrize("next_one", [OTHER, None], ids=["a picture", "no picture yet"])
+def test_a_window_that_was_replaced_begins_anew(shown, next_one):
+    shown.show(GAME)
+    shown.show(BOOK)
+    assert shown.show(next_one, number=2, reason=CaptureReason.MINIMIZED if next_one is None else None) == (False, False)
+
+
+PART = Parts(None, False, {"status_bar": (0, HEIGHT - 60, WIDTH, 60)})
+
+
+@pytest.mark.parametrize("how", [{"again": True}, {"parts": PART}], ids=["again", "parts"])
+def test_only_the_game_counts_in_a_picture_sent_again_or_in_parts(shown, how):
+    assert shown.show(BOOK, **how) == (False, False)
+    shown.show(BOOK)
+    assert {shown.show(OTHER, 3, **how) for _ in range(3)} == {(True, False)}
+    assert shown.show(GAME, **how) == (False, True)
+
+
+def test_a_difference_of_the_whole_picture_is_a_whole_picture(shown):
+    assert shown.show(BOOK, parts=Parts(None, False, None)) == (True, False)
+
+
+def test_play_is_told_only_of_the_last_picture(shown):
+    """What recordings that LeafPeek makes by itself ask."""
+    state = shown.engine.state
+    assert not state._in_play(0.0)
+    shown.show(BLACK)
+    assert not state._in_play(shown.now)  # the window has not shown a status bar yet
+    shown.show(GAME)
+    assert state._in_play(shown.now) and not state._in_play(shown.now - 0.25)
+    shown.show(BLACK)
+    assert state._in_play(shown.now)  # a map change
+    shown.show(BOOK)
+    assert not state._in_play(shown.now)
+    shown.show(BLACK)
+    assert not state._in_play(shown.now)
+    shown.show(GAME)
+    at = shown.now
+    shown.fails(CaptureReason.TIMED_OUT)
+    assert not state._in_play(at)
+
+
+def test_in_play_the_book_is_not_looked_for(shown, monkeypatch):
+    asked = []
+    monkeypatch.setattr(before_play, "book_at", lambda pixels: asked.append(1))
+    shown.show(GAME)
+    assert not asked
+    shown.show(OTHER)
+    assert asked

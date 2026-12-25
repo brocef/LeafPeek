@@ -16,10 +16,11 @@ import pytest
 from chrome_like import STARTS, through_browser
 from conftest import owner_data_folder
 from owner_pictures import readable
+from test_before_play import book, noise
 from test_descriptions_browser import ground, piece, put
 
 from leafpeek import extend
-from leafpeek.builtin import descriptions as d, inventory, minimap, player_shop, shop
+from leafpeek.builtin import before_play, descriptions as d, inventory, minimap, player_shop, shop
 from leafpeek.engine import analysis, colours, find
 from leafpeek.engine.analysis import analyse
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
@@ -517,3 +518,12 @@ def test_the_description_panel_is_looked_for_quickly():
     pixels = sent(scene(50, [("inventory", (500, 300))], (300, 200), size=(720, 1280)), STARTS[1])
     panel = d.DescriptionPanel()
     assert best_of_five(lambda: panel.locate(pixels)) < 0.025
+
+
+@pytest.mark.timing
+@pytest.mark.parametrize("picture", [book, noise], ids=["the book", "no book"])
+def test_the_book_before_play_is_looked_for_quickly(picture):
+    """At most 1 ms more for a picture without a status bar; about 0.04 ms on the Mac where it was measured. With a status bar it is not looked
+    for at all (`test_before_play.test_in_play_the_book_is_not_looked_for`)."""
+    pixels = picture()
+    assert best_of_five(lambda: before_play.book_at(pixels)) < 0.001
