@@ -184,7 +184,7 @@ describe("the table of players is the operator's", () => {
 
   /** A database of its own on this Postgres would have no schema "auth", so the one there is goes back to before the migration, and comes back afterwards. */
   const without = async (change: string, then: (failure: Error | undefined) => Promise<void> = async () => undefined) => {
-    await ask(ours, `drop table feedback_pictures, feedback; delete from migrations where number >= ${OF_PLAYERS}`);
+    await ask(ours, `drop table feedback_telling, feedback_pictures, feedback; delete from migrations where number >= ${OF_PLAYERS}`);
     await ask(owner, `drop table public.players; ${change}`);
     const tables = () => ask(owner, "select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' order by 1");
     try {
@@ -195,7 +195,7 @@ describe("the table of players is the operator's", () => {
       await then(failure);
       return failure;
     } finally {
-      await ask(ours, `drop table if exists feedback_pictures, feedback; delete from migrations where number >= ${OF_PLAYERS}`);
+      await ask(ours, `drop table if exists feedback_telling, feedback_pictures, feedback; delete from migrations where number >= ${OF_PLAYERS}`);
       await ask(owner, `drop table if exists public.players; ${makePlayers}`);
       await migrate(ours);
     }

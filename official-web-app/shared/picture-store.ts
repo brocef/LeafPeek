@@ -45,7 +45,7 @@ export const dropPicture = (database: Pick<pg.Pool, "connect">, report: string, 
 });
 
 /** Deletes those that were kept for as long as they may be.
- * @returns how many, and how many of them a daily look should have found: those that were due for more than a day, and two hours, since such a look can come a little late */
+ * @returns how many, and how many of them the site's hourly look should have found: those that were due for more than 26 hours, so that a few looks that fail are not told of */
 export async function dropOldPictures(database: Pool): Promise<{ found: number; late: number }> {
   const { rows } = await database.query("delete from feedback_pictures where created_at <= now() - make_interval(days => $1) returning created_at <= now() - make_interval(days => $1, hours => 26) as late", [PICTURES.days]);
   return { found: rows.length, late: rows.filter(({ late }) => late).length };

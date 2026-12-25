@@ -1,9 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { ServerResponse } from "node:http";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NUMBER } from "../../shared/database.ts";
+import { SITE } from "../../shared/settings.ts";
 import { serverDatabase, type Database } from "../database.ts";
 import { startPostgres } from "../postgres.ts";
 import { runNext, type Program } from "../program.ts";
 import { BROKEN, GOOD, holdsASecret } from "../settings.ts";
+import { answers, reported, Webhook } from "../webhook.ts";
 
 let database: Database;
 beforeAll(async () => { database = await serverDatabase(); });
@@ -87,3 +90,60 @@ it("/health answers ok, and 503 once Postgres has stopped", async () => {
     await postgres.stop();
   }
 }, 120_000); // it starts a Postgres of its own, which takes long on a busy computer
+
+describe("/health has whoever runs the app told of something new", () => {
+  const NUMBERS = "LeafPeek: something new has come in: 1 problem, 2 ideas.";
+  const telling = async (own: Database) => (await own.ask("select tried_at is not null as tried, up_to > '-infinity' as told from feedback_telling"))[0];
+  /** A database with one problem and two ideas that nobody was told of. */
+  async function withNews(): Promise<Database> {
+    const own = await serverDatabase();
+    for (const kind of ["problem", "idea", "idea"] as const) await reported(own, kind);
+    return own;
+  }
+  const health = async (site: string) => {
+    const answer = await fetch(`${site}/health`);
+    return [answer.status, await answer.text(), answer.headers.get("cache-control")];
+  };
+
+  it.each([[SITE, `${NUMBERS} To read it: \`npm run site -- feedback\``], [GOOD.LEAFPEEK_ADDRESS, NUMBERS]])("at %s, and answers while Discord still holds the message back", async (address, message) => {
+    await using own = await withNews();
+    await using webhook = await new Webhook().open();
+    let held: ServerResponse | undefined;
+    webhook.answer = (response) => { held = response; };
+    await using program = start(own.address, { LEAFPEEK_ADDRESS: address, LEAFPEEK_DISCORD_WEBHOOK: webhook.address });
+    const [site] = await program.line(ADDRESS);
+    expect(await health(site)).toEqual([200, "ok", "no-store"]);
+    // Had it waited for Discord, the message would have failed by now.
+    expect(program.output).not.toContain("not confirmed that anybody was told");
+    await webhook.came(1);
+    expect(await health(site)).toEqual([200, "ok", "no-store"]);
+    expect(await telling(own)).toEqual({ tried: true, told: false });
+    answers(200)(held!);
+    await vi.waitUntil(async () => (await telling(own)).told, 10_000);
+    expect(webhook.said).toEqual([message]);
+    expect(program.output).not.toContain("not confirmed that anybody was told");
+    expect(holdsASecret(program.output)).toBe(false);
+  });
+
+  it("and says in its log that it could not, with nothing of the players, of the webhook or of the answer", async () => {
+    await using own = await withNews();
+    await using webhook = await new Webhook().open();
+    webhook.answer = answers(404);
+    await using program = start(own.address, { LEAFPEEK_DISCORD_WEBHOOK: webhook.address });
+    const [site] = await program.line(ADDRESS);
+    expect(await health(site)).toEqual([200, "ok", "no-store"]);
+    await program.line(/ it is not confirmed that anybody was told of what is new error=Error code=HTTP_404$/m);
+    expect(await health(site)).toEqual([200, "ok", "no-store"]);
+    expect(holdsASecret(program.output)).toBe(false);
+    expect(program.output).not.toMatch(/^\s+at /m); // no stack of an error
+  });
+
+  it("but not without the setting: nothing is noted either", async () => {
+    await using own = await withNews();
+    await using program = start(own.address, { LEAFPEEK_DISCORD_WEBHOOK: "" });
+    const [site] = await program.line(ADDRESS);
+    expect(await health(site)).toEqual([200, "ok", "no-store"]);
+    await program.stop(); // and with it all that it might still do
+    expect(await telling(own)).toEqual({ tried: false, told: false });
+  });
+});

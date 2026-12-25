@@ -12,6 +12,7 @@ x-secrets-from-elsewhere:
   - "${LEAFPEEK_DATABASE_PASSWORD+${NEVER_IN_DOCKER:?LEAFPEEK_DATABASE_PASSWORD is not taken from a plain .env or from the environment. Move it to official-web-app/.env.production.local, and delete official-web-app/.env or unset it}}"
   - "${DISCORD_CLIENT_ID+${NEVER_IN_DOCKER:?DISCORD_CLIENT_ID is not taken from a plain .env or from the environment. Move it to official-web-app/.env.production.local, and delete official-web-app/.env or unset it}}"
   - "${DISCORD_CLIENT_SECRET+${NEVER_IN_DOCKER:?DISCORD_CLIENT_SECRET is not taken from a plain .env or from the environment. Move it to official-web-app/.env.production.local, and delete official-web-app/.env or unset it}}"
+  - "${LEAFPEEK_DISCORD_WEBHOOK+${NEVER_IN_DOCKER:?LEAFPEEK_DISCORD_WEBHOOK is not taken from a plain .env or from the environment. Move it to official-web-app/.env.production.local, and delete official-web-app/.env or unset it}}"
 
 include:
   - path: compose.app.yaml

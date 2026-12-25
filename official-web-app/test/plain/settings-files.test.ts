@@ -52,7 +52,7 @@ describe("in Git", () => {
 
   it.each(ENVIRONMENTS)("the pattern of .env.%s.local names what a person must fill in, and every setting is empty", (environment) => {
     const settings = parseEnv(template(environment));
-    expect(Object.keys(settings).sort()).toEqual(["DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", ...(environment === "development" ? ["LEAFPEEK_NAME_SIGN_IN"] : ["LEAFPEEK_CONTACT", "LEAFPEEK_DATABASE_PASSWORD", "LEAFPEEK_SECRET"])]);
+    expect(Object.keys(settings).sort()).toEqual(["DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", ...(environment === "development" ? ["LEAFPEEK_NAME_SIGN_IN"] : ["LEAFPEEK_CONTACT", "LEAFPEEK_DATABASE_PASSWORD", "LEAFPEEK_DISCORD_WEBHOOK", "LEAFPEEK_SECRET"])]);
     expect(Object.values(settings).filter(Boolean)).toEqual([]);
   });
 });

@@ -45,6 +45,7 @@ services:
         LEAFPEEK_ADDRESS: https://${LEAFPEEK_DOMAIN:?it is missing in official-web-app/.env.production}${LEAFPEEK_NAME_SIGN_IN:+${NEVER_IN_DOCKER:?LEAFPEEK_NAME_SIGN_IN works only with npm run dev, never in Docker. Remove it from official-web-app/.env.production.local}}
         LEAFPEEK_DATABASE: postgres://postgres:${LEAFPEEK_DATABASE_PASSWORD:?it is empty in official-web-app/.env.production.local}@database/leafpeek
         LEAFPEEK_CONTACT: ${LEAFPEEK_CONTACT:-}
+        LEAFPEEK_DISCORD_WEBHOOK: ${LEAFPEEK_DISCORD_WEBHOOK:-}
         SUPABASE_URL: http://auth:9999
         SUPABASE_SECRET_KEY: made-by-container-start-ts # out of LEAFPEEK_SECRET, in the place of this text
       LEAFPEEK_SECRET: ${LEAFPEEK_SECRET:?it is empty in official-web-app/.env.production.local}

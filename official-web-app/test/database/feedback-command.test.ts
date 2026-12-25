@@ -119,6 +119,24 @@ it("stops when the database is of another version, or does not let it in, and sh
   expect(failure!.message).not.toMatch(/MARKER|localhost/);
 });
 
+it("says under each list when the last message about something new did not go out, for a day or until one has, and also when nothing is new", async () => {
+  const lists = async () => [await run(), await run("--all"), await run("for-assistant")];
+  const tried = (ago: string, upTo: string) => database.ask("update feedback_telling set tried_at = now() - $1::interval, up_to = case when $2 = 'told' then now() - $1::interval - interval '1 minute' else '-infinity' end", [ago, upTo]);
+  const id = await sent("x");
+  for (const said of await lists()) expect(said).not.toContain("NOTE");
+  await tried("2 hours", "not told");
+  const [{ at }] = await database.ask("select to_char(tried_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI') as at from feedback_telling");
+  const note = `\nNOTE: Discord did not confirm the message about something new, of ${at} UTC. Look at the webhook (docs/official-site.md).`;
+  for (const said of await lists()) expect(said.endsWith(note), said).toBe(true);
+  expect(await run("show", id)).not.toContain("NOTE");
+  await run("set", "done", id);
+  expect(await run()).toBe(`Nothing is new. In all there are 1.${note}`);
+  await tried("25 hours", "not told");
+  for (const said of await lists()) expect(said).not.toContain("NOTE");
+  await tried("2 hours", "told");
+  for (const said of await lists()) expect(said).not.toContain("NOTE");
+});
+
 describe("a picture", () => {
   const PNG = pngOf(40, 30);
   const MARKED = { ai_may_read: true };
@@ -206,12 +224,12 @@ describe("a picture", () => {
     expect([await database.ask("select feedback as id from feedback_pictures"), files()]).toEqual([[{ id: young }], [nameOf(young, day(1))]]);
   });
 
-  it("that is old is counted by every call, and the site's daily look is named when it should have found it", async () => {
+  it("that is old is counted by every call, and the site's hourly look is named when it should have found it", async () => {
     expect(await run()).not.toContain("Old pictures");
     await pictured(MARKED, "25 days 1 hour");
     expect(await run("for-assistant")).toMatch(/^Old pictures deleted: 1\.\n\n/);
     for (const age of ["25 days", "27 days", "30 days"]) await pictured(MARKED, age);
-    expect(await run()).toMatch(/^Old pictures deleted: 3\. The site's daily look should have deleted 2 of them before: see "Pictures that go by themselves" in docs\/official-site\.md\.\n\n/);
+    expect(await run()).toMatch(/^Old pictures deleted: 3\. The site's hourly look should have deleted 2 of them before: see "Pictures that go by themselves" in docs\/official-site\.md\.\n\n/);
     expect(await run()).not.toContain("Old pictures");
   });
 
