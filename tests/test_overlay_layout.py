@@ -630,6 +630,129 @@ def test_a_button_in_a_table_s_cell_is_drawn_whole_and_the_texts_beside_it_give_
         assert button.width >= max(measure(button.text, button.size, face=button.face, weight=button.weight) + sizes.chip_pad, sizes.hit) - 1e-6
 
 
+@pytest.mark.parametrize("text_size", [0.6, 1, 1.5, 2.5])
+@pytest.mark.parametrize("budget", [30, 1])
+def test_buttons_in_neighbouring_table_rows_do_not_overlap(text_size, budget):
+    """A button is at least as high as the least size to click, which can be more than a line of text."""
+    sizes = Sizes(1, text_size)
+    table = {"type": "table", "columns": ["", ""], "rows": [{"cells": ["Ore", cell_button("Reset")]}] * 3 + [{"cells": ["Ore", "5"]}]}
+    y, ends = 0.0, 0.0
+    lines = card([table, {"type": "row", "pieces": [{"button": "Go", "id": "go"}]}], sizes).lines
+    for line in lines:
+        for button in (s for s in line.draw(0, y, 340, budget)[0] if isinstance(s, Button)):
+            assert button.y >= ends - 1e-6 and button.y >= y - 1e-6
+            ends = button.y + button.height
+            assert ends <= y + line.height + 1e-6
+        y += line.height
+    assert lines[3].height == sizes.font("body").line  # a row with no button is as high as before
+
+
+def row_line(pieces, sizes, measure=measure):
+    """A row, read as a plugin's, in a card of its own: the room inside the card, and its shapes drawn from x = 0."""
+    made = make_card("one", "", [read_part({"type": "row", "pieces": pieces})], Cards(sizes, measure, 1_000_000), click)
+    room = made.width - 2 * sizes.card_side
+    return room, made.lines[0].draw(0, 0, room, 30)[0]
+
+
+def ends_of(shape, measure=measure):
+    return shape.x, shape.x + (shape.width if isinstance(shape, Button) else measure(shape.text, shape.size, face=shape.face, weight=shape.weight))
+
+
+def rows_stay_in_their_card(measure):
+    """Many made-up rows at text sizes 0.6 to 2.5: every piece is inside the card and ends before the next one starts, a button that is
+    drawn is never narrower than the least size to click, and pieces are missing only where a "…" says so."""
+    pick = random.Random(7)
+    for number in range(600):
+        sizes = Sizes(pick.choice((1, 2)), pick.choice((0.6, 1, 1.5, 2.5)))
+        some = [{"text": "5"}, {"text": "Steel Ore"}, {"text": LONG}, {"button": "x", "id": "b"}, {"button": "Reset", "id": "b"}, {"button": "w" * 40, "id": "b"}]
+        pieces = [pick.choice(some) for _ in range(pick.choice((1, 2, 3, 5, 9, 30)))]
+        room, shapes = row_line(pieces, sizes, measure)
+        ends = 0.0
+        for shape in shapes:
+            left, right = ends_of(shape, measure)
+            assert ends - 1e-6 <= left and right <= room + 1e-6, (number, shape, room)
+            assert not isinstance(shape, Button) or shape.width >= sizes.hit - 1e-6
+            ends = right
+        said = [s.text for s in shapes]
+        assert len(said) == len(pieces) or any(text.endswith("…") for text in said), number
+        given, left = [p["button"] for p in pieces if "button" in p], [s.text for s in shapes if isinstance(s, Button)]
+        body, gap = sizes.font("body"), sizes.column_gap / 2
+        wide = lambda text: measure(text, body.size, face=body.face, weight=body.weight)  # noqa: E731
+        whole = sum(max(wide(p["button"]) + sizes.chip_pad, sizes.hit) if "button" in p else wide(p["text"]) for p in pieces) + gap * (len(pieces) - 1)
+        if whole <= room + 1e-9:  # a card is as wide as its widest row, so a row that fits often fits exactly
+            assert said == [p.get("button", p.get("text")) for p in pieces], number
+        needed = sum(max(wide(text) + sizes.chip_pad, sizes.hit) + gap for text in given) + (wide("…") if len(given) < len(pieces) else -gap)
+        if needed <= room:  # the buttons, and one "…" for the texts
+            assert left == given, number
+        else:  # they are left out only at the end, where the sign is, and only the first is ever cut
+            assert left[1:] == given[1:len(left)] and (len(left) == len(given) or said[-1].endswith("…")), number
+        signs = [isinstance(s, Text) and s.text.endswith("…") for s in shapes]
+        assert not any(a and b for a, b in zip(signs, signs[1:])), number
+
+
+def test_a_row_wider_than_its_card_keeps_every_piece_inside_and_its_buttons_whole():
+    text, reset = row_line([{"text": LONG}, {"button": "Reset", "id": "r"}], Sizes(1, 1))[1]
+    assert text.text.endswith("…") and LONG.startswith(text.text[:-1]) and (reset.text, reset.action()) == ("Reset", "r")
+    only, = row_line([{"text": LONG}, {"text": "5"}], Sizes(1, 1))[1]  # its "…" stands for what comes after it, as in a line of text
+    assert only.text.endswith("…") and LONG.startswith(only.text[:-1])
+
+
+def test_a_row_with_too_many_pieces_shows_the_first_ones_and_one_sign_for_the_rest():
+    _, shapes = row_line([{"text": f"word{number:02}"} for number in range(20)], Sizes(1, 1))
+    assert [s.text for s in shapes] == ["word00", "word01", "word02", "word03", "word04", "word05", "word…"]
+    _, shapes = row_line([{"button": f"b{number:02}", "id": "b"} for number in range(20)], Sizes(1, 1))
+    assert [s.text for s in shapes] == ["b00", "b01", "b02", "b03", "b04", "b05", "b06", "…"]
+    assert all(isinstance(s, Button) for s in shapes[:-1]) and isinstance(shapes[-1], Text)
+
+
+def letters(kind, count):
+    return {"button": "b" * count, "id": "b"} if kind == "b" else {"text": "t" * count}
+
+
+@pytest.mark.parametrize("given, said", [
+    ("b12 t18 b12 b12 t20", ["b" * 12, "t…", "b" * 12, "b" * 12]),  # one "…" is enough for both texts
+    ("t60 b42", ["t…", "b" * 42]),  # nearly as wide as the card, and still whole beside a text
+    ("t4 b24 t24 b24", ["tttt", "b" * 24, "t" * 12 + "…"]),  # the text's own "…" also stands for the button after it
+    ("t47 t0", ["t" * 47]),  # an empty text asks for no gap
+    ("t4 b60 b5", ["…", "b" * 40 + "…", "…"]),  # a first button wider than the card is cut, not left out
+])
+def test_what_a_row_too_wide_for_its_card_shows(given, said):
+    """Letters 7.2 wide, a room of 340, 16 for a button's sides and 6 between two pieces."""
+    room, shapes = row_line([letters(one[0], int(one[1:])) for one in given.split()], Sizes(1, 1))
+    assert room == pytest.approx(340) and [s.text for s in shapes if s.text] == said
+
+
+def test_a_whole_text_that_ends_in_three_dots_does_not_stand_for_a_button_left_out():
+    _, shapes = row_line([{"button": "Reset", "id": "r"}, {"text": "Loading…"}, {"button": "w" * 40, "id": "b"}], Sizes(1, 1))
+    assert [s.text for s in shapes] == ["Reset", "Loading…", "…"]
+
+
+@pytest.mark.parametrize("columns", [8, 10])
+def test_a_short_button_in_a_narrow_column_keeps_its_letter(columns):
+    """It is as wide as the least size to click, or as its column: more than its letter and its sides need."""
+    _, lines = table_lines(measure, Sizes(1, 0.6), [""] * columns, [{"cells": [cell_button("x")] * columns}])
+    assert [s.text for s in lines[0]] == ["x"] * columns
+
+
+def test_a_row_whose_last_text_is_cut_is_drawn_as_it_was():
+    first, last = row_line([{"text": "Steel Ore"}, {"text": LONG}], Sizes(1, 1))[1]
+    assert first.text == "Steel Ore" and last.x == pytest.approx(9 * 7.2 + Sizes(1, 1).column_gap / 2)
+    assert last.text == layout.cut(measure, LONG, Sizes(1, 1).font("body"), 340 - last.x)
+
+
+@pytest.mark.parametrize("text_size", [0.6, 1, 1.5, 2.5])
+@pytest.mark.parametrize("label", ["Map", LONG])
+@pytest.mark.parametrize("value", [LONG, cell_button("w" * 40), {"text": LONG, "chip": True}], ids=["text", "button", "chip"])
+def test_a_value_wider_than_the_card_leaves_room_for_its_label_s_sign(label, value, text_size):
+    """In pairs with no tone, as in toned ones."""
+    sizes = Sizes(1, text_size)
+    made = card([{"type": "pairs", "pairs": [{"label": label, "value": value}]}], sizes)
+    room = made.width - 2 * sizes.card_side
+    first, *rest = made.lines[0].draw(0, 0, room, 30)[0]
+    assert first.text and ends_of(first)[1] <= rest[0].x + 1e-6
+    assert all(s.x + (measure(s.text, s.size, face=s.face, weight=s.weight) if isinstance(s, Text) else s.width) <= room + 1e-6 for s in rest)
+
+
 def test_a_clickable_row_s_button_is_plain_text_and_asks_for_no_more_room_than_its_text():
     _, lines = table_lines(measure, Sizes(1, 1), ["", ""], [{"cells": [cell_button("Reset"), "5"], "id": "r"}])
     (row,), body = lines[0], Sizes(1, 1).font("body")
@@ -643,6 +766,7 @@ def test_buttons_are_never_narrower_than_their_text_and_at_least_20_by_20():
     toned_parts_keep_their_columns(measure)
     tables_stay_in_their_card(measure)
     toned_whole_parts_stay_in_their_card(measure)
+    rows_stay_in_their_card(measure)
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="the Mac canvas's measure needs AppKit")
@@ -653,6 +777,7 @@ def test_the_widths_hold_with_the_mac_canvas_s_measure():
     toned_parts_keep_their_columns(lambda text, size, *, face, weight: appkit(text, face, weight, size))
     tables_stay_in_their_card(lambda text, size, *, face, weight: appkit(text, face, weight, size))
     toned_whole_parts_stay_in_their_card(lambda text, size, *, face, weight: appkit(text, face, weight, size))
+    rows_stay_in_their_card(lambda text, size, *, face, weight: appkit(text, face, weight, size))
 
 
 @pytest.fixture
@@ -671,6 +796,7 @@ def test_the_widths_hold_with_the_windows_canvas_s_real_measure(real_windows_can
     toned_parts_keep_their_columns(lambda text, size, *, face, weight: real_windows_canvas.measure(text, size, face, weight, 1.0))
     tables_stay_in_their_card(lambda text, size, *, face, weight: real_windows_canvas.measure(text, size, face, weight, 1.0))
     toned_whole_parts_stay_in_their_card(lambda text, size, *, face, weight: real_windows_canvas.measure(text, size, face, weight, 1.0))
+    rows_stay_in_their_card(lambda text, size, *, face, weight: real_windows_canvas.measure(text, size, face, weight, 1.0))
 
 
 def test_the_widths_hold_with_the_windows_canvas_s_measure_on_fake_gdi(made):
@@ -680,6 +806,7 @@ def test_the_widths_hold_with_the_windows_canvas_s_measure_on_fake_gdi(made):
     toned_parts_keep_their_columns(lambda text, size, *, face, weight: made.measure(text, size, face, weight, 1.0))
     tables_stay_in_their_card(lambda text, size, *, face, weight: made.measure(text, size, face, weight, 1.0))
     toned_whole_parts_stay_in_their_card(lambda text, size, *, face, weight: made.measure(text, size, face, weight, 1.0))
+    rows_stay_in_their_card(lambda text, size, *, face, weight: made.measure(text, size, face, weight, 1.0))
 
 
 def test_a_card_is_one_surface():
@@ -2676,10 +2803,11 @@ def test_the_line_lies_over_no_card_and_not_over_the_settings_window():
     dock = surfaces(screen.now(picture=PICTURE))[-1]
     under = unread_line(screen.now(picture=PICTURE))[1]
     assert under.y > dock.y + dock.height
-    screen._places["One"] = (dock.x / screen.scale, (dock.y + dock.height + 6) / screen.scale)
+    size = "x".join(map(str, PICTURE))
+    screen._own.places[size] = {"One": (dock.x / screen.scale, (dock.y + dock.height + 6) / screen.scale)}
     beside = unread_line(screen.now(picture=PICTURE))[1]
     assert beside.x >= dock.x + dock.width
-    del screen._places["One"]
+    del screen._own.places[size]
     assert unread_line(screen.now(picture=PICTURE))[1] == under
     screen.press("Settings", PICTURE)
     assert unread_line(screen.now(picture=PICTURE))[1].x >= dock.x + dock.width

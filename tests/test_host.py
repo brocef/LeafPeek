@@ -363,6 +363,21 @@ def test_the_places_are_remembered_for_each_size_of_the_picture_with_the_text_si
     assert handle(again, 1, small).x == pytest.approx(handle(screen, 1, small).x) and handle(again, 1, large).x == pytest.approx(8 + 300)
 
 
+def test_a_size_of_the_picture_is_kept_only_once_something_was_dragged_at_it():
+    """A shared window that is being resized gives a new size with nearly every picture."""
+    screen = Display([plugin("One", [[("Go", "go")]])])
+    for width in range(1000, 1050):
+        screen.now(picture=(width, 768))
+    handle(screen, 1, (1000, 768)).dragged(0, 0, True)  # a click alone moves nothing
+    assert screen._own.places == {}
+    held = handle(screen, 1, (1366, 768))
+    held.dragged(50, 20, False)
+    screen.now(picture=(1366, 768))  # drawn while it is held, as on the game
+    held.dragged(100, 50, True)
+    screen.now(picture=(1049, 768))
+    assert set(screen._own.places) == {"1366x768"} and handle(screen, 1, (1366, 768)).x == pytest.approx(held.x + 100)
+
+
 def test_a_card_that_grows_past_its_cap_does_not_move_the_next_one_s_buttons():
     """A long card shows at most 14 lines, so the card below it stays where it is however much more the first one holds."""
     places = set()
