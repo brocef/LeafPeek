@@ -766,6 +766,17 @@ def test_a_failure_after_closing_tells_nothing(monkeypatch):
     assert told == [] and len(threads) == 1
 
 
+def test_a_picture_that_was_cut_off_is_not_kept(share):
+    """The page gives up a picture on its way when sharing stops."""
+    share.put(PNG, {})
+    with socket.create_connection(("127.0.0.1", share.server.server_port), 10) as connection:
+        host = f"127.0.0.1:{share.server.server_port}"
+        connection.sendall(f"POST /picture HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\nContent-Length: {len(PNG)}\r\n\r\n".encode() + PNG[:len(PNG) // 2])
+        connection.shutdown(socket.SHUT_WR)
+        assert connection.recv(100) == b""
+    assert share.after(0, 0)[:2] == (1, PNG)
+
+
 class _Questions:
     """A stand-in for `latest`, whose questions wait until the test answers them: `asked` gives each one as it is asked."""
 
@@ -827,7 +838,7 @@ def test_a_picture_that_is_just_handed_on_when_the_input_closes_is_not_mixed_wit
         assert handing.wait(10)
         closing = threading.Thread(target=frames.close)
         closing.start()
-        assert frames._closed.wait(10) and closing.is_alive()
+        assert frames._closed.wait(10) and not _ended(closing, 0.2)
         go_on.set()
         assert _ended(closing, 10) and frames._frames.poll().pixels[0, 0, 0] == 70
     finally:

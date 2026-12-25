@@ -839,7 +839,7 @@ cannot send from a worker sends from the page itself at the same pace. When the 
 no new picture, so the page sends the last one again each second; the check's summary says how many of those it read. Pictures
 older than 5 seconds are never given out, and a reader that falls behind is given the newest one: `SharedInput` keeps only one
 picture waiting for the engine, so an engine slower than the share reads the newest. Stopping gives up a picture that still
-waits for its answer, and a new sharing begins to send only once the one before sends nothing more, so two never send together.
+waits for its answer, and a new sharing begins to send only once the one before sends nothing more, so two never send together. The share keeps no picture that was cut off on its way.
 
 With each picture the page tells the share how it made it, which readers get in `X-About`: `browser`, `surface` (what is shared, in the browser's word), `format`, `color_space`,
 `again` (sent again unchanged), `worker` (sent from the page's worker), `visible` (the page's `visibilityState`), and in
@@ -856,7 +856,7 @@ host: what one player has seen would show to the other. The page of `browser-app
 computer unless `--network` is given (below): only this computer can connect, and no other web site can use the share through the browser. The pages of `browser-check`, `browser-share` and
 `browser-app` also open at http://localhost:<port>; readers keep 127.0.0.1. A program of your own can read the
 share with `SharedInput` from `leafpeek.tools.browser_share`, which follows the share when it is started again, and can be
-closed and opened again at any moment: only the newest opening hands pictures on; given a
+closed and opened again at any moment, from one thread at a time: what the opening before had asked for is not handed on any more; given a
 `tell` function, it also says why it cannot read the share, as `browser-app` does.
 
 When `browser-app` cannot read the share, it prints one line saying why, starting "Reading the share at <address>:", and

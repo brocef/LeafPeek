@@ -114,6 +114,9 @@ class Share:
                     self._answer(413)
                     return
                 body = self.rfile.read(length)
+                if len(body) < length:  # the page gave it up on its way, as it does when sharing stops
+                    self.close_connection = True
+                    return
                 if self.path != "/picture" or not body.startswith(b"\x89PNG\r\n\x1a\n"):
                     self._answer(400, b"a PNG picture is needed")
                     return
@@ -233,7 +236,8 @@ class SharedInput(FrameInput):
     handed on (`system_of`), so that `font_set: auto` reads it with that system's letters. Each picture has its kind of share (`Observation.surface`).
 
     Each opening has a thread and an Event of its own. A thread whose question is still out when the input is closed ends after it, and hands nothing on, also
-    when the input was opened again meanwhile: only the newest opening's pictures reach the engine."""
+    when the input was opened again meanwhile. A picture handed on before the closing may still wait for the engine, with the time it came. Open and close it
+    from one thread at a time."""
 
     retry = 1.0  # seconds to wait after a question that failed
 

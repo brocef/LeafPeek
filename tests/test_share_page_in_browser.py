@@ -45,6 +45,7 @@ class SharePage:
 
     def __init__(self, folder, way, held):
         """`held`: how many of the first pictures get no answer until the page gives them up."""
+        program = chromium_or_skip()
         self._presses, self._pictures, self._open, self._lock = queue.SimpleQueue(), queue.SimpleQueue(), {}, threading.Lock()
         page = self
 
@@ -60,7 +61,7 @@ class SharePage:
                 self.rfile.read(int(self.headers["Content-Length"]))
                 nonlocal held
                 with page._lock:
-                    beside = [share for connection, share in page._open.items() if not given_up(connection, 0)]
+                    beside = [share for connection, share in page._open.items() if not given_up(connection, 1)]  # a moment, for its end to come here
                     share = page._open[self.connection] = json.loads(self.headers["X-About"])["surface"]
                     held, waits = held - 1, held > 0
                 page._pictures.put((share, beside))
@@ -83,7 +84,11 @@ class SharePage:
         self._server = quiet_server.bound(0, Handler)
         self._serving = threading.Thread(target=self._server.serve_forever)
         self._serving.start()
-        self._browser = chromium.start(chromium_or_skip(), folder / "profile", f"http://127.0.0.1:{self._server.server_port}/")
+        try:
+            self._browser = chromium.start(program, folder / "profile", f"http://127.0.0.1:{self._server.server_port}/")
+        except BaseException:
+            self._end_server()
+            raise
 
     def press(self, *buttons):
         self._presses.put(" ".join(buttons))
@@ -95,6 +100,9 @@ class SharePage:
         self.press()
         self._browser.kill()
         self._browser.wait()
+        self._end_server()
+
+    def _end_server(self):
         self._server.shutdown()
         self._serving.join()
         self._server.server_close()
@@ -131,7 +139,9 @@ def test_after_a_quick_stop_and_start_only_the_new_share_sends_and_goes_on(opene
     page.press("share")
     assert page.picture() == ("1", [])
     page.press("stop", "share")
-    assert [page.picture() for _ in range(5)] == [("2", [])] * 5
+    sent = [page.picture() for _ in range(15)]
+    old = sum(share == "1" for share, _ in sent)  # those that came before the page was told to stop
+    assert old < 10 and sent[old:] == [("2", [])] * (15 - old)
 
 
 def test_a_window_chosen_twice_is_shared_once(opened):
