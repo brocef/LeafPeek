@@ -50,7 +50,7 @@ FEW_TO_COUNT = 1024
 BLOCK = 144
 # How far from a test's limit a placement's count must be for counting to decide it (`_by_counting`).
 SURE = 0.125
-SURE_SHARE = 1e-5  # the same for a share: a correlation's error over a form's 354 pixels or more is at most 2e-7
+SURE_SHARE = 1e-5  # the same for a share: a correlation's error over a form's 354 pixels or more is at most 6e-7, before it is rounded
 BLACK, WHITE = (0, 0, 0), (255, 255, 255)
 # A form's own pixels are those of the hand's own colours (`slots.HAND_CREAMS` and `slots.HAND_SHADES`). Other colours, such as
 # the greys and reds of the mouse picture drawn over two forms, are common in the game's windows (its greys are the interface's),
@@ -88,6 +88,12 @@ def _forms() -> tuple[list[tuple[str, np.ndarray, np.ndarray, np.ndarray, dict[t
     return forms, tuple(sorted(own_colours))
 
 
+def _correlated(mask: np.ndarray, part: np.ndarray) -> np.ndarray:
+    """At each placement, how many of the part's pixels fall on the mask (both 1 and 0). That is a whole number, and a correlation can be a little off it
+    on some computers (at most 0.00018 on Windows), so it is rounded: a count exactly at a limit then passes on every computer."""
+    return np.rint(cv2.matchTemplate(mask, part, cv2.TM_CCORR))
+
+
 def _padded(mask: np.ndarray) -> np.ndarray:
     """The mask (true and false, or 255 and 0), as 1 and 0 in float, with OUT pixels of nothing on every side."""
     found = np.zeros((mask.shape[0] + 2 * OUT, mask.shape[1] + 2 * OUT), np.float32)
@@ -120,9 +126,9 @@ def _as_in_a_small_area(placements: int) -> np.ndarray:
 
 @lru_cache(maxsize=32)
 def _small_inside(height: int, width: int) -> tuple[list[np.ndarray], list[np.ndarray], list[np.ndarray]]:
-    """`_inside` for an area of at most SIZE by SIZE. Counts are whole numbers, and a correlation can be a little off them on some computers."""
+    """`_inside` for an area of at most SIZE by SIZE."""
     inside, forms = _padded(np.ones((height, width), bool)), _forms()[0]
-    return tuple([np.rint(cv2.matchTemplate(inside, part.astype(np.float32), cv2.TM_CCORR)) for part in parts]
+    return tuple([_correlated(inside, part.astype(np.float32)) for part in parts]
                  for parts in ([form[3] for form in forms], [form[1] for form in forms], [form[4][BLACK] for form in forms]))
 
 
@@ -289,13 +295,13 @@ def _browser_placements(area: np.ndarray, rough: tuple[np.ndarray, np.ndarray, n
     The tests: HAND_SHARE of the form's own pixels near one of the own colours (test 1), then HAND_SHARE of all its pixels by
     the rough masks (test 2), both correlated over the whole area; then, over the box round the candidates left, HAND_SHARE of
     its pixels near their colour and OUTLINE_SHARE of its black outline near black. They decide where counting cannot say what
-    they would (`_by_counting`), with the same correlations over the same boxes as before there was a quicker way, so the hands
-    found are the same on any computer."""
-    own_got = cv2.matchTemplate(rough[2], mine.astype(np.float32), cv2.TM_CCORR)
+    they would (`_by_counting`), with the same correlations over the same boxes as before there was a quicker way. Every count
+    is a whole number (`_correlated`), so the hands found are the same on any computer."""
+    own_got = _correlated(rough[2], mine.astype(np.float32))
     candidates = (own_got >= HAND_SHARE * own_in[:, :] - 0.5) & (own_got >= HAND_SEEN - 0.5)
     if not candidates.any():
         return []
-    got = own_got + sum(cv2.matchTemplate(mask, part, cv2.TM_CCORR)
+    got = own_got + sum(_correlated(mask, part)
                         for mask, part in zip(rough[:2], (by_colour.get(BLACK), by_colour.get(WHITE))) if part is not None)
     candidates &= got >= HAND_SHARE * every_in[:, :] - 0.5
     if not candidates.any():  # much quicker to ask than to list them
@@ -305,7 +311,7 @@ def _browser_placements(area: np.ndarray, rough: tuple[np.ndarray, np.ndarray, n
     top, bottom, left, right = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
     hits = np.zeros((bottom - top, right - left), np.float32)
     for colour, where in by_colour.items():
-        these = cv2.matchTemplate(np.ascontiguousarray(_near_mask(area, near, colour)[top:bottom + OUT, left:right + OUT]), where, cv2.TM_CCORR)
+        these = _correlated(np.ascontiguousarray(_near_mask(area, near, colour)[top:bottom + OUT, left:right + OUT]), where)
         hits += these
         if colour == BLACK:
             outline = these
@@ -315,8 +321,8 @@ def _browser_placements(area: np.ndarray, rough: tuple[np.ndarray, np.ndarray, n
 
 
 # The quicker way. A count is a whole number of pixels, and the limits (a share of a count, less 0.5) fall on quarters; a
-# correlation's result is off its count by at most 6e-5 (measured on Windows, where it depends on the box; none on the Mac), and
-# a transform's by far less than SURE too. So where a count is more than SURE from a limit, the tests decide as it says, whatever
+# correlation's result is off its count by at most 0.00018 before it is rounded (measured on Windows, where it depends on the box; none on
+# the Mac), and a transform's by far less than SURE too. So where a count is more than SURE from a limit, the tests decide as it says, whatever
 # box they correlate over. Where it is nearer, which is a count exactly at its limit, only the tests can say, and they are asked.
 #
 # In browser pictures of shops and the inventory, test 1 leaves a few placements spread over the area (the windows' cream is near
