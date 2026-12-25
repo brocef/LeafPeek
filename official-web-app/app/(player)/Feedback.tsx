@@ -3,7 +3,7 @@ import { useId, useState, type FormEvent } from "react";
 import { KINDS } from "../../shared/feedback.ts";
 import { Alert, Good } from "../Problem.tsx";
 import { PicturePart } from "./ReportPicture.tsx";
-import { AFTER, DELETE_IT, DELETES_IT, LEAVE_OUT_NOW, NOT_DELETED, PICTURE_SENDS, SEND_AGAIN, WITH_A_PICTURE } from "./report-picture-words.ts";
+import { AFTER, DELETE_IT, DELETES_IT, LEAVE_OUT_NOW, NOT_DELETED, ONE_FOR_EACH, PICTURE_SENDS, SEND_AGAIN, WITH_A_PICTURE } from "./report-picture-words.ts";
 import { AI_NOTICE, AI_READS, ASKS, dayText, DETAILS, detailsText, GOES_ALONG, KIND, LOADS, NOT_LOADED, NOT_SENT, NOTHING_YET, SEND, SENDS, SENT, SENT_KIND, SHOW_IT, STATE, TITLE, WHAT, WHAT_YOU_SENT, WHO_READS, wrongWords } from "./feedback-words.ts";
 import { deletePicture, maySend, whatWasSent, type Feedback, type FeedbackState, type Sent } from "./send-feedback.ts";
 
@@ -33,10 +33,13 @@ export function FeedbackPage({ feedback, state, part }: { feedback: Feedback; st
           {step === "sent" && after === null && <Good text={SENT} />}
           {after === "sends" ? <p className="lp-card-text" role="status">{PICTURE_SENDS}</p> : after && <Alert text={AFTER[after]} />}
           {after === "failed" && (
-            <div className="site-buttons">
-              <button type="button" className="lp-button" onClick={() => void feedback.sendPicture()}>{SEND_AGAIN}</button>
-              <button type="button" className="lp-button" onClick={() => void feedback.leavePictureOut()}>{LEAVE_OUT_NOW}</button>
-            </div>
+            <>
+              <p className="lp-card-text">{ONE_FOR_EACH}</p>
+              <div className="site-buttons">
+                <button type="button" className="lp-button" onClick={() => void feedback.sendPicture()}>{SEND_AGAIN}</button>
+                <button type="button" className="lp-button" onClick={() => void feedback.leavePictureOut()}>{LEAVE_OUT_NOW}</button>
+              </div>
+            </>
           )}
           {(step === "account" || step === "site" || step === "failed") && <Alert text={NOT_SENT[step]} />}
         </form>
@@ -76,7 +79,12 @@ function DeletePicture({ account, id, deleted }: { account: string; id: string; 
   return (
     <>
       {step === "failed" && <Alert text={NOT_DELETED} />}
-      {step === "goes" ? <p className="lp-card-text" role="status">{DELETES_IT}</p> : <div className="site-buttons"><button type="button" className="lp-button" onClick={press}>{DELETE_IT}</button></div>}
+      {step === "goes" ? <p className="lp-card-text" role="status">{DELETES_IT}</p> : (
+        <>
+          <p className="lp-card-text">{ONE_FOR_EACH}</p>
+          <div className="site-buttons"><button type="button" className="lp-button" onClick={press}>{DELETE_IT}</button></div>
+        </>
+      )}
     </>
   );
 }

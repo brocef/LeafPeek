@@ -9,6 +9,8 @@ create table feedback_pictures (
   height integer not null,
   created_at timestamptz not null default now()
 );
+-- A report has one picture. This stays true when that is deleted.
+alter table feedback add column had_picture boolean not null default false;
 -- A PNG is packed already, so Postgres does not try to pack it once more.
 alter table feedback_pictures alter column png set storage external;
 alter table feedback_pictures enable row level security;

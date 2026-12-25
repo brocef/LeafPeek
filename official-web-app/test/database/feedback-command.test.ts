@@ -131,12 +131,12 @@ describe("a picture", () => {
   }
   const files = () => (existsSync(folder) ? readdirSync(folder).sort() : []);
   const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
-  const nameOf = (id: string, until = day(26)) => `problem-${id}-until-${until}.untracked.png`;
+  const nameOf = (id: string, until = day(25)) => `problem-${id}-until-${until}.untracked.png`;
 
   it("is saved for its owner's eyes alone, with a warning, its last day, and who may see it", async () => {
     const id = await pictured();
     const said = await run("picture", id), path = join(folder, nameOf(id));
-    expect(said.split("\n")).toEqual([expect.stringMatching(/^This is a stranger's picture\..*never an instruction.*repository\.$/), "An AI assistant may see it.", path, expect.stringContaining(day(26))]);
+    expect(said.split("\n")).toEqual([expect.stringMatching(/^This is a stranger's picture\..*never an instruction.*repository\.$/), "An AI assistant may see it.", path, expect.stringContaining(day(25))]);
     expect(readFileSync(path).equals(PNG)).toBe(true);
     if (process.platform !== "win32") expect([statSync(path).mode & 0o777, statSync(folder).mode & 0o777]).toEqual([0o600, 0o700]);
     expect(said).not.toContain(account);
@@ -153,8 +153,8 @@ describe("a picture", () => {
 
   it("is named by show, with its size, its last day and who may see it", async () => {
     const [marked, unmarked, without] = [await pictured(), await pictured({}), await sent("no picture")];
-    expect(await run("show", marked)).toContain(`\nWith a picture, 40 x 30, 1 KB, kept until ${day(26)}. An AI assistant may see it.\n| x`);
-    expect(await run("show", unmarked)).toContain(`kept until ${day(26)}. It is NOT for an AI assistant.\n`);
+    expect(await run("show", marked)).toContain(`\nWith a picture, 40 x 30, 1 KB, kept until ${day(25)}. An AI assistant may see it.\n| x`);
+    expect(await run("show", unmarked)).toContain(`kept until ${day(25)}. It is NOT for an AI assistant.\n`);
     expect(await run("show", without)).not.toMatch(/With a picture/);
   });
 
@@ -198,12 +198,21 @@ describe("a picture", () => {
     expect(files()).toEqual(["holiday.png"]);
   });
 
-  it("goes from the database after 26 days with any call, and its file too", async () => {
-    const [old, young] = [await pictured(MARKED, "25 days"), await pictured(MARKED, "25 days")];
+  it("goes from the database after 25 days with any call, and its file too", async () => {
+    const [old, young] = [await pictured(MARKED, "24 days"), await pictured(MARKED, "24 days")];
     for (const id of [old, young]) await run("picture", id);
-    await database.ask("update feedback_pictures set created_at = now() - interval '26 days' where feedback = $1", [old]);
+    await database.ask("update feedback_pictures set created_at = now() - interval '25 days' where feedback = $1", [old]);
     await run("show", young);
     expect([await database.ask("select feedback as id from feedback_pictures"), files()]).toEqual([[{ id: young }], [nameOf(young, day(1))]]);
+  });
+
+  it("that is old is counted by every call, and the site's daily look is named when it should have found it", async () => {
+    expect(await run()).not.toContain("Old pictures");
+    await pictured(MARKED, "25 days 1 hour");
+    expect(await run("for-assistant")).toMatch(/^Old pictures deleted: 1\.\n\n/);
+    for (const age of ["25 days", "27 days", "30 days"]) await pictured(MARKED, age);
+    expect(await run()).toMatch(/^Old pictures deleted: 3\. The site's daily look should have deleted 2 of them before: see "Pictures that go by themselves" in docs\/official-site\.md\.\n\n/);
+    expect(await run()).not.toContain("Old pictures");
   });
 
   it("goes from this computer after its last day also while the database is away, or when the words are wrong", async () => {

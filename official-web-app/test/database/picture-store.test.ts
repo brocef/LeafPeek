@@ -58,6 +58,40 @@ describe("a picture is saved", () => {
   });
 });
 
+describe("a report has one picture", () => {
+  const again = async (one: { id: string; account: string }) => { expect([await save(one), await whichHavePictures(pool, [one.id])]).toEqual(["none", []]); };
+
+  it("and takes no other after its player has deleted that, nor after its days are over", async () => {
+    const [mine, old, other] = [await report(), await report(), await report()];
+    for (const one of [mine, old]) await save(one);
+    await dropPicture(pool, mine.id, mine.account);
+    await database.ask("update feedback_pictures set created_at = now() - interval '25 days'");
+    await dropOldPictures(pool);
+    for (const one of [mine, old]) await again(one);
+    expect(await save(other)).toBe("saved");
+  });
+
+  it("also when it is deleted while it is being saved", async () => {
+    const mine = await report(), waits = Promise.withResolvers<void>();
+    let gone: Promise<void> | undefined;
+    const slow = stepping(pool, (question) => {
+      if (!question.startsWith("insert into feedback_pictures")) return undefined;
+      gone = dropPicture(stepping(pool, (asked) => { if (asked.startsWith("update feedback")) waits.resolve(); return undefined; }), mine.id, mine.account);
+      return waits.promise;
+    });
+    expect(await save(mine, 100, slow)).toBe("saved");
+    await gone;
+    await again(mine);
+  });
+
+  it("and one that the player has left out takes none, while nobody else can bring that about", async () => {
+    const [mine, theirs] = [await report(), await report()];
+    for (const { id } of [mine, theirs]) await dropPicture(pool, id, mine.account);
+    await again(mine);
+    expect(await save(theirs)).toBe("saved");
+  });
+});
+
 describe("no picture is saved", () => {
   const nothing = async () => expect(await picturesKept(pool)).toEqual({ pictures: 0, bytes: 0 });
 
@@ -138,16 +172,26 @@ describe("a picture goes", () => {
     expect(await oneFeedback(pool, mine.id)).toMatchObject({ state: "new", picture: { bytes: 100 } });
   });
 
-  it("26 days after it came, and not after 25", async () => {
+  it("25 days after it came, and not after 24, so that the 28 days hold when two daily looks fail", async () => {
     const [old, young] = [await report(), await report()];
-    for (const [{ id, account }, age] of [[old, "26 days"], [young, "25 days 23 hours"]] as const) {
+    for (const [{ id, account }, age] of [[old, "25 days"], [young, "24 days 23 hours"]] as const) {
       await save({ id, account });
       await database.ask("update feedback_pictures set created_at = now() - $2::interval where feedback = $1", [id, age]);
     }
-    expect(await dropOldPictures(pool)).toBe(1);
+    expect(PICTURES.days + 3).toBe(28); // due just after a look, and the next two fail
+    expect(await dropOldPictures(pool)).toEqual({ found: 1, late: 0 });
     expect(await whichHavePictures(pool, [old.id, young.id])).toEqual([young.id]);
     expect(await oneFeedback(pool, old.id)).toMatchObject({ words: "x", picture: null });
-    expect(await dropOldPictures(pool)).toBe(0);
+    expect(await dropOldPictures(pool)).toEqual({ found: 0, late: 0 });
+  });
+
+  it("late, when no look a day found it, and that is told", async () => {
+    for (const age of ["25 days 1 hour", "26 days 1 hour", "26 days 3 hours", "40 days"]) {
+      const mine = await report();
+      await save(mine);
+      await database.ask("update feedback_pictures set created_at = now() - $2::interval where feedback = $1", [mine.id, age]);
+    }
+    expect(await dropOldPictures(pool)).toEqual({ found: 4, late: 2 });
   });
 
   it("when its own player deletes it, and by nobody else", async () => {

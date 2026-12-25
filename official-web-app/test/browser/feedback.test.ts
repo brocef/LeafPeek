@@ -204,6 +204,11 @@ describe.skipIf(skipped)("a picture with a problem", () => {
     await draw([0.05, 0.05], [0.4, 0.4]);
     const framed = await shown();
     expect(framed.equals(covered)).toBe(false);
+    await press("Show one more part");
+    await page.getByText("Draw another in the place of the part that is there, or keep that one, before you send.").waitFor();
+    expect(await button("Send").isEnabled()).toBe(false);
+    await press("Keep the part that is there");
+    expect((await shown()).equals(framed)).toBe(true);
     await draw([0.1, 0.1], [0.2, 0.2]);
     const sent = await shown();
     expect(sent.equals(framed)).toBe(false);
@@ -218,6 +223,7 @@ describe.skipIf(skipped)("a picture with a problem", () => {
     expect(front.asked.filter((one) => holdsFor(BODIES, one)).map(({ what }) => what)).toEqual([]);
     expect(await canvas().count()).toBe(0);
     expect((await whatISent())[0]).toMatch(/ · Problem · Received · with a picture\s+The third row is wrong/);
+    await page.getByText("A report has one picture. Once that is deleted or left out, this report takes no other.").waitFor();
     await press("Delete the picture");
     await expect.poll(() => page.getByText("with a picture").count()).toBe(0);
     expect([await pictures(), (await rows()).length]).toEqual([[], 1]);

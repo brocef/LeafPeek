@@ -65,7 +65,7 @@ function Official({ contact }: Given) {
                 <td>you sign out there or everywhere, or your account is deleted</td>
               </tr>
               <tr>
-                <td>What you send us with &quot;Report a problem or suggest something&quot;: your words, when you sent them, and what became of it. With a problem also the details that the page shows you before you send:
+                <td>What you send us with &quot;Report a problem or suggest something&quot;: your words, when you sent them, what became of it, and whether it had a picture. With a problem also the details that the page shows you before you send:
                   versions, your browser, how far sharing had got and what stopped it, sizes, places and speed of the pictures, your character&apos;s level, job, EXP, HP, MP and map, whether its name was read, your
                   settings, which plugins are on, which part of LeafPeek failed, and a mark that an AI assistant may read it. These details hold no character&apos;s name; what you write yourself, we keep as you wrote it</td>
                 <td>To find the fault, and to show you what becomes of it</td>
@@ -119,7 +119,7 @@ function Official({ contact }: Given) {
             In your other browsers it stays until you delete it there. Only the note of a sign-in that you broke off stays, for a day or somewhat longer. In the logs
             above we can still find you for about a day. What the AI assistant
             has read of your reports by then, we cannot take back.</li>
-          <li><b>A picture that you sent:</b> Profile &gt; &quot;What you sent&quot; &gt; &quot;Delete the picture&quot;. The report stays, and so may a copy that we saved, until we next look at the reports. What the AI assistant has seen by then, we cannot take back.</li>
+          <li><b>A picture that you sent:</b> Profile &gt; &quot;What you sent&quot; &gt; &quot;Delete the picture&quot;. The report stays and takes no other picture. A copy that we saved can stay too, until we next look at the reports. What the AI assistant has seen by then, we cannot take back.</li>
           <li><b>Only what is in this browser:</b> the button above, under &quot;In your browser&quot;, also without signing in. It takes what LeafPeek keeps of every player there. For yours alone: Profile &gt; &quot;Delete my data in
             this browser, and sign out&quot;. The cookies go when you sign out, but for one with a random number that names nobody, and those of a sign-in that you
             cancelled at Discord.</li>

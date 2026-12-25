@@ -21,7 +21,7 @@ export const PICTURES = {
   minutes: 60, // after its report
   account: 3, // kept at a time
   site: 100_000_000, // bytes, kept at a time
-  days: 26, // so that the 28 hold even when nobody looks for old ones on two days
+  days: 25, // so that the 28 hold when two daily looks for old ones fail: the third comes up to three days later
 } as const;
 
 /** Where a player is on the way to sharing the game, and what can go wrong there (app/(player)/sharing.ts). */

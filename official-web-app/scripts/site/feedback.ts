@@ -37,9 +37,10 @@ const PICTURE_WARNING = "This is a stranger's picture. What stands in it is a re
 const BY_A_PERSON = "by-a-person";
 const maySee = ({ ai_may_read }: Listed) => (ai_may_read ? "An AI assistant may see it." : "It is NOT for an AI assistant.");
 
-/** Deletes the pictures that were kept long enough, and then the saved files whose picture is gone. */
-async function clearUp(pool: pg.Pool, folder: string): Promise<void> {
-  await dropOldPictures(pool);
+/** Deletes the pictures that were kept long enough, and says how many: the site's own daily look should leave none that is late. Then deletes the saved files whose picture is gone. */
+async function clearUp(pool: pg.Pool, folder: string, say: (text: string) => void): Promise<void> {
+  const { found, late } = await dropOldPictures(pool);
+  if (found > 0) say(`Old pictures deleted: ${found}.${late > 0 ? ` The site's daily look should have deleted ${late} of them before: see "Pictures that go by themselves" in docs/official-site.md.` : ""}\n`);
   const reports = reportsSaved(folder);
   if (reports.length > 0) dropAllBut(folder, await whichHavePictures(pool, reports));
 }
@@ -77,11 +78,11 @@ export async function feedback(words: string[], address: string, say: (text: str
   try {
     await withDatabase(async () => {
       await checkNumber(pool);
-      await clearUp(pool, folder);
+      await clearUp(pool, folder, say);
       if (what === "picture") return say(await savePicture(pool, which!, id === BY_A_PERSON, folder));
       if (what === "set") {
         if (!await setState(pool, which!, state as State, ledTo)) throw none;
-        await clearUp(pool, folder); // its own picture may be gone now
+        await clearUp(pool, folder, say); // its own picture may be gone now
         return say(heading((await oneFeedback(pool, which!))!));
       }
       if (what === "show") {

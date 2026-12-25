@@ -105,6 +105,22 @@ it("an account's fourth is refused with its limit, and the report is there all t
   expect(JSON.parse((await send({ id: await report(bob, his), who: bob, of: his })).text)).toEqual({ limit: "site" });
 });
 
+it("one after the first was deleted is refused, and the report stays", async () => {
+  const id = await report();
+  await send({ id });
+  await drop(id);
+  expect((await send({ id })).status).toBe(409);
+  expect([await kept(), await database.ask("select id, had_picture from feedback")]).toEqual([[], [{ id, had_picture: true }]]);
+});
+
+it("whether the report may have a picture is looked at before the picture is: bytes that are none get that answer", async () => {
+  const [bob, his] = await signedIn(), png = Buffer.from("MARKER"), id = await report();
+  for (const other of [await report(bob, his), randomUUID(), await report(visitor, account, "idea")]) expect((await send({ id: other, png })).status).toBe(409);
+  expect((await send({ id, png })).status).toBe(422);
+  await send({ id });
+  expect((await send({ id, png })).status).toBe(204); // it has one
+});
+
 describe("no picture is saved", () => {
   it.each<[string, number, (id: string) => Partial<Sends> | Promise<Partial<Sends>>]>([
     ["for nobody signed in", 401, () => ({ who: server.visitor() })],
