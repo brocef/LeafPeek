@@ -74,7 +74,7 @@ Measured on the Windows PC in 69 pictures of its own capture (12 and 13 December
 - **The same book, 1.875 times as large.** The marks, in the same order: (356, 90, 131, 64), (2062, 112, 159, 131), (2034, 1219, 197, 178), (281, 1294, 281, 112).
 - **The marks enlarged to these sizes** (OpenCV's `INTER_LINEAR`) reached at least 0.997, 0.991, 0.986 and 0.991. In 4,743 other pictures of that size the best single mark was 0.646, and the third best mark of any picture 0.166.
 - **From the last picture of the book to the first status bar:** 0.5 to 0.79 seconds.
-- **A trial replay:** on in pictures 1 to 19, 1 to 18 and 1 to 19 of the three `auto-new-level-digit` recordings of 12 and 13 December, and 23 to 32 and 70 to 81 of the fourth. Off with the first status bar each time, and never on in 5 map changes.
+- **A trial replay:** on in pictures 1 to 19, 1 to 18 and 1 to 19 of the three `auto-new-level-digit` recordings of 12 and 13 December, and 23 to 32 and 70 to 81 of the fourth. Off with the first status bar each time, and never on in 4 stretches of black pictures in play (one in the first recording, three in the third). That these are map changes was not checked.
 
 ### From play back to these screens
 
