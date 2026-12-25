@@ -98,6 +98,7 @@ OWN_TEXT, OWN_BACKING = look.colour("canopy").hex, look.colour("lantern").hex  #
 SOLD_TEXT, SOLD_BACKING = look.colour("vellum").hex, look.colour("bark").hex  # a sold row's values: light on dark, told apart at a glance
 MARK_TEXT, MARK_UNKNOWN, MARK_WARNING = look.colour("canopy").hex, look.tone("unknown").fill.hex, look.tone("warning").fill.hex  # a mark, and its backing
 TO_CHECK, NOT_READ = "hover to check", "could not read"
+NO_COST = "No cost to make: not all of its details read"  # of the scrolled piece under the mouse, as long as the overlay's panel has room for
 SELLER_NOT_READ = "Seller's name not read, so nothing is recorded"  # as long as the overlay's panel has room for
 CHAT = 35  # interface pixels from a row's right edge to the chat box beside the list's scroll bar
 LETTER, LINE = 0.6, 1.2  # a monospaced font's letter width and line height, for its size: for the verdict's lines, and LETTER for placing one line beside a row
@@ -293,7 +294,6 @@ class Analyzer:
         # the description and the row it was paired with in the last drawing, and when the description and the shop were read in
         # the first picture that paired them so
         self._hover: tuple[tuple, tuple[float, float]] | None = None
-        self._told: set[str] = set()  # names whose description was not read in full, already said on the panel this run
         self._said: tuple[int, int] | None = None  # the wrong thresholds last written to the log
         self._memory: covered.Memory | None = None  # dropped whenever no shop with a known seller is in sight, so no other shop takes it
         self.slots = ShopSlots()  # which slots of the open shop are in sight, as the Debugger numbers them
@@ -739,19 +739,9 @@ class Analyzer:
         if hovered is None or box_area is None or not hovered.get("place"):
             return
         name, kit = hovered.get("name") or "", hovered.get("equipment")
-        if kit is None:
-            if equipment.of(name):
-                numbers = state.values.get("equipment_numbers")
-                read = any(isinstance(one, Mapping) and one.get("stats") is not None and list(one["place"][:2]) == list(hovered["place"][:2])
-                           for one in (numbers.value or () if numbers is not None and numbers.visible else ()))
-                if not read:  # `_under` says it, for a piece whose stats count
-                    return
-                self._not_priced = f"Can't price {name}: its description was not read in full"
-                if name not in self._told:
-                    self._told.add(name)
-                    yield Row(self._not_priced, colour=GREY)
-            return
         if hovered.get("at_edge", True):
+            return
+        if kit is None and not (equipment.of(name) and hovered.get("improved")):  # a clean piece has no cost to make in any case
             return
         place = hovered["place"]
         points = [(box_area.x / box_area.scale + x, box_area.y / box_area.scale + y) for x, y in hovered_points(_Placed(place))]
@@ -763,6 +753,14 @@ class Analyzer:
             places.append(verdict.Place(*here) if row is None else
                           verdict.Place(*here, row.name, row.each, row.sold, row.category == "Equip"))
         paired = verdict.pair(points, places, name)
+        if kit is None:
+            numbers = state.values.get("equipment_numbers")
+            read = any(isinstance(one, Mapping) and one.get("stats") is not None and list(one["place"][:2]) == list(place[:2])
+                       for one in (numbers.value or () if numbers is not None and numbers.visible else ()))
+            if paired is not None and read:  # where the numbers did not read, `_under` says so for a piece whose stats count
+                self._not_priced = f"Can't price {name}: its description was not read in full"
+                yield Row(NO_COST, colour=GREY)
+            return
         stats = tuple((s["name"], s["total"], s["added"]) for s in kit.get("stats") or ())
         described = (name, hovered.get("improved") or 0, hovered.get("gender"), kit.get("type"), stats, kit.get("enhancements"))
         now = (described, tuple(place), None if paired is None else (paired.y, paired.name, paired.price))
