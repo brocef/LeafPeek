@@ -62,7 +62,11 @@ async function send({ png = PNG, id, of = account, who = visitor, type = "image/
   const answered = once(asked, "response");
   asked.end(png);
   const [answer] = await answered;
-  return { status: answer.statusCode, text: (await answer.setEncoding("utf8").toArray()).join(""), cookies: answer.headers["set-cookie"] ?? [] };
+  const text = await answer.setEncoding("utf8").toArray().then((parts: string[]) => parts.join(""), (error: unknown) => {
+    if (answer.statusCode === 404) return ""; // too long: the server hangs up while the rest is still on its way, which can cut its answer's text off
+    throw error;
+  });
+  return { status: answer.statusCode, text, cookies: answer.headers["set-cookie"] ?? [] };
 }
 const drop = (id: string, { who = visitor, of = account, origin }: { who?: Visitor; of?: string; origin?: string | null } = {}) =>
   who.go("/feedback/picture/delete", { method: "POST", headers: FORM, body: `account=${of}&id=${id}`, ...(origin !== undefined && { origin }) });
