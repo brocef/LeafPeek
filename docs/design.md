@@ -566,7 +566,8 @@ measured in a separate Chrome on made video). A message in the game stays readab
 so two pictures a second should see most; on 11 recordings with about 20 messages, two a second told as much as four, and one a
 second missed some. Sending only the message area more often is kept for later, and
 for the internet, if two whole pictures a second prove too few or too heavy. `SharedInput` keeps one picture waiting for the
-engine, so a slow engine reads the newest.
+engine, so a slow engine reads the newest. The page and `SharedInput` can each be stopped and started again at once: what was
+under way before sends, or hands on, nothing beside the new one (work item 2026-12-21 on two at the same time).
 
 **Frames must stay lossless.** The game's lettering is one or two pixels wide, so `PushInput.submit` raises `ValueError` for
 any picture file but a PNG, such as a JPEG, rather than reading it badly. A browser's screen sharing must therefore take

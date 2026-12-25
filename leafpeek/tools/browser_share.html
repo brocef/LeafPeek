@@ -26,9 +26,12 @@ const browserName = (() => {
   const known = brands && brands.find(b => !/Not.A.Brand|Chromium/.test(b.brand));
   return (known ? `${known.brand} ${known.version}` : navigator.userAgent) + ` on ${navigator.platform}`;
 })();
-let stopped = false;
-let worker = null;   // the worker that sends the pictures, while it does
-let pending = null;  // without a worker: a frame asked for and not yet given (Chrome gives one only when the shared picture changes)
+const WORKER_ENDS_MS = 2000;  // a worker that has not ended by itself this long after a stop is ended
+
+// The share under way, or null: {stream; worker: what sends its pictures, or null while the page does; leaving: aborted when it ends, and its request with it}.
+// Whatever belongs to a share asks whether it is still this one, so that nothing of a share that was stopped goes on beside the next.
+let share = null;
+let quiet = Promise.resolve();  // kept once the worker of the share before sends nothing more: the next share begins to send after that
 
 // Sends the pictures from a worker: on the page's own thread, Chrome can wait about a second before it encodes a picture once the
 // page has been behind another window (work item 2026-12-18, the browser share's picture rate); in a worker it never did.
@@ -37,7 +40,8 @@ let pending = null;  // without a worker: a frame asked for and not yet given (C
 function sendingWorker() {
   let reader = null, origin = "", browser = "", surface, pace = 500, again = 1000, visible = "visible";
   let newest = null, newestGap = null, lastGiven = null, ended = false, stopping = false;
-  let wake = () => {};
+  let wake = () => {}, sending = Promise.resolve();
+  const leaving = new AbortController();
   const waitFor = ms => new Promise(r => { const t = setTimeout(r, Math.max(0, ms)); wake = () => { clearTimeout(t); r(); }; });
 
   async function readFrames() {  // every frame, so that a slow send takes the newest, not one that waited
@@ -56,7 +60,7 @@ function sendingWorker() {
 
   async function send(last, about) {
     const started = performance.now();
-    const answer = await fetch(origin + "/picture", {method: "POST", body: last.png,
+    const answer = await fetch(origin + "/picture", {method: "POST", body: last.png, signal: leaving.signal,
       headers: {"Content-Type": "image/png", "X-About": JSON.stringify(about)}});
     const text = answer.ok ? "" : await answer.text();
     return {ok: answer.ok, text, ms: Math.round(performance.now() - started)};
@@ -120,26 +124,40 @@ function sendingWorker() {
     if (m.readable) {
       ({origin, browser, surface, pace, again, visible} = m);
       reader = m.readable.getReader();
-      run().catch(error => postMessage({broken: String(error && error.message || error)}));
+      sending = run().catch(error => postMessage({broken: String(error && error.message || error)}));
     } else if (m.visible) {
       visible = m.visible;
     } else if (m.stop) {
       stopping = true;
       if (newest) { newest.close(); newest = null; }
       if (reader) reader.cancel().catch(() => {});
+      leaving.abort();  // a picture on its way is given up, and none is sent after it
       wake();
+      sending.then(() => postMessage({over: true}));
     }
   };
 }
 
-function end(stream, why) {
-  stopped = true;
-  if (worker) { worker.postMessage({stop: true}); const w = worker; worker = null; setTimeout(() => w.terminate(), 2000); }
-  if (pending) pending.then(({value}) => value && value.close(), () => {});
-  stream.getTracks().forEach(t => t.stop());
+function end(mine, why) {
+  if (share !== mine) return;  // it has ended already
+  share = null;
+  mine.leaving.abort();
+  if (mine.worker) quiet = ended(mine.worker);
+  mine.stream.getTracks().forEach(t => t.stop());
   document.getElementById("stop").hidden = true;
   document.getElementById("share").hidden = false;
   statusText.textContent = why;
+}
+
+// Ends a worker, and is kept when it can send nothing more.
+function ended(worker) {
+  return new Promise(resolve => {
+    const now = () => { clearTimeout(limit); worker.terminate(); resolve(); };
+    const limit = setTimeout(now, WORKER_ENDS_MS);
+    worker.onmessage = e => { if (e.data.over) now(); };
+    worker.onerror = event => { event.preventDefault(); now(); };
+    worker.postMessage({stop: true});
+  });
 }
 
 const sentTimes = [];  // when each of the last pictures was sent, for the rate the page shows
@@ -154,8 +172,8 @@ function shown(sent, failed, line) {
   statusText.textContent = `Shared: ${sent} pictures sent, about ${rate.toFixed(1)} a second, ${line}.`;
 }
 
-// Starts the worker on the shared track; false, with nothing taken, when this browser cannot.
-function startWorker(stream, track, surface) {
+// Starts the worker on the share's track; false, with nothing taken, when this browser cannot.
+function startWorker(mine, track, surface) {
   if (typeof MediaStreamTrackProcessor !== "function" || typeof Worker !== "function") return false;
   let readable, started;
   try {
@@ -174,17 +192,16 @@ function startWorker(stream, track, surface) {
     if (readable) readable.cancel().catch(() => {});
     return false;
   }
-  worker = started;
-  const failedWith = why => { if (!stopped) end(stream, `Sharing ended: ${why}. Press the button to share again.`); };
+  mine.worker = started;
+  const failedWith = why => end(mine, `Sharing ended: ${why}. Press the button to share again.`);
   started.onerror = event => {
     event.preventDefault();
-    if (worker === started) failedWith(event.message || "the worker that sends the pictures stopped");  // never an old worker's
+    failedWith(event.message || "the worker that sends the pictures stopped");
   };
   started.onmessage = e => {
     const m = e.data;
-    if (stopped || worker !== started) return;
     if (m.broken) failedWith(m.broken);
-    else if (m.ended) end(stream, "The browser stopped sharing. Press the button to share again.");
+    else if (m.ended) end(mine, "The browser stopped sharing. Press the button to share again.");
     else if (m.unmade) { shown(m.sent, m.failed, null); statusText.textContent = `A picture could not be made (${m.unmade}); still sharing, trying again…`; }
     else if (m.unanswered) { shown(m.sent, m.failed, null); statusText.textContent = `LeafPeek's share is not answering (${m.unanswered}); still sharing, trying again…`; }
     else if (m.refused !== null && m.refused !== undefined) { shown(m.sent, m.failed, null); statusText.textContent = `LeafPeek refused a picture: ${m.refused}`; }
@@ -192,21 +209,22 @@ function startWorker(stream, track, surface) {
   };
   return true;
 }
-document.addEventListener("visibilitychange", () => { if (worker) worker.postMessage({visible: document.visibilityState}); });
+document.addEventListener("visibilitychange", () => { if (share && share.worker) share.worker.postMessage({visible: document.visibilityState}); });
 
-async function oneFrame(reader, video) {
+// `asked`: the frame asked for and not yet given, in `asked.pending` (Chrome gives one only when the shared picture changes).
+async function oneFrame(reader, video, asked) {
   // With MediaStreamTrackProcessor (Chrome, Edge) the frame itself tells its pixel format.
   if (reader) {
-    pending = pending || reader.read();
+    asked.pending = asked.pending || reader.read();
     let waited;
     try {
-      waited = await Promise.race([pending, new Promise(r => setTimeout(() => r("still"), AGAIN_MS))]);
+      waited = await Promise.race([asked.pending, new Promise(r => setTimeout(() => r("still"), AGAIN_MS))]);
     } catch (error) {
-      pending = null;  // ask the browser afresh next time
+      asked.pending = null;  // ask the browser afresh next time
       throw error;
     }
     if (waited === "still") return "still";
-    pending = null;
+    asked.pending = null;
     const {value: frame, done} = waited;
     if (done) return null;
     const about = {format: String(frame.format), color_space: JSON.stringify(frame.colorSpace ? frame.colorSpace.toJSON() : {})};
@@ -229,16 +247,22 @@ document.getElementById("share").onclick = async () => {
     statusText.textContent = "Sharing was not started: " + error.message;
     return;
   }
-  stopped = false;
+  if (share) {  // chosen twice: the first choice goes on
+    stream.getTracks().forEach(t => t.stop());
+    return;
+  }
+  const mine = share = {stream, worker: null, leaving: new AbortController()};
   sentTimes.length = 0;
   document.getElementById("share").hidden = true;
   const stop = document.getElementById("stop");
   stop.hidden = false;
-  stop.onclick = () => end(stream, "Sharing stopped. You can share again, or close this page.");
+  stop.onclick = () => end(mine, "Sharing stopped. You can share again, or close this page.");
   const track = stream.getVideoTracks()[0];
-  track.onended = () => { if (!stopped) end(stream, "The browser stopped sharing. Press the button to share again."); };
+  track.onended = () => end(mine, "The browser stopped sharing. Press the button to share again.");
   const surface = track.getSettings().displaySurface;  // a window, a whole screen or a tab: the view tells it to an overlay
-  if (startWorker(stream, track, surface)) return;
+  await quiet;
+  if (share !== mine) return;  // stopped meanwhile
+  if (startWorker(mine, track, surface)) return;
   // A browser that cannot send from a worker sends from the page, as before 2026-12-18.
   let reader = null, video = null;
   if (typeof MediaStreamTrackProcessor === "function") {
@@ -249,11 +273,12 @@ document.getElementById("share").onclick = async () => {
     video.srcObject = stream;
     await video.play();
   }
+  const asked = {pending: null};
   let last = null, sent = 0, failed = 0;  // the last picture, sent again while the game does not change
-  while (!stopped) {
+  while (share === mine) {
     const started = performance.now();
     try {
-      const one = await oneFrame(reader, video);
+      const one = await oneFrame(reader, video, asked);
       if (!one) break;  // sharing ended
       if (one !== "still") {
         const {canvas, about} = one;
@@ -267,18 +292,21 @@ document.getElementById("share").onclick = async () => {
       }
       if (last) {
         const about = {...last.about, visible: document.visibilityState, ...(one === "still" ? {again: true} : {})};
-        const answer = await fetch("/picture", {method: "POST", body: last.png, headers: {"Content-Type": "image/png", "X-About": JSON.stringify(about)}});
+        const answer = await fetch("/picture", {method: "POST", body: last.png, signal: mine.leaving.signal, headers: {"Content-Type": "image/png", "X-About": JSON.stringify(about)}});
+        if (share !== mine) break;
         sent += 1;
         if (answer.ok) shown(sent, failed, `the last ${last.size}${one === "still" ? ", sent again because the game's window did not change" : ""}`);
         else statusText.textContent = `LeafPeek refused a picture: ${await answer.text()}`;
       }
     } catch (error) {  // LeafPeek's share is not answering, for example while it is started again: keep the stream and try again
+      if (share !== mine) break;  // or the share was stopped, and gave its picture up
       failed += 1;
       statusText.dataset.failed = failed;
       statusText.textContent = `LeafPeek's share is not answering (${error.message}); still sharing, trying again…`;
     }
     await new Promise(r => setTimeout(r, Math.max(0, PACE_MS - (performance.now() - started))));
   }
-  if (!stopped) end(stream, "The browser stopped sharing. Press the button to share again.");
+  if (asked.pending) asked.pending.then(({value}) => value && value.close(), () => {});
+  end(mine, "The browser stopped sharing. Press the button to share again.");
 };
 </script>
