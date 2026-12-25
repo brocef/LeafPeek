@@ -474,11 +474,12 @@ class Cards:
 
     # pieces
 
+    def _sides(self, piece: Piece) -> float:
+        """What a button or a chip needs beside its text."""
+        return max(self.sizes.chip_pad, 0) if piece.click is not None or piece.fill is not None else 0
+
     def _piece_width(self, piece: Piece) -> float:
-        found = width(self.measure, piece.text, piece.font)
-        if piece.click is None and piece.fill is None:
-            return found
-        found += max(self.sizes.chip_pad, 0)
+        found = width(self.measure, piece.text, piece.font) + self._sides(piece)
         return max(found, self.sizes.hit) if piece.click is not None else found
 
     def _pieces_width(self, pieces: Sequence[Piece]) -> float:
@@ -494,7 +495,7 @@ class Cards:
         for piece in pieces:
             w = self._piece_width(piece)
             if right is not None and x + w > right:
-                text = cut(self.measure, piece.text, piece.font, max(right - x - (w - width(self.measure, piece.text, piece.font)), 0))
+                text = cut(self.measure, piece.text, piece.font, max(right - x - self._sides(piece), 0))
                 piece, w = replace(piece, text=text), max(right - x, 0)
             if piece.click is not None and used < budget:
                 bw, bh = max(w, self.sizes.hit), max(height, self.sizes.hit)
@@ -515,42 +516,57 @@ class Cards:
         return shapes, used
 
     def _fitted(self, pieces: Sequence[Piece], room: float) -> Sequence[Piece]:
-        """The pieces of a line, made to fit in `room`. Buttons stay whole and the texts give way: the first that does not fit is
-        cut, and its "…" stands for the texts after it too. Where not even the buttons fit, the line ends in a "…" at the first
-        that does not. Only a button too wide for a line of its own is cut."""
+        """The pieces of a line, texts and buttons (never filled chips), made to fit in `room`. Buttons stay whole and the texts give
+        way: the first that does not fit is cut, and its "…" stands for the texts after it too. Where the buttons and one "…" do not fit,
+        the line ends in a "…" at the first button that does not; a first button too wide for that is cut instead."""
+        room += 5e-7  # a card is as wide as its widest line, which rounding must not cut; less than `cut` allows
+        if self._pieces_width(pieces) > room:
+            pieces = [piece for piece in pieces if piece.text or piece.click is not None]  # an empty text asks for no gap
         if self._pieces_width(pieces) <= room:
             return pieces
         gap = self.sizes.column_gap / 2
         sign = Piece("…", pieces[0].font, LICHEN)
         least = self._piece_width(sign)
-        most = room if len(pieces) == 1 else room - 2 * (least + gap)  # beside a cut text and the line's own "…"
-        kept: list[Piece] = []
-        needed, texts = 0.0, False  # the buttons whole, all texts together one "…", and the gap after each
-        for number, piece in enumerate(pieces):
-            if piece.click is not None and self._piece_width(piece) > most:
-                sides = self._piece_width(piece) - width(self.measure, piece.text, piece.font)
-                piece = replace(piece, text=cut(self.measure, piece.text, piece.font, max(most - sides, 0)))
-            more = self._piece_width(piece) + gap if piece.click is not None else 0 if texts else least + gap
-            if needed + more + (least if number < len(pieces) - 1 else -gap) > room + 1e-6:
-                kept.append(sign)
+        buttons = [piece for piece in pieces if piece.click is not None]
+        if self._pieces_width([*buttons, sign] if len(buttons) < len(pieces) else buttons) > room:
+            pieces = self._ended([*pieces], sign, room)
+        stays = [piece.click is not None or piece is sign for piece in pieces]
+        texts = [piece for piece, whole in zip(pieces, stays) if not whole]
+        left = room - sum(self._piece_width(piece) + gap for piece, whole in zip(pieces, stays) if whole)
+        shown: list[Piece] = []
+        while texts:
+            piece = texts.pop(0)
+            w = self._piece_width(piece)
+            if self._pieces_width([piece, *texts]) > left and w + gap + least > left:
+                shown.append(replace(piece, text=cut(self.measure, piece.text, piece.font, min(left, w - 0.01))))  # also where it alone would fit
                 break
-            needed, texts = needed + more, texts or piece.click is None
-            kept.append(piece)
-        fits = [piece.click is not None or piece is sign for piece in kept]
-        left = room - sum(self._piece_width(piece) + gap for piece, whole in zip(kept, fits) if whole)  # for the texts and the gaps between them
-        waiting = self._pieces_width([piece for piece, whole in zip(kept, fits) if not whole])  # the texts not placed yet
-        found: list[Piece] = []
-        done = False  # whether a text was cut
-        for piece, whole in zip(kept, fits):
-            if whole or not done:
-                w = self._piece_width(piece)
-                if not whole:
-                    if waiting > left + 1e-6 and w + gap + least > left + 1e-6:
-                        done = True  # cut also where it alone would fit, since more texts come after it
-                        piece = replace(piece, text=cut(self.measure, piece.text, piece.font, min(left, w - 0.01)))
-                    waiting, left = waiting - w - gap, left - w - gap
-                found.append(piece)
+            shown.append(piece)
+            left -= w + gap
+        # each text that is shown in its place, and none for the others
+        rest = iter(shown)
+        found = [one for piece, whole in zip(pieces, stays) if (one := piece if whole else next(rest, None)) is not None]
+        if len(found) > 1 and found[-1] is sign and found[-2].click is None and found[-2].text.endswith("…"):
+            found.pop()  # the text's own stands for the rest
         return found
+
+    def _ended(self, pieces: list[Piece], sign: Piece, room: float) -> list[Piece]:
+        """The first of the pieces, whose buttons fit whole beside one "…" for the texts and `sign` at the end."""
+        gap = self.sizes.column_gap / 2
+        least = self._piece_width(sign)
+        used, texts, buttons = 0.0, False, False
+        for number, piece in enumerate(pieces):
+            if piece.click is None:
+                used, texts = used if texts else used + least + gap, True
+                continue
+            free = room - used - (gap + least if number < len(pieces) - 1 else 0)
+            w = self._piece_width(piece)
+            if w > free:
+                if buttons:
+                    return [*pieces[:number], sign]
+                pieces[number] = piece = replace(piece, text=cut(self.measure, piece.text, piece.font, free - self._sides(piece)))
+                w = self._piece_width(piece)
+            used, buttons = used + w + gap, True
+        return pieces
 
     def _line(self, pieces: list[Piece], font: Font, starts: bool, units: int = 1) -> CardLine:
         buttons = sum(p.click is not None for p in pieces)

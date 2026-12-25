@@ -676,8 +676,18 @@ def rows_stay_in_their_card(measure):
         said = [s.text for s in shapes]
         assert len(said) == len(pieces) or any(text.endswith("…") for text in said), number
         given, left = [p["button"] for p in pieces if "button" in p], [s.text for s in shapes if isinstance(s, Button)]
-        assert len(left) == len(given) or said[-1] == "…", number  # a button is left out only at the end, where the sign is
-        assert all(text == whole or whole == "w" * 40 and text.endswith("…") for text, whole in zip(left, given)), number
+        body, gap = sizes.font("body"), sizes.column_gap / 2
+        wide = lambda text: measure(text, body.size, face=body.face, weight=body.weight)  # noqa: E731
+        whole = sum(max(wide(p["button"]) + sizes.chip_pad, sizes.hit) if "button" in p else wide(p["text"]) for p in pieces) + gap * (len(pieces) - 1)
+        if whole <= room + 1e-9:  # a card is as wide as its widest row, so a row that fits often fits exactly
+            assert said == [p.get("button", p.get("text")) for p in pieces], number
+        needed = sum(max(wide(text) + sizes.chip_pad, sizes.hit) + gap for text in given) + (wide("…") if len(given) < len(pieces) else -gap)
+        if needed <= room:  # the buttons, and one "…" for the texts
+            assert left == given, number
+        else:  # they are left out only at the end, where the sign is, and only the first is ever cut
+            assert left[1:] == given[1:len(left)] and (len(left) == len(given) or said[-1].endswith("…")), number
+        signs = [isinstance(s, Text) and s.text.endswith("…") for s in shapes]
+        assert not any(a and b for a, b in zip(signs, signs[1:])), number
 
 
 def test_a_row_wider_than_its_card_keeps_every_piece_inside_and_its_buttons_whole():
@@ -693,6 +703,30 @@ def test_a_row_with_too_many_pieces_shows_the_first_ones_and_one_sign_for_the_re
     _, shapes = row_line([{"button": f"b{number:02}", "id": "b"} for number in range(20)], Sizes(1, 1))
     assert [s.text for s in shapes] == ["b00", "b01", "b02", "b03", "b04", "b05", "b06", "…"]
     assert all(isinstance(s, Button) for s in shapes[:-1]) and isinstance(shapes[-1], Text)
+
+
+def letters(kind, count):
+    return {"button": "b" * count, "id": "b"} if kind == "b" else {"text": "t" * count}
+
+
+@pytest.mark.parametrize("given, said", [
+    ("b12 t18 b12 b12 t20", ["b" * 12, "t…", "b" * 12, "b" * 12]),  # one "…" is enough for both texts
+    ("t60 b42", ["t…", "b" * 42]),  # nearly as wide as the card, and still whole beside a text
+    ("t4 b24 t24 b24", ["tttt", "b" * 24, "t" * 12 + "…"]),  # the text's own "…" also stands for the button after it
+    ("t47 t0", ["t" * 47]),  # an empty text asks for no gap
+    ("t4 b60 b5", ["…", "b" * 40 + "…", "…"]),  # a first button wider than the card is cut, not left out
+])
+def test_what_a_row_too_wide_for_its_card_shows(given, said):
+    """Letters 7.2 wide, a room of 340, 16 for a button's sides and 6 between two pieces."""
+    room, shapes = row_line([letters(one[0], int(one[1:])) for one in given.split()], Sizes(1, 1))
+    assert room == pytest.approx(340) and [s.text for s in shapes if s.text] == said
+
+
+@pytest.mark.parametrize("columns", [8, 10])
+def test_a_short_button_in_a_narrow_column_keeps_its_letter(columns):
+    """It is as wide as the least size to click, or as its column: more than its letter and its sides need."""
+    _, lines = table_lines(measure, Sizes(1, 0.6), [""] * columns, [{"cells": [cell_button("x")] * columns}])
+    assert [s.text for s in lines[0]] == ["x"] * columns
 
 
 def test_a_row_whose_last_text_is_cut_is_drawn_as_it_was():
