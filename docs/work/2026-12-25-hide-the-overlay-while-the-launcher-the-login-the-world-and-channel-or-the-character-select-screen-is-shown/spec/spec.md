@@ -1,7 +1,7 @@
 # Spec: the overlay is minimized before play
 
 Work item: `leafpeek.work/2026-12-25-hide-the-overlay-while-the-launcher-the-login-the-world-and-channel-or-the-character-select-screen-is-shown`.
-Written 2026-12-25 at the spec stage. What was measured, what was decided and what is only assumed are kept apart; assumptions are marked **(assumption)**.
+Written 2026-12-25 at the spec stage, and corrected the same day after its review (`spec/review-round-1.md`). What was measured, what was decided and what is only assumed are kept apart; assumptions are marked **(assumption)**.
 
 "The book" below is the open book on a wooden table that the game draws behind the login, "Select a world/channel" and "Select a character".
 
@@ -10,13 +10,15 @@ Written 2026-12-25 at the spec stage. What was measured, what was decided and wh
 - **Changed: `leafpeek.capabilities/apps/overlay`.** While a screen before play is shown, only the dock's small Show button is drawn. On the launcher nothing is drawn.
 - **Changed: `leafpeek.capabilities/frames/local-capture`.** The launcher's window is no longer taken for the game on the Mac.
 - **Changed: `leafpeek.capabilities/apps/displays`.** The view says whether a screen before play is shown (`before_play`).
-- **New term: `leafpeek.taxonomy/game-state/before-play`.** The time from the game's start until a character stands in the game: its opening, the book's screens, and the black pictures after them.
+- **Changed: `leafpeek.capabilities/tools/overlay`.** Automatic recordings and debug pictures leave out the screens before play.
+- **New term: `leafpeek.taxonomy/game-state/before-play`.** The time in which the game shows the book's screens, and the black pictures after them, until a character stands in the game.
 
 ## Problem
 
 - **The overlay covers the game's own buttons** on screens where there is nothing to read. It draws the full dock and cards whatever the picture shows (`leafpeek/host/screen.py:363`).
 - **The launcher is taken for the game.** `is_game` asks for the application's name and at least 800 × 600 (`leafpeek/platform/mac/windows.py:61`), and the launcher is 802 × 600. The core's log says "the game's window was found, 802×600" on 2026-12-16 and 2026-12-25. `docs/design.md` 5.3 says that the 800 × 600 limit leaves the launcher out, which is wrong.
 - **Each start of the game saves whole pictures of these screens.** An unread status bar counts as a failure after 5 seconds (`leafpeek/host/diagnostics.py`, `Failures.of`). All six debug pictures named `status_bar` in the data folder show such a screen: two the launcher, one the login with part of the login ID, one character select with names. They never left the computer, but nobody needs them.
+- **An automatic recording can begin with these screens.** It holds the 10 seconds before its moment (`leafpeek/frames/clips.py:35`, `:103`). `auto-new-level-digit-20261216-130102` begins with 15 pictures of the book, some with characters' names.
 
 ## Goals
 
@@ -24,7 +26,7 @@ Written 2026-12-25 at the spec stage. What was measured, what was decided and wh
 2. Draw nothing on the launcher, and do not read it.
 3. Never minimize it in play.
 4. Leave the player a way to open it there.
-5. Save no debug picture for the missing status bar before play.
+5. Save no picture of these screens by itself, neither as a debug picture nor in an automatic recording, wherever they can be recognised.
 
 ## Non-goals
 
@@ -70,7 +72,7 @@ The marks were tried on every stored picture: 8,229 in recordings, browser check
 | Stretch | What is seen | Length |
 |---|---|---|
 | launcher to login | a black window, then white with Nexon's logo; 96% or more of the pixels are plain black or plain white | about 10 s |
-| character select to game | a fade, then wholly black | 1 to 1.25 s |
+| character select to game | a fade, then wholly black | 1.25 to 1.5 s from the last picture of the book to the first with the status bar |
 | map change in play | wholly black, with no status bar | 1 or 2 pictures |
 
 - **The status bar is there in the first picture after the black**, in all three recordings.
@@ -84,7 +86,7 @@ The marks were tried on every stored picture: 8,229 in recordings, browser check
 
 ### Time
 
-The marks take 0.04 to 0.05 ms, and the test for a plain picture 0.4 ms (one pixel in 16, at 1366 × 768). The search for the status bar, which comes first, takes 0.02 ms where the bar is.
+The marks take 0.04 to 0.05 ms. The search for the status bar, which comes first, takes 0.02 ms where the bar is.
 
 ## Design
 
@@ -94,8 +96,7 @@ Asked in this order, so that play costs nothing more:
 
 1. **Game**: the status bar's panel was found, or answers `covered`.
 2. **Book**: at least three of the four marks reach 0.9. One can then be covered by the hand or a window.
-3. **Plain**: at least 90% of the pixels are within 2 of black, or within 2 of white.
-4. **Something else.**
+3. **Something else**, wholly black pictures among them.
 
 **Where the marks are looked for:** only where they were seen. The picture is 1366 wide and 768 tall, or up to 40 taller, as a browser sends a window with its title bar; the marks are placed from the bottom. A picture of exactly twice that, as a browser sends from a Retina screen, is halved first.
 
@@ -103,21 +104,23 @@ Asked in this order, so that play costs nothing more:
 
 ### 2. From pictures to "before play"
 
-One flag, kept by the engine, `False` at first and for each new window:
+One flag, `before_play`, kept by the engine, `False` at first and for each new window:
 
 | Picture | The flag |
 |---|---|
 | game | off, at once |
 | book | on, at once |
-| plain, as the first pictures of a window | on: the game's opening |
-| plain, later | stays as it is: a map change in play does not minimize the overlay, and the black before the game does not bring it back |
 | something else, while on | off after 2 seconds of such pictures, at least two of them |
-| something else, while off | stays off |
+| something else, while off | stays off: a map change in play does not minimize the overlay |
 | no picture | stays as it is; a window that is gone or replaced begins anew |
 | the last picture sent again, or one sent in parts | only "game" counts; otherwise it stays as it is |
 
 - **One picture is enough for the book.** The distance between 0.9 and 0.213 leaves no room for a chance match, and a second picture would only cost a quarter of a second.
-- **The 2 seconds are for a status bar that cannot be read**, such as under UI Size Default. Without them the overlay would stay minimized for the whole session. They also bridge the one nearly black picture of the fade, which is neither book nor plain.
+- **The 2 seconds are for a status bar that cannot be read**, such as under UI Size Default. Without them the overlay would stay minimized for the whole session. They also bridge the black before the game: 1.5 seconds at the most, in three recordings.
+- **Black pictures need no rule of their own.** On a slower computer the black could last longer than 2 seconds; the overlay would then come back that much too early, over a black picture.
+- **The game's opening is not counted as before play.** For about 10 seconds the overlay lies over a black or white window with Nexon's logo, which has no buttons.
+
+**Kept with the picture.** The flag stands in `Looked` (`leafpeek/engine/loop.py:61`), so it is always of the same picture as the areas beside it. `Looked` also says whether this window has shown a status bar yet (`played`), for section 6.
 
 ### 3. What "minimize" means
 
@@ -128,7 +131,8 @@ One flag, kept by the engine, `False` at first and for each new window:
 - **Not gone altogether**, since a player must be able to reach Settings and Shut down, and see the dot of a warning.
 - **It is separate from the player's own Hide.** One who hid it stays hidden in play; one who did not gets it back.
 - **Show opens it for this stretch before play.** It stays open until the game is in sight. The next time, it is minimized again.
-- **Hide there** minimizes it again, and changes nothing for play.
+- **Hide there** minimizes it again, and changes nothing for play. The same goes for "Hide all drawings" in the settings window, which sets `hidden` too (`screen.py:234`).
+- **So before play only Show and Hide of this stretch count, and in play only the player's own Hide.** One who hid the overlay in play can open it at the login, and finds it hidden again in play.
 - An open settings window is closed when the overlay is minimized by itself. A countdown for a capture goes on.
 - The dock keeps the player's place. Without one it stands at (182, 6), above the book's sign, which begins at row 92.
 
@@ -136,7 +140,9 @@ One flag, kept by the engine, `False` at first and for each new window:
 
 ### 4. The view
 
-`view()` gets `before_play`, true or false. The overlay acts on it; `leafpeek overlay`, also with `--page`, gets it with the rest of the view. A host that does not send it gives today's behaviour. `placing.bare` drops it, since what the page last showed says nothing once it stopped.
+`view()` gets `before_play`, true or false. The overlay acts on it; `leafpeek overlay`, also with `--page`, gets it with the rest of the view. A host that does not send it gives today's behaviour.
+
+`placing.bare` keeps it: a view that still comes in is of the game as it is now, also while the window is being resized (`settling`), so the full dock does not flash up. Only an overlay whose page went silent drops it (`_without_view`, `leafpeek/tools/overlay.py:255`), since what the page last showed says nothing any more.
 
 ### 5. The launcher
 
@@ -146,24 +152,35 @@ One flag, kept by the engine, `False` at first and for each new window:
 
 This touches `leafpeek/platform/`, so the merge is named to the owner.
 
-### 6. Debug pictures
+### 6. What is saved by itself
 
-While `before_play` is on, a missing status bar is no failure, and its 5 seconds do not run.
+**Debug pictures**
+
+- While `before_play` is on, nothing counts as a failure, and no failure's 5 seconds run.
+- A missing status bar is no failure either until this window has shown one (`played`). This covers the opening, and the first login at every size.
+
+**Automatic recordings** (a level-up, a death, a level that does not read)
+
+- They leave out every picture from before play, and every one from before this window first showed its status bar. This holds for the 10 seconds before the moment and for the 15 after it.
+- What the player asks for stays whole: Capture, a collection task's recording, and `--record`.
+
+**What is left.** Where the book is not recognised (section 1), a player who logs **out** to the login can still have a picture of it saved: a debug picture after 5 seconds, or the end of a recording whose moment was less than 15 seconds before. `docs/privacy.md` says so. It ends for each size whose places are measured.
 
 ## Acceptance criteria
 
 1. Replaying `login-channel-2026-12-25`, `before_play` is on from picture 1 to 122 and off from 123 on.
 2. Replaying `auto-new-level-digit-20261216-130102`, it is on from picture 1 to 20 and off from 21 on.
-3. Replaying `game-restart`, it is on from picture 479 (the new window's first) to 551, and off from 552 on.
+3. Replaying `game-restart`, it is off until picture 517, on from 518 (the first of the book) to 551, and off from 552 on.
 4. It is never on while replaying `map-change-1` to `-4`, `gains-bright`, `gains-bright-2` and `auto-new-level-digit-20261211-113610`, which hold black pictures of map changes.
 5. Made-up pictures give each row of the table in section 2, with a clock that the test moves.
 6. The marks are found with any one of them painted over, and not with two.
 7. They are found in `chrome_like` pictures at 1×, at 1× with 28 rows above, and at 2×.
 8. A picture of another size than those of section 1 never sets the flag by its book.
-9. With `before_play` true, `Screen.shapes` gives the same shapes as after Hide; a click on Show gives everything; after false and true again it is minimized once more; a `Screen` that the player hid before stays hidden after it.
-10. A view without `before_play` gives the same shapes as today.
+9. With `before_play` true, `Screen.shapes` gives the same shapes as after Hide; a click on Show gives everything; after false and true again it is minimized once more; a `Screen` that the player hid in play gives everything after Show before play, and is hidden again once `before_play` is false; "Hide all drawings" pressed before play minimizes it and leaves nothing hidden in play.
+10. A view without `before_play` gives the same shapes as today. `bare` keeps the view's value, and the view of a page that went silent has none.
 11. `windows.choose` gives None for an 802 × 600 window of the application, the game's when both are there, and still the game's at 800 × 628.
-12. No debug picture is asked for in 60 seconds of book pictures; one is asked for after 5 seconds of play without a status bar, as today.
+12. No debug picture is asked for in 60 seconds of book pictures, nor in 60 seconds of a new window that never showed a status bar. One is asked for after 5 seconds without a status bar in a window that had shown one, as today.
+    An automatic recording asked for 3 seconds after the login holds no picture from before play, and one that runs on into a login ends without it. A capture, a task's recording and `--record` hold them all.
 13. In play, a picture with its status bar takes no measurable time more. One without it takes at most 1 ms more at 1366 × 768.
 14. The committed marks are cut pieces without a name, an ID or a logo.
 
@@ -171,6 +188,6 @@ While `before_play` is on, a missing status bar is no failure, and its 5 seconds
 
 - **The game redraws the book** (a season, a new version). Then the overlay stays as it is today. Version 3.1.0 is what was measured.
 - **The overlay in the picture.** Sharing a whole screen puts LeafPeek's own drawings into the picture; three marks of four allow for one that is covered. Such a share gets no drawings on the game anyway.
-- **Started in a black moment of a map change,** LeafPeek begins minimized, for the second until the status bar is seen.
+- **A status bar that never reads in a window** (such as under UI Size Default) gives no debug picture any more. A player who reports it can still use Capture.
 - **Windows' own pictures of the book were never seen.** The game's art is the same there elsewhere **(assumption)**; if not, nothing is recognised.
 - **`leafpeek record` can no longer record the launcher,** since it uses the same choice of window. Nothing needs that now.

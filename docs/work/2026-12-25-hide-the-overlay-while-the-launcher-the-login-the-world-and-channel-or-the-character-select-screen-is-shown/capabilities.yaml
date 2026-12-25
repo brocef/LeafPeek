@@ -4,6 +4,7 @@ changed:
   - leafpeek.capabilities/apps/overlay
   - leafpeek.capabilities/apps/displays
   - leafpeek.capabilities/frames/local-capture
+  - leafpeek.capabilities/tools/overlay
 removed: []
 taxonomy:
   new:
