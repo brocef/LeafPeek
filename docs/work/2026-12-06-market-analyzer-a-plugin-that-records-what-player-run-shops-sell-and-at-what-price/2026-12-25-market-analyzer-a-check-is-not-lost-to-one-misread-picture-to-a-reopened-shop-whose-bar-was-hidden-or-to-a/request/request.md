@@ -62,3 +62,20 @@ Only fault E is built now. The spec and plan are to be cut to this before the bu
 - E uses the same comparison as `Numbers.agree`, so that there is one meaning of "the same piece".
 - Accepted: where a (+5) piece takes the place of a (+6) one with the same price, stats and enhancements left, and is hovered with its name unread, the check still says (+6).
 - If A is ever built, it must not undo a change that one or more removals can explain.
+
+## Decided 2026-12-25, after E was built and measured
+
+E is not built either. This replaces the row of E above, so nothing of this item is built now. B and C are counted again once the scroll bar is read through descriptions; the item stays open for that.
+
+E was built in `Checks._take` alone, with the comparison of `Numbers.agree`, and taken out again. 60 random shops a line were played, of 1 to 7 pages, with alike rows rare, common and every row: 21 lines for each row of the table. Names did not read in 40 of 100 hovers.
+
+| All 21 lines | Rows that ask though hovered | Wrong checks | Checks without (+N) |
+|---|---|---|---|
+| Every name read | 10,817, then 10,817 | 2,000, then 2,000 | none |
+| Names unread | 12,819, then 11,771 | 1,870, then 1,936 | 37,203, then 29,621 |
+| Names unread, and pieces that differ in (+N) alone | 12,877, then 11,736 | 1,530, then 1,737 | 37,149, then 29,552 |
+
+- **Wrong checks rose in 5 of 21 lines,** at most from 199 to 227, and in 9 of 21 with pieces that differ in (+N) alone, at most from 40 to 69.
+- **Why:** 98 checks were newly wrong in those 5 lines. All 98 rows asked before, and 97 are just as wrong when every name reads. Today the poorer check looks like a changed piece in a later visit, so its row asks, and sometimes that is luck.
+- **A narrower rule,** which keeps only a fuller check made in the same visit, rose too: from 199 to 224 with four pages.
+- **Why it isn't worth that:** the name did not read in 3 of 306 stored pictures, and not in 40 of 100. In play E saves next to nothing, and a wrong check is worse than a hover too many.
