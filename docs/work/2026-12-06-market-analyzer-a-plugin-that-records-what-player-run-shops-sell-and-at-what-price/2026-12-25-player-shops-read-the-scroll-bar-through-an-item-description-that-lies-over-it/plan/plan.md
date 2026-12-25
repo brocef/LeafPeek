@@ -70,7 +70,11 @@ If a test here asks for another change in a plugin, stop: the spec says that non
 
 Files: `tools/measure_shop_bar.py` (new), `tests/test_measure_shop_bar.py` (new).
 
-- **Real pictures:** folders in, counts out: places read with today's rule alone, with both, and those that differ. With `--truth FILE` it compares with known places. It never prints a name.
+- **Real pictures:** folders in, with pictures at any depth; counts out, for each folder by itself and together: places read with today's rule alone, with both, and those that differ. `--leave-out FOLDER` passes a folder over.
+  With `--truth FILE` it compares with known places.
+- **Pictures with the same pixels of the bar are counted once** (`--once`), and a damaged picture is counted and passed over.
+- **`--list`:** for each picture in which the two differ, its file name, today's place and the new one. Nothing else of a picture is ever printed.
+- **`--crops FOLDER`:** the bar's 25 columns alone of each of these pictures, with the new place marked, for a look by eye. The folder is named by the caller and refused inside the repository.
 - **Made-up ones:** `--made N` for boxes, hands, solid covers and covers of the whole track, with today's rule beside it.
 - Criteria 1, 2, 5 and 12, **with the built rule, which compares all 187 places,** and not with the trial, which compared the best 12. The time is taken with nothing else running.
 - **Time in a browser's own Python,** with the Chromium and the downloads that `tests/test_reader_in_browser.py` uses. The aim is 10 ms a picture; the round says what it is.
@@ -80,12 +84,20 @@ The numbers go into the item's `implement/round-1.md`, and into the documents of
 
 ## 7. The recordings on Windows, before the merge
 
-**The merge waits for this step.** No picture from there had a part in the limits, and no exact picture of a box from Windows has been measured. The orchestrator has it run by the Windows session, on this branch, in one line, with `FOLDER` a folder of recorded pictures:
+**The merge waits for this step.** No picture from there had a part in the limits, and no exact picture of a box from Windows has been measured. The orchestrator has the Windows session run it on this branch.
 
-    .venv\Scripts\python tools\measure_shop_bar.py FOLDER
+What is there (counted by that session): 493 own captures with a player's shop. 205 have a description over the bar, 107 of them with different pixels, and 46 of those are unread today.
+They lie in `recordings`, `debug`, `reports` and `tasks`. `browser-check/player-shops-20261219` is left out or read by itself: its own captures were taken beside the browser's pictures on which the limits were set.
 
-- It counts the places read with today's rule alone and with both, and those that differ. Any that differ stop the merge.
-- `--list` names each picture whose place is new, with the place, so that a person can look at it.
+In PowerShell, from the worktree's top folder, in one line, where `DATA` is the data folder and `LOOK` a new folder outside the repository:
+
+    & "MAIN_TREE\.venv\Scripts\python.exe" tools\measure_shop_bar.py "DATA\recordings" "DATA\debug" "DATA\reports" "DATA\tasks" --font-set windows --once --list --crops "LOOK"
+
+**It passes when all of these hold:**
+
+- no place that is read today changes;
+- none of the new places is wrong by eye, in the crops;
+- the number that stays unread is reported. It has no limit of its own.
 
 ## 8. Documentation Sync
 
