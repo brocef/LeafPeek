@@ -50,6 +50,9 @@ For whoever shows one, a remembered count included. In doubt it is hidden.
 
 **What stays possible, for at most those 10 seconds:** a use, move or sale under the cover, and another NPC's shop opened between two pictures with the same rows in sight.
 
+**Mended on 2026-12-24** by the item `2026-12-24-the-debugger-draws-no-old-item-…`: the Debugger goes by rules 1 to 4, but while `inventory_part` or the mesos do not read it lets the places that agree decide, since what covers
+those often covers slots too. The next lines say how it was.
+
 **The Debugger does less.** It keeps old items while the tab or the part does not read, takes an empty slot as a sign, does not look at the mesos, and has no limit in time. It breaks rule 3 on 11 slots of these pictures: an item without a name lies there in plain view, and the old one is drawn.
 
 ## Counts stay honest

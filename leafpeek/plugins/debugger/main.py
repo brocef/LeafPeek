@@ -59,19 +59,31 @@ class Remembered:
     def keep(self, name: str, tab: Any, others: tuple, picture: list, in_view: Sequence[bool], read_at: float, shifts: Iterable[int] | None = None) -> list[covered.Kept]:
         """The rule of `leafpeek.helpers.covered`, and four of the Debugger's own, since these lists have no title and change under the cover:
 
-        - while the tab does not read nothing old is drawn, and the memory waits for a picture in which it does;
+        - while the tab does not read, or no item does, nothing old is drawn: the memory waits, unless the picture speaks against it;
         - `others`, which say as well that the list is another one or has changed, count from when each was last read: one that is covered now and then reads otherwise is a change;
         - empty places that agree do not say that the list stood still;
         - a place in plain view (`in_view`) that does not read never shows what was there, which is forgotten."""
-        if tab is None:
-            return [(entry, place, read_at, False) for entry, place in picture]
-        memory, key = self.memories.get(name), (tab, *others)
-        if covered.unmoved(memory, key, picture, _same, shifts) and any(not now.get("empty") for now, _ in covered.pairs(memory.places, picture, 0)):
-            key = tuple(then if now is None else now for now, then in zip(key, memory.key))
-            memory.places = [(None, *place[1:]) if seen and entry is None else place for (entry, _), place, seen in zip(picture, memory.places, in_view)]
+        memory, key = self.memories.pop(name, None), (tab, *others)
+        if memory is not None:
+            pairs = covered.pairs(memory.places, picture, 0)
+            if (len(memory.places) != len(picture) or any(None not in (now, then) and now != then for now, then in zip(key, memory.key))
+                    or not all(_same(now, then) for now, then in pairs)):
+                memory = None
+            else:
+                key = tuple(then if now is None else now for now, then in zip(key, memory.key))
+        waits = tab is None or memory is not None and not any(entry and not entry.get("empty") for entry, _ in picture)
+        if waits:
+            kept = [(entry, place, read_at, False) for entry, place in picture]
+            if memory is None:
+                return kept
+            memory.key = key
         else:
-            memory = None
-        self.memories[name], kept = covered.remember(memory, key, picture, read_at, _same, _complete, shifts)
+            if memory is not None and all(now.get("empty") for now, _ in pairs):
+                memory = None
+            memory, kept = covered.remember(memory, key, picture, read_at, _same, _complete, shifts)
+            kept = [(None, one[1], read_at, False) if seen and entry is None else one for (entry, _), one, seen in zip(picture, kept, in_view)]
+        memory.places = [(None, *place[1:]) if seen and entry is None else place for (entry, _), place, seen in zip(picture, memory.places, in_view)]
+        self.memories[name] = memory
         return kept
 
     def forget(self, value: str) -> None:
