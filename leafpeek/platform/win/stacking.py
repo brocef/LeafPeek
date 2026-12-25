@@ -4,7 +4,8 @@ it is tested on any computer.
 The contract (design 12.8): the overlay stays above the game when it is clicked, and lies below any other program's window that
 covers it. So when nothing covers the game both windows are topmost, and when something does they lie directly above the game:
 beneath the first visible window above it that is not ours (`R`), or, when `R` is topmost, beneath it at the top of the windows
-that are not. Hidden windows are passed over: they cover nothing, and Windows refuses (access denied, measured 2026-12-21) to place
+that are not. Another LeafPeek's overlay over the same game is passed over: two overlays that took each other for a cover would each place
+themselves beneath the other at every drawing (measured 2026-12-24). Hidden windows are passed over too: they cover nothing, and Windows refuses (access denied, measured 2026-12-21) to place
 ours beneath the real game's own hidden text-input windows, which lie directly above it. The
 game's window is only ever read, never named to a call that changes a window: the canvas walks the windows above it upwards and
 reads each one's properties. A walk that did not reach the top (its limit, a window met twice, or a window gone during the
@@ -26,7 +27,7 @@ LONGEST = 1000  # steps of the walk upwards: GetWindow's documentation warns tha
 @dataclass(frozen=True)
 class Above:
     """A window above the game, as read from Windows: its handle, whether it is visible, minimized, cloaked, lets clicks through
-    (`WS_EX_TRANSPARENT`) or is topmost (`WS_EX_TOPMOST`), and its visible rectangle (None when it could not be read)."""
+    (`WS_EX_TRANSPARENT`), is topmost (`WS_EX_TOPMOST`) or is another LeafPeek's overlay, and its visible rectangle (None when it could not be read)."""
 
     handle: int
     visible: bool = True
@@ -35,6 +36,7 @@ class Above:
     click_through: bool = False
     topmost: bool = False
     rect: Rect | None = None
+    overlay: bool = False
 
 
 @dataclass(frozen=True)
@@ -92,9 +94,9 @@ def _overlaps(area: Rect, other: Rect) -> bool:
 
 
 def covers(window: Above, game_area: Rect, own: set[int]) -> bool:
-    """Whether this window above the game covers it: not ours, visible, not minimized or cloaked, takes clicks, and overlaps the
+    """Whether this window above the game covers it: not ours or another LeafPeek's, visible, not minimized or cloaked, takes clicks, and overlaps the
     game's drawing area by at least 8 pixels each way."""
-    return (window.handle not in own and window.visible and not window.minimized and not window.cloaked
+    return (window.handle not in own and not window.overlay and window.visible and not window.minimized and not window.cloaked
             and not window.click_through and window.rect is not None and _overlaps(game_area, window.rect))
 
 
@@ -103,8 +105,8 @@ def covered(game_area: Rect, above: Iterable[Above], own: set[int]) -> bool:
 
 
 def reference(above: Iterable[Above], own: set[int], game: int) -> Above | None:
-    """`R`: the first visible window above the game that is not ours. Never the game itself."""
-    return next((window for window in above if window.visible and window.handle not in own and window.handle != game), None)
+    """`R`: the first visible window above the game that is not ours or another LeafPeek's. Never the game itself."""
+    return next((window for window in above if window.visible and not window.overlay and window.handle not in own and window.handle != game), None)
 
 
 def placement(is_covered: bool, ref: Above | None, game_topmost: bool = False) -> Placement:
@@ -118,6 +120,6 @@ def placement(is_covered: bool, ref: Above | None, game_topmost: bool = False) -
 
 def in_place(above: list[int], drawing: int, controls: int, controls_topmost: bool, placed: Placement) -> bool:
     """Whether our two windows already lie directly above the game, drawing then controls, and controls is topmost or not as
-    the placement wants, so that nothing needs moving. `above` is without the hidden windows, which may lie between."""
+    the placement wants, so that nothing needs moving. `above` is without the hidden windows and another LeafPeek's, which may lie between."""
     wanted = isinstance(placed, Topmost) or (isinstance(placed, Beneath) and placed.topmost)
     return above[:2] == [drawing, controls] and controls_topmost == wanted
