@@ -3,5 +3,8 @@
   "framework": "nextjs",
   "regions": ["pdx1"],
   "installCommand": "",
-  "buildCommand": "node scripts/build.mjs"
+  "buildCommand": "node scripts/build.mjs",
+  "schedules": {
+    "hourly": { "schedule": "0 * * * *", "path": "/health", "requestMethod": "GET" }
+  }
 }

@@ -1,0 +1,9 @@
+new:
+- leafpeek.capabilities/official-web-app/told-of-feedback
+changed:
+- leafpeek.capabilities/official-web-app/read-feedback
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

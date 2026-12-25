@@ -150,8 +150,8 @@ def _no_shop(why: str, days: int) -> dict[str, Any]:
     return {"open": False, "why": why, "seller": None, "title": None, "own": False, "days": days, "rows": []}
 
 
-def _deals(n: int, kind: str) -> str:
-    return f"{n} {kind} deal{'s' * (n != 1)}"
+def _deals(good: int, bad: int) -> str:
+    return f"{good} good and {bad} bad deal{'s' * (bad != 1)}"
 
 
 Edges = tuple[float, float, float, float]  # a rectangle's left, top, right and bottom, in the picture's pixels
@@ -484,8 +484,12 @@ class Analyzer:
         if self.store.unread != self._logged:
             self._logged = self.store.unread
             print("the records can be read again" if self._logged is None else f"the records cannot be read at the moment: {self._logged}")  # to the log
-        title = "Market Analyzer, until it stops" if self.store.until else "Market Analyzer"  # first, since the overlay's panel can cut the line's end
-        yield Row("Market Analyzer" if counted is None else f"{title}: {counted[0]} shop visits, {counted[1]} listings kept")
+        # The card's title says whose line it is. At its usual width a line has room for `under_mouse.LETTERS` letters (tests/test_market_card_width.py)
+        if counted is None:
+            yield Row("Market Analyzer")
+        else:
+            visits, listings = counted[0], f"{counted[1]} listing{'s' * (counted[1] != 1)}"
+            yield Row(f"Until it stops: {visits} visit{'s' * (visits != 1)}, {listings}" if self.store.until else f"{_shop_visits(visits)}, {listings} kept")
         for problem in self.problems(wrong):
             yield Row(problem, colour=RED)
         yield from shown
@@ -621,7 +625,7 @@ class Analyzer:
         if no_deals or unread:  # with a price that could not be read, nobody knows how many deals there are
             yield plain
         else:
-            yield from by_choice({choice: [Row(f"{seller}'s shop: {_deals(good_ones, 'good')}, {_deals(bad_ones, 'bad')} on screen", colour=GREEN) if choice[0] else plain]
+            yield from by_choice({choice: [Row(f"{seller}'s shop: {_deals(good_ones, bad_ones)}", colour=GREEN) if choice[0] else plain]
                                   for choice, (good_ones, bad_ones) in counts.items()})
         if told:
             yield When(told, deals=True)

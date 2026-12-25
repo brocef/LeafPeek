@@ -31,8 +31,8 @@ function certificate(): { key: Buffer; cert: Buffer } {
   }
 }
 
-/** A request at the server's own address: the method and the path, its headers, its body, and all that it holds as one text. */
-type Asked = { what: string; method: string; path: string; headers: IncomingHttpHeaders; body: string; whole: string };
+/** A request at the server's own address: the method and the path, its headers, its body as bytes and as text, and all that it holds as one text. */
+type Asked = { what: string; method: string; path: string; headers: IncomingHttpHeaders; bytes: Buffer; body: string; whole: string };
 
 export class Front {
   /** Where Next.js listens. A test changes it when it starts another. */
@@ -73,9 +73,9 @@ export class Front {
 
   #note(from: IncomingMessage): void {
     const { method, url, headers } = from as { method: string; url: string; headers: IncomingHttpHeaders };
-    const asked = { what: `${method} ${url}`, method, path: url, headers, body: "", whole: JSON.stringify([from.url, from.rawHeaders]) };
+    const asked = { what: `${method} ${url}`, method, path: url, headers, bytes: Buffer.alloc(0), body: "", whole: JSON.stringify([from.url, from.rawHeaders]) };
     this.asked.push(asked);
-    from.on("data", (piece) => { asked.body += piece; asked.whole += piece; });
+    from.on("data", (piece) => { asked.bytes = Buffer.concat([asked.bytes, piece]); asked.body += piece; asked.whole += piece; });
   }
 
   #answer(from: IncomingMessage, to: ServerResponse): void {

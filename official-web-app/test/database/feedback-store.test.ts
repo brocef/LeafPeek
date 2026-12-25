@@ -18,7 +18,7 @@ afterAll(async () => {
   await pool?.end();
   await database?.[Symbol.asyncDispose]();
 });
-beforeEach(() => database.ask("truncate players, feedback"));
+beforeEach(() => database.ask("truncate players cascade"));
 
 const one = (more: Partial<Feedback> = {}): Feedback => ({ id: randomUUID(), account: randomUUID(), kind: "problem", words: "It does not read.", details: readDetails({ site: "a" }), ...more });
 const count = async (where = "true") => Number((await database.ask(`select count(*) from feedback where ${where}`))[0].count);
@@ -148,7 +148,7 @@ it("an account's list holds its own alone, newest first, as it was typed", async
   await saveFeedback(pool, one());
   const sent = await feedbackOf(pool, account);
   expect(sent.map(({ words }) => words)).toEqual([words, "x", "x"]);
-  expect(sent[0]).toEqual({ day: expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/), kind: "problem", words, state: "new" });
+  expect(sent[0]).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), picture: false, day: expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/), kind: "problem", words, state: "new" });
 });
 
 it("the operator lists what is new, oldest first, reads one, and sets its state", async () => {

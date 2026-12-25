@@ -62,6 +62,9 @@ Equipment that takes no scrolls is priced by its name, like other items. A name 
 
 Each of these can be hidden: open Settings on the game, choose the Market Analyzer, and turn off Deals, Values, Own prices or Checks. Its web page and its records stay the same.
 
+Its card on the game says how much is recorded, `85 shop visits, 426 listings kept`, and in another player's shop how many deals there are: `ShopSeven's shop: 2 good and 2 bad deals`.
+Only the rows on screen are counted, so the numbers change when you scroll the list. `Until it stops: 85 visits, 426 listings` means that the records' file could not be opened: what is recorded now is lost when the Market Analyzer stops.
+
 Its card on the web page's Overview lists the rows of the open shop that are in sight, in the shop's order, each with its percent and its price for one. Only a price that reaches your good or bad deal setting is green or red there,
 `hover` stands where a row still waits for your mouse, and a violet row is covered now and shown as it was last read.
 

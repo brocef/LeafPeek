@@ -21,7 +21,7 @@ Decided by the owner on 2026-12-22.
 
 - LeafPeek's rules about the game (section 2 of LeafPeek's design) hold here unchanged.
 - It talks to Supabase, to Discord and to players' browsers, and to nothing else.
-- **It receives no picture of the game, and nothing of what is read** but the details that a player sends along with a problem ("Feedback"). The player's own browser reads the window that the player chose.
+- **It receives no picture of the game, and nothing of what is read,** but the details that a player sends along with a problem, and one picture if they add it ("Feedback"). The player's own browser reads the window that the player chose.
 
 ## The server
 
@@ -30,7 +30,7 @@ Decided by the owner on 2026-12-22.
   app can also run where no standing connection is possible.
 - **What Next.js handles badly never reaches it** (`app/only-ours.ts`): requests that would fill the log or keep a connection for ever.
 - **A request may bring 100,000 bytes at most, and must say how many it brings.** Any other is answered 404. Since there is a `proxy.ts`, Next.js reads the whole of a body into its memory before
-  a route is asked, and writes to the log about one of more than 10 MB. The largest form of ours, that of feedback, has 60,000 bytes; every other one 1,000.
+  a route is asked, and writes to the log about one of more than 10 MB. The largest form of ours, that of feedback, has 60,000 bytes; every other one 1,000. One address takes 2,600,000: the picture of a problem.
   On Vercel a body may come without its length, since nothing says whether Vercel hands the length on. `app/form.ts` reads a form only up to its own limit, whatever its length is said to be.
 
 ## The pages
@@ -273,9 +273,29 @@ What a player reports or suggests. The page is `app/(player)/Feedback.tsx` with 
 - **The table has no check on a player's text.** Postgres would write a row that it refuses into its log, so all of it is looked at before.
 - **The profile's list waits for a button,** since going to a page asks the server for nothing.
 - **Whoever runs the site reads it by a command** (`npm run site -- feedback`), which shows a player's text as text only.
+- **Whoever runs the site is told in a Discord channel of their own** that something new has come (`shared/feedback-telling.ts`), when `LEAFPEEK_DISCORD_WEBHOOK` holds the address of that channel's webhook: an address that takes messages for this one channel. Without the setting nothing is sent.
+  - **The message holds numbers and fixed words alone:** how many problems and ideas came since the last one. The question to the database asks for nothing else of a report, so nothing of a player can get into the message or the log.
+  - **Sending a report has no part in it.** `/health` answers first, and then looks whether there is news. At the official site Vercel asks for it once an hour, so the message comes within about an hour and a quarter.
+  - **At most one message in 40 minutes,** and none for 6 hours after one that failed, since Discord asks not to go on calling a webhook that is gone. A process asks the database at most once a minute.
+  - **The table `feedback_telling` has one row:** when the last message was begun, and up to when all is told. Whoever begins one notes it in the same statement that finds the news, so of several calls at once one sends.
+  - **A report counts once it is a minute old,** so that one which is just being saved is not passed over.
+  - **Told is only what Discord confirms.** When its answer is lost, the same news can come twice. The operator's command says for a day that the last message was not confirmed.
+  - **Why not another way:** mail needs an account at one more company. A webhook of Supabase's would hand on the player's words. Vercel tells of its own events only. The operator's computer sleeps at times, and nobody would notice.
 - **An AI assistant from Anthropic may read problems** (decided by the owner, 2026-12-24), at the official site only. Ideas were no part of that decision, so the notice leaves them out. The form says so beside a problem, and the notice says what it gets.
 - **Whether it may read this one stands in the details, as `ai_may_read`.** The page adds it when its form has said so. A date could not tell: a tab opened before the notice changed still shows the old form, and sends without it.
   The command says it of each, and `feedback for-assistant` lists no other.
+- **A problem can bring one picture of the game** (`app/(player)/report-picture.ts`, `ReportPicture.tsx`). The library's reader takes it, only of a window that is shared alone, and covers all that LeafPeek does not know to be harmless (LeafPeek's `docs/design.md`, 12.5).
+  - **The player sees what would be sent,** can add one frame out of the rest of the picture, and cover what they like. The file is made of the very pixels that the page shows. While the player chooses the frame they see more than would be sent, so the report waits until they have.
+  - **"Look for names yourself" stands at every frame,** since a shop that LeafPeek does not find can lie there.
+  - **The report's details are taken again at the picture's moment,** so that both say the same.
+  - **It lies in the page's memory alone,** and is gone when the player goes to another page of the site. Delay and sound are remembered in `localStorage`, for each player, and go with their data.
+  - **It goes after its report, in a request of its own,** so a picture that fails never costs the report. Account and report stand in two headers and not in the address, which would go into the logs. When no answer comes, the page can send it again for the same report; whoever leaves it out then has it deleted, since it can have been saved.
+  - **Whose report it is, and whether it may have a picture,** is asked of the database before the file is unpacked.
+  - **A file is read before it is kept** (`shared/png.ts`): a PNG as a canvas writes it, unpacked no further than its size says. Only its header, its pixels and its end are written anew, so no text or second picture goes along.
+  - **The table `feedback_pictures`** (`shared/picture-store.ts`) holds the pictures. A report takes one, within an hour, and no other after that was deleted: `feedback.had_picture` remembers it. It goes with its report and so with the account, by Postgres itself. It also goes when the report becomes `done` or `declined`, in the same transaction, and 25 days after it came: the notice promises 28 at the most, so nothing is late when the looks fail for two days.
+  - **`/health` looks for old ones.** Docker asks it all the time, and Vercel once an hour (`vercel.json`). Anybody may ask it, and it can delete nothing before its day.
+  - **Limits:** 3 pictures of an account and 100 MB for the site, kept at a time, counted behind the same lock as the reports.
+  - **A picture goes by its report's mark** `ai_may_read`: the operator's command gives no path of any other unless a person says that they look themselves.
 
 ## The privacy notice
 
@@ -470,6 +490,8 @@ It runs at Vercel and Supabase, and none of the containers is there. [official-s
 
 ## What reviews changed
 
+- **Telling whoever runs the site (2026-12-24).** The review of the spec found that Discord takes the message only when it says that it is JSON, and that every test could have passed without that. So the tests' server refuses anything else too. It also
+  found that the command would have gone on naming a failure that nobody can do anything about any more.
 - **The official site (2026-12-23).** The reviews found that strangers were asked for only after the database had been changed, that a failure after the switch was told as if the site were as before, and that `prepare`
   went on without Supabase's key.
 - **Supabase in place of Better Auth (2026-12-23).** The owner decided that as much as possible is done by Vercel and Supabase. The reviews of the spec found that Supabase asks Discord for the

@@ -12,6 +12,7 @@ covered in it, and was read before on the page it stands on, is one of these:
 
 The true page comes from the scroll bar: read in that picture, or read alike in the nearest pictures before and after that read it, where no row read in between
 speaks against it. **No seller, title or item is ever printed**, and nothing is written.
+A picture that cannot be opened is left out, and told by its number. A folder that is not there, or has no pictures, stops the count.
 
     .venv/bin/python tools/count_remembered.py FOLDER [FOLDER ...] [--apart 3] [--font-set windows|crossover]
 
@@ -31,7 +32,7 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
-from count_hovers import EXTENSIONS, Read, read  # noqa: E402
+from count_hovers import EXTENSIONS, Read, left_out, read, with_pictures  # noqa: E402
 
 from leafpeek.engine.state import GameState  # noqa: E402
 from leafpeek.host.plugins import plain  # noqa: E402
@@ -65,7 +66,7 @@ def play(pictures: Iterable[Read]) -> list[Picture]:
     analyzer, game, window = Analyzer(clock=lambda: clock[0]), GameState(EXTENSIONS), mock.MagicMock(id=1)
     analyzer.open(Store(":memory:"))
     state = None
-    for taken, found, areas in pictures:
+    for taken, found, areas, *_ in pictures:
         first = taken if first is None else first
         now = 1000 + taken - first
         while state is not None and now - state.time > TOLD:
@@ -154,7 +155,8 @@ def main() -> None:
     parser.add_argument("--font-set", default="windows", choices=("windows", "crossover"))
     given = parser.parse_args()
     counted, many = {title: Counter() for title in (OTHERS, APART, OWN)}, Counter()
-    every = [shop for folder in given.folders for shop in shops(play(read(folder, given.font_set)))]
+    damaged: list[list[int]] = [[] for _ in given.folders]
+    every = [shop for folder, its in zip(with_pictures(given.folders), damaged) for shop in shops(play(read(folder, given.font_set, its)))]
     for number, shop in enumerate(every, 1):
         title = OWN if any(one.own for one in shop) else APART if given.apart and number % given.apart == given.apart - 1 else OTHERS
         many[title] += 1
@@ -164,6 +166,8 @@ def main() -> None:
             print(f"{title}: {many[title]}")
             for word in WORDS:
                 print(f"  {found[word]:4} {word}")
+    for line in left_out(damaged):
+        print(line)
 
 
 if __name__ == "__main__":

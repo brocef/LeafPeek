@@ -650,7 +650,7 @@ def test_pieces_that_were_only_seen_for_sale_have_no_price_beside_another_player
     drawn = game.look(rows)
     assert words(drawn, 6) == [["DEX 7, acc 5, 7 left", "880K, market -"], ["DEX 6, acc 5, 7 left", "350K, market -"], ["71 attack, 0 left", "230K, 1 shop sold 241K"],
                                ["clean, average", "12,000, market -"], ["hover to check", "1.20M, market -"], ["could not read", "1.20M, market -"]]
-    assert "list" not in " ".join(d.text for d in labels(drawn)) and panel(drawn)[-1] == "Seller D's shop: 0 good deals, 0 bad deals on screen"
+    assert "list" not in " ".join(d.text for d in labels(drawn)) and panel(drawn)[-1] == "Seller D's shop: 0 good and 0 bad deals"
 
 
 OWN_PIECES = (880_000, {"DEX": 2}), (350_000, {"DEX": 1}), (12_000, {}), (950_000, {"DEX": 3})

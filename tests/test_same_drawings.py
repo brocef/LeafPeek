@@ -144,7 +144,7 @@ def test_the_three_plugins_show_and_keep_the_same_both_ways(tmp_path, clock):
     assert [on for on, _, _ in debugger[34:38]] == [True, False, False, True] and debugger[36][2]["panel"] == [] and "Seller B" in texts(debugger[38])
     market = [step["market_analyzer"][2] for step in shown]
     assert "Seller A" in texts(market[12]["panel"]) and "%" in texts(market[30]["shapes"])
-    assert "0 good deals" in texts(market[30]["panel"]) and "1 good deal," in texts(market[31]["panel"])
+    assert "0 good and " in texts(market[30]["panel"]) and "1 good and " in texts(market[31]["panel"])
     assert "Seller A's shop" in texts(market[12]["overview"]) and "listings recorded" in texts(market[28]["overview"])
     assert "running, 0 min" in texts(tracker[9]["overview"]) and "lost 200" in texts(tracker[27]["overview"]) and debugger[12][2]["overview"] is None
     assert '"value": "Opal"' in texts(market[26]["web_panel"]) and '"value": "Opal"' not in texts(market[25]["web_panel"])

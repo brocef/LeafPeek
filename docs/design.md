@@ -490,9 +490,15 @@ facts below were measured on Windows 11 build 26300 on 2026-12-12).
     game that is itself topmost, ours lie directly beneath that window, topmost too. A walk up the windows that does not reach
     the top (1000 windows, one met twice, or one gone meanwhile) keeps the placement before it, and is logged once, and a placement
     Windows refuses (the window above the game gone meanwhile) is made again at the next drawing. The game's window is only
-    ever asked about.
+    ever asked about. **Another LeafPeek's overlay over the same game** (`leafpeek overlay` beside `leafpeek run --overlay`) covers nothing and is
+    never placed beneath. It is known by its window class, `LeafPeekOverlay`, which every version has had and which must stay. Beside one, ours are made topmost only
+    when they are not already, since each would else rise above the other at every drawing. So beside one, ours do not rise again above another program's topmost window
+    that opened over them without covering the game; alone they do. One older LeafPeek, which does not know this, comes to rest too: it
+    lies beneath the newer one's, which does not answer (measured with two programs, 2026-12-24). Two older ones go on changing places.
   - **The shapes' drawing** is a pure module (`platform/win/drawing.py`), tested on any computer. Text comes from GDI, with
-    greyscale smoothing (Consolas for texts, Segoe UI for buttons).
+    greyscale smoothing (Consolas for texts, Segoe UI for buttons). GDI's width of a text is where the next letter would begin, and ink may
+    reach past it on either side (at 10 pixels the last column of a "t"), so a text is drawn with a few columns of room at each end
+    (`drawing.overhang`). The measured width alone still places it, so the room moves nothing.
   - **Tk windows** (the label window) are not rescaled between monitors.
   - **Gaps**: in exclusive full screen the overlay may not show, but the game uses borderless full screen. On Windows the
     mouse wheel goes to the window with the keyboard focus, so wheel turns over the settings window go to the game.
@@ -560,7 +566,8 @@ measured in a separate Chrome on made video). A message in the game stays readab
 so two pictures a second should see most; on 11 recordings with about 20 messages, two a second told as much as four, and one a
 second missed some. Sending only the message area more often is kept for later, and
 for the internet, if two whole pictures a second prove too few or too heavy. `SharedInput` keeps one picture waiting for the
-engine, so a slow engine reads the newest.
+engine, so a slow engine reads the newest. The page and `SharedInput` can each be stopped and started again at once: what was
+under way before sends, or hands on, nothing beside the new one (work item 2026-12-21 on two at the same time).
 
 **Frames must stay lossless.** The game's lettering is one or two pixels wide, so `PushInput.submit` raises `ValueError` for
 any picture file but a PNG, such as a JPEG, rather than reading it badly. A browser's screen sharing must therefore take
@@ -1795,7 +1802,9 @@ compare read places, matching). `remember` keeps the program's memory and gives 
 whether it comes from the memory. Within one shop the title and seller never change when its list scrolls, so only the scroll bar
 can show a scroll: when the bar is unread in either picture (common on Windows), the rows alone decide, and a scroll whose rows
 happen to match is not caught. What the relaxed rule keeps must therefore be shown as remembered, with its age: the Debugger draws
-it in violet. The Market Analyzer draws its price labels unmarked, so it passes `unknown_differs=True`, and a key field unread in
+it in violet. For the inventory and an NPC's shop, which have no title and change under the cover, it is stricter still (2026-12-24): nothing old while the tab does not read or no
+item does, none where another part of the tab is in sight or, on the player's side of an NPC's shop, once the mesos changed, none when only empty slots agree, and never over a
+slot or row in plain view that does not read. While the part in sight or the mesos do not read, the places that agree decide, since what covers those often covers slots too. The Market Analyzer draws its price labels unmarked, so it passes `unknown_differs=True`, and a key field unread in
 one picture only counts as a move; what it keeps then needs the bar read and unchanged in both pictures, the case the scroll bar
 thumb's rule (a later item) addresses. Since 2026-12-19 the bar is read more often, from its thumb alone, whatever covers the rest.
 
@@ -2846,7 +2855,7 @@ overlay is paired with that sign-in (a code shown on the overlay and confirmed o
 shapes and cards, and sends clicks and settings back; it takes no pictures (part C of the plugin-architecture item).
 
 **A fourth way since then: the player's browser reads** (decided by the owner, 2026-12-22, and built). The core and the plugins run in a worker of a web page, as Python compiled to WebAssembly (`DrivenHost`, below).
-The server gives out files, and gets no picture. The official web app works this way, in the place of "Server only". The other ways stay supported: all local, and a server that somebody makes with the library.
+The server gives out files, and gets no picture. The official web app works this way, in the place of "Server only"; it gets a picture only when a player adds one to a problem report. The other ways stay supported: all local, and a server that somebody makes with the library.
 
 | Way | Player installs | Runs in the player's browser | Runs on the server |
 |---|---|---|---|
@@ -2947,6 +2956,49 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
 - **Nothing but the player ends a reader that is silent:** it may only have been put to sleep, and what it holds would be lost.
 - **`worker.js` is built and committed** (`npm run build:reader`), so that the reader's files can be made with Python alone. It begins with a checksum of each source, of its build's configuration and of itself, which a Python test compares. `npm run build:app` builds it first.
 - **An error while a picture is read** is caught and logged by the engine, as on the desktop. The reader hands it on to the page and reads on, however many come in a row: one screen of the game may cause it. Only errors of the step itself, five in a row, end the reader.
+- **A picture for somebody else** (decided 2026-12-24, for a report of a fault): `leafpeek/host/showable.py` says which parts of the last picture may be shown. Other players' names stand in it, who agreed to nothing (14.5).
+  - **It lists what may be shown, not what must be hidden.** Everything else is covered, so a name that nobody thought of is covered too. A test fails for a panel that nobody has decided about.
+
+    | Panel | Shown, each piece only in plain view | Covered also in the picture for a frame |
+    |---|---|---|
+    | Status bar | the badge, the level, the job, HP, MP and EXP with their labels | the character's name |
+    | Player's shop | the coin, each row, and the scroll bar | all the rest of its window: title, seller, visitors, chat |
+    | Shop of the game | the coin, the mesos, the tabs, and each row | nothing |
+    | Inventory | the title, the tabs, each slot, the mesos, and the scroll bar's arrows and handle | nothing |
+    | Item descriptions | nothing | the line with the name of the item's maker |
+    | Gain messages, minimap | nothing | nothing |
+
+  - **A piece is shown only when its own pixels prove that nothing lies over it** (`leafpeek/host/plain_view.py`). A window that LeafPeek does not know or did not find can hold a name, so nothing asks which windows are there. What cannot be proven is covered, also below the mouse and at the picture's edge.
+
+    | Piece | Its proof |
+    |---|---|
+    | A slot of the inventory | the whole light gap between it and the slots beside it, four columns wide and two rows high, and the slot's own edges just inside. For the chosen slot its blue frame: on every side a light, a blue and a dark line, but for the dark one below, over which the frame of the next slot can lie. The blue line alone is not enough, since the game's dialogs have a ground of that blue |
+    | A row of a shop | the gap on both its sides, as wide as it is, two of its rows above and two below, the gap between picture and text, the slot's edges, and beside the picture nothing but text on the row's own colour, on its two lines |
+    | A coin, an arrow, the scroll bar's handle, a title, a label | every pixel is that of LeafPeek's own picture of it |
+    | The scroll track of a player's shop | each line is that of the empty track or of the whole handle, in more lines together than a line of text is high |
+    | The mesos | the box's dark border, and a number that reads |
+    | A tab | five pixels of one colour, too few for a letter |
+    | The level, the job and the numbers on the status bar | they read, and beside the level and the numbers is the bar's own colour |
+
+  - **An item's picture may reach over a slot's border,** over at most four pixels away from the corners. On the slot's own edges it may cover more where nothing in it is as light as the gap. A window, a plate and nearly every letter are higher than four pixels. A larger number let names without a plate through, a smaller one costs over 5% of the slots.
+  - **The gap's colour is taken more strictly than others,** at most 20 off in a channel where 40 is allowed elsewhere. At 40 a name in a pale ink such as a light cream passed for the gap. In 1,164 pictures of the game from Chrome, 20 cost no slot and no row.
+  - **More is covered than has to be:** the slots beside the one that the mouse points at, since its yellow frame lies over their gap, and those beside a large picture or a count that reaches over it.
+  - **What is covered in both pictures** are the names whose place LeafPeek knows. In the picture for a frame nothing else is covered.
+  - **Where it is not sure, it covers.** A coin alone does not make a window a shop: a second mark has to be there. A box in the colours of a description that LeafPeek did not find covers the whole panel it lies over.
+  - **To cover, it looks more loosely than to read.** At normal size from a Mac a player's shop does not read, but its coin still tells where its names are. So do the two arrows of its scroll bar when something lies over the coin.
+  - **The places are looked for in the very picture.** Those of the engine can be of the picture before: after an error in a step the newest picture is there with the old places. So nothing may be shown after an error, after a refused picture, or when the search for a panel failed.
+  - **A page asks for it** (`takePicture`), and no other message of the worker holds pixels. The worker makes two pictures out of its canvas: the covered one, and the whole one without the known names, from which the player can add a part by hand.
+  - **The countdown is in the worker,** since browsers slow the timers of a hidden page, and the page is hidden behind the game. It goes by the clock, looked at when its timer fires and with each arriving picture. Tried in Chromium behind another tab: the page's own timer of 100 ms came once a second, and the picture at most 0.7 seconds after its time.
+  - **When it is due, the reader rests first,** as after every look. The oldest of the pictures that waited would be taken otherwise. It does not wait for the next turn of the pace.
+  - **Only of a window that is shared alone,** and the reader itself refuses the rest, so it holds for every page. In a shared screen another program can lie over a part that is shown.
+  - **The view and the look are told just before the picture,** so a report's words and its picture are of one moment.
+  - **What stays possible:** in the picture for a frame, every name whose place LeafPeek does not know, such as those of a shop whose coin and one arrow are hidden. In the covered picture:
+    - **What lies wholly inside one slot,** away from its edges, up to about 30 pixels wide: a short name, with or without a plate. Nothing tells it from an item's picture. The same holds for the picture of a shop's row.
+    - **Letters in a row's own ink and on its own colour,** without a border, just where the row has its text.
+    - **Very small text without a plate,** straight on the picture, across several slots or rows. A gap may be broken over four pixels, and small letters of a text 6 or 7 pixels high are no higher. Of 400 black names of each height, laid over the gaps of the inventory at places drawn by chance, more than half of the letters showed in 199 at 6 pixels, in 126 at 7 and in 10 at 8. At 9 to 11 pixels, which is how high the game writes, it was 8 of 1,200. That holds for letters that stand close together: with a space, a hyphen or a dot just at the gap it was 8 of 150, and 23 of 150 for a name of thin letters and dots alone. On a plate as tight as the letters it was none at any height.
+    - **Text in an ink of the gap's own colour,** without an outline. Nothing breaks the gap then. We have not seen the game write in one.
+
+    No window of the game that we know draws any of these. Whoever sends a picture has to look at it first.
 - **A shop visit ends by pictures as well as by seconds,** because a browser's pictures come unevenly: 2 seconds without the shop, and a second picture without it, or none at all.
 
 **A host without threads or programs** (decided 2026-12-22, for the web app, whose Python runs in the player's browser): `DrivenHost`
@@ -3326,7 +3378,7 @@ ending is not a place for whole frames or recordings: those still stay in the da
 A report's `readings.json` (12.5) holds other players' words as `"withheld"` (`WITHHELD` in leafpeek/host/readings_file.py), and
 the report itself stays in the data folder like any whole frame.
 
-**What leaves a player's computer with a reported problem** (the official site alone, decided 2026-12-23): the player's own words, and details from a fixed list of fields that the player sees first. No picture, no text of the log and no
+**What leaves a player's computer with a reported problem** (the official site alone, decided 2026-12-23, and the picture on 2026-12-24): the player's own words, details from a fixed list of fields that the player sees first, and one picture if the player adds it, covered but for the parts that section 12.5 names. No text of the log and no
 character's name is on that list; `official-web-app/docs/design.md`, "Feedback", says how that is kept.
 
 ## 15. Package layout
@@ -3362,7 +3414,7 @@ LeafPeek/
     tools/                 # the command-line tools (section 13), one file each
     tables/                # the fixed game tables: items.json, maps.json and equipment.json (one generation), meowdb.json, pictures
     host/                  # leafpeek run: host.py, plugins.py, settings, logs, the overlay's layout, collecting.py (collection tasks)
-                           # driven.py: a host without threads or programs; in_browser.py: that host in a web page (12.5)
+                           # driven.py: a host without threads or programs; in_browser.py: that host in a web page; showable.py and plain_view.py: what of a picture may be shown to somebody else (12.5)
       web/app/             # the built web app
     look/                  # the shared look: look.json and what is made from it (12.8)
     plugins/               # debugger, market_analyzer, progression_tracker
@@ -4028,3 +4080,6 @@ was taken for LeafPeek's own, and one of -1 lost the whole drawing. All are mend
 
 **Only what somebody needs is read, spec review (2026-12-24)**: the first draft counted a value of a panel that is not needed as a failure once a plugin was turned on, and saved a debug picture of it. It gave `not_needed` to closed panels too, which would have stopped the
 learning of item pictures. Found only while building: the sentence for the privacy page said that `leafpeek read` and `record` read everything; the first reads the status bar alone, and the second reads nothing (sections 6.3, 7.3 and 12.5).
+
+**A picture for somebody else, code review (2026-12-24)**: an item's description hid the coin and one arrow of a player's shop, so LeafPeek did not find the shop, and its title, seller and chat stood in the uncovered part of the inventory below it. The rule is turned round:
+a piece is shown only when its own pixels prove that nothing lies over it (section 12.5).

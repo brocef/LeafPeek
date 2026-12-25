@@ -3,6 +3,8 @@ engine's state as those of pictures do. Every seller is invented."""
 
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -59,8 +61,26 @@ def test_each_hover_counts_once_with_its_last_reason(times, shown, ended, checks
     assert ({why: n for (_, why), n in counted.ended.items()}, counted.checks) == (ended, checks)
 
 
+def test_a_file_that_opencv_cannot_open_is_left_out_and_its_path_is_not_printed(tmp_path):
+    """OpenCV writes the path itself, past Python's own output and on Windows past `capfd` too. So this looks at what a program of its own prints."""
+    script = """import sys; from pathlib import Path; from types import SimpleNamespace; import count_hovers
+gone = SimpleNamespace(glob=lambda pattern: [Path(sys.argv[1])])  # as when a file goes away meanwhile; one without permission says the same
+damaged = []; print(list(count_hovers.read(gone, "windows", damaged)), damaged)"""
+    done = subprocess.run([sys.executable, "-c", script, str(tmp_path / "of-somebody" / "1.png")], capture_output=True, text=True, timeout=60, cwd=Path(count_hovers.__file__).parent,
+                          env={**os.environ, "PYTHONPATH": os.pathsep.join(map(str, (Path(count_hovers.__file__).parent, Path(count_hovers.__file__).parents[1])))})
+    assert (done.stdout, done.stderr, done.returncode) == ("[] [1]\n", "", 0)
+
+
+@pytest.mark.parametrize("tool", ["count_hovers", "count_remembered"])
+def test_a_folder_without_pictures_stops_the_count(tool, tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "argv", [f"{tool}.py", str(tmp_path / "of-somebody")])
+    with pytest.raises(SystemExit, match="^folder 1 is not there, or has no PNG pictures$"):
+        __import__(tool).main()
+
+
 def test_it_prints_counts_and_no_name(monkeypatch, capsys):
-    monkeypatch.setattr(count_hovers, "read", lambda folder, font_set: pictures(*(KEPT_LATER if folder.name == "a" else NOT_KEPT)))
+    monkeypatch.setattr(count_hovers, "with_pictures", lambda folders: folders)
+    monkeypatch.setattr(count_hovers, "read", lambda folder, font_set, damaged: pictures(*(KEPT_LATER if folder.name == "a" else NOT_KEPT)))
     monkeypatch.setattr(sys, "argv", ["count_hovers.py", "a", "b"])
     count_hovers.main()
     said = capsys.readouterr().out

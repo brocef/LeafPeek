@@ -2,11 +2,13 @@
 // The reader's loop with a made-up clock and a made-up Python: its pace, a slow computer, errors and the end. No test waits for real time.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tellLines } from "../../src/reader/lines.js";
+import type { TakenPixels } from "../../src/reader/covering.js";
 import type { FromReader } from "../../src/reader/messages.js";
 import { type Core, Reading, type Step } from "../../src/reader/reading.js";
 import type { Surface } from "../../src/share/share.js";
 
 const TICK = 10; // milliseconds
+const PIXELS: TakenPixels = { width: 1, height: 1, covered: new Uint8ClampedArray(4), nearlyWhole: new Uint8ClampedArray(4), found: true };
 
 interface Picture { at: number; displayWidth: number; displayHeight: number; close: ReturnType<typeof vi.fn> }
 
@@ -15,7 +17,7 @@ function made({ every = 100, reads = 60 } = {}) {
   let blocked = 0; // time that passed while Python read: nothing else ran in the worker then
   vi.spyOn(performance, "now").mockImplementation(() => Date.now() + blocked);
   const told: FromReader[] = [], looks: { at: number; picture: Picture | null }[] = [], given: Picture[] = [];
-  const set = { every, reads, perSecond: 2, throws: null as Error | null, refused: null as string | null, error: null as string | null, view: null as string | null };
+  const set = { every, reads, perSecond: 2, throws: null as Error | null, refused: null as string | null, error: null as string | null, view: null as string | null, nothing: false, covers: 0 };
   const step = (): Step => ({ view: set.view, refused: null, error: null, per_second: set.perSecond });
   const look = (picture: Picture | null): Step => {
     looks.push({ at: performance.now(), picture });
@@ -25,6 +27,10 @@ function made({ every = 100, reads = 60 } = {}) {
   };
   const core = {
     sharedFrom: vi.fn(), picture: vi.fn((picture: unknown) => look(picture as Picture)), again: vi.fn(() => look(null)), step: vi.fn(step), handle: vi.fn(step), shareOver: vi.fn(), begin: vi.fn(step), close: vi.fn(),
+    covered: vi.fn((): TakenPixels | null => {
+      blocked += set.covers;
+      return set.nothing ? null : { ...PIXELS };
+    }),
     send: vi.fn((_message: unknown): string | null => null),
   };
   const stepped = vi.fn();
@@ -446,6 +452,172 @@ describe("errors and the end", () => {
     game.source().error(new Error("the browser gave up"));
     await vi.advanceTimersByTimeAsync(0);
     expect(game.of("ended")).toEqual([{ type: "ended", error: "the browser gave up" }]);
+  });
+});
+
+describe("a picture for somebody else", () => {
+  /** A game that is read since a while, in a window that is shared alone. */
+  async function read(how?: Parameters<typeof made>[0]) {
+    quietConsole();
+    const game = made(how);
+    game.reading.start(game.core);
+    game.share("window");
+    await game.run(1200);
+    return game;
+  }
+  const none = (ask: number, why: string) => ({ type: "picture", ask, picture: null, why });
+
+  it.each(["monitor", "browser", "unknown", undefined] as const)("is refused at once when the kind of share is %s", async (surface) => {
+    const game = made();
+    game.reading.start(game.core);
+    game.share(surface);
+    await game.run(1000);
+    game.reading.picture(1, 0);
+    expect(game.of("picture")).toEqual([none(1, "not a window")]);
+    await game.run(1000);
+    expect([game.of("picture").length, game.core.covered.mock.calls.length]).toEqual([1, 0]);
+  });
+
+  it("is refused when nothing is shared", async () => {
+    const game = made();
+    game.reading.start(game.core);
+    game.reading.picture(1, 0);
+    expect(game.of("picture")).toEqual([none(1, "share over")]);
+  });
+
+  it("comes after the countdown and the rest, by arriving pictures alone, when the browser holds the timers back", async () => {
+    for (const seconds of [2, 3.33]) {
+      const game = await read({ reads: 60 });
+      vi.stubGlobal("setTimeout", () => 0);
+      const asked = performance.now();
+      game.reading.picture(1, seconds);
+      while (game.of("picture").length === 0) await game.run(TICK);
+      const { at, picture } = game.looks.at(-1)!;
+      expect(at).toBeGreaterThanOrEqual(asked + 1000 * seconds);
+      expect(at).toBeLessThanOrEqual(asked + 1000 * seconds + 130 + TICK); // the next picture, or the one after the rest
+      expect(at - picture!.at).toBeLessThanOrEqual(100 + TICK);
+      expect(game.of("picture")).toEqual([{ type: "picture", ask: 1, picture: PIXELS }]);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("does not wait for the next turn of the pace", async () => {
+    const game = await read();
+    game.set.perSecond = 1;
+    game.reading.send(1, {});
+    const before = game.looks.length;
+    while (game.looks.length === before) await game.run(TICK); // the next turn is a second away
+    const asked = performance.now();
+    game.reading.picture(1, 0);
+    while (game.of("picture").length === 0) await game.run(TICK);
+    expect(performance.now() - asked).toBeLessThan(200);
+  });
+
+  it("is the last one that was read when the window stands still, and then nothing is read for it", async () => {
+    const game = await read();
+    game.set.every = 0;
+    await game.run(700);
+    const asked = performance.now(), looks = game.looks.filter(({ picture }) => picture).length;
+    game.reading.picture(1, 1.5);
+    await game.run(1500 - TICK);
+    expect(game.of("picture")).toEqual([]);
+    await game.run(200);
+    expect(game.of("picture")).toEqual([{ type: "picture", ask: 1, picture: PIXELS }]);
+    expect(performance.now() - asked).toBeLessThanOrEqual(1700 + 2 * TICK);
+    expect(game.looks.filter(({ picture }) => picture).length).toBe(looks);
+  });
+
+  it("is the newest of those that came during a long look, with the end of the countdown in it", async () => {
+    const game = await read();
+    const before = game.looks.length, next = game.looks.at(-1)!.at + 500;
+    game.set.reads = 450;
+    game.reading.picture(1, (next + 200 - performance.now()) / 1000);
+    while (game.looks.length === before) await game.run(TICK);
+    const long = game.looks.at(-1)!;
+    expect(game.of("picture")).toEqual([]);
+    game.set.reads = 60;
+    while (game.of("picture").length === 0) await game.run(TICK);
+    const taken = game.looks.at(-1)!, waited = game.given.filter(({ at }) => at > long.at && at <= taken.at);
+    expect(game.looks.length).toBe(before + 2);
+    expect(waited.length).toBeGreaterThanOrEqual(3);
+    expect(taken.picture).toBe(waited.at(-1));
+  });
+
+  it("is told right after the view and the look of the same picture, and no other message holds pixels", async () => {
+    const game = await read();
+    game.set.view = '{"values": 1}';
+    game.reading.picture(1, 0);
+    while (game.of("picture").length === 0) await game.run(TICK);
+    const at = game.told.findIndex(({ type }) => type === "picture");
+    expect(game.told.slice(at - 2, at + 1).map(({ type }) => type)).toEqual(["view", "look", "picture"]);
+    await game.run(3000);
+    const holds = (what: unknown): boolean => ArrayBuffer.isView(what) || what instanceof ArrayBuffer || (typeof what === "object" && what !== null && Object.values(what).some(holds));
+    expect(game.told.filter(holds)).toEqual([game.told[at]]);
+  });
+
+  it("does not come after the page has cancelled, and only the last one that was asked for comes", async () => {
+    const game = await read();
+    game.reading.picture(1, 1);
+    await game.run(500);
+    game.reading.noPicture(7); // another one
+    game.reading.noPicture(1);
+    game.reading.noPicture(1);
+    await game.run(2000);
+    expect(game.of("picture")).toEqual([none(1, "cancelled")]);
+    game.reading.picture(2, 1);
+    game.reading.picture(3, 0.5);
+    await game.run(2000);
+    expect(game.of("picture").slice(1)).toEqual([none(2, "cancelled"), { type: "picture", ask: 3, picture: PIXELS }]);
+    expect(game.core.covered).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not come when the share, or the reader, ends during the countdown", async () => {
+    for (const end of [(game: Awaited<ReturnType<typeof read>>) => game.source().close(), (game: Awaited<ReturnType<typeof read>>) => void game.reading.finish()]) {
+      const game = await read();
+      game.reading.picture(1, 2);
+      end(game);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(game.of("picture")).toEqual([none(1, "share over")]);
+      expect(game.core.covered).not.toHaveBeenCalled();
+    }
+  });
+
+  it("is none when Python has none, as after a refused picture, and when reading it or covering it broke", async () => {
+    const game = await read();
+    const ask = async (n: number) => {
+      game.reading.picture(n, 0);
+      while (game.of("picture").length < n) await game.run(TICK);
+      return game.of("picture").at(-1);
+    };
+    game.set.nothing = true;
+    expect(await ask(1)).toEqual(none(1, "none"));
+    game.set.nothing = false;
+    game.core.covered.mockImplementationOnce(() => { throw new Error("it broke"); });
+    expect(await ask(2)).toEqual(none(2, "none"));
+    expect(await ask(3)).toMatchObject({ picture: PIXELS });
+  });
+
+  it("is none while the reader still loads, and comes when it has loaded by then", async () => {
+    quietConsole();
+    const game = made();
+    game.share("window");
+    game.reading.picture(1, 0.5);
+    await game.run(1000);
+    expect(game.of("picture")).toEqual([none(1, "none")]);
+    game.reading.picture(2, 2);
+    game.reading.start(game.core);
+    await game.run(3000);
+    expect(game.of("picture").at(-1)).toEqual({ type: "picture", ask: 2, picture: PIXELS });
+  });
+
+  it("lets the computer rest for the time that it took too, so that the next picture read is a new one", async () => {
+    const game = await read();
+    game.set.covers = 900;
+    game.reading.picture(1, 0);
+    while (game.of("picture").length === 0) await game.run(TICK);
+    const before = game.looks.length;
+    await game.run(3000);
+    for (const { at, picture } of game.looks.slice(before)) expect(at - picture!.at).toBeLessThanOrEqual(100 + TICK);
   });
 });
 

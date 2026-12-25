@@ -1741,7 +1741,8 @@ def built_in_plugins(folder, on_the_game=True, asks=False):
     if not asks:  # as for most of a session: it asks for the inventory for five minutes at most
         player.press("Not now")
     player.after(60, exp=1000, mesos=50, item="Charm of the Undead", id=4000020)
-    market = Game().show(shop([row("Leaf", 100, 3), row("Opal", 800), row("Garnet", 1200, 2), row("Red Potion", 50, 100)]))
+    market = Game().show(shop([row("Leaf", 100, 3), row("Opal", 800), row("Garnet", 1200, 2), row("Red Potion", 50, 100)],
+                              "A name that fills the card"))  # longer than the game's names, so that this card is as wide as a card can be
     long = [{"colour": "#ffffff", "parts": [{"text": f"line {i:02} " + "x" * 12}]} for i in range(30)]
     made = [entry("Progression Tracker", message(player.rows()), "Tracker"), entry("Market Analyzer", message(market), "Market"),
             entry("Debugger", json.loads(DEBUGGER_DRAWING.read_text(encoding="utf-8")), "Debugger"),

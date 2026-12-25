@@ -194,7 +194,7 @@ def test_only_a_percent_that_reaches_its_threshold_is_marked_and_as_many_as_the_
             assert cell == ({"text": f"{p:+d}%", **(GOOD if is_good else BAD)} if is_good or is_bad else f"{p:+d}%" if p else "0%"), (p, held)
             marked[0] += is_good
             marked[1] += is_bad
-        counted = [int(n) for n in re.findall(r"(\d+) (?:good|bad) deal", said[-1])]
+        counted = [int(n) for n in re.findall(r"(\d+) (?:good|bad)\b", said[-1])]
         assert counted == marked, said
 
 

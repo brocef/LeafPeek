@@ -6,7 +6,7 @@ each way to run LeafPeek.
 **In short**
 
 - **On your own computer** the game is read there, and what is kept stays there. You need no account.
-- **In the official web app** your own browser reads the game. No picture of it is sent to the site, and nothing that is read from it, except the details that go along when you report a problem. The site does
+- **In the official web app** your own browser reads the game. No picture of it is sent to the site, and nothing that is read from it, except the details that go along when you report a problem, and a picture if you add one to that report. The site does
   keep who you are at Discord, your sign-ins and your reports.
 - **On a server that somebody else runs,** the pictures go to that server. Ask whoever runs it what happens to them.
 
@@ -26,7 +26,7 @@ always whole, and so are the recordings.
 |---|---|---|---|
 | **What is read** | Pictures of the game's window | Pictures of what you share: choose the game's window alone, since a whole screen shows more | The same as in the web app |
 | **Where it is read** | On your computer | In your browser, on your computer | On the server |
-| **Where the pictures go** | Nowhere. Some are saved on your computer (below) | Nowhere. None is saved | To the server |
+| **Where the pictures go** | Nowhere. Some are saved on your computer (below) | Nowhere, but for one that you add to a problem report | To the server |
 | **What is kept of your game** | Settings, sessions, shop visits with the sellers' names, some recordings and pictures, logs: on your computer | Settings, sessions, and shop visits with the sellers' names: in your browser | What whoever runs it chooses |
 | **What is kept of you** | Nothing elsewhere | On the site: your Discord identity, your sign-ins, your reports, and requests in logs | What whoever runs it chooses |
 | **Who can see it** | Whoever can use your computer | In your browser: whoever can use that browser. On the site: whoever runs it, in part the companies that run it for them, and for problems that you report an AI assistant from Anthropic | Whoever runs it |
@@ -59,8 +59,9 @@ This is LeafPeek's own site, https://leafpeek.app. It runs in your browser with 
 The page brings LeafPeek itself into your browser: Python, OpenCV and LeafPeek's readers, compiled to **WebAssembly**, a form of program that browsers can run. You choose the game's window in the browser's own
 chooser, and the page reads it there.
 
-- **No picture of the game is sent to the site.**
-- **Nothing that is read is sent,** with one exception: the details that go along with a problem that you report. The page shows them before you send: among them your character's level, job, EXP, HP, MP and
+- **No picture of the game is sent to the site,** unless you add one to a problem report. LeafPeek takes it when you ask, and covers all of it but the parts that it knows to be harmless: the level, the job, HP, MP and EXP, the rows of a player's shop, the game's own shop, and the inventory.
+  You see it before you send it, can add one more part, and can cover whatever you like. A name that you leave in it is sent.
+- **Nothing that is read is sent,** but the details that go along with a problem that you report. The page shows them before you send: among them your character's level, job, EXP, HP, MP and
   map, and your settings, but no character's name.
 - **The browser holds the page to this in part.** The site's rules for it (its Content-Security-Policy) let its scripts contact no other site, and let the reader load its own files and nothing else.
 
@@ -71,14 +72,17 @@ chooser, and the page reads it there.
 | Your Discord id, username, display name, and the address of your Discord picture | you delete your account |
 | When your account was made, and when you last signed in | you delete your account |
 | For each browser that you are signed in with: since when, when that was last renewed, and your internet address then | you sign out, or delete your account |
-| What you report or suggest: your words, and with a problem the details above | you delete your account |
+| What you report or suggest: your words, whether it had a picture, and with a problem the details above | you delete your account |
+| A picture that you add to a problem report | the report is dealt with, after 28 days at the most, or you delete it in your profile |
+
+**The 28 days have two exceptions.** If the site stands still for longer, the picture goes as soon as the site runs again. A copy that we saved to look at it goes when we next look at the reports.
 
 - **Two companies run the site,** Vercel and Supabase, and both keep logs of the requests that reach them: the time, the page, your internet address and your browser. Supabase also logs your account's number and
   your Discord username when you sign in or out, and about once an hour while you use LeafPeek. So the logs show when you had it open.
 - **How long the logs last:** we can look at them for about a day. How long the companies keep them for themselves, we do not know.
-- **An AI assistant from Anthropic may read the problems that you report,** to help find the fault: your words, the details that went with them, and when you sent them. So Anthropic receives them. It gets
+- **An AI assistant from Anthropic may read the problems that you report,** to help find the fault: your words, the details that went with them, the picture if you added one, and when you sent them. So Anthropic receives them. It gets
   nothing else of your account, no idea that you suggest, and no problem that was sent before the site said so.
-- **Discord learns** that you sign in to LeafPeek, and when.
+- **Discord learns** that you sign in to LeafPeek, and when. A message there can also tell us that something new was sent to us: how many problems and ideas, and nothing of who sent them or what they say.
 - **Something can stay a little longer:** if you break off a sign-in half-way, a note of it, with passes from Discord, stays for about a day, and if you only delete your cookies, the entry for that browser stays until you sign out everywhere.
 - **It asks for no e-mail address** and has no password, no advertising and no visitor statistics.
 

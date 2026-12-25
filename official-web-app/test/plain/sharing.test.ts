@@ -35,6 +35,7 @@ class MadeUpReader implements Reader {
   current = () => this.state;
   subscribe = (listener: () => void) => { this.#changes.add(listener); return () => void this.#changes.delete(listener); };
   lines = () => ["a line of the reader"];
+  takePicture = vi.fn(async () => ({ taken: false, why: "none" }) as const);
   /** Since when it hangs. */
   hangs: number | null = null;
   silent = () => (this.hangs === null ? 0 : Date.now() - this.hangs);
@@ -1250,6 +1251,21 @@ describe("what a reported problem is told", () => {
     await settled();
     expect(sharing.forFeedback()).toMatchObject({ trouble: "reader stopped", lines: ["a line of the reader"] });
     expect(JSON.stringify(sharing.forFeedback())).not.toContain("a sentence");
+  });
+});
+
+describe("a picture for a reported problem", () => {
+  it("comes from the reader of the window that is shared, and there is none without a share or after the reader has failed", async () => {
+    const wish = { after: 3 };
+    expect([sharing.isShared(), await sharing.picture(wish)]).toEqual([false, { taken: false, why: "share over" }]);
+    await start();
+    const { takePicture } = reader();
+    expect([sharing.isShared(), await sharing.picture(wish)]).toEqual([true, { taken: false, why: "none" }]);
+    expect(takePicture.mock.calls).toEqual([[wish]]);
+    reader().stopAs("failed", "it broke");
+    await settled();
+    expect([sharing.isShared(), await sharing.picture(wish)]).toEqual([false, { taken: false, why: "share over" }]);
+    expect(takePicture).toHaveBeenCalledTimes(1);
   });
 });
 

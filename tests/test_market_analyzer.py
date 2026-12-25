@@ -444,7 +444,7 @@ def test_prices_of_a_shop_seen_while_the_character_s_name_is_not_known_are_kept_
     assert prices.values(game.store, "Opal", game.now).listed is None
     for _ in range(2):
         drawn = game.show(shop([row("Opal", 800, 5)], "Hero A"))
-    assert [r.parts for r in drawn if isinstance(r, PanelRow)][-1] == ("Hero A's shop: 0 good deals, 0 bad deals on screen",)
+    assert [r.parts for r in drawn if isinstance(r, PanelRow)][-1] == ("Hero A's shop: 0 good and 0 bad deals",)
     game.show(None, GONE + 1)
     game.show(None)
     assert [(r["name"], r["own"]) for r in game.store.listings() if r["seller"] == "Hero A"] == [("Opal", None)]
@@ -460,7 +460,7 @@ def test_the_overlay_calls_the_player_s_own_shop_theirs_in_another_colour():
     other = [r for r in game.show(shop([row("Opal", 800)], "Seller B"), player="Hero A") if isinstance(r, PanelRow)][-1]
     unknown = [r for r in game.show(shop([row("Opal", 800)], "Seller C")) if isinstance(r, PanelRow)][-1]
     assert (mine.parts, mine.colour) == (("Your shop",), OWN)
-    assert (other.parts, other.colour) == (("Seller B's shop: 0 good deals, 0 bad deals on screen",), GREEN)
+    assert (other.parts, other.colour) == (("Seller B's shop: 0 good and 0 bad deals",), GREEN)
     assert unknown.colour == GREEN and OWN != GREEN
 
 

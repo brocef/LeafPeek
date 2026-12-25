@@ -13,7 +13,7 @@ import cv2
 import numpy as np
 
 from leafpeek.engine.inputs import PushInput, system_of
-from leafpeek.host import early, logs
+from leafpeek.host import early, logs, showable
 from leafpeek.host.driven import DrivenHost
 from leafpeek.host.host import RATE_SETTING
 
@@ -21,6 +21,8 @@ from leafpeek.host.host import RATE_SETTING
 # The number of what lies in `folder` once a browser keeps it (web/library/src/reader/keeping.ts). A LeafPeek that finds a higher one than its own changes nothing there. Raise it when an older
 # LeafPeek could no longer read what this one writes, in the host or in a plugin that comes with it. Something added that an older one passes over does not count.
 KEPT_FORMAT = 1
+
+log = logging.getLogger("leafpeek")
 
 
 class ToConsole(logs.ToStandardError):
@@ -54,6 +56,7 @@ class BrowserReader:
         self.host = DrivenHost(self._frames, folder, browser=True, checking=checking, reads=())
         self.host.start()
         self._last: np.ndarray | None = None  # the share's last picture, for while its window does not change
+        self._read_well = False  # the last step that read it ended without an error
         self._told = ""
 
     def shared_from(self, browser: str, surface: str | None = None) -> None:
@@ -99,8 +102,23 @@ class BrowserReader:
 
     def _read(self) -> str:
         """The step that reads the picture just handed over. The engine catches an error in it and logs it, and goes on with the next picture."""
+        self._read_well = False
         self.host.step()
-        return self._news(error=self.host.engine._error or None)
+        error = self.host.engine._error or None
+        self._read_well = error is None
+        return self._news(error=error)
+
+    def showable(self) -> str:
+        """Which parts of the last picture may be shown to somebody else, as JSON text: `shown` and `hidden`, lists of places in its own pixels (x, y, width, height), and `cover`, the red, green
+        and blue of what is covered (`leafpeek.host.showable`). Null when there is no picture, when the step that read it ended with an error, or when it cannot be said."""
+        if self._last is None or not self._read_well:
+            return "null"
+        try:
+            found = showable.showable(self._last, self.host.engine._letters or self.host.engine.font_set())
+        except Exception:  # then nothing is known of the picture, and nobody gets it
+            log.exception("LeafPeek could not tell which parts of the picture may be shown")
+            return "null"
+        return "null" if found is None else json.dumps({"shown": found.shown, "hidden": found.hidden, "cover": showable.COVER[::-1]})
 
     def _news(self, refused: str | None = None, error: str | None = None) -> str:
         view = json.dumps(self.host.view(), ensure_ascii=False, allow_nan=False)

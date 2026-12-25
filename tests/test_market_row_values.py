@@ -185,7 +185,7 @@ def test_without_a_market_value_the_row_says_so_and_is_no_deal():
     after = FIRST + (main.wide("-", True) + main.GAP) * 10
     assert [(d.text, d.x) for d in labels(drawn)] == [one for said in ("1,050, market -", "429 each, market -", "5, market -") for one in (("-", FIRST), (said, after))]
     assert {(d.colour, d.background, d.y - 218) for d in labels(drawn)} == {("#000000", "#ffffff", 40 * n) for n in range(3)}  # no colour of a deal
-    assert "Seller D's shop: 0 good deals, 0 bad deals on screen" in [" ".join(r.parts) for r in drawn if isinstance(r, PanelRow)]
+    assert "Seller D's shop: 0 good and 0 bad deals" in [" ".join(r.parts) for r in drawn if isinstance(r, PanelRow)]
 
 
 def test_equipment_shows_its_recorded_value_and_no_percent():
@@ -193,7 +193,7 @@ def test_equipment_shows_its_recorded_value_and_no_percent():
     game = game_with(row("Blue Avenger", 9, category="Equip"), prices_of=(("Blue Avenger", 1_000_000),))
     drawn = drawn_at(game, row("Blue Avenger", 1_200_000, category="Equip"))
     assert labels(drawn)[1:] == [Text(labels(drawn)[1].x, 218, "1.20M, market -", size=10, **BLACK_ON_WHITE)] and told(drawn)[0] == "hover to check"
-    assert "Seller D's shop: 0 good deals, 0 bad deals on screen" in [" ".join(r.parts) for r in drawn if isinstance(r, PanelRow)]
+    assert "Seller D's shop: 0 good and 0 bad deals" in [" ".join(r.parts) for r in drawn if isinstance(r, PanelRow)]
 
 
 def test_rows_that_show_no_values():
@@ -268,7 +268,7 @@ def test_each_group_hides_its_own_label_only(deals, values, own):
     drawn = drawn_at(game, row("Opal", 1050), deals=deals, values=values, own_prices=own)
     assert told(drawn) == ["-12%"] * deals + ["1,050, market sold 1,190"] * values + ["yours 1,100"] * own
     panel = [" ".join(r.parts) for r in drawn if isinstance(r, PanelRow)]
-    assert panel[-1] == "Seller D's shop" + ": 1 good deal, 0 bad deals on screen" * deals
+    assert panel[-1] == "Seller D's shop" + ": 1 good and 0 bad deals" * deals
 
 
 def test_the_groups_are_declared_and_shown_at_the_start():
@@ -721,7 +721,7 @@ def test_a_sold_row_is_no_deal():
     game = game_with(prices_of=(("Opal", 1190),))
     drawn = drawn_at(game, sold(each=10), sold(each=5000))
     assert told(drawn) == ["10, market sold 1,190", "5,000, market sold 1,190"]
-    assert panel_said(drawn)[-1] == "Seller D's shop: 0 good deals, 0 bad deals on screen"
+    assert panel_said(drawn)[-1] == "Seller D's shop: 0 good and 0 bad deals"
 
 
 def test_a_sold_row_in_the_own_shop_and_under_its_dialog():

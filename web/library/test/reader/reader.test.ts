@@ -312,4 +312,89 @@ describe("BrowserReader", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     expect(sent("hidden").length).toBe(2);
   });
+
+  describe("takes a picture for somebody else", () => {
+    const PIXELS = { width: 1, height: 1, covered: new Uint8ClampedArray(4), nearlyWhole: new Uint8ClampedArray(4), found: true };
+    function reading() {
+      const game = started();
+      void game.reader.read({ ...share(), source: () => ({ surface: "window" as const, scale: 2 }) });
+      game.tell({ type: "ready" });
+      return game;
+    }
+    /** The page's clock alone goes on, as when the browser holds the timers of a hidden page back. */
+    const later = (milliseconds: number) => {
+      const now = performance.now() + milliseconds;
+      return vi.spyOn(performance, "now").mockImplementation(() => now);
+    };
+
+    it("with the view and the look of the picture itself, which were told just before", async () => {
+      const { reader, tell, sent } = reading();
+      tell({ type: "view", view: '{"values": "old"}' }, { type: "look", ...LOOK });
+      const asked = reader.takePicture({ after: 5 });
+      expect(sent("picture")).toEqual([{ type: "picture", ask: 1, seconds: 5 }]);
+      expect(await settled(asked)).toBe(false);
+      tell({ type: "view", view: '{"values": "new"}' }, { type: "look", ...LOOK, took: 99 }, { type: "picture", ask: 1, picture: PIXELS }, { type: "view", view: '{"values": "newer"}' });
+      expect(await asked).toEqual({ taken: true, ...PIXELS, view: { values: "new" }, look: { ...LOOK, took: 99 } });
+    });
+
+    it("or says why there is none", async () => {
+      const { reader, tell } = reading();
+      for (const [n, why] of (["share over", "not a window", "none", "cancelled"] as const).entries()) {
+        const asked = reader.takePicture();
+        tell({ type: "picture", ask: n + 1, picture: null, why });
+        expect(await asked).toEqual({ taken: false, why });
+      }
+    });
+
+    it("and none without a share, or when the reader does not run", async () => {
+      const { reader, sent } = started();
+      expect(await reader.takePicture()).toEqual({ taken: false, why: "share over" });
+      reader.end();
+      expect(await reader.takePicture()).toEqual({ taken: false, why: "not running" });
+      expect(sent("picture")).toEqual([]);
+    });
+
+    it.each(["fails", "ends"])("and is settled when the reader %s meanwhile", async (how) => {
+      const { reader, tell } = reading();
+      const asked = reader.takePicture({ after: 30 });
+      if (how === "fails") tell({ type: "failed", why: "Python broke" });
+      else reader.end();
+      expect(await asked).toEqual({ taken: false, why: "not running" });
+    });
+
+    it("until the page cancels it, and drops one that was on its way", async () => {
+      const { reader, tell, sent } = reading();
+      const stop = new AbortController(), asked = reader.takePicture({ after: 1, signal: stop.signal });
+      stop.abort();
+      expect(await asked).toEqual({ taken: false, why: "cancelled" });
+      expect(sent("no_picture")).toEqual([{ type: "no_picture", ask: 1 }]);
+      tell({ type: "picture", ask: 1, picture: PIXELS });
+      expect(await reader.takePicture({ signal: stop.signal })).toEqual({ taken: false, why: "cancelled" });
+      expect(sent("picture")).toHaveLength(1);
+    });
+
+    it("and says that none came 10 seconds after it was due, also to the reader", async () => {
+      vi.useFakeTimers();
+      try {
+        const { reader, sent } = reading();
+        let answer: unknown = null;
+        void reader.takePicture({ after: 3 }).then((told) => (answer = told));
+        await vi.advanceTimersByTimeAsync(12_900);
+        expect(answer).toBeNull();
+        await vi.advanceTimersByTimeAsync(200);
+        expect([answer, sent("no_picture")]).toEqual([{ taken: false, why: "late" }, [{ type: "no_picture", ask: 1 }]]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it.each([[9900, true], [10_100, false]])("and %i ms after it was due goes by the clock, when its own timer was held back", async (after, taken) => {
+      const { reader, tell } = reading();
+      const asked = reader.takePicture();
+      later(after);
+      tell({ type: "picture", ask: 1, picture: PIXELS });
+      expect(await asked).toMatchObject(taken ? { taken } : { taken, why: "late" });
+      if (!taken) expect(await asked).not.toHaveProperty("covered");
+    });
+  });
 });

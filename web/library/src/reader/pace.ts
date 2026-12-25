@@ -28,6 +28,11 @@ export class Pace {
     return Math.max(0, this.last + 1000 / this.perSecond - now, this.free - now);
   }
 
+  /** How long the rest after the last look still takes, whether or not it is the next picture's turn. */
+  resting(now: number): number {
+    return Math.max(0, this.free - now);
+  }
+
   /** A picture is taken now. The next is counted from when this one was due, so that waiting for one to arrive slows nothing down in the mean;
    * from now, when this one is late by a whole turn. */
   take(now: number): void {
@@ -39,6 +44,11 @@ export class Pace {
    * due: they all arrive meanwhile, and the newest is left. */
   rest(milliseconds: number, now: number): void {
     this.free = now + milliseconds;
+  }
+
+  /** Something else was done for the page after a look. The rest is as long as for a look, and never shorter than it was. */
+  alsoTook(milliseconds: number, now: number): void {
+    this.free = Math.max(this.free, now + REST * milliseconds);
   }
 
   /** A look took so long: at a new picture, or at the last one again, which is often quicker and says nothing of how slow the computer is. */

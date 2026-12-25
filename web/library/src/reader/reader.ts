@@ -3,7 +3,8 @@
 import type { Connection, ConnectionState, SendAnswer, Snapshot } from "../connection/connection.js";
 import type { Share } from "../share/share.js";
 import { type Answer, OPENING } from "./keeping.js";
-import type { FromReader, Keeping, Loading, Look, Slow, ToReader } from "./messages.js";
+import type { TakenPixels } from "./covering.js";
+import type { FromReader, Keeping, Loading, Look, NoPicture, Slow, ToReader } from "./messages.js";
 
 export interface ReaderState {
   /** `failed`: it cannot go on, and `why` says so. `ended`: by `end()`. Make a new reader after either. */
@@ -40,6 +41,26 @@ export const STILL_LOADING = "LeafPeek is still loading.";
 export const NOT_CHECKING = "LeafPeek is not checking.";
 export const NOT_WAITING = "LeafPeek does not wait to take over.";
 const MOST_LINES = 2000, LONGEST_LINE = 2000; // of the log that is kept; the second in characters
+
+const LATE = 10_000; // milliseconds after a picture is due, in which its answer has to come
+
+/** A picture of the game for somebody else, with what LeafPeek read of the same moment. */
+export interface TakenPicture extends TakenPixels {
+  taken: true;
+  /** The newest view, as JSON gives it, and the last look: both of the picture itself. */
+  view: unknown;
+  look: Look | null;
+}
+
+/** `late`: no answer within 10 seconds after the picture was due. `not running`: the reader has failed or ended. */
+export type PictureAnswer = TakenPicture | { taken: false; why: NoPicture | "late" | "not running" };
+
+export interface PictureWish {
+  /** Seconds from now, 0 without it. */
+  after?: number;
+  /** Ends the countdown, and drops a picture that is on its way. */
+  signal?: AbortSignal;
+}
 
 /** What to tell a player whose computer is slow. */
 export const SLOW: Readonly<Record<Slow, string>> = {
@@ -79,6 +100,7 @@ export class BrowserReader {
   private readonly views = new Told();
   private readonly asked = new Map<number, (answer: SendAnswer) => void>();
   private asks = 0;
+  private readonly wanted = new Map<number, { due: number; settle: (answer: PictureAnswer) => void }>(); // the pictures that were asked for
   private pending = false; // a `finish` waits for its answer
   private heard = 0; // when the reader last said something
   private log: string[] = [];
@@ -188,6 +210,34 @@ export class BrowserReader {
     return this.state.stage === "ready" && this.state.sharing ? performance.now() - this.heard : 0;
   }
 
+  /** Takes a picture of the shared window for somebody else, such as whoever looks for a fault: covered but for what LeafPeek knows to be harmless, and never without the page asking here. The countdown runs in
+   * the worker, so it goes on while the page is hidden behind the game. Only of a window that is shared alone. It is always settled, and one at a time: a second call cancels the first.
+   * **Nothing is sent anywhere.** A page that sends the picture must tell the player so, show it to them first, and ask them to look for names. */
+  takePicture({ after = 0, signal }: PictureWish = {}): Promise<PictureAnswer> {
+    if (!this.runs() || this.ending) return Promise.resolve({ taken: false, why: "not running" });
+    if (!this.state.sharing) return Promise.resolve({ taken: false, why: "share over" });
+    if (signal?.aborted) return Promise.resolve({ taken: false, why: "cancelled" });
+    const ask = (this.asks += 1);
+    return new Promise((settle) => {
+      const drop = (why: "cancelled" | "late") => {
+        this.post({ type: "no_picture", ask });
+        this.answer(ask, { taken: false, why });
+      };
+      const cancel = () => drop("cancelled");
+      const late = setTimeout(() => drop("late"), 1000 * after + LATE);
+      signal?.addEventListener("abort", cancel);
+      this.wanted.set(ask, {
+        due: performance.now() + 1000 * after,
+        settle: (answer) => {
+          clearTimeout(late);
+          signal?.removeEventListener("abort", cancel);
+          settle(answer);
+        },
+      });
+      this.post({ type: "picture", ask, seconds: after });
+    });
+  }
+
   /** Ends the reader at once. What it had not saved is gone. A share that it reads is stopped. */
   end(): void {
     this.stop("ended", null);
@@ -211,6 +261,13 @@ export class BrowserReader {
       this.post({ type: "send", ask, message }); // throws for what cannot be sent, which no answer can follow
       this.asked.set(ask, settle);
     });
+  }
+
+  /** Settles the asking for a picture. An answer to one that is settled is dropped, with its pixels. */
+  private answer(ask: number, answer: PictureAnswer): void {
+    const wanted = this.wanted.get(ask);
+    this.wanted.delete(ask);
+    wanted?.settle(answer);
   }
 
   private hear(message: FromReader): void {
@@ -245,6 +302,14 @@ export class BrowserReader {
         this.set({ look });
         break;
       }
+      case "picture": {
+        const wanted = this.wanted.get(message.ask);
+        if (!wanted) break;
+        // By the clock, since the browser slows this page's own timers while it is hidden: the page may not say "no answer" and then show a picture.
+        if (performance.now() > wanted.due + LATE) this.answer(message.ask, { taken: false, why: "late" });
+        else this.answer(message.ask, message.picture ? { taken: true, ...message.picture, view: this.newest, look: this.state.look } : { taken: false, why: message.why });
+        break;
+      }
       case "line":
         this.log = [...this.log, ...message.text.split("\n").map((line) => line.slice(0, LONGEST_LINE))].slice(-MOST_LINES);
         break;
@@ -274,6 +339,7 @@ export class BrowserReader {
     this.set({ stage, why });
     for (const settle of this.asked.values()) settle({ taken: false, reason: NOT_RUNNING });
     this.asked.clear();
+    for (const ask of [...this.wanted.keys()]) this.answer(ask, { taken: false, why: "not running" });
     if (this.pending) this.ending!.settle(why ?? NOT_RUNNING);
     this.pending = false;
     this.shareOver(why);
