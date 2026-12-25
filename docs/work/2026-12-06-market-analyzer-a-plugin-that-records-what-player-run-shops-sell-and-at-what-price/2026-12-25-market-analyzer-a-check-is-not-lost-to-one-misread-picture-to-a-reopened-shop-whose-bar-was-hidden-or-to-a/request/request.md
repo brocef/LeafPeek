@@ -46,3 +46,19 @@ A bug, found on 2026-12-25 while planning the item below. The owner that day: "W
 
 - `2026-12-25-market-analyzer-hovering-a-shop-s-piece-that-was-checked-before-says-so-on-the-overlay-and-the-page-and-asks` — section 6 of its spec has all cases tried, also those where asking again is right
 - `2026-12-22-market-analyzer-the-overlay-marks-shop-rows-whose-stats-need-a-hover` — made the checks and their carrying over
+
+## Decided 2026-12-25, after the review of the spec
+
+Only fault E is built now. The spec and plan are to be cut to this before the build.
+
+| Fault | Decision | Why |
+|---|---|---|
+| A, a misread price or name | Not built | Never seen in 2,341 row readings. The rule gave up to six checks to wrong pieces where a seller takes out two pieces within 2 seconds |
+| B, the bar of one page with the rows of another | Not built. Count again once the bar is read through descriptions | Never seen in 46 page turns |
+| C, a shop reopened with the bar hidden | The same | Reading the bar through descriptions solves most of it |
+| D, a glance in which nothing read | Not built | The rule tried raised wrong checks from 9 to 497 |
+| E, a hover without a name replaces a fuller check | Built, in `Checks._take` only | Its cause was seen in 3 of 306 pictures. In `later.changed` it added wrong checks |
+
+- E uses the same comparison as `Numbers.agree`, so that there is one meaning of "the same piece".
+- Accepted: where a (+5) piece takes the place of a (+6) one with the same price, stats and enhancements left, and is hovered with its name unread, the check still says (+6).
+- If A is ever built, it must not undo a change that one or more removals can explain.
