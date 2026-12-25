@@ -6,6 +6,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 
@@ -14,6 +15,7 @@ from leafpeek.engine.analysis import ReadArea, analyse
 from leafpeek.extend import Reading
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
+import count_hovers  # noqa: E402
 import count_remembered as tool  # noqa: E402
 
 SELLER, TITLE = "Seller Quillfeather", "Made-up wares"
@@ -61,10 +63,33 @@ def test_a_row_shown_that_was_not_read_there_is_wrong():
 
 def test_it_prints_counts_and_no_name(monkeypatch, capsys):
     folders = {"a": pictures(("ABCDEF", TOP), ("AB....", TOP)), "b": pictures(("ABCDEF", TOP), ("A.....", TOP)), "c": pictures(("AB", TOP), ("A.", TOP), seller=None)}
-    monkeypatch.setattr(tool, "read", lambda folder, font_set: folders[folder.name])
+    monkeypatch.setattr(tool, "read", lambda folder, font_set, damaged: folders[folder.name])
     monkeypatch.setattr(sys, "argv", ["count_remembered.py", "a", "b", "c", "--apart", "3"])
     tool.main()
     said = capsys.readouterr().out
     zeros = "     0 wrong\n     0 cannot tell\n     0 of the kept, read otherwise later\n"
     assert said == (f"Other players' shops: 2\n     4 kept\n     0 lost\n     1 lost, in a shop whose seller never reads\n{zeros}"
                     f"Other players' shops held apart: 1\n     5 kept\n     0 lost\n     0 lost, in a shop whose seller never reads\n{zeros}")
+
+
+def test_it_reads_a_folder_of_pictures_and_leaves_out_a_damaged_one(tmp_path, monkeypatch, capsys):
+    """The other tests give `play` readings of their own. Here they come from files, as `count_hovers.read` gives them."""
+    folder = tmp_path / "of-somebody"
+    folder.mkdir()
+    for name in ("1", "2", "4"):
+        assert cv2.imwrite(str(folder / f"{name}.png"), np.zeros((300, 400, 3), np.uint8))
+    (folder / "3.png").write_bytes((folder / "1.png").read_bytes()[:20])
+    looks = iter([("ABCDEF", TOP), ("ABC...", TOP), ("AB....", TOP)])
+
+    def with_a_shop(pixels, extensions, areas, **more):
+        (_, shop, its), = pictures(next(looks))
+        areas.update(its)
+        return {**analyse(pixels, extensions, areas, **more), "player_shop": shop["player_shop"]}
+
+    monkeypatch.setattr(count_hovers, "analyse", with_a_shop)
+    monkeypatch.setattr(sys, "argv", ["count_remembered.py", str(folder)])
+    tool.main()
+    said = capsys.readouterr().out
+    assert "     7 kept\n     0 lost\n" in said
+    assert said.endswith("Left out, since they cannot be opened: 1 picture (folder 1: number 3)\n")
+    assert "somebody" not in said and ".png" not in said

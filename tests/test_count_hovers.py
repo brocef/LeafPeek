@@ -60,7 +60,7 @@ def test_each_hover_counts_once_with_its_last_reason(times, shown, ended, checks
 
 
 def test_it_prints_counts_and_no_name(monkeypatch, capsys):
-    monkeypatch.setattr(count_hovers, "read", lambda folder, font_set: pictures(*(KEPT_LATER if folder.name == "a" else NOT_KEPT)))
+    monkeypatch.setattr(count_hovers, "read", lambda folder, font_set, damaged: pictures(*(KEPT_LATER if folder.name == "a" else NOT_KEPT)))
     monkeypatch.setattr(sys, "argv", ["count_hovers.py", "a", "b"])
     count_hovers.main()
     said = capsys.readouterr().out
