@@ -11,6 +11,8 @@ of whose description did not. It came once for each name until the plugin was st
 2. Its words fit the panel: "No cost to make: not all of its details read". The web page, where there is room, keeps its own words with the
    name.
 3. Both say it only of a scrolled piece. A clean one has no cost to make in any case, and a line that stays would be wrong of it.
+   After the review: nor of a piece that would get no cost when read in full, because it lies in no row of the shop, such as one in the
+   player's own bag, or because the picture's edge has moved its box.
 
 Chosen without the owner, as the simplest: the words of 2, rule 3, and that the line goes with the box, not 2 seconds later.
 

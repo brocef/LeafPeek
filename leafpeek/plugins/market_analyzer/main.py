@@ -739,17 +739,9 @@ class Analyzer:
         if hovered is None or box_area is None or not hovered.get("place"):
             return
         name, kit = hovered.get("name") or "", hovered.get("equipment")
-        if kit is None:
-            if equipment.of(name) and hovered.get("improved"):  # a clean piece has no cost to make in any case
-                numbers = state.values.get("equipment_numbers")
-                read = any(isinstance(one, Mapping) and one.get("stats") is not None and list(one["place"][:2]) == list(hovered["place"][:2])
-                           for one in (numbers.value or () if numbers is not None and numbers.visible else ()))
-                if not read:  # `_under` says it, for a piece whose stats count
-                    return
-                self._not_priced = f"Can't price {name}: its description was not read in full"
-                yield Row(NO_COST, colour=GREY)
-            return
         if hovered.get("at_edge", True):
+            return
+        if kit is None and not (equipment.of(name) and hovered.get("improved")):  # a clean piece has no cost to make in any case
             return
         place = hovered["place"]
         points = [(box_area.x / box_area.scale + x, box_area.y / box_area.scale + y) for x, y in hovered_points(_Placed(place))]
@@ -761,6 +753,14 @@ class Analyzer:
             places.append(verdict.Place(*here) if row is None else
                           verdict.Place(*here, row.name, row.each, row.sold, row.category == "Equip"))
         paired = verdict.pair(points, places, name)
+        if kit is None:
+            numbers = state.values.get("equipment_numbers")
+            read = any(isinstance(one, Mapping) and one.get("stats") is not None and list(one["place"][:2]) == list(place[:2])
+                       for one in (numbers.value or () if numbers is not None and numbers.visible else ()))
+            if paired is not None and read:  # where the numbers did not read, `_under` says so for a piece whose stats count
+                self._not_priced = f"Can't price {name}: its description was not read in full"
+                yield Row(NO_COST, colour=GREY)
+            return
         stats = tuple((s["name"], s["total"], s["added"]) for s in kit.get("stats") or ())
         described = (name, hovered.get("improved") or 0, hovered.get("gender"), kit.get("type"), stats, kit.get("enhancements"))
         now = (described, tuple(place), None if paired is None else (paired.y, paired.name, paired.price))
