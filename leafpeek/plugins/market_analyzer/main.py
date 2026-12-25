@@ -82,7 +82,7 @@ from leafpeek.plugins.market_analyzer.page import KEPT, Page
 from leafpeek.plugins.market_analyzer.store import Store, asked
 from leafpeek.plugins.market_analyzer.under_mouse import NAME_COVERED, At, Seen, UnderMouse, codes, every_code, name_covered, not_read, numbers_unread, unread_box
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
-from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Visit, Visits, compare, own, row_of, rows_of
+from leafpeek.plugins.market_analyzer.visits import GONE, WRITE_EVERY, Visit, Visits, compare, own, row_of, rows_of
 from leafpeek.tables import equipment
 
 GREEN = "#40ff80"
@@ -299,6 +299,7 @@ class Analyzer:
         self.slots = ShopSlots()  # which slots of the open shop are in sight, as the Debugger numbers them
         self._places = hovers.Places(self.slots)  # what was read at each place of the open shop's list, and the hovers that wait for their row
         self._list = self.slots.number  # the list that `_check` last saw
+        self._followed: checks.Checks | None = None  # the checks that took in the picture before; None once the shop was out of sight
         self.shown = RememberedShop()  # the open shop's rows as the page shows them, with those that are covered now; nothing else asks it
         self._under = UnderMouse()  # what the player is told of the item under the mouse
         self._checked: float | None = None  # when the shop last taken in by `_check` was read
@@ -510,11 +511,13 @@ class Analyzer:
             if page["seller"] is not None and self.visits.open is not None and state.picture_time is not None:  # out of sight for less than 2 seconds (`visits.GONE`), or in one picture
                 self._page = page
             self._places.forget()
+            self._followed = None
             return
         seller = self._seller(shop.value)
         if seller is None:
             self._places.forget()
             self._under.forget()
+            self._followed = None
             yield from self._unnamed(state, area, shop.value, days, good, bad)
             return
         self._check(state, area, shop.value)
@@ -636,14 +639,15 @@ class Analyzer:
         looked, visit = state.looked_at("player_shop"), self.visits.open
         if visit is None or (self._checked is not None and looked <= self._checked):
             return
-        self._checked = looked
+        followed = self._followed is visit.checks and self._checked is not None and looked - self._checked < GONE  # with no picture for longer, nobody saw what became of it
+        self._checked, self._followed = looked, visit.checks
         rows = [row_of(raw) for raw in value.get("rows") or ()]
         number_of_list, self._list = self._list, self.slots.number
         ties = self._places.look(looked, rows, self._sight(state, area, len(rows), looked))
         now = self.clock()
         slots = self.slots
         visit.checks.see(rows, slots.pages == 1, [slots.spot(i) for i in range(len(rows))], now, slots.page if slots.read else None, slots.pages,
-                         slots.number)
+                         slots.number, followed)
         self._remember(visit)
         later.follow(visit.checks, now)
         if self.slots.number != number_of_list:  # what was said is of another list, or of one that was out of sight

@@ -32,14 +32,16 @@ is fixed by the pixels, so the same name always reads the same, and only names t
 The scroll bar right of the rows says which part of the list is shown: its thumb (the part that moves) at the top of the track
 means the list's first row is visible, at the bottom its last row. The thumb is the same size in every shop captured, so it does
 not tell the list's length. One whole thumb is enough, whatever covers the rest of the track, when at least one of the bar's
-arrows is in sight too: other windows draw the same thumb, on another track, and one could lie over this bar. Two thumbs, or one that
-something cuts, leave both unknown (None).
+arrows is in sight too: other windows draw the same thumb, on another track, and one could lie over this bar. Where no thumb is found so,
+it is looked for in a slower way, which knows it through an item description's see-through box, by the part that text, the item's picture
+or the mouse's hand leaves of it, and in its other looks while the mouse is on it (`shop_bar`). Two thumbs, or one of which too little shows
+to be certain, leave both unknown (None).
 An empty row below the last one read shows that the list's end is visible, whatever the bar shows, but says nothing about its
 start: scrolled to its end, a list shows its last rows and then empty ones.
 
 A list of six rows or fewer cannot scroll: its track has no thumb, and its arrows are grey, where those of every other list are blue, also
 at its two ends (115 of Chrome's pictures from Windows, with 0 to 6 rows). One grey arrow says that the whole list is in sight, so both
-of its ends are, and its place is 0. An empty track says nothing by itself: its thumb may be covered, or not drawn yet.
+of its ends are, and its place is 0. An empty track says nothing by itself: its thumb may be covered, or not drawn yet. Such an arrow is known in plain sight only.
 
 The reading also passes on where the thumb is: how many pixels its top is below the track's top, 0 to `SCROLL_END` (186), or
 None when the bar is not read. Plugins can see any scroll the thumb shows from it, in the middle of a long list too. It maps to
@@ -78,7 +80,7 @@ from functools import cache
 
 import numpy as np
 
-from leafpeek.builtin import pointer, shop_rows, slots
+from leafpeek.builtin import pointer, shop_bar, shop_rows, slots
 from leafpeek.builtin.gain_messages import font, item_name, shop_texts, with_capital_i
 from leafpeek.engine import colours
 from leafpeek.engine.colours import within
@@ -280,6 +282,14 @@ def _arrow_in_sight(window: np.ndarray, grey: bool) -> bool:
 def _scrolled(window: np.ndarray) -> tuple[int | None, bool]:
     """How far down its track the scroll bar's thumb is, 0 at the top, and whether the list is too short to scroll (its place is then 0).
     The place is None when neither is certain."""
+    at, short = _in_plain_sight(window)
+    if at is None:  # only then, since it takes ten times as long
+        at = shop_bar.place(window[ARROWS[0]:ARROWS[1] + ARROW, TRACK[0]:TRACK[0] + TRACK[2]])
+    return at, short
+
+
+def _in_plain_sight(window: np.ndarray) -> tuple[int | None, bool]:
+    """`_scrolled` by a whole thumb with nothing over it, or by a grey arrow."""
     left, top, width, height = TRACK
     track = window[top:top + height, left:left + width]
     empty, thumb = _bar()

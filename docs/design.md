@@ -414,6 +414,10 @@ assume the picture is clean.
   only window while the game starts), the window layer is not used (it changes between runs),
   and the largest match wins. The window's bounds include the macOS title bar, which the frame source leaves
   out.
+- **What macOS hands out** is freed at once: asking for the window list, and each drawing of the overlay, have an "autorelease pool" of their own, as have a text's width and the screen's scale (a scope at whose end macOS frees what it
+  handed out in it). A program that closes none keeps it all: about 290 MB an hour for an overlay with six buttons, 29 for the engine, and 240 while the game was looked for (measured 2026-12-25). The overlay still grew by about 30 MB an hour with the first two pools: about 4 to 6 come from
+  its `wait`, and where the rest comes from isn't known. The overlay holds each font it uses: macOS sometimes gives
+  nothing for one that was freed and is asked for again.
 - **Taking pictures**: ScreenCaptureKit, Apple's current screen-capture system, through the PyObjC bindings.
   Its single-picture call captures one window alone, at the screen's real-pixel size and in the sRGB colour space. On
   a Retina screen the source then keeps one pixel of each 2 × 2 block, finding for each picture whether the blocks
@@ -854,6 +858,17 @@ was made for the player's browser, where Python runs as WebAssembly and reading 
 - **Near colours** (`colours.restored`, `in_inks`): the channels are tested first, and brightness is worked out only for the pixels left. It is worked out channel by channel (`colours._bright`), never as a matrix
   product: NumPy can round the last bit of that otherwise for one pixel than for many, and a pixel exactly at a limit would then get its colour by how many others are tested with it.
 
+**The third round of 2026-12-25** (work items `2026-12-25-faster-third-round-every-other-pixel-the-status-bar-s-texts-and-the-gain-messages-and-no-memory-left-behind` and
+`2026-12-24-the-gain-messages-read-a-little-faster-two-shortcuts-with-the-same-answers`) was made for LeafPeek's own capture. Every answer stayed the same:
+
+- **Every other pixel** of an interface at exactly double size is taken by OpenCV (`analysis._every_other`): 0.1 ms at 2560 × 1440, where NumPy took 2.4, and learning took it a second time. Pictures sent in parts at double size go the same way.
+- **The exact search** tests its second pixel over the whole picture only where the first one leaves more than 1,000 places (`find.FEW`).
+- **The gain messages:** one multiplication asks all 21 phrases at once, and the exact check decides on those it leaves. An item's last bracket is asked for before the whole line is worked out.
+- **A browser's white line** of a description is looked for channel by channel. Of the channels' own limits only blue's is asked for: over all 16,777,216 colours, one whose green or red is too far off is never bright enough.
+- **The hand's counts inside an area** (`pointer._Inside`) are held for an area of 32 by 32 alone, 16 KB for each form, and every larger area takes its numbers from there. They were held for each of the 32 sizes used last, which came to 600 MB with the
+  mouse on equipment, since an area cut from the picture at a description has a new size nearly every time. These counts and the picture's own (`pointer._correlated`) are rounded to whole numbers, since a correlation is up to
+  0.00018 off them on Windows: a hand exactly at a limit is then found on every computer.
+
 Learning is left out for such pictures, but items learned from the game's own pictures can name items in them (section 6.5, "Learning"). With nothing open, the tolerant searches add 4 to 5 ms to a picture (4.2 to 4.75 ms measured on the nine Chrome pictures, against a limit of 5 ms; most of it is the title's and the coin's searches); looking for other panels
 only in the halved picture, once the status bar is found only there, saves more than that. The interface at normal size, where
 these windows' one-pixel text loses its colour, is its own work item.
@@ -1011,7 +1026,7 @@ before, and of the inventory's slots 69 to 100%. Whole panels are not (measured 
   one picture at most. At 1280 × 720 they take 10.1 MB together, or 7.4 when it is the same picture.
 
 Marked are a slot of the inventory, a row of the NPC shop, a row of the player shop, the search for the pointer's hand, in a window and in each of its blocks, and the letters of the minimap's
-title: skipping those was not worth it on the desktop (0.8 to 1.4 ms, measured on 2026-12-19), but a full title takes 10 ms in a browser. The seller of a player shop is not, because refused names
+title: skipping those was not worth it on the desktop (0.8 to 1.4 ms, measured on 2026-12-19), but a full title takes 10 ms in a browser. Since 2026-12-25 the status bar's job and name are marked too, which took 0.8 ms of each picture. The seller of a player shop is not, because refused names
 are counted at every picture. A reader whose letters take long may still keep the last
 texts by their exact ink, as the NPC shop and the descriptions do (work item 2026-12-06-read-the-minimap-title-only-when-it-changes).
 
@@ -1096,6 +1111,9 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   A seller's name with anything over it is left unread, and is not worked out from the letters in view. The seller's own character stands above the name, and what it holds or wears can cover it in every picture: in 4 of 64 shops, about 1 in 16, on the evening measured. The Market Analyzer does not record those shops, but shows their rows (section 12.5) (2026-12-22, work item `2026-12-21-player-shops-some-sellers-names-are-never-read-from-a-browser-s-pictures-so-those-shops-are-not-recorded`).
   A row is read only when its name line and its price line begin at the game's column (`ROW_PEN`), as the title must at its own, from any kind of picture. A cover of the row's own colour cannot be seen, and what it left of a line passed as a whole one: "690 for 49 mesos" read as "90 for 49 mesos", and the price of one item came out too high. Every line read in 495 pictures from Chrome on Windows and in the Mac's recordings begins there. Two things stay open: such a cover can still make a 3 of an 8, and can hide the end of a name so that another item is read, since the game writes nothing after a name (2026-12-22, work item `2026-12-22-player-shops-from-a-browser-a-pale-strip-can-hide-the-first-digits-of-a-price-line-so-a-price-reads-too-low`).
   The scroll bar's place is read from its one whole thumb, whatever covers the rest of the track, when at least one of the bar's blue arrows is in sight and none is grey; the arrow is asked for because other windows draw the same thumb. Two thumbs, or one that something cuts, give no place. A list of six rows or fewer cannot scroll: it has no thumb and grey arrows, so one grey arrow with no thumb and no blue arrow says that the whole list is in sight (its first and last row are visible, and its place is 0). An empty track alone says nothing, since its thumb may be covered or not drawn yet (2026-12-19, work item `2026-12-19-player-shops-read-the-scroll-bar-when-its-thumb-is-in-sight-though-something-covers-the-rest-and-know-a-list`).
+  Where that gives no place, a second rule looks through an item's description (`shop_bar.py`; 2026-12-25, work item `2026-12-25-player-shops-read-the-scroll-bar-through-an-item-description-that-lies-over-it`). The box lets the same share of what is behind it through everywhere, so each pixel is asked whether it can be the empty track or a pixel of the thumb,
+  in plain sight or through the box. What fits neither says nothing. All 187 places compete, and one is taken only when enough pixels speak for it, hardly any against it, every other place fits clearly worse, and the track shows in each column beside the thumb, by which another window's bar is told apart.
+  It also knows the thumb held by the mouse, and with the mouse on it. **Decided:** it never picks the nearest of the known places, nor uses the rows or the page before: that would be a guess that looks like a reading. A list too short to scroll is still known by a grey arrow in plain sight only.
 - **Party list** (**planned, not built**, work item `2026-12-06-read-the-party-size-from-the-party-list`): party size.
 
 ### 6.6 Observation and group checks
@@ -1838,7 +1856,7 @@ on the second page. The Debugger shows these numbers and the Market Analyzer kee
   rows of another: then the bar moved, and not the page.
 - 186 is the last page of any list, so until a place between was seen the number is a likely one, `7?`, as for two pages. Where the page is not known at all, the
   rows are `?+1` to `?+6`.
-- A description hides the bar. The page is then the one before, while every row read is one that page had. **Known limit:** a page turned meanwhile to one that looks
+- A description lies over the bar, and its place is mostly read through it. Where the item's own picture or a window hides the thumb, the page is the one before, while every row read is one that page had. **Known limit:** a page turned meanwhile to one that looks
   the same is noticed only when the bar is read again.
 
 ## 9. Two kinds of text in the game
@@ -2474,6 +2492,10 @@ be listed twice and a sale missed, but none is counted too many: a part counts n
 before. Counting sales by the place that changed was tried and made up more sales among equal stacks. Work item
 `2026-12-19-market-analyzer-a-part-of-the-own-shop-that-holds-two-counts-of-one-row-makes-a-later-sale-too-high`.
 
+**A picture in which a changed row of the own shop is covered says nothing about it** (decided 2026-12-25). A change at the top of the list needs two readings. Since the scroll bar reads through a description, a picture with the
+changed row under the box counts as one of the top too, and used to drop the change. Now what was last read at a place waits until that place is read again, also while two pictures confirm other rows. Each reading keeps its own time, so a sale is not dated by another row's misreading. Where the covered rows leave open whether the list moved up or a row changed,
+the change waits for them too. Work item `2026-12-25-player-shops-read-the-scroll-bar-through-an-item-description-that-lies-over-it`.
+
 **The last price the player listed an item for** (decided 2026-12-19). It is worked out from the visits marked as the player's own shop,
 with nothing new stored: the price for one item in the newest record that lists it, from the rows for sale, or the sold ones when all
 are sold (`prices.own_last`). Any of the player's characters counts, it has no age limit, and a visit that is not marked never counts. Two prices
@@ -2580,7 +2602,7 @@ is kept with the shop's visit and shown on the web page. It says in which price 
   - The numbers must fit the item; without a name, exactly one of the rows the mouse can be on.
   - A description covers its row, so the row may be read a little later: within 3 seconds of the description, or, when it was read at that place before and
     reads the same, within 3 seconds of the last description of the list. So a player can go up a list row by row. A row read only before the hover never counts.
-    "At that place" is the page the scroll bar shows. A description hides the bar; the page is then the one before, while every row read is one that page had. Where
+    "At that place" is the page the scroll bar shows, mostly also through the description. Where the thumb is hidden, the page is the one before, while every row read is one that page had. Where
     the page is not known, only rows read alike in both of the hover's own pictures count.
   - No row well above may be unread, since another window may lie over the list then.
   - All is forgotten with another seller or title, another number of rows on a page, a row that reads otherwise at its place, or a shop out of sight.
@@ -2623,6 +2645,10 @@ is kept with the shop's visit and shown on the web page. It says in which price 
   - **A page that is another one now**, since the list has another number of pages or its last page grew or shows other rows: its checks are kept without a slot. A check without
     a slot counts for a row only once every slot of the shop was read and just that one has such a row.
     It ends where another slot showed such a row, since nobody could tell the two apart. Rows added to the last page leave its checks, unless the page is full now or a row is alike.
+  - **More pages than thought** (2026-12-25): where another place of the bar shows that the shop has more pages, and every place seen between the ends is a page of so many too, it is the same list. Its checks and rows stay at their places, and
+    their numbers follow from the new number of pages. Place 93 is page 2 of 3 and page 3 of 5, so it stays with five pages, but not with four.
+    What the visit showed before (`Checks.sights`) gets the new numbers too. No place stays once the shop was out of sight, or another shop or no picture came, since one of these places was seen: rows can have been put up meanwhile.
+    **Known limit:** seven rows or more put up while the shop stays in sight look the same. Then a check can stay at a place that is another page now.
   - **Known limits:** in a shop of two pages a check without a slot never counts, since nobody can say that no page lies between: no check is better than a wrong one. From five
     pages on, a page that was skipped can give a wrong number without a question mark. When the bar moves for a list that became shorter and no row of that picture reads, the
     numbers are those of the page the bar shows. And a piece taken out among alike ones, with an alike one moving up from a page not in sight, changes nothing that can be seen; the check then stays
@@ -2641,6 +2667,12 @@ is kept with the shop's visit and shown on the web page. It says in which price 
     - **A sale first seen on a wrong date** has the date by the clock of the visits around it, or it would be outside the days looked back on. Prices of items that need no hover still go by the dates as written.
     - **What it gets wrong:** wrong dates before all others, or up to now, look like a true gap, so a sold row that still stands counts again. So it can where a true gap lies within a time of wrong dates.
       A wrong date within 7 days of one across a true gap hides that gap, and a sale after it can be missed.
+  - **Only visits that count the pages alike are compared past the first page** (2026-12-25). The number of pages is the fewest that fit the places seen, so page 3 of a shop of five can be numbered 7 to 12, and nothing in a picture proves
+    that a shop has only three. Each visit stores the number it counted with (`visits.pages`). Where it is another one than now, every row past the first page asks. A row of the first page keeps its check only where the
+    first pages alone and all slots together, by the numbers they have, give it the same piece: a later page can show that rows moved up onto the first. Where too much differs for all slots together to say anything, the row must also be the only one of its kind in both visits. A visit that an older LeafPeek stored has no such
+    number and agrees with none. So a shop that went from three pages to four asks again past its first page, once. In made-up shops a finer rule, which tried the larger number too, saved hovers in shops of five pages and more, but gave more wrong checks. Work item
+    `2026-12-25-market-analyzer-a-check-made-on-the-middle-page-of-a-five-page-shop-is-not-given-to-another-slot`.
+    **Known limits:** a visit that asks again ends no old check and stores the piece's stats a second time, so among alike rows a later visit can give the old one to the row below. Made-up shops in which every row is alike showed it three times, in some 900,000 rows. Two visits that both count too few take pages that lie apart for neighbours when a piece is taken out. A last page at `7?` can still get the check of an alike row of a middle page.
   - **The fewest changes that explain the difference count** (`ways`): a piece taken out, which moves those below it up; another item or price in a slot, or a sold piece for sale again; two hovers that read
     other numbers in one place. A sale, and a piece put up at the end, are none. A row gets a check only when every way with so few changes puts that piece there.
   - **A visit in between can only speak against a check:** its slot showed something else, the row can be one of two pieces, the check ended, or the list was seen to its end without the row. A slot
@@ -2667,7 +2699,7 @@ is kept with the shop's visit and shown on the web page. It says in which price 
 - **The slots** themselves are kept too, in the table `slots`, every row and not only equipment: for each slot that was in sight what it showed last (name, ID, price, bundle, count, sold; empty where it was never read), when
   (`seen`), whether its number is `certain`, and the time of the check that holds there (`read`), only of one hovered in that visit. Later visits are compared with it. A page that nobody looked at since a
   piece before it was taken out is left out, since its rows have moved up under other numbers, and so is one before a page whose rows moved up from its top: the piece can have been taken out there. An older
-  LeafPeek leaves the table alone.
+  LeafPeek leaves the table alone. How many pages the numbers were counted with stands in `visits.pages`, empty while not known.
 - **In the player's own shop** a sale on the first page ends one part of the visit and begins the next. The finished part's check says for sale, as its listing does, also of a piece that sold in it on another page, and the
   next one's says sold. Only a piece that was cleared before the part ended stays sold there. A slot nobody hovered says for sale only when it was first seen sold once the next part had begun: of a sale before that, on another
   page, the next part may see nothing. So a sale past the first page has the time its part began, which can be hours before it.
@@ -4099,6 +4131,10 @@ a piece is shown only when its own pixels prove that nothing lies over it (secti
 
 **The overlay beside a page in the browser, reviews (2026-12-23 and 2026-12-24)**: the review of the spec asked for a proof from both ends, since any program on the computer can take the port or write any `Origin`. The reviews of the code found that
 connections which prove nothing could keep the page out, so each is cut 5 seconds after its beginning, and that a page's first look must not bring up the browser's question (sections 2, 12.5 and 12.8).
+
+**The scroll bar through a description, reviews (2026-12-25)**: the review of the spec found that another window's bar under a box was believed, since the columns beside the thumb were asked in plain sight only, and that a sale in the player's own shop could go
+unrecorded once the bar reads. Made-up bars found while building that one fitting pixel in each column was not enough either (section 10's list of readers, and section 12.5).
+The review of the code found that a row's first count was dropped when the next picture covered it and confirmed the others, so that its sale was missed, and that a sale could be stored with the time of another row's misreading.
 
 **A row that is checked already, spec review (2026-12-25)**: the first draft put the item's name before the overlay's words, which is untrue over a piece of the player's own. It also still asked for a mouse move over a row that had not read
 in this visit though an earlier one had checked its piece, and it told the hover that made a check from a later one by its numbers, which change while the mouse moves (section 12.5, "Checks of equipment").

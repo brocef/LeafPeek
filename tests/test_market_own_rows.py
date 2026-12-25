@@ -159,3 +159,120 @@ def test_made_up_shops_left_open_record_no_sale_too_many():
             assert sum(sales(parts, name)) <= sold[name], (seed, name)
             recorded += sum(sales(parts, name))
     assert recorded > 400
+
+
+def played(*pictures, whole=False):
+    """The parts of the own shop's visit from single pictures, each its rows as given; with `whole`, of a list too short to scroll."""
+    parts, visits = [], Visits(parted=lambda _: True)
+    for now, rows in enumerate(pictures):
+        parts += [visit for visit, ended in visits.see(shop(rows, top=True, bottom=True if whole else None), {}, now) if ended]
+    return parts + [visits.open]
+
+
+def test_a_sold_row_that_a_description_covers_in_every_other_picture_is_one_sale():
+    """The scroll bar is read through the description too, so each of these pictures counts as one at the top (work item 2026-12-25-player-shops-read-the-
+    scroll-bar-through-an-item-description-that-lies-over-it, criterion 14). One in which the row is not read says nothing about it."""
+    for sold, items in ((opals(0), 5), (opals(3), 2)):
+        before, after, covered = opals(5) + BELOW[:5], sold + BELOW[:5], opals(None) + BELOW[:5]
+        parts = played(before, before, *[after, covered] * 3)
+        assert sales(parts) == [items] and parts[1].started == 2  # when it was first seen
+        assert sales(played(before, before, after, covered, covered, covered, after)) == [items]
+
+
+def test_a_change_read_once_makes_no_sale():
+    before, after, covered = opals(5) + BELOW[:5], opals(0) + BELOW[:5], opals(None) + BELOW[:5]
+    assert len(played(before, before, after, covered, before, covered, before)) == 1  # misread once, or read rightly before and after
+    assert len(played(before, before, after, covered, before, after, covered, before)) == 1  # each time it is read as before in between
+    assert len(played(before, before, after, covered, covered)) == 1  # never read again
+    assert len(played(before, before, after, covered, opals(3) + BELOW[:5], covered)) == 1  # read otherwise the second time
+
+
+def test_two_changes_of_which_each_covers_the_other_are_not_one_change_seen_twice():
+    first, other = opals(0) + BELOW[:5], opals(5) + [row("Garnet", 100, 0, sold=True)] + BELOW[1:5]
+    first[1], other[0] = None, None
+    before = opals(5) + BELOW[:5]
+    assert len(played(before, before, first, other)) == 1
+
+
+def test_a_change_waits_while_a_picture_without_its_row_shows_another():
+    garnet = [row("Garnet", 100, 2)] + BELOW[1:5]
+    parts = played(*[opals(5) + BELOW[:5]] * 2, opals(3) + BELOW[:5], opals(None) + garnet, opals(3) + garnet)
+    assert sales(parts) == [2] and sales(parts, "Garnet") == [3] and parts[1].started == 2
+
+
+def test_a_first_reading_waits_for_its_row_too():
+    """The last row is covered in every other picture from the start, and then sold: its first count is known by then."""
+    first, sold, covered = BELOW[:5] + opals(4), BELOW[:5] + opals(1), BELOW[:5] + opals(None)
+    assert sales(played(covered, first, *[covered, first] * 2, *[covered, sold] * 2)) == [3]
+
+
+def test_a_reading_waits_while_two_pictures_confirm_other_rows():
+    """The second picture confirms the first five rows, and covers the last one, which the first had read. Six different items, seldom covered: the
+    last row's count is known once it is read again."""
+    first, sold, covered = BELOW[:5] + opals(5), BELOW[:5] + opals(3), BELOW[:5] + opals(None)
+    parts = played(first, covered, first, sold, sold, sold)
+    assert sales(parts) == [2] and parts[1].started == 3
+    assert sales(played(covered, first, covered, first, sold, sold)) == [2]  # read by the second picture alone
+    assert sales(played(first, covered, sold, sold, sold)) == []  # its first count was read once only
+    assert len(played(first, covered, BELOW[:5], first)) == 1  # one picture with a row less, which says nothing of the row that waits
+
+
+def test_a_change_waits_while_two_pictures_confirm_a_row_not_read_before():
+    before, sold = opals(5) + BELOW[:4], opals(3) + BELOW[:4]
+    parts = played(before + [None], before + [None], sold + [None], opals(None) + BELOW[:5], opals(None) + BELOW[:5], sold + BELOW[4:5])
+    assert sales(parts) == [2] and parts[1].started == 2
+
+
+def test_a_sale_has_the_time_of_its_own_reading():
+    """Not that of a row misread long before, nor of one read for the first time long before."""
+    before, sold = opals(5) + BELOW[:5], opals(5) + [row("Garnet", 100, 3)] + BELOW[1:5]
+    hidden, garnet_hidden = opals(None) + BELOW[:5], opals(5, None) + BELOW[1:5]
+    parts = played(before, before, opals(3) + BELOW[:5], *[hidden] * 37, opals(None) + sold[1:], garnet_hidden, sold, sold)
+    assert sales(parts, "Garnet") == [2] and sales(parts) == [0] and parts[1].started == 40
+    parts = played(hidden, hidden, before, *[hidden] * 37, opals(None) + sold[1:], sold, sold)
+    assert sales(parts, "Garnet") == [2] and parts[1].started == 40
+
+
+def test_a_row_put_in_long_before_does_not_date_a_sale():
+    """A short list: the third row was put in and read once, then covered until the second one is sold from."""
+    before, after = opals(5) + BELOW[:1], opals(5) + [row("Garnet", 100, 3)]
+    parts = played(before, before, before + BELOW[1:2], *[before + [None]] * 37, after + [None], after + BELOW[1:2], after + BELOW[1:2], whole=True)
+    assert sales(parts, "Garnet") == [2] and parts[1].started == 40
+
+
+def test_a_sale_that_covered_rows_leave_undecided_waits_for_them():
+    """The first row shows as many as the second one had, with all below it covered: sold from, or taken out, and the second one moved up?"""
+    before, seen = opals(5, 3) + BELOW[:4], opals(3) + [None] * 5
+    assert len(played(before, before, *[seen] * 4)) == 1
+    parts = played(before, before, *[seen] * 4, opals(3, 3) + BELOW[:4])
+    assert sales(parts) == [2] and parts[1].started == 2
+    assert sales(played(before, before, *[seen] * 4, *[opals(3) + BELOW[:5]] * 2)) == [0]
+    last = [row("Amethyst", 400, 2)]  # another row's change, read once before, waits meanwhile
+    parts = played(before, before, before[:5] + last, seen, seen, opals(3, 3) + BELOW[:3] + last)
+    assert sales(parts) == [2] and sales(parts, "Amethyst") == [3]
+
+
+def test_made_up_runs_with_rows_covered_now_and_then_record_no_sale_too_many():
+    """With the bar read in every picture: rows sold from, taken out, put in, and covered."""
+    recorded = sold_in_all = 0
+    for seed in range(150):
+        r = random.Random(seed)
+        order, sold, pictures = [[name, r.randint(1, 6)] for name in ("Opal", "Garnet", "Topaz", "Opal", "Ruby", "Amethyst", "Diamond", "Emerald")], {}, []
+        for step in range(12):
+            if step and r.random() < 0.7:
+                one = r.choice(order[:7])
+                taken = min(one[1], r.randint(1, 3))
+                one[1] -= taken
+                sold[one[0]] = sold.get(one[0], 0) + taken
+            if step and r.random() < 0.15:
+                order.remove(r.choice(order))
+            for _ in range(r.randint(1, 6)):
+                first = r.randrange(6)
+                hidden = range(first, r.randint(first, 6)) if r.random() < 0.6 else ()
+                pictures.append([None if at in hidden else row(name, 800, count, sold=count == 0) for at, (name, count) in enumerate(order[:6])])
+        parts = played(*pictures)
+        for name in sold:
+            assert sum(sales(parts, name)) <= sold[name], (seed, name)
+            recorded += sum(sales(parts, name))
+        sold_in_all += sum(sold.values())
+    assert recorded > 0.4 * sold_in_all

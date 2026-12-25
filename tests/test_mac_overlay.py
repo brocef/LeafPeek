@@ -156,6 +156,38 @@ def test_the_dialog_s_window_takes_the_mouse_and_lies_above_every_other_button(c
     assert [p.contentView().button.text for p in canvas._dialog_buttons] == ["LeafPeek settings", "Stop", "Hide"]
 
 
+def test_what_the_system_hands_out_for_a_drawing_is_freed_at_once(canvas, monkeypatch):
+    """Without a pool of its own each drawing left memory behind for as long as LeafPeek ran."""
+    from leafpeek.platform.mac import windows
+    from test_mac_windows import handed_out
+    kept, info = [], windows.window_info(0)
+    monkeypatch.setattr(windows, "window_info", lambda id: handed_out(kept) or info)
+    canvas.show(canvas.game, _settings())
+    assert len(kept) == 1 and kept[0]() is None
+    _check_order(canvas)
+
+
+def test_what_macos_hands_out_for_a_text_s_width_is_freed_at_once(monkeypatch):
+    """Without a pool of its own each new text left memory behind for as long as LeafPeek ran. No window is made."""
+    from leafpeek.platform.mac import overlay
+    from test_mac_windows import handed_out
+    kept, font = [], overlay.font
+    monkeypatch.setattr(overlay, "font", lambda *given: handed_out(kept) or font(*given))
+    width = overlay.measure("12,345 EXP", "system", 500, 12.0)
+    assert type(width) is float and width > 0
+    assert len(kept) == 1 and kept[0]() is None
+
+
+def test_a_font_is_held_so_that_it_is_there_when_it_is_asked_for_again():
+    """macOS sometimes gives nothing for a font that was freed before. Without holding them this fails after some hundred texts. No window is made."""
+    from leafpeek.platform.mac import overlay
+    assert overlay.font("mono", 500, 12.0) is overlay.font("mono", 500, 12.0)
+    sizes = [8 + step * 1.25 for step in range(20)]
+    first = [overlay.measure("0", "mono", 400, size) for size in sizes]
+    for number in range(100):
+        assert [overlay.measure(f"{number:02}", "mono", 400, size) for size in sizes] == pytest.approx([2 * width for width in first])
+
+
 def test_of_overlapping_buttons_the_first_lies_on_top(canvas):
     """The order Windows' canvas paints in (part 3, leafpeek.platform.win.drawing.TOP_FIRST): the first button in the list
     lies nearest the front, the dialog's buttons too."""

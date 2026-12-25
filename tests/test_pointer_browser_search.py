@@ -31,8 +31,14 @@ from leafpeek.frames import data, pictures
 SEARCHED = [form[0] for form in pointer._forms()[0] if not form[5].any()]
 
 
+def correlated(mask, part):
+    """At each placement, how many of the part's pixels fall on the mask."""
+    return np.rint(cv2.matchTemplate(mask, part, cv2.TM_CCORR))
+
+
 def searched_as_before(area):
-    """`pointer.search` in a browser's pictures at commit 60b6d706, before the quick test: its browser parts, unchanged."""
+    """`pointer.search` in a browser's pictures at commit 60b6d706, before the quick test: its browser parts. One thing is changed: the counts are rounded, as they are
+    now. Unrounded, a count a little off its whole number chose on Windows between two forms that fit equally well."""
     area = np.ascontiguousarray(area)
     height, width = area.shape[:2]
     forms, own_colours = pointer._forms()
@@ -40,7 +46,7 @@ def searched_as_before(area):
     own = np.logical_or.reduce([pointer._near(area, c, limit) for c in own_colours])
     if int(own.sum()) < pointer.HAND_SEEN:
         return []
-    own_inside, every_inside, outline_inside = pointer._inside(height, width)
+    own_inside, every_inside, outline_inside = ([table[:, :] for table in tables] for tables in pointer._inside(height, width))
     found, shared, out = [], [], pointer.OUT
     black, white = pointer.BLACK, pointer.WHITE
     near = {}
@@ -48,11 +54,11 @@ def searched_as_before(area):
     for (name, solid, colours, mine, by_colour, other), own_in, every_in, outline_in in zip(forms, own_inside, every_inside, outline_inside):
         if pointer.BROWSER_FORMS_ONLY_UNCOVERED and other.any():
             continue
-        own_got = cv2.matchTemplate(rough[2], mine.astype(np.float32), cv2.TM_CCORR)
+        own_got = correlated(rough[2], mine.astype(np.float32))
         candidates = (own_got >= pointer.HAND_SHARE * own_in - 0.5) & (own_got >= pointer.HAND_SEEN - 0.5)
         if not candidates.any():
             continue
-        got = own_got + sum(cv2.matchTemplate(mask, part, cv2.TM_CCORR)
+        got = own_got + sum(correlated(mask, part)
                             for mask, part in zip(rough[:2], (by_colour.get(black), by_colour.get(white))) if part is not None)
         candidates &= got >= pointer.HAND_SHARE * every_in - 0.5
         if not candidates.any():
@@ -63,7 +69,7 @@ def searched_as_before(area):
         for colour, where in by_colour.items():
             if colour not in near:
                 near[colour] = pointer._padded(pointer._near(area, colour, limit))
-            these = cv2.matchTemplate(np.ascontiguousarray(near[colour][top:bottom + out, left:right + out]), where, cv2.TM_CCORR)
+            these = correlated(np.ascontiguousarray(near[colour][top:bottom + out, left:right + out]), where)
             hits += these
             if colour == black:
                 outline = these
@@ -155,10 +161,10 @@ def test_nothing_is_found_where_nothing_was():
 
 
 @contextmanager
-def pushed_off_whole_numbers(monkeypatch, by=1e-4):
-    """Every `cv2.matchTemplate` result pushed off its whole number by up to `by`, as Windows' OpenCV gives them (6e-5 measured).
-    The push depends only on the result's shape and the place in it: the same call gets the same push in both searches, and a
-    placement gets another push in a result over another box. The cached counts of each placement inside an area are cleared
+def pushed_off_whole_numbers(monkeypatch, by=2e-4):
+    """Every `cv2.matchTemplate` result pushed off its whole number by up to `by`, as Windows' OpenCV gives them (at most 1.8e-4 measured).
+    The push depends only on the result's shape and the place in it, so a placement gets another push in a result over another
+    box. The cached counts of each placement inside an area are cleared
     before and after, so that none made with a push is kept."""
     correlate = cv2.matchTemplate
 
@@ -167,24 +173,43 @@ def pushed_off_whole_numbers(monkeypatch, by=1e-4):
         rows, columns = np.indices(result.shape)
         return result + np.float32(by) * (((rows * 7 + columns * 13 + result.shape[0] * 5 + result.shape[1]) % 3) - 1).astype(np.float32)
 
-    pointer._inside.cache_clear()
-    pointer._fewest_inside.cache_clear()
+    pointer._small_inside.cache_clear()
+    pointer._small_fewest.cache_clear()
     monkeypatch.setattr(cv2, "matchTemplate", pushed)
     try:
         yield
     finally:
         monkeypatch.setattr(cv2, "matchTemplate", correlate)
-        pointer._inside.cache_clear()
-        pointer._fewest_inside.cache_clear()
+        pointer._small_inside.cache_clear()
+        pointer._small_fewest.cache_clear()
 
 
 @pytest.mark.parametrize("which", list(WINDOWS))
-def test_the_search_finds_what_it_found_before_where_counts_are_not_whole_numbers(which, monkeypatch):
+def test_correlations_a_little_off_whole_numbers_change_nothing(which, monkeypatch):
+    """What the search as before finds with exact correlations, and so does it with these."""
     areas = made(which, STARTS[0], places=3) + made(which, STARTS[3], places=3, seed=1)
+    found = [searched_as_before(area) for area in areas]
     with pushed_off_whole_numbers(monkeypatch):
-        found = [searched_as_before(area) for area in areas]
         assert [pointer.search(area) for area in areas] == found
+        assert [searched_as_before(area) for area in areas] == found
     assert sum(map(bool, found)) >= 10
+
+
+def exactly_at_the_outline_s_limit(monkeypatch):
+    """The name of the one form searched from here on, the pointing hand, and areas with it: exactly 18 of its 74 outline pixels are black, the fewest that
+    pass, and the others a dark grey. At (20, 20), (3, 40) and (45, 2)."""
+    name = "pointing"
+    forms, colours = pointer._forms()
+    pointer._transformed(), pointer._index()  # kept for the whole run of the tests, so made while every form is known
+    monkeypatch.setattr(pointer, "_forms", lambda: ([form for form in forms if form[0] == name], colours))
+    picture = form(name)
+    outline = (picture[..., 3] > 0) & (picture[..., :3] == 0).all(-1)
+    assert outline.sum() == 74
+    kept = np.zeros(outline.size, bool)
+    kept[np.flatnonzero(outline)[:18]] = True
+    picture[..., :3][outline & ~kept.reshape(outline.shape)] = 40
+    areas = [pasted(np.full((80, 80, 3), 128, np.uint8), picture[..., :3], picture[..., 3] > 0, top, left) for top, left in ((20, 20), (3, 40), (45, 2))]
+    return name, areas
 
 
 def test_a_hand_exactly_at_the_outline_s_limit_is_decided_as_before(monkeypatch):
@@ -194,16 +219,7 @@ def test_a_hand_exactly_at_the_outline_s_limit_is_decided_as_before(monkeypatch)
     outline over the box round its candidates, so it finds the hand. The quick test checks it over the whole area, so it must
     not refuse a placement for falling short by so little: its margin (pointer.SURE) is what keeps it. Only that form is
     searched, as the pointing hand with its thumb fits this picture better and would hide it."""
-    name = "pointing"
-    forms, colours = pointer._forms()
-    monkeypatch.setattr(pointer, "_forms", lambda: ([form for form in forms if form[0] == name], colours))
-    picture = form(name)
-    outline = (picture[..., 3] > 0) & (picture[..., :3] == 0).all(-1)
-    assert outline.sum() == 74
-    kept = np.zeros(outline.size, bool)
-    kept[np.flatnonzero(outline)[:18]] = True
-    picture[..., :3][outline & ~kept.reshape(outline.shape)] = 40
-    areas = [pasted(np.full((80, 80, 3), 128, np.uint8), picture[..., :3], picture[..., 3] > 0, top, left) for top, left in ((20, 20), (3, 40), (45, 2))]
+    name, areas = exactly_at_the_outline_s_limit(monkeypatch)
     correlate, whole = cv2.matchTemplate, (80 + pointer.OUT, 80 + pointer.OUT)
 
     def low_over_the_whole_area(image, template, method, *rest):
@@ -211,7 +227,7 @@ def test_a_hand_exactly_at_the_outline_s_limit_is_decided_as_before(monkeypatch)
         inside = image[pointer.OUT:-pointer.OUT, pointer.OUT:-pointer.OUT].all()  # `_inside`'s count of the area itself
         return result - np.float32(1e-4) if result.shape == whole and not inside else result
 
-    pointer._inside.cache_clear()  # it holds each form's counts, in `_forms`'s order
+    pointer._small_inside.cache_clear()  # it holds each form's counts, in `_forms`'s order
     monkeypatch.setattr(cv2, "matchTemplate", low_over_the_whole_area)
     try:
         found = [searched_as_before(area) for area in areas]
@@ -219,7 +235,53 @@ def test_a_hand_exactly_at_the_outline_s_limit_is_decided_as_before(monkeypatch)
         assert [pointer.search(area) for area in areas] == found
     finally:
         monkeypatch.setattr(cv2, "matchTemplate", correlate)
-        pointer._inside.cache_clear()
+        pointer._small_inside.cache_clear()
+
+
+def exactly_at_the_limit_of_a_share(monkeypatch, which):
+    """The same for HAND_SHARE of the form's `own` pixels, or of `all` its pixels: exactly the fewest that pass are left, and the others are a grey that is
+    none of the form's colours. Placed over an edge where that makes the limit a whole number."""
+    name, limit = "pointing", lambda count: pointer.HAND_SHARE * count - 0.5
+    forms, colours = pointer._forms()
+    pointer._transformed(), pointer._index()  # as above
+    one = next(form for form in forms if form[0] == name)
+    solid, own = one[1], one[3]
+    top, left = next((top, left) for top in range(0, -20, -1) for left in range(0, -20, -1) if limit((own if which == "own" else solid)[-top:, -left:].sum()) % 1 == 0)
+    monkeypatch.setattr(pointer, "_forms", lambda: ([one], colours))
+    shown = np.zeros_like(solid)
+    shown[-top:, -left:] = True
+    mine, others = np.flatnonzero(own & shown), np.flatnonzero(solid & ~own & shown)
+    count = len(mine) if which == "own" else len(mine) + len(others)
+    spoilt = int(count - limit(count))
+    of_mine = spoilt if which == "own" else len(mine) // 5
+    picture = form(name)
+    picture[..., :3].reshape(-1, 3)[np.concatenate([mine[:of_mine], others[:spoilt - of_mine]])] = 128
+    return name, [pasted(np.full((80, 80, 3), 128, np.uint8), picture[..., :3], solid, top, left)], [[(name, top, left)]]
+
+
+@pytest.mark.parametrize("limit", ["outline", "own", "all"])
+@pytest.mark.parametrize("inside_off", [-2e-4, 0, 2e-4])
+@pytest.mark.parametrize("picture_off", [-2e-4, 0, 2e-4])
+def test_a_hand_exactly_at_a_limit_is_found_on_every_computer(inside_off, picture_off, limit, monkeypatch):
+    """Whatever small error a computer's correlations have, in the counts inside the area and in the picture's own: counts are whole numbers, and are rounded."""
+    if limit == "outline":
+        name, areas = exactly_at_the_outline_s_limit(monkeypatch)
+        expected = [[(name, 20, 20)], [(name, 3, 40)], [(name, 45, 2)]]
+    else:
+        name, areas, expected = exactly_at_the_limit_of_a_share(monkeypatch, limit)
+    correlate = cv2.matchTemplate
+
+    def a_little_off(image, template, method, *rest):
+        inside = image[pointer.OUT:-pointer.OUT, pointer.OUT:-pointer.OUT].all()  # `_inside`'s count of the area itself
+        return correlate(image, template, method, *rest) + np.float32(inside_off if inside else picture_off)
+
+    pointer._small_inside.cache_clear()
+    monkeypatch.setattr(cv2, "matchTemplate", a_little_off)
+    try:
+        assert [pointer.search(area) for area in areas] == expected
+    finally:
+        monkeypatch.setattr(cv2, "matchTemplate", correlate)
+        pointer._small_inside.cache_clear()
 
 
 def test_two_forms_that_fit_equally_well_are_told_apart_by_the_tests_themselves():

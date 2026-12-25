@@ -173,7 +173,9 @@ def test_the_scroll_bar_gives_its_place_or_nothing(system, start, shown, at):
     assert read(pixels, system, start).scroll_position == at
     over_bar(pixels, 120, 140)  # a description's corner over the track
     assert read(pixels, system, start).scroll_position == at
-    over_bar(pixels, (shown or 0) + 20, (shown or 0) + 24)  # and over the thumb
+    over_bar(pixels, (shown or 0) + 20, (shown or 0) + 24)  # and over a part of the thumb: the rest of it says where it is
+    assert read(pixels, system, start).scroll_position == at
+    over_bar(pixels, (shown or 0) - 2, (shown or 0) + 27)  # and over all but its edges
     assert read(pixels, system, start).scroll_position is None
 
 

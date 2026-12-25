@@ -12,6 +12,7 @@ from dataclasses import replace
 
 import pytest
 
+import shop_bar
 from leafpeek import look
 from leafpeek.plugin import Area, Text, Value
 from leafpeek.plugin import Row as PanelRow
@@ -2163,10 +2164,10 @@ def test_a_list_that_grew_gives_no_check_to_the_rows_put_up_and_a_guessed_page_i
     assert shop.rows_of("select slot, certain from slots where visit = 2") == [*((n, 1) for n in range(1, 7)), (7, 0), (8, 0)]
     assert shop.rows_of("select count(*) from checks where visit = 2 and slot > 6") == [(0,)]
     shop.now = 3 * DAY
-    pages = [(TOP, "ABCDEF"), ((False, False, 62), "GHIJKL"), ((False, False, 124), "BBMNOP"), (END, "BB")]
+    pages = [(TOP, "ABCDEF"), (MIDDLE, "GHIJKL"), (END, "BBMNOP")]
     for bar, text in pages + pages:
         found = {bar: marks(shop.look(letters(text), bar=bar))[:len(text)] for bar, text in pages}
-    assert found == {TOP: NOBODY * 6, (False, False, 62): NOBODY * 6, (False, False, 124): [None, None, *[TO_CHECK] * 4], END: [TO_CHECK] * 2}
+    assert found == {TOP: NOBODY * 6, MIDDLE: NOBODY * 6, END: [None, None, *[TO_CHECK] * 4]}
 
 
 @pytest.mark.parametrize("between, expected", [("ABCD", [1, 2, 3, 4]), ("AXCD", [1, None, 3, 4])])
@@ -2364,3 +2365,72 @@ def test_an_earlier_visit_that_the_database_has_not_taken_yet_is_waited_for(tmp_
     shop.look(letters("ABCD"))
     assert marks(shop.look(letters("ABCD")))[:4] == [None, TO_CHECK, None, None]
     shop.analyzer.close()
+
+
+# The scroll bar under the description (work item 2026-12-25-player-shops-read-the-scroll-bar-through-an-item-description-that-lies-over-it): the reader
+# gives its place there, and only a solid cover over its thumb hides it
+
+PAGE_1, PAGE_2 = [opal(601 + n) for n in range(6)], [opal(701), avenger(), *[opal(702 + n) for n in range(4)]]
+
+
+def the_bar(at, over=None):
+    """What the reader says of the bar with its thumb there: with nothing over it, under a real description's box, or with a solid cover on the thumb."""
+    drawn = shop_bar.bar(at)
+    if over == "box":
+        drawn = shop_bar.under(drawn, 91)
+        assert (drawn[shop_bar.TOP + at:shop_bar.TOP + at + 25] != shop_bar.bar(at)[shop_bar.TOP + at:shop_bar.TOP + at + 25]).any(-1)[:, 5:20].all()  # all of the thumb is under it
+    elif over == "solid":
+        drawn[shop_bar.TOP + at:shop_bar.TOP + at + 25] = (30, 60, 90)
+    found = shop_bar.place(drawn)
+    return HIDDEN if found is None else (found == 0, found == 186, found)
+
+
+def hovered_on_page_2(over):
+    """Both pages looked at, then a hover on page 2 whose description lies over the bar, and over the rows below the hovered one, to the end."""
+    game = Play()
+    game.hover(PAGE_1, None, bar=the_bar(0))
+    game.hover(PAGE_2, None, bar=the_bar(62))
+    game.hover(under(PAGE_2, 2, 3, 4, 5), mouse(1), pictures=3, bar=the_bar(62, over))
+    return game
+
+
+def closed_and_opened_again(game, seconds=20):
+    for _ in range(int(3 / LOOK)):
+        game.analyzer.rows(game.state(None), {})
+        game.now += LOOK
+    game.now += seconds
+    game.hover(PAGE_1, None, bar=the_bar(0))
+    return marks(game.hover(PAGE_2, None, bar=the_bar(62)))
+
+
+@pytest.mark.parametrize("over, spots", [("box", [("62", 1)]), ("solid", [None])])
+def test_a_hover_whose_description_lies_over_the_bar_in_every_picture_has_its_slot(over, spots):
+    """Criterion 9: no row of page 2 was read before, so only the bar says which page it is."""
+    game = Play()
+    game.hover(PAGE_1, None, bar=the_bar(0))
+    game.hover(under(PAGE_2, 2, 3, 4, 5), mouse(1), pictures=3, bar=the_bar(62, over))
+    assert [c.spot for c in game.holding] == spots
+
+
+@pytest.mark.parametrize("over, asks", [("box", None), ("solid", TO_CHECK)])
+def test_the_last_hover_before_a_shop_is_closed_counts_when_it_is_opened_again(over, asks):
+    """Criterion 10: the description lay over the bar until the shop was closed. With its place not read, the row asks again, as it did before."""
+    assert closed_and_opened_again(hovered_on_page_2(over)) == [None, asks, None, None, None, None]
+
+
+def test_one_picture_with_the_rows_of_the_page_before_or_after_its_bar_still_ends_a_check():
+    """A fault that this item leaves as it is: the bar of page 1 with the rows of page 2. The item 2026-12-25-market-analyzer-a-check-is-not-lost-to-one-
+    misread-picture-to-a-reopened-shop-whose-bar-was-hidden-or-to-a has it, and turns this test round."""
+    first = [avenger(), *PAGE_1[1:]]
+    game = Play()
+    game.hover(first, mouse(0), pictures=3, bar=the_bar(0))
+    game.look(first, bar=the_bar(0))
+    game.look(PAGE_2, bar=the_bar(0))
+    assert marks(game.hover(first, None, bar=the_bar(0)))[0] == TO_CHECK and game.holding == []
+
+
+def test_a_page_turned_while_the_description_is_open_ties_nothing_to_the_old_page():
+    game = hovered_on_page_2("box")
+    before = game.checks
+    game.hover([None] * 6, mouse(1), pictures=3, bar=the_bar(124, "box"))
+    assert game.checks == before and [c.spot for c in before] == [("62", 1)]

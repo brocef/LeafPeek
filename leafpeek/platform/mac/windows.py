@@ -86,7 +86,24 @@ def _quartz():
         return Quartz
 
 
+def _plain(value: Any) -> Any:
+    """The system's value as Python's own, which holds on to nothing of the system's."""
+    return next((kind(value) for kind in (bool, int, float, str) if isinstance(value, kind)), value)
+
+
 def _window_list(only: int | None = None, above: int | None = None) -> list[dict[str, Any]]:
+    """The window list's entries, as plain Python values.
+
+    macOS puts the objects it hands out in an "autorelease pool", and frees them when that pool is closed. A program that never closes one
+    keeps them all: 1 to 3 KB for each call here, and 66 KB for the list of all windows, 4 to 20 times a second (measured 2026-12-25). So
+    each call has a pool of its own, and nothing of the system's leaves it."""
+    import objc
+
+    with objc.autorelease_pool():
+        return _entries(only, above)
+
+
+def _entries(only: int | None, above: int | None) -> list[dict[str, Any]]:
     Quartz = _quartz()
     if above is not None:
         raw = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenAboveWindow, above) or []
@@ -100,7 +117,7 @@ def _window_list(only: int | None = None, above: int | None = None) -> list[dict
         raw = Quartz.CGWindowListCreateDescriptionFromArray([only]) or []
     result = []
     for info in raw:
-        entry = {str(k): info[k] for k in info.keys()}
+        entry = {str(k): _plain(info[k]) for k in info.keys()}
         bounds = entry.get("kCGWindowBounds")
         if bounds is not None:
             entry["kCGWindowBounds"] = {str(k): float(bounds[k]) for k in bounds.keys()}
@@ -143,6 +160,13 @@ class MacWindowFinder(WindowFinder):
         return window_from_info(info) if info is not None else None
 
     def backing_scale(self, window: GameWindow) -> float | None:
+        """A pool of its own frees what macOS hands out for the screens, about 330 bytes for each call (`_window_list`); only the number leaves it."""
+        import objc
+
+        with objc.autorelease_pool():
+            return self._backing_scale(window)
+
+    def _backing_scale(self, window: GameWindow) -> float | None:
         import AppKit
 
         screens = AppKit.NSScreen.screens()

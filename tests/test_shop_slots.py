@@ -150,3 +150,12 @@ def test_a_sale_changes_nothing():
     turned(slots, 14, 1)
     sold = [{**row, "sold": True, "count": 0} for row in rows(7, 12)]
     assert shown(slots, sold, bar(1, 3)) == numbers(7, 12) and slots.number == 0
+
+
+def test_a_page_turned_under_a_description_is_known_at_once_where_the_bar_reads():
+    """Its thumb reads through the description (`leafpeek.builtin.shop_bar`), so the page is the bar's own though no row reads."""
+    slots = ShopSlots()
+    turned(slots, 24, 0)
+    turned(slots, 24, 1)
+    assert shown(slots, [None] * 6, bar(2, 4)) == numbers(13, 18)
+    assert shown(slots, [None] * 6, UNREAD) == [f"?+{n}" for n in range(1, 7)]  # with the bar really hidden, nothing says it
