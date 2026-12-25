@@ -10,7 +10,7 @@ import pytest
 
 from leafpeek.plugins.market_analyzer import later
 from leafpeek.plugins.market_analyzer.checks import Checks
-from leafpeek.plugins.market_analyzer.later import Shown
+from leafpeek.plugins.market_analyzer.later import Shown, seen_then
 from test_market_checks import DAY, END, HIDDEN, ME, MIDDLE, NOBODY, TOP, WHOLE, Shop, blue, kept, letters, numbers, on, pointed, visited
 
 
@@ -387,3 +387,80 @@ def test_a_visit_in_which_no_slot_was_read_speaks_by_its_listings_with_their_row
 
     assert seen(blue(), blue(sold=True)) == {(blue().name, 5, 1): 2}
     assert seen(blue()) == {(blue().name, 5, 1): 1}
+
+
+# What an earlier visit had of a piece whose row has not read in this one, which is only told (work item
+# 2026-12-25-market-analyzer-hovering-a-shop-s-piece-that-was-checked-before-says-so-on-the-overlay-and-the-page-and-asks, section 2a of its spec)
+
+def then(shop, text, slot, day=None):
+    """What `seen_then` finds of a slot of the last page of `text`, which shows `.` there, and that it changes nothing."""
+    if day is not None:
+        shop.come(day, text, stay=True)
+    checks = shop.analyzer.visits.open.checks
+
+    def all_of_it():
+        return list(checks), dict(checks.over), list(checks.sights), list(checks.spots())
+
+    before = all_of_it()
+    found = seen_then(checks, slot, lambda check: True)
+    assert all_of_it() == before and seen_then(checks, slot, lambda check: False) is None
+    return found and found.stats[0][2]
+
+
+def test_an_unread_row_has_the_check_of_the_row_last_seen_there():
+    for text, slot, expected in (("ABCDEF GH", None, None), ("ABCDEF G.", ("bottom", 1), 8), ("ABCDEF ..", ("bottom", 1), 8), ("ABCDEF .H", ("bottom", 0), 7), (" ..", ("bottom", 0), 7)):
+        shop = Shop()
+        shop.come(1, "ABCDEF GH", True)
+        assert then(shop, text, slot or ("bottom", 0), 2) == expected
+
+
+@pytest.mark.parametrize("between, expected", [
+    ("ABCDEF GH", 8), ("ABCDEF G.", 8),  # it only looked
+    ("ABCDEF GX", None), ("ABCDEF Gh", None), ("ABCDEF G", None), ("UVWXYZ QR", None), ("UVWXYZ HQ", None),  # another piece, sold, taken out, a shop set up anew
+    ("ABCDEF GHI", None),  # H or I went since: what an older visit had there does not decide it
+])
+def test_a_visit_in_between_can_only_speak_against_it(between, expected):
+    shop = Shop()
+    shop.come(1, "ABCDEF GH", True)
+    shop.come(2, between)
+    assert then(shop, "ABCDEF G.", ("bottom", 1), 3) == expected
+
+
+def test_a_visit_that_leaves_open_which_of_two_stands_there_is_not_decided_by_an_older_one():
+    shop = Shop()
+    shop.come(1, "ABCDEF GHJ", True)
+    shop.come(2, "ABCDEF GHIJ")
+    assert then(shop, "ABCDEF G.J", ("bottom", 1), 3) is None  # H or I went
+
+
+def test_a_newer_hover_there_is_the_one_that_counts():
+    shop = Shop()
+    shop.come(1, "ABCDEF GH", True)
+    shop.come(2, "ABCDEF GH", stay=True)
+    shop.see("ABCDEF GH", hover=(8,), read=9)
+    shop.leave()
+    assert then(shop, "ABCDEF G.", ("bottom", 1), 3) == 9
+
+
+def test_a_piece_that_moved_up_with_its_page_is_found_and_one_of_two_is_not():
+    for text, slot, expected in (("BCDEFG HI.K", 2, 10), ("BCDEFG H.JK", 1, 9), ("ABCDEF G.J", 1, None), ("ABCDEF GH.", 2, None)):  # in the last two, nobody knows which row went
+        shop = Shop()
+        shop.come(1, "ABCDEF GHIJ" + "K" * ("K" in text), True)
+        assert then(shop, text, ("bottom", slot), 2) == expected
+
+
+def test_what_this_visit_showed_before_and_a_check_that_ended_speak_against_it():
+    """B goes and one alike is put up in its place, which has not read yet."""
+    for shown, expected in (((), 3), (("ACB", "AC"), None)):
+        shop = Shop()
+        shop.come(1, "ACB", True)
+        shop.now = 2 * DAY
+        watched(shop, *shown)
+        assert then(shop, "AC.", ("top", 2), 2) == expected
+    shop = Shop()
+    shop.come(1, "ACB", True)
+    shop.now = 2 * DAY
+    watched(shop, "ACB", "AC", "ACB")
+    shop.leave()
+    assert shop.rows_of("select count(*) from checks where ended is not null") == [(1,)]
+    assert then(shop, "AC.", ("top", 2), 3) is None
