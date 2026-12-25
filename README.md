@@ -274,11 +274,12 @@ settings window starts, stops, shows and hides each plugin, saves the picture on
 You can play with https://leafpeek.app in your browser and still see LeafPeek on top of the game. This is new, and was not tried with the running game yet. You need LeafPeek [installed](#install) on the same computer, and Chrome or Edge.
 
 1. Sign in on the site.
-2. Run `leafpeek overlay --page https://leafpeek.app`. Your browser opens the site. If it is not Chrome or Edge, open the address that the command prints in one of them.
+2. Open PowerShell in the folder where you installed LeafPeek, and run `.venv\Scripts\leafpeek overlay --page https://leafpeek.app`. On a Mac open Terminal there, and run `.venv/bin/leafpeek overlay --page https://leafpeek.app`.
+   Your browser opens the site. If it is not Chrome or Edge, open the address that the command prints in one of them.
 3. Press **Connect the overlay**, and choose **Allow** when the browser asks. This is needed once.
 4. Share the game on the site and press **Start**. The overlay appears on the game.
 
-After that, sharing the game and running the command are enough, in any order. **Overlay on the game**, at the foot of the site's side bar, shows the command and what is wrong when something is. What is read goes from your browser to the overlay
+After that, sharing the game and running the command are enough, in any order. **Overlay on the game**, at the foot of the site's side bar, shows the command and what is wrong when something is. **Forget the overlay** there ends it for this browser. What is read goes from your browser to the overlay
 on your computer, and not over the internet.
 
 ### On Windows
