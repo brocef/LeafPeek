@@ -66,7 +66,7 @@ def test_a_file_that_opencv_cannot_open_is_left_out_and_its_path_is_not_printed(
     script = """import sys; from pathlib import Path; from types import SimpleNamespace; import count_hovers
 gone = SimpleNamespace(glob=lambda pattern: [Path(sys.argv[1])])  # as when a file goes away meanwhile; one without permission says the same
 damaged = []; print(list(count_hovers.read(gone, "windows", damaged)), damaged)"""
-    done = subprocess.run([sys.executable, "-c", script, str(tmp_path / "of-somebody" / "1.png")], capture_output=True, text=True, timeout=60, cwd=Path(count_hovers.__file__).parent,
+    done = subprocess.run([sys.executable, "-c", script, str(tmp_path / "of-somebody" / "1.png")], capture_output=True, text=True, encoding="utf-8", timeout=60, cwd=Path(count_hovers.__file__).parent,
                           env={**os.environ, "PYTHONPATH": os.pathsep.join(map(str, (Path(count_hovers.__file__).parent, Path(count_hovers.__file__).parents[1])))})
     assert (done.stdout, done.stderr, done.returncode) == ("[] [1]\n", "", 0)
 
