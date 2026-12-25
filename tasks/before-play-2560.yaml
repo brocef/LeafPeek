@@ -1,0 +1,12 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/before-play-2560/ in the data folder.
+# Wanted: where the game draws the login, "Select a world/channel" and "Select a character" at another size than 1366 x 768, the only one seen.
+# The overlay is minimized there once these are known. The pictures show part of the login ID and names: they stay in the data folder.
+title: Login to game at 2560 × 1440
+work: leafpeek.work/2026-12-25-hide-the-overlay-while-the-launcher-the-login-the-world-and-channel-or-the-character-select-screen-is-shown
+kind: recording        # recording or capture
+platform: any          # mac, windows or any
+amount: 1              # how many results finish the task
+seconds: 120           # the longest one recording lasts
+instructions: |
+  Record from the login screen until your character stands in the game, with the game at 2560 × 1440.
