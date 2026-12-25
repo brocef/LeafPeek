@@ -18,15 +18,15 @@ from typing import Any, TypeVar
 
 from leafpeek.plugin import set_aside
 from leafpeek.plugins.market_analyzer import names
-from leafpeek.plugins.market_analyzer.checks import Check
-from leafpeek.plugins.market_analyzer.later import Earlier, Shown, name_of
+from leafpeek.plugins.market_analyzer.checks import PAGE, Check
+from leafpeek.plugins.market_analyzer.later import NOT_STORED, Earlier, Shown, name_of
 from leafpeek.plugins.market_analyzer.names import Name, Names
 from leafpeek.plugins.market_analyzer.sold import Piece, Priced, Seen, sales
 from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Row, Sale, Visit
 
 SCHEMA = """
 create table if not exists visits (id integer primary key, seller text not null, server text, channel integer, map text,
-    title text, started real not null, seen real not null, finished integer not null, own integer);
+    title text, started real not null, seen real not null, finished integer not null, own integer, pages integer);
 create table if not exists listings (visit integer not null references visits(id), name text not null, item_id integer,
     category text, price integer not null, per_bundle integer not null, count integer not null, sold integer not null,
     rows integer not null, was real);
@@ -49,7 +49,8 @@ INDEXES = ("create index if not exists listings_by_item on listings(name, visit)
            "create index if not exists listings_by_visit on listings(visit)", "create index if not exists visits_by_seen on visits(seen)")
 IN_MEMORY = "pragma temp_store = memory"  # large sorts: written to a file, as SQLite would, no read that sorts works while the disk is full
 # Columns added after the first databases were made, with their type: added to an older database when it is opened
-ADDED = {"visits": {"own": "integer"},  # 1 the player's own shop, 0 another's, null not known
+ADDED = {"visits": {"own": "integer",  # 1 the player's own shop, 0 another's, null not known
+                    "pages": "integer"},  # how many pages the slots' numbers were counted with (`ShopSlots.pages`), which can be too few; null not known
          "checks": {"slot": "integer"}}  # the slot's number in the shop, from 1; null not certain
 LISTING = """select l.name, l.item_id, l.category, l.price, l.per_bundle, l.count, l.sold, l.rows, l.was, v.id, v.seller, v.title,
     v.server, v.channel, v.map, v.seen, v.own from listings l join visits v on v.id = l.visit"""
@@ -382,12 +383,12 @@ class Store:
         self._ask("select 1 from visits limit 1").fetchall()  # one that cannot be read takes no write either, and is waited for once, not twice
         with _numbered_once_kept(visit), self._db:
             mine = None if visit.own is None else int(visit.own)
-            fields = (visit.seller, visit.server, visit.channel, visit.map, visit.title, visit.started, visit.seen, int(finished), mine)
+            fields = (visit.seller, visit.server, visit.channel, visit.map, visit.title, visit.started, visit.seen, int(finished), mine, visit.checks.pages)
             if visit.number is None:
-                visit.number = self._db.execute("insert into visits (seller, server, channel, map, title, started, seen, finished, own) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                visit.number = self._db.execute("insert into visits (seller, server, channel, map, title, started, seen, finished, own, pages) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                                 fields).lastrowid
             else:
-                self._db.execute("update visits set seller = ?, server = ?, channel = ?, map = ?, title = ?, started = ?, seen = ?, finished = ?, own = ? where id = ?",
+                self._db.execute("update visits set seller = ?, server = ?, channel = ?, map = ?, title = ?, started = ?, seen = ?, finished = ?, own = ?, pages = ? where id = ?",
                                  (*fields, visit.number))
                 self._db.execute("delete from listings where visit = ?", (visit.number,))
                 self._db.execute("delete from sales where visit = ?", (visit.number,))
@@ -490,7 +491,10 @@ class Store:
         if all(one.what is None for one in shown.values()):
             for name, price, bundle, times in self._ask("select name, price, per_bundle, rows from listings where visit = ?", (number,)):
                 listed[name, price, bundle] += times
-        return Earlier(shown, tuple(loose), listed, frozenset(ended), frozenset(gone))
+        pages, = self._ask("select pages from visits where id = ?", (number,)).fetchone()
+        if pages is None and any(slot > PAGE and one.certain for slot, one in shown.items()):
+            pages = NOT_STORED
+        return Earlier(shown, tuple(loose), listed, frozenset(ended), frozenset(gone), pages)
 
     def _names_of(self, which: str, *given: Any) -> dict[int, dict[str, Name]]:
         """What each of these visits has of each name."""

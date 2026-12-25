@@ -17,6 +17,7 @@ from leafpeek.helpers.shop_slots import TOP, Spot
 from leafpeek.plugins.market_analyzer.checks import PAGE, Check, Checks, Kind, kind, needs_hover
 
 NEW, UNSEEN = 0, -1  # where a row can come from when it is no slot of then: put up since, or a slot that was not in sight
+NOT_STORED = 0  # `Earlier.pages`: no shop has so few, so its numbers agree with no other visit's
 TOO_MANY = 10**6  # more changes than any list has rows
 Name = tuple[str, int, int, float, tuple, int]  # an item, its price and bundle, when it was read, its stats and slots left: one piece, in every visit that has it
 
@@ -41,6 +42,7 @@ class Earlier:
     listings: Mapping[Kind, int] = field(default_factory=dict)  # how many rows of each kind; asked only where no slot was read
     ended: frozenset[Name] = frozenset()  # the checks that ended in it
     sold: frozenset[Name] = frozenset()  # those it had as sold, also where it only took them over
+    pages: int | None = None  # how many pages its numbers were counted with, None while not known; `NOT_STORED` in a visit of an older LeafPeek that needed it
     gives: bool = True  # False when its title was not read: it may be of another shop, so it can only speak against a check
 
 
@@ -126,12 +128,19 @@ def _alike(now: Mapping[int, Shown]) -> Counter:
     return Counter(shown.what[0] for shown in now.values() if shown.what is not None)
 
 
-def origins(earlier: Earlier, now: Mapping[int, Shown], total: int | None) -> dict[int, set[int]] | None:
+def origins(earlier: Earlier, now: Mapping[int, Shown], total: int | None, pages: int | None = None) -> dict[int, set[int]] | None:
     """For each slot now, the slots of an earlier visit it can come from, by the numbers that visit gave them (`NEW`, `UNSEEN`). None when more than a
     third of the rows known have changed: the shop was set up anew, and slots say nothing.
 
+    `pages`: how many the shop has now, as far as known. The number is the fewest that fit the bar's places seen, so it can be too low, and then every number past
+    the first page is. Where that visit counted with another one, only the first page is compared, and any row past it can be any other.
+
     A last page whose number is not certain (`7?`) is tried as each page it can be. The fewest changes decide, rows put up counted too, and of places
     that are equally good every origin is given."""
+    if earlier.pages not in (None, 1, pages) and (pages is not None or earlier.pages == NOT_STORED):
+        first, first_now = ({slot: shown for slot, shown in slots.items() if slot <= PAGE} for slots in (earlier.slots, now))
+        came = origins(replace(earlier, slots=first, pages=None), first_now, None) if first and first_now else None
+        return {slot: {UNSEEN, *earlier.slots} if came is None or slot > PAGE else came[slot] for slot in now}
     guessed, guessed_now = (any(not shown.certain for shown in slots.values()) for slots in (earlier.slots, now))
     if guessed and guessed_now:
         places = [(0, 0), (0, PAGE), (PAGE, 0)]  # how much further down that page stands, then and now
@@ -172,7 +181,7 @@ def _then(places: Set[int], read: Mapping[int, Shown], end: bool) -> tuple[Shown
     return None, bool(here) or (places == {NEW} and end)
 
 
-def _says(earlier: Earlier, now: Mapping[int, Shown], total: int | None, alike: Mapping[Kind, int], slots: Sequence[int]) -> tuple[set[int], list[tuple[int, Check]]]:
+def _says(earlier: Earlier, now: Mapping[int, Shown], total: int | None, pages: int | None, alike: Mapping[Kind, int], slots: Sequence[int]) -> tuple[set[int], list[tuple[int, Check]]]:
     """What one earlier visit says of these slots now: those it speaks against, for which no older visit is asked, and the checks it has for others.
     `alike`: how many rows of each kind the shop shows now."""
     if not earlier.slots and not earlier.listings:  # it saw the shop empty. One of which nothing read looks the same, which costs a hover only
@@ -180,7 +189,7 @@ def _says(earlier: Earlier, now: Mapping[int, Shown], total: int | None, alike: 
     read = _read(earlier.slots)
     then = Counter(shown.what[0] for shown in read.values()) if read else Counter(earlier.listings)
     names = {name for name, *_ in then}
-    came = origins(earlier, now, total) if read else None
+    came = origins(earlier, now, total, pages) if read else None
     last = max(earlier.slots, default=0)
     end = last % PAGE > 0  # a last page that is not full was in sight, so nothing stood after it
     whole = end and _whole(earlier.slots, last)
@@ -215,10 +224,11 @@ def _says(earlier: Earlier, now: Mapping[int, Shown], total: int | None, alike: 
     return closed, checks
 
 
-def taken_over(earlier: Sequence[Earlier], now: Mapping[int, Shown], total: int | None, own: Set[Name]) -> dict[int, Check]:
+def taken_over(earlier: Sequence[Earlier], now: Mapping[int, Shown], total: int | None, own: Set[Name], pages: int | None = None) -> dict[int, Check]:
     """The checks of the earlier visits, the newest first, by the slot now in which their piece stands, each `sold` as it is now. `total`: the last slot
-    now, or None while the list's end was not seen. `own`: this visit's own checks, those that ended too, which are never taken over. One that a visit has
-    as sold is given to no row for sale, however old it is and wherever the visits say that it stood."""
+    now, or None while the list's end was not seen. `pages`: how many the shop has now, None while not known. `own`: this
+    visit's own checks, those that ended too, which are never taken over. One that a visit has as sold is given to no row for sale, however old it is and wherever
+    the visits say that it stood."""
     visits = list(earlier)
     while visits and not (visits[-1].loose or any(shown.check for shown in visits[-1].slots.values())):
         visits.pop()  # older than the oldest check: nothing to look for, and nothing to speak against
@@ -232,11 +242,11 @@ def taken_over(earlier: Sequence[Earlier], now: Mapping[int, Shown], total: int 
         left_out |= visit.ended
         sold |= visit.sold
         if not visit.loose and _read(visit.slots) and not any(shown.check for shown in visit.slots.values()):
-            sight = tuple(visit.slots.items())
+            sight = visit.pages, tuple(visit.slots.items())
             if sight in known:
                 continue  # it shows what a newer one showed, and that one has said all it can
             known.add(sight)
-        closed, checks = _says(visit, now, total, alike, waiting)
+        closed, checks = _says(visit, now, total, pages, alike, waiting)
         for slot, check in checks:
             if slot in given:
                 continue
@@ -249,7 +259,7 @@ def taken_over(earlier: Sequence[Earlier], now: Mapping[int, Shown], total: int 
     return given
 
 
-def _last_shown(earlier: Sequence[Earlier], now: Mapping[int, Shown], total: int | None, slot: int) -> Kind | None:
+def _last_shown(earlier: Sequence[Earlier], now: Mapping[int, Shown], total: int | None, pages: int | None, slot: int) -> Kind | None:
     """The row that the newest earlier visit which says anything of this slot showed there, sold or not. None where it leaves open which one that is."""
     for visit in earlier:
         read = _read(visit.slots)
@@ -257,7 +267,7 @@ def _last_shown(earlier: Sequence[Earlier], now: Mapping[int, Shown], total: int
             if visit.slots or visit.listings:
                 continue
             return None  # it saw the shop empty
-        if (came := origins(visit, now, total)) is None:
+        if (came := origins(visit, now, total, pages)) is None:
             return None
         piece, against = _then(came[slot], read, max(visit.slots) % PAGE > 0)
         if piece is not None:
@@ -276,13 +286,13 @@ def seen_then(checks: Checks, spot: Spot, fits: Callable[[Check], bool]) -> Chec
     if slot is None or shown[slot].what is not None:
         return None
     asked = shown, checks.last_slot(), frozenset(map(name_of, checks.own))
-    question = asked, slot, len(checks.sights), checks.earlier
+    question = asked, checks.pages, slot, len(checks.sights), checks.earlier
     if question != checks.guess[0]:
         checks.guess = question, None
-        if (what := _last_shown(checks.earlier, shown, asked[1], slot)) is not None:
+        if (what := _last_shown(checks.earlier, shown, asked[1], checks.pages, slot)) is not None:
             now = {**shown, slot: replace(shown[slot], what=(what, False))}
-            found = taken_over(checks.earlier, now, *asked[1:]).get(slot)
-            if found is not None and not any(slot in _says(sight, now, asked[1], _alike(now), [slot])[0] for sight in checks.sights):
+            found = taken_over(checks.earlier, now, *asked[1:], checks.pages).get(slot)
+            if found is not None and not any(slot in _says(sight, now, asked[1], checks.pages, _alike(now), [slot])[0] for sight in checks.sights):
                 checks.guess = question, found
     found = checks.guess[1]
     return found if found is not None and fits(found) else None
@@ -294,7 +304,7 @@ def _keep_sight(checks: Checks, shown: Mapping[int, Shown], spots: Mapping[int, 
     if not shown and not checks.empty:  # nothing is known now, which is no empty shop
         return
     at = {spots[slot]: one for slot, one in shown.items()}
-    before, checks.last = checks.last, (at, Earlier(shown, gives=False))
+    before, checks.last = checks.last, (at, Earlier(shown, pages=checks.pages, gives=False))
     if before is None:
         return
     was, sight = before
@@ -323,10 +333,10 @@ def follow(checks: Checks, now: float) -> None:
         return
     before = {name_of(check): check for check in checks.over.values()}
     checks.over = {}
-    given = taken_over(checks.earlier, *asked)
+    given = taken_over(checks.earlier, *asked, checks.pages)
     alike, against = _alike(shown), set()
     for sight in checks.sights if given else ():
-        against |= _says(sight, shown, asked[1], alike, list(given))[0]
+        against |= _says(sight, shown, asked[1], checks.pages, alike, list(given))[0]
     for slot, check in given.items():
         if slot in against:
             checks.end(check, now)

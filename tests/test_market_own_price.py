@@ -329,7 +329,7 @@ def test_no_price_for_equipment_that_needs_a_hover_nor_for_a_name_of_two_categor
     for category in ("Equip", "", None):
         store = Store(":memory:")
         with store._db:
-            store._db.execute("insert into visits values (1, ?, null, null, null, 't', 1, 2, 1, 1)", (ME,))
+            store._db.execute("insert into visits values (1, ?, null, null, null, 't', 1, 2, 1, 1, null)", (ME,))
             store._db.executemany("insert into listings values (1, ?, null, ?, 7, 1, 1, 0, 1, null)", [(name, category) for name in names])
         for name in names:
             found, none = prices.own_last(store, name), needs_hover(name) or name in MAY_BE_EQUIPMENT
@@ -376,4 +376,4 @@ def test_an_older_database_claims_nothing_and_keeps_what_it_holds(tmp_path):
     assert on_page(game) == {"text": "–", "note": "not seen in your shop"}
     store.close()
     after = _whole(path)
-    assert after.pop("visits") == (before["visits"][0] + ["own"], [v + (None,) for v in before.pop("visits")[1]]) and after == before
+    assert after.pop("visits") == (before["visits"][0] + ["own", "pages"], [v + (None, None) for v in before.pop("visits")[1]]) and after == before

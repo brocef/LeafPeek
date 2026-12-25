@@ -196,7 +196,10 @@ class Checks:
         self.pages = pages if number != self._number else pages or self.pages
         self._number = number
         if pages is not None:
-            if self._count not in (None, pages) or pages == 1:  # past the first page, a place of the bar is another page now
+            # More pages than thought, and each place seen between the ends is a page of so many too: it is the same list, so each row stays at its place
+            between = self._lengths.keys() - {TOP, BOTTOM}
+            more = self._count is not None and pages > self._count and bool(between) and all(slot_of((at, 0), pages) for at in between)
+            if (self._count not in (None, pages) and not more) or pages == 1:  # past the first page, a place of the bar is another page now
                 if self._count is not None and pages < self._count and not self._maybe:
                     self._maybe[TOP] = set()  # a row was taken out, perhaps there
                 self._loosen(set(self._lengths) - {TOP}, now)

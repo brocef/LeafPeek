@@ -2163,10 +2163,10 @@ def test_a_list_that_grew_gives_no_check_to_the_rows_put_up_and_a_guessed_page_i
     assert shop.rows_of("select slot, certain from slots where visit = 2") == [*((n, 1) for n in range(1, 7)), (7, 0), (8, 0)]
     assert shop.rows_of("select count(*) from checks where visit = 2 and slot > 6") == [(0,)]
     shop.now = 3 * DAY
-    pages = [(TOP, "ABCDEF"), ((False, False, 62), "GHIJKL"), ((False, False, 124), "BBMNOP"), (END, "BB")]
+    pages = [(TOP, "ABCDEF"), (MIDDLE, "GHIJKL"), (END, "BBMNOP")]
     for bar, text in pages + pages:
         found = {bar: marks(shop.look(letters(text), bar=bar))[:len(text)] for bar, text in pages}
-    assert found == {TOP: NOBODY * 6, (False, False, 62): NOBODY * 6, (False, False, 124): [None, None, *[TO_CHECK] * 4], END: [TO_CHECK] * 2}
+    assert found == {TOP: NOBODY * 6, MIDDLE: NOBODY * 6, END: [None, None, *[TO_CHECK] * 4]}
 
 
 @pytest.mark.parametrize("between, expected", [("ABCD", [1, 2, 3, 4]), ("AXCD", [1, None, 3, 4])])
