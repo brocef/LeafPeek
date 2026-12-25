@@ -1,30 +1,47 @@
 // The page about the overlay on the game: how it is started, how it stands with it, and the press that joins the two (overlay.ts).
+import { useEffect, useRef } from "react";
 import { Alert } from "../Problem.tsx";
 import type { Overlay, OverlayNow } from "./overlay.ts";
-import { CONNECT, HOW_TO_INSTALL, INSTALL, NOT_HERE, overlaySays, START_IT, startLine, TITLE, UPDATE_IT, updateLines, WHAT_IT_IS, WHERE_IT_GOES } from "./overlay-words.ts";
+import { CONNECT, FORGET, HOW_TO_INSTALL, INSTALL, NOT_HERE, NOT_NOW, overlaySays, startIt, startLine, TITLE, UPDATE_IT, updateLines, WHAT_IT_IS, WHERE_IT_GOES } from "./overlay-words.ts";
 import type { SharingState } from "./sharing.ts";
 import { CANNOT } from "./sharing-words.ts";
 
 function State({ overlay, now, reading }: { overlay: Overlay; now: OverlayNow; reading: boolean }) {
-  const { says, wrong, press, joins, updates } = overlaySays(now, reading);
+  const { says, warns, press, busy, drops, joins, updates } = overlaySays(now, reading);
+  const onMac = navigator.platform.startsWith("Mac");
+  const title = useRef<HTMLHeadingElement>(null), pressed = useRef(false);
+  // A button that was pressed can go with what it did. The keyboard's place is then at the part's title, and not at the page's beginning.
+  useEffect(() => {
+    if (!pressed.current || document.activeElement !== document.body) return;
+    pressed.current = false;
+    title.current!.focus({ preventScroll: true });
+  });
+  const does = (what: () => void) => () => { pressed.current = true; what(); };
   return (
     <>
       <section className="lp-card site-profile" aria-label="Start it">
         <h2 className="lp-card-title">Start it</h2>
-        <p className="site-promise">{START_IT}</p>
-        <pre className="site-line"><code>{startLine(location.origin, joins)}</code></pre>
+        <p className="site-promise">{startIt(onMac)}</p>
+        <pre className="site-line"><code>{startLine(location.origin, joins, onMac)}</code></pre>
         <p className="lp-card-text"><a href={INSTALL} target="_blank" rel="noopener noreferrer">{HOW_TO_INSTALL}</a></p>
       </section>
       <section className="lp-card site-profile" aria-label="This browser">
-        <h2 className="lp-card-title">This browser</h2>
-        {wrong ? says.map((text) => <Alert key={text} text={text} />) : <div className="site-says" role="status">{says.map((text) => <p key={text} className="site-promise">{text}</p>)}</div>}
+        <h2 className="lp-card-title" ref={title} tabIndex={-1}>This browser</h2>
+        <div className="site-says" role="status">{says.map((text) => <p key={text} className="site-promise">{text}</p>)}</div>
+        {warns !== null && <Alert key={warns} text={warns} />}
         {updates && (
           <>
             <p className="site-promise">{UPDATE_IT}</p>
-            <pre className="site-line"><code>{updateLines(navigator.platform.startsWith("Mac")).join("\n")}</code></pre>
+            <pre className="site-line"><code>{updateLines(onMac).join("\n")}</code></pre>
           </>
         )}
-        {press && <div className="site-buttons"><button type="button" className="lp-button" onClick={() => overlay.connect()}>{CONNECT}</button></div>}
+        {(press || drops || now.known) && (
+          <div className="site-buttons">
+            {press && <button key="connect" type="button" className="lp-button" aria-disabled={busy || undefined} onClick={busy ? undefined : does(() => overlay.connect())}>{CONNECT}</button>}
+            {drops && <button key="drop" type="button" className="lp-button" onClick={does(() => overlay.dropCode())}>{NOT_NOW}</button>}
+            {now.known && <button key="forget" type="button" className="lp-button" onClick={does(() => overlay.forget())}>{FORGET}</button>}
+          </div>
+        )}
       </section>
     </>
   );

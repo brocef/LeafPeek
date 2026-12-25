@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, BrowserContext, CDPSession, Page } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { Between } from "../between.ts";
 import { serverDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { newSecret, OverlayProgram } from "../overlay-program.ts";
@@ -17,15 +18,19 @@ import { Front, NAMES } from "./front.ts";
 const SITE = "https://play.example";
 const HOME = `${SITE}/`;
 const LIMIT = 20_000;
-const LINE = "leafpeek overlay --page https://play.example";
+const LINE = ".venv/bin/leafpeek overlay --page https://play.example";
 const ASKS = "LeafPeek's overlay on this computer wants to draw what this page reads. Go on only if you have just started it yourself.";
 const JOINED = "Joined. The overlay is connected, LeafPeek 9.8.7.";
 const BLOCKED = /^Your browser does not let this site reach the overlay\. Open the site's settings beside the address, /;
 const CLOSED = "The overlay was not reached. Check that it runs, press Connect the overlay again, and choose Allow if your browser asks.";
 const SIGN_IN_FIRST = "LeafPeek's overlay wants to join this site. Sign in first. Then open once more the address that the overlay printed.";
+const WHEN_BACK = "LeafPeek's overlay wants to join this site. When the site works again, open once more the address that the overlay printed. After more than 10 minutes, close the overlay and start it again instead.";
+const JOINED_ELSEWHERE = "Joined. Another tab or browser has the overlay now, so you can close this one.";
+const NOT_JOINED = /^This browser and the overlay are not joined\. /;
 const NOT_CONNECTED = "The overlay on the game is not connected.";
 
 const skipped = whySkipped();
+const between = new Between();
 let folder: string;
 let version: string;
 let database: Database;
@@ -45,8 +50,9 @@ beforeAll(async () => {
   if (skipped) return;
   folder = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
   version = makeRealReader(folder);
+  await between.open();
   database = await serverDatabase();
-  server = await Server.start(database.address, { LEAFPEEK_READER_VERSION: version });
+  server = await Server.start(database.address, { LEAFPEEK_READER_VERSION: version, SUPABASE_URL: between.address });
   front = new Front(Number(new URL(server.address).port), server.discord);
   front.reader = folder;
   program = await new OverlayProgram(SITE).open();
@@ -59,6 +65,7 @@ afterAll(async () => {
   await front?.[Symbol.asyncDispose]();
   await server?.[Symbol.asyncDispose]();
   await database?.[Symbol.asyncDispose]();
+  await between.close();
   if (folder) rmSync(folder, { recursive: true, force: true });
 });
 
@@ -210,6 +217,55 @@ it("whoever is not signed in is told to sign in first and to open the address on
   await page.goto(program.address);
   await press("Connect the overlay");
   await says(JOINED);
+});
+
+it("whoever opens the overlay's address while the site cannot say who is signed in is told when to open it once more", async () => {
+  await signIn();
+  await page.goto("about:blank");
+  between.instead = () => ({ status: 503, body: "{}" });
+  try {
+    await page.goto(program.address);
+    await says(WHEN_BACK);
+    await hidesTheCode(program.secret);
+  } finally {
+    between.instead = () => undefined;
+  }
+});
+
+it("beside a tab that reads the game, the one in which the player joins hands the overlay over, and says that it is done", async () => {
+  await signIn();
+  await answers("granted");
+  await shares();
+  const reads = page;
+  page = await context.newPage();
+  await page.goto(program.address);
+  await press("Connect the overlay");
+  await says(JOINED_ELSEWHERE);
+  expect(await button("Connect the overlay").count()).toBe(0);
+  await program.until((heard) => heard.at(-1)!.type === "same"); // of the tab that reads
+  // The player wants no overlay any more: the other tab lets go of it too.
+  await press("Forget the overlay");
+  await says(NOT_JOINED);
+  await says(`${LINE} --join`);
+  await program.until((heard) => heard.at(-1)!.type === "nothing");
+  expect(await page.evaluate(() => localStorage.getItem("leafpeek-overlay"))).toBeNull();
+  await reads.getByRole("link", { name: "Overlay on the game", exact: true }).click();
+  await reads.getByText(NOT_JOINED).waitFor();
+}, 60_000);
+
+it("the keyboard keeps its place at the button while the two connect, and is at the part's title once they have joined", async () => {
+  await signIn();
+  await answers("prompt");
+  await page.evaluate((address) => { location.href = address; }, program.address);
+  await button("Connect the overlay").focus();
+  await page.keyboard.press("Enter");
+  await says(CLOSED);
+  const at = () => page.evaluate(() => document.activeElement!.textContent);
+  expect(await at()).toBe("Connect the overlay");
+  await answers("granted");
+  await page.keyboard.press("Enter");
+  await says(JOINED);
+  expect(await at()).toBe("This browser");
 });
 
 it("whoever pressed Block is told where it is changed, and the next press works once it was", async () => {

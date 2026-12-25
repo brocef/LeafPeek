@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Overlay, type OverlayNow } from "../../app/(player)/overlay.ts";
 import type { Kept } from "../../app/(player)/overlay-key.ts";
 import { OverlayPage } from "../../app/(player)/OverlayPage.tsx";
-import { CONNECT, NOT_HERE, overlaySays, startLine, stripSays, updateLines } from "../../app/(player)/overlay-words.ts";
+import { CONNECT, FORGET, NOT_HERE, NOT_NOW, overlaySays, startLine, stripSays, UPDATE_IT, updateLines } from "../../app/(player)/overlay-words.ts";
 import { Sharing } from "../../app/(player)/sharing.ts";
 import { OVERLAY } from "../../shared/policy.ts";
 import { GAME, MadeUpReader, madeUpShare } from "../made-up-reader.ts";
@@ -63,7 +63,7 @@ function make(lacks: string[] = []): void {
   });
   overlay = new Overlay({
     sharing, codes, make: (options) => { made.push(options); return new OverlayLink({ ...options, page: SITE, open }); },
-    key: { kept: () => kept, keep: (next) => { kept = next; keptAs.push(next); }, onChanged: (listener) => { otherTab = listener; return () => { otherTab = () => undefined; }; } },
+    key: { kept: () => kept, keep: (next) => { kept = next; keptAs.push(next); }, forget: () => { kept = null; }, onChanged: (listener) => { otherTab = listener; return () => { otherTab = () => undefined; }; } },
   });
   stop = overlay.watch();
 }
@@ -89,6 +89,8 @@ async function reads(): Promise<void> {
   reader.looks(VIEW);
   sharing.begin();
 }
+const says = () => overlaySays(overlay.current(), sharing.current().stage === "reading");
+const drawn = () => renderToStaticMarkup(createElement(OverlayPage, { overlay, now: overlay.current(), sharing: sharing.current() }));
 /** This browser and the overlay know each other. */
 function know(asks = true): void {
   kept = { key: program.secret, asks };
@@ -160,6 +162,45 @@ describe("joining by a code", () => {
     expect([overlay.current().link?.stage, kept!.key]).toEqual(["joined", program.secret]);
     reader.looks();
     await program.until((heard) => heard.at(-1)!.type === "view");
+    // The page goes on saying that it is joined, and the player puts the code away.
+    expect(says()).toMatchObject({ says: ["Joined. The overlay is connected, LeafPeek 9.8.7.", "The code in the address that you opened did not work. You do not need it, since the two are joined."], warns: null, press: false, drops: true });
+    expect(drawn()).toContain(`>${NOT_NOW}</button>`);
+    overlay.dropCode();
+    expect([code, overlay.current().fresh, says()]).toMatchObject([null, null, { says: ["Joined. The overlay is connected, LeafPeek 9.8.7."], drops: false }]);
+  });
+
+  it("a code that waits is asked about beside the connection that works", async () => {
+    know();
+    make();
+    await reads();
+    reader.looks();
+    await joined();
+    comes(newSecret());
+    expect(says()).toMatchObject({ press: true, drops: true });
+    expect(says().says.slice(0, 2)).toEqual(["Joined. The overlay is connected, LeafPeek 9.8.7.", expect.stringMatching(/^LeafPeek's overlay on this computer wants to draw/)]);
+  });
+
+  it("the button stays while the two connect, and a second press does nothing", async () => {
+    make();
+    comes(program.secret);
+    overlay.connect();
+    expect(overlay.current().fresh?.stage).toBe("connecting");
+    expect(drawn()).toMatch(new RegExp(`<button[^>]* aria-disabled="true"[^>]*>${CONNECT}</button>`));
+    expect(drawn()).not.toMatch(/<button[^>]* disabled/);
+    overlay.connect();
+    await joined();
+    expect([sockets.length, program.kinds()]).toEqual([1, ["hello", "proof", "nothing"]]);
+    expect(drawn()).not.toContain(`>${CONNECT}</button>`);
+  });
+
+  it("where the tab that reads has got the overlay, this one says that it is done and can be closed", async () => {
+    make();
+    comes(program.secret);
+    overlay.connect();
+    await joined();
+    program.says({ type: "replaced" }); // the other tab has the key by now, and has connected
+    await why("replaced");
+    expect(says()).toMatchObject({ says: ["Joined. Another tab or browser has the overlay now, so you can close this one.", "Or share the game here, to have the overlay here."], warns: null, press: false });
   });
 
   it("remembers that this browser asks nobody, as at localhost, and then connects by itself", async () => {
@@ -252,6 +293,25 @@ describe("while the page reads", () => {
     expect(stripSays(overlay.current())).toBeNull();
   });
 
+  it("only a page that reads takes the overlay by its key: after the share has ended there is no button, and a press does nothing", async () => {
+    know();
+    allowed = "prompt";
+    make();
+    await reads();
+    reader.looks();
+    await why("ask");
+    expect(says().press).toBe(true);
+    sharing.stop();
+    await pass(0);
+    expect(says()).toMatchObject({ says: [expect.stringMatching(/Share the game here first/)], warns: null, press: false });
+    overlay.connect();
+    await answered();
+    expect([sockets, overlay.current().link?.stage]).toEqual([[], "apart"]);
+    comes(program.secret); // a new code goes on working
+    overlay.connect();
+    await joined();
+  });
+
   it("does not come back by itself after another page got the overlay, but with the next share here", async () => {
     know();
     make();
@@ -260,6 +320,7 @@ describe("while the page reads", () => {
     await joined();
     program.says({ type: "replaced" });
     await why("replaced");
+    expect(says().says).toEqual([SAYS.replaced, "To have it here, share the game here again."]);
     await pass(30);
     reader.looks();
     await answered();
@@ -290,9 +351,28 @@ it("a tab that reads takes the key over that another tab has got, and lets go wh
   expect(keptAs.map(({ asks }) => asks)).toEqual([]); // and it writes nothing back
 });
 
-describe("a browser that cannot share the game (criterion 22)", () => {
-  const drawn = () => renderToStaticMarkup(createElement(OverlayPage, { overlay, now: overlay.current(), sharing: sharing.current() }));
+it("the player has this browser forget the overlay: the key and the connection go, and the page says how the two are joined anew", async () => {
+  make();
+  expect(drawn()).not.toContain(FORGET);
+  know();
+  otherTab();
+  await reads();
+  reader.looks();
+  await joined();
+  reader.looks();
+  await program.until((heard) => heard.at(-1)!.type === "view");
+  expect(drawn()).toContain(`>${FORGET}</button>`);
+  overlay.forget();
+  expect([kept, overlay.current()]).toEqual([null, { known: false, link: null, fresh: null }]);
+  await program.until((heard) => heard.at(-1)!.type === "nothing"); // the drawings go at once
+  expect(says()).toMatchObject({ says: [expect.stringMatching(/^This browser and the overlay are not joined\. Start the overlay with the line above\./), expect.stringMatching(/^If the overlay runs already, close it first/)], joins: true });
+  expect(drawn()).not.toContain(FORGET);
+  reader.looks();
+  await pass(30);
+  expect([sockets.length, keptAs]).toEqual([1, []]);
+});
 
+describe("a browser that cannot share the game (criterion 22)", () => {
   it("joins nothing, drops the code, also a later one, and has no button", async () => {
     know();
     code = newSecret();
@@ -316,13 +396,14 @@ describe("a browser that cannot share the game (criterion 22)", () => {
 });
 
 describe("the words", () => {
+  const README = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
   const state = (stage: OverlayState["stage"], why: Why | null = null): OverlayState => ({ stage, why, overlay: stage === "joined" ? "0.9.0" : null, reached: false });
   const link = (one: OverlayState): OverlayNow => ({ known: true, link: one, fresh: null });
   const fresh = (one: OverlayState): OverlayNow => ({ known: false, link: null, fresh: one });
 
   it("the line to start the overlay ends in --join until this browser has a key, and where only a new code helps (criterion 19)", () => {
-    expect(startLine("https://leafpeek.app", true)).toBe("leafpeek overlay --page https://leafpeek.app --join");
-    expect(startLine("https://leafpeek.app", false)).toBe("leafpeek overlay --page https://leafpeek.app");
+    expect(startLine("https://leafpeek.app", true, true)).toBe(".venv/bin/leafpeek overlay --page https://leafpeek.app --join");
+    expect(startLine("https://leafpeek.app", false, false)).toBe(".venv\\Scripts\\leafpeek overlay --page https://leafpeek.app");
     expect(overlaySays({ known: false, link: null, fresh: null }, false).joins).toBe(true);
     expect(overlaySays(fresh(state("apart")), false).joins).toBe(true);
     expect((Object.keys(SAYS) as Why[]).filter((why) => overlaySays(link(state("apart", why)), true).joins)).toEqual(["stranger", "not taken"]);
@@ -333,19 +414,26 @@ describe("the words", () => {
     const pressed = (as: typeof link) => (Object.keys(SAYS) as Why[]).filter((why) => overlaySays(as(state("apart", why)), true).press);
     expect(pressed(link)).toEqual(["ask", "blocked", "unanswered", "stranger"]);
     expect(pressed(fresh)).toEqual(["ask", "blocked", "unanswered", "none", "stranger", "lost"]);
+    expect((Object.keys(SAYS) as Why[]).filter((why) => overlaySays(link(state("apart", why)), false).press)).toEqual([]); // a page that does not read
     expect([overlaySays(fresh(state("apart")), false).press, overlaySays(link(state("apart")), false).press, overlaySays(link(state("joined")), false).press]).toEqual([true, false, false]);
   });
 
   it("whoever pressed Block is told where it is changed, and whoever closed the question that they can be asked again", () => {
-    expect(overlaySays(fresh(state("apart", "blocked")), false).says.join()).toMatch(/Open the site's settings beside the address.+press Connect the overlay again/);
-    expect(overlaySays(fresh(state("apart", "unanswered")), false).says.join()).toMatch(/press Connect the overlay again, and choose Allow/);
+    expect(overlaySays(fresh(state("apart", "blocked")), false).warns).toMatch(/Open the site's settings beside the address.+press Connect the overlay again/);
+    expect(overlaySays(fresh(state("apart", "unanswered")), false).warns).toMatch(/press Connect the overlay again, and choose Allow/);
   });
 
   it("an overlay that is too old is told with the lines that update it", () => {
-    expect(overlaySays(link(state("apart", "overlay too old")), true)).toMatchObject({ updates: true, wrong: true, press: false });
+    expect(overlaySays(link(state("apart", "overlay too old")), true)).toMatchObject({ updates: true, warns: "This overlay is too old for this site.", press: false });
     expect(updateLines(false)).toEqual(["git pull", '.venv\\Scripts\\python -m pip install -e ".[windows]"']);
-    const readme = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
-    for (const line of [...updateLines(false), ...updateLines(true)]) expect(readme).toContain(line);
+    for (const line of [...updateLines(false), ...updateLines(true)]) expect(README).toContain(line);
+    expect(UPDATE_IT).toMatch(/stop it and close the overlay\..+ then start the overlay again:$/); // the README's "Stop LeafPeek" too
+  });
+
+  it("the page starts the overlay as the README does, in a window that does not know `leafpeek` alone", () => {
+    const beside = README.split("### Beside the official web app\n")[1]!.split("\n### ")[0]!;
+    for (const onMac of [false, true]) expect(beside).toContain(`\`${startLine("https://leafpeek.app", false, onMac)}\``);
+    expect(README).toContain("give each command its full path instead, such as `.venv\\Scripts\\leafpeek doctor`");
   });
 
   it("the strip says nothing of an overlay that does not run, or that another page has", () => {

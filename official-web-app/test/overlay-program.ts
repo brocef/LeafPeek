@@ -65,8 +65,10 @@ export class MadeUpOverlay {
         if (message.type !== "proof" || message.proof !== proof(this.secret, "page", this.page, n, m)) return close();
         joined = true;
         if (by === "code") this.secret = proof(this.secret, "key", this.page, n, m);
+        const before = this.#say;
         this.#say = say;
         say({ type: "joined", leafpeek: "9.8.7" });
+        before?.({ type: "replaced" }); // the page that joined last has the overlay
       }
       for (const hears of this.#hears.splice(0)) hears();
     };

@@ -256,13 +256,13 @@ describe("the privacy page", () => {
     await joinsOverlay();
     const other = await context.newPage();
     await other.goto(`${HOME}#/overlay`);
-    await says("leafpeek overlay --page https://play.example", other);
+    await says(/leafpeek overlay --page https:\/\/play\.example$/, other);
     await page.goto(`${HOME}privacy`);
     await says("LeafPeek keeps the key of the overlay on the game in this browser.");
     await press("Delete all of it");
     await press("Delete all of it");
     await says("It is deleted. LeafPeek keeps nothing in this browser now.");
-    await says("leafpeek overlay --page https://play.example --join", other);
+    await says(/leafpeek overlay --page https:\/\/play\.example --join$/, other);
     await joinsOverlay();
     await page.reload();
     await says("LeafPeek keeps the key of the overlay on the game in this browser.");

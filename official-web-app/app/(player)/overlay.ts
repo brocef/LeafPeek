@@ -18,7 +18,7 @@ export type OverlayNow = {
 type Given = {
   sharing: Pick<Sharing, "connection" | "current" | "subscribe" | "lastLook">;
   codes: { current(): string | null; drop(): void; subscribe(listener: () => void): () => void };
-  key: { kept(): Kept | null; keep(kept: Kept): void; onChanged(listener: () => void): () => void };
+  key: { kept(): Kept | null; keep(kept: Kept): void; forget(): void; onChanged(listener: () => void): () => void };
   make: (options: OverlayOptions) => Link;
 };
 
@@ -65,9 +65,24 @@ export class Overlay {
     };
   }
 
-  /** The player's press, in which the browser may ask them. */
+  /** The player's press, in which the browser may ask them. By the key only while this page reads: the overlay goes to whoever connected last, and the tab that reads would not get it back. */
   connect(): void {
-    (this.#fresh ?? this.#link)?.connect();
+    if (this.#fresh) this.#fresh.connect();
+    else if (this.#reading) this.#link?.connect();
+  }
+
+  /** Puts the code away, used or not. What the key says stands there again. */
+  dropCode(): void {
+    this.#fresh?.end();
+    this.#fresh = null;
+    this.#given.codes.drop();
+    this.#update();
+  }
+
+  /** The player wants no overlay any more: the key goes from this browser, and with it the connection, in the other tabs too. The overlay keeps its own, so the two have to be joined anew. */
+  forget(): void {
+    this.#given.key.forget();
+    this.#byKey(null);
   }
 
   #byKey(kept: Kept | null): void {

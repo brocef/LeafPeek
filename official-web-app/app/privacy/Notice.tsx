@@ -126,6 +126,7 @@ function Official({ contact }: Given) {
           <li><b>Only what is in this browser:</b> the button above, under &quot;In your browser&quot;, also without signing in. It takes what LeafPeek keeps of every player there, and the overlay&apos;s key. For yours alone, and the key: Profile &gt; &quot;Delete my data in
             this browser, and sign out&quot;. The cookies go when you sign out, but for one with a random number that names nobody, and those of a sign-in that you
             cancelled at Discord.</li>
+          <li><b>Only the overlay&apos;s key:</b> &quot;Overlay on the game&quot;, at the foot of the side bar &gt; &quot;Forget the overlay&quot;. LeafPeek on your computer keeps its own.</li>
           <li><b>At Discord:</b> User Settings &gt; Authorized Apps, and take LeafPeek away. We cannot do that for you.</li>
           <li><b>Copies:</b> we make no backups today, so nothing comes back.</li>
         </ul>

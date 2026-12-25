@@ -16,7 +16,7 @@ import { TO_IT } from "./feedback-words.ts";
 import { followNews } from "./follow-news.ts";
 import { markIsThere, setMark } from "./mark-of-data.ts";
 import { Overlay } from "./overlay.ts";
-import { keepKey, keptKey, onKeyChanged } from "./overlay-key.ts";
+import { forgetKey, keepKey, keptKey, onKeyChanged } from "./overlay-key.ts";
 import { stripSays, TO_THE_OVERLAY } from "./overlay-words.ts";
 import { OverlayPage } from "./OverlayPage.tsx";
 import { FEEDBACK, OVERLAY, pageAt, PROFILE } from "./pages.ts";
@@ -63,7 +63,7 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, offici
   const [sharing] = useState(() => new Sharing({
     version: reader, part, mark: { isThere: markIsThere, set: setMark }, tabs: { heldElsewhere, whenFree, onTaken }, make: (address, options) => new BrowserReader(address, options), choose: chooseWindow, missing,
   }));
-  const [overlay] = useState(() => new Overlay({ sharing, codes, key: { kept: keptKey, keep: keepKey, onChanged: onKeyChanged }, make: (options) => new OverlayLink(options) }));
+  const [overlay] = useState(() => new Overlay({ sharing, codes, key: { kept: keptKey, keep: keepKey, forget: forgetKey, onChanged: onKeyChanged }, make: (options) => new OverlayLink(options) }));
   const overlayNow = useSyncExternalStore(overlay.subscribe, overlay.current, overlay.current);
   const [feedback] = useState(() => new Feedback(account, new ReportPicture({ sharing: sharing.isShared, takePicture: sharing.picture, tellTaken })));
   const feedbackState = useSyncExternalStore(feedback.subscribe, feedback.current, feedback.current);
@@ -114,7 +114,7 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, offici
   return (
     <App connection={sharing.connection} look={LOOK} route={typeof page === "string" ? null : page} go={(route) => { location.hash = hashFromRoute(route); }} foot={foot}
       notices={sites === version ? undefined : NEW_VERSION} says={sideBarSays(state)} howToShare={deletes ? undefined : <ShareCard sharing={sharing} state={state} />}
-      top={deletes && elsewhere ? <section className="site-strip" aria-label="Deleting"><Doing deleting={deleting} state={deletingState} account={account} /></section> : leaving ? <LeaveCard sharing={sharing} leaving={leaving} handsOver={state.handsOver} /> : stage === "reading" || stage === "ended" ? <ShareStrip sharing={sharing} state={state} overlay={page === "overlay" ? null : stripSays(overlayNow)} /> : undefined}>
+      top={deletes && elsewhere ? <section className="site-strip" aria-label="Deleting"><Doing deleting={deleting} state={deletingState} account={account} /></section> : leaving ? <LeaveCard sharing={sharing} leaving={leaving} handsOver={state.handsOver} /> : stage === "reading" || stage === "ended" ? <ShareStrip sharing={sharing} state={state} overlay={page === "overlay" || stage !== "reading" ? null : stripSays(overlayNow)} /> : undefined}>
       {writes && <FeedbackPage feedback={feedback} state={feedbackState} part={part} />}
       {page === "overlay" && <OverlayPage overlay={overlay} now={overlayNow} sharing={state} />}
       {page === "profile" && <Profile name={name} signedInWith={signedInWith} account={account} failed={failed} endsReading={leaving !== null || (stage !== "before" && stage !== "loading")} signOut={(to) => deleting.signOut(to)}

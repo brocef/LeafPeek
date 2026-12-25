@@ -2,10 +2,10 @@ import { redirect } from "next/navigation";
 import { DELETED, sentenceFor } from "../../shared/problems.ts";
 import { readSettings } from "../../shared/settings.ts";
 import { Gate } from "../Gate.tsx";
+import { OverlayWaits } from "../OverlayWaits.tsx";
 import { whoAsks } from "../player.ts";
 import { Alert, Away, Good } from "../Problem.tsx";
 import { ByName } from "./ByName.tsx";
-import { OverlayWaits } from "./OverlayWaits.tsx";
 import { Tabs } from "./Tabs.tsx";
 
 export default async function SignIn({ searchParams }: { searchParams: Promise<{ problem?: string | string[] }> }) {
@@ -21,10 +21,10 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
   return (
     <Gate privacy={<>What we keep about you stands in our <a href="/privacy">privacy notice</a>.</>}>
       <h1>Sign in</h1>
-      {player === "away" ? <Away /> : (
+      {player === "away" ? <><Away /><OverlayWaits when="away" /></> : (
         <>
           <Tabs />
-          <OverlayWaits />
+          <OverlayWaits when="signed out" />
           {deleted && <Good text={DELETED.text} />}
           {problem && <Alert text={problem} />}
           {discord && (
