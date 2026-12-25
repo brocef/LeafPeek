@@ -60,10 +60,10 @@ Once 3 other shops had sold such a piece, its row shows the percent and the mark
 it sold for: `DEX 6, 7 left` and `2 shops sold 320K-410K`. `clean, average` is a piece with the usual main stats and all its enhancements left; below any other piece stands what that one goes for: `clean, average: sold 15,000`. In your own shop, what shops ask for such pieces is shown too: `DEX 7, 7 left` and `880K, market listed 1.00M`.
 Equipment that takes no scrolls is priced by its name, like other items. A name that different items share, such as Leaf, gets only the recorded price and `market -`, and so does equipment you did not hover. What is shown beside a row needs `--overlay`.
 
+Each of these can be hidden: open Settings on the game, choose the Market Analyzer, and turn off Deals, Values, Own prices or Checks. Its web page and its records stay the same.
+
 Its card on the game says how much is recorded, `85 shop visits, 426 listings kept`, and in another player's shop how many deals there are: `ShopSeven's shop: 2 good and 2 bad deals`.
 Only the rows on screen are counted, so the numbers change when you scroll the list. `Until it stops: 85 visits, 426 listings` means that the records' file could not be opened: what is recorded now is lost when the Market Analyzer stops.
-
-Each of these can be hidden: open Settings on the game, choose the Market Analyzer, and turn off Deals, Values, Own prices or Checks. Its web page and its records stay the same.
 
 Its card on the web page's Overview lists the rows of the open shop that are in sight, in the shop's order, each with its percent and its price for one. Only a price that reaches your good or bad deal setting is green or red there,
 `hover` stands where a row still waits for your mouse, and a violet row is covered now and shown as it was last read.

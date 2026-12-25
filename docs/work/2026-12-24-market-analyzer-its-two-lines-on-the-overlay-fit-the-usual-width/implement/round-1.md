@@ -29,3 +29,10 @@ Branch `market-lines`, worktree `.claude/worktrees/market-lines`.
 ## Open
 
 - `docs/screenshots/overlay.png` shows the old lines.
+
+## After the review (2026-12-24)
+
+A fresh reviewer found nothing wrong in the code. Two small points were mended:
+
+- In `docs/bundled-plugins.md` "Each of these can be hidden" stood below the new paragraph about the card, as if the card's lines could be hidden. It stands above it again.
+- One visit is "1 shop visit", and one listing "1 listing", on the card and on the plugin's web page. That was wrong before this item too.

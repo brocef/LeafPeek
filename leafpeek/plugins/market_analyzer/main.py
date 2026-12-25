@@ -485,8 +485,11 @@ class Analyzer:
             self._logged = self.store.unread
             print("the records can be read again" if self._logged is None else f"the records cannot be read at the moment: {self._logged}")  # to the log
         # The card's title says whose line it is. At its usual width a line has room for `under_mouse.LETTERS` letters (tests/test_market_card_width.py)
-        said = "Until it stops: {} visits, {} listings" if self.store.until else "{} shop visits, {} listings kept"
-        yield Row("Market Analyzer" if counted is None else said.format(*counted))
+        if counted is None:
+            yield Row("Market Analyzer")
+        else:
+            visits, listings = counted[0], f"{counted[1]} listing{'s' * (counted[1] != 1)}"
+            yield Row(f"Until it stops: {visits} visit{'s' * (visits != 1)}, {listings}" if self.store.until else f"{_shop_visits(visits)}, {listings} kept")
         for problem in self.problems(wrong):
             yield Row(problem, colour=RED)
         yield from shown

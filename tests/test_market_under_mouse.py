@@ -110,7 +110,7 @@ def test_all_is_well(game):
     assert len(game.checks) == 1
 
 
-@pytest.mark.parametrize("name, until, line", [("new.sqlite3", "", "1 shop visits, 6 listings kept"), ("folder", " until the Market Analyzer stops", "Until it stops: 1 visits, 6 listings")])
+@pytest.mark.parametrize("name, until, line", [("new.sqlite3", "", "1 shop visit, 6 listings kept"), ("folder", " until the Market Analyzer stops", "Until it stops: 1 visit, 6 listings")])
 def test_without_a_database_all_three_places_say_until_when_it_is_kept(game, tmp_path, name, until, line):
     """One that cannot be opened is left alone, and the visits are only in memory."""
     (tmp_path / "folder").mkdir()
@@ -124,7 +124,7 @@ def test_without_a_database_all_three_places_say_until_when_it_is_kept(game, tmp
     game.analyzer.store.close()
     assert told == ((*AVENGER, f"Kept for this row{until}."), None)
     assert first == line
-    assert kept == f"1 shop visits, 6 listings{until}"
+    assert kept == f"1 shop visit, 6 listings{until}"
 
 
 def test_a_covered_row(game):
