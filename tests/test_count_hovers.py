@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -59,7 +60,23 @@ def test_each_hover_counts_once_with_its_last_reason(times, shown, ended, checks
     assert ({why: n for (_, why), n in counted.ended.items()}, counted.checks) == (ended, checks)
 
 
+def test_a_file_that_opencv_cannot_open_is_left_out_and_its_path_is_not_printed(tmp_path, capfd):
+    """OpenCV writes the path itself, past Python's own output."""
+    gone = SimpleNamespace(glob=lambda pattern: [tmp_path / "of-somebody" / "1.png"])  # as when a file goes away meanwhile; one without permission says the same
+    damaged = []
+    assert list(count_hovers.read(gone, "windows", damaged)) == [] and damaged == [1]
+    assert capfd.readouterr() == ("", "")
+
+
+@pytest.mark.parametrize("tool", ["count_hovers", "count_remembered"])
+def test_a_folder_without_pictures_stops_the_count(tool, tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "argv", [f"{tool}.py", str(tmp_path / "of-somebody")])
+    with pytest.raises(SystemExit, match="^folder 1 is not there, or has no PNG pictures$"):
+        __import__(tool).main()
+
+
 def test_it_prints_counts_and_no_name(monkeypatch, capsys):
+    monkeypatch.setattr(count_hovers, "with_pictures", lambda folders: folders)
     monkeypatch.setattr(count_hovers, "read", lambda folder, font_set, damaged: pictures(*(KEPT_LATER if folder.name == "a" else NOT_KEPT)))
     monkeypatch.setattr(sys, "argv", ["count_hovers.py", "a", "b"])
     count_hovers.main()
