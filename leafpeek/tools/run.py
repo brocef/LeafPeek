@@ -69,6 +69,7 @@ def build(clips: Clips, record: bool, leafpeek: Path, folder: Path, font_set: st
     host = Host(clips, folder, [leafpeek / "plugins"], settings_folder=leafpeek / "settings", local=True,
                 font_set=font_set, icons=icons, reads=(), **_development(clips, folder))
     clips.kept = lambda: host.core_settings.get("screenshots_kept", keeping.default("screenshots_kept"))  # asked after each capture
+    clips.in_play = host.engine.state._in_play  # what is recorded by itself holds nothing from before play
     return host, Watcher(host.engine, clips, record, lambda: host.core_settings), Screen(host.send, leafpeek / "overlay.json", clips.capture,
                                                                                             targets=LocalTargets(host, page), pixels=icons.pixels)
 

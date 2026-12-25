@@ -37,7 +37,12 @@ class Clips(FrameInput):
         self._source, self._before, self._after = source, before, after
         self.kept: Callable[[], int] = kept or (lambda: keeping.default("screenshots_kept"))
         self._lock = threading.Lock()
+        # Whether the last observation is the picture taken at this time, and shows play (`StateView._in_play`). A recording that LeafPeek makes by
+        # itself holds only such pictures, so that no login and no character's name is saved without being asked for. None: it holds every picture.
+        self.in_play: Callable[[float], bool] | None = None
         self._kept: deque[Observation] = deque()
+        self._left_out: deque[Observation] = deque()  # those of `_kept` that do not show play, or are not known to
+        self._unread: Observation | None = None  # the newest picture, while nobody has asked whether it shows play: the engine is reading it
         self._queue: queue.SimpleQueue[Observation | None] | None = None
         self._until = 0.0
         self._writer: threading.Thread | None = None
@@ -45,6 +50,7 @@ class Clips(FrameInput):
         self.saving = ""  # the name of the recording being written
         self.failed = ""  # why the last one that failed could not be written
         self.captured = ("", -math.inf)  # what the last capture did, and the monotonic clock reading when it was asked for
+        self._whole = False  # the recording being written takes every picture as it comes: the player asked for it
         self._task = False  # the recording being written is a collection task's (record_to), which a moment neither starts nor lengthens
 
     @property
@@ -68,40 +74,82 @@ class Clips(FrameInput):
         return self._source.now()
 
     def next(self, stopped: Stopped) -> Observation | None:
+        self._ask()  # the engine asks for the next picture once it has read the one before
         seen = self._source.next(stopped)
         with self._lock:
             if seen is None:
                 self._finish()
                 return None
             self._kept.append(seen)
-            while self._kept[0].time < seen.time - self._before:
-                self._kept.popleft()
-            if self._queue is not None:
-                self._queue.put(seen)
-                if seen.time >= self._until:
-                    self._finish()
+            if self.in_play is not None and seen.pixels is not None:
+                self._unread = seen
+                self._left_out.append(seen)  # until it is known to show play
+            for some in (self._kept, self._left_out):
+                while some and some[0].time < seen.time - self._before:
+                    some.popleft()
+            if self._whole or self._unread is not seen:
+                self._record(seen)
         return seen
+
+    def _ask(self) -> None:
+        """Whether the newest picture shows play, once the engine has read it. Only then can it go into a recording that LeafPeek makes by itself."""
+        seen, in_play = self._unread, self.in_play
+        if seen is None or in_play is None:
+            return
+        shows = in_play(seen.time)
+        with self._lock:
+            if self._unread is not seen:  # asked by another thread meanwhile
+                return
+            self._unread = None
+            if shows:
+                self._left_out.pop()  # it is the last one there
+            if not self._whole:
+                self._record(seen if shows else None, seen.time)
+
+    def _record(self, seen: Observation | None, time: float | None = None) -> None:
+        """Hands an observation to the recording being written, if there is one, and ends it when its time is over. Without one, only the time counts."""
+        if self._queue is None:
+            return
+        if seen is not None:
+            self._queue.put(seen)
+        if (seen.time if time is None else time) >= self._until:
+            self._finish()
 
     @property
     def latest(self) -> Observation | None:
         with self._lock:
             return self._kept[-1] if self._kept else None
 
+    @property
+    def latest_in_play(self) -> Observation | None:
+        """The newest picture that is known to show play, for what is saved without being asked for. Without `in_play`, the newest picture."""
+        with self._lock:
+            return next((seen for seen in reversed(self._kept) if seen.pixels is not None and not self._is_left_out(seen)), None)
+
+    def _is_left_out(self, seen: Observation) -> bool:
+        return any(one is seen for one in self._left_out)
+
     def save(self, what: str, until_closed: bool = False) -> None:
-        """Starts a recording, or lengthens the one being written. Before the first picture there is nothing to save, and nothing happens."""
+        """Starts a recording, or lengthens the one being written. Before the first picture there is nothing to save, and nothing happens. It holds
+        only pictures of play (`in_play`), and none is made when there are none; with `until_closed`, which the player asked for, it holds them all."""
         with self._lock:
             if not self._kept or self._task:  # a task recording's pictures are in it anyway
                 return
             self._until = max(self._until, math.inf if until_closed else self._kept[-1].time + self._after)
             if self._queue is not None:
+                if until_closed and not self._whole:
+                    self._whole = True
+                    if self._unread is not None:  # it would only have come once it was read
+                        self._queue.put(self._unread)
                 return
             name = f"auto-{what}-{datetime.now():%Y%m%d-%H%M%S}"
             # Worked out here, on the calling thread and before anything else changes, so that a change of data folder while the
             # recording is written cannot move it.
             path = data.recording_path(name)
-            self.saving, self._queue = name, queue.SimpleQueue()
+            self.saving, self._queue, self._whole = name, queue.SimpleQueue(), until_closed
             for seen in self._kept:
-                self._queue.put(seen)
+                if until_closed or not self._is_left_out(seen):
+                    self._queue.put(seen)
             self._writer = threading.Thread(target=self._write, args=(path, f"saved by itself: {what}", self._queue), name="leafpeek clip")
             self._writer.start()
 
@@ -203,7 +251,7 @@ class Clips(FrameInput):
             writer = self._writer_at(path, notes, first.time)
             if isinstance(writer, str):
                 return writer
-            self._task, self.saving, self._queue = True, path.name, queue.SimpleQueue()
+            self._task, self._whole, self.saving, self._queue = True, True, path.name, queue.SimpleQueue()
             self._queue.put(first)
             self._until = first.time + longest
             self._writer = threading.Thread(target=self._write, args=(path, notes, self._queue, told, writer), name="leafpeek clip")
@@ -231,7 +279,10 @@ class Clips(FrameInput):
     def _finish(self) -> None:
         if self._queue is not None:
             self._queue.put(None)
-            self._queue, self.saving, self._until, self._task = None, "", 0.0, False
+            self._no_recording()
+
+    def _no_recording(self) -> None:
+        self._queue, self.saving, self._until, self._task, self._whole = None, "", 0.0, False, False
 
     def _write(self, path: Path, notes: str, waiting: queue.SimpleQueue, told: Callable[[str, str], object] | None = None,
                writer: RecordingWriter | None = None) -> None:
@@ -242,6 +293,9 @@ class Clips(FrameInput):
             _tell(told, "started", f"recording {name}")
         try:
             first = waiting.get()
+            if first is None:  # nothing of it showed play
+                log.info("the recording %s was not made: it would have held no picture of play", name)
+                return
             with writer or RecordingWriter(path, notes=notes, start=first.time) as writer:
                 seen = first
                 while seen is not None:
@@ -257,7 +311,7 @@ class Clips(FrameInput):
                 if told is None:
                     self.failed = f"{name} could not be written: {error}"
                 if self._queue is waiting:  # otherwise its pictures would pile up in memory, and no moment could be recorded again
-                    self._queue, self.saving, self._until, self._task = None, "", 0.0, False
+                    self._no_recording()
             if told is not None:
                 # Like a moment recording's, what was written before the failure is kept, and the panel counts it when it holds a
                 # picture; so the folder is named here, for whoever checks the task's results (docs/recordings.md, "Collection tasks").
@@ -268,6 +322,7 @@ class Clips(FrameInput):
             _tell(told, "saved", f"saved {name}: {writer.frame_count} pictures")
 
     def close(self) -> None:
+        self._ask()
         with self._lock:
             self._finish()
         self._source.close()

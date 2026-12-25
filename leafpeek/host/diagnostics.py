@@ -56,13 +56,14 @@ class Failures:
         self._left_out: dict[str, float] = {}  # for how many seconds each of those was closed before, which do not count
         self._saved: dict[str, float] = {}
 
-    def of(self, areas: Mapping[str, ReadArea] | None, now: float) -> dict[str, str]:
-        """What fails now and why, if that is worth a picture. `areas` is None when there is no picture of the game."""
+    def of(self, areas: Mapping[str, ReadArea] | None, now: float, played: bool = True) -> dict[str, str]:
+        """What fails now and why, if that is worth a picture. `areas` is None when there is no picture of the game, or one from before play.
+        `played`: this window of the game has shown a status bar; until then a missing one is no failure."""
         if areas is None:
             self._since, self._closed, self._left_out = {}, {}, {}
             return {}
         # What nobody needs was not read, which is no failure, and it ends the time of an earlier one: it counts as nothing wrong
-        reasons = {name: "" if area.reason == NOT_NEEDED else area.reason for name, area in areas.items()} | {"status_bar": "" if "exp_text" in areas else "not found"}
+        reasons = {name: "" if area.reason == NOT_NEEDED else area.reason for name, area in areas.items()} | {"status_bar": "" if "exp_text" in areas or not played else "not found"}
         failed = {name: reason for name, reason in reasons.items() if reason and reason not in ("ambiguous", "off_screen")}  # some names can never be read for sure, and the player can move windows over the edge
         for name in self._since:
             if name in reasons:
@@ -127,7 +128,8 @@ class Watcher:
         return (self._clips.failed, "bad") if self._clips.failed else ("", "info")
 
     def step(self) -> None:
-        now, areas, new = time.monotonic(), self._engine.state.areas(), self._events.poll()
+        now, looked, new = time.monotonic(), self._engine.state._looked, self._events.poll()  # `_looked` once, so that all of it is of one picture
+        areas = looked.areas
         settings = self._settings()
         self._pictures = settings.get("debug_pictures", True) is not False
         moments = settings.get("record_moments", True) is not False
@@ -145,20 +147,22 @@ class Watcher:
             if moments:
                 self._clips.save(what)
         seen = self._clips.latest
-        if failed := self._failures.of(areas if seen is not None and seen.pixels is not None else None, now):
+        shown = seen is not None and seen.pixels is not None and not looked.before_play
+        if failed := self._failures.of(areas if shown else None, now, looked.played):
             self._picture(failed)
 
     def _messages(self, now: float, failed: Mapping[str, str], force: bool = False, said: str = "") -> None:
         """A picture of the message area alone: an item the table does not have (always), or a line that could not be read (at most once a
         minute, since on busy backgrounds about one item line in ten cannot be read)."""
-        area, seen = self._engine.state.areas().get("gain_lines"), self._clips.latest
-        if not self._pictures or area is None or seen is None or seen.pixels is None or not force and now - self._message_saved < MESSAGES_APART:
+        area, seen = self._engine.state.areas().get("gain_lines"), self._clips.latest_in_play
+        if not self._pictures or area is None or seen is None or not force and now - self._message_saved < MESSAGES_APART:
             return
         self._message_saved = now
         save_picture(seen, failed, area, said, kept=self._kept)
 
     def _picture(self, failed: Mapping[str, str]) -> None:
-        if self._pictures and (seen := self._clips.latest) is not None and seen.pixels is not None:
+        """Of the newest picture that was read and shows play: the newest of all can be the first of the login."""
+        if self._pictures and (seen := self._clips.latest_in_play) is not None:
             save_picture(seen, failed, kept=self._kept)
 
     def _kept(self) -> int:
