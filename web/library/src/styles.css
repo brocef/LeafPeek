@@ -241,6 +241,7 @@
 .lp-read-line { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding: var(--s3) 0;
   border-bottom: var(--border) solid var(--line-soft); }
 .lp-read-line:last-child { border-bottom: 0; }
+.lp-read-note { margin: var(--s4) 0 0; color: var(--lichen); font-size: var(--type-small-size); }
 .lp-read-state { display: grid; padding-left: var(--s4); color: var(--lichen); font-size: var(--type-small-size); }
 
 /* A switch. */

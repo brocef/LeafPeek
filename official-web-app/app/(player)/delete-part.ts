@@ -1,5 +1,6 @@
 import { deleteKept } from "@leafpeek/web/reader";
 import { takeMark } from "./mark-of-data.ts";
+import { forgetWishes } from "./picture-wishes.ts";
 
 const HOLDS = 10_000; // milliseconds after which another tab holds on to the data for longer than any save takes
 const ONCE_MORE = 500; // milliseconds
@@ -16,5 +17,6 @@ export async function deletePart(part: string, waits: () => void): Promise<void>
   } finally {
     clearTimeout(late);
   }
+  forgetWishes(part);
   takeMark(part); // last: as long as something may be there, the mark says so
 }

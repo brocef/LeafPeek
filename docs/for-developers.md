@@ -81,7 +81,10 @@ A plugin is a program that LeafPeek starts. It gets events and values, and says 
 title: Map Log
 command: [python, main.py]
 events: ["value_changed:map"]
+reads: []
 ```
+
+`reads` names the panels of the game that it takes values from, beside the status bar and the minimap, which are always read ([plugins.md](plugins.md#what-your-plugin-reads)).
 
 `main.py`:
 
@@ -140,6 +143,7 @@ document.getElementById("share").onclick = async () => {
   Vite puts the imports together.
 - **It can also** draw LeafPeek's whole web page (`App`), keep a player's settings and records in the browser, and check the window before anything starts
   ([displays.md](displays.md#leafpeeks-reader-in-a-page-of-your-own)).
+- **It can give your page a picture** of the window that it reads, for somebody who looks for a fault. Other players' names are covered where LeafPeek knows their place. A page that sends one must tell the player ([displays.md](displays.md#leafpeeks-reader-in-a-page-of-your-own)).
 - **It reads the same as on the desktop:** on 2026-12-23, 545 pictures that Chrome had shared gave the same 8,752 values both ways ([browser-reader.md](browser-reader.md#browser-and-desktop-compared)).
 - **Limits:** less can be read from a browser's pictures than from LeafPeek's own. With the interface at its normal size only the status bar is known to read; the shops, the inventory, the descriptions and the map need the interface at double size, as in a window 1440 pixels tall under UI Size Ideal, or on a
   Retina screen. It needs Chrome or Edge on a computer (Edge has not been tried), since Firefox and Safari lack a function that it uses. It was tried with made and with kept pictures; a check with the running game is not on record yet. There is no overlay on the game and there are no item icons
@@ -176,7 +180,7 @@ One host is LeafPeek with its plugins for one player:
 import leafpeek
 
 frames = leafpeek.PushInput(pictures_from="mac")        # or "windows": which letters the game's text has
-host = leafpeek.Host(frames, "players/17")              # everything that it writes goes into this folder
+host = leafpeek.Host(frames, "players/17", reads=())     # everything that it writes goes into this folder; only what its plugins need is read
 host.start()
 
 frames.submit(open("game.png", "rb").read())            # again for each new picture, from any thread

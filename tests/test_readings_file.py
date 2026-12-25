@@ -47,6 +47,15 @@ def test_the_fields_are_in_order_with_the_level_and_its_area():
     json.dumps(dump, ensure_ascii=False)  # all of it can be written
 
 
+def test_what_nobody_needed_counts_neither_as_read_nor_as_unread():
+    kept = kept_picture()
+    before = counted(readings_file(kept, "level", ["level_badge"]))
+    more = {"shop": Reading.none("not_needed"), "player_shop": Reading.none("not_needed")}
+    assert not {kept.readings[name].reason for name in more} & {"", "not_needed"}  # both counted as unread
+    dump = readings_file(dataclasses.replace(kept, readings=MappingProxyType({**kept.readings, **more})), "level", ["level_badge"])
+    assert counted(dump) == (before[0], before[1] - 2) and dump["values"]["shop"] == {"value": None, "reason": "not_needed"}
+
+
 def test_other_players_words_are_withheld():
     shop = PlayerShop("Cheap Things", "Someone", (PlayerShopRow("Leaf", 4000000, "etc", 3, 1, 10, False, (5, 156, 199, 36)),), True, True)
     kept = kept_picture()

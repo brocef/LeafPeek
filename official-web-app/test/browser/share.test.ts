@@ -20,7 +20,7 @@ const SIGN_IN = "https://play.example/sign-in";
 /** For whatever waits for the reader, which loads Python first: about 5 seconds, more beside other programs. */
 const LIMIT = 20_000;
 
-const NO_PICTURE_LEAVES = "Your browser reads the game itself, on this computer. No picture of the game is sent to the site.";
+const NO_PICTURE_LEAVES = "Your browser reads the game itself, on this computer. No picture of the game is sent to the site, unless you add one to a problem report.";
 const WHAT_IS_KEPT = "The site gets nothing of what is read, unless you report a problem. Settings, shop visits and sessions are kept in this browser, for this account. A private window forgets them when it is closed.";
 const CANNOT_SEE = "LeafPeek cannot see the game. Choose the game's own window, not a tab or the whole screen. It must not be minimised, and your character must be in the game.";
 const NORMAL_SIZE = "The game draws its interface at normal size. From a browser, LeafPeek then reads only the status bar: no map, inventory, shops or descriptions. "

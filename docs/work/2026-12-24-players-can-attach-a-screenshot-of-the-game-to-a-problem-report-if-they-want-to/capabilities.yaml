@@ -1,0 +1,13 @@
+new: []
+changed:
+- leafpeek.capabilities/official-web-app/feedback
+- leafpeek.capabilities/official-web-app/read-feedback
+- leafpeek.capabilities/official-web-app/profile
+- leafpeek.capabilities/official-web-app/share-screen
+- leafpeek.capabilities/apps/reader-in-browser
+removed: []
+taxonomy:
+  new: []
+  changed:
+  - leafpeek.taxonomy/official-web-app/feedback
+  removed: []

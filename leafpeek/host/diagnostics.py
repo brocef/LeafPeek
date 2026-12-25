@@ -9,7 +9,7 @@ import time
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from leafpeek.engine.analysis import ReadArea
+from leafpeek.engine.analysis import NOT_NEEDED, ReadArea
 from leafpeek.engine.inputs import Observation
 from leafpeek.engine.loop import Engine
 from leafpeek.engine.state import Event
@@ -48,24 +48,33 @@ class Moments:
 
 
 class Failures:
-    """Notices when something could not be read for several seconds without a break."""
+    """Notices when something could not be read for several seconds without a break. The time in which a panel is closed is left out."""
 
     def __init__(self) -> None:
-        self._since: dict[str, float] = {}
+        self._since: dict[str, float] = {}  # when it began to fail; it has not been read since, but it can have been closed
+        self._closed: dict[str, float] = {}  # of those, the panels that are closed now, and since when
+        self._left_out: dict[str, float] = {}  # for how many seconds each of those was closed before, which do not count
         self._saved: dict[str, float] = {}
 
     def of(self, areas: Mapping[str, ReadArea] | None, now: float) -> dict[str, str]:
         """What fails now and why, if that is worth a picture. `areas` is None when there is no picture of the game."""
         if areas is None:
-            self._since = {}
+            self._since, self._closed, self._left_out = {}, {}, {}
             return {}
-        reasons = {name: area.reason for name, area in areas.items()} | {"status_bar": "" if "exp_text" in areas else "not found"}
+        # What nobody needs was not read, which is no failure, and it ends the time of an earlier one: it counts as nothing wrong
+        reasons = {name: "" if area.reason == NOT_NEEDED else area.reason for name, area in areas.items()} | {"status_bar": "" if "exp_text" in areas else "not found"}
         failed = {name: reason for name, reason in reasons.items() if reason and reason not in ("ambiguous", "off_screen")}  # some names can never be read for sure, and the player can move windows over the edge
+        for name in self._since:
+            if name in reasons:
+                self._left_out[name] = self._left_out.get(name, 0.0) + now - self._closed.pop(name, now)
+            elif "exp_text" in areas:  # the status bar is there, so the panel is closed
+                self._closed.setdefault(name, now)
         # What has no place in this picture, because the status bar is away, keeps its time: it has not been read since.
         self._since = {name: since for name, since in self._since.items() if reasons.get(name, "away")}
+        self._left_out = {name: seconds for name, seconds in self._left_out.items() if name in self._since}
         for name in failed:
             since, saved = self._since.setdefault(name, now), self._saved.get(name, -math.inf)
-            if now - since >= FAILING and saved < since and now - saved >= PICTURES_APART:
+            if now - since - self._left_out.get(name, 0.0) >= FAILING and saved < since and now - saved >= PICTURES_APART:
                 self._saved.update(dict.fromkeys(failed, now))
                 return failed
         return {}

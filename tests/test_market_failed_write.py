@@ -4,6 +4,7 @@ locked by a second connection or full by SQLite's own limit. Every shop is made 
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections import Counter
 from dataclasses import replace
@@ -347,10 +348,16 @@ def test_a_visit_that_is_stored_is_not_called_lost_when_the_sums_in_memory_fail(
     """They are only a copy of what the file holds, so they are read from it again."""
     game = Game(store)
     assert store.counts() == (1, 1)
-    monkeypatch.setattr(Names, "write", lambda *_: 1 / 0)
+
+    def failing(*_):
+        raise ValueError("Seller A")
+
+    monkeypatch.setattr(Names, "write", failing)
     game.show(shop([row("Opal", 800, 5)], "Seller A"))
     game.show(shop([row("Opal", 800, 5)], "Seller A"))
-    assert "ZeroDivisionError" in capsys.readouterr().out
+    said, line = capsys.readouterr().out, failing.__code__.co_firstlineno + 1
+    # Where it was, and nothing of what the error says, which can be another player's words
+    assert re.search(rf"are read again: ValueError at store\.py:\d+, test_market_failed_write\.py:{line}\n", said) and "Seller A" not in said
     monkeypatch.undo()
     assert store.counts() == (2, 2)
     game.analyzer.close()

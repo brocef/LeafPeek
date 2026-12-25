@@ -43,6 +43,7 @@ title: Kill Counter
 short_title: Kills               # optional: its name on the dock's chip, at most 16 letters
 command: [python, main.py]       # "python" is the one LeafPeek runs with; any other program works too
 events: [exp_received]           # what it is told about (docs/design.md, sections 7.5 and 8)
+reads: []                        # which panels of the game it takes values from ("What your plugin reads", below)
 on: true                         # whether it starts with LeafPeek the first time; this is the default
 settings:                        # optional: what the player can change (below)
   kills_counted: {type: integer, default: 10, minimum: 1, maximum: 100, description: Kills whose EXP is added up.}
@@ -58,9 +59,10 @@ lower then undoes it (design 8.1); no other event says so. A plugin that keeps a
 - **Turned on later**: those from its start on. Nothing from before is sent.
 - **Started again after a crash, or after a start that failed**: those from its new start on. What happened in between is not sent.
 
-In every case the first `state` holds all the values, and its `picture_time` is not `None` while the game is being read. So a plugin
+In every case the first `state` holds all the values that were read so far, and its `picture_time` is not `None` while the game is being read. So a plugin
 that needs to know where things stand reads the state, and does not wait for `stint_started` or `game_window_found`. The limits on
 events that wait for a slow plugin are in docs/design.md, section 7.6.
+The values of a panel that nobody needed before come with the next picture after your plugin starts.
 
 `title` is text, and `command` and `events` are lists of words; a `plugin.yaml` that breaks this, or cannot be read, leaves its
 plugin out, with a line in the log saying why. `short_title` is optional; one that is not text or is over 16 letters is left out
@@ -206,6 +208,31 @@ plugin.run()
   (the pointer's hand, a description, another window) certainly lies over the row, `False` that the row is certainly in plain view but LeafPeek
   could not read it, and `None` that neither is certain, or that the row was read. A value from an older LeafPeek has no `covered`.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went (in a browser's Python, which has no `os.link`, too); `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
+
+## What your plugin reads
+
+LeafPeek always reads the status bar and the minimap. It reads the other panels only while a plugin that is on needs them. `reads` in `plugin.yaml` says which ones yours needs:
+
+```yaml
+reads: [player_shop, descriptions]
+```
+
+| Panel | Values | Events that are told from it |
+|---|---|---|
+| `status_bar` (always read) | `level`, `exp`, `exp_percent`, `hp`, `hp_max`, `mp`, `mp_max`, `job`, `character_name`, `character_name_folded` | `exp_progress`, `level_up`, `died`, `revived` and `stint_started`, among others |
+| `minimap` (always read) | `map`, `minimap_edge` | `value_changed:map` |
+| `gain_messages` | `gain_lines`, `gain_unread` | `exp_received`, `mesos_gained`, `item_gained`, `item_not_in_table` |
+| `shop`: an NPC's shop | `shop` | `new_item`, with `inventory`, `descriptions` and `gain_messages` |
+| `player_shop` | `player_shop` | |
+| `inventory` | `inventory`, `inventory_part` | `new_item`, as above |
+| `descriptions`: item descriptions | `descriptions`, `equipment_numbers` | `new_item`, as above |
+
+- **An event brings its panels.** A plugin with `events: [mesos_gained]` need not name `gain_messages`. Name what you take from `state.values` and `state.unread`.
+- **`reads: []`** is for a plugin that needs nothing but its events, the status bar and the minimap. **`reads: all`** is for one that uses everything.
+- **Without the line everything is read** while your plugin is on, so a plugin from before it misses nothing. The same holds for a name that LeafPeek does not know. The log and the web page's Overview then say so, by your plugin's name.
+- **Items in the inventory get their names** from NPC shops and descriptions, where a picture does not come with LeafPeek. A plugin that goes by those names also names `shop` and `descriptions`, as the Progression Tracker does.
+- **You still know that a window is open.** `state.areas` has the place of each open panel, needed or not. The `reason` of an area whose panel nobody needs is `not_needed`, and `state.values` has nothing of it.
+- **Try your plugin alone,** with all others off. While another one is on, a panel that you forgot to name can be read for that one.
 
 ## Parts that do not read
 

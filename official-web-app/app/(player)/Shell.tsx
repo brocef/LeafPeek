@@ -14,7 +14,9 @@ import { TO_IT } from "./feedback-words.ts";
 import { followNews } from "./follow-news.ts";
 import { markIsThere, setMark } from "./mark-of-data.ts";
 import { FEEDBACK, pageAt, PROFILE } from "./pages.ts";
+import { tellTaken } from "./picture-sound.ts";
 import { Profile, type Account } from "./Profile.tsx";
+import { ReportPicture } from "./report-picture.ts";
 import { LeaveCard, ShareCard } from "./ShareCard.tsx";
 import { Feedback } from "./send-feedback.ts";
 import { ShareStrip } from "./ShareStrip.tsx";
@@ -55,7 +57,7 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, offici
   const [sharing] = useState(() => new Sharing({
     version: reader, part, mark: { isThere: markIsThere, set: setMark }, tabs: { heldElsewhere, whenFree, onTaken }, make: (address, options) => new BrowserReader(address, options), choose: chooseWindow, missing,
   }));
-  const [feedback] = useState(() => new Feedback(account));
+  const [feedback] = useState(() => new Feedback(account, new ReportPicture({ sharing: sharing.isShared, takePicture: sharing.picture, tellTaken })));
   const feedbackState = useSyncExternalStore(feedback.subscribe, feedback.current, feedback.current);
   const [goTo] = useState(() => leavingFor(() => sharing.leave(), (to) => sendTo(to, account)));
   const [deleting] = useState(() => new Deleting({
@@ -71,14 +73,20 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, offici
   useEffect(() => sharing.watch(), [sharing]);
   // The sign-in page leads on to `/` when somebody is signed in, so the page of another account is reached that way too.
   // While an account is being deleted nobody follows them: the news that nobody is signed in would send the page away in the middle.
-  useEffect(() => (deletes ? undefined : followNews({ account, leave: () => deleting.leave(), versionIs: setSites, cover, asks: () => mustBeSeen(sharing.current()) })), [account, deleting, deletes, sharing]);
+  useEffect(() => (deletes ? undefined : followNews({ account, leave: () => deleting.leave(), versionIs: setSites, cover: (is) => { if (is) feedback.drop(); cover(is); }, asks: () => mustBeSeen(sharing.current()) })), [account, deleting, deletes, feedback, sharing]);
   // The page can be covered, as another account's.
   const asks = mustBeSeen(state);
   useEffect(() => { if (asks) cover(false); }, [asks]);
   // The sentence about a sign-out that failed is said once: not again after a reload, nor after another page was shown.
   useEffect(() => { if (location.search) history.replaceState(null, "", location.pathname + location.hash); }, []);
   const writes = page === "feedback";
-  useEffect(() => { if (writes) feedback.open({ official, site: version, reader, browser: navigator.userAgent, ...sharing.forFeedback() }); }, [writes, feedback, sharing, official, version, reader]);
+  useEffect(() => {
+    const source = () => ({ official, site: version, reader, browser: navigator.userAgent, ...sharing.forFeedback() });
+    if (writes) feedback.open(source(), source);
+  }, [writes, feedback, sharing, official, version, reader]);
+  // A picture that was not sent does not outlive the page on which it was taken.
+  const leaves = !writes || deletes || (leaving !== null && !state.handsOver);
+  useEffect(() => { if (leaves) feedback.drop(); }, [leaves, feedback]);
   const elsewhere = page !== null && page !== "profile";
   useEffect(() => {
     if (!elsewhere) return;
@@ -97,7 +105,7 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, offici
     <App connection={sharing.connection} look={LOOK} route={page === "profile" || page === "feedback" ? null : page} go={(route) => { location.hash = hashFromRoute(route); }} foot={foot}
       notices={sites === version ? undefined : NEW_VERSION} says={sideBarSays(state)} howToShare={deletes ? undefined : <ShareCard sharing={sharing} state={state} />}
       top={deletes && elsewhere ? <section className="site-strip" aria-label="Deleting"><Doing deleting={deleting} state={deletingState} account={account} /></section> : leaving ? <LeaveCard sharing={sharing} leaving={leaving} handsOver={state.handsOver} /> : stage === "reading" || stage === "ended" ? <ShareStrip sharing={sharing} state={state} /> : undefined}>
-      {writes && <FeedbackPage feedback={feedback} state={feedbackState} />}
+      {writes && <FeedbackPage feedback={feedback} state={feedbackState} part={part} />}
       {page === "profile" && <Profile name={name} signedInWith={signedInWith} account={account} failed={failed} endsReading={leaving !== null || (stage !== "before" && stage !== "loading")} signOut={(to) => deleting.signOut(to)}
         deleting={deleting} deletingState={deletingState} leaves={leaving !== null} />}
     </App>

@@ -20,7 +20,9 @@ import yaml
 
 import leafpeek
 from leafpeek import platform
+from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
 from leafpeek.engine.state import Event
+from leafpeek.helpers import Gains
 from leafpeek.host import logs
 from leafpeek.host.hide import Hide
 from leafpeek.host.logs import LogFile
@@ -68,6 +70,10 @@ STEADY = 10.0  # seconds after which a plugin that was started again is well
 LINE_BYTES = 4 * logs.LONGEST  # bytes of one line of a plugin's standard error that are kept; the rest of a longer line is read and dropped
 OUTPUT_WAIT = 1.0  # seconds for which LeafPeek's line about a run's end waits for the end of that run's output
 ENDED_WAIT = 5.0  # seconds for which a run that was ended is waited for, before LeafPeek goes on without it
+PANELS = tuple(panel.name for extension in BUILT_IN_EXTENSIONS for panel in extension.panels)  # what a plugin's `reads` may name
+# The panels without which these events are never told. A new item is told from four of them, since a description
+# is only looked at for one while the inventory or an NPC's shop is read too (leafpeek/engine/learning.py).
+TOLD_FROM = {**dict.fromkeys(Gains.produces, frozenset({"gain_messages"})), "new_item": frozenset({"shop", "descriptions", "gain_messages", "inventory"})}
 
 
 @dataclass(frozen=True)
@@ -85,6 +91,10 @@ class Manifest:
     short_title: str | None = None  # the dock's chip for it, at most SHORT_TITLE letters; else its title, cut to fit
     groups: tuple[Group, ...] = ()  # of its drawings, which a display can hide
     group_problems: tuple[str, ...] = field(default=(), compare=False)  # why groups were left out, for the host to report
+    # The panels whose contents it uses, with those that its events are told from. None when it does not say, or not so that LeafPeek understands it:
+    # everything is then read while it is on, so that it never misses anything without a word.
+    reads: frozenset[str] | None = None
+    says_reads: bool = True  # False: plugin.yaml has no such line, which the core's log says at each start (`Host.start`)
 
     @classmethod
     def read(cls, folder: Path) -> Manifest:
@@ -115,8 +125,25 @@ class Manifest:
             log.warning("the plugin %s's short_title is left out: it must be text of at most %d letters", folder.name, SHORT_TITLE)
             short = None
         groups, problems = groups_declared(entries.get("groups"), folder.name)
+        reads = _reads(entries, folder.name)
+        if reads is not None:
+            reads = reads.union(*(TOLD_FROM.get(str(kind), ()) for kind in events))
         return cls(folder.name, str(title), command, folder, tuple(map(str, events)), on,
-                   dict(block) if isinstance(block, Mapping) else block, short_title=short, groups=groups, group_problems=problems)
+                   dict(block) if isinstance(block, Mapping) else block, short_title=short, groups=groups, group_problems=problems, reads=reads, says_reads="reads" in entries)
+
+
+def _reads(entries: Mapping[Any, Any], name: str) -> frozenset[str] | None:
+    """The panels that a plugin.yaml says the plugin uses, or None where it does not. The log names a slip; of a missing line the host tells it."""
+    if "reads" not in entries:
+        return None
+    said = entries["reads"]
+    if said == "all":
+        return frozenset(PANELS)
+    wrong = [said] if not isinstance(said, list) else [one for one in said if not isinstance(one, str) or one not in PANELS]
+    if not wrong:
+        return frozenset(said)
+    log.warning("the plugin %s's `reads` must be `all` or a list of %s, not %s; everything is read while it is on", name, ", ".join(PANELS), excerpt(wrong[0]))
+    return None
 
 
 def _words(value: Any) -> bool:
@@ -858,6 +885,16 @@ class Plugins:
                 plugin.release()
             except Exception:  # one plugin never holds up the others
                 log.exception("the plugin %s could not be let go", plugin.manifest.name)
+
+    def needed(self) -> frozenset[str] | None:
+        """The panels that the plugins that are on use, or None for all, while one of them does not say. One that crashed and waits to be started again is
+        on, and keeps its panels."""
+        said = [plugin.manifest.reads for plugin in self.all if plugin.on]
+        return None if None in said else frozenset().union(*said)
+
+    def silent(self) -> list[str]:
+        """The plugins that are on and do not say what they use, by their names."""
+        return [plugin.manifest.name for plugin in self.all if plugin.on and plugin.manifest.reads is None]
 
     def step(self, now: float, state: Mapping[str, Any]) -> None:
         """Passes on what is new. Called several times a second."""

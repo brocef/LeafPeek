@@ -47,6 +47,7 @@ MOST_WANTED = 500  # items' icons a display may ask for in one message
 SURFACES = ("window", "monitor", "browser")  # the kinds of share that displays know, in the browser's words: a window, a whole screen, a tab
 ODD_SURFACES = 5  # how many other kinds are logged and kept, since a page can say another one with each picture
 LONGEST_TYPED = 200  # letters a display may pass on from an `input` part
+ALWAYS_READ = frozenset({"status_bar", "minimap"})  # the panels that are read whoever needs them
 # What the view's `values` can hold, by the game state's own names.
 STATUS_BAR_VALUES = ("level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max", "character_name", "character_name_folded", "job")
 
@@ -91,7 +92,7 @@ class Host:
                  settings_folder: str | Path | None = None, local: bool = False,
                  log_file_kb: int | None = None, log_files_kept: int | None = None, development: Path | None = None, collector: Any = None,
                  font_set: str | None = None, learned: str | Path | None = None, hide_computer: bool = False,
-                 checking: bool = False, icons: ItemIcons | None = None, asking: Asking | None = None) -> None:
+                 checking: bool = False, icons: ItemIcons | None = None, asking: Asking | None = None, reads: Iterable[str] | None = None) -> None:
         """Everything it writes is in `folder`, and its settings in `folder / "settings"` unless `settings_folder` says otherwise.
         `plugins` are folders with more plugins. `browser` says that the pictures come through a browser's screen sharing.
         `local` says that it runs on the player's own computer (`leafpeek run`), so that settings marked `local` exist.
@@ -105,7 +106,12 @@ class Host:
         `start` prints that on standard error instead (leafpeek.host.hide). `checking` reads the pictures and runs no plugin until
         `begin`, so that a player can first see whether the game is read well. `icons` fetches the items' icons that displays show and
         keeps them; the host closes it in `stop`. Without it, names show alone and the setting `item_icons` does not exist.
-        `asking` is the engine's (`Engine`): what a program that sends only what changed is asked for."""
+        `asking` is the engine's (`Engine`): what a program that sends only what changed is asked for. `reads` names the panels that the program itself uses, as
+        a plugin's `reads` does (docs/plugins.md): with it, only these, the status bar, the minimap and what the plugins that are on use are read. Without it
+        everything is, since the program can take any value from `engine`. `()` is for a program that takes none. ValueError for a panel that LeafPeek does not know."""
+        self._reads = None if reads is None else frozenset(reads)
+        if unknown := sorted((self._reads or frozenset()) - set(bridge.PANELS)):
+            raise ValueError(f"reads must name panels, which are {', '.join(bridge.PANELS)}, not {unknown[0]!r}")
         self.folder = Path(folder).expanduser().absolute()  # a plugin runs in a folder of its own
         self.settings_folder = Path(settings_folder).expanduser().absolute() if settings_folder is not None else self.folder / "settings"
         self.local = local
@@ -156,6 +162,24 @@ class Host:
         self._changed, self._stopped = threading.Event(), threading.Event()
         self._thread = threading.Thread(target=self._run, name="leafpeek host", daemon=True)
         self._report(problems)
+        self._not_needed: tuple[str, ...] | None = None  # the panels that are not read; None before `_need` first said it
+        self._need()
+
+    def _need(self) -> None:
+        """Tells the engine which panels somebody needs now, and the log when that changes. It goes by which plugins are on."""
+        by_plugins = self._plugins.needed()
+        needed = frozenset(bridge.PANELS) if self._reads is None or by_plugins is None else ALWAYS_READ | self._reads | by_plugins
+        not_needed = tuple(panel for panel in bridge.PANELS if panel not in needed)
+        if not_needed == self._not_needed:
+            return
+        self.engine._need(needed if not_needed else None)
+        before, self._not_needed = self._not_needed, not_needed
+        if before is not None:  # the first time the log is not open yet: `start` says it
+            self._say_what_is_read()
+
+    def _say_what_is_read(self) -> None:
+        needed, not_needed = [panel for panel in bridge.PANELS if panel not in self._not_needed], self._not_needed
+        log.info("what is read: %s; not read, since no plugin that is on needs it: %s", ", ".join(needed), ", ".join(not_needed) or "nothing")
 
     @staticmethod
     def _allow_development(manifests: list[bridge.Manifest], development: Path, collecting: bool) -> list[bridge.Manifest]:
@@ -221,6 +245,10 @@ class Host:
         early.release(self._log)
         if self._log is not None:
             self._detach = logs.attach(self._log)
+        for plugin in self._plugins.all:
+            if not plugin.manifest.says_reads:
+                log.info("the plugin %s does not say in its plugin.yaml which panels it uses (`reads`), so everything is read while it is on", plugin.manifest.name)
+        self._say_what_is_read()
         for told in self._told:
             told[2] = time.monotonic() + TOLD  # from when a display can show it
         self._begin_running()
@@ -301,6 +329,7 @@ class Host:
                 "reading": {"state": reading.state, "reason": reading.reason.value if reading.reason is not None else None,
                             "per_second": reading.per_second, "missed": reading.state == "reading" and self._now.missed},
                 "now": self._now.entries({p.manifest.name: drawing.explains for p, drawing in plugins if p.on and not p.shown_problem}) if reading.state == "reading" else [],
+                "not_needed": list(self._not_needed), "silent": self._plugins.silent(),
                 "declarations": self._declarations(),
                 "plugins": [self._plugin_view(p, drawing) for p, drawing in plugins],
                 "icons": self._icons.versions(frozenset().union(*(drawing.items for _, drawing in plugins))) if self._icons is not None else None,
@@ -498,6 +527,7 @@ class Host:
             changed, problems = file.check(now)
             self._report(problems)
             self._act(owner, changed)
+        self._need()  # before the state is taken: from the next picture on, a plugin that was just turned on has what it uses
         for event in self._events.poll():
             if event.kind == "game_window_found":
                 log.info("the game's window was found, %d×%d", *event.data["size"])

@@ -25,6 +25,7 @@ from typing import Any
 import numpy as np
 
 from leafpeek.builtin import descriptions
+from leafpeek.engine.analysis import NOT_NEEDED
 from leafpeek.frames import pictures
 
 log = logging.getLogger(__name__)
@@ -192,7 +193,8 @@ class ValueSamples(_Kept):
                font_set: str) -> list[tuple[np.ndarray, str, tuple[str, ...], bool, tuple[int, ...]]]:
         """The labelled value lines of the frame's equipment descriptions whose stats were not read in full. None from pictures
         of a browser's screen sharing: their colours are never exact."""
-        if font_set != FONT_SET or readings.get("descriptions") is None:
+        reading = readings.get("descriptions")
+        if font_set != FONT_SET or reading is None or reading.reason == NOT_NEEDED:  # a description that nobody needs is not read here either
             return []
         if any(getattr(area, "browser", False) for area in areas.values()):
             return []

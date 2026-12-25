@@ -55,6 +55,22 @@ def test_two_minutes_without_a_sign():
     assert seen.quiet(1).presence.away_since == 1000.0  # from the last sign on
 
 
+@pytest.mark.parametrize("name, value", [("player_shop", {"scroll_position": 9, "rows": [1, 2]}), ("descriptions", [RING | {"name": "Hat"}])])
+def test_what_changed_while_nobody_needed_the_panel_is_no_sign(away, name, value):
+    """A plugin that needs it was turned on again: the picture of now says nothing against one from before it was off."""
+    def seen(reason):
+        away.time += 1
+        state = away.state(() if not reason else (name,))
+        return away.presence.see(replace(state, areas=state.areas | {name: replace(HERE, reason=reason)}))
+
+    assert seen("not_needed") is None
+    away.values[name] = value
+    assert seen("") is None and away.presence.away_since == 1000.0
+    away.values[name] = VALUES[name]
+    assert seen("unreadable") is None  # a moment in which it does not read
+    assert seen("") is not None  # and from then on a change is a sign, as before
+
+
 @pytest.mark.parametrize("values, sign", [({"exp": 101}, "EXP"), ({"hp": 49}, "HP"), ({"mp": 49}, "MP"), ({"map": "A Town"}, "another map"),
                                           ({"player_shop": {"scroll_position": 9, "rows": [1, 2]}}, "another page of a shop"),
                                           ({"descriptions": [RING | {"name": "Hat"}]}, "another item"),

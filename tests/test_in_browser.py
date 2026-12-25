@@ -13,7 +13,8 @@ import cv2
 import numpy as np
 import pytest
 from chrome_like import SENDERS
-from parts_pictures import WITH_A_PLAYER_SHOP, scene
+from parts_pictures import READERS, WITH_A_PLAYER_SHOP, scene
+from test_showable import INVENTORY, SHOP, a_shop, an_inventory, game
 
 from leafpeek.engine import loop
 from leafpeek.host import in_browser
@@ -57,6 +58,33 @@ def test_a_picture_gives_a_view_with_what_was_read(reader):
     assert view["values"]["level"]["value"] == 41 and view["scale"] == 2 and "player_shop" in view["areas"]
     assert [plugin["name"] for plugin in view["plugins"] if plugin["on"]] == ["market_analyzer", "progression_tracker"]  # the Debugger is off at first
     assert (found["refused"], found["per_second"]) == (None, 2)
+
+
+def test_only_what_a_plugin_that_is_on_needs_is_read(reader, monkeypatch):
+    """By the same `plugin.yaml` files as on the desktop. Turned on again, the first reading is that of a reader that has just begun."""
+    ran = []
+    for one in READERS:
+        monkeypatch.setattr(one, "read", lambda area, one=one, really=one.read: ran.append(one.panel) or really(area), raising=False)
+
+    def picture():
+        ran.clear()
+        given(reader, shared())
+        return set(ran), {name: (held.value, held.visible) for name, held in reader.host.engine.state.snapshot().items()}, reader.host.view()["not_needed"]
+
+    def turn(plugin, on):
+        assert reader.send(json.dumps({"type": "turn", "plugin": plugin, "on": on})) == "null"
+        reader.handle()
+
+    everything = {"status_bar", "minimap", "gain_messages", "inventory", "player_shop"}  # those that are open in the picture
+    panels, first, unread = picture()
+    assert (panels, unread) == (everything, [])
+    turn("progression_tracker", False)
+    panels, values, unread = picture()
+    assert (panels, unread) == ({"status_bar", "minimap", "player_shop"}, ["gain_messages", "shop", "inventory"])
+    assert first.keys() - values.keys() == {"gain_lines", "gain_unread", "inventory", "inventory_part"}
+    assert values == {name: held for name, held in first.items() if name in values}
+    turn("progression_tracker", True)
+    assert picture() == (everything, first, [])
 
 
 def test_a_title_bar_moves_the_places_and_changes_no_value(tmp_path):
@@ -245,6 +273,77 @@ def test_a_refused_picture_is_not_followed_by_the_one_before_it(reader, monkeypa
     monkeypatch.undo()
     reader.again()
     assert reader.host.engine.state.picture_time == seen
+
+
+def shown(reader):
+    return json.loads(reader.showable())
+
+
+def test_the_parts_that_may_be_shown_are_those_of_the_last_picture(reader):
+    """The places themselves are tested in tests/test_showable.py."""
+    assert shown(reader) is None  # before the first picture
+    given(reader, shared())
+    first = shown(reader)
+    assert first["cover"] == [120, 120, 120] and [506, 1392, 54, 26] in first["shown"] and len(first["shown"]) > 10 and first["hidden"]
+    reader.again()
+    assert shown(reader) == first
+    given(reader, shared(shop_at=(300, 60)))
+    assert [820, 384, 28, 36] in shown(reader)["shown"] and [820, 384, 28, 36] not in first["shown"]
+    given(reader, SMALL)
+    assert shown(reader)["shown"] == []
+    reader.share_over()
+    assert shown(reader) is None
+
+
+def test_what_may_be_shown_is_the_same_whether_a_plugin_needs_the_shop_or_not(reader, monkeypatch):
+    """With the Market Analyzer off nobody needs a player's shop, so LeafPeek does not read it. Its names have to be covered all the same."""
+    ran = []
+    shop = next(one for one in READERS if one.panel == "player_shop")
+    monkeypatch.setattr(shop, "read", lambda area, really=shop.read: ran.append(True) or really(area), raising=False)
+    found = []
+    for on in (True, False, True):
+        assert reader.send(json.dumps({"type": "turn", "plugin": "market_analyzer", "on": on})) == "null"
+        reader.handle()
+        ran.clear()
+        given(reader, SENDERS["mac"](game((a_shop(), SHOP), (an_inventory(), INVENTORY)).repeat(2, 0).repeat(2, 1)))
+        assert bool(ran) == on and ("player_shop" in reader.host.view()["not_needed"]) == (not on)
+        found.append(shown(reader))
+    assert found[0] == found[1] == found[2]
+    rows = [part for part in found[0]["shown"] if part[2] == 402]
+    assert len(rows) == 6 and len(found[0]["hidden"]) > 3
+
+
+def test_after_an_error_nothing_may_be_shown_until_a_picture_is_read_well(reader, monkeypatch):
+    """The engine then still has the places of the picture before, and the new one could have its names elsewhere."""
+    given(reader, shared())
+    real = loop.analyse
+    monkeypatch.setattr(loop, "analyse", lambda *_: (_ for _ in ()).throw(ValueError("no such letter")))
+    given(reader, shared(shop_at=(300, 60)))
+    assert shown(reader) is None
+    reader.again()
+    assert shown(reader) is None
+    monkeypatch.setattr(loop, "analyse", real)
+    reader.step()  # a step without a picture reads nothing, so it changes nothing here
+    assert shown(reader) is None
+    given(reader, shared(shop_at=(300, 60)))
+    assert [820, 384, 28, 36] in shown(reader)["shown"]
+
+
+def test_after_a_refused_picture_nothing_may_be_shown(reader, monkeypatch):
+    given(reader, shared())
+    monkeypatch.setattr("leafpeek.engine.inputs.LARGEST", 1000)
+    assert given(reader, shared())["refused"]
+    assert shown(reader) is None
+
+
+@pytest.mark.parametrize("breaks", [("leafpeek.builtin.inventory.InventoryWindow.locate", lambda self, pixels: 1 / 0), ("leafpeek.host.showable._descriptions", lambda whole: 1 / 0)],
+                         ids=["a panel's search", "anything else"])
+def test_when_a_search_fails_nothing_may_be_shown(reader, monkeypatch, breaks):
+    given(reader, shared())
+    assert shown(reader) is not None
+    monkeypatch.setattr(*breaks)
+    given(reader, shared())
+    assert shown(reader) is None
 
 
 def test_no_plugin_leaves_a_transaction_open_between_two_steps(reader, tmp_path, monkeypatch):

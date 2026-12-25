@@ -5,6 +5,8 @@ the reason says what to do. Where LEAFPEEK_READER_DOWNLOADS says that the downlo
 
 from __future__ import annotations
 
+import base64
+import json
 import os
 import subprocess
 import sys
@@ -13,6 +15,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 import cv2
+import numpy as np
 import pytest
 from chrome_like import SENDERS, moved
 from parts_pictures import PANELS, WITH_A_DESCRIPTION, WITH_A_PLAYER_SHOP, WITH_AN_NPC_SHOP, scene
@@ -83,6 +86,32 @@ def test_the_browser_reads_what_the_desktop_reads(tmp_path):
                 assert "exp_progress" in events, f"{way}: no progress was told"
             assert wanted <= seen, f"{way}: {', '.join(sorted(wanted - seen))} not read at all, so nothing was compared of it"
     assert not wrong, "\n".join(wrong)
+
+
+def test_a_picture_for_somebody_else_holds_no_known_name(tmp_path):
+    """Pixel for pixel from the whole reader: the worker's canvas, Python's places and the page. What is made of two pictures that differ in the names alone is the same."""
+    import test_showable as showable
+    from test_reader_page_in_browser import played
+
+    (version, files), program = files_or_skip(), chromium_or_skip()
+    built = TREE / "web" / "library" / "dist"
+    if not (built / "reader" / "covering.js").is_file():
+        pytest.skip("the library is not built: npm ci, then npm run build")
+    pictures = {f"{names}.png": showable.sent(showable.game((showable.an_inventory(), (560, 250)), (showable.a_shop(names), showable.SHOP), names=names), ("mac", "double")) for names in (showable.ONE, showable.OTHER)}
+    asked = [["/1.png", "window"], ["/2.png", "window"], ["/1.png", "monitor"]]
+    given = {"index.html": b'<!doctype html><script type="module" src="/taken.js"></script>', "taken.js": (Path(__file__).parent / "reader_page/taken.js").read_bytes(),
+             "what.json": json.dumps({"worker": f"/reader/{version}/worker.js", "pictures": asked}).encode(), **{name: png(pixels) for name, pixels in pictures.items()},
+             **{f"lib/{path.relative_to(built).as_posix()}": path.read_bytes() for path in built.rglob("*.js")}, **{f"reader/{version}/{name}": data for name, data in files.items()}}
+    one, other, whole_screen = played(program, given, tmp_path / "profile")
+    assert whole_screen["taken"] is False and whole_screen["why"] == "not a window"
+    for made in (one, other):
+        assert (made["taken"], made["found"], made["level"]) == (True, True, 41) and made["waited"] >= 1000
+    shown = [[cv2.imdecode(np.frombuffer(base64.b64decode(made[which]), np.uint8), cv2.IMREAD_COLOR) for which in ("covered", "nearlyWhole")] for made in (one, other)]
+    assert [int((mine != theirs).any(axis=-1).sum()) for mine, theirs in zip(*shown)] == [0, 0]
+    assert (pictures["1.png"] != pictures["2.png"]).any()
+    for made, expected in zip(shown[0], showable.both(pictures["1.png"])[0]):  # the same parts as on the desktop, whatever the canvas does to their colours
+        assert made.shape == expected.shape and ((made == showable.s.COVER).all(axis=-1) == (expected == showable.s.COVER).all(axis=-1)).mean() > 0.9999
+        assert np.abs(made.astype(int) - expected).max() <= 6
 
 
 def test_one_other_value_is_found_and_named():

@@ -2,7 +2,8 @@
 // the browser and of Python is given to it, so the tests run it in Node.
 import { NewestPicture } from "../share/newest.js";
 import type { Surface } from "../share/share.js";
-import type { FromReader } from "./messages.js";
+import type { TakenPixels } from "./covering.js";
+import type { FromReader, NoPicture } from "./messages.js";
 import { median, Pace } from "./pace.js";
 
 /** What one step of LeafPeek's host gave (`BrowserReader` in leafpeek/host/in_browser.py). */
@@ -27,6 +28,8 @@ export interface Core {
   /** Handles what was sent, and looks for no picture. */
   handle(): Step;
   shareOver(): void;
+  /** The picture that was read last, without the names that LeafPeek knows the place of; null when there is none, or when it was not read to its end. */
+  covered(): TakenPixels | null;
   /** Ends the checking: the plugins start, which can take a second or more. */
   begin(): Step;
   /** Null when the host took the message, else its reason. */
@@ -70,6 +73,8 @@ export class Reading {
   private begins = false; // the page said so before Python was there
   private turn: ReturnType<typeof setTimeout> | undefined; // for a picture that waits until it is due
   private quiet: ReturnType<typeof setTimeout> | undefined;
+  /** The picture that the page asked for, and when it is due. */
+  private wanted: { ask: number; due: number; timer: ReturnType<typeof setTimeout> | undefined } | null = null;
 
   /** @param stepped is called after each step, when nothing of LeafPeek runs */
   constructor(private readonly tell: (message: FromReader) => void, private readonly stepped: () => void = () => undefined) {}
@@ -125,6 +130,53 @@ export class Reading {
     this.sleep(QUIET);
   }
 
+  /** A picture for somebody else, so many seconds from now. The countdown is here and not in the page, whose timers the browser slows while it is hidden, as it is behind the game. What counts is the
+   * moment: it is looked at when the timer fires and with each arriving picture, so the picture can come a little late, and never early. */
+  picture(ask: number, seconds: number): void {
+    if (this.failed) return; // the page answers for a reader that does not run
+    this.unwanted("cancelled");
+    this.wanted = { ask, due: performance.now() + 1000 * seconds, timer: undefined };
+    if (!this.share) this.unwanted("share over");
+    else if (this.share.surface !== "window") this.unwanted("not a window");
+    else this.take(this.share);
+  }
+
+  noPicture(ask: number): void {
+    if (this.wanted?.ask === ask) this.unwanted("cancelled");
+  }
+
+  private unwanted(why: NoPicture): void {
+    const wanted = this.wanted;
+    if (!wanted) return;
+    clearTimeout(wanted.timer);
+    this.wanted = null;
+    this.tell({ type: "picture", ask: wanted.ask, picture: null, why });
+  }
+
+  /** Takes the picture that the page asked for, if it is due. Else it sets the timer anew. */
+  private take(share: Share): void {
+    const wanted = this.wanted!, now = performance.now();
+    clearTimeout(wanted.timer);
+    // The rest is waited for too: the pictures that came during a long look arrive in it, the oldest first. The next turn of the pace is not.
+    const wait = Math.max(wanted.due - now, share.pace.resting(now));
+    if (wait > 0) {
+      wanted.timer = setTimeout(() => this.wanted === wanted && this.take(share), Math.ceil(wait));
+      return;
+    }
+    const newest = this.core && share.newest.take();
+    if (newest) this.look(share, newest); // it tells the view and the look first
+    if (this.wanted !== wanted) return; // the reader has failed over it
+    const began = performance.now();
+    this.try(() => {
+      const picture = this.core?.covered();
+      if (!picture) return;
+      this.wanted = null;
+      this.tell({ type: "picture", ask: wanted.ask, picture });
+    });
+    if (this.wanted === wanted) this.unwanted("none");
+    share.pace.alsoTook(performance.now() - began, performance.now());
+  }
+
   setHidden(hidden: boolean): void {
     this.hidden = hidden;
     if (hidden && this.share) this.share.minute.hidden = true;
@@ -145,6 +197,7 @@ export class Reading {
   }
 
   private halt(): void {
+    this.unwanted("share over");
     this.failed = true;
     clearTimeout(this.turn);
     clearTimeout(this.quiet);
@@ -165,6 +218,8 @@ export class Reading {
     clearTimeout(this.turn);
     const share = this.share;
     if (!share || !this.core || this.failed) return;
+    if (this.wanted) this.take(share);
+    if (this.failed) return;
     const wait = share.pace.wait(performance.now());
     if (wait > 0) {
       this.turn = setTimeout(() => this.wake(), Math.ceil(wait));
@@ -223,6 +278,7 @@ export class Reading {
   private over(error: unknown): void {
     clearTimeout(this.turn);
     if (this.failed) return;
+    this.unwanted("share over");
     this.share = null;
     if (this.core) this.try(() => this.core!.shareOver());
     this.tell({ type: "ended", error: error === null ? null : words(error) });

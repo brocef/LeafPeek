@@ -1,7 +1,7 @@
 # The official LeafPeek web app
 
 This is LeafPeek's own site: a web app that players sign in to with Discord, to use LeafPeek in their browser with nothing installed.
-Their browser reads the game itself, and no picture of it is sent to the site. [docs/privacy.md](../docs/privacy.md) says what the site does keep.
+Their browser reads the game itself, and no picture of it is sent to the site, unless the player adds one to a problem report. [docs/privacy.md](../docs/privacy.md) says what the site does keep.
 
 **It is no part of the LeafPeek library**, and nothing in the library uses it.
 
@@ -14,7 +14,7 @@ Their browser reads the game itself, and no picture of it is sent to the site. [
 A player can sign in and out, and sees LeafPeek's web interface with a profile page.
 
 - **On the official site, and with `npm run dev`** (below, "For developers"), a player shares the game's window in Chrome or Edge, and sees on the site what LeafPeek reads. The browser reads the game itself:
-  no picture of it is sent to the site, and nothing of what is read but the details that a player sends along with a problem. Settings, shop visits and sessions are kept in that browser, for each account. Removing the app or its database does not remove them; clearing the site's data in the browser does.
+  no picture of it is sent to the site, and nothing of what is read, but the details that a player sends along with a problem, and one picture if they add it. Settings, shop visits and sessions are kept in that browser, for each account. Removing the app or its database does not remove them; clearing the site's data in the browser does.
 - **With Docker no game can be shared yet:** the image does not hold LeafPeek's reader so far. The site says so in the place of the button.
 
 **Do not open a copy in Docker to the internet yet.** It has no limit on requests: a stranger could fill its database, and make it ask Discord so often that

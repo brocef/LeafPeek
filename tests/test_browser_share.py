@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import queue
 import re
 import os
 import socket
@@ -763,6 +764,87 @@ def test_a_failure_after_closing_tells_nothing(monkeypatch):
     frames.close()
     waiting.held(threads[0], 10, "the reader's thread ended")
     assert told == [] and len(threads) == 1
+
+
+def test_a_picture_that_was_cut_off_is_not_kept(share):
+    """The page gives up a picture on its way when sharing stops."""
+    share.put(PNG, {})
+    with socket.create_connection(("127.0.0.1", share.server.server_port), 10) as connection:
+        host = f"127.0.0.1:{share.server.server_port}"
+        connection.sendall(f"POST /picture HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\nContent-Length: {len(PNG)}\r\n\r\n".encode() + PNG[:len(PNG) // 2])
+        connection.shutdown(socket.SHUT_WR)
+        assert connection.recv(100) == b""
+    assert share.after(0, 0)[:2] == (1, PNG)
+
+
+class _Questions:
+    """A stand-in for `latest`, whose questions wait until the test answers them: `asked` gives each one as it is asked."""
+
+    def __init__(self, monkeypatch):
+        self.asked, self._last = queue.SimpleQueue(), []
+        monkeypatch.setattr(browser_share, "latest", self)
+
+    def __call__(self, address, after, timeout=None):
+        answer = queue.SimpleQueue()
+        self._last.append(answer)
+        self.asked.put((threading.current_thread(), answer))
+        if (found := answer.get(timeout=20)) is None:
+            raise ConnectionRefusedError
+        return found
+
+    def end(self):
+        for answer in self._last:
+            answer.put(None)
+
+
+@pytest.mark.parametrize("closed", [True, False], ids=["closed and opened again", "opened twice"])
+def test_a_question_from_before_the_input_was_opened_again_hands_nothing_on(monkeypatch, closed):
+    """Else two threads would hand pictures to the engine for as long as the input is open."""
+    questions, told = _Questions(monkeypatch), []
+    frames = SharedInput(ELSEWHERE, tell=told.append)
+    frames.open()
+    try:
+        old, its = questions.asked.get(timeout=10)
+        if closed:
+            frames.close()
+        frames.open()
+        new, the_new_one_s = questions.asked.get(timeout=10)
+        its.put(("share", 7, picture(70), {"browser": "Chrome on MacIntel"}))
+        assert old is not new and _ended(old, 10), "the thread from before still reads the share"
+        assert frames._frames.poll() is None and frames.pictures_from is None and told == []
+        the_new_one_s.put(("share", 8, picture(80), {"browser": "Chrome on Win32"}))
+        assert questions.asked.get(timeout=10)[0] is new
+        assert frames._frames.poll().pixels[0, 0, 0] == 80 and frames.pictures_from == "windows"
+    finally:
+        frames.close()
+        questions.end()
+
+
+def test_a_picture_that_is_just_handed_on_when_the_input_closes_is_not_mixed_with_the_next_one_s(monkeypatch):
+    """`close` ends while no picture is half handed on: its system, its kind of share and its pixels belong together."""
+    questions, handing, go_on, closing = _Questions(monkeypatch), threading.Event(), threading.Event(), None
+    frames = SharedInput(ELSEWHERE)
+    submit = frames._frames.submit
+
+    def slow(pixels, again):
+        handing.set()
+        waiting.held(go_on, 10, "the test went on")
+        return submit(pixels, again=again)
+
+    monkeypatch.setattr(frames._frames, "submit", slow)
+    frames.open()
+    try:
+        questions.asked.get(timeout=10)[1].put(("share", 7, picture(70), {"browser": "Chrome on Win32"}))
+        assert handing.wait(10)
+        closing = threading.Thread(target=frames.close)
+        closing.start()
+        assert frames._closed.wait(10) and not _ended(closing, 0.2)
+        go_on.set()
+        assert _ended(closing, 10) and frames._frames.poll().pixels[0, 0, 0] == 70
+    finally:
+        go_on.set()
+        frames.close()
+        questions.end()
 
 
 def _ended(thread, seconds):

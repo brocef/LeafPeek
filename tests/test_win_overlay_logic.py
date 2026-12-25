@@ -21,7 +21,7 @@ from leafpeek.platform.win.windows import Seen
 GAME, COVER, OTHER = 7000, 7100, 7200
 AREA = Rect(100, 50, 400, 300)
 CHANGING = {"SetWindowPos", "ShowWindow", "UpdateLayeredWindowIndirect", "DestroyWindow", "SetCapture"}
-QUESTIONS = {"GetWindow", "GetWindowLongPtrW", "IsIconic", "IsWindow", "IsWindowVisible", "DwmGetWindowAttribute", "look"}
+QUESTIONS = {"GetWindow", "GetWindowLongPtrW", "IsIconic", "IsWindow", "IsWindowVisible", "DwmGetWindowAttribute", "GetClassNameW", "look"}
 
 
 class WindowClass(ctypes.Structure):
@@ -243,6 +243,11 @@ class FakeUser:
         self.calls.append(("GetWindowLongPtrW", handle_of(handle)))
         return self.records.get(handle_of(handle), {}).get("style", 0)
 
+    def GetClassNameW(self, handle, buffer, size):
+        self.calls.append(("GetClassNameW", handle_of(handle)))
+        buffer.value = self.records.get(handle_of(handle), {}).get("class", "Another")[:size - 1]
+        return len(buffer.value)
+
 
 class FakeDwm:
     def __init__(self, calls, user):
@@ -366,6 +371,85 @@ def test_in_place_with_a_hidden_window_between_them_and_the_covered_game_nothing
     made.system.user.records[OTHER] = {"visible": False}
     made.show(GAME_WINDOW, [])
     assert placements(made) == []
+
+
+THEIRS = 7300, 7301  # another LeafPeek's overlay: its window for drawing, which lets every click through, and the one for controls
+
+
+def beside_another_overlay(made, *chain, topmost=()):
+    """The windows above the game, nearest first, with another LeafPeek's among them."""
+    made.system.user.chain(*chain)
+    drawing, controls = THEIRS
+    made.system.user.records.update({drawing: {"class": "LeafPeekOverlay", "style": overlay.WS_EX_TRANSPARENT}, controls: {"class": "LeafPeekOverlay"}})
+    for handle in topmost:
+        known = made.system.user.records.setdefault(handle, {})
+        known["style"] = known.get("style", 0) | overlay.WS_EX_TOPMOST
+
+
+def test_another_leafpeek_s_overlay_does_not_cover_the_game(made):
+    beside_another_overlay(made, *THEIRS, topmost=THEIRS)
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == [(made.drawing_window, HWND_TOPMOST), (made.controls_window, HWND_TOPMOST)]
+
+
+@pytest.mark.parametrize("ours_first", [True, False])
+def test_topmost_beside_another_overlay_nothing_moves(made, ours_first):
+    """Else each would place itself above the other at every drawing."""
+    made.show(GAME_WINDOW, [])
+    made.calls.clear()
+    ours = made.drawing_window, made.controls_window
+    beside_another_overlay(made, *(ours + THEIRS if ours_first else THEIRS + ours), topmost=ours + THEIRS)
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == []
+
+
+@pytest.mark.parametrize("wrong", ["not topmost", "drawing above controls", "beneath the game"])
+def test_beside_another_overlay_they_are_made_topmost_again_when_they_are_not_in_place(made, wrong):
+    made.show(GAME_WINDOW, [])
+    made.calls.clear()
+    ours = made.drawing_window, made.controls_window
+    order = {"not topmost": ours, "drawing above controls": ours[::-1], "beneath the game": ()}[wrong]
+    beside_another_overlay(made, *order, *THEIRS, topmost=THEIRS if wrong == "not topmost" else ours + THEIRS)
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == [(made.drawing_window, HWND_TOPMOST), (made.controls_window, HWND_TOPMOST)]
+
+
+def test_beside_another_overlay_and_a_window_that_does_not_cover_the_game_they_are_topmost(made):
+    beside_another_overlay(made, *THEIRS, COVER, topmost=THEIRS)
+    made.system.user.records[COVER] = {"rect": (900, 50, 100, 100)}
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == [(made.drawing_window, HWND_TOPMOST), (made.controls_window, HWND_TOPMOST)]
+
+
+def test_alone_they_are_made_topmost_at_every_drawing_even_in_place(made):
+    """So they rise again above another program's topmost window that does not cover the game."""
+    ours = made.drawing_window, made.controls_window
+    made.system.user.chain(*ours)
+    made.system.user.records.update({handle: {"style": overlay.WS_EX_TOPMOST} for handle in ours})
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == [(made.drawing_window, HWND_TOPMOST), (made.controls_window, HWND_TOPMOST)]
+
+
+@pytest.mark.parametrize("name", ["LeafPeekOverlay2", "LeafPeekOverlayOther", "LeafPeekOverla"])
+def test_a_window_whose_class_is_only_like_the_overlay_s_covers_the_game(made, name):
+    made.system.user.chain(COVER)
+    made.system.user.records[COVER] = {"class": name}
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == [(made.controls_window, COVER), (made.drawing_window, made.controls_window)]
+
+
+def test_covered_beside_another_overlay_they_go_beneath_the_cover_and_never_beneath_the_other(made):
+    beside_another_overlay(made, *THEIRS, COVER)
+    made.show(GAME_WINDOW, [])
+    assert placements(made) == [(made.controls_window, COVER), (made.drawing_window, made.controls_window)]
+
+
+def test_covered_nothing_moves_wherever_another_overlay_lies(made):
+    drawing, controls = made.drawing_window, made.controls_window
+    for order in ((drawing, controls, *THEIRS), (*THEIRS, drawing, controls), (THEIRS[0], drawing, THEIRS[1], controls)):
+        beside_another_overlay(made, *order, COVER)
+        made.show(GAME_WINDOW, [])
+        assert placements(made) == []
 
 
 def test_a_walk_cut_short_keeps_the_placement_before_it(made):
@@ -701,8 +785,8 @@ def test_a_mark_the_main_font_lacks_is_measured_and_drawn_from_segoe_ui_symbol_o
     assert text.measure("ok ✓▲", ("Segoe UI", 600), 12) == (3 * 8 + 2 * 10, 12 + 4)  # ascent the larger, descent the larger
     gdi.texts.clear()
     found = text.coverage("ok ✓▲", ("Segoe UI", 600), 12)
-    assert found.shape == (16, 44)
-    assert gdi.texts == [("Segoe UI", 0, 1, "ok "), ("Segoe UI Symbol", 24, 0, "✓▲")]  # the main font's top 1 lower: one baseline
+    assert found.shape == (16, 4 + 44 + 4)  # room at each end for ink past the measured width
+    assert gdi.texts == [("Segoe UI", 4, 1, "ok "), ("Segoe UI Symbol", 4 + 24, 0, "✓▲")]  # the main font's top 1 lower: one baseline
     symbol = [(weight, height) for face, weight, height in gdi.fonts.values() if face == "Segoe UI Symbol"]
     assert symbol == [(400, -12)]  # regular, whatever the main text's weight, and one for the size
     text.measure("✓", ("Consolas", 700), 12)
@@ -717,7 +801,7 @@ def test_a_letter_neither_font_has_stays_with_the_main_font_where_font_linking_d
         gdi.texts.clear()
         assert text.measure(words, ("Segoe UI", 400), 12) == (8 * len(words), 14)
         text.coverage(words, ("Segoe UI", 400), 12)
-        assert gdi.texts == [("Segoe UI", 0, 0, words)]
+        assert gdi.texts == [("Segoe UI", 4, 0, words)]
 
 
 def test_close_deletes_every_font_of_every_weight_segoe_ui_symbol_s_included(made):

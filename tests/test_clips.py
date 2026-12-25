@@ -150,6 +150,54 @@ def test_the_failures_of_one_moment_share_a_picture_and_soon_after_there_is_no_o
     assert set(f.of(both, 66)) == {"exp_text", "hp_text"}
 
 
+def shop_at(failures, times, reason="unreadable", bar=True):
+    """The moments among these at which a picture is saved. The shop is open there with this reason, or closed with None."""
+    there = {"exp_text": ReadArea(0, 0, 1, 1, "")} if bar else {}
+    return [t for t in times if failures.of(there | ({} if reason is None else {"shop": ReadArea(0, 0, 1, 1, reason)}), t).get("shop")]
+
+
+def test_the_time_in_which_a_panel_is_closed_does_not_count():
+    f = Failures()
+    assert shop_at(f, [0, 1]) == shop_at(f, range(2, 302), None) == []  # it failed for 2 seconds, up to the picture in which it is closed
+    assert shop_at(f, [302, 303]) == shop_at(f, range(304, 600), None) == []  # and for 2 more
+    assert shop_at(f, range(600, 620)) == [601]
+
+
+def test_a_panel_that_is_never_open_for_long_gets_its_picture_too():
+    """As an item's details, which are there only while the pointer rests on it."""
+    f, saved = Failures(), []
+    for begin in range(0, 100, 10):
+        saved += shop_at(f, range(begin, begin + 3)) + shop_at(f, range(begin + 3, begin + 10), None)
+    assert saved == [12]
+
+
+def test_a_panel_keeps_its_time_while_the_status_bar_is_away():
+    f = Failures()
+    assert shop_at(f, [0, 1]) == shop_at(f, range(2, 9), None, bar=False) == []
+    assert shop_at(f, [9]) == [9]
+
+
+def test_a_panel_seen_closed_before_the_status_bar_goes_away_counts_as_closed_until_it_is_seen_again():
+    f = Failures()
+    assert shop_at(f, [0]) == shop_at(f, [1], None) == shop_at(f, range(2, 51), None, bar=False) == []
+    assert shop_at(f, range(51, 60)) == [55]
+
+
+def test_without_a_picture_of_the_game_a_closed_panel_is_forgotten_too():
+    f = Failures()
+    assert shop_at(f, [0]) == shop_at(f, [1], None) == [] and f.of(None, 100) == {}
+    assert shop_at(f, range(101, 220)) == [106]
+
+
+def test_a_panel_that_fails_each_time_it_is_open_gets_one_picture_until_it_reads():
+    f, saved = Failures(), []
+    for begin in range(0, 3600, 120):
+        saved += shop_at(f, range(begin, begin + 60)) + shop_at(f, range(begin + 60, begin + 120), None)
+    assert saved == [5]
+    shop_at(f, [3600], "")
+    assert shop_at(f, range(3601, 3620)) == [3606]
+
+
 def test_a_debug_picture_says_what_failed(clips):
     assert clips.latest is None
     clips.run(1)

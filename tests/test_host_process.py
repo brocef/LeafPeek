@@ -107,6 +107,16 @@ def test_a_table_of_items_shows_names_alone_and_a_display_that_asks_for_icons_ge
         end(running.program)
 
 
+def test_it_reads_only_what_the_plugins_that_are_on_need(tmp_path):
+    running = Running(tmp_path)
+    try:
+        assert running.wait_for(b"V")["not_needed"] == []
+        running.send(b"M", {"type": "turn", "plugin": "market_analyzer", "on": False})
+        assert running.wait_for(b"V", lambda view: view["not_needed"])["not_needed"] == ["player_shop"]
+    finally:
+        end(running.program)
+
+
 def test_pictures_in_views_out_and_a_clean_end(tmp_path):
     png = cv2.imencode(".png", frame_with("level-41").pixels)[1].tobytes()
     running = Running(tmp_path)

@@ -4,6 +4,7 @@ import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BODIES, MOST, READER_FILES, tooManyFiles, whatIsUnguarded, WINDOW } from "../../scripts/site/firewall.ts";
 import { apiFor } from "../../scripts/site/tools.ts";
+import { PICTURES } from "../../shared/feedback.ts";
 import { allSet, holdsFor } from "../firewall.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
@@ -42,6 +43,7 @@ describe("the rule on bodies", () => {
   it.each<[string, string, number | undefined]>([
     ["GET", "/", undefined], ["HEAD", "/", undefined], ["POST", "/news", 0], ["POST", "/sign-out", 11], ["POST", "/sign-in/start", 1000], ["POST", "/sign-out", 9999],
     ["POST", "/feedback", 0], ["POST", "/feedback", 10_000], ["POST", "/feedback", 60_000], ["POST", "/feedback", 99_999], ["POST", "/feedback/mine", 44],
+    ["POST", "/feedback/picture", 0], ["POST", "/feedback/picture", 99_999], ["POST", "/feedback/picture", 100_000], ["POST", "/feedback/picture", PICTURES.bytes], ["POST", "/feedback/picture", 2_999_999], ["POST", "/feedback/picture/delete", 95],
   ])("lets %s %s with a length of %s through", (method, path, length) => {
     expect(refuses(method, path, length)).toBe(false);
   });
@@ -49,6 +51,8 @@ describe("the rule on bodies", () => {
   it.each<[string, string, number | undefined]>([
     ["POST", "/sign-out", 10_000], ["GET", "/", 10_000], ["POST", "/feedback/mine", 10_000], ["POST", "/sign-out", 1_000_000], ["POST", "/feedback", 100_000], ["POST", "/feedback", 1_000_000],
     ["POST", "/news", undefined], ["PUT", "/", undefined], ["POST", "/feedback", undefined],
+    ["POST", "/feedback/picture", 3_000_000], ["POST", "/feedback/picture", 10_000_000], ["POST", "/feedback/picture", 2_000_000_000], ["POST", "/feedback/picture", undefined], ["POST", "/feedback/picture/delete", 10_000], ["POST", "/feedback/picture/", 10_000],
+    ["POST", "/feedback", 2_600_000], ["POST", "/news", 2_600_000],
   ])("refuses %s %s with a length of %s", (method, path, length) => {
     expect(refuses(method, path, length)).toBe(true);
   });
@@ -81,7 +85,7 @@ describe("what the command says of Vercel's settings", () => {
       conditionGroup.reverse();
       Object.assign(conditionGroup[0]!.conditions[0]!, { op: "inc", neg: true, value: ["HEAD", "GET"] });
       conditionGroup[0]!.conditions[1]!.key = "Content-Length";
-      conditionGroup[1]!.conditions[0]!.neg = false;
+      conditionGroup[1]!.conditions.at(-1)!.neg = false;
     })).toEqual([]);
   });
 
@@ -99,7 +103,7 @@ describe("what the command says of Vercel's settings", () => {
     ["Reader files", (answer) => { rule(answer, "Reader files").conditionGroup[0]!.conditions[0]!.value = "/read/"; }],
     ["Bodies", (answer) => { rule(answer, "Bodies").conditionGroup.pop(); }],
     ["Bodies", (answer) => { rule(answer, "Bodies").conditionGroup[0]!.conditions.shift(); }],
-    ["Bodies", (answer) => { rule(answer, "Bodies").conditionGroup[1]!.conditions[0]!.key = "content-type"; }],
+    ["Bodies", (answer) => { rule(answer, "Bodies").conditionGroup[1]!.conditions.at(-1)!.key = "content-type"; }],
   ])("names the rule %s when a part of it is another (%#)", (name, change) => {
     expect(said(change)).toEqual([expect.stringMatching(new RegExp(`"${name}" at Vercel is another`))]);
   });
@@ -132,7 +136,7 @@ describe("what the command says of Vercel's settings", () => {
 
 it("the page for whoever runs the site has the rules' names and numbers", () => {
   const page = read("docs/official-site.md");
-  for (const text of [READER_FILES.name, BODIES.name, `${MOST} requests`, `${WINDOW / 60} minutes`, "10,000 bytes", "100,000 bytes"]) expect(page).toContain(text);
+  for (const text of [READER_FILES.name, BODIES.name, `${MOST} requests`, `${WINDOW / 60} minutes`, "10,000 bytes", "100,000 bytes", "3,000,000 bytes"]) expect(page).toContain(text);
   // The rule stands there as it is typed in. It only logs until somebody has looked, and refuses after a second command.
   const typed = page.match(/--data '(\{.+\})'/)![1]!;
   expect(JSON.parse(typed)).toEqual({ ...BODIES, action: { mitigate: { action: "log" } } });

@@ -39,6 +39,9 @@ host.stop()                                      # plugins have 2 seconds to sav
 - The setting `pictures_per_second` exists only where LeafPeek takes the pictures itself (`LocalCapture()`), and on a host without threads
   (below). With a `PushInput`, your program sets the pace. `LocalCapture(rate=3)` decides it too, and the setting is then left out.
 - `host.engine` gives the values and events themselves (design section 12.2).
+- `Host(..., reads=["player_shop"])` names the panels whose values your program takes from `host.engine`, by the names in docs/plugins.md, "What your plugin reads". Then only these, the
+  status bar, the minimap and what the plugins that are on need are read. `reads=()` is for a program that takes none and only shows the view. Without `reads` everything is read, as before.
+  A name that LeafPeek does not know raises `ValueError`. `leafpeek run`, `browser-app`, `host-process` and the reader in a web page use `reads=()`.
 - `frames.submit()` returns the pixels it took. Handed over again with `again=True`, they need no second unpacking.
 - `PushInput(pictures_from="windows")`, or `"mac"`, says which computer the pictures come from, so that the game's text is read with that
   computer's letters; without it, with a Mac's. `frames.pictures_from = "mac"` changes it at any time, before the first picture from there.
@@ -105,7 +108,7 @@ A plugin must be `[python, <file>.py]` and use the plugin library (docs/plugins.
 ## The view and the messages
 
 `view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,
-`settings` (the core's settings and their values, such as `font_set`), `reading`, `now`, `values`, `declarations`, `unsaved`, `icons`, `text_size`, `earlier`, `share`, and `plugins`. Each
+`settings` (the core's settings and their values, such as `font_set`), `reading`, `now`, `not_needed`, `silent`, `values`, `declarations`, `unsaved`, `icons`, `text_size`, `earlier`, `share`, and `plugins`. Each
 plugin has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
 its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what the plugin sent: `shapes`, `panel`, `web_panel`, `overview` and `data`
 (docs/plugins.md).
@@ -122,6 +125,9 @@ its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what th
 - **A plugin can be off from the first start on,** as the Debugger is (`on: false` in its `plugin.yaml`). It is in the list all the same, with `on` and `started` `false`, so
   that a display can offer to turn it on.
 - `now` says what LeafPeek reads of each panel of the game, or which part of it does not read and why ("What is read now", below). `[]` unless `reading` is `reading`.
+- `not_needed` names the panels that are not read, since no plugin that is on needs them: `["shop", "player_shop"]`. It changes as soon as a plugin is turned on or off. Say it in place of "not in the picture",
+  since `areas` has the place of such a panel while it is open, and `now` may say only that it is in the picture. `[]` when everything is read. An older host does not send it.
+- `silent` names the plugins that are on and do not say what they need, or not so that LeafPeek understands it. Everything is read because of them. `[]` when there is none; an older host does not send it.
 - `values` holds what was read from the status bar, and the map, whichever plugins are on: `{name: {"value", "age"}}`, with the names
   `level`, `exp`, `exp_percent`, `hp`, `hp_max`, `mp`, `mp_max`, `character_name`, `character_name_folded` (the name with
   every capital I written as l, read even where `character_name` is not), `job` and `map` (the map's name, from the minimap). `value` is a number or a text, the last
@@ -455,6 +461,7 @@ async function share() {                                         // called in th
 | `reader.lines()` | The log as a list: the last 2,000 lines that the reader wrote into the browser's console, each cut at 2,000 characters. Also after the reader has failed or ended. |
 | `reader.silent()` | For how many milliseconds the reader has said nothing although it should. |
 | `reader.take()` | For a reader made with `waits`: takes the player's part over from another tab (below). |
+| `reader.takePicture({ after, signal })` | A picture of the shared window for somebody else, without the names that LeafPeek knows the place of ("A picture for somebody else", below). |
 | `reader.finish()` | For a page that is about to go: ends the share and LeafPeek, whose plugins save, then saves for the last time and ends the reader. Settled with null once all is safe, or when somebody has deleted what was kept, else with the reason. The reader then stays, and `finish()` tries once more. |
 | `reader.goOn(answer)` | The player's answer when what is kept is damaged or from a newer LeafPeek (below). |
 | `reader.end()` | Ends it at once, without a save. Make a new `BrowserReader` to go on. |
@@ -478,6 +485,13 @@ async function share() {                                         // called in th
 - **The places in the view are places in the picture,** its window's title bar included.
 - **A picture that could not be read** is told in `look.problem`, and the next one is tried. That never ends the reader, however many come in a row. Only when Python itself breaks, five times in a row, has it failed.
 - **A reader that says nothing** for 20 seconds or more hangs, or the browser has put it to sleep. Tell the player, and let them decide: ending it loses what is not saved.
+- **A picture for somebody else,** such as whoever looks for a fault in what LeafPeek reads: `await reader.takePicture({ after: 5 })` takes it 5 seconds from now. The countdown goes on while your page is hidden behind the game.
+  - **When there is one,** `taken` is true. `covered` holds one flat colour with only the parts that LeafPeek knows to be harmless: the level, the job, HP, MP and EXP; the rows of a player's shop; the game's own shop; and the inventory. `nearlyWhole` holds the whole picture without the names that LeafPeek
+    knows the place of, for a page on which the player adds a part by hand. Both are red, green, blue and alpha, `width` × `height`. `found` is false when LeafPeek knew no part, and `view` and `look` belong to the same picture.
+  - **When there is none,** `why` says it: `not a window` (only a window that is shared alone will do, since another program can lie over the game in a shared screen or tab), `share over`, `none` (no picture came yet, or the newest did not read to its end), `cancelled` (by `signal`, or by a second call),
+    `late` (no answer within 10 seconds after it was due) or `not running`.
+  - **Nothing of it leaves the browser by itself. A page that sends it must say so.** Show the player the very picture first, ask them to look for other players' names, and send it only at their press. A name can still be in it: LeafPeek does not know every window of the game, and in `nearlyWhole` the names
+    over the characters stand as they are, so never send that one whole.
 - **The log** goes to the browser's console, with one line a minute on how the reading goes, and `reader.lines()` gives it to the page. It can hold values read from the game.
 - **A policy** for `worker.js` that lets it load nothing but the files beside it stands in [browser-reader.md](browser-reader.md), "Giving them out". The browser takes the policy that `worker.js` itself is sent with, not the page's.
 
@@ -832,7 +846,8 @@ it never starts a picture before the last one was sent, so a slow network or com
 cannot send from a worker sends from the page itself at the same pace. When the game's window does not change, the browser sends
 no new picture, so the page sends the last one again each second; the check's summary says how many of those it read. Pictures
 older than 5 seconds are never given out, and a reader that falls behind is given the newest one: `SharedInput` keeps only one
-picture waiting for the engine, so an engine slower than the share reads the newest.
+picture waiting for the engine, so an engine slower than the share reads the newest. Stopping gives up a picture that still
+waits for its answer, and a new sharing begins to send only once the one before sends nothing more, so two never send together. The share keeps no picture that was cut off on its way.
 
 With each picture the page tells the share how it made it, which readers get in `X-About`: `browser`, `surface` (what is shared, in the browser's word), `format`, `color_space`,
 `again` (sent again unchanged), `worker` (sent from the page's worker), `visible` (the page's `visibilityState`), and in
@@ -848,7 +863,8 @@ host: what one player has seen would show to the other. The page of `browser-app
 `leafpeek/host/web_page.py`, the same as `examples/web_page.py` shows. Like the browser check, everything stays on this
 computer unless `--network` is given (below): only this computer can connect, and no other web site can use the share through the browser. The pages of `browser-check`, `browser-share` and
 `browser-app` also open at http://localhost:<port>; readers keep 127.0.0.1. A program of your own can read the
-share with `SharedInput` from `leafpeek.tools.browser_share`, which follows the share when it is started again; given a
+share with `SharedInput` from `leafpeek.tools.browser_share`, which follows the share when it is started again, and can be
+closed and opened again at any moment, from one thread at a time: what the opening before had asked for is not handed on any more; given a
 `tell` function, it also says why it cannot read the share, as `browser-app` does.
 
 When `browser-app` cannot read the share, it prints one line saying why, starting "Reading the share at <address>:", and
