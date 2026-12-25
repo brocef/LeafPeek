@@ -1,10 +1,11 @@
 ---
+verdict: rejected
 judges: 1
 ---
 
 # Review round 1
 
-Two reviews of the code at 2cca5954. **The verdict is left to the orchestrator** and is not written yet. The session that mended the findings wrote this round, so it is an account of them and no judgement.
+Two reviews of the code at 2cca5954. **Not accepted by the orchestrator** until these points are mended. The session that mended the findings wrote this round, so it is an account of them and no judgement.
 
 ## Runs of the tests at 2cca5954
 
