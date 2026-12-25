@@ -4,6 +4,7 @@ A window that lies over a panel can hold another player's name, and LeafPeek doe
 prove that nothing does:**
 
 - a slot, and a row of a shop: the light gap all round it, its own edges just inside that gap, and in a row nothing but text on the row's own colour, on its two lines
+- the chosen slot: the lines of its blue frame, a light, a blue and a dark one
 - the box with the mesos: its dark border all round, and a number that reads
 - a coin, an arrow, the scroll bar's handle, the title, the status bar's labels: every pixel is that of LeafPeek's own picture of it
 - a tab: a few pixels of one colour, which can hold no letter
@@ -125,6 +126,9 @@ COUNT_FROM = slots.DIGITS_TOP - 1  # the first row that the count's outline can 
 # The blue frame of the chosen slot lies over the gap round it. Its light line is the last row that the slot above has, and its dark one the first of the slot below.
 CHOSEN = ((204, 136, 72), (198, 137, 85), (204, 152, 90), (220, 169, 123), (205, 152, 102), (169, 102, 49))
 CHOSEN_LIGHT, CHOSEN_DARK = ((218, 170, 124), (234, 203, 174), (212, 168, 129)), ((122, 52, 7), (114, 51, 10), (169, 102, 49), (75, 19, 2))
+# Along each side of that frame, the pixels in which all its three lines can be seen: a badge lies over its upper left corner, and the lines of the next side begin at the others. Their
+# brightness tells them apart. The colour may be farther off than CHANNEL, since the item and the yellow frame of a slot that the mouse points at touch these lines.
+ALONG, CHOSEN_CHANNEL = (8, 23), 90
 TAB_COLOURS = (inventory.CHOSEN, *inventory.FLASHING, (187, 187, 187))
 # The box with the mesos, in the inventory and in the game's shop: its dark border, and what shows at its round corners
 BOX_LINE, BOX_CORNER = ((109, 84, 54), (105, 83, 57), (101, 83, 59)), ((201, 178, 155), (221, 224, 218))
@@ -159,9 +163,21 @@ def _slot(panel: _Panel, x: int, y: int) -> bool:
     size = slots.SIZE
     above, below, left, right = (x - 1, y - 1, size + 2, 1), (x - 1, y + size, size + 2, 1), (x - 1, y, 1, size), (x + size, y, 1, size)
     if all(panel.has(side, *CHOSEN) for side in (above, below, left, right)):
-        return True
+        return _chosen_frame(panel, x, y)
     return panel.edged((x, y, size, size)) and panel.closed(left, GAP) and panel.closed(right, GAP) and \
         (panel.closed(above, GAP) or panel.closed(above, *CHOSEN_DARK)) and (panel.closed(below, GAP) or panel.closed(below, *CHOSEN_LIGHT))
+
+
+def _chosen_frame(panel: _Panel, x: int, y: int) -> bool:
+    """Whether the blue line round this slot is the middle one of the chosen slot's frame: on every side a light line lies before it, above or on the left, and a dark one after it. Blue alone proves
+    nothing, since the game's dialogs have a ground of that blue in which a whole slot has room. The dark line below is not asked for: the yellow frame of the slot there lies over it."""
+    size, (first, long) = slots.SIZE, ALONG
+
+    def lines(its: tuple[Colour, ...], rows: tuple[int, ...], columns: tuple[int, ...]) -> bool:
+        parts = *((x + first, y + row, long, 1) for row in rows), *((x + column, y + first, 1, long) for column in columns)
+        return all(panel.has(part, *its, channel=CHOSEN_CHANNEL) for part in parts)
+
+    return lines(CHOSEN_LIGHT, (-2, size - 1), (-2, size - 1)) and lines(CHOSEN_DARK, (0,), (0, size + 1))
 
 
 def _number_box(panel: _Panel, part: Rect, number: Rect) -> bool:
@@ -247,7 +263,8 @@ def _player_shop(panel: _Panel) -> Iterator[Rect]:
             plain[down:down + len(thumb)] = [True] * len(thumb)
     ends = np.flatnonzero(np.diff([False, *plain, False]))
     for first, end in zip(ends[::2].tolist(), ends[1::2].tolist()):
-        yield left, top + first, width, end - first
+        if end - first > BREAK + 1:  # more than a line of text has: a window of nearly the track's grey can look like it in single lines
+            yield left, top + first, width, end - first
 
 
 def _shop(panel: _Panel) -> Iterator[Rect]:

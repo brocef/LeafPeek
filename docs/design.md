@@ -2953,10 +2953,10 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
 
     | Piece | Its proof |
     |---|---|
-    | A slot of the inventory | the light gap all round it, and the slot's own edges just inside. The chosen slot's blue frame counts too |
+    | A slot of the inventory | the light gap all round it, and the slot's own edges just inside. For the chosen slot its blue frame: on every side a light, a blue and a dark line, but for the dark one below, over which the frame of the next slot can lie. The blue line alone is not enough, since the game's dialogs have a ground of that blue |
     | A row of a shop | the gap all round it and between picture and text, the slot's edges, and beside the picture nothing but text on the row's own colour, on its two lines |
     | A coin, an arrow, the scroll bar's handle, a title, a label | every pixel is that of LeafPeek's own picture of it |
-    | The scroll track of a player's shop | each line is that of the empty track or of the whole handle |
+    | The scroll track of a player's shop | each line is that of the empty track or of the whole handle, in more lines together than a line of text is high |
     | The mesos | the box's dark border, and a number that reads |
     | A tab | five pixels of one colour, too few for a letter |
     | The level, the job and the numbers on the status bar | they read, and beside the level and the numbers is the bar's own colour |
@@ -2971,7 +2971,7 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
   - **When it is due, the reader rests first,** as after every look. The oldest of the pictures that waited would be taken otherwise. It does not wait for the next turn of the pace.
   - **Only of a window that is shared alone,** and the reader itself refuses the rest, so it holds for every page. In a shared screen another program can lie over a part that is shown.
   - **The view and the look are told just before the picture,** so a report's words and its picture are of one moment.
-  - **What stays possible:** in the picture for a frame, every name whose place LeafPeek does not know, such as those of a shop whose coin and one arrow are hidden. In the covered picture, two things that look like what belongs there: something small that lies wholly inside one slot, away from its edges, and letters in a row's own ink and on its own colour, without a border, just where the row has its text. No window of the game that we know draws either. Whoever sends a picture has to look at it first.
+  - **What stays possible:** in the picture for a frame, every name whose place LeafPeek does not know, such as those of a shop whose coin and one arrow are hidden. In the covered picture, three things. Two look like what belongs there: something small that lies wholly inside one slot, away from its edges, and letters in a row's own ink and on its own colour, without a border, just where the row has its text. Text without a plate behind it, straight on the picture, can also show across several slots, since a border may be broken over ten pixels: each slot then shows its part of it. No window of the game that we know draws any of these. Whoever sends a picture has to look at it first.
 - **A shop visit ends by pictures as well as by seconds,** because a browser's pictures come unevenly: 2 seconds without the shop, and a second picture without it, or none at all.
 
 **A host without threads or programs** (decided 2026-12-22, for the web app, whose Python runs in the player's browser): `DrivenHost`

@@ -68,6 +68,25 @@ def a_trade(which):
     return window
 
 
+# The blue rows of the game's dialog ("How many are you willing to sell?"), from above, each with how many rows have it: measured on `sweatbottom-shop`
+DIALOG = (((145, 88, 31), 1), ((161, 104, 47), 1), ((191, 149, 107), 1), ((176, 119, 62), 1), ((183, 126, 69), 1), ((188, 131, 74), 26), ((187, 136, 68), 32), ((204, 170, 119), 1), ((187, 136, 68), 1), ((153, 85, 17), 1))
+
+
+def a_dialog(which):
+    """Drawn as the game does, as large, but without the field for a number, as one that only says or asks something. Its blue is one of the colours of the chosen slot's frame."""
+    blue = np.repeat([colour for colour, _ in DIALOG], [rows for _, rows in DIALOG], axis=0)
+    pixels = np.full((112, 260, 3), 221, np.uint8)
+    cv2.rectangle(pixels, (0, 0), (259, 111), (255, 255, 255), 1)
+    cv2.rectangle(pixels, (1, 1), (258, 110), (154, 120, 89), 1)
+    pixels[6:8 + len(blue), 5:255] = 255
+    pixels[7:7 + len(blue), 6:254] = blue[:, None]
+    text(pixels, LETTERS[which][0], 18, 22, (255, 255, 255))
+    text(pixels, "asks you:", 120, 22, (255, 255, 255))
+    text(pixels, LETTERS[which][5], 210, 50, (255, 255, 255))
+    return pixels
+
+
+FRAME = (221, 170, 119), (204, 136, 68), (136, 51, 0)  # of the chosen slot, from the upper left to the lower right: light, blue, dark
 BLACK, WHITE, DARK = (0, 0, 0), (255, 255, 255), (30, 30, 30)
 OVER = {
     "a player's shop": a_players_shop, "a trade": a_trade, "a chat": full_of_names(WHITE, BLACK, border=(109, 84, 54)), "a dark chat": full_of_names(DARK, WHITE),
@@ -75,6 +94,7 @@ OVER = {
     "names on a sold row's colour": full_of_names(player_shop.SOLD[1], player_shop.SOLD[0]), "names on the bar's colour": full_of_names(v.BEHIND[5], WHITE),
     "a dark plate": plate(DARK, WHITE, 14), "a plate of the gap's colour": plate(slots.FRAME, BLACK, 13), "a plate of a slot's colour": plate(slots.EMPTY, BLACK, 13),
     "a plate of a row's colour": plate(shop.PLAIN, BLACK, 17), "a white plate": plate(WHITE, BLACK, 13),
+    "a dialog": a_dialog, "names on the chosen slot's blue": full_of_names(FRAME[1], WHITE), "names on a chosen row's colour": full_of_names(shop.SELECTED[0], WHITE),
 }
 # Each panel: its window, where its title or corner is in that, and the place whose pieces are of interest
 PANELS = {"inventory": (an_inventory, (EDGE, EDGE), (0, 0, 206, 288)), "player_shop": (a_shop, (0, 0), (0, 125, 240, 275)), "shop": (the_games_shop, (0, 0), (0, 55, 461, 315))}
@@ -195,14 +215,92 @@ def test_a_large_item_may_reach_over_a_slot_s_border_and_a_window_may_not():
         assert (slot in seen(covered, "inventory", place)[0]) == kept
 
 
-def test_the_chosen_slot_and_those_beside_it_are_shown():
+def choose(pixels, x, y):
+    """The chosen slot's frame round the slot at this place, as the game draws it: three lines on each side, and a badge over the upper left corner."""
+    light, blue, dark = FRAME
+    for out, first, last in ((2, light, dark), (1, blue, blue), (0, dark, light)):
+        start, end = -out, slots.SIZE - 1 + out
+        pixels[y + end, x + start:x + end + 1] = pixels[y + start:y + end + 1, x + end] = last
+        pixels[y + start, x + start:x + end + 1] = pixels[y + start:y + end + 1, x + start] = first
+    pixels[y:y + 7, x:x + 7] = FRAME[1]
+
+
+@systems
+@sizes
+def test_the_chosen_slot_and_those_beside_it_are_shown(system, size):
     """Its blue frame lies over the gap round it, and over a line of the gap of the slots above and below."""
     pixels, place, _ = panel("inventory")
     x, y = place.x + 2 * inventory.PITCH[0], place.y + inventory.FIRST[1] + 2 * inventory.PITCH[1]
-    for out, colour in ((2, v.CHOSEN_LIGHT[0]), (1, v.CHOSEN[0]), (0, v.CHOSEN_DARK[0])):
-        cv2.rectangle(pixels, (x - out, y - out), (x + slots.SIZE - 1 + out, y + slots.SIZE - 1 + out), colour, 1)
-    pixels[y + slots.SIZE + 1, x - 1:x + slots.SIZE + 1] = v.CHOSEN_DARK[0]
-    assert len(seen(pixels, "inventory", place)[0]) == PIECES["inventory"]
+    choose(pixels, x, y)
+    assert len(seen(pixels, "inventory", place, system, size)[0]) == PIECES["inventory"]
+
+
+@systems
+def test_the_chosen_slot_is_shown_when_the_mouse_points_at_the_slot_below(system):
+    """Whose yellow frame lies over the lowest line of the blue one. At normal size a browser mixes the yellow into the blue line, and the slot is covered."""
+    pixels, place, _ = panel("inventory")
+    x, y = place.x + 2 * inventory.PITCH[0], place.y + inventory.FIRST[1] + 2 * inventory.PITCH[1]
+    choose(pixels, x, y)
+    pixels[y + slots.SIZE + 1, x - 1:x + slots.SIZE + 1] = (0, 204, 255)
+    assert (x - 1, y - 1, slots.SIZE + 2, slots.SIZE + 2) in seen(pixels, "inventory", place, system)[0]
+
+
+@pytest.mark.parametrize("part", [np.s_[-2, 0:32], np.s_[0:32, -2], np.s_[31, 0:32], np.s_[0:32, 31], np.s_[0, 0:32], np.s_[0:32, 0], np.s_[0:32, 33]], ids=["light above", "light left", "light below", "light right", "dark above", "dark left", "dark right"])
+def test_a_chosen_slot_needs_the_light_and_the_dark_line_of_its_frame(part):
+    """Each of them, with the blue line whole: blue alone can be the ground of a dialog."""
+    pixels, place, _ = panel("inventory")
+    x, y = place.x + 2 * inventory.PITCH[0], place.y + inventory.FIRST[1] + 2 * inventory.PITCH[1]
+    choose(pixels, x, y)
+    pixels[tuple(slice(at + one.start, at + one.stop) if isinstance(one, slice) else at + one for at, one in zip((y, x), part))] = FRAME[1]
+    assert (x - 1, y - 1, slots.SIZE + 2, slots.SIZE + 2) not in seen(pixels, "inventory", place)[0]
+
+
+@systems
+@sizes
+def test_no_pixel_of_a_dialog_is_shown_whose_blue_is_that_of_the_chosen_slot_s_frame(system, size):
+    """The fault that a review found: the line round a slot was blue all round, since the slot's whole place lay in the dialog, so it was shown with the name in it."""
+    pixels, place, (left, top, width, height) = panel("inventory")
+    window, rng = a_dialog(0), np.random.default_rng(5)
+    down, across = window.shape[:2]
+    for _ in range(60):
+        x, y = int(rng.integers(left - 100, left + 60)), int(rng.integers(top + 20, top + height - 60))
+        shown, _ = seen(laid(pixels, window, x, y), "inventory", place, system, size)
+        assert not [part for part in shown if x < part[0] + part[2] and part[0] < x + across and y < part[1] + part[3] and part[1] < y + down], (x, y)
+
+
+def test_no_single_line_of_a_window_is_shown_that_looks_like_the_scroll_track():
+    """A window with a ground of nearly the track's grey lies over its right half, and in two lines a white letter stands just where the track is lighter."""
+    pixels, place, _ = panel("player_shop")
+    window = full_of_names(v.BOX_CORNER[1], WHITE)(0)
+    x, y = place.x + 219, place.y + 150
+    shown, _ = seen(laid(pixels, window, x, y), "player_shop", place, "windows", "normal")
+    assert shown and not [part for part in shown if part[0] + part[2] > x and part[1] + part[3] > y and part[1] < y + window.shape[0]]
+
+
+@pytest.mark.parametrize("name, box", [("inventory", (16, 261, 145, 16)), ("shop", (358, 63, 92, 16))])
+def test_the_box_with_the_mesos_is_covered_when_something_else_stands_in_it(name, box):
+    """Its border is whole and its number reads, and a name stands beside that, in any colour."""
+    pixels, place, _ = panel(name)
+    x, y, width, height = box
+    its = place.x + x, place.y + y, width, height
+    assert its in seen(pixels, name, place)[0]
+    for ink in (BLACK, (200, 60, 40), (190, 190, 190)):
+        changed = pixels.copy()
+        inside = changed[its[1] + 1:its[1] + height - 1, its[0] + 1:its[0] + width - 1]
+        text(inside, "Zed", 3 if name == "inventory" else 60, 2, ink)
+        assert its not in seen(changed, name, place)[0], ink
+
+
+def test_the_level_is_covered_when_something_else_stands_beside_it():
+    """Its two tiles read, and a letter stands on the bar right of them, too dark to be taken for a third tile."""
+    pixels, place, _ = panel("status_bar")
+    level = status_bar.StatusBar.areas["level"]
+    its = place.x + level.x, place.y + level.y, level.width, level.height
+    assert its in seen(pixels, "status_bar", place)[0]
+    text(pixels[its[1]:its[1] + its[3], its[0]:its[0] + its[2]], "Z", 25, 1, (80, 80, 80))
+    whole = seen(pixels, "status_bar", place)[1]
+    assert status_bar.Level().read(whole[its[1]:its[1] + its[3], its[0]:its[0] + its[2]])["level"].value is not None
+    assert its not in seen(pixels, "status_bar", place)[0]
 
 
 def test_a_text_that_does_not_belong_on_the_status_bar_is_covered():
