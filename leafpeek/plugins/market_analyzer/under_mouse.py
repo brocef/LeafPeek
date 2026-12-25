@@ -20,7 +20,7 @@ from leafpeek.plugins.market_analyzer.visits import Row
 NAME_COVERED, NO_NAME, TOO_SMALL = "name_covered", "no_name", "too_small"
 BOX = {"covered": NAME_COVERED, "no_dot": NO_NAME, "normal_size": TOO_SMALL}  # by the code of an unread box, of which nothing else is known
 STAYS = 2.0  # seconds that what was said stays after the box has closed
-LETTERS = 48  # of a line that the overlay's panel does not cut
+LETTERS = 47  # of a line that the overlay's panel does not cut: what the Mac's font leaves room for; Windows' has room for one more
 WORDS = {  # the page's two lines, what is and what to do, and the overlay's one
     ROW_COVERED: (("The shop's row at this place cannot be read now.", "Move the mouse off the list for a moment."), "Move the mouse off the list to read the row"),
     PAGE_UNKNOWN: (("The shop's scroll bar could not be read, so the row is not certain.", "Move the mouse off the list, then hold it on the right end of the row."),

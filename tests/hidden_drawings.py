@@ -3,7 +3,7 @@
 
 `tests/fixtures/hidden_drawings.json` was written on the code of commit 69f72076, where each group was a `show_...` setting that the plugin itself obeyed. What
 wrote it is this file's version of commit 75f87099; no later code can write it again. Changed by hand since: the words of the hint at the
-screen's edge (2026-12-24, "Under the mouse")."""
+screen's edge (2026-12-24, "Under the mouse"), and the Market Analyzer's two lines on its card (2026-12-24, made to fit it)."""
 
 from __future__ import annotations
 

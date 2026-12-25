@@ -110,8 +110,8 @@ def test_all_is_well(game):
     assert len(game.checks) == 1
 
 
-@pytest.mark.parametrize("name, until, title", [("new.sqlite3", "", "Market Analyzer:"), ("folder", " until the Market Analyzer stops", "Market Analyzer, until it stops:")])
-def test_without_a_database_all_three_places_say_until_when_it_is_kept(game, tmp_path, name, until, title):
+@pytest.mark.parametrize("name, until, line", [("new.sqlite3", "", "1 shop visit, 6 listings kept"), ("folder", " until the Market Analyzer stops", "Until it stops: 1 visit, 6 listings")])
+def test_without_a_database_all_three_places_say_until_when_it_is_kept(game, tmp_path, name, until, line):
     """One that cannot be opened is left alone, and the visits are only in memory."""
     (tmp_path / "folder").mkdir()
     store, notice = Store.opened(tmp_path / name)
@@ -123,8 +123,8 @@ def test_without_a_database_all_three_places_say_until_when_it_is_kept(game, tmp
     kept = next(pair["value"] for pair in game.page()[1]["pairs"] if pair["label"] == "Recorded so far")
     game.analyzer.store.close()
     assert told == ((*AVENGER, f"Kept for this row{until}."), None)
-    assert first == f"{title} 1 shop visits, 6 listings kept" and len(title) <= LETTERS
-    assert kept == f"1 shop visits, 6 listings{until}"
+    assert first == line
+    assert kept == f"1 shop visit, 6 listings{until}"
 
 
 def test_a_covered_row(game):
@@ -691,7 +691,7 @@ def with_parts(game, rows, hover, *unread, seconds=None, **given):
     ([LEVEL, JOBS, WORD, KNOCKBACK], "“Knockback Chance” and 2 more do not read, so none are kept.", "“Knockback Chance” and 2 more do not read"),
     ([SUM], "The numbers of “STR” do not add up, so none are kept.", "Blue Avenger: “STR” does not add up"),
     ([replace(SUM, facts={"box": 1, "line": 2})], "The numbers of line 2 of its stats do not add up, so none are kept.", "Line 2 of its stats does not add up"),
-    ([SUM, replace(SUM, facts={**SUM.facts, "line": 3, "stat": "DEX"})], "“STR” and 1 more do not add up, so none are kept.", "Blue Avenger: 2 lines of its stats do not add up"),
+    ([SUM, replace(SUM, facts={**SUM.facts, "line": 3, "stat": "DEX"})], "“STR” and 1 more do not add up, so none are kept.", "2 lines of its stats do not add up"),  # one letter too long with the name
     ([SUM, KNOCKBACK, LEVEL], "3 of its lines do not read or add up, so none are kept.", "3 of its lines do not read or add up"),
     ([], UNREAD, OVERLAY[UNREAD]), ([WORD], UNREAD, OVERLAY[UNREAD]),  # an older host, and a word that the numbers do without
     ([replace(KNOCKBACK, facts={**KNOCKBACK.facts, "box": 2})], UNREAD, OVERLAY[UNREAD]),  # the worn item's, beside it
@@ -914,7 +914,7 @@ OF_THE_PLUGIN = {  # what the Market Analyzer says of each part and code while a
     ("name", "covered"): "The pointer hides the name: move up or down", ("stats", "no_type"): "Blue Avenger: “Type” does not read", ("stats", "no_last_line"): "Blue Avenger: not all lines of its stats read",
     ("requirement", "unread"): "Blue Avenger: the level it needs does not read", ("jobs", "unread"): "Blue Avenger: the row of its jobs does not read",
     **{("stat", code): "Blue Avenger: “Knockback Chance” does not read" for code in ("value_unread", "change_unread")},
-    ("stat", "sum_differs"): "Blue Avenger: “Knockback Chance” does not add up",
+    ("stat", "sum_differs"): "“Knockback Chance” does not add up",  # one letter too long with the name
     **{("stat", code): "Blue Avenger: line 4 of its stats does not read" for code in ("label_unread", "no_value")}}
 CODES = [(kind, code) for kind, codes in REASONS.parts.items() for code in codes]
 

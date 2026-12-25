@@ -83,7 +83,7 @@ def test_a_row_the_mouse_covered_on_its_way_to_the_name_is_still_known():
     game = _game()
     game.show(shop(FIRST, "Seller A"))
     game.show(shop([None, FIRST[1], None], "Seller A"))
-    assert _said(game.show(shop([FIRST[0], None, None], None, title=None))) == ("Seller A's shop: 1 good deal, 0 bad deals on screen", ["-10%"])
+    assert _said(game.show(shop([FIRST[0], None, None], None, title=None))) == ("Seller A's shop: 1 good and 0 bad deals", ["-10%"])
 
 
 def test_a_box_over_the_seller_and_every_row_leaves_the_shop_its_name_while_its_title_is_read():

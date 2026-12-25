@@ -43,7 +43,7 @@ def test_the_made_window_is_read_whole_and_only_invented_names_are_kept(tmp_path
     plugins = {plugin["name"]: plugin for plugin in view["plugins"]}
     assert not any(plugin["problem"] for plugin in plugins.values())
     texts = str(plugins["market_analyzer"]["panel"])
-    assert f"{made.SELLER}'s shop: 2 good deals, 2 bad deals" in texts
+    assert f"{made.SELLER}'s shop: 2 good and 2 bad deals" in texts
     assert re.search(r"EXP gained +6,900'.*mesos +2,760'.*15 × Leather", str(plugins["progression_tracker"]["panel"]))
     with sqlite3.connect(tmp_path / "plugin-data" / "market_analyzer" / "scans.sqlite3") as kept:
         found = {row[0] for row in kept.execute("select seller from visits")}

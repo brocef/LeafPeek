@@ -166,11 +166,11 @@ def test_a_label_that_would_leave_the_window_s_area_is_not_drawn_or_counted():
     game.area = Area(100, 50, edge - 1, 400, "", 1)  # one pixel short of +150%'s right edge
     drawn = game.show(shop(rows, "Seller D"))
     assert [d.text for d in labels(drawn)] == ["0%"]
-    assert panel(drawn)[-1] == "Seller D's shop: 0 good deals, 0 bad deals on screen"
+    assert panel(drawn)[-1] == "Seller D's shop: 0 good and 0 bad deals"
     game.area = Area(100, 50, 300, 196 + 18 - 0.6 * size + main.TALL * size - 1, "", 1)  # one pixel short of the lower row's bottom
     drawn = game.show(shop(rows, "Seller D"))
     assert [d.text for d in labels(drawn)] == ["+150%"]
-    assert panel(drawn)[-1] == "Seller D's shop: 0 good deals, 1 bad deal on screen"
+    assert panel(drawn)[-1] == "Seller D's shop: 0 good and 1 bad deal"
 
 
 def test_no_outline_is_drawn_round_a_row():
@@ -203,7 +203,7 @@ def test_the_player_s_own_shop_gets_a_black_percent_and_no_count_of_deals():
         assert [(d.text, d.colour) for d in labels(drawn)] == [("-10%", "#000000")] and panel(drawn)[-1] == "Your shop"
     game = game_with_opal()
     drawn = game.show(shop(placed(row("Opal", 900)), "Herl A"))  # no character name known
-    assert [d.text for d in labels(drawn)] == ["-10%"] and panel(drawn)[-1] == "Herl A's shop: 1 good deal, 0 bad deals on screen"
+    assert [d.text for d in labels(drawn)] == ["-10%"] and panel(drawn)[-1] == "Herl A's shop: 1 good and 0 bad deals"
 
 
 def test_labels_can_be_turned_off_and_on_again():
@@ -230,23 +230,23 @@ def test_the_module_reads_its_settings_at_each_drawing(monkeypatch):
         message = sent_on_display(message, values=False)
         return [s["text"] for s in message["shapes"]], [" ".join(p["text"] for p in r["parts"]) for r in message["panel"]][-1]
 
-    assert drawn({}) == (["-10%"], "Seller D's shop: 1 good deal, 0 bad deals on screen")
+    assert drawn({}) == (["-10%"], "Seller D's shop: 1 good and 0 bad deals")
     changes = game.store.changes
-    assert drawn({"lookback_days": 3}) == (["-"], "Seller D's shop: 0 good deals, 0 bad deals on screen")
+    assert drawn({"lookback_days": 3}) == (["-"], "Seller D's shop: 0 good and 0 bad deals")
     assert drawn({"lookback_days": 7})[0] == ["-10%"]
     assert game.store.changes == changes  # no write in between
 
 
 @pytest.mark.parametrize("good, bad, prices_shown, said", [
-    (-10, 10, (850, 900, 970, 1000, 1100, 1200, None), "2 good deals, 2 bad deals"),
-    (0, 10, (990, 1000, 1050), "1 good deal, 0 bad deals"),
-    (-10, 0, (950, 1000, 1010), "0 good deals, 1 bad deal")])
+    (-10, 10, (850, 900, 970, 1000, 1100, 1200, None), "2 good and 2 bad deals"),
+    (0, 10, (990, 1000, 1050), "1 good and 0 bad deals"),
+    (-10, 0, (950, 1000, 1010), "0 good and 1 bad deal")])
 def test_the_panel_counts_the_good_and_bad_deals_on_screen(good, bad, prices_shown, said):
     """Criterion 9: 0% is never either, also when a threshold is 0. None is a row of an item with no market price."""
     game = game_with_opal()
     rows = placed(*(row("Opal", each) if each else row("Garnet", 500) for each in prices_shown))
     drawn = game.show(shop(rows, "Seller D"), settings={"good_deal_percent": good, "bad_deal_percent": bad})
-    assert panel(drawn)[-1] == f"Seller D's shop: {said} on screen"
+    assert panel(drawn)[-1] == f"Seller D's shop: {said}"
 
 
 def test_the_lookback_changes_the_label_without_a_write_and_not_the_page():
@@ -298,7 +298,7 @@ def test_a_covered_seller_is_the_open_visit_s_while_it_lasts():
     assert [d.text for d in labels(drawn)] == ["-40%"]
     drawn = game.show(shop(rows, None), 1.5)  # covered, 0.5 seconds later, the same title
     assert [d.text for d in labels(drawn)] == ["-40%"]
-    assert panel(drawn)[-1] == "Seller D's shop: 1 good deal, 0 bad deals on screen"
+    assert panel(drawn)[-1] == "Seller D's shop: 1 good and 0 bad deals"
     drawn = game.show(shop(rows, None))  # 2 seconds after the seller was last read: the visit has ended, and whose sale to leave out is not known
     assert [(d.text, d.colour) for d in labels(drawn)] == [("-10%", main.BLACK)] and panel(drawn)[-1] == main.SELLER_NOT_READ
 
@@ -420,7 +420,7 @@ def test_a_scroll_the_scroll_bar_does_not_show_withholds_the_covered_row_s_label
     drawn = game.show(_value([x, x, None, y, y, y]))
     assert [d.text for d in labels(drawn)] == ["-10%", "-10%", "+10%", "+10%", "+10%"]
     assert 50 + 156 + 80 + 18 - 6 not in [d.y for d in labels(drawn)]
-    assert panel(drawn)[-1] == "Seller D's shop: 2 good deals, 3 bad deals on screen"
+    assert panel(drawn)[-1] == "Seller D's shop: 2 good and 3 bad deals"
 
 
 def test_nothing_read_both_now_and_before_keeps_no_label():
@@ -485,7 +485,7 @@ def test_a_name_of_different_items_gets_no_percent_and_is_no_deal(name):
     for each in (100, 900, 9000):
         drawn = drawn_for(name, each)
         assert [(d.text, d.colour) for d in labels(drawn)] == [("-", main.BLACK)] * (name != "Hero's Gladius")  # equipment, whose mark has no room here
-        assert panel(drawn)[-1] == "Seller D's shop: 0 good deals, 0 bad deals on screen"
+        assert panel(drawn)[-1] == "Seller D's shop: 0 good and 0 bad deals"
 
 
 def test_every_other_shared_name_keeps_its_label():
@@ -495,7 +495,7 @@ def test_every_other_shared_name_keeps_its_label():
     for name in sorted(names) + ["Opal"]:
         drawn = drawn_for(name)
         assert [d.text for d in labels(drawn)] == ["-10%"], name
-        assert panel(drawn)[-1] == "Seller D's shop: 1 good deal, 0 bad deals on screen", name
+        assert panel(drawn)[-1] == "Seller D's shop: 1 good and 0 bad deals", name
 
 
 def test_one_item_listed_twice_keeps_its_label(monkeypatch):
@@ -568,7 +568,7 @@ def test_labels_kept_by_the_new_rule_do_not_change_the_sales():
 
 # What is drawn on the game and in the panel stays as it was before the page of UI parts (that item's criterion 2)
 
-BEFORE = Path(__file__).with_name("data") / "market-drawings.json"  # made by this file run on the code of commit 815bd44d, which has the own shop's labels and not the page; with sold rows' labels since 2026-12-22, and the two market values and the sign for too few sales since 2026-12-23, and the rows of a shop whose seller is not read since 2026-12-24
+BEFORE = Path(__file__).with_name("data") / "market-drawings.json"  # made by this file run on the code of commit 815bd44d, which has the own shop's labels and not the page; with sold rows' labels since 2026-12-22, and the two market values and the sign for too few sales since 2026-12-23, and the rows of a shop whose seller is not read since 2026-12-24, and the panel's two shorter lines since the same day
 
 
 def drawings():

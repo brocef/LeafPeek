@@ -245,7 +245,7 @@ def test_every_kind_of_row_in_another_player_s_shop():
     assert [(d.x, d.y, d.colour) for d in level(drawn, 2)][0] == (339, 218 + 80, main.BAD_FULL)
     (percent, values, own), (dark,) = level(drawn, 0), level(drawn, 4)
     assert percent.y == values.y == pytest.approx(224 - main.TALL * 10) and own.y == pytest.approx(224) and (dark.colour, dark.background) == tuple(DARK.values())
-    assert panel_said(drawn)[-1] == "Seller D's shop: 1 good deal, 1 bad deal on screen"
+    assert panel_said(drawn)[-1] == "Seller D's shop: 1 good and 1 bad deal"
     assert [words_at(drawn_at(world(DEPENDS), *SHARED), n) for n in range(3)] == ALIKE
 
 
@@ -253,7 +253,7 @@ def test_a_row_alone_on_its_line_and_a_cheap_sold_row_that_is_no_deal():
     """Criterion 3's places."""
     drawn = drawn_at(world(), row("Topaz", 640), row("Opal", 1050), sold_row(each=10))
     assert [(d.text, d.x, d.y) for d in level(drawn, 0)][0] == ("+23%", 339, 218)
-    assert panel_said(drawn)[-1] == "Seller D's shop: 1 good deal, 1 bad deal on screen"
+    assert panel_said(drawn)[-1] == "Seller D's shop: 1 good and 1 bad deal"
 
 
 def test_every_kind_of_row_in_the_player_s_own_shop():
@@ -274,7 +274,7 @@ def test_a_price_far_below_what_shops_ask_is_no_deal_without_a_sold_value():
     for own in (False, True):
         drawn = (in_mine if own else drawn_at)(world(), row("Garnet", 10), row("Garnet", 45_000))
         assert [words_at(drawn, n)[0] for n in range(2)] == ["-", "-"] and {d.colour for d in labels(drawn)} == {main.BLACK}
-        assert panel_said(drawn)[-1] == ("Your shop" if own else "Seller D's shop: 0 good deals, 0 bad deals on screen")
+        assert panel_said(drawn)[-1] == ("Your shop" if own else "Seller D's shop: 0 good and 0 bad deals")
 
 
 def test_a_row_without_a_percent_reaches_the_page_s_open_shop():

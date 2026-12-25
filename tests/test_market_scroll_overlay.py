@@ -145,10 +145,10 @@ def test_a_deal_counts_though_its_percent_gave_way_to_the_verdict(x, text_size):
         values = {"player_shop": Value(shop(rows, SELLER), game.now, True), "descriptions": Value([{**described(), "place": [x + 6, 212, 224, 250]}], game.now, True)}
         state = State(game.now, values, {"player_shop": window, "descriptions": Area(100, 50, 900, 700, "", 1)}, text_size=text_size)
         drawn = on_display(game.analyzer.rows(state, {}))
-        said.append(next(line for line in panel(drawn) if "on screen" in line))
+        said.append(next(line for line in panel(drawn) if " good and " in line))
         game.now += 0.2
     assert any(d.text.startswith("Cost") for d in drawn if isinstance(d, Text))
-    assert said == [f"{SELLER}'s shop: 3 good deals, 2 bad deals on screen"] * 2
+    assert said == [f"{SELLER}'s shop: 3 good and 2 bad deals"] * 2
 
 
 def test_a_percent_that_has_no_room_of_its_own_counts_no_deal():
@@ -159,7 +159,7 @@ def test_a_percent_that_has_no_room_of_its_own_counts_no_deal():
     game = Hover(store)
     state = State(game.now, {"player_shop": Value(shop([at(0, "Opal", 700)], SELLER), game.now, True)}, {"player_shop": Area(100, 50, 250, 400, "", 1)})
     drawn = on_display(game.analyzer.rows(state, {}))
-    assert not any(isinstance(d, Text) for d in drawn) and panel(drawn)[-1] == f"{SELLER}'s shop: 0 good deals, 0 bad deals on screen"
+    assert not any(isinstance(d, Text) for d in drawn) and panel(drawn)[-1] == f"{SELLER}'s shop: 0 good and 0 bad deals"
 
 
 def wide_of(label):
