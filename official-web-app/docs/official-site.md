@@ -127,9 +127,35 @@ npm run site -- feedback set <state> <id>            new, planned, done or decli
 - **No other assistant or company gets any of it,** unless the notice names it first.
 - **None of it goes into the repository,** a work item or an issue: say in your own words what is to be done.
 
+## Being told of something new
+
+The site can write into a Discord channel of yours when players have reported or suggested something: how many problems and ideas, and nothing of what they wrote or who they are. It looks once an hour, so the message comes within about an hour and a quarter.
+
+> LeafPeek: something new has come in: 2 problems, 1 idea. To read it: `npm run site -- feedback`
+
+**To switch it on,** once, in this order. Only you can do it, since the address in step 2 is a secret: whoever has it can write into your channel. **Never paste it into a chat, a file or a command.**
+
+| | Where | What to do |
+|---|---|---|
+| 1 | Discord | In a server of your own, make a channel that only you can see, such as `leafpeek-reports`. Set its notifications to "All Messages", also on your phone |
+| 2 | Discord | Server Settings > Integrations > Webhooks > New Webhook. Choose the channel from step 1, and press "Copy Webhook URL" |
+| 3 | Vercel | The project > Settings > Environment Variables > Add. Name: `LEAFPEEK_DISCORD_WEBHOOK`. Value: paste the address. Type: Secret. Only for Production |
+| 4 | this computer | `npm run site -- deploy`. A setting counts only for versions that are sent up after it |
+| 5 | https://leafpeek.app | Report something yourself, wait for more than a minute, and open https://leafpeek.app/health. It says "ok", and the message comes at once. The first message counts everything that is still new, also from before |
+| 6 | Vercel | An hour or two later: the project > Schedules must list `hourly` with a run that went well. Without it, or without the setting, no message comes and nothing says so |
+| 7 | Vercel | The project > Logs, the call of `/health` that brought the message: does the webhook's address stand anywhere there? **Until you have looked, let no assistant read those logs.** If it stands there, let none read them later either |
+
+**The message does not come?**
+
+- **For 40 minutes after a message** no other one comes. What is new by then is in the next one.
+- **After one that failed** the site waits for 6 hours, also when you have mended the webhook meanwhile. So the news can take about 7 hours. No report is lost: the command shows them all.
+- **`npm run site -- feedback` says for a day that the last message did not go out.** Look whether the webhook is still there at Discord. If it is gone, make a new one, put its address in the place of the old one at Vercel, and deploy.
+
+**To switch it off:** delete the setting at Vercel, then `npm run site -- deploy`, and then delete the webhook at Discord. **If the webhook's address got into other hands,** delete the webhook first, which works at once.
+
 ## Pictures that go by themselves
 
-Vercel asks for `/health` once a day (`vercel.json`, "schedules"), and that deletes pictures from 25 days ago or earlier. The notice promises 28 at the most, so two days on which it fails do no harm. **Each call of `npm run site -- feedback`** deletes them too, and says how many it found. When it says that the daily look should have deleted some, look at Schedules. The day after the first version with it: Vercel > the project > Schedules must list `old-pictures` with a run that went well.
+Vercel asks for `/health` once an hour (`vercel.json`, "schedules"), and that deletes pictures from 25 days ago or earlier. The notice promises 28 at the most, so two days on which it fails do no harm. **Each call of `npm run site -- feedback`** deletes them too, and says how many it found. When it says that the daily look should have deleted some, look at Schedules. The day after the first version with it: Vercel > the project > Schedules must list `hourly` with a run that went well. (Before the site told you of reports it was `old-pictures`, once a day.)
 
 **After Supabase has paused the project, or after a backup was put back,** run `npm run site -- feedback` at once: it deletes the pictures that should be gone by then.
 
@@ -142,11 +168,13 @@ Vercel asks for `/health` once a day (`vercel.json`, "schedules"), and that dele
 | The database refused, with another code | [Postgres's list](https://www.postgresql.org/docs/17/errcodes-appendix.html) says what it means. A code such as `ENOTFOUND` or `ETIMEDOUT` means that there was no way to it |
 | The result holds a settings file, or a program part | Nothing was sent. The build has changed; a developer has to look |
 | `/health` answers 503 | The new version does not reach the database. Run `prepare` again, then `deploy` |
+| `/health` answers 500 | The new version ended at its start, most often because a setting at Vercel is wrong. If you have just set `LEAFPEEK_DISCORD_WEBHOOK`, copy the address at Discord once more: it begins with `https://discord.com/api/webhooks/`, with nothing before or after it. Then `deploy` again. The site is as it was |
 | `/news` does not name the new version | Vercel did not hand over the settings of the version |
 | Vercel has no `LEAFPEEK_CONTACT`, or `/privacy` does not say whom to write to | Run `prepare` again, then `deploy` |
 | `/sign-out` answers 404 or 413 | No form reaches the app, so nobody could sign in or out. Vercel hands a body on without its length, and the app refused it; a developer has to look |
 | **A stranger gets an answer** | Look at once at Vercel > the project > Settings > Deployment Protection. "Vercel Authentication" must be on: for all addresses but our own domains, or for All Deployments when the site is meant to be closed |
 | The project is not closed to strangers | The same. Nothing was sent |
+| NOTE: the message about something new did not go out | "Being told of something new", above |
 | NOTE: a rule of the firewall is missing, switched off or another, or Bot Protection or the firewall is off | The version goes online all the same. Set it as "Limits on requests" says |
 | NOTE: whether the firewall holds the rules could not be seen | The version goes online all the same. Look yourself: Vercel > the project > Firewall |
 | NOTE: the reader has so many files | Raise the number of requests in the rule `Reader files` at Vercel, in `scripts/site/firewall.ts` and on this page |

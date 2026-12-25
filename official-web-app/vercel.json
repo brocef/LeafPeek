@@ -5,6 +5,6 @@
   "installCommand": "",
   "buildCommand": "node scripts/build.mjs",
   "schedules": {
-    "old-pictures": { "schedule": "0 9 * * *", "path": "/health", "requestMethod": "GET" }
+    "hourly": { "schedule": "0 * * * *", "path": "/health", "requestMethod": "GET" }
   }
 }

@@ -82,7 +82,7 @@ chooser, and the page reads it there.
 - **How long the logs last:** we can look at them for about a day. How long the companies keep them for themselves, we do not know.
 - **An AI assistant from Anthropic may read the problems that you report,** to help find the fault: your words, the details that went with them, the picture if you added one, and when you sent them. So Anthropic receives them. It gets
   nothing else of your account, no idea that you suggest, and no problem that was sent before the site said so.
-- **Discord learns** that you sign in to LeafPeek, and when.
+- **Discord learns** that you sign in to LeafPeek, and when. A message there can also tell us that something new was sent to us: how many problems and ideas, and nothing of who sent them or what they say.
 - **Something can stay a little longer:** if you break off a sign-in half-way, a note of it, with passes from Discord, stays for about a day, and if you only delete your cookies, the entry for that browser stays until you sign out everywhere.
 - **It asks for no e-mail address** and has no password, no advertising and no visitor statistics.
 

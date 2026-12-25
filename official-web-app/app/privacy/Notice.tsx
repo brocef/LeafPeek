@@ -4,7 +4,7 @@ import { DataHere } from "./DataHere.tsx";
 
 // What is said here must be true for the code that goes online with it, and for what Vercel and Supabase keep (docs/design.md, "The privacy notice").
 // The tests kept.test.ts fail when something more is kept; whoever changes this text for that sets the day too.
-const CHANGED = "24 December 2026";
+const CHANGED = "25 December 2026";
 
 type Given = { contact: string | undefined };
 
@@ -92,7 +92,8 @@ function Official({ contact }: Given) {
           <li><b>Mostly in the USA.</b> Two companies run the site for us. <a href="https://supabase.com">Supabase</a> keeps the accounts and what you send us, in Oregon. Our program runs at <a href="https://vercel.com">Vercel</a>,
             in Oregon too. Your requests reach it through one of Vercel&apos;s computers near you, which can be in another country.</li>
           <li><b>Whoever runs LeafPeek</b> can see all of the above. No other player can.</li>
-          <li><b>Discord</b> learns that you sign in to LeafPeek, and when.</li>
+          <li><b>Discord</b> learns that you sign in to LeafPeek, and when. A message there can also tell us that something new was sent to us: how many problems and ideas, and nothing of who sent them or what they
+            say.</li>
           <li><b>An AI assistant from Anthropic</b> may read the problems that you report, to help us find the fault. It gets your words, the details that went with them, the picture if you added one, and when you sent them, and nothing else
             of your account. Anthropic thereby receives them. Here is <a href="https://www.anthropic.com/legal/privacy">Anthropic&apos;s privacy policy</a>. How long Anthropic keeps them, we do not know. An idea that you suggest is not given to it.</li>
           <li><b>This holds only for problems sent since this page and the form have said so.</b> Each of those carries a mark, which counts for its picture too. What was sent before has none, and we do not give it to the assistant.</li>
