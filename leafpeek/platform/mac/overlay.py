@@ -420,6 +420,12 @@ class MacCanvas(Canvas):
         return float(location.x), float(screens[0].frame().size.height - location.y)
 
     def show(self, window: GameWindow, shapes) -> None:
+        # What macOS hands out for a drawing is freed when this pool closes. Without one it stayed as long as LeafPeek ran: about 4 KB for
+        # each drawing, 10 times a second (`leafpeek.platform.mac.windows._window_list`). Its own windows and views are held by this canvas.
+        with objc.autorelease_pool():
+            self._show(window, shapes)
+
+    def _show(self, window: GameWindow, shapes) -> None:
         info = windows.window_info(window.id)
         if info is None or not info.get("kCGWindowIsOnscreen"):  # closed, minimised, or on another desktop
             self.hide()
