@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: On the game's overlay the Market Analyzer keeps the labels of rows that something
+  covers, if a count speaks for it
+stage: request
+priority: low

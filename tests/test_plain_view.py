@@ -361,6 +361,77 @@ def test_no_name_that_crosses_the_side_of_a_row_shows(name):
         assert row not in seen(over, name, place, "windows", "normal")[0], inside
 
 
+MARK = 5  # pixels: one more than an item's picture may cover of a gap
+CREAM = (212, 250, 250)  # as bright as the gap, and 35 off in one channel
+
+
+@pytest.mark.parametrize("ink", [BLACK, CREAM], ids=["black", "cream"])
+@pytest.mark.parametrize("name", ["player_shop", "shop"])
+def test_a_mark_on_any_line_of_the_gap_round_a_row_covers_it(name, ink):
+    """Each line by itself: above and below, on both sides, and between the picture and the text."""
+    pixels, place, _ = panel(name)
+    x, y = player_shop.ROW_PLACE[:2] if name == "player_shop" else next(iter(shop.PICTURE.values()))
+    row = place.x + x - 1, place.y + y + 2 * shop.PITCH - 2, v.TEXT_LEFT + v.TEXT_WIDE + 2, v.ROW_HIGH + 4
+    left, top, right = row[0] + 1, row[1] + 2, row[0] + row[2] - 1
+    marks = {f"row {at}": np.s_[top + at, left + 10:left + 10 + MARK] for at in (-2, -1, v.ROW_HIGH, v.ROW_HIGH + 1)}
+    columns = *range(left - 3, left), left + v.SLOT_WIDE, left + v.SLOT_WIDE + 1, *range(right, right + 5)
+    marks |= {f"column {at - left}": np.s_[top + 10:top + 10 + MARK, at] for at in columns}
+    assert row in v.pieces(pixels, name, place)
+    for which, mark in marks.items():
+        over = pixels.copy()
+        over[mark] = ink
+        assert row not in v.pieces(over, name, place), which
+
+
+@pytest.mark.parametrize("ink", [BLACK, CREAM], ids=["black", "cream"])
+@pytest.mark.parametrize("chosen", [False, True], ids=["beside a plain slot", "beside the chosen slot"])
+def test_a_mark_on_any_line_of_the_gap_round_a_slot_covers_it(chosen, ink):
+    """On the side towards another slot, whose blue frame lies over the far lines of the gap when it is the chosen one."""
+    pixels, place, _ = panel("inventory")
+    size, (across, down) = slots.SIZE, inventory.PITCH
+    x, y = place.x + 2 * across, place.y + inventory.FIRST[1] + 2 * down
+    if chosen:
+        choose(pixels, x, y)
+    rows, columns = np.s_[y + 10:y + 10 + MARK], np.s_[x + 10:x + 10 + MARK]
+    sides = {(x - across, y): [(rows, x - out) for out in range(1, across - size + 1)], (x + across, y): [(rows, x + size - 1 + out) for out in range(1, across - size + 1)],
+             (x, y - down): [(y - out, columns) for out in range(1, down - size + 1)], (x, y + down): [(y + size - 1 + out, columns) for out in range(1, down - size + 1)]}
+    shown = v.pieces(pixels, "inventory", place)
+    for (left, top), marks in sides.items():
+        slot = left - 1, top - 1, size + 2, size + 2
+        assert slot in shown
+        for mark in marks:
+            over = pixels.copy()
+            over[mark] = ink
+            assert slot not in v.pieces(over, "inventory", place), (left - x, top - y, mark)
+
+
+@pytest.mark.parametrize("at", [8, 19, 30])
+@pytest.mark.parametrize("line", [-2, slots.SIZE - 1], ids=["first light line", "last light line"])
+@pytest.mark.parametrize("ink", [BLACK, (218, 119, 224)], ids=["black", "as bright, in another colour"])
+def test_one_wrong_pixel_in_the_chosen_slot_s_frame_covers_it(line, at, ink):
+    """Anywhere along the stretch in which all three lines can be seen."""
+    pixels, place, _ = panel("inventory")
+    x, y = place.x + 2 * inventory.PITCH[0], place.y + inventory.FIRST[1] + 2 * inventory.PITCH[1]
+    choose(pixels, x, y)
+    slot = x - 1, y - 1, slots.SIZE + 2, slots.SIZE + 2
+    assert slot in v.pieces(pixels, "inventory", place)
+    for pixel in ((y + line, x + at), (y + at, x + line)):
+        over = pixels.copy()
+        over[pixel] = ink
+        assert slot not in v.pieces(over, "inventory", place)
+
+
+def test_a_stretch_of_the_scroll_track_is_shown_only_when_it_is_higher_than_a_line_of_text():
+    pixels, place, _ = panel("player_shop")
+    left, top, width, height = player_shop.TRACK
+    x, y = place.x + left, place.y + top
+    for high, number in ((11, 0), (12, 1)):
+        over = pixels.copy()
+        first = height - high  # below the handle
+        over[y:y + first, x:x + width] = BLACK
+        assert [part for part in v.pieces(over, "player_shop", place) if part[0] == x and part[2] == width and y <= part[1] < y + height] == [(x, y + first, width, high)] * number
+
+
 def test_no_single_line_of_a_window_is_shown_that_looks_like_the_scroll_track():
     """A window with a ground of nearly the track's grey lies over its right half, and in two lines a white letter stands just where the track is lighter."""
     pixels, place, _ = panel("player_shop")

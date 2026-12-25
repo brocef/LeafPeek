@@ -53,3 +53,7 @@ The owner's request in chat, 2026-12-13. No blocker (the owner, 2026-12-13): it 
   — the shape a new plugin takes.
 - leafpeek.work/2026-12-13-a-test-that-sorts-every-reading-s-value-names-into-the-player-s-own-or-withheld-so-a-new-reader-must-choose
   and design open question 14 — sending players' names and counts to party members is a privacy question.
+
+## Added 2026-12-24: slots that something covers
+
+How a covered slot may be shown from memory, and when it no longer holds, is settled in `spec/inventory-and-npc-shop.md` of the item `2026-12-23-plugins-keep-showing-what-was-read-before-while-something-covers-it-…`. **The first of two items that is built takes those rules into a helper for all plugins:** this one, or `2026-12-08-market-analyzer-overlay-the-market-value-of-the-inventory-item-under-the-mouse-…`. Here a covered count is shown with its age, and is not added to the party's total as if it were new.
