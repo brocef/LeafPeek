@@ -146,6 +146,15 @@ def _halved(pixels: np.ndarray, down: int, across: int) -> np.ndarray:
     return cv2.resize(pixels[down:down + 2 * height, across:across + 2 * width], (width, height), interpolation=cv2.INTER_AREA)
 
 
+def _every_other(pixels: np.ndarray) -> np.ndarray:
+    """`pixels[::2, ::2]` as an array of its own. OpenCV's nearest pixel of a picture halved exactly is each block's first one, and it takes 0.1 ms at
+    2560 x 1440 where NumPy takes 2.4 (measured 2026-12-25). A side with an odd number of pixels is not halved exactly."""
+    height, width = pixels.shape[:2]
+    if height % 2 or width % 2 or not pixels.size:
+        return pixels[::2, ::2].copy()
+    return cv2.resize(pixels, (width // 2, height // 2), interpolation=cv2.INTER_NEAREST)
+
+
 @dataclass(frozen=True)
 class Decided:
     """The size a full-size picture shows the interface at, and the picture with it at its normal size."""
@@ -160,7 +169,7 @@ def decided_start(pixels: np.ndarray, status_bar: PanelDefinition | None) -> Dec
     """Whether the interface is doubled in this full-size picture, and where its blocks begin. Without the status bar's panel only an exact
     double is known."""
     if _scale(pixels) == 2:
-        return Decided(np.ascontiguousarray(pixels[::2, ::2]), (0, 0), True, None)
+        return Decided(_every_other(pixels), (0, 0), True, None)
     normal = pixels.view()
     normal.flags.writeable = False
     if pixels.shape[0] < 1440 or status_bar is None:
@@ -246,7 +255,7 @@ def interface(pixels: np.ndarray, area: ReadArea) -> np.ndarray:
     averaged otherwise. The two differ where blocks are not exact copies, as over the game's world."""
     if area.scale == 1:
         return pixels
-    return np.ascontiguousarray(pixels[area.down::2, area.across::2]) if area.exact else _halved(pixels, area.down, area.across)
+    return _every_other(pixels[area.down:, area.across:]) if area.exact else _halved(pixels, area.down, area.across)
 
 
 def corner(area: ReadArea) -> tuple[int, int]:

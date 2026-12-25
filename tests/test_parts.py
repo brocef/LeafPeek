@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 import pytest
 
-from leafpeek.engine.analysis import _halved, _scale
+from leafpeek.engine.analysis import _every_other, _halved, _scale
 from leafpeek.frames import parts
 from leafpeek.frames.parts import Head, Held, Parts, Refused, checksum, numbered, pixels_of
 from parts_pictures import only, rebuilt
@@ -490,3 +490,14 @@ def test_a_rebuilt_picture_passes_the_test_for_a_double():
     held.full(np.zeros((1440, 2560, 3), np.uint8))
     full, _ = give(held, Sender(start=(0, 0)).first(noise(1, (1280, 720))))
     assert _scale(full) == 2
+
+
+@pytest.mark.parametrize("down, across", [(0, 0), (1, 0), (0, 1), (1, 1)])
+def test_every_other_pixel_is_what_numpy_s_steps_take(down, across):
+    """OpenCV takes them where both sides are even. Also from a part of a larger picture, whose rows do not lie side by side in memory."""
+    random = np.random.default_rng(1)
+    for height, width in [(1, 1), (2, 2), (1440, 2560), (1441, 2560), (1440, 2561), *random.integers(1, 700, (60, 2)).tolist()]:
+        larger = random.integers(0, 256, (height + 3, width + 5, 3), np.uint8)
+        for pixels in (larger[down:down + height, across:across + width], larger[down:, across:]):
+            taken = _every_other(pixels)
+            assert np.array_equal(taken, pixels[::2, ::2]) and taken.flags.c_contiguous and not np.shares_memory(taken, larger)
