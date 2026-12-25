@@ -116,10 +116,11 @@
 .lp-table-row[aria-disabled="true"] { cursor: default; opacity: var(--dimmed); }
 .lp-detail > td { background: var(--understory); padding: var(--s4) var(--s5); }
 /* What is under a row takes the width of the table's part in view, stays there when the table is scrolled sideways, and never widens
- * the table: a wide table in it scrolls by itself. 100cqw is that width, of a table with an open row. When a window is made narrower
+ * the table: a wide table in it scrolls by itself. 100cqw is that width, of a table with an open row; such a table gives what is around it
+ * no width of its own content, so it is given one for a place that is only as wide as what is in it. When a window is made narrower
  * with a row open, Chromium can leave such a table's scroll bar out of the row's height until the row is laid out again; hiding what
  * overflows below keeps it from adding a second, upright bar. */
-.lp-table:has(> table > tbody > .lp-detail) { container-type: inline-size; }
+.lp-table:has(> table > tbody > .lp-detail) { container-type: inline-size; contain-intrinsic-inline-size: calc(var(--s8) * 8); }
 .lp-detail > td > .lp-part { contain: inline-size; position: sticky; left: var(--s5); max-width: calc(100cqw - 2 * var(--s5)); }
 .lp-detail .lp-table { overflow-y: hidden; }
 .lp-empty { color: var(--lichen); padding: var(--s4); }

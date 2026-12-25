@@ -138,7 +138,7 @@ it("draws names and titles with HTML in them as text", () => {
 });
 
 it("shows what is opened under a row in the part of the table that is in view, however wide the table is", () => {
-  withStyles(); // the places themselves need a real browser: the work item's implement round has them
+  withStyles(); // the places themselves need a real browser: tests/test_opened_row_in_browser.py measures them
   page("no shop");
   const table = rowOf(ITEMS, "Meat").closest(".lp-table")!;
   const measured = () => getComputedStyle(table).getPropertyValue("container-type");
@@ -148,8 +148,6 @@ it("shows what is opened under a row in the part of the table that is in view, h
   const part = getComputedStyle(under(rowOf(ITEMS, "Meat"))!.querySelector(":scope > td > .lp-part")!);
   const cell = getComputedStyle(under(rowOf(ITEMS, "Meat"))!.querySelector(":scope > td")!);
   expect([part.position, part.left]).toEqual(["sticky", cell.paddingLeft]);
-  // jsdom measures no container, so the width is read from the rule: the cell's own padding lies on both sides
-  expect(readFileSync(join(REPOSITORY, "web", "library", "src", "styles.css"), "utf-8")).toMatch(/^\.lp-detail > td > \.lp-part \{.* max-width: calc\(100cqw - 2 \* var\(--s5\)\); \}$/m);
 });
 
 it("does not let an item opened under a row make the row's own table wider, so its columns stay in view", () => {
