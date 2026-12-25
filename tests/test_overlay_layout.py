@@ -2798,10 +2798,11 @@ def test_the_line_lies_over_no_card_and_not_over_the_settings_window():
     dock = surfaces(screen.now(picture=PICTURE))[-1]
     under = unread_line(screen.now(picture=PICTURE))[1]
     assert under.y > dock.y + dock.height
-    screen._places["One"] = (dock.x / screen.scale, (dock.y + dock.height + 6) / screen.scale)
+    size = "x".join(map(str, PICTURE))
+    screen._own.places[size] = {"One": (dock.x / screen.scale, (dock.y + dock.height + 6) / screen.scale)}
     beside = unread_line(screen.now(picture=PICTURE))[1]
     assert beside.x >= dock.x + dock.width
-    del screen._places["One"]
+    del screen._own.places[size]
     assert unread_line(screen.now(picture=PICTURE))[1] == under
     screen.press("Settings", PICTURE)
     assert unread_line(screen.now(picture=PICTURE))[1].x >= dock.x + dock.width
