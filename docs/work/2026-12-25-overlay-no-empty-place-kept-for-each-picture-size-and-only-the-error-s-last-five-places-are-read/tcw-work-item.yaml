@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: 'Overlay: no empty place kept for each picture size, and only the error''s
+  last five places are read'
+stage: review
+priority: low

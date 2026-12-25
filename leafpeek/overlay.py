@@ -423,7 +423,7 @@ class Overlay:
     def _told(self, error: Exception) -> list[Shape]:
         """The error as the only shape. Called while it is handled; logged once, until another one comes or a drawing goes well."""
         text = f"{type(error).__name__}: {error}"
-        where = ", ".join(f"{Path(at.filename).name}:{at.lineno}" for at in traceback.extract_tb(error.__traceback__)[-5:])
+        where = ", ".join(f"{Path(at.filename).name}:{at.lineno}" for at in traceback.extract_tb(error.__traceback__, limit=-5))
         logged = text if self._log_words else f"{type(error).__name__} at {where}"
         if logged != self._error:
             if self._log_words:
