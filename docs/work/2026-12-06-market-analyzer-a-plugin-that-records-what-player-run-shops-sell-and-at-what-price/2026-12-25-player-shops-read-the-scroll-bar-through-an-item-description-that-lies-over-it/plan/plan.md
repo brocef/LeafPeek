@@ -33,8 +33,9 @@ Done when the two pictures equal every pixel of the thumb in the pieces of step 
 Files: `leafpeek/builtin/shop_bar.py` (new), `tests/test_shop_bar.py` (new).
 
 - `place(bar) -> int | None`, on the bar's 239 rows and 25 columns, with nothing of the window around it.
-- The spec's design 1 as constants with their measurements beside them: the ways a pixel is seen (`GROUND`, `PANEL`), the limits for exact and for browser's pixels, `LEAST` 60, `AGAINST` 8, `AHEAD` 20, `BESIDE` 3, `PLAIN` 250, `ARROW_SEEN` 100.
-- The colours of the thumb seen in each way are worked out once and kept (`functools.cache`), and the counts are taken over all places at once.
+- The spec's design 1 as constants with their measurements beside them: the ways a pixel is seen (`GROUND`, `PANEL`), the limits for exact and for browser's pixels, `LEAST` 60, `AGAINST` 8, `AHEAD` 20, `BESIDE` 3, `ARROW_SEEN` 100.
+- No side column may be without a pixel that fits the track, in plain sight or not: so no `PLAIN` limit is needed (criterion 11).
+- **Written for speed,** since a browser's own Python is the slowest place it runs: the colours of the thumb seen in each way are worked out once and kept (`functools.cache`), each colour is looked for once in the whole track, and the counts are taken over all 187 places at once.
 - It is a file of its own, so that it can be tested alone. Nothing uses it yet.
 
 Tests: criteria 3, 4, 6, 7 (its part here), 8 and 11; every one of the 187 places under each of the 12 boxes; the pieces of step 1; and the dialog over each place.
@@ -47,20 +48,23 @@ Files: `leafpeek/builtin/player_shop.py` (`_scrolled` and the docstring), `tests
 - `_scrolled` asks today's rule first and the new one only where that gives nothing. A short list is told as today, before the new rule.
 - The expected values that change are those the spec names, and no other. Each gets the true place, and each of those tests keeps a case that stays unread: a solid cover over the thumb.
 - `test_remembered_on_real_pictures.NUMBERED` also takes a number with a question mark (`10?.`), which the Debugger writes when only the last page is known.
-- `git diff` shows no change under `leafpeek/plugins/` and `leafpeek/helpers/` (criterion 13).
+- `git diff` shows no change under `leafpeek/plugins/` and `leafpeek/helpers/` in this step (criterion 13).
 
 Done when the near files pass, `tests/test_reader_in_browser.py` among them, run and not skipped (`-rs`).
 
 ## 5. What the plugins get out of it
 
-Files: `tests/test_market_checks.py`, `tests/test_shop_slots.py`. No product code.
+Files: `leafpeek/plugins/market_analyzer/visits.py`, `tests/test_market_own_rows.py`, `tests/test_market_checks.py`, `tests/test_shop_slots.py`.
+
+- **The sale that would be lost (criterion 14, the spec's design 8).** `_at_top` keeps what was last read at each place until that place is read again. First the test: a sold row covered in every other picture. Then made-up runs of pictures through the visits
+  before and after: the same rows read give the same sales. This is the only change to a plugin's code.
 
 - Criterion 9: a hover on page 2 with the bar under the box stores its check with its slot.
 - Criterion 10: fault C with the bar read, and, as today, with it hidden by a solid cover.
 - Fault B as it is today, so that the item that has it finds a test to turn round.
 - A page turned while the box is open: the first picture with the new bar and unread rows ties nothing to the old page.
 
-If a test here asks for a change in a plugin, stop: the spec says that none is needed.
+If a test here asks for another change in a plugin, stop: the spec says that none is needed.
 
 ## 6. Measure again with the built code
 
@@ -68,11 +72,22 @@ Files: `tools/measure_shop_bar.py` (new), `tests/test_measure_shop_bar.py` (new)
 
 - **Real pictures:** folders in, counts out: places read with today's rule alone, with both, and those that differ. With `--truth FILE` it compares with known places. It never prints a name.
 - **Made-up ones:** `--made N` for boxes, hands, solid covers and covers of the whole track, with today's rule beside it.
-- Criteria 1, 2, 5 and 12. The time is taken with nothing else running.
+- Criteria 1, 2, 5 and 12, **with the built rule, which compares all 187 places,** and not with the trial, which compared the best 12. The time is taken with nothing else running.
+- **Time in a browser's own Python,** with the Chromium and the downloads that `tests/test_reader_in_browser.py` uses. The aim is 10 ms a picture; the round says what it is.
+- The tool has to run on Windows as it is: only `leafpeek`, NumPy and OpenCV, no path of the Mac in it.
 
-The numbers go into the item's `implement/round-1.md`, and into the documents of step 7.
+The numbers go into the item's `implement/round-1.md`, and into the documents of step 8.
 
-## 7. Documentation Sync
+## 7. The recordings on Windows, before the merge
+
+**The merge waits for this step.** No picture from there had a part in the limits, and no exact picture of a box from Windows has been measured. The orchestrator has it run by the Windows session, on this branch, in one line, with `FOLDER` a folder of recorded pictures:
+
+    .venv\Scripts\python tools\measure_shop_bar.py FOLDER
+
+- It counts the places read with today's rule alone and with both, and those that differ. Any that differ stop the merge.
+- `--list` names each picture whose place is new, with the place, so that a person can look at it.
+
+## 8. Documentation Sync
 
 - `docs/design.md` **[Design-Decision]:** the paragraph on the player shop's scroll bar (section 10's reader list); section 8's known limit "A description hides the bar"; and the two places of section 12.5 that say the same.
 - `docs/compatibility.md` **[Compatibility]:** the lines for player shops from Chrome on Windows (places read, and what stays unread) and from Chrome on a Mac.
@@ -88,7 +103,7 @@ The numbers go into the item's `implement/round-1.md`, and into the documents of
 
 ## Verification that tests cannot give
 
-- **Windows, own capture:** the recorded shops there, on main and on this branch, with `tools/measure_shop_bar.py`. No exact picture of a box from Windows has been measured. The Windows session does it before the merge.
+- **Windows, own capture:** step 7.
 - **A browser with the mouse on the thumb,** and a five-page shop: no picture of either exists. The quality check covers the first.
 - **In play:** the comment "QA plan" on this item.
 - One full run of the tests before the merge, then `leafpeek check-rules leafpeek/` and `tcw validate`.
