@@ -64,11 +64,11 @@ class _Panel:
         area = self.cut(part)
         return area is not None and bool(near(area, *its, channel=channel).all())
 
-    def closed(self, line: Rect, *its: Colour) -> bool:
+    def closed(self, line: Rect, *its: Colour, channel: int = CHANNEL) -> bool:
         """Whether this line has only these colours, but for one break of at most BREAK pixels away from its ends: there a large item's own picture reaches over it. When it is more than one pixel
         wide, the breaks in all of its width count together."""
         area = self.cut(line)
-        return area is not None and _one_break((~near(area, *its)).any(axis=0 if line[3] < line[2] else 1))
+        return area is not None and _one_break((~near(area, *its, channel=channel)).any(axis=0 if line[3] < line[2] else 1))
 
     def edged(self, part: Rect) -> bool:
         """Whether a slot itself begins just inside this part's edges, with its own dark line above and on the left, and its ground on the right and below. A window with the gap's own colour could
@@ -122,6 +122,8 @@ def _picture(name: str) -> np.ndarray:
 # --- The inventory ---
 
 GAP = slots.FRAME  # between the slots, and between the rows of a shop
+# How far the gap may be from its colour, in the channel farthest off. As far as CHANNEL a pale ink, such as a light cream, would pass for the gap, and a name in it would break nothing.
+GAP_CHANNEL = 20
 SLOT_LINE = (193, 201, 206), (191, 202, 204)
 LIGHTER = 236  # the gap is 246 bright, and the slot's ground 222
 COUNT_FROM = slots.DIGITS_TOP - 1  # the first row that the count's outline can have
@@ -182,7 +184,7 @@ def _gap(panel: _Panel, lines: list[Rect], frame: tuple[Colour, ...]) -> bool:
     areas = [panel.cut(line) for line in lines]
     if any(area is None for area in areas):
         return False
-    plain = [~near(area, GAP).reshape(-1) for area in areas]
+    plain = [~near(area, GAP, channel=GAP_CHANNEL).reshape(-1) for area in areas]
     beside = [*plain[:-2], ~near(areas[-2], *frame).reshape(-1), ~near(areas[-1], *CHOSEN).reshape(-1)]
     return any(_one_break(np.any(broken, axis=0)) for broken in (plain, beside))
 
@@ -230,9 +232,9 @@ def _row(panel: _Panel, x: int, y: int, ink: Colour, npc: bool = False) -> bool:
     """Whether the gap all round the row and between its picture and its text is there, the row's own edges stand inside it, and nothing but text on the row's own colour is in the box."""
     wide, down, text = TEXT_LEFT + TEXT_WIDE + 2, ROW_HIGH + 2, (x + TEXT_LEFT, y, TEXT_WIDE, ROW_HIGH)
     outside = (x - 1, y - 2, wide, 1), (x - 1, y + ROW_HIGH, wide, 2), (x - GAP_LEFT, y - 1, GAP_LEFT - 1, down), (x + TEXT_LEFT + TEXT_WIDE, y - 1, GAP_RIGHT, down)
-    if not all(panel.closed(line, GAP) for line in outside):
+    if not all(panel.closed(line, GAP, channel=GAP_CHANNEL) for line in outside):
         return False
-    if all(panel.closed(line, GAP) for line in ((x - 1, y - 1, wide, 1), (x - GAP_LEFT, y - 1, GAP_LEFT, down), (x + SLOT_WIDE, y - 1, 2, down))):
+    if all(panel.closed(line, GAP, channel=GAP_CHANNEL) for line in ((x - 1, y - 1, wide, 1), (x - GAP_LEFT, y - 1, GAP_LEFT, down), (x + SLOT_WIDE, y - 1, 2, down))):
         looks = ((ink,), (shop.PLAIN,)), (((shop.INK,) * 3, shop.WHITE), shop.SELECTED)
         return panel.edged((x, y, SLOT_WIDE, ROW_HIGH)) and any(_only_text(panel.cut(text), *its, npc) for its in looks)
     # A sold row is as light as the gap. Its text's box has a darker line on the right and at the bottom, and its slot at the bottom.
@@ -261,7 +263,7 @@ def _rows(panel: _Panel, x: int, top: int, ink: Colour, npc: bool = False) -> It
         if _row(panel, x, y := top + row * shop.PITCH, ink, npc):
             wide = TEXT_LEFT + TEXT_WIDE + 2
             yield x - 1, y - 2, wide, ROW_HIGH + 4
-            if panel.has(part := (x - 1 + wide, y - 2, shop_rows.BESIDE, ROW_HIGH + 4), GAP):  # by which a reader tells that nothing covers the row
+            if panel.has(part := (x - 1 + wide, y - 2, shop_rows.BESIDE, ROW_HIGH + 4), GAP, channel=GAP_CHANNEL):  # by which a reader tells that nothing covers the row
                 yield part
 
 
