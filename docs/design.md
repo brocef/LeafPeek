@@ -414,6 +414,8 @@ assume the picture is clean.
   only window while the game starts), the window layer is not used (it changes between runs),
   and the largest match wins. The window's bounds include the macOS title bar, which the frame source leaves
   out.
+- **What macOS hands out** is freed at once: asking for the window list, and each drawing of the overlay, have an "autorelease pool" of their own (a scope at whose end macOS frees what it
+  handed out in it). A program that closes none keeps it all: about 290 MB an hour for an overlay with six buttons, 29 for the engine, and 240 while the game was looked for (measured 2026-12-25).
 - **Taking pictures**: ScreenCaptureKit, Apple's current screen-capture system, through the PyObjC bindings.
   Its single-picture call captures one window alone, at the screen's real-pixel size and in the sRGB colour space. On
   a Retina screen the source then keeps one pixel of each 2 × 2 block, finding for each picture whether the blocks
@@ -854,6 +856,14 @@ was made for the player's browser, where Python runs as WebAssembly and reading 
 - **Near colours** (`colours.restored`, `in_inks`): the channels are tested first, and brightness is worked out only for the pixels left. It is worked out channel by channel (`colours._bright`), never as a matrix
   product: NumPy can round the last bit of that otherwise for one pixel than for many, and a pixel exactly at a limit would then get its colour by how many others are tested with it.
 
+**The third round of 2026-12-25** (work items `2026-12-25-faster-third-round-every-other-pixel-the-status-bar-s-texts-and-the-gain-messages-and-no-memory-left-behind` and
+`2026-12-24-the-gain-messages-read-a-little-faster-two-shortcuts-with-the-same-answers`) was made for LeafPeek's own capture. Every answer stayed the same:
+
+- **Every other pixel** of an interface at exactly double size is taken by OpenCV (`analysis._every_other`): 0.1 ms at 2560 × 1440, where NumPy took 2.4, and learning took it a second time.
+- **The exact search** tests its second pixel over the whole picture only where the first one leaves more than 1,000 places (`find.FEW`).
+- **The gain messages:** one multiplication asks all 21 phrases at once, and the exact check decides on those it leaves. An item's last bracket is asked for before the whole line is worked out.
+- **A browser's white line** of a description is looked for channel by channel.
+
 Learning is left out for such pictures, but items learned from the game's own pictures can name items in them (section 6.5, "Learning"). With nothing open, the tolerant searches add 4 to 5 ms to a picture (4.2 to 4.75 ms measured on the nine Chrome pictures, against a limit of 5 ms; most of it is the title's and the coin's searches); looking for other panels
 only in the halved picture, once the status bar is found only there, saves more than that. The interface at normal size, where
 these windows' one-pixel text loses its colour, is its own work item.
@@ -1011,7 +1021,7 @@ before, and of the inventory's slots 69 to 100%. Whole panels are not (measured 
   one picture at most. At 1280 × 720 they take 10.1 MB together, or 7.4 when it is the same picture.
 
 Marked are a slot of the inventory, a row of the NPC shop, a row of the player shop, the search for the pointer's hand, in a window and in each of its blocks, and the letters of the minimap's
-title: skipping those was not worth it on the desktop (0.8 to 1.4 ms, measured on 2026-12-19), but a full title takes 10 ms in a browser. The seller of a player shop is not, because refused names
+title: skipping those was not worth it on the desktop (0.8 to 1.4 ms, measured on 2026-12-19), but a full title takes 10 ms in a browser. Since 2026-12-25 the status bar's job and name are marked too, which took 0.8 ms of each picture. The seller of a player shop is not, because refused names
 are counted at every picture. A reader whose letters take long may still keep the last
 texts by their exact ink, as the NPC shop and the descriptions do (work item 2026-12-06-read-the-minimap-title-only-when-it-changes).
 

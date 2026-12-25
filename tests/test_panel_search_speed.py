@@ -369,6 +369,11 @@ def test_white_by_whole_numbers_is_the_line_s_white():
     for low in (0, 190, 225, 238):
         area = rng.integers(low, 256, (40, 700, 3), np.uint8)
         assert np.array_equal(d._as_white_as_the_line(area), d._is(colours.in_inks(area, (d.N_LINE,)), d.WHITE))
+    one_channel = np.full((3, 256, 3), 255, np.uint8)  # each channel alone at every value: a red of 192 is bright enough, and too far off
+    for channel in range(3):
+        one_channel[channel, :, channel] = np.arange(256)
+    white = d._as_white_as_the_line(one_channel)
+    assert np.array_equal(white, d._is(colours.in_inks(one_channel, (d.N_LINE,)), d.WHITE)) and white[2, 195] and not white[2, 194]
     assert d._as_white_as_the_line(np.zeros((0, 5, 3), np.uint8)).shape == (0, 5)
 
 
