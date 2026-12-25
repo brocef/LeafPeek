@@ -617,3 +617,24 @@ def test_the_same_picture_given_again_through_the_engine_tells_each_message_once
         told += [e for e in engine.process(Observation(at, frame.window, pixels.copy(), None)) if e.kind == "exp_received"]
     assert [e.data["amount"] for e in told] == [11, 11]
     assert engine.state.picture_time == 4.0 and engine.state.snapshot()["level"].read_at == 4.0
+
+
+def test_all_phrases_asked_at_once_give_the_same_difference_as_one_by_one():
+    """How much brighter each phrase's ink is than its shadow. The sums differ in their last digits only, far less than the 1 that `_phrase` leaves for it."""
+    random = np.random.default_rng(4)
+    for line in (random.uniform(0, 255, (gain_messages.ROWS, gain_messages.WIDTH)), np.full((gain_messages.ROWS, gain_messages.WIDTH), 255.0)):
+        at_once = gain_messages._brighter() @ line.reshape(-1)
+        one_by_one = [line[layout.ink].mean() - line[layout.shadow].mean() for layout in gain_messages._layouts()]
+        assert len(one_by_one) == 21 and np.allclose(at_once, one_by_one, rtol=0, atol=1e-6)
+
+
+def test_the_exact_check_decides_whatever_the_quick_one_lets_through(monkeypatch):
+    """A line just under the limit is let through by the first and refused by the second, and one just over it is read."""
+    layout = next(one for one in gain_messages._layouts() if (one.kind, one.digits) == ("exp", 2))
+    asked = []
+    monkeypatch.setattr(gain_messages, "_in_range", lambda pixels, colour, strength: asked.append(1) or np.zeros(pixels.shape[:-1], bool))
+    for difference, reached in ((49.5, False), (50.5, True)):
+        asked.clear()
+        line = np.full((gain_messages.ROWS, gain_messages.WIDTH, 3), 130.0)
+        line[layout.ink] += difference
+        assert gain_messages._phrase(line) is None and bool(asked) is reached, difference
