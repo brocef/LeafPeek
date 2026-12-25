@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: 'Market Analyzer: a stack of throwing stars counts as one item in prices, however
+  many stars it holds'
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
