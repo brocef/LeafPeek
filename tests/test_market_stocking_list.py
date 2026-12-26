@@ -158,3 +158,25 @@ def test_a_page_between_the_two_that_were_seen_is_put_between_them():
     assert listed.known() == rows[:6] + rows[12:]  # nothing says yet that there is another page
     show(listed, rows, 1)
     assert listed.known() == rows and listed.certain()
+
+
+def test_a_list_with_a_row_that_never_was_read_is_not_known():
+    rows, listed = [row(name) for name in "ABC"], Listed()
+    show(listed, rows, 0, cover={1})
+    show(listed, rows, 0, cover={1})
+    assert listed.known() is None and not listed.certain()
+    show(listed, rows, 0)
+    assert listed.known() == rows and listed.certain()
+
+
+def test_the_thumb_s_place_says_that_a_list_has_more_pages_than_were_seen():
+    """The second of four pages has the thumb at a third of the bar, and not at its middle, so it is not the one page between the first and the last."""
+    rows, listed = [row(f"Item {k}") for k in range(20)], Listed()
+    show(listed, rows, 0)
+    show(listed, rows, 3)
+    assert listed.known() == rows[:6] + rows[18:]
+    show(listed, rows, 1)
+    assert listed.known() is None
+    for number in (0, 2, 3):
+        show(listed, rows, number)
+    assert listed.known() == rows and listed.certain()
