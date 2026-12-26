@@ -7,3 +7,4 @@
 ## For plugin authors
 
 - A new value, `minimap_bottom`, says where the open minimap ends below, and the view that displays get has it too, in pixels of the picture. It is not announced as an event.
+  In a browser's pictures it is read only with the game at double size.
