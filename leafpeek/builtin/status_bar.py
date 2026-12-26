@@ -113,16 +113,17 @@ def titled_windows(width: int, height: int) -> list[tuple[int, int]]:
 def default_scales(width: int, height: int) -> list[DefaultScale]:
     """Each scale at which UI Size Default can draw the badge in a picture of this size. In a window with its title bar the game lies at the picture's
     bottom, and its own height gives the scale. Any other picture is the game's alone: windowed at the picture's own size, or in full screen at a
-    resolution stretched by the smaller of the two ratios and centred. The scales LeafPeek reads, 1 and 2, are left out."""
-    if windows := titled_windows(width, height):
-        ways = [(dots * max(1.0, h / 768), float(height)) for h, dots in windows]
-    else:
+    resolution stretched by the smaller of the two ratios and centred. A few whole screens have the size of a window with its title bar (1920 x 1243 of
+    a MacBook Air), so both are tried, but for windows of 768 tall or less, where Default reads. The scales LeafPeek reads, 1 and 2, are left out."""
+    windows = titled_windows(width, height)
+    ways = [(dots * max(1.0, h / 768), float(height)) for h, dots in windows]
+    if all(h > 768 for h, _ in windows):
         stretches = [(h, min(width / w, height / h)) for w, h in ((width, height), *GAME_SIZES) if w <= width and h <= height]
-        ways = [(stretch * max(1.0, h / 768), (height + h * stretch) / 2) for h, stretch in stretches]
-    found: dict[float, DefaultScale] = {}
+        ways += [(stretch * max(1.0, h / 768), (height + h * stretch) / 2) for h, stretch in stretches]
+    found: dict[tuple[float, int], DefaultScale] = {}  # by scale and place: the two kinds above can share a scale
     for scale, bottom in ways:
         if abs(scale - 1) >= 0.01 and abs(scale - 2) >= 0.01:
-            found.setdefault(round(scale, 4), DefaultScale(scale, width / 2 - (512 - 125) * scale, bottom - 24 * scale))
+            found.setdefault((round(scale, 4), round(bottom)), DefaultScale(scale, width / 2 - (512 - 125) * scale, bottom - 24 * scale))
     return list(found.values())
 
 
@@ -198,7 +199,7 @@ class DisplayModeCount:
             self._count += 1
             if self._count >= PICTURES and not self._notice:
                 self._notice = began = NOTICE
-                scales = tuple(round(one.scale, 4) for one in default_scales(pixels.shape[1], pixels.shape[0]))
+                scales = tuple(dict.fromkeys(round(one.scale, 4) for one in default_scales(pixels.shape[1], pixels.shape[0])))
         elif reason not in NOT_SEEN:
             ended = self.clear() or ended
         public = "unsupported_display_mode" if self._notice else "display_mode_unknown"

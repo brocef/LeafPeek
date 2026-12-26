@@ -525,7 +525,7 @@ def _default_window(width=1920, height=1080):
 
 def _default_full_screen(resolution, screen=(1800, 1168), filtered=False):
     """UI Size Default in full screen: the game's picture at its resolution stretched to the screen and centred."""
-    game = frame_with("level-41", *resolution).pixels
+    game = _default_window(*resolution) if resolution[1] > 768 else frame_with("level-41", *resolution).pixels
     stretch = min(screen[0] / resolution[0], screen[1] / resolution[1])
     size = (round(resolution[0] * stretch), round(resolution[1] * stretch))
     drawn = cv2.resize(game, size, interpolation=cv2.INTER_LINEAR)
@@ -631,6 +631,17 @@ def test_no_other_scale_is_tried_in_a_window_where_default_reads(size, dots):
                                     (2880, 1800), (2880, 1864), (3024, 1964), (3456, 2234), (3840, 2400), *status_bar.GAME_SIZES], ids=lambda size: f"{size[0]}x{size[1]}")
 def test_a_whole_screen_is_not_taken_for_a_window_with_a_title_bar(screen):
     assert status_bar.titled_windows(*screen) == []
+
+
+@pytest.mark.parametrize("resolution", [(w, h) for w, h in status_bar.GAME_SIZES if w <= 1920 and h <= 1200], ids=lambda size: f"{size[0]}x{size[1]}")
+@pytest.mark.parametrize("screen", [(1920, 1243), (3840, 2486)], ids=lambda size: f"{size[0]}x{size[1]}")
+def test_a_whole_screen_of_the_size_of_a_window_with_a_title_bar_is_tried_as_both(screen, resolution):
+    """A 15-inch MacBook Air's screen at "More Space", and its Retina picture: as tall as a window of 1920 x 1200 with a title bar of 43 rows."""
+    assert status_bar.titled_windows(*screen)
+    assert status_bar.other_scale(_default_full_screen(resolution, screen))[0] > 0.95
+    height, dots = screen[1], screen[0] // 1920
+    ideal = _with_title_bar(_ideal_window(1920 * dots, 1200 * dots), height - 1200 * dots)
+    assert status_bar.other_scale(ideal)[0] < status_bar.OTHER_SCALE
 
 
 def test_the_filtered_badge_is_drawn_as_the_filter_draws_it():
