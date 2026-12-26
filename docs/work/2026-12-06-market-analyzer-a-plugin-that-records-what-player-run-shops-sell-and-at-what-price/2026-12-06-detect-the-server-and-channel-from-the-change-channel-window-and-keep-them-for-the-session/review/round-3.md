@@ -14,4 +14,9 @@ The orchestrator read the last code of each part in full and accepts it. They wr
 
 **Part B is open:** the channel stays held back until a change of channel in the game is recorded (`tasks/change-channel.yaml`). So the item stays at implement.
 
-The full suites of both computers are added here before the merge.
+## The full runs at edcc6270
+
+- **Mac:** 17,361 passed, 257 skipped; timing 152 passed, 2 skipped.
+- **Windows:** 16,975 passed, 627 skipped; timing 150 passed, 5 skipped.
+- **Each computer lacks some recordings:** the login at 1366 x 768 is tested on the Mac alone, 2560 x 1440 on Windows alone.
+- **The Market Analyzer on the owner's records on the Windows PC,** no visit with a world: 50,144 values, 1,084 visits written anew and 20,000 made-up steps, all as before the change.

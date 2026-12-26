@@ -1,3 +1,8 @@
+---
+verdict: accepted
+judges: 1
+---
+
 # Review round 1 (25 December 2026)
 
 A fresh reviewer, an agent that did not write the code, read the change twice: 2109c82f, and again after the first mends, at 909dfac0. This lists what it found, and what was done. It was written by the session that made the
@@ -16,3 +21,14 @@ change, so it is no review of it. The verdict is the orchestrator's.
 The mends of the second reading (bd8844c0) were read by the orchestrator, not again by the reviewer. After them 72,000 made-up evenings gave no wrong world in play and no wrong channel; in 2 the old world stayed for a moment before play.
 
 **Not checked by the reviewer:** how the real game draws these screens at other sizes, a real browser, a Mac, and the full suite.
+
+## The orchestrator's verdict
+
+The orchestrator read all of the code, the last mends (bd8844c0) too, and accepts it. They wrote none of it.
+
+## The full runs at edcc6270
+
+- **Mac:** 17,361 passed, 257 skipped; timing 152 passed, 2 skipped.
+- **Windows:** 16,975 passed, 627 skipped; timing 150 passed, 5 skipped.
+- **Each computer lacks some recordings:** the login at 1366 x 768 is tested on the Mac alone, 2560 x 1440 on Windows alone.
+- **The Market Analyzer on the owner's records on the Windows PC,** no visit with a world: 50,144 values, 1,084 visits written anew and 20,000 made-up steps, all as before the change.
