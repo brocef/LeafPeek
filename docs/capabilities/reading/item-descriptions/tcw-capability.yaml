@@ -19,7 +19,9 @@ Gaps: 'Only with UI Size Ideal or an unenlarged interface. The text of items tha
   a Mac only in simulated pictures. There too an improved item''s name is read with
   the Windows letters only when its N is 1 to 7, 9 or 10. Where a name is not read, equipment_numbers still gives
   the stats and remaining enhancements, and descriptions gives nothing. A name that the game writes on two
-  lines, as it does when the name is wider than the description, is not read. When such a picture starts a row or a column off
+  lines, as it does when the name is wider than the description, is not read. Nor is one under a strong glow of
+  the item''s picture, or hidden by it; such a glow can also leave a wrong text, such as "SF Ninia Mask"
+  for "SF Ninja Mask", or the first words alone. When a browser''s picture starts a row or a column off
   the browser''s blocks of colour on Windows, pieces with a requirement in red are
   mostly left unread; no real picture has started so yet.'
 Subject:

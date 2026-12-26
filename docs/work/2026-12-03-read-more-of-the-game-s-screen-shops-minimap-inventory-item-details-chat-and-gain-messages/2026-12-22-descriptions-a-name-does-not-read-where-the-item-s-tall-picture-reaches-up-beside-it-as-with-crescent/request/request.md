@@ -13,3 +13,7 @@ The report's picture is on the Windows PC. It is a whole picture of the game, so
 The owner's report `report-item-20261225-175123` (Mac, in the data folder's `reports`) shows the same with "Dark Seraphim", a Cash Shop weapon skin, and proves the cause. The item's picture has a faint glow that reaches above its panel, over the lower rows of the name. The letters "ark S" are a little off white there. The reader takes only exact white, so their last rows are missing and the name gives no text. "eraphim" reads.
 
 Here the whole description is lost, since a box without a name makes `descriptions` unreadable. The code before today's merge does the same.
+
+## Added 2026-12-25: Crescent Polearm has another cause
+
+It is not a glow. The report's name was looked at on the Windows PC, pixel by pixel: the letters are whole and exact white. The tip of the item's picture is drawn solid under them, in the name's last three rows, and two of its pixels are exact white. The reader took those for ink of the name.
