@@ -108,7 +108,7 @@ A plugin must be `[python, <file>.py]` and use the plugin library (docs/plugins.
 
 ## The view and the messages
 
-`view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,
+`view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `minimap_bottom`, `notices`, `notice`,
 `settings` (the core's settings and their values, such as `font_set`), `reading`, `now`, `not_needed`, `silent`, `values`, `declarations`, `unsaved`, `icons`, `text_size`, `earlier`, `share`, `before_play`, and `plugins`. Each
 plugin has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
 its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what the plugin sent: `shapes`, `panel`, `web_panel`, `overview` and `data`
@@ -177,6 +177,11 @@ its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what th
   messages, the status bar's texts, the minimap and the rest. The overlay keeps its own drawing clear of them.
 - `minimap_right` is the minimap's real right edge, from its WORLD button, or `null` when the minimap is not found. The
   `minimap` area is wider than the minimap itself, so a display that keeps clear of the minimap uses this edge. It is there while an announcement runs across the top of the game, too, but for a browser's pictures.
+- `minimap_bottom` is where the open minimap ends below, its map's picture included, or `null` when the minimap is not found or its
+  lower edge was never certain. The `minimap` area ends below the title, so a display that draws under the minimap uses this edge.
+  While something covers the frame's right border, the last certain edge stays. A minimized minimap ends just below its bar.
+  Where pictures come in parts (`browser-share --less`), the edge is read from whole pictures only: after the minimap is opened it stays at
+  the bar until the next whole one, 2 to 5 seconds later.
 - `notices` are `[{"text", "tone"}]`: the core's problem as a `warning`, and each report from the settings as `warning` or `info`.
   An interface drawn at a size that LeafPeek does not read (UI Size) is no notice, though the engine gives the events `problem` and `problem_ended` for it: `now` says it at the status bar.
   `notice` is the same texts joined, kept for older displays; a display that finds no `notices` shows `notice` as one warning.

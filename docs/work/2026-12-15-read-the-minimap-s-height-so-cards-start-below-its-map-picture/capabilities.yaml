@@ -1,0 +1,10 @@
+new: []
+changed:
+  - leafpeek.capabilities/apps/overlay
+  - leafpeek.capabilities/reading/more-panels
+removed: []
+taxonomy:
+  new: []
+  changed:
+    - leafpeek.taxonomy/overlay/keep-out-area
+  removed: []

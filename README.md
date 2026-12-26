@@ -441,6 +441,7 @@ picture arrives). Read `picture_time` first and `snapshot()` after it; in the ot
 | `server` | The world you chose at login, Windia or Zenith, read before the game and kept through play (`.visible` is always false). Missing when the login was not seen, or at a window size where it is not read. Not announced: see `whereabouts_changed`. |
 | `channel` | The channel, a number, from the login and from the game's window "Change Channel" whenever you open it. Missing whenever it could have changed since. Not announced: see `whereabouts_changed`. |
 | `minimap_edge` | From the minimap: its real right edge, from the WORLD button, so that the overlay sits beside it. Not announced. |
+| `minimap_bottom` | From the minimap: the first row below it, its map's picture included, from its frame, so that the overlay's cards start below it. While it is not certain, the last value accepted stays. Not announced. |
 | `shop` | An open NPC shop's visible rows (a covered row is None), your own rows and your mesos. |
 | `player_shop` | An open player shop's title, seller and visible rows. |
 | `inventory` | The open inventory's tab, mesos and visible slots. A filled slot without a name says in `covered` whether the mouse covers it (`None`: not certain). |
