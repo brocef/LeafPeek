@@ -38,7 +38,7 @@ VALUES = {
         "title": WITHHELD_HERE, "seller": WITHHELD_HERE,
         "rows": {PlayerShopRow: {"name": OWN, "id": OWN, "category": OWN, "count": OWN, "per_bundle": OWN, "price": OWN,
                                  "sold": OWN, "place": OWN}},
-        "first_row_visible": OWN, "last_row_visible": OWN, "scroll_position": OWN, "covered": OWN}},
+        "first_row_visible": OWN, "last_row_visible": OWN, "scroll_position": OWN, "covered": OWN, "price_end_covered": OWN}},
     "inventory": {Inventory: {"tab": OWN, "mesos": OWN, "slots": {Slot: {"name": OWN, "count": OWN, "id": OWN, "empty": OWN,
                                                                           "place": OWN, "covered": OWN}}}},
     "inventory_part": OWN,

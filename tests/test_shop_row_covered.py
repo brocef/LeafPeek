@@ -3,6 +3,8 @@ over it, False only in plain view. On made pictures, with the gap round each row
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import cv2
 import numpy as np
 import pytest
@@ -14,6 +16,8 @@ from leafpeek.builtin.gain_messages import font
 from leafpeek.engine.analysis import analyse
 from leafpeek.engine.glyphs import TEMPLATES
 from leafpeek.frames import data
+from leafpeek.host.plugins import plain
+from leafpeek.plugins.market_analyzer.main import Analyzer
 from test_inventory import write_count
 
 GAP = (247, 246, 245)  # between the rows, and on their right
@@ -234,6 +238,75 @@ def test_a_player_shop_s_line_under_something_is_covered(browser, line):
     pixels = players("Leaf", "Apple")
     pixels[(y - 8 if line == 0 else y + 18):(y + 9 if line == 0 else y + 33), x + 12:x + 160] = DIALOG
     assert second(pixels, browser) is True
+
+
+@each_way
+def test_a_row_whose_name_is_covered_is_covered_also_when_its_price_reads(browser):
+    """The price reads up to its "m", and what lies over the rest of it reaches past the row; the patch over the name stays inside the row."""
+    x, y = row_at("player")
+    pixels = players("Leaf", "Apple")
+    pixels[y + 14:y + 33, x + font().advance("1 for 4,999 me") + player_shop.ROW_PEN:x + 167] = DIALOG
+    assert [r.name for r in read(pixels, browser).rows] == ["Leaf", "Apple"]
+    pixels[y + 2:y + 8, x + 8:x + 20] = DIALOG
+    assert second(pixels, browser) is True
+
+
+def end_of_price(n, letters="me"):
+    """The first column after these letters of "mesos" in the price of a row of `players`, and the top of its name."""
+    x, y = row_at("player", n)
+    return x + font().advance(f"1 for 4,999 {letters}") + player_shop.ROW_PEN, y
+
+
+RIGHT = AT[0] + player_shop.TEXT_X + player_shop.TEXT_WIDTH + 4  # in the gap beside the rows
+
+
+@each_way
+def test_a_row_that_reads_says_that_something_lies_over_the_end_of_its_price(browser):
+    """`covered` says nothing of it, as of every row that was read."""
+    x, y = end_of_price(1)
+    pixels = players("Leaf", "Apple", "Leaf")
+    assert read(pixels, browser).price_end_covered == (False,) * 3
+    pixels[y + 14:y + 33, x:RIGHT] = DIALOG
+    found = read(pixels, browser)
+    assert [r.name for r in found.rows] == ["Leaf", "Apple", "Leaf"]
+    assert (found.covered, found.price_end_covered) == ((None,) * 3, (False, True, False))
+
+
+@each_way
+def test_a_cover_after_the_whole_price_or_over_an_unread_row_covers_no_price_s_end(browser):
+    pixels = players("Leaf", "Apple")
+    x, y = end_of_price(0, "mesos")
+    pixels[y + 14:y + 33, x + 2:RIGHT] = DIALOG
+    x, y = row_at("player", 1)
+    pixels[y + 14:y + 33, x + 12:RIGHT] = DIALOG
+    found = read(pixels, browser)
+    assert [r and r.name for r in found.rows] == ["Leaf", None]
+    assert (found.covered, found.price_end_covered) == ((None, True), (False, False))
+
+
+def test_a_cover_right_against_the_whole_price_covers_no_price_s_end():
+    """As a description's box stands there: the last "s" touches it, and all of the price is in sight."""
+    x, y = row_at("player")
+    last = x + player_shop.ROW_PEN + int(np.flatnonzero(font().draw("1 for 4,999 mesos", 200).any(axis=0))[-1])
+    for right, covered in ((1, False), (0, True)):
+        pixels = players("Leaf", "Apple")
+        pixels[y + 14:y + 33, last + right:RIGHT] = BOX
+        found = read(pixels)
+        assert (found.rows[1].price, found.price_end_covered) == (4999, (False, covered)), right
+
+
+@each_way
+@pytest.mark.parametrize("reading", [0, 1, 2, 3, 4])
+def test_the_to_sell_dialog_is_known_also_over_rows_that_read(browser, reading):
+    """The dialog lies over four rows. So many of them (`reading`) have a price so short that only its end is under the dialog, and are read."""
+    pixels = players("Leaf", "Apple", "Leaf", "Apple", "Leaf", "Apple")
+    for n in range(4):
+        x, y = end_of_price(n) if n < reading else row_at("player", n)
+        pixels[y + (12 if n < reading else -7):y + 33, x + (0 if n < reading else 12):RIGHT] = DIALOG
+    found = read(pixels, browser)
+    assert [row is not None for row in found.rows] == [n < reading or n > 3 for n in range(6)]
+    assert Analyzer._under_dialog(SimpleNamespace(values={}), plain(found))
+    assert not Analyzer._under_dialog(SimpleNamespace(values={}), plain(read(players(*["Leaf"] * 6), browser)))
 
 
 @each_way
