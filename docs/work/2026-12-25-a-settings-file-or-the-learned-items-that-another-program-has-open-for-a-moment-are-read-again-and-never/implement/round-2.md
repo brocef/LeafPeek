@@ -12,7 +12,7 @@ After the review on a Mac. Each part has a test that failed first or fails when 
 | Parts without a test | `tests/test_held_files.py`, 85 tests now |
 
 `test_a_whole_visit_without_threads_programs_or_waits`: with one refused reading at the start it failed, since a pause is forbidden there. The test now hands in its own pause for the start and the
-stop. That a virus scanner caused the one failure is likely, not proven.
+stop. A virus scanner was thought to have caused the one failure. It did not: `review/round-2.md` has the cause.
 
 Found on the way, there before this change, and an item of its own: an edit saved while a write is being tried again is written over, and a click believes one look at the file
 (`2026-12-25-a-settings-file-edited-while-leafpeek-is-writing-it-or-found-empty-just-after-another-program-let-go-of-it`).
