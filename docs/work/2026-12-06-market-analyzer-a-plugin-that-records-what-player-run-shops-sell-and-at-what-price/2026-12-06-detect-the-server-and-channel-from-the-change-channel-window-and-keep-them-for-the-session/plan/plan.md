@@ -10,9 +10,9 @@ Written 2026-12-25 from `spec/spec.md`, and corrected the same day after its rev
 | A | reading the screen, `server`, the log line | steps 2 and 3 of `2026-12-25-hide-the-overlay-while-the-launcher-…` | by itself, second after that item |
 | C | the Market Analyzer uses the world | part A | by itself |
 | D | about 8 pictures a second while the channel screen is shown | part A | by itself |
-| B | the change-channel window, and `channel` | `tasks/change-channel.yaml` | last; the spec is revised first |
+| B | the change-channel window, and `channel` | nothing more: the recording is there, and the spec is revised | last |
 
-A, C and D need nothing from the owner. B also waits for the spec's first open question. The item stays open until B is done.
+A, C and D are merged. The item stays open until B is done. `tasks/change-channel-windows.yaml` checks B at 2560 × 1440; B does not wait for it.
 
 ## Part A
 
@@ -92,14 +92,75 @@ Then `check-rules`, `npm test`, `tests/test_reader_in_browser.py`, and the full 
 - **Proof:** criterion 13. Part A's limits in seconds stay as they are.
 - **Documentation Sync:** `docs/design.md` 6.5 and the release note.
 
-## Part B, once the recording is there
+## Part B
 
-8. Process `tasks/change-channel/` as `docs/recordings.md` says. Measure how the window, the change and the arrival look, beside the map changes of `map-change-1` to `-4`.
-9. Revise the spec, sections 5 and 8, with criteria, and post a new QA plan.
-10. Build it, lay `channel` over the snapshot, let the Market Analyzer take it, and delete the task.
+Written 2026-12-25 from the spec's sections 10 to 16. Each step is a commit of its own. Before step 14 a player sees nothing new, but for the log.
 
-If the recording shows that a change of channel cannot be told from a map change, and the window need not be opened for it, `channel` stays unoffered. That is then brought to the owner.
+### 8. The log's line about an unknown world
+
+- **Files:** `leafpeek/engine/loop.py` (`_place`), `tests/test_whereabouts.py`.
+- Today one picture with the cells but no name writes it, and in the owner's login the name was read right after. Now `_place` only remembers that the name was missing, and forgets it once a name is read.
+- The line is written when the login, the characters or the game is seen, or the window is gone, and no name was read since the channel screen came. Still once a run.
+- **Proof:** criterion 29.
+
+### 9. The window's pieces and its reader
+
+- **Files:** new `leafpeek/builtin/templates/change-channel.png` (the title, "WINDIA" and the foot with "CANCEL"), new `leafpeek/builtin/change_channel.py`, new `tests/test_change_channel.py`.
+- A panel and a reader, as the shops have. So the picture halved at 2560 × 1440, the pictures sent in parts and the near colours of a browser come with it. `Finder` looks for the pieces.
+- Its value is LeafPeek's own: the world, the current, the chosen and the pointed channel, and the place of the pointed cell. The host always names this panel as needed, as the status bar, and leaves its value out of the view.
+- **Proof:** criteria 14, 17, 18, 22 (the reading), 23, 26 and 27.
+
+### 10. Black screens, and the same place
+
+- **Files:** `leafpeek/builtin/change_channel.py` or a small module beside it, and its tests.
+- Whether a picture is wholly black, asked only when the status bar is not found. Whether two pictures show the same minimap. Whether the hand points into a cell (`pointer.finds`), asked only for the first picture without the window.
+- Measure the minimap's likeness on every pair of maps in the recordings first. If two different maps reach 0.6, raise the limit, and say so in the spec.
+- **Proof:** the numbers of the spec's section 10.
+
+### 11. What a black screen does
+
+- **Files:** `leafpeek/engine/whereabouts.py`, `tests/test_whereabouts.py`, `tests/whereabouts_sessions.py`.
+- Cases A and B of section 12, tests first: one for each condition. The two limits of part A from section 14, and black pictures at 2560 × 1440.
+- `whereabouts_sessions` learns the window, refusals, cancels and portals.
+- **Proof:** criteria 19 and 21, and all of part A's.
+
+### 12. Into the engine, still not offered
+
+- **Files:** `leafpeek/engine/loop.py`, `tests/test_whereabouts.py`.
+- `_place` gives `Whereabouts` what the window shows. The log says once for each time: `channel 18, from the change-channel window` or `channel 35, chosen there`.
+- **Proof:** criteria 15, 16, 20 and 22.
+
+### 13. More pictures while the window is open
+
+- **Files:** `leafpeek/engine/loop.py`, `tests/test_channel_hurry.py`.
+- `_hurry` also while the window is in sight, and for 1 second after.
+- **Proof:** criterion 13's tests, for the window too.
+
+### 14. `channel` is offered
+
+- **Files:** `leafpeek/engine/loop.py` (`_values`, the event), `leafpeek/host/host.py:414`, `leafpeek/tools/events.py`, `leafpeek/plugins/debugger/main.py`, `tests/test_host.py`.
+- The tests that say "channel" is not offered are turned round.
+- **Proof:** criterion 24.
+
+### 15. The Market Analyzer
+
+- **Files:** `leafpeek/plugins/market_analyzer/main.py` (`context`, the quiet line), `visits.py` (`see`), `tests/test_market_worlds.py`.
+- **Proof:** criterion 25. The present tests pass unchanged, but for those that expect no channel.
+
+### 16. Documentation Sync for part B
+
+| File | What |
+|---|---|
+| `docs/design.md` | 6.5 the window; 7.4 what a black screen does; 7.5 the event |
+| `docs/plugins.md`, `docs/displays.md` | `channel`, and that it is absent for a moment at each change |
+| `docs/compatibility.md` | the spec's table in section 16; "Untested" where it says "expected" |
+| `docs/privacy.md` | the change-channel window is read |
+| `docs/bundled-plugins.md` | "Where", and the quiet line |
+| the item's release note | "New", and "For plugin authors" |
+| Capabilities | `reading/world-and-channel` with its new gaps, and those `capabilities.yaml` names |
+
+Then `check-rules`, `npm test`, `tests/test_reader_in_browser.py`, and the full suite once on each computer. Delete `tasks/change-channel.yaml`, and sort its recording as `docs/recordings.md` says.
 
 ## Verification
 
-What tests cannot show: that the log's channel is the one the player is on, checked by the owner in the game's own window (the QA plan).
+What tests cannot show: that the channel offered is the one the player is on, checked by the owner in the game's own window. The QA plan is posted anew with step 16.

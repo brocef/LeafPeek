@@ -1,7 +1,7 @@
 # Spec: the world and the channel, read before the game and kept
 
 Work item: `leafpeek.work/2026-12-06-market-analyzer-…/2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session`.
-Written 2026-12-25 at the spec stage, and corrected the same day after its review (`spec/review-round-1.md`). Assumptions are marked **(assumption)**. Corrected three times more while part A was built and reviewed (section 9).
+Written 2026-12-25 at the spec stage, and corrected the same day after its review (`spec/review-round-1.md`). Assumptions are marked **(assumption)**. Corrected three times more while part A was built and reviewed (section 9). Part B was added the same evening, from the first recording of a change of channel (sections 10 to 16).
 
 It builds on `2026-12-25-hide-the-overlay-while-the-launcher-…` ("the first item"), which finds the book on which these screens are drawn. In LeafPeek the world is called `server`, as the Market Analyzer already does.
 
@@ -9,8 +9,7 @@ It builds on `2026-12-25-hide-the-overlay-while-the-launcher-…` ("the first it
 
 - **The world and the channel can be read surely** on "Select a world/channel": in three recordings the right channel stood out every time.
 - **`server` is offered at once.** It can only change through that screen.
-- **`channel` waits for a recording.** A player can change channel in the game, and nobody has recorded what that looks like. Offered now, it would be wrong after each such change, and a wrong channel is worse than none. Until then the channel chosen at login is only written to the log.
-- **The game's own change-channel window** stays open work, for the same recording.
+- **`channel` is offered with part B** (sections 10 to 16). The game's change-channel window names the current channel surely. After a change the new one is known only when the click on it was seen; else it is unknown until the window is opened again. Until part B is built, the channel chosen at login is only written to the log.
 
 ## Capability changes
 
@@ -157,7 +156,7 @@ They are kept apart from the other values, in a small part of the engine of thei
 | the same for longer | unknown | unknown |
 | in play, no pictures for more than 1.25 s, but for a minimized window | kept until 5 s after the last picture of the game, then unknown | unknown |
 | from the characters' screen until the game is seen, the same | unknown | unknown |
-| a change of channel in the game | kept | **not known yet how it looks** |
+| a change of channel in the game | kept | sections 11 and 12 |
 | LeafPeek starts after the game | unknown | unknown |
 
 **Why another size ends both.** The book is not recognised there, so a player could log out and choose another world unnoticed, and the old one would stay. A player who changes the game's size in play loses the world until the next login at a known size.
@@ -174,7 +173,9 @@ nobody pressed there; the scroll or the login then ends what is known.
 
 **A picture sent in parts** can show none of these screens, so it does not count as a picture here, unless it shows the status bar: that is the game.
 
-### 5. Why `channel` waits
+### 5. Why `channel` waited
+
+*(Settled on 2026-12-25 by the recording and the owner's answers: sections 10 to 16. This is why part A does not offer it.)*
 
 After entering, the channel can change without any screen before play. All that is known is how a **map** change looks: one or two wholly black pictures at 4 a second. A change of channel may look the same, or not be black at all, and at 2 pictures a second even a map change's black can be missed.
 
@@ -188,7 +189,7 @@ So `tasks/change-channel.yaml` asks for recordings: closing the window without a
 
 Until then the log says once for each entry: `world Windia, channel 27 chosen at login`. It says what was chosen, not where the character is now, so a later change of channel does not make it wrong. It rests on section 2's rules, and on two assumptions under "Risks": the box blocks clicks, and the channel chosen is the one entered. The owner can check it against the game.
 
-**Two ways to change the channel are not known.** See "Open questions".
+**No other way to change the channel exists:** see "Answered by the owner".
 
 ### 6. How they are offered
 
@@ -237,7 +238,7 @@ It must not simply take the world once it is there:
 |---|---|
 | the core reads the world and the channel | part A, from the screen before play |
 | they are kept for the session and offered to all | part A for the world, B for the channel |
-| they are read from the game's change-channel window | part B, waits for the recording |
+| they are read from the game's change-channel window | part B, section 11 |
 | the player is asked to open it | part B: one quiet line in the Market Analyzer's panel while a shop is open and the channel is unknown; never a box over the game |
 
 ### 8a. More pictures while the channel screen is shown (part D)
@@ -295,12 +296,174 @@ Each of these takes the more careful way, but for the first and the third, witho
   these screens there was never recorded. At 2560 × 1440, a common whole screen, pictures that show nothing known end the world after a limit (`fills` in `leafpeek/engine/whereabouts.py`). At 1366 × 768 that would lose the world in ordinary play whenever the status bar is covered for longer.
 - **A longer name with a wide space** (more than about 15 pixels) before its next letter would still read as the known one.
 
-## Open questions, for the owner
+## Part B: the channel in play
 
-1. **Can the Cash Shop, a party or a shop search move a player to another channel?** Each would be a change that no screen before play shows. No recording holds one.
-2. **How does a change of channel look?** `tasks/change-channel.yaml` asks.
+### 10. What the recording shows
 
-`channel` stays held back until the change is recorded and the first question is answered.
+`change-channel-1`, 2026-12-25: the Mac, 1366 × 768, 96 pictures, one about every 0.25 seconds. Pictures are numbered from 0.
+
+| Pictures | What happens |
+|---|---|
+| 12 to 16 | The window opens; 28 is blue. In 16 channel 1 is blue and 28 is dark |
+| 17 | The window is gone. No black. Channel 1 was refused |
+| 31 to 35 | The same again. Here 1 was never seen blue: the last picture has it only lighter, under the mouse |
+| 39 to 42 | Opened again; 28 is blue. In 42 channel 18 is blue and 28 is dark |
+| 43 to 50 | Fading, five black pictures, fading in, the game |
+| 52 to 65 | Opened again; **18 is blue**. The window is moved. In 65 channel 35 is lighter, under the mouse |
+| 66 to 74 | The window is gone, fading, five black pictures, fading in, the game |
+
+**The owner confirms that the recording ends on channel 35.** So both changes led to the channel that was clicked.
+
+**The window** is about 568 × 210 pixels. Its title, "CHANGE CHANNEL", and the name "WINDIA" were the same to the last pixel in all 27 pictures with the window, at all three places. Eight cells a row stand 70 pixels apart, rows 22 apart.
+
+**The cells** have four looks. The numbers are the share of a cell's 69 × 21 pixels that has exactly that colour, with the hand over some of them.
+
+| Look | Colour | Its own share, at least | Any other look's, at most |
+|---|---|---|---|
+| plain | grey 177 | 0.58 | 0.01 |
+| lighter: the mouse is on it | grey 201 | 0.60 | 0 |
+| blue | red 54, green 170, blue 221 | 0.53 | 0 |
+| dark, with a small triangle | grey 106 | 0.70 | 0 |
+
+- **Nothing in a blue cell tells the current channel from a chosen one.** CH.18 chosen (42) and CH.18 current (56) differ only where the hand lies.
+- **A full channel has no look of its own that was seen.** Channel 1 was plain, and was refused twice. Whether it was full is not known: the game only says that it cannot be entered now.
+- **The hand stays where it clicked.** In 34 and 35, and in 65 and 66, it is at the very same place before and after the window went.
+
+**The black screen** beside those of the four recorded map changes:
+
+| | First to last black picture | Same map after it |
+|---|---|---|
+| change of channel, twice | 1.01 seconds | yes |
+| map change, four times | 0 to 0.51 seconds | no |
+
+Other recordings hold black screens of up to 1.4 seconds, around logins among them. So the length alone proves nothing.
+
+**The minimap's picture** (128 × 110 pixels at 6, 72) was 0.85 alike before and after both changes of channel, and 0.06 at most over the four map changes. On one map it fell to 0.28 in 2.5 seconds of play. So "alike" speaks for the same place, and "not alike" says nothing.
+
+**The map's name was not read in any of the 16 pictures tried here.** An announcement running across the top of the game darkens the minimap's head. So no rule may need the name.
+
+### 11. Reading the window
+
+- **Where it is:** its title is looked for in the whole picture, as other windows are. The foot with "CANCEL" is a second mark, for when the hand covers the title while the window is moved. Either one says that the window is open.
+- **A cell's look** is the one that at least half of its pixels have. A cell with none is "cannot tell".
+- **The current channel** is:
+  1. the dark cell, when exactly one is dark. This holds whatever covers the other cells;
+  2. else the blue cell, when exactly one is blue **and each of the other 39 is seen to be plain or lighter**. One cell that cannot be told may be the dark one, so then the current channel stays unknown;
+  3. else unknown.
+- **While the window stays open the current channel cannot change.** A second answer that differs from the first drops both.
+- **The chosen channel** is the blue cell, when another cell is dark.
+- **The pointed channel** is the lighter cell.
+- **How many pictures:** one is enough in the game's own pictures, where every colour is exact. From a browser two new ones must agree.
+- **The world** is the name in the head. It counts as the login's does, and replaces what was known.
+- **A world whose name is not known, or a layout that does not fit,** gives neither. But the window was open, and section 12 goes by that. Zenith's window was never seen.
+
+This also serves a player who started LeafPeek in the middle of play. Nothing else can tell them the world or the channel.
+
+### 12. What a black screen does to the channel
+
+Only the login and this window can change the channel (the owner, 2026-12-25), and both recorded changes went through a black screen. So in play the channel is asked about at each black screen, and at no other time **(assumption: no change comes without one)**.
+
+**A. The window was not seen since the last black screen.** The channel is kept when one of these holds, else it is unknown:
+
+- pictures came at most 0.35 seconds apart during the 3 seconds before. The window was in sight for 0.75 seconds or more each time, so it cannot have been missed;
+- the map's name was read before and after, and is another one. A change of channel stays on the map **(assumption, seen twice)**.
+
+**B. The window was seen since.** The new channel is known when **all** of these hold:
+
+1. The first picture without the window came at most 0.35 seconds after the last one with it.
+2. **The click was seen**, in one of two ways:
+   - *chosen*: in the last picture with the window another cell than the current one is blue, and no third cell is lighter;
+   - *pointed*: in that picture no cell is dark, so nothing else was chosen, one cell is lighter, **and in the first picture without the window the hand still points into that cell**.
+3. The first black picture came at most 0.6 seconds after the window went.
+4. The black screen lasted 0.75 seconds or more.
+5. The game comes back in the same place: the minimap's picture is at least 0.6 alike.
+
+Otherwise it is unknown, but for one case: more than 5 seconds after the window went, and with another map's name read, the window's current channel is kept.
+
+**From the first black picture until the game is back, the channel is unknown.** Seeing the window again settles everything anew, and ends what was still being asked.
+
+**While the window closes and nothing turns black,** as after a refusal, the current channel stays.
+
+#### Is the cell under the mouse enough?
+
+**Not by itself.** The hand crosses many cells in a quarter of a second. And 34 and 65 look alike, though one was refused and the other led to channel 35.
+
+**With the hand still in that cell once the window is gone, and the black screen after it, it is.** The window closes at the second click, so the hand then stands where it clicked. The black screen tells the change from the refusal. In the recording this gives 35, as the owner confirms, and nothing after 34.
+
+It stays unknown when the first picture without the window is already fading, since the hand is not found there, and when the hand has moved on.
+
+#### Tried on the recording
+
+With a script that is not kept. It did not have condition 4, the second mark, or case A.
+
+| Pictures used | Answers |
+|---|---|
+| all | 28, unknown, **18** (from 50), unknown, **35** (from 74) |
+| every second, both ways to begin | 28, unknown, 18 once the window was open again, unknown |
+| every fourth, all four ways to begin | the same |
+
+No wrong channel was given. Made-up orders of the same pictures:
+
+| Order | Answer |
+|---|---|
+| in place of 66, a picture with the hand elsewhere | unknown |
+| 66 left out, so that the first picture without the window fades | unknown |
+| the window gone and no black | 18 stays |
+| a refusal, then a black screen a second later | unknown |
+| **a refusal, then a black screen at once, on the same map** | **1, which is wrong** |
+
+Because of the last one, condition 4 was added: it rules out black screens as short as the recorded map changes. A long one on the same map still passes ("What stays unsure").
+
+### 13. More pictures while the window is open
+
+The input takes about 8 pictures a second from the window's first picture until 1 second after it went, as on the channel screen (section 8a). A double click then more often leaves the blue cell, or a picture between the window and the fading.
+
+### 14. What part A left open
+
+- **A real login agrees.** On 2026-12-25 the log said "world Windia, channel 17 chosen at login", and the owner was on 17.
+- **A line in the log came too early.** 18 seconds before, the log said that the world's name cannot be read. One picture with the cells but no name is enough for that. It must come only when the channel screen goes by without the name ever being read.
+- **A wrong channel after a refusal at login.** The limit of 1.25 seconds with the box becomes 0.6. A refusal, a second double click and the way to the characters would all have to fit between two pictures. At 2 pictures a second a login can still give its channel.
+- **A very short look at the characters** between two pictures. Case A cures it: pictures that far apart keep the channel only with another map's name. And another character noticed in play, without the characters' screen having been seen, drops the channel.
+- **2560 × 1440.** There a picture that shows neither the status bar nor a known screen ends the channel at once (`fills`). A wholly black one must no longer do so in play, or each portal would.
+
+### 15. What is offered
+
+- **`state.values["channel"]`**, a whole number, with the time it was read. `visible` is True only while the window shows it. Unknown means absent.
+- **`whereabouts_changed`** carries the channel. It also comes when only the channel changes or is lost, so a change of channel gives two: lost, then known.
+- **The view's `values`** gets `channel` beside `server`.
+- **The Market Analyzer** takes it whether visible or not, as the world. "Where" and the visit's column then fill by themselves.
+  - A visit takes the channel when it begins, or when it becomes known while the shop is open.
+  - **A shop seen again within 60 seconds goes on with its visit,** and would keep the old channel as things are. If the channel was lost or changed meanwhile, the visit takes the present one, also when that is unknown.
+  - Its panel shows one quiet line while a shop is open and the channel is unknown: "Channel not known: open Change Channel once". Never a box over the game.
+- **What the window shows** (section 11) is not offered as a value. It is LeafPeek's own means.
+
+### 16. Sizes, browsers and time
+
+| | From the window | After a change |
+|---|---|---|
+| Mac, 1366 × 768 | yes | when the click was seen |
+| Windows, 1366 × 768 | expected: the game draws the window itself | expected |
+| 2560 × 1440, UI Size Ideal | expected: the interface is an exact double there, and readers get it halved | expected. The login gives no channel there |
+| UI Size Default, taller than 768 | no, as for every reader | no |
+| other sizes | read, but lost 1.25 seconds later, since a login would go unnoticed there | no |
+| a browser, about 2 pictures a second | expected | **no: unknown until the window is opened again** |
+
+- **From a browser** the cells were told apart in pictures made as Chrome sends them from a Mac and from Windows, at 1× and 2×: 0.44 or more for a cell's own look, 0.03 at most for any other. So a browser's limit is 0.35 instead of a half. A portal keeps the channel there only when both maps' names are read.
+- **"Expected" is "Untested" in `docs/compatibility.md`** until a recording shows it. `tasks/change-channel-windows.yaml` asks for one at 2560 × 1440.
+- **Time.** With the window closed, the search took 0.19 ms a picture at 1366 × 768, beside the other readers' searches. With it open, the script took 2.7 ms.
+- **False finds:** none in 4,128 pictures of 13 other recordings.
+
+### What stays unsure
+
+- **Leaving the window and turning black at once.** The player chooses a channel, is refused or cancels, and within 0.6 seconds the screen turns black for 0.75 seconds or more on the same map, as perhaps with a scroll to the town they are in. LeafPeek would then name the chosen channel. No such case was recorded. The next look at the window puts it right.
+- **"Pointed" rests on one change**, and "chosen" on one. The Windows recording adds more.
+- **Whether Esc and Enter work in the window** is not known. The rules treat Esc like "CANCEL", and Enter with nothing chosen as no change.
+- **The black screen was over a second long, but only twice.** A quicker change gives unknown, not a wrong channel.
+
+## Answered by the owner, 2026-12-25
+
+1. **Can the Cash Shop, a party or a shop search move a player to another channel?** No, none of them.
+2. **How does a change of channel look?** Section 10.
 
 ## Acceptance criteria
 
@@ -332,7 +495,24 @@ Part D:
 
 13. With a capture and a clock that the test moves, pictures come 0.125 seconds apart while the channel screen is shown, and at the player's pace before and after it. A setting changed meanwhile holds afterwards. A player's 10 a second stays 10.
 
-Part B gets its criteria when the recording is there; the spec is then revised.
+Part B:
+
+14. In all 27 pictures of `change-channel-1` with the window, the world is Windia and the current channel is 28 (12 to 42) or 18 (52 to 65). Chosen is 1 in 16, 18 in 42, and nothing elsewhere. The other 69 pictures give no window.
+15. Replaying the whole recording gives 28, unknown at the first black picture, 18 at 50, unknown at the next black, and 35 at 74. Nothing else.
+16. The same with every second and every fourth picture, each way to begin: no channel that is not the right one at that moment. After the last black it is unknown.
+17. Made-up windows: each of the 40 channels as current, alone and with each of the others chosen, is read as itself. With the dark cell covered, the blue one is never called current. With any one other cell covered and no dark one, there is no current channel.
+18. The window at its three recorded places, at the picture's corners and with a third of it off the picture gives the right answer or none. With only the title or only the foot in sight it still counts as open.
+19. Each condition of section 12 B left unmet, one at a time, gives unknown. By name: the hand in the next cell; the first picture without the window fading; 0.36 seconds between the two pictures; a black screen of 0.5 seconds; another place afterwards.
+20. The two refusals change nothing. Each of the four recorded map changes keeps a channel that was known, at the recorded pace. At every second picture it is kept only where both names are read.
+21. **In 100,000 or more made-up evenings** with logins, refusals at login and in the window, double clicks, changes, cancels, portals, changes of character, gaps, and 1 to 10 pictures a second, no wrong channel is ever offered. The case named under "What stays unsure" is left out, and counted apart. At 8 pictures a second at least half of the double clicks give the new channel.
+22. At 2560 × 1440, from doubled pictures, criteria 14 and 15 hold, and a portal keeps the channel.
+23. From a browser, in made-up pictures of both systems at 1× and 2× and at each start, criterion 14 gives the same channels or none.
+24. `channel` is in the state's values and in the view, and the event carries it. It is absent while unknown.
+25. A visit that begins with a known channel has it. One that goes on within 60 seconds after a change never keeps the old one.
+26. With the window closed, reading takes at most 0.5 ms more a picture at 1366 × 768, and 1 ms more from a browser's picture on the Mac. With it open, at most 5 ms more.
+27. In every stored recording that shows no such window, none is found.
+28. No committed piece shows a player's name or a whole picture. Tests on the recording skip where the data folder lacks it.
+29. The log's line about a world whose name cannot be read: none when one picture shows the cells without the name and a later one reads it. One, when the channel screen goes by without the name ever being read.
 
 ## Risks
 
