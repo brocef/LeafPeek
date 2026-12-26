@@ -96,6 +96,33 @@ def test_a_captured_title_reads_as_either_system_sends_it(name, system, start):
     assert readings(pixels, (system, start), letters) == exact
 
 
+def wreath():
+    """The title beside Forgotten Hollow's icon, which has white pixels on its frame's right edge; the cut is at double size."""
+    return np.pad(pictures.read(str(WINDOWS / "party-quest" / "minimap-title-174125.png"))[::2, ::2], ((0, 20), (0, 20), (0, 0)))
+
+
+@ways
+def test_a_title_beside_an_icon_with_white_on_its_dark_edge_reads(system, start):
+    for seed in range(5):
+        assert title(readings(wreath(), (system, start), "windows", seed)) == ("Hidden Street", "The Dimlit Path"), seed
+
+
+@ways
+def test_a_covered_title_beside_that_icon_is_whole_or_not_given(system, start):
+    for colour in (PANEL, *COVERS):
+        for right in (54, 60, 75):  # over the beginning of both lines, and of the name alone
+            for top in (m.LINES[0] - 2, m.LINES[1] - 1):
+                pixels = wreath()
+                y = button(pixels)[1]
+                pixels[y + top:y + m.ICON[1] - 4, 46:right] = colour
+                assert title(readings(pixels, (system, start), "windows")) is None, (colour, right, top)
+    for n, form in enumerate(fakes.HAND_FORMS):
+        for left in range(30, 90, 12):
+            pixels = wreath()
+            covered = fakes.pasted(pixels, *fakes.hand(form), button(pixels)[1] + 20, left)
+            assert title(readings(covered, (system, start), "windows", n)) in (None, ("Hidden Street", "The Dimlit Path")), (form, left)
+
+
 def test_every_title_on_the_bar_reads_as_itself():
     letters = set(font().glyphs) | {"I"}
     titles = sorted({(one.street, one.name) for one in maps.table() if drawable(letters, one.street + ": " + one.name)})
