@@ -6,8 +6,10 @@ from __future__ import annotations
 import logging
 from dataclasses import replace
 from functools import cache
+from random import Random
 from threading import Event
 
+import change_channel_screens
 import login_screens as screens
 import numpy as np
 import pytest
@@ -15,13 +17,16 @@ import whereabouts_sessions
 from chrome_like import chrome_like
 from conftest import make_window
 from test_before_play import BLACK, GAME, HEIGHT, RECORDINGS, WIDTH, framed, large
+from test_minimap import full
 from test_status_bar import frame_with
 
 import leafpeek
 from leafpeek.builtin import before_play, world_channel
+from leafpeek.builtin.change_channel import ChannelWindow
+from leafpeek.engine import whereabouts
 from leafpeek.engine.inputs import Observation
 from leafpeek.engine.state import Accepted
-from leafpeek.engine.whereabouts import Whereabouts
+from leafpeek.engine.whereabouts import Look, Whereabouts, bright
 from leafpeek.frames.parts import Parts
 from leafpeek.platform.base import CaptureReason
 
@@ -57,20 +62,23 @@ _PICTURES = {}
 class Player:
     """Shows one picture after another, a quarter of a second apart unless said otherwise."""
 
-    def __init__(self):
-        self.where, self.now, self.said = Whereabouts(), 100.0, []
+    def __init__(self, twice=False):
+        self.where, self.now, self.said = Whereabouts(twice), 100.0, []
 
-    def show(self, pixels, after=0.25, number=1, reason=None, **more):
+    def show(self, pixels, after=0.25, number=1, reason=None, map=None, window=None, fades=False, **more):
+        """`fades`: the status bar is found, though it is dark. `map` is the name on the minimap, and `window` the channel in the window "Change Channel"."""
         self.now += after
         height, width = (HEIGHT, WIDTH) if pixels is None else pixels.shape[:2]
-        window = None if number is None else replace(make_window(width, height), id=number)
+        in_window, window = window, None if number is None else replace(make_window(width, height), id=number)
         known = pixels is None or before_play.book_known(pixels)
         shown = None
-        game = pixels is GAME or pixels is PLAY_ELSEWHERE
+        game = fades or pixels is GAME or pixels is PLAY_ELSEWHERE
         if pixels is not None and known and not game:
             _PICTURES[id(pixels)] = pixels
             shown = _shown(id(pixels))
-        if self.where.see(Observation(self.now, window, pixels, reason, **more), shown, game, known, pixels is None or before_play.grid_known(pixels)):
+        light = None if pixels is None or more.get("again") else bright(pixels, more.get("parts"))
+        look = None if light is None else Look(light, None if map is None else ("Victoria Road", map), None if in_window is None else ChannelWindow("Windia", in_window))
+        if self.where.see(Observation(self.now, window, pixels, reason, **more), shown, game, known, pixels is None or before_play.grid_known(pixels), look):
             self.said.append(self.known)
         return self.known
 
@@ -255,7 +263,7 @@ def test_a_picture_sent_in_parts_changes_nothing(player, again):
     for picture in (grid(27), grid(27, box=True), COMING, CHARACTERS):
         assert player.show(picture, **more) == UNKNOWN
     player.plays()
-    for picture in (LOGIN, grid(9), CHARACTERS, BLACK, GAME):
+    for picture in (LOGIN, grid(9), CHARACTERS, GAME):
         assert player.show(picture, **more) == ("Windia", 27)
 
 
@@ -305,15 +313,17 @@ def test_it_is_said_once_for_each_entry(player):
 
 def test_play_and_map_changes_keep_both(player):
     player.plays()
-    for picture in (GAME, BLACK, BLACK, GAME, GAME):
-        assert player.show(picture, 1.0) == ("Windia", 27)
+    for picture, name in ((GAME, "Perion"), (BLACK, None), (BLACK, None), (GAME, "Henesys"), (GAME, "Henesys")):
+        assert player.show(picture, map=name) == ("Windia", 27)
 
 
-def test_a_minimized_window_keeps_both(player):
+def test_a_minimized_window_keeps_the_world_alone(player):
+    """The player can have clicked another channel just before, and the game goes on behind it."""
     player.plays()
+    assert [player.fails(CaptureReason.MINIMIZED) for _ in range(6)] == [("Windia", 27)] * 5 + [WORLD]
     for _ in range(100):
-        assert player.fails(CaptureReason.MINIMIZED, 1.0) == ("Windia", 27)
-    assert player.show(GAME, 1.0) == ("Windia", 27)
+        assert player.fails(CaptureReason.MINIMIZED, 1.0) == WORLD
+    assert player.show(GAME, 1.0) == WORLD
 
 
 @pytest.mark.parametrize("picture", [LOGIN, grid(), ROLLED, COMING], ids=["login", "channels", "scroll", "channels without the scroll"])
@@ -436,12 +446,13 @@ def test_the_5_seconds_begin_at_the_last_picture_of_the_game(player):
     assert player.show(BLACK) == UNKNOWN
 
 
-def test_long_without_the_status_bar_and_no_picture_missing_keeps_both(player):
-    """Something covers it, or the screen stays black for long."""
+def test_long_without_the_status_bar_and_no_picture_missing_keeps_the_world(player):
+    """Something covers it, or the screen stays black for long. The channel goes after 1.5 seconds."""
     player.plays()
+    assert [player.show(BLACK) for _ in range(7)] == [("Windia", 27)] * 6 + [WORLD]
     for _ in range(100):
-        assert player.show(BLACK) == ("Windia", 27)
-    assert player.show(GAME) == ("Windia", 27)
+        assert player.show(BLACK) == WORLD
+    assert player.show(GAME) == WORLD
 
 
 def test_a_map_change_with_missing_pictures_keeps_the_world(player):
@@ -459,12 +470,12 @@ def minimizes(player, back, seconds=5):
     return {*known, player.show(back)}
 
 
-def test_minimizing_the_game_on_a_mac_keeps_both(player):
+def test_minimizing_the_game_on_a_mac_keeps_the_world(player):
     player.plays()
-    for _ in range(3):
-        assert minimizes(player, GAME) == {("Windia", 27)}
-    assert minimizes(player, BLACK) == {("Windia", 27)}
-    assert player.show(GAME) == ("Windia", 27)
+    assert minimizes(player, GAME) == {("Windia", 27), WORLD}
+    for back in (GAME, GAME, BLACK):
+        assert minimizes(player, back) == {WORLD}
+    assert player.show(GAME) == WORLD
 
 
 def test_minimizing_the_game_at_the_characters_keeps_what_is_known(player):
@@ -560,8 +571,11 @@ def test_one_look_at_a_world_is_not_enough_at_2560_by_1440(player):
         assert player.show(picture) == UNKNOWN
 
 
-def test_a_picture_at_2560_by_1440_that_shows_nothing_known_ends_the_channel(player):
-    assert player.plays().show(LARGE_GAME) == WORLD
+def test_before_play_a_picture_at_2560_by_1440_that_shows_nothing_known_ends_the_channel(player):
+    """The rules in play begin with the game. Until then "Back" and another channel could go unseen."""
+    player.enters(grid(27, box=True))
+    assert player.show(LARGE_GAME) == WORLD
+    assert Player().plays().show(LARGE_GAME) == ("Windia", 27)
 
 
 def test_from_the_characters_2_and_a_half_seconds_without_the_game_lose_the_world(player):
@@ -571,7 +585,7 @@ def test_from_the_characters_2_and_a_half_seconds_without_the_game_lose_the_worl
 
 
 def test_made_up_evenings_never_give_a_wrong_world():
-    """Any pace, gaps, repeats, parts and sizes. A wrong channel is possible in two known ways, both rare (the spec's section 9)."""
+    """Any pace, gaps, repeats, parts and sizes. A wrong channel is possible in two known ways before play, both rare (the spec's section 9)."""
     found = whereabouts_sessions.count(1, 1500, Whereabouts)
     assert found["wrong world"] == 0 and found["wrong channel in the log"] <= 1 and found["wrong channel kept"] <= 3
     assert found["play, world known"] > 0.2 * found["play"] and found["play after a switch, world known"] > 0.1 * found["play after a switch"]
@@ -582,8 +596,22 @@ def test_made_up_evenings_at_2560_by_1440_never_give_a_wrong_world_in_play_nor_a
     """Also when the game takes another size inside the picture, where its screens before play are not recognised. Before play the old world can stay
     for a moment then: whoever goes from the game to the characters and "Back" can be in another world within the 5 seconds (2 of 36,000 evenings)."""
     found = whereabouts_sessions.count(2, 1500, Whereabouts, large=True, anywhere=anywhere)
-    assert found["wrong world in play"] == found["wrong channel in the log"] == found["wrong channel kept"] == 0
+    assert found["wrong world in play"] == found["wrong channel in the log"] == found["channel wrong in a picture of play"] == 0
     assert found["wrong world"] <= 2 and found["play, world known"] > 0.05 * found["play"]
+
+
+@pytest.mark.parametrize("large", [False, True])
+def test_made_up_evenings_never_give_a_wrong_channel_in_play(large):
+    """With portals, changes, refusals, one beside a portal with Up held, the Cash Shop, a covered name or window, and the game minimized right after the
+    click. Criterion 20."""
+    found = whereabouts_sessions.count(3, 1500, Whereabouts, large=large)
+    assert found["channel wrong in a picture of play"] == 0 and found["play, channel known"] > 0.15 * found["play"]
+
+
+@pytest.mark.parametrize("limit", [2.5, 1000.0])
+def test_the_made_up_evenings_find_a_longer_time_without_the_game(monkeypatch, limit):
+    monkeypatch.setattr(whereabouts, "WITHOUT_GAME", limit)
+    assert whereabouts_sessions.count(3, 1500, Whereabouts)["channel wrong in a picture of play"] > 0
 
 
 def test_a_sign_that_cannot_be_told_keeps_what_was_chosen(player):
@@ -629,16 +657,178 @@ def test_pictures_that_come_late_without_a_word(player):
 
 def test_time_minimized_is_no_time_without_pictures(player):
     player.plays()
-    player.fails(CaptureReason.MINIMIZED, 1.0)
-    player.fails(CaptureReason.MINIMIZED, 1.0)
-    assert player.fails(CaptureReason.TIMED_OUT, 1.0) == ("Windia", 27)
-    assert player.fails(CaptureReason.TIMED_OUT, 1.0) == ("Windia", None)
+    for _ in range(10):
+        player.fails(CaptureReason.MINIMIZED, 1.0)
+    for _ in range(4):
+        assert player.fails(CaptureReason.TIMED_OUT, 1.0) == WORLD
+    player.fails(CaptureReason.TIMED_OUT, 1.0)
+    assert player.fails(CaptureReason.TIMED_OUT, 1.0) == UNKNOWN
 
 
 def test_a_second_login_gives_its_own(player):
     player.plays()
     player.show(LOGIN)
     assert player.enters(grid(world="Zenith"), grid(9, box=True, world="Zenith")) == ("Zenith", 9)
+
+
+# Part B, section 12: the channel in play
+
+HERE, THERE = {"map": "Perion"}, {"map": "Henesys"}
+KNOWN = ("Windia", 27)
+WITHOUT_THE_MINIMAP = Parts(None, False, {"status_bar": (0, HEIGHT - 60, WIDTH, 60)})
+WITHOUT_THE_BAR = Parts(None, False, {"minimap": (0, 0, 560, 66)})
+
+
+@pytest.fixture
+def playing(player):
+    """On channel 27, in Perion."""
+    assert player.plays().show(GAME, **HERE) == KNOWN
+    return player
+
+
+def goes(player, back=THERE, dark=2, after=0.25, **more):
+    """The screen turns dark and comes back."""
+    for _ in range(dark):
+        player.show(BLACK, after)
+    return player.show(GAME, after, **back, **more)
+
+
+def test_the_brightness_of_play():
+    assert bright(GAME, None) and not bright(BLACK, None) and not bright(LARGE_GAME, None)
+    for share in (0.05, 0.5, 0.88):  # fading: 226 of 255 is the brightest that was seen
+        assert not bright((GAME * share).astype(np.uint8), None)
+    large_bar = GAME.repeat(2, 0).repeat(2, 1)
+    assert bright(large_bar, None) and not bright((large_bar * 0.88).astype(np.uint8), None)
+    assert bright(chrome_like(GAME), None) and not bright(chrome_like((GAME * 0.88).astype(np.uint8)), None)
+
+
+def test_a_part_without_the_status_bar_says_nothing_of_the_brightness():
+    assert bright(GAME, WITHOUT_THE_MINIMAP) is True and bright(BLACK, WITHOUT_THE_MINIMAP) is False
+    assert bright(BLACK, WITHOUT_THE_BAR) is None and bright(BLACK, Parts(None, False, None)) is False
+
+
+def test_another_map_keeps_the_channel_and_the_same_one_ends_it(playing):
+    assert goes(playing) == KNOWN
+    assert goes(playing, HERE) == KNOWN
+    assert goes(playing, HERE) == WORLD
+
+
+@pytest.mark.parametrize("before, after", [(None, "Henesys"), ("Perion", None), (None, None)], ids=["none before", "none after", "none"])
+def test_a_map_without_a_name_ends_the_channel(playing, before, after):
+    """As with the pointer's hand on the title, where no name reads."""
+    playing.show(GAME, map=before)
+    assert goes(playing, {"map": after}) == WORLD
+
+
+def test_only_the_last_bright_picture_and_the_first_one_count(playing):
+    playing.show(GAME)
+    playing.show(GAME, **HERE)
+    assert goes(playing) == KNOWN
+    playing.show(BLACK)
+    playing.show(GAME)  # no name in the first one
+    assert playing.show(GAME, **HERE) == WORLD
+
+
+def test_a_first_bright_picture_sent_in_parts_without_the_minimap(playing):
+    """Nobody can tell which map it is, and the next one that names it can be after another change."""
+    assert goes(playing, {}, parts=WITHOUT_THE_MINIMAP) == WORLD
+    assert playing.show(GAME, **THERE) == WORLD
+
+
+def test_a_picture_that_fades_is_a_dark_one(playing):
+    """Though the status bar is found in it, and another name could be read."""
+    faded = (GAME * 0.8).astype(np.uint8)
+    playing.show(faded, **THERE, fades=True)
+    playing.show(faded, **THERE, fades=True)
+    assert playing.show(GAME, **HERE) == WORLD
+
+
+def test_a_bright_picture_without_the_status_bar_is_not_the_game_that_is_back(playing):
+    covered = np.full_like(GAME, 255)
+    playing.show(BLACK)
+    playing.show(covered, **THERE)
+    assert playing.known == KNOWN and playing.show(GAME, **HERE) == WORLD
+
+
+@pytest.mark.parametrize("gap, known", [(1.25, KNOWN), (1.26, WORLD)])
+def test_the_time_between_two_looks(playing, gap, known):
+    assert playing.show(GAME, gap, **HERE) == known
+
+
+@pytest.mark.parametrize("more", [{"again": True}, {"parts": WITHOUT_THE_BAR}, {"reason": CaptureReason.MINIMIZED}, {"reason": CaptureReason.TIMED_OUT}],
+                         ids=["sent again", "no status bar's place", "minimized", "none"])
+def test_what_is_no_look(playing, more):
+    """More than 1.25 seconds of any of them end the channel, and the world stays."""
+    picture = None if "reason" in more else BLACK if "parts" in more else GAME
+    assert [playing.show(picture, **more) for _ in range(6)] == [KNOWN] * 5 + [WORLD]
+    assert playing.show(GAME, **HERE) == WORLD
+
+
+@pytest.mark.parametrize("last, known", [(0.25, KNOWN), (0.26, WORLD)])
+def test_the_time_of_what_is_no_look(playing, last, known):
+    playing.show(GAME, 1.0, again=True)
+    assert playing.show(GAME, last, again=True) == known
+
+
+@pytest.mark.parametrize("last, known", [(0.25, KNOWN), (0.26, WORLD)])
+def test_the_time_without_the_game(playing, last, known):
+    """1.5 seconds, or a hundredth more, from the last bright picture to the first."""
+    for _ in range(5):
+        playing.show(BLACK)
+    assert playing.show(GAME, last, **THERE) == known
+
+
+def test_a_change_beside_a_portal_with_up_held(playing):
+    """About 2.0 seconds dark, half a second in Perion that no picture catches, and the portal: another name after 2.5 seconds."""
+    for _ in range(3):
+        playing.show(BLACK, 0.8)
+    assert playing.show(GAME, 0.1, **THERE) == WORLD
+
+
+def test_the_window_gives_the_channel(playing):
+    assert playing.show(GAME, **HERE, window=18) == ("Windia", 18)
+    assert playing.where.in_window and playing.where.read_at == playing.now
+    assert playing.show(GAME, **HERE) == ("Windia", 18) and not playing.where.in_window
+    assert goes(playing, HERE) == WORLD
+    assert playing.show(GAME, **HERE, window=35) == ("Windia", 35)
+
+
+def test_the_window_gives_the_world_too_when_leafpeek_was_started_later(player):
+    player.show(GAME, **HERE)
+    assert player.show(GAME, **HERE, window=18) == ("Windia", 18)
+    assert goes(player) == ("Windia", 18)
+    assert set(switches(player)[6:]) == {WORLD}
+
+
+@pytest.mark.parametrize("picture, more", [(GAME, {"again": True}), (BLACK, {"fades": True}), (PLAY_ELSEWHERE, {})], ids=["sent again", "dark", "another size"])
+def test_a_window_that_does_not_count(playing, picture, more):
+    assert playing.show(picture, window=18, **more) == KNOWN
+
+
+def test_from_a_browser_two_new_pictures_of_the_window_must_agree():
+    player = Player(twice=True)
+    player.show(GAME, **HERE)
+    assert player.show(GAME, window=18) == UNKNOWN and player.show(GAME, window=18, again=True) == UNKNOWN
+    assert player.show(GAME, window=28) == UNKNOWN
+    assert player.show(GAME) == UNKNOWN and player.show(GAME, window=28) == UNKNOWN
+    assert player.show(GAME, window=28) == ("Windia", 28)
+
+
+def test_the_black_screen_before_the_game_ends_nothing(player):
+    """However long it is, and though the status bar is found while the screen still fades in."""
+    player.enters(grid(27, box=True))
+    for _ in range(20):
+        assert player.show(BLACK) == KNOWN
+    assert player.show((GAME * 0.5).astype(np.uint8), fades=True) == KNOWN
+    assert player.show(GAME) == KNOWN and player.show(GAME, **HERE) == KNOWN
+
+
+def test_a_channel_chosen_after_play_is_not_held_to_the_map_of_before(playing):
+    for picture in (BLACK, LOGIN):
+        playing.show(picture)
+    playing.enters(grid(9), grid(9, box=True))
+    playing.show(BLACK)
+    assert playing.show(GAME, **HERE) == ("Windia", 9)
 
 
 # In the engine
@@ -682,6 +872,39 @@ def test_the_engine_offers_the_world_and_keeps_the_channel_to_itself(shown, capl
     assert shown.show(LOGIN) is None and shown.told[1:] == [(None, None)]
 
 
+def in_perion(channel=None, clicked=None):
+    """The game with an open minimap, and with the window "Change Channel" on this channel."""
+    pixels = GAME.copy()
+    title = full("Victoria Road", "Perion")[:70, :400]
+    pixels[:70, :400] = title
+    if channel is not None:
+        window = change_channel_screens.window(channel, clicked)
+        pixels[284:284 + window.shape[0], 402:402 + window.shape[1]] = window
+    return pixels
+
+
+def test_the_engine_reads_the_channel_from_the_window(shown, caplog):
+    """The channel is known inside, and the log says it each time the window is opened."""
+    plain, open_ = in_perion(), in_perion(28)
+    assert shown.show(plain, plain) is None
+    assert shown.show(open_, open_, in_perion(28, 18), plain, open_).value == "Windia"
+    assert shown.engine._whereabouts.channel == 28 and shown.told == [("Windia", None)]
+    assert caplog.messages.count("channel 28, from the change-channel window") == 2
+    shown.show(*[BLACK] * 6, plain)
+    assert shown.engine._whereabouts.channel is None
+    shown.show(in_perion(18))
+    assert caplog.messages[-1] == "channel 18, from the change-channel window"
+
+
+def test_the_engine_keeps_the_channel_on_the_way_to_another_map(shown):
+    there = GAME.copy()
+    there[:70, :400] = full("Victoria Road", "Henesys")[:70, :400]
+    shown.show(in_perion(28), BLACK, BLACK, there, BLACK, in_perion())
+    assert shown.engine._whereabouts.channel == 28
+    shown.show(BLACK, in_perion())
+    assert shown.engine._whereabouts.channel is None
+
+
 def test_the_log_says_when_the_channel_could_not_be_told(shown, caplog):
     shown.show(grid(4), grid(4, box=True), COMING, CHARACTERS)
     assert "world Windia, chosen at login; which channel could not be told" in caplog.messages
@@ -721,7 +944,7 @@ def test_another_character_and_its_identity_check_keep_the_world(shown):
     kinds = [e.kind for e in shown.events]
     assert kinds.count("identity_check_started") == 1 and kinds.count("stint_ended") == 1
     assert shown.engine.state.snapshot()["level"].value == 41
-    assert shown.told == [("Windia", None)] and shown.engine._whereabouts.channel == 27
+    assert shown.told == [("Windia", None)]
 
 
 def test_a_switch_of_character_says_nothing_of_the_world(shown, caplog):
@@ -834,3 +1057,68 @@ def test_the_world_stays_over_two_real_changes_of_character(every, start):
             screens_seen += engine.state._looked.before_play
             assert engine.state.snapshot()["server"].value == "Windia" and engine._whereabouts.channel is None
     assert screens_seen and not [e for e in events if e.kind == "whereabouts_changed"]
+
+
+# The recording of two changes of channel (criteria 14, 16 and 17)
+
+def true_channel(n):
+    return 28 if n < 50 else 18 if n < 74 else 35
+
+
+class Read:
+    """Everything that the channel in play needs of the recording's pictures, read once, so that they can be shown in many ways."""
+
+    def __init__(self):
+        engine = leafpeek.Engine(frames=leafpeek.Replay("none"))
+        frames = leafpeek.Replay(change_channel_screens.recording())
+        frames.open()
+        self.pictures, looks, see = [], [], engine._whereabouts.see
+        engine._whereabouts.see = lambda seen, shown, game, known, fills, look: looks.append((game, look)) or see(seen, shown, game, known, fills, look)
+        while (seen := frames.next(Event())) is not None:
+            if seen.pixels is not None:
+                engine.process(seen)
+                self.pictures.append((seen.time, seen.window, *looks[-1]))
+
+    def played(self, numbers, first=None, windows=True, slower=1.0):
+        """The channel after each of these pictures. `first`: the channel known at the start. `windows` False: the window is covered all the while."""
+        where, given = Whereabouts(), {}
+        for n in numbers:
+            time, window, game, look = self.pictures[n]
+            where.see(Observation(100.0 + time * slower, window, GAME, None), None, game, True, True, look if windows else replace(look, window=None))
+            if first is not None and not given:
+                where.server, where.channel = "Windia", first
+            given[n] = where.channel
+        return given
+
+
+@pytest.fixture(scope="module")
+def recorded():
+    return Read()
+
+
+def wrong(given):
+    """Bright pictures with a channel that is not the one the character is on."""
+    return [n for n, channel in given.items() if n not in change_channel_screens.DARK and channel not in (None, true_channel(n))]
+
+
+@pytest.mark.owner_data  # reads the owner's recordings
+def test_the_whole_recording_of_the_changes(recorded):
+    given = recorded.played(range(96))
+    assert [given[n] for n in (11, 12, 47, 48, 51, 52, 71, 72, 95)] == [None, 28, 28, None, None, 18, 18, None, None] and not wrong(given)
+    assert [n for n in range(1, 96) if given[n] != given[n - 1]] == [12, 48, 52, 72]  # lost 1.52 seconds after the last bright picture, while the screen is still black
+    covered = recorded.played(range(96), first=28, windows=False)
+    assert [n for n in range(1, 96) if covered[n] != covered[n - 1]] == [48] and covered[0] == 28
+
+
+@pytest.mark.owner_data  # reads the owner's recordings
+def test_fewer_pictures_of_the_changes_never_leave_an_old_channel(recorded):
+    ways = [range(start, 96, every) for every in (1, 2, 4) for start in range(every)]
+    random = Random(5)
+    for _ in range(2000):
+        left_out = random.uniform(0.1, 0.7)
+        ways.append([n for n in range(96) if random.random() > left_out])
+    ways += [[n for n in (27, 31, 35, 39, 43, 49, *range(50, 96, step))] for step in (2, 4)]
+    for numbers in ways:
+        for windows in (True, False):
+            for slower in (1.0, random.uniform(0.77, 1.0)):  # and up to 1.3 times as quick
+                assert not wrong(recorded.played(numbers, 28, windows, slower)), (list(numbers), windows, slower)

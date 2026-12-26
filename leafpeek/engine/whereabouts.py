@@ -1,9 +1,17 @@
-"""The world and the channel the character is on, as chosen on the screens before play, and how long that is known (design section 7.4)."""
+"""The world and the channel the character is on, as chosen on the screens before play or read from the game's window "Change Channel", and how long that is known
+(design section 7.4)."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+
+from leafpeek.builtin.change_channel import ChannelWindow
 from leafpeek.builtin.world_channel import Seen, box_over
 from leafpeek.engine.inputs import Observation
+from leafpeek.frames.parts import Parts
 from leafpeek.platform.base import CaptureReason
 
 # Seconds between the last picture of the channels and the first one of the characters, within which the player cannot have chosen anything else.
@@ -15,6 +23,33 @@ NO_PICTURES_WORLD = 5.0  # seconds since the game was last seen, if pictures wer
 UNKNOWN_WORLD = 2.5  # the same from a screen before play, in pictures that show nothing known: black ones took 1.5 before the game, and "Back" leads to another world
 TWICE = 2  # new pictures in a row that must show the same, where nothing else confirms it
 
+# In play. A change of channel turns the screen dark for at least 1.52 seconds, 2.02 from the last bright picture to the first; ten portals took 1.00 to 1.37
+BETWEEN_LOOKS = 1.25  # seconds between two looks, within which no change can have passed unseen
+WITHOUT_GAME = 1.5  # seconds since the game was last seen bright: within them a change is not over, also not beside a portal
+# The screen is dark, on the way to another map or channel, when fewer than so many pixels of the rows with the status bar are so bright. The game's white is 250 or more in
+# play, also as a browser sends it, and 226 at most while the screen fades. In its own place alone the bar has 104 white pixels at least
+BAR_ROWS, WHITE, WHITES = 60, 240, 50
+
+
+def bright(pixels: np.ndarray, parts: Parts | None) -> bool | None:
+    """Whether this picture shows the game as in play, and not dark. None when the status bar's place was not sent, as the rest of such a picture is black, and for what is
+    no picture in whole bytes of three colours."""
+    if pixels.ndim != 3 or pixels.shape[2] != 3 or pixels.dtype != np.uint8 or not pixels.size:
+        return None
+    if parts is not None and parts.places is not None and "status_bar" not in parts.places:
+        return None
+    rows = pixels[-2 * BAR_ROWS::2, ::2] if pixels.shape[0] >= 1440 else pixels[-BAR_ROWS:]
+    return cv2.countNonZero(cv2.inRange(cv2.cvtColor(np.ascontiguousarray(rows), cv2.COLOR_BGR2GRAY), WHITE, 255)) >= WHITES
+
+
+@dataclass(frozen=True)
+class Look:
+    """What a new picture shows of play. One sent again is no look, nor one without the status bar's place."""
+
+    bright: bool
+    map: tuple[str, str] | None = None  # the street and the name on the minimap; None when they were not read
+    window: ChannelWindow | None = None
+
 
 class Whereabouts:
     """Kept by the engine, which tells it each observation. It has no clock of its own.
@@ -25,9 +60,14 @@ class Whereabouts:
 
     A change of character leads from the game to the characters without the channels, so the world stays then, if pictures came all the while.
 
-    A picture sent again counts as a picture: a sender cannot tell a game that stands still from a share that gives nothing (the spec's section 9)."""
+    A picture sent again counts as a picture: a sender cannot tell a game that stands still from a share that gives nothing (the spec's section 9).
 
-    def __init__(self) -> None:
+    In play the channel has rules of its own (`_follow`), since the player can change it there: it stays only while no change can have happened. A picture sent again
+    says nothing there, and neither does a minimized window: the click can have come just before."""
+
+    def __init__(self, twice: bool = False) -> None:
+        """`twice`: two new pictures in a row must read the same in the window "Change Channel", as where colours are not exact."""
+        self._twice = twice
         self._window: int | None = None  # the number of the game's window
         self._pictures_until: float | None = None  # when there last was a picture that could show these screens or the game, or a minimized window
         self._told_at = 0.0  # when the game or a screen before play was last seen, moved on by the time the window was minimized
@@ -37,11 +77,20 @@ class Whereabouts:
         self.server: str | None = None
         self.channel: int | None = None
         self.read_at = 0.0  # when the last picture that showed the world was taken
+        self.in_window = False  # the last picture showed the channel in the window "Change Channel"
+        self._end_play()
         self._at_characters = False  # the characters' screen is in sight since the picture that made the world known
         self._playing = False  # the game was seen, and no screen before play since
         self._game_at = 0.0  # when the game was last seen, moved on by the time the window was minimized
         self._missed = False  # since then no pictures came for longer than `NO_PICTURES`
         self._drop()
+
+    def _end_play(self) -> None:
+        self._looked_at: float | None = None  # when there last was a look; None until the game was seen bright
+        self._bright_at = 0.0  # when the game was last seen bright
+        self._dark = False  # it was dark since
+        self._map: tuple[str, str] | None = None  # the map's name in the last bright picture before that
+        self._in_window: ChannelWindow | None = None  # what the last look read in the window
 
     def _drop(self) -> None:
         self._world: str | None = None
@@ -53,19 +102,20 @@ class Whereabouts:
         self._last = 0.0  # when that one was taken
         self._gone = False  # the channels' scroll is gone, and it went in time
 
-    def see(self, seen: Observation, shown: Seen | None, game: bool, known: bool, fills: bool = True) -> bool:
+    def see(self, seen: Observation, shown: Seen | None, game: bool, known: bool, fills: bool = True, look: Look | None = None) -> bool:
         """Whether a world was entered with this observation. `shown`: what the screen before play shows, None when it is none. `game`: the status bar
         was found. `known`: these screens would be recognised in a picture of this size. One of another size counts as none, since on a Mac a window
         has such sizes while it is being minimized. When it keeps one for longer than `NO_PICTURES`, the player could log out unnoticed.
         `fills`: a picture of this size is taken to be the game at its own size. Otherwise the game may be drawn at another size in it, where these
-        screens would not be recognised: so pictures that show neither them nor the status bar end the channel at once, and the world after
-        `NO_PICTURES_WORLD` or, from a screen before play, `UNKNOWN_WORLD`."""
+        screens would not be recognised: so pictures that show neither them nor the status bar end the world after `NO_PICTURES_WORLD` or, from a screen
+        before play, `UNKNOWN_WORLD`, and there the channel at once. `look`: what the picture shows of play, None when it is no look."""
         whole = seen.pixels is not None and (seen.parts is None or seen.parts.places is None)
         if seen.reason is CaptureReason.WINDOW_GONE or seen.window is not None and seen.window.id != self._window:
             self._forget()
             self._window, self._pictures_until = None if seen.window is None else seen.window.id, None
         minimized = seen.reason is CaptureReason.MINIMIZED
         self._wait(seen.time, minimized or known and (whole or game), minimized, known)
+        self._follow(seen.time, look if known else None, game)
         if seen.pixels is None or not known:
             return False
         if game or shown is not None:
@@ -77,7 +127,8 @@ class Whereabouts:
             pass  # only some places were sent, and these screens' are not among them
         elif shown is None:
             if not fills:
-                self.channel = None  # known from another size, and these pictures cannot tell whether it still holds
+                if not self._playing:
+                    self.channel = None  # known from another size, and these pictures cannot tell whether it still holds
                 if seen.time - self._told_at > (NO_PICTURES_WORLD if self._playing else UNKNOWN_WORLD):
                     self.server = None
             self._at_characters = False
@@ -93,6 +144,7 @@ class Whereabouts:
         if self._playing:  # the character may come back on another channel
             self.channel = None
         self._playing = False
+        self._end_play()
         if shown.screen == "channels":
             self.server = self.channel = None
             self._at_characters = False
@@ -104,6 +156,27 @@ class Whereabouts:
         else:  # the sign is covered, or fades to black. No other world can be chosen without the scroll in sight, so what is known stays
             self._drop()
         return False
+
+    def _follow(self, time: float, look: Look | None, game: bool) -> None:
+        """The channel in play, which begins with the first bright picture of the game. It ends when a change can have happened, and is read anew from the window."""
+        self.in_window = False
+        begun = self._looked_at is not None
+        if begun and (time - self._looked_at > BETWEEN_LOOKS or time - self._bright_at > WITHOUT_GAME):
+            self.channel = None
+        if look is None or not begun and not (look.bright and game):
+            return
+        self._looked_at = time
+        read, self._in_window = self._in_window, look.window
+        if not look.bright:
+            self._dark = True
+        elif not game:  # something covers the status bar
+            self._map = self._map if self._dark else look.map
+        else:
+            if self._dark and (self._map is None or look.map is None or look.map == self._map):  # a change of channel comes back to the same map
+                self.channel = None
+            self._bright_at, self._dark, self._map = time, False, look.map
+            if look.window is not None and (not self._twice or look.window == read):
+                self.server, self.channel, self.read_at, self.in_window = look.window.server, look.window.channel, time, True
 
     def _wait(self, time: float, tells: bool, minimized: bool, known: bool) -> None:
         """Ends what may have changed while no pictures came. `tells`: this observation says that nothing was chosen unnoticed until now."""

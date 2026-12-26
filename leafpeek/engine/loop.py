@@ -26,7 +26,7 @@ from leafpeek.engine.reading_status import WAITING, PictureRate, ReadingStatus
 from leafpeek.engine.samples import Samples, ValueSamples
 from leafpeek.engine.state import Accepted, Event, GameState
 from leafpeek.engine.subscriptions import Subscription, Subscriptions
-from leafpeek.engine.whereabouts import Whereabouts
+from leafpeek.engine.whereabouts import Look, Whereabouts, bright
 from leafpeek.extend import Extension, Reading
 from leafpeek.helpers import Helper
 from leafpeek.platform.base import CaptureReason, GameWindow
@@ -164,7 +164,7 @@ class Engine:
         self._explained = False
         self._rate = PictureRate()
         self._before_play = BeforePlay()
-        self._whereabouts = Whereabouts()
+        self._whereabouts = Whereabouts(twice=browser)
         self._at_channels = False  # the last picture showed "Select a world/channel"
         self._hurrying = False  # the input was asked for more pictures (`_hurry`)
         self._unknown_world = False  # whether the log said that a world's name could not be read
@@ -290,7 +290,7 @@ class Engine:
                 self._asking.seen(seen.time, (seen.pixels.shape[1], seen.pixels.shape[0]), seen.parts, areas, self._panel_of, lost)
         # The status bar's panel was found, also when its level does not read, or something covers the badge by which it is found
         game = "level_badge" in areas or "level" in readings_seen and readings_seen["level"].reason == "covered"
-        events += self._place(seen, self._before_play.see(seen, game), game)
+        events += self._place(seen, self._before_play.see(seen, game), game, readings_seen)
         events += self._explain(seen)
         with extend._reading_as(self._browser, used):  # a helper can ask for the letters of the picture too
             events += self._helpers.run(seen.time, events)
@@ -315,9 +315,9 @@ class Engine:
         self._subscriptions.publish(events)
         return events
 
-    def _place(self, seen: Observation, book: np.ndarray | None, game: bool) -> list[Event]:
-        """Follows the world and the channel that the player chooses before play (design 6.5 and 7.4). `book`: the picture, when it shows a screen before
-        play. The channel is only written to the log: how a change of channel in the game looks is not known, so in play it may be another one."""
+    def _place(self, seen: Observation, book: np.ndarray | None, game: bool, readings: Mapping[str, Reading]) -> list[Event]:
+        """Follows the world and the channel that the player chooses before play, and the channel in play (design 6.5 and 7.4). `book`: the picture, when it shows a
+        screen before play."""
         known = seen.pixels is None or before_play.book_known(seen.pixels)
         fills = seen.pixels is None or before_play.grid_known(seen.pixels)  # 2560 x 1440 is also a whole screen, on which the game can have another size
         shown = None if book is None else world_channel.read(book)
@@ -331,10 +331,21 @@ class Engine:
                 log.info("the world's name on the channel screen cannot be read: LeafPeek does not know this world yet, or something covers the name")
             self._named = None
         where = self._whereabouts
-        before = where.server
-        if where.see(seen, shown, game, known, fills):
+        before, was = where.server, where.channel if where.in_window else None
+        if where.see(seen, shown, game, known, fills, self._look(seen, readings)):
             log.info("world %s, %s", where.server, "chosen at login; which channel could not be told" if where.channel is None else f"channel {where.channel} chosen at login")
+        elif where.in_window and where.channel != was:  # once for each time it is opened
+            log.info("channel %s, from the change-channel window", where.channel)
         return [] if where.server == before else [self._game.make("whereabouts_changed", seen.time, False, {"server": where.server, "channel": None})]
+
+    @staticmethod
+    def _look(seen: Observation, readings: Mapping[str, Reading]) -> Look | None:
+        """What a picture shows of play, for the channel (`Whereabouts`). The readings are this picture's own, not those accepted before."""
+        light = None if seen.pixels is None or seen.again else bright(seen.pixels, seen.parts)
+        if light is None:
+            return None
+        title, window = (found.value if (found := readings.get(name)) is not None else None for name in ("map", "channel_window"))
+        return Look(light, None if title is None else (title.street, title.name), window)
 
     def _hurry(self, on: bool) -> None:
         """Asks the input for more pictures while the player chooses a channel (design 6.5), when that begins and when it ends. `stop` can come from

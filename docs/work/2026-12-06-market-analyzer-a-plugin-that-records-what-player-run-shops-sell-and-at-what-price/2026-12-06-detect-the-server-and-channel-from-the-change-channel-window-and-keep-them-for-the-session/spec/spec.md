@@ -384,7 +384,7 @@ With scripts that are not kept, on the rules as they were before the last review
 - The runs on the recording were done with the window readable, and again with it covered all the time. The numbers are the same, but for 1 instead of 2 in the fourth row.
 - The evenings had portals, refusals, changes, covered titles and windows, the Cash Shop, changes of character, gaps, minimizing at once after the click, and old pictures sent again.
 
-**The whole recording gives** 28, unknown from 50, 18 from 52, unknown from 74.
+**The whole recording gives** 28, unknown from 48, 18 from 52, unknown from 72. By rule 3 the channel goes 1.52 seconds after the last bright picture, while the screen is still black, and no longer with the first bright one (50 and 74).
 
 #### How often it is lost wrongly
 
@@ -471,7 +471,7 @@ Part B:
 
 14. **The window.** In the 27 pictures of `change-channel-1` that show it, the world is Windia and the channel 28 (12 to 16, 31 to 34, 39 to 42) or 18 (52 to 65). The other 69 give no window, and no other stored recording does.
 15. **Made-up windows.** Each of the 40 channels as current, alone and with another one chosen, is read as itself. With the dark cell covered, or with any one cell covered and none dark, nothing is read. With an unknown name in the head, a known world and channel stay.
-16. **The whole recording** gives 28, unknown from 50, 18 from 52, unknown from 74, and nothing else. With the window's reading left out and 28 known at the start: 28, and unknown from 50.
+16. **The whole recording** gives 28, unknown from 48, 18 from 52, unknown from 72, and nothing else. With the window's reading left out and 28 known at the start: 28, and unknown from 48.
 17. **Thinned** to 4, 2 and 1 a second at each start, in 2,000 runs with pictures left out, and in the order 27, 31, 35, 39, 43, 49 at 1 and 2 a second: no wrong channel in a bright picture, with the window read and without.
 18. **Each rule of section 12 on its own,** with a clock that the test moves: 1.25 and 1.26 seconds between two looks; 1.5 and 1.51 seconds without the game; another name, the same, and none before or after; the pointer's hand anywhere on the title, which never makes another name of it; a first bright picture sent in parts without the minimap; a minimized window; pictures sent again; pictures in parts with and without the status bar's place; a black screen between the characters and the game, which ends nothing.
 19. **The six map changes with a readable title** (`auto-level-up-20261207-101840`, `auto-new-level-digit-20261206-003202`, `auto-new-level-digit-20261211-113610`, two in `gains-bright`, one in `gains-bright-2`) keep a known channel at 4 a second, without an event. At 2 and 1 a second it is kept or unknown, by rule 3.
