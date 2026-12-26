@@ -1910,6 +1910,8 @@ every page seen since the shop was opened. In doubt it shows nothing old, and wh
   is marked at once.
 - **With the bar covered** the page is the one where a row that is the only one of its kind there reads as before, and none otherwise. Where two pages fit, or only alike rows
   agree, nothing old is shown. With no row either, the item under the mouse counts on its own remembered row alone, and only where the page has it once.
+- **A description that names another item** than the covered row remembered under the mouse says that a row was taken out or put in (2026-12-25, `moved_from`). That row, those below it and every other page are forgotten. Only what is certain counts: the page, the
+  mouse's row, a name of the tables that is no part of the other, and a description that is not left over from another page. A row taken out below the mouse, or for one of the same name, is not noticed until a row reads.
 - **A row taken out or put in on any page** forgets them all. Rows read without the bar have no page's name until the bar reads together with one of them.
 - **Another shop:** another seller or title, or 2 seconds and two pictures without one. While a seller that was read is covered, the title and a row must both agree, and what is shown is marked from the first such picture on.
   In a shop whose seller never read, each picture can be of another shop with the same title (2 of 58 titles belonged to two sellers): a row must agree each time, and rows that others replaced are given up.
@@ -2642,11 +2644,13 @@ to them, only to the lines of what a scrolled piece costs to make (2026-12-23), 
 - **An open description takes no label away** (asked by the owner and decided 2026-12-25; until then the labels gave way to it). All stand in their usual places, over the description, so that each of the six rows has its prices.
   They hide some of its text, mostly the requirements. Only the verdict's lines (what a scrolled piece costs to make) are kept free, since two texts of ours on each other cannot be read.
 - **A row that is there and not known has `?`** in place of its labels until it reads (`main.NOT_KNOWN`), once it was so for 0.3 seconds, since a moving mouse hides rows for a picture or two.
-  A covered place past the list's end looks like a covered row, so `?` stands only where a row surely is (`main._there`): above a row that is read or remembered, here or on the page, or in plain view; or anywhere while the list goes on below.
+  A covered place past the list's end looks like a covered row, so `?` stands only where a row surely is (`main._there`): above a row that is read or remembered, that is under the mouse, or in plain view; or anywhere while the list goes on below. The page's rows count only while the scroll bar and the seller read.
   It is hidden only with both the percent and the values. `-` is another sign: the item is known, and too few were seen sold.
 - **A row that the web page still knows has its labels in place of `?`** (2026-12-25; `main._from_page`). One picture without the scroll bar makes the overlay's own memory forget the covered rows, and `RememberedShop` (8.4) does not.
   A price beside a wrong row is worse than `?`, so the row is taken only while the bar reads and names the page on which the row was read, by the bar too (`RememberedRow.by_bar`), and never once the page or the shop was perhaps left (`left`). Where no row reads at all, an open description must explain it.
   Such a row is for the labels, and for the shop's line, which counts the deals that stand there. The verdict, the checks and all that is stored never come from it. Its check is the one of the slot where it is remembered.
+- **Labels go once the open description names another item** than the row remembered under the mouse (2026-12-25; `RememberedShop.moved_from`, 8.4), for that row and those below it, whichever memory they come from. One picture is enough, since a price beside a wrong row is worse than `?`.
+  And the overlay's own memory keeps nothing over two pictures without the scroll bar (`unknown_differs`): a page can have been turned between them.
 
   Work item `2026-12-25-market-analyzer-the-labels-beside-a-shop-s-rows-stay-while-a-description-lies-over-them-and-an-unknown-row`.
 - **The web page** shows the shop open now, from the same market values, for the player's own shop too, whose percent has no colour. The shop goes 2 seconds

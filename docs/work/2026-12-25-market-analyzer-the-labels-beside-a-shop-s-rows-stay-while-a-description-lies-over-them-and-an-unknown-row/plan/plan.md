@@ -6,6 +6,7 @@
 4. **Tests of the old rule** are removed or turned round, as the spec names them: `tests/test_market_checks.py`, `test_market_row_values.py`, `test_market_two_values.py`, `test_market_groups.py`, `test_market_scroll_overlay.py`, `test_market_unread_seller.py`, `test_market_deals.py`, `tests/data/market-drawings.json`.
 5. **Stored pictures** go through the code before and after, for the spec's counts and for pictures to look at. The scripts and pictures are not kept in the repository, since the pictures show players' names.
 6. **Rows that the page still knows** (round 2, criteria 10 to 16): tests first, then `by_bar` in `leafpeek/helpers/remembered.py` and `_from_page` in the plugin. All stored pictures again, before and after.
+7. **The faults of review round 1** (round 3, criteria 17 to 21): tests first, then rule 7 of `leafpeek/helpers/remembered.py`, `unknown_differs` in `covered.py`, and `_there` and `_description_over_all` in the plugin. Made-up sequences and all stored pictures, before and after.
 
 ## Documentation Sync
 
@@ -13,7 +14,7 @@
 - `docs/bundled-plugins.md` [Bundled-Plugins]: the Market Analyzer's section.
 - `docs/release-notes/upcoming/` [User-Visible]: one file for this item.
 - `docs/capabilities/plugins/market-analyzer`: the description and its known gaps.
-- `docs/plugins.md` [Public-Plugin-API]: `by_bar` (round 2).
+- `docs/plugins.md` [Public-Plugin-API]: `by_bar` (round 2), `moved_from`, `under_mouse` and `unknown_differs` (round 3).
 - No other entry fires. The README's pictures show no open description.
 
 ## Verification

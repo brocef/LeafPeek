@@ -159,7 +159,7 @@ plugin.run()
   the plugin's, not the game state's, which keeps whole values only (design 7.3). A key field unknown on either side is no
   difference, so with the scroll bar unread a scroll whose rows happen to match is not caught: show what comes from it as
   remembered, with its age, as the Debugger does (in violet). A plugin that cannot mark it passes `unknown_differs=True`, so that
-  a key field read in one picture only counts as a move; the Market Analyzer does, since its price labels are unmarked.
+  a key field unread in either picture, or in both, counts as a move; the Market Analyzer does, since its price labels are unmarked.
 - `leafpeek.helpers.RememberedShop` does the same for an open player's shop, whose list turns whole pages, by a stricter rule: it knows each page seen
   since the shop was opened, and shows nothing old while it is in doubt which page or shop is in sight.
 
@@ -180,6 +180,9 @@ plugin.run()
 
   `by_bar` says that the scroll bar named the row's page when it was read. Without it only the rows beside it said which page that was, and a page not seen before can look alike. The Market Analyzer's labels on the game,
   which cannot be marked as old, take only rows with `by_bar` and without `left`, and only while the bar reads.
+
+  `shop.moved_from` is the first place, from 0, whose remembered row the open description took away in the last picture, since it names another item: a row was taken out or put in while it was covered. `RememberedShop` has forgotten the
+  covered rows from there on, and every other page. A plugin with a memory of its own must do the same. `shop.under_mouse` is the place of the row whose description is open, where that is certain. Both are `None` otherwise.
 
   **It is for showing only.** What a plugin stores or counts must come from `state.values`, since a covered row can have changed. The Market Analyzer's web page and the Debugger use it.
 

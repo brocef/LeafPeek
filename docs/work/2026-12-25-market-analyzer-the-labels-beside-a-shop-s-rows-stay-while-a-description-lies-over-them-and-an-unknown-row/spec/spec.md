@@ -18,7 +18,7 @@ That was a decision of ours. The owner's wish of 25 December replaces it.
 
 ## Non-goals
 
-- Changing what the overlay's own memory (`covered.remember`) or the web page's (`RememberedShop`) keeps.
+- Changing what the overlay's own memory (`covered.remember`) or the web page's (`RememberedShop`) keeps, but for what round 3 mends (below).
 - Moving, shrinking or fading labels over a description.
 - The web page.
 
@@ -33,7 +33,8 @@ The labels stand in their usual places. They still keep off the lines of what a 
 A covered place past the list's end looks to the reader just like a covered row. So a row counts as there (`_there`) only when one of these holds:
 
 - the scroll bar says that the list goes on below, since then all six places are filled;
-- a row further down is read or remembered, here or on the web page, since a list has no gaps;
+- a row further down is read or remembered, here or on the web page, since a list has no gaps. The web page's rows count only while the scroll bar and the seller read, since they can be of another page or shop otherwise (round 3);
+- the mouse is surely on it, or on a row further down, and the item's description is open (round 3);
 - the place is in plain view and does not read. An empty place in plain view ends the list for the reader.
 
 Otherwise nothing is drawn.
@@ -65,7 +66,34 @@ Now such a place has the labels of the page's row (`_from_page`), at once, witho
 
 **It counts in the shop's line of deals.** That line counts the percents that stand beside the rows. Else it would fall from 6 to 4 while six stand there.
 
-**Known limit:** a row that the seller takes out while the rows below it are covered is not noticed until one of them reads. The overlay's own memory has the same limit.
+### A row taken out or put in while it is covered (round 3)
+
+All rows below such a place move, and their labels would then stand beside the wrong rows. An open description can show it. Where the name of the item under the mouse is surely not that of the row remembered there, the labels of that row and of those below it go, and `?` stands there until they read. A covered row just above the mouse goes too, since it can be the one that was taken out.
+
+`RememberedShop` finds this out, for the web page and the labels alike (`moved_from`), and the plugin takes the same rows from the overlay's own memory. The page then forgets every other page too, as it does when a row reads otherwise.
+
+**Only what is certain counts.** A right label that goes is a fault too. So nothing goes unless:
+
+- the scroll bar, or the rows, say for certain which page it is;
+- the mouse is on one row for certain: by the pointer's hand, or by the description's box where both points that it allows are on one row;
+- the name is one that the tables have, and neither name is the beginning of the other. A name that the shop shortens is such a beginning. The number and the gender, as in `(+1)` and `(F)`, are read apart from the name;
+- the description is not left over from the page before. A page turned under the mouse leaves the old one for a moment. So one that was open over another page never counts. One that is first seen in the first picture of a page, or while the page was not known, counts from the second picture on;
+- the rows well above it read. Else another window of the game may lie there.
+
+### Known limits: what is not noticed
+
+In these cases a label can stand beside a wrong row until that row, or one that moved with it, reads:
+
+- a row taken out or put in further down than the mouse, or while no description is open;
+- a row in whose place an item of the same name now stands, or one whose name begins like it;
+- a description whose name does not read, or is not in the tables, or a mouse whose row is not certain, as often in a browser's pictures, where the pointer's hand is not found;
+- a row that sold while it was covered: it keeps the labels of a row for sale.
+
+The other way round, right labels go where the player turned the page and turned it back between two pictures, and the other page's description was still open.
+
+### Two pictures without the scroll bar (round 3)
+
+`covered.remember` took two pictures in a row without the scroll bar for the same place of the list, against its own text. A page turned between them, with an alike row, gave wrong labels. With `unknown_differs` it now wants the bar read in both. In the stored pictures this costs no label: none of the 1169 rested on it.
 
 ### What the stored pictures say
 
@@ -79,13 +107,41 @@ All pictures in the data folder were searched. 2374 show a player's shop; they w
 - **Of the 505, none is wrong.** 440 read the same just before and just after. For 65 the place never read again on that page. All 65 were looked at, and what is still in sight of the row agrees each time.
 - **The 74 that are left:** 36 rows were never read, 30 are of a page left since, and for 8 the scroll bar does not read.
 
+**After round 3** all 1169 labels beside covered places are the same, and so are the 505 from the page's memory (473 on the Mac, 32 on Windows). None goes. In 361 pictures the mouse was certainly on a row that is read or remembered, and the description's name read. In 358 of them the names agreed. In the other 3 the page had just been turned with the old description still open, and the row itself read.
+
+Of the 74 places with `?`, 69 are left. The other 5 are one row of the Mac recording, in 5 pictures without the scroll bar: nothing stands there now, since without the bar it can be the list's last, shorter page.
+
+### Made-up shops, before and after round 3
+
+Shops from the stored pictures, with the covers of real pictures, half a minute each, 1, 2 or 4 pictures a second: 1440 runs, 84,659 pictures. Rows are taken out, put in and added, pages are turned and shops changed far more often than in play.
+
+| Labels beside covered rows | Main | Round 2 | Round 3 |
+|---|---|---|---|
+| right | 7,145 | 81,465 | 79,983 |
+| wrong | 154 | 6,819 | 3,012 |
+| `?` where no row is | none drawn | 128 | 23 |
+
+| Wrong, by what happens | Round 2 | Round 3 |
+|---|---|---|
+| a row taken out | 3,166 | 1,722 |
+| a row put in | 1,834 | 980 |
+| rows added at the end | 1,323 | 92 |
+| all mixed | 496 | 218 |
+| pages turned, shop after shop, the bar covered | 0 | 0 |
+
+- **How long a wrong label stands:** 1,302 times before, 679 now. Half of them stand for 2 to 2.5 seconds or less (3 before), and the longest for 23 seconds, as before.
+- **What is still wrong:** nearly all, 93 of 100, lie below the mouse while the row under the mouse did not change. The others are the limits above.
+- **Right labels lost:** 1,482. 1,020 of them had the scroll bar unread twice. 163 went after a real change, where an alike row had moved into the place. **299 went for a false contradiction,** 0.4 of 100: a page turned and turned back between two pictures. To wait for a second picture would save them, and left about a quarter more wrong labels in 960 of the runs. A price beside a wrong row is worse than a `?`, so one picture is enough.
+
+The reviewer's own made-up shops, with alike rows and page turns and no row taken out: 30 wrong labels of 69,775 before, none of 59,071 now.
+
 ### The item of 24 December
 
 `2026-12-24-on-the-game-s-overlay-the-market-analyzer-keeps-the-labels-of-rows-that-something-covers-if-a-count-speaks` is done by this. Of 1327 covered places whose row the web page knows, 664 had their labels before and 1169 have them now. The other 158 are meant:
 
 - 72 lie under the game's window that asks for a price;
 - 50 are of a page left since;
-- 36 have the scroll bar unread. 35 of them read the same before and after, but nothing in the picture itself proves the page. The labels go there, and `?` comes after its 0.3 seconds.
+- 36 have the scroll bar unread. 35 of them read the same before and after, but nothing in the picture itself proves the page. The labels go there, and `?` comes after its 0.3 seconds, or nothing where the list can end above (round 3).
 
 Its two questions: an old label looks like a new one, since only certain rows are taken; and a label may lie over a description, as the owner said on 25 December.
 
@@ -128,7 +184,7 @@ Counted on stored pictures with a description of equipment open, with the labels
 ### What went
 
 - `_boxes` and `_no_maker`, with the box's measures `MAKER`, `FOOT`, `EQUIPMENT_BOX` and `ITEM_BOX`.
-- `_all_covered` was their other user. It asks whether the description begins above the third row, and now goes by the place of its name alone. On the 967 stored pictures played for this item as many rows were remembered as before. With the line naming a piece's maker and the mouse on the last three pixels of the first row it now says no.
+- `_all_covered` was their other user. It asks whether the description begins above the third row, and now goes by the place of its name alone. On the 967 stored pictures played for this item as many rows were remembered as before. With the line naming a piece's maker and the mouse on the last three pixels of the first row it said no, and all six labels went. Since round 3 it says yes there again, as before this item.
 
 ### Tests of the old rule
 
@@ -163,6 +219,8 @@ Counted on stored pictures with a description of equipment open, with the labels
 - `test_market_scroll_overlay.py`: `test_the_lines_do_not_touch_the_description_s_box` has the box's width from the reader.
 - `test_market_deals.py`: the drawings kept in `tests/data/market-drawings.json` were made anew. Six of them gained a `-` over a description, and nothing else changed.
 
+**Changed in round 3:** the shops of `test_market_row_values.py`, `test_market_own_price.py`, `test_market_second_shop.py` and `test_market_deals.py` that cover a row now give the scroll bar, as the reader does. `test_a_row_under_the_mouse_keeps_its_label_while_the_scroll_position_is_the_same` is now `test_a_row_under_the_mouse_keeps_its_label_only_while_the_scroll_position_is_read`.
+
 ## Acceptance criteria
 
 Each has a test in `tests/test_market_labels_stay.py`.
@@ -183,6 +241,13 @@ Each has a test in `tests/test_market_labels_stay.py`.
 14. A deal that stays beside its row counts in the shop's line.
 15. The check is that of the slot where the row is remembered.
 16. The verdict takes no price from the page's memory. `tests/test_market_remembered.py` shows the same for all that is stored.
+17. Where the open description names another item than the row remembered under the mouse, that row and those below it have no labels, but `?` where a row surely is, whichever memory they came from. Nothing brings them back but reading them.
+18. No label goes for a description that reads in part or not, whose row is not certain, or that is left over from another page.
+19. With the mouse at any height of the first row all labels stay, with a line naming the maker or without.
+20. No `?` past the list's end by the rows of a page or a shop that is not certain.
+21. Two pictures without the scroll bar keep no covered row.
+
+`tests/test_remembered.py` holds the helper to 17, 18 and 20.
 
 ## Open decisions
 
