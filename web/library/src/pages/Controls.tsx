@@ -13,6 +13,9 @@ function Report({ controls, send }: { controls: ViewControls; send: Sender | nul
       <h2 className="lp-card-title">Report an issue</h2>
       <p className="lp-card-text">Say what you saw and what you expected.{controls.version !== "" && ` This is LeafPeek ${controls.version}.`}</p>
       <p className="lp-card-text">A capture shows other players' names and chat. Do not attach a whole one.</p>
+      {controls.can.includes("logs") && (
+        <p className="lp-card-text">The log can hold your character's name. Look through it before you attach it.</p>
+      )}
       <div className="lp-card-actions">
         {controls.report !== null && (
           <a className="lp-button" href={controls.report} target="_blank" rel="noopener noreferrer">Report an issue</a>

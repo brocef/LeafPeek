@@ -128,6 +128,14 @@ describe("the report", () => {
     expect(card("Report an issue")?.textContent).toContain("A capture shows other players' names and chat. Do not attach a whole one.");
   });
 
+  it("says to look through the log before attaching it, only where the log can be opened", () => {
+    const { connection } = page();
+    const said = "The log can hold your character's name. Look through it before you attach it.";
+    expect(card("Report an issue")?.textContent).toContain(said);
+    connection.set({ ...settingsView(), controls: controls({ can: ["shut_down"] }) });
+    expect(card("Report an issue")?.textContent).not.toContain(said);
+  });
+
   it("is no link for an address that is not https", () => {
     page({ report: "javascript:alert(1)" });
     expect(screen.queryByRole("link", { name: "Report an issue" })).toBeNull();
@@ -223,6 +231,14 @@ describe("Shut down", () => {
     connection.set({ ...settingsView(), controls: controls({ stopping: true }) });
     expect(document.querySelector(".lp-ending")?.textContent).toBe("LeafPeek is shutting down…");
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it("describes the question to a screen reader by what stops and the settings that are lost", async () => {
+    page({}, { unsaved: { core: ["font_set"] } });
+    await press(FIRST);
+    const about = document.getElementById(question()?.getAttribute("aria-describedby") ?? "")?.textContent;
+    expect(about).toContain("Reading and every plugin stop");
+    expect(about).toContain("Font set (LeafPeek)");
   });
 
   it("names the command LeafPeek was started with", async () => {
@@ -422,6 +438,22 @@ describe("Capture", () => {
     await press("Capture");
     connection.set(seen(null, 9));
     expect(field().value).toBe("5");
+  });
+
+  it("says that the picture shows other players and stays on this computer", () => {
+    page();
+    expect(card("Capture")?.textContent).toContain(
+      "The picture shows the whole game, with other players' names and chat, and stays on this computer.");
+  });
+
+  it("describes the field by its error, which is read out when it comes", async () => {
+    page();
+    const about = document.getElementById(field().getAttribute("aria-describedby") ?? "");
+    expect(about?.getAttribute("role")).toBe("status"); // there before the error, or a screen reader may not say it
+    expect(about?.textContent).toBe("");
+    await type("31");
+    await press("Capture");
+    expect(about?.textContent).toBe("Must be a whole number from 0 to 30");
   });
 
   for (const wrong of ["31", "-1", "1.5", "five"]) {

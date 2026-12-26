@@ -22,8 +22,8 @@
   "web/library/src/pages/App.tsx": "ef38dc892cde08610836004fbcbbf88818b372bd573c8f01887d34f87042e33e",
   "web/library/src/pages/Ask.tsx": "0f283aef9ed386e29fb0bc2d7238f07fe1481c3e783f31f67c48e74703ab4483",
   "web/library/src/pages/Banner.tsx": "10e8d9b6ebb6bdef57953ac166418f362de53c53785bb9f8265512953ddfb4eb",
-  "web/library/src/pages/Capture.tsx": "94f90678f43ddcb4f4a34e6102edec604e2a2888d26961b1abe48b53207b6551",
-  "web/library/src/pages/Controls.tsx": "4e2769e19c045067a935614b72fba6b66849ccf2554a30b2cd786259d878e2d1",
+  "web/library/src/pages/Capture.tsx": "fbe9fed5b7a31ad19be726eb2d11022655d8341909a29f866e909473d6d80b19",
+  "web/library/src/pages/Controls.tsx": "75c2c2306bb8d515f2c29f1a3b4da9f3534eb8ac5d2686e052b054999e8f9fa9",
   "web/library/src/pages/Missing.tsx": "9526a6310a180086b8ce1ace98dca087659d1beb1334f680500ebcdfc9d74842",
   "web/library/src/pages/NotShared.tsx": "a15c3ad01525d813bd4b4b24a4d77c283076860b95e07861a91a5e9e547ee3c3",
   "web/library/src/pages/Now.tsx": "efaaab1324b2969832cceaa0b8316329ffae859e43209900872af794c174e9b9",
@@ -108,7 +108,7 @@
   "web/library/test/overlay/stand-ins.ts": "e8a3787650c311447be7f048efd0a90657a778dc71e562d12eeb280c50d3ecc2",
   "web/library/test/pages/allowed.test.ts": "48e4e862daeb9828a738a2e8947901cc9ee49b30ddc5ad5df74f9b533c039461",
   "web/library/test/pages/app.test.tsx": "fa0ef1433b7082d6e8cd578772c0bdad279668c03c5543b677bc7c9c65f3f829",
-  "web/library/test/pages/controls.test.tsx": "720fa05177b1432731b847cd08df034caa9bbe538d5c4fd9ac13eac26193fd9e",
+  "web/library/test/pages/controls.test.tsx": "36e988ccaaf3d3a87f21a24f7fb93e3c01bea0964cb21737588c0afa6e06b794",
   "web/library/test/pages/core-declarations.json": "1b296733e1480bf2a2c444613e612c16ebdc6a0c2c4f339ff9a1725519a90e32",
   "web/library/test/pages/every-part.json": "4ce750e7cdfed4cb84a77c5670ce38921767a1b49b531f05069a81dd6aa1d031",
   "web/library/test/pages/fake-connection.ts": "f548d9172d7b3dd8df2dd82fd33dddef85472c6062f9471e12c1cf1e791ecd75",
@@ -184,8 +184,8 @@
  },
  "outputs": {
   "assets/index-B4iHBd2G.css": "4ce081e7867cf8e43d3e3d91646f59231afcdaf693e930525d0c4925d53aaa6f",
-  "assets/index-CTu4Zy3w.js": "965805a16c043426884e3601886838d6ec62860697a3bff67b7637b268f5aa85",
+  "assets/index-_0RUPMkK.js": "14734ef004ff7d7cc197d46563c05e62525cf1e918b8c0f9f871f28da4163415",
   "assets/leafpeek-icon-256-qVTl9HQL.png": "36e73beaa44e0679c03b5fb4114f3222e78ef7f8a9175eecd39cfe924ccf23e5",
-  "index.html": "ef85463a344f74ab33ef7ac988a241677c36fb192a223086c6f0497384764b1f"
+  "index.html": "033c44da0dc2013d046bbaa19f5d8c88a52fa57a8a130ed911cd294a458d82d2"
  }
 }

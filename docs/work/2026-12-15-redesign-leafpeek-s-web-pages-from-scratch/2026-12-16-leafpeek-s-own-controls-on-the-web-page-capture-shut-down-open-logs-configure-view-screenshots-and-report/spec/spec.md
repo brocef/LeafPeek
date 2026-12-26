@@ -269,6 +269,9 @@ The page cannot know what the player saw: the browser may cover the game, and th
   put the mouse on what the picture should show, such as an item's description."
 - **Report an issue is still useful**, as it has never held a picture: it opens the issues page. The card asks for words, gives
   LeafPeek's version, offers the core's log, and warns: "A capture shows other players' names and chat. Do not attach a whole one."
+  Where it offers the log, it also says: "The log can hold your character's name. Look through it before you attach it."
+- **What a capture holds** is said on its own card: "The picture shows the whole game, with other players' names and chat, and stays on
+  this computer."
 - **A report with a picture and what was read from it** exists for developers only (the Development plugin's Report, on its page). It is
   not brought to players here.
 

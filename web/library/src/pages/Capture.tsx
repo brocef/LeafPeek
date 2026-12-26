@@ -76,6 +76,7 @@ export function Capture({ controls, send }: { controls: ViewControls; send: Send
         Saves the game's newest picture. Set a wait, go back to the game, and put the mouse on what the picture should show, such as an
         item's description.
       </p>
+      <p className="lp-card-text">The picture shows the whole game, with other players' names and chat, and stays on this computer.</p>
       {controls.wait !== null && (
         <div className="lp-card-actions">
           <label htmlFor={id}>Seconds to wait first</label>

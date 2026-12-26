@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -286,6 +287,12 @@ def test_with_captures_the_view_offers_them_and_names_their_folder(capturing, ho
     assert seen["captures_in"] == logs.shown(host.folder / "recordings") and seen["capture"] is None
     elsewhere = capturing.view(False)
     assert elsewhere["can"] == [] and elsewhere["captures_in"] is None and elsewhere["capture"] is None
+
+
+def test_the_captures_folder_is_named_from_the_home_folder(capturing, monkeypatch, tmp_path):
+    """The page never shows the name of the person's home folder."""
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    assert capturing.view(True)["captures_in"] == str(Path("~/data/recordings"))
 
 
 @pytest.mark.parametrize("delay", [-1, 31, 1.5, 5.0, True, False, "5", None, [5]], ids=repr)

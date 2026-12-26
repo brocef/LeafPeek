@@ -1371,6 +1371,29 @@ def test_the_app_s_page_shuts_it_down_and_answers_until_the_host_has_stopped(app
     assert seen == [True]
 
 
+def test_a_stop_request_tells_the_app_s_page_before_the_host_stops(app_steps, monkeypatch):
+    """Criterion 11, Ctrl+C: the page was not asked, and still says that LeafPeek is stopping. The request comes between two steps."""
+    steps, _, ask = app_steps
+    seen, asks, real_stop = [], [], browser_app.Host.stop
+
+    class Asked(_NeverStops):
+        def handle(self, on_stop):
+            asks.append(on_stop)
+
+    def stopping():
+        return json.loads(ask("/view")[1])["controls"]["stopping"]
+
+    def stop(self):
+        seen.append(stopping())
+        real_stop(self)
+
+    monkeypatch.setattr(browser_app.platform, "stop_requests", Asked)
+    monkeypatch.setattr(browser_app.Host, "stop", stop)
+    steps += [lambda: seen.append(stopping()), lambda: asks[0]()]
+    assert _run_the_app() == 0
+    assert seen == [False, True]
+
+
 def test_the_app_s_page_opens_its_own_log_and_settings(app_steps, data_folder):
     steps, opened, ask = app_steps
 
