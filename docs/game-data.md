@@ -9,7 +9,6 @@ name every item and map the game shows, not only those someone happened to see (
 | `leafpeek/tables/maps.json` | Every map: its ID, name, street, region, and whether it is a town. |
 | `leafpeek/tables/equipment.json` | Every piece of equipment's gender, standard stats and slot count, and every equipment scroll's effect, success rate, destroy rate and the kind of equipment it is for. |
 | `leafpeek/tables/shared-icons.json` | The names that several items have and whose items all have the same icon, with their IDs; and the IDs of the items of each icon that items of different names have. See "The items' icons" below. |
-| `leafpeek/tables/meowdb.json` | Links only: game item ID to meowdb.com's item number. See below. |
 
 `leafpeek items` shows where the tables come from and how many records they hold; `leafpeek items --find <text>` looks
 items and maps up by name. Programs use `leafpeek.tables.items` (`named`, `identify`, `by_id`) and
@@ -19,6 +18,9 @@ apostrophe ("Zelya’s Home"); names are looked up with it and the straight one 
 (`leafpeek.tables.straight`), and the table's spelling is given back. `leafpeek items --find` takes either too, and the tools
 that learn letters use only the straight one. The three tables carry one generation id, and are used only
 when all three have the same one (below).
+
+`items.osms_url(id)` and `maps.osms_url(id)` give the page of an item or a map on OSMS Data Explorer's site, which `leafpeek items --find` prints. The
+address is made from the game's ID, in the form that the site's own "Copy link" button gives. An ID that the tables lack gives None.
 
 ## Source and credit
 
@@ -116,19 +118,18 @@ Omok Pieces Slime, Mushroom, Pig and Octopus (files of 2026-12-09). Their record
 - **What it does not show:** OSMS's pictures of the IDs were not compared, and the game could treat two IDs differently in a way OSMS does
   not list.
 
-## Links to meowdb.com
+## Where each table's content comes from
 
-`meowdb.json` pairs game item IDs with meowdb.com's own item numbers, so that a program can send its user to meowdb's
-article (`items.meowdb_url(id)`). A map's page needs no table, since meowdb numbers its map pages by the game's map ID
-padded to 9 digits (`maps.meowdb_url(id)`); not every map has one.
+| In `leafpeek/tables/` | Source |
+| --- | --- |
+| `items.json`, `maps.json`, `equipment.json` | OSMS Data Explorer's data files, by `leafpeek tables update`. |
+| `shared-icons.json` | The file list of OSMS's public repository, by `leafpeek tables icons`. |
+| `pictures.json`, `item-pictures/` | The owner's own recordings of the game. Every name in it is one of `items.json`'s. |
+| `tier-icons.json`, `tier-icons/` | The owner's own pictures of player shops. |
 
-- It holds the 106 items LeafPeek had looked up on meowdb.com one page at a time before the complete tables, each
-  matched to its game ID by name and category. Items whose name several IDs share are left out, except Red Potion,
-  whose page names its ID.
-- **Nothing else reads it.** Deleting the file changes no reading, value or event; only the links become None
-  (`tests/test_game_tables.py`).
-- The owner is asking NiaDB, who run meowdb.com, for permission (2026-12-06). If they refuse, the file is deleted.
-  Credit: item pages and numbers from meowdb.com (NiaDB), https://meowdb.com/reuse.
+**Nothing from NiaDB.** LeafPeek holds no data of NiaDB (meowdb.com), and needs no permission of theirs (the owner's decision, 2026-12-26). A link to a page of theirs would
+be allowed, but none is used. A table of links with 106 of their item numbers was here from 2026-12-06 to 2026-12-26; release 0.1.0 still has it. The first item table,
+of 110 items looked up there by hand, was replaced by OSMS's on 2026-12-06. `tests/test_game_tables.py` checks that nothing under `leafpeek/` names them.
 
 ## Bringing the tables up to date
 
@@ -153,8 +154,7 @@ with different effects.
 The three tables are written beside their places first and moved in one after another. Each carries the run's
 **generation id**, the sha256 of the lines `<file name> <sha256 of its bytes>` for every OSMS file read; if a run is stopped
 between two moves, LeafPeek refuses the tables, naming each one's id, until the update is run again. `git status` shows a
-half-finished run. `--from FOLDER` reads files already downloaded instead. It never touches
-`meowdb.json`. Review the changes, run `.venv/bin/python tools/test.py` (its timing pass checks that the tables' lookups are quick), and
+half-finished run. `--from FOLDER` reads files already downloaded instead. Review the changes, run `.venv/bin/python tools/test.py` (its timing pass checks that the tables' lookups are quick), and
 commit the tables.
 
 **The list of shared icons** has a command of its own, run after `tables update`:

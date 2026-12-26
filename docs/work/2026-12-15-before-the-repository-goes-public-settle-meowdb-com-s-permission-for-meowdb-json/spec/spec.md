@@ -19,8 +19,8 @@ The owner decided on 2026-12-26 that LeafPeek stops depending on NiaDB (meowdb.c
 
 Found while looking, and used below:
 - **OSMS Data Explorer has the EXP table**, levels 1 to 119, in its site's code (`tabs/formulas-cot2.js` in
-  https://github.com/ohmi69/osms_datamine_dashboard, MIT licence). It says that the figures were read out of the game client. Our own recordings gave the
-  same figures for levels 41 to 49 (work item 2026-12-17-narrow-the-exp-need-check-…).
+  https://github.com/ohmi69/osms_datamine_dashboard, MIT licence). It says that the figures were read out of the game client. All eleven levels
+  measured in our own recordings, 22 and 40 to 49, fit it (work item 2026-12-17-narrow-the-exp-need-check-…).
 - **OSMS has an address for each item and map** by the game's ID. Its own "Copy link" button writes
   `https://osmsdataexplorer.com/#<tab>?q=id%3A<ID>` (`lib/utils.js`, `makeDeepLinkButton`), with the tab `maps`, `items`, `equipment` or `cashshop`.
 
@@ -51,7 +51,7 @@ Found while looking, and used below:
 ## Acceptance criteria
 
 1. `git grep -il -E "meowdb|niadb" -- leafpeek web guides examples tools official-web-app README.md` finds nothing. In `tests/` only the guard matches. In
-   `docs/`, outside `docs/work/`, only `docs/design.md`'s review history and `docs/game-data.md`'s note on what was removed match.
+   `docs/`, outside `docs/work/`, only `docs/design.md` (the decision in section 11, open question 8, the review history) and `docs/game-data.md`'s note on what was removed match.
 2. `leafpeek items --find "Red Potion"` prints OSMS's pages for 2000000 and 2000007, and `--find henesys` prints one for each map.
 3. The guard fails when a file under `leafpeek/` names the site.
 4. An old session file with numbers under `id` still loads, and they are dropped (existing test).

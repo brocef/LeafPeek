@@ -1064,11 +1064,11 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   read yet, see the capability's gaps), level, HP (current/max), MP (current/max), character name and job. The EXP text is
   read only when it ends before the EXP bar's frame: its ink must end by the area's column 98 (up to seven digits, or eight
   with a one-digit percentage); a longer text runs into the frame, whose look under text no picture shows, and is refused
-  (`unreadable`), never read short. The EXP each level needs comes from the reference project's table, taken from
-  meowdb.com: 977,471 at level 56, 5,684,790 at level 89. That the game shows only the percentage from about level 57 comes
+  (`unreadable`), never read short. By OSMS Data Explorer's table (section 11) a
+  level needs 977,471 EXP at level 56, 5,684,790 at level 89 and 9,692,044 at level 99. That the game shows only the percentage from about level 57 comes
   from players' reports in the reference project's CHANGELOG (0.9.12-beta); LeafPeek has not seen that boundary. Together
   they put the number shown at most at 977,470, and even if the boundary were later, the number stays below 10,000,000
-  through level 89 (work item `2026-12-05-read-exp-texts-of-ten-or-more-digits`). A name with a capital I or a lowercase l is not read
+  through level 99 (work item `2026-12-05-read-exp-texts-of-ten-or-more-digits`). A name with a capital I or a lowercase l is not read
   as `character_name` (the two letters have the same pixels); `character_name_folded` gives every name with each I written
   as l, read for such names too. It tells characters apart (section 7.4), and plugins compare it with another name written the
   same way (the Market Analyzer's own shop); the plugin library's `same_name` does that comparison, so every plugin uses one
@@ -2192,38 +2192,30 @@ that names only what one person happened to see makes LeafPeek unusable for anyo
   places first and moved in one after another; a file system cannot replace three files at once, so a run stopped between
   two moves would leave tables from two sets of files. Each carries the run's generation id (the sha256 of each OSMS file
   read, `meta.json` included), and every loader of the three refuses them, naming each id, unless all three have the same
-  one; running the update again puts it right. `meowdb.json` and `pictures.json` are not made from OSMS and are outside it.
+  one; running the update again puts it right. `pictures.json` is not made from OSMS and is outside it.
 - **How a clean item's stats vary is an assumption, not a table**: a stat whose standard is S > 0 can differ by up to
   min(ceil(S / 10), 5) either way, and one whose standard is 0 never shows on a clean item (the game's long-known drop rule;
   it fits every clean description pinned in the tests). It is used for the range the Market Analyzer and
   `leafpeek price` show as information, and to decide when they give no verdict at all (an item marked (+0) is clean
   within it and unexplained by scrolling beyond it; a stat no scroll can add must lie within it), never for the figure or
   for how a price is judged.
-- Links to meowdb.com's articles come from a separate table, `leafpeek/tables/meowdb.json` (game ID to meowdb's item
-  number; a map's page is its ID padded to 9 digits). Nothing else uses it, and removing it only removes the links: it
-  stays while NiaDB is asked for permission, and goes if they refuse.
+- **Links to an item's or a map's page** go to OSMS's site, by the game's ID (`items.osms_url`, `maps.osms_url`). They need no table. `leafpeek items --find` prints them.
 
-**Source of the EXP table** (**planned, not built**: milestone 1 and open question 8). The best source is meowdb.com, run by NiaDB (`meowdb.com/msclassic/guides/exp-table-level-1-to-100`
-for EXP, the same source the reference project uses). NiaDB's reuse policy (`meowdb.com/reuse`, checked
-2026-12-01) allows reusing individual facts with credit linked to the exact page used, but requires permission
-to republish a whole data file or catalog, and its terms forbid collecting data from the site with scripts
-without permission. So:
+**Nothing comes from NiaDB (meowdb.com)** (the owner's decision, 2026-12-26). LeafPeek holds none of its data, so it needs no permission of theirs. Another site's data
+comes from OSMS Data Explorer, or not at all. A link to a page of NiaDB's would be allowed, since a link holds no data, but none is used. `tests/test_game_tables.py` checks what LeafPeek gives out.
 
-1. **First, our own tables from frames** (**planned, not built**, milestone 1), so work is never blocked. `leafpeek build-tables`
-   reads labelled recordings:
-   - **EXP per level**: every frame that shows both the EXP number and the percentage limits the EXP needed for
-     that level to a narrow range (EXP ÷ percentage, allowing for the percentage's rounding). Several frames at
-     one level narrow it further. The table records, for each level, the narrowest range found (often a single
-     figure), and which recordings it came from.
+**Source of the EXP table** (**planned, not built**: milestone 1):
 
-   This is a quick, partial version. At levels the table does not cover, the level-and-EXP group check skips the
-   table check (section 6.6), percentage-only display cannot estimate EXP, and `exp_progress` across such a
-   level-up is estimated from the percentage (section 8.2), or `None` with the reason `table_missing` when
-   that is not possible.
-2. **Then, NiaDB's permission.** Once the repository is public, the project asks NiaDB (by email to
-   contact@meowdb.com, subject "Permission request: LeafPeek", as their policy describes) to include their EXP
-   table. If they agree, the tables are copied with the credit and links they ask for, and checked
-   against our own frame-built figures wherever both exist. If they do not, the frame-built tables stay.
+1. **OSMS Data Explorer.** Its site shows the EXP needed for levels 1 to 119, which it says was read out of the game client (`tabs/formulas-cot2.js` in
+   https://github.com/ohmi69/osms_datamine_dashboard, seen 2026-12-26). The eleven levels measured in our own recordings, 22 and 40 to 49, all fit it (section 7.2). The table is
+   in the site's code (MIT licence), not among the data files offered under CC BY 4.0, so the credit is agreed with OSMS's owner before the table is copied.
+2. **Our own recordings,** as a check of it, and in its place should it not be usable. `leafpeek build-tables` (**planned, not built**, milestone 1) reads labelled recordings:
+   every frame that shows both the EXP number and the percentage limits the EXP needed for that level to a narrow range (EXP ÷ percentage, allowing for the
+   percentage's rounding). Several frames at one level narrow it further. The table records, for each level, the narrowest range found (often a
+   single figure), and which recordings it came from.
+
+At a level the table does not cover, the level-and-EXP group check skips the table check (section 6.6), percentage-only display cannot estimate EXP, and
+`exp_progress` across such a level-up is estimated from the percentage (section 8.2), or `None` with the reason `table_missing` when that is not possible.
 
 **Pictures of items** are still learned in play, since the inventory shows pictures, not names (`docs/items.md`). Every equipment scroll of one tier shares one picture; `leafpeek/tables/tier-icons` keeps the four tiers' pictures (the sold ones are computed from them), which name a player-shop or NPC-shop row whose shortened name could be one kind's scroll of any tier (the NPC shop draws the picture 2 pixels lower and 2 to the left of the fingerprint part of an inventory-style cut, its slot from 2, 2, so it cuts its slot there, `shop.TIER_CUT`; a count of 10 or more can cover its last two rows, so under one the other 14 rows tell the tier). `item_gained` events carry the full name, the game's ID (None when the name is shared) and `ids`, every ID with that name.
 
@@ -3603,7 +3595,7 @@ LeafPeek/
     helpers/               # level-ups, EXP progress, deaths, gains, rates, covered parts of a list
     frames/                # recordings: writing, replay, cutting, keeping, labels, guides; the data folder (data.py); pictures sent as differences (parts.py)
     tools/                 # the command-line tools (section 13), one file each
-    tables/                # the fixed game tables: items.json, maps.json and equipment.json (one generation), meowdb.json, pictures
+    tables/                # the fixed game tables: items.json, maps.json and equipment.json (one generation), pictures
     host/                  # leafpeek run: host.py, plugins.py, settings, logs, the overlay's layout, collecting.py (collection tasks)
                            # driven.py: a host without threads or programs; in_browser.py: that host in a web page; showable.py and plain_view.py: what of a picture may be shown to somebody else (12.5)
       web/app/             # the built web app
@@ -3664,7 +3656,7 @@ repository):
 
 - **cozy.markets** has a public Windows desktop app (`github.com/cozy-markets-dev/fm-overlay`, no licence file,
   so all rights are reserved: it can be learned from, not copied). It finds the shop window by matching its
-  buttons, reads text with a general text-recognition model (RapidOCR), matches item names against meowdb's
+  buttons, reads text with a general text-recognition model (RapidOCR), matches item names against another site's
   item list with fuzzy matching, and detects the UI scale by trying the "LV." badge at several sizes, much as
   section 6.2 plans. Its tests use saved screenshots across window sizes and UI scales. **Warning:** its
   released version also reads the game's network traffic, and it finds the channel by asking Windows which
@@ -3810,8 +3802,7 @@ list; what else it named, except chat, is read by now (section 6.5).
 ## 18. Open questions
 
 1. **Licence.** MIT, like the reference project, is the suggested default. The item and map tables carry OSMS Data
-   Explorer's CC BY 4.0 credit (`docs/game-data.md`), which does not cover the items' icons (© Nexon, not shipped); any tables copied from meowdb.com, if NiaDB agrees, carry the
-   credit they ask for.
+   Explorer's CC BY 4.0 credit (`docs/game-data.md`), which does not cover the items' icons (© Nexon, not shipped).
 2. **Frame rate and resource use.** Is 4 passes per second the right default? Milestones 0 and 1 measure the
    cost. The player can choose 1 to 5 since 2026-12-23 (section 5.5).
 3. **Several game windows.** The first version follows the largest game window only. Is more than one needed?
@@ -3829,8 +3820,7 @@ list; what else it named, except chat, is read by now (section 6.5).
    runs with the user's full access to their computer, like any program they install. LeafPeek leaves
    distribution and review to others (section 16.2). Should the documentation at least explain how to run an
    engine in a container to limit what extensions can reach?
-8. **NiaDB's permission** for meowdb.com's EXP table, and for keeping the table of links to its item pages (section
-   11). Asked by the owner (2026-12-06).
+8. **NiaDB's permission.** Settled (2026-12-26): not asked for, since LeafPeek uses none of its data (section 11).
 9. **Frame rate for hosted services.** How low can the frame rate and how small the areas sent go before events
    are noticeably late or missed? Milestone 4 measures this.
 10. **Overlays across machines.** Answered (2026-12-15, plugin-architecture item): one overlay, the host's, draws every
@@ -4302,3 +4292,7 @@ The review of the code found that another world could be chosen from the charact
 
 **A partly covered shop row, spec review (2026-12-25)**: two reviews asked for less than the first draft. The price from its "m" on is proof and is read; names from their first letters, a mark on such rows, and reading through a description's box were dropped (section 6.5, "Player shop").
 The review of the code found that rows which now read were no longer counted for the "To sell" dialog, so labels could lie on it. The value says now which rows were read with the end of their price covered (sections 6.5 and 12.5).
+
+**No data from NiaDB, the owner's decision (2026-12-26)**: LeafPeek needs no permission of theirs, because it holds nothing of theirs. The table of 106 item numbers is removed and the links go to OSMS Data Explorer.
+The two EXP figures of section 6.5 now come from OSMS's table, which is also the planned source of the EXP table; the reference project's table differs from it from level 90 on.
+Git history and release 0.1.0 still hold the removed file (section 11, and open question 8).
