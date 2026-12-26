@@ -1,6 +1,11 @@
+---
+verdict: rejected
+judges: 2
+---
+
 # Review round 1: findings on implement round 2
 
-The verdict is the orchestrator's, and is not written here. The implementer wrote this file from the findings of two reviews, with what came of each in implement round 3 (ca420feb).
+The orchestrator did not accept round 2 until these were mended. The implementer wrote this file from the findings of two reviews, with what came of each in implement round 3 (ca420feb).
 
 Both reviews found the labels right in all stored pictures.
 

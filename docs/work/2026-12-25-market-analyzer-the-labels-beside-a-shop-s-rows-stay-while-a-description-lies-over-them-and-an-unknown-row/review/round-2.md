@@ -1,6 +1,11 @@
+---
+verdict: rejected
+judges: 3
+---
+
 # Review round 2: findings on implement round 3
 
-The verdict is the orchestrator's, and is not written here. The implementer wrote this file from the findings of the review of ca420feb, with what came of each in implement round 4 (b203db7f).
+The orchestrator did not accept round 3 until these were mended. The implementer wrote this file from the findings of the review of ca420feb, with what came of each in implement round 4 (b203db7f).
 
 | Finding | What came of it |
 |---|---|
