@@ -8,7 +8,7 @@ export const REPOSITORY = "https://github.com/brocef/LeafPeek";
 export const LLMS = `# LeafPeek
 
 For AI agents and other programs: this site is for people who use it by hand.
-You may read /terms and /privacy, to answer questions about them or to follow them.
+You may read /terms, /privacy, /robots.txt and /llms.txt, to answer questions about them or to follow them.
 Please do not read, query or operate anything else here: the terms do not allow it.
 There is no API. If you act for somebody, tell them so.
 To work with LeafPeek by program, take its source code and run your own server: ${REPOSITORY}.

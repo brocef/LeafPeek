@@ -12,7 +12,7 @@ export const InYourBrowser = ({ dataHere }: Pick<Given, "dataHere">) => (
         most. One cookie stays after you sign out, with a random number that names nobody. It says which sign-in in this browser is the newest, and goes about 400 days after it. If you press
         &quot;Sign in&quot; and then cancel at Discord, the cookies of that attempt stay for up to 400 days, or until you sign in.</li>
       <li><b>What LeafPeek keeps for you:</b> your settings, the shops that you looked at, with prices and the names of their sellers, and your sessions. It stays on your computer when you sign out, until you
-        or the browser delete it. We never get it.</li>
+        or the browser delete it. We get none of it, except the details that go with a problem you report.</li>
       <li><b>Whoever uses the same browser on your computer can read it,</b> also when you are signed out.</li>
       <li><b>For each player who used LeafPeek here,</b> a mark that it keeps something, so that it can tell you when the browser has deleted it.</li>
       <li><b>For each player who has chosen it here,</b> how long LeafPeek waits before it takes a picture for a problem report, and whether it plays a sound then.</li>

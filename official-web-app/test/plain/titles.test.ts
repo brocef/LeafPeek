@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 const APP = fileURLToPath(new URL("../../", import.meta.url));
-const OLD = /terms of use|privacy\s+notice/i;
+const OLD = /terms of use|privacy\s+(notice|page)/i;
 
 it("they are called Terms of Service and Privacy Policy in every file that is drawn, sent or logged", () => {
   const files = ["app", "shared", "scripts", "docs"].flatMap((folder) => readdirSync(join(APP, folder), { recursive: true, encoding: "utf8" }).filter((name) => /\.(tsx?|mjs|md)$/.test(name)).map((name) => join(folder, name)));

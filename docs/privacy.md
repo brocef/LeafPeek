@@ -85,17 +85,16 @@ same computer, and not over the internet. No picture goes with it, and the site 
 | Your Discord id, username, display name, and the address of your Discord picture | you delete your account |
 | When your account was made, and when you last signed in | you delete your account |
 | For each browser that you are signed in with: since when, when that was last renewed, and your internet address then | you sign out, or delete your account |
-| Once the site asks you to agree to its Terms of Service, which it does not do yet: which version of them you agreed to, which version of the Privacy Policy you ticked to have read, and when | you delete your account |
 | What you report or suggest: your words, whether it had a picture, and with a problem the details above | you delete your account |
 | A picture that you add to a problem report | the report is dealt with, after 28 days at the most, or you delete it in your profile |
 
-**The 28 days have two exceptions.** If the site stands still for longer, the picture goes as soon as the site runs again. A copy that we saved to look at it goes when we next look at the reports.
+**The 28 days have three exceptions.** If the site stands still for longer, the picture goes as soon as the site runs again. A copy that we saved to look at it goes when we next look at the reports. The AI assistant's record on our computer (below) can hold it for longer.
 
 - **Two companies run the site,** Vercel and Supabase, and both keep logs of the requests that reach them: the time, the page, your internet address and your browser. Supabase also logs your account's number and
   your Discord username when you sign in or out, and about once an hour while you use LeafPeek. So the logs show when you had it open.
 - **How long the logs last:** we can look at them for about a day. How long the companies keep them for themselves, we do not know.
-- **An AI assistant from Anthropic may read the problems that you report,** to help find the fault: your words, the details that went with them, the picture if you added one, and when you sent them. So Anthropic receives them. It gets
-  nothing else of your account, no idea that you suggest, and no problem that was sent before the site said so.
+- **An AI assistant from Anthropic may read the problems that you report,** to help find the fault: your words, the details that went with them, the picture if you added one, when you sent them, and the report's number and state. So Anthropic receives them. It gets
+  nothing else of your account, no idea that you suggest, and no problem that was sent before the site said so. A record of its work stays on our computer, as a rule for 30 days, also when you have deleted your account meanwhile.
 - **Discord learns** that you sign in to LeafPeek, and when. A message there can also tell us that something new was sent to us: how many problems and ideas, and nothing of who sent them or what they say.
 - **Something can stay a little longer:** if you break off a sign-in half-way, a note of it, with passes from Discord, stays for about a day, and if you only delete your cookies, the entry for that browser stays until you sign out everywhere.
 - **It asks for no e-mail address** and has no password, no advertising and no visitor statistics.

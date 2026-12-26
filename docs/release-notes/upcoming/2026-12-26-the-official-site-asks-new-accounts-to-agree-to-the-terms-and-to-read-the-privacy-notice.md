@@ -1,4 +1,4 @@
 ## Changed
 
 - On LeafPeek's web site the page about your data is now called "Privacy Policy", and the rules "Terms of Service". Your profile links to both by these names.
-- The Privacy Policy says what the site will keep once it asks new players to agree to the Terms of Service. It does not ask yet.
+- The Privacy Policy is more exact: what can stay for a while after you delete your account, what the AI assistant gets and for how long Anthropic says that it keeps it, and what Vercel's terms allow.

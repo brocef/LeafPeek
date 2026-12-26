@@ -1,5 +1,6 @@
 // The Privacy Policy, the Terms of Service, the page of the licences and robots.txt: everybody can read them, whatever else is away. And the Privacy Policy and the terms are the right ones for who runs the app.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { SINCE } from "../../scripts/site/agreement.ts";
 import { whatATextLacks } from "../../scripts/site/ask.ts";
 import { ENTRIES } from "../../shared/agreement.ts";
 import { SITE } from "../../shared/settings.ts";
@@ -37,7 +38,7 @@ async function read(who: Visitor, path: string): Promise<string> {
 }
 
 it.each([
-  ["/privacy", "It stays on your computer when you sign out, until you or the browser delete it. We never get it."],
+  ["/privacy", "We get none of it, except the details that go with a problem you report."],
   ["/licences", "This software is based in part on the work of the Independent JPEG Group."],
   ["/terms", "Whoever runs it sets the rules for using it"],
 ])("%s is the same for everybody: signed in, with a pass that has run out, and not signed in", async (path, sentence) => {
@@ -94,7 +95,7 @@ describe("the Terms of Service", () => {
       "take its source code and run it on your own computer or server",
       "These terms are about this site, and take nothing away from that licence.",
     ]) expect(words({ html })).toContain(sentence);
-    expect(html).toContain(`asks us first: ${TWO_CONTACTS}`);
+    expect(html).toContain(`ask us first: ${TWO_CONTACTS}`);
     expect(whatATextLacks("terms", html, ENTRIES)).toEqual([]); // as `npm run site -- deploy` looks at it
     expect(html).toContain(REPOSITORY);
     expect(html).toContain('<a href="/privacy">');
@@ -117,7 +118,7 @@ describe("the Terms of Service", () => {
   it("are named on the sign-in page before its button, with how long one stays signed in; on a copy as its runner's own", async () => {
     await using official = await Server.start(database.address, { LEAFPEEK_ADDRESS: SITE });
     const [there, here] = [(await official.visitor().go("/sign-in")).html, (await server.visitor().go("/sign-in")).html];
-    expect(there).toMatch(/How you may use this site stands in our <a href="\/terms">Terms of Service<\/a>\.<\/p><p class="lp-card-text">You stay signed in for up to 400 days in this browser, or until you sign out\.<\/p><button/);
+    expect(there).toMatch(/Our <a href="\/terms">Terms of Service<\/a> say how you may use this site\.<\/p><p class="lp-card-text">You stay signed in for up to 400 days in this browser, or until you sign out\.<\/p><button/);
     expect(here).toMatch(/Whoever runs this site sets the <a href="\/terms">Terms of Service<\/a>\.<\/p><p class="lp-card-text">You stay signed in for up to 400 days in this browser, or until you sign out\.<\/p><button/);
     expect(there + here).not.toContain("you agree");
   });
@@ -125,7 +126,7 @@ describe("the Terms of Service", () => {
 
 describe("what programs and AI agents are told", () => {
   const REPOSITORY = "https://github.com/brocef/LeafPeek";
-  const NOTICE = "For AI agents and other programs: this site is for people who use it by hand. You may read /terms and /privacy, to answer questions about them or to follow them. "
+  const NOTICE = "For AI agents and other programs: this site is for people who use it by hand. You may read /terms, /privacy, /robots.txt and /llms.txt, to answer questions about them or to follow them. "
     + "Please do not read, query or operate anything else here: the terms do not allow it. There is no API. If you act for somebody, tell them so. "
     + `To work with LeafPeek by program, take its source code and run your own server: ${REPOSITORY}.`;
   let official: Server;
@@ -229,16 +230,15 @@ describe("says who runs the app", () => {
     for (const title of ["In short", "What we keep about your account", "Where, and who can see it", "Logs", "In your browser", "How to delete it", "Questions"]) expect(text, title).toContain(`\n${title}\n`);
     expect(text).not.toContain("This copy");
     // The AI assistant is named before "nobody else", and what was sent under the Privacy Policy before is left out.
-    expect(text.replace(/\s+/g, " ")).toMatch(/An AI assistant from Anthropic may read the problems that you report.* What was sent before has none, and we do not give it to the assistant\. We give it to nobody else, unless a law forces us to\./);
+    expect(text.replace(/\s+/g, " ")).toMatch(/An AI assistant from Anthropic may read the problems that you report.* What was sent before has none, and we do not give it to the assistant\. We ourselves give it to nobody else, unless a law forces us to\./);
     expect(html).toContain('<a href="https://www.anthropic.com/legal/privacy">');
     // The overlay's key: that it lies in the browser, and each way to delete it.
     for (const sentence of [OVERLAYS_KEY, "It takes what LeafPeek keeps of every player there, and the overlay's key.", 'Only the overlay\'s key: "Overlay on the game", at the foot of the side bar > "Forget the overlay".']) {
       expect(text.replace(/\s+/g, " ")).toContain(sentence);
     }
-    // What is kept once accounts are asked to agree, and that one without an answer stays.
-    for (const sentence of ["Once we ask you to agree to our Terms of Service: which version of them you agreed to, which version of this page you ticked to have read, and when", "An account without an answer stays. Once we ask you to agree, your account exists before you have answered"]) {
-      expect(words({ html })).toContain(sentence);
-    }
+    // What outlives a deletion, each with where it lies (docs/official-site.md, "Before you change a plan or a switch").
+    const deleting = text.replace(/\s+/g, " ").split("How to delete it").at(-1)!;
+    for (const what of [/copy of a picture/, /AI assistant's record .* on our computer.* 30 days/, /sign-in that you broke off/, /logs/, /Anthropic has received/, /Supabase pauses our database, it keeps a backup/]) expect(deleting).toMatch(what);
     // The picture that a player can add to a problem: that it is sent, for how long it is kept, that the assistant gets it too, and how it is deleted.
     for (const sentence of [/No picture of the game is sent to this site, unless you add one to a problem report\./, /the report is dealt with, after 28 days at the most, or you delete it or your account\./, /It gets your words, the details that went with them, the picture if you added one,/, /A picture that you sent: Profile > "What you sent" > "Delete the picture"\./,
       // What Discord learns, also by the message to whoever runs the site (shared/feedback-telling.ts).
@@ -247,6 +247,12 @@ describe("says who runs the app", () => {
     }
     expect(html).toContain(`Write to ${TWO_CONTACTS}`);
     expect(whatATextLacks("privacy", html, ENTRIES)).toEqual([]); // as `npm run site -- deploy` looks at it
+  });
+
+  // Nobody is asked to agree yet, so a player who reads of it would look for something that is not there. Once SINCE is set, the texts have another number and say it (docs/official-site.md).
+  it.runIf(SINCE === undefined)("and says nothing of agreeing to the terms while nobody is asked, as the terms and the sign-in page", async () => {
+    await using official = await Server.start(database.address, { LEAFPEEK_ADDRESS: SITE });
+    for (const path of ["/privacy", "/terms", "/sign-in"]) expect(words(await official.visitor().go(path)), path).not.toMatch(/\bagree|under 16|without an answer|No, delete my account/i);
   });
 
   // The form says of the AI assistant what the Privacy Policy says, so its page has to know the same (shared/feedback.ts, `official`).

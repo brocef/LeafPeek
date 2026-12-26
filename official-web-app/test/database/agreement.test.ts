@@ -89,7 +89,7 @@ describe("the page", () => {
     const page = await visitor.go("/");
     expect(page.status).toBe(200);
     expect(page.html).toMatch(/<h1>Before you go on<\/h1>/);
-    expect(words(page)).toContain("I am at least 16 years old, and I agree to the Terms of Service.If you are under 16, press \"No, delete my account\".I have read the Privacy Policy.Continue");
+    expect(words(page)).toContain("If you are under 16, press \"No, delete my account\".I am at least 16 years old, and I agree to the Terms of Service.I have read the Privacy Policy.Continue");
     const boxes = page.html.match(/<input type="checkbox"[^>]*>/g)!;
     expect(boxes.map((box) => [box.match(/name="(\w+)"/)![1], box.match(/value="(\w+)"/)![1], box.includes("checked")])).toEqual([["terms", "0", false], ["privacy", "0", false]]);
     for (const [path, title] of [["/terms", "Terms of Service"], ["/privacy", "Privacy Policy"]]) expect(page.html).toContain(`<a href="${path}" target="_blank" rel="noopener">${title}</a>`);
@@ -336,7 +336,7 @@ describe("nobody is asked", () => {
     await using off = await start({ LEAFPEEK_AGREEMENT_SINCE: "" });
     await isAsBefore(at(off));
     const { html } = await off.visitor().go("/sign-in");
-    expect(html).toContain('How you may use this site stands in our <a href="/terms">Terms of Service</a>.');
+    expect(html).toContain('Our <a href="/terms">Terms of Service</a> say how you may use this site.');
     expect(html).not.toMatch(/agreement-since|agree to/);
   });
 

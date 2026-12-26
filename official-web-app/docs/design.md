@@ -339,6 +339,7 @@ What a player reports or suggests. The page is `app/(player)/Feedback.tsx` with 
 - **`/privacy` asks nothing but the settings:** neither Supabase nor who is signed in, and `proxy.ts` renews no sign-in for it. So it opens while Supabase is away, and sets no cookie.
 - **There are two texts:** that of the official site (`app/privacy/official.tsx`), chosen by its address alone, and a short one (`Copy.tsx` there) for a copy that somebody else runs, whose logs and backups we do not know.
 - **Whoever gets something new to read is named there first,** and what was sent before stays under the words of its time: see `ai_may_read` under "Feedback".
+- **It says nothing of agreeing to the terms while nobody is asked,** and a test holds it to that. [official-site.md](official-site.md), "Asking players to agree", says what number 1 must add.
 - **Whom to write to is a setting,** `LEAFPEEK_CONTACT`. The official site is not brought online without it. The repository never holds that address.
 - **It must be true for the code that it goes online with.** Tests fail when something more is kept, and name the Privacy Policy: `test/plain/kept.test.ts` for the browser's storage and cookies, and `test/database/kept.test.ts` for our own
   tables and for what Supabase's program keeps. No test sees what Vercel and Supabase write into their logs. That was taken from their documentation and Supabase's source on 2026-12-23.
@@ -369,6 +370,7 @@ Asked for by the owner on 2026-12-26: whoever makes an account at the official s
 **The page** (`app/AgreementPage.tsx`) is drawn at `/` in the place of the interface, and needs no script. We cannot ask earlier, since nobody knows that somebody is new before Discord has sent them back.
 
 - **Until there is a row,** `/feedback` and `/feedback/picture` answer 403 (`fromPlayer` in `app/feedback/answer.ts`). What was sent before can still be seen, and its picture deleted.
+- **Both boxes are `required`,** so the browser itself points at a missing tick and the other one stays. The server looks too. It does not draw a box ticked after a refusal: the address alone would say so, and a link could then tick it for somebody.
 - **No clock deletes an account without an answer.** Two reviews showed that this could reach players. It stays, can use nothing, and is asked at its next visit.
 - **When our database is away,** whoever is to be asked gets the page for "Supabase is away".
 
@@ -384,7 +386,7 @@ Asked for by the owner on 2026-12-26: whoever makes an account at the official s
 | The account is not to be asked, which needs no database | LeafPeek | LeafPeek |
 | Our database is away | not known whether the answer was saved | not deleted |
 | The account has a row | LeafPeek | LeafPeek |
-| A box is missing | which one | the box must be ticked first |
+| A box is missing, and the browser let it pass | which one | the box must be ticked first |
 | A number is not the current one | the text has changed | – |
 | None of these | stores one row, and opens LeafPeek | deletes, and says so on the sign-in page |
 | Supabase does not answer the deletion itself | – | not known whether it is deleted |

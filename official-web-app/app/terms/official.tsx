@@ -23,14 +23,14 @@ export const terms = ({ contact }: Given): Text => ({
           <li><b>What LeafPeek&apos;s own pages do by themselves</b> while you have them open is fine. So are the ordinary helps of a browser, such as a screen reader, a password manager or a translation.</li>
           <li><b>Programs may read this page,</b> the <a href="/privacy">Privacy Policy</a>, <code>/robots.txt</code> and <code>/llms.txt</code>, to answer questions about them or to follow them. They may read nothing else
             here.</li>
-          <li><b>Whoever wants to do otherwise</b> asks us first: {contact}.</li>
+          <li><b>If you want to do something else,</b> ask us first: {contact}.</li>
         </ul>
       </>
     ) },
     { title: "There is no interface for other programs", body: (
       <>
         <ul>
-          <li><b>We offer no API.</b> The addresses that our pages use are for our pages alone. They can change or go at any time, without a word.</li>
+          <li><b>We offer no API.</b> The addresses that our pages use are for our pages alone. They can change or disappear at any time without notice.</li>
           <li><b>If you want to build on LeafPeek,</b> take its source code and run it on your own computer or server: <a href="https://github.com/brocef/LeafPeek">LeafPeek&apos;s public repository</a>. Its licence
             says what you may do with it. These terms are about this site, and take nothing away from that licence.</li>
         </ul>

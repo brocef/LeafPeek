@@ -7,14 +7,14 @@ import { Alert } from "./Problem.tsx";
 
 const HINT = "under-16";
 
-/** A box with its sentence, in which the title is the link to the text. Its value is the number of that text. */
+/** A box with its sentence, in which the title is the link to the text. Its value is the number of that text. `required`: the browser itself says which tick is missing, and the other one stays. */
 function Box({ which, hint }: { which: Which; hint?: string }) {
   const { number, box } = currentOf(ENTRIES, which);
   const title = TITLES[which];
   const at = box.indexOf(title);
   return (
     <label className="site-tick">
-      <input type="checkbox" name={which} value={number} aria-describedby={hint} />
+      <input type="checkbox" name={which} value={number} required aria-describedby={hint} />
       <span>{box.slice(0, at)}<a href={`/${which}`} target="_blank" rel="noopener">{title}</a>{box.slice(at + title.length)}</span>
     </label>
   );
@@ -32,8 +32,8 @@ export function AgreementPage({ account, sent, contact, problem }: { account: st
       {problem && <Alert text={PROBLEMS[problem]} />}
       <form action="/agreement" method="post">
         {of}
-        <Box which="terms" hint={HINT} />
         <p className="lp-card-text" id={HINT}>If you are under 16, press &quot;No, delete my account&quot;.</p>
+        <Box which="terms" hint={HINT} />
         <Box which="privacy" />
         <button className="lp-button">Continue</button>
       </form>

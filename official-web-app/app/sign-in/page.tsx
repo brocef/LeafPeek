@@ -11,7 +11,7 @@ import { Tabs } from "./Tabs.tsx";
 /** What the button means, before it is pressed. While new accounts are asked to agree, the time from which on they are stands in the HTML: `npm run site -- deploy` looks for it (scripts/site/ask.ts). */
 function Terms({ isOfficial, since }: { isOfficial: boolean; since: string | undefined }) {
   if (!isOfficial) return <p className="lp-card-text">Whoever runs this site sets the <a href="/terms">Terms of Service</a>.</p>;
-  if (since === undefined) return <p className="lp-card-text">How you may use this site stands in our <a href="/terms">Terms of Service</a>.</p>;
+  if (since === undefined) return <p className="lp-card-text">Our <a href="/terms">Terms of Service</a> say how you may use this site.</p>;
   return (
     <p className="lp-card-text" data-agreement-since={since}>If you have no account here yet, this button makes one as soon as Discord sends you back: from then on we keep who you are at Discord, and when and from which internet
       address you signed in, as our <a href="/privacy">Privacy Policy</a> says. Before you can use it, we ask you to agree to our <a href="/terms">Terms of Service</a>.</p>
@@ -29,7 +29,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
   const deleted = named === DELETED.name;
   const problem = wrongName || deleted ? undefined : sentenceFor(named);
   return (
-    <Gate foot={<>What we keep about you stands in our <a href="/privacy">Privacy Policy</a>.</>}>
+    <Gate foot={<>Our <a href="/privacy">Privacy Policy</a> says what we keep about you.</>}>
       <h1>Sign in</h1>
       {player === "away" ? <><Away /><OverlayWaits when="away" /></> : (
         <>

@@ -57,15 +57,31 @@ async function sends(): Promise<void> {
 }
 const box = (name: string) => page.getByRole("checkbox", { name, exact: true });
 const button = (name: string) => page.getByRole("button", { name, exact: true });
+/** Presses "Continue" in a browser that does not hold the form back for a missing tick. */
+async function sendUnchecked(): Promise<void> {
+  await button("Continue").evaluate((one) => { (one as HTMLButtonElement).formNoValidate = true; });
+  await button("Continue").click();
+}
 /** What each alert says, without the sign before it. */
 const alerts = async () => (await page.getByRole("alert").allInnerTexts()).map((text) => text.replace(/^!\s*/, ""));
 
 describe("without JavaScript", () => {
-  it("a player who forgets a box is told which one, and then agrees", async () => {
+  it("a player who forgets a box is led to it by the browser, keeps the other tick, and then agrees", async () => {
+    await open({ javaScriptEnabled: false });
+    await box(TERMS).check();
+    await button("Continue").click();
+    await expect.poll(() => box(PRIVACY).evaluate((one) => one === document.activeElement)).toBe(true);
+    expect([page.url(), await box(TERMS).isChecked(), await box(PRIVACY).isChecked()]).toEqual([`${SITE}/`, true, false]);
+    await box(PRIVACY).check();
+    await button("Continue").click();
+    await page.getByText("Signed in as").waitFor();
+  });
+
+  it("a player whose browser does not look at the boxes is told by the page which one is missing, and then agrees", async () => {
     await open({ javaScriptEnabled: false });
     expect(await alerts()).toEqual([]);
     await box(TERMS).check();
-    await button("Continue").click();
+    await sendUnchecked();
     await page.waitForURL("**/?problem=no_tick_privacy");
     expect(await alerts()).toEqual([PROBLEMS.no_tick_privacy]);
     expect([await box(TERMS).isChecked(), await box(PRIVACY).isChecked()]).toEqual([false, false]);
@@ -159,7 +175,7 @@ it("the page breaks no rule of its policy, and every request names the length of
   page.on("console", (message) => { if (["error", "warning"].includes(message.type())) wrong.push(message.text()); }).on("pageerror", (error) => wrong.push(String(error)));
   await page.reload();
   await box(TERMS).check();
-  await button("Continue").click();
+  await sendUnchecked();
   await page.waitForURL("**/?problem=no_tick_privacy");
   expect(wrong).toEqual([]);
   expect(front.asked.filter(({ method, headers }) => method === "POST" && headers["content-length"] === undefined)).toEqual([]);

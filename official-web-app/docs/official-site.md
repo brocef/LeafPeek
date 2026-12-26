@@ -198,6 +198,7 @@ New accounts can be asked to agree to the Terms of Service, and to tick that the
 **To switch it on,** once a lawyer has approved both texts:
 
 1. Put each text into a file of its own, `app/terms/versions/1.tsx` and `app/privacy/versions/1.tsx`, and name it in `versions.ts` beside that folder. Add number 1 with the words of its box to `shared/agreement.ts`. `npm test` names the checksum that belongs there.
+   **The Privacy Policy must then say what number 0 leaves out,** since nobody is asked yet: that we keep which version of each text was accepted and when, until the account is deleted; that an account without an answer stays, and can use nothing; and that "No, delete my account" leaves what LeafPeek keeps in the browser.
 2. In `scripts/site/agreement.ts`, set `SINCE` to a time that has just passed, such as `"2027-01-10T18:00:00Z"` (UTC). Only accounts made from then on are asked.
 3. Commit it to `main`, and run `npm run site -- deploy`.
 
@@ -236,11 +237,13 @@ select account, terms, privacy, agreed_at from agreements where account = '<acco
 
 ## Before you change a plan or a switch
 
-**Look at `/privacy` first** (`app/privacy/official.tsx`): it says how long logs are kept, that there are no backups, and that no other company's script runs in our pages. These would make it untrue:
+**Look at `/privacy` first** (`app/privacy/official.tsx`): it says how long logs are kept, that we make no backups, and that no other company's script runs in our pages. These would make it untrue:
 
 - **Supabase's paid plan:** logs for 7 days, and backups. Its audit log in the database, which outlives a deleted account: it stays off.
 - **Vercel's paid plan:** it can keep logs for 30 days. Bot Protection at "Challenge" shows visitors a page of Vercel's, with a script.
 - **An AI assistant that reads more than problems,** or one of another company than Anthropic.
+- **The assistant's record on this computer:** the page says "as a rule for 30 days", which is what Claude Code does by itself (`cleanupPeriodDays` in its settings).
+- **Whether Anthropic or Vercel may train AI models** with what they get. The page names both cases, since nobody has looked at the settings yet (2026-12-26). Once they are off, it can say so.
 - **A backup that is put back,** of whatever kind, brings back accounts that were deleted since. Delete them again.
 - **A project that Supabase has paused** has a backup there, which can bring deleted accounts back. Delete them again after that.
 
