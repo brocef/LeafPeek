@@ -74,10 +74,12 @@ The channel is only written to the log so far. A change of size alone does not c
 2560 x 1440 is also a whole screen, and a picture of it says nothing of the size at which the game draws. In full screen at 1280 x 720 or 1024 x 768, or in a shared screen with the game in a window, the
 login can stand elsewhere in the picture. Its screens are not recognised then, and a player who logs out and chooses another world would keep the old one. How the game draws these screens there was never recorded.
 
-- **Rule:** at 2560 x 1440, pictures that show neither a screen before play nor the status bar end the world, and a channel known from 1366 x 768, once more than 5 seconds have passed since one of them was last seen.
-  Logging out and entering again took 8.5 seconds at the quickest. The time in which the window is minimized does not count. At 1366 x 768 all stays as it was.
+- **Rule:** at 2560 x 1440, a picture that shows neither a screen before play nor the status bar ends a channel known from 1366 x 768. Such pictures end the world too, once more than 5 seconds have passed since one of the
+  known things was last seen in play, or more than 2.5 since a screen before play. Logging out and entering again took 8.5 seconds at the quickest; "Back" from the characters is nearer, and black pictures took 1.5 at most before the game.
+  The time in which the window is minimized does not count.
 - **What it costs:** a status bar covered for longer than 5 seconds loses the world at this size, until the next login. In the owner's 81 recordings on Windows (3,072 pictures) the longest such time in play was
   1.25 seconds; on the way to another character it was 1.5.
-- **What is left:** before play the old world can stay for a moment, for whoever goes from the game to the characters and "Back" to another world within the 5 seconds. In made-up evenings in which the game changes its size
-  this happened in 3 of 18,000, and in play never. A browser's share that stalls has the same limit as at 1366 x 768.
+- **What is left:** before play the old world can stay for a moment, for whoever goes from the game to the characters and "Back" to another world within the 5 seconds: 2 of 36,000 made-up evenings in which the game changes its
+  size in play. In play a wrong world came in none of them, nor in 36,000 more in which the size changes at any moment. A browser's share that stalls has the same limit as at 1366 x 768.
+- **Not changed here:** a screen can also be 1366 x 768 itself, with the game at a smaller size in full screen. The same can happen there, and could before this change. The item of the world and the channel decides it.
 - **8 pictures a second** while the channels show, new since this was specified, stay off at this size: two looks at the world are enough, and each picture has 3.5 times the pixels.

@@ -1558,7 +1558,7 @@ identifier.
 - **Without pictures** the channel ends after 1.25 seconds. In play the world ends 5 seconds after the last picture that shows the game. From the characters until the game is seen it ends after 1.25 too: "Back", another world and the characters
   again fit into 5 seconds. A minimized window ends neither, and its time does not count. A picture that a browser's page sends again counts, since the page cannot tell a game that stands still from a share that stalls: a world chosen during a stall can go unnoticed. A picture sent in parts counts only when it shows the status bar, since it can show none of these screens.
 - **At 2560 × 1440** the picture can be a whole screen on which the game draws at another size, where these screens would not be recognised. So there the world ends too when pictures come, but for more than 5 seconds none shows the
-  game's status bar or a screen before play.
+  game's status bar or a screen before play, or for more than 2.5 after a screen before play. A channel known from 1366 × 768 ends with the first such picture.
 - **A sign that cannot be told,** as while the screen fades to black, ends only a choice that is not made yet. No other world can be chosen without the channels' scroll in sight.
 - **`server` is offered** in the state's values, never as visible. **`channel` is held back:** the player can change it in the game, and how that looks was never recorded. Until then the log alone says which one was chosen at login.
 

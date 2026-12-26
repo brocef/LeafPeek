@@ -12,6 +12,7 @@ WITH_BOX = 1.25
 WITHOUT_BOX = 0.35
 NO_PICTURES = 1.25  # seconds without a picture, but for a minimized window, after which the channel may be another one
 NO_PICTURES_WORLD = 5.0  # seconds since the game was last seen, if pictures were missing: logging out and entering again took 8.5 at the quickest
+UNKNOWN_WORLD = 2.5  # the same from a screen before play, in pictures that show nothing known: black ones took 1.5 before the game, and "Back" leads to another world
 TWICE = 2  # new pictures in a row that must show the same, where nothing else confirms it
 
 
@@ -56,8 +57,9 @@ class Whereabouts:
         """Whether a world was entered with this observation. `shown`: what the screen before play shows, None when it is none. `game`: the status bar
         was found. `known`: these screens would be recognised in a picture of this size. One of another size counts as none, since on a Mac a window
         has such sizes while it is being minimized. When it keeps one for longer than `NO_PICTURES`, the player could log out unnoticed.
-        `fills`: in a picture of this size the game always fills it at its own size. Otherwise the game may be drawn at another size in it, where these
-        screens would not be recognised: so pictures that show neither them nor the status bar end the world after `NO_PICTURES_WORLD`."""
+        `fills`: a picture of this size is taken to be the game at its own size. Otherwise the game may be drawn at another size in it, where these
+        screens would not be recognised: so pictures that show neither them nor the status bar end the channel at once, and the world after
+        `NO_PICTURES_WORLD` or, from a screen before play, `UNKNOWN_WORLD`."""
         whole = seen.pixels is not None and (seen.parts is None or seen.parts.places is None)
         if seen.reason is CaptureReason.WINDOW_GONE or seen.window is not None and seen.window.id != self._window:
             self._forget()
@@ -74,8 +76,10 @@ class Whereabouts:
         elif not whole:
             pass  # only some places were sent, and these screens' are not among them
         elif shown is None:
-            if not fills and seen.time - self._told_at > NO_PICTURES_WORLD:
-                self.server = self.channel = None
+            if not fills:
+                self.channel = None  # known from another size, and these pictures cannot tell whether it still holds
+                if seen.time - self._told_at > (NO_PICTURES_WORLD if self._playing else UNKNOWN_WORLD):
+                    self.server = None
             self._at_characters = False
             self._drop()
         else:

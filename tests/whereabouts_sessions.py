@@ -163,10 +163,10 @@ def pictures(evening: Evening, random: Random, stalls: bool):
                 now += gap
 
 
-def count(seed: int, sessions: int, make, stalls: bool = False, large: bool = False) -> Counter:
+def count(seed: int, sessions: int, make, stalls: bool = False, large: bool = False, anywhere: bool = False) -> Counter:
     """Of so many evenings: those with a wrong world or a wrong channel (the engine logs it once, on entering), how many pictures of play had the world, and
     how often it was lost without need: the player was still in it, or on the way to another character. `large`: pictures of 2560 x 1440, which never show a ring; and at some moment of play the
-    game takes another size inside them, so that no screen before play is recognised from then on."""
+    game takes another size inside them, so that no screen before play is recognised from then on. `anywhere`: at any moment, not only in play."""
     found: Counter = Counter()
     for number in range(sessions):
         random = Random(f"{seed} {number}")
@@ -174,7 +174,7 @@ def count(seed: int, sessions: int, make, stalls: bool = False, large: bool = Fa
         elsewhere, moment = False, random.uniform(0, 200)
         for seen, shown, game, known, true in pictures(Evening(random), random, stalls):
             if large:
-                elsewhere = elsewhere or game and seen.pixels is not None and seen.time > moment
+                elsewhere = elsewhere or (game or anywhere) and seen.pixels is not None and seen.time > moment
                 shown = None if elsewhere or shown is None else replace(shown, grid=False, ring=None)
             entered = where.see(seen, shown, game, known, not large)
             if before is not None and where.server is None and (true is None or true.world is not None):

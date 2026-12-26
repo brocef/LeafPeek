@@ -529,7 +529,7 @@ def test_long_without_the_game_at_2560_by_1440_loses_the_world(player):
     """The picture can be a whole screen on which the game now has another size, and its login another place."""
     player.plays().show(LARGE_GAME)
     player.show(GAME)
-    assert [player.show(LARGE_GAME) for _ in range(21)] == [("Windia", 27)] * 20 + [UNKNOWN]  # 5 seconds, or a quarter more
+    assert [player.show(LARGE_GAME) for _ in range(21)] == [WORLD] * 20 + [UNKNOWN]  # 5 seconds, or a quarter more
     player = Player().plays()
     for _ in range(20):
         player.show(LARGE_GAME)
@@ -560,8 +560,14 @@ def test_one_look_at_a_world_is_not_enough_at_2560_by_1440(player):
         assert player.show(picture) == UNKNOWN
 
 
-def test_a_larger_picture_of_the_game_leaves_the_channel_as_it_is(player):
-    assert player.plays().show(LARGE_GAME) == ("Windia", 27)
+def test_a_picture_at_2560_by_1440_that_shows_nothing_known_ends_the_channel(player):
+    assert player.plays().show(LARGE_GAME) == WORLD
+
+
+def test_from_the_characters_2_and_a_half_seconds_without_the_game_lose_the_world(player):
+    """"Back" and another world are near. Black pictures took 1.5 seconds before the game."""
+    player.enters(large(grid(27)), large(grid(27)))
+    assert [player.show(LARGE_GAME) for _ in range(11)] == [WORLD] * 10 + [UNKNOWN]
 
 
 def test_made_up_evenings_never_give_a_wrong_world():
@@ -571,12 +577,13 @@ def test_made_up_evenings_never_give_a_wrong_world():
     assert found["play, world known"] > 0.2 * found["play"] and found["play after a switch, world known"] > 0.1 * found["play after a switch"]
 
 
-def test_made_up_evenings_at_2560_by_1440_never_give_a_wrong_world_in_play_nor_a_channel():
+@pytest.mark.parametrize("anywhere", [False, True])
+def test_made_up_evenings_at_2560_by_1440_never_give_a_wrong_world_in_play_nor_a_channel(anywhere):
     """Also when the game takes another size inside the picture, where its screens before play are not recognised. Before play the old world can stay
-    for a moment then: whoever goes from the game to the characters and "Back" can be in another world within the 5 seconds (3 of 18,000 evenings)."""
-    found = whereabouts_sessions.count(2, 1500, Whereabouts, large=True)
+    for a moment then: whoever goes from the game to the characters and "Back" can be in another world within the 5 seconds (2 of 36,000 evenings)."""
+    found = whereabouts_sessions.count(2, 1500, Whereabouts, large=True, anywhere=anywhere)
     assert found["wrong world in play"] == found["wrong channel in the log"] == found["wrong channel kept"] == 0
-    assert found["wrong world"] <= 2 and found["play, world known"] > 0.1 * found["play"]
+    assert found["wrong world"] <= 2 and found["play, world known"] > 0.05 * found["play"]
 
 
 def test_a_sign_that_cannot_be_told_keeps_what_was_chosen(player):
