@@ -36,7 +36,7 @@ The changes and looks run on the host's own thread. The overlay's drawing asks f
 
 ## Tests
 
-- `tests/test_held_files.py` (58), most with a made-up refusal, so they run on every system; three hold a file by Windows itself.
+- `tests/test_held_files.py` (58), most with a made-up refusal, so they run on every system; in two Windows itself holds the file.
 - The full suite on Windows, c825df6d: 16,366 passed, 0 failed, 516 skipped; timing tests 144 passed, 5 skipped.
 - `test_a_whole_visit_without_threads_programs_or_waits` failed once in a reviewer's run, before the last mends; the output was not kept. It passed in all later runs, 25 of them one after the other. The cause isn't known.
 - Not run on a Mac.
