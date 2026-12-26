@@ -132,9 +132,9 @@ def _player(state: State) -> str | None:
     return found.value if found is not None else None
 
 
-def _world(state: State) -> str | None:
-    """The world that the player is on. It is read before the game and out of sight during play, so it is taken as it is: the core drops it when it can be wrong."""
-    found = state.values.get("server")
+def _world(state: State, name: str = "server") -> Any:
+    """The world that the player is on, or the `channel`. Both are mostly out of sight during play, so they are taken as they are: the core drops them when they can be wrong."""
+    found = state.values.get(name)
     return found.value if found is not None else None
 
 
@@ -321,6 +321,7 @@ class Analyzer:
         self._not_priced: str | None = None
         self._under_lines: tuple[str, ...] = ()
         self.notice = ""  # what happened to the database at start, shown on the panel
+        self._placed: list[Visit] = []  # visits whose channel was read later and is not stored yet
 
     def open(self, store: Store, notice: str = "") -> None:
         """`notice` says what happened to the database, if anything did (`Store.opened`); it is shown on the panel."""
@@ -392,10 +393,22 @@ class Analyzer:
                 self._write_all([])
                 return
             self._taken = shop.read_at
-        context = {"server": _world(state), "channel": _known(state, "channel"), "map": _map(_known(state, "map")),
+        context = {"server": _world(state), "channel": _world(state, "channel"), "map": _map(_known(state, "map")),
                    "character": _player(state)}
         picture = shop.read_at if value is not None and value.get("seller") else state.picture_time
         self._write_all(self.visits.see(value, context, self.clock(), picture))
+        if self._placed and self._refused is None:  # tried again with the next picture when the database refuses it
+            try:
+                self.store.place(self._placed)
+            except sqlite3.OperationalError as error:
+                self._refused = (self.clock(), str(error))
+                raise
+            self._placed = []
+
+    def moved(self, data: Mapping[str, Any]) -> None:
+        """The event `whereabouts_changed`: visits from before a channel was read are on it too, if it cannot have changed since (`since`)."""
+        if data["channel"] is not None and data["since"] is not None:
+            self._placed += self.visits.place(data["server"], data["channel"], data["since"])
 
     def _worlds_of(self, seller: str) -> Collection[str]:
         return asked(self.store.worlds_of, seller, refused=())
@@ -1063,6 +1076,7 @@ class Analyzer:
 plugin, analyzer = Plugin(), Analyzer()
 plugin.on_start(lambda: analyzer.open(*Store.opened(plugin.data_folder / "scans.sqlite3")))
 plugin.on_end(analyzer.close)
+plugin.on("whereabouts_changed")(lambda event: analyzer.moved(event.data))
 plugin.draw(lambda state: list(analyzer.rows(state, plugin.settings)))  # read at each drawing, so a change applies at the next
 plugin.web_panel(lambda state: analyzer.web_panel(plugin.settings))
 plugin.overview(lambda state: analyzer.overview(plugin.settings))

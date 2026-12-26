@@ -331,12 +331,15 @@ class Engine:
                 log.info("the world's name on the channel screen cannot be read: LeafPeek does not know this world yet, or something covers the name")
             self._named = None
         where = self._whereabouts
-        before, was = where.server, where.channel if where.in_window else None
+        before, was = (where.server, where.channel), where.channel if where.in_window else None
         if where.see(seen, shown, game, known, fills, self._look(seen, readings)):
             log.info("world %s, %s", where.server, "chosen at login; which channel could not be told" if where.channel is None else f"channel {where.channel} chosen at login")
         elif where.in_window and where.channel != was:  # once for each time it is opened
             log.info("channel %s, from the change-channel window", where.channel)
-        return [] if where.server == before else [self._game.make("whereabouts_changed", seen.time, False, {"server": where.server, "channel": None})]
+        if (where.server, where.channel) == before:
+            return []
+        since = None if where.channel is None else where.since
+        return [self._game.make("whereabouts_changed", seen.time, False, {"server": where.server, "channel": where.channel, "since": since})]
 
     @staticmethod
     def _look(seen: Observation, readings: Mapping[str, Reading]) -> Look | None:
@@ -358,9 +361,12 @@ class Engine:
             self._frames.hurry(None)
 
     def _values(self) -> Mapping[str, Accepted]:
-        """What programs read: the game state's values, and the world beside them, which neither another character nor an identity check ends."""
+        """What programs read: the game state's values, and beside them the world and the channel, which no identity check ends."""
         values, where = self._game.snapshot(), self._whereabouts
-        return values if where.server is None else MappingProxyType({**values, "server": Accepted(where.server, where.read_at, False)})
+        known = {} if where.server is None else {"server": Accepted(where.server, where.read_at, False)}
+        if where.channel is not None:
+            known["channel"] = Accepted(where.channel, where.channel_at, where.in_window)
+        return MappingProxyType({**values, **known}) if known else values
 
     def _keep_picture(self, seen: Observation, used: str, readings_seen: Mapping[str, Any], readings: Mapping[str, Any],
                       areas: Mapping[str, ReadArea]) -> None:

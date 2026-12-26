@@ -7,7 +7,7 @@ import logging
 from dataclasses import replace
 from functools import cache
 from random import Random
-from threading import Event
+from threading import Event as Stop
 
 import change_channel_screens
 import login_screens as screens
@@ -25,10 +25,11 @@ from leafpeek.builtin import before_play, world_channel
 from leafpeek.builtin.change_channel import ChannelWindow
 from leafpeek.engine import whereabouts
 from leafpeek.engine.inputs import Observation
-from leafpeek.engine.state import Accepted
+from leafpeek.engine.state import Accepted, Event
 from leafpeek.engine.whereabouts import Look, Whereabouts, bright
 from leafpeek.frames.parts import Parts
 from leafpeek.platform.base import CaptureReason
+from leafpeek.tools.events import describe
 
 UNKNOWN = (None, None)
 PART = Parts(None, False, {"status_bar": (0, HEIGHT - 60, WIDTH, 60)})
@@ -718,6 +719,27 @@ def test_a_part_without_the_status_bar_says_nothing_of_the_brightness():
     assert bright(BLACK, WITHOUT_THE_BAR) is None and bright(BLACK, Parts(None, False, None)) is False
 
 
+def test_since_when_the_channel_cannot_have_changed(player):
+    """Also while it is not known, since what is read then holds back to that moment."""
+    since = lambda: player.where.since  # noqa: E731
+    assert since() is None and player.show(BLACK) == UNKNOWN and since() is None
+    player.show(GAME, **HERE)
+    begun = player.now
+    assert since() == begun
+    goes(player)  # another map
+    assert since() == begun
+    goes(player, THERE)  # the same one
+    changed = player.now
+    assert since() == changed
+    player.show(GAME, 1.0, **THERE, window=18)
+    assert player.known == ("Windia", 18) and since() == changed
+    player.fails(CaptureReason.MINIMIZED, 1.5)
+    player.show(GAME, **THERE)
+    assert since() == player.now
+    player.show(CHARACTERS)
+    assert since() is None
+
+
 def test_another_map_keeps_the_channel_and_the_same_one_ends_it(playing):
     assert goes(playing) == KNOWN
     assert goes(playing, HERE) == KNOWN
@@ -861,6 +883,10 @@ class Shown:
         return self.engine.state.snapshot().get("server")
 
     @property
+    def channel(self):
+        return self.engine.state.snapshot().get("channel")
+
+    @property
     def told(self):
         return [(e.data["server"], e.data["channel"]) for e in self.events if e.kind == "whereabouts_changed"]
 
@@ -871,14 +897,13 @@ def shown(caplog):
     return Shown()
 
 
-def test_the_engine_offers_the_world_and_keeps_the_channel_to_itself(shown, caplog):
-    """How a change of channel in the game looks is not known yet, so `channel` is held back. Part B of the plan turns this round."""
+def test_the_engine_offers_the_world_and_the_channel(shown, caplog):
     assert shown.show(LOGIN, grid(27), grid(27, box=True), COMING) is None
     read_at = shown.now - 0.25
     for picture in (CHARACTERS, BLACK, GAME, GAME):
         assert shown.show(picture) == Accepted("Windia", read_at, False)
-    assert "channel" not in shown.engine.state.snapshot() and shown.engine._whereabouts.channel == 27
-    assert shown.told == [("Windia", None)]
+        assert shown.channel == Accepted(27, read_at, False)
+    assert shown.told == [("Windia", 27)]
     assert caplog.messages.count(SAID.format("Windia", 27)) == 1
     assert shown.show(LOGIN) is None and shown.told[1:] == [(None, None)]
 
@@ -899,11 +924,14 @@ def test_the_engine_reads_the_channel_from_the_window(shown, caplog):
     plain, open_ = in_perion(), in_perion(28)
     assert shown.show(plain, plain) is None
     assert shown.show(open_, open_, in_perion(28, 18), plain, open_).value == "Windia"
-    assert shown.engine._whereabouts.channel == 28 and shown.told == [("Windia", None)]
+    assert shown.channel == Accepted(28, shown.now, True) and shown.told == [("Windia", 28)]
+    shown.show(plain)
+    assert shown.channel == Accepted(28, shown.now - 0.25, False)  # out of sight once the window is closed
     assert caplog.messages.count("channel 28, from the change-channel window") == 2
     shown.show(*[BLACK] * 6, plain)
-    assert shown.engine._whereabouts.channel is None
+    assert shown.channel is None and shown.told[1:] == [("Windia", None)]
     shown.show(in_perion(18))
+    assert shown.told[2:] == [("Windia", 18)]
     assert caplog.messages[-1] == "channel 18, from the change-channel window"
 
 
@@ -911,9 +939,17 @@ def test_the_engine_keeps_the_channel_on_the_way_to_another_map(shown):
     there = GAME.copy()
     there[:70, :400] = full("Victoria Road", "Henesys")[:70, :400]
     shown.show(in_perion(28), BLACK, BLACK, there, BLACK, in_perion())
-    assert shown.engine._whereabouts.channel == 28
+    assert shown.channel.value == 28 and shown.told == [("Windia", 28)]  # and no event for a portal
     shown.show(BLACK, in_perion())
     assert shown.engine._whereabouts.channel is None
+
+
+def test_leafpeek_events_names_only_what_changed():
+    """An unchanged world is not named again."""
+    now = [("Windia", None), ("Windia", 18), ("Windia", None), (None, None), ("Zenith", 9)]
+    events = [Event("whereabouts_changed", 1, 1.0, n, {"server": server, "channel": channel, "since": None}, False) for n, (server, channel) in enumerate(now)]
+    assert [describe(event, before) for event, before in zip(events, (None, "Windia", "Windia", "Windia", None))] == [
+        "world Windia", "channel 18", "the channel is not known any more", "the world is not known any more", "world Zenith, channel 9"]
 
 
 def test_the_log_says_when_the_channel_could_not_be_told(shown, caplog):
@@ -955,17 +991,17 @@ def test_another_character_and_its_identity_check_keep_the_world(shown):
     kinds = [e.kind for e in shown.events]
     assert kinds.count("identity_check_started") == 1 and kinds.count("stint_ended") == 1
     assert shown.engine.state.snapshot()["level"].value == 41
-    assert shown.told == [("Windia", None)]
+    assert shown.told == [("Windia", 27), ("Windia", None)]  # black, and back without the map's name
 
 
-def test_a_switch_of_character_says_nothing_of_the_world(shown, caplog):
+def test_a_switch_of_character_says_that_the_channel_is_lost(shown, caplog):
     shown.show(grid(27), grid(27, box=True), CHARACTERS, BLACK, GAME, GAME)
     assert shown.show(*[BLACK] * 6, *[CHARACTERS] * 8, UNREAD_SIGN, BLACK, BLACK, GAME, GAME).value == "Windia"
-    assert shown.told == [("Windia", None)] and shown.engine._whereabouts.channel is None
+    assert shown.told == [("Windia", 27), ("Windia", None)] and shown.engine._whereabouts.channel is None
     assert len([m for m in caplog.messages if m.startswith("world ")]) == 1
 
 
-def test_minimizing_the_game_on_a_mac_says_nothing_of_the_world(shown):
+def test_minimizing_the_game_on_a_mac_says_that_the_channel_is_lost(shown):
     """As `minimizes` above, through the engine."""
     shown.show(grid(27), grid(27, box=True), CHARACTERS, BLACK, GAME, GAME)
     shown.show(np.zeros((797, 1354, 3), np.uint8))
@@ -973,7 +1009,7 @@ def test_minimizing_the_game_on_a_mac_says_nothing_of_the_world(shown):
         shown.now += 0.25
         shown.events += shown.engine.process(Observation(shown.now, None, None, reason))
     assert shown.show(np.zeros((652, 1039, 3), np.uint8), np.zeros((796, 1369, 3), np.uint8), GAME).value == "Windia"
-    assert shown.told == [("Windia", None)]
+    assert shown.told == [("Windia", 27), ("Windia", None)]
 
 
 def test_in_play_the_channels_are_not_read(shown, monkeypatch):
@@ -988,11 +1024,11 @@ def test_at_2560_by_1440_the_engine_gives_the_world_without_the_channel(shown, c
     assert "world Windia, chosen at login; which channel could not be told" in caplog.messages
 
 
-def test_a_browser_s_pictures_give_the_world_too():
+def test_a_browser_s_pictures_give_the_world_and_the_channel_too():
     shown = Shown(leafpeek.Engine(frames=leafpeek.Replay("none"), browser=True))
     for picture in (grid(27), grid(27, box=True), CHARACTERS):
         shown.show(chrome_like(framed(picture)))
-    assert shown.told == [("Windia", None)] and shown.engine._whereabouts.channel == 27
+    assert shown.told == [("Windia", 27)]
 
 
 # The owner's recordings, whole and with fewer pictures
@@ -1007,7 +1043,7 @@ def played(recording, every=1, start=0):
     frames, told, entered, number = leafpeek.Replay(RECORDINGS / recording), [], [], 0
     engine = leafpeek.Engine(frames=frames)
     frames.open()
-    while (seen := frames.next(Event())) is not None:
+    while (seen := frames.next(Stop())) is not None:
         if seen.pixels is not None:
             number += 1
             if (number - 1) % every != start:
@@ -1016,7 +1052,7 @@ def played(recording, every=1, start=0):
         where = engine._whereabouts
         if where.server is not None and (not entered or entered[-1] != (where.server, where.channel)):
             entered.append((where.server, where.channel))
-        assert "channel" not in engine.state.snapshot()
+        assert (found.value if (found := engine.state.snapshot().get("channel")) is not None else None) == where.channel
     return told, entered
 
 
@@ -1057,7 +1093,7 @@ def test_the_world_stays_over_two_real_changes_of_character(every, start):
     frames = leafpeek.Replay(recording)
     frames.open()
     engine, number, screens_seen, events = leafpeek.Engine(frames=frames), 0, 0, []
-    while (seen := frames.next(Event())) is not None:
+    while (seen := frames.next(Stop())) is not None:
         number += 1
         if number == 1:  # the world chosen before the recording begins
             before = [replace(seen, time=seen.time - after, pixels=large(made)) for after, made in ((1.0, grid()), (0.75, grid()), (0.5, COMING), (0.25, CHARACTERS))]
@@ -1085,7 +1121,7 @@ class Read:
         frames.open()
         self.pictures, looks, see = [], [], engine._whereabouts.see
         engine._whereabouts.see = lambda seen, shown, game, known, fills, look: looks.append((game, look)) or see(seen, shown, game, known, fills, look)
-        while (seen := frames.next(Event())) is not None:
+        while (seen := frames.next(Stop())) is not None:
             if seen.pixels is not None:
                 engine.process(seen)
                 self.pictures.append((seen.time, seen.window, *looks[-1]))
@@ -1133,3 +1169,26 @@ def test_fewer_pictures_of_the_changes_never_leave_an_old_channel(recorded):
         for windows in (True, False):
             for slower in (1.0, random.uniform(0.77, 1.0)):  # and up to 1.3 times as quick
                 assert not wrong(recorded.played(numbers, 28, windows, slower)), (list(numbers), windows, slower)
+
+
+# The map changes in the stored recordings whose name reads before and after (criterion 19)
+
+PORTALS = {"auto-level-up-20261207-101840": 1, "auto-new-level-digit-20261206-003202": 1, "auto-new-level-digit-20261211-113610": 1, "gains-bright": 2, "gains-bright-2": 1}
+
+
+@pytest.mark.parametrize("recording", PORTALS)
+def test_a_real_change_of_map_keeps_the_channel(recording):
+    """At 4 pictures a second, without an event. At 2 and 1 the last bright picture before can be more than 1.5 seconds from the first one after: then it is lost."""
+    if not (RECORDINGS / recording).exists():
+        pytest.skip("needs the project owner's recordings")
+    frames, engine, events, maps = leafpeek.Replay(RECORDINGS / recording), leafpeek.Engine(frames=leafpeek.Replay("none")), [], []
+    frames.open()
+    where = engine._whereabouts
+    while (seen := frames.next(Stop())) is not None:
+        found = engine.process(seen)
+        if where.server is None and where.since is not None:
+            where.server, where.channel = "Windia", 27  # as if chosen before the recording began
+        else:
+            events += [event for event in found if event.kind == "whereabouts_changed"]
+        maps += [where._map] if where._map is not None and where._map not in maps[-1:] else []
+    assert len(maps) == 1 + PORTALS[recording] and where.channel == 27 and not events

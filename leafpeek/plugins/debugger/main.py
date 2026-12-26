@@ -13,7 +13,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from typing import Any
 
 from leafpeek.builtin.player_shop import ROWS
-from leafpeek.helpers import RememberedRow, RememberedShop, ShopSlots, covered
+from leafpeek.helpers import RememberedRow, RememberedShop, ShopSlots, covered, whereabouts
 from leafpeek.plugin import Area, Box, Event, Explains, Plugin, Row, State, Text, Unread, Value, When, same_name
 from leafpeek.plugins.debugger import unread as parts
 
@@ -477,9 +477,7 @@ def noticed(events: deque[Event], now: float) -> list[Row]:
     rows = []
     for event in reversed(events):
         if event.kind == "whereabouts_changed":  # in words, since the loss of the world would leave nothing to list
-            world = event.data["server"]
-            said = "the world is not known any more" if world is None else f"world {world}"
-            rows.append(Row(f"{max(0, now - event.time):4.0f} s ago  {said}"[:60], colour=GREEN))
+            rows.append(Row(f"{max(0, now - event.time):4.0f} s ago  {event.data['said']}"[:60], colour=GREEN))
             continue
         data = ", ".join(f"{name} {value:.1f}" if isinstance(value, float) else f"{name} {value}" for name, value in event.data.items() if value not in (None, False))
         rows.append(Row(f"{max(0, now - event.time):4.0f} s ago  {event.kind}  {data}"[:60], colour=GREEN))
@@ -488,8 +486,17 @@ def noticed(events: deque[Event], now: float) -> list[Row]:
 
 plugin, last, seen = Plugin(), deque(maxlen=5), Remembered()
 for kind in ("level_up", "died", "death_updated", "revived", "stint_started", "stint_ended", "identity_check_started", "identity_check_ended",
-             "game_window_found", "game_window_lost", "capture_paused", "capture_resumed", "problem", "new_item", "whereabouts_changed"):
+             "game_window_found", "game_window_lost", "capture_paused", "capture_resumed", "problem", "new_item"):
     plugin.on(kind)(last.append)
+world: str | None = None  # the one that the last event `whereabouts_changed` named
+
+
+@plugin.on("whereabouts_changed")
+def moved(event: Event) -> None:
+    """Kept in words at once, since it names only what changed, and the event before it can have left the list."""
+    global world
+    last.append(replace(event, data={"said": whereabouts.said(event.data, world)}))
+    world = event.data["server"]
 
 
 @plugin.draw

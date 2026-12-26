@@ -450,6 +450,12 @@ class Store:
         self._last[visit.seller] = self.changes
         self._names[visit.seller].update(r.name for r in (*visit.rows, *visit.checks, *(r for _, _, r, _, _ in visit.checks.slots() if r is not None)))
 
+    def place(self, visits: list[Visit]) -> None:
+        """Writes the channel of visits that were stored without one."""
+        with self._db:
+            self._db.executemany("update visits set channel = ? where id = ? and channel is null", [(visit.channel, visit.number) for visit in visits if visit.number is not None])
+        self.changes += 1
+
     def changes_of_others(self, seller: str | None) -> int:
         """The writes of all sellers but this one: what is built without a seller's own rows stays as it is while only that one's shop is written."""
         return self.changes - self._written[seller]

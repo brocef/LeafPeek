@@ -31,7 +31,7 @@ def frames() -> list[Path]:
 
 # --- A made window, from the pieces that LeafPeek compares with ---------------------------------------------------------------------------------
 
-BLUE, DARK, PLAIN, LIGHT = change_channel.CURRENT, change_channel.OTHER, *change_channel.PLAIN
+BLUE, LEFT, PLAIN, LIGHT = change_channel.CURRENT, change_channel.OTHER, *change_channel.PLAIN
 WIDE, HIGH = (change_channel.ChannelPanel.areas["window"].width, change_channel.ChannelPanel.areas["window"].height)
 
 
@@ -51,7 +51,7 @@ def window(current: int, clicked: int | None = None, under_mouse: int | None = N
     made[rows + 6:change_channel.FIRST[1] - 8, :] = file[-1, width - 1]
     made[y:y + height, x:x + width] = file[rows:, :width]
     for channel in range(1, change_channel.CHANNELS + 1):
-        colour = BLUE if channel == (clicked or current) else DARK if channel == current else LIGHT if channel == under_mouse else PLAIN
+        colour = BLUE if channel == (clicked or current) else LEFT if channel == current else LIGHT if channel == under_mouse else PLAIN
         button = made[place(channel)]
         button[:] = colour
         button[0], button[-1], button[:, 0], button[:, -1] = ([value * 3 // 5 for value in colour],) * 4

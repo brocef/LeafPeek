@@ -21,7 +21,7 @@ since a part counts no sale of an item of which it holds more rows than any one 
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Callable, Collection, Container, Mapping
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
@@ -36,6 +36,7 @@ from leafpeek.plugins.market_analyzer.worlds import counts_for
 GONE = 2.0
 WRITE_EVERY = 10.0  # seconds between rewrites of an open visit
 JOIN = 60.0  # seconds within which the same shop seen again continues its visit
+UNPLACED = 500  # visits without a channel that are remembered, in case it is read later
 LONGEST = 300.0  # but not a visit that began this long ago, so looking in again and again does not make one endless visit
 SAME, IN_PLACE, OTHERWISE = "same", "changed in place", "changed otherwise"  # a picture at the top of a list, against the last
 
@@ -274,6 +275,7 @@ class Visit:
     parted: bool = False  # whether it is cut into parts while open, from the first picture that said so
     compared: bool = True  # False for a part begun by a change otherwise, which records no sales against the part before
     checks: Checks = field(default_factory=Checks)  # the pieces of equipment read under the mouse
+    began: float | None = None  # when the first picture of it was taken, on the pictures' own clock
 
     @property
     def own(self) -> bool | None:
@@ -331,12 +333,14 @@ class Visits:
     `parted` says which visits are cut into parts while open (by default the player's own shop), and `known` in which worlds a seller was seen before.
 
     A visit takes the world, its `server`, when it begins or when that becomes known, and keeps it. Neither learning nor losing it ends the visit; only
-    another world does."""
+    another world does. It takes the channel in the same way, but a shop that was out of sight takes what is known when it is seen again, also nothing: the player can have
+    changed the channel meanwhile. A channel that is read later goes to the visits before it with `place`."""
 
     def __init__(self, parted: Callable[[Visit], bool] = own_shop, known: Callable[[str], Collection[str]] = lambda seller: ()) -> None:
         self.parted, self.known = parted, known
         self.open: Visit | None = None
         self.ended: dict[tuple[str, str | None], Visit] = {}  # each shop's last ended visit, by seller and server, as it had it at its end
+        self.unplaced: deque[Visit] = deque(maxlen=UNPLACED)  # those that began without a channel, the newest last
         self._shown: float | None = None  # when the picture was taken in which the open visit's shop was last seen
         self._unseen: float | None = None  # since when it is out of sight
         self._missing: float | None = None  # when the first picture without it was taken
@@ -354,6 +358,14 @@ class Visits:
         known = {*self.known(seller), *others, server} - {None}
         return seller, next((world for world in others if counts_for(world, known) == counts_for(server, known)), server)
 
+    def place(self, server: str | None, channel: int, since: float) -> list[Visit]:
+        """Gives the visits that began since the channel can last have changed the one that was read now, and says which they are. The others can no longer be told."""
+        found = [v for v in self.unplaced if v.channel is None and v.began is not None and v.began >= since and v.server in (None, server)]
+        self.unplaced.clear()
+        for visit in found:
+            visit.channel = channel
+        return found
+
     def still(self, now: float, picture: float | None = None) -> None:
         """The last picture was sent again: the open visit's shop is still in view, and nothing new was read."""
         if self.open is not None:
@@ -369,17 +381,19 @@ class Visits:
             server = context.get("server")
             if self.open is not None and (self.open.seller != seller or None not in (self.open.server, server) and self.open.server != server):  # another shop at once
                 self._end(out)
+            in_sight = self.open is not None and self._unseen is None
             if self.open is None:
                 self.ended = {shop: v for shop, v in self.ended.items() if now - v.seen < JOIN and now - v.started < LONGEST}
                 self.open = self.ended.pop(self._again(seller, server), None)
                 if self.open is not None:
                     self.open.written = float("-inf")  # written again at once, as open
                 else:
-                    self.open = Visit(seller, value.get("title") or "", server, context.get("channel"), context.get("map"), now, now)
+                    self.open = Visit(seller, value.get("title") or "", server, context.get("channel"), context.get("map"), now, now, began=picture)
+                    self.unplaced.extend([self.open] if self.open.channel is None else [])
             visit, self._shown, self._unseen, self._missing = self.open, picture, None, None
             visit.seen, visit.title = now, value.get("title") or visit.title
             visit.server = visit.server or server
-            visit.channel, visit.map = context.get("channel") or visit.channel, context.get("map") or visit.map
+            visit.channel, visit.map = context.get("channel") or (visit.channel if in_sight else None), context.get("map") or visit.map
             visit.player = context.get("character") or visit.player
             picture: Picture = [row_of(raw) for raw in value.get("rows") or ()]
             read = Counter(row for row in picture if row is not None)
@@ -449,7 +463,8 @@ class Visits:
         visit.seen = began  # the part lasted until the change was first seen
         out.append((visit, True))
         part = Visit(visit.seller, visit.title, visit.server, visit.channel, visit.map, began, now, player=visit.player,
-                     top=view, compared=found == IN_PLACE, parted=True, checks=visit.checks.copy())
+                     top=view, compared=found == IN_PLACE, parted=True, checks=visit.checks.copy(), began=visit.began)
+        self.unplaced.extend([part] if part.channel is None else [])
         visit.checks.before(visit.rows, began)
         self.open = part
         return part, self._rows(view)

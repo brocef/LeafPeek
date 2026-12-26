@@ -917,13 +917,19 @@ def test_the_view_says_whether_the_game_is_before_play(tmp_path):
         assert host.view()["before_play"] is before
 
 
-def test_the_view_has_the_world_that_was_chosen(tmp_path):
+def test_the_view_has_the_world_and_the_channel_that_were_chosen(tmp_path):
     host = leafpeek.Host(frames := PushInput(), tmp_path)
     for pixels in (login_screens.channels(27), login_screens.channels(27, box=True), login_screens.characters(), frame_with("level-41").pixels):
         frames.submit(pixels)
         host.engine.process(frames.poll())
     values = host.view()["values"]
-    assert values["server"] == {"value": "Windia", "age": 0} and values["level"]["value"] == 41 and "channel" not in values
+    assert values["server"] == {"value": "Windia", "age": 0} and values["channel"] == {"value": 27, "age": 0} and values["level"]["value"] == 41
+    for _ in range(2):  # black, and the game again on a map without a name: the player can be on another channel
+        frames.submit(np.zeros((768, 1366, 3), np.uint8))
+        host.engine.process(frames.poll())
+    frames.submit(frame_with("level-41").pixels)
+    host.engine.process(frames.poll())
+    assert "channel" not in host.view()["values"] and host.view()["values"]["server"]["value"] == "Windia"
 
 
 def _reads(host, frames, width=64):

@@ -78,6 +78,7 @@ class Whereabouts:
         self.server: str | None = None
         self.channel: int | None = None
         self.read_at = 0.0  # when the last picture that showed the world was taken
+        self.channel_at = 0.0  # and the channel
         self.in_window = False  # the last picture showed the channel in the window "Change Channel"
         self._end_play()
         self._at_characters = False  # the characters' screen is in sight since the picture that made the world known
@@ -92,6 +93,8 @@ class Whereabouts:
         self._dark = False  # it was dark since
         self._map: tuple[str, str] | None = None  # the map's name in the last bright picture before that
         self._in_window: ChannelWindow | None = None  # what the last look read in the window
+        # When the channel can last have changed in play, also while it is not known: whatever was seen from then on was on the channel that is read next
+        self.since: float | None = None
 
     def _drop(self) -> None:
         self._world: str | None = None
@@ -163,10 +166,10 @@ class Whereabouts:
         self.in_window = False
         begun = self._looked_at is not None
         if begun and (time - self._looked_at > BETWEEN_LOOKS or time - self._bright_at > WITHOUT_GAME):
-            self.channel = None
+            self.channel, self.since = None, time
         if look is None or not begun and not (look.bright and game):
             return
-        self._looked_at = time
+        self._looked_at, self.since = time, self.since if begun else time
         read, self._in_window = self._in_window, look.window
         if not look.bright:
             self._dark = True
@@ -174,10 +177,11 @@ class Whereabouts:
             self._map = self._map if self._dark else look.map
         else:
             if self._dark and (self._map is None or look.map is None or look.map == self._map):  # a change of channel comes back to the same map
-                self.channel = None
+                self.channel, self.since = None, time
             self._bright_at, self._dark, self._map = time, False, look.map
             if look.window is not None and (not self._twice or look.window == read):
-                self.server, self.channel, self.read_at, self.in_window = look.window.server, look.window.channel, time, True
+                self.server, self.channel, self.in_window = look.window.server, look.window.channel, True
+                self.read_at = self.channel_at = time
 
     def _wait(self, time: float, tells: bool, minimized: bool, known: bool) -> None:
         """Ends what may have changed while no pictures came. `tells`: this observation says that nothing was chosen unnoticed until now."""
@@ -244,5 +248,5 @@ class Whereabouts:
         self._forget()
         self._at_characters = True
         if world is not None:
-            self.server, self.channel, self.read_at = world, channel, read_at
+            self.server, self.channel, self.read_at, self.channel_at = world, channel, read_at, read_at
         return world is not None

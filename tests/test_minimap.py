@@ -577,3 +577,19 @@ def test_the_map_in_every_bright_picture_of_the_change_of_channel():
     found = [read(cv2.imread(str(path))).value for path in change_channel_screens.frames()]
     assert {n for n, one in enumerate(found) if one is None} == change_channel_screens.DARK
     assert {(one.street, one.name) for one in found if one is not None} == {("Victoria Road", "Perion")}
+
+
+@pytest.mark.parametrize("street, name", [("Victoria Road", "Perion"), ("Dungeon", "Ant Tunnel III")])
+def test_the_pointer_s_hand_on_the_title_never_makes_another_name(street, name):
+    """The channel is kept when the map's name is another one than before, so a name misread under the hand would keep an old channel. Over the middle no name reads."""
+    pixels, hand = full(street, name), cv2.imread(str(TEMPLATES / "pointer-hand" / "pointing.png"), cv2.IMREAD_UNCHANGED)
+    solid = hand[..., 3] > 0
+    right, found = minimap._world().places(pixels)[0][0] + 40, []
+    for y in range(0, 64, 3):
+        for x in range(30, right, 3):
+            covered = pixels.copy()
+            covered[y:y + solid.shape[0], x:x + solid.shape[1]][solid] = hand[..., :3][solid]
+            value = read(covered).value
+            assert value is None or (value.street, value.name) == (street, name), (x, y)
+            found.append(value is None)
+    assert 50 < sum(found) < len(found)
