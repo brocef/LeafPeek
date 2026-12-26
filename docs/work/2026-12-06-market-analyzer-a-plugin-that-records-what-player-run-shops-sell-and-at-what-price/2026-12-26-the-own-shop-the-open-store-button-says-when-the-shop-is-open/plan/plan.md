@@ -46,7 +46,7 @@ The riskiest step. It comes after the reader is proven and touches one file and 
 - Change `leafpeek/plugins/market_analyzer/visits.py`:
   - `UNREAD = 60.0`, the seconds for which the rows wait for a button that does not read;
   - `Visit` gets `recorded` (False while nothing of it is to be stored), `stocking`, `opened` (its first part after an opening), `orange` (read once in a recorded shop), `unread` (since when the button does not read),
-    `since` (since when it was in sight without a gap while stocked) and `stocked` (the rows of the list at the opening, by their place);
+    and `stocked` (the rows of the list at the opening, by their place);
   - `Visits.stocked`: the shops that were seen being stocked and not open since. A new visit of one is being stocked from its first picture. The first picture of a visit being stocked is given to be written, for the table `stocked`;
   - `Visit.opens(now)`: the opening, as the spec lists it. `Visit.list_stocked`: the rows with the number 0;
   - `Visits._button`: the spec's table. `see` calls it before it takes the picture's title and rows;
@@ -54,12 +54,18 @@ The riskiest step. It comes after the reader is proven and touches one file and 
   - the rule `LONGEST` does not apply to a visit being stocked when its window is seen again;
   - `compare` counts no sale of an item and price that has a row with 0 in the record before;
   - the module's description.
-- Change `leafpeek/plugins/market_analyzer/main.py`: `_write_all` leaves out every visit that is neither `recorded` nor being stocked, and so covers `close` too. `_write` stores of one being stocked only that it is. `_write` drops the sales of a visit
+- Change `leafpeek/plugins/market_analyzer/main.py`: `_write_all` leaves out every visit that is neither `recorded` nor being stocked, and so covers `close` too. `_write` stores of one being stocked only that it is. `_write` drops the sales against an earlier shop of a visit
   with `opened`, keeps the earlier prices, and writes it as finished.
-- Change `leafpeek/plugins/market_analyzer/checks.py`: `Checks.last_read`, what each place showed last, and `Checks.whole_list`, the rows of the whole list or None while it is not known whole.
+- Change `leafpeek/plugins/market_analyzer/checks.py`: `Checks.last_read`, what each place showed last.
 - Change `leafpeek/plugins/market_analyzer/store.py`: the table `stocked`, read when the file is opened, written by `Store.stocks`, and emptied of a shop in the step that writes its opening. The listings, the names and their counts, and what an earlier visit saw leave out rows with 0. `own_listings` and `previous` keep them.
 
 **Done when** the new tests pass with all of `tests/test_market_*.py`, none of whose old tests was changed.
+
+**Round 4** (criteria 22 and 23):
+
+- Create `leafpeek/plugins/market_analyzer/stocking.py`: `Listed`, the whole list, page by page. It takes the place of `Checks.whole_list` and of `Visit.since`. Create `tests/test_market_stocking_list.py`.
+- Change `visits.py`: `Watched`, what is seen to be sold from a page in sight; `Visit.follows`, `watches`, `counted` and `seen_sold`. `list_stocked` lists the whole shop while it is known.
+- Change `main.py`: `_write` stores what `seen_sold` gives for a visit with `opened`. Change `store.py`: a sale can have a time of its own.
 
 ## 5. The panel's line
 
@@ -99,4 +105,4 @@ merged, or the combined difference is reviewed as well. Neither blocks this item
 What no test can show, and the QA plan asks of the owner: the panel's line while stocking and after the opening, a smaller stack put up the next time, and a real sale. No recording has a sale in the
 own shop.
 
-Criteria and steps: 1 to 4 in step 2; 19 in step 3; 5 to 17, 20 and 21 in step 4; 18 in step 5.
+Criteria and steps: 1 to 4 in step 2; 19 in step 3; 5 to 17 and 20 to 23 in step 4; 18 in step 5.

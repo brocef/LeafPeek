@@ -41,7 +41,7 @@ do make records of a shop from which nobody could buy yet.
 
 1. The reader says of the own shop: open, being stocked, or not known.
 2. While the shop is being stocked, the Market Analyzer stores no record and no sale of it.
-3. The record begins with the opening, and its first part counts no sale against an earlier shop.
+3. The record begins with the opening, and its first part counts no sale against an earlier shop. A sale that is seen after the opening is counted.
 4. A shop whose button never reads is recorded as today, but for its first minute.
 
 ## Non-goals
@@ -157,25 +157,33 @@ gap was, and after LeafPeek was closed or killed:
 - Its start is the time of that picture, and it is stored at once.
 - Everything that later rows are compared with is emptied: the rows, the top view (`top`), what waits to be confirmed, and the rows of the picture before (`last`). A count read before the opening can be
   old, when the row was covered or out of sight while it was changed, and would look like a sale afterwards.
-- **Its first part counts no sales.** It still notes a price that differs from the last shop's ("up from 800" on the page).
+- **Its first part counts no sales against an earlier shop**, but those that are seen in it (below). It still notes a price that differs from the last shop's ("up from 800" on the page).
 - **Its first part is stored as finished from the start**, so that after a crash the next visit is compared with it, not with the shop before.
 - The stats read by a hover stay.
 
-**A sale is counted against the first part only for an item of which it surely read every row.** That is so when the whole list is known and has no more rows of the item, at that price and bundle, than the part read. The whole list is known (`Checks.whole_list`) when
+**The whole list is followed while the shop is stocked** (`stocking.Listed`), page by page. A new row always goes to the list's end, and a row taken back moves the rows after it up by one. So one rule says what a picture of a page means for the others:
 
-- each of its places was read since the shop was last out of sight for 2 seconds before the opening,
-- no page can have changed since it was seen, which `Checks` already keeps track of, and
-- the first page is full if there is a second.
+- A row that is the only one of its item and price, and stands where it stood on a later page, says that nothing before it was taken out. A row that is only put up after the others says the same, also while a carried item covers some of them.
+- One new row on a page of its own, after a page that was full, begins a new page. The page before stays known, though the scroll bar never said where it is.
+- One row taken back from the page in sight is recognised, where only one way of taking it back gives what is seen.
+- Anything else, or 2 seconds out of sight, and the list is not known until each page was seen again.
 
-For any other item one more row is stored, with 0 in the column `rows` ("how many such rows one picture showed") and 0 in stock. While the whole list is not known, that is each item. So is each item that the shop opened with and the part did not read, such as those on the
-second page of a long list, unless its place is gone or shows another item since. That row does two things:
+A count is certain once two pictures that read the row show it, and no longer when the row is covered while the shop is stocked, since it can be changed under the cover.
+
+**While the whole list is known, with every count**, the first part lists the shop as it is now, all pages, and counts itself what is seen to be sold: a row of the list whose count falls. The next part is compared with what was left. So a row that was read just before the opening
+and not since is compared with what is seen of it later in the evening.
+
+**While it is not known**, a sale is counted against the first part only for an item of which it surely read every row. For any other item one more row is stored, with 0 in the column `rows` ("how many such rows one picture showed") and 0 in stock, unless its place is gone or shows
+another item since. That row does two things:
 
 - **"Your last price" knows it.** Nothing else does: it is not for sale, in no listed value and in no count, neither on the page nor beside a row.
 - **No sale of that item at that price is counted against this part** (`compare`), also after a crash or when the window was away. Comparing rests on having seen as many rows as before. With Opal 60 on the first page and
   100 on the second, a shop opened with the second page in sight shows the 100 first, and the 60 would then pass for what is left of them: 40 sold.
 
-Reading the row's own place is not enough to drop it: in that example the 60 have been read when the comparison comes, and pass for the other stack. What counts is whether as many rows were read as the shop has. Counting the rows seen while
-stocking (rounds 1 and 2) gave too few when a page was in doubt, after a gap and after a restart.
+What is sold of such an item **in sight** counts all the same (`Watched`): a row whose count falls while its page stays as it is. It is no sale where a row taken out, with those below it moved up, explains the picture as well (`rows_moved_up`).
+
+**No sale is counted twice.** The first part counts either all that it saw, and lists what is left; or, while the list is not known, only the sales of items by which the next part is not compared with it. A part that begins with the list's top begins with the counts down to which the
+first one counted. A sold piece of equipment is listed as sold in the first part, and the next part, which shows it sold too, adds none. A sale seen in the first part has the time at which it was seen.
 
 **Out of sight.** A visit being stocked goes on when its window is seen again within a minute, however long ago it began. After a longer gap a new one begins, being stocked too.
 
@@ -188,7 +196,7 @@ stocking (rounds 1 and 2) gave too few when a page was in doubt, after a gap and
 | A shop being stocked read as open | A record of rows not yet for sale, as today | Half of the telling pixels; no orange picture has any of grey's |
 | Not known, at any time | Up to a minute is not recorded | The hand on the button leaves 86% of it; after a minute the record begins anyway |
 
-A missed sale is accepted; a made-up one is not.
+A missed sale is accepted; a made-up one is not. A sale that is plainly seen is counted.
 
 ## Acceptance criteria
 
@@ -214,7 +222,7 @@ Market Analyzer, in `tests/test_market_own_opening.py`, own shop, made-up names,
 11. **Orange, then four hours of "not known"** while 100 Opal fall to 10: nothing is stored in the first minute, and the sales after it are counted.
 12. **A crash after the opening:** the last shop had 100 Opal, 60 are put up and the shop is opened. The program is killed, at once or a minute later, and started again: no sale of 40. Then 50 Opal: a sale of 10, where
     the 60 were stored before the crash.
-13. Rows 7 and 8 of a list, seen while stocking and never after, are in the record with their price, "your last price" gives it, and reading them later with a lower count makes no sale. They are not among the item's
+13. Rows 7 and 8 of a list, seen while stocking and never after, where the window was away before the opening: they are in the record with their price, "your last price" gives it, and reading them later with a lower count makes no sale. They are not among the item's
     listings, in no listed value and in no count. A row whose place is gone or reads as another item after the opening is not in the record.
 14. "Not known" at first: nothing is stored until the button reads, for up to a minute. Then grey is recorded as today, and orange is being stocked. A shop whose button did not read for over a minute, with a real sale
     of 20, keeps its records and that sale when orange follows, at once or after 5 or 20 seconds out of sight; the first pictures after that, unread, make no sale.
@@ -227,7 +235,11 @@ Market Analyzer, in `tests/test_market_own_opening.py`, own shop, made-up names,
     1. The same with the window away for two minutes after the opening, with the two stacks the other way round, and with two alike. The same with the eight rows put up one by one, and where the first page changed unseen. After a restart while stocking, with one page seen since: no sale either.
 21. **An opening that was missed.** The last shop had 100 Opal. The new one is seen being stocked, empty, with another item, or with Opal at 60 or at another price. Then the window is away for 70 seconds or an hour, or LeafPeek is killed, after one picture or many. Next the shop is
     open with 60 Opal at 800, its button grey or not reading for a minute: no sale. Then 50: one sale of 10. The table `stocked` is empty once the opening's record is stored, counts nowhere, and is made in an older database. A shop stocked in one world says nothing of the
-    other. A database that is locked meanwhile loses nothing.
+    other; one stocked while the world is not known, and opened once it is, or the other way round, is the same shop. A database that is locked meanwhile loses nothing.
+22. **A list of several pages, each followed while stocking:** every sale on the page in sight counts, with 8, 12 and 17 rows, and with the window away 0, 1 or 4 times. A row of the first page, not seen between the opening and the evening's end, is compared then. A second stack of an item on the
+    last page, and a row after it, change nothing in that. In 800 made-up stockings with alike rows and covered ones, the list is never said to be known with a row missing.
+23. **The window was away while stocking, so the first page is not known:** a row of the last page that falls from 100 to 90 in sight is one sale of 10, dated when it was seen. Another stack, seen later, is none. A row that moved up is none. No sale is counted twice, also where rows are covered now and then; a
+    piece of equipment that was sold is one piece.
 
 On the Windows computer, with `own-shop-stocking-20261226`:
 
@@ -244,11 +256,14 @@ On the Windows computer, with `own-shop-stocking-20261226`:
 - **The button covered for over a minute while stocking**, by another window for example: the record begins too early, and rows changed under the cover can count as sales, as today.
 - **LeafPeek not running at the opening**, or the window out of sight for over a minute before it: stats read by a hover before such a gap are lost, and the rows that are not read again after it have no "last price".
 - **The last row taken back just as the shop opens**, on a page that is not seen again: its row with 0 stays, and "your last price" gives its price, as on main.
-- **Several stacks of one item at one price in an open shop:** two records of which each saw another page, or a row covered while another is read, can still make a false sale, as on main. It comes from comparing the parts of an open shop, not from stocking. Doubting every record as the first one
-  is doubted here took away nearly all of these in played evenings, and missed more true sales; it needs an item of its own.
-- **A list of three pages or more of which the middle was never seen** counts as known whole.
+- **Records of an open shop that saw different pages**, of an item with several stacks at one price: they can still make a false sale, as on main. In 3,604 played evenings, 45 have more sold than true (1,758 items); main has 1,509 (71,094 items), 42 of these 45 among them. It comes from comparing the parts of an open shop, not from stocking. A mend was measured and not taken: `2026-12-22-market-analyzer-compare-two-visits-of-a-shop-slot-by-slot-so-that-a-partly-sold-stack-counts-also-when-not` has it.
+- **A row put up on a page out of sight.** A new row is taken to go to the list's end, where it is seen as soon as that page is. The game was seen to turn to that page by itself; where it did not, and nobody looked, the row would be missing from the list that counts as known.
+- **A count changed where the row stands.** A stack put up is taken to change only by being taken back and put up again at the end. If the game let a player change a count in its place, on a page that is not seen again before the opening, that would count as a sale.
+- **A list of three pages or more of which the middle was not seen since a gap or a restart**, where nothing says that there is one, counts as known whole.
+- **Two LeafPeeks that write to one database**, both watching the own shop: each counts what it sees sold in the first record, so such a sale counts twice.
 - **All of the stocking out of sight, and grey read first**, with LeafPeek running or not: the first record is compared with the last shop, so a smaller stack is a false sale, as today.
 - **LeafPeek started with something over the button of a half-stocked shop** for over a minute: it is recorded as today, and a false sale stored then stays.
 - **A button that never reads, with the window out of sight again and again**, more than once a minute: each return waits anew, so the shop is not recorded.
-- **A sale missed after the opening:** the sale that ends the first part is not counted for an item of which not every row was surely read, and for no item while the whole list is not known.
+- **Sales missed after the opening.** The list is not known where LeafPeek was started, or the window was out of sight, during the stocking, and not every page was seen since. Then a sale on a page that was not in sight, or while the window was away for over a minute, is missed once for each item, up to the second record; those in sight count.
+  A stack of throwing stars sold then is missed too. Later in the evening the rules are those of an open shop, as on main: an item with several stacks, of which a record saw fewer than the one before, is not compared.
 - **A shop that is stocked and never opened** leaves no record, so "your last price" does not know its prices. That is meant: nobody could buy there.
