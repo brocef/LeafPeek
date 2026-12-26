@@ -1,0 +1,158 @@
+"""The reader of "Select a world/channel": the sign, the world's name, the box, the channels and the ring."""
+
+from __future__ import annotations
+
+import time
+
+import login_screens as screens
+import numpy as np
+import pytest
+from chrome_like import chrome_like, windows_like
+from test_before_play import doubled, framed, large, real
+
+from leafpeek.builtin import before_play, world_channel
+from leafpeek.builtin.world_channel import Seen
+
+NEW, OLD, BLURRED = "login-channel-2026-12-25", "auto-new-level-digit-20261216-130102", "game-restart"
+ALL = range(1, 41)
+HAND = (46, 6)  # over the ring's right side, where it stood when the owner clicked
+
+
+def read(pixels):
+    """As the engine does: only what the search for the book gives."""
+    assert before_play.grid_known(pixels)
+    return world_channel.read(before_play.book_at(pixels))
+
+
+@pytest.mark.parametrize("send", [lambda p: p, chrome_like, lambda p: chrome_like(framed(p)), lambda p: chrome_like(doubled(p)), windows_like],
+                         ids=["exact", "browser", "title bar", "double size", "browser on Windows"])
+@pytest.mark.parametrize("channels", [range(n, n + 8) for n in ALL[::8]], ids=lambda c: f"{c[0]} to {c[-1]}")
+def test_each_channel_gives_its_own_number(channels, send):
+    for channel in channels:
+        assert read(send(screens.channels(ring=channel, hand=HAND))) == Seen("channels", True, "Windia", False, True, channel)
+
+
+def test_without_a_ring_no_channel():
+    assert read(screens.channels()) == Seen("channels", True, "Windia", False, True, None)
+
+
+@pytest.mark.parametrize("channel", ALL)
+def test_under_the_box_only_the_channels_beside_it_are_read(channel):
+    seen = read(screens.channels(ring=channel, box=True))
+    assert seen == Seen("channels", True, "Windia", True, True, None if channel in screens.COVERED else channel)
+
+
+def test_two_rings_are_none():
+    both = np.where(screens.channels(ring=9) != screens.channels(), screens.channels(ring=9), screens.channels(ring=27))
+    assert read(both).ring is None
+
+
+def test_half_a_ring_is_none():
+    made = screens.channels(ring=27)
+    x, y = world_channel.cell(27)
+    made[y + 12:y + 40, x - 12:x + 60] = screens.PAPER
+    assert read(made).ring is None
+
+
+@pytest.mark.parametrize("ring, read_as", [(1, 1), (9, 9), (10, 10), (11, None), (18, None), (27, None), (40, None)])
+def test_a_channel_must_exist(ring, read_as):
+    """Zenith has ten."""
+    assert read(screens.channels(ring=ring, world="Zenith")) == Seen("channels", True, "Zenith", False, True, read_as)
+
+
+def test_channels_that_stand_elsewhere_are_not_read():
+    made = screens.channels(ring=27)
+    made[400:590, 400:980] = np.roll(made[400:590, 400:980], 6, axis=1)
+    seen = read(made)
+    assert (seen.world, seen.grid, seen.ring) == ("Windia", False, None)
+
+
+def test_four_labels_prove_the_channels_and_three_do_not():
+    assert read(screens.channels(last=4)).grid is True
+    assert read(screens.channels(last=3)) == Seen("channels", True, "Windia", False, False, None)
+
+
+def test_a_world_that_leafpeek_does_not_know_has_no_name():
+    assert read(screens.channels(world="Broa")) == Seen("channels", True, None, False, True, None)
+
+
+def test_the_scroll_between_two_worlds():
+    assert read(screens.channels(world=None)) == Seen("channels", True, None, False, False, None)
+
+
+def test_the_other_screens():
+    assert read(screens.login()) == Seen("login")
+    assert read(screens.characters()) == Seen("characters")
+    assert read(screens.characters(sign="channels")) == Seen("channels", False)  # the sign lags one picture behind
+    assert read(screens.characters(sign=None)) == Seen(None, False)
+
+
+def test_a_covered_sign_over_the_channels_is_still_the_channels():
+    assert read(screens.channels(ring=27, sign=None)).screen == "channels"
+
+
+def test_one_end_of_the_scroll_may_be_covered():
+    made = screens.channels(world=None)
+    made[272:340, 968:1016] = screens.SKY
+    assert read(made).scroll is True
+
+
+def test_a_scroll_that_cannot_be_told():
+    """While it glides into its place."""
+    made = screens.characters(sign="channels")
+    for ((x, y, width, height), (left, top)) in world_channel.SCROLL:
+        piece = world_channel._file()[top:top + height, left:left + width].astype(float)
+        noise = np.random.default_rng(3).normal(size=piece.shape) * piece.std()
+        made[y:y + height, x:x + width] = np.clip(0.6 * piece + 0.8 * noise + 40, 0, 255).astype(np.uint8)[..., None]
+    assert read(made) == Seen("channels", None)
+
+
+def test_the_places_do_not_hold_at_2560_by_1440():
+    """There the book is known, and whoever reads the channels must have asked first."""
+    made = large(screens.channels(ring=27))
+    assert before_play.book_at(made) is not None and not before_play.grid_known(made)
+
+
+def test_the_pieces_show_nothing_of_a_player():
+    """Each one is an area of the spec's; whoever cuts them anew looks at them first."""
+    assert world_channel._file().shape == (251, 312)
+    assert world_channel.ring().shape == (46, 84) and int(world_channel.ring().sum()) == 602
+
+
+# The real screens, where the owner's recordings are
+
+@pytest.mark.parametrize("send", [lambda p: p, chrome_like, lambda p: chrome_like(doubled(p)), windows_like], ids=["exact", "browser", "double size", "browser on Windows"])
+@pytest.mark.parametrize("recording, number, seen", [
+    (NEW, 1, Seen("login")), (NEW, 49, Seen("channels", False)), (NEW, 60, Seen("channels", True, "Windia", False, True)),
+    (NEW, 67, Seen("channels", True, "Windia", True, True)), (NEW, 68, Seen("channels", True)), (NEW, 70, Seen("channels", True)), (NEW, 72, Seen("channels", True)),
+    (NEW, 78, Seen("channels", True, "Zenith", False, True)), (NEW, 84, Seen("channels", True, "Zenith", True, True)),
+    (NEW, 97, Seen("channels", True, "Windia", False, True, 35)), (NEW, 100, Seen("channels", True, "Windia", False, True, 35)),
+    (NEW, 101, Seen("channels", True, "Windia", False, True, 27)), (NEW, 106, Seen("channels", True, "Windia", True, True, 27)),
+    (NEW, 107, Seen("channels", False)), (NEW, 108, Seen("characters")), (NEW, 118, Seen("characters")),
+    (OLD, 4, Seen("channels", True, "Windia", True, True, 28)), (OLD, 5, Seen("channels", True, "Windia", False, True, 28)), (OLD, 6, Seen("channels", False)),
+])
+def test_the_real_screens(recording, number, seen, send):
+    assert read(send(real(recording, number))) == seen
+
+
+def test_a_blurred_capture_gives_the_world_and_no_channel():
+    """Its labels are too unlike to prove the channels."""
+    assert read(real(BLURRED, 536)) == Seen("channels", True, "Windia", True, False, None)
+
+
+@pytest.mark.timing
+@pytest.mark.parametrize("made", [lambda: screens.channels(ring=27), lambda: screens.channels(ring=27, box=True), lambda: screens.channels(world=None)],
+                         ids=["ring", "box", "empty scroll"])
+def test_the_whole_reading_takes_at_most_5_ms(made):
+    pixels, times = made(), []
+    read(pixels)
+    for _ in range(7):
+        began = time.perf_counter()
+        read(pixels)
+        times.append(time.perf_counter() - began)
+    assert min(times) < 0.005, times
+
+
+def test_the_ring_s_red_is_neither_the_bars_orange_nor_their_pink():
+    colours = np.uint8([[screens.RED, (0, 140, 255), (140, 150, 225), (60, 100, 150)]])
+    assert world_channel.red(colours).tolist() == [[True, False, False, False]]

@@ -1,7 +1,7 @@
 # Spec: the world and the channel, read before the game and kept
 
 Work item: `leafpeek.work/2026-12-06-market-analyzer-…/2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session`.
-Written 2026-12-25 at the spec stage, and corrected the same day after its review (`spec/review-round-1.md`). Assumptions are marked **(assumption)**.
+Written 2026-12-25 at the spec stage, and corrected the same day after its review (`spec/review-round-1.md`). Assumptions are marked **(assumption)**. Corrected once more while part A was built (section 9).
 
 It builds on `2026-12-25-hide-the-overlay-while-the-launcher-…` ("the first item"), which finds the book on which these screens are drawn. In LeafPeek the world is called `server`, as the Market Analyzer already does.
 
@@ -222,6 +222,20 @@ At 4 pictures a second a double click can pass between two pictures, or leave it
 - It ends with the first picture that shows something else, and with a window that is gone.
 - Pictures from a browser, or from a program that hands them over, set their own pace: nothing changes there.
 - It is a step of its own, after part A works at 4 a second.
+
+### 9. Corrected while part A was built
+
+Each of these takes the more careful way, but for the first and the third, without which nothing or too little would be known.
+
+- **A world's last channel.** The ring hides the C of its own cell's label (0.79 to 0.81 of the correlation), so "a label stands in its cell, or in a later one" failed for channel 40, and for Zenith's 10. The ringed cell's own label is now compared
+  beside the ring, where it was 1.0 in the 12 sharp pictures.
+- **How the characters are told from a scroll without a name** was not said. The scroll's two ends are pieces of their own: 0.827 or more while the scroll is there, 0.212 at most once it is gone. From 0.4 to 0.8 it cannot be told, which drops the choice.
+- **A sign that cannot be told** has no row in section 4. The screen fades to black between the characters and the game, so this comes with a normal login. It keeps what was chosen, and drops a choice not made yet. Another world cannot be chosen without
+  the scroll in sight.
+- **Every picture of the channels must show the candidate's ring.** Section 1's three answers for each cell (without a ring, covered, cannot tell) came to the same in every row but one: a ring that cannot be told under the box dropped nothing. Now it does, so one rule is enough.
+- **The world has a limit of its own:** no more than 1.25 seconds between the last picture that showed it and the characters. Section 3 named none.
+- **The event's `channel` is always None** in part A. Section 6 has the event carry it, but it would be offered then, which section 5 rules out.
+- **The ring has 602 pixels** with the limits for red as built: 0.949 or more of them in the ringed cell, 0.932 as sent from Windows, 0.176 at most in any other. In the blurred recording it is 0.975.
 
 ## Open questions, for the owner
 

@@ -918,7 +918,7 @@ otherwise (the status bar's numbers).
 
 ### 6.3a The screens before play
 
-Decided 2026-12-25. The login, "Select a world/channel" and "Select a character" have nothing to read, so the engine says when one of them is shown
+Decided 2026-12-25. On the login, "Select a world/channel" and "Select a character" only the world and the channel are read (6.5), so the engine says when one of them is shown
 (`Looked.before_play`), and the overlay is minimized there (12.8, "Before play").
 
 **The book.** The game draws the same open book behind all three. Four pieces of the book's edge are its marks (`leafpeek/builtin/before_play.py`), each compared in grey by
@@ -1138,6 +1138,14 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   Where that gives no place, a second rule looks through an item's description (`shop_bar.py`; 2026-12-25, work item `2026-12-25-player-shops-read-the-scroll-bar-through-an-item-description-that-lies-over-it`). The box lets the same share of what is behind it through everywhere, so each pixel is asked whether it can be the empty track or a pixel of the thumb,
   in plain sight or through the box. What fits neither says nothing. All 187 places compete, and one is taken only when enough pixels speak for it, hardly any against it, every other place fits clearly worse, and the track shows in each column beside the thumb, by which another window's bar is told apart.
   It also knows the thumb held by the mouse, and with the mouse on it. **Decided:** it never picks the nearest of the known places, nor uses the rows or the page before: that would be a guess that looks like a reading. A list too short to scroll is still known by a grey arrow in plain sight only.
+- **The world and the channel** (decided 2026-12-25, work item `2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session`; `leafpeek/builtin/world_channel.py`): read on
+  "Select a world/channel", before the game. This is no panel: the engine calls it only for a whole picture that shows the book (6.3a), and only at 1366 × 768, also from a browser. At 2560 × 1440 the book is known, but where the channels
+  stand there was not measured, so nothing is read. In play it costs nothing; on the channel screen it takes about 0.4 ms.
+  - **Pieces** cut from a recording are compared in grey, each at its one place: the sign, the name (Windia or Zenith), the box "Connecting to server", the scroll's two ends, and the labels "CH.1" to "CH.40".
+  - **Four labels** at 0.97 or more, each in its own place, prove that the channels stand where they are known to. Without them no ring is read.
+  - **The ring** around the chosen channel is one drawing of 602 red pixels. The ringed cell had 0.93 of them or more, also under the pointer's hand and in pictures made like a browser's, and any other cell 0.18 at most. 0.85 is asked for, with no other
+    cell above 0.4. The channel must exist: a later one's label is there, or its own beside the ring, which hides the letter C.
+  - Which channel counts, and for how long, is in 7.4.
 - **Party list** (**planned, not built**, work item `2026-12-06-read-the-party-size-from-the-party-list`): party size.
 
 ### 6.6 Observation and group checks
@@ -1518,6 +1526,17 @@ seconds. These are accepted limits.
 **The game state never compares values across a stint boundary.** Every value and event carries its stint
 identifier.
 
+**The world and the channel** outlive a stint (decided 2026-12-25; `leafpeek/engine/whereabouts.py`). They belong to the login and not to the character, so neither another character nor an identity check ends them. A wrong one is worse than none.
+
+- **What is chosen** counts with the first picture whose sign says "Select a character". The channel's ring must have been seen in one picture together with the box "Connecting to server", or in two new pictures in a row. Every picture of the channels
+  after that must show the same world and the same ring. The characters must come within 1.25 seconds of the last one, or within 0.35 when that one had no box, since the player could have clicked another channel in between. The world alone counts when the
+  last two pictures of the channels showed it, no more than 1.25 seconds before.
+- **Channels 3 to 6 and 11 to 14** lie under the box, wholly or in part. They are known only when no picture catches the box.
+- **Both end** with the login's sign, the channel screen, characters that were not reached from the channels in sight, a window that is gone or another one, and one picture of a size at which these screens are not known: the player could then log out unnoticed.
+- **Without pictures** the channel ends after 1.25 seconds and the world after 5. A minimized window ends neither.
+- **A sign that cannot be told,** as while the screen fades to black, ends only a choice that is not made yet. No other world can be chosen without the channels' scroll in sight.
+- **`server` is offered** in the state's values, never as visible. **`channel` is held back:** the player can change it in the game, and how that looks was never recorded. Until then the log alone says which one was chosen at login.
+
 ### 7.5 Events
 
 Every event carries: its kind, the stint identifier, the time of the frame it came from, and a **sequence
@@ -1530,6 +1549,7 @@ number** that increases by one with each event.
 | `stint_started`, `stint_ended` | why the stint ended; character name if known; window size |
 | `game_window_found`, `game_window_lost` | window size, when found |
 | `new_item` | an item that the tables do not have, the first time it is seen |
+| `whereabouts_changed` | `server`, the world, None when it is no longer known; and `channel`, which is always None until it is offered (7.4) |
 | `capture_paused`, `capture_resumed` | the capture-failure reason; the length of the gap |
 | `display_mode_changed` | **planned, not built** (milestone 1): old and new scale and drawing method |
 | `panel_shown`, `panel_hidden` | **planned, not built** (no work item yet): panel name |
@@ -1560,7 +1580,7 @@ from value events. An extension cannot make events of its own; a program's own h
 1. stint events;
 2. game window, capture, identity-check and `problem` events;
 3. `value_changed` events, in the order values were registered (built-in values first: the level-and-EXP group,
-   then HP, MP, the rest);
+   then HP, MP, the rest), and after them `whereabouts_changed`;
 4. helper events, in helper order (section 8): the built-in helpers in a fixed order (`level_up`, `exp_progress`, the death
    events, then the gains), then a program's own in the order it gave them, each after the helpers it requires;
 5. `new_item` events.
@@ -3573,6 +3593,8 @@ repository):
   list. That is the same approach as LeafPeek's, which is encouraging. It is not open source, and its terms
   forbid reuse without permission, so nothing is taken from it.
 
+LeafPeek reads the world and the channel from the screen on which the player chooses them (sections 6.5 and 7.4).
+
 Lessons taken: the approach of sections 6.2 to 6.4 is the one both successful tools converged on; a Free Market
 shop panel is a good candidate for an extension, using the item table of section 11.
 
@@ -4189,3 +4211,7 @@ A second review found that only the newest picture was asked: a piece whose stat
 **The overlay before play, spec and plan review (2026-12-25)**: the first draft left a player who had hidden the overlay in play no way to open it at the login, let "Hide all drawings" at the login hide it in play too, and did not see
 that pictures of the login and the characters were saved without being asked for. A rule for plain black and white pictures was dropped, since 2 seconds of anything else do the same (sections 6.3a and 12.8).
 While it was built, one more way was found for such a picture to be saved: the newest picture of all can be the first of the login, which the engine has not read yet. A debug picture is now of the newest picture that was read.
+
+**The world and the channel, spec and plan review (2026-12-25)**: the first draft kept a channel although another one had been clicked under the box, gave it too long after a refused connection, and kept an old world after the game's size
+had changed (section 7.4). While it was built, three things came to light: the ring hides the C of its own label, so a world's last channel could never be read; the screen fades to black with a sign that no longer reads, which must not end what was chosen;
+and nothing said how the characters are told from the scroll that rolls up between two worlds, so the scroll's two ends are compared too.

@@ -200,6 +200,9 @@ plugin.run()
   item's name, or the word after Type or Attack Speed, could not be read, where `descriptions` gives no stats or nothing at all; `name`,
   `improved`, `gender` and `type` are then `None`. `stats` is `None` when any number did not read, and for an item without stats. So check
   `stats` before using an entry, and use `descriptions` when you need to know the item.
+- `state.values["server"].value` is the world the player chose at login, `"Windia"` or `"Zenith"`. It is read on "Select a world/channel" and kept through play, so its `visible` is always `False`, and `read_at` is from before the game: go by its
+  being there. It is missing when LeafPeek was started after the login, at a window size where that screen is not known ([compatibility.md](compatibility.md)), for a world that LeafPeek does not know, and whenever it could be another one by now.
+  It stays when the character changes. The event `whereabouts_changed` tells when it became known or was lost, with `server` (`None` when lost) and `channel`. The channel is always `None` for now, since LeafPeek cannot tell yet when a player changes it in the game.
 - In `equipment_numbers`, `mouse` of the first entry is where the mouse points, x and y in the reader's area in pixels of the interface, or `None` when the
   pointer's hand was not found where the description puts it, and always from a browser's pictures. Missing from an older LeafPeek.
 - In both `descriptions` and `equipment_numbers`, `at_edge` is `True` when the game may have moved the description away from the mouse,
@@ -234,6 +237,7 @@ reads: [player_shop, descriptions]
 - **Without the line everything is read** while your plugin is on, so a plugin from before it misses nothing. The same holds for a name that LeafPeek does not know. The log and the web page's Overview then say so, by your plugin's name.
 - **Items in the inventory get their names** from NPC shops and descriptions, where a picture does not come with LeafPeek. A plugin that goes by those names also names `shop` and `descriptions`, as the Progression Tracker does.
 - **You still know that a window is open.** `state.areas` has the place of each open panel, needed or not. The `reason` of an area whose panel nobody needs is `not_needed`, and `state.values` has nothing of it.
+- **The world is always read.** `server` and the event `whereabouts_changed` come from the screen before the game, not from a panel, so `reads` need not name anything for them.
 - **Try your plugin alone,** with all others off. While another one is on, a panel that you forgot to name can be read for that one.
 
 ## Parts that do not read

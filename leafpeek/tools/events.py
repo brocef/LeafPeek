@@ -32,6 +32,7 @@ def describe(event: Event) -> str:
         "capture_resumed": lambda: f"pictures are back after {d['length']:.1f} s",
         "identity_check_started": lambda: "checking whether this is still the same character",
         "identity_check_ended": lambda: f"check finished: {d['outcome'].replace('_', ' ')}",
+        "whereabouts_changed": lambda: "the world is not known any more" if d["server"] is None else f"world {d['server']}",
         "problem": lambda: f"problem: {d['text']}",
     }[event.kind]()
 
