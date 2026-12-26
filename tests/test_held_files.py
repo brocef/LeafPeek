@@ -359,5 +359,8 @@ def test_a_plugin_that_the_player_turned_off_does_not_start_while_its_file_is_he
 
     assert not shown()["on"] and "progression_tracker.yaml is open in another program" in host.view()["notice"]
     refused.on = False
-    host._step(1000.0)
+    try:
+        host._step(1000.0)  # which also starts the plugins that are on
+    finally:
+        host.stop()
     assert not shown()["on"] and yaml.safe_load(file.read_text(encoding="utf-8"))["started"] is False
