@@ -8,9 +8,11 @@ import pytest
 from leafpeek.builtin import player_shop, slots
 from leafpeek.builtin.player_shop import FOR_SALE, LINE, NAME_TOP, PITCH, PRICE_BELOW, ROW_PLACE, ROWS, SLOT, TEXT_WIDTH, TEXT_X
 from leafpeek.helpers.shop_slots import ShopSlots
+from fakes import pasted
 from test_inventory import with_bar
 from test_player_shop_browser import AT, row as item
 from test_player_shop_browser import drawn as whole_picture
+from test_pointer_hand import form
 
 EDGE = (190, 201, 206)  # the darker line down the left of an empty slot's place, and along its top
 BOX = (110, 60, 70)  # a description's blue, near enough: no colour of a row
@@ -56,6 +58,14 @@ def test_a_slot_with_a_letter_in_sight_is_not_empty(line):
     drawn = window()
     drawn[NAME_TOP + line + 3:NAME_TOP + line + LINE - 3, TEXT_X + 4] = FOR_SALE[0]
     assert player_shop.read_window(cover(drawn, TEXT_X + 20)).rows == (None,)
+
+
+@pytest.mark.parametrize("name", ["pointing", "closed"])
+@pytest.mark.parametrize("left", [40, 70, 150])
+def test_the_pointer_s_black_outline_is_no_letter(name, left):
+    picture, shop = form(name), window()
+    shop = pasted(shop, picture[..., :3], picture[..., 3] > 0, NAME_TOP - 4, left)
+    assert player_shop.read_window(shop).rows == ()
 
 
 @pytest.mark.parametrize("browser", [False, True])

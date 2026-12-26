@@ -563,16 +563,20 @@ def _row(window: np.ndarray, row: int, over: np.ndarray | None = None, texts: _T
                          int(found[2].replace(",", "")), sold, (left, first + row * PITCH, width, height))
 
 
-def _empty_under(window: np.ndarray, row: int) -> bool:
-    """Whether a row that something covers has no item: the place of its picture is empty and the shop's own, and no letter shows before what covers its lines."""
+def _empty_under(window: np.ndarray, row: int, over: np.ndarray | None) -> bool:
+    """Whether a row that something covers has no item: the place of its picture is empty and the shop's own, and no letter shows before what covers its lines.
+    `over`: where the pointer's hand is, whose outline has the letters' black, or None."""
     x, y, top = SLOT[0], SLOT[1] + row * PITCH, NAME_TOP + row * PITCH
     slot = window[y:y + slots.SIZE, x:x + slots.SIZE]
     if not slots.is_empty(slot) or np.abs(slot[:, 0].astype(int) - EDGE).max() > (NEAR_EDGE if from_browser() else 0):
         return False
     for down in (top, top + PRICE_BELOW):
-        line = window[down:down + LINE, TEXT_X:TEXT_X + TEXT_WIDTH]
-        other = ~within(line, FOR_SALE[1])
-        if other.any() and np.isin(True, within(line, FOR_SALE[0])[:, int(np.argmax(other.any(axis=0)))]):
+        its = np.s_[down:down + LINE, TEXT_X:TEXT_X + TEXT_WIDTH]
+        line = window[its]
+        other, ink = ~within(line, FOR_SALE[1]), within(line, FOR_SALE[0])
+        if over is not None:
+            other, ink = other & ~over[its], ink & ~over[its]
+        if other.any() and ink[:, int(np.argmax(other.any(axis=0)))].any():
             return False  # the first that is not the row's own colour is a letter
     return True
 
@@ -645,7 +649,7 @@ def _whole_row(part: np.ndarray, over: np.ndarray | None) -> tuple[PlayerShopRow
         window = _restored_row(window)
     texts, came = _texts(window, 0), []
     found = _row(window, 0, hand, texts, came)
-    if found == "" or (found is None and _empty_under(window, 0)):
+    if found == "" or (found is None and _empty_under(window, 0, hand)):
         return None
     if found is None:
         return None, _row_covered(window, 0, hand, texts), False, tuple(came)
