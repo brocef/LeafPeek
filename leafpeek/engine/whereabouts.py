@@ -16,7 +16,8 @@ from leafpeek.platform.base import CaptureReason
 
 # Seconds between the last picture of the channels and the first one of the characters, within which the player cannot have chosen anything else.
 # With the box "Connecting to server" the game was already on its way; going to another world takes longer than this too.
-WITH_BOX = 1.25
+WITH_BOX = 1.25  # for the world
+CHANNEL_WITH_BOX = 0.6  # and for the channel: a refusal and a second double click do not fit into it
 WITHOUT_BOX = 0.35
 NO_PICTURES = 1.25  # seconds without a picture, but for a minimized window, after which the channel may be another one
 NO_PICTURES_WORLD = 5.0  # seconds since the game was last seen, if pictures were missing: logging out and entering again took 8.5 at the quickest
@@ -223,7 +224,7 @@ class Whereabouts:
             return
         self._gone = True
         sure = self._sure
-        if waited > WITHOUT_BOX and not self._box:
+        if waited > (CHANNEL_WITH_BOX if self._box else WITHOUT_BOX):
             self._ring, self._sure = None, False
         if not self._sure:
             self._ring = None

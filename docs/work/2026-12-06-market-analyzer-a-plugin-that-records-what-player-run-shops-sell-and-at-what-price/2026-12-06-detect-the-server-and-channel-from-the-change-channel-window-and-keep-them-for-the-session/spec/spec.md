@@ -358,7 +358,7 @@ Only the login and this window can change the channel (the owner). Both recorded
 
 What was known stays offered until one of these ends it. So a portal gives no event and no gap. While the screen is black the old channel is still there, but no shop can be open then.
 
-**Before play** the rules of sections 2 to 4 hold, with one number changed: the 1.25 seconds with the box become 0.6. A refusal and a second double click no longer fit in. This number was not tried again; part A's criteria 1 to 6 check it. It is for the channel only, the world keeps its 1.25. The black screen between the characters and the game ends nothing, since the game was not seen before it.
+**Before play** the rules of sections 2 to 4 hold, with one number changed: the 1.25 seconds with the box become 0.6. A refusal and a second double click no longer fit in. Part A's criteria 1 to 6 hold with it: from the three real logins every start gives the right channel or none. At 1 picture a second it now gives none, where 1.25 gave the right one in 2 of 8 tries. It is for the channel only, the world keeps its 1.25. The black screen between the characters and the game ends nothing, since the game was not seen before it.
 
 **The world's rules stay as they are.** The line that ends the channel at once at 2560 × 1440 (`fills`) goes for play, since rules 1 to 3 cover it. Before play it stays, since those rules begin with the game.
 

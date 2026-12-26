@@ -214,7 +214,7 @@ def test_a_ring_half_hidden_gets_no_more_time_than_one_without_the_box(channel):
     assert entered([*looks, (0.6, CHARACTERS)]) == channel
     assert entered([*looks, (0.61, CHARACTERS)]) is None
     looks = [(0.0, grid("Windia", None, False)), (0.25, grid("Windia", 27, True))]
-    assert entered([*looks, (1.5, CHARACTERS)]) == 27
+    assert entered([*looks, (0.85, CHARACTERS)]) == 27 and entered([*looks, (0.86, CHARACTERS)]) is None
 
 
 def test_a_refusal_and_then_a_channel_that_the_box_hides():

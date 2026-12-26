@@ -118,11 +118,19 @@ def test_at_first_nothing_is_known(player):
 
 
 def test_the_ring_and_the_box_in_one_picture_are_enough(player):
-    assert player.enters(grid(27, box=True), wait=1.25) == ("Windia", 27)
+    assert player.enters(grid(27, box=True), wait=0.6) == ("Windia", 27)
 
 
 def test_after_the_ring_with_the_box_the_characters_must_come_in_time(player):
-    assert player.enters(grid(27, box=True), wait=1.26) == UNKNOWN
+    """0.6 seconds for the channel, so that no refusal and second double click fit in, and 1.25 for the world."""
+    assert player.enters(grid(), grid(27, box=True), wait=0.61) == ("Windia", None)
+    assert player.enters(grid(), grid(27, box=True), wait=1.25) == ("Windia", None)
+    assert player.enters(grid(), grid(27, box=True), wait=1.26) == UNKNOWN
+
+
+def test_a_refusal_and_another_double_click_between_two_pictures(player):
+    """Ring 27 with the box, both gone, 9 with the box, and the characters: about 1.2 seconds."""
+    assert player.enters(grid(27, box=True), wait=1.2) == ("Windia", None)
 
 
 def test_two_pictures_of_the_ring_are_enough_without_the_box(player):
@@ -212,7 +220,9 @@ def test_the_box_of_a_change_of_world_chooses_nothing(player):
 def test_the_characters_with_their_sign_already_changed(player):
     """No picture caught the moment before."""
     player.show(grid(27, box=True))
-    assert player.show(CHARACTERS, 1.0) == ("Windia", 27)
+    assert player.show(CHARACTERS, 0.5) == ("Windia", 27)
+    player.show(grid(27, box=True))
+    assert player.show(CHARACTERS, 1.0) == ("Windia", None)
     player.show(grid(27, box=True))
     assert player.show(CHARACTERS, 1.3) == UNKNOWN
 
@@ -254,7 +264,7 @@ def test_a_picture_sent_again_is_no_second_one(player):
 def test_a_picture_sent_again_says_that_the_ring_is_still_there(player):
     player.show(grid(27, box=True))
     player.show(grid(27, box=True), 1.0, again=True)
-    assert player.enters(wait=1.0) == ("Windia", 27)
+    assert player.enters(wait=0.6) == ("Windia", 27)
 
 
 @pytest.mark.parametrize("again", [False, True])
@@ -585,9 +595,10 @@ def test_from_the_characters_2_and_a_half_seconds_without_the_game_lose_the_worl
 
 
 def test_made_up_evenings_never_give_a_wrong_world():
-    """Any pace, gaps, repeats, parts and sizes. A wrong channel is possible in two known ways before play, both rare (the spec's section 9)."""
+    """Any pace, gaps, repeats, parts and sizes. A wrong channel is possible in one known way before play, when no picture catches
+    a short look at the characters (the spec's section 9)."""
     found = whereabouts_sessions.count(1, 1500, Whereabouts)
-    assert found["wrong world"] == 0 and found["wrong channel in the log"] <= 1 and found["wrong channel kept"] <= 3
+    assert found["wrong world"] == 0 and found["wrong channel in the log"] == 0 and found["wrong channel kept"] <= 1
     assert found["play, world known"] > 0.2 * found["play"] and found["play after a switch, world known"] > 0.1 * found["play after a switch"]
 
 
