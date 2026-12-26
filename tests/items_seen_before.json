@@ -1,5 +1,5 @@
 {
- "about": "The 110 items LeafPeek's earlier table held, each seen in the game, with how its messages shortened the names. The complete tables must still name each one (tests/test_game_tables.py).",
+ "about": "110 items seen in the game, with how its messages shortened the names. Names and categories are as OSMS Data Explorer has them. The complete tables must still name each one (tests/test_game_tables.py).",
  "items": [
   {
    "name": "Adamantium Ingot",

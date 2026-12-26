@@ -11,7 +11,7 @@ from leafpeek.frames import data
 from leafpeek.tables import equipment, items, maps, straight
 from leafpeek.tables.seen import SeenItems
 
-MEOWDB_CREDIT = "Links: articles on meowdb.com, run by NiaDB (https://meowdb.com/reuse). Item and map data: OSMS Data Explorer, CC BY 4.0."
+CREDIT = "Item and map data: OSMS Data Explorer (https://osmsdataexplorer.com), CC BY 4.0. The links lead to its pages."
 
 
 def _about(name: str) -> dict:
@@ -44,14 +44,14 @@ def _find(text: str) -> None:
     found = sorted((i for i in items.table() if has(i.name)), key=lambda i: (i.name, i.category))
     print(f"items: {len(found)}")
     for item in found:
-        links = [link for i in item.ids if (link := items.meowdb_url(i))]
-        print(f"  {', '.join(map(str, item.ids)):18} {item.category:6} {item.sub_category:20} {item.name}" + (f"  {links[0]}" if links else ""))
+        links = "  ".join(items.osms_url(i) or "" for i in item.ids)
+        print(f"  {', '.join(map(str, item.ids)):18} {item.category:6} {item.sub_category:20} {item.name}  {links}")
     places = sorted((m for m in maps.table() if has(m.name) or has(m.street)), key=lambda m: m.id)
     print(f"maps: {len(places)}")
     for place in places:
-        print(f"  {place.id:>10} {place.street} / {place.name} ({place.region}{', town' if place.town else ''})  {maps.meowdb_url(place.id)}")
+        print(f"  {place.id:>10} {place.street} / {place.name} ({place.region}{', town' if place.town else ''})  {maps.osms_url(place.id)}")
     if found or places:
-        print(MEOWDB_CREDIT)
+        print(CREDIT)
 
 
 def _run(args: argparse.Namespace) -> int:
