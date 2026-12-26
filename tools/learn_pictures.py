@@ -79,7 +79,7 @@ def main(names: list[str]) -> None:
             place = inventory.InventoryWindow().locate(pixels)
             if isinstance(place, PanelPlace):
                 window = pixels[place.y:place.y + 276, place.x:place.x + 184]
-                tab, over = inventory._tab(window), pointer.hand_over(window)
+                tab, over = inventory._tab(window), pointer.hand_dragging(pixels, place.y, place.x, *window.shape[:2])
                 for number in range(inventory.COLUMNS * inventory.ROWS if tab else 0):
                     row, column = divmod(number, inventory.COLUMNS)
                     x, y = inventory.FIRST[0] + column * inventory.PITCH[0], inventory.FIRST[1] + row * inventory.PITCH[1]

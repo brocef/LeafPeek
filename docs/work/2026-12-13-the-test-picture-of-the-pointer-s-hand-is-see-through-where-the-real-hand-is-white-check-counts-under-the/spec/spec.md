@@ -306,6 +306,7 @@ W5 measured (`finder.py` in the scratch folder; the plan's Design 2 is the same)
    says): every frame of the cut parts where a found form's white pixels lie in a count's next digit's place, read through
    the readers: no count read short. The number of such frames is stated in the test and the implement round; if the task's
    recordings hold none, that is said in the implement round and the item goes back to spec.
+   **Amended 2026-12-26:** the two cuts of the Mac's recording of 2026-12-04 with a quiver dragged over a count, and the cut of picture 112 of the Windows recording, are these frames; their tests are in `tests/test_pointer_hand.py`.
 8. **The recordings, and what it costs:** over all of the owner's exact frames through the inventory, shop and player shop
    readers, the counts read differ from `main`'s only by being unread, in at most 1% of them, and each such count is in a
    slot where the hand was found; the number lost is stated (measured for the prototype: 20 of 42,316). Over the browser
@@ -347,7 +348,12 @@ W5 measured (`finder.py` in the scratch folder; the plan's Design 2 is the same)
 
 The game draws the dragged item's picture at half strength beside the hand, which is closed then. In 32 pictures of the Windows recording it stands 5 columns left of the 32 by 32 picture of the hand and 4 or 5 rows above it, by the
 item. So where the inventory's reader or the learner finds a closed hand, `pointer.hand_over(..., dragging=True)` adds that place to the mask, 2 pixels wider on each side, whether or not an item is there. A count whose next digit lies in it is
-left unread. Shops do not ask for it, since nothing is dragged over their lists.
+left unread.
+
+The item reaches in from a hand that is outside the reader's window but for a few pixels, so the hand is looked for 4 columns left and 16 right of the window too (`pointer.hand_dragging`): the fewest with which no place of a hand is missed whose item
+lies over a slot, and all inside the inventory's own frame, so that nothing moves there (reviews of 2026-12-26). A closed hand under the small mouse picture is not known in the game's own pictures, nor is the item it drags.
+
+**Shops:** the owner stocks their own shop by dragging items onto its list (2026-12-26), so a player's shop needs this too: its own item, `2026-12-26-the-own-shop-an-item-dragged-over-the-list-is-never-read-wrong`. That nothing is dragged over an NPC shop's list is an assumption.
 
 13. **No count is read short beside a dragged item:** the cut of picture 112, and made-up items (dark, light, patterned) at half strength over 23, 100 and 554, for both closed hands, at places all over the slot, in the game's pictures and at the four starts of a browser's.
 14. **What it costs:** over all stored pictures, readings differ only by counts left unread, in the inventory.

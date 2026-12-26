@@ -69,6 +69,9 @@ SHARE_THE_POINTER = True
 # An item being dragged is drawn at half strength beside the hand, which is closed then: down and across from the hand's picture to the item's, as measured in
 # 32 pictures of the owner's Windows recording of 2026-12-22 (-5 and -4 down, -5 across, by the item). Its place is taken `AROUND` wider on every side.
 DRAGGED, AROUND, CARRIES = (-5, -5), 2, ("closed", "closed-thumb-out")
+# How many columns left and right of the inventory's window a hand is looked for whose item reaches a slot. With fewer than these, some places of the hand have
+# fewer than HAND_SEEN of its pixels in sight while its item lies over a count; with these none has. Both are inside the inventory's own frame.
+BESIDE = (4, 16)
 _WHOLE = object()  # the key of the note (`leafpeek.extend.Frame.notes`) of the pointer found in a picture: form, top, left
 
 
@@ -167,6 +170,15 @@ def hand_over(area: np.ndarray, dragging: bool = False) -> np.ndarray | None:
     if from_browser():
         mask = cv2.dilate(mask.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
     return mask
+
+
+def hand_dragging(pixels: np.ndarray, top: int, left: int, height: int, width: int) -> np.ndarray | None:
+    """`hand_over` for a window at this place of the picture over whose sides an item can be dragged. The item reaches in from a hand that is outside the
+    window but for a few pixels, so the hand is looked for `BESIDE` the window too: no further, since what moves behind it would be searched anew each time."""
+    before, after = min(BESIDE[0], left), min(BESIDE[1], pixels.shape[1] - left - width)
+    mask = hand_over(pixels[top:top + height, left - before:left + width + max(0, after)], dragging=True)
+    mask = None if mask is None else mask[:, before:before + width]
+    return mask if mask is not None and mask.any() else None
 
 
 def solid(form: str) -> np.ndarray:
