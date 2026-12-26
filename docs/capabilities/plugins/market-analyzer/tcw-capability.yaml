@@ -50,7 +50,7 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   top of the list), so a row seen in a single picture, such as one passing by while
   the list is dragged, is not listed; and of misreadings, only a count misread the
   same way in two pictures in a row can make up a sale there (a single picture''s
-  misreading cannot). A change made while the list is scrolled away from its top is
+  misreading cannot). A count under an item dragged onto the list is not read, so it makes up none; sales made up so before 2026-12-26 are not looked for, and stay. A sale can still be made up where two stacks of one item stand at one price: when the first is taken out before the second was ever read, or when two visits each read only the other one. A change made while the list is scrolled away from its top is
   counted once the list is seen at its top again. What is still missed there: a change
   at the top while the changed place is covered in one of each two pictures in a row
   (the pointer moving over it) waits until two pictures in a row read it; rows never shown at the top of the list keep the first count seen within a part,

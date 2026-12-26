@@ -5,7 +5,7 @@ developer runs them. While it reads the game, LeafPeek fetches nothing but item 
 Only facts are kept: IDs, names, categories, streets and regions; and, in their own table (`equipment.json`), each piece of
 equipment's gender, standard stats and slot count, and each equipment scroll's effect, success and destroy rates. Descriptions,
 prices, pictures and links are left out; of them an item keeps one answer, whether they agree for every ID of its name
-(`_agreeing`). The meowdb link table (`meowdb.json`) is never touched here.
+(`_agreeing`).
 
 The three tables one run writes carry one generation id, made from every OSMS file the run reads, and `leafpeek.tables` refuses
 to use them unless all three have the same one: three files cannot be replaced at once, so a run stopped between two moves
