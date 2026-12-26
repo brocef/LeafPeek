@@ -143,6 +143,9 @@ class Engine:
         self._extensions = [*BUILT_IN_EXTENSIONS, *extensions]
         panels_by_name(self._extensions)  # refuses two panels with one name now, not at the first picture
         self._game = GameState(self._extensions)
+        # The pictures in a row in which the status bar is drawn at a scale LeafPeek does not read (design 6.2).
+        self._display = status_bar.DisplayModeCount()
+        self._told = ""  # the notice of that count last given in events that were passed on; "" when none stands
         self._helpers = Running(self._game, helpers)
         self._steps = Kept()  # the answers of the readers' slow steps
         self._letters = ""  # the font set the last picture was read with
@@ -270,6 +273,9 @@ class Engine:
             if self._samples is not None:
                 self._samples.no_picture()
             events = self._game.no_picture(seen.time, seen.reason)
+            if seen.reason in GONE:
+                self._display.clear()
+            events += self._display_mode(seen.time, status_bar.Counted({}))
         else:
             self._letters = used
             unseen: set[str] = set()
@@ -277,10 +283,13 @@ class Engine:
             needed = self._needed  # once: the host can replace it while this picture is read
             left_out, unneeded = self._left_out(needed)
             readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used, seen.parts, unseen, lost, self._steps, unread, needed)
+            counted = self._display.seen(readings_seen, seen.pixels)
+            readings_seen = counted.readings
             readings, new = self._learn(lambda learner: learner.complete(seen.pixels, readings_seen, areas)) or (readings_seen, [])
             readings = self._name(seen.pixels, readings, areas, used)
             self._keep_sample(seen.pixels, readings_seen, areas, used)
             events = self._game.observe(seen.time, seen.window, readings, again=seen.again, unseen=frozenset(unseen), unneeded=unneeded)
+            events += self._display_mode(seen.time, counted)
             if seen.parts is not None and seen.parts.places is not None:  # a panel that was not looked for is still where it was
                 unnamed = {reader.name for extension in self._extensions for reader in extension.readers if reader.panel not in seen.parts.places}
                 shown = {name: replace(area, reason=NOT_NEEDED) if name in left_out else area for name, area in self.state.areas().items() if name in unnamed} | areas
@@ -314,6 +323,22 @@ class Engine:
         if self._keep:
             self._keep_picture(seen, used, readings_seen, readings, areas)
         self._subscriptions.publish(events)
+        self._told = self._display.notice  # only now: when a step above raises, the notice is given at the next picture
+        return events
+
+    def _display_mode(self, time: float, counted: status_bar.Counted) -> list[Event]:
+        """The events that the interface is drawn at a scale LeafPeek does not read, and that this has ended (design 6.2), from what the count
+        holds against what was last passed on (`_told`), so that a picture whose handling failed loses neither. They name the panel, since the
+        player is told by the sentence of that panel (`leafpeek/reasons.yaml`) and not by a notice beside it."""
+        events, notice = [], self._display.notice
+        if self._told and self._told != notice:
+            log.info("the status bar is no longer drawn at a scale LeafPeek does not read")
+            events.append(self._game.make("problem_ended", time, False, {"text": self._told, "panel": status_bar.StatusBar.name}))
+        if counted.began:
+            log.warning("the status bar is drawn at a scale LeafPeek does not read, in %d pictures without one of a readable bar between (scales tried: %s)",
+                        status_bar.PICTURES, ", ".join(f"{scale:g}" for scale in counted.scales))
+        if notice and notice != self._told:
+            events.append(self._game.make("problem", time, False, {"text": notice, "panel": status_bar.StatusBar.name}))
         return events
 
     def _place(self, seen: Observation, book: np.ndarray | None, game: bool, readings: Mapping[str, Reading]) -> list[Event]:

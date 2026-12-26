@@ -9,8 +9,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TextIO
 
-from leafpeek.builtin.status_bar import EXTENSION
+from leafpeek.builtin.status_bar import EXTENSION, DisplayModeCount
 from leafpeek.engine.analysis import analyse
+from leafpeek.engine.loop import GONE
 from leafpeek.engine.inputs import Observation
 from leafpeek.extend import Reading
 from leafpeek.frames import data
@@ -21,8 +22,10 @@ from leafpeek.tools.following import Show, add_arguments, follow_game, follow_re
 def describe(readings: dict[str, Reading]) -> str:
     """One line for a person. A value that could not be read is "unknown"."""
     reasons = {r.reason for r in readings.values()}
+    if reasons == {"display_mode_unknown"}:
+        return "no status bar found: it may be covered, or the game is not showing it"
     if reasons == {"unsupported_display_mode"}:
-        return "no status bar found at its normal size: this window size or UI Size setting is not supported yet, or it is covered"
+        return "the status bar is drawn at a size LeafPeek cannot read: try setting UI Size to Ideal in the game's options"
 
     def show(name: str, text: str = "{}") -> str:
         value = readings[name].value
@@ -47,12 +50,17 @@ class _Printer:
 
 def _show(out: TextIO) -> Show:
     printer = _Printer(out)
+    # The pictures in a row at a scale LeafPeek does not read, as the engine counts them (design 6.2).
+    count = DisplayModeCount()
 
     def show(seen: Observation, start: float, font_set: str) -> None:
         if seen.pixels is not None:
-            printer.show(seen.time - start, describe(analyse(seen.pixels, [EXTENSION], font_set=font_set)))
-        elif seen.window is not None:
-            printer.show(-1, f"no picture: {seen.reason.value}")
+            printer.show(seen.time - start, describe(count.seen(analyse(seen.pixels, [EXTENSION], font_set=font_set), seen.pixels).readings))
+        else:
+            if seen.reason in GONE:  # the engine's count starts again then too
+                count.clear()
+            if seen.window is not None:
+                printer.show(-1, f"no picture: {seen.reason.value}")
 
     return show
 
