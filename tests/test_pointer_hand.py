@@ -279,6 +279,19 @@ def test_a_count_under_a_dragged_item_is_not_read_short_as_recorded():
     assert read[144, 112] == ("Lemon", 96) and read[108, 146][1] in (None, 100)
 
 
+@pytest.mark.parametrize("cut, covered, counts", [
+    ("11", "Return Scroll to Sleepywood", {"Return Scroll to Kerning City": 7, "Return Scroll to Forgotten Hollow": 7, "Return Scroll to My Home": 13, "Arrows for Crossbows": 750}),
+    ("13", "Return Scroll to My Home", {"Return Scroll to Sleepywood": 11, "Return Scroll to Forgotten Hollow": 7, "Arrows for Crossbows": 750, "Arrows for Bows": 1000})])
+def test_the_mac_draws_a_dragged_item_in_the_same_place(cut, covered, counts):
+    """Two pictures of the owner's Mac recording of 2026-12-04, with a quiver carried up to a count: that one is not read short, and those in plain view read."""
+    seen = pictures.read(FIXTURES / f"inventory-quiver-dragged-over-{cut}.png")
+    area = np.full((276, 174, 3), 221, np.uint8)
+    area[170:274] = seen  # where it was cut from the reader's window
+    read = {slot.name: slot.count for slot in inventory.InventoryReader().read(area)["inventory"].value.slots if slot.name}
+    assert read[covered] is None
+    assert {name: read[name] for name in counts} == counts
+
+
 @each_way
 @pytest.mark.parametrize("item", CARRIED)
 @pytest.mark.parametrize("name", ["closed", "closed-thumb-out"])
