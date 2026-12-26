@@ -116,6 +116,14 @@ def test_each_item_has_its_page_on_osms_s_site():
     assert items.osms_url(999) is None and items.osms_url(None) is None
 
 
+def test_nothing_that_leafpeek_gives_out_holds_or_names_niadb_s_data():
+    """The owner's decision of 2026-12-26 (docs/game-data.md, "Nothing from NiaDB"). The reader's files for the browser are packed from these."""
+    package = TABLES.parent
+    given_out = [p for p in package.rglob("*") if p.is_file() and "__pycache__" not in p.parts] + [package.parent / "web/library/reader/worker.js"]
+    assert TABLES / "items.json" in given_out
+    assert [str(p.relative_to(package.parent)) for p in given_out if any(name in p.read_bytes().lower() for name in (b"meowdb", b"niadb", b"niameow"))] == []
+
+
 def test_a_name_is_a_cash_item_when_any_of_its_ids_is():
     headband = items.named("Red Headband", among={"Equip"})
     assert headband.ids == (1002003, 1007248) and headband.cash

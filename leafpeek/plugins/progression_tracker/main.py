@@ -326,7 +326,7 @@ class Session:
         session.started, session.seconds, session.mesos = saved["started"], max(0, saved["seconds"]), saved["mesos"]
         session.net, session.lost = saved["exp"] - saved["exp_lost"], saved["exp_lost"]
         session._keep_items(saved["items"])
-        # Sessions saved before the game's IDs were used kept meowdb's numbers under "id"; those are left out.
+        # Sessions saved before the game's IDs were used kept another site's numbers under "id"; those are left out.
         session.ids = {i["name"]: i["game_id"] for i in saved["items"] if i.get("game_id") is not None}
         return session
 

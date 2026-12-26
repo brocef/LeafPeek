@@ -238,9 +238,9 @@ def test_every_event_it_asks_for_reaches_the_session():
     assert set(asked) == set(main.plugin._functions)
 
 
-def test_a_session_saved_with_meowdbs_numbers_keeps_its_counts_and_drops_the_numbers(tmp_path):
+def test_a_session_saved_with_another_sites_numbers_keeps_its_counts_and_drops_the_numbers(tmp_path):
     (tmp_path / "current.json").write_text(json.dumps({"started": "2026-01-01T10:00:00+00:00", "seconds": 60, "exp": 100, "exp_lost": 0, "mesos": 5,
-                                                        "items": [{"name": "Charm of the Undead", "id": 367, "count": 2}]}), encoding="utf-8")
+                                                        "items": [{"name": "Charm of the Undead", "id": 12, "count": 2}]}), encoding="utf-8")
     again = Player(tmp_path)
     assert "2 × Charm of the Undead" in again.text()
     again.press("End")
