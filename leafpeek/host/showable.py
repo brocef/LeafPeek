@@ -39,8 +39,9 @@ SHOWN: Mapping[str, tuple[Rect, ...]] = {
     "shop": ((0, 0, 461, 376),),
     "inventory": ((0, 0, 174, 276), (180, 44, 14, 206)),
 }
-# See-through, or drawn on the scene, where players' names stand: nothing of them is shown, unless the player adds it.
-NOT_SHOWN = frozenset({"descriptions", "gain_messages", "minimap"})
+# See-through, or drawn on the scene, where players' names stand: nothing of them is shown, unless the player adds it. The window "Change Channel" has no names, and nobody
+# has asked for it in a picture yet.
+NOT_SHOWN = frozenset({"descriptions", "gain_messages", "minimap", "change_channel"})
 
 # The window of a player's shop is 523 columns wide and 406 rows high: measured on 180 different shops, 251 of Chrome's pictures from Windows and 173 of the owner's own captures on both
 # systems, at six places on the screen. In all of them the column before it, the one after it, and the row above and below differ from shop to shop, and its own edges do not. MARGIN more is

@@ -13,12 +13,12 @@ from leafpeek.engine.analysis import analyse, interface
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading
 from leafpeek.frames.parts import Parts
-from parts_pictures import (INVENTORY_AT, MESSAGES, PANELS, READERS, SHOP_AT, SIZE, WITH_A_DESCRIPTION, WITH_A_PLAYER_SHOP, WITH_AN_NPC_SHOP, only,
+from parts_pictures import (INVENTORY_AT, MESSAGES, PANELS, READERS, SHOP_AT, SIZE, WITH_A_DESCRIPTION, WITH_A_PLAYER_SHOP, WITH_AN_NPC_SHOP, WITH_THE_CHANNELS, only,
                             places_of, rebuilt, scene)
 from test_gain_messages import write as write_message
 from test_status_bar import doubled_over_a_map
 
-SCENES = {"player shop": WITH_A_PLAYER_SHOP, "npc shop": WITH_AN_NPC_SHOP, "description": WITH_A_DESCRIPTION}
+SCENES = {"channels": WITH_THE_CHANNELS, "player shop": WITH_A_PLAYER_SHOP, "npc shop": WITH_AN_NPC_SHOP, "description": WITH_A_DESCRIPTION}
 scenes = pytest.mark.parametrize("shown", SCENES.values(), ids=SCENES)
 each_panel = pytest.mark.parametrize("panel", PANELS)
 

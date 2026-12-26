@@ -16,11 +16,11 @@ function card(name: string): HTMLElement {
 }
 
 describe("the Overview", () => {
-  it("lists the seven panels in order, in the picture only when one of their keys is in areas", () => {
+  it("lists the eight panels in order, in the picture only when one of their keys is in areas", () => {
     overview(new FakeConnection(view({ areas: { hp_text: [0, 0, 1, 1], nonsense: [0, 0, 1, 1] } })));
     const lines = [...card("What is read").querySelectorAll(".lp-read-line")].map((l) => l.textContent);
     expect(lines).toEqual([
-      "✓Status barin the picture", "?Minimapnot in the picture", "?Gain messagesnot in the picture",
+      "✓Status barin the picture", "?Minimapnot in the picture", "?Change channelnot in the picture", "?Gain messagesnot in the picture",
       "?Inventorynot in the picture", "?NPC shopnot in the picture", "?Player shopnot in the picture",
       "?Item descriptionsnot in the picture",
     ]);

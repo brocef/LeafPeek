@@ -48,7 +48,7 @@ MOST_WANTED = 500  # items' icons a display may ask for in one message
 SURFACES = ("window", "monitor", "browser")  # the kinds of share that displays know, in the browser's words: a window, a whole screen, a tab
 ODD_SURFACES = 5  # how many other kinds are logged and kept, since a page can say another one with each picture
 LONGEST_TYPED = 200  # letters a display may pass on from an `input` part
-ALWAYS_READ = frozenset({"status_bar", "minimap"})  # the panels that are read whoever needs them
+ALWAYS_READ = frozenset({"status_bar", "minimap", "change_channel"})  # the panels that are read whoever needs them
 # What the view's `values` can hold, by the game state's own names.
 STATUS_BAR_VALUES = ("level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max", "character_name", "character_name_folded", "job")
 

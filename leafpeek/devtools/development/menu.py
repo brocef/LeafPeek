@@ -13,7 +13,7 @@ from leafpeek.plugin import Button, Row
 # comes with LeafPeek is named by some kind; a test fails when a new one is not.
 KINDS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("item", "Item", ("inventory", "inventory_part", "shop", "player_shop", "descriptions")),
-    ("map", "Map", ("minimap",)),
+    ("map", "Map", ("minimap", "change_channel")),
     ("level", "Level", ("level_badge",)),
     ("hp-mp", "HP or MP", ("hp_text", "mp_text")),
     ("exp", "EXP", ("exp_text",)),

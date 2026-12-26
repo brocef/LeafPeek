@@ -33,6 +33,7 @@ LABELS = {
     "hp_text": (("hp", "hp_max"), lambda v: f"{v['hp']}/{v['hp_max']}", 0, 1),
     "mp_text": (("mp", "mp_max"), lambda v: f"{v['mp']}/{v['mp_max']}", 0, 1),
     "exp_text": (("exp", "exp_percent"), lambda v: f"{v['exp']} {v['exp_percent']}%", 0, 1),
+    "change_channel": (("channel_window",), lambda v: f"channel {v['channel_window']['channel']}", 0, 1),
     # below the minimap, which is at the top of the picture
     "minimap": (("map",), lambda v: f"{v['map']['street']}: {v['map']['name']}" + (f" #{v['map']['id']}" if v["map"]["id"] else ""), -80, 0),
 }

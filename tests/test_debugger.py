@@ -864,7 +864,7 @@ def test_a_value_not_visible_is_drawn_as_remembered():
 def test_every_label_names_the_values_it_uses(name):
     names, label, _, _ = LABELS[name]
     sample = {"level": 42, "character_name": "Somebody", "job": "Bandit", "hp": 1, "hp_max": 2, "mp": 3, "mp_max": 4, "exp": 5,
-              "exp_percent": 6.0, "map": {"street": "Street", "name": "Map", "id": None}}
+              "exp_percent": 6.0, "map": {"street": "Street", "name": "Map", "id": None}, "channel_window": {"server": "Windia", "channel": 18}}
     label({n: sample[n] for n in names})
     for missing in names:
         with pytest.raises(KeyError):

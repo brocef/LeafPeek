@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 
 from leafpeek import extend
-from leafpeek.builtin import before_play, descriptions, gain_messages, inventory, minimap, player_shop, shop, status_bar, world_channel
+from leafpeek.builtin import before_play, change_channel, descriptions, gain_messages, inventory, minimap, player_shop, shop, status_bar, world_channel
 from leafpeek.engine.analysis import NOT_NEEDED, ReadArea, UnreadPart, analyse, panels_by_name
 from leafpeek.engine.asking import Asking
 from leafpeek.engine.before_play import BeforePlay
@@ -34,7 +34,7 @@ from leafpeek.tables.seen import LearnedPictures, SeenItems
 
 log = logging.getLogger("leafpeek")
 BUILT_IN_EXTENSIONS = (status_bar.EXTENSION, gain_messages.EXTENSION, shop.EXTENSION, player_shop.EXTENSION, inventory.EXTENSION, descriptions.EXTENSION,
-                       minimap.EXTENSION)
+                       minimap.EXTENSION, change_channel.EXTENSION)
 FAILING = 3.0  # seconds without pictures, for no visible reason, before saying so
 # The reasons for no picture that may pass by themselves. The engine's notice waits `FAILING` on them before saying so, and
 # `state.reading` waits just as long before saying "no picture", so that the two change on the same observation.

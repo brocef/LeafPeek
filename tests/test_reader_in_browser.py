@@ -18,7 +18,7 @@ import cv2
 import numpy as np
 import pytest
 from chrome_like import SENDERS, moved
-from parts_pictures import PANELS, SHOP_AT, WITH_A_DESCRIPTION, WITH_A_PLAYER_SHOP, WITH_AN_NPC_SHOP, paste, scene
+from parts_pictures import PANELS, SHOP_AT, WITH_A_DESCRIPTION, WITH_A_PLAYER_SHOP, WITH_AN_NPC_SHOP, WITH_THE_CHANNELS, paste, scene
 from shop_bar import bar, under
 
 TREE = Path(__file__).resolve().parents[1]
@@ -41,6 +41,7 @@ def with_its_bar_under_a_description(pixels):
 SCENES = {
     "a player shop": scene(WITH_A_PLAYER_SHOP, exp="244,913[75.53%]"),
     "an NPC shop": scene(WITH_AN_NPC_SHOP, exp="244,913[75.53%]"),
+    "the channels": scene(WITH_THE_CHANNELS, exp="244,963[75.55%]"),
     "a description": scene(WITH_A_DESCRIPTION, exp="245,013[75.56%]"),
     "a player shop's bar under a description": with_its_bar_under_a_description(scene(WITH_A_PLAYER_SHOP, exp="245,013[75.56%]")),
     "a player shop again": scene(WITH_A_PLAYER_SHOP, exp="245,013[75.56%]", messages=("You received EXP (+100)",)),

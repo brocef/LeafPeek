@@ -1,4 +1,4 @@
-// The seven panels the built-in readers read, in the order the Overview lists them, and the keys of the view's `areas` that
+// The eight panels the built-in readers read, in the order the Overview lists them, and the keys of the view's `areas` that
 // stand for each (one per reader). tests/test_web_library.py checks the file against the built-in readers, with no Node.
 import data from "./panels.json" with { type: "json" };
 
