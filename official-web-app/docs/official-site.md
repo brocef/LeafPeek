@@ -2,7 +2,7 @@
 
 For who runs https://leafpeek.app. Nobody else needs this page: to host a copy of your own, see the [README](../README.md).
 
-Since 2026-12-23 anybody can open the site, and sign in with Discord. It is being tried out. Since 2026-12-24 LeafPeek's README and documents link to it. What the site keeps of a player stands at https://leafpeek.app/privacy.
+Since 2026-12-23 anybody can open the site, and sign in with Discord. It is being tried out. Since 2026-12-24 LeafPeek's README and documents link to it. What the site keeps of a player stands at https://leafpeek.app/privacy, and the rules for using it at https://leafpeek.app/terms.
 
 ## What runs where
 
@@ -20,7 +20,7 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 | | Where | What to do |
 |---|---|---|
 | 1 | this computer | `npm install -g vercel@latest`, then `vercel login` |
-| 2 | this computer | `npm run site -- prepare`. It asks for a new secret key: Supabase > Project Settings > API Keys. It begins with `sb_secret_`. Then it asks for the address that players may write to, which `/privacy` shows to everybody |
+| 2 | this computer | `npm run site -- prepare`. It asks for a new secret key: Supabase > Project Settings > API Keys. It begins with `sb_secret_`. Then it asks for the address that players may write to, which `/privacy` and `/terms` show to everybody |
 | 3 | Supabase > SQL Editor | paste the text that step 2 printed, and press Run |
 | 4 | this computer | `npm run site -- deploy` |
 | 5 | https://leafpeek.app | sign in once |
@@ -40,7 +40,7 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 
 ## Bringing a new version
 
-**When the text of `/privacy` has changed,** set the day at its top first: `CHANGED` in `app/privacy/Notice.tsx` is the day on which the new text goes online. Commit it to `main`, and then run the command.
+**When the text of `/privacy` or `/terms` has changed,** set the day at its top first: `CHANGED` in `app/privacy/Notice.tsx` or `app/terms/Terms.tsx` is the day on which the new text goes online. Commit it to `main`, and then run the command.
 
 `npm run site -- deploy`, with `main` checked out and no change that is in no commit. It takes these steps, and stops at the first that fails:
 
@@ -173,6 +173,7 @@ Vercel asks for `/health` once an hour (`vercel.json`, "schedules"), and that de
 | `/health` answers 500 | The new version ended at its start, most often because a setting at Vercel is wrong. If you have just set `LEAFPEEK_DISCORD_WEBHOOK`, copy the address at Discord once more: it begins with `https://discord.com/api/webhooks/`, with nothing before or after it. Then `deploy` again. The site is as it was |
 | `/news` does not name the new version | Vercel did not hand over the settings of the version |
 | Vercel has no `LEAFPEEK_CONTACT`, or `/privacy` does not say whom to write to | Run `prepare` again, then `deploy` |
+| `/terms` or `/robots.txt` is wrong | The new version does not show the official site's terms, or does not ask crawlers to stay away. If `/privacy` is named too, run `prepare` again, then `deploy`; else a developer has to look |
 | `/sign-out` answers 404 or 413 | No form reaches the app, so nobody could sign in or out. Vercel hands a body on without its length, and the app refused it; a developer has to look |
 | **A stranger gets an answer** | Look at once at Vercel > the project > Settings > Deployment Protection. "Vercel Authentication" must be on: for all addresses but our own domains, or for All Deployments when the site is meant to be closed |
 | The project is not closed to strangers | The same. Nothing was sent |
@@ -190,7 +191,15 @@ Vercel asks for `/health` once an hour (`vercel.json`, "schedules"), and that de
 
 `/privacy` says it. For what stands about them alone they give their account number, which stands in their profile: a Discord name proves nothing, since everybody can see it. Supabase > Authentication > Users shows the rest, and `npm run site -- feedback --all` what players sent.
 
-Nobody deletes an account by hand: the profile has a button for that.
+A player deletes their own account: the profile has a button for that.
+
+## When somebody breaks the terms
+
+`/terms` says that we may block an address or close an account. Both are done by hand, and neither has been needed or tried yet (2026-12-26).
+
+- **To block an address:** Vercel > the project > Firewall, and block the IP address there. Many people can share one address, so take the block away again when it is no longer needed.
+- **To close an account:** Supabase > Authentication > Users > the player. A ban keeps the account and refuses its sign-in. Deleting it takes away all that the site keeps of the player, but they can sign in again with Discord and get a new account.
+- **`npm run site -- deploy` and the hourly call of `/health`** are our own programs. The terms are for the site's visitors.
 
 ## Before you change a plan or a switch
 

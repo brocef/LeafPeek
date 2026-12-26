@@ -13,6 +13,7 @@ export default async function Privacy() {
   return (
     <TextPage title="Privacy">
       <Notice official={address === SITE} contact={contact} />
+      <p>The rules for using this site: <a href="/terms">Terms of use</a></p>
       <p>Which programs by others LeafPeek uses: <a href="/licences">Licences</a></p>
     </TextPage>
   );

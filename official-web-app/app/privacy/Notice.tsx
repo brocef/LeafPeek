@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Contact } from "../Contact.tsx";
 import { Card } from "../TextPage.tsx";
 import { DataHere } from "./DataHere.tsx";
 
@@ -7,11 +7,6 @@ import { DataHere } from "./DataHere.tsx";
 const CHANGED = "25 December 2026";
 
 type Given = { contact: string | undefined };
-
-/** Whom to write to: one address, or either of two. */
-const Contact = ({ contact }: { contact: string }) => contact.split(",").map((one, index) => (
-  <Fragment key={one}>{index > 0 && " or "}<a href={one.startsWith("https://") ? one : `mailto:${one}`}>{one}</a></Fragment>
-));
 
 const NOTHING_SENT = <li><b>Your browser reads the game itself.</b> No picture of the game is sent to this site, unless you add one to a problem report. Nothing that is read from it is sent either, unless you report a problem.</li>;
 
@@ -39,7 +34,6 @@ const InYourBrowser = () => (
 
 /** The notice of the official site. */
 function Official({ contact }: Given) {
-  const us = contact ? <Contact contact={contact} /> : "whoever gave you this address";
   return (
     <>
       <p>LeafPeek is a small hobby project. This page says what this site knows about you, and how you get rid of it. Its makers wrote it, not a lawyer. Last changed: {CHANGED}.</p>
@@ -132,7 +126,7 @@ function Official({ contact }: Given) {
         </ul>
       </Card>
       <Card title="Questions">
-        <p>Write to {us}: also when you want to know what we keep about you, want it put right, or do not agree with something here. We keep your message and your address.</p>
+        <p>Write to <Contact contact={contact} />: also when you want to know what we keep about you, want it put right, or do not agree with something here. We keep your message and your address.</p>
         <p>When this page changes in something that matters, the day at the top changes. Earlier versions are in <a href="https://github.com/brocef/LeafPeek">LeafPeek&apos;s public repository</a>.</p>
       </Card>
     </>

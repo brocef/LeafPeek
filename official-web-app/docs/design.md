@@ -343,6 +343,17 @@ What a player reports or suggests. The page is `app/(player)/Feedback.tsx` with 
   tables and for what Supabase's program keeps. No test sees what Vercel and Supabase write into their logs. That was taken from their documentation and Supabase's source on 2026-12-23.
 - Every page outside the interface links to it, the sign-in page with a sentence, before anything is sent to Discord.
 
+## The terms of use
+
+Decided by the owner on 2026-12-26: the official site is for people, by hand in a browser. It is no place for bots, scraping or other programs; whoever wants to build on LeafPeek runs a server of their own.
+
+- **`/terms` is made like the privacy notice:** it asks nothing but the settings, `proxy.ts` renews no sign-in for it, and the site's address alone chooses between two texts, both in `app/terms/Terms.tsx`. On a copy it says that whoever runs it sets the rules.
+- **It must be true for how the site is run.** The limit on how often an address may ask is the firewall's, and holds for the reader's files alone, so the page says "for some of what this site gives out". Addresses are blocked and accounts closed by hand ([official-site.md](official-site.md), "When somebody breaks the terms").
+- **Where it is linked:** the sign-in page names it before the button, and so do the foot of every other page in `app/Gate.tsx`, the profile and the privacy notice. Nobody ticks a box, and it is not kept who agreed.
+- **`/robots.txt` asks every crawler to stay away from everything,** on the official site and on a copy. It is a request, and stops no program that does not ask. Search engines that keep to it do not show what stands on the site's pages.
+- **It is a route and no file in `public/`,** so it has the headers and the policy of every other address.
+- **`npm run site -- deploy` asks the new version for both,** and stops when one is wrong.
+
 ## The licences
 
 - **`/licences` says what the site gives out that others made.** As the privacy notice, it asks nobody anything, and `proxy.ts` renews no sign-in for it. `/privacy` and the profile lead to it.

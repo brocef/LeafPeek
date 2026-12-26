@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { DELETED, sentenceFor } from "../../shared/problems.ts";
-import { readSettings } from "../../shared/settings.ts";
+import { readSettings, SITE } from "../../shared/settings.ts";
 import { Gate } from "../Gate.tsx";
 import { OverlayWaits } from "../OverlayWaits.tsx";
 import { whoAsks } from "../player.ts";
@@ -11,7 +11,7 @@ import { Tabs } from "./Tabs.tsx";
 export default async function SignIn({ searchParams }: { searchParams: Promise<{ problem?: string | string[] }> }) {
   const player = await whoAsks();
   if (typeof player === "object") redirect("/");
-  const { nameSignIn, discord } = readSettings(process.env);
+  const { nameSignIn, discord, address } = readSettings(process.env);
   const { problem: named } = await searchParams;
   // `next build` writes "production" in the place of NODE_ENV, and leaves out what can then never be drawn.
   const byName = process.env.NODE_ENV !== "production" && nameSignIn;
@@ -19,7 +19,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
   const deleted = named === DELETED.name;
   const problem = wrongName || deleted ? undefined : sentenceFor(named);
   return (
-    <Gate privacy={<>What we keep about you stands in our <a href="/privacy">privacy notice</a>.</>}>
+    <Gate foot={<>What we keep about you stands in our <a href="/privacy">privacy notice</a>.</>}>
       <h1>Sign in</h1>
       {player === "away" ? <><Away /><OverlayWaits when="away" /></> : (
         <>
@@ -30,6 +30,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
           {discord && (
             <form action="/sign-in/start" method="post">
               <p className="lp-card-text">Sign in to LeafPeek with your Discord account.</p>
+              <p className="lp-card-text">{address === SITE ? <>By signing in you agree to our <a href="/terms">terms of use</a>.</> : <>Whoever runs this site sets the <a href="/terms">terms of use</a>.</>}</p>
               <button className="lp-button">Sign in with Discord</button>
             </form>
           )}

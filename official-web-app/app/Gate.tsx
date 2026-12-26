@@ -2,14 +2,14 @@ import { Brand } from "@leafpeek/web";
 import type { ReactNode } from "react";
 
 /** A page outside LeafPeek's interface: one card in the middle of the window.
- * @param privacy what leads to the privacy notice */
-export function Gate({ children, privacy = <a href="/privacy">Privacy</a> }: { children: ReactNode; privacy?: ReactNode }) {
+ * @param foot what leads to the privacy notice and the terms of use */
+export function Gate({ children, foot = <><a href="/privacy">Privacy</a> · <a href="/terms">Terms of use</a></> }: { children: ReactNode; foot?: ReactNode }) {
   return (
     <main className="site-gate">
       <div className="lp-card">
         <Brand />
         {children}
-        <p className="lp-card-text">{privacy}</p>
+        <p className="lp-card-text">{foot}</p>
       </div>
     </main>
   );
