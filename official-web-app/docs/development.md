@@ -13,6 +13,7 @@ Setting it up is in the [README](../README.md), "For developers". Run every comm
 | `npm run test:full` | builds the app twice, the second time as the official site with made-up reader's files, compares the two versions and asks for these files, then runs the database tests and the browser tests | see below |
 | `npm run test:container` | builds the image and runs the container's tests; some minutes | Docker, and `git` |
 | `npm run build` | builds the app's pages | Node only |
+| `npm run pictures` | makes the pictures of the site that the README shows (below) | `npm run build` before it, Docker, and what the browser tests need |
 
 After any change here, run `npm test` and `npm run test:full`. After a change to the container's files or images, and before a release, run
 `npm run test:container` too.
@@ -63,6 +64,14 @@ so nothing reaches Vercel or Supabase and no `vercel` need be installed. When th
   from and Docker's build cache stay.
 - It uses free ports. **It cannot run beside a copy of the app that is running on the same computer**, because the network's addresses are fixed: Docker then
   says "Pool overlaps with other one on this address space". Take that copy down first, without `--volumes`.
+
+## The README's pictures of the site
+
+`npm run pictures` makes `docs/pictures/sign-in.png` and `docs/pictures/reading.png` (`test/pictures/readme.test.ts`). Run it after a change to what they show, after `npm run build`, and look at both before you commit them.
+`LEAFPEEK_PICTURES=<folder>` writes them somewhere else first.
+
+Nothing real is in them. The site runs on this computer beside a made-up Discord, the player is made up, and a canvas stands in for the game's window. It shows `test/pictures/game-1.png` and then `game-2.png`, which were drawn for this:
+the shop, its seller and the numbers are invented. It checks nothing, so `npm run test:full` leaves it out.
 
 ## How the app takes the library
 

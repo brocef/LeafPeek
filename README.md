@@ -20,6 +20,17 @@ It is an unofficial fan project, not made or endorsed by Nexon ([Disclaimer](#di
 - **What that site does keep:** who you are at Discord, your sign-ins and your reports. The companies that run it for
   LeafPeek log the requests that reach them. An AI assistant from Anthropic may read the problems that you report.
 
+<details>
+<summary>Pictures of leafpeek.app: signing in, and the page while the game is read</summary>
+
+<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/official-web-app/docs/pictures/sign-in.png" alt="The sign-in page of leafpeek.app: one button, Sign in with Discord, and a link to the privacy notice." width="480"></p>
+
+<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/official-web-app/docs/pictures/reading.png" alt="The Overview of leafpeek.app while the game is shared. The side bar says Reading, 2 a second. The Market Analyzer's card lists the six items of the open shop with their prices, the Progression Tracker's card shows a session that has just begun, and below stand the character's values and which parts of the game are read." width="800"></p>
+
+*The player, the shop and the numbers are invented.*
+
+</details>
+
 On a server that somebody else runs, the pictures go to that server. [docs/privacy.md](docs/privacy.md) says for each way to run
 LeafPeek what is read, what is kept, where, and who can see it.
 
@@ -307,6 +318,15 @@ Three plugins come with LeafPeek.
 <p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/market-analyzer.png" alt="The Market Analyzer's page in LeafPeek's web page: a box to search for an item, and a table of the shop that is open, with each item's deal in percent, its price, its market value and in how many shops it was sold." width="800"></p>
 
 *The Market Analyzer's page, with the shop that is open in the game. The data is invented.*
+
+<details>
+<summary>Picture: the price history of one item</summary>
+
+<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/item-history.png" alt="One item in the Market Analyzer's page, Mithril Ore: what it sold for and was listed for in the last 7 days, a chart with a mark for each price seen, and the shops that list it now, cheapest first, each with how far its price is from what the item sold for." width="800"></p>
+
+*Each mark in the chart is a price seen in a shop. The sellers and the prices are invented.*
+
+</details>
 
 ### Your own
 
