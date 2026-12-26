@@ -31,6 +31,7 @@ def test_each_picture_with_its_marks_and_the_world(tmp_path):
     lines = done.stdout.splitlines()
     rows = [line.split() for line in lines[2:14]]
     assert [row[7] for row in rows] == ["no"] * 2 + ["yes"] * 7 + ["no"] * 3
-    assert [row[-1] for row in rows] == ["Windia"] * 11 + ["unknown"] and rows[-1][8] == "login"
+    assert " ".join(rows[0][-3:]) == "Windia (filled in)"
+    assert [row[-1] for row in rows[1:]] == ["Windia"] * 10 + ["unknown"] and rows[-1][8] == "login"
     assert lines[14] == "the Cash Shop in 7 of 12 pictures" and "lowest in them: Preview 1.000" in lines[15]
     assert lines[-2].endswith("screens before play at 2560 x 1440: login 1")

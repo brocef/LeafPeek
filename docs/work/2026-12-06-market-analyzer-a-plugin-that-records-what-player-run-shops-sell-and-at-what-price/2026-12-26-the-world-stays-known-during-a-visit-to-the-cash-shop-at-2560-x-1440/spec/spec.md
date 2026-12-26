@@ -17,7 +17,7 @@ At 1366 x 768 there is no such limit (`fills` is True), so a visit loses nothing
 
 1. The Cash Shop's own screen is recognised at 2560 x 1440.
 2. While it is in sight in new pictures the world stays, however long the visit takes. The 5 seconds begin again with each of them.
-3. No new way to a wrong world.
+3. No new way to a wrong world. One that exists, a share that stalls on a picture of the status bar, can also follow a visit now (Known limits).
 
 ## Non-goals
 
@@ -85,6 +85,7 @@ the last picture that showed the shop. After the shop the size can still be chan
 
 ### Known limits
 
+- **A share that stalls after the visit** on a picture of the status bar keeps the world while the player logs in to another one, as without a visit. Found in review: 23 of 20,000 evenings with a visit before each logout and long stalls, against 21 on main.
 - **A shop that stands still.** If no new picture comes for more than 5 seconds because nothing on the screen moves, the world is lost, as today.
 - **Missing pictures.** After a gap of more than 1.25 seconds, later than 5 seconds after the last status bar, the world is lost by the old rule, as today.
 - **Pictures sent in parts.** While no status bar is found, whole pictures come 2 seconds apart, which is such a gap. So a visit loses the world there, also at 1366 x 768. Nothing sends parts yet.

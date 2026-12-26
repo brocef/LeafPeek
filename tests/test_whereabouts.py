@@ -608,6 +608,18 @@ def test_missing_pictures_in_the_cash_shop_have_the_same_limit_as_before(player)
     assert player.show(SHOP, after=1.25) == WORLD and player.show(SHOP, after=1.5) == UNKNOWN
 
 
+@pytest.mark.parametrize("visit", [False, True])
+def test_a_share_that_stalls_on_the_status_bar_keeps_the_world_also_after_the_cash_shop(player, visit):
+    """A known limit: 40 seconds of the same picture, in which the player can log in to another world. A visit before it changes nothing."""
+    player.plays()
+    for _ in range(40 if visit else 0):
+        player.show(SHOP)
+    player.show(LARGE_GAME, fades=True)
+    for _ in range(40):
+        player.show(LARGE_GAME, after=1.0, again=True, fades=True)
+    assert player.show(LARGE_GAME, fades=True)[0] == "Windia"
+
+
 def test_a_login_after_the_cash_shop_ends_the_world_at_once(player):
     player.plays().show(SHOP)
     assert player.show(large(LOGIN)) == UNKNOWN

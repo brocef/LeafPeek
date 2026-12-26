@@ -26,7 +26,7 @@ UNKNOWN_WORLD = 2.5  # the same from a screen before play, in pictures that show
 NOTHING_NEW = 1.75  # seconds before play with the same picture sent again, for the channel and the ring: two logins took 1.26 and 1.52 over a black screen, whose pictures can be alike
 TWICE = 2  # new pictures in a row that must show the same, where nothing else confirms it
 
-# In play. A change of channel turned the screen dark for at least 1.52 seconds on a Mac, 2.02 from the last bright picture to the first, and 1.85 to 2.11 on Windows; ten portals took 1.00 to 1.37
+# In play. A change of channel turned the screen dark for at least 1.52 seconds on a Mac, 2.02 from the last bright picture to the first, and 1.32 and 1.85 to 2.11 on Windows; ten portals took 1.00 to 1.37
 BETWEEN_LOOKS = 1.25  # seconds between two looks, within which no change can have passed unseen
 WITHOUT_GAME = 1.5  # seconds since the game was last seen bright: within them a change is not over, also not beside a portal
 JUST_BEFORE = 0.5  # seconds between two bright looks, within which the first one's map name counts for the second

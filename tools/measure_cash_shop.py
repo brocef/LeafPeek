@@ -5,7 +5,7 @@
 Each RECORDING is the name of a recording in the data folder, or its folder. One line for each picture: its number, the seconds since the first one, its
 average brightness, the score of each of the shop's four marks (-- at a size where they are not looked for), whether they make the Cash Shop, the screen before play that
 it shows, whether it has the status bar, and the world after it. A recording of play alone names no world, so with --world that one is filled in at the first
-picture with a status bar: only then can it be seen whether it stays. At the end: each mark's lowest score where the shop was found and its highest elsewhere, and which screens before play
+picture with a status bar, which says so: only then can it be seen whether it stays. It is filled in once, and never after a world was known. At the end: each mark's lowest score where the shop was found and its highest elsewhere, and which screens before play
 the recording has at 2560 x 1440. The recordings are only read, and nothing else read from the game is printed."""
 
 from __future__ import annotations
@@ -35,8 +35,10 @@ def measure(folder: Path, world: str | None) -> None:
             continue
         number, first = number + 1, seen.time if first is None else first
         bar = "level_badge" in engine.state.areas()
-        if world is not None and bar and not filled and where.server is None:
-            where.server, filled = world, True
+        given = world is not None and bar and not filled and where.server is None
+        if given:
+            where.server = world
+        filled = filled or where.server is not None
         scores, found = cash_shop.scores(seen.pixels), cash_shop.in_sight(seen.pixels)
         book = before_play.book_at(seen.pixels)
         screen = "-" if book is None else world_channel.read(book).screen or "unread sign"
@@ -44,7 +46,7 @@ def measure(folder: Path, world: str | None) -> None:
             (shop if found else others).append(scores)
             screens[screen] += book is not None
         shown = "  ".join(f"{'--' if scores is None else format(scores[at], '.3f'):>{len(name)}}" for at, name in enumerate(cash_shop.NAMES))
-        print(f"{number:5} {seen.time - first:8.2f} {seen.pixels.mean():6.1f}  {shown}  {'yes ' if found else 'no  '}  {screen:11} {'yes' if bar else 'no '}  {where.server or 'unknown'}")
+        print(f"{number:5} {seen.time - first:8.2f} {seen.pixels.mean():6.1f}  {shown}  {'yes ' if found else 'no  '}  {screen:11} {'yes' if bar else 'no '}  {where.server or 'unknown'}{' (filled in)' if given else ''}")
     print(f"the Cash Shop in {len(shop)} of {number} pictures")
     for name, rows, which in (("lowest in them", shop, min), ("highest in the other ones at 2560 x 1440", others, max)):
         if rows:
