@@ -47,7 +47,7 @@ CHARACTERS, UNREAD_SIGN, LOGIN, ROLLED = characters(), characters(None), screens
 @cache
 def _shown(number):
     book = before_play.book_at(_PICTURES[number])
-    return None if book is None or not before_play.grid_known(book) else world_channel.read(book)
+    return None if book is None else world_channel.read(book)
 
 
 _PICTURES = {}
@@ -63,7 +63,7 @@ class Player:
         self.now += after
         height, width = (HEIGHT, WIDTH) if pixels is None else pixels.shape[:2]
         window = None if number is None else replace(make_window(width, height), id=number)
-        known = pixels is None or before_play.grid_known(pixels)
+        known = pixels is None or before_play.book_known(pixels)
         shown = None
         if pixels is not None and known and pixels is not GAME:
             _PICTURES[id(pixels)] = pixels
@@ -422,10 +422,32 @@ def test_the_status_bar_in_a_part_is_the_game(player):
     assert switches(player)[-1] == WORLD
 
 
-@pytest.mark.parametrize("size", [SMALLER_BOOK, large(CHARACTERS)], ids=["1920 x 1080", "2560 x 1440"])
-def test_a_switch_at_a_size_without_known_places_ends_the_world(player, size):
-    player.plays().show(size)
+def test_a_switch_at_a_size_without_known_places_ends_the_world(player):
+    player.plays().show(SMALLER_BOOK)
     assert switches(player)[-1] == UNKNOWN
+
+
+LARGE_GAME = np.zeros((1440, 2560, 3), np.uint8)
+
+
+def test_a_switch_at_2560_by_1440_keeps_the_world(player):
+    """Also when the game's size changes on the way."""
+    for picture in (large(grid(27)), large(grid(27)), large(COMING), large(CHARACTERS)):
+        player.show(picture)
+    assert player.known == WORLD
+    for picture in (LARGE_GAME, large(CHARACTERS), LARGE_GAME, CHARACTERS, GAME, large(CHARACTERS), GAME):
+        assert player.show(picture) == WORLD
+    assert player.show(large(grid())) == UNKNOWN
+
+
+def test_one_look_at_a_world_is_not_enough_at_2560_by_1440(player):
+    """Also with the box: there is no ring to make one look sure."""
+    for picture in (large(grid(27, box=True)), large(COMING), large(CHARACTERS)):
+        assert player.show(picture) == UNKNOWN
+
+
+def test_a_larger_picture_of_the_game_leaves_the_channel_as_it_is(player):
+    assert player.plays().show(LARGE_GAME) == ("Windia", 27)
 
 
 def test_made_up_evenings_never_give_a_wrong_world():
@@ -452,10 +474,9 @@ def test_a_window_that_is_gone_or_another_one_ends_both(player):
     assert player.fails(CaptureReason.MINIMIZED, number=2) == UNKNOWN
 
 
-@pytest.mark.parametrize("picture", [SMALLER_BOOK, large(CHARACTERS)], ids=["1920 x 1080", "2560 x 1440"])
 @pytest.mark.parametrize("more", [{}, {"parts": PART}], ids=["whole", "in parts"])
-def test_one_picture_of_a_size_without_known_places_ends_both(player, picture, more):
-    assert player.plays().show(picture, **more) == UNKNOWN
+def test_one_picture_of_a_size_without_known_places_ends_both(player, more):
+    assert player.plays().show(SMALLER_BOOK, **more) == UNKNOWN
     assert player.show(GAME) == UNKNOWN
 
 
@@ -566,10 +587,10 @@ def test_in_play_the_channels_are_not_read(shown, monkeypatch):
     shown.show(GAME, BLACK, GAME)
 
 
-def test_the_channels_at_2560_by_1440_are_not_read(shown):
-    """The book is known there, and the places on it are not."""
-    assert shown.show(large(grid(27)), large(grid(27, box=True)), large(CHARACTERS)) is None
-    assert shown.engine.state._looked.before_play and shown.told == []
+def test_at_2560_by_1440_the_engine_gives_the_world_without_the_channel(shown, caplog):
+    assert shown.show(large(grid(27)), large(grid(27, box=True)), large(CHARACTERS)).value == "Windia"
+    assert shown.engine.state._looked.before_play and shown.told == [("Windia", None)] and shown.engine._whereabouts.channel is None
+    assert "world Windia, chosen at login; which channel could not be told" in caplog.messages
 
 
 def test_a_browser_s_pictures_give_the_world_too():
@@ -620,3 +641,35 @@ def test_the_real_logins(recording, world, channel, caplog):
 def test_fewer_pictures_of_the_real_logins_never_give_another_channel(recording, channel, every, start):
     told, entered = played(recording, every, start)
     assert set(told) <= {"Windia", None} and set(entered) <= {("Windia", channel), ("Windia", None)}
+
+
+FULL = {"auto-new-level-digit-20261212-195503": True, "auto-new-level-digit-20261213-120948": True, "auto-new-level-digit-20261213-201726": False}
+
+
+@pytest.mark.parametrize("recording", FULL)
+@pytest.mark.parametrize("every, start", [(every, start) for every in (1, 2, 4) for start in range(every)])
+def test_the_real_logins_at_2560_by_1440(recording, every, start):
+    told, entered = played(recording, every, start)
+    assert told == (["Windia"] if FULL[recording] and every == 1 else told[:1]) and set(told) <= {"Windia"} and set(entered) <= {WORLD}
+    assert FULL[recording] or not told
+
+
+@pytest.mark.parametrize("every, start", [(every, start) for every in (1, 2, 4) for start in range(every)])
+def test_the_world_stays_over_two_real_changes_of_character(every, start):
+    recording = RECORDINGS / "character-switch-there-and-back"
+    if not recording.exists():
+        pytest.skip("needs the project owner's recordings")
+    frames = leafpeek.Replay(recording)
+    frames.open()
+    engine, number, screens_seen, events = leafpeek.Engine(frames=frames), 0, 0, []
+    while (seen := frames.next(Event())) is not None:
+        number += 1
+        if number == 1:  # the world chosen before the recording begins
+            before = [replace(seen, time=seen.time - after, pixels=large(made)) for after, made in ((1.0, grid()), (0.75, grid()), (0.5, COMING), (0.25, CHARACTERS))]
+            for one in before:
+                engine.process(one)
+        if (number - 1) % every == start:
+            events += engine.process(seen)
+            screens_seen += engine.state._looked.before_play
+            assert engine.state.snapshot()["server"].value == "Windia" and engine._whereabouts.channel is None
+    assert screens_seen and not [e for e in events if e.kind == "whereabouts_changed"]

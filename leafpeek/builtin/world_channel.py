@@ -1,6 +1,6 @@
 """The world and the channel on "Select a world/channel", and which screen before play is shown (design section 6.5).
 
-It is given a picture that shows the book (`leafpeek.builtin.before_play.book_at`) at 1366 x 768. All its pieces were cut from a recording of
+It is given a picture that shows the book (`leafpeek.builtin.before_play.book_at`). Its places are those at 1366 x 768. All its pieces were cut from a recording of
 2026-12-25 and stand together in `world-channel.png`, in grey; each is compared only with its own place. `world-channel-ring.png` says
 which pixels the red ring around the chosen channel always fills. A changed layout of the game matches nothing, so nothing is read then."""
 
@@ -12,7 +12,7 @@ from functools import cache
 import cv2
 import numpy as np
 
-from leafpeek.builtin.before_play import NORMAL, grid_known, like, varying
+from leafpeek.builtin.before_play import at_normal, book_known, grid_known, like, varying
 from leafpeek.engine.glyphs import TEMPLATES
 from leafpeek.frames import pictures
 
@@ -152,10 +152,11 @@ def _ring(game: np.ndarray, labels: list[int]) -> int | None:
 
 
 def read(book: np.ndarray) -> Seen:
-    """What a picture with the book shows, at 1366 x 768 and perhaps with a title bar above. Nothing at another size: the places are not known there."""
-    if not grid_known(book):
+    """What a picture with the book shows, perhaps with a title bar above. A larger size among those where the book is known is made small first, and
+    gives everything but the channels, whose places were not measured there. Nothing at any other size."""
+    if not book_known(book):
         return Seen(None)
-    game = book[-NORMAL[1]:]
+    game = at_normal(book)
     screen = _which(game, SIGN, SIGNS)
     if screen in ("login", "characters"):
         return Seen(screen)
@@ -164,6 +165,6 @@ def read(book: np.ndarray) -> Seen:
     if not scroll:
         return Seen(screen, scroll)
     # With the scroll in sight these are the channels, also when something covers the sign
-    labels = _labels(game)
+    labels = _labels(game) if grid_known(book) else []
     grid = len(labels) >= LABELS
     return Seen("channels", True, world, _alike(game, CONNECTING, CONNECTING_IN_FILE) >= MATCH, grid, _ring(game, labels) if grid else None)

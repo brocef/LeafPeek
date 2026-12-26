@@ -82,6 +82,14 @@ def grid_known(pixels: np.ndarray) -> bool:
     return size is not None and size[:2] == NORMAL
 
 
+def at_normal(book: np.ndarray) -> np.ndarray:
+    """The game's part of a picture that `book_at` gave, at 1366 x 768. The game enlarges these screens smoothly at a larger size, and smooth
+    shrinking gives them back: pieces cut at the normal size were more alike than with `INTER_AREA`, in a sixth of the time."""
+    wide, high, _ = _measured(book)
+    game = book[-high:]
+    return game if (wide, high) == NORMAL else cv2.resize(game, NORMAL, interpolation=cv2.INTER_LINEAR)
+
+
 def _halved(pixels: np.ndarray) -> np.ndarray:
     return cv2.resize(pixels, (pixels.shape[1] // 2, pixels.shape[0] // 2), interpolation=cv2.INTER_AREA)
 

@@ -8,10 +8,11 @@ import login_screens as screens
 import numpy as np
 import pytest
 from chrome_like import chrome_like, windows_like
-from test_before_play import doubled, framed, large, real
+from test_before_play import RECORDINGS, doubled, framed, large, real
 
 from leafpeek.builtin import before_play, world_channel
 from leafpeek.builtin.world_channel import Seen
+from leafpeek.frames import pictures
 
 NEW, OLD, BLURRED = "login-channel-2026-12-25", "auto-new-level-digit-20261216-130102", "game-restart"
 ALL = range(1, 41)
@@ -149,11 +150,65 @@ def test_a_scroll_that_cannot_be_told():
     assert read(made) == Seen("channels", None)
 
 
-def test_the_places_do_not_hold_at_2560_by_1440():
-    """There the book is known, and nothing else."""
-    made = large(screens.channels(ring=27))
-    assert before_play.book_at(made) is not None and not before_play.grid_known(made)
-    assert world_channel.read(before_play.book_at(made)) == Seen(None)  # not even that the scroll is gone
+def larger(pixels):
+    """Read as the engine does, from the game at 2560 x 1440."""
+    pixels = pixels if pixels.shape[1] >= 2560 else large(pixels)
+    assert before_play.book_known(pixels) and not before_play.grid_known(pixels)
+    return world_channel.read(before_play.book_at(pixels))
+
+
+@pytest.mark.parametrize("send", [lambda p: p, chrome_like, lambda p: chrome_like(framed(p, 40)), lambda p: chrome_like(doubled(p)), windows_like],
+                         ids=["exact", "browser", "title bar", "double size", "browser on Windows"])
+def test_at_2560_by_1440_all_but_the_channel_is_read(send):
+    """Its places were not measured there, so also a ring in plain sight gives none."""
+    def seen(made):
+        return larger(send(large(made)))
+    for world in world_channel.WORLDS:
+        assert seen(screens.channels(ring=9, world=world)) == Seen("channels", True, world)
+    assert seen(screens.channels(ring=27, box=True)) == Seen("channels", True, "Windia", True)
+    assert seen(screens.channels(world=None)) == Seen("channels", True)
+    assert seen(screens.characters("channels")) == Seen("channels", False)
+    assert seen(screens.characters()) == Seen("characters") and seen(screens.login()) == Seen("login")
+
+
+@pytest.mark.parametrize("name", ["Broa", "Windia 2", "Zenith 2"])
+def test_at_2560_by_1440_another_world_gives_no_name(name):
+    known = name.removesuffix(" 2")
+    made = screens.channels(world=known if known in world_channel.WORLDS else name)
+    if name != known:
+        x, y, width, height = world_channel.BESIDE
+        made[y + 3:y + height - 3, x + 2:x + 7] = (40, 60, 90)  # the beginning of what follows
+    assert larger(made) == Seen("channels", True)
+
+
+@pytest.mark.parametrize("ring", [1, 27, 40])
+def test_no_label_at_2560_by_1440_gives_a_channel(ring, monkeypatch):
+    """Also not if every label were read there: nobody measured where the channels stand."""
+    monkeypatch.setattr(world_channel, "_labels", lambda game: list(ALL))
+    assert larger(screens.channels(ring=ring)) == Seen("channels", True, "Windia")
+
+
+def test_a_picture_without_known_places_says_nothing():
+    assert world_channel.read(np.zeros((1080, 1920, 3), np.uint8)) == Seen(None)  # not even that the scroll is gone
+
+
+WINDOWS = {"auto-new-level-digit-20261212-195503": (17, {3, 4, 5, 6, 7}, {7}, range(1, 10)), "auto-new-level-digit-20261213-120948": (16, {4, 5, 6, 7}, {1, 7}, range(1, 10)),
+           "auto-new-level-digit-20261213-201726": (18, set(), set(), ()), "character-switch-there-and-back": (18, set(), set(), ())}
+
+
+@pytest.mark.parametrize("send", [lambda p: p, windows_like], ids=["exact", "browser on Windows"])
+@pytest.mark.parametrize("recording", WINDOWS)
+def test_the_owner_s_pictures_at_2560_by_1440(recording, send):
+    count, named, boxed, channels = WINDOWS[recording]
+    frames = sorted((RECORDINGS / recording / "frames").glob("*.png"))
+    if not frames:
+        pytest.skip("needs the project owner's recordings")
+    seen = {int(f.stem): world_channel.read(book) for f in frames if (book := before_play.book_at(send(pictures.read(f)))) is not None}
+    assert len(seen) == count
+    assert {n for n, s in seen.items() if s.world == "Windia"} == named and {s.world for s in seen.values()} <= {"Windia", None}
+    assert {n for n, s in seen.items() if s.connecting} == boxed
+    assert {n: s.screen for n, s in seen.items()} == {n: "channels" if n in channels else "characters" for n in seen}
+    assert not any(s.grid or s.ring for s in seen.values())
 
 
 def test_the_pieces_show_nothing_of_a_player():

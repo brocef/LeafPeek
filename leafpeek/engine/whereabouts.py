@@ -50,7 +50,7 @@ class Whereabouts:
 
     def see(self, seen: Observation, shown: Seen | None, game: bool, known: bool) -> bool:
         """Whether a world was entered with this observation. `shown`: what the screen before play shows, None when it is none. `game`: the status bar
-        was found. `known`: these screens would be recognised in a picture of this size."""
+        was found. `known`: these screens would be recognised in a picture of this size, though perhaps not the channel."""
         whole = seen.pixels is not None and (seen.parts is None or seen.parts.places is None)
         if seen.reason is CaptureReason.WINDOW_GONE or seen.window is not None and seen.window.id != self._window:
             self._forget()
