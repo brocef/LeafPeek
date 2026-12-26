@@ -6,5 +6,4 @@
 
 ## For plugin authors
 
-- `state.values["player_shop"].value` has `text_in_view`, one entry for each row: whether nothing at all lies over the row's name and price.
-- A plugin's `data` can have a `report`, which LeafPeek's development mode writes into its reports.
+- `state.values["player_shop"].value` has `text_in_view`, one entry for each row: whether nothing but the mouse pointer lies over the row's name and price.

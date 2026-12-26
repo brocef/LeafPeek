@@ -49,18 +49,22 @@ A window is a rectangle, and the mouse is on it when the description is of an it
 text, a window that reaches up to a row above covers part of that row's text. If that text is wholly in plain view, no such window is there.
 
 - **The reader says it.** `PlayerShop` gets `text_in_view`, one entry for each row, read or not: True where its name line and price line are, over
-  their whole width, only the row's own ink and background, and both read as text, the price to its end.
-- **Rule 6 uses it.** An unread row with its text in view does not count as unread for rule 6, if in both pictures of the hover:
+  their whole width, only the row's own ink and background or the pointer's hand where that is found, and both read as text, the price to its end or to the hand.
+- **Rule 6 uses it.** An unread row does not count as unread for rule 6, if in both pictures of the hover:
   1. every point where the mouse can be is in the text's columns: 3 pixels or more inside window columns 42 to 202;
-  2. every row that the mouse can be on reads, with its text in view too where the pointer's hand was not found;
-  3. the nearest row above both the hovered row and the description has its text in view;
+  2. every row that the mouse can be on reads;
+  3. from the unread row down to the lowest of those, every row has its text in view, whether it reads or not;
   4. the unread row reads in neither picture. If it reads in one, a row may have been taken out, and the rows below it have moved up.
+- **A row that reads, with something over its end, stops the hover,** also where every row reads: at the hovered row or any above it, where neither the hand nor the description lies. This closes a wrong check that the start makes too.
 - **A last row that never reads is a row.** `ShopSlots` took one that was added at the end of a short list for an empty place under a cover, and the hover on it was of no row. Its text in view says that it is one.
 - **Else all is as before.** The hover is refused, and the reason says to hold the mouse on the right end of the row where that would help. There the
   pointer hides nothing of the row, as the page's section already says.
 
-**Conditions 2 to 4 were added on 26 December 2026,** after the simulations. The first draft had condition 1 alone, "as strong as a row that
-reads". That let through 13 windows more than the start: windows that begin just above the hovered row, which rule 6 stopped only by chance.
+**The conditions grew on 26 December 2026,** by the simulations and the safety review. The first draft had condition 1 alone, "as strong as a row that reads". But a window can begin below the unread row: the
+inventory's first slots lie 44 pixels below its top.
+
+**What condition 3 costs, measured:** the hand, in each of its forms, never covers the text of the row above (3,168 places). The description lies below the mouse, unless the screen's edge moves it up; then the hover is refused.
+**With the mouse on the piece's picture the hover stays refused,** with the advice. **In a browser's pictures** `text_in_view` is given, but the hand is found only beside the counts, so the hovered row never has it: refused, and without the advice.
 
 Options weighed:
 
@@ -98,21 +102,22 @@ New reasons, by the rules of `under_mouse.py` (the second picture, for its item 
 | ---- | ---- | ------- |
 | Rule 6, and the right end of the row would help | A row further up does not read: another window may lie over the list. Hold the mouse on the right end of the row. | Hold the mouse on the right end of the row |
 | Rule 6 else | A row further up does not read: another window may lie over the list. If one does, move it off the list. | A row further up does not read: nothing is kept |
-| The row did not read without the mouse either | This row of the shop does not read, so nothing can be kept for it. | This row does not read, so nothing is kept |
+| Something lies over the end of a row that reads | Something lies over the end of a row: it may be another window. If it is one, move it off the list. | Another window may lie over the list |
+| The row did not read without the mouse either, and the reader says that nothing lies over it | This row of the shop does not read, so nothing can be kept for it. | This row does not read, so nothing is kept |
 | The bar did not read without the mouse either | The shop's scroll bar does not read, so the row is not certain. | The scroll bar does not read: row not certain |
-| The list changed under an open description | The list changed under the mouse. Move the mouse off the list for a moment. | The list changed: move the mouse off it |
+| The list changed under an open description, from its third picture on | The list changed under the mouse. Move the mouse off the list for a moment. | The list changed: move the mouse off it |
 
-- **A refused hover** is one with an item that needs a check, seen in two pictures, over a row that can be that item's. Where every row in
-  question is known to be another item, the piece is in the player's own inventory, and nothing is said, as today.
+- **A refused hover** is one with an item that needs a check, seen in two pictures, over a row that can be that item's. Nothing is said, as today, where the item is mostly one of the player's own inventory: where every row in question is
+  known to be another item (`no_row_can_be_it` in a report), and where none reads, also with the mouse away, and nothing proves it uncovered (`row_never_seen`).
 - **This changes a decision of 2026-12-24** ("nor where the advice would do nothing"): the reason is now said, without the advice.
 
 ### 4. The report
 
-- **The plugin says it.** The Market Analyzer's `data` (docs/plugins.md) gets `report`: the hover in the newest picture, with `reason` (the
-  code of the reason, `one_picture` after the first picture, or `no_row_can_be_it`), the page's words, the item's name, the rows in
-  question, the rows not read, those of them with their text in view, the page, and when the picture was read. None without a hover.
-- **The host writes it.** `readings.json` gets `plugins`, last: for each plugin that is on and whose `data` has a `report`, that report, with
-  `seconds_old` against the saved picture. Nothing else of a plugin's data is written, so no seller's name can come in by it.
+- **The plugin says it.** The Market Analyzer's `data` gets `report`: the hover in the newest picture, with `reason`, a code; whether the stats read; what tells where the mouse is; the page; and the numbers of the rows in question, not read, and with their
+  text in view. None without a hover.
+- **The host takes little of it.** `readings.json` gets `plugins`, last. Only LeafPeek's own plugins are asked (by their folder), and only those fields are taken, each only where its value is a known code, a yes or no, or row numbers from 1 to 6. No text of a
+  plugin gets through, so no seller's name can, and it stays under 400 bytes. The item's name and the sentences are not in it: the readings beside it have the item.
+- **Of that moment.** The report is taken when the picture is, before the writing thread starts, and `seconds_old` says how old it was.
 
 ## Acceptance criteria
 
@@ -120,21 +125,22 @@ New reasons, by the rules of `under_mouse.py` (the second picture, for its item 
    columns and the row read makes one check, of that row. With the mouse on the picture it makes none and gives the first new reason.
 2. In the simulation (6,000 random shops, with rows that never read and windows over the list), the branch makes no check for a wrong piece that
    the start 177d8cf4 does not make, keeps more hovers below such rows, and rule 6 turned off makes more wrong ones.
-3. With a window that begins above the text of the row next above the hovered one, wherever its left side is, no check is made for a description of the window's item, with
-   the mouse at every fourth column of it.
+3. With a window that begins at any height from above the list down to 44 pixels above the mouse, over all, the left or the right part of the rows, no check is made for a description of its item with the mouse on the text, whether the hovered row
+   reads or not. Where the first row reads and the window hides the hovered row but none well above, it is as on the start (Risks).
 4. The real list reads six rows, the cape with count 1.
 5. With each count 1, 11 to 19 and 21 drawn on the cape's picture, and each known form of the hand at every place 1 pixel apart
    over the slot, every reading is None or the true count. A plain box, or another cape, can hide a digit wholly, of any item; there the kept picture gives no wrong count that
    the start does not give.
 6. Every row of the table in section 3 has a test in which the page and the overlay say those words, and each overlay line has at most 47 letters.
 7. For every refused hover of the simulation (as defined in section 3) a reason is given.
-8. A `hover` report's `readings.json` has `plugins.market_analyzer.reason`, and no seller's name or title in it.
+8. A `hover` report's `readings.json` has `plugins.market_analyzer.reason`. A seller's name that a plugin puts in any field is not in it.
 9. `text_in_view` is False for a row with anything over either line, tried with a window up to and from each column of the text.
 
 ## Risks
 
-- **A window that begins between the row next above and the hovered row,** right of the hovered row's letters, still passes, as on the start.
+- **A window that leaves every row well above readable** can still make a wrong check, as on the start, where it hides the hovered row or the hand is not found: the hand and the description hide that row in ordinary hovering too.
 - **A window whose colours are exactly a row's text and background** over a whole line would pass as the row's text. It passes as a read row today too.
 - **An older host** gives no `text_in_view`; then rule 6 is as before.
+- **The cape's mend alone cures the owner's own case.** The rule matters for other rows that do not read.
 - **More lines on the overlay** when the player's inventory lies over rows that never read. They can be hidden with Checks.
 - **The whole report picture was not at hand**, only its list. The report's own hover is tested with a made description over the real list.

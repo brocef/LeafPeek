@@ -226,7 +226,7 @@ plugin.run()
 - `state.values["player_shop"].value` also has `price_end_covered`, one entry for each of `rows`. It is `True` for a row that was read although something certainly
   lies over the end of its price, the letters "esos" (all digits are in sight then), and `False` for every other row, also for one that was not read. To count
   the rows that something lies over, count the `True` in both lists: no row has it in both. A value from an older LeafPeek has no `price_end_covered`.
-- It also has `text_in_view`, one entry for each of `rows`, read or not. It is `True` where the row's name and price read as text and nothing at all lies over either line, not even over its empty end, so no window reaches over them. A row can read
+- It also has `text_in_view`, one entry for each of `rows`, read or not. It is `True` where the row's name and price read as text and nothing but the pointer's hand lies over either line, not even over its empty end, so no window reaches over them. In a browser's pictures the hand is found only beside the counts, so there it makes the entry `False`. A row can read
   and have `False` there, and one can have `True` and be `None`, as when only its count does not read. A value from an older LeafPeek has no `text_in_view`.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went (in a browser's Python, which has no `os.link`, too); `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
@@ -666,9 +666,6 @@ Two things are optional:
 def data():
     return {"kills": len(kills)}
 ```
-
-If `data` has a `report`, LeafPeek's development mode writes it into each report of something that did not work (docs/recordings.md, "Reports"), under the plugin's name. Say there what helps to find out why, and never another player's
-name or words. With `at`, the time of the picture it speaks of, the report says how old it was.
 
 `web/index.html` in the plugin's folder is shown on the plugin's page in a card, "Plugin's own page", below its UI parts. It gets `data`, `panel` and the rest with `postMessage`, and sends clicks back (docs/displays.md has the messages). A page can send clicks of its own, such as `search Opal`; `@plugin.on_click` gets the ids that are not buttons (a button always wins). The page runs without an address of its own, so its
 scripts and styles belong in the file itself, and it cannot use `fetch`. `leafpeek run` shows the plugins on a web page at http://127.0.0.1:8770.
