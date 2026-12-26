@@ -844,3 +844,48 @@ def test_an_empty_file_at_the_start_is_looked_at_twice(tmp_path, stays):
     one = One(tmp_path, "")
     one.file.open(sleep=lambda seconds: stays or one.path.write_text(EDITED, encoding="utf-8"))
     assert one.on_disk()["days"] == one.file.values["days"] == (7 if stays else 5)
+
+
+def test_an_empty_core_file_is_looked_at_twice_before_the_data_folder_is_chosen(core, monkeypatch):
+    core.write_text("", encoding="utf-8")
+    monkeypatch.setattr(settings.time, "sleep", lambda seconds: core.write_text("data_folder: elsewhere\n", encoding="utf-8"))
+    assert settings.read_values(core) == {"data_folder": "elsewhere"}
+
+
+def test_the_file_is_looked_at_before_the_first_try_too(one, monkeypatch):
+    """The try each second has no other."""
+    one.file._replace = lambda source, target: (_ for _ in ()).throw(PermissionError("not allowed"))
+    one.file.set("deals", False)
+    one.file._replace, save = os.replace, one.file._save
+
+    def edited(*given):
+        one.path.write_text(EDITED, encoding="utf-8")
+        monkeypatch.undo()
+        return save(*given)
+
+    monkeypatch.setattr(one.file, "_save", edited)
+    one.look()
+    assert one.path.read_text(encoding="utf-8") == EDITED and one.file.unsaved
+    assert one.taken() == ({"days": 5}, []) and one.on_disk() == {"started": False, "days": 5, "deals": False}
+
+
+def test_what_is_said_of_a_file_held_at_the_look_before_a_try(one, monkeypatch):
+    refused = Held(monkeypatch, one.path)
+    refused.on = False
+
+    def replace(source, target):
+        refused.on = True
+        raise PermissionError("not allowed")
+
+    one.file._replace = replace
+    _, (problem,) = one.file.set("deals", False)
+    assert problem == "settings/plugins/tester.yaml could not be saved (it is open in another program); its values hold, and LeafPeek tries again"
+
+
+def test_what_is_said_of_an_edit_during_a_write_without_a_change_of_the_player_s(tmp_path):
+    """The file lacks a setting, so LeafPeek writes it at the start."""
+    one = One(tmp_path, "started: false\n", replace=lambda source, target: (_ for _ in ()).throw(PermissionError("not allowed")))
+    one.file._sleep = lambda seconds: one.path.write_text(EDITED, encoding="utf-8")
+    (problem,) = one.file.open()
+    assert "changed by another program just now" in problem and "until it is read again" in problem
+    assert one.taken() == ({"days": 5}, [])
