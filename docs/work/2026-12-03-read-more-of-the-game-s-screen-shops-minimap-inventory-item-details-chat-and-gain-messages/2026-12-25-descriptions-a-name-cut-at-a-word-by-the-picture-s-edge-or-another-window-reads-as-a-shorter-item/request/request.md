@@ -6,7 +6,7 @@ Where the picture's edge or another window hides the end of a description's name
 
 **What is known:** `_first_line` (`leafpeek/builtin/descriptions.py`) ends a name at the first 12 empty columns, or where the picture ends. It does not ask whether the description goes on there. The fault is older than the item below. It was seen in drawn names only; no stored picture is known to show it.
 
-**Already done:** the further looks at a name (in near colours, and without a tip under the letters) take no name where the picture ends within 12 columns after it. The first look, in exact colours, does not ask that yet. Asking it there needs a comparison over the stored pictures, since a name can end right against the box's border.
+**Already done:** the further looks at a name (in near colours, and without a tip under the letters) take no white name where the picture ends within 12 columns after it, or where anything but the box's own colour stands there (`_goes_on`). The first look, in exact colours, does not ask that yet. Asking it there needs a comparison over the stored pictures, since a name can end right against the box's border.
 
 **A near relative:** a glow that takes the later words more than 25 off white cuts a name in the same way ("Orange" of "Orange Striped Trainer") when the first word is exact white.
 
