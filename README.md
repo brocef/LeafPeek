@@ -251,7 +251,7 @@ With the game open:
 
 ```sh
 leafpeek doctor     # checks permission, finds the game's window, checks its interface size, takes one picture
-leafpeek run        # reads the game and starts the plugins that are on, shown at http://127.0.0.1:8770; Ctrl+C stops it
+leafpeek run        # reads the game and starts the plugins that are on, shown at http://127.0.0.1:8770; Ctrl+C, or Shut down there, stops it
 ```
 
 `leafpeek run` shows the plugins on a web page on this computer and prints its address; nothing is drawn on the game. The
@@ -259,7 +259,10 @@ page has a sidebar with each plugin and whether it is on, off or has a problem; 
 says how many pictures of the game LeafPeek reads each second at most (1 to 5, usually 4; up to 8 only while you choose a channel): fewer leaves more of the computer to the game, but at 1 many short messages are missed.
 The Overview is for a look while you play. First come the cards of the Market Analyzer and the Progression Tracker, then your character's name, job, level, EXP, HP and MP
 and what LeafPeek is reading, then the other plugins, and last those you turned off. When something in the game does not read, a line beside the heading says so.
-Each plugin can be turned on and off there, and its buttons work. `--port` picks another port. LeafPeek does not start on a port that another program, or another LeafPeek, already serves; it says so in one line.
+Each plugin can be turned on and off there, and its buttons work.
+
+Its **Controls** page saves the picture of the game (**Capture**, at once or after a wait), opens the captures' folder and LeafPeek's
+log, links to the issues page, and shuts LeafPeek down. Each settings file and log can be opened under Settings. All of this works only on the computer that runs LeafPeek. `--port` picks another port. LeafPeek does not start on a port that another program, or another LeafPeek, already serves; it says so in one line.
 
 <p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/overview.png" alt="The Overview of LeafPeek's web page. The Market Analyzer's card lists the six items of the open shop, each with its deal in percent, green for a good one and red for a bad one, and its price. The Progression Tracker's card shows the EXP and mesos gained in a running session, and both per hour. Below stand the character's values and what LeafPeek reads." width="800"></p>
 
@@ -288,7 +291,7 @@ on your computer, and not over the internet.
 - The game is pictured even when other windows cover it.
 - With `--overlay`, the overlay works in a window or borderless full screen, not exclusive full screen, and never takes the
   keyboard.
-- Stop LeafPeek with Ctrl+C or Ctrl+Break in its console.
+- Stop LeafPeek with Shut down on the page's Controls, or with Ctrl+C or Ctrl+Break in its console.
 - With `--overlay`, the mouse wheel does not scroll the settings window; it goes to the game.
 
 ## Plugins
@@ -350,7 +353,7 @@ show names alone. The `leafpeek tables` commands, for developers, also download 
 
 | Command | |
 |---|---|
-| `leafpeek run` | Reads the game, starts the plugins that are on and shows them on a web page. `--overlay` also draws on the game; `--port` picks the page's port; `--record` records everything. `--page`, once needed for the page, is still accepted and changes nothing. |
+| `leafpeek run` | Reads the game, starts the plugins that are on and shows them on a web page, where it can also be shut down. `--overlay` also draws on the game; `--port` picks the page's port; `--record` records everything. `--page`, once needed for the page, is still accepted and changes nothing. |
 | `leafpeek overlay --page ADDRESS` | Draws on the game what a web page made for it reads in a browser on the same computer. The official web app is [such a page](#beside-the-official-web-app). The first time you join the two in the browser; `--join` does that anew ([docs/displays.md](docs/displays.md#the-overlay-for-a-page-in-your-browser)). |
 | `leafpeek doctor` | Checks that LeafPeek can see the game. |
 | `leafpeek browser-check` | Shows what LeafPeek reads from a browser's screen sharing ([docs/displays.md](docs/displays.md)). |
