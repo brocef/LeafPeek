@@ -145,6 +145,13 @@ def test_an_error_ends_it(capture):
     assert capture.show(CHANNELS, CHANNELS) == [0.25, 0.125]
 
 
+def test_after_an_error_a_brief_failure_does_not_begin_it_again(capture):
+    """The channels were last seen before the error, and only a new picture of them counts."""
+    capture.show(CHANNELS, CHANNELS)
+    capture.show(OSError("the picture was lost"))
+    assert capture.show(CaptureReason.FAILED, CaptureReason.TIMED_OUT, CHANNELS, CHANNELS) == [0.25, 0.25, 0.25, 0.125]
+
+
 class Told(PushInput):
     """An input that notes what the engine asks of it."""
 

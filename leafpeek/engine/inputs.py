@@ -76,7 +76,7 @@ class FrameInput(ABC):
     usual_rate: int | None = None
 
     def set_rate(self, rate: float) -> None:
-        """The most pictures a second from now on, from any thread. Nothing, for an input whose pace is not its own."""
+        """The most pictures a second from now on, but for `hurry`; from any thread. Nothing, for an input whose pace is not its own."""
 
     def hurry(self, rate: float | None) -> None:
         """At least so many pictures a second for a while, or None when that is over; from any thread. The engine asks for it while the player chooses a

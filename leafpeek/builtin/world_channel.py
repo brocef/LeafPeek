@@ -25,6 +25,7 @@ SIGNS = {"login": (0, 0), "channels": (0, 62), "characters": (0, 124)}
 WORLDS = {"Windia": (182, 0), "Zenith": (182, 30)}
 CONNECTING: Place = (596, 330, 130, 24)  # the heading of the box "Connecting to server"
 CONNECTING_IN_FILE = (182, 60)
+BOX: Place = (559, 313, 249, 142)  # the whole box
 # The two ends of the scroll on which the channels stand, also while it is rolled up between two worlds, and their places in the file
 SCROLL: tuple[tuple[Place, tuple[int, int]], ...] = (((358, 272, 34, 68), (182, 84)), ((968, 272, 48, 68), (216, 84)))
 
@@ -37,7 +38,8 @@ RING = (-10, -8)  # where the ring's picture begins, from its cell's corner
 MATCH, AHEAD = 0.9, 0.15  # of the correlation, and how far the next best must stay behind
 IN_SIGHT, OUT_OF_SIGHT = 0.8, 0.4  # of the scroll's ends: 0.827 or more while it is there, 0.212 at most once it is gone
 LABEL_MATCH, LABELS = 0.97, 4  # two labels can be as alike as 0.974, but not four, each in its own place
-RINGED, NOT_RINGED = 0.85, 0.4  # of the ring's pixels that are red: 0.93 or more in the ringed cell, 0.18 at most in any other
+RINGED, NOT_RINGED = 0.85, 0.4  # of the ring's pixels that are red: 0.93 or more in the ringed cell, 0.18 at most in any other, 0.27 beside the box
+ENOUGH = 0.5  # of the ring's pixels must lie beside the box: two thirds do at channels 11 to 14, a twelfth at most at 3 to 6
 
 
 @dataclass(frozen=True)
@@ -128,13 +130,32 @@ def _exists(game: np.ndarray, channel: int, labels: list[int]) -> bool:
     return like(own[None], varying(_file()[top:top + height, left:left + width][free][None])) >= LABEL_MATCH
 
 
-def _ring(game: np.ndarray, labels: list[int]) -> int | None:
-    """The one channel with the ring, among those that exist."""
-    mask, shares = ring(), []
-    height, width = mask.shape
+@cache
+def _beside_box(channel: int) -> np.ndarray:
+    """Which pixels of the ring around this channel the box leaves free, True or False."""
+    (x, y), (left, top, width, height), free = cell(channel), BOX, ring().copy()
+    x, y = left - x - RING[0], top - y - RING[1]  # the box's corner, from the ring's
+    free[max(0, y):max(0, y + height), max(0, x):max(0, x + width)] = False
+    return free
+
+
+@cache
+def box_over(channel: int) -> bool:
+    """Whether the box "Connecting to server" hides a part of this channel's ring."""
+    return bool((_beside_box(channel) != ring()).any())
+
+
+def _ring(game: np.ndarray, labels: list[int], box: bool) -> int | None:
+    """The one channel with the ring, among those that exist. Under the box only what it leaves free of each ring is asked for, and a channel with
+    too little of that is left out."""
+    shares = []
+    height, width = ring().shape
     left, top = FIRST[0] + RING[0], FIRST[1] + RING[1]
     grid = red(game[top:top + STEP[1] * (CHANNELS // IN_A_ROW - 1) + height, left:left + STEP[0] * (IN_A_ROW - 1) + width])
     for channel in range(1, CHANNELS + 1):
+        mask = _beside_box(channel) if box else ring()
+        if mask.sum() < ENOUGH * ring().sum():
+            continue
         x, y = cell(channel)
         x, y = x - FIRST[0], y - FIRST[1]
         shares.append((float(grid[y:y + height, x:x + width][mask].mean()), channel))
@@ -155,4 +176,5 @@ def read(book: np.ndarray) -> Seen:
     # With the scroll in sight these are the channels, also when something covers the sign
     labels = _labels(game)
     grid = len(labels) >= LABELS
-    return Seen("channels", True, world, _alike(game, CONNECTING, CONNECTING_IN_FILE) >= MATCH, grid, _ring(game, labels) if grid else None)
+    box = _alike(game, CONNECTING, CONNECTING_IN_FILE) >= MATCH
+    return Seen("channels", True, world, box, grid, _ring(game, labels, box) if grid else None)
