@@ -8,25 +8,16 @@ This needs a Chromium and the built library, and makes or fetches neither: where
 from __future__ import annotations
 
 import contextlib
-import json
-import queue
 import random
-import sys
-import threading
 from pathlib import Path
 
 import pytest
+from page_answers import given_out
 from test_reader_in_browser import chromium_or_skip
 from test_reader_page_in_browser import played
 
 HERE = Path(__file__).parent
 READER = HERE.parent / "web" / "library" / "dist" / "reader"
-sys.path.insert(0, str(HERE.parent / "tools"))
-
-import reader_page  # noqa: E402
-from browser_reading import chromium  # noqa: E402
-from leafpeek.host import quiet_server  # noqa: E402
-
 KILLS = 100  # with two copies
 LIMIT = 60  # seconds for one word of the browser
 DELETED = b"corrupted (and deleted) database"  # what Chromium writes when it has done that
@@ -35,40 +26,14 @@ WHOLE = [[path, True, True] for path in ("a", "folder/b", "folder/c")]
 
 @contextlib.contextmanager
 def a_page_that_saves(folder, how, worker="store-worker.js"):
-    """Gives a function that starts a browser with the page, always with the same profile, and the queue of what the page says. `how` is said in the worker's file."""
+    """Gives a function that starts a browser with the page, always with the same profile, and the page, whose `get` gives what it says. `how` is said in the worker's file."""
     program = chromium_or_skip()
     if not (READER / "pair.js").is_file():
         pytest.skip("the library is not built: npm ci, then npm run build")
     files = {"index.html": b'<!doctype html><script type="module" src="/start.js"></script>', "start.js": f'new Worker("/{worker}", {{ type: "module", name: "{how}" }});'.encode(),
              **{name: (HERE / "reader_page" / name).read_bytes() for name in (worker, "first-version.js")}, **{f"lib/{path.name}": path.read_bytes() for path in READER.glob("*.js")}}
-    said, only = queue.SimpleQueue(), reader_page.handler(files)
-
-    class WithAnswers(only):
-        def do_POST(self):
-            what = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            said.put((self.path, what))  # before the answer, so that nothing that was confirmed is missed
-            self._answer(204, b"", {})
-
-    server = quiet_server.bound(0, WithAnswers)  # one for all starts, since what is kept belongs to its port
-    serving = threading.Thread(target=server.serve_forever)
-    serving.start()
-
-    @contextlib.contextmanager
-    def started(log):
-        with log.open("wb") as messages:
-            browser = chromium.start(program, folder / "profile", f"http://127.0.0.1:{server.server_port}/", messages)
-        try:
-            yield browser
-        finally:
-            browser.kill()
-            browser.wait(20)
-
-    try:
-        yield started, said
-    finally:
-        server.shutdown()
-        serving.join()
-        server.server_close()
+    with given_out(files) as page:  # one for all starts, since what is kept belongs to its port
+        yield lambda log: page.visit(program, folder / "profile", log), page
 
 
 def killed_again_and_again(folder, how, kills, check):

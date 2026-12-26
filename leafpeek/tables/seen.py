@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from leafpeek import extend
+from leafpeek import extend, held
 from leafpeek.builtin import slots
 from leafpeek.engine.colours import as_sent
 from leafpeek.frames import pictures
@@ -87,7 +87,7 @@ class SeenItems:
         self._changed = False
         self._writes = True  # False when a damaged seen.json could not be moved aside, so it must not be written over
         try:
-            kept = json.loads((folder / "seen.json").read_text(encoding="utf-8"))
+            kept = json.loads(held.read(folder / "seen.json").decode("utf-8"))  # `StillHeld` comes through: the list is good, and must not be begun anew
             _check(kept)
             self._names, self._pictures = dict(kept["names"]), dict(kept["pictures"])
         except (FileNotFoundError, NotADirectoryError):

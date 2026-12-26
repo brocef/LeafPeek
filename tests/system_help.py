@@ -43,6 +43,28 @@ def _user_sid() -> str:
 
 
 @contextlib.contextmanager
+def unreadable(path: Path) -> Iterator[Path]:
+    """The player may not read this file while the block runs; it can still be renamed."""
+    path = Path(path)
+    if os.name == "nt":
+        sid = _user_sid()
+        subprocess.run(["icacls", str(path), "/deny", f"*{sid}:(RD)"], capture_output=True, timeout=30, check=True)
+        try:
+            yield path
+        finally:
+            subprocess.run(["icacls", str(path), "/remove:d", f"*{sid}"], capture_output=True, timeout=30, check=True)
+        return
+    if os.geteuid() == 0:
+        pytest.skip("run as root, who may read anything")
+    before = path.stat().st_mode
+    path.chmod(0)
+    try:
+        yield path
+    finally:
+        path.chmod(stat.S_IMODE(before))
+
+
+@contextlib.contextmanager
 def unwritable(path: Path) -> Iterator[Path]:
     """Makes an existing folder or file unwritable while the block runs, then puts it back (spec decision 5, E).
 

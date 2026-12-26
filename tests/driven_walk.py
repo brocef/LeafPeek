@@ -131,7 +131,8 @@ def walk(folder: Path, level_40: np.ndarray, level_41: np.ndarray) -> DrivenHost
     assert kept["exp"] == 0 and kept["mesos"] == 0 and kept["started"]
     core = (folder / "logs" / "core.log").read_text(encoding="utf-8").splitlines()
     odd = [line for line in core if " INFO " not in line]
-    assert len(odd) == 1 and "settings/plugins/market_analyzer.yaml could not be saved" in odd[0], odd
+    assert len(odd) == 2 and all("settings/plugins/market_analyzer.yaml could not be saved" in line for line in odd), odd
+    assert "not saved: lookback_days" in odd[1]  # the last try, at the stop
     assert core[-1].endswith("LeafPeek shut down")
     for name in NAMES:
         lines = (folder / "logs" / "plugins" / f"{name}.log").read_text(encoding="utf-8").splitlines()
