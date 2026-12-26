@@ -12,7 +12,7 @@ from functools import cache
 import cv2
 import numpy as np
 
-from leafpeek.builtin.before_play import NORMAL, like, varying
+from leafpeek.builtin.before_play import NORMAL, grid_known, like, varying
 from leafpeek.engine.glyphs import TEMPLATES
 from leafpeek.frames import pictures
 
@@ -23,6 +23,7 @@ NAME: Place = (478, 358, 72, 30)
 # What the sign says, and the worlds, by the place of each piece in the file. Another world gives no name.
 SIGNS = {"login": (0, 0), "channels": (0, 62), "characters": (0, 124)}
 WORLDS = {"Windia": (182, 0), "Zenith": (182, 30)}
+BESIDE: Place = (550, 364, 10, 22)  # the paper between the longest name and the box
 CONNECTING: Place = (596, 330, 130, 24)  # the heading of the box "Connecting to server"
 CONNECTING_IN_FILE = (182, 60)
 # The two ends of the scroll on which the channels stand, also while it is rolled up between two worlds, and their places in the file
@@ -36,6 +37,7 @@ RING = (-10, -8)  # where the ring's picture begins, from its cell's corner
 
 MATCH, AHEAD = 0.9, 0.15  # of the correlation, and how far the next best must stay behind
 IN_SIGHT, OUT_OF_SIGHT = 0.8, 0.4  # of the scroll's ends: 0.827 or more while it is there, 0.212 at most once it is gone
+EVEN = 60  # from the darkest to the brightest pixel beside the name: at most 31, from the box's shadow, and a letter is 100 darker than the paper
 LABEL_MATCH, LABELS = 0.97, 4  # two labels can be as alike as 0.974, but not four, each in its own place
 RINGED, NOT_RINGED = 0.85, 0.4  # of the ring's pixels that are red: 0.93 or more in the ringed cell, 0.18 at most in any other
 
@@ -88,6 +90,13 @@ def _alike(game: np.ndarray, place: Place, corner: tuple[int, int]) -> float:
 def _which(game: np.ndarray, place: Place, among: dict[str, tuple[int, int]]) -> str | None:
     (best, name), (second, _) = sorted(((_alike(game, place, corner), name) for name, corner in among.items()), reverse=True)[:2]
     return name if best >= MATCH and best - second >= AHEAD else None
+
+
+def _world(game: np.ndarray) -> str | None:
+    """The name on the scroll. One that goes on after a known one, as "WINDIA 2" would, is another world's."""
+    x, y, width, height = BESIDE
+    beside = cv2.cvtColor(game[y:y + height, x:x + width], cv2.COLOR_BGR2GRAY)
+    return _which(game, NAME, WORLDS) if int(beside.max()) - int(beside.min()) <= EVEN else None
 
 
 def _scroll(game: np.ndarray) -> bool | None:
@@ -143,12 +152,14 @@ def _ring(game: np.ndarray, labels: list[int]) -> int | None:
 
 
 def read(book: np.ndarray) -> Seen:
-    """What a picture with the book shows, at 1366 x 768 and perhaps with a title bar above."""
+    """What a picture with the book shows, at 1366 x 768 and perhaps with a title bar above. Nothing at another size: the places are not known there."""
+    if not grid_known(book):
+        return Seen(None)
     game = book[-NORMAL[1]:]
     screen = _which(game, SIGN, SIGNS)
     if screen in ("login", "characters"):
         return Seen(screen)
-    world = _which(game, NAME, WORLDS)
+    world = _world(game)
     scroll = True if world is not None else _scroll(game)
     if not scroll:
         return Seen(screen, scroll)

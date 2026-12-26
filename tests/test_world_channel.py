@@ -76,6 +76,48 @@ def test_a_world_that_leafpeek_does_not_know_has_no_name():
     assert read(screens.channels(world="Broa")) == Seen("channels", True, None, False, True, None)
 
 
+def mixed(made, place, corners, shares):
+    """The picture with a mix of pieces at this place, each taken by its share; None among the corners is noise."""
+    x, y, width, height = place
+    random, total, unit = np.random.default_rng(4), np.zeros((height, width)), None
+    for corner, share in zip(corners, shares):
+        piece = random.normal(size=(height, width)) if corner is None else world_channel._file()[corner[1]:corner[1] + height, corner[0]:corner[0] + width].astype(float)
+        piece -= piece.mean()
+        if corner is None:
+            piece -= np.vdot(piece, unit) * unit  # nothing of the piece before is left in it
+        unit = piece / np.linalg.norm(piece)
+        total += share * unit
+    made[y:y + height, x:x + width] = np.clip(128 + 25 * total / total.std(), 0, 255).round().astype(np.uint8)[..., None]
+    return made
+
+
+@pytest.mark.parametrize("likeness, known", [(0.93, True), (0.87, False), (0.75, False)])
+def test_how_alike_a_sign_and_a_name_must_be(likeness, known):
+    shares = (likeness, np.sqrt(1 - likeness ** 2))
+    assert read(mixed(screens.channels(), world_channel.NAME, (world_channel.WORLDS["Windia"], None), shares)).world == ("Windia" if known else None)
+    assert read(mixed(screens.characters(), world_channel.SIGN, (world_channel.SIGNS["characters"], None), shares)).screen == ("characters" if known else None)
+
+
+def test_what_is_as_much_one_as_the_other_is_neither():
+    """Half of each of these two signs is like both by 0.92."""
+    two = [world_channel.SIGNS[name] for name in ("channels", "characters")]
+    made = mixed(screens.characters(), world_channel.SIGN, two, (1, 1))
+    assert all(world_channel._alike(made, world_channel.SIGN, corner) > world_channel.MATCH for corner in two)
+    assert read(made) == Seen(None, False)
+
+
+@pytest.mark.parametrize("send", [lambda p: p, chrome_like, windows_like], ids=["exact", "browser", "browser on Windows"])
+@pytest.mark.parametrize("box", [False, True])
+@pytest.mark.parametrize("world", ["Windia", "Zenith"])
+def test_a_longer_name_is_another_world(world, box, send):
+    """Such as "WINDIA 2"."""
+    made = screens.channels(ring=27, world=world, box=box)
+    assert read(send(made)).world == world
+    made[364:386, 552:556] = (15, 69, 122)  # a stroke in the name's own colour
+    assert world_channel._alike(made, world_channel.NAME, world_channel.WORLDS[world]) == pytest.approx(1)
+    assert read(send(made)).world is None
+
+
 def test_the_scroll_between_two_worlds():
     assert read(screens.channels(world=None)) == Seen("channels", True, None, False, False, None)
 
@@ -108,9 +150,10 @@ def test_a_scroll_that_cannot_be_told():
 
 
 def test_the_places_do_not_hold_at_2560_by_1440():
-    """There the book is known, and whoever reads the channels must have asked first."""
+    """There the book is known, and nothing else."""
     made = large(screens.channels(ring=27))
     assert before_play.book_at(made) is not None and not before_play.grid_known(made)
+    assert world_channel.read(before_play.book_at(made)) == Seen(None)  # not even that the scroll is gone
 
 
 def test_the_pieces_show_nothing_of_a_player():

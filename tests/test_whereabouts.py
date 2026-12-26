@@ -11,6 +11,7 @@ from threading import Event
 import login_screens as screens
 import numpy as np
 import pytest
+import whereabouts_sessions
 from chrome_like import chrome_like
 from conftest import make_window
 from test_before_play import BLACK, GAME, HEIGHT, RECORDINGS, WIDTH, framed, large
@@ -318,15 +319,120 @@ def test_the_login_and_the_channels_end_both_at_once(player, picture):
     assert player.plays().show(picture) == UNKNOWN
 
 
-def test_the_characters_not_reached_from_the_channels_end_both(player):
-    assert player.plays().show(CHARACTERS) == UNKNOWN
+WORLD = ("Windia", None)
+
+
+def switches(player, black=5, characters=8, after=0.25):
+    """From play to the characters and back, as the owner's PC recorded it twice at 4 pictures a second: 1.5 seconds lie between the last picture of the
+    game and the first of the characters, and all of them have their pictures."""
+    known = [player.show(BLACK, after) for _ in range(1 + black)]
+    known += [player.show(CHARACTERS, after) for _ in range(characters)] + [player.show(UNREAD_SIGN, after)]
+    return known + [player.show(picture, after) for picture in (BLACK, BLACK, GAME, GAME)]
+
+
+def test_another_character_keeps_the_world_and_drops_the_channel(player):
+    known = switches(player.plays())
+    assert known[:6] == [("Windia", 27)] * 6 and set(known[6:]) == {WORLD}
+    assert set(switches(player)) == {WORLD}  # and once more
+    assert player.said == [("Windia", 27)]
+
+
+def test_the_characters_without_a_world_from_before(player):
+    player.show(GAME)
+    assert set(switches(player)) == {UNKNOWN}
+
+
+@pytest.mark.parametrize("picture", [LOGIN, ROLLED, grid(), COMING], ids=["login", "scroll", "channels", "channels without the scroll"])
+def test_choosing_another_world_after_play_ends_the_world(player, picture):
+    """The characters' screen has "Choose another world" and "Back"."""
+    switches(player.plays())
+    player.show(CHARACTERS)
+    assert player.show(picture) == UNKNOWN
+    assert player.show(CHARACTERS) == UNKNOWN
+
+
+@pytest.mark.parametrize("gap, known", [(1.25, WORLD), (1.26, UNKNOWN)])
+@pytest.mark.parametrize("before, after", [(GAME, CHARACTERS), (GAME, BLACK), (GAME, UNREAD_SIGN), (BLACK, CHARACTERS)], ids=["game", "game and black", "covered sign", "black"])
+def test_pictures_that_stopped_between_play_and_the_characters(player, before, after, gap, known):
+    """The login or the channels may have been in sight meanwhile."""
+    player.plays().show(before)
+    player.show(after, gap)
+    assert player.show(CHARACTERS) == known
+    assert player.show(GAME) == known
+
+
+@pytest.mark.parametrize("gap, known", [(1.25, ("Windia", 27)), (1.26, UNKNOWN)])
+@pytest.mark.parametrize("at", [[], [UNREAD_SIGN], [BLACK]], ids=["characters", "covered sign", "black"])
+@pytest.mark.parametrize("then", [GAME, BLACK, UNREAD_SIGN, CHARACTERS], ids=["game", "black", "covered sign", "characters"])
+def test_pictures_that_stop_at_the_characters_end_the_world_sooner(player, at, then, gap, known):
+    """"Back", another world and the characters again fit into 5 seconds."""
+    player.enters(grid(27, box=True))
+    for picture in at:
+        player.show(picture)
+    if at and at[0] is BLACK and then is CHARACTERS and known != UNKNOWN:
+        known = WORLD
+    assert player.show(then, gap) == known
+
+
+def test_the_characters_after_a_switch_have_the_same_limit(player):
+    player.plays().show(CHARACTERS)
+    assert player.show(CHARACTERS, 1.25) == WORLD
+    assert player.fails(CaptureReason.TIMED_OUT, 1.25) == WORLD
+    assert player.fails(CaptureReason.TIMED_OUT, 0.25) == UNKNOWN
     assert player.show(GAME) == UNKNOWN
 
 
-def test_the_characters_seen_again_after_something_else_end_both(player):
+def test_two_times_without_pictures_count_together_until_the_game_is_seen(player):
+    player.plays().show(BLACK, 3.0)
+    assert player.show(BLACK, 2.0) == WORLD
+    assert player.show(BLACK, 1.5) == UNKNOWN
+    player = Player().plays()
+    for _ in range(3):
+        assert player.show(BLACK, 3.0) == WORLD
+        assert player.show(GAME) == WORLD
+    assert switches(player)[-1] == WORLD  # the game was seen, so what was missed before it no longer counts
+
+
+def test_minimized_at_the_characters(player):
+    """The player can choose nothing meanwhile."""
+    player.plays().show(CHARACTERS)
+    for _ in range(20):
+        player.fails(CaptureReason.MINIMIZED, 1.0)
+    assert player.show(CHARACTERS, 1.0) == WORLD
+
+
+def test_the_characters_seen_again_after_something_else_keep_the_world_alone(player):
     player.enters(grid(27, box=True))
     player.show(BLACK)
-    assert player.show(CHARACTERS) == UNKNOWN
+    assert player.show(CHARACTERS) == WORLD
+
+
+def test_pictures_in_parts_are_none_of_these_screens(player):
+    """Whole ones come only every 2 to 5 seconds between them, and another world could be chosen meanwhile."""
+    player.plays().show(CHARACTERS)
+    for _ in range(5):
+        assert player.show(BLACK, parts=PART) == WORLD
+    assert player.show(BLACK, parts=PART) == UNKNOWN
+
+
+def test_the_status_bar_in_a_part_is_the_game(player):
+    player.plays()
+    for _ in range(40):
+        assert player.show(GAME, parts=PART) == ("Windia", 27)
+    assert switches(player)[-1] == WORLD
+
+
+@pytest.mark.parametrize("size", [SMALLER_BOOK, large(CHARACTERS)], ids=["1920 x 1080", "2560 x 1440"])
+def test_a_switch_at_a_size_without_known_places_ends_the_world(player, size):
+    player.plays().show(size)
+    assert switches(player)[-1] == UNKNOWN
+
+
+def test_made_up_evenings_never_give_a_wrong_world():
+    """Any pace, gaps, repeats, parts and sizes. A wrong channel is possible in two known ways, both rare (the spec's section 9)."""
+    found = whereabouts_sessions.count(1, 1500, Whereabouts)
+    assert found["wrong world"] == 0 and found["wrong channel in the log"] <= 1 and found["wrong channel kept"] <= 3
+    assert found["play, world known"] > 0.2 * found["play"] and found["play after a switch, world known"] > 0.1 * found["play after a switch"]
 
 
 def test_a_sign_that_cannot_be_told_keeps_what_was_chosen(player):
@@ -335,8 +441,8 @@ def test_a_sign_that_cannot_be_told_keeps_what_was_chosen(player):
     assert player.show(UNREAD_SIGN) == ("Windia", 27)
     assert player.show(CHARACTERS) == ("Windia", 27)
     player.show(GAME)
-    assert player.show(UNREAD_SIGN) == ("Windia", 27)
-    assert player.show(CHARACTERS) == UNKNOWN
+    assert player.show(UNREAD_SIGN) == WORLD  # whoever leaves the game may come back on another channel
+    assert player.show(CHARACTERS) == WORLD
 
 
 def test_a_window_that_is_gone_or_another_one_ends_both(player):
@@ -445,6 +551,13 @@ def test_another_character_and_its_identity_check_keep_the_world(shown):
     assert kinds.count("identity_check_started") == 1 and kinds.count("stint_ended") == 1
     assert shown.engine.state.snapshot()["level"].value == 41
     assert shown.told == [("Windia", None)] and shown.engine._whereabouts.channel == 27
+
+
+def test_a_switch_of_character_says_nothing_of_the_world(shown, caplog):
+    shown.show(grid(27), grid(27, box=True), CHARACTERS, BLACK, GAME, GAME)
+    assert shown.show(*[BLACK] * 6, *[CHARACTERS] * 8, UNREAD_SIGN, BLACK, BLACK, GAME, GAME).value == "Windia"
+    assert shown.told == [("Windia", None)] and shown.engine._whereabouts.channel is None
+    assert len([m for m in caplog.messages if m.startswith("world ")]) == 1
 
 
 def test_in_play_the_channels_are_not_read(shown, monkeypatch):

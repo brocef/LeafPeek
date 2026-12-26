@@ -11,7 +11,7 @@ from leafpeek.platform.base import CaptureReason
 WITH_BOX = 1.25
 WITHOUT_BOX = 0.35
 NO_PICTURES = 1.25  # seconds without a picture, but for a minimized window, after which the channel may be another one
-NO_PICTURES_WORLD = 5.0  # the same for the world: logging out and entering again took 8.5 seconds at the quickest
+NO_PICTURES_WORLD = 5.0  # the same for the world in play: logging out and entering again took 8.5 seconds at the quickest
 TWICE = 2  # new pictures in a row that must show the same, where nothing else confirms it
 
 
@@ -20,18 +20,22 @@ class Whereabouts:
 
     What the player chose is only a choice while the channels are in sight, and counts with the first picture whose sign says "Select a
     character". A wrong world or channel is worse than none, so whatever leaves room for another choice drops it: each picture of the
-    channels must show the same world and the same ring as the one before it."""
+    channels must show the same world and the same ring as the one before it.
+
+    A change of character leads from the game to the characters without the channels, so the world stays then, if pictures came all the while."""
 
     def __init__(self) -> None:
         self._window: int | None = None  # the number of the game's window
-        self._pictures_until: float | None = None  # when there last was a picture, or a minimized window
+        self._pictures_until: float | None = None  # when there last was a picture that could show these screens or the game, or a minimized window
         self._forget()
 
     def _forget(self) -> None:
         self.server: str | None = None
         self.channel: int | None = None
         self.read_at = 0.0  # when the last picture that showed the world was taken
-        self._at_characters = False  # the characters' screen is in sight since it was reached from the channels
+        self._at_characters = False  # the characters' screen is in sight since the picture that made the world known, or kept it
+        self._playing = False  # the game was seen, and no screen before play since
+        self._unseen = 0.0  # seconds without pictures since the game was last seen, of each time longer than `NO_PICTURES`
         self._drop()
 
     def _drop(self) -> None:
@@ -47,20 +51,35 @@ class Whereabouts:
     def see(self, seen: Observation, shown: Seen | None, game: bool, known: bool) -> bool:
         """Whether a world was entered with this observation. `shown`: what the screen before play shows, None when it is none. `game`: the status bar
         was found. `known`: these screens would be recognised in a picture of this size."""
+        whole = seen.pixels is not None and (seen.parts is None or seen.parts.places is None)
         if seen.reason is CaptureReason.WINDOW_GONE or seen.window is not None and seen.window.id != self._window:
             self._forget()
             self._window, self._pictures_until = None if seen.window is None else seen.window.id, None
-        self._wait(seen)
+        self._wait(seen.time, whole or game or seen.reason is CaptureReason.MINIMIZED)
         if seen.pixels is None:
             return False
         if not known:  # the player could log out and choose another world unnoticed
             self._forget()
-        elif seen.parts is not None and seen.parts.places is not None:
+        elif game:
+            self._at_characters, self._playing, self._unseen = False, True, 0.0
+            self._drop()
+        elif not whole:
             pass  # only some places were sent, and these screens' are not among them
-        elif game or shown is None:
+        elif shown is None:
             self._at_characters = False
             self._drop()
-        elif shown.screen == "channels":
+        else:
+            return self._before_play(seen, shown)
+        return False
+
+    def _before_play(self, seen: Observation, shown: Seen) -> bool:
+        """One picture of the login, the channels or the characters."""
+        if self._unseen:  # the way here from the game was not seen, and may have led over the login or the channels
+            self.server = None
+        if self._playing:  # the character may come back on another channel
+            self.channel = None
+        self._playing = False
+        if shown.screen == "channels":
             self.server = self.channel = None
             self._at_characters = False
             self._choose(seen, shown)
@@ -72,16 +91,19 @@ class Whereabouts:
             self._drop()
         return False
 
-    def _wait(self, seen: Observation) -> None:
-        """Ends what may have changed while no pictures came."""
-        without = 0.0 if self._pictures_until is None else seen.time - self._pictures_until
+    def _wait(self, time: float, tells: bool) -> None:
+        """Ends what may have changed while no pictures came. `tells`: this observation says that nothing was chosen unnoticed until now."""
+        without = 0.0 if self._pictures_until is None else time - self._pictures_until
         if without > NO_PICTURES:
             self.channel = None
             self._drop()
-        if without > NO_PICTURES_WORLD:
-            self.server = None
-        if self._pictures_until is None or seen.pixels is not None or seen.reason is CaptureReason.MINIMIZED:
-            self._pictures_until = seen.time
+            # From the characters it is not far to another world. The black screen after them does not prove that the game follows
+            if not self._playing or self._unseen + without > NO_PICTURES_WORLD:
+                self.server = None
+        if tells and without > NO_PICTURES:
+            self._unseen += without
+        if tells or self._pictures_until is None:
+            self._pictures_until = time
 
     def _choose(self, seen: Observation, shown: Seen) -> None:
         """One picture whose sign says "Select a world/channel"."""
@@ -121,6 +143,10 @@ class Whereabouts:
     def _arrive(self, time: float) -> bool:
         """The sign says "Select a character". Whether that made a world known."""
         if self._at_characters:
+            return False
+        if self.server is not None:  # neither the login nor the channels were seen since it was chosen: a change of character
+            self.channel = None
+            self._at_characters = True
             return False
         if self._world is not None and not self._gone:
             self._leave(time)
