@@ -74,7 +74,7 @@ evidence for each.
 - Levels 1 to 9 and levels of 100 or more. EXP is counted without the level, wherever the game shows the EXP as a number.
 - The EXP bar from about level 57, where the game shows only a percentage. EXP is not counted there.
 - Names with a capital I or a lowercase l, which the game draws the same.
-- Equipment stats in most item descriptions on Windows: only a few are read so far.
+- Some equipment stats in item descriptions on Windows: a bow's, and those of an item upgraded 8 times or more than 10 times.
 
 Inventory items are named by their picture, so LeafPeek must first see each one with its name, in a shop or a description
 ([docs/items.md](docs/items.md)). A map whose title letters were never recorded gives no map, never a wrong one.
