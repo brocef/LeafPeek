@@ -1,5 +1,5 @@
 tcw-version: 4.4.2
 title: A settings file edited while LeafPeek is writing it, or found empty just after
   another program let go of it, does not lose the edit
-stage: request
+stage: review
 priority: low
