@@ -32,3 +32,9 @@ Level, HP, map or anything else of a member. Chat. A list of past parties. Takin
 - Part A, `2026-12-26-party-quester-the-player-s-own-count`: the count that is passed on.
 - `official-web-app/docs/design.md`: how the site asks, keeps and deletes.
 - `2026-12-26-the-official-site-asks-new-accounts-to-agree-to-the-terms-and-to-read-the-privacy-notice` (branch `site-terms`): an account that has not agreed can send nothing.
+
+## Added 2026-12-26: decided after the reviews
+
+- **At the limit of the free plans parties are turned away.** No paid plan now. Vercel Pro, $20 a month, is the later way.
+- **The character's name,** as LeafPeek reads it, is shown before joining, and the player can change it.
+- **Whoever made a party can close joining,** since the code stands in public chat.

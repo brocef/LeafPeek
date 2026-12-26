@@ -37,3 +37,5 @@ It is the ground for part B, the party's counts: a count that is wrong here woul
 - **No new pictures of the quests for a while.** Nothing may wait for them, and what rests on a guess is marked.
 - It must work where part B will run: in the browser that reads the game for the official site.
 - The minimap's title is mended by another item (branch `minimap-wreath`).
+- **The helper for covered slots** goes to the item on market values beside the inventory.
+- **Pictures of Coupon and Pass from OSMS's icons:** asked, not answered yet. Both ways are planned, with typing as the fallback.
