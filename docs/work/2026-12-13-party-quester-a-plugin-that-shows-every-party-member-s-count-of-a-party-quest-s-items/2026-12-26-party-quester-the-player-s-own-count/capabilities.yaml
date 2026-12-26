@@ -2,7 +2,6 @@ new:
   - leafpeek.capabilities/plugins/party-quester
 changed:
   - leafpeek.capabilities/reading/inventory
-  - leafpeek.capabilities/reading/more-panels
 removed: []
 taxonomy:
   new:

@@ -29,3 +29,11 @@ It is the ground for part B, the party's counts: a count that is wrong here woul
 - The parent item: the owner's description of both quests.
 - `spec/inventory-and-npc-shop.md` of `2026-12-23-plugins-keep-showing-what-was-read-before-while-something-covers-it-such-as-the-rows-of-an-open-shop`: when a remembered place no longer holds.
 - The captures `capture-20261213-174125`, `-174133` and `-174140`, on the Windows PC only: the one stage of which there are pictures.
+
+## Added 2026-12-26: the owner's answers
+
+- **Players first get this together with part B.** It is built first, as an item of its own, and not given out alone.
+- **Both quests** from the start, Kerning City's too.
+- **No new pictures of the quests for a while.** Nothing may wait for them, and what rests on a guess is marked.
+- It must work where part B will run: in the browser that reads the game for the official site.
+- The minimap's title is mended by another item (branch `minimap-wreath`).

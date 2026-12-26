@@ -1,154 +1,157 @@
 # Spec: Party Quester, the player's own count
 
-Written on 2026-12-26. What was measured, and what could not be, stands under "Problem". Paths of code are from the repository's top.
+Revised on 2026-12-26 after the owner's answers and the cuts of the three captures (`tests/fixtures/windows/party-quest/`). Paths of code are from the repository's top. **Players get this only together with part B.**
 
 ## Capability changes
 
 - **New:** `plugins/party-quester`, the plugin.
-- **Changed:** `reading/inventory`: an item whose picture several items share has its number and the names it can have.
-- **Changed:** `reading/more-panels`: the full minimap's title on maps with Forgotten Hollow's icon.
+- **Changed:** `reading/inventory`: an item whose picture several items share has its number and the names it can have, and the mouse on it names it, also in a browser's pictures.
 - **Taxonomy, new:** the term Party quest, and the feature Party quest count.
 
 ## Problem
 
-A player in a party quest has to open the inventory to know how many of the stage's items they hold. LeafPeek could say it, but three things are in the way.
+A party quest's stage asks for items, and LeafPeek cannot say how many the player holds.
 
-### 1. Glowing Dust has no name and no number in the inventory
+**The items have neither name nor number in the inventory,** for two reasons that are each enough alone:
 
-There are two causes, and each is enough alone:
-
-- **Its picture is not known.** None of `leafpeek/tables/pictures.json` is Glowing Dust's, and none was learned on this Mac. A single stored picture teaches nothing: a description names a slot from the second picture in play on.
-- **Its picture is shared.** Even a known one gives no name where another item of the same tab has it (`leafpeek/tables/icons.py:71`). The reader then returns a slot with neither name nor number (`leafpeek/builtin/inventory.py:114`). So "nothing covers it" is right: the item is in plain view, and could not be named.
-
-With the mouse on the item, a description names the slot and its number is read (`leafpeek/engine/learning.py:177`). When the mouse leaves, both are gone.
+- **Their pictures are not known.** None is in `leafpeek/tables/pictures.json`. The reader then gives an empty slot before it looks at the number (`leafpeek/builtin/inventory.py:114`), though the number would read: 2 in all three cuts.
+- **Their pictures are shared.** Where another item of the tab has the same one, a picture gives no name (`leafpeek/tables/icons.py:71`).
 
 | Item | Others in the Etc tab with its picture | What OSMS's data says of those |
 |---|---|---|
-| Glowing Dust (4001024) | Glowing Pollen (4031189), Fairy Dust (4031098) | Pollen: the quest "Light for the Road", from level 41, asks for 3. Fairy Dust: no quest asks for it |
+| Glowing Dust (4001024) | Glowing Pollen (4031189), Fairy Dust (4031098) | The quest "Light for the Road" asks for 3 Pollen. No quest asks for Fairy Dust |
 | Coupon (4001001) | Ticket to Ellinia (Basic) (4031084) | A ticket for the ship |
-| Pass (4001002) | Tickets to Construction Site B1, B2 and B3 (4031036 to 4031038) | Tickets for Kerning City's subway |
+| Pass (4001002) | Tickets to Construction Site B1, B2, B3 (4031036 to 4031038) | Tickets for Kerning City's subway |
 
-All of them are in the data of the classic client. Whether a player can get each one, the data does not say.
+**The map does not settle the name.** "Light for the Road" comes right before the quest that sends the party down this road, so a player can well carry Pollen there. The tickets that look like a Pass belong to Kerning City's own subway.
 
-**So the map does not settle the name.** "Light for the Road" comes right before "The Road Home", Zelya's quest that sends the party down this very road. A player in the party quest can well carry Glowing Pollen. The subway starts in Kerning City too.
+**OSMS's data has no stages and no numbers needed.** It has the items, the maps, and which monsters are where.
 
-### 2. The map's name does not read with the minimap fully open
+### What was measured for the pictures
 
-The Windows session reports that "The Dimlit Path" reads with the minimap minimized, and not with it fully open. All letters of the name are known in both sets of letters, so letters are not the cause.
+OSMS's icon, drawn over an empty slot, was compared with the picture in the game, in the 288 pixels by which LeafPeek tells items apart.
 
-The title is looked for beside the map's icon, whose right edge is the last column with 25 of 37 rows near black (`leafpeek/builtin/minimap.py:55` and `:369`).
+| Compared | Result |
+|---|---|
+| 17 items whose picture LeafPeek has | all 288 pixels the same, for all 17 |
+| Glowing Dust, in the two cuts where the hand is not over those pixels | all 288 the same |
+| Glowing Dust under the hand (`-174125`) | 35 differ, so it gets no name there |
 
-- An earlier spec says that this icon has dark columns further right than others.
-- **That is not confirmed.** In OSMS's copy of the icon the last such column is the same as in Kerning City's, but it has only 26 dark rows, one more than needed. Kerning City's has 36. How the game draws it has to be measured on the capture.
-- **41 maps have this icon,** all of Forgotten Hollow's region. No picture of another one was found among those read, so the fault may be on all of them.
-
-### 3. The number is in sight only while the Etc tab is open
-
-- **Gains:** the game's message for an item reads "... x1 earned. (Etc)" (`leafpeek/builtin/gain_messages.py:25`), with the name in letters, so a shared picture does not matter. **Whether the game sends one for a party quest's item is not known.**
-- **Losses:** LeafPeek knows no message for what was dropped, traded or handed in.
-
-### What could not be measured
-
-The three captures are on the Windows PC only, and no other picture of a party quest was found on this Mac. What is said of them here is the Windows session's report.
-
-### What OSMS's data has
-
-- **It has** the items with their descriptions and a mark for party quest items, the maps with their NPCs, and which monsters are on them: 22 Rotten Mushrooms and 8 Myewoods in The Dimlit Path, 22 Ligators in Kerning City's first stage.
-- **It lacks** the party quests themselves: no stages, no numbers needed, and nothing of what a monster drops. So the 50 in the parent's request has no source that we may use yet.
+- **So an icon can teach LeafPeek a picture.** What it does not tell is where the game puts it in the slot: from one pixel left of the middle to one right of it, and from two above the lower edge to one below, among the 17. Every place in that range has to be tried.
+- **From a browser** (the cuts, sent as Chrome sends them): Glowing Dust is the nearest picture at 0 pixels off, the next at 123 or more, and its number reads. This is simulated.
+- **Coupon** was named in all 8 ways that Chrome can send it, **Pass** in 4 of 8. Both are drawn from their icons, at a guessed place.
 
 ## Goals
 
-1. In The Dimlit Path the player sees how many Glowing Dust they hold, and how old that number is.
-2. No number stands there that LeafPeek did not read from an item known to be Glowing Dust.
-3. On every other map the plugin shows nothing on the game.
+1. On the maps in the table below, the player sees how many of the stage's items they hold, and how old that number is.
+2. No number counts that was not read from an item known to be the right one, or typed by the player.
+3. It works on both computers, and from a browser with the game at double size.
+4. On every other map the plugin shows nothing on the game.
 
-**Why Forgotten Hollow first:** it is the only one of the two quests with pictures. Kerning City's follows when `tasks/kerning-party-quest.yaml` has given some.
+| Quest | Maps with a card | Items |
+|---|---|---|
+| Forgotten Hollow | The Dimlit Path (80004400) | Glowing Dust |
+| Kerning City | first stage (80000000), last stage (80000400) | Coupon, Pass |
 
 ## Non-goals
 
-- Other members' counts, a total for the party, or anything sent anywhere (part B).
-- Kerning City's quest. Later the player chooses their number of coupons with a button (10, 15, 21, 25 or 30, which the pictures must confirm), since only the talk with Cloto tells it.
-- Reading a talk with an NPC, the quest's clock or the party list.
-- A browser's pictures, so also the official web app. No picture is learned there, and a description names no slot (`leafpeek/engine/learning.py:55`).
-- **A helper for covered slots.** The request's section of 2026-12-24 gives it to the first of two items that is built. This plugin draws no slot, so it has nothing to take out into one. The helper falls to the item on market values beside the inventory. **This departs from the request; whoever accepts the spec accepts that too.**
+- Anything sent anywhere, other members' counts and a total (part B).
+- **Counting on from the game's messages.** No picture shows one for a quest's item, and they tell nothing of what was handed over. Later, if `tasks/dust-picked-up.yaml` or `tasks/coupon-picked-up.yaml` shows one.
+- Reading Zelya, Cloto, the quest's clock, the "CLEAR" banner or the party list.
+- **A helper for covered slots.** The parent's section of 2026-12-24 gives it to the first of two items that is built. This plugin draws no slot and has no such rules to share. The helper falls to the item on market values beside the inventory. **Whoever accepts this spec accepts that departure.**
+- The minimap's title on Forgotten Hollow's maps: the branch `minimap-wreath`.
 
 ## Design
 
-### The reading: which items a slot can be
+### The reading
 
-A slot with a known picture that several items of the tab share keeps `name` empty, as today. It gets two things more:
+**A slot whose picture several items of the tab share** keeps `name` empty and gets two things more:
 
-- **`could_be`:** the names that it can have, from `shared-icons.json`. Empty for every other slot.
-- **`count`:** its number, read by the same rules as a named slot's.
+- **`could_be`:** the names it can have. Empty for every other slot.
+- **`count`:** its number, read by the rules for a named slot.
 
-This holds for pictures that come with LeafPeek and for learned ones. What uses slots today goes on as before, since such a slot still has no name.
+**The mouse on it gives it its name,** as today in LeafPeek's own pictures (`leafpeek/engine/learning.py:177`). New is the same for a browser's: the slot under the mouse, by the description's place, gets the description's name when
+
+- the description's name is one of its `could_be`,
+- no other slot fits, and the description was not moved from the picture's edge,
+- and two new pictures in a row say so.
+
+**The pictures that come with LeafPeek:** Glowing Dust's from the cut `-174140`, with its number cleared as for other pictures. Coupon's and Pass's from OSMS's icons, at each place in the range above. The places of one item count as one item when a browser's picture is compared.
+
+**This needs the owner's yes** for Coupon and Pass, since LeafPeek ships none of OSMS's icons today (docs/game-data.md). Without it they are named only where `leafpeek run` has learned them, and on the site the player types their number.
 
 ### The plugin: a place that is confirmed
 
-- **Confirmed** is the place whose slot had the name Glowing Dust. Only a description gives it, so the player points at the item once.
-- **It stays confirmed** while the slot at that place can be Glowing Dust by its picture, or is covered. Closing the window does not end it.
-- **It ends** when that place shows something else or is empty, when the player leaves the quest's maps (80004000 to 80004900), and with another character. A place counts together with the part of the tab in sight.
-- **The number** is the sum over the confirmed places.
-- **Another place that could be Glowing Dust** is never added. The card asks the player to point at it too.
+- **Confirmed** is a place whose slot had the item's name. The player points at the item once.
+- **It stays confirmed** while its slot can be that item, or does not read. Closing the window does not end it.
+- **It ends** when the place shows something else or is empty, when the player leaves the quest's maps, and with another character. The quests' maps are 80000000 to 80000600 and 80004000 to 80004900. A place counts together with the part of the tab in sight.
+- **The number** is the sum over the item's confirmed places.
+- **Another place that could be the item** is never added.
+
+**The item clicked last has an orange frame,** and its `covered` is then empty, not False. That will be common here. The plugin does not look at `covered`: the item's picture and number say whether the place reads.
+
+### A typed number
+
+On the plugin's web page the player can type a number for each item of the stage. It is shown as typed, with its age. The next number that is read takes its place. This is the way for whoever's game is not read, such as from a browser with the game at normal size.
 
 ### What the player sees
 
-The card is there in The Dimlit Path (80004400) alone. A plugin with an empty panel has no card and no chip (`leafpeek/host/screen.py:442`).
-
 | When | The card says |
 |---|---|
-| Nothing confirmed | `Open the Etc tab and point at your Glowing Dust` |
+| Nothing confirmed or typed | `Open the Etc tab and point at your Glowing Dust` |
 | The number reads now | `Glowing Dust: 12` |
 | Covered, or the window is closed | `Glowing Dust: 12`, in the tone for what is remembered, and `seen 40 s ago` |
-| Messages told of more since then | the same, and `at least 3 more picked up since` |
+| Typed | `Glowing Dust: 12`, and `typed 40 s ago` |
 | The place shows something else, or is empty | `Not where it was. Point at your Glowing Dust again` |
 | Another place looks the same | also `Another item looks the same. Point at it too` |
 
-- **The messages' number stands apart.** It is not added, since what was dropped or handed over meanwhile is not told. It begins again at each new look.
-- **No 0 is shown.** An empty place says only that the item is not there.
-- **How many the stage needs** is shown once `tasks/zelya-dust.yaml` has given the number, as `Zelya wants N from the party`. Until then nothing stands there.
-- **The web page:** the Overview's card says the same. On other maps it says `Shown in The Dimlit Path, the stage of Forgotten Hollow's party quest that asks for Glowing Dust`.
+- **No 0 is shown** unless it was typed.
+- **A number above 0 does not mean that the stage goes on.** In the cuts the player still held 2 after the stage was cleared. So the card claims nothing about the stage.
+- **How many are needed** is a setting for each item, empty at first. With a number in it the card says `12 of 25`. No number comes with LeafPeek, since no source that we may use has one.
+- **On other maps** the panel is empty, so there is no card and no chip (`leafpeek/host/screen.py:442`). The web page names the stages where the card appears.
 
-The plugin is on at first. It names `inventory`, `shop`, `descriptions` and `gain_messages` in `reads`, as the Progression Tracker does.
+The plugin names `inventory`, `shop` and `descriptions` in `reads`. It is off until part B is there, and on at first from then on.
 
-### The minimap's title
+### What rests on a guess
 
-Measure the icon's right edge on the capture first, then find it in a way that holds for this icon too. The rule stays that a title is given only when all of it reads.
-
-### Pictures that are asked for
-
-| Task | For | Can the work begin without it? |
+| Guess | If it is false | How the player notices |
 |---|---|---|
-| `tasks/dust-stage.yaml`, a recording | whether a message comes; the number rising and falling | Yes. The line about messages is built last, or left out if none comes |
-| `tasks/zelya-dust.yaml`, a capture | how many Zelya wants | Yes, without that line |
-| `tasks/kerning-party-quest.yaml`, a recording | Kerning City's quest, later | Not needed here |
+| Coupon and Pass look in the slot as their icons say, at a place within the range | They get no number. A wrong name is unlikely: no picture LeafPeek has is nearer than 60 pixels | The card goes on asking to point at them. Typing works |
+| Coupon and Pass lie in the Etc tab, and are asked for in the first and the last stage | No number, or a card in a stage that needs none | The same |
+| Kerning City's titles read. Drawn from the measured letters, the first stage reads on both computers; the last stage reads on the Mac, and not on Windows with the minimap fully open | No card in that stage | The card is missing. A minimized minimap shows the name in other letters, all known |
+| The mouse on Glowing Dust names it. Seen with other shared pictures, never with this item | No number | As the first |
+| A real browser sends the slot as the simulation does | No number on the site | As the first |
+
+**Kerning City as a whole is such a guess:** no picture of it exists. None of these gives a wrong number.
+
+### Pictures asked for
+
+`tasks/dust-picked-up.yaml`, `tasks/coupon-picked-up.yaml` and `tasks/pass-in-bag.yaml` stay open. Nothing waits for them.
 
 ## Acceptance criteria
 
-Pictures in tests are made by the tests, or are crops of panels with no player's name. "The look-alikes" are Glowing Dust, Glowing Pollen and Fairy Dust.
+Tests use the cuts, OSMS's IDs, and pictures that they make.
 
-1. In the Etc tab, a slot in plain view with the look-alikes' picture, known to LeafPeek, and the number 12 gives `name` None, `count` 12, and `could_be` with exactly the three names.
-2. The same slot with the hand over the number gives `count` None.
-3. For each stored picture that the inventory's tests read today, every field of every slot but `could_be`, and `count` where `could_be` is not empty, is as before.
-4. The Progression Tracker's tests pass unchanged, and a session with such a slot in the Etc tab counts nothing for it from the inventory.
-5. On map 80004400, before any slot had the name Glowing Dust, the card holds no digit, also with a look-alike of 12 in the tab.
-6. After one state in which a slot has the name Glowing Dust, and one in which that slot can be it with 12, the card says 12, and no age.
-7. With the window closed for 40 seconds after that, the card says 12, `seen 40 s ago`, in the tone `remembered`.
-8. With a second look-alike of 3 at another place, the card still says 12, and asks to point at the other one. After that one had the name Glowing Pollen, it says 12 and asks no more.
-9. When the confirmed place is empty, or has another item's name, the card holds no digit and says `Not where it was`.
-10. Two messages, of 1 and of 2 Glowing Dust, while the window is closed give `at least 3 more picked up since`, and 12 stays 12. After the next look at the number that line is gone.
-11. On each other map of the table the plugin's panel has no parts. Leaving 80004000 to 80004900 and coming back needs a new pointing.
-12. The full title of `capture-20261213-174125`, `-174133` or `-174140`, whichever has the minimap fully open, reads as map 80004400 on the Windows PC. A crop of that title is a test in the repository.
-13. Over all stored pictures on both computers, no title that is read today reads otherwise.
-14. In the recording of `tasks/dust-stage.yaml`, the card's number is the one in the slot at every picture where a person can read it, or it has an age. With no recording yet, this waits for qa.
+1. In the cuts `-174133` and `-174140`, on the Etc tab, Glowing Dust's slot gives `name` None, `count` 2 and `could_be` with exactly Glowing Dust, Glowing Pollen and Fairy Dust. In `-174125` it gives neither name nor `could_be`.
+2. The same for both cuts sent as Chrome on the Mac and on Windows sends them, lined up.
+3. A slot made from Coupon's or Pass's icon at any place in the range gives its own group's names and no other. In a browser's pictures it gives those or none.
+4. For each stored picture that the inventory's tests read today, every field of every slot is as before, but `could_be`, and `count` where `could_be` is not empty.
+5. The Progression Tracker's tests pass unchanged, and such a slot adds nothing to its count from the inventory.
+6. In a browser's pictures, a description named Glowing Dust over a slot that could be it gives that slot the name from the second new picture on. With the name of an item that it cannot be, with two slots that fit, or moved from the edge, it gives none.
+7. Before a slot had the item's name and nothing was typed, the card has no digit, also with a look-alike of 12 in the tab.
+8. After the name, and then a state in which that slot can be it with 12, the card says 12 and no age. With the window closed for 40 seconds it says 12, `seen 40 s ago`, in the tone `remembered`.
+9. The same with an orange frame around the slot.
+10. With a look-alike of 3 at another place the card still says 12 and asks to point at it. After that one had the name Glowing Pollen it asks no more.
+11. When the confirmed place is empty or has another item's name, the card has no number and says `Not where it was`.
+12. A typed 7 shows as typed with its age, until a number is read. Anything but a whole number from 0 to 9,999 is refused with a line that says so.
+13. On each map of the table without a card the panel has no parts. Leaving the quest's maps and coming back needs a new pointing.
+14. Drawn titles of 80000000 read as that map with both sets of letters.
 
-Run against the code of today: 1 fails (`count` and the names are missing), and 5 to 11 have no plugin to test. 2, 3 and 4 hold today or guard what holds. 12 and 13 need the Windows PC.
+Run against the code of today: 14 holds. 4 and 5 guard what holds. The others fail, or have no plugin to test.
 
 ## Risks
 
-- **A wrong number is still possible in one case.** The player closes the window, gets rid of all their dust, and Glowing Pollen or Fairy Dust comes to lie at the same place. Then its number stands as dust until the player points at it. Pointing afresh after each closing would prevent it, and would make the card useless.
-- **Leaving the stage may go unnoticed** where the next map's name does not read, for example with the minimap at its smallest. The card then stays, with its age growing.
-- **The player must point once** in each stay. If that is too much in play, a button "This is Glowing Dust" would do the same, and would work in a browser too.
-- **The naming under the mouse was never seen with this item.** It works for other items with shared pictures by the same rule. The recording will show it.
-- **The value alone is small:** the player can look at the inventory instead. It pays for the leader, who is handed everybody's dust, and as the ground of part B.
-- **The icon's fault may differ from what is expected.** If so, the title gets an item of its own. The plugin works meanwhile with the minimap minimized.
+- **One wrong number stays possible.** With the window closed, the player gets rid of all their dust, and Pollen or Fairy Dust comes to lie at the same place. Its number stands as dust until the player points at it. Pointing afresh after each closing would prevent it, and make the card useless.
+- **Leaving the stage goes unnoticed** where the next map's name does not read, as with the minimap at its smallest. The card then stays, with its age growing.
+- **The mark for a wrong place of an icon is silence.** If Coupon and Pass are never named, somebody has to report it.
+- **The three pictures are the game's artwork,** as the 100 that LeafPeek ships already. The difference is that two would come from OSMS's files.
