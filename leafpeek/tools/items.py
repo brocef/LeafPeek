@@ -11,7 +11,7 @@ from leafpeek.frames import data
 from leafpeek.tables import equipment, items, maps, straight
 from leafpeek.tables.seen import SeenItems
 
-CREDIT = "Item and map data, and the pages linked to: OSMS Data Explorer (https://osmsdataexplorer.com), CC BY 4.0."
+CREDIT = "Item and map data: OSMS Data Explorer (https://osmsdataexplorer.com), CC BY 4.0. The links lead to its pages."
 
 
 def _about(name: str) -> dict:

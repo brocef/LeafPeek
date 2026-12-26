@@ -122,6 +122,11 @@ def test_nothing_that_leafpeek_gives_out_holds_or_names_niadb_s_data():
     given_out = [p for p in package.rglob("*") if p.is_file() and "__pycache__" not in p.parts] + [package.parent / "web/library/reader/worker.js"]
     assert TABLES / "items.json" in given_out
     assert [str(p.relative_to(package.parent)) for p in given_out if any(name in p.read_bytes().lower() for name in (b"meowdb", b"niadb", b"niameow"))] == []
+    # A new table needs its source in docs/game-data.md, "Where each table's content comes from"
+    tables = {p.name for p in TABLES.glob("*.json")}
+    assert tables == {"equipment.json", "items.json", "maps.json", "pictures.json", "shared-icons.json", "tier-icons.json"}
+    told = (package.parent / "docs/game-data.md").read_text(encoding="utf-8").split("## Where each table's content comes from")[1].split("\n## ")[0]
+    assert [name for name in sorted(tables) if f"`{name}`" not in told] == []
 
 
 def test_a_name_is_a_cash_item_when_any_of_its_ids_is():
