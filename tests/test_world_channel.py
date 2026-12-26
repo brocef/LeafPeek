@@ -69,7 +69,7 @@ def test_channels_that_stand_elsewhere_are_not_read():
 
 def test_four_labels_prove_the_channels_and_three_do_not():
     assert read(screens.channels(last=4)).grid is True
-    assert read(screens.channels(ring=3, last=3)) == Seen("channels", True, "Windia", False, False, None)
+    assert read(screens.channels(last=3)) == Seen("channels", True, "Windia", False, False, None)
 
 
 def test_a_world_that_leafpeek_does_not_know_has_no_name():

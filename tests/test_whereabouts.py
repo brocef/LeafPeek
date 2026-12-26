@@ -221,6 +221,13 @@ def test_pictures_that_stop_drop_the_choice(player):
     assert player.show(CHARACTERS, 1.3) == UNKNOWN
 
 
+def test_time_minimized_counts_against_the_choice(player):
+    """The game goes on behind it, so nobody knows what was chosen before it was minimized."""
+    player.show(grid(27, box=True))
+    player.fails(CaptureReason.MINIMIZED, 0.7)
+    assert player.enters(wait=0.7) == UNKNOWN
+
+
 # Criterion 7: pictures that are no new look
 
 def test_a_picture_sent_again_is_no_second_one(player):
