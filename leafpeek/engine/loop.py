@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 
 from leafpeek import extend
-from leafpeek.builtin import descriptions, gain_messages, inventory, minimap, player_shop, shop, status_bar
+from leafpeek.builtin import before_play, descriptions, gain_messages, inventory, minimap, player_shop, shop, status_bar, world_channel
 from leafpeek.engine.analysis import NOT_NEEDED, ReadArea, UnreadPart, analyse, panels_by_name
 from leafpeek.engine.asking import Asking
 from leafpeek.engine.before_play import BeforePlay
@@ -26,6 +26,7 @@ from leafpeek.engine.reading_status import WAITING, PictureRate, ReadingStatus
 from leafpeek.engine.samples import Samples, ValueSamples
 from leafpeek.engine.state import Accepted, Event, GameState
 from leafpeek.engine.subscriptions import Subscription, Subscriptions
+from leafpeek.engine.whereabouts import Whereabouts
 from leafpeek.extend import Extension, Reading
 from leafpeek.helpers import Helper
 from leafpeek.platform.base import CaptureReason, GameWindow
@@ -163,6 +164,8 @@ class Engine:
         self._explained = False
         self._rate = PictureRate()
         self._before_play = BeforePlay()
+        self._whereabouts = Whereabouts()
+        self._unknown_world = False  # whether the log said that a world's name could not be read
         self._keep = keep_last_picture
         self._kept: KeptPicture | None = None
         self._picture_time: float | None = None  # when the newest picture was taken, on the frame input's clock
@@ -282,7 +285,8 @@ class Engine:
             if self._asking is not None:
                 self._asking.seen(seen.time, (seen.pixels.shape[1], seen.pixels.shape[0]), seen.parts, areas, self._panel_of, lost)
         # The status bar's panel was found, also when its level does not read, or something covers the badge by which it is found
-        self._before_play.see(seen, "level_badge" in areas or "level" in readings_seen and readings_seen["level"].reason == "covered")
+        game = "level_badge" in areas or "level" in readings_seen and readings_seen["level"].reason == "covered"
+        events += self._place(seen, self._before_play.see(seen, game), game)
         events += self._explain(seen)
         with extend._reading_as(self._browser, used):  # a helper can ask for the letters of the picture too
             events += self._helpers.run(seen.time, events)
@@ -290,7 +294,7 @@ class Engine:
         self._learn(lambda learner: learner.seen.save())
         events += [self._game.make("new_item", seen.time, False, item) for item in new]
         reading = self._reading_after(seen)
-        self.state._values, shown = self._game.snapshot(), MappingProxyType(shown)
+        self.state._values, shown = self._values(), MappingProxyType(shown)
         before = {"before_play": self._before_play.on, "played": self._before_play.played}
         self.state._looked = (replace(self.state._looked, areas=shown, unread=(), perhaps=(), taken=False, over=reading.state != "reading", **before) if seen.pixels is None else
                              Looked(shown, (seen.pixels.shape[1], seen.pixels.shape[0]), seen.surface, tuple(unread), seen.time, tuple(perhaps), **before))
@@ -305,6 +309,25 @@ class Engine:
             self._keep_picture(seen, used, readings_seen, readings, areas)
         self._subscriptions.publish(events)
         return events
+
+    def _place(self, seen: Observation, book: np.ndarray | None, game: bool) -> list[Event]:
+        """Follows the world and the channel that the player chooses before play (design 6.5 and 7.4). `book`: the picture, when it shows a screen before
+        play. The channel is only written to the log: how a change of channel in the game looks is not known, so in play it may be another one."""
+        known = seen.pixels is None or before_play.grid_known(seen.pixels)
+        shown = None if book is None else world_channel.read(book)
+        if shown is not None and shown.grid and shown.world is None and not self._unknown_world:
+            self._unknown_world = True
+            log.info("the world's name on the channel screen cannot be read: LeafPeek does not know this world yet, or something covers the name")
+        where = self._whereabouts
+        before = where.server
+        if where.see(seen, shown, game, known):
+            log.info("world %s, %s", where.server, "chosen at login; which channel could not be told" if where.channel is None else f"channel {where.channel} chosen at login")
+        return [] if where.server == before else [self._game.make("whereabouts_changed", seen.time, False, {"server": where.server, "channel": None})]
+
+    def _values(self) -> Mapping[str, Accepted]:
+        """What programs read: the game state's values, and the world beside them, which neither another character nor an identity check ends."""
+        values, where = self._game.snapshot(), self._whereabouts
+        return values if where.server is None else MappingProxyType({**values, "server": Accepted(where.server, where.read_at, False)})
 
     def _keep_picture(self, seen: Observation, used: str, readings_seen: Mapping[str, Any], readings: Mapping[str, Any],
                       areas: Mapping[str, ReadArea]) -> None:

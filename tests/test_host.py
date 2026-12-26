@@ -19,6 +19,7 @@ import cv2
 import numpy as np
 import pytest
 
+import login_screens
 import waiting
 import leafpeek
 from leafpeek import look
@@ -901,6 +902,15 @@ def test_the_view_says_whether_the_game_is_before_play(tmp_path):
         frames.submit(pixels)
         host.engine.process(frames.poll())
         assert host.view()["before_play"] is before
+
+
+def test_the_view_has_the_world_that_was_chosen(tmp_path):
+    host = leafpeek.Host(frames := PushInput(), tmp_path)
+    for pixels in (login_screens.channels(27), login_screens.channels(27, box=True), login_screens.characters(), frame_with("level-41").pixels):
+        frames.submit(pixels)
+        host.engine.process(frames.poll())
+    values = host.view()["values"]
+    assert values["server"] == {"value": "Windia", "age": 0} and values["level"]["value"] == 41 and "channel" not in values
 
 
 def _reads(host, frames, width=64):
