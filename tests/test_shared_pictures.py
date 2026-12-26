@@ -319,6 +319,18 @@ def test_a_mouse_that_could_be_on_two_slots_names_neither(tmp_path):
     assert names(learner, pixels, described=PIECES[0], place=both, times=3)[0] == PIECES[0]
 
 
+def test_no_slot_is_named_while_the_hand_hides_another_that_the_mouse_can_be_on(tmp_path):
+    """The lower slot was never seen without the hand, as when the tab was opened under it. It holds the item, and the upper one only looks like it."""
+    both = SLOTS[0][0] + 16 + 6 - BOX[0], SLOTS[2][1] + 5 + 36, 90, 14
+    hidden = art(3)
+    hidden[8:26, 6:24] = slots.HAND[0]
+    pixels = picture(art(3), art(4), hidden, described=art(3))
+    learner = Learner(SeenItems(tmp_path))
+    assert names(learner, pixels, described=PIECES[0], place=both, times=3) == [None] * 3
+    names(learner, picture(art(3), art(4), art(6)))  # the lower one is seen, and is another item
+    assert names(learner, pixels, described=PIECES[0], place=both, times=3)[0] == PIECES[0]
+
+
 def test_what_a_slot_showed_is_forgotten_when_it_is_empty_or_another_tab_is_open(tmp_path):
     learner, shown = Learner(SeenItems(tmp_path)), art(3)
     hidden = np.full((32, 32, 3), slots.HAND[0], np.uint8)
