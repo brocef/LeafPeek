@@ -5,7 +5,8 @@
 wrote it is this file's version of commit 75f87099; no later code can write it again. Changed by hand since: the words of the hint at the
 screen's edge (2026-12-24, "Under the mouse"), and the Market Analyzer's two lines on its card (2026-12-24, made to fit it).
 The scenes "a hover at the screen's edge" and "a verdict beside the labels" were written again on 2026-12-25, when labels began to stay over an open description: on the
-code of commit fdbe68f1, from before that change, with its `_boxes` (where descriptions lie) giving nothing."""
+code of commit fdbe68f1, from before that change, with its `_boxes` (where descriptions lie) giving nothing.
+"the debugger" was written again on 2026-12-26 by the code of that day: the empty slots of a player's shop in grey, and the page in the shop's line, are all that is new."""
 
 from __future__ import annotations
 
