@@ -1,0 +1,36 @@
+# Request: new accounts agree to the terms and read the privacy notice
+
+## What and why
+
+The owner asked on 26 December 2026:
+
+> We probably should have new accounts required to agree to a privacy policy in terms of service as well. You are free to draft those, and I'll look them over with a specialist who is familiar with those kinds of legal agreements.
+
+Today an account is made as soon as Discord sends somebody back. Nobody is asked anything, and nothing shows that a player knew the rules.
+
+## Product changes
+
+- Whoever signs in to the official site for the first time is asked, before anything else: one box for the terms, one for the privacy notice, and a button. "No" deletes the account that was just made.
+- An account whose owner never answers is deleted after 7 days.
+- The site keeps which version of each text a player accepted, and when. That goes with the account.
+- Existing accounts can be asked too, and everybody can be asked again after a change that matters. Both can be switched on, and are off.
+
+## Out of scope
+
+- The texts themselves. They are drafted elsewhere, and a lawyer sees them first.
+- Checking anybody's age beyond a box.
+- Any agreement on a copy that somebody else runs.
+- Putting it online.
+
+## Constraints
+
+- It works without JavaScript.
+- Nothing goes online before the owner and their specialist have approved the texts.
+- Migrations that are merged are never edited.
+- The privacy notice names what is newly kept.
+
+## References
+
+- `official-web-app/shared/sign-in.ts`: the sign-in and the deletion that exist.
+- `official-web-app/database/migrations/0004-feedback.sql`: how a table of ours goes with an account.
+- Drafts of both texts, which are not in the repository.
