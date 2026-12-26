@@ -34,7 +34,10 @@ over drawn shops, and read as the game's own pictures, and as Chrome sends them 
 3. **An empty slot looks like a row that does not read.** `_empty_under` (`player_shop.py:530-548`) asks for the whole place of the slot's picture in its empty
    colour, so an item over it, even in part, makes the list one or two rows longer. Over the text of an empty slot this happens only in a browser's pictures: there the
    hand is looked for beside the counts alone (`COUNTS`), so its black outline is taken for a letter.
-   *Found while building:* no check ended because of it. `ShopSlots.length` already keeps a page as long as it was seen to be, on the first page and on a last one.
+   One row too many ends no check, since `ShopSlots.length` keeps a page as long as it was seen to be. Two too many can: on a last page of two rows that was only seen so,
+   the hovered piece's check ended once the item was gone.
+4. **In a browser's pictures a pale box over a row's text ends the list there** (found by the spec's review). A box of the inventory's frame colour passes for the colour behind a sold row, the
+   row for a sold one without a word, and so for the end: one row in place of six, with the last row said to be in sight. It is so without any dragging.
 
 **The twelve real cuts today.** No count or price is wrong in any. In the game's own pictures none is too long. As a browser's pictures, eight of them (537, 627, 685,
 753, 754, 790, 792 and 833) are too long at some start, by one row or two.
@@ -43,7 +46,7 @@ over drawn shops, and read as the game's own pictures, and as Chrome sends them 
 
 1. No count is read short or wrong under a dragged item, in every player's shop, in the game's own pictures and in a browser's at its four starts, also at the
    list's four edges. Names, prices, bundles and sold marks stay as right as they are.
-2. A count or price that is not read never looks like a sale to the Market Analyzer, in the own shop and in others'.
+2. A count or price that a dragged item covers makes up no sale, in the own shop and in others', but for the two cases named under Risks.
 3. An item over an empty slot does not make the list look longer, and the checks and labels of its page stay.
 4. No row that has an item is ever taken for an empty one.
 
@@ -54,6 +57,9 @@ over drawn shops, and read as the game's own pictures, and as Chrome sends them 
 - **The window itself.** With the item or the hand over the coin beside the mesos, the window is not found, as today with the hand alone.
 - **A closed hand under the small mouse picture**, which the game's own pictures do not know (`reading/inventory` says so too).
 - **`slots._tinted` and `hovers.py`**, which another item changes now.
+- **What the owner does to their own stock.** A stack that they lower, or take out and put up again with fewer, is recorded as a sale also when every count reads right. Whether the shop is open would tell, and that
+  is the item `2026-12-26-the-own-shop-the-open-store-button-says-when-the-shop-is-open`.
+- **Sales recorded before.** False sales from short counts may be stored. They stay, and count in the sold values. Nothing looks for them or repairs them, since a stored sale does not say how it was read.
 
 ## Design
 
@@ -69,12 +75,18 @@ Above and on the right the hand is always inside.
 In a browser's pictures only a part of the window is searched, as the whole takes too long. That part grows from the counts' 48 columns to every place where a hand's item
 can touch a slot's picture.
 
-**When a slot is empty.** Two rules, each enough. Neither ever looks at a sold row's colours, so a sold row is never empty.
+**When a row counts as sold.** Unchanged for reading: when any pixel of its name line has the colour behind a sold row, exactly in the game's own pictures and nearly in a browser's. There a light pixel of the hand
+can have it too. The row is then read by a sold row's colours, in which the text of a row for sale is no text at all, so it is left unread, never read as sold. Two things follow, both new:
 
-- *The place of its picture is in sight*, as today: all of the empty colour, with the shop's darker line. New: a line of text whose first columns show only the row's
+- A row that counts as sold and shows no text is one that does not read, never the end of the list: the game draws an empty slot in the colours of a row for sale. That mends point 4.
+- Whether a slot is empty is always asked in the colours of a row for sale, whatever the row counts as. So the hand's light pixels cannot hide an empty slot, and a sold row, whose background fits nowhere then, is never empty.
+
+**When a slot is empty.** Two rules, and either is enough. Where the hand or its item touches the slot, both are asked.
+
+- *The place of its picture is in sight*, as today: all of the empty colour, with the shop's darker line from three rows above the slot, which an inventory's equal slot lacks. New: a line of text whose first columns show only the row's
   own colour has no text, since every name and price begins at the same column (`ROW_PEN`). So the hand's outline further right is no letter.
-- *The hand or a dragged item lies over that place.* Then what is left of it in sight must be empty, both lines must show nothing but the row's own colour outside the
-  covered place, and the price line must show more than 7 such columns together where even the shortest price, "1 for 1 mesos", has letters. No price has so wide a gap: its widest is
+- *The hand or a dragged item lies over that place.* Then what is left of it and of that line in sight must be empty, both lines must show nothing but the row's own colour outside the
+  covered place, and the price line must show more than 7 columns together that are in sight and of that colour in all 11 of its rows, where even the shortest price, "1 for 1 mesos", has letters. No price has so wide a gap: its widest is
   7 columns. The hand and its item are at most 41 columns wide and that price is 72, so some such part is always in sight.
 
 **The Market Analyzer.** An unread row says nothing about its place in `visits.change`, `news` and `confirmed`, and an item seen in fewer rows than before is not compared
@@ -88,18 +100,23 @@ through the half-strength item was left out for the same reason.
 1. **Counts.** For both closed hands, item pictures of `leafpeek/tables/item-pictures/` at half strength, and rows with counts of two and three digits, at places all over the counts of all six
    rows: the row's true count or no reading. In the game's own pictures, and from both kinds of Chrome at the four starts. The test fails on commit 177d8cf4.
 2. **Edges.** The same with the hand above, left of, right of and below the list, also where fewer than 8 of its pixels are inside the reader's area.
-3. **Names, prices, bundles, sold marks.** The same sweep over the rows' text gives the true value or none, for prices of one to seven digits, bundles above 1, shortened scroll names under a scroll of each tier, and sold rows.
-4. **Empty slots.** With the hand and an item over any empty slot, over its picture's place, its text or both, the reader gives exactly as many rows as the list has, and says that its last row is visible.
-5. **No row is lost.** In every picture of criteria 1 to 4 the reader never gives fewer rows than the list has.
+3. **Names, prices, bundles, sold marks.** The same sweep over the rows' text gives the true value or none, for prices of one to seven digits, bundles above 1, shortened scroll names under a scroll of each tier, and sold rows. Under the hand's light pixels a row for sale is never read as sold, nor a sold one as for sale.
+4. **Empty slots.** With no other window over the list, and with the hand and an item over any empty slot, over its picture's place, its text or both, the reader gives exactly as many rows as the list has, and says that its last row is visible.
+5. **No row is lost.** In every picture of criteria 1 to 4 the reader never gives fewer rows than the list has. Nor does it with another window over the rows' text, in the inventory's frame colour, a pale grey, a description's blue and the colour behind a sold row, with and without an item held there, and with the inventory's empty slots, drawn with their real dark line, where the shop's pictures are.
 6. **The twelve cuts.** Each gives the list's true number of rows, and each row's true values or none, as the game's own picture and as both kinds of Chrome's at the four starts. The implement round has a table of what each gives.
-7. **No sale.** Pictures of the own shop are read and given to the Market Analyzer in order: a list in plain view, then an item held over a count, a price or an empty slot for several pictures, then the list in plain view. No sale is recorded. A bundle
-   that really sells meanwhile is recorded once, when its count is in sight again. The same holds in another player's shop over two visits.
-8. **Checks and labels.** With a check on a row of the page, an item held over the empty slot below the last row, also from the first picture of the page on, ends no check, and the rows in sight keep their labels.
-9. **Time.** The reader's time for a picture, measured alone on the Mac before and after with the same script, grows by at most 3 ms in the game's own pictures and 10 ms in a browser's.
+7. **No sale.** Pictures of the own shop are read and given to the Market Analyzer in order: a list in plain view, an item held over a count, a price or an empty slot for two pictures, the plain list, the item for eight, the plain list. No sale is recorded. An item
+   over the 3 of 23 and one over 100 are among them, and record a sale on commit 177d8cf4. A bundle that really sells meanwhile is recorded once, when its count is in sight again. In another player's shop there are two visits, of which one shows the count only under the item.
+8. **Checks and labels.** With a check on a row of the page, an item held over the empty slot below the last row, also from the first picture of the page on, ends no check, and the rows in sight keep their labels. An item over two empty slots of a last page of
+   two rows, from its first picture on, ends no check either; that one fails on commit 177d8cf4.
+9. **Time.** The reader's time for a picture grows by at most 3 ms in the game's own pictures and 10 ms in a browser's: with nothing changed since the picture before, with the 12 rows below the area changing, and with the list changing, each with and without a hand.
+   The old and the new code are measured in turns, on a quiet computer, or the implement round says that it was not.
 10. The near tests pass, `leafpeek check-rules leafpeek/` exits 0, and `tcw validate` has no errors.
 
 ## Risks
 
+- **Two rare false sales stay**, as they are today. In the own shop: two stacks of one item at one price, of which the second was never read; the first is taken out, and the second is then taken for it, sold from. And two visits that each read only the other one of two such stacks. Both need a stack
+  that is never read before the other goes, so they are not mended here; the capability names them.
+- **A hand over an empty slot with a description beside it** can still make the list too long, as today: too little of the row is in sight then.
 - **Counts unread more often** in every player's shop while a closed hand is near them. The Market Analyzer and the Debugger keep the last reading.
 - **Time.** The area searched is wider, and its 12 rows below the window's area can show the moving game, so the search is done anew more often. Criterion 9 bounds it.
 - **A window at the picture's lower end**, with fewer than 12 rows below its area: the hand is then cut off there too, and may not be found. The older checks for part of a digit remain.

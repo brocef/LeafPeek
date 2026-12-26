@@ -555,7 +555,7 @@ def _row(window: np.ndarray, row: int, over: np.ndarray | None = None, texts: _T
     texts = texts or _texts(window, row)
     sold, price = texts.sold, texts.price
     name = _decided(texts.name, price=False) if texts.name else texts.name
-    if name == "" and price == "":
+    if name == "" and price == "" and not sold:  # an empty slot has the colours of a row for sale. In a browser's picture a pale box over the text of any row looks like a sold one with none
         return ""
     found = PRICE.fullmatch(price or "")
     x, y = SLOT[0], SLOT[1] + row * PITCH
@@ -583,8 +583,8 @@ def _empty_under(window: np.ndarray, row: int, over: np.ndarray | None) -> bool:
     (`_empty_beside`) what the hand and its item leave in sight shows it. `over`: where they are (`_hand_over`), or None. The hand's outline has the letters' black."""
     x, y, top = SLOT[0], SLOT[1] + row * PITCH, NAME_TOP + row * PITCH
     slot = window[y:y + slots.SIZE, x:x + slots.SIZE]
-    if over is not None and over[y:y + slots.SIZE, x:x + slots.SIZE].any():
-        return _empty_beside(window, row, over)
+    if over is not None and over[y:y + slots.SIZE, x:x + slots.SIZE].any() and _empty_beside(window, row, over):
+        return True
     if not slots.is_empty(slot) or np.abs(window[y - EDGE_ABOVE:y + slots.SIZE, x].astype(int) - EDGE).max() > (NEAR_EDGE if from_browser() else 0):
         return False
     for down in (top, top + PRICE_BELOW):
@@ -601,7 +601,7 @@ def _empty_under(window: np.ndarray, row: int, over: np.ndarray | None) -> bool:
 
 def _empty_beside(window: np.ndarray, row: int, over: np.ndarray) -> bool:
     """Whether a row has no item whose picture's place lies under the hand or the item it drags, wholly or in part (`over`): what is left of that place is empty and the
-    shop's own, both lines show nothing but the row's colour, and the price line shows that in more columns together than any gap in a price has, where even the
+    shop's own, both lines show nothing but the row's colour, and the price line shows that in all its 11 rows, in more columns together than any gap in a price has, where even the
     shortest price has letters. The hand and its item are at most 41 columns wide, so some such columns are always in sight."""
     x, y, top = SLOT[0], SLOT[1] + row * PITCH, NAME_TOP + row * PITCH
     its = np.s_[y:y + slots.SIZE, x:x + slots.SIZE]

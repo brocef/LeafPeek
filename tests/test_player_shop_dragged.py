@@ -212,3 +212,55 @@ def test_an_inventory_s_empty_slots_under_a_dragged_item_are_none_of_the_shop_s(
     for number, (top, left) in enumerate(some(product(range(230, 380, 12), range(-10, 60, 10)), way, 1, 9)):
         found = seen(dragged(pixels, ITEMS[number % len(ITEMS)], pointer.CARRIES[number % 2], top, left), way, number)
         assert len(found.rows) == 6 and found.rows[2:] == (None,) * 4, (top, left)
+
+
+# Another window over the list
+
+FRAME, GREY, BLUE = (247, 246, 245), (245, 245, 245), (110, 62, 60)  # the inventory's frame, a pale grey, and a description's blue
+
+
+@ways
+@pytest.mark.parametrize("held", [False, True], ids=["alone", "with an item held over the row above"])
+@pytest.mark.parametrize("colour", [FRAME, GREY, BLUE, player_shop.SOLD[1]], ids=["frame", "grey", "blue", "a sold row's"])
+def test_a_box_over_a_row_s_text_does_not_end_the_list(colour, held, way):
+    """In a browser's pictures a pale box passes for the colour behind a sold row, and the row for a sold one without a word. Its picture and count stay in sight."""
+    pixels, top = shop(FULL), ROOM + AT[1] + NAME_TOP + player_shop.PITCH
+    pixels[top - 6:top + 32, ROOM + AT[0] + player_shop.TEXT_X - 2:ROOM + AT[0] + player_shop.TEXT_X + player_shop.TEXT_WIDTH + 2] = colour
+    if held:
+        pixels = dragged(pixels, ITEMS[2], "closed", player_shop.SLOT[1] + 5, 20)
+    found = seen(pixels, way)
+    assert len(found.rows) == len(FULL) and found.rows[1] is None and not found.last_row_visible
+    assert [short(one) for one in found.rows[2:]] == [short(one) for one in seen(shop(FULL), None).rows[2:]]
+
+
+@ways
+def test_a_window_over_rows_and_an_item_held_there_lose_no_row(way):
+    """A pale window over the left or the right part of some rows, and an item dragged from it."""
+    clean, places = shop(FULL), some(product(range(170, 380, 14), range(-10, 150, 20)), way, 1, 9)
+    for number, (top, left) in enumerate(places):
+        pixels, colour = clean.copy(), (FRAME, GREY, BLUE)[number % 3]
+        x, y = ROOM + AT[0] + (-20, 40, 120)[number % 3], ROOM + AT[1] + 190 + 13 * (number % 5)
+        pixels[y:y + 100, x:x + 170] = colour
+        found = seen(dragged(pixels, ITEMS[number % len(ITEMS)], pointer.CARRIES[number % 2], top, left), way, number)
+        assert len(found.rows) == len(FULL), (number, top, left)
+
+
+@ways
+def test_an_empty_slot_in_sight_is_known_beside_a_hand_that_drags_nothing_and_under_a_description(way):
+    """The place where the hand would draw an item touches the slot, but the slot is all in sight. Only the text is hidden, so just the older rule can tell."""
+    pixels = shop(FULL[:3], None)
+    pixels[ROOM + AT[1] + 150:, ROOM + AT[0] + player_shop.TEXT_X + 2:ROOM + AT[0] + 260] = BLUE
+    top, left = player_shop.SLOT[1] + 3 * player_shop.PITCH + 10, player_shop.SLOT[0] + slots.SIZE + 2
+    found = seen(pasted(pixels, *hand("closed"), ROOM + AT[1] + top, ROOM + AT[0] + left), way)
+    assert len(found.rows) == 3
+
+
+@ways
+@pytest.mark.parametrize("sold", [False, True], ids=["for sale", "sold"])
+def test_the_hand_s_light_pixels_never_sell_a_row_nor_put_it_up_again(sold, way):
+    """In a browser's pictures some of them pass for the colour behind a sold row, and one such pixel in the name line makes the row count as sold: it is then not read."""
+    rows = [row("Moon Rock", 33333, 18, sold=sold)] * 6
+    places = [(NAME_TOP + down + player_shop.PITCH * (n % 6), left) for n, (down, left) in enumerate(product(range(-26, 6, 3), range(36, 205, 9)))]
+    wrong, right = sweep(rows, some(places, way, 1, 9), way)
+    assert not wrong, (len(wrong), wrong[:6])
+    assert right

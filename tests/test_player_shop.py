@@ -443,7 +443,7 @@ def test_an_empty_row_with_the_scroll_bar_s_thumb_covered_shows_only_the_end():
 
 def test_the_player_s_own_shop_scrolled_to_its_end_does_not_show_its_start():
     """m0-p2-dell-2-2026-12-03 frame 304: the owner's own shop scrolled to its end shows two rows of its list, then empty
-    ones; the pointer is over the scroll bar (and two of the empty ones, which are known to be so), but not over its thumb, which stands at the end."""
+    ones, which are no rows, also under the hand; the pointer is over the scroll bar (and two rows), but not over its thumb, which stands at the end."""
     path = data.recording_path("m0-p2-dell-2-2026-12-03") / "frames/000304.png"
     if not path.exists():
         pytest.skip("needs the owner's recording of their own shop")

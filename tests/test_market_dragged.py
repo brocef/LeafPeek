@@ -25,6 +25,7 @@ ROWS = [STONE, ELIXIR, SKIN]
 OVER_A_COUNT = [("closed-thumb-out", 82, 224, 6), ("closed", 98, 224, 12), ("closed-thumb-out", 61, 257, 17)]
 OVER_A_PRICE = [("closed", 5, 220, 60), ("closed-thumb-out", 40, 264, 90)]
 OVER_EMPTY_SLOTS = [("closed", 43, 268, 21), ("closed-thumb-out", 61, 300, 30), ("closed", 5, 290, 100)]
+OVER_TWO_EMPTY_SLOTS = ("closed", 4, 303, 25)  # the reader took both for rows once
 
 
 def values(rows, way, held=None, number=0, thumb=None):
@@ -59,8 +60,8 @@ def test_an_item_held_over_the_own_shop_is_no_sale(held, way):
     game, clean = Watched(), values(ROWS, way)
     under = values(ROWS, way, held)
     assert len(under["rows"]) == len(ROWS)
-    for value in (clean, under, clean, under, clean):
-        game.watch(value, 4)
+    for value, times in ((clean, 3), (under, 2), (clean, 3), (under, 8), (clean, 3)):  # two pictures in a row were enough for a sale
+        game.watch(value, times)
     assert game.analyzer.visits.open.own and game.sales() == {}
     assert game.store._db.execute("select count(*) from visits").fetchone() == (1,)
 
@@ -94,7 +95,7 @@ PIECES = [STONE, row("Blue Avenger", 1200000), ELIXIR]
 
 
 @ways
-@pytest.mark.parametrize("held", OVER_EMPTY_SLOTS)
+@pytest.mark.parametrize("held", [*OVER_EMPTY_SLOTS, OVER_TWO_EMPTY_SLOTS])
 @pytest.mark.parametrize("from_the_start", [False, True])
 @pytest.mark.parametrize("thumb, page", [(None, "top"), (player_shop.SCROLL_END, "bottom")], ids=["a short list", "a last page"])
 def test_an_item_held_over_an_empty_slot_ends_no_check_and_takes_no_label(thumb, page, from_the_start, held, way):
@@ -106,3 +107,17 @@ def test_an_item_held_over_an_empty_slot_ends_no_check_and_takes_no_label(thumb,
     for value in (under, clean, under):
         assert game.watch(value) == before
         assert [(check.name, check.spot, check.ended) for check in game.checks] == [("Blue Avenger", (page, 1), None)]
+
+
+@ways
+def test_a_check_made_while_a_last_page_was_only_seen_under_an_item_stays_when_the_item_goes(way):
+    """The item reaches over two empty slots from the page's first picture on. As two rows too many below two real ones they ended the check once the list was in plain sight:
+    the two real ones could have gone, and two unread ones moved up."""
+    game, last, pieces = Watched(), player_shop.SCROLL_END, [PIECES[1], STONE]
+    form, item, top, left = OVER_TWO_EMPTY_SLOTS
+    under = values(pieces, way, (form, item, top - player_shop.PITCH, left), thumb=last)
+    game.watch(under, 2, hover=mouse(0))
+    held = [(check.name, check.spot, check.ended) for check in game.checks]
+    assert held == [("Blue Avenger", ("bottom", 0), None)]
+    game.watch(values(pieces, way, thumb=last))
+    assert [(check.name, check.spot, check.ended) for check in game.checks] == held

@@ -1,5 +1,5 @@
 {
- "player-shops-20261219-123305/001.png": {"rows": [["Green Napoleon", 1, 1, 1249999, false], null, null, null, null, null], "scroll": 0, "title_read": true, "seller_read": true},
+ "player-shops-20261219-123305/001.png": {"rows": [["Green Napoleon", 1, 1, 1249999, false], null], "scroll": 0, "title_read": true, "seller_read": true},
  "player-shops-20261219-123316/009.png": {"rows": [["Blue Sauna Robe", 0, 1, 200000, true], ["Cat's Eye", 1, 1, 200000, false], ["Shoes Speed Scroll: Intermediate", 1, 1, 200000, false], ["Sky Blue Cat Beanie", 1, 1, 299999, false], ["Cat Soul", 1, 1, 6300000, false], ["Black Sunglasses", 1, 1, 500000, false]], "scroll": 0, "title_read": true, "seller_read": true},
  "player-shops-20261219-123316/010.png": {"rows": [["Screw", 0, 1, 96, true], ["Screw", 0, 1, 96, true], ["Screw", 0, 1, 96, true], ["Screw", 0, 1, 96, true], ["Dark Pilfer", 1, 1, 4999, false], ["Garnet Ore", 0, 1, 49, true]], "scroll": 0, "title_read": true, "seller_read": true},
  "player-shops-20261219-123316/027.png": {"rows": [["Gloves Attack Scroll: Intermediate", 0, 1, 2399999, true], null, null, null, null, ["Heavenpiercer", 1, 1, 45999, false]], "scroll": 0, "title_read": true, "seller_read": true},
