@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: 'Market Analyzer: the labels beside a shop''s rows stay while a description
+  lies over them, and an unknown row gets a "?"'
+stage: implement
+priority: high
