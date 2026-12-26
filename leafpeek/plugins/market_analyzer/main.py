@@ -86,7 +86,7 @@ from leafpeek.plugin import Area, Explains, Part, Plugin, Row, State, Text, Unre
 from leafpeek.plugins.market_analyzer import checks, groups, hovers, later, prices, verdict
 from leafpeek.plugins.market_analyzer.page import KEPT, Page
 from leafpeek.plugins.market_analyzer.store import Store, asked
-from leafpeek.plugins.market_analyzer.under_mouse import NAME_COVERED, WORDS, At, Seen, UnderMouse, codes, every_code, name_covered, not_read, numbers_unread, unread_box
+from leafpeek.plugins.market_analyzer.under_mouse import NAME_COVERED, At, Seen, UnderMouse, codes, every_code, name_covered, not_read, numbers_unread, unread_box
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
 from leafpeek.plugins.market_analyzer.visits import GONE, WRITE_EVERY, Visit, Visits, compare, own, row_of, rows_of
 from leafpeek.plugins.market_analyzer.worlds import counts_for
@@ -704,8 +704,11 @@ class Analyzer:
         self._checked, self._followed = looked, visit.checks
         rows = [row_of(raw) for raw in value.get("rows") or ()][:self.slots.length]  # without the empty places that a description covers
         number_of_list, self._list = self._list, self.slots.number
-        in_view = [i for i, plain in enumerate(value.get("text_in_view") or ()) if plain]  # missing from an older LeafPeek
-        ties = self._places.look(looked, rows, self._sight(state, area, len(rows), looked), in_view)
+        lines = value.get("text_in_view") or ()  # missing from an older LeafPeek
+        in_view = None if len(lines) < len(rows) else [i for i, whole in enumerate(lines[:len(rows)]) if whole]
+        plain = {i for i, row in enumerate(rows) if row is None and (value.get("covered") or ())[i:i + 1] in ((False,), [False])}
+        plain |= {i for i in in_view or () if rows[i] is None}
+        ties = self._places.look(looked, rows, self._sight(state, area, len(rows), looked), in_view, plain)
         now = self.clock()
         slots = self.slots
         visit.checks.see(rows, slots.pages == 1, [slots.spot(i) for i in range(len(rows))], now, slots.page if slots.read else None, slots.pages,
@@ -807,14 +810,14 @@ class Analyzer:
             under.miss(now, made, under.last is not None and places.waits(*under.last), holds, had)
 
     def _report(self, looked: float, state: State) -> dict[str, Any] | None:
-        """What a report says of the hover in the newest picture, read at `looked`: the code of the reason, also where the player is told none, with the page's words and what it
-        rests on. None without a description."""
+        """What a report says of the hover in the newest picture, read at `looked`: the code of the reason, also where the player is told none, and what it rests on. None without
+        a description. The host takes only the fields and codes that it knows (`SAID` and `REASONS` in leafpeek/host/readings_file.py)."""
         seen, under = self._places.seen, self._under
         if seen is None:
             box = unread_box(state.unread)
-            return None if box is None else {"at": looked, "reason": box, "words": " ".join(filter(None, WORDS[box][0]))}
+            return None if box is None else {"at": looked, "reason": box}
         reason = under.why or self._places.untold or ("needs_no_check" if not self._places.shown[0].needs_check else "row_has_its_check")
-        return {"at": looked, "reason": reason, "words": " ".join(filter(None, under.lines(state.time)[2:])), **seen}
+        return {"at": looked, "reason": reason, **seen}
 
     def _keeps(self, numbers: hovers.Numbers, row: ShopRow, spot: checks.Spot | None) -> bool:
         """Whether the row's check has all the numbers of the description, which must all have read."""

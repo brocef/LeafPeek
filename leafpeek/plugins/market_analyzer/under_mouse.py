@@ -14,7 +14,7 @@ from leafpeek.helpers.shop_slots import Spot
 from leafpeek.plugin import Unread
 from leafpeek.plugins.market_analyzer.checks import Check, kind, needs_hover
 from leafpeek.plugins.market_analyzer.hovers import (CHECKED, CHECKED_EARLIER, EDGE, HOLD_THE_END, KEPT, LIST_CHANGED, MOUSE_MOVED, PAGE_UNKNOWN, PAGE_UNREADABLE,
-                                                     ROW_ABOVE, ROW_COVERED, ROW_UNREADABLE, ROW_UNSURE, STATS_UNFIT, STATS_UNREAD, Numbers)
+                                                     ROW_ABOVE, ROW_COVERED, ROW_UNREADABLE, ROW_UNSURE, STATS_UNFIT, STATS_UNREAD, WINDOW_OVER, Numbers)
 from leafpeek.plugins.market_analyzer.later import Name, name_of
 from leafpeek.plugins.market_analyzer.page import stats_text
 from leafpeek.plugins.market_analyzer.visits import Row
@@ -37,6 +37,8 @@ WORDS = {  # the page's two lines, what is and what to do, and the overlay's one
                     "Hold the mouse on the right end of the row"),
     ROW_ABOVE: (("A row further up does not read: another window may lie over the list.", "If one does, move it off the list."),
                 "A row further up does not read: nothing is kept"),
+    WINDOW_OVER: (("Something lies over the end of a row: it may be another window.", "If it is one, move it off the list."),
+                  "Another window may lie over the list"),
     ROW_UNREADABLE: (("This row of the shop does not read, so nothing can be kept for it.", ""), "This row does not read, so nothing is kept"),
     PAGE_UNREADABLE: (("The shop's scroll bar does not read, so the row is not certain.", ""), "The scroll bar does not read: row not certain"),
     LIST_CHANGED: (("The list changed under the mouse.", "Move the mouse off the list for a moment."), "The list changed: move the mouse off it"),

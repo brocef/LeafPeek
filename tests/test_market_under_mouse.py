@@ -49,10 +49,11 @@ UNREAD = "Its stats did not read, so they are not kept."
 UNFIT = "Its stats, as read, fit no such item, so they are not kept."
 ABOVE = "A row further up does not read: another window may lie over the list. If one does, move it off the list."
 AT_ITS_END = "A row further up does not read: another window may lie over the list. Hold the mouse on the right end of the row."
+OVER_A_ROW = "Something lies over the end of a row: it may be another window. If it is one, move it off the list."
 UNREADABLE = "This row of the shop does not read, so nothing can be kept for it."
 NO_BAR = "The shop's scroll bar does not read, so the row is not certain."
 CHANGED = "The list changed under the mouse. Move the mouse off the list for a moment."
-OVERLAY = {ABOVE: "A row further up does not read: nothing is kept", AT_ITS_END: "Hold the mouse on the right end of the row", UNREADABLE: "This row does not read, so nothing is kept",
+OVERLAY = {OVER_A_ROW: "Another window may lie over the list", ABOVE: "A row further up does not read: nothing is kept", AT_ITS_END: "Hold the mouse on the right end of the row", UNREADABLE: "This row does not read, so nothing is kept",
            NO_BAR: "The scroll bar does not read: row not certain", CHANGED: "The list changed: move the mouse off it", COVERED: "Move the mouse off the list to read the row", PAGE: "Leave the list, then hold the row's right end", UNSURE: "Not sure which row: move up or down within it",
            EDGE: "Near the screen's edge: move the shop away", STILL: "Hold the mouse still for a moment", UNREAD: "Blue Avenger: its stats did not read",
            UNFIT: "Blue Avenger: its stats fit no such item", KEPT: None, CHECKED: "This row is checked already",
@@ -381,15 +382,14 @@ def test_kept_stays_when_the_piece_sells(game):
     says(game.see([*THREE[:2], avenger(sold=True), *THREE[3:]], seconds=0.1), KEPT)
 
 
-def test_a_row_that_never_reads_is_said_to_and_not_that_it_does_with_the_mouse_away(game):
+def test_a_row_that_never_reads_is_not_said_to_read_with_the_mouse_away(game):
     game.see(under(THREE, 2))
     game.see(under(THREE, 2))
     for hover in (mouse(2), mouse(2, 14), mouse(2, 18), mouse(2, at_edge=True), mouse(2, 30)):
         silent(game.see(under(THREE, 2, 3), hover))
-        says(game.see(under(THREE, 2, 3), hover), UNREADABLE)
-        game.see(under(THREE, 2), seconds=9)
-        game.see(under(THREE, 2))
-    says(game.rest(under(THREE, 2, 3), mouse(2, stats=None)), UNREAD, AVENGER[:1])
+        silent(game.see(under(THREE, 2, 3), hover))
+        silent(game.see(under(THREE, 2)))
+    silent(game.rest(under(THREE, 2, 3), mouse(2, stats=None)), (AVENGER[0], "Stats not read"))
     game.see(under(THREE, 2), seconds=9)
     says(game.rest(THREE, mouse(2, stats=None)), UNREAD, AVENGER[:1])  # it reads after all
     game.see(THREE)
@@ -403,11 +403,11 @@ def test_one_picture_without_the_row_says_nothing_yet(game):
 
 
 def test_two_rows_of_which_one_never_reads(game):
-    """The mouse can be on either, so the other one alone would make no check: only to move within the row helps."""
+    """The mouse can be on either, so the other one alone would make no check."""
     rows = [avenger(), avenger(900_000), *OTHERS[:4]]
     for _ in range(2):
         game.see(under(rows, 0))
-    says(game.rest(under(rows, 0, 1), mouse(0, 34)), UNSURE)
+    silent(game.rest(under(rows, 0, 1), mouse(0, 34)))
     says(game.rest(under(rows, 0, 1), mouse(1, 30)), COVERED)
 
 
@@ -1452,7 +1452,8 @@ def test_nor_when_the_bar_was_hidden_while_the_page_turned(game, between):
     game.now += 9
     game.see(first, bar=TOP)
     says(game.see(first, pointed(0, 10), bar=TOP), CHECKED)
-    silent(game.see(second if between != "nothing" else NOTHING, pointed(0, 10), bar=HIDDEN))
+    for _ in range(2):
+        silent(game.see(second if between != "nothing" else NOTHING, pointed(0, 10), bar=HIDDEN))
     told = game.see(second if between != "nothing" else NOTHING, pointed(0, 10), bar=HIDDEN)
     says(told, CHANGED) if between != "nothing" else silent(told)
     for _ in range(3):

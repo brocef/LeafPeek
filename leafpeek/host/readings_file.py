@@ -6,11 +6,13 @@ mistake."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import re
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from typing import Any
 
 import leafpeek
+from leafpeek.builtin.player_shop import ROWS
 from leafpeek.engine.analysis import NOT_NEEDED
 from leafpeek.engine.loop import KeptPicture
 from leafpeek.host.plugins import plain
@@ -19,11 +21,16 @@ FORMAT = 1
 # The value fields that hold other players' words, by value name. Any new reader of another player's text (a party list, chat)
 # adds its fields here (design 14.5); the player's own name, gains and items are kept, since reading them is what a report is about.
 WITHHELD = {"player_shop": ("title", "seller")}
+# Why the Market Analyzer made no check of a hover, or that it did (its `hovers.py` and `under_mouse.py`)
+REASONS = frozenset((
+    "kept", "checked", "checked_earlier", "row_covered", "page_unknown", "row_unsure", "hold_the_end", "row_above", "window_over", "row_unreadable", "page_unreadable",
+    "list_changed", "edge", "mouse_moved", "stats_unread", "stats_unfit", "name_covered", "no_name", "too_small", "one_picture", "no_row_can_be_it", "row_never_seen",
+    "needs_no_check", "row_has_its_check"))
 AREA_FIELDS = ("x", "y", "width", "height", "reason", "scale")
 
 
 def readings_file(kept: KeptPicture, about: str, readers: list[str], plugins: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """The contents of `readings.json`, its fields in the order docs/recordings.md gives. `plugins`: what each plugin says for a report, by its name."""
+    """The contents of `readings.json`, its fields in the order docs/recordings.md gives. `plugins`: what LeafPeek's own plugins say for a report, by their names, of which `_said` takes little."""
     height, width = kept.pixels.shape[:2]
     return {
         "format": FORMAT,
@@ -40,15 +47,32 @@ def readings_file(kept: KeptPicture, about: str, readers: list[str], plugins: Ma
         "accepted": _withhold({name: {"value": plain(a.value), "seconds_old": round(kept.time - a.read_at, 2), "visible": bool(a.visible)}
                                for name, a in kept.values.items()}),
         "withheld": [f"{name}.{field}" for name, fields in WITHHELD.items() for field in fields],
-        "plugins": {name: _aged(said, kept.time) for name, said in (plugins or {}).items()},
+        "plugins": {name: _said(said, kept.time) for name, said in (plugins or {}).items()},
     }
 
 
-def _aged(said: Any, taken: float) -> Any:
-    """A plugin's report with `seconds_old` in the place of `at`, when it saw what it speaks of, on the clock of the saved picture; below 0 for a newer picture."""
-    if not isinstance(said, Mapping) or not isinstance(said.get("at"), (int, float)):
-        return said
-    return {"seconds_old": round(taken - said["at"], 2), **{name: value for name, value in said.items() if name != "at"}}
+def _said(said: Any, taken: float) -> dict[str, Any]:
+    """Of a plugin's `report` only the fields below, each only where its value is of the kind given there: no text that a plugin made gets through, so no other player's name
+    can. `at`, when it saw what it speaks of, on the clock of the saved picture, becomes `seconds_old`: below 0 for a newer picture."""
+    if not isinstance(said, Mapping):
+        return {}
+    at = said.get("at")
+    aged = {"seconds_old": round(taken - at, 2)} if type(at) in (int, float) and abs(at) < 1e12 else {}
+    return {**aged, **{field: said[field] for field, fits in SAID.items() if field in said and fits(said[field])}}
+
+
+def _row_numbers(value: Any) -> bool:
+    return type(value) is list and len(value) <= ROWS and all(type(row) is int and 1 <= row <= ROWS for row in value)
+
+
+# What a report takes from a plugin, and what each value must be
+SAID: Mapping[str, Callable[[Any], bool]] = {
+    "reason": lambda value: type(value) is str and value in REASONS,
+    "stats_read": lambda value: type(value) is bool,
+    "mouse": lambda value: type(value) is str and value in ("hand", "box", "edge"),
+    "page": lambda value: value is None or (type(value) is str and re.fullmatch(r"top|bottom|[0-9]{1,3}", value) is not None),
+    "rows_in_question": _row_numbers, "rows_not_read": _row_numbers, "rows_with_text_in_view": _row_numbers,
+}
 
 
 def _withhold(entries: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:

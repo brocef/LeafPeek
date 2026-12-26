@@ -253,7 +253,7 @@ class PlayerShop:
     # One entry for each of `rows`: True for a row that was read though something certainly lies over the end of its price ("esos"). The game's
     # "To sell" dialog can lie so over a row with a short price. False for every other row, also for one that was not read
     price_end_covered: tuple[bool, ...] = ()
-    # One entry for each of `rows`, read or not: True where its two lines of text are wholly in plain view (`_text_in_view`), so that no window
+    # One entry for each of `rows`, read or not: True where its two lines of text are wholly in plain view (`_text_in_view`), but for the pointer's hand, so that no window
     # reaches over them. A row can read, and this be False: something then lies over the empty end of a line
     text_in_view: tuple[bool, ...] = ()
 
@@ -596,14 +596,16 @@ def _price_whole(texts: _Texts) -> bool:
     return texts.price == "" or (texts.price or "").endswith("mesos")
 
 
-def _text_in_view(window: np.ndarray, row: int, texts: _Texts) -> bool:
-    """Whether the row's name and price read as text, the price to its end, and both lines show over their whole width only the row's own ink and background. A window over any
-    column of them would show; one that lies only over the row's picture, left of them, does not."""
-    if not texts.name or not PRICE.fullmatch(texts.price or "") or not texts.price.endswith("mesos"):
-        return False
+def _text_in_view(window: np.ndarray, row: int, texts: _Texts, hand: np.ndarray | None) -> bool:
+    """Whether the row's name and price read as text, the price to its end, and both lines show over their whole width only the row's own ink and background, or the pointer's
+    `hand`, which is known. A window over any column of them would show; one that lies only over the row's picture, left of them, does not. In a browser's pictures the hand is
+    looked for only beside the counts, so elsewhere it is a cover like any other."""
     top, look = NAME_TOP + row * PITCH, SOLD if texts.sold else FOR_SALE
-    lines = (window[top + down:top + down + LINE, TEXT_X:TEXT_X + TEXT_WIDTH] for down in (0, PRICE_BELOW))
-    return all(bool((within(line, look[0]) | within(line, look[1])).all()) for line in lines)
+    lines = [np.s_[top + down:top + down + LINE, TEXT_X:TEXT_X + TEXT_WIDTH] for down in (0, PRICE_BELOW)]
+    # The hand may lie over the last letters of "mesos"
+    if not texts.name or not PRICE.fullmatch(texts.price or "") or not (texts.price.endswith("mesos") or (hand is not None and hand[lines[1]].any())):
+        return False
+    return all(bool((within(window[line], look[0]) | within(window[line], look[1]) | (False if hand is None else hand[line])).all()) for line in lines)
 
 
 def _lines_covered(window: np.ndarray, row: int, over: np.ndarray | None, texts: _Texts) -> bool | None:
@@ -665,8 +667,8 @@ def _whole_row(part: np.ndarray, over: np.ndarray | None) -> tuple[PlayerShopRow
     if found == "" or (found is None and _empty_under(window, 0, hand)):
         return None
     if found is None:
-        return None, _row_covered(window, 0, hand, texts), False, _text_in_view(window, 0, texts), tuple(came)
-    return found, None, not _price_whole(texts) and _lines_covered(window, 0, hand, texts) is True, _text_in_view(window, 0, texts), ()
+        return None, _row_covered(window, 0, hand, texts), False, _text_in_view(window, 0, texts, hand), tuple(came)
+    return found, None, not _price_whole(texts) and _lines_covered(window, 0, hand, texts) is True, _text_in_view(window, 0, texts, hand), ()
 
 
 def read_window(window: np.ndarray, unread: list[Unread] | None = None) -> PlayerShop:

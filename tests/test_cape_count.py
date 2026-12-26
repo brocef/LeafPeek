@@ -4,6 +4,7 @@ The list is cut from a report of the owner's: columns 0 to 230 and rows 150 to 4
 
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
 import cv2
@@ -15,6 +16,7 @@ from leafpeek import extend
 from leafpeek.builtin import player_shop, slots
 from test_inventory import write_count
 
+REPOSITORY = Path(__file__).parents[1]
 LIST = Path(__file__).parent / "fixtures" / "windows" / "shop-list-with-an-unread-cape.png"
 ROW = 3  # the cape's
 
@@ -101,3 +103,9 @@ def test_one_other_pixel_in_the_next_digit_s_place_leaves_the_count_unread():
             seen[y, x] = seen[y, x] ^ 1
             assert not slots._known_plain(seen, 5)
     assert slots._known_plain(slot, 5)
+
+
+def test_the_kept_pictures_are_in_an_installed_copy():
+    patterns = tomllib.loads((REPOSITORY / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]["package-data"]["leafpeek"]
+    packed = {path for pattern in patterns for path in (REPOSITORY / "leafpeek").glob(pattern)}
+    assert slots.ART and all(slots.TEMPLATES / name in packed for name in slots.ART)

@@ -34,6 +34,8 @@ from leafpeek.engine.subscriptions import RENAMED, Subscription
 from leafpeek.host.ui_parts import FARTHEST, LONGEST_BUTTON, LONGEST_ID, LONGEST_TEXT, Count, Wrong, check_explains, check_grouped, check_panel, check_shape, items_in, with_texts  # noqa: F401  (named here too)
 from leafpeek.plugin import Area
 
+OWN = Path(leafpeek.__file__).resolve().parent / "plugins"  # the folder of the plugins that come with LeafPeek
+
 log = logging.getLogger("leafpeek")
 PROTOCOL = 1
 SHORT_TITLE = 16  # letters of a `short_title`, the dock's name for a plugin
@@ -893,8 +895,9 @@ class Plugins:
         return None if None in said else frozenset().union(*said)
 
     def reports(self) -> dict[str, Any]:
-        """What each plugin that is on says for a report of development mode: the `report` in its drawing's `data` (docs/plugins.md), by the plugin's name."""
-        found = {plugin.manifest.name: plugin.drawing.data for plugin in self.all if plugin.on}
+        """What each of LeafPeek's own plugins that is on says for a report of development mode: the `report` in its drawing's `data`, by its name. No other plugin is asked,
+        since a report is shown to agents."""
+        found = {plugin.manifest.name: plugin.drawing.data for plugin in self.all if plugin.on and plugin.manifest.folder.resolve().parent == OWN}
         return {name: data["report"] for name, data in found.items() if isinstance(data, Mapping) and data.get("report") is not None}
 
     def silent(self) -> list[str]:
