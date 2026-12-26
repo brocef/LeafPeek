@@ -1,0 +1,10 @@
+## New
+
+- LeafPeek knows the world you play in, Windia or Zenith. It reads it when you choose a world and a channel, and keeps it until you log out. For this LeafPeek must be running before you log in, with the game at 1366 × 768. It does not read it at any other size
+  yet. Nothing that comes with LeafPeek uses the world yet, but the Debugger tells when it becomes known.
+- The log also says which channel you chose at login, when LeafPeek could tell. It is often not known for the channels 3 to 6 and 11 to 14, since the game's box "Connecting to server" lies over them.
+
+## For plugin authors
+
+- `state.values["server"]` is the world chosen at login. Its `visible` is always `False`, since it is read before the game. It is missing while the world is not known.
+- The new event `whereabouts_changed` tells when the world became known or was lost, with `server` and `channel`. `channel` is always `None` for now: LeafPeek cannot tell yet when a player changes the channel in the game.

@@ -13,7 +13,8 @@ each way to run LeafPeek.
 ## What is read, and when
 
 **While it runs with its plugins, LeafPeek reads what a plugin that is on needs.** It always reads the status bar and the minimap. It reads your inventory, NPC shops, players' shops, item descriptions and the gain
-messages only while a plugin that is on needs them, and "What is read" on the Overview says which are not read. It does look for where these windows are, also when it does not read them: so that the overlay can keep
+messages only while a plugin that is on needs them, and "What is read" on the Overview says which are not read. On the screens before the game it reads the world and the channel that you choose, and otherwise only which of the screens is shown: nothing of your login ID, and nothing of your characters. The world is given to your plugins, and
+LeafPeek's log gets one line with the world and the channel. It does look for where these windows are, also when it does not read them: so that the overlay can keep
 clear of them, and so that plugins know that one is open.
 
 With the Progression Tracker and the Market Analyzer on, as at first, everything is read. A plugin of somebody else that does not say what it needs gets everything too, and so do the commands `leafpeek events`,

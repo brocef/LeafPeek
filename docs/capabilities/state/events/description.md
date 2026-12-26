@@ -1,1 +1,1 @@
-As a developer, I receive value changes and framework events in a fixed order, and catch up from a snapshot if I fall behind.
+As a developer, I receive value changes and framework events in a fixed order, and catch up from a snapshot if I fall behind. One of them, `whereabouts_changed`, tells when the world the character is on became known or was lost.
