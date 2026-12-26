@@ -555,3 +555,17 @@ def test_no_recorded_picture_without_a_dot_is_taken_for_a_covered_description(na
         elif not d._dot().places(pixels):
             assert reading.reason == "not_open", path.name
     assert covered == (["000414.png"] if name == "sizes-lg-2026-12-03" else [])
+
+
+# The owner's pictures of 2026-12-25: worn earrings low on the screen, the hand over the dot and the whole name in view.
+MOVED_UP = ("description-moved-up-dot-covered-1", "description-moved-up-dot-covered-2")
+
+
+@pytest.mark.owner_data  # reads the owner's recordings
+@pytest.mark.parametrize("name", MOVED_UP)
+def test_a_description_moved_up_under_the_pointer_is_covered(name):
+    """Criterion 6: the game itself moved the description up, under the hand."""
+    if not data.recording_path(name).exists():
+        pytest.skip("needs the project owner's recordings")
+    reading = read(cv2.imread(str(data.recording_path(name) / "frames/000001.png")))
+    assert (reading.value, reading.reason) == (None, "covered")
