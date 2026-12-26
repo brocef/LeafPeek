@@ -172,21 +172,19 @@ class Learner:
                 self._plain[value.tab, *slot.place[:2]] = picture.copy()
             if pointed is not None and slot.place[:2] == pointed[0]:
                 if slot.name != pointed[1]:
-                    item = items.named(pointed[1], among=items.in_tab(value.tab))
                     band = slots.count_covered(slots.cooldown_top(picture))
-                    slot = replace(slot, name=pointed[1], count=slots.count(picture, cooldown=band, hand=hand(slot)), id=item.id if item else None, covered=None)
+                    slot = _pointed_at(slot, pointed[1], value.tab, slots.count(picture, cooldown=band, hand=hand(slot)))
                 done.append(slot)
                 continue
-            if slot.name in doubted:
+            if slot.name in doubted or not doubted.isdisjoint(slot.could_be):
                 hand(slot)  # it works out the mask
                 slot = inventory.unnamed(_window(pixels, corner), *slot.place[:2], masks[0])
             if slot.name is None and not slot.empty:
                 fingerprint = slots.fingerprint(picture)
                 if (top := slots.cooldown_top(picture)) is not None:  # a cooldown's band, which moves: its picture is never kept
                     found = {self.seen.named(f) for f, art in self.seen.pictures() if art is not None and slots.cooled_alike(picture, top, art)}
-                    if len(found) == 1 and (name := found.pop()) and (name := icons.name_in_tab(name, value.tab)):
-                        item = items.named(name, among=items.in_tab(value.tab))
-                        slot = replace(slot, name=name, count=slots.count(picture, cooldown=slots.count_covered(top), hand=hand(slot)), id=item.id if item else None, covered=None)
+                    if len(found) == 1 and (name := found.pop()):
+                        slot = inventory.called(slot, name, value.tab, slots.count(picture, cooldown=slots.count_covered(top), hand=hand(slot)))
                     done.append(slot)
                     continue
                 whole = _framed(pixels, x, y, FRAME)
@@ -201,11 +199,16 @@ class Learner:
                         shown = [name for name, large in self._large.items() if name not in self._matched and _shows(large, picture, solid)]
                         self.seen.picture(fingerprint, picture, shown[0] if len(shown) == 1 else None, spilled=not whole)
                         self._matched.update(shown if len(shown) == 1 else ())
-                if (name := self.seen.named(fingerprint)) and (name := icons.name_in_tab(name, value.tab)):
-                    item = items.named(name, among=items.in_tab(value.tab))
-                    slot = replace(slot, name=name, count=slots.count(picture, hand=hand(slot)), id=item.id if item else None, covered=None)
+                if name := self.seen.named(fingerprint):
+                    slot = inventory.called(slot, name, value.tab, slots.count(picture, hand=hand(slot)))
             done.append(slot)
         return replace(value, slots=tuple(done))
+
+
+def _pointed_at(slot: inventory.Slot, name: str, tab: str | None, count: int | None) -> inventory.Slot:
+    """The slot with the name that the description of the item under the mouse gives it, also where other items have its picture."""
+    item = items.named(name, among=items.in_tab(tab))
+    return replace(slot, name=name, count=count, id=item.id if item else None, covered=None, could_be=())
 
 
 def _large(pixels: np.ndarray, corner: tuple[int, int], item: Description) -> np.ndarray | None:
@@ -251,7 +254,7 @@ def name_learned(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Map
         done = []
         for slot in value.slots:
             x, y = slot.place[:2]
-            if slot.name in learned.doubted:  # another item was seen to have its picture
+            if slot.name in learned.doubted or not learned.doubted.isdisjoint(slot.could_be):  # another item was seen to have its picture
                 done.append(inventory.unnamed(window, x, y, hand()))
                 continue
             picture = window[y:y + slots.SIZE, x:x + slots.SIZE]
@@ -264,12 +267,11 @@ def name_learned(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Map
                 done.append(slot)  # as the reader has it, which left it unnamed when the mouse covers it
                 continue
             name = learned.named(fingerprint) if fingerprint is not None and not inventory.under_hand(picture, kept) else None
-            name = name and icons.name_in_tab(name, value.tab)
-            if name is not None:
-                item, over = items.named(name, among=items.in_tab(value.tab)), hand()
-                count = slots.count(picture, cooldown=slots.count_covered(top), hand=None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE])
-                slot = replace(slot, name=name, count=count, id=item.id if item else None, covered=None)
-            elif slot.name is not None:
+            if name:
+                over = hand()
+                slot = inventory.called(inventory.unnamed(window, x, y, over), name, value.tab, slots.count(
+                    picture, cooldown=slots.count_covered(top), hand=None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE]))
+            elif slot.name is not None or slot.could_be:
                 slot = inventory.unnamed(window, x, y, hand())
             done.append(slot)
     readings["inventory"] = Reading.of(replace(value, slots=tuple(done)))

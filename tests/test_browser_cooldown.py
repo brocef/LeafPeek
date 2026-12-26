@@ -26,8 +26,8 @@ from leafpeek.tables.seen import LearnedPictures, SeenItems
 REAL = Path(__file__).parent / "fixtures" / "cooldown"  # real slots on cooldown (crops.json)
 KEPT = [(items.pictured(f), art) for f, art in zip(*items._kept())]
 ROWS = [1, 4, 8, 12, 15, 17, 18, 22, 27, 31]
-# How many of the 700 kept pictures below are named at each start, and of the 300 counts read with the band from each row. At the starts that
-# are off, a little under what was measured on 2026-12-19 (668, 669 and 668 named), where a slot is compared with the pictures as Chrome sends them.
+# How many of the 707 kept pictures below are named at each start, and of the 300 counts read with the band from each row. At the starts that
+# are off, a little under what was measured on 2026-12-19 with one item less (668, 669 and 668 named), where a slot is compared with the pictures as Chrome sends them.
 NAMED = {(0, 0): 0.85 * 700, (1, 0): 660, (0, 1): 660, (1, 1): 660}
 COUNTED = {(0, 0): {1: 240, 12: 240, 18: 240}, (1, 0): {1: 285, 12: 279, 18: 245},  # measured: 291, 285, 253
            (0, 1): {1: 285, 12: 279, 18: 245}, (1, 1): {1: 285, 12: 279, 18: 245}}  # 291, 286, 252 and 291, 284, 249
@@ -91,7 +91,7 @@ def test_a_kept_item_under_a_band_is_named_as_itself_or_not_at_all(browser, star
             assert found in (None, name), (name, row, found)
             if row <= 18:
                 many, named = many + 1, named + (found is not None)
-    assert many == 700 and named >= NAMED[start]
+    assert many == 707 and named >= NAMED[start]
 
 
 @starts
@@ -112,7 +112,7 @@ def test_an_item_that_is_not_known_gets_no_other_item_s_name_under_a_band(browse
 
 @starts
 def test_a_kept_item_in_plain_view_is_named_as_itself_or_not_at_all(browser, start):
-    """Once without noise and six times with it. Two of the 100 are the boar teeth, which are never named. Lined up, two more are not: their
+    """Once without noise and six times with it. Two of the 101 are the boar teeth, which are never named. Lined up, two more are not: their
     colours change too much."""
     named = 0
     for seed in range(7):
@@ -120,7 +120,7 @@ def test_a_kept_item_in_plain_view_is_named_as_itself_or_not_at_all(browser, sta
             found = read(slot, start=start)[0]
             assert found in (None, name), (name, found)
             named += found is not None
-    assert named == 7 * (96 if start == LINED_UP else 98)
+    assert named == 7 * (97 if start == LINED_UP else 99)
 
 
 @pytest.mark.parametrize("start", STARTS[1:], ids=["row-off", "column-off", "both-off"])
@@ -142,7 +142,7 @@ def test_where_the_start_is_not_known_a_slot_is_compared_with_the_game_s_own_col
     monkeypatch.setattr(items, "_kept_sent", lambda _: pytest.fail("pictures as sent were used"))
     found = [(read(slot)[0], read(slot, start=LINED_UP)[0]) for slot in sent([art for _, art in KEPT], start)]
     assert all(unknown == lined_up for unknown, lined_up in found)
-    assert sum(unknown is not None for unknown, _ in found) == {(0, 0): 96, (1, 0): 87, (0, 1): 87, (1, 1): 80}[start]
+    assert sum(unknown is not None for unknown, _ in found) == {(0, 0): 97, (1, 0): 88, (0, 1): 87, (1, 1): 81}[start]
 
 
 def test_an_unknown_item_like_a_known_one_but_for_its_colour_is_not_named(browser):
@@ -180,7 +180,7 @@ def test_a_count_under_a_band_is_read_right_or_not_at_all(browser, row, start):
             name, count = read(slot, start=start)
             assert count in (None, int(text)), (name, text, count)
             right += count is not None
-    assert len(KEPT) == 100 and right >= COUNTED[start][row]
+    assert len(KEPT) == 101 and right >= COUNTED[start][row]
 
 
 def test_a_slot_of_the_last_column_is_named_though_the_window_cuts_it_off(browser):

@@ -71,11 +71,23 @@ def same_picture(name: str, other: str) -> bool:
 def name_in_tab(name: str, tab: str | None) -> str | None:
     """The name of an item that was recognised by its picture, or None when another item that goes in this tab of the inventory has the same
     picture. `tab`: as in `items.in_tab`; any item can be in the cash tab, and where the tab is not known."""
+    return None if any(_goes_in(item, tab) for others in _others(name).values() for item in filter(None, map(items.by_id, others))) else name
+
+
+def _goes_in(item: items.Item, tab: str | None) -> bool:
+    """Whether this tab of the inventory can hold this item. Any can be in the cash tab, and where the tab is not known."""
+    if tab in ("equip", "deco") and item.cash != (tab == "deco"):  # the Cash Shop's equipment is in the decoration tab, all other in the equip tab
+        return False
     among = items.in_tab(tab)
-    for others in _others(name).values():
-        for item in filter(None, map(items.by_id, others)):
-            if tab in ("equip", "deco") and item.cash != (tab == "deco"):  # the Cash Shop's equipment is in the decoration tab, all other in the equip tab
-                continue
-            if among is None or item.category in among:
-                return None
-    return name
+    return among is None or item.category in among
+
+
+@cache
+def could_be(name: str, tab: str | None) -> tuple[str, ...]:
+    """The names, sorted, that an item recognised by its picture as this one can have in this tab, when the picture does not say which
+    (`name_in_tab` gives None); empty when it does."""
+    if name_in_tab(name, tab) is not None:
+        return ()
+    ids = {i for found in items.all_named(name) for i in found.ids}
+    alike = ids.union(*_others(name).values())
+    return tuple(sorted({item.name for item in filter(None, map(items.by_id, alike)) if _goes_in(item, tab)}))

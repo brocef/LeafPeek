@@ -94,11 +94,11 @@ def test_a_picture_is_found_wherever_it_is_exact():
     assert Finder(picture).places(pixels) == [(30, 20), (288, 191)] and Finder(picture).places(pixels[:5]) == []
 
 
-# Written down by eye: the first view of three tabs. The Etc tab's first slot has 4 Torn Ledger Pages, whose picture nine other Etc items share.
+# Written down by eye: the first view of three tabs. The Etc tab's first slot has 4 Torn Ledger Pages, whose picture nine other Etc items share: no name, but its number.
 USE = {0: ("Mokbi Throwing Stars", 0), 5: ("Kumbi Throwing Stars", 44), 6: ("Kumbi Throwing Stars", 700), 9: ("Red Potion", 63), 11: ("Orange Potion", 100), 16: ("White Potion", 72),
        17: ("Orange Potion", 31), 18: ("Blue Potion", 35), 19: ("Warrior Potion", 9), 20: ("Magic Potion", 96), 21: ("Dexterity Potion", 54), 24: ("Arrows for Bows", 19),
        26: ("Pumpkin Pie", 411), 27: ("Pet Food", 74), 28: ("Return Scroll - Nearest Town", 15), 29: ("Return Scroll to Lith Harbor", 4)}
-ETC = {0: (None, None), 4: ("Bronze Ore", 100), 8: ("Iron Ore", 6), 9: ("Mithril Ore", 4), 10: ("Adamantium Ore", 46), 11: ("Silver Ore", 81), 12: ("Orihalcon Ore", 3), 13: ("Gold Ore", 80),
+ETC = {0: (None, 4), 4: ("Bronze Ore", 100), 8: ("Iron Ore", 6), 9: ("Mithril Ore", 4), 10: ("Adamantium Ore", 46), 11: ("Silver Ore", 81), 12: ("Orihalcon Ore", 3), 13: ("Gold Ore", 80),
        14: ("Bronze Ingot", 58), 15: ("Mithril Ingot", 9), 16: ("Adamantium Ingot", 17), 17: ("Silver Ingot", 35), 20: ("Garnet Ore", 29), 24: ("Opal Ore", 37), 26: ("Topaz Ore", 95), 28: ("Black Crystal Ore", 2)}
 EQUIP = {0: ("Blood Avarice", 1), 1: ("Blue Bamboo Hat", 1), 2: ("Mithril Maul", 1), 5: ("Niam", 1), 8: ("Eagle Crow", 1), 9: ("Blue Axe", 1), 26: ("Dark Avenger", 1), 29: ("Iron Dagger", 1)}
 

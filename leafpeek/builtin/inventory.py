@@ -45,7 +45,7 @@ NEAR = 12  # in a browser's pictures, colours within this of the game's are take
 
 @dataclass(frozen=True)
 class Slot:
-    """`name` is None for an empty slot, an item that LeafPeek could not name (`covered`), and one that the mouse or a description covers.
+    """`name` is None for an empty slot, an item that LeafPeek could not name (`covered`, `could_be`), and one that the mouse or a description covers.
     In a browser's pictures, one that the mouse covers only a little may be named (docs/items.md)."""
 
     name: str | None = None
@@ -58,6 +58,9 @@ class Slot:
     # item could not be named (it is not known or, in a browser's pictures, looks too much like another item, which a cooldown's band makes
     # more likely), None when neither is certain (`unnamed`). Compared, since the game state keeps the older of two equal values.
     covered: bool | None = None
+    # Only for a slot without a name whose picture several items of the tab have: their names, sorted (docs/items.md, "Pictures that several items
+    # share"). Its count is then read as a named slot's is.
+    could_be: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -111,10 +114,18 @@ def _slot(picture: np.ndarray, tab: str | None, hand: np.ndarray | None = None, 
             known = items.pictured(found[0])
     elif known is None and (cooldown := slots.cooldown_top(picture)) is not None:
         known = items.cooled(picture, cooldown)
-    if known is None or (known := icons.name_in_tab(known, tab)) is None:
+    if known is None:
         return Slot()
-    item = items.named(known, among=items.in_tab(tab))
-    return Slot(known, slots.count(picture, cooldown=slots.count_covered(cooldown), hand=hand), item.id if item else None)
+    return called(Slot(), known, tab, slots.count(picture, cooldown=slots.count_covered(cooldown), hand=hand))
+
+
+def called(slot: Slot, name: str, tab: str | None, count: int | None) -> Slot:
+    """The slot with what its picture says, which is this item's: the name, or the names it can have where other items of the tab have the
+    same picture."""
+    if (own := icons.name_in_tab(name, tab)) is None:
+        return replace(slot, name=None, count=count, id=None, could_be=icons.could_be(name, tab))
+    item = items.named(own, among=items.in_tab(tab))
+    return replace(slot, name=own, count=count, id=item.id if item else None, covered=None, could_be=())
 
 
 def unnamed(window: np.ndarray, x: int, y: int, over: np.ndarray | None) -> Slot:
@@ -154,7 +165,7 @@ def _whole_slot(part: np.ndarray, x: int, y: int, tab: str | None, over: np.ndar
     all it is told from. `over`: where the pointer's hand is over the part, or None. `start`: as for `nearest`. Its place is left out."""
     inside = np.s_[y:y + slots.SIZE, x:x + slots.SIZE]
     slot = _slot(part[inside], tab, None if over is None else over[inside], start)
-    return slot if slot.name or slot.empty else replace(unnamed(part, x, y, over), place=None)
+    return slot if slot.name or slot.empty else replace(slot, covered=unnamed(part, x, y, over).covered)
 
 
 class InventoryReader(Reader):
