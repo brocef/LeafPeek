@@ -16,6 +16,7 @@ from leafpeek.engine.glyphs import TEMPLATES
 from leafpeek.frames import pictures
 
 SIZE = (2560, 1440)
+NAMES = ("Preview", "Cash Inventory", "Item Inventory", "CART")
 PLACES = ((340, 112, 130, 46), (340, 758, 250, 52), (340, 1040, 250, 50), (2040, 155, 165, 70))  # left, top, width, height
 MATCH = 0.8  # of the correlation: 0.889 or more in every form in which a browser's picture can come, and 0.412 at most in 7,763 other pictures
 ENOUGH = 3  # marks of the four, so that the mouse pointer, or a cart that is open, can take one away
@@ -31,13 +32,19 @@ def _marks() -> tuple[tuple[np.ndarray, float], ...]:
     return tuple(found)
 
 
-def in_sight(pixels: np.ndarray) -> bool:
-    """Whether the picture shows the Cash Shop. Always False at another size, and where the game draws at another size inside the picture."""
+def scores(pixels: np.ndarray) -> list[float] | None:
+    """How alike each mark's place is to the mark. None for a picture of another size, or one that is not in colour and whole bytes."""
     if pixels.dtype != np.uint8 or pixels.ndim != 3 or pixels.shape[2] != 3 or (size := measured(pixels)) is None or size[:2] != SIZE:
-        return False
-    scale, found = size[2], 0
+        return None
+    scale, found = size[2], []
     above = pixels.shape[0] // scale - SIZE[1]  # a browser's title bar
     for (x, y, width, height), mark in zip(PLACES, _marks()):
         piece = pixels[scale * (above + y):scale * (above + y + height), scale * x:scale * (x + width)]
-        found += like(halved(piece) if scale == 2 else piece, mark) >= MATCH
-    return found >= ENOUGH
+        found.append(like(halved(piece) if scale == 2 else piece, mark))
+    return found
+
+
+def in_sight(pixels: np.ndarray) -> bool:
+    """Whether the picture shows the Cash Shop."""
+    found = scores(pixels)
+    return found is not None and sum(score >= MATCH for score in found) >= ENOUGH

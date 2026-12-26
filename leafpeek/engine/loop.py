@@ -336,7 +336,7 @@ class Engine:
         if (window := readings.get("channel_window")) is not None and window.reason == "not_open":
             self._logged = None
         # Only where pictures without a status bar end the world, and only while one is known
-        in_shop = (known and not fills and not game and book is None and where.server is not None and (seen.parts is None or seen.parts.places is None)
+        in_shop = (known and not fills and not game and book is None and not seen.again and where.server is not None and (seen.parts is None or seen.parts.places is None)
                    and cash_shop.in_sight(seen.pixels))
         if where.see(seen, shown, game, known, fills, self._look(seen, readings), in_shop):
             log.info("world %s, %s", where.server, "chosen at login; which channel could not be told" if where.channel is None else f"channel {where.channel} chosen at login")

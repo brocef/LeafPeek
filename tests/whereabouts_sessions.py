@@ -130,7 +130,7 @@ class Evening:
             else:  # the Cash Shop
                 self.dark(0.5, 1.0)
                 self.shows(None, 0.5, 40.0, bright=True, shop=True)
-                if self.random.random() < 0.1:  # the connection is lost there
+                if self.random.random() < 0.3:  # the connection is lost there
                     self.shows(None, 1.0, 1.5)
                     return self.login
                 self.dark(0.5, 1.0)
@@ -171,9 +171,10 @@ class Evening:
             self.bright(0.3, 3.0, self.channel)
 
 
-def pictures(evening: Evening, random: Random, stalls: bool):
+def pictures(evening: Evening, random: Random, stalls: bool, longest: int = 15):
     """Each observation, what the reader says of it, whether it has the status bar, whether its size is known, what is true then, what the picture shows of play, and whether it is a
-    whole one of the Cash Shop. `stalls`: a browser's share gives nothing new for a while, and its page sends the last picture again each second, also each black one like the last."""
+    whole one of the Cash Shop. `stalls`: a browser's share gives nothing new for a while, and its page sends the last picture again each second, also each black one like the last,
+    for `longest` seconds at most. When those are more than 15, many stalls begin in the Cash Shop."""
     a_second, gaps, less = random.uniform(1, 10), random.choice([0, 0.02, 0.1]), random.random() < 0.2
     sizes = random.random() < 0.1
     now, extra, at, whole, last, known, until = random.random(), 0.0, 0, None, None, True, 0.0
@@ -205,8 +206,9 @@ def pictures(evening: Evening, random: Random, stalls: bool):
         yield Observation(time, None, PIXELS, None, again, parts), None if in_part or not known else shown, true.game and with_bar, known, true, look, true.shop and known and not in_part
         last = at
         now += random.uniform(0.8, 1.2) / a_second
-        if random.random() < gaps:
-            if random.random() < 0.3:  # minimized: the player can do nothing meanwhile
+        in_shop = stalls and longest > 15 and true.shop and not in_part and random.random() < 0.2
+        if in_shop or random.random() < gaps:
+            if not in_shop and random.random() < 0.3:  # minimized: the player can do nothing meanwhile
                 begun, moving = time, 1 / a_second
                 for step in range(int(random.uniform(0.2, 0.8) / moving)):  # as on a Mac, the window shrinks and has odd sizes
                     time += moving
@@ -218,8 +220,8 @@ def pictures(evening: Evening, random: Random, stalls: bool):
                     time += moving
                     yield Observation(time, None, PIXELS, None), None, False, False, true, None, False
                 extra += time - begun
-            elif stalls and not in_part and random.random() < 0.5:
-                for step in range(1, random.randint(2, 15)):
+            elif in_shop or stalls and not in_part and random.random() < 0.5:
+                for step in range(1, random.randint(2, longest)):
                     yield Observation(time + step, None, PIXELS, None, True), shown if known else None, true.game, known, None, None, true.shop and known
                 now += step
             else:
@@ -230,7 +232,8 @@ def pictures(evening: Evening, random: Random, stalls: bool):
                 now += gap
 
 
-def count(seed: int, sessions: int, make, stalls: bool = False, large: bool = False, anywhere: bool = False, resizes: float = 0.0) -> Counter:
+def count(seed: int, sessions: int, make, stalls: bool = False, large: bool = False, anywhere: bool = False, resizes: float = 0.0,
+          longest: int = 15) -> Counter:
     """Of so many evenings: those with a wrong world or a wrong channel (the engine logs it once, on entering), how many pictures of play had the world, and
     how often it was lost without need: the player was still in it, or on the way to another character. `large`: pictures of 2560 x 1440, which never show a ring; and at some moment of play the
     game takes another size inside them, so that no screen before play is recognised from then on. `anywhere`: at any moment, not only in play.
@@ -241,7 +244,7 @@ def count(seed: int, sessions: int, make, stalls: bool = False, large: bool = Fa
         where, wrong, before = make(), set(), None
         elsewhere, moment, change = False, random.uniform(0, 200), Random(f"size {seed} {number}")
         size_until = 100.0
-        for seen, shown, game, known, true, look, shop in pictures(Evening(random), random, stalls):
+        for seen, shown, game, known, true, look, shop in pictures(Evening(random), random, stalls, longest):
             if large:
                 if not resizes:
                     elsewhere = elsewhere or (game or anywhere) and seen.pixels is not None and seen.time > moment

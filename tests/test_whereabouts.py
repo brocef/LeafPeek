@@ -562,14 +562,29 @@ def test_long_without_the_game_at_2560_by_1440_loses_the_world(player):
 
 
 def test_the_cash_shop_keeps_the_world_and_not_the_channel(player):
-    """Also for a minute, and a picture sent again counts. Afterwards the 5 seconds begin anew."""
+    """Also for a minute. Afterwards the 5 seconds begin anew."""
     player.plays()
     for _ in range(4):
         player.show(LARGE_GAME)
-    for again in [False] * 200 + [True] * 40:
-        assert player.show(SHOP, again=again)[0] == "Windia"
+    for _ in range(240):
+        assert player.show(SHOP)[0] == "Windia"
     assert player.known == WORLD
     assert [player.show(LARGE_GAME) for _ in range(21)] == [WORLD] * 20 + [UNKNOWN]
+
+
+def test_a_picture_of_the_cash_shop_that_is_sent_again_does_not_keep_the_world(player):
+    """A browser's share that stalls sends it each second, while the player can log in to another world."""
+    player.plays()
+    for _ in range(12):
+        player.show(SHOP)
+    assert [player.show(SHOP, after=1, again=True) for _ in range(6)] == [WORLD] * 5 + [UNKNOWN]
+    assert player.show(SHOP) == player.show(GAME) == UNKNOWN
+
+
+def test_a_picture_of_another_size_during_the_visit_does_not_keep_the_world(player):
+    """The size cannot be changed in the Cash Shop (the owner, 2026-12-26), so whoever shows another one may have left it."""
+    player.plays().show(SHOP)
+    assert [player.show(ELSEWHERE)[0] for _ in range(6)] == ["Windia"] * 5 + [None]
 
 
 def test_the_cash_shop_seen_too_late_does_not_keep_the_world(player):
@@ -651,7 +666,7 @@ def test_made_up_evenings_at_2560_by_1440_never_give_a_wrong_world_in_play_nor_a
 
 
 def test_made_up_evenings_whose_size_changes_also_in_the_cash_shop_never_give_a_wrong_world_in_play():
-    """There and back, every 15 seconds on average, with visits that end at the login too."""
+    """There and back, every 15 seconds on average, with visits that end at the login too. Without a share that stalls."""
     found = whereabouts_sessions.count(6, 1500, Whereabouts, large=True, resizes=15.0)
     assert found["wrong world in play"] == found["channel wrong in a picture of play"] == 0 and found["wrong world"] <= 2
     without = whereabouts_sessions.count(6, 1500, Blind, large=True, resizes=15.0)
@@ -663,6 +678,23 @@ class Blind(Whereabouts):
 
     def see(self, *given):
         return super().see(*given[:6])
+
+
+class Trusting(Whereabouts):
+    """A rule that also takes a picture sent again for the Cash Shop in sight."""
+
+    def see(self, seen, shown, game, known, fills, look, cash_shop):
+        entered = super().see(seen, shown, game, known, fills, look, cash_shop)
+        if cash_shop and seen.again and self._playing and self.server is not None:
+            self._told_at = seen.time
+        return entered
+
+
+def test_made_up_evenings_in_a_share_that_stalls_in_the_cash_shop():
+    """For up to a minute, in which the player can log in to another world. The game's own bar sent again gives wrong worlds too, as before."""
+    now, before, trusting = (whereabouts_sessions.count(7, 3000, rule, stalls=True, large=True, resizes=60.0, longest=60) for rule in (Whereabouts, Blind, Trusting))
+    assert now["wrong world in play"] <= before["wrong world in play"] < trusting["wrong world in play"]
+    assert now["wrong world"] <= before["wrong world"]
 
 
 @pytest.mark.parametrize("large", [False, True])
@@ -1232,6 +1264,7 @@ def test_the_cash_shop_is_looked_for_only_when_that_can_matter(shown, monkeypatc
     shown.show(LARGE_GAME, SHOP)  # no world is known
     shown.show(large(grid(27)), large(grid(27)), large(CHARACTERS), LARGE_BAR)
     shown.show(LARGE_GAME, parts=Parts(None, False, {"status_bar": (0, 660, 1280, 60)}))
+    shown.show(SHOP, again=True)
     shown.show(BLACK, GAME)  # at 1366 x 768 the world has no such limit
     assert not asked
     shown.show(LARGE_GAME)
