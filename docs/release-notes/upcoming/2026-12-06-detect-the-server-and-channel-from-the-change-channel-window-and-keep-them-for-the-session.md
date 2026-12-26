@@ -9,6 +9,7 @@
 - The Market Analyzer keeps the worlds apart. The prices it shows are of the world you are on, since you cannot buy in the other one. While it does not know your world, it shows those of the world in which you last visited a shop with the world known.
 - A shop that you visited before this version goes on with its earlier visits, its noticed sales and the pieces you hovered, whether the world was known then or not. Two sellers of the same name in Windia and in Zenith are now two shops.
 - Shops you visited before this version have no world on record. Until you see such a seller again with the world known, their prices count in both worlds. So if you trade in Windia and in Zenith, prices can still be mixed for some days.
+- `leafpeek price` takes its prices from the world of the last recorded shop whose world is known.
 
 ## For plugin authors
 

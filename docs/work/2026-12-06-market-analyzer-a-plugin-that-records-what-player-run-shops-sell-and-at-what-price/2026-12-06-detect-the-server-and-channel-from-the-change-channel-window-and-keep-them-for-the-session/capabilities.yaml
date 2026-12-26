@@ -5,6 +5,7 @@ changed:
   - leafpeek.capabilities/state/values
   - leafpeek.capabilities/state/events
   - leafpeek.capabilities/plugins/market-analyzer
+  - leafpeek.capabilities/tools/price
 removed: []
 taxonomy:
   new:
