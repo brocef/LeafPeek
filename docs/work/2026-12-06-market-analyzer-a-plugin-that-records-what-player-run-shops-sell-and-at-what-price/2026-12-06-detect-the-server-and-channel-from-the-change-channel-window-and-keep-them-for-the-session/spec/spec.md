@@ -291,6 +291,8 @@ Each of these takes the more careful way, but for the first and the third, witho
 - **A very short look at the characters** can pass between two pictures at 1 or 2 a second. The channel from before then stays, inside the engine only. It matters for part B too. The two real switches showed the characters for 2 seconds or more.
 - **Pictures sent in parts** (`--less`) have a whole one only every 2 to 5 seconds. The world is then mostly lost at a change of character.
 - **Another client shared from a browser** within 5 seconds has the same window number, 0, so it is taken for the same game, and keeps the world of the one before.
+- **The game at a smaller size inside a whole screen of 1366 × 768.** If the game changes to a smaller size in full screen there, the login is drawn at a size that is not recognised, and the old world can stay after another was chosen. Seen with made-up pictures only; how the real game draws
+  these screens there was never recorded. At 2560 × 1440, a common whole screen, pictures that show nothing known end the world after a limit (`fills` in `leafpeek/engine/whereabouts.py`). At 1366 × 768 that would lose the world in ordinary play whenever the status bar is covered for longer.
 - **A longer name with a wide space** (more than about 15 pixels) before its next letter would still read as the known one.
 
 ## Open questions, for the owner
