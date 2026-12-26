@@ -17,7 +17,7 @@ shortened name's last dot, or a price's "m", right against a cover with no outli
 letter right against any cover leaves the line unread. A price needs no more than the "m", since nothing but "mesos" stands
 after the digits: all of them are in sight then, and the commas must stand where they belong. The title (black on white) and
 the seller's name (white, centred, on a blue that darkens down the line) are read the same way: anything but their ink and
-background, or ink at the end of their box (and, for the centred name, its start, but see `LONGEST_NAME`; for the title, anywhere in its
+background, or ink at the end of their box (and, for the centred name, its start, unless it is whole, see `LONGEST_NAME`; for the title, anywhere in its
 last `TITLE_END` columns, as its white goes on past the part read), leaves them unread (None). A cover of exactly the background's
 colour cannot be seen that way, so each must also begin where the game puts it: the title's first letter at `TITLE_PEN`, the
 seller's name centred as the game centres it (see `SELLER`), and a row's two lines at `ROW_PEN`, whether or not something covers
@@ -91,7 +91,7 @@ from leafpeek.builtin.gain_messages import font, item_name, shop_texts, with_cap
 from leafpeek.engine import colours
 from leafpeek.engine.colours import within
 from leafpeek.engine.find import Finder
-from leafpeek.engine.glyphs import TEMPLATES
+from leafpeek.engine.glyphs import TEMPLATES, per_set
 from leafpeek.engine.kept import kept
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, Reasons, Unread, ValueDefinition, _frame, from_browser
 from leafpeek.frames import pictures
@@ -133,11 +133,16 @@ SELLER = (137, 13, 85)  # its top, left and width: white text, centred, on dark 
 # allowed, as nothing shows whether a character name can hold them. A name where `with_capital_i` cannot choose between I and l
 # is read with l, as the font reads it: the Market Analyzer compares sellers exactly, and the same pixels always give the same
 # reading, so the shop is recorded under one name.
-# A name with ink in the box's first or last two columns could go on past the box, and what is in view would be another name. Only when all the
-# letters that a character's name can have are in view, and the box's last column is empty, so that the last one is whole, is nothing hidden.
-# They must be letters and digits, since a shortened name could end in "...". So a name that ends in ".." is not read anywhere in the box; none of
-# the 704 sellers read in stored pictures holds a sign. The first shop with such a wide name was seen on 2026-12-23: its name has advance 84,
-# and nothing of it is cut off.
+# The game centres a name that is wider than the box too: one of advance 87, seen on 2026-12-26, begins at column -1, and its ink fills the box from
+# the first column to the last. A wider one loses ink at its ends, and what is in view could be another name. Three rules keep that out:
+# - A name with ink in the box's first or last two columns is read only with as many letters as a character's name can have, all in view. They must be
+#   letters and digits, since a shortened name could end in "...". So a name that ends in ".." is not read anywhere in the box; none of the 704 sellers
+#   read in stored pictures holds a sign.
+# - Its first and last letter must be whole. A wider letter in the place of one of them moves the whole name to the left, so a name cut at one end alone
+#   is not where its centre says. Only one cut at both ends can pass: "d...m" looks like "l...n". `_may_be_cut` draws those (about 1 in 900 of the
+#   names whose ink ends in the last column).
+# - A name of two letters fewer, or shorter, leaves room for one more at each end. Just out of sight, they leave a name of advance 83, two less than the box.
+# That no name has more than 12 letters was found in no source; the owner's record of 65 sellers has names of 4 to 12.
 LONGEST_NAME = 12
 # Anything else in the box leaves the seller unread, and with it the shop unrecorded. The seller's own character stands above the box, and what
 # it holds or wears (a bag, a weapon, a sparkle) can hang down over the name in every picture of the shop: 4 of 64 shops on 2026-12-19. Such
@@ -417,21 +422,45 @@ def _text(ink: np.ndarray) -> tuple[str, int] | None:
     return texts[0], first - font().glyphs[texts[0][0]].before  # a reading never begins with a space
 
 
+@per_set
+def _cut_alike() -> tuple[dict[str, tuple[str, ...]], dict[str, tuple[str, ...]]]:
+    """For each letter, itself and the wider ones that look the same once their left part is cut off, and those that do once their right part is."""
+    inks = {c: g.ink[:, :int(np.flatnonzero(g.ink.any(axis=0))[-1]) + 1] for c, g in font().glyphs.items() if c != " "}  # without the f's empty last column
+    left, right = ({c: tuple(o for o, wide in inks.items() if wide.shape[1] >= ink.shape[1] and np.array_equal(part(wide, ink.shape[1]), ink))
+                    for c, ink in inks.items()}
+                   for part in (lambda wide, width: wide[:, -width:], lambda wide, width: wide[:, :width]))
+    return left, right
+
+
+def _may_be_cut(name: str, ink: np.ndarray) -> bool:
+    """Whether another name, with a wider first or last letter that the box's edge cuts off, gives the same ink (see `LONGEST_NAME`)."""
+    width, room = ink.shape[1], 50  # columns drawn left of the box
+    left, right = _cut_alike()
+    for first in left[name[0]]:
+        for last in right[name[-1]]:
+            other = first + name[1:-1] + last
+            drawn = font().draw(other, width=width + 2 * room, start=room + (width - font().advance(other)) // 2)
+            if other != name and np.array_equal(drawn[:, room:room + width], ink):
+                return True
+    return False
+
+
 def _only(ink: np.ndarray, background: np.ndarray, centred: bool = False, end: int = 2, start: int | None = None,
           as_read: bool = False) -> str | None:
     """The text with this ink, "" when there is none, or None when any pixel is neither ink nor background, or there is ink in
     the area's last `end` columns (it may go on past them), or, with `start`, its first letter's space does not begin at that
-    column (its beginning may be covered by something of the background's colour). Centred text (the seller's name) must also
-    keep its first two columns empty, or have `LONGEST_NAME` letters or digits and only the last column empty, begin where the game centres
-    it, hold no space and not end in ".." (see `SELLER`); when `with_capital_i`
+    column (its beginning may be covered by something of the background's colour). Centred text (the seller's name) may have ink in its first or
+    last two columns when it has `LONGEST_NAME` letters or digits, all of them whole; it must begin where the game centres
+    it, hold no space, not end in ".." and leave no room for a letter out of sight at each end (see `SELLER` and `LONGEST_NAME`); when `with_capital_i`
     cannot choose between I and l in it, it is returned as the font reads it, with l, where other text is None. With
     `as_read`, the text is returned as the font reads it, every capital I as l, for the caller to decide (`_row_line`)."""
     at_an_edge = bool(ink[:, -end:].any() or (centred and ink[:, :2].any()))
-    if not (ink | background).all() or (at_an_edge and (not centred or ink[:, -1].any())):
+    if not (ink | background).all() or (at_an_edge and not centred):
         return None
     if not ink.any():
         return ""
-    found = _text(ink)
+    # the f is stored with an empty last column, which can stand just past the box
+    found = _text(np.pad(ink, ((0, 0), (0, 1))) if centred else ink)
     if found is None and centred:
         _refusals.add(unmatched=True)
     if found is None or (start is not None and found[1] != start):
@@ -445,6 +474,8 @@ def _only(ink: np.ndarray, background: np.ndarray, centred: bool = False, end: i
         return raw
     if centred and (begins != (ink.shape[1] - font().advance(raw)) // 2 or " " in raw):
         _refusals.add()
+        return None
+    if centred and (_may_be_cut(raw, ink) if at_an_edge else len(raw) <= LONGEST_NAME - 2 and font().advance(raw) >= ink.shape[1] - 2):
         return None
     decided = with_capital_i(raw)
     return raw if centred and decided is None else decided
