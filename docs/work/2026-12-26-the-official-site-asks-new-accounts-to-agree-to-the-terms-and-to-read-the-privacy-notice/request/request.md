@@ -11,7 +11,7 @@ Today an account is made as soon as Discord sends somebody back. Nobody is asked
 ## Product changes
 
 - Whoever signs in to the official site for the first time is asked, before anything else: one box for the terms, one for the privacy notice, and a button. "No" deletes the account that was just made.
-- An account whose owner never answers is deleted after 7 days.
+- An account whose owner never answers stays and can use nothing. (Until 2026-12-26 this said "is deleted after 7 days"; two reviews of the spec showed that such a deletion could reach players.)
 - The site keeps which version of each text a player accepted, and when. That goes with the account.
 - Existing accounts can be asked too, and everybody can be asked again after a change that matters. Both can be switched on, and are off.
 
