@@ -1,0 +1,7 @@
+tcw-version: 4.4.2
+title: A settings file or the learned items that another program has open for a moment
+  are read again and never taken for damaged
+stage: implement
+priority: medium
+effort: low
+complexity: medium

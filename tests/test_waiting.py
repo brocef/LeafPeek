@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import os
 import threading
@@ -10,6 +11,7 @@ import time
 import pytest
 
 import conftest
+from held_file import held_by_windows
 from waiting import held, until
 
 
@@ -126,16 +128,9 @@ def test_any_other_error_of_a_condition_comes_through_at_once(error):
 
 @pytest.mark.skipif(os.name != "nt", reason="only Windows refuses a file that another program has open for itself alone")
 def test_until_waits_for_a_file_that_windows_really_refuses(tmp_path):
-    import ctypes
-    from ctypes import wintypes
-
-    file = tmp_path / "settings.yaml"
+    file, holding = tmp_path / "settings.yaml", contextlib.ExitStack()
     file.write_text("new", encoding="utf-8")
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.CreateFileW.restype, kernel32.CloseHandle.argtypes = wintypes.HANDLE, (wintypes.HANDLE,)
-    read, nobody_else, existing = 0x80000000, 0, 3
-    held_open = kernel32.CreateFileW(str(file), wintypes.DWORD(read), nobody_else, None, existing, 0, None)
-    assert held_open != wintypes.HANDLE(-1).value, ctypes.get_last_error()
+    holding.enter_context(held_by_windows(file))
     refused = []
 
     def condition():
@@ -144,8 +139,9 @@ def test_until_waits_for_a_file_that_windows_really_refuses(tmp_path):
         except PermissionError:
             refused.append(1)
             if len(refused) == 2:
-                kernel32.CloseHandle(held_open)
+                holding.close()
             raise
 
-    until(condition, 10, "the file can be read again")
+    with holding:
+        until(condition, 10, "the file can be read again")
     assert len(refused) == 2

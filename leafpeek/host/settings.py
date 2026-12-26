@@ -21,6 +21,7 @@ from typing import Any
 
 import yaml
 
+from leafpeek import held
 from leafpeek.plugin import _move  # the host's own use of the move set_aside makes; not offered to plugins
 
 TYPES = ("boolean", "integer", "number", "text")
@@ -455,9 +456,12 @@ def parse(data: bytes) -> tuple[dict | None, str]:
 
 
 def read_values(path: Path) -> dict:
-    """A file's names and values without any checks or reports, or nothing when it cannot be read."""
+    """A file's names and values without any checks or reports, or nothing when it is missing, damaged or not allowed to be read. `StillHeld` when
+    another program keeps it open: what the player chose is then not known, and going on without it could keep their data in another folder."""
     try:
-        found, _ = parse(Path(path).read_bytes())
+        found, _ = parse(held.read(path))
+    except held.StillHeld as error:
+        raise held.StillHeld(path, "your settings, such as where your data is kept") from error
     except OSError:
         return {}
     return found or {}
@@ -469,7 +473,10 @@ _NOTHING = object()  # no change waiting to be taken in
 class File:
     """One owner's settings file. `values` always holds a valid value for every setting, and `unsaved` names those that could not be
     written: the file did not hold them after the last write, which failed. Each change is answered with the values that changed
-    and the problems to report."""
+    and the problems to report.
+
+    While another program holds the file open (leafpeek/held.py), it is neither moved nor written, since what it holds is not known. Changes from a
+    display hold meanwhile, are named in `unsaved`, and `check` writes them once the file can be read."""
 
     def __init__(self, path: Path, label: str, title: str, settings: Iterable[Setting],
                  replace: Callable[[Path, Path], object] = os.replace, sleep: Callable[[float], object] = time.sleep,
@@ -486,6 +493,8 @@ class File:
         self._known: bytes | None = None  # what was last taken in or written; None while there is no file
         self._seen: Any = _NOTHING  # what the last look found, when that differs from `_known`
         self._broken = False  # whether the file holds what cannot be read, and must be kept as a copy before it is written
+        self._unopened = False  # whether the file was held since the start, so that `open` is still to be done
+        self._waiting: dict[str, Any] = {}  # changes from a display that wait for a held file
         self._checked = -math.inf
         self._replace, self._sleep = replace, sleep
         self._turned_off_once = turned_off_once and not self.by_name["started"].default  # with a manifest that has it on at first, `default: true` is no sign of an old file
@@ -496,8 +505,22 @@ class File:
         return self._extras
 
     def open(self) -> list[str]:
-        """At start: makes a missing file, or reads it and adds what it lacks."""
-        data, error = self._read()
+        """At start: makes a missing file, or reads it and adds what it lacks. When another program holds the file, the defaults hold until it can be
+        read, and a plugin is off, since the player may have turned it off."""
+        try:
+            return self._open(held.TRIES)
+        except held.StillHeld:
+            self._unopened = True
+            stays = ""
+            if "started" in self.values:
+                self.values["started"], stays = False, f", and {self.title} stays off"
+            return [f"{self.label} is open in another program; until LeafPeek can read it, the defaults are used{stays}"]
+
+    def _open(self, tries: int) -> list[str]:
+        """`open`, also later, when the file was held. `StillHeld` before anything is changed."""
+        data, error = self._read(tries)
+        self._unopened = False
+        self.values, self._automatic, self._worked_out = {s.name: s.default for s in self.settings}, self._every_automatic(), set()
         if error:
             return [f"{self.label} cannot be read ({error}); using the defaults"]
         if data is None:
@@ -534,7 +557,17 @@ class File:
         if now - self._checked < CHECKED:
             return {}, []
         self._checked = now
-        data, error = self._read()
+        if self._unopened or self._waiting:
+            before = dict(self.values)
+            try:
+                problems = self._catch_up(1)
+            except held.StillHeld:
+                return {}, []
+            return self._changes(before), problems
+        try:
+            data, error = self._read()
+        except held.StillHeld as still:
+            data, error = None, str(still)
         if error or data == self._known:
             self._seen = _NOTHING
             return {}, []
@@ -560,13 +593,33 @@ class File:
         return self._changes(before), problems
 
     def set(self, name: str, value: Any) -> tuple[dict[str, Any], list[str]]:
-        """A change from a display, of a value already checked. A change the player made in the file meanwhile is taken in first."""
+        """A change from a display, of a value already checked. A change the player made in the file meanwhile is taken in first. Once the file is known
+        to be held, a further change does not wait for it again."""
         before = dict(self.values)
-        problems = self._refresh()  # taking in the player's edit empties `_worked_out`, so `name` is added after it
+        tries = 1 if self._unopened or self._waiting else held.TRIES
+        self._waiting[name] = value
+        try:
+            problems = self._catch_up(tries)
+        except held.StillHeld:
+            self._put(name, value)
+            self.unsaved |= {name}
+            problems = [f"{self.label} is open in another program, so the change is not saved yet; LeafPeek saves it once it can"]
+        return self._changes(before), problems
+
+    def _catch_up(self, tries: int) -> list[str]:
+        """Takes in what the file holds, puts the displays' changes on top and writes them. `StillHeld` before anything is changed."""
+        problems = self._open(tries) if self._unopened else self._refresh(tries)
+        if self._waiting:
+            for name, value in self._waiting.items():  # after the player's edit, which empties `_worked_out`
+                self._put(name, value)
+            self._waiting = {}
+            problems = problems + self._save()
+        return problems
+
+    def _put(self, name: str, value: Any) -> None:
         self.values[name] = value
         self._worked_out.add(name)
         self._automatic.discard(name)
-        return self._changes(before), problems + self._save()
 
     def _every_automatic(self) -> set[str]:
         return {s.name for s in self.settings if s.automatic}
@@ -595,32 +648,34 @@ class File:
         self.unsaved = frozenset()  # every value comes from the file now, or is the default of one it lacks
         return problems, missing
 
-    def _read(self) -> tuple[bytes | None, str]:
+    def _read(self, tries: int = 1) -> tuple[bytes | None, str]:
+        """What the file holds, None for a missing one, and why it cannot be read. `StillHeld` when another program has it open."""
         try:
-            return self.path.read_bytes(), ""
+            return held.read(self.path, tries, self._sleep), ""
         except FileNotFoundError:
             return None, ""
+        except held.StillHeld:
+            raise
         except OSError as error:
             return None, str(error)
 
-    def _refresh(self) -> list[str]:
+    def _refresh(self, tries: int) -> list[str]:
         """Before a write: takes in the player's edit, or keeps a file that cannot be read as a copy beside it. A file that is
         there but cannot be opened (no permission to read it, say) counts as damaged too: what it holds is not known, so it is
         never written over. The copy is made by giving the file a new name first, so a file already at that name is never
-        replaced, even one made at the same moment."""
+        replaced, even one made at the same moment. One that another program holds open is `StillHeld`, and nothing is changed."""
+        data, error = self._read(tries)
         self._seen = _NOTHING
-        data, error = self._read()
         if error:
             self._broken = True
         elif data is None:
             return []
-        elif data != self._known:
-            self._known = data
+        elif data != self._known or self._broken:  # `_broken` may be of an earlier look, which could not read the file at all
+            changed, self._known = data != self._known, data
             found, _ = parse(data)
+            self._broken = found is None
             if found is not None:
-                self._broken = False
-                return self._take(found)[0]
-            self._broken = True
+                return self._take(found)[0] if changed else []
         if not self._broken:
             return []
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -676,7 +731,11 @@ class File:
 
     def _lacking(self, data: bytes) -> frozenset[str]:
         """The settings whose value in `data`, which could not be written, is not the one in the file as it is now."""
-        wanted, there = parse(data)[0] or {}, parse(self._read()[0] or b"")[0] or {}
+        try:
+            now = self._read()[0]
+        except held.StillHeld:
+            now = None
+        wanted, there = parse(data)[0] or {}, parse(now or b"")[0] or {}
         return frozenset(name for name, setting in self.by_name.items()
                          if name not in there or not (name in self._automatic and there[name] == AUTO)
                          and setting.fit(there[name]) != (True, wanted.get(name)))
