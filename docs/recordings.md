@@ -152,7 +152,8 @@ the owner, collected inside `leafpeek run --overlay` with the overlay and the re
    picture that shows players' names and must sit inside the repository's folders (beside a test, for example) is named
    `<name>.untracked.png`: Git ignores that ending, a test fails if such a file is tracked, and a test that uses one asks for
    it through `untracked_picture` (tests/untracked_pictures.py) so it skips where the picture is absent. Whole frames still
-   stay in the data folder.
+   stay in the data folder. The README's pictures are the one exception: they may show the real game with every name and all
+   chat under full black, and only `tools/readme_pictures.py` makes them ([its rules](screenshots/README.md#names)).
 
 5. **Watching for results.** LeafPeek adds one line of JSON to `tasks/events.jsonl` in the data folder for each result of a
    capture or recording (saved, failed or refused), one for each discard, and one more when a task's count of results reaches

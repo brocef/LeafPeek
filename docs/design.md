@@ -3692,6 +3692,15 @@ display.
 Frames show other players' names and chat. The public repository holds only **cropped panel areas** that tests
 need, with other players' names blurred. Whole frames stay on the developer's own machine. The label files
 record which areas were blurred, so readers are not tested on them.
+
+**The one exception: the README's pictures** (decided by the owner on 2026-12-26). They may show the real game under LeafPeek's
+overlay, so that a reader sees what a player sees. It holds for the finished pictures in `docs/screenshots/` alone, and only so:
+
+- Every name of a player or guild, every shop title and all chat is covered with full black before the picture is saved. It is never blurred, since a blur can be undone.
+- What is covered is a list of boxes for each picture (`tools/readme_game.py`), not a search that could miss one. A person looks at each picture before it is committed.
+- The seller, the character and the market's history that LeafPeek shows in them are invented.
+- The frames they are made from stay in the data folder.
+
 When a task needs a picture that shows players' names (nameplates, chat) inside the repository's folders, for example beside
 a test, its file name must end in `.untracked.png`. `.gitignore` ignores that ending in every folder, so such a picture never
 reaches the public repository, and tests/test_untracked_pictures.py fails if one is tracked anyway (as `git add -f` would
