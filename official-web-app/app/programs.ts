@@ -29,11 +29,5 @@ Allow: /robots.txt$
 Disallow: /
 `;
 
-export const ROBOTS_OF_A_COPY = `# This site is for people, not for programs: please fetch nothing here.
-# To build on LeafPeek, take its source code and run a server of your own: ${REPOSITORY}
-User-agent: *
-Disallow: /
-`;
-
 /** An answer of plain text. */
 export const asText = (text: string): Response => new Response(text, { headers: { "content-type": "text/plain; charset=utf-8" } });

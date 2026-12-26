@@ -99,7 +99,7 @@ Keep the computer and the backups safe, and take new versions soon.
 The page `/privacy` tells players what the app keeps. Write into `LEAFPEEK_CONTACT` in `.env.production.local` whom they may ask about it: an e-mail address, or the address of a page, or two with a comma between them. Everybody can read it there.
 
 The page `/terms` says that whoever runs a copy sets the rules for using it, and names the same contact. The rules of the official site do not hold for your copy. To show your own, change `Copy` in `app/terms/page.tsx`.
-`/robots.txt` asks every crawler to stay away from a copy too (`app/programs.ts`). The official site's word to AI agents stands on no page of a copy, and a copy has no `/llms.txt`.
+The official site's word to crawlers and AI agents is not on a copy: nothing of it stands on its pages, and `/robots.txt` and `/llms.txt` answer 404.
 
 ## Learn of a new version
 

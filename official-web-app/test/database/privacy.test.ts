@@ -37,7 +37,6 @@ it.each([
   ["/privacy", "It stays on your computer when you sign out, until you or the browser delete it. We never get it."],
   ["/licences", "This software is based in part on the work of the Independent JPEG Group."],
   ["/terms", "Whoever runs it sets the rules for using it"],
-  ["/robots.txt", "Disallow: /"],
 ])("%s is the same for everybody: signed in, with a pass that has run out, and not signed in", async (path, sentence) => {
   const player = server.visitor();
   await player.signIn(server.discord);
@@ -49,7 +48,7 @@ it.each([
   expect(await read(player, path)).toBe(text);
 });
 
-describe.each(["/privacy", "/licences", "/terms", "/robots.txt"])("%s", (path) => it.each<[string, () => Promise<void> | void, () => Promise<void> | void]>([
+describe.each(["/privacy", "/licences", "/terms"])("%s", (path) => it.each<[string, () => Promise<void> | void, () => Promise<void> | void]>([
   ["never answers", () => { between.instead = () => "nothing"; }, () => { between.instead = () => undefined; }],
   ["refuses connections", () => between.close(), () => between.open()],
 ])("opens at once while Supabase %s", async (_, goAway, comeBack) => {
@@ -163,12 +162,8 @@ describe("what programs and AI agents are told", () => {
     expect(text).toContain(REPOSITORY);
   });
 
-  it("robots.txt of a copy shuts out everything, and names no terms", async () => {
-    const { status, type, text } = await read(server, "/robots.txt");
-    expect([status, type]).toEqual([200, "text/plain; charset=utf-8"]);
-    expect(rules(text)).toEqual(["User-agent: *", "Disallow: /"]);
-    expect(text).toContain(REPOSITORY);
-    expect(text).not.toMatch(/terms|privacy/);
+  it("a copy has no robots.txt: whoever runs it sets the rules", async () => {
+    expect(await read(server, "/robots.txt")).toMatchObject({ status: 404, text: "" });
   });
 
   it("llms.txt says the same on the official site, with links to both agreements, and is not there on a copy", async () => {
@@ -177,6 +172,18 @@ describe("what programs and AI agents are told", () => {
     expect(text.replace(/\s+/g, " ")).toContain(NOTICE);
     for (const address of [`${SITE}/terms`, `${SITE}/privacy`]) expect(text).toContain(address);
     expect((await read(server, "/llms.txt")).status).toBe(404);
+  });
+
+  it("both files are there while Supabase never answers, and ask it nothing", async () => {
+    await using alone = await Server.start(database.address, { LEAFPEEK_ADDRESS: SITE, SUPABASE_URL: between.address });
+    between.instead = () => { questions += 1; return "nothing"; };
+    const before = questions;
+    try {
+      for (const path of ["/robots.txt", "/llms.txt"]) expect((await fetch(alone.address + path, { signal: AbortSignal.timeout(2000) })).status, path).toBe(200);
+      expect(questions).toBe(before);
+    } finally {
+      between.instead = () => undefined;
+    }
   });
 
   it("whoever reads the agreements needs no sign-in, is sent nowhere else, and gets the whole text without a script", async () => {

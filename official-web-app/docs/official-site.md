@@ -77,7 +77,7 @@ Vercel's firewall limits requests, so that one visitor cannot use up what is mea
 |---|---|
 | `Reader files` | One address gets at most 120 requests below `/reader/` in 10 minutes. After that it is answered 429 until the 10 minutes are over |
 | `Bodies` | Refuses a request that says its body has 10,000 bytes or more, for `/feedback` 100,000 bytes or more, and for `/feedback/picture` 3,000,000 bytes or more. Refuses a request other than GET and HEAD that does not say how long its body is. The answer is 403 |
-| Bot Protection | Vercel's own look at whether a browser asks |
+| Bot Protection | Vercel's own look at whether a browser asks. It is set to "Log": it writes down what it finds, and stops nobody |
 
 **To set `Reader files`:** Vercel > the project > Firewall > Configure > New Rule.
 
@@ -103,7 +103,7 @@ vercel firewall publish
 **When `Bodies` is set already and the command calls it "another"** (as by the first version that takes pictures): `vercel firewall rules update "Bodies" --data '…'`, with the text above between the quotes and `"deny"` in place of `"log"`. Then `vercel firewall diff` and `vercel firewall publish`.
 Do it before that version goes up. Else reports arrive, and pictures do not. Afterwards send one yourself with a large frame around a busy part of the game, so that it has more than 1,000,000 bytes, and look that it is saved.
 
-**To set Bot Protection:** Firewall > Rules > Bot Management > Bot Protection, then Review Changes > Publish.
+**To set Bot Protection:** Firewall > Rules > Bot Management > Bot Protection, then Review Changes > Publish. **"Challenge" could shut AI agents out of the four addresses that they may read** (`/terms`, `/privacy`, `/robots.txt` and `/llms.txt`): it asks each visitor for a proof that only a browser gives. Before you choose it, look whether these four can be left out, and afterwards ask for them with a program.
 
 **To undo one:** `vercel firewall rules disable "<name>"`, then `vercel firewall publish`; or switch it off at the same place at Vercel, then Review Changes > Publish. Bot Protection has the choice "Off".
 

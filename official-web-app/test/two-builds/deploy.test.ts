@@ -135,6 +135,7 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
     ["/robots.txt", { status: 200, body: "User-agent: *\nDisallow:\n" }, /\/robots\.txt is not the official site's/],
     ["/robots.txt", { status: 200, body: "User-agent: *\nDisallow: /\n" }, /\/robots\.txt is not the official site's/],
     ["/llms.txt", { status: 404 }, /\/llms\.txt answers 404, not 200/],
+    ["/llms.txt", { status: 200, body: "# LeafPeek\n\nPrograms may read everything here.\n" }, /\/llms\.txt is not the official site's/],
     ["/sign-out", { status: 413 }, /\/sign-out answers 413, not 303/],
     ["/sign-out", { status: 303, headers: { location: "/#/profile" } }, /\/sign-out does not lead to the sign-in page/],
     ["/reader/v1/worker.js", { status: 200, body: "other" }, /worker\.js is not the file/],

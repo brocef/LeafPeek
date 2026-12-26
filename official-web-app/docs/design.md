@@ -363,8 +363,8 @@ Decided by the owner on 2026-12-26: AI agents get to know the same thing on ever
 - **It says what the terms say and gives no other instructions.**
 - **`/llms.txt`** says the same as plain text, with links to both agreements. It is a place where some agents look.
 - **`/robots.txt`** lets crawlers read `/terms`, `/privacy`, `/llms.txt` and itself, and nothing else. `$` ends each address, since `Allow` matches by the beginning. The text of both agreements is whole in the server's HTML, so a crawler needs no script and no style.
-- **All of it is a request, and no barrier.** What holds programs off is Vercel's Bot Protection and the limits on requests ([official-site.md](official-site.md), "Limits on requests").
-- **A copy has none of it,** since its rules are not ours to set: no text at the end, `/llms.txt` answers 404, and `/robots.txt` shuts out everything without naming terms.
+- **All of it is a request, and no barrier.** The one thing that holds a program off is the limit on requests for the reader's files ([official-site.md](official-site.md), "Limits on requests"). Vercel's Bot Protection only writes down what it sees, and stops nobody (since 2026-12-23).
+- **A copy has none of it,** since its rules are not ours to set: no text at the end, and `/llms.txt` and `/robots.txt` answer 404.
 - **Both files are routes and no files in `public/`,** so they know whose site it is, and have the headers and the policy of every other address.
 - **`npm run site -- deploy` asks the new version for `/terms` and both files,** and stops when one is wrong.
 
