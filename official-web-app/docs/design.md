@@ -381,8 +381,9 @@ Asked for by the owner on 2026-12-26: whoever makes an account at the official s
 | Nobody is signed in | the sign-in page | the sign-in page: this press deleted nothing |
 | Supabase is away | not known whether the answer was saved | this press deleted nothing |
 | Another account is signed in here | its page | its page |
-| The account has a row, or is not to be asked | LeafPeek | LeafPeek |
+| The account is not to be asked, which needs no database | LeafPeek | LeafPeek |
 | Our database is away | not known whether the answer was saved | not deleted |
+| The account has a row | LeafPeek | LeafPeek |
 | A box is missing | which one | the box must be ticked first |
 | A number is not the current one | the text has changed | – |
 | None of these | stores one row, and opens LeafPeek | deletes, and says so on the sign-in page |
