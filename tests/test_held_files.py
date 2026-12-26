@@ -593,9 +593,11 @@ def test_a_command_ends_with_one_line_when_the_settings_stay_held(tmp_path, monk
     assert not (tmp_path / "leafpeek/items").exists()
 
 
-def test_run_does_not_start_when_the_settings_stay_held(tmp_path, monkeypatch, core, capsys):
+def test_run_does_not_start_when_the_settings_stay_held(tmp_path, monkeypatch, core, capsys, request):
+    from leafpeek.host import early
     from leafpeek.tools import run
 
+    request.addfinalizer(lambda: early.release(None))  # `run` keeps the first log lines for a host, which never comes here: the next test's host would get them
     Held(monkeypatch, core)
     monkeypatch.setattr(run, "build", lambda *given: pytest.fail("LeafPeek started without knowing the data folder"))
     assert cli.main(["run", "--port", "0"]) == 1
