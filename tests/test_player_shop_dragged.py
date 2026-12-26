@@ -234,6 +234,18 @@ def test_a_box_over_a_row_s_text_does_not_end_the_list(colour, held, way):
 
 
 @ways
+def test_a_box_with_an_empty_slot_s_colour_and_nearly_its_line_does_not_end_the_list(way):
+    """The boxes behind the portraits in the shop's own header look so: their left line is 12 from the empty slot's (`NEAR_EDGE`), and they are wide enough to hide a text's beginning."""
+    for number, (slot, higher) in enumerate(product(range(6), (5, 8, 11, 14, 17))):
+        pixels = shop(FULL)
+        top, left = ROOM + AT[1] + player_shop.SLOT[1] + slot * player_shop.PITCH - higher, ROOM + AT[0] + player_shop.SLOT[0] - 3
+        pixels[top:top + 56, left:left + 54] = slots.EMPTY
+        for column, colour in enumerate([(210, 220, 222), (202, 210, 212), (228, 234, 235)], left + 2):
+            pixels[top:top + 56, column] = colour
+        assert len(seen(pixels, way, number).rows) == len(FULL), (slot, higher)
+
+
+@ways
 def test_a_window_over_rows_and_an_item_held_there_lose_no_row(way):
     """A pale window over the left or the right part of some rows, and an item dragged from it."""
     clean, places = shop(FULL), some(product(range(170, 380, 14), range(-10, 150, 20)), way, 1, 9)

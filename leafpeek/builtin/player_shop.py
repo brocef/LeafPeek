@@ -102,8 +102,9 @@ COIN = (110, 132)  # the coin beside the mesos, and the start of their box
 ROWS, PITCH = 6, 40
 NAME_TOP, PRICE_BELOW, TEXT_X, TEXT_WIDTH = 161, 17, 42, 161  # a row's name line, its price line that far below, both this wide (a sold row's colour is a column narrower)
 EDGE, EDGE_ABOVE = (190, 201, 206), 3  # the darker line down the left of the place of a row's picture, and how many rows above that place it begins
-NEAR_EDGE = 14  # how far a browser's pictures may be from it: 3 at most in 922 empty slots, 9 in made pictures at the starts off by one. An empty slot's own colour is 23 off,
-# and the lighter frame above an inventory's slot 57
+# How far a browser's pictures may be from it: 3 at most in 922 empty slots, 10 in made pictures at the starts off by one. The left line of the boxes behind the portraits in the
+# shop's own header is 12 off before it is sent: with 11, such a box over the list ended it. An empty slot's own colour is 23 off, and the lighter frame above an inventory's slot 57
+NEAR_EDGE = 10
 SLOT = (5, 159)  # the first row's picture, as the inventory's slots are cut (`slots.count`)
 ROW_PLACE = (5, 156, 199, 36)  # the first row: x, y, width, height
 # How many rows below the window's area the pointer's hand is looked for. An item that the owner drags onto the list is drawn up and left of the hand, so it can lie over the
