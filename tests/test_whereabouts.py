@@ -3,17 +3,23 @@ in the spec's sections 2 and 4 (work item 2026-12-06-detect-the-server-and-chann
 
 from __future__ import annotations
 
+import logging
 from dataclasses import replace
 from functools import cache
+from threading import Event
 
 import login_screens as screens
 import numpy as np
 import pytest
+from chrome_like import chrome_like
 from conftest import make_window
-from test_before_play import BLACK, GAME, HEIGHT, WIDTH, large
+from test_before_play import BLACK, GAME, HEIGHT, RECORDINGS, WIDTH, framed, large
+from test_status_bar import frame_with
 
+import leafpeek
 from leafpeek.builtin import before_play, world_channel
 from leafpeek.engine.inputs import Observation
+from leafpeek.engine.state import Accepted
 from leafpeek.engine.whereabouts import Whereabouts
 from leafpeek.frames.parts import Parts
 from leafpeek.platform.base import CaptureReason
@@ -369,3 +375,128 @@ def test_a_second_login_gives_its_own(player):
     player.plays()
     player.show(LOGIN)
     assert player.enters(grid(world="Zenith"), grid(9, box=True, world="Zenith")) == ("Zenith", 9)
+
+
+# In the engine
+
+SAID = "world {}, channel {} chosen at login"
+
+
+class Shown:
+    """An engine that is shown one picture after another."""
+
+    def __init__(self, engine=None):
+        self.engine, self.now, self.events = engine or leafpeek.Engine(frames=leafpeek.Replay("none")), 100.0, []
+
+    def show(self, *given, after=0.25):
+        for pixels in given:
+            self.now += after
+            height, width = pixels.shape[:2]
+            self.events += self.engine.process(Observation(self.now, make_window(width, height), pixels, None))
+        return self.engine.state.snapshot().get("server")
+
+    @property
+    def told(self):
+        return [(e.data["server"], e.data["channel"]) for e in self.events if e.kind == "whereabouts_changed"]
+
+
+@pytest.fixture
+def shown(caplog):
+    caplog.set_level(logging.INFO, "leafpeek")
+    return Shown()
+
+
+def test_the_engine_offers_the_world_and_keeps_the_channel_to_itself(shown, caplog):
+    """How a change of channel in the game looks is not known yet, so `channel` is held back. Part B of the plan turns this round."""
+    assert shown.show(LOGIN, grid(27), grid(27, box=True), COMING) is None
+    read_at = shown.now - 0.25
+    for picture in (CHARACTERS, BLACK, GAME, GAME):
+        assert shown.show(picture) == Accepted("Windia", read_at, False)
+    assert "channel" not in shown.engine.state.snapshot() and shown.engine._whereabouts.channel == 27
+    assert shown.told == [("Windia", None)]
+    assert caplog.messages.count(SAID.format("Windia", 27)) == 1
+    assert shown.show(LOGIN) is None and shown.told[1:] == [(None, None)]
+
+
+def test_the_log_says_when_the_channel_could_not_be_told(shown, caplog):
+    shown.show(grid(4), grid(4, box=True), COMING, CHARACTERS)
+    assert "world Windia, chosen at login; which channel could not be told" in caplog.messages
+
+
+def test_the_log_says_once_that_a_world_is_not_known(shown, caplog):
+    for _ in range(2):
+        shown.show(grid(world="Broa"), grid(world="Broa"), COMING, CHARACTERS, GAME)
+    assert shown.told == [] and len([m for m in caplog.messages if "does not know this world yet" in m]) == 1
+
+
+def test_another_character_and_its_identity_check_keep_the_world(shown):
+    """Every other value is forgotten then. The lower level begins the check, and no name can be read, so after 30 seconds it is another character."""
+    shown.show(grid(27), grid(27, box=True), CHARACTERS, frame_with("level-42").pixels, BLACK)
+    for _ in range(40):
+        assert shown.show(GAME, after=1.0).value == "Windia"
+    kinds = [e.kind for e in shown.events]
+    assert kinds.count("identity_check_started") == 1 and kinds.count("stint_ended") == 1
+    assert shown.engine.state.snapshot()["level"].value == 41
+    assert shown.told == [("Windia", None)] and shown.engine._whereabouts.channel == 27
+
+
+def test_in_play_the_channels_are_not_read(shown, monkeypatch):
+    shown.show(GAME)
+    monkeypatch.setattr(world_channel, "read", lambda book: pytest.fail("read in play"))
+    shown.show(GAME, BLACK, GAME)
+
+
+def test_the_channels_at_2560_by_1440_are_not_read(shown):
+    """The book is known there, and the places on it are not."""
+    assert shown.show(large(grid(27)), large(grid(27, box=True)), large(CHARACTERS)) is None
+    assert shown.engine.state._looked.before_play and shown.told == []
+
+
+def test_a_browser_s_pictures_give_the_world_too():
+    shown = Shown(leafpeek.Engine(frames=leafpeek.Replay("none"), browser=True))
+    for picture in (grid(27), grid(27, box=True), CHARACTERS):
+        shown.show(chrome_like(framed(picture)))
+    assert shown.told == [("Windia", None)] and shown.engine._whereabouts.channel == 27
+
+
+# The owner's recordings, whole and with fewer pictures
+
+NEW, OLD, BLURRED = "login-channel-2026-12-25", "auto-new-level-digit-20261216-130102", "game-restart"
+
+
+def played(recording, every=1, start=0):
+    """The worlds told, and the worlds with their channels that the log named."""
+    if not (RECORDINGS / recording).exists():
+        pytest.skip("needs the project owner's recordings")
+    frames, told, entered, number = leafpeek.Replay(RECORDINGS / recording), [], [], 0
+    engine = leafpeek.Engine(frames=frames)
+    frames.open()
+    while (seen := frames.next(Event())) is not None:
+        if seen.pixels is not None:
+            number += 1
+            if (number - 1) % every != start:
+                continue
+        told += [e.data["server"] for e in engine.process(seen) if e.kind == "whereabouts_changed"]
+        where = engine._whereabouts
+        if where.server is not None and (not entered or entered[-1] != (where.server, where.channel)):
+            entered.append((where.server, where.channel))
+        assert "channel" not in engine.state.snapshot()
+    return told, entered
+
+
+@pytest.mark.parametrize("recording, world, channel", [(NEW, "Windia", 27), (OLD, "Windia", 28), (BLURRED, "Windia", None)])
+def test_the_real_logins(recording, world, channel, caplog):
+    """The labels of the blurred one do not prove the channels, so 36 is not given."""
+    caplog.set_level(logging.INFO, "leafpeek")
+    told, entered = played(recording)
+    assert [w for w in told if w is not None] == [world] and entered[0] == (world, channel)
+    assert {c for _, c in entered} <= {channel, None}
+    said = [m for m in caplog.messages if m.startswith("world ")]
+    assert said == ([SAID.format(world, channel)] if channel else ["world Windia, chosen at login; which channel could not be told"])
+
+
+@pytest.mark.parametrize("recording, channel", [(NEW, 27), (OLD, 28), (BLURRED, 36)])
+@pytest.mark.parametrize("every, start", [(every, start) for every in (2, 4) for start in range(every)])
+def test_fewer_pictures_of_the_real_logins_never_give_another_channel(recording, channel, every, start):
+    told, entered = played(recording, every, start)
+    assert set(told) <= {"Windia", None} and set(entered) <= {("Windia", channel), ("Windia", None)}

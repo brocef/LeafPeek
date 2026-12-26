@@ -482,7 +482,7 @@ def noticed(events: deque[Event], now: float) -> list[Row]:
 
 plugin, last, seen = Plugin(), deque(maxlen=5), Remembered()
 for kind in ("level_up", "died", "death_updated", "revived", "stint_started", "stint_ended", "identity_check_started", "identity_check_ended",
-             "game_window_found", "game_window_lost", "capture_paused", "capture_resumed", "problem", "new_item"):
+             "game_window_found", "game_window_lost", "capture_paused", "capture_resumed", "problem", "new_item", "whereabouts_changed"):
     plugin.on(kind)(last.append)
 
 
