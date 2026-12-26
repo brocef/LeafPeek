@@ -22,3 +22,8 @@ The reviewer let an editor and LeafPeek write one file at the same time, 400 tim
 ## The orchestrator's verdict
 
 The orchestrator read all of the code at 1e17171c, the mends too, and accepts it. They wrote none of it.
+
+## The full runs at bea97095, together with the two other changes of that evening
+
+- **Mac:** 17,623 passed, 257 skipped; timing 152 passed, 2 skipped.
+- **Windows:** 17,235 passed, 629 skipped; timing 150 passed, 5 skipped.
