@@ -67,6 +67,10 @@ class Clips(FrameInput):
     def set_rate(self, rate: float) -> None:
         self._source.set_rate(rate)
 
+    def hurry(self, rate: float | None) -> None:
+        """The kept seconds then hold more pictures: at 8 a second twice the usual number."""
+        self._source.hurry(rate)
+
     def open(self) -> None:
         self._source.open()
 

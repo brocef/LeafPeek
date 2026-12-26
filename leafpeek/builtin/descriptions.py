@@ -8,7 +8,7 @@ A browser's pictures have no exact colours. At double size the same rules read a
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import cache
 from typing import Any
@@ -46,6 +46,12 @@ BORDER_FROM = 228
 # The search for the hand on a name is done again when a pixel up to RIM from there changes by more than STILL in a channel. In seven pictures that Chrome sent of one
 # still hover the pixels were at most 5 apart (2026-12-24); a hand that comes over the box's dark colour changes some by 90 and more.
 RIM, STILL = 2, 24
+# How far each channel may be off a name's colour where the glow of the item's picture lies over it. The one glow recorded took the letters at
+# most 10 off, and the nearest soft edge of a letter was 50 off in every name recorded (921 different pictures of name lines, 2026-12-25).
+UNDER_GLOW = 25
+# The tip of the item's own picture can stand solid under the letters, as with Crescent Polearm. The letters stand on row 9; below it only
+# tails reach. White from this row down that touches no ink above is then no letter, except the last pixel of a "y" and of the Mac's ")".
+BELOW_LETTERS = 10
 BESIDE, OWNER = 238, 24  # how far apart two descriptions are, and how much lower a name is below the owner's
 ABOVE_NAME = 13  # the rows of a box above its name, without the owner's line (291 descriptions from Chrome and 69 of the Mac's recordings, 2026-12-24)
 LINE = range(112, 190)  # rows in which the white line can be, below "Untradable" and the like
@@ -235,17 +241,96 @@ def _gave_up(told: list | None, *why: Any) -> None:
         told.append(why)
 
 
-def _name(area: np.ndarray, told: list[tuple[int, str]] | None = None) -> tuple[str, int, str | None, int] | None:
-    """The name, its +N, the gender, and where the name ends. `told` gets, for each colour with ink, how wide that is and why it is no name."""
+def _name(area: np.ndarray, told: list[tuple[int, str]] | None = None, sent: np.ndarray | None = None) -> tuple[str, int, str | None, int] | None:
+    """The name, its +N, the gender, and where the name ends. `told` gets, for each colour with ink, how wide that is and why it is no name.
+    `sent`: a browser's own picture of the box, where `area` is its copy in exact colours.
+
+    The item's own picture can reach over the name's lower rows. Its glow takes the letters a little off their colour, and its tip can stand
+    under them. So a name that does not read in exact colours, or reads as no name of the tables, is looked at again: in near colours
+    (`UNDER_GLOW`), and then without what stands loose under the letters (`_without_tip`). So is one with near-coloured pixels in it or just
+    after it, since a glow can leave a shorter name of the tables ("Orange" of "Orange Striped Trainer") or make a "j" an "i".
+
+    A further look takes only a name of the tables, and a white one only where nothing can hide a next word (`_goes_on`). An orange one always
+    has its end, the "(+N)". A further look has all the ink above row 10 that the first look has, so its name is never a shorter one. Where
+    none is taken, the first look's answer stands, and so does what it `told`."""
+    name = _name_in(area, told)
+    known = name is not None and (items.known(name[0]) or _own_name(name[0]))
+    seen = area if sent is None else sent
+    if known and not _more_ink(area, seen, name[3] + GAP + 1):
+        return name
+    for picture in _looks(_without_glow(seen)):
+        again = _name_in(picture, known_only=True)
+        if again is not None and (again[1] or not _goes_on(seen, again[3])):
+            return again
+    return name
+
+
+def _more_ink(area: np.ndarray, seen: np.ndarray, end: int) -> bool:
+    """Whether the name's rows hold more ink in near colours than in exact ones, up to this column, before which a next word would begin."""
+    exact, line = _is(area[:NAME_HEIGHT, NAME:end], ORANGE, WHITE), seen[:NAME_HEIGHT, NAME:end]
+    if extend.from_browser():
+        near = _is(_without_glow(line), ORANGE, WHITE)
+    else:  # what `_without_glow` takes, without its copy
+        near = within(line, ORANGE, UNDER_GLOW) | within(line, WHITE, UNDER_GLOW)
+    return bool((near & ~exact).any())
+
+
+def _looks(near: np.ndarray) -> Iterator[np.ndarray]:
+    """The name's rows in near colours, and then without what is loose under the letters: first without the pieces of two pixels or more, which
+    leaves the loose pixel of a "y", and then without every piece."""
+    yield near
+    before = near
+    for fewest in (2, 1):
+        without = _without_tip(near, fewest)
+        if (without != before).any():
+            yield without
+        before = without
+
+
+def _without_tip(near: np.ndarray, fewest: int) -> np.ndarray:
+    """The name's rows without the pieces of ink that lie wholly below the letters and have at least this many pixels."""
+    out = near.copy()
+    for colour in (ORANGE, WHITE):
+        ink = _is(near, colour)
+        if ink[BELOW_LETTERS:].any():
+            _, piece, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+            loose = (stats[:, cv2.CC_STAT_TOP] >= BELOW_LETTERS) & (stats[:, cv2.CC_STAT_AREA] >= fewest)
+            out[loose[piece] & ink] = colours.NO_COLOUR
+    return out
+
+
+def _goes_on(area: np.ndarray, end: int) -> bool:
+    """Whether a next word may stand after a name that ends before this column: something other than the box's own colour is there, such as ink
+    under a stronger glow, the pointer's hand or another window, or the picture ends. The first column can hold the last letter's soft edge.
+    Below the letters the tip of the item's picture may stand. After the box's border, one column wide, nothing of the name can come."""
+    after = area[:NAME_HEIGHT, end:end + GAP + 1]
+    if after.shape[1] <= GAP:
+        return True
+    other = ~_tinted(after, NEAR_TINT)
+    border = other[:, :-1].all(axis=0) & ~other[:, 1:].any(axis=0)
+    border[:max(BORDER_FROM - end, 0)] = False
+    until = int(np.argmax(border)) if border.any() else GAP + 1
+    return bool(other[:BELOW_LETTERS, 1:until].any())
+
+
+def _without_glow(area: np.ndarray) -> np.ndarray:
+    """The name's rows with everything near a name's two colours in exactly that colour. The rest has neither of them."""
+    if extend.from_browser():
+        return colours.in_inks(area[:NAME_HEIGHT], (N_ORANGE_UNDER_GLOW, N_WHITE_UNDER_GLOW))
+    return colours.snapped(area[:NAME_HEIGHT], (ORANGE, WHITE), UNDER_GLOW)
+
+
+def _name_in(area: np.ndarray, told: list[tuple[int, str]] | None = None, known_only: bool = False) -> tuple[str, int, str | None, int] | None:
+    """`_name` in exact colours. `known_only`: whether only a name of the tables is taken, also where one text alone fits."""
     for colour in (ORANGE, WHITE):
         ink = _first_line(area, colour, NAME_HEIGHT)
         if ink is None:
             continue
-        texts = every = _all(14, ink)
-        # Only real names are kept when a point and a comma look alike (several readings), and always with the windows letters,
+        texts = every = _all(14, ink) if len(ink) == NAME_HEIGHT else ()  # fewer rows where the picture ends inside the name
+        # Only real names are kept when the caller asks, when a point and a comma look alike (several readings), and always with the windows letters,
         # which are learned from few pictures (a misread name would be learned as a new item). The name is checked without its
         # (M), (F) and (+N), or whole for the few items whose own name ends in "(M)" or "(F)".
-        if len(texts) > 1 or extend.font_set() == "windows":
+        if known_only or len(texts) > 1 or extend.font_set() == "windows":
             texts = tuple(t for t in texts if _own_name(t) or ((parsed := re.fullmatch(NAME_FORM, t)) and items.known(parsed[1])))
         if len(texts) == 1 and colour == WHITE and _own_name(texts[0]):
             return texts[0], 0, None, NAME + ink.shape[1]
@@ -612,6 +697,8 @@ def _white_line_boxes(pixels: np.ndarray) -> list[tuple[int, int]] | None:
 # sent for every pixel, so a tight limit there tells ink from ground; the colour is shared with the neighbours and can be far off. The
 # limits were measured on 338 descriptions shared by Chrome on Windows, and on recorded ones sent as both systems send them.
 N_WHITE, N_CREAM, N_ORANGE, N_MORE = Ink(WHITE, 9, 60), Ink(CREAM, 4, 55), Ink(ORANGE, 3, 170), Ink(MORE, 3, 55)
+# Under a glow (`_without_glow`): in brightness the letters' soft edges were 49 or more off white in all but one of 253 names from Chrome, and 25 or more off orange in all 81
+N_WHITE_UNDER_GLOW, N_ORANGE_UNDER_GLOW = Ink(WHITE, UNDER_GLOW, 60), Ink(ORANGE, 10, 170)
 N_GREY, N_CAN, N_CANNOT = Ink(NOT_NEEDED, 3, 38), Ink(CAN, 3, 140, redder=True), Ink(CANNOT, 3, 38)
 # For finding a box whose dot is covered, where missing one is the danger (the worn item beside it would be read for it) and one too many
 # only reads nothing: as far off as these inks were at any start, over the most colourful ground. The box lets no ground be as bright.
@@ -624,7 +711,7 @@ DOT_BLUER = 30  # how much more blue than red each pixel of the dot has at least
 MOST_COLOURED = 6000  # of every ninth pixel, how many may be the dot's before the whole picture is tested instead (`_may_have_dots`)
 AROUND_DOT, FEWEST_AROUND = 12, 9  # of the 12 pixels beside the dot in its 5 x 5, how many are at least that far from it in brightness
 DOT_MARGIN, DOT_TINT = (6, 90), 0.3  # the rows below the dot in which the box's left margin must have its tint, and the least part of them
-NEAR_TINT = 6  # how much wider `TINTED` is for a browser's picture, where the box's margin and its edge are looked for
+NEAR_TINT = 6  # how much wider `TINTED` is for a browser's picture, where the box's margin and its edge are looked for, and after a name (`_goes_on`)
 
 
 def _in_exact_colours(box: np.ndarray, off: int) -> np.ndarray:
@@ -1012,12 +1099,12 @@ class DescriptionReader(Reader):
         unread: list[tuple[int, Unread]] = []  # each with the number of its box
         why: list[list[tuple[int, str]]] = []  # for each box, what `_name` says
         for x, y in _dots(area):
-            one = area[y - DOT_AT[1]:, x - DOT_AT[0]:]
+            one = sent = area[y - DOT_AT[1]:, x - DOT_AT[0]:]
             if browser:
                 one = _in_exact_colours(one, sum(frame.start))
             why.append([])
             told: list[Unread] = []
-            boxes.append((x, y, _name(one, why[-1]), _equipment_lines(one, told)))
+            boxes.append((x, y, _name(one, why[-1], sent), _equipment_lines(one, told)))
             unread += [(len(boxes), part) for part in told]
         picture = _to_the_picture_s_end(area)
         numbers = [_numbers(picture, *box) for box in boxes]

@@ -79,3 +79,13 @@ E was built in `Checks._take` alone, with the comparison of `Numbers.agree`, and
 - **Why:** 98 checks were newly wrong in those 5 lines. All 98 rows asked before, and 97 are just as wrong when every name reads. Today the poorer check looks like a changed piece in a later visit, so its row asks, and sometimes that is luck.
 - **A narrower rule,** which keeps only a fuller check made in the same visit, rose too: from 199 to 224 with four pages.
 - **Why it isn't worth that:** the name did not read in 3 of 306 stored pictures, and not in 40 of 100. In play E saves next to nothing, and a wrong check is worse than a hover too many.
+
+## Counted again on 2026-12-25, with the scroll bar read through descriptions
+
+At commit b3d36e48. **Nothing is worth building,** and the item can be closed. The spec has the numbers for each fault.
+
+- **B:** in 83 page turns of the stored pictures, none has the bar of one page over the rows of another (49 turns could be counted before). They are the four-page recording, 495 pictures from a browser and the older own captures.
+- **C:** in the browser's pictures a shop was left 77 times. 3 times that was past the first page with the bar unread (5 before), and 3 times a shop was opened again within a minute. No shop had both.
+- **A sixth case, from a reviewer,** is B the other way round: one picture with the bar of the old page and the rows of the new one. A check made on page 1 with the bar read then ends; on a later page it loses its slot. Where that picture's
+  bar is hidden, a check made with the bar read keeps its slot, and only one made while the bar was hidden loses it. It also gives a few checks to wrong pieces. Not seen in the 83 turns either.
+- **A cure for both kinds of B** was tried and dropped, since it added checks on wrong pieces.

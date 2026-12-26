@@ -38,6 +38,7 @@ host.stop()                                      # plugins have 2 seconds to sav
   `leafpeek run` passes on the player's own computer.
 - The setting `pictures_per_second` exists only where LeafPeek takes the pictures itself (`LocalCapture()`), and on a host without threads
   (below). With a `PushInput`, your program sets the pace. `LocalCapture(rate=3)` decides it too, and the setting is then left out.
+  While the game shows "Select a world/channel", `LocalCapture` takes up to 8 a second whatever was chosen, unless that is more. The view's `settings` do not change; `reading` then says how many really come.
 - `host.engine` gives the values and events themselves (design section 12.2).
 - `Host(..., reads=["player_shop"])` names the panels whose values your program takes from `host.engine`, by the names in docs/plugins.md, "What your plugin reads". Then only these, the
   status bar, the minimap and what the plugins that are on need are read. `reads=()` is for a program that takes none and only shows the view. Without `reads` everything is read, as before.

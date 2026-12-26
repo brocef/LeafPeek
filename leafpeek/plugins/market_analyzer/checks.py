@@ -128,7 +128,7 @@ class Checks:
         self._bar = False  # whether it was read in the last picture
         self._sure = self._now()
         self.earlier: Sequence[Earlier] = ()  # what the shop's earlier visits saw, the newest first
-        self.earlier_of: tuple[str, str | None] | None = None  # the title and map they were asked for with
+        self.earlier_of: tuple[str, str | None, str | None] | None = None  # the title, map and world they were asked for with
         self.over: dict[Spot, Check] = {}  # the checks taken over from them, by the slot in which their piece stands now
         self.asked: object = None  # what that was worked out from
         self.guess: tuple[object, Check | None] = None, None  # what `later.seen_then` was last asked, and its answer

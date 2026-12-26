@@ -15,6 +15,10 @@ item from `checked` and `piece`, and every other one from `item`. Work item:
 The player's own shop's listings and sales count like any other's (they are real); only a shop's own listings and sales are left out of
 the values its rows are judged against on the game, which can also look back another number of days than the page's week.
 
+Every price is of one `world`, since each has its own market: the caller says which, and the store then leaves out what does not count for it
+(`Store.listings`). So a seller's name is one shop here. No `world` leaves out nothing: that is right while no visit has one. Work item:
+2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session.
+
 The last own price (`own_last`) is what the player last asked for an item in their own shop, however long ago."""
 
 from __future__ import annotations
@@ -29,6 +33,7 @@ from typing import Any, NamedTuple
 from leafpeek.host.ui_parts import short_price
 from leafpeek.plugins.market_analyzer.checks import needs_hover
 from leafpeek.plugins.market_analyzer.groups import CLEAN_AVERAGE, Group, group_of
+from leafpeek.plugins.market_analyzer.stacks import priced_as, whole_stack
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.tables import equipment, items
 
@@ -153,18 +158,18 @@ def listed_from(listings: list[dict[str, Any]], leave_out: str | None = None) ->
     return MarketValue(middle(shops.values()), f"listed by {len(shops)} shops") if len(shops) >= ENOUGH_SHOPS else None
 
 
-def values(store: Store, name: str, now: float, leave_out: str | None = None, days: int = 7) -> Values:
-    """An item's two market values, looking back `days`, from one reading of its listings and sales."""
+def values(store: Store, name: str, now: float, leave_out: str | None = None, days: int = 7, world: str | None = None) -> Values:
+    """An item's two market values in a `world`, looking back `days`, from one reading of its listings and sales."""
     since = now - days * DAY
-    listings = store.listings(name, since)
-    return Values(sold_from(listings, store.sales(name, since), leave_out), listed_from(listings, leave_out))
+    listings = store.listings(name, since, world=world)
+    return Values(sold_from(listings, store.sales(name, since, world), leave_out), listed_from(listings, leave_out))
 
 
-def pieces(store: Store, name: str, since: float, listings: list[dict[str, Any]] | None = None) -> Pieces:
+def pieces(store: Store, name: str, since: float, listings: list[dict[str, Any]] | None = None, world: str | None = None) -> Pieces:
     """What was sold and what is for sale of an item that needs a hover, since then, for the page's tables and for every price. `listings`: the item's
-    (`Store.checked_listings`), where they were read already."""
-    listings = store.checked_listings(name, since) if listings is None else listings
-    return Pieces(store.sold(name, since), [line for listing in _newest_by_shop(listings) for line in _lines(listing)])
+    (`Store.checked_listings`), where they were read already, in the same `world`."""
+    listings = store.checked_listings(name, since, world) if listings is None else listings
+    return Pieces(store.sold(name, since, world), [line for listing in _newest_by_shop(listings) for line in _lines(listing)])
 
 
 def by_group(name: str, found: Pieces) -> dict[Group | None, Pieces]:
@@ -191,13 +196,13 @@ def of_group(found: Pieces | None, leave_out: str | None = None) -> GroupPrices:
                                            if prices and value is None else None for what, value, prices, lines in zip(Values._fields, values, shops, found))))
 
 
-def checked(store: Store, name: str, now: float) -> Checked:
+def checked(store: Store, name: str, now: float, world: str | None = None) -> Checked:
     """An item's records by price group, looking back as far as its prices count, from one reading. The page takes the item's line in the list, its details
     and all its pieces' prices from it."""
     since = now - look_back(name) * DAY
-    listings = store.checked_listings(name, since)
+    listings = store.checked_listings(name, since, world)
     every = Pieces([], [line for listing in listings if not listing["sold"] for line in _lines(listing)])
-    return Checked(by_group(name, pieces(store, name, since, listings)), {group: found.listed for group, found in by_group(name, every).items()})
+    return Checked(by_group(name, pieces(store, name, since, listings, world)), {group: found.listed for group, found in by_group(name, every).items()})
 
 
 Counted = dict[tuple[str, float], tuple[float, int]]  # by shop and price for one: when it was first seen, and how many
@@ -253,7 +258,7 @@ def lowest_now(listings: list[dict[str, Any]]) -> float | None:
     return min((row["each"] for row in _newest_by_shop(listings)), default=None)
 
 
-def low(store: Store, name: str, now: float, leave_out: str | None = None, days: int = 7) -> MarketValue | None:
+def low(store: Store, name: str, now: float, leave_out: str | None = None, days: int = 7, world: str | None = None) -> MarketValue | None:
     """A low figure for an item whose listings mix cheap and dear ones of the same name, such as a clean piece of equipment
     beside scrolled ones (shop rows do not show stats): the lower quartile of each shop's lowest price in its newest visit
     that had the item, over `days`, with `leave_out`'s shop left out. The price at position floor((n - 1) / 4) of the n shops'
@@ -261,7 +266,7 @@ def low(store: Store, name: str, now: float, leave_out: str | None = None, days:
     so one misread or joke listing does not make it. No ten-times rule, which would leave the clean ones out when most are
     scrolled, and no sales (a sale of a name is as mixed as a listing). None below `ENOUGH_SHOPS` shops. It cannot tell apart
     different items of one name, so `verdict.judge` does not ask it for those. The scrolled-item price item's spec, decision 6."""
-    shops = _lowest_of_shops(store.listings(name, now - days * DAY), leave_out)
+    shops = _lowest_of_shops(store.listings(name, now - days * DAY, world=world), leave_out)
     if len(shops) < ENOUGH_SHOPS:
         return None
     return MarketValue(sorted(shops.values())[(len(shops) - 1) // 4], f"lowest quarter of {len(shops)} shops")
@@ -283,18 +288,18 @@ def may_be_equipment(name: str) -> bool:
     return any(item.category == "Equip" for item in items.all_named(name))
 
 
-def own_last(store: Store, name: str) -> OwnLast | None:
+def own_last(store: Store, name: str, world: str | None = None) -> OwnLast | None:
     """The last price the player listed an item for, from the newest record of their own shop that lists it: of its rows for sale, or of
     the sold ones when all are sold. Any of the player's characters counts, and only visits marked as the own shop. None when there is
     none. It knows nothing of shops on the screen, so that it can be asked for an item seen anywhere."""
-    found = store.own_listings(name)
+    found = store.own_listings(name, world)
     if found is None:
         return None
     seen, rows = found
     if needs_hover(name) or (may_be_equipment(name) and equipment.shared(name) == equipment.DIFFERENT):
         return OwnLast(None, None, None, seen)
-    bundles = {(price, size) for price, size, sold, _ in rows if not sold} or {(price, size) for price, size, _, _ in rows}
-    each = [price / size for price, size in bundles]
+    last = [row for row in rows if not row[2]] or rows
+    each, bundles = [price / priced_as(item, size) for price, size, _, _, item in last], {(price, size) for price, size, *_ in last}
     return OwnLast(min(each), max(each), next(iter(bundles)) if len(bundles) == 1 else None, seen)
 
 
@@ -305,8 +310,11 @@ def money(n: float) -> str:
     return f"{n:.2f}".rstrip("0").rstrip(".") if n >= 0.01 else "<0.01"
 
 
-def bundle_words(price: int, size: int) -> str | None:
-    """A bundle's size and price, "700 for 299,999"; None for a single item."""
+def bundle_words(price: int, size: int, item: int | None = None) -> str | None:
+    """A bundle's size and price, "700 for 299,999"; None for a single item. Of what is sold as a whole stack, only how many it holds: its price is told already.
+    A 1 there says no number, since a sold stack often stands as one."""
+    if whole_stack(item):
+        return f"a stack of {size:,}" if size > 1 else "a whole stack"
     return f"{size:,} for {price:,}" if size > 1 else None
 
 
@@ -414,7 +422,7 @@ def _lines(listing: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _listed_line(r: dict[str, Any], sold: MarketValue | None) -> dict[str, Any]:
     """What the page's table of who lists an item now shows of a row."""
-    return {"time": r["time"], "seller": r["seller"], "title": r["title"], "map": r["map"], "channel": r["channel"], "count": r["count"],
+    return {"id": r["id"], "time": r["time"], "seller": r["seller"], "title": r["title"], "map": r["map"], "channel": r["channel"], "count": r["count"],
             "per_bundle": r["per_bundle"], "each": r["each"], "was": r["was"], "own": r["own"],
             "check": r.get("check"), "slot": r.get("slot"), "rows": r["rows"],
             "vs_sold": percent(r["each"], sold.price) if sold else None}
@@ -424,10 +432,10 @@ def _cheapest_first(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(rows, key=lambda r: (r["each"], -r["time"]))
 
 
-def item(store: Store, name: str, now: float) -> dict[str, Any]:
+def item(store: Store, name: str, now: float, world: str | None = None) -> dict[str, Any]:
     """Everything the page shows about an item that needs no hover (else `piece`), from the last 7 days, but for the player's own last price (`own_last`)."""
     since = now - WEEK
-    listings, sales = store.listings(name, since), store.sales(name, since)
+    listings, sales = store.listings(name, since, world=world), store.sales(name, since, world)
     current = _cheapest_first(_newest_by_shop(listings))
     item_id, category = store.identity(name)
     values = NO_VALUES if needs_hover(name) else Values(sold_from(listings, sales), listed_from(listings))  # never one for all pieces of a name

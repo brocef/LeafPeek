@@ -80,3 +80,4 @@ login can stand elsewhere in the picture. Its screens are not recognised then, a
   1.25 seconds; on the way to another character it was 1.5.
 - **What is left:** before play the old world can stay for a moment, for whoever goes from the game to the characters and "Back" to another world within the 5 seconds. In made-up evenings in which the game changes its size
   this happened in 3 of 18,000, and in play never. A browser's share that stalls has the same limit as at 1366 x 768.
+- **8 pictures a second** while the channels show, new since this was specified, stay off at this size: two looks at the world are enough, and each picture has 3.5 times the pixels.

@@ -648,6 +648,7 @@ capture and 2 where a page in a browser takes the pictures and reads them there.
 
 - **It is a most.** The engine asks for a picture when it is done with the last one, so a slow computer reads fewer, each new, and none waits.
 - **A change holds from the next picture on,** without a restart.
+- **One exception:** while "Select a world/channel" is shown, LeafPeek's own capture takes up to 8 a second (6.5). The setting stays as it is.
 - **It exists only where it can be kept:** on a host whose input sets its own pace (`FrameInput.usual_rate`, `set_rate`), and on a `DrivenHost`, whose
   program takes the pictures and reads the number from `core_settings` or the view. Not for a recording, `leafpeek host-process` or
   `leafpeek browser-app`, where the sender sets the pace. So a server's player cannot raise it there.
@@ -1104,6 +1105,11 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   second. When the two do not fit, the game moves both, so the hovered one's `at_edge` (the game may have moved it away from the mouse) is also true when the worn item's box, 238 columns to its right, reaches near the picture's right or bottom edge, or stands there without its dot (2026-12-19, work item 2026-12-14-market-analyzer-a-worn-item-s-taller-description-can-push-both-boxes-up-together). For `at_edge` alone the reader looks past its own area, at the picture from the area's corner to the picture's own end
   (`leafpeek.extend._frame`, section 6.4), so the area's end is never taken for the picture's. It is worked out once for each description, and both values say the same (2026-12-19, work item
   2026-12-19-descriptions-the-end-of-the-reader-s-own-area-is-taken-for-the-picture-s-edge-so-two-descriptions-side-by). The background is see-through, so only pixels with exactly a text's colour count. So is one column of the box's border (column 228 of equipment, 280 of another item, from the white line's left end), and a long name can end right against it: where that whole column has the name's colour, as before a white window, the name's line ends there. Equipment is read completely or not at all, because a missing line would look like a missing stat. An equipment description whose dot the pointer covers (near the screen's bottom edge the game moves the box up, under the pointer) is found by its white line, its jobs row and its first stat's mark (searched mark first, since a white area holds thousands of white rows), and nothing is read of the whole picture's descriptions, even when another one's dot shows. The reason is `covered` only where the pointer's hand lies on the dot's place, and else `no_dot`: a name on two lines has no dot at all (2026-12-24). The search is bounded on any picture: when more than 64 places look like a box's line and mark, or more than 8 boxes are found (the game draws two at most), it gives up and the reading is `gave_up`, since one of them could be the box under the pointer. A description of another item whose dot is covered is `not_open`.
+  An item's own picture can reach over the name (2026-12-25, work item `2026-12-22-descriptions-a-name-does-not-read-where-the-item-s-tall-picture-reaches-up-beside-it-as-with-crescent`). Its glow takes the letters a little off their colour, and its tip can stand solid under them, as with Crescent Polearm.
+  So a name that gives no name of the tables in exact colours is looked at again with every pixel at most 25 off white or orange taken as that colour, and then without the pieces of that ink that lie wholly below the letters (rows 10 to 12 of the name). The first of these two looks at the pieces leaves single pixels, since a "y" has a loose one there, and so has the Mac's ")". The one glow recorded was at most 10 off, and the letters' soft edges at least 50.
+  From a browser the same is asked of the browser's own pixels, in brightness: at most 25 off white, and 10 off orange, whose soft edges are nearer.
+  A glow can also make a wrong name in exact colours: a "j" with its tail under it has the ink of an "i", and "Orange Striped Trainer" gives "Orange", an item too. So a name of the tables is looked at again as well, where near-coloured pixels stand in it or just after it, and the further look's name is taken.
+  A further look takes only a name of the tables, and a white one only where the 12 columns after it show nothing but the box's own colour (rows 0 to 9, up to the box's border), since a stronger glow, the pointer's hand or a window there may hide a next word. It takes none either where the picture ends less than 13 columns after it. An orange name needs no such check: it is only taken with its closing "(+N)". A stronger glow mostly leaves the name unread. It can still leave a wrong text: with the Mac's letters one that no table has ("SF Ninia Mask"), and with both sets the first words alone, if they are an item's name in exact colours.
   On Windows the name is read with the windows set's own bold letters (section 9), and only a name the item table has is taken; a name with a letter not learned yet gives `unreadable`, never another name. The equipment's stat values (bold12) read only where their letters are learned (section 9); otherwise the description is given without its stats.
   A second value, `equipment_numbers`, not announced, has one entry for each of the same descriptions, in the same order: the stats and remaining enhancements, given also when the item's name or the word after Type or Attack Speed does not read, and the name and Type where they do.
   Its first entry also says where the mouse points (`mouse`), from the pointer's hand (decided 2026-12-22). The box follows the mouse at a fixed distance, 24 pixels further down with the line
@@ -1148,7 +1154,17 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   - **Four labels** at 0.97 or more, each in its own place, prove that the channels stand where they are known to. Without them no ring is read.
   - **The ring** around the chosen channel is one drawing of 602 red pixels. The ringed cell had 0.93 of them or more, also under the pointer's hand and in pictures made like a browser's, and any other cell 0.18 at most. 0.85 is asked for, with no other
     cell above 0.4. The channel must exist: a later one's label is there, or its own beside the ring, which hides the letter C.
+  - **Under the box** only the pixels beside it are asked for, by the same limits. At channels 11 to 14 it leaves 409 to 426 of the 602, of which the ringed cell had 0.95 or more and any other 0.27 at most. At 3 to 6 it leaves 50 at most,
+    so no ring is read there. A hidden label proves nothing: in a world that ended with one of these four, the channel would stay unknown.
   - Which channel counts, and for how long, is in 7.4.
+  - **More pictures while it is shown** (part D of the same item). At 4 a second a double click can leave the ring in one picture, or in none. So LeafPeek's own capture, on a Mac and on Windows, then takes up to 8 a second (`CHANNEL_RATE`). Not at 2560 × 1440, where only the world is read and each picture has 3.5 times the pixels.
+    - The engine asks its input for it once, when a picture's sign begins to say "Select a world/channel", and ends it once, with the first picture that shows something else (`FrameInput.hurry`). It holds for the very next picture.
+    - It also ends with a window that is gone or minimized, after 3 seconds in which pictures fail, with an error, and when LeafPeek stops. The search for a window is never hurried.
+    - The player's `pictures_per_second` is kept apart and does not change. A faster pace stays, and one chosen meanwhile holds afterwards.
+    - Pictures from a browser, from another program or from a recording keep their pace. So does `leafpeek events`, whose engine is not the one that asks for the pictures.
+    - The last 10 seconds of pictures that `leafpeek run` keeps are then twice as many: 255 MB instead of 129, never more, since nothing is read at a larger size.
+    - A Mac takes 60 to 110 ms for a picture as a rule, so there is little time left over, and a slow one makes them fewer.
+    - Nothing else that counts pictures does anything here, since no panel is in sight: held changes, learned items and deaths need the values of the game itself.
 - **Party list** (**planned, not built**, work item `2026-12-06-read-the-party-size-from-the-party-list`): party size.
 
 ### 6.6 Observation and group checks
@@ -1534,7 +1550,9 @@ identifier.
 - **What is chosen** counts with the first picture whose sign says "Select a character". The channel's ring must have been seen in one picture together with the box "Connecting to server", or in two new pictures in a row. Every picture of the channels
   after that must show the same world and the same ring. The characters must come within 1.25 seconds of the last one, or within 0.35 when that one had no box, since the player could have clicked another channel in between. The world alone counts when the
   last two pictures of the channels showed it, no more than 1.25 seconds before.
-- **Channels 3 to 6 and 11 to 14** lie under the box, wholly or in part. They are known only when no picture catches the box.
+- **Channels 3 to 6** lie under the box. They are known only when no picture catches it, and more pictures catch it more often.
+- **Channels 11 to 14** are read beside the box, but the characters must then come within 0.35 seconds and not 1.25. In 1.25 the game could refuse, and the player choose another channel, while no pictures come. So at 2 pictures a second, as from a browser,
+  they stay unknown.
 - **Both end** with the login's sign, the channel screen, a window that is gone or another one, and more than 1.25 seconds of pictures of a size at which these screens are not known: the player could then log out unnoticed. Fewer count as no pictures, since on a Mac a window has such sizes while it is being minimized and restored.
 - **A change of character** leads from the game over black pictures to "Select a character", and never over the channels (seen twice, by one player). It keeps the world and ends the channel. When pictures were missing for more than 1.25 seconds on the way, it ends both.
 - **Without pictures** the channel ends after 1.25 seconds. In play the world ends 5 seconds after the last picture that shows the game. From the characters until the game is seen it ends after 1.25 too: "Back", another world and the characters
@@ -2554,8 +2572,31 @@ at once are both given, the lowest and the highest; a price changed below the li
 recorded again, since nothing stored says which is newer. The web page always shows it, or why there is none. On the game it stands beside other
 players' rows on a line below the percent (after it, where two lines do not fit), which never gives way to it, in the look's colour for the player's own, with its age; the overlay's
 switch "Own prices" hides it. Equipment that needs a hover gets none, since a shop row does not show stats, and on the game
-neither does a name of different items. The prices are not kept apart by server, as no server is read yet. Work item
+neither does a name of different items. It is of the world whose prices are shown (below). Work item
 2026-12-19-market-analyzer-remember-the-last-price-the-player-listed-an-item-for-and-show-it-on-the-web-page-and-on-the.
+
+**The worlds' markets are kept apart** (decided 2026-12-25). The core offers the world as `server` (7.4), but no visit from before has one, nor any of a day on which LeafPeek was started after the game. `worlds.py` alone says for which world a visit counts:
+its own, or else the only one in which its seller was ever seen. It stays unknown where the seller was seen in none, or in two; in the second case those visits are a shop of their own. This is worked out while reading, so no stored visit is changed and an older LeafPeek still
+opens the database. It decides what are visits of one shop, for noticed sales, for sold pieces and for checks taken over. An open visit, or one that ended less than a minute ago, takes the world when it becomes known and goes on.
+
+A price is of one world: the one the player is on. While that is not known, it is the open shop's: its visit's own, or the only one in which its seller was seen. By the other world's prices a row that is too dear could look like a bargain. Else it is the one of the last visit that has one, which is only assumed. It counts the visits that count for that world and those of sellers never seen in a known one, and leaves out all others. The store does this where it gives its rows
+(`Store.listings` and the four readings beside it), so all that works out a price goes by the seller alone. What is kept of a price has the world beside it. The list of recorded items and the newest listings are no prices and stay whole. While no visit has a world, all is as it was.
+Once two worlds are on record the web page names the one its prices are of, with "(assumed)" where it is, and the newest listings name each shop's. Before that it says nothing of worlds. The overlay does not name it: its only line with room counts the visits of both.
+A stored world that is no valid text counts as none.
+A player who trades in both worlds sees the visits from before in both, until they are too old to count or their seller is seen again. Work item
+2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session.
+
+**A stack of throwing stars has one price, however many stars it holds** (the owner, 2026-12-25: "A stack of 100 kumbis should be considered equivalent to a stack of 1 when it comes to price"). Stars are always sold as an
+entire stack, so a row's price is the price of the stack, for every item with a number from 2070000 to 2079999. `stacks.py` alone says so, and all that works out a price for one, stock or sales asks it. Other goods sold in bundles have
+their price for one as before, and so has a row whose item has no number.
+
+- **The number of stars is stored as the row says it,** and only what is worked out from it changed. So older records count right, and an older LeafPeek still opens them. Two stored numbers came from the price of a single star, the old price
+  (`was`) and a noticed sale's, and the store puts them right while it reads (`Store._stack_was`, `Store._stacks_sold`).
+- **A sold stack** has a count of 0, and says how many stars it held (40 of the 50 in the owner's records on Windows), 1 (7) or another number (3). It is the same row as the stack for sale at that price, so it is noticed as one sale, in the player's own shop too.
+- **A stack with fewer stars** is another one, or was used. It is no sale, and at the same price no new price.
+- **What is read** has no "each" for a stack. The page says how many stars it holds, `a stack of 700`, or `a whole stack` where the row says 1. A table with other goods in it too names its prices `Price, each or stack`.
+
+Work item `2026-12-25-market-analyzer-a-stack-of-throwing-stars-counts-as-one-item-in-prices-however-many-stars-it-holds`.
 
 **Two market values** (asked by the owner and decided 2026-12-22). Every item has a **sold value**, what buyers paid, and a **listed value**, what shops ask. Each is made from its own
 prices only and always shown with its word. Before, there was one: what shops ask, or the middle of 10 noticed sales, which the records never held.

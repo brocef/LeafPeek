@@ -1,0 +1,6 @@
+{
+  "about": "A crop of the owner's item report of 2026-12-25 (Mac, 1366 x 768, the interface at its normal size): the first columns of the description of Dark Seraphim, a Cash Shop weapon skin, from its name's top. It holds the name, the picture's panel and the first letters of the requirements, and no player's name. The picture's glow reaches above the panel: in the name's last two rows the letters are up to 10 off white.",
+  "crops": [
+    {"file": "dark-seraphim.png", "report": "report-item-20261225-175123", "x": 617, "y": 357, "width": 112, "height": 88, "frame_width": 1366, "frame_height": 768}
+  ]
+}

@@ -1,6 +1,11 @@
+---
+verdict: rejected
+judges: 2
+---
+
 # Review round 2: part A, after implement round 2 (25 December 2026)
 
-**The verdict is still open.** The orchestrator decides it, and puts it at the top of this file with `judges: 1`. A fresh reviewer who did not write the code read c8152c48. This lists the findings as the orchestrator passed them on, and what implement round 3 did with each. It was written by
+The orchestrator did not accept the change until these were mended. A fresh reviewer who did not write the code read c8152c48. This lists the findings as the orchestrator passed them on, and what implement round 3 did with each. It was written by
 the agent that made the changes, so it is no review of them.
 
 | # | Finding | Checked | What was done |

@@ -45,7 +45,7 @@ If you never show the inventory, everything is as before: `20 × Horny Mushroom 
 
 Records what player shops sell and for how much. Beside a row of another player's shop it shows how far the price is from
 what the item sold for, green for a good deal and red for a bad one, once it has seen that item sold in 3 or more other shops. Until then `-` stands there.
-After it stand the price it read in the row and the item's market value, both for one item: `1,050, market sold 1,190`. "Sold" is what the item sold for in those shops in the last days,
+After it stand the price it read in the row and the item's market value, both for one item: `1,050, market sold 1,190`. Throwing stars are only sold as a whole stack, so all their prices are for a stack, however many stars it holds. "Sold" is what the item sold for in those shops in the last days,
 and `market -` means that too few were seen sold. What other shops ask is shown in your own shop and on the web page.
 On a line below stands the last price you listed that item for in your own shop, and how long ago.
 A sold row has its price and market value too, light on dark, with no percent and without your last price.
@@ -59,6 +59,12 @@ A piece you hovered is compared only with others that were hovered and have the 
 Once 3 other shops had sold such a piece, its row shows the percent and the market value as above, with the age of the newest price: `880K, market sold 1.00M, 12d ago`. Until then it says what the piece is and the few prices
 it sold for: `DEX 6, 7 left` and `2 shops sold 320K-410K`. `clean, average` is a piece with the usual main stats and all its enhancements left; below any other piece stands what that one goes for: `clean, average: sold 15,000`. In your own shop, what shops ask for such pieces is shown too: `DEX 7, 7 left` and `880K, market listed 1.00M`.
 Equipment that takes no scrolls is priced by its name, like other items. A name that different items share, such as Leaf, gets only the recorded price and `market -`, and so does equipment you did not hover. What is shown beside a row needs `--overlay`.
+
+**Each world has its own prices.** All prices on the game and on the web page, your own last price too, are from the world you are on, Windia or Zenith. LeafPeek reads that when you choose a world and channel, with the game's window at 1366 x 768, so start it before you log in. At other sizes it does not read it yet.
+While it does not know your world, an open shop has the prices of the world in which LeafPeek saw its seller before. If that does not tell, and while no shop is open, the prices are of the world in which you last visited a shop with the world known.
+A shop that it visited without knowing the world counts for the world in which it saw that seller at another time. If it never did, the shop counts in both, and if it saw that name in both worlds, in none.
+The list of recorded items names those of both worlds, and the newest listings are of both.
+Once shops of both worlds are recorded, the web page says from which world its prices are, and `(assumed)` where that is only the last one known. The newest listings then name each shop's world, or `World ?`. The overlay does not name it.
 
 Each of these can be hidden: open Settings on the game, choose the Market Analyzer, and turn off Deals, Values, Own prices or Checks. Its web page and its records stay the same.
 

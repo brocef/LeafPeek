@@ -37,7 +37,9 @@ from leafpeek.plugin import (Button, Cell, Chart, Chips, Choice, Input, Notice, 
 from leafpeek.plugins.market_analyzer import groups, prices
 from leafpeek.plugins.market_analyzer.checks import Check, needs_hover
 from leafpeek.plugins.market_analyzer.groups import CLEAN_AVERAGE, Group
+from leafpeek.plugins.market_analyzer.stacks import whole_stack
 from leafpeek.plugins.market_analyzer.store import Store, asked
+from leafpeek.plugins.market_analyzer.worlds import counts_for
 from leafpeek.tables import equipment, straight
 
 KEPT = 60.0  # seconds what was worked out is kept, even with no write to the store
@@ -52,7 +54,7 @@ UNCHECKED = 5  # lines at most of the rows that were not checked, which count fo
 MOST_LETTERS, MOST_ENTRIES = 17_200, 1_410
 OPENED = 2  # rows that hold their item in full: the ones clicked last
 KINDS = ("Equip", "Use", "Etc", "Setup", "Cash")  # the items' categories, in the order of the game's inventory
-NAME, SELLER, TITLE, MAP, ASKED, PROBLEM = 60, 20, 50, 40, 40, 300  # letters shown of each text; the longest name of the item table has 54
+NAME, SELLER, TITLE, MAP, ASKED, PROBLEM, WORLD = 60, 20, 50, 40, 40, 300, 20  # letters shown of each text; the longest name of the item table has 54
 STATS = 180  # letters shown of a piece's stats: ten of them, as many as an item has, take 175 with three figures and two added to each
 VERDICT = 500  # letters shown of the verdict on a hovered item, as many as a text can have
 TYPED = 100  # letters kept of what was searched, so that the longest item's name stays whole in the field
@@ -60,6 +62,7 @@ OPENING, AGAIN = "Opening…", "Fold this row and open it again."  # under a row
 NO_ROOM, SEARCH_AGAIN = "No room to show this item: search for it.", "No room to show this item: search for it again."
 EVERY_ITEM = "all items"  # the id of the button that ends a search
 NONE, NOT_CHECKED, UNFIT = "–", "not checked", "its stats fit no such piece"
+NO_WORLD = "World ?"  # where it is not known in which world a listing was
 SOLD = Cell("SOLD", tone="info", chip=True)
 NO_MARKET_VALUE = {"few sold": "too few seen sold", "few listed": "too few prices yet", "several": "several items have this name", "check": "hover to check", "kept": "its stats are not kept here", "unfit": UNFIT,
                    "unread": "the records cannot be read now", "alone": "no other one checked", "alone sold": "no sold one checked", "alone listed": "no listed one checked"}
@@ -253,11 +256,18 @@ def _seller(row: dict[str, Any]) -> Cell:
     return Cell(words(row["seller"], SELLER), note=_note(row["title"], TITLE), tone="info" if own else None, unit="your shop" if own else None)
 
 
+def _price_title(ids: Iterable[int | None]) -> str:
+    """The title of the prices in a table of several items, by the numbers of those in it: a stack of throwing stars has no price for each star."""
+    return "Price, each or stack" if any(map(whole_stack, ids)) else "Price, each"
+
+
 def _where(row: dict[str, Any]) -> str:
     return f"Ch {words(row['channel'], 5) or '?'} · {words(row['map'], MAP) or 'map not read'}"
 
 
 def _stock(row: dict[str, Any], sold: bool = False) -> Cell:
+    if not sold and whole_stack(row["id"]):
+        return figure(1, f"stack of {row['per_bundle']:,}")
     return SOLD if sold else figure(row["count"], f"× {row['per_bundle']:,}" if row["per_bundle"] > 1 else None)
 
 
@@ -332,7 +342,9 @@ class Page:
         # The piece of equipment the player set, by the item's name; of a row of the open shop by the seller, or the list while its seller does not read, the name and the slot (`_settle`)
         self.chosen: dict[Hashable, Group] = {}
         self._seller_of: tuple[int, str] | None = None  # the last list whose seller read, by its number, and the seller
-        self._read: dict[str, tuple[int, float, prices.Checked]] = {}  # the records of equipment (`checked`), with the store's writes and the time they are of
+        self.world: str | None = None  # the world whose prices are shown (`Analyzer.world`)
+        self.assumed = False  # whether it is only the last one known, since nothing says on which the player is
+        self._read: dict[tuple[str, str | None], tuple[int, float, prices.Checked]] = {}  # the records of equipment (`checked`) by name and world, with the store's writes and the time they are of
         self._done = 0  # counts what the player did
         # each section as last built: (what it was built from, when, for how many seconds it is kept, and for each pair of LINES asked for the part and how much it holds)
         self._built: dict[str, tuple[Any, float, float, dict[tuple[int, int], tuple[Part, Count]]]] = {}
@@ -388,10 +400,10 @@ class Page:
         drawn from them stands for as long again, so what the page shows is never older than twice that."""
         now, changes = self.clock(), self.store.changes
         self._read = {one: kept for one, kept in self._read.items() if abs(now - kept[1]) < KEPT}
-        kept = self._read.get(name)
+        kept = self._read.get((name, self.world))
         if kept is None or self.store.written_of(name, kept[0]):
-            kept = changes, now, prices.checked(self.store, name, now)
-        self._read[name] = changes, *kept[1:]
+            kept = changes, now, prices.checked(self.store, name, now, self.world)
+        self._read[name, self.world] = changes, *kept[1:]
         return kept[2]
 
     def _shown(self, name: str, where: Hashable) -> tuple[Group | None, Group | None]:
@@ -403,6 +415,25 @@ class Page:
             found = max((group for group in seen if group is not None), key=lambda group: _last_seen(seen[group]), default=None)
         return self.chosen.get(where, found), found
 
+    # Which world the prices are of
+
+    def _several(self) -> bool:
+        """Whether two worlds are on record. Until then the page says nothing of worlds, since there is only one market to speak of."""
+        return len(self.store.worlds()) > 1
+
+    def _in(self, figures: bool = False) -> str:
+        """" in Windia", for a text about its prices, or "" while the page says nothing of worlds. `figures`: for one that stands above prices, which says too that the world is assumed."""
+        return f" in {words(self.world, WORLD)}{' (assumed)' * (figures and self.assumed)}" if self.world is not None and self._several() else ""
+
+    def _over(self, days: str) -> str:
+        """How the title above an item's figures begins: "In Windia, the last 7 days". The world comes first, since a narrow window cuts such a title at its end."""
+        said = f"{self._in(True)}, {days}".removeprefix(", ").lstrip()
+        return said[0].upper() + said[1:]
+
+    def _where(self, row: dict[str, Any], several: bool) -> str:
+        """Where a listing was, with the world that it counts for where there are `several`."""
+        return f"{words(counts_for(row['server'], self.store.worlds_of(row['seller'])), WORLD) or NO_WORLD} · {_where(row)}" if several else _where(row)
+
     # What is drawn
 
     def parts(self, problems: Iterable[str] = (), good: int = -10, bad: int = 10, shop: Mapping[str, Any] | None = None,
@@ -410,13 +441,13 @@ class Page:
         """The page. `problems` are the ones the panel says, `good` and `bad` the thresholds of a deal in percent, `shop` the shop open now
         (`Analyzer._page_shop`), `verdict` what the panel says of the item under the mouse, and `under` the lines about its reading
         (`UnderMouse.lines`). Each section is built again only after a write to the store, something the player did, a change of what it is given, or `KEPT` seconds, with as many lines as the page has room for (`LINES`)."""
-        problems, now = tuple(problems), (self.store.changes, self._done, good, bad)
+        problems, now = tuple(problems), (self.store.changes, self._done, self.world, self.assumed, good, bad)
         search = Input("search", "Search", self.search, placeholder="Search an item, for example Meat", value=self.asked)
         if shop is None or shop["why"]:
             under = UNDER_WITHOUT_SHOP[shop["why"] if shop else "none in sight"],
         under = tuple(under) or (NOTHING_UNDER,)
         under = tuple(line or BLANK for line in (*under, *[""] * (UNDER_LINES - len(under))))
-        sections = [self._section("Recorded so far", (self.store.changes, problems), lambda: self.status(problems)),
+        sections = [self._section("Recorded so far", (self.store.changes, self.world, self.assumed, problems), lambda: self.status(problems)),
                     self._section(UNDER, under, lambda: Section(UNDER, [Row(words(line, VERDICT), wrap=True) for line in under])),
                     self._section("Shop open now", (now, shop, verdict), lambda: self.shop_section(shop, verdict, good, bad)),
                     self._section("Items recorded", now, lambda: self.items_section(good, bad)),
@@ -464,8 +495,9 @@ class Page:
             last = Row("No deal is marked in your own shop", tone="neutral", wrap=True)
         else:
             last = Row(self._recorded(), tone="neutral", wrap=True)
+        title = _price_title(one["row"].id for one in (shop["rows"] if shown else ()) if one is not None)
         first = "No player shop in sight" if not shown else "A player's shop" if unnamed else _whose(shop, CARD_TITLE)
-        return [Row(first, tone="neutral", wrap=True), Table(["Item", "Deal", "Price, each"], rows, empty="Open a player's shop in the game, and its rows show here."), last]
+        return [Row(first, tone="neutral", wrap=True), Table(["Item", "Deal", title], rows, empty="Open a player's shop in the game, and its rows show here."), last]
 
     def _recorded(self) -> str:
         counted = asked(self.store.counts, refused=None)
@@ -505,13 +537,14 @@ class Page:
         return True, found
 
     def status(self, problems: tuple[str, ...]) -> Part:
-        counted = asked(lambda: (self.store.last_seen(), *self.store.counts()), refused=None)
+        counted, market = asked(lambda: ((self.store.last_seen(), *self.store.counts()), self._in()), refused=(None, ""))
         if counted is None:
             self._unread, last, recorded = True, NONE, NONE
         else:
             seen, visits, listings = counted
             last, recorded = "none yet" if seen is None else age(seen), f"{visits:,} shop visit{'s' * (visits != 1)}, {listings:,} listing{'s' * (listings != 1)}{self.store.until}"
-        return Pairs([("Last shop recorded", last), ("Recorded so far", recorded),
+        market = market.removeprefix(" in ") + " (assumed): yours was not read, so the last one known" * self.assumed if market else ""
+        return Pairs([("Last shop recorded", last), ("Recorded so far", recorded), *([("Prices from", market)] if market else []),
                       *(("Problem", Cell(words(problem, PROBLEM), tone="bad")) for problem in problems)])
 
     def _row(self, key: str, name: str, cells: list[Any], good: int, bad: int, plain: bool = False, where: Hashable = None,
@@ -546,7 +579,7 @@ class Page:
                           for which, some in zip(prices.Values._fields if both else ("sold",), one["few"])]
                 note = stats_words(one["check"]) if "check" in one else None
                 where = self._settle(shop["seller"], shop["list"], one)
-                name, price = named(row.name, row.id, note), money(row.each, note=prices.bundle_words(row.price, row.per_bundle))
+                name, price = named(row.name, row.id, note), money(row.each, note=prices.bundle_words(row.price, row.per_bundle, row.id))
                 if (age := one.get("covered")) is not None:
                     # What was read of the row takes the tone, and the deal's chip keeps its own. The words stand below the price, where the market value beside
                     # it has a line already, so no row gets higher under the mouse. A bundle has its own words there, and says it when it is pointed at
@@ -555,8 +588,9 @@ class Page:
                 rows.append(self._row(f"shop {where[2]} {words(row.name)}", row.name, cells, good, bad, plain=plain, where=where,
                                       none=NONE_YET if unnamed else NONE_CHECKED))  # a hover is not kept there
             days = "day" if shop["days"] == 1 else f"{shop['days']} days"
+            stacks = ", and for throwing stars for a whole stack" * any(one is not None and whole_stack(one["row"].id) for one in shop["rows"])
             others = "this shop's own among them, if it has any on record" if unnamed else "without this shop's own prices"  # nobody knows which are its own
-            below = [*([NO_SHOP["seller not read"]] if unnamed else []), *([verdict] if verdict else []), f"Prices are for one item. Market value: the last {days}, {others}. "
+            below = [*([NO_SHOP["seller not read"]] if unnamed else []), *([verdict] if verdict else []), f"Prices are for one item{stacks}. Market value: the last {days}{self._in(True)}, {others}. "
                      f"The percent compares with the sold value; it is “{NONE}” where too few were seen sold"
                      + " or the records cannot be read now" * any(one is not None and one["why"] == "unread" for one in shop["rows"]) + "."
                      + f" Equipment that takes scrolls: the last {max(shop['days'], prices.EQUIPMENT_DAYS)} days, only pieces whose stats were read under the mouse, "
@@ -624,7 +658,7 @@ class Page:
         parts.append(Table(["Item", "Sold", "Listed", "Lowest now", "7 days", "Last seen"], rows, title="Other items with these words" if exact else None,
                            empty=empty, id="items", total=len(found), offset=first, page=self.items_page))
         if rows:
-            parts.append(Row(f"“Sold”, “Listed” and “Lowest now” are of the last 7 days, and of the last {prices.EQUIPMENT_DAYS} days for equipment that takes scrolls.",
+            parts.append(Row(f"“Sold”, “Listed” and “Lowest now” are of the last 7 days{self._in(True)}, and of the last {prices.EQUIPMENT_DAYS} days for equipment that takes scrolls.",
                              tone="neutral", wrap=True))
         return Section(title, parts)
 
@@ -641,7 +675,7 @@ class Page:
             values, lowest = _of_pieces(found, now), _lowest(found.listed, now)
             listings = [line for line in records.history.get(average, []) if line["time"] >= now - prices.WEEK]
         else:
-            listings, sales = self.store.listings(name, now - prices.WEEK), self.store.sales(name, now - prices.WEEK)
+            listings, sales = self.store.listings(name, now - prices.WEEK, world=self.world), self.store.sales(name, now - prices.WEEK, self.world)
             both = (prices.sold_from(listings, sales), prices.seen_sold(listings, sales)), (prices.listed_from(listings), prices.seen_listed(listings))
             values = [money(value and value.price, note=_seen(what, prices.how_many(seen))) for what, (value, seen) in zip(("sold", "listed"), both)]
             lowest = money(prices.lowest_now(listings))
@@ -659,34 +693,37 @@ class Page:
         if needs_hover(name):
             return self._equipment(name, good, bad, item_id, titled, plain, key, name if where is None else where, none)
         now = self.clock()
-        found = prices.item(self.store, name, now)
-        summary = found["summary"]
+        found = prices.item(self.store, name, now, self.world)
+        summary, stack = found["summary"], whole_stack(found["id"])
         cells = {"Sold": _value(summary["sold"], "few sold", now), "Listed": _value(summary["listed"], "few listed", now), "Your last price": self._own_last(name, now),
                  "Lowest now": money(summary["lowest_listed"]), "Highest now": money(summary["highest_listed"]), "Average sold": money(summary["average_sold"]),
                  "Average listed": money(summary["average_listed"]), "Seen sold": figure(summary["seen_sold"]), "Seen listed": figure(summary["seen_listed"])}
         if titled:
             cells = {"Item": named(name, item_id or found["id"], _note(found["category"], NAME)), **cells}
-        parts: list[Part] = [Table(list(cells), [list(cells.values())], title="The last 7 days, every shop's prices, for one")]
+        parts: list[Part] = [Table(list(cells), [list(cells.values())], title=f"{self._over('the last 7 days')}, every shop's prices, for {'a stack' if stack else 'one'}")]
         if found["several_items"]:
             parts.append(Row("Several of the game's items have this name, and a shop does not say which one it sells, so these prices can be of different items.",
                              tone="warning", wrap=True))
         last = key == self.last
-        return [*parts, self._chart(found, now), self._listings(found, good, bad, plain, last, "Listed now", "Not listed in the last 7 days.")]
+        return [*parts, self._chart(found, now, "Price of a stack, last 7 days" if stack else "Price of one, last 7 days", f"No prices{self._in()} in this time"),
+                self._listings(found, good, bad, plain, last, "Listed now", f"Not listed{self._in()} in the last 7 days.", stack=stack)]
 
-    def _listings(self, found: dict[str, Any], good: int, bad: int, plain: bool, last: bool, title: str, empty: str, stats: bool = False) -> Lines:
+    def _listings(self, found: dict[str, Any], good: int, bad: int, plain: bool, last: bool, title: str, empty: str, stats: bool = False,
+                  stack: bool = False) -> Lines:
         """Who lists an item now, the cheapest first."""
         def row(r: Mapping[str, Any]) -> list[Any]:
             return [_seller(r), money(r["each"], note=self._was(r)), *([_stats(r)] if stats else []), deal(r["vs_sold"], good, bad, plain=plain or bool(r["own"])),
                     _stock(r), _where(r), age(r["time"])]
 
         return _in_full(f"{title}, cheapest first", found["listings"], row, LINES[0][0 if last else 1], f"{title}, the {{}} cheapest", sort=1, empty=empty, last=last,
-                        columns=["Seller", "Price, each", *(["Stats"] if stats else []), "Against sold", "In stock", "Where", "Seen"])
+                        columns=["Seller", "Price of a stack" if stack else "Price, each", *(["Stats"] if stats else []), "Against sold", "In stock", "Where", "Seen"])
 
     def _equipment(self, name: str, good: int, bad: int, item_id: int | None, titled: bool, plain: bool, key: str, where: Hashable, none: str) -> list[Part]:
         """A piece of equipment that takes scrolls, in full: the one that is set, by its price group, or the clean, average one. Its figures, which pieces count,
         the two tables that set another, its history, who lists it now, what was sold lately, and the item's rows that count for no price."""
         now, records, last = self.clock(), self.checked(name), key == self.last
         shown, usual = self._shown(name, where)
+        here = self._in()
         found, days = prices.piece(records, shown, now), f"the last {prices.EQUIPMENT_DAYS} days"
         most, summary = LINES[0][0 if last else 1], found["summary"]
         values = dict(zip(("Sold", "Listed"), _of_pieces(found["pieces"], now, none)))
@@ -700,22 +737,22 @@ class Page:
         back = [] if shown == usual else [Button("Back to clean, average" if groups.average(name) is not None else "Back to the one seen last", lambda: self.set_to(where, None, key),
                                                  id=f"back {place} {_code(shown)}")]
         if shown is None:
-            count = f"No piece of this item was checked in {days}.{' Hover one in a shop, and its price counts here.' * (none == NONE_CHECKED)}"
+            count = f"No piece of this item was checked{here} in {days}.{' Hover one in a shop, and its price counts here.' * (none == NONE_CHECKED)}"
         elif not lines:
             *stats, left = groups.full(shown).split(", ")
-            count = f"No price of a piece with {', '.join(stats)}{' and ' * bool(stats)}{left} was checked in {days}."
+            count = f"No price of a piece with {', '.join(stats)}{' and ' * bool(stats)}{left} was checked{here} in {days}."
         else:
             count = "Only pieces with the stats under “Shown” count here, once those were read under the mouse. Their other stats may differ."
         with_these, sold = "with these stats", f"Sold in {days} with these stats"
-        return [Table(list(cells), [list(cells.values())], title=f"{days.capitalize()}, every shop's prices for one piece with these stats"),
+        return [Table(list(cells), [list(cells.values())], title=f"{self._over(days)}, every shop's prices for one piece with these stats"),
                 Row(count, *back, tone="neutral", wrap=True),
                 self._by_stats(records.groups, shown, groups.average(name), now, most, last, lambda group: self.set_to(where, group, key), place, none),
                 self._by_number(records.groups, shown, now, lambda group: self.set_to(where, group, key), place, none),
-                self._chart(found, now, "Price of one with these stats, last 7 days", "No checked price in this time", prices.EQUIPMENT_DAYS),
-                self._listings(found, good, bad, plain, last, f"Listed now {with_these}", f"No checked piece {with_these} was listed in {days}.", stats=True),
+                self._chart(found, now, "Price of one with these stats, last 7 days", f"No checked price{here} in this time", prices.EQUIPMENT_DAYS),
+                self._listings(found, good, bad, plain, last, f"Listed now {with_these}", f"No checked piece {with_these} was listed{here} in {days}.", stats=True),
                 _in_full(sold, found["sold"], lambda r: [money(r["each"]), stats_words(r["check"]), _seller(r), _where(r), age(r["time"])], most, f"{sold}, the {{}} newest",
-                         columns=["Price, each", "Stats", "Seller", "Where", "Sold"], last=last, empty=f"No checked piece {with_these} was seen sold."),
-                self._unchecked(found["unchecked"], most, last, days)]
+                         columns=["Price, each", "Stats", "Seller", "Where", "Sold"], last=last, empty=f"No checked piece {with_these} was seen sold{here}."),
+                self._unchecked(found["unchecked"], most, last, f"{here} in {days}".lstrip())]
 
     def _by_stats(self, seen: Mapping[Group | None, prices.Pieces], shown: Group | None, average: Group | None, now: float, most: int, last: bool,
                   choose: Callable[[Group], None], place: str, none: str) -> Lines:
@@ -760,8 +797,8 @@ class Page:
         return Table(["Stat", "Average piece", "Shown", "Lower", "Higher"], rows, title="Or change one number", empty="None was checked yet.")
 
     @staticmethod
-    def _unchecked(lines: list[dict[str, Any]], most: int, last: bool, days: str) -> Lines:
-        """The rows of an item that count for no price, the cheapest first: nobody read their stats."""
+    def _unchecked(lines: list[dict[str, Any]], most: int, last: bool, when: str) -> Lines:
+        """The rows of an item that count for no price, the cheapest first: nobody read their stats. `when`: in which world and days."""
         def row(r: Mapping[str, Any]) -> list[Any]:
             note = f"{r['rows']} rows" if r["rows"] > 1 else UNFIT if r["check"] is not None else None
             return [_seller(r), money(r["each"]), replace(SOLD, note=note) if r["sold"] else Cell("for sale", note=note) if note else "for sale", _where(r), age(r["time"])]
@@ -771,7 +808,7 @@ class Page:
             low, high = _short(lines[0]["each"]), _short(lines[-1]["each"])
             title += f": {many:,} row{'s' * (many > 1)} that count{'s' * (many == 1)} for no price, {low if low == high else f'{low} to {high}'}"
         return _in_full(title, lines, row, min(most, UNCHECKED), f"{title}, the {{}} cheapest", columns=["Seller", "Price, each", "For sale or sold", "Where", "Seen"], sort=1, last=last,
-                        empty=f"No unchecked row in {days}.")
+                        empty=f"No unchecked row {when}.")
 
     @staticmethod
     def _was(row: dict[str, Any]) -> str | None:
@@ -780,9 +817,9 @@ class Page:
         return f"{'down' if was > each else 'up'} from {_short(was)}" if is_number(was) and was > 0 and is_number(each) and was != each else None
 
     def _own_last(self, name: str, now: float) -> Cell:
-        last = prices.own_last(self.store, name)
+        last = prices.own_last(self.store, name, self.world)
         if last is None or last.low is None:
-            return Cell(NONE, note="not seen in your shop" if last is None else "not for equipment")
+            return Cell(NONE, note=f"not seen in your shop{self._in()}" if last is None else "not for equipment")
         days = int((now - last.time) // prices.DAY)
         note = f"{days} d ago" if days >= 1 else "today"
         if last.low == last.high or not (is_number(last.low) and is_number(last.high) and last.low >= 0):
@@ -792,8 +829,7 @@ class Page:
         return Cell(price_range=(last.low, last.high), tone="info", note=note)
 
     @staticmethod
-    def _chart(found: dict[str, Any], now: float, title: str = "Price of one, last 7 days", empty: str = "No prices in this time",
-               days: int | None = None) -> Part:
+    def _chart(found: dict[str, Any], now: float, title: str, empty: str, days: int | None = None) -> Part:
         """An item's history. `days`: of how many its two values are, where that is not the chart's own week."""
         listed, sold = ([(t, p) for t, p in found["history"][which] if is_number(t) and is_number(p)] for which in ("listed", "sold"))
         every = [p for _, p in listed + sold]
@@ -810,13 +846,13 @@ class Page:
         """What was recorded last, back to the first listing."""
         total = self.store.listing_count()
         first = min(self.newest, max(0, (total - 1) // NEWEST * NEWEST))
-        rows, key, found = [], _keys(), self.store.listings(newest=NEWEST, offset=first)
+        rows, key, found, several = [], _keys(), self.store.listings(newest=NEWEST, offset=first), self._several()
         checked = self._groups_of([r for r in found if needs_hover(r["name"])])
         for r in found:
-            cells = [named(r["name"], r["id"], checked.get(_record(r)) or None), money(r["each"], note=prices.bundle_words(r["price"], r["per_bundle"])), _stock(r, r["sold"]), _seller(r),
-                     _where(r), age(r["time"])]
+            cells = [named(r["name"], r["id"], checked.get(_record(r)) or None), money(r["each"], note=prices.bundle_words(r["price"], r["per_bundle"], r["id"])), _stock(r, r["sold"]), _seller(r),
+                     self._where(r, several), age(r["time"])]
             rows.append(self._row(key(f"new {r['visit']}", r["name"]), r["name"], cells, good, bad))
-        return Section("Newest listings", [Table(["Item", "Price, each", "In stock", "Seller", "Where", "Seen"], rows, id="newest", total=total, offset=first,
+        return Section("Newest listings", [Table(["Item", _price_title(r["id"] for r in found), "In stock", "Seller", "Where", "Seen"], rows, id="newest", total=total, offset=first,
                                                  page=self.newest_page, empty="The rows of every recorded shop come here, newest first.")])
 
     def _groups_of(self, found: list[dict[str, Any]]) -> dict[tuple, str]:

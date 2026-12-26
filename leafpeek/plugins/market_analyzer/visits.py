@@ -22,13 +22,15 @@ since a part counts no sale of an item of which it holds more rows than any one 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Container, Mapping
+from collections.abc import Callable, Collection, Container, Mapping
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
 from leafpeek.builtin.player_shop import ROWS
 from leafpeek.plugin import same_name
 from leafpeek.plugins.market_analyzer.checks import Checks
+from leafpeek.plugins.market_analyzer.stacks import priced_as, whole_stack
+from leafpeek.plugins.market_analyzer.worlds import counts_for
 
 # Seconds without the shop window that end a visit. But one picture without it ends none, however late the next one comes: that one may show it again.
 GONE = 2.0
@@ -45,13 +47,23 @@ class Row:
     id: int | None
     category: str
     price: int  # for a bundle
-    per_bundle: int
+    per_bundle: int  # as the row says; of a stack of throwing stars, how many it holds
     count: int  # bundles in stock
     sold: bool
 
     @property
+    def bundle(self) -> int:
+        """How many the price is for, where one is what can be bought (`stacks`)."""
+        return priced_as(self.id, self.per_bundle)
+
+    @property
     def each(self) -> float:
-        return self.price / self.per_bundle
+        return self.price / self.bundle
+
+    @property
+    def items(self) -> int:
+        """How many a row for sale has in stock. A whole stack is one, whatever number stands on its picture."""
+        return 1 if whole_stack(self.id) else self.count * self.per_bundle
 
 
 @dataclass(frozen=True)
@@ -109,9 +121,9 @@ def change(before: Picture | None, now: Picture) -> str:
     for old, new in zip(before, now):
         if old is None or new is None or old is PAST_END:
             continue
-        if (old.name, old.price, old.per_bundle) != (new.name, new.price, new.per_bundle):
+        if _kind(old) != _kind(new):
             return OTHERWISE
-        if (old.count, old.sold) != (new.count, new.sold):
+        if _shows(old) != _shows(new):
             found = IN_PLACE
     return found
 
@@ -121,7 +133,9 @@ def _shows(row: Row) -> tuple:
 
 
 def _kind(row: Row) -> tuple:
-    return row.name, row.price, row.per_bundle
+    """What stays the same in a row while it is in the shop. A stack of throwing stars that was sold can still say how many it held,
+    or say 1 or another number."""
+    return row.name, row.price, row.bundle
 
 
 def rows_moved_up(before: Picture, now: Picture, several: Container[tuple] = ()) -> bool:
@@ -226,6 +240,11 @@ def _left(row: Row) -> tuple[bool, int]:
     return not row.sold, row.count
 
 
+def _sold_from(row: Row, was: Row) -> bool:
+    """Whether a row can be an earlier one that some were sold from since, or nothing. From a whole stack only all can be: one with fewer is another."""
+    return _left(row) <= _left(was) and (row.sold or row.count == was.count or not whole_stack(row.id))
+
+
 class Rows(Counter):
     """The rows of a part of the own shop's visit. `unsure` holds each item, with its price for one, of which the part holds more
     rows than any one picture showed: the player may have added to a stack, which then looks like two."""
@@ -277,9 +296,9 @@ class Visit:
             self.together[kind] = max(self.together[kind], times)
         for row in sorted(rows.elements(), key=_left, reverse=True):
             same = [s for s in free if _kind(s.first) == _kind(row)]
-            found = min((s for s in same if _left(row) <= _left(s.newest)), key=lambda s: _left(s.newest), default=None)
+            found = min((s for s in same if _sold_from(row, s.newest)), key=lambda s: _left(s.newest), default=None)
             if found is None:
-                found = min((s for s in same if _left(row) <= _left(s.first)), key=lambda s: _left(s.newest), default=None)
+                found = min((s for s in same if _sold_from(row, s.first)), key=lambda s: _left(s.newest), default=None)
                 if found is not None:
                     other = Stack(found.newest, found.newest)
                     self.stacks.append(other)
@@ -309,12 +328,15 @@ class Visits:
     window hidden for a moment, or another shop looked at in between) is not compared with its own first half; but only
     while the visit began less than `LONGEST` seconds ago, or a shop looked into every minute would never be compared.
 
-    `parted` says which visits are cut into parts while open (by default the player's own shop)."""
+    `parted` says which visits are cut into parts while open (by default the player's own shop), and `known` in which worlds a seller was seen before.
 
-    def __init__(self, parted: Callable[[Visit], bool] = own_shop) -> None:
-        self.parted = parted
+    A visit takes the world, its `server`, when it begins or when that becomes known, and keeps it. Neither learning nor losing it ends the visit; only
+    another world does."""
+
+    def __init__(self, parted: Callable[[Visit], bool] = own_shop, known: Callable[[str], Collection[str]] = lambda seller: ()) -> None:
+        self.parted, self.known = parted, known
         self.open: Visit | None = None
-        self.ended: dict[tuple[str, str | None], Visit] = {}  # each shop's last ended visit, by seller and server
+        self.ended: dict[tuple[str, str | None], Visit] = {}  # each shop's last ended visit, by seller and server, as it had it at its end
         self._shown: float | None = None  # when the picture was taken in which the open visit's shop was last seen
         self._unseen: float | None = None  # since when it is out of sight
         self._missing: float | None = None  # when the first picture without it was taken
@@ -323,6 +345,14 @@ class Visits:
         out.append((self.open, True))
         self.ended[(self.open.seller, self.open.server)] = self.open
         self.open = None
+
+    def _again(self, seller: str, server: str | None) -> tuple[str, str | None]:
+        """The key in `ended` of the visit that this shop goes on with, if it is there: of the same seller, where both count for the same world, or both for none."""
+        others = [world for name, world in self.ended if name == seller and world != server]
+        if not others or (seller, server) in self.ended:
+            return seller, server
+        known = {*self.known(seller), *others, server} - {None}
+        return seller, next((world for world in others if counts_for(world, known) == counts_for(server, known)), server)
 
     def still(self, now: float, picture: float | None = None) -> None:
         """The last picture was sent again: the open visit's shop is still in view, and nothing new was read."""
@@ -337,17 +367,18 @@ class Visits:
         seller = value and value.get("seller")
         if seller:
             server = context.get("server")
-            if self.open is not None and (self.open.seller != seller or self.open.server != server):  # another shop at once
+            if self.open is not None and (self.open.seller != seller or None not in (self.open.server, server) and self.open.server != server):  # another shop at once
                 self._end(out)
             if self.open is None:
                 self.ended = {shop: v for shop, v in self.ended.items() if now - v.seen < JOIN and now - v.started < LONGEST}
-                self.open = self.ended.pop((seller, server), None)
+                self.open = self.ended.pop(self._again(seller, server), None)
                 if self.open is not None:
                     self.open.written = float("-inf")  # written again at once, as open
                 else:
                     self.open = Visit(seller, value.get("title") or "", server, context.get("channel"), context.get("map"), now, now)
             visit, self._shown, self._unseen, self._missing = self.open, picture, None, None
             visit.seen, visit.title = now, value.get("title") or visit.title
+            visit.server = visit.server or server
             visit.channel, visit.map = context.get("channel") or visit.channel, context.get("map") or visit.map
             visit.player = context.get("character") or visit.player
             picture: Picture = [row_of(raw) for raw in value.get("rows") or ()]
@@ -443,7 +474,7 @@ class Visits:
 
 
 def _stock(rows: Counter, name: str, each: float) -> int:
-    return sum(r.count * r.per_bundle * n for r, n in rows.items() if not r.sold and r.name == name and r.each == each)
+    return sum(r.items * n for r, n in rows.items() if not r.sold and r.name == name and r.each == each)
 
 
 def _stacks(rows: Counter, name: str, each: float, sold: bool | None = None) -> int:
@@ -463,7 +494,7 @@ def _newly_sold(previous: Counter, now: Counter, name: str, each: float) -> int:
                _stacks(previous, name, each, False) - _stacks(now, name, each, False))
     if rows <= 0:
         return 0
-    items = sorted(max(r.count, 1) * r.per_bundle for r, n in now.items()
+    items = sorted(max(r.items, r.bundle) for r, n in now.items()
                    if r.sold and r.name == name and r.each == each for _ in range(max(0, n - previous[r])))
     return sum(items[:rows])
 

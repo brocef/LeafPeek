@@ -1,0 +1,347 @@
+"""A description's name that the item's own picture reaches, with its glow or its tip (work item
+2026-12-22-descriptions-a-name-does-not-read-where-the-item-s-tall-picture-reaches-up-beside-it-as-with-crescent): a real one, and drawn ones
+with a glow over some of their pixels or a tip under them. A wrong name is worse than none."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from chrome_like import LINED_UP, SENDERS, analysed, through_browser
+from leafpeek import extend
+from leafpeek.builtin import descriptions as d
+from leafpeek.engine.analysis import analyse
+from leafpeek.frames import pictures
+import test_descriptions
+
+CROP = Path(__file__).parent / "fixtures" / "glowing-name" / "dark-seraphim.png"
+GLOW = (200, 90, 105)  # the glow's own colour in these made pictures: it takes less of the blue than of the rest, as the real one
+
+
+def picture(*names):
+    """A drawn description on the box's own colour, which the game always shows around a name."""
+    pixels = test_descriptions.picture(*names)
+    box = pixels[190:420, 300:540]
+    ground = ~d._is(box, d.DOT, d.WHITE, d.ORANGE)
+    box[ground] = np.random.default_rng(2).integers((55, 0, 0), (130, 88, 86), (ground.sum(), 3))
+    return pixels
+
+
+def real():
+    pixels = np.full((400, 640, 3), 70, np.uint8)
+    crop = pictures.read(str(CROP))
+    pixels[100:100 + crop.shape[0], 200:200 + crop.shape[1]] = crop
+    return pixels
+
+
+def glowing(name, colour, part, rows=slice(8, 10), across=slice(0, 60)):
+    """A drawn name with a glow over some of its rows that takes this part of what is there."""
+    pixels = picture((name, colour))
+    under = pixels[200:200 + d.NAME_HEIGHT, 300:300 + d.WIDTH][rows, across]
+    under[:] = np.round((1 - part) * under + part * np.array(GLOW))
+    return pixels
+
+
+def read(pixels, letters="crossover"):
+    readings = analyse(pixels, [d.EXTENSION], font_set=letters)
+    names = [(one.name, one.improved, one.gender) for one in readings["descriptions"].value or ()]
+    return names, [(part.part, part.code) for part in readings["equipment_numbers"].unread if part.part == "name"]
+
+
+def test_the_name_under_the_glow_of_its_own_picture_is_read():
+    found = analyse(real(), [d.EXTENSION])
+    assert [(one.name, one.improved, one.gender) for one in found["descriptions"].value or ()] == [("Dark Seraphim", 0, None)]
+    assert [one.name for one in found["equipment_numbers"].value] == ["Dark Seraphim"]
+
+
+@pytest.mark.parametrize("system", SENDERS)
+def test_it_is_read_from_a_browser_s_picture_too(system):
+    """In exact colours it does not read there either: the glow takes the letters 9 to 11 off in brightness, and 9 is the limit."""
+    found = analysed(through_browser(real(), *LINED_UP, seed=3, noise=1.0, system=system), [d.EXTENSION], LINED_UP, "crossover")[1]
+    assert [one.name for one in found["descriptions"].value or ()] == ["Dark Seraphim"]
+
+
+@pytest.mark.parametrize("system", SENDERS)
+def test_an_orange_name_under_a_glow_is_read_from_a_browser_s_picture(system):
+    pixels = glowing("Dark Avenger (F) (+12)", d.ORANGE, 0.1)[100:400, 200:700]
+    found = analysed(through_browser(pixels, *LINED_UP, seed=3, noise=1.0, system=system), [d.EXTENSION], LINED_UP, "crossover")[1]
+    assert [(one.name, one.improved) for one in found["descriptions"].value or ()] == [("Dark Avenger", 12)]
+
+
+@pytest.mark.parametrize("name, colour, expected", [
+    ("Iron Ore", d.WHITE, ("Iron Ore", 0, None)),
+    ("Red Sauna Robe (F)", d.WHITE, ("Red Sauna Robe", 0, "F")),
+    ("Dark Avenger (F) (+12)", d.ORANGE, ("Dark Avenger", 12, "F")),
+])
+@pytest.mark.parametrize("part", [0.04, 0.1])
+def test_a_drawn_name_under_a_glow_is_read(name, colour, expected, part):
+    assert read(glowing(name, colour, part)) == ([expected], [])
+
+
+def test_it_is_read_with_the_windows_letters_too():
+    token = extend._FONT_SET.set("windows")
+    try:
+        pixels = glowing("Dark Avenger (F)", d.WHITE, 0.04)
+    finally:
+        extend._FONT_SET.reset(token)
+    assert read(pixels, "windows") == ([("Dark Avenger", 0, "F")], [])
+
+
+def test_only_a_name_of_the_tables_is_taken_under_a_glow():
+    """In exact white the Mac's letters give any text, as a new item may be missing in the tables; a second look gives none."""
+    assert read(picture(("Iron Oro", d.WHITE))) == ([("Iron Oro", 0, None)], [])
+    assert read(glowing("Iron Oro", d.WHITE, 0.04)) == ([], [("name", "letters_unread")])
+
+
+def test_a_strong_glow_leaves_the_name_unread():
+    assert read(glowing("Iron Ore", d.WHITE, 0.3)) == ([], [("name", "letters_unread")])
+
+
+def test_a_name_without_near_coloured_pixels_is_looked_at_once(monkeypatch):
+    looks, look = [], d._name_in
+    monkeypatch.setattr(d, "_name_in", lambda *args, **more: looks.append(1) or look(*args, **more))
+    assert read(picture(("Iron Ore", d.WHITE))) == ([("Iron Ore", 0, None)], [])
+    assert len(looks) == 1
+
+
+def test_a_name_that_reads_stands_where_a_further_look_gives_none():
+    """Nearly white pixels in a name that reads: with them it would not read."""
+    pixels = picture(("Iron Ore", d.WHITE))
+    pixels[200, 309:360][~(pixels[200, 309:360] == 255).all(-1)] = 250
+    assert read(pixels) == ([("Iron Ore", 0, None)], [])
+
+
+def test_the_letters_soft_edges_are_not_taken_for_ink():
+    """The nearest edge pixel in every name recorded was 50 off its colour."""
+    pixels = glowing("Iron Ore", d.WHITE, 0.04)
+    line = pixels[200:200 + d.NAME_HEIGHT, 309:360]
+    ink = d._is(line, d.WHITE) | (line.min(-1) > 230)
+    beside = np.zeros_like(ink)
+    beside[:, 1:] = ink[:, :-1]
+    line[beside & ~ink] = 255 - 50
+    assert read(pixels) == ([("Iron Ore", 0, None)], [])
+
+
+def test_a_letter_that_a_glow_makes_another_gives_the_name_of_the_tables():
+    """A "j" whose tail alone lies under the glow has the exact ink of an "i" left."""
+    pixels = glowing("SF Ninja Mask", d.WHITE, 0.04, rows=slice(10, 13), across=slice(0, 100))
+    line = pixels[200:200 + d.NAME_HEIGHT, 300:]
+    assert d._name_in(line)[0] == "SF Ninia Mask"
+    assert read(pixels) == ([("SF Ninja Mask", 0, None)], [])
+
+
+@pytest.mark.parametrize("name, across, expected", [
+    ("Orange Striped Trainer", slice(59, d.WIDTH), ("Orange Striped Trainer", 0, None)),  # else "Orange", an item too
+    ("Dark Avenger (F)", slice(103, d.WIDTH), ("Dark Avenger", 0, "F")),  # else without its gender, which picks another ID
+])
+def test_a_name_whose_last_words_alone_lie_under_a_glow_is_not_cut_short(name, across, expected):
+    pixels = glowing(name, d.WHITE, 0.04, rows=slice(0, 13), across=across)
+    assert d._name_in(pixels[200:, 300:])[:3] == (expected[0].split(" Striped")[0], 0, None)
+    assert read(pixels) == ([expected], [])
+
+
+def two_strengths(strong, faint=0.04):
+    pixels = glowing("Orange Striped Trainer", d.WHITE, faint, rows=slice(0, 13), across=slice(9, 59))
+    under = pixels[200:213, 359:300 + d.WIDTH]
+    under[:] = np.round((1 - strong) * under + strong * np.array(GLOW))
+    return pixels
+
+
+@pytest.mark.parametrize("strong", [0.2, 0.3, 0.45])
+def test_a_name_is_not_taken_where_the_line_goes_on_under_a_stronger_glow(strong):
+    pixels = two_strengths(strong)
+    assert d._name_in(d._without_glow(pixels[200:, 300:]), known_only=True)[0] == "Orange"
+    assert read(pixels)[0] == []
+
+
+@pytest.mark.parametrize("system", SENDERS)
+def test_nor_in_a_browser_s_picture(system):
+    """There 4% off is still within the limit of the first look, so the first word is 10% off."""
+    pixels = two_strengths(0.3, faint=0.1)[100:400, 200:700]
+    found = analysed(through_browser(pixels, *LINED_UP, seed=3, noise=1.0, system=system), [d.EXTENSION], LINED_UP, "crossover")[1]
+    assert found["descriptions"].value is None and [one.name for one in found["equipment_numbers"].value] == [None]
+
+
+def glow(pixels, x):
+    pixels[200:213, x:540] = np.round(0.3 * pixels[200:213, x:540] + 0.7 * np.array(GLOW))
+
+
+def hand(pixels, x):
+    pixels[204:230, x:x + 20] = 0
+    pixels[205:229, x + 1:x + 19] = 255
+
+
+def window(pixels, x):
+    pixels[150:300, x:700] = (170, 150, 140)
+
+
+def pale_window(pixels, x):
+    pixels[150:300, x:700] = 255
+
+
+COVERS = pytest.mark.parametrize("cover", [glow, hand, window, pale_window])
+
+
+@COVERS
+@pytest.mark.parametrize("letters", ["crossover", "windows"])
+@pytest.mark.parametrize("name, end", [("Orange Striped Trainer", "Orange"), ("Dark Avenger (F)", "Dark Avenger")])
+def test_a_name_is_not_taken_where_something_covers_the_line_after_it(cover, name, end, letters):
+    token = extend._FONT_SET.set(letters)
+    try:
+        pixels, wide = glowing(name, d.WHITE, 0.04), d._bold(14).draw(end, start=0).shape[1]
+    finally:
+        extend._FONT_SET.reset(token)
+    cover(pixels, 309 + wide + 3)
+    assert read(pixels, letters)[0] == []
+
+
+@COVERS
+@pytest.mark.parametrize("system", SENDERS)
+def test_nor_is_it_in_a_browser_s_picture(cover, system):
+    pixels = glowing("Orange Striped Trainer", d.WHITE, 0.1)
+    cover(pixels, 362)
+    found = analysed(through_browser(pixels[100:400, 200:700], *LINED_UP, seed=3, noise=1.0, system=system), [d.EXTENSION], LINED_UP, "crossover")[1]
+    assert found["descriptions"].value is None and [one.name for one in found["equipment_numbers"].value] == [None]
+
+
+def test_an_orange_name_is_taken_with_its_end_whatever_follows():
+    """It is taken with its closing "(+N)" alone, so nothing of it can be missing."""
+    pixels = glowing("Dark Avenger (F) (+12)", d.ORANGE, 0.04)
+    window(pixels, 309 + d._bold(14).draw("Dark Avenger (F) (+12)", start=0).shape[1] + 3)
+    assert read(pixels) == ([("Dark Avenger", 12, "F")], [])
+
+
+def test_a_further_look_takes_no_name_that_the_picture_s_edge_may_cut():
+    line = glowing("Orange Striped Trainer", d.WHITE, 0.04, rows=slice(0, 13), across=slice(9, d.WIDTH))[200:, 300:]
+    assert d._name(line)[0] == "Orange Striped Trainer"
+    assert d._name(line[:, :62]) is None
+
+
+# The name of the owner's Windows report -230919, 126 columns from the name's place: "#" is exact white, "x" black. The tip of the item's
+# picture stands under the letters, and its two white pixels in the last row are no letter's.
+CRESCENT_POLEARM = """
+.......#...............................................................#####.............##...................................
+.....#####....................................................##.......######............##...................................
+....#....#...##.......#.......##.......#.......#.....##..#...#####.....##...##.....#.....##.....#.......##....##....##.....#..
+....#........####...#####....####....####....#####...######..#####.....##...##...#####...##...#####....####...####..#####.###.
+...##........##.....#...#...##.......#..#....#...#...##...##..##.......######....#...#...##...#...#.......##..##....##..##..##
+...##........##....######....##.....##......######...##...##..##.......#####....##...##..##..######.......##..##....##..##..##
+....#........##....#######......#...##......#######..##...##..##.......##.......##...##..##..#######...#..##..##....##..##..##
+....#....#...##.....#...........##...#..#....#.......##...##..##.......##........#...#...##...#........#..##..##....##..##..##
+.....#####...##.....#####....####....####....#####...##...##...##......##........#####...##...#####....###.#..##....##..##..##
+......##.....##.......#.......##.......#.......#.....##...##....#......##..........#.....##.....#.......#..#..##....##..##..##
+..................................................xxxx........................................................................
+..................................................xxxx........................................................................
+................................................xx##..xx......................................................................
+""".split()
+
+
+def crescent_polearm():
+    pixels = picture(("Iron Ore", d.WHITE))
+    line = pixels[200:213, 309:309 + len(CRESCENT_POLEARM[0])]
+    line[:] = 60
+    rows = np.array([list(row) for row in CRESCENT_POLEARM])
+    line[rows == "#"], line[rows == "x"] = 255, 0
+    return pixels
+
+
+def test_a_name_with_the_tip_of_the_item_s_picture_under_it_is_read():
+    assert read(crescent_polearm(), "windows") == ([("Crescent Polearm", 0, None)], [])
+
+
+@pytest.mark.parametrize("system", SENDERS)
+def test_so_it_is_from_a_browser_s_picture(system):
+    sent = through_browser(crescent_polearm()[100:400, 200:700], *LINED_UP, seed=3, noise=1.0, system=system)
+    found = analysed(sent, [d.EXTENSION], LINED_UP, "windows")[1]
+    assert [one.name for one in found["descriptions"].value or ()] == ["Crescent Polearm"]
+
+
+def with_tip(name, colour=d.WHITE, wide=2):
+    """A drawn name with white pixels of its own colour in its last row, under its first letter."""
+    pixels = picture((name, colour))
+    pixels[212, 309:309 + wide] = colour
+    return pixels
+
+
+@pytest.mark.parametrize("letters", ["crossover", "windows"])
+@pytest.mark.parametrize("name, colour, expected", [
+    ("Dark Avenger (F)", d.WHITE, ("Dark Avenger", 0, "F")),  # the last pixel of the Mac's ")" is loose too
+    ("Dark Avenger (F) (+12)", d.ORANGE, ("Dark Avenger", 12, "F")),
+    ("Bloody Mantis (F)", d.WHITE, ("Bloody Mantis", 0, "F")),
+    ("Amethyst Ore", d.WHITE, ("Amethyst Ore", 0, None)),  # and that of the "y"
+])
+def test_a_tip_harms_no_tail(name, colour, expected, letters):
+    if letters == "windows" and "(+12)" in name:
+        pytest.skip("the Windows letters have no 2 in a +N yet")
+    token = extend._FONT_SET.set(letters)
+    try:
+        pixels = with_tip(name, colour)
+    finally:
+        extend._FONT_SET.reset(token)
+    assert read(pixels, letters) == ([expected], [])
+
+
+def test_a_tip_beside_the_name_s_end_is_no_next_word():
+    pixels = with_tip("Iron Ore")
+    pixels[210:213, 366:370] = 255
+    assert read(pixels) == ([("Iron Ore", 0, None)], [])
+
+
+def with_border(name, border):
+    """The border shows what is behind the box. After it comes one column of the box's colour, and then the game."""
+    pixels = glowing(name, d.WHITE, 0.04)
+    pixels[190:240, 300 + border:302 + border] = [[200] * 3, (90, 40, 40)]
+    pixels[190:240, 302 + border:330 + border] = 180
+    return pixels
+
+
+@pytest.mark.parametrize("name", ["Crossbow Attack Scroll: Greater", "Red-Dotted Feathered Bandana", "Cape Magic Def. Scroll: Lesser"])
+def test_nothing_after_the_box_s_border_is_a_next_word(name):
+    """These end 0, 3 and 10 columns before it."""
+    assert read(with_border(name, d.BORDER_FROM)) == ([(name, 0, None)], [])
+
+
+def test_a_column_where_no_border_can_stand_may_hide_a_next_word():
+    assert read(with_border("Iron Ore", 68)) == ([], [("name", "letters_unread")])
+
+
+def test_a_window_where_the_border_can_stand_may_hide_a_next_word():
+    """The border is one column wide."""
+    name = "Red-Dotted Feathered Bandana"
+    pixels = with_border(name, d.BORDER_FROM)
+    pixels[150:300, 300 + d.BORDER_FROM:700] = (170, 150, 140)
+    assert read(pixels) == ([], [("name", "letters_unread")])
+
+
+@pytest.mark.parametrize("system", SENDERS)
+def test_the_box_s_brightest_colour_hides_nothing_in_a_browser_s_picture(system):
+    """What the browser sends for it is a little beyond the box's own colours."""
+    pixels = glowing("Dark Avenger (F)", d.WHITE, 0.1)
+    box = pixels[190:420, 300:540]
+    box[box.max(-1) < 131] = [high for _, high in d.TINTED]
+    sent = through_browser(pixels[100:400, 200:700], *LINED_UP, seed=3, noise=1.0, system=system)
+    assert not d._tinted(sent[100:110, 220:232]).all()
+    found = analysed(sent, [d.EXTENSION], LINED_UP, "crossover")[1]
+    assert [(one.name, one.gender) for one in found["descriptions"].value or ()] == [("Dark Avenger", "F")]
+
+
+@pytest.mark.parametrize("rows", [7, 10, 12])
+@pytest.mark.parametrize("colour", [d.WHITE, d.ORANGE])
+def test_a_box_whose_name_the_picture_s_lower_edge_cuts_has_no_name(rows, colour):
+    assert read(picture(("Iron Ore", colour))[:200 + rows]) == ([], [("name", "letters_unread")])
+
+
+def test_a_tip_of_one_pixel_is_left_out_too():
+    assert read(with_tip("Iron Ore", wide=1)) == ([("Iron Ore", 0, None)], [])
+
+
+def test_only_a_name_of_the_tables_is_taken_above_a_tip():
+    assert read(with_tip("Iron Oro")) == ([], [("name", "letters_unread")])
+
+
+def test_a_tail_that_a_glow_cuts_loose_makes_no_other_name():
+    """A "j" without its row 10 has a loose tail, and without that the ink of an "i", which no item's name has there."""
+    pixels = glowing("SF Ninja Mask", d.WHITE, 0.3, rows=slice(10, 11), across=slice(0, 100))
+    assert read(pixels) == ([], [("name", "letters_unread")])

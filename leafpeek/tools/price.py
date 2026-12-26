@@ -83,7 +83,8 @@ def _variation(record: equipment.Equipment, wanted: tuple[tuple[str, int], ...])
     return " and ".join(parts) + " either way" if parts else "no wanted stat varies"
 
 
-def _report(record: equipment.Equipment, found: v.Verdict, days: int) -> int:
+def _report(record: equipment.Equipment, found: v.Verdict, days: int, world: str | None = None) -> int:
+    """`world`: the one its prices are of, where that has to be said."""
     gender = f" ({record.gender})" if record.gender else ""
     standard = ", ".join(f"{stat} {amount}" for stat, amount in sorted(record.stats.items()))
     print(f"{record.name}{gender}: {record.slots} slots; standard {standard or 'none'}")
@@ -95,6 +96,8 @@ def _report(record: equipment.Equipment, found: v.Verdict, days: int) -> int:
         return 1
     if isinstance(found, v.Priced):
         print("Wanted from scrolls, from a clean one of standard stats: " + ", ".join(f"{stat} +{amount}" for stat, amount in found.wanted))
+    if world is not None and isinstance(found, (v.Priced, v.Missing, v.CannotMake)):
+        print(f"World: {world}, the last one known (each world has its own prices)")
     if isinstance(found, (v.Priced, v.Missing)):
         print(f"Prices, from the Market Analyzer's scans of the last {days} day{'s' * (days != 1)}:")
         for name, price, counted in found.used:
@@ -165,13 +168,15 @@ def _run(args: argparse.Namespace) -> int:
         return 2
     try:
         now = time.time()
+        world = store.newest_world()  # each has its own market, and the last shop seen says best on which the player is
+        named = world if len(store.worlds()) > 1 else None  # with one market there is nothing to tell apart
         given = [(stat, record.stats.get(stat, 0) + added, added) for stat, added in stats]
         found = v.judge(record.name, record.gender, None, None, given, args.slots_left, args.asking,
-                        lambda name: prices.values(store, name, now, days=args.days).listed,
-                        lambda name: prices.low(store, name, now, days=args.days), args.good, args.bad, record=record)
+                        lambda name: prices.values(store, name, now, days=args.days, world=world).listed,
+                        lambda name: prices.low(store, name, now, days=args.days, world=world), args.good, args.bad, record=record)
     finally:
         store.close()
-    return _report(record, found, args.days)
+    return _report(record, found, args.days, named)
 
 
 def _whole(text: str) -> int:
