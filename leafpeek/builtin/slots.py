@@ -59,6 +59,7 @@ NEAR_EMPTY = 8  # largest channel difference from EMPTY of an empty slot's pixel
 # When a picture is in plain view (`in_plain_view`). In a browser's pictures colours are near: in the owner's of 2026-12-18 the
 # frame of a slot in plain view is at most 2 from its colour, while white, which other windows have, is 8 to 10 from it.
 NEAR_FRAME, NEAR_BLACK, NEAR_SHADOW = 5, 40, 8
+CHOSEN_FRAME, NEAR_CHOSEN = (204, 136, 68), 12  # the line round the inventory's chosen slot, drawn over the frame; the nearness is a browser's: a dialog's blue is 18 from it
 FRAME_SHOWN = 0.5  # the smallest share of each visible side of the frame in its own colour: a dark or grey box passes for an outline or a shadow
 BACKGROUND_SHOWN = 40  # the fewest pixels of an empty slot's colour around the item: a box of the frame's own colour has none. Of the
 # 221 pictures known on 2026-12-18, 5 have fewer, whose items fill their slot; such an item is only not said to be in plain view.
@@ -81,6 +82,10 @@ NEAR_HAND = 12
 # 2026-12-21-player-shops-from-a-browser-read-a-count-whose-picture-has-the-pointer-s-lightest-cream-beside-it-as-the.
 TOO_BLUE, HAND_LEFT = 80, 8
 TINTED, PLACE, MIN_TINTED = 5, 8, 2  # FILL's rows from 5 on are clearly tinted; 2 such pixels anywhere in a digit's place (8 columns) show a digit (the Mac)
+# Where the slot's frame is looked at for a cover beside a count (`cut_short`): below, from the last column of the next digit's place on, since
+# a cover that begins there still hides a part of it; on the right, from this row of the slot on, since a cover that begins lower leaves
+# the digit's upper rows, which are looked for (`_partly_hidden`). A place narrower than NARROWEST holds no digit.
+SIDE_FROM, NARROWEST = 26, 5
 EXACT_SHOWN = 3  # a digit beside the hand (the Mac): at least this many of its pixels show, all exactly right
 SHOWN_SHARE = 0.8  # a digit beside the hand (a browser): this share of its pixels left showing right
 NEAR_FILL = 32  # part of a digit beside a count: each pixel this near its row's fill colour (Chrome's are at most 24 off)
@@ -264,7 +269,9 @@ def fingerprint(slot: np.ndarray) -> str:
 def count(slot: np.ndarray, left: int = 0, cooldown: bool = False, hand: np.ndarray | None = None) -> int | None:
     """The number at the slot's bottom left, or None. `left` is where its outline begins. `cooldown`: under a cooldown's band.
     `hand`: where the pointer's hand is over the slot (a true/false mask of its size, from `pointer.hand_over` on the reader's
-    window), or None where it was not found; a count is not read when the hand reaches into the place after its last digit."""
+    window), or None where it was not found; a count is not read when the hand reaches into the place after its last digit. Another cover there
+    is not seen from the slot alone: the inventory looks round it too (`count_in`). A shop's row is not read with a cover over its text, which
+    begins just right of the picture: no cover 60 columns wide or more can hide a digit there and leave the row, and a description has 230."""
     text, pen = "", left
     light = brightness(slot[DIGITS_TOP - 1:]) if from_browser() else None  # once for all digits
     while True:
@@ -287,6 +294,51 @@ def count(slot: np.ndarray, left: int = 0, cooldown: bool = False, hand: np.ndar
                 hidden = (hand is not None and bool(hand[DIGITS_TOP - 1:DIGITS_TOP + 10, pen:pen + PLACE].any())) or hand_hides(after, beside_count=True) \
                     or _partly_hidden(slot, pen)
             return int(text) if text and not hidden else None
+
+
+def cut_short(window: np.ndarray, x: int, y: int, number: int, over: np.ndarray | None = None) -> bool:
+    """Whether the count read in the inventory's slot at (x, y) of the window may be only the beginning of a longer one, whose next digit lies
+    under something other than the hand: an item's description, or another window. Such a cover is larger than the slot. When it hides the next
+    digit and not the last one read, its left edge is right of that one, so it also hides the slot's frame below the place after the
+    count and right of it, and leaves the frame below the last digit. So the count is in doubt when none of the first shows and some of the
+    second does. The digit's own place cannot tell: an item's picture may have any colour there. A box that begins below the digits
+    leaves the frame on the right, and in the last column, whose right side is outside the window's area, it hides the frame below the last
+    digit too, unless its corner lies just there. An item's glow over the frame leaves some of it. `over`: where the pointer's hand is
+    over the window (`pointer.hand_over`), whose pixels say nothing here, or None."""
+    widths = [_digits()[digit][0].shape[1] for digit in str(number)]
+    pen, below, side = x + sum(widths), y + SIZE, x + SIZE
+
+    def frame(line: tuple[slice | int, slice | int], inner: tuple[slice | int, slice | int]) -> np.ndarray:
+        """For each pixel of this line of the frame that the hand leaves, whether it is the frame's. `inner`: the slot's own line beside it, which
+        never has the frame's colour, so where it does, a cover of that colour lies over both."""
+        shown = _framed_so(window[line]) & ~_framed_so(window[inner], chosen=False)
+        return shown if over is None else shown[~over[line]]
+
+    end = min(side, window.shape[1])  # the reader's area cuts the last column's slots
+    if below >= window.shape[0] or end - pen < NARROWEST:
+        return False
+    beyond, under = slice(min(pen + PLACE, end) - 1, end), slice(pen - widths[-1], pen)
+    places = [frame(np.s_[below, beyond], np.s_[below - 1, beyond])]
+    if side < window.shape[1]:
+        rows = slice(y + SIDE_FROM, below)
+        places.append(frame(np.s_[rows, side], np.s_[rows, side - 1]))
+    place, last = np.concatenate(places), frame(np.s_[below, under], np.s_[below - 1, under])
+    return bool(place.size and not place.any() and (last.any() or not last.size))
+
+
+def _framed_so(line: np.ndarray, chosen: bool = True) -> np.ndarray:
+    """Which of these pixels have the colour of the inventory's frame, or with `chosen` that of the line round the chosen slot."""
+    line, (near_frame, near_chosen) = line.astype(np.int16), (NEAR_FRAME, NEAR_CHOSEN) if from_browser() else (0, 0)
+    found = np.abs(line - FRAME).max(axis=-1) <= near_frame
+    return found | (np.abs(line - CHOSEN_FRAME).max(axis=-1) <= near_chosen) if chosen else found
+
+
+def count_in(window: np.ndarray, x: int, y: int, cooldown: bool = False, over: np.ndarray | None = None) -> int | None:
+    """`count` of the inventory's slot at (x, y) of the window, or None where it may be `cut_short`. `over`: where the pointer's hand is over
+    the window, or None."""
+    inside = np.s_[y:y + SIZE, x:x + SIZE]
+    found = count(window[inside], cooldown=cooldown, hand=None if over is None else over[inside])
+    return None if found is None or cut_short(window, x, y, found, over) else found
 
 
 def _over_band(area: np.ndarray) -> bool:

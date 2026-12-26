@@ -153,6 +153,8 @@ def _whole_slot(part: np.ndarray, x: int, y: int, tab: str | None, over: np.ndar
     all it is told from. `over`: where the pointer's hand is over the part, or None. `start`: as for `nearest`. Its place is left out."""
     inside = np.s_[y:y + slots.SIZE, x:x + slots.SIZE]
     slot = _slot(part[inside], tab, None if over is None else over[inside], start)
+    if slot.count is not None and slots.cut_short(part, x, y, slot.count, over):
+        return replace(slot, count=None)
     return slot if slot.name or slot.empty else replace(unnamed(part, x, y, over), place=None)
 
 

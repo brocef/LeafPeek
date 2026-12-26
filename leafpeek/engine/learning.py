@@ -150,16 +150,17 @@ class Learner:
         done = []
         masks: list[np.ndarray | None] = []  # the hand's mask, worked out the first time a slot needs it
 
-        def hand(slot: inventory.Slot) -> np.ndarray | None:
+        def hand() -> np.ndarray | None:
             if not masks:  # the window from the corner, as the reader is given it; a slot's place is from the same corner
                 masks.append(pointer.hand_over(_window(pixels, corner)))
-            over, (x, y) = masks[0], slot.place[:2]
-            return None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE]
+            return masks[0]
+
+        def count(slot: inventory.Slot, cooldown: bool = False) -> int | None:
+            return slots.count_in(_window(pixels, corner), *slot.place[:2], cooldown, hand())
 
         def near(slot: inventory.Slot) -> np.ndarray | None:
             """The hand's mask over the slot and its one-pixel frame, cut off where the frame lies outside the window."""
-            hand(slot)
-            over, (x, y) = masks[0], slot.place[:2]
+            over, (x, y) = hand(), slot.place[:2]
             return None if over is None else over[max(y - 1, 0):y + slots.SIZE + 1, max(x - 1, 0):x + slots.SIZE + 1]
 
         doubted = self.seen.doubted
@@ -174,19 +175,18 @@ class Learner:
                 if slot.name != pointed[1]:
                     item = items.named(pointed[1], among=items.in_tab(value.tab))
                     band = slots.count_covered(slots.cooldown_top(picture))
-                    slot = replace(slot, name=pointed[1], count=slots.count(picture, cooldown=band, hand=hand(slot)), id=item.id if item else None, covered=None)
+                    slot = replace(slot, name=pointed[1], count=count(slot, band), id=item.id if item else None, covered=None)
                 done.append(slot)
                 continue
             if slot.name in doubted:
-                hand(slot)  # it works out the mask
-                slot = inventory.unnamed(_window(pixels, corner), *slot.place[:2], masks[0])
+                slot = inventory.unnamed(_window(pixels, corner), *slot.place[:2], hand())
             if slot.name is None and not slot.empty:
                 fingerprint = slots.fingerprint(picture)
                 if (top := slots.cooldown_top(picture)) is not None:  # a cooldown's band, which moves: its picture is never kept
                     found = {self.seen.named(f) for f, art in self.seen.pictures() if art is not None and slots.cooled_alike(picture, top, art)}
                     if len(found) == 1 and (name := found.pop()) and (name := icons.name_in_tab(name, value.tab)):
                         item = items.named(name, among=items.in_tab(value.tab))
-                        slot = replace(slot, name=name, count=slots.count(picture, cooldown=slots.count_covered(top), hand=hand(slot)), id=item.id if item else None, covered=None)
+                        slot = replace(slot, name=name, count=count(slot, slots.count_covered(top)), id=item.id if item else None, covered=None)
                     done.append(slot)
                     continue
                 whole = _framed(pixels, x, y, FRAME)
@@ -203,7 +203,7 @@ class Learner:
                         self._matched.update(shown if len(shown) == 1 else ())
                 if (name := self.seen.named(fingerprint)) and (name := icons.name_in_tab(name, value.tab)):
                     item = items.named(name, among=items.in_tab(value.tab))
-                    slot = replace(slot, name=name, count=slots.count(picture, hand=hand(slot)), id=item.id if item else None, covered=None)
+                    slot = replace(slot, name=name, count=count(slot), id=item.id if item else None, covered=None)
             done.append(slot)
         return replace(value, slots=tuple(done))
 
@@ -263,8 +263,8 @@ def name_learned(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Map
             name = learned.named(fingerprint) if fingerprint is not None and not inventory.under_hand(picture, kept) else None
             name = name and icons.name_in_tab(name, value.tab)
             if name is not None:
-                item, over = items.named(name, among=items.in_tab(value.tab)), hand()
-                count = slots.count(picture, cooldown=slots.count_covered(top), hand=None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE])
+                item = items.named(name, among=items.in_tab(value.tab))
+                count = slots.count_in(window, x, y, slots.count_covered(top), hand())
                 slot = replace(slot, name=name, count=count, id=item.id if item else None, covered=None)
             elif slot.name is not None:
                 slot = inventory.unnamed(window, x, y, hand())

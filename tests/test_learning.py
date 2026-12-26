@@ -264,6 +264,24 @@ def test_a_learned_item_under_the_hand_is_never_counted_short(tmp_path):
     assert (done["inventory"].value.slots[0].name, done["inventory"].value.slots[0].count) == ("Odd Leaf", None)
 
 
+def test_a_learned_item_beside_a_description_s_corner_is_never_counted_short(tmp_path):
+    """The learner's counts look round the slot too: a box over the 4 of 14 leaves the item its name and no count."""
+    from test_inventory import write_count
+
+    item = art(6)
+    learner = Learner(SeenItems(tmp_path))
+    learner.seen.picture(slots.fingerprint(item), item, "Odd Leaf")
+    write_count(item, "14")
+    pixels = screen(in_inventory=item)
+    readings = {"inventory": Reading.of(Inventory("use", (Slot(place=(10, 50, 32, 32)),), None)), "shop": CLOSED, "descriptions": CLOSED}
+    for box, expected in ((None, 14), (np.s_[50 + 19:200, 10 + 5:300], None)):
+        if box:
+            pixels[box] = (110, 62, 60)
+            assert slots.count(pixels[50:82, 10:42]) == 1  # what the slot alone says
+        done, _ = learner.complete(pixels, readings, AREAS)
+        assert (done["inventory"].value.slots[0].name, done["inventory"].value.slots[0].count) == ("Odd Leaf", expected)
+
+
 HAM = Path(__file__).parent / "fixtures" / "maplemas-ham"  # crops of the owner's reports (crops.json)
 HAM_SLOT = (72, 180)  # in the inventory window
 HAM_FINGERPRINT = "ec346359885c5d84"
