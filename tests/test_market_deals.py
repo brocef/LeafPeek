@@ -416,8 +416,9 @@ def test_a_scroll_the_scroll_bar_does_not_show_withholds_the_covered_row_s_label
     rows read match the memory both in place and shifted by one, so the list may have moved."""
     game = game_with_opal()
     x, y = row("Opal", 900), row("Opal", 1100)
-    game.show(_value([x, x, x, y, y, y], scroll=LEFT_OUT))
-    drawn = game.show(_value([x, x, None, y, y, y], scroll=LEFT_OUT))
+    game.show(_value([x, x, x, y, y, y]))
+    game.analyzer.shown.forget()  # the web page's memory goes by another rule, which has tests of its own
+    drawn = game.show(_value([x, x, None, y, y, y]))
     assert [d.text for d in labels(drawn)] == ["-10%", "-10%", "+10%", "+10%", "+10%"]
     assert 50 + 156 + 80 + 18 - 6 not in [d.y for d in labels(drawn)]
     assert panel(drawn)[-1] == "Seller D's shop: 2 good and 3 bad deals"
@@ -425,8 +426,9 @@ def test_a_scroll_the_scroll_bar_does_not_show_withholds_the_covered_row_s_label
 
 def test_nothing_read_both_now_and_before_keeps_no_label():
     game = game_with_opal()
-    game.show(_value(SIX[:3] + [None] * 3, scroll=LEFT_OUT))
-    drawn = game.show(_value([None] * 3 + SIX[3:], scroll=LEFT_OUT))
+    game.show(_value(SIX[:3] + [None] * 3))
+    game.analyzer.shown.forget()  # the web page's memory goes by the bar alone here
+    drawn = game.show(_value([None] * 3 + SIX[3:]))
     assert [d.text for d in labels(drawn)] == ["+5%", "+10%", "+15%"]
 
 
