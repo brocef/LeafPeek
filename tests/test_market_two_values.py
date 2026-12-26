@@ -303,11 +303,10 @@ def test_the_sign_for_too_few_sales_takes_no_other_label_s_room(own):
 
 
 @pytest.mark.parametrize("own", [False, True])
-def test_the_sign_for_too_few_sales_does_not_lie_on_a_description(own):
-    """A percent does, since it says something."""
+def test_the_sign_for_too_few_sales_stays_over_a_description(own):
     open_now = Area(100, 50, 900, 700, "", 1), [described("Opal", 100, 250, height=60)]
     drawn = (in_mine if own else drawn_at)(world(), *[row("Garnet", 430)] * 3, row("Opal", 1050), descriptions=open_now)
-    assert [words_at(drawn, n) for n in (1, 2)] == [[], []] and words_at(drawn, 3) == ["-12%"]
+    assert [words_at(drawn, n)[0] for n in range(4)] == ["-", "-", "-", "-12%"]
 
 
 @pytest.mark.parametrize("text_size, own, expected", [
@@ -408,26 +407,22 @@ def by_height(own, sold, text_size, n):
 
 
 BOTH = ["-12%", "1,050", "market sold 1,190, listed 1,300"]
-ONE_LINE = ["-12%", "market sold 1,190, listed 1,300"]
 
 
-@pytest.mark.parametrize("text_size, one_from, two_from", [(1, 3, 9), (1.32, 6, 13)])
-def test_the_hovered_row_of_the_own_shop_keeps_what_the_description_leaves_free(text_size, one_from, two_from):
-    one_line = ONE_LINE if text_size == 1 else ["-12%", "sold 1,190, listed 1,300"]
-    assert by_height(True, False, text_size, 1) == [(0, one_from - 1, ["-12%"]), (one_from, two_from - 1, one_line), (two_from, 35, BOTH)]
-    dark = [(0, one_from - 1, []), (one_from, two_from - 1, ["market sold 1,190, listed 1,300"]), (two_from, 35, ["880", "market sold 1,190, listed 1,300"])]
-    assert by_height(True, True, text_size, 1) == dark
-    for sold in (False, True):
-        assert by_height(True, sold, text_size, 0) == [(0, 35, BOTH)] and by_height(True, sold, text_size, 2) == [(0, 35, ["-12%"])]
+@pytest.mark.parametrize("text_size", [1, 1.32])
+@pytest.mark.parametrize("k", range(3))
+def test_every_row_of_the_own_shop_keeps_its_words_wherever_the_mouse_is(text_size, k):
+    assert by_height(True, False, text_size, k) == [(0, 35, BOTH)]
+    assert by_height(True, True, text_size, 1) == [(0, 35, ["880", "market sold 1,190, listed 1,300"])]
 
 
-def test_the_mark_of_equipment_is_there_or_gone_with_its_row_under_a_description():
+def test_the_mark_of_equipment_stays_with_its_row_under_a_description():
     rows = [row("Opal", 1050), row("Blue Avenger", 1_200_000, category="Equip"), row("Opal", 1060)]
     marked = ["hover to check", "1.20M, market -"]
     for own in (False, True):
-        for down, expected in ((0, []), (20, marked)):
+        for down in (0, 20):
             open_now = Area(100, 50, 900, 700, "", 1), [described("Opal", 100, 156 + 40 + down + 36, equipment=False)]
-            assert words_at((in_mine if own else drawn_at)(world(), *rows, descriptions=open_now), 1) == expected
+            assert words_at((in_mine if own else drawn_at)(world(), *rows, descriptions=open_now), 1) == marked
 
 
 # How often the records are read (criterion 11, on the game)

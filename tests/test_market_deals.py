@@ -21,7 +21,7 @@ from leafpeek.plugins.market_analyzer.visits import JOIN
 from leafpeek.tables import items
 from on_overlay import on_display, sent_on_display
 from test_game_tables import DIFFERENT, ONE_ITEM, shared_names
-from test_market_analyzer import Game, listed, row, shop, sold, traded
+from test_market_analyzer import WHOLE, Game, listed, row, shop, sold, traded
 
 DAY = prices.DAY
 NOW = 10_000_000.0
@@ -320,7 +320,7 @@ SIX = [row("Opal", each) for each in (900, 950, 1000, 1050, 1100, 1150)]  # all 
 LEFT_OUT = object()  # `_value`'s scroll position when the value has no "scroll_position" key, as from an older host
 
 
-def _value(rows, seller="Seller D", top=False, bottom=False, scroll=LEFT_OUT):
+def _value(rows, seller="Seller D", top=False, bottom=False, scroll=40):
     value = shop(placed(*rows), seller, top=top)
     value["last_row_visible"] = bottom
     if scroll is not LEFT_OUT:
@@ -359,13 +359,13 @@ def test_a_row_under_the_mouse_loses_its_label_once_the_list_may_have_moved(chan
     assert 50 + 196 + 40 + 18 - 6 not in [d.y for d in drawn] and len(drawn) == (4 if change == "a place fewer" else 5)
 
 
-@pytest.mark.parametrize("before, now", [(40, 40), (None, None), (LEFT_OUT, LEFT_OUT)], ids=["40", "None", "no key"])
-def test_a_row_under_the_mouse_keeps_its_label_while_the_scroll_position_is_the_same(before, now):
-    """Criterion 6, a guard against going backwards (these keep the label without the change too)."""
+@pytest.mark.parametrize("scroll", [40, None, LEFT_OUT], ids=["40", "None", "no key"])
+def test_a_row_under_the_mouse_keeps_its_label_only_while_the_scroll_position_is_read(scroll):
+    """Criterion 6. Not read in both pictures it says nothing: a page can have been turned between them (since 2026-12-25)."""
     game = game_with_opal()
-    shown = game.show(_value(SIX, scroll=before))
-    drawn = game.show(_value(SIX[:2] + [None] + SIX[3:], scroll=now))
-    assert labels(drawn) == labels(shown) and PLACE_2 in [d.y for d in labels(drawn)]
+    shown = game.show(_value(SIX, scroll=scroll))
+    drawn = labels(game.show(_value(SIX[:2] + [None] + SIX[3:], scroll=scroll)))
+    assert drawn == [d for d in labels(shown) if scroll == 40 or d.y != PLACE_2] and len(drawn) == (6 if scroll == 40 else 5)
 
 
 @pytest.mark.parametrize("position, kept", [(93, False), (40, True)])
@@ -417,6 +417,7 @@ def test_a_scroll_the_scroll_bar_does_not_show_withholds_the_covered_row_s_label
     game = game_with_opal()
     x, y = row("Opal", 900), row("Opal", 1100)
     game.show(_value([x, x, x, y, y, y]))
+    game.analyzer.shown.forget()  # the web page's memory goes by another rule, which has tests of its own
     drawn = game.show(_value([x, x, None, y, y, y]))
     assert [d.text for d in labels(drawn)] == ["-10%", "-10%", "+10%", "+10%", "+10%"]
     assert 50 + 156 + 80 + 18 - 6 not in [d.y for d in labels(drawn)]
@@ -426,6 +427,7 @@ def test_a_scroll_the_scroll_bar_does_not_show_withholds_the_covered_row_s_label
 def test_nothing_read_both_now_and_before_keeps_no_label():
     game = game_with_opal()
     game.show(_value(SIX[:3] + [None] * 3))
+    game.analyzer.shown.forget()  # the web page's memory goes by the bar alone here
     drawn = game.show(_value([None] * 3 + SIX[3:]))
     assert [d.text for d in labels(drawn)] == ["+5%", "+10%", "+15%"]
 
@@ -568,7 +570,7 @@ def test_labels_kept_by_the_new_rule_do_not_change_the_sales():
 
 # What is drawn on the game and in the panel stays as it was before the page of UI parts (that item's criterion 2)
 
-BEFORE = Path(__file__).with_name("data") / "market-drawings.json"  # made by this file run on the code of commit 815bd44d, which has the own shop's labels and not the page; with sold rows' labels since 2026-12-22, and the two market values and the sign for too few sales since 2026-12-23, and the rows of a shop whose seller is not read since 2026-12-24, and the panel's two shorter lines since the same day
+BEFORE = Path(__file__).with_name("data") / "market-drawings.json"  # made by this file run on the code of commit 815bd44d, which has the own shop's labels and not the page; with sold rows' labels since 2026-12-22, and the two market values and the sign for too few sales since 2026-12-23, and the rows of a shop whose seller is not read since 2026-12-24, and the panel's two shorter lines since the same day, and labels that stay over a description and "?" since 2026-12-25
 
 
 def drawings():
@@ -614,8 +616,8 @@ def drawings():
     own_rows = placed(row("Opal", 900), row("Opal", 1200), row("Opal", 1000, 0, sold=True), row("Garnet", 480, per_bundle=100), row("Ruby", 9),
                       row("Work Gloves", 50_000, category="Equip"))
     in_mine = {"player": "Hero A"}
-    tell("the labels in the own shop", shop(own_rows, "Hero A"), **in_mine)
-    tell("the mouse over a row of the own shop", {**shop([None, *own_rows[1:]], "Hero A"), "covered": [True] + [None] * 5}, **in_mine)
+    tell("the labels in the own shop", {**shop(own_rows, "Hero A"), **WHOLE}, **in_mine)
+    tell("the mouse over a row of the own shop", {**shop([None, *own_rows[1:]], "Hero A"), **WHOLE, "covered": [True] + [None] * 5}, **in_mine)
     tell("the game's dialog over the own shop", {**shop([None] * 4 + own_rows[4:], "Hero A"), "covered": [True] * 4 + [None] * 2}, **in_mine)
     tell("values off in the own shop", shop(own_rows, "Hero A"), hidden=("values",), **in_mine)
     tell("deals off in the own shop", shop(own_rows, "Hero A"), hidden=("deals",), **in_mine)
@@ -638,7 +640,7 @@ def test_the_game_s_drawings_and_the_panel_are_as_before_the_page_of_ui_parts():
     assert list(now) == list(before)
     for what in before:
         assert now[what] == before[what], what
-    assert len([w for w in before if before[w]["shapes"]]) == 16 and any("costs" in json.dumps(before[w]["panel"]) for w in before)
+    assert len([w for w in before if before[w]["shapes"]]) == 21 and any("costs" in json.dumps(before[w]["panel"]) for w in before)
 
 
 if __name__ == "__main__":

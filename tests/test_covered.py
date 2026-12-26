@@ -132,7 +132,8 @@ def test_a_caller_can_take_an_unknown_key_field_as_a_change():
     now = picture(["a", "b", None, "d", "e", "f"])
     assert unmoved(memory(SIX), (True, False, None), now, _eq)
     assert not unmoved(memory(SIX), (True, False, None), now, _eq, unknown_differs=True)
-    assert unmoved(memory(SIX, key=(True, False, None)), (True, False, None), now, _eq, unknown_differs=True)
+    assert not unmoved(memory(SIX, key=(True, False, None)), (True, False, None), now, _eq, unknown_differs=True)  # unread twice says no more
+    assert unmoved(memory(SIX), memory(SIX).key, now, _eq, unknown_differs=True)
 
 
 def test_the_weak_case_scrolled_by_one_is_kept_by_the_relaxed_rule():

@@ -707,14 +707,12 @@ def test_the_name_takes_no_listed_value_s_room_in_the_own_shop(sold):
 
 @pytest.mark.parametrize("sold", [False, True])
 def test_the_hovered_piece_of_the_own_shop_keeps_its_name_beside_its_listed_value(sold):
-    """The description leaves room for one line from 3 pixels down, and for two from 9."""
     found = []
     for down in range(36):
         game, rows = Play(for_sale(), now=NOW * DAY), [kit(1), kit(12_000, sold=sold), kit(2)]
         found.append((down, words(game.hover(rows, over(1, into=down), pictures=3, seller=ME), 3)[1]))
-    one_line = ["clean, average", "market listed 15,000" if sold else "sold -, listed 15,000"]
     assert [(some[0][0], some[-1][0], said) for said, some in ((said, list(some)) for said, some in groupby(found, key=lambda one: one[1]))] == [
-        (0, 2, []), (3, 8, one_line), (9, 35, ["clean, average", "12,000", "market sold -, listed 15,000, 3d ago"])]
+        (0, 35, ["clean, average", "12,000", "market sold -, listed 15,000, 3d ago"])]
 
 
 def test_one_sale_beside_a_listed_value_is_told_in_another_player_s_shop():
@@ -829,9 +827,9 @@ def by_height(reads, price, own, unread=False):
 @pytest.mark.parametrize("maker", [False, True])
 @pytest.mark.parametrize("unread", [False, True])
 def test_the_hovered_row_says_at_once_what_the_hover_was_good_for(own, maker, unread):
-    """Also between alike rows, where only the hand's point says whether the box begins with its maker's line."""
-    assert by_height({"DEX": 2, "maker": maker}, 880_000, own, unread) == [(0, 2, ["-12%"]), (3, 8, DEX_7[:2]), (9, 35, DEX_7)]
-    assert by_height({"DEX": 1, "maker": maker}, 350_000, own, unread) == [(0, 2, []), (3, 8, DEX_6[:2]), (9, 35, DEX_6)]
+    """Also between alike rows, and with its maker's line on the box."""
+    assert by_height({"DEX": 2, "maker": maker}, 880_000, own, unread) == [(0, 35, DEX_7)]
+    assert by_height({"DEX": 1, "maker": maker}, 350_000, own, unread) == [(0, 35, DEX_6)]
 
 
 def test_both_lines_stay_while_the_cost_to_make_is_beside_the_description():
@@ -974,8 +972,8 @@ def test_other_items_tell_no_age():
 @pytest.mark.parametrize("bottom, expected", [
     (200, DEX_7), (212, ["-12%", DEX_7[1]]), (220, ["-12%"]), (240, ["-12%"])])
 def test_a_percent_never_stands_alone_above_the_price_of_the_clean_average_piece(bottom, expected):
-    """A description of a row above that ends within this one covers its upper line first; the percent gives way to none."""
+    """The lines of the cost to make can end within a row, and cover its upper line first."""
     game, rows = shop_with((kit(880_000), {"DEX": 2}))
-    _, drawn = game.analyzer._beside_row([5, 156, 199, 36], -12, prices.Words((DEX_7[1],)), (), -10, 10, game.area, game.picture(rows), [(380, 100, 900, bottom)],
-                                         second=(DEX_7[2],))
+    _, drawn = game.analyzer._beside_row([5, 156, 199, 36], -12, prices.Words((DEX_7[1],)), (), -10, 10, game.area, game.picture(rows), second=(DEX_7[2],),
+                                         cost=[(380, 100, 900, bottom)])
     assert [d.text for d in drawn] == expected

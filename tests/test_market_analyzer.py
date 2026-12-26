@@ -24,6 +24,9 @@ def row(name, price, count=1, per_bundle=1, sold=False, category="Etc", place=(0
     return {"name": name, "id": None, "category": category, "count": count, "per_bundle": per_bundle, "price": price, "sold": sold, "place": list(place)}
 
 
+WHOLE = {"first_row_visible": True, "last_row_visible": True, "scroll_position": 0}  # the scroll bar of a list in sight whole, as the reader gives it
+
+
 def shop(rows, seller="Seller A", title="Made-up wares", top=None, bottom=None):
     """`top` is whether the list's first row is shown (`first_row_visible`), `bottom` its last one; each is left out when None."""
     value = {"title": title, "seller": seller, "rows": rows}

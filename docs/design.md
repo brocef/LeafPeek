@@ -1910,6 +1910,8 @@ every page seen since the shop was opened. In doubt it shows nothing old, and wh
   is marked at once.
 - **With the bar covered** the page is the one where a row that is the only one of its kind there reads as before, and none otherwise. Where two pages fit, or only alike rows
   agree, nothing old is shown. With no row either, the item under the mouse counts on its own remembered row alone, and only where the page has it once.
+- **A description that names another item** than the covered row remembered under the mouse says that a row was taken out or put in (2026-12-25, `moved_from`). That row, those below it and every other page are forgotten. Only what is certain counts: the page, the
+  mouse's row, a name of the tables that is no part of the other, and a description that is not left over from another page. At the picture's edge, where the hand can be a row ahead of the box, it counts from the second picture running. A row taken out below the mouse, or for one of the same name, is not noticed until a row reads.
 - **A row taken out or put in on any page** forgets them all. Rows read without the bar have no page's name until the bar reads together with one of them.
 - **Another shop:** another seller or title, or 2 seconds and two pictures without one. While a seller that was read is covered, the title and a row must both agree, and what is shown is marked from the first such picture on.
   In a shop whose seller never read, each picture can be of another shop with the same title (2 of 58 titles belonged to two sellers): a row must agree each time, and rows that others replaced are given up.
@@ -2639,8 +2641,18 @@ to them, only to the lines of what a scrolled piece costs to make (2026-12-23), 
 - **Prices** are in full below 100,000, like the price in the row, and in three figures from there (`prices.brief`), as UI parts write them.
 - **Widths** are counted from the letters (`main.wide`), since a plugin cannot measure: 0.73 of the text size a letter plus 1.1 for a percent, 0.62
   plus 1.0 for words. The older count was too narrow, so the own price covered the end of the percent. A test on the Mac holds the count to its font.
-- **An open description** and the verdict (what a scrolled piece costs to make), to its right or, where the right has no room, below it, are kept free of the values and the own price. Of an item that is no equipment only the name
-  is read, so its box is taken at the largest recorded (`main._boxes`).
+- **An open description takes no label away** (asked by the owner and decided 2026-12-25; until then the labels gave way to it). All stand in their usual places, over the description, so that each of the six rows has its prices.
+  They hide some of its text, mostly the requirements. Only the verdict's lines (what a scrolled piece costs to make) are kept free, since two texts of ours on each other cannot be read.
+- **A row that is there and not known has `?`** in place of its labels until it reads (`main.NOT_KNOWN`), once it was so for 0.3 seconds, since a moving mouse hides rows for a picture or two.
+  A covered place past the list's end looks like a covered row, so `?` stands only where a row surely is (`main._there`): above a row that is read or remembered, that is under the mouse, or in plain view; or anywhere while the list goes on below. The page's rows count only while the scroll bar and the seller read.
+  It is hidden only with both the percent and the values. `-` is another sign: the item is known, and too few were seen sold.
+- **A row that the web page still knows has its labels in place of `?`** (2026-12-25; `main._from_page`). One picture without the scroll bar makes the overlay's own memory forget the covered rows, and `RememberedShop` (8.4) does not.
+  A price beside a wrong row is worse than `?`, so the row is taken only while the bar reads and names the page on which the row was read, by the bar too (`RememberedRow.by_bar`), and never once the page or the shop was perhaps left (`left`). Where no row reads at all, an open description must explain it.
+  Such a row is for the labels, and for the shop's line, which counts the deals that stand there. The verdict, the checks and all that is stored never come from it. Its check is the one of the slot where it is remembered.
+- **Labels go once the open description names another item** than the row remembered under the mouse (2026-12-25; `RememberedShop.moved_from`, 8.4), for that row and those below it, whichever memory they come from. One picture is enough, since a price beside a wrong row is worse than `?`.
+  And the overlay's own memory keeps nothing over two pictures without the scroll bar (`unknown_differs`): a page can have been turned between them.
+
+  Work item `2026-12-25-market-analyzer-the-labels-beside-a-shop-s-rows-stay-while-a-description-lies-over-them-and-an-unknown-row`.
 - **The web page** shows the shop open now, from the same market values, for the player's own shop too, whose percent has no colour. The shop goes 2 seconds
   after it is out of sight, or longer where pictures come further apart: one picture without the shop does not end its visit, at any pace. It is not in the plugin's panel, which is drawn on the game too and would repeat what stands beside the rows.
 - **On one line** the own last price is left out where a known market value finds no room (decided 2026-12-22): a bundle at 200% text showed the
@@ -2663,7 +2675,7 @@ Work item `2026-12-24-market-analyzer-a-player-s-shop-whose-seller-cannot-be-rea
 value on the game by the same rules, with these differences:
 
 - **Both market values** (the owner, 2026-12-22) stand on a line below the recorded price: `market sold 1,190, listed 1,300`, with `-` for one that is not known. So both stay up to text size 1.32. Wherever the two
-  lines do not both fit, above that size or beside an open description, there is one line: the recorded price gives way, then "market", then the percent before one of the two values. The value that is
+  lines do not both fit, above that size or beside the verdict's lines, there is one line: the recorded price gives way, then "market", then the percent before one of the two values. The value that is
   left alone is the sold one, which the percent compares with, or the listed one where no sold one is known.
 - **The percent is black,** as the web page keeps it without colour: cheap is good for a buyer and not for the seller. The panel counts no deals.
 - **The own last price is never drawn there.** The open shop is itself recorded, so that price would differ from the row only until the shop is
@@ -2820,11 +2832,10 @@ is kept with the shop's visit and shown on the web page. It says in which price 
   - **Known limits:** an open visit is written every 10 seconds, so an item in full says what "Shop open now" says up to 10 seconds later.
 - **Covered rows on the web page** (decided 2026-12-24) stay in "Shop open now" by `RememberedShop` (8.4), and each row's slot, check and open details go by its page alone. Once a row was
   covered for a second, or at once where its page was left, its name and price have the look's `remembered` and "covered now", then "10 s ago", stands below the price: there no row gets higher. A bundle, which has its own words
-  there, has the tone, and the words when pointed at. The deal's chip keeps its colour. The labels on the game keep the stricter `covered.remember` and are unmarked. Nothing stored comes from either.
+  there, has the tone, and the words when pointed at. The deal's chip keeps its colour. The labels on the game are unmarked. They go by the stricter `covered.remember`, and take from this memory only what is certain (`main._from_page`). Nothing stored comes from either.
 - **Colours:** `canopy` on the look's `unknown`, on its `warning` for `could not read`, and a sold row's own colours on a sold row. The mark is the first label
-  of its row and goes under an open description. The row under the mouse keeps its labels, since the box begins below the mouse (asked by the owner, 2026-12-22):
-  the line naming an item's maker, which would begin the box higher and is not read, is left out of the box where the hand's point, or else the row that has the item's name, shows
-  that it is not there. The first row keeps them too, though no row is read then, as long as the scroll bar is read whole and says the same as before
+  of its row and stays over an open description, as all labels do (2026-12-25).
+  With the mouse on the first row no row may be read at all. The rows keep their labels then too, as long as the scroll bar is read whole and says the same as before
   (`main._all_covered`; the shared rule in `leafpeek.helpers.covered` wants a row that is read). The overlay's switch "Checks" hides marks and hints; checks are made all the same.
 - **Known limit:** a window over the hovered row, with every row well above it still read, that showed a piece of the row's name just there: its stats are tied to
   the row if the window goes within the 3 seconds.
