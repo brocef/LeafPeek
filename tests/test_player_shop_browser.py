@@ -41,6 +41,7 @@ from test_status_bar import frame_with
 WAYS = list(product(SENDERS, STARTS))
 TITLE, SELLER = "Made wares 4 Sale", "Quarmby7"
 COIN = Path(__file__).parent / "fixtures" / "player-shop-coin.png"  # the coin in its box, from capture-20261208-123000
+OPEN_STORE = Path(__file__).parent / "fixtures/windows/own-shop/open-store-button-870.png"
 NPC_COIN = COIN.with_name("npc-shop-coin.png")  # an NPC shop's, from auto-session-20261204-105026
 ROW_PEN = player_shop.ROW_PEN  # the column where the game begins a row's two lines
 TOP = (player_shop.NAME_TOP, player_shop.PRICE_BELOW, player_shop.TEXT_X, player_shop.TEXT_WIDTH)
@@ -66,12 +67,14 @@ def write(pixels, text, top, left, colour, width=None, start=0):
     pixels[top:top + player_shop.LINE, left:left + ink.shape[1]][ink] = colour
 
 
-def drawn(*rows, title=TITLE, seller=SELLER, thumb=0, short=False):
+def drawn(*rows, title=TITLE, seller=SELLER, thumb=0, short=False, own=False):
     """A whole picture with a player's shop: its rows, title, seller and scroll bar, `thumb` None for a bar with none, and with `short`
-    the bar of a list too short to scroll: grey arrows and no thumb."""
+    the bar of a list too short to scroll: grey arrows and no thumb. `own`: with the grey button "Open Store", as in the player's own shop once it is open."""
     pixels = players(*["Leaf"] * len(rows))
     window = pixels[AT[1]:AT[1] + 400, AT[0]:AT[0] + 512]
     window[129:153, 107:131] = cv2.imread(str(COIN))  # with what is around it, as a browser mixes neighbours' colours
+    if own:
+        window[88:130, 138:226] = cv2.imread(str(OPEN_STORE))
     name_top, below, text, width = TOP
     for n, (name, price, count, bundle, sold, tier) in enumerate(rows):
         top, (ink, behind) = name_top + 40 * n, player_shop.SOLD if sold else player_shop.FOR_SALE
@@ -461,7 +464,7 @@ def test_a_misread_picture_that_the_share_sends_again_never_enters_the_market_an
 
     def sent(price, seed):
         pixels = frame_with("level-41").pixels.copy()
-        pixels[60:490, 300:860] = drawn(row("Elixir", price, 14), seller="HeroA")
+        pixels[60:490, 300:860] = drawn(row("Elixir", price, 14), seller="HeroA", own=True)
         double = windows_like(pixels.repeat(2, 0).repeat(2, 1), noise=1.0, seed=seed)
         return cv2.imencode(".png", double, [cv2.IMWRITE_PNG_COMPRESSION, 1])[1].tobytes()
 
@@ -497,7 +500,7 @@ def test_a_sale_in_a_short_own_shop_is_recorded_from_its_pictures(monkeypatch, c
     own = {"character_name_folded": {"value": "HeroA", "read_at": 0.0, "visible": True}}
     for count, times in ((5, 3), (4, 2)):
         for n in range(times):
-            pixels = drawn(row("Elixir", 1449, count), row("Leaf", 5, 2), seller="HeroA", short=True)
+            pixels = drawn(row("Elixir", 1449, count), row("Leaf", 5, 2), seller="HeroA", short=True, own=True)
             if cover and n % 2:  # a box over the empty places makes them look like rows that are not read
                 pixels[AT[1] + 250:AT[1] + 340, AT[0]:AT[0] + 190] = (110, 62, 60)
             found = read(pixels, "windows")

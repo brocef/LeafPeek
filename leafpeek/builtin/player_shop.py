@@ -69,10 +69,15 @@ there: the coin has a limit of its own, as the NPC shop's coin looks like it; th
 a scroll's tier is the one whose picture is clearly the nearest; and the scroll bar's lines may be near their colours. Work item
 2026-12-19-player-shops-read-them-from-a-browser-s-screen-sharing-at-double-size.
 
+The button "Open Store", in the player's own shop, says whether the shop is open: it is orange while the shop is being stocked, and grey once it is
+open (own-shop-stocking-20261226: orange in all 141 pictures with an empty list too, grey from 1.3 seconds after the press). Another player's
+shop has "BUY ITEM" at that place, in the same orange, so only the pixels that tell each look from the other two are compared (`_own_open`). The looks of a
+button that is lit under the mouse or pressed are not known by themselves; from a browser they can read as orange, since a pixel only has to be near there.
+
 The value is a `PlayerShop`; plugins receive it as the form the Market Analyzer's spec gives:
 `{"title": str | None, "seller": str | None, "rows": [{"name", "id", "category", "count", "per_bundle", "price", "sold", "place"}
 or None, ...], "first_row_visible": bool | None, "last_row_visible": bool | None, "scroll_position": int | None, "covered": [bool |
-None, ...], "price_end_covered": [bool, ...], "text_in_view": [bool, ...]}`. Most rows are 1 per bundle; bundles of 3 to 1,000 were seen on 2026-12-19, and are read from their "N for" the same way.
+None, ...], "price_end_covered": [bool, ...], "text_in_view": [bool, ...], "own_open": bool | None}`. Most rows are 1 per bundle; bundles of 3 to 1,000 were seen on 2026-12-19, and are read from their "N for" the same way.
 """
 
 from __future__ import annotations
@@ -188,6 +193,13 @@ COUNTS = np.s_[150:, :80]
 # picture was at most 25 off and the next at least 129 more; sent as Chrome does from a start that is a column off, at most 54 and 73.
 TIER_OFF, TIER_OFF_SOLD, TIER_SAME, TIER_GAP = 32, 12, 72, 40
 
+# The face of the button "Open Store", inside its black edge: x, y, width, height. So much of the pixels that tell a look must be equal to it. The hand over the
+# button leaves 86% of them or more in the cuts; the other looks and "BUY ITEM" have at most 1.4%.
+OPEN_STORE, ENOUGH_OF_BUTTON = (144, 93, 75, 14), 0.5
+# How far a browser's pixel may be from it, in each channel and in brightness. Sent as Chrome sends them, a look then has 86% or more of its own pixels, and
+# "BUY ITEM" at most 20% of the orange one's. In a real recording from Chrome on Windows (player-shops-20261219-123426) all 160 orange pictures and the grey one read right.
+NEAR_BUTTON, NEAR_BUTTON_LIGHT = 40, 8
+
 # What is said of a row that does not read (`leafpeek.extend.Unread`): whether something lies over it, as `PlayerShop.covered` says, and how far the
 # reading came. A name is not known when it reads, and the tables have no such item or more than one that it can be.
 ROW_CODES = {True: "covered", False: "in_view", None: "perhaps_covered"}
@@ -271,6 +283,9 @@ class PlayerShop:
     # One entry for each of `rows`, read or not: True where its two lines of text are wholly in plain view (`_text_in_view`), but for the pointer's hand, so that no window
     # reaches over them. A row can read, and this be False: something then lies over the empty end of a line
     text_in_view: tuple[bool, ...] = ()
+    # Whether the player's own shop is open, by its button "Open Store": True when it is open, False while it is being stocked. None when the button is not known,
+    # and in another player's shop, which has no such button
+    own_open: bool | None = None
 
 
 @cache
@@ -290,6 +305,30 @@ def _arrows() -> tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarr
     equal to the pieces cut from own captures on Windows, `tests/fixtures/windows/shop-bar-arrow-*-grey.png`)."""
     blue, grey = (pictures.read(str(TEMPLATES / name)) for name in ("player-shop-arrows.png", "player-shop-arrows-grey.png"))
     return (blue[:ARROW], blue[ARROW:]), (grey[:ARROW], grey[ARROW:])
+
+
+@cache
+def _open_store() -> tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]:
+    """The orange and the grey look of the button's face, cut from own-shop-stocking-20261226, each with the pixels that tell it: those in which it differs from the
+    other one and from "BUY ITEM" (cut from capture-20261208-123000)."""
+    orange, grey, buy = (pictures.read(str(TEMPLATES / name)) for name in ("own-shop-open-store.png", "own-shop-open-store-grey.png", "player-shop-buy-item.png"))
+    return tuple((look, (look != other).any(axis=-1) & (look != buy).any(axis=-1)) for look, other in ((orange, grey), (grey, orange)))
+
+
+def _own_open(window: np.ndarray) -> bool | None:
+    """What `PlayerShop.own_open` says."""
+    left, top, width, height = OPEN_STORE
+    face = window[top:top + height, left:left + width]
+    if face.shape != (height, width, 3):  # cut off by the screen's edge
+        return None
+    for look, tells in _open_store():
+        if from_browser():
+            same = (np.abs(face.astype(np.int16) - look).max(axis=-1) <= NEAR_BUTTON) & (colours.light_off(face, look, colours.LIGHT) <= NEAR_BUTTON_LIGHT)
+        else:
+            same = (face == look).all(axis=-1)
+        if same[tells].mean() >= ENOUGH_OF_BUTTON:
+            return look is _open_store()[1][0]
+    return None
 
 
 def _lines_like(part: np.ndarray, drawn: np.ndarray, near: int = NEAR_BAR, light: float = NEAR_BAR_LIGHT) -> np.ndarray:
@@ -764,6 +803,7 @@ def read_window(window: np.ndarray, unread: list[Unread] | None = None) -> Playe
         in_view.append(read[3])
         if read[0] is None and unread is not None:
             unread.append(Unread("row", ROW_CODES[read[1]], (("row", row + 1), *read[4]), (x, y + down, width, height)))
+    own_open = _own_open(window)
     if from_browser():
         window = _restored_title_and_seller(window)
     title, seller = _title(window), _seller(window)
@@ -773,7 +813,7 @@ def read_window(window: np.ndarray, unread: list[Unread] | None = None) -> Playe
     # An empty row shows that the list's end is visible, but not its start: a list scrolled to its end shows its last rows
     # and then empty ones (m0-p2-dell-2-2026-12-03 frame 304), so the start comes from the scroll bar alone.
     last = True if short or len(rows) < ROWS else None if at is None else at == SCROLL_END
-    return PlayerShop(title, seller, tuple(rows), first, last, at, tuple(covered), tuple(ends), tuple(in_view))
+    return PlayerShop(title, seller, tuple(rows), first, last, at, tuple(covered), tuple(ends), tuple(in_view), own_open)
 
 
 class PlayerShopReader(Reader):

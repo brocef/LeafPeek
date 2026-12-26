@@ -305,6 +305,7 @@ class Analyzer:
     def open(self, store: Store, notice: str = "") -> None:
         """`notice` says what happened to the database, if anything did (`Store.opened`); it is shown on the panel."""
         self.store, self.notice, self.page = store, notice, Page(store, self.clock)
+        self.visits.stocked |= store.stocked
         self._under.until = store.until
         store.clock = self.clock
         asked(store.counts, refused=None)  # reads all visits once, so that no drawing waits for that
@@ -319,17 +320,23 @@ class Analyzer:
                 self._refused = None  # so that what waits is tried once more
                 self._write_all([(self.visits.open, True)] if self.visits.open is not None else [])  # a shop still open is written as ended
             finally:
-                if lost := len(self._lost) + len(self._waiting):
+                if lost := len(self._lost) + self._not_saved():
                     print(f"{_shop_visits(lost)} could not be kept")  # to the plugin's log
                 self.store.close()
+
+    def _not_saved(self) -> int:
+        return sum(visit.recorded for visit, _ in self._waiting)  # one being stocked has no record
 
     def _write_all(self, visits: list[tuple[Visit, bool]]) -> None:
         """Writes the visits, after those still waiting. When the database refuses one (it is locked or full, say), that one and all
         after it wait, and none is tried for `WRITE_EVERY` seconds. Until all are written, each try waits for a lock 1 second at most, not
         5 (`Store.hurry`), since nothing is drawn meanwhile. They are written in order, because a visit's sales are worked out from the
         same shop's visit before it. Any other error is the visit's own: it is dropped, or it would hold up the rest for good, and is
-        raised once the rest are written."""
+        raised once the rest are written. The own shop has no record while it is being stocked: then only
+        that is kept (`Store.stocks`)."""
         for visit, finished in visits:
+            if not visit.recorded and not visit.stocking:
+                continue
             self._waiting = [w for w in self._waiting if w[0] is not visit] + [(visit, finished)]
             self._lost = [v for v in self._lost if v is not visit]  # tried again
         if self._refused is not None and abs(self.clock() - self._refused[0]) < WRITE_EVERY:
@@ -354,8 +361,13 @@ class Analyzer:
             raise wrong
 
     def _write(self, visit, finished: bool) -> None:
+        """The first part after the own shop's opening has no sales against the shop before, since it was put up anew, but only those seen in it, and is stored as finished from the start: the next visit is compared
+        with it, whatever becomes of this one."""
+        if visit.stocking:
+            self.store.stocks(visit)
+            return
         sales, was = compare(self.store.previous(visit) if visit.compared else None, visit.rows)
-        self.store.write(visit, finished, sales, was)
+        self.store.write(visit, finished or visit.opened, visit.seen_sold() if visit.opened else sales, was)
 
     def step(self, state: State) -> None:
         """Takes in the shop of a new picture, once: the host sends its state more often than pictures are taken, and the plugin
@@ -483,7 +495,7 @@ class Analyzer:
         if self.store is not None and self.store.unread is not None:
             found.append(f"The records cannot be read at the moment ({self.store.unread}); trying again every {WRITE_EVERY:g} seconds")
         if self._refused is not None:
-            found.append(f"{_shop_visits(len(self._waiting))} not saved yet ({self._refused[1]}); trying again every {WRITE_EVERY:g} seconds")
+            found.append(f"{_shop_visits(self._not_saved())} not saved yet ({self._refused[1]}); trying again every {WRITE_EVERY:g} seconds")
         return found + ["good_deal_percent must be below bad_deal_percent; using -10 and 10"] * wrong
 
     def web_panel(self, settings: Mapping[str, Any]) -> list[Part]:
@@ -582,7 +594,8 @@ class Analyzer:
             places = [None if page is None else (page, k) for k in range(len(rows))]
             self._page = self._page_shop(seller, shop.value.get("title"), mine, [(row, row and self._held(row, spot), spot) for row, spot in zip(rows, places)], days,
                                          [_covered(one, state.time) for one in self.shown.rows])
-        plain = Row("Your shop", colour=OWN) if mine else Row(f"{seller}'s shop", colour=GREEN)
+        stocking = self.visits.open is not None and self.visits.open.stocking
+        plain = Row("Your shop, not open yet" if stocking else "Your shop", colour=OWN) if mine else Row(f"{seller}'s shop", colour=GREEN)
         if mine and self._under_dialog(state, shop.value):
             yield plain
             return

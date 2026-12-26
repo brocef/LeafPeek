@@ -228,6 +228,9 @@ plugin.run()
   the rows that something lies over, count the `True` in both lists: no row has it in both. A value from an older LeafPeek has no `price_end_covered`.
 - It also has `text_in_view`, one entry for each of `rows`, read or not. It is `True` where the row's name and price read as text and nothing but the pointer's hand lies over either line, not even over its empty end, so no window reaches over them. In a browser's pictures the hand is found only beside the counts, so there it makes the entry `False`. A row can read
   and have `False` there, and one can have `True` and be `None`, as when only its count does not read. A value from an older LeafPeek has no `text_in_view`.
+- `state.values["player_shop"].value` also has `own_open`, which means something only in the player's own shop: `True` when the shop is open, `False` while it is being stocked, by the
+  button "Open Store". It is `None` when the button cannot be read, and in another player's shop. While the mouse lights or presses the button, it is `None`, or, from a browser, also `False`: the shop is not open yet then. Do not tell by it whose shop it is: compare the seller
+  with the character's name. A value from an older LeafPeek has no `own_open`.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went (in a browser's Python, which has no `os.link`, too); `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
 ## What your plugin reads
