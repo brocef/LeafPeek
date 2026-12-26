@@ -456,7 +456,7 @@ def test_what_open_logs_shows_for_a_host_here_and_for_a_core_elsewhere(tmp_path)
     assert logs.where("core") == (None, "The logs are on the computer that runs LeafPeek's core.") == logs.where("debugger")
 
 
-@pytest.mark.parametrize("owner", ["../../../other", "..", ".", "", "a/b", "/etc/hosts", *(["a\\b", "c:x"] if os.name == "nt" else [])])
+@pytest.mark.parametrize("owner", ["../../../other", "..", ".", "", "a/b", "/etc/hosts", "c:x", "x:y", *(["a\\b"] if os.name == "nt" else [])])
 def test_a_name_that_is_not_a_plain_one_never_names_a_file(tmp_path, owner):
     """The web controls item, review finding 1: `../../../other` gave a real file outside the data folder."""
     host = Host(PushInput(), tmp_path / "player")
