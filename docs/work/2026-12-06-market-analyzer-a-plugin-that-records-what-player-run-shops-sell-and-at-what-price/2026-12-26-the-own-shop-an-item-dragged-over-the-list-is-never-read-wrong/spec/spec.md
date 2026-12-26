@@ -34,6 +34,7 @@ over drawn shops, and read as the game's own pictures, and as Chrome sends them 
 3. **An empty slot looks like a row that does not read.** `_empty_under` (`player_shop.py:530-548`) asks for the whole place of the slot's picture in its empty
    colour, so an item over it, even in part, makes the list one or two rows longer. Over the text of an empty slot this happens only in a browser's pictures: there the
    hand is looked for beside the counts alone (`COUNTS`), so its black outline is taken for a letter.
+   *Found while building:* no check ended because of it. `ShopSlots.length` already keeps a page as long as it was seen to be, on the first page and on a last one.
 
 **The twelve real cuts today.** No count or price is wrong in any. In the game's own pictures none is too long. As a browser's pictures, eight of them (537, 627, 685,
 753, 754, 790, 792 and 833) are too long at some start, by one row or two.

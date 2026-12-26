@@ -42,6 +42,8 @@ start: scrolled to its end, a list shows its last rows and then empty ones.
 Such a row is also known under an item's description, which leaves the place of its picture in sight: that place is all of the empty colour, with the shop's
 darker line down its left (an inventory's empty slot has the same colour and size, and no such line), and nothing of a text is in sight before the cover. Of 14,071 rows with an item in the stored pictures of 26 December 2026, read as the game's own pictures or as a browser's,
 sold ones too, none has such a place (348 of its pixels or more differ), and every row that is empty in plain sight has.
+The owner of a shop drags items onto its list, and the game draws the carried item at half strength beside the closed hand. That place counts as covered (`_hand_over`): a count
+that can go on under it is not read. An empty slot under it is known by what is left in sight (`_empty_beside`).
 
 A list of six rows or fewer cannot scroll: its track has no thumb, and its arrows are grey, where those of every other list are blue, also
 at its two ends (115 of Chrome's pictures from Windows, with 0 to 6 rows). One grey arrow says that the whole list is in sight, so both
@@ -63,7 +65,7 @@ In a browser's pictures (`from_browser`, at double size, halved) colours are nea
 almost exactly: on 1,935 lines of text in the owner's pictures from Chrome on Windows the background was at most 0.7 of 255 off, and
 99.9% of the ink at most 1.2. So each line is read by the rules above on a copy in which a pixel near one of the line's own colours, in
 brightness and in colour, has exactly that colour, and any other pixel a colour nothing has (`colours.restored`). What else differs
-there: the coin has a limit of its own, as the NPC shop's coin looks like it; the pointer's hand is looked for only beside the counts;
+there: the coin has a limit of its own, as the NPC shop's coin looks like it; the pointer's hand is looked for only near the rows' pictures (`COUNTS`);
 a scroll's tier is the one whose picture is clearly the nearest; and the scroll bar's lines may be near their colours. Work item
 2026-12-19-player-shops-read-them-from-a-browser-s-screen-sharing-at-double-size.
 
