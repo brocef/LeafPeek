@@ -72,6 +72,20 @@ def test_a_count_that_falls_and_a_sale_are_the_same_row_and_the_newest_is_kept()
     assert game.shop.rows[0].entry["count"] == 4 and game.shop.rows[1].entry["sold"]
 
 
+def test_a_row_says_whether_the_bar_named_its_page_when_it_was_read():
+    """`by_bar`. A row that reads the same later without the bar keeps it, and one that sold meanwhile does not."""
+    game = Looks()
+
+    def by_bar(*look, **more):
+        game.look(*look, **more)
+        return [one.by_bar for one in game.shop.rows]
+
+    assert by_bar("AB..EF") == [True, True, False, False, True, True]
+    assert by_bar("ABC.EF", HIDDEN, B=raw("B", 0, True)) == [False] * 6  # read now, or known, without the bar
+    assert by_bar("......") == [True, False, False, False, True, True]
+    assert by_bar(".BC...") == [True, True, True, False, True, True]
+
+
 def test_covered_empty_places_are_no_rows():
     assert play(("AB", WHOLE), ("AB..", WHOLE), ("......", WHOLE)) == ["AB", "AB", "ab"]
     assert play(("AB..", WHOLE), ("AB", WHOLE), ("......", WHOLE)) == ["AB..", "AB", "ab"]  # they were covered first
@@ -328,6 +342,132 @@ def test_the_item_under_the_mouse_is_no_sign_once_the_page_can_have_been_left():
     game.look("ABCDEF")
     game.away()
     assert game.look("......", HIDDEN, mouse=("C", 2)) == "......"
+
+
+# A row that was taken out or put in while it was covered. "Opal" is an item of the tables that none of these rows is
+
+OPAL = {"name": "Opal"}
+
+
+def test_an_item_under_the_mouse_that_is_not_the_row_s_takes_that_row_and_those_below_it():
+    game = Looks()
+    game.look("ABCDEF")
+    assert game.look("AB....", mouse=("C", 2)) == "ABcdef" and game.shop.moved_from is None
+    assert game.look("AB....", mouse=("D", 2, OPAL)) == "AB...." and game.shop.moved_from == 2
+    assert game.look("AB....", mouse=("D", 2, OPAL)) == "AB...." and game.shop.moved_from is None  # nothing is left to speak against
+    assert game.look("A...E.") == "Ab..E."  # and none comes back, but for the rows above
+
+
+def test_it_takes_a_covered_row_just_above_the_mouse_too_and_every_other_page():
+    """It can be that one which is gone. On the pages after this one every row moved up."""
+    game = Looks()
+    game.look("GHIJKL", SECOND)
+    game.look("ABCDEF")
+    assert game.look("AB.D..", mouse=("D", 3, OPAL)) == "ABcDef"  # the row reads, so an older description is still open
+    assert game.look("AB....", mouse=("D", 3, OPAL)) == "AB...." and game.shop.moved_from == 2
+    assert game.look("G.....", SECOND) == "G....."
+
+
+@pytest.mark.parametrize("more", [
+    {"seconds_old": 0.5}, {"mouse": None, "at_edge": True}, {"name": None},  # nothing certain of this picture
+    {"name": "Item C (F)"}, {"name": "Item"}, {"name": "Item Q"},  # the item's own name, a part of it, and a name that the tables do not have
+    {"mouse": [50, 156 + 40 * 2 + 37]}, {"mouse": [300, 156 + 40 * 2 + 10]},  # between two rows, and beside the list
+    {"mouse": None}])  # without the hand: with a line naming the maker the mouse is on the row above
+def test_a_description_that_is_not_certain_speaks_against_no_row(more):
+    game = Looks()
+    game.look("ABCDEF")
+    assert game.look("AB....", mouse=("C", 2, {**OPAL, **more})) == "ABcdef" and game.shop.moved_from is None
+
+
+def test_without_the_hand_the_box_says_it_where_both_points_are_on_one_row():
+    game = Looks()
+    game.look("ABCDEF")
+    assert game.look("AB....", mouse=("C", 2, {**OPAL, "mouse": None, "place": [120, 156 + 40 * 2 + 30 + 36, 224, 200]})) == "AB...."
+
+
+@pytest.mark.parametrize("name", ["Op...", "Opal Ring"])  # shortened by the shop, or by what hides the description's end
+def test_a_shortened_name_is_no_other_one(name):
+    game = Looks()
+    game.look("ABCDEF", C={**raw("C"), "name": name})
+    game.look("AB....", mouse=("C", 2, OPAL))
+    assert game.shop.moved_from is None
+
+
+def test_rows_that_wait_for_their_page_to_be_certain_go_too():
+    game = Looks()
+    game.look("ABCDEF")
+    game.look("GHIJKL", SECOND)
+    for _ in range(2):
+        game.look("......", mouse=("X", 0, OPAL))
+    assert game.look("A.....") == "A....."
+
+
+def test_a_description_past_the_list_s_end_is_of_no_row():
+    game = Looks()
+    for _ in range(2):
+        game.look("AB", WHOLE, mouse=("X", 2, OPAL))
+    assert game.shop.under_mouse is None
+
+
+def test_no_row_is_spoken_against_where_another_window_may_lie():
+    """A row well above the mouse does not read, and no description covers that."""
+    game = Looks()
+    game.look("ABCDEF")
+    assert game.look(".B....", mouse=("C", 2, OPAL)) == "aBcdef"
+
+
+def test_the_description_of_the_page_before_speaks_against_no_row():
+    """A page turned under the mouse leaves the old description for a moment."""
+    game = Looks()
+    game.look("OPQRST")
+    game.look("GHIJKL", SECOND)
+    for _ in range(3):
+        game.look("OP....", mouse=("Q", 2))
+    assert game.look("GH....", SECOND, mouse=("Q", 2, {"name": "Leaf"})) == "GHijkl"  # seen first with this page: it can be of the one before
+    assert game.look("GH....", SECOND, mouse=("Q", 2, OPAL)) == "GH...."  # another one opened since
+
+
+def test_a_description_that_stays_over_the_new_page_is_of_that_page():
+    """Not there on the page before, and there in two pictures of this one."""
+    game = Looks()
+    game.look("GHIJKL", SECOND)
+    game.look("ABCDEF")
+    assert game.look("GH....", SECOND, mouse=("I", 2, OPAL)) == "GHijkl"
+    assert game.look("GH....", SECOND, mouse=("I", 2, OPAL)) == "GH...."
+
+
+def test_a_description_carried_over_from_the_page_before_never_counts():
+    game = Looks()
+    game.look("GHIJKL", SECOND)
+    game.look("ABCDEF", mouse=("X", 2, OPAL))
+    for _ in range(3):
+        assert game.look("GH....", SECOND, mouse=("X", 2, OPAL)) == "GHijkl"
+
+
+def test_a_description_opened_while_the_page_was_not_known_counts_once_it_stayed():
+    """The page can have been turned unseen, and the description be left over from it. So it must be there in two pictures of the page."""
+    game = Looks()
+    game.look("ABCDEF")
+    game.look("......", HIDDEN, mouse=("C", 0, OPAL))
+    assert game.look("......", mouse=("C", 0, OPAL)) == "abcdef"
+    assert game.look("......", mouse=("C", 0, OPAL)) == "......"
+    game = Looks()
+    game.look("GHIJKL", SECOND)
+    game.look("ABCDEF", mouse=("X", 0, OPAL))
+    game.look("......", HIDDEN, mouse=("X", 0, OPAL))
+    for _ in range(3):  # it was open over the other page
+        assert game.look("G.....", SECOND, mouse=("X", 1, OPAL)) == "Ghijkl"
+
+
+def test_the_row_under_the_mouse_is_told_only_while_it_is_certain():
+    game = Looks()
+    game.look("ABCDEF")
+    game.look("AB....", mouse=("C", 2))
+    assert game.shop.under_mouse == 2
+    game.look("AB....")
+    assert game.shop.under_mouse is None
+    game.look("AB....", mouse=("C", 2, {"mouse": None, "at_edge": True}))
+    assert game.shop.under_mouse is None
 
 
 # Another shop

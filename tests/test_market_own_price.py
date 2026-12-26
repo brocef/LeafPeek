@@ -19,7 +19,7 @@ from leafpeek.plugins.market_analyzer.checks import needs_hover
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.tables import equipment, items
 from test_game_tables import DIFFERENT
-from test_market_analyzer import Game, listed, row, shop, traded
+from test_market_analyzer import WHOLE, Game, listed, row, shop, traded
 
 DAY = prices.DAY
 NOW = 10_000_000.0
@@ -185,7 +185,7 @@ def game_with(*own_rows, days=0, market=("Opal",)):
 
 def drawn_of(game, *rows, shown=None, **given):
     """Without the recorded and the market value, which tests/test_market_row_values.py checks."""
-    return game.show(shop(placed(*rows), "Seller D"), 0, shown={"values": False, **(shown or {})}, **given)
+    return game.show({**shop(placed(*rows), "Seller D"), **WHOLE}, 0, shown={"values": False, **(shown or {})}, **given)
 
 
 def test_the_own_price_stands_below_the_percent_or_the_sign_for_too_few_sales():
