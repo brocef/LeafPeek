@@ -1,9 +1,10 @@
 "use client";
-// The sidebar: the plain mark and "LeafPeek", the connection line, Overview, each plugin with its state, Settings, and the foot.
+// The sidebar: the plain mark and "LeafPeek", the connection line, Overview, each plugin with its state, Settings, Controls
+// where the program has them, and the foot.
 import { useContext, type ReactNode } from "react";
 import { LookContext } from "../look/LookContext.js";
 import { markOf, toneClasses } from "../parts/tone.js";
-import type { ViewPlugin } from "../read/view.js";
+import type { ViewControls, ViewPlugin } from "../read/view.js";
 import { Link } from "./navigation.js";
 import type { Route } from "./routes.js";
 import type { Sentence } from "./sentence.js";
@@ -37,9 +38,9 @@ export function ConnectionLine({ sentence }: { sentence: Sentence }) {
   );
 }
 
-export function Sidebar({ plugins, route, sentence, foot }: {
+export function Sidebar({ plugins, route, sentence, controls, foot }: {
   /** Null while no game is shared, when nobody knows them. */
-  plugins: ViewPlugin[] | null; route: Route | null; sentence: Sentence; foot?: ReactNode;
+  plugins: ViewPlugin[] | null; route: Route | null; sentence: Sentence; controls: ViewControls | null; foot?: ReactNode;
 }) {
   const entry = (to: Route, current: boolean, children: ReactNode, label?: string, title?: string) => (
     <Link to={to} className={`lp-nav${current ? " lp-nav-current" : ""}`} current={current} label={label} title={title}>{children}</Link>
@@ -63,7 +64,8 @@ export function Sidebar({ plugins, route, sentence, foot }: {
       })}
       <div className="lp-nav-head">You</div>
       {entry({ page: "settings" }, route?.page === "settings", "Settings")}
-      <div className="lp-foot">{foot ?? "On this computer"}</div>
+      {controls !== null && entry({ page: "controls" }, route?.page === "controls", "Controls")}
+      <div className="lp-foot">{foot ?? (controls?.here === false ? "On another computer" : "On this computer")}</div>
     </nav>
   );
 }

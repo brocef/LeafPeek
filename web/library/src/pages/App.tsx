@@ -9,6 +9,7 @@ import { LookProvider } from "../look/LookContext.js";
 import { ItemIconsProvider } from "../parts/icons.js";
 import { readView, type ViewNotice } from "../read/view.js";
 import { Banner } from "./Banner.js";
+import { Controls } from "./Controls.js";
 import { Missing } from "./Missing.js";
 import { NavigationContext } from "./navigation.js";
 import { NotShared } from "./NotShared.js";
@@ -17,9 +18,10 @@ import { PluginPage } from "./PluginPage.js";
 import { hashFromRoute, type Route } from "./routes.js";
 import { senderOf } from "./send.js";
 import { Settings } from "./Settings.js";
-import { connectionSentence, type Sentence } from "./sentence.js";
+import { connectionSentence, UNKNOWN, type Sentence } from "./sentence.js";
 import { Brand, ConnectionLine, Sidebar } from "./Sidebar.js";
 import { useSnapshot } from "./useSnapshot.js";
+import { useStopping } from "./useStopping.js";
 
 export interface AppProps {
   connection: Connection;
@@ -31,7 +33,7 @@ export interface AppProps {
   go(route: Route): void;
   /** The address a link to a route has (by default the local app's # part). */
   href?: (route: Route) => string;
-  /** The sidebar's foot; "On this computer" when none is given. The place for a link to a page of the app's own. */
+  /** The sidebar's foot; when none is given it says whether LeafPeek runs on this computer or on another. The place for a link to a page of the app's own. */
   foot?: ReactNode;
   /** How a game is shared in this app: stands on each of the library's pages while none is (the connection's state `not_shared`). */
   howToShare?: ReactNode;
@@ -46,15 +48,20 @@ export interface AppProps {
   children?: ReactNode;
 }
 
-export function App({ connection, look, route, go, href = hashFromRoute, foot, howToShare, says, top, notices = [], children }: AppProps) {
+export function App({ connection, look, route: asked, go, href = hashFromRoute, foot, howToShare, says, top, notices = [], children }: AppProps) {
   const snapshot = useSnapshot(connection);
   const shared = snapshot.state !== "not_shared";
   const view = useMemo(() => readView(snapshot.view), [snapshot.view]);
+  // An address for Controls where the program has none, as in a reader inside the browser, shows the Overview.
+  const route: Route | null = asked?.page === "controls" && view.controls === null ? { page: "overview" } : asked;
   const given = useRef(new Set<string>()); // the plugins that have given a card since the page was opened, whatever page was shown then
   for (const plugin of view.plugins) if (plugin.overview !== null) given.current.add(plugin.name);
   const sender = useMemo(() => senderOf(connection), [connection]);
   const navigation = useMemo(() => ({ go, href }), [go, href]);
-  const sentence = says ?? connectionSentence(snapshot, look !== null, view.reading);
+  const own = view.controls;
+  const { stopping, shuttingDown } = useStopping(snapshot, own?.stopping ?? false);
+  const program = own === null ? UNKNOWN : { stopping, command: own.started_with, here: own.here };
+  const sentence = says ?? connectionSentence(snapshot, look !== null, view.reading, program);
   const banner = sentence.banner ? <Banner text={sentence.text} tone={sentence.tone} /> : null;
   const strip = top == null ? null : <div className="lp-top">{top}</div>;
   const banners = (list: readonly ViewNotice[]) => list.map(({ text, tone }, place) => <Banner key={place} text={text} tone={tone} />);
@@ -72,7 +79,7 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot, h
     );
   }
 
-  const usable = snapshot.state === "connected";
+  const usable = snapshot.state === "connected" && !stopping; // LeafPeek takes nothing once it is ending
   const send = usable ? sender : null;
   let page: ReactNode;
   if (route === null) {
@@ -85,6 +92,8 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot, h
     page = plugin ? <PluginPage key={plugin.name} plugin={plugin} send={send} /> : <Missing name={route.name} />;
   } else if (route.page === "settings") {
     page = <Settings owner={route.owner} view={view} send={send} />;
+  } else if (route.page === "controls" && view.controls !== null) {
+    page = <Controls controls={view.controls} view={view} send={send} ending={stopping ? sentence.text : null} shuttingDown={shuttingDown} />;
   } else {
     page = <Overview plugins={view.plugins} given={given.current} areas={view.areas} now={view.now} not_needed={view.not_needed} silent={view.silent} reading={view.reading} values={view.values} send={send} />;
   }
@@ -93,12 +102,13 @@ export function App({ connection, look, route, go, href = hashFromRoute, foot, h
     <LookProvider look={look ?? {}}>
       <NavigationContext.Provider value={navigation}>
         <div className="lp-app">
-          <Sidebar plugins={shared ? view.plugins : null} route={route} sentence={sentence} foot={foot} />
+          <Sidebar plugins={shared ? view.plugins : null} route={route} sentence={sentence} controls={view.controls} foot={foot} />
           <main className={`lp-main${live && !usable ? " lp-dimmed" : ""}`}>
             {strip}
             {banners(notices)}
             {route !== null && banner}
             {live && banners(view.notices)}
+            {live && banners(view.controls?.told ?? [])}
             {live ? <ItemIconsProvider versions={view.icons} send={send}>{page}</ItemIconsProvider> : page}
           </main>
         </div>
