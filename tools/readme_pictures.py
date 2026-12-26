@@ -39,6 +39,7 @@ from leafpeek.builtin import player_shop, status_bar  # noqa: E402
 from leafpeek.builtin.gain_messages import GainMessages  # noqa: E402
 from leafpeek.engine.inputs import PushInput  # noqa: E402
 from leafpeek.host.driven import DrivenHost  # noqa: E402
+from leafpeek.host.own_controls import OwnControls  # noqa: E402
 from leafpeek.host.screen import Screen  # noqa: E402
 from leafpeek.host.web_page import address, serve  # noqa: E402
 from leafpeek.overlay import Button, RoundedBox, ScrollArea, Text  # noqa: E402
@@ -141,7 +142,7 @@ class Shown:
                 self.host.stop()
                 raise
         self.view = self.host.view()
-        self.server = serve(self.host, 0)
+        self.server = serve(self.host, 0, OwnControls("leafpeek run"))  # so that the side bar is that of `leafpeek run`; no program's loop carries anything out
 
     def _read(self, pixels: np.ndarray, times: int = 1, seconds: float = 2) -> None:
         for _ in range(times):

@@ -45,6 +45,9 @@ always whole, and so are the recordings.
 - **What the plugins note,** such as your sessions, and the shops that you opened with their sellers' names, the world and the channel, where they are known. They stay until you delete them.
 - **Logs.** They hold no pictures, and no chat or names of other players, though the message of an error can quote what it failed on. Your own character's name may stand in them.
 
+**What it saves when you ask:** Capture, on the web page's Controls or in the overlay's settings window, saves one whole picture of the game on your computer. It shows other players' names and chat, and goes nowhere by itself.
+Only a browser on the computer that runs LeafPeek can use Capture, open your files or shut LeafPeek down. Report an issue there is a link to GitHub, and LeafPeek adds nothing to it.
+
 [The README](../README.md#where-leafpeek-keeps-its-files) says where each of these lies and how to turn it off.
 
 **What it contacts:** one web site, osmsdataexplorer.com, for the icons of items that its tables show. That site can see your internet address and which icons were asked for.
