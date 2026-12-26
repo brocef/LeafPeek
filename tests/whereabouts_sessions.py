@@ -169,7 +169,7 @@ class Evening:
 
 def pictures(evening: Evening, random: Random, stalls: bool):
     """Each observation, what the reader says of it, whether it has the status bar, whether its size is known, what is true then, and what the picture shows of play. `stalls`: a
-    browser's share gives nothing new for a while, and its page sends the last picture again each second."""
+    browser's share gives nothing new for a while, and its page sends the last picture again each second, also each black one like the last."""
     a_second, gaps, less = random.uniform(1, 10), random.choice([0, 0.02, 0.1]), random.random() < 0.2
     sizes = random.random() < 0.1
     now, extra, at, whole, last, known, until = random.random(), 0.0, 0, None, None, True, 0.0
@@ -192,7 +192,8 @@ def pictures(evening: Evening, random: Random, stalls: bool):
         shown = true.shown
         if shown is not None and shown.screen != "channels" and random.random() < 0.03:
             shown = Seen(None, False)
-        again = last == at and random.random() < 0.3
+        black = stalls and true.shown is None and not true.game and not true.bright  # one black picture is like another
+        again = last == at and (black or random.random() < 0.3)
         with_bar = not in_part or random.random() < 0.7
         window = None if in_part or true.window is None or true.world is None else ChannelWindow(true.world, true.window)
         look = Look(true.bright, true.map if not in_part or random.random() < 0.7 else None, window) if with_bar and known and not again and true.shown is None else None

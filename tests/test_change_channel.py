@@ -37,9 +37,27 @@ def windia(channel):
 @pytest.mark.parametrize("channel", CHANNELS)
 def test_each_channel_reads_as_itself_alone_and_with_another_one_clicked(channel):
     assert read(shown(screens.window(channel))).value == windia(channel)
-    assert read(shown(screens.window(channel, under_mouse=channel % 40 + 1))).value == windia(channel)
     for clicked in {1, channel % 40 + 1, 40} - {channel}:
         assert read(shown(screens.window(channel, clicked))).value == windia(channel)
+        assert read(shown(screens.window(channel, clicked, under_mouse=(channel + 5) % 40 + 1))).value == windia(channel)
+
+
+@pytest.mark.parametrize("browser", [False, True])
+def test_a_lighter_button_may_be_the_dark_one_under_the_mouse(browser):
+    """On 28, with 18 clicked and the mouse back over 28: nobody has seen that button, and if the game draws it as any other one, 18 would be read."""
+    for under_mouse in (28, 5):
+        assert read(shown(screens.window(18, under_mouse=under_mouse)), browser).reason == "covered"
+
+
+def test_two_dark_buttons_give_nothing():
+    window = screens.window(28, 18)
+    window[screens.place(5)] = window[screens.place(28)]
+    assert read(shown(window)).reason == "covered"
+
+
+def test_two_windows_give_nothing():
+    one = shown(screens.window(28))
+    assert read(np.vstack([one, one])).reason == "not_open"
 
 
 @starts
@@ -47,7 +65,7 @@ def test_each_channel_reads_as_itself_alone_and_with_another_one_clicked(channel
 def test_in_a_browser_s_pictures_at_double_size(system, start):
     for channel in CHANNELS:
         for clicked in (None, channel % 40 + 1):
-            seen = through_browser(shown(screens.window(channel, clicked, (channel + 5) % 40 + 1)), *start, seed=channel, system=system)
+            seen = through_browser(shown(screens.window(channel, clicked, clicked and (channel + 5) % 40 + 1)), *start, seed=channel, system=system)
             assert read(seen, browser=True).value == windia(channel)
 
 
@@ -60,7 +78,25 @@ def test_in_a_browser_s_pictures_at_normal_size(system, start):
             assert read(seen, browser=True).value == windia(channel)
 
 
-@pytest.mark.parametrize("cover", [(90, 90, 90), (255, 255, 255), change_channel.CURRENT, change_channel.OTHER, change_channel.PLAIN[0]], ids=["ground", "white", "blue", "dark", "plain"])
+@systems
+def test_a_browser_s_window_is_found_at_every_column(system):
+    """Its two bars are looked for in every 16th column first."""
+    window = screens.window(28)
+    for left in range(17):
+        for edge in (0, 40):  # also with the window's right side at the picture's edge
+            pixels = np.full((window.shape[0] + 40, left + window.shape[1] + edge, 3), 90, np.uint8)
+            pixels[20:20 + window.shape[0], left:left + window.shape[1]] = window
+            assert read(SENDERS[system](pixels, noise=1.0), browser=True).value == windia(28), (left, edge)
+
+
+def test_a_browser_s_picture_without_the_two_bars_is_not_searched(monkeypatch):
+    monkeypatch.setattr(change_channel, "_title", lambda: pytest.fail("searched"))
+    one_bar = np.full((300, 700, 3), change_channel.UNDER_TITLE[0], np.uint8)
+    for pixels in (one_bar, np.zeros((768, 1366, 3), np.uint8), np.zeros((20, 700, 3), np.uint8), np.zeros((300, 40, 3), np.uint8)):
+        assert read(pixels, browser=True).reason == "not_open"
+
+
+@pytest.mark.parametrize("cover", [(90, 90, 90), (255, 255, 255), change_channel.CURRENT, change_channel.OTHER, change_channel.PLAIN], ids=["ground", "white", "blue", "dark", "plain"])
 @pytest.mark.parametrize("browser", [False, True])
 def test_a_covered_button_leaves_the_channel_unknown(cover, browser):
     """None is dark, so the covered one can be the current one, and the blue one only clicked."""
@@ -125,24 +161,25 @@ def test_its_value_makes_no_events():
 
 
 WINDOW = {**dict.fromkeys([*range(12, 17), *range(31, 35), *range(39, 43)], 28), **dict.fromkeys(range(52, 66), 18)}
+UNDER_MOUSE = {13, 14, 15, 32, 33, 34, 41, 53, 60, 61, 65}  # the mouse is over another button and none is dark, so they do not tell the channel
 
 
 @pytest.mark.owner_data  # reads the owner's recordings
 def test_the_owner_s_recording():
     """Criterion 14: in pictures 16 and 42 another channel is clicked, and from 58 on the window stands elsewhere."""
     seen = {n: read(cv2.imread(str(path))) for n, path in enumerate(screens.frames())}
-    assert {n: one.value for n, one in seen.items() if one.value is not None} == {n: windia(channel) for n, channel in WINDOW.items()}
-    assert {one.reason for n, one in seen.items() if n not in WINDOW} == {"not_open"}
+    assert {n: one.value for n, one in seen.items() if one.value is not None} == {n: windia(channel) for n, channel in WINDOW.items() if n not in UNDER_MOUSE}
+    assert {one.reason for n, one in seen.items() if n not in WINDOW} == {"not_open"} and {seen[n].reason for n in UNDER_MOUSE} == {"covered"}
 
 
 @pytest.mark.owner_data  # reads the owner's recordings
 @systems
 def test_the_owner_s_recording_as_a_browser_sends_it(system):
     paths = screens.frames()
-    for n in (13, 16, 33, 42, 52, 53, 58, 65):
-        pixels = cv2.imread(str(paths[n]))
-        assert read(SENDERS[system](pixels), browser=True).value == windia(WINDOW[n]), n
-        assert read(through_browser(pixels, 1, 0, system=system), browser=True).value == windia(WINDOW[n]), n
+    for n in (12, 13, 16, 33, 42, 52, 53, 58, 65):
+        pixels, known = cv2.imread(str(paths[n])), None if n in UNDER_MOUSE else windia(WINDOW[n])
+        assert read(SENDERS[system](pixels), browser=True).value == known, n
+        assert read(through_browser(pixels, 1, 0, system=system), browser=True).value == known, n
 
 
 @pytest.mark.owner_data  # reads the owner's recordings

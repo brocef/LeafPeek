@@ -130,6 +130,33 @@ def test_a_visit_still_open_is_written_with_the_channel(game):
     assert game.stored == [("Seller A", 18, None)]
 
 
+def own(game, *counts):
+    """The player's own shop, which is cut into parts while it is open: a new one each time a row's count was seen twice."""
+    for count in counts:
+        for _ in range(2):
+            game.show(shop([row("Opal", 800, count)], "Hero A", top=True), player="Hero A")
+
+
+@pytest.mark.parametrize("since, channel", [(0.0, 18), (0.6, None)])
+def test_each_part_of_the_player_s_own_shop_gets_a_channel_read_later(game, since, channel):
+    """If the whole visit began since the last possible change; otherwise none does, also not a part that began after it."""
+    begun = game.now
+    own(game, 5, 4, 3)
+    game.show(None, GONE + 1)
+    game.show(None)
+    game.learns(18, begun + since)
+    assert game.stored == [("Hero A", channel, None)] * 3
+
+
+def test_a_channel_that_is_stored_already_is_never_written_over(game):
+    game.channel = 18
+    game.show(OPAL)
+    visit = game.analyzer.visits.open
+    visit.channel = 35
+    game.store.place([visit])
+    assert game.stored == [("Seller A", 18, None)]
+
+
 def test_the_channel_is_stored_later_when_the_database_refuses_it(game, monkeypatch):
     looks_in(game, OPAL)
     with monkeypatch.context() as patched:

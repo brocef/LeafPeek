@@ -31,7 +31,7 @@ def frames() -> list[Path]:
 
 # --- A made window, from the pieces that LeafPeek compares with ---------------------------------------------------------------------------------
 
-BLUE, LEFT, PLAIN, LIGHT = change_channel.CURRENT, change_channel.OTHER, *change_channel.PLAIN
+BLUE, LEFT, PLAIN, LIGHT = change_channel.CURRENT, change_channel.OTHER, change_channel.PLAIN, (201, 201, 201)
 WIDE, HIGH = (change_channel.ChannelPanel.areas["window"].width, change_channel.ChannelPanel.areas["window"].height)
 
 

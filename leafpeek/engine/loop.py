@@ -168,6 +168,7 @@ class Engine:
         self._at_channels = False  # the last picture showed "Select a world/channel"
         self._hurrying = False  # the input was asked for more pictures (`_hurry`)
         self._unknown_world = False  # whether the log said that a world's name could not be read
+        self._logged: int | None = None  # the channel that the log named since the window "Change Channel" was opened
         self._named: bool | None = None  # whether a name was read since the channels came; None while none was looked for
         self._keep = keep_last_picture
         self._kept: KeptPicture | None = None
@@ -331,10 +332,13 @@ class Engine:
                 log.info("the world's name on the channel screen cannot be read: LeafPeek does not know this world yet, or something covers the name")
             self._named = None
         where = self._whereabouts
-        before, was = (where.server, where.channel), where.channel if where.in_window else None
+        before = where.server, where.channel
+        if (window := readings.get("channel_window")) is not None and window.reason == "not_open":
+            self._logged = None
         if where.see(seen, shown, game, known, fills, self._look(seen, readings)):
             log.info("world %s, %s", where.server, "chosen at login; which channel could not be told" if where.channel is None else f"channel {where.channel} chosen at login")
-        elif where.in_window and where.channel != was:  # once for each time it is opened
+        elif where.in_window and where.channel != self._logged:  # once for each time it is opened, also when the mouse on a button hides the channel meanwhile
+            self._logged = where.channel
             log.info("channel %s, from the change-channel window", where.channel)
         if (where.server, where.channel) == before:
             return []
