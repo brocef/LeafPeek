@@ -1,7 +1,7 @@
 tcw-version: 4.4.2
 title: 'Market Analyzer: count again whether a page''s bar over another page''s rows,
   or a shop reopened with its bar hidden, loses a check'
-stage: plan
+stage: discarded
 priority: high
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
 blocked-by:
