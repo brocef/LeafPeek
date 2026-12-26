@@ -1,7 +1,7 @@
 # Spec: the world and the channel, read before the game and kept
 
 Work item: `leafpeek.work/2026-12-06-market-analyzer-…/2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session`.
-Written 2026-12-25 at the spec stage, and corrected the same day after its review (`spec/review-round-1.md`). Assumptions are marked **(assumption)**. Corrected twice more while part A was built and reviewed (section 9).
+Written 2026-12-25 at the spec stage, and corrected the same day after its review (`spec/review-round-1.md`). Assumptions are marked **(assumption)**. Corrected three times more while part A was built and reviewed (section 9).
 
 It builds on `2026-12-25-hide-the-overlay-while-the-launcher-…` ("the first item"), which finds the book on which these screens are drawn. In LeafPeek the world is called `server`, as the Market Analyzer already does.
 
@@ -152,15 +152,18 @@ They are kept apart from the other values, in a small part of the engine of thei
 | the characters' screen after play, with pictures all the while (a change of character) | kept | unknown |
 | the characters' screen after play, with more than 1.25 s without a picture on the way | unknown | unknown |
 | the window is gone, or another one | unknown | unknown |
-| a picture of a size whose places are not known (first item, section 1) | unknown at once | unknown at once |
-| in play, no pictures for more than 1.25 s, but for a minimized window | kept for 5 s, then unknown | unknown |
+| pictures of a size whose places are not known (first item, section 1), for 1.25 s or less | kept | kept |
+| the same for longer | unknown | unknown |
+| in play, no pictures for more than 1.25 s, but for a minimized window | kept until 5 s after the last picture of the game, then unknown | unknown |
 | from the characters' screen until the game is seen, the same | unknown | unknown |
 | a change of channel in the game | kept | **not known yet how it looks** |
 | LeafPeek starts after the game | unknown | unknown |
 
 **Why another size ends both.** The book is not recognised there, so a player could log out and choose another world unnoticed, and the old one would stay. A player who changes the game's size in play loses the world until the next login at a known size.
 
-The 5 seconds: from play, going back and choosing another world takes longer. From the login's first picture to the game it took 8.5 seconds at the quickest. Several times without pictures count together until the game is seen again.
+**Why not at once.** On a Mac a window has other sizes while it is being minimized and restored: 1354 × 797, then 1039 × 652 and 1369 × 796 in `m0-interruptions-3-2026-12-02`, for 0.7 seconds at most between two pictures that count. So such a picture counts as none, and only 1.25 seconds of them end the world.
+
+The 5 seconds: from play, going back and choosing another world takes longer. From the login's first picture to the game it took 8.5 seconds at the quickest. They begin at the last picture that shows the game, since a black one just before the pictures stop can already be the way out. Time in which the window is minimized does not count. Black pictures alone, with none missing, end nothing.
 
 At the characters they would be too long: "Back", another world and the characters again fit into them. So 1.25 seconds end the world there, and also while the screen is black afterwards, since black does not prove that the game follows.
 
@@ -253,8 +256,13 @@ Each of these takes the more careful way, but for the first and the third, witho
 - **A longer name.** Only 72 pixels were compared, so "WINDIA 2" would have been Windia. The 10 pixels after them must be even: paper has no difference there at all, the box's shadow 31 at most, and a letter is 100 darker or more. 60 is the limit.
 - **The reader itself gives nothing** at a size without known places. It said there that the scroll is gone.
 
+**Changed after the review of round 2** (`review/round-2.md`): one picture of another size no longer ends both, and the 5 seconds begin at the last picture of the game (section 4).
+
 **Known limits, not built:**
 
+- **A browser's share that stalls.** When a share gives no new picture, its page sends the last one again each second, whether the game stands still or the browser stopped giving any. The page cannot tell which. So such a picture counts, no limit runs, and a player who logs out and chooses
+  another world meanwhile keeps the old one: 459 of 200,000 made-up evenings with many stalls. A game that stands still, or is minimized beside a browser, is sent again in the same way, so forgetting would lose the world in ordinary play.
+- **At 1 picture a second, one missing picture at a change of character loses the world:** 2 seconds then lie between two pictures, more than the 1.25.
 - **A wrong channel in the log.** After a refusal, another double click can fall between two pictures: ring 27 with the box, both gone, 9 with the box, and the characters, all within 1.25 seconds. It matters once `channel` is offered (part B).
 - **A very short look at the characters** can pass between two pictures at 1 or 2 a second. The channel from before then stays, inside the engine only. It matters for part B too. The two real switches showed the characters for 2 seconds or more.
 - **Pictures sent in parts** (`--less`) have a whole one only every 2 to 5 seconds. The world is then mostly lost at a change of character.
@@ -277,8 +285,8 @@ Part A:
 3. `game-restart` gives Windia and 36, or nothing, but no other answer.
 4. With every second picture of these three left out, and with only every fourth kept, each start of the count tried: the right channel or none.
 5. Made-up pictures of the grid give each of the 40 channels its own number, exact and `chrome_like`, with the hand's picture over the ring's right side.
-6. Made-up pictures and a clock that the test moves give each row of the tables in sections 2 and 4. By name: 27 ringed twice and then the box without a ring at 27 gives no channel; the ring on 4 twice and then the box gives none; the box, the grid without it, and characters 0.75 seconds later give none; one picture at 1920 × 1080 in play drops both; a change of character with the recorded times keeps the world, and drops the channel.
-6a. In 100,000 or more made-up evenings, with changes of character and of world, refusals, gaps, parts, other sizes and 1 to 10 pictures a second, no wrong world is ever given.
+6. Made-up pictures and a clock that the test moves give each row of the tables in sections 2 and 4. By name: 27 ringed twice and then the box without a ring at 27 gives no channel; the ring on 4 twice and then the box gives none; the box, the grid without it, and characters 0.75 seconds later give none; one picture at 1920 × 1080 in play drops nothing, and more than 1.25 seconds of them drop both; a window minimized and restored with the recorded sizes keeps both, in play and at the characters; a change of character with the recorded times keeps the world, and drops the channel.
+6a. In 100,000 or more made-up evenings, with changes of character and of world, refusals, gaps, parts, other sizes, a minimized window and 1 to 10 pictures a second, no wrong world is ever given. Stalls of a browser's share are left out (section 9).
 7. A sent-again picture never counts as the second one. A picture sent in parts changes nothing.
 8. The state's `server` survives a change of character, and `channel` is not in the state's values.
 9. On the channel screen the whole reading takes at most 5 ms at 1366 × 768 (the trial script took 2.8); in play it does not run.

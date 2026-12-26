@@ -1533,10 +1533,10 @@ identifier.
   after that must show the same world and the same ring. The characters must come within 1.25 seconds of the last one, or within 0.35 when that one had no box, since the player could have clicked another channel in between. The world alone counts when the
   last two pictures of the channels showed it, no more than 1.25 seconds before.
 - **Channels 3 to 6 and 11 to 14** lie under the box, wholly or in part. They are known only when no picture catches the box.
-- **Both end** with the login's sign, the channel screen, a window that is gone or another one, and one picture of a size at which these screens are not known: the player could then log out unnoticed.
+- **Both end** with the login's sign, the channel screen, a window that is gone or another one, and more than 1.25 seconds of pictures of a size at which these screens are not known: the player could then log out unnoticed. Fewer count as no pictures, since on a Mac a window has such sizes while it is being minimized and restored.
 - **A change of character** leads from the game over black pictures to "Select a character", and never over the channels (seen twice, by one player). It keeps the world and ends the channel. When pictures were missing for more than 1.25 seconds on the way, it ends both.
-- **Without pictures** the channel ends after 1.25 seconds. In play the world ends after 5, and several such times count together until the game is seen. From the characters until the game is seen it ends after 1.25 too: "Back", another world and the characters
-  again fit into 5 seconds. A minimized window ends neither. A picture sent in parts counts only when it shows the status bar, since it can show none of these screens.
+- **Without pictures** the channel ends after 1.25 seconds. In play the world ends 5 seconds after the last picture that shows the game. From the characters until the game is seen it ends after 1.25 too: "Back", another world and the characters
+  again fit into 5 seconds. A minimized window ends neither, and its time does not count. A picture that a browser's page sends again counts, since the page cannot tell a game that stands still from a share that stalls: a world chosen during a stall can go unnoticed. A picture sent in parts counts only when it shows the status bar, since it can show none of these screens.
 - **A sign that cannot be told,** as while the screen fades to black, ends only a choice that is not made yet. No other world can be chosen without the channels' scroll in sight.
 - **`server` is offered** in the state's values, never as visible. **`channel` is held back:** the player can change it in the game, and how that looks was never recorded. Until then the log alone says which one was chosen at login.
 
