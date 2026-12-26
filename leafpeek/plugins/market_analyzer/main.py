@@ -280,6 +280,7 @@ class Analyzer:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self.clock, self.store, self.visits = clock, None, Visits()
         self.page: Page | None = None  # the web page, once the store is open
+        self.world: str | None = None  # the world whose prices are shown: the one of the last visit that has one, None while no visit has
         self._waiting: list[tuple[Visit, bool]] = []  # visits still to write, oldest first, each with whether it has ended
         self._refused: tuple[float, str] | None = None  # when the database last refused a write, and why, until it takes one
         self._logged: str | None = None  # why the records could not be read, as last written to the log
@@ -385,6 +386,14 @@ class Analyzer:
         picture = shop.read_at if value is not None and value.get("seller") else state.picture_time
         self._write_all(self.visits.see(value, context, self.clock(), picture))
 
+    def _know_world(self, server: str | None) -> None:
+        """Whose prices are shown from now on: those of the world that the player is on (`server`), or, while that is not known, of the last visit that has one.
+        While the database cannot be read, they stay what they were. All prices that are kept have the world beside them."""
+        before, self.world = self.world, server or asked(self.store.newest_world, refused=self.world)
+        self.page.world = self.world
+        if None not in (before, self.world) and before != self.world:
+            self._page = _no_shop("none in sight", self._page["days"])  # it has the prices of the other world
+
     def _caches(self) -> tuple[dict, dict, dict, dict]:
         """The kept market values, clean prices, verdicts and last own prices: begun again after a write to the store, or once `KEPT` seconds
         have passed, so that no price is used long after its listings left the look-back. The seconds are counted either way,
@@ -398,9 +407,10 @@ class Analyzer:
         """An item's two market values for the rows of this seller's shop, looking back `days`, kept until the next write and
         for a minute at most."""
         cache = self._caches()[0]
-        if (name, seller, days) not in cache:
-            cache[(name, seller, days)] = prices.values(self.store, name, self.clock(), leave_out=seller, days=days)
-        return cache[(name, seller, days)]
+        key = name, seller, self.world, days
+        if key not in cache:
+            cache[key] = prices.values(self.store, name, self.clock(), leave_out=seller, days=days, world=self.world)
+        return cache[key]
 
     def group(self, group: groups.Group, seller: str | None, days: int = 7) -> prices.GroupPrices:
         """The prices of a price group for the rows of this seller's shop. An item's pieces are read once for all its groups, which takes long with many
@@ -410,26 +420,29 @@ class Analyzer:
             self._kept_groups = (others, now, {}, {})
         _, _, sorted_pieces, cache = self._kept_groups
         days = prices.look_back(group.name, days)
-        if (group, days) not in cache:
-            if (group.name, days) not in sorted_pieces:
-                found = prices.pieces(self.store, group.name, now - days * prices.DAY)
-                sorted_pieces[(group.name, days)] = prices.by_group(group.name, found)
-            cache[(group, days)] = prices.of_group(sorted_pieces[(group.name, days)].get(group), leave_out=seller)
-        return cache[(group, days)]
+        key, of_item = (group, self.world, days), (group.name, self.world, days)
+        if key not in cache:
+            if of_item not in sorted_pieces:
+                found = prices.pieces(self.store, group.name, now - days * prices.DAY, world=self.world)
+                sorted_pieces[of_item] = prices.by_group(group.name, found)
+            cache[key] = prices.of_group(sorted_pieces[of_item].get(group), leave_out=seller)
+        return cache[key]
 
     def low(self, name: str, seller: str | None, days: int = 7) -> prices.MarketValue | None:
         """The clean price of a piece of equipment (`prices.low`), kept as `values` are."""
         cache = self._caches()[1]
-        if (name, seller, days) not in cache:
-            cache[(name, seller, days)] = prices.low(self.store, name, self.clock(), leave_out=seller, days=days)
-        return cache[(name, seller, days)]
+        key = name, seller, self.world, days
+        if key not in cache:
+            cache[key] = prices.low(self.store, name, self.clock(), leave_out=seller, days=days, world=self.world)
+        return cache[key]
 
     def own_last(self, name: str) -> prices.OwnLast | None:
         """The last price the player listed an item for (`prices.own_last`), kept as `values` are, also when there is none."""
         cache = self._caches()[3]
-        if name not in cache:
-            cache[name] = prices.own_last(self.store, name)
-        return cache[name]
+        key = name, self.world
+        if key not in cache:
+            cache[key] = prices.own_last(self.store, name, self.world)
+        return cache[key]
 
     def _thresholds(self, good: int, bad: int) -> tuple[int, int, bool]:
         """The thresholds to use, and whether they are the defaults because the player's are in the wrong order."""
@@ -481,6 +494,7 @@ class Analyzer:
                 raise  # with it a visit was dropped for an error of its own, which nothing else would tell
             print(f"a shop visit could not be saved yet: {error}")  # to the plugin's log
         counted = asked(self.store.counts, refused=None)
+        self._know_world(None)
         shown = list(self._shop(state, given, good, bad))
         if self.store.unread != self._logged:
             self._logged = self.store.unread
@@ -833,7 +847,7 @@ class Analyzer:
         if paired is None or looked[0] <= first[0] or looked[1] <= first[1]:  # the description follows the mouse one picture late
             return
         verdicts = self._caches()[2]
-        wanted = (described, paired.price, seller, days, good, bad)
+        wanted = (described, paired.price, seller, self.world, days, good, bad)
         if wanted not in verdicts:
             judged = asked(verdict.judge, name, described[2], described[3], described[1], stats, described[5] or 0, paired.price,
                            lambda n: self.values(n, seller, days).listed, lambda n: self.low(n, seller, days), good, bad, refused=None)

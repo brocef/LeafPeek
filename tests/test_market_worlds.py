@@ -9,13 +9,18 @@ from collections import Counter
 
 import pytest
 
+from leafpeek.plugin import Area
+from leafpeek.plugins.market_analyzer import prices
+from leafpeek.plugins.market_analyzer.page import Page
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import GONE, JOIN, LONGEST, Row, Visit, Visits
 from leafpeek.plugins.market_analyzer.worlds import Worlds, counts_for
-from test_market_analyzer import row, shop
+from test_market_analyzer import Game, row, shop
 from test_market_checks import ONE_ROW, days, kept
 from test_market_checks import visited as checked_on
-from test_market_page import DAY, visits_of
+from test_market_page import DAY, NOW, Clock, visits_of
+from test_market_row_values import drawn_at, told
+from test_price_command import ASK, PRICES, run
 
 WINDIA, ZENITH = "Windia", "Zenith"
 
@@ -204,3 +209,161 @@ def test_a_part_of_the_own_shop_has_the_world_learned_before_it_began():
     for now, world, count in ((0, None, 5), (1, None, 5), (2, WINDIA, 4), (3, WINDIA, 4)):
         visits.see(shop([row("Opal", 800, count)], "Hero A", top=True), {"server": world, **own}, now)
     assert visits.open.started == 2 and visits.open.server == WINDIA
+
+
+# Each world's own prices (criteria 11a and 11b)
+
+def market(store, world, each, sellers="ABC", when=NOW - 100, name="Opal"):
+    """Shops that have an item for sale and one sold, each at one price: three of them make both of its market values."""
+    for number, letter in enumerate(sellers):
+        visit = Visit(f"Seller {letter}", "Made-up wares", world, None, "Free Market <1>", when + number, when + number,
+                      Counter([Row(name, None, "Etc", each, 1, 5, False), Row(name, None, "Etc", each, 1, 0, True)]))
+        store.write(visit, True, [], {})
+
+
+def both(store, world, **given):
+    return [value and (value.price, value.how) for value in prices.values(store, "Opal", NOW, world=world, **given)]
+
+
+def test_three_sellers_in_each_of_two_worlds_give_two_values_and_never_one_of_six():
+    store = Store(":memory:")
+    market(store, WINDIA, 1000)
+    market(store, ZENITH, 3000)  # sellers of the same names
+    for world, each in ((WINDIA, 1000), (ZENITH, 3000)):
+        assert both(store, world) == [(each, "sold in 3 shops"), (each, "listed by 3 shops")]
+        assert both(store, world, leave_out="Seller A") == [None, None]
+        assert prices.low(store, "Opal", NOW, world=world).price == each
+        found = prices.item(store, "Opal", NOW, world)
+        assert {line["each"] for line in found["listings"]} == {each} and found["summary"]["seen_listed"] == found["summary"]["seen_sold"] == 3
+    assert len(store.listings("Opal")) == 12 and store.listing_count() == 12  # what is no price stays whole
+
+
+def test_leaving_a_seller_out_in_one_world_leaves_the_one_of_that_name_in_the_other():
+    store = Store(":memory:")
+    market(store, WINDIA, 1000, "ABCD")
+    market(store, ZENITH, 3000, "BCDE")
+    assert both(store, WINDIA, leave_out="Seller A") == [(1000, "sold in 3 shops"), (1000, "listed by 3 shops")]
+    assert both(store, ZENITH, leave_out="Seller A") == [(3000, "sold in 4 shops"), (3000, "listed by 4 shops")]
+
+
+def test_two_shops_in_each_world_give_no_value():
+    store = Store(":memory:")
+    market(store, WINDIA, 1000, "AB")
+    market(store, ZENITH, 1000, "CD")
+    assert both(store, WINDIA) == both(store, ZENITH) == [None, None] and None not in both(store, None)
+
+
+def test_the_visits_of_sellers_never_seen_in_a_world_count_in_each_and_those_of_one_seen_in_two_in_none():
+    store = Store(":memory:")
+    market(store, None, 1000, "ABC")
+    assert both(store, WINDIA) == both(store, ZENITH) == both(store, None) == [(1000, "sold in 3 shops"), (1000, "listed by 3 shops")]
+    seen(store, WINDIA, NOW - 50, seller="Seller A")
+    assert both(store, WINDIA) == both(store, None) and both(store, ZENITH) == [None, None]  # it counts for Windia now
+    seen(store, ZENITH, NOW - 40, seller="Seller A")
+    assert both(store, WINDIA) == both(store, ZENITH) == [None, None]
+
+
+def test_a_seller_with_both_kinds_of_visits_is_one_of_the_three_shops():
+    store = Store(":memory:")
+    market(store, None, 1000, "AB")
+    market(store, WINDIA, 1000, "A", when=NOW - 50)
+    assert both(store, WINDIA) == [None, None]
+    market(store, WINDIA, 1000, "C", when=NOW - 50)
+    assert both(store, WINDIA) == [(1000, "sold in 3 shops"), (1000, "listed by 3 shops")]
+
+
+def test_noticed_sales_and_the_own_last_price_are_of_one_world():
+    store = Store(":memory:")
+    for world, each in ((WINDIA, 1000), (ZENITH, 3000)):
+        for when, count in ((1, 5), (2, 3)):
+            seen(store, world, when, opal(each, count), own=True)
+    for world, each in ((WINDIA, 1000), (ZENITH, 3000)):
+        assert [(s["each"], s["items"]) for s in store.sales("Opal", world=world)] == [(each, 2)]
+        assert prices.own_last(store, "Opal", world).low == each
+    assert len(store.sales("Opal")) == 2
+
+
+def test_the_pieces_of_equipment_are_of_one_world():
+    store = visits_of((1, "aB", (1, 2)), (2, "aB", (), {"seller": "Seller E"})).store
+    given_worlds(store, WINDIA, ZENITH)
+    for world, visit in ((WINDIA, 1), (ZENITH, 2)):
+        found = prices.pieces(store, "Blue Avenger", 0.0, world=world)
+        assert [[one["visit"] for one in some] for some in found] == [[visit], [visit]]
+        assert {line["visit"] for some in prices.checked(store, "Blue Avenger", 2 * DAY, world).history.values() for line in some} == {visit}
+
+
+def test_a_store_opened_for_reading_only_gives_each_world_its_own(tmp_path):
+    store = Store(tmp_path / "scans.sqlite3")
+    market(store, WINDIA, 1000)
+    market(store, ZENITH, 3000)
+    store.close()
+    reading = Store.read_only(tmp_path / "scans.sqlite3")
+    assert both(reading, WINDIA)[1] == (1000, "listed by 3 shops") and both(reading, reading.newest_world())[1] == (3000, "listed by 3 shops")
+    reading.close()
+
+
+def test_the_price_command_takes_the_world_of_the_last_visit_that_has_one(tmp_path, capsys):
+    path = tmp_path / "plugin-data" / "market_analyzer" / "scans.sqlite3"
+    path.parent.mkdir(parents=True)
+    store = Store(path)
+    from time import time
+    for world, times in ((ZENITH, 5), (WINDIA, 1)):
+        for name, each in PRICES.items():
+            for letter in "ABC":
+                store.write(Visit(f"Shop {letter}", "t", world, None, None, time() - 90, time() - 90, Counter([Row(name, None, "Use", each * times, 1, 1, False)])), True, [], {})
+    store.write(Visit("Shop D", "t", None, None, None, time() - 80, time() - 80), True, [], {})
+    store.close()
+    code, out = run(capsys, *ASK, "--data", str(tmp_path))
+    assert code == 0 and "2.16M (2,162,633)" in out
+
+
+# No price of the other world after a change (criterion 11c)
+
+def items_on(page):
+    """The page's figures of an item in full and in the list."""
+    page.search("Opal")
+    full = page.parts()[4].message()
+    page.everything()
+    listed = page.parts()[4].message()
+    return [cell.get("price") for part in (full, listed) for table in part["parts"] if table["type"] == "table" and "Listed" in table["columns"]
+            for cells in table["rows"] for cell in [cells["cells"][table["columns"].index("Listed")]]]
+
+
+def test_the_page_shows_the_other_world_s_prices_at_once():
+    store = Store(":memory:")
+    market(store, WINDIA, 1000)
+    market(store, ZENITH, 3000)
+    page = Page(store, Clock())
+    for world, each in ((WINDIA, 1000), (ZENITH, 3000), (WINDIA, 1000)):  # nothing is written and no time passes
+        page.world = world
+        assert items_on(page) == [each, each]
+        assert "Newest listings" == page.parts()[5].title and page.parts()[5].message()["parts"][0]["total"] == 12
+
+
+def test_an_item_in_full_changes_with_the_world():
+    store = Store(":memory:")
+    market(store, WINDIA, 1234)
+    market(store, ZENITH, 3777)
+    page = Page(store, Clock())
+    page.search("Opal")
+    for world, each, other in ((WINDIA, "1234", "3777"), (ZENITH, "3777", "1234")):
+        page.world = world
+        said = str(page.parts()[4].message())
+        assert each in said and other not in said
+
+
+def of_shops(game, **given):
+    """What stands beside a row of another player's shop."""
+    game.area = Area(100, 50, 512, 400, "", 1)
+    return told(drawn_at(game, row("Opal", 1500), seller="Seller Z", **given))
+
+
+def test_without_a_known_world_the_prices_are_those_of_the_last_visit_that_has_one():
+    game = Game(now=NOW)
+    market(game.store, None, 1000, "ABC")
+    assert of_shops(game) == ["+50%", "1,500, market sold 1,000"]
+    market(game.store, WINDIA, 1000, "DEF")
+    market(game.store, ZENITH, 3000, "GHIJ")
+    market(game.store, None, 3000, "K")  # it has none, so it does not say which
+    assert of_shops(game) == ["-50%", "1,500, market sold 3,000"]
+    assert game.analyzer.world == ZENITH and game.analyzer.page.world == ZENITH

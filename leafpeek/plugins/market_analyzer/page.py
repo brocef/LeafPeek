@@ -335,7 +335,8 @@ class Page:
         # The piece of equipment the player set, by the item's name; of a row of the open shop by the seller, or the list while its seller does not read, the name and the slot (`_settle`)
         self.chosen: dict[Hashable, Group] = {}
         self._seller_of: tuple[int, str] | None = None  # the last list whose seller read, by its number, and the seller
-        self._read: dict[str, tuple[int, float, prices.Checked]] = {}  # the records of equipment (`checked`), with the store's writes and the time they are of
+        self.world: str | None = None  # the world whose prices are shown (`Analyzer.world`)
+        self._read: dict[tuple[str, str | None], tuple[int, float, prices.Checked]] = {}  # the records of equipment (`checked`) by name and world, with the store's writes and the time they are of
         self._done = 0  # counts what the player did
         # each section as last built: (what it was built from, when, for how many seconds it is kept, and for each pair of LINES asked for the part and how much it holds)
         self._built: dict[str, tuple[Any, float, float, dict[tuple[int, int], tuple[Part, Count]]]] = {}
@@ -391,10 +392,10 @@ class Page:
         drawn from them stands for as long again, so what the page shows is never older than twice that."""
         now, changes = self.clock(), self.store.changes
         self._read = {one: kept for one, kept in self._read.items() if abs(now - kept[1]) < KEPT}
-        kept = self._read.get(name)
+        kept = self._read.get((name, self.world))
         if kept is None or self.store.written_of(name, kept[0]):
-            kept = changes, now, prices.checked(self.store, name, now)
-        self._read[name] = changes, *kept[1:]
+            kept = changes, now, prices.checked(self.store, name, now, self.world)
+        self._read[name, self.world] = changes, *kept[1:]
         return kept[2]
 
     def _shown(self, name: str, where: Hashable) -> tuple[Group | None, Group | None]:
@@ -413,7 +414,7 @@ class Page:
         """The page. `problems` are the ones the panel says, `good` and `bad` the thresholds of a deal in percent, `shop` the shop open now
         (`Analyzer._page_shop`), `verdict` what the panel says of the item under the mouse, and `under` the lines about its reading
         (`UnderMouse.lines`). Each section is built again only after a write to the store, something the player did, a change of what it is given, or `KEPT` seconds, with as many lines as the page has room for (`LINES`)."""
-        problems, now = tuple(problems), (self.store.changes, self._done, good, bad)
+        problems, now = tuple(problems), (self.store.changes, self._done, self.world, good, bad)
         search = Input("search", "Search", self.search, placeholder="Search an item, for example Meat", value=self.asked)
         if shop is None or shop["why"]:
             under = UNDER_WITHOUT_SHOP[shop["why"] if shop else "none in sight"],
@@ -645,7 +646,7 @@ class Page:
             values, lowest = _of_pieces(found, now), _lowest(found.listed, now)
             listings = [line for line in records.history.get(average, []) if line["time"] >= now - prices.WEEK]
         else:
-            listings, sales = self.store.listings(name, now - prices.WEEK), self.store.sales(name, now - prices.WEEK)
+            listings, sales = self.store.listings(name, now - prices.WEEK, world=self.world), self.store.sales(name, now - prices.WEEK, self.world)
             both = (prices.sold_from(listings, sales), prices.seen_sold(listings, sales)), (prices.listed_from(listings), prices.seen_listed(listings))
             values = [money(value and value.price, note=_seen(what, prices.how_many(seen))) for what, (value, seen) in zip(("sold", "listed"), both)]
             lowest = money(prices.lowest_now(listings))
@@ -663,7 +664,7 @@ class Page:
         if needs_hover(name):
             return self._equipment(name, good, bad, item_id, titled, plain, key, name if where is None else where, none)
         now = self.clock()
-        found = prices.item(self.store, name, now)
+        found = prices.item(self.store, name, now, self.world)
         summary, stack = found["summary"], whole_stack(found["id"])
         cells = {"Sold": _value(summary["sold"], "few sold", now), "Listed": _value(summary["listed"], "few listed", now), "Your last price": self._own_last(name, now),
                  "Lowest now": money(summary["lowest_listed"]), "Highest now": money(summary["highest_listed"]), "Average sold": money(summary["average_sold"]),
@@ -786,7 +787,7 @@ class Page:
         return f"{'down' if was > each else 'up'} from {_short(was)}" if is_number(was) and was > 0 and is_number(each) and was != each else None
 
     def _own_last(self, name: str, now: float) -> Cell:
-        last = prices.own_last(self.store, name)
+        last = prices.own_last(self.store, name, self.world)
         if last is None or last.low is None:
             return Cell(NONE, note="not seen in your shop" if last is None else "not for equipment")
         days = int((now - last.time) // prices.DAY)

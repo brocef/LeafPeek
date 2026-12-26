@@ -1042,7 +1042,7 @@ def test_the_item_searched_last_has_the_more_lines(monkeypatch):
 def test_a_page_that_takes_fewer_lines_reads_the_records_once_and_is_not_built_again(monkeypatch):
     page, shop = full_page(monkeypatch, *LONGEST)
     asked, real = [], prices.checked
-    monkeypatch.setattr(prices, "checked", lambda store, name, now: asked.append(name) or real(store, name, now))
+    monkeypatch.setattr(prices, "checked", lambda store, name, *given: asked.append(name) or real(store, name, *given))
     page.store.changes += 1
     page._read.clear()
     first = drawn(page, *shop)
@@ -1076,7 +1076,7 @@ def test_a_click_reads_no_records_of_equipment_again_and_a_write_or_a_minute_doe
 def reads(monkeypatch):
     """The items whose records the page reads, as it reads them."""
     asked, real = [], prices.checked
-    monkeypatch.setattr(prices, "checked", lambda store, name, now: asked.append(name) or real(store, name, now))
+    monkeypatch.setattr(prices, "checked", lambda store, name, *given: asked.append(name) or real(store, name, *given))
     return asked
 
 
@@ -1165,7 +1165,7 @@ def test_what_a_write_leaves_is_read_again_after_a_minute_all_the_same(monkeypat
     page.search("Opal")
     drawn(page)
     page.checked(GLOVES)
-    assert list(page._read) == [GLOVES]  # what nobody asks for any more is let go of
+    assert list(page._read) == [(GLOVES, None)]  # what nobody asks for any more is let go of
 
 
 def test_the_page_is_the_same_as_one_that_reads_everything_after_each_write():

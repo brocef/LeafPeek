@@ -165,10 +165,11 @@ def _run(args: argparse.Namespace) -> int:
         return 2
     try:
         now = time.time()
+        world = store.newest_world()  # each has its own market, and the last shop seen says best on which the player is
         given = [(stat, record.stats.get(stat, 0) + added, added) for stat, added in stats]
         found = v.judge(record.name, record.gender, None, None, given, args.slots_left, args.asking,
-                        lambda name: prices.values(store, name, now, days=args.days).listed,
-                        lambda name: prices.low(store, name, now, days=args.days), args.good, args.bad, record=record)
+                        lambda name: prices.values(store, name, now, days=args.days, world=world).listed,
+                        lambda name: prices.low(store, name, now, days=args.days, world=world), args.good, args.bad, record=record)
     finally:
         store.close()
     return _report(record, found, args.days)

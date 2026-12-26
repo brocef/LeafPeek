@@ -935,7 +935,7 @@ def test_an_uneven_blue_moon_has_the_price_of_the_clean_average_one_of_its_own_k
 def test_the_records_of_an_item_are_read_once_for_all_its_groups_and_not_again_until_a_write(monkeypatch):
     game, rows = shop_with(*EVERY[:2], (kit(12_000), {}))
     asked, real = [], prices.pieces
-    monkeypatch.setattr(prices, "pieces", lambda store, name, *given: asked.append(name) or real(store, name, *given))
+    monkeypatch.setattr(prices, "pieces", lambda store, name, *given, **named: asked.append(name) or real(store, name, *given, **named))
     game.now += 100  # past the minute for which prices are kept
     for _ in range(20):
         game.look(rows, seconds=0.1)
@@ -946,7 +946,7 @@ def test_a_write_of_the_open_shop_reads_no_item_again_and_one_of_another_shop_do
     """A shop is written every 10 seconds while it is open, and its own prices are in no value beside its rows."""
     game, rows = shop_with(*EVERY[:2], (kit(12_000), {}))
     asked, real = [], prices.pieces
-    monkeypatch.setattr(prices, "pieces", lambda store, name, *given: asked.append(name) or real(store, name, *given))
+    monkeypatch.setattr(prices, "pieces", lambda store, name, *given, **named: asked.append(name) or real(store, name, *given, **named))
     before, changes = words(game.look(rows), 3), game.store.changes
     asked.clear()
     assert [words(game.look(rows), 3) for _ in range(100)] == [before] * 100 and game.store.changes >= changes + 2 and asked == []
