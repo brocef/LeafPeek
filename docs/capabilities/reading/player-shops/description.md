@@ -10,7 +10,7 @@ of its box, but for the seller's name of 12 letters (below), and a seller's name
 title's white box goes on past the part read, so a title with ink in that part's last 8 columns, wider than any space
 between words in the font, is left unread too. A cover of exactly the background's colour cannot be seen, so the title is
 read only when its first letter begins where the game puts it, and the seller's name only when it is centred in its box
-exactly as the game centres it and holds no space (one that reaches an edge of its box only with 12 letters or digits, the most that a name can have, all in view); how many seller names were left unread by these two checks is logged
+exactly as the game centres it and holds no space (one that reaches an edge of its box only with 12 letters or digits, which LeafPeek takes to be the most that a name can have, all of them whole; one that a wider name, cut off at both ends of the box, would look the same as is left unread, and so is one of 10 letters or fewer that leaves room for a letter out of sight at each end); how many seller names were left unread by these two checks is logged
 at most once a minute, with no name, and the same line counts, apart, seller names whose ink matches no single text in
 the names font (a character the font lacks, say); a count still waiting is written at the next
 reading of a shop window a minute or more after the last line, so only a count made in the last minute before the last
