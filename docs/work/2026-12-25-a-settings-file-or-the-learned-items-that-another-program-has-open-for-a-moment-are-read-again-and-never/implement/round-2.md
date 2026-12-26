@@ -16,3 +16,5 @@ stop. That a virus scanner caused the one failure is likely, not proven.
 
 Found on the way, there before this change, and an item of its own: an edit saved while a write is being tried again is written over, and a click believes one look at the file
 (`2026-12-25-a-settings-file-edited-while-leafpeek-is-writing-it-or-found-empty-just-after-another-program-let-go-of-it`).
+
+The full suite on Windows, 4b31ed58 (only documents after it): 16,393 passed, 0 failed, 516 skipped; timing tests 144 passed, 5 skipped. Not run on a Mac.
