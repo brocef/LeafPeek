@@ -28,7 +28,7 @@ SOURCES = {
 }
 NOT_IN = {
     "leafpeek/platform/mac/capture.py": b"", "leafpeek/platform/linux/capture.py": b"", "leafpeek/platform/wayland.py": b"", "leafpeek/tools/run.py": b"", "leafpeek/cli.py": b"", "leafpeek/__main__.py": b"",
-    "leafpeek/host/web/panel.html": b"", "leafpeek/host/web/app/built-from.json": b"{}", "leafpeek/tables/meowdb.json": b"{}",
+    "leafpeek/host/web/panel.html": b"", "leafpeek/host/web/app/built-from.json": b"{}",
     "leafpeek/.hidden.json": b"", "leafpeek/notes.txt": b"", "leafpeek/tables/names.untracked.png": b"a player's name",
 }
 NOT_TRACKED = {"leafpeek/tables/frame.local.png": b"a player's name", "leafpeek/my-keys.json": b"{}", "tasks/mine.yaml": b"title: mine\n"}

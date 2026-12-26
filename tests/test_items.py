@@ -72,10 +72,11 @@ def test_each_unknown_item_is_listed_once_until_it_is_in_the_table(tmp_path, mon
 def test_items_and_maps_are_found_by_part_of_their_name(capsys):
     assert cli.main(["items", "--find", "Red Potion"]) == 0
     shown = capsys.readouterr().out
-    assert "2000000, 2000007" in shown and " Use " in shown and "https://meowdb.com/msclassic/item-db/270" in shown and "meowdb.com, run by NiaDB" in shown
+    assert "2000000, 2000007" in shown and " Use " in shown and "#items?q=id%3A02000000  https://osmsdataexplorer.com/#items?q=id%3A02000007" in shown and "CC BY 4.0" in shown
     assert cli.main(["items", "--find", "henesys"]) == 0
     shown = capsys.readouterr().out
     assert "Victoria Road / Henesys (Victoria Island, town)" in shown and "Warning Street / Henesys Dungeon Entrance" in shown and "maps: 19" in shown
+    assert shown.count("https://osmsdataexplorer.com/#maps?q=id%3A") == 19
 
 
 @pytest.mark.parametrize("names", [("Mystery Thin...", "Mystery Thing of Old"), ("Mystery Thing of Old", "Mystery Thin..."), ("Mystery Thin...", "Mystery Thing o...", "Mystery Thing of Old")])

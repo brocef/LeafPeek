@@ -419,7 +419,7 @@ With scripts that are not kept, on the rules as they were before the last review
 | a browser at double size | expected | expected, but not while an announcement runs |
 | a browser at normal size | expected | **lost:** no title is read there |
 
-"Expected" is "Untested" in `docs/compatibility.md` until a recording shows it. `tasks/change-channel-windows.yaml` asks for one.
+"Expected" is "Untested" in `docs/compatibility.md` until a recording shows it. The owner made one at 2560 × 1440 on Windows on 2026-12-26.
 
 **Time:** the brightness takes 0.2 ms at 1366 × 768 and 1 ms at 2560 × 1440. The halved button takes 0.2 ms, and only where the bright one is not found.
 
