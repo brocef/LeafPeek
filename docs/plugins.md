@@ -667,6 +667,8 @@ def data():
     return {"kills": len(kills)}
 ```
 
+`report` in it is for LeafPeek's own plugins: what a developer's report keeps of them, such as why the Market Analyzer did not count a hover. Only fixed codes, numbers and yes or no are taken (docs/recordings.md, "Reports"), and another plugin's `report` is not asked for.
+
 `web/index.html` in the plugin's folder is shown on the plugin's page in a card, "Plugin's own page", below its UI parts. It gets `data`, `panel` and the rest with `postMessage`, and sends clicks back (docs/displays.md has the messages). A page can send clicks of its own, such as `search Opal`; `@plugin.on_click` gets the ids that are not buttons (a button always wins). The page runs without an address of its own, so its
 scripts and styles belong in the file itself, and it cannot use `fetch`. `leafpeek run` shows the plugins on a web page at http://127.0.0.1:8770.
 

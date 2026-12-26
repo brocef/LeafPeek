@@ -51,11 +51,11 @@ text, a window that reaches up to a row above covers part of that row's text. If
 - **The reader says it.** `PlayerShop` gets `text_in_view`, one entry for each row, read or not: True where its name line and price line are, over
   their whole width, only the row's own ink and background or the pointer's hand where that is found, and both read as text, the price to its end or to the hand.
 - **Rule 6 uses it.** An unread row does not count as unread for rule 6, if in both pictures of the hover:
-  1. every point where the mouse can be is in the text's columns: 3 pixels or more inside window columns 42 to 202;
+  1. every point where the mouse can be is in the text's columns: window columns 42 to 203, the row's last, where the hand is found; else 3 pixels or more inside 42 to 202;
   2. every row that the mouse can be on reads;
-  3. from the unread row down to the lowest of those, every row has its text in view, whether it reads or not;
+  3. from the unread row down to the lowest of those, every row has its text in view, whether it reads or not, but for the hovered row where the description itself lies over the end of its text (the mouse in the row's top 10 pixels);
   4. the unread row reads in neither picture. If it reads in one, a row may have been taken out, and the rows below it have moved up.
-- **A row that reads, with something over its end, stops the hover,** also where every row reads: at the hovered row or any above it, where neither the hand nor the description lies. This closes a wrong check that the start makes too.
+- **A row that reads, with something over its end, stops the hover,** also where every row reads: at the hovered row or any above it, where neither the hand nor the description lies. At the screen's edge the box may begin 24 pixels higher than its name says, by the line naming the maker, so rows that near are not asked. This closes a wrong check that the start makes too.
 - **A last row that never reads is a row.** `ShopSlots` took one that was added at the end of a short list for an empty place under a cover, and the hover on it was of no row. Its text in view says that it is one.
 - **Else all is as before.** The hover is refused, and the reason says to hold the mouse on the right end of the row where that would help. There the
   pointer hides nothing of the row, as the page's section already says.
@@ -63,7 +63,8 @@ text, a window that reaches up to a row above covers part of that row's text. If
 **The conditions grew on 26 December 2026,** by the simulations and the safety review. The first draft had condition 1 alone, "as strong as a row that reads". But a window can begin below the unread row: the
 inventory's first slots lie 44 pixels below its top.
 
-**What condition 3 costs, measured:** the hand, in each of its forms, never covers the text of the row above (3,168 places). The description lies below the mouse, unless the screen's edge moves it up; then the hover is refused.
+**What condition 3 costs, measured:** the hand, in each of its forms, never covers the text of the row above (3,168 places). The description begins 23 pixels below the mouse. In the top 10 pixels of a row it covers the end of that row's own price,
+which is why the hovered row is left out there. A window begins well above its items (the inventory's slots 44 pixels below its top), so it still shows over the row above. Where the screen's edge moved the box over a row between, the hover is refused, as on main.
 **With the mouse on the piece's picture the hover stays refused,** with the advice. **In a browser's pictures** `text_in_view` is given, but the hand is found only beside the counts, so the hovered row never has it: refused, and without the advice.
 
 Options weighed:
@@ -103,10 +104,12 @@ New reasons, by the rules of `under_mouse.py` (the second picture, for its item 
 | Rule 6, and the right end of the row would help | A row further up does not read: another window may lie over the list. Hold the mouse on the right end of the row. | Hold the mouse on the right end of the row |
 | Rule 6 else | A row further up does not read: another window may lie over the list. If one does, move it off the list. | A row further up does not read: nothing is kept |
 | Something lies over the end of a row that reads | Something lies over the end of a row: it may be another window. If it is one, move it off the list. | Another window may lie over the list |
-| The row did not read without the mouse either, and the reader says that nothing lies over it | This row of the shop does not read, so nothing can be kept for it. | This row does not read, so nothing is kept |
+| The row did not read without the mouse either, and nothing lay over it then, nor lies over it now but the hand and the description | This row of the shop does not read, so nothing can be kept for it. | This row does not read, so nothing is kept |
 | The bar did not read without the mouse either | The shop's scroll bar does not read, so the row is not certain. | The scroll bar does not read: row not certain |
-| The list changed under an open description, from its third picture on | The list changed under the mouse. Move the mouse off the list for a moment. | The list changed: move the mouse off it |
+| A row changed, or a page was turned, under an open description, from its third picture on until the mouse leaves | The list changed under the mouse. Move the mouse off the list for a moment. | The list changed: move the mouse off it |
 
+- **The scroll bar alone** is no change of the list. Where it comes into view with the page it last had, as the mouse goes to the right end of a row that reads, the hover counts. Else the page is not known, and that is the reason.
+- **A reason rests on the last two pictures,** so that a window's end seen in every other one is always called that.
 - **A refused hover** is one with an item that needs a check, seen in two pictures, over a row that can be that item's. Nothing is said, as today, where the item is mostly one of the player's own inventory: where every row in question is
   known to be another item (`no_row_can_be_it` in a report), and where none reads, also with the mouse away, and nothing proves it uncovered (`row_never_seen`).
 - **This changes a decision of 2026-12-24** ("nor where the advice would do nothing"): the reason is now said, without the advice.
@@ -135,9 +138,11 @@ New reasons, by the rules of `under_mouse.py` (the second picture, for its item 
 7. For every refused hover of the simulation (as defined in section 3) a reason is given.
 8. A `hover` report's `readings.json` has `plugins.market_analyzer.reason`. A seller's name that a plugin puts in any field is not in it.
 9. `text_in_view` is False for a row with anything over either line, tried with a window up to and from each column of the text.
+10. No hover that main checks is lost, in every height and column of a row, in shops of 1 to 24 rows and in the owner's stored recordings, but where the list's length changed.
 
 ## Risks
 
+- **A row that does not read in one of the two pictures, with a window over its end in the other,** still stops the hover (round 3). With the row unread in both, and then read once the window is gone, main's check for a wrong row stays.
 - **A window that leaves every row well above readable** can still make a wrong check, as on the start, where it hides the hovered row or the hand is not found: the hand and the description hide that row in ordinary hovering too.
 - **A window whose colours are exactly a row's text and background** over a whole line would pass as the row's text. It passes as a read row today too.
 - **An older host** gives no `text_in_view`; then rule 6 is as before.

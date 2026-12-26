@@ -18,6 +18,9 @@ Each step ends with its near tests passing. `P` is `leafpeek/plugins/market_anal
    (`Analyzer.report`, `plugin.data`), `leafpeek/host/plugins.py` (`Plugins.reports`), `leafpeek/host/host.py`, `leafpeek/host/collecting.py` (`hear`) and `leafpeek/host/readings_file.py`.
 7. **Records and documents**, one block: the three capabilities, and the documentation below.
 
+8. **After the code reviews (round 3).** The simulation first, with the box 23 pixels below the mouse: the start and the branch over the same evenings. Tests for each finding, seen to fail, then the mends in `P/hovers.py`, `P/under_mouse.py` and `P/main.py`.
+   Done when the comparison of criterion 10 is run on made shops and on the owner's recordings, and each clause taken out makes a test fail.
+
 ## Documentation Sync
 
 - `docs/design.md` — [Design-Decision]: rule 6, the reasons, the count beside the cape, the report's `plugins`.

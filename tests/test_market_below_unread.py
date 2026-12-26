@@ -356,6 +356,37 @@ def test_nor_does_it_where_the_bar_had_been_covered_during_the_hover(game):
     says(game.see(rows, at(0, 190), bar=TOP), KEPT)
 
 
+@pytest.mark.parametrize("x, unread", [(20, ()), (190, (0,))])
+def test_a_bar_that_comes_into_view_in_another_way_says_nothing_of_the_page(game, x, unread):
+    """The mouse stands still, as when a window of the game closes, or the row under it does not read: the item may be that window's, so no check waits for the row."""
+    rows = [avenger(), *OTHERS[:5]]
+    game.see(rows, bar=TOP)
+    game.see([None] * 6, at(0, 20), bar=HIDDEN, dim=range(6))
+    for _ in range(3):
+        told = game.see(under(rows, *unread), at(0, x), bar=TOP, dim=unread)
+    says(told, PAGE)
+    game.see(rows, bar=TOP)
+    assert game.checks == []
+
+
+def test_a_page_that_was_turned_stays_turned_when_the_bar_comes_into_view_again(game):
+    """The description is still the old one, of the page before."""
+    first, second, end = [avenger(), *OTHERS[:5]], [avenger(900_000), *(opal(n) for n in range(601, 606))], (False, True, 186)
+    game.see(first, at(0, 20), bar=TOP)
+    game.see(second, at(0, 20), bar=end)
+    game.see([None] * 6, at(0, 20), bar=HIDDEN, dim=range(6))
+    for _ in range(3):
+        game.see(second, at(0, 190), bar=end)
+    assert game.checks == []
+
+
+@pytest.mark.parametrize("x", [43, 201])
+def test_without_the_hand_the_mouse_must_be_well_inside_the_text(game, x):
+    """The box says where it is only to a pixel or two."""
+    says(game.rest(under(ROWS, 0), at(3, x, hand=False)), ABOVE)
+    assert game.checks == []
+
+
 def test_a_bar_that_reads_for_the_first_time_leaves_the_page_unknown_and_says_so(game):
     """The page can have been turned while it did not read, so the row stays refused; but nothing says that the list changed."""
     rows = [avenger(), *OTHERS[:5]]

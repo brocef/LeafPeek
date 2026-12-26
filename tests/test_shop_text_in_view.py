@@ -7,8 +7,9 @@ import numpy as np
 import pytest
 
 from chrome_like import through_browser
+from fakes import hand, pasted
 from leafpeek import extend
-from leafpeek.builtin import player_shop, slots
+from leafpeek.builtin import descriptions, player_shop, slots
 from test_cape_count import ROW, window
 
 LEFT, TOP, WIDTH = player_shop.TEXT_X, player_shop.NAME_TOP + ROW * player_shop.PITCH, player_shop.TEXT_WIDTH
@@ -68,3 +69,43 @@ def test_a_browser_s_picture_says_it_too(unread):
     with extend._reading_as(True, "windows"):
         shop = player_shop.read_window(through_browser(unread, 0, 0))
         assert shop.rows[ROW] is not None or shop.text_in_view[ROW]
+
+
+def pointed_at(seen, x, into, form):
+    """The list with the hand of this form over it, its tip in column x, `into` pixels below the top of the cape's row."""
+    colours, where = hand(form)
+    right, down = descriptions.TIPS[form]
+    return player_shop.read_window(pasted(seen, colours, where, player_shop.ROW_PLACE[1] + ROW * player_shop.PITCH + into - down, x - right))
+
+
+@pytest.mark.parametrize("form", descriptions.TIPS)
+def test_the_hand_at_the_row_s_end_hides_nothing_of_the_text(form):
+    """The hand is where the player is told to hold it, over the lines' empty ends, and it is no window."""
+    shops = [pointed_at(window(), 196, into, form) for into in range(36)]
+    assert all(shop.text_in_view[:ROW] == (True,) * ROW for shop in shops)
+    read = [shop.text_in_view[ROW] for shop in shops if shop.rows[ROW] is not None]
+    assert len(read) >= 32 and all(read)  # at three or four heights the hand's outline looks like a letter, and the row does not read
+
+
+@pytest.mark.parametrize("form", descriptions.TIPS)
+def test_nor_does_it_over_the_last_letters_of_the_price(form):
+    """The row reads by its "m", and the hand is known to be what hides the rest."""
+    found = 0
+    for x in range(LEFT + 40, LEFT + 110):
+        shop = pointed_at(window(), x, 26, form)
+        if shop.rows[ROW] is not None and shop.price_end_covered[ROW]:
+            assert shop.text_in_view[ROW], x
+            found += 1
+    assert found
+
+
+def test_but_something_else_there_is_a_cover():
+    found = 0
+    for x in range(LEFT + 40, LEFT + 110):
+        seen = window()
+        seen[TOP + player_shop.PRICE_BELOW - 2:, x:] = (120, 90, 60)  # the name is longer than the price
+        shop = player_shop.read_window(seen)
+        if len(shop.rows) > ROW and shop.rows[ROW] is not None and shop.price_end_covered[ROW]:
+            assert not shop.text_in_view[ROW], x
+            found += 1
+    assert found
