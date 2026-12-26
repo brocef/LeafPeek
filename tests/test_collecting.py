@@ -457,12 +457,20 @@ def test_a_report_is_a_recording_of_the_picture_with_its_readings(reporter, kept
     assert (pictures.read(folder / entries[1]["file"]) == kept.pixels).all()
     dump = json.loads((folder / "readings.json").read_text(encoding="utf-8"))
     assert list(dump) == ["format", "about", "readers", "created", "leafpeek", "font_set", "pictures_from", "picture", "values",
-                          "completed", "areas", "accepted", "withheld"]
+                          "completed", "areas", "accepted", "withheld", "plugins"]
     assert dump["values"]["level"]["value"] == kept.readings["level"].value == 41
     assert dump["areas"]["level_badge"]["x"] == kept.areas["level_badge"].x
     read = sum(v["value"] is not None for v in dump["values"].values())
     assert answer["text"] == f"saved {name}: {read} values read, {len(dump['values']) - read} not read"
     assert sorted(p.name for p in folder.iterdir()) == ["frames", "readings.json", "recording.jsonl"]
+
+
+def test_a_report_has_what_the_plugins_say_at_that_moment(reporter, kept, tmp_path):
+    reporter.hear(lambda: {"market_analyzer": {"at": kept.time - 0.5, "reason": "row_above"}})
+    report(reporter, "hover", ("player_shop", "descriptions"))
+    (name,) = reports(tmp_path)
+    dump = json.loads((tmp_path / "reports" / name / "readings.json").read_text(encoding="utf-8"))
+    assert dump["plugins"] == {"market_analyzer": {"seconds_old": 0.5, "reason": "row_above"}}
 
 
 WRONG = [

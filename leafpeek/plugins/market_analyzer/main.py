@@ -86,7 +86,7 @@ from leafpeek.plugin import Area, Explains, Part, Plugin, Row, State, Text, Unre
 from leafpeek.plugins.market_analyzer import checks, groups, hovers, later, prices, verdict
 from leafpeek.plugins.market_analyzer.page import KEPT, Page
 from leafpeek.plugins.market_analyzer.store import Store, asked
-from leafpeek.plugins.market_analyzer.under_mouse import NAME_COVERED, At, Seen, UnderMouse, codes, every_code, name_covered, not_read, numbers_unread, unread_box
+from leafpeek.plugins.market_analyzer.under_mouse import NAME_COVERED, WORDS, At, Seen, UnderMouse, codes, every_code, name_covered, not_read, numbers_unread, unread_box
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
 from leafpeek.plugins.market_analyzer.visits import GONE, WRITE_EVERY, Visit, Visits, compare, own, row_of, rows_of
 from leafpeek.plugins.market_analyzer.worlds import counts_for
@@ -298,6 +298,7 @@ class Analyzer:
         self._verdict_words: str | None = None
         self._not_priced: str | None = None
         self._under_lines: tuple[str, ...] = ()
+        self.report: dict[str, Any] | None = None  # what a report says of the hover in the newest picture of a shop (docs/recordings.md, "Reports"); no other player's words
         self.notice = ""  # what happened to the database at start, shown on the panel
         self._placed: list[Visit] = []  # visits whose channel was read later and is not stored yet
 
@@ -548,13 +549,13 @@ class Analyzer:
             if page["seller"] is not None and self.visits.open is not None and state.picture_time is not None:  # out of sight for less than 2 seconds (`visits.GONE`), or in one picture
                 self._page = page
             self._places.forget()
-            self._followed = None
+            self._followed = self.report = None
             return
         seller = self._seller(shop.value)
         if seller is None:
             self._places.forget()
             self._under.forget()
-            self._followed = None
+            self._followed = self.report = None
             yield from self._unnamed(state, area, shop.value, not_known, days, good, bad)
             return
         self._check(state, area, shop.value)
@@ -703,7 +704,8 @@ class Analyzer:
         self._checked, self._followed = looked, visit.checks
         rows = [row_of(raw) for raw in value.get("rows") or ()][:self.slots.length]  # without the empty places that a description covers
         number_of_list, self._list = self._list, self.slots.number
-        ties = self._places.look(looked, rows, self._sight(state, area, len(rows), looked))
+        in_view = [i for i, plain in enumerate(value.get("text_in_view") or ()) if plain]  # missing from an older LeafPeek
+        ties = self._places.look(looked, rows, self._sight(state, area, len(rows), looked), in_view)
         now = self.clock()
         slots = self.slots
         visit.checks.see(rows, slots.pages == 1, [slots.spot(i) for i in range(len(rows))], now, slots.page if slots.read else None, slots.pages,
@@ -723,6 +725,7 @@ class Analyzer:
                 visit.checks.tried(row, tie.spot)
         later.follow(visit.checks, now)  # a new check says more of the other rows too
         self._tell(state.time, list(zip(ties, had)), state.unread, already)
+        self.report = self._report(looked, state)
 
     def _checked_already(self, now: float) -> tuple[str, At] | None:
         """Whether the row under the mouse has a check of what the description says, as far as that reads, or its piece had one in an earlier visit: the reason, and
@@ -789,8 +792,8 @@ class Analyzer:
                 why, found = already
             elif found is not None and why not in (hovers.STATS_UNREAD, hovers.STATS_UNFIT) and self._mark(*found) is None:
                 why = hovers.KEPT if self._keeps(numbers, *found) else why  # else the check is of a piece that stood there before
-            elif rows and all(self._mark(*at) is None for at in rows) and (places.where is not None or any(self._keeps(numbers, *at) for at in rows)):
-                why = None  # nothing is missing; while the page is not known, only where one of the checks is this item's
+            elif rows and all(self._mark(*at) is None for at in rows) and any((self._agrees if places.where is not None else self._keeps)(numbers, *at) for at in rows):
+                why = None  # nothing is missing, as one of the checks is this item's; while the page is not known, only with all its numbers
             if why is None and places.sure and numbers.name is None and name_covered(unread):  # what is said of the row comes first
                 why = NAME_COVERED
             failing = numbers_unread(unread) if why == hovers.STATS_UNREAD else ()
@@ -802,6 +805,16 @@ class Analyzer:
             if made is None and under.why == hovers.CHECKED_EARLIER and (row := places.row_at(under.at[1])) is not None and self._agrees(under.last[0], row, under.at[1]):
                 made, had = (row, under.at[1]), True  # it reads now, and is still that piece
             under.miss(now, made, under.last is not None and places.waits(*under.last), holds, had)
+
+    def _report(self, looked: float, state: State) -> dict[str, Any] | None:
+        """What a report says of the hover in the newest picture, read at `looked`: the code of the reason, also where the player is told none, with the page's words and what it
+        rests on. None without a description."""
+        seen, under = self._places.seen, self._under
+        if seen is None:
+            box = unread_box(state.unread)
+            return None if box is None else {"at": looked, "reason": box, "words": " ".join(filter(None, WORDS[box][0]))}
+        reason = under.why or self._places.untold or ("needs_no_check" if not self._places.shown[0].needs_check else "row_has_its_check")
+        return {"at": looked, "reason": reason, "words": " ".join(filter(None, under.lines(state.time)[2:])), **seen}
 
     def _keeps(self, numbers: hovers.Numbers, row: ShopRow, spot: checks.Spot | None) -> bool:
         """Whether the row's check has all the numbers of the description, which must all have read."""
@@ -1077,6 +1090,7 @@ plugin, analyzer = Plugin(), Analyzer()
 plugin.on_start(lambda: analyzer.open(*Store.opened(plugin.data_folder / "scans.sqlite3")))
 plugin.on_end(analyzer.close)
 plugin.on("whereabouts_changed")(lambda event: analyzer.moved(event.data))
+plugin.data(lambda: None if analyzer.report is None else {"report": analyzer.report})  # of the drawing before: a report says how old it is
 plugin.draw(lambda state: list(analyzer.rows(state, plugin.settings)))  # read at each drawing, so a change applies at the next
 plugin.web_panel(lambda state: analyzer.web_panel(plugin.settings))
 plugin.overview(lambda state: analyzer.overview(plugin.settings))

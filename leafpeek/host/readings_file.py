@@ -22,8 +22,8 @@ WITHHELD = {"player_shop": ("title", "seller")}
 AREA_FIELDS = ("x", "y", "width", "height", "reason", "scale")
 
 
-def readings_file(kept: KeptPicture, about: str, readers: list[str]) -> dict[str, Any]:
-    """The contents of `readings.json`, its fields in the order docs/recordings.md gives."""
+def readings_file(kept: KeptPicture, about: str, readers: list[str], plugins: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """The contents of `readings.json`, its fields in the order docs/recordings.md gives. `plugins`: what each plugin says for a report, by its name."""
     height, width = kept.pixels.shape[:2]
     return {
         "format": FORMAT,
@@ -40,7 +40,15 @@ def readings_file(kept: KeptPicture, about: str, readers: list[str]) -> dict[str
         "accepted": _withhold({name: {"value": plain(a.value), "seconds_old": round(kept.time - a.read_at, 2), "visible": bool(a.visible)}
                                for name, a in kept.values.items()}),
         "withheld": [f"{name}.{field}" for name, fields in WITHHELD.items() for field in fields],
+        "plugins": {name: _aged(said, kept.time) for name, said in (plugins or {}).items()},
     }
+
+
+def _aged(said: Any, taken: float) -> Any:
+    """A plugin's report with `seconds_old` in the place of `at`, when it saw what it speaks of, on the clock of the saved picture; below 0 for a newer picture."""
+    if not isinstance(said, Mapping) or not isinstance(said.get("at"), (int, float)):
+        return said
+    return {"seconds_old": round(taken - said["at"], 2), **{name: value for name, value in said.items() if name != "at"}}
 
 
 def _withhold(entries: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:

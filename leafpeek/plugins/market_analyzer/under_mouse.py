@@ -13,8 +13,8 @@ from dataclasses import dataclass
 from leafpeek.helpers.shop_slots import Spot
 from leafpeek.plugin import Unread
 from leafpeek.plugins.market_analyzer.checks import Check, kind, needs_hover
-from leafpeek.plugins.market_analyzer.hovers import (CHECKED, CHECKED_EARLIER, EDGE, KEPT, MOUSE_MOVED, PAGE_UNKNOWN, ROW_COVERED, ROW_UNSURE, STATS_UNFIT,
-                                                     STATS_UNREAD, Numbers)
+from leafpeek.plugins.market_analyzer.hovers import (CHECKED, CHECKED_EARLIER, EDGE, HOLD_THE_END, KEPT, LIST_CHANGED, MOUSE_MOVED, PAGE_UNKNOWN, PAGE_UNREADABLE,
+                                                     ROW_ABOVE, ROW_COVERED, ROW_UNREADABLE, ROW_UNSURE, STATS_UNFIT, STATS_UNREAD, Numbers)
 from leafpeek.plugins.market_analyzer.later import Name, name_of
 from leafpeek.plugins.market_analyzer.page import stats_text
 from leafpeek.plugins.market_analyzer.visits import Row
@@ -33,6 +33,13 @@ WORDS = {  # the page's two lines, what is and what to do, and the overlay's one
     PAGE_UNKNOWN: (("The shop's scroll bar could not be read, so the row is not certain.", "Move the mouse off the list, then hold it on the right end of the row."),
                    "Leave the list, then hold the row's right end"),
     ROW_UNSURE: (("Not sure which of two rows this is.", "Move the mouse up or down within the row."), "Not sure which row: move up or down within it"),
+    HOLD_THE_END: (("A row further up does not read: another window may lie over the list.", "Hold the mouse on the right end of the row."),
+                    "Hold the mouse on the right end of the row"),
+    ROW_ABOVE: (("A row further up does not read: another window may lie over the list.", "If one does, move it off the list."),
+                "A row further up does not read: nothing is kept"),
+    ROW_UNREADABLE: (("This row of the shop does not read, so nothing can be kept for it.", ""), "This row does not read, so nothing is kept"),
+    PAGE_UNREADABLE: (("The shop's scroll bar does not read, so the row is not certain.", ""), "The scroll bar does not read: row not certain"),
+    LIST_CHANGED: (("The list changed under the mouse.", "Move the mouse off the list for a moment."), "The list changed: move the mouse off it"),
     EDGE: (("The screen's edge may have moved the details, so the row is not certain.", "Move the shop's window further up or to the left."),
            "Near the screen's edge: move the shop away"),
     MOUSE_MOVED: (("Hold the mouse still for a moment.", ""), "Hold the mouse still for a moment"),
@@ -165,8 +172,8 @@ class UnderMouse:
         if why is None:
             checked = holds and not seen.sure  # two pictures that do not find that row any more say more than what was found before
             stays = {KEPT: holds, CHECKED: checked, CHECKED_EARLIER: checked, ROW_COVERED: seen.waits, MOUSE_MOVED: False, NAME_COVERED: False}.get(was, not seen.sure)
-        else:  # to move the mouse is what these two ask for
-            stays = why == MOUSE_MOVED and was in (ROW_UNSURE, PAGE_UNKNOWN)
+        else:  # to move the mouse is what these three ask for
+            stays = why == MOUSE_MOVED and was in (ROW_UNSURE, PAGE_UNKNOWN, HOLD_THE_END)
         self._item, self._why, self._closed = (seen.numbers, seen.rows), was if stays else why, None
         self._at = seen.at if why in HAS_CHECK else self._at if self._why in HAS_CHECK else None
         if seen.why == KEPT:

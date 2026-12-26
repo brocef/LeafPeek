@@ -892,6 +892,11 @@ class Plugins:
         said = [plugin.manifest.reads for plugin in self.all if plugin.on]
         return None if None in said else frozenset().union(*said)
 
+    def reports(self) -> dict[str, Any]:
+        """What each plugin that is on says for a report of development mode: the `report` in its drawing's `data` (docs/plugins.md), by the plugin's name."""
+        found = {plugin.manifest.name: plugin.drawing.data for plugin in self.all if plugin.on}
+        return {name: data["report"] for name, data in found.items() if isinstance(data, Mapping) and data.get("report") is not None}
+
     def silent(self) -> list[str]:
         """The plugins that are on and do not say what they use, by their names."""
         return [plugin.manifest.name for plugin in self.all if plugin.on and plugin.manifest.reads is None]

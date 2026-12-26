@@ -16,7 +16,7 @@ from leafpeek.host.readings_file import counted, readings_file
 from test_status_bar import frame_with
 
 FIELDS = ["format", "about", "readers", "created", "leafpeek", "font_set", "pictures_from", "picture", "values", "completed",
-          "areas", "accepted", "withheld"]
+          "areas", "accepted", "withheld", "plugins"]
 
 
 def kept_picture(name="level-41", at=0.0):
@@ -77,3 +77,12 @@ def test_a_field_nothing_was_read_for_stays_empty():
     kept = dataclasses.replace(kept_picture(), readings=MappingProxyType({"player_shop": Reading(shop)}))
     value = readings_file(kept, "item", [])["values"]["player_shop"]["value"]
     assert (value["title"], value["seller"]) == (None, None)
+
+
+def test_what_the_plugins_say_comes_last_with_its_age():
+    kept = kept_picture(at=5.0)
+    said = {"market_analyzer": {"at": 4.75, "reason": "row_above"}, "somebody_s": "text", "no_time": {"reason": "x"}}
+    dump = readings_file(kept, "hover", ["player_shop"], said)
+    assert list(dump) == FIELDS
+    assert dump["plugins"] == {"market_analyzer": {"seconds_old": 0.25, "reason": "row_above"}, "somebody_s": "text", "no_time": {"reason": "x"}}
+    assert readings_file(kept, "hover", [])["plugins"] == {}
