@@ -17,7 +17,7 @@ from leafpeek.plugins.market_analyzer import main
 from leafpeek.plugins.market_analyzer.under_mouse import LETTERS, WORDS
 from test_cape_count import window
 from test_market_checks import CLEAN, HIDDEN, LOOK, OTHERS, SCROLLED, TOP, avenger, opal, under
-from test_market_under_mouse import ABOVE, AT_ITS_END, AVENGER, CHANGED, KEPT, NO_BAR, OVER_A_ROW, OVERLAY, STILL, UNREADABLE, Told, says, silent
+from test_market_under_mouse import ABOVE, AT_ITS_END, AVENGER, CHANGED, KEPT, NO_BAR, OVER_A_ROW, OVERLAY, PAGE, UNREADABLE, Told, says, silent
 
 ROWS = [opal(501), opal(502), opal(503), avenger(), opal(505), opal(506)]
 TEXT = range(45, 200)  # the window's columns in which the mouse is on the rows' text
@@ -59,7 +59,7 @@ def test_a_hover_below_a_row_that_never_reads_counts(k, hand):
         assert [c.spot for c in game.checks] == [("top", k)]
 
 
-@pytest.mark.parametrize("x", [6, 20, 41, 44])
+@pytest.mark.parametrize("x", [6, 20, 40])
 def test_with_the_mouse_on_the_picture_it_says_where_to_hold_it(game, x):
     """Criterion 1: a window that hides only the rows' pictures would leave every text in view."""
     says(game.rest(under(ROWS, 0), at(3, x)), AT_ITS_END)
@@ -255,6 +255,169 @@ def test_a_list_that_changed_under_the_mouse(game):
 def test_the_new_lines_have_room():
     assert all(len(overlay) <= LETTERS for _, overlay in WORDS.values()) and all(len(one) <= 72 for page, _ in WORDS.values() for one in page)
     assert all(OVERLAY[one] for one in (ABOVE, AT_ITS_END, OVER_A_ROW, UNREADABLE, NO_BAR, CHANGED))
+
+
+# The third round: ordinary hovers go on working, and every reason is true
+
+def under_the_box(k, x, into, up=0):
+    """The rows whose text the description's own box lies over: it begins 23 below the mouse, or `up` higher where the screen's edge moved it, and 6 right of it."""
+    top = 156 + 40 * k + into + 23 - up
+    return [i for i in range(6) if x + 6 < 203 and top < 189 + 40 * i and top + 260 > 161 + 40 * i]
+
+
+def hidden_by_it(k, x, into, up=0):
+    """And those of them that do not read: the box hides more than the empty end of their price's line."""
+    return [i for i in under_the_box(k, x, into, up) if i != k and x < 150]
+
+
+@pytest.mark.parametrize("first_reads", [True, False])
+@pytest.mark.parametrize("maker", [False, True])
+def test_every_height_of_a_row_counts_as_the_box_lies_in_the_game(first_reads, maker):
+    """With the mouse in a row's top 10 pixels the description covers the end of its price, and the row still reads. It is no other window."""
+    rows = ROWS if first_reads else under(ROWS, 0)
+    for into in range(36):
+        for x in (100, 190, 203):
+            game = List(LOOK)
+            told = game.rest(under(rows, *hidden_by_it(3, x, into)), at(3, x, into, maker=maker), dim=under_the_box(3, x, into))
+            assert told == ((*AVENGER, KEPT), None), (into, x)
+            assert [c.spot for c in game.checks] == [("top", 3)]
+
+
+@pytest.mark.parametrize("maker", [0, 24])
+def test_a_box_that_the_edge_moved_over_the_row_above_is_no_window(maker):
+    """Its name says where it begins only to the line naming the maker, 24 pixels, which is not read: the row that such a line lies over is the description's."""
+    for up in range(20, 60):
+        game, dim = List(LOOK), under_the_box(3, 190, 10, up)
+        hover = at(3, 190, 10, at_edge=True)
+        hover["place"] = [196, hover["place"][1] - up + maker, 224, 200]
+        says(game.rest(ROWS, hover, dim=dim), KEPT)
+
+
+def test_a_window_s_end_is_told_from_the_box_that_the_edge_moved(game):
+    """The rows more than that above the box are still asked."""
+    hover = at(3, 190, 10, at_edge=True)
+    says(game.rest(ROWS, hover, dim=(1,)), OVER_A_ROW)
+    assert game.checks == []
+
+
+def test_every_column_to_the_row_s_end_counts_below_an_unread_row():
+    """Where the hand says the column. The advice sends the player to the right end, so all of it must work."""
+    for x in range(42, 204):
+        game = List(LOOK)
+        told = game.rest(under(ROWS, 0), at(3, x))
+        assert told == ((*AVENGER, KEPT), None) and len(game.checks) == 1, x
+
+
+def test_who_holds_the_right_end_already_is_not_sent_there(game):
+    """The row does not read there either."""
+    for x in (196, 199, 203):
+        says(game.rest(under(ROWS, 0, 3), at(3, x)), ABOVE)
+
+
+@pytest.mark.parametrize("bare", [True, False])
+def test_something_over_a_row_s_end_in_every_other_picture_is_said_to_be_that(game, bare):
+    """And never that a row further up does not read: all do."""
+    if bare:
+        game.see(ROWS)
+    game.see(ROWS, at(3, 190), dim=(2,))
+    for n in range(6):
+        says(game.see(ROWS, at(3, 190), dim=(2,) if n % 2 else ()), OVER_A_ROW)
+    assert game.checks == []
+
+
+@pytest.mark.parametrize("dim", [(3,), (2, 3)])
+def test_a_window_counts_though_the_hovered_row_did_not_read_in_one_picture(game, dim):
+    for missed in ((), (3,), (), (3,)):
+        game.see(under(ROWS, *missed), at(3, 190), dim=dim)
+    assert game.checks == []
+
+
+def test_a_row_that_one_picture_misses_is_no_window(game):
+    game.see(ROWS, at(3, 190))
+    says(game.see(under(ROWS, 3), at(3, 190), dim=(3,)), KEPT)
+
+
+def test_a_bar_that_comes_into_view_under_an_open_description_changes_no_list(game):
+    """The mouse goes to the right end of the row, and the box leaves the bar."""
+    rows = [avenger(), *OTHERS[:5]]
+    game.see(rows, bar=TOP)
+    game.rest([None] * 6, at(0, 20), bar=HIDDEN, dim=range(6))
+    game.see(rows, at(0, 190), bar=TOP)
+    says(game.see(rows, at(0, 190), bar=TOP), KEPT)
+    assert [c.spot for c in game.checks] == [("top", 0)]
+
+
+def test_nor_does_it_where_the_bar_had_been_covered_during_the_hover(game):
+    rows = [avenger(), *OTHERS[:5]]
+    game.see(rows, bar=TOP)
+    game.see(rows, at(0, 190), bar=TOP)
+    game.see([None] * 6, at(0, 20), bar=HIDDEN, dim=range(6))
+    game.see(rows, at(0, 190), bar=TOP)
+    says(game.see(rows, at(0, 190), bar=TOP), KEPT)
+
+
+def test_a_bar_that_reads_for_the_first_time_leaves_the_page_unknown_and_says_so(game):
+    """The page can have been turned while it did not read, so the row stays refused; but nothing says that the list changed."""
+    rows = [avenger(), *OTHERS[:5]]
+    game.rest([None] * 6, at(0, 20), bar=HIDDEN, dim=range(6))
+    for _ in range(2):
+        silent(game.see(rows, at(0, 190), bar=TOP))
+    for _ in range(3):
+        says(game.see(rows, at(0, 190), bar=TOP), PAGE)
+    game.see(rows, bar=TOP)
+    says(game.rest(rows, at(0, 190), bar=TOP), KEPT)
+
+
+def test_a_bar_that_is_covered_under_an_open_description_is_no_change_either(game):
+    rows = [avenger(), *OTHERS[:5]]
+    game.rest(rows, at(0, 190), bar=TOP)
+    game = List(LOOK)
+    game.see(rows, at(0, 190), bar=TOP)
+    told = [game.see([None] * 6, at(0, 20), bar=HIDDEN, dim=range(6)) for _ in range(5)]
+    assert not any("changed" in line for lines, _ in told for line in lines)
+    says(told[-1], PAGE)
+
+
+def test_the_list_changed_goes_with_the_mouse():
+    game = List(LOOK)
+    game.rest([avenger(), *OTHERS[:5]], at(0, 190), bar=TOP)
+    changed = [avenger(900_000), *(opal(n) for n in range(601, 606))]
+    for _ in range(4):
+        told = game.see(changed, at(0, 190), bar=(False, True, 186))
+    says(told, CHANGED)
+    silent(game.see(changed, bar=(False, True, 186)))
+
+
+@pytest.mark.parametrize("into", [3, 20])
+def test_the_inventory_that_opens_over_a_row_that_never_reads_is_not_that_row(game, into):
+    """With no picture between: its piece is under the mouse, and the row lay in plain view until now."""
+    game.rest(under(ROWS, 3), None)
+    for _ in range(4):
+        silent(game.see(under(ROWS, 2, 3, 4), at(3, 150, into), dim=(2, 3, 4)))
+    assert game.checks == []
+
+
+def test_a_row_that_never_reads_is_said_so_at_every_height():
+    """Also where the description lies over the end of its price: the row above it shows that no window does."""
+    for into in range(36):
+        game = List(LOOK)
+        game.rest(under(ROWS, 3), None)
+        says(game.rest(under(ROWS, 3), at(3, 190, into), dim=under_the_box(3, 190, into)), UNREADABLE)
+
+
+def test_the_lower_of_two_rows_that_the_mouse_can_be_on_is_asked_too(game):
+    """Without the hand: the box fits the third row and the one above it, and only the upper one is such a piece."""
+    rows = [None, opal(502), avenger(), opal(504), opal(505), opal(506)]
+    hover = at(3, 100, 2, hand=False)
+    says(List(LOOK).rest(rows, hover), KEPT)
+    says(game.rest(rows, hover, dim=(3,)), ABOVE)
+    assert game.checks == []
+
+
+def test_without_the_hand_only_rows_well_above_are_asked_for_a_window(game):
+    """The pointer lies somewhere on the rows next to the mouse, and nobody knows where."""
+    says(List(LOOK).rest(ROWS, at(3, 100, 20, hand=False), dim=(2, 3)), KEPT)
+    says(game.rest(ROWS, at(3, 100, 20, hand=False), dim=(1,)), OVER_A_ROW)
 
 
 # What a report gets (criterion 8)

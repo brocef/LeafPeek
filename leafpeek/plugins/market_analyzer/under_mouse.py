@@ -232,7 +232,7 @@ class UnderMouse:
             self._why, self._at = KEPT if self._made is not None and _same_slot(self._made[1], made) else CHECKED, made
         elif made is not None:
             self._why, self._at, self._closed, self._made, self._against = KEPT, made, now, (self._item[0], made), None
-        elif self._why in (MOUSE_MOVED, NAME_COVERED) or (self._why == ROW_COVERED and not waits) or (self._why in HAS_CHECK and not holds):
+        elif self._why in (MOUSE_MOVED, NAME_COVERED, LIST_CHANGED) or (self._why == ROW_COVERED and not waits) or (self._why in HAS_CHECK and not holds):
             self._why = self._at = None
         self.pause(now)
 

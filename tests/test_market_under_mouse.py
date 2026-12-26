@@ -1226,7 +1226,7 @@ def test_numbers_of_another_piece_count_while_the_hover_lasts(pace, named, wait,
     game = checked(Both(pace), THREE, mouse(2)) if named else nameless_check(Both(pace), THREE)
     wait(game, (THREE, WHOLE))
     covered = under(THREE, 2, 3)
-    assert [game.both(covered, OTHER) for _ in range(2)] == [([], ""), ([OVERLAY[COVERED]], "")]  # the check is not of this piece
+    assert [game.both(covered, OTHER) for _ in range(2)] == [([], "")] * 2
     said = [game.both(covered, hover, unread) for _ in range(5)]
     assert not any(OVERLAY[CHECKED] in lines for lines, _ in said)
     assert [bool(lines or line) for lines, line in said[-3:]] == [True] * 3  # it waits a second

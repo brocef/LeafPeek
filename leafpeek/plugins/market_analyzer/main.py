@@ -795,8 +795,8 @@ class Analyzer:
                 why, found = already
             elif found is not None and why not in (hovers.STATS_UNREAD, hovers.STATS_UNFIT) and self._mark(*found) is None:
                 why = hovers.KEPT if self._keeps(numbers, *found) else why  # else the check is of a piece that stood there before
-            elif rows and all(self._mark(*at) is None for at in rows) and any((self._agrees if places.where is not None else self._keeps)(numbers, *at) for at in rows):
-                why = None  # nothing is missing, as one of the checks is this item's; while the page is not known, only with all its numbers
+            elif rows and all(self._mark(*at) is None for at in rows) and (places.where is not None or any(self._keeps(numbers, *at) for at in rows)):
+                why = None  # nothing is missing; while the page is not known, only where one of the checks is this item's
             if why is None and places.sure and numbers.name is None and name_covered(unread):  # what is said of the row comes first
                 why = NAME_COVERED
             failing = numbers_unread(unread) if why == hovers.STATS_UNREAD else ()
