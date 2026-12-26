@@ -66,9 +66,9 @@ def test_an_empty_slot_of_the_inventory_over_the_list_is_none_of_the_shop_s(monk
     """It has the same colour and size, and a lighter frame. The rows under it are there, and are only not read."""
     monkeypatch.setattr(player_shop, "from_browser", lambda: browser)
     monkeypatch.setattr(slots, "from_browser", lambda: browser)
-    pixels, its = whole_picture(*[item("Leaf", 5)] * 6, thumb=93), with_bar("middle", (0, 0), {})[:276, :184]  # an open inventory, whose first slot is at (8, 44)
-    x, y = AT[0] + SLOT[0] - 8 + right, AT[1] + SLOT[1] + over * PITCH - 44 + down
-    pixels[y:y + its.shape[0], x:x + its.shape[1]] = its
+    pixels, its = whole_picture(*[item("Leaf", 5)] * 6, thumb=93), with_bar("middle", (0, 0), {})[:276, :184]  # an open inventory, whose first slot is at (0, 44)
+    x, y = AT[0] + SLOT[0] + right, AT[1] + SLOT[1] + over * PITCH - 44 + down
+    pixels[y:y + its.shape[0], x:x + its.shape[1]] = its[:pixels.shape[0] - y]
     shop = player_shop.read_window(pixels[AT[1]:AT[1] + 420, AT[0]:AT[0] + 512])
     assert len(shop.rows) == ROWS and not shop.last_row_visible
 
