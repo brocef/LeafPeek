@@ -35,7 +35,7 @@ Three rules were broken on purpose to see the tests fail: a control taken from a
 
 ## Test results
 
-- 873 passed, 1 skipped (Windows only): 20 Python test files that the change touches or that lie near it, `test_reader_in_browser` and `test_built_app` among them.
+- 873 passed, 1 skipped (Windows only): 19 Python test files that the change touches or that lie near it, `test_reader_in_browser` and `test_built_app` among them.
 - `npm test`: 1214 passed in the library and 14 in the local app, with the type checks. `npm run check:next`: passed.
 - The official web app, after `npm run library`: `npm test`, 942 passed, with the type checks. Its `test:full` was not run, as nothing in its folder changed.
 - `leafpeek check-rules leafpeek/`: exit 0. `tcw validate`: 0 errors.
