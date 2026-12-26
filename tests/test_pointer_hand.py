@@ -17,11 +17,13 @@ from fakes import pasted
 from test_inventory import PICTURE, window, write_count
 
 from leafpeek import extend
-from leafpeek.builtin import pointer, slots
-from leafpeek.engine.analysis import _scale
+from leafpeek.builtin import inventory, pointer, slots
+from leafpeek.engine.analysis import _scale, analyse
 from leafpeek.frames import data, pictures
+from leafpeek.tables import items
 
 FOLDER = Path(slots.__file__).parent / "templates" / "pointer-hand"
+FIXTURES = Path(__file__).parent / "fixtures"
 FORMS = sorted(path.stem for path in FOLDER.glob("*.png"))
 # The hand's own colours (blue, green, red), written out here so that a change to the lists in `slots` is noticed.
 CREAMS = [(255, 255, 221), (238, 238, 221), (221, 221, 187), (204, 187, 153), (204, 187, 170)]
@@ -258,6 +260,120 @@ def test_a_count_is_never_read_short_with_the_hand_s_shape_given(name, browser, 
     wrong = [(x, y, got) for x, y, got in found if got not in (None, int(text))]
     assert not wrong, (text, wrong[:10])
     assert any(got == int(text) for *_, got in found), text
+
+
+# An item being dragged: the game draws its picture at half strength up and left of the closed hand (`pointer.DRAGGED`), and a digit under it reads no
+# more. Seen in one picture of the owner's Windows recording of 2026-12-22, where 23 was read as 2.
+
+DRAG_SIDE, DRAG_SLOT = 112, 40  # the canvas, wide enough for the hand and the item wherever they lie over the slot, and the slot's top left in it
+_ROUND = np.hypot(*(np.mgrid[:32, :32] - 15.5)) < 15
+CARRIED = {"dark": (np.full((32, 32, 3), 20, np.uint8), _ROUND), "light": (np.full((32, 32, 3), 245, np.uint8), _ROUND), "patterned": (PICTURE, np.ones((32, 32), bool))}
+
+
+def test_a_count_under_a_dragged_item_is_not_read_short_as_recorded():
+    """Crossbow arrows, 23 of them, with a bottle carried over the 3. The Lemons beside them are in plain view."""
+    seen = pictures.read(FIXTURES / "windows" / "inventory-item-dragged-over-a-count.png")
+    area = np.full((276, 174, 3), 221, np.uint8)
+    area[104:214, 68:180] = seen[:, :106]  # where it was cut from the reader's window
+    read = {slot.place[:2]: (slot.name, slot.count) for slot in inventory.InventoryReader().read(area)["inventory"].value.slots}
+    assert read[108, 112][1] is None
+    assert read[144, 112] == ("Lemon", 96)
+
+
+@pytest.mark.parametrize("cut, covered, counts", [
+    ("11", "Return Scroll to Sleepywood", {"Return Scroll to Kerning City": 7, "Return Scroll to Forgotten Hollow": 7, "Return Scroll to My Home": 13, "Arrows for Crossbows": 750}),
+    ("13", "Return Scroll to My Home", {"Return Scroll to Sleepywood": 11, "Return Scroll to Forgotten Hollow": 7, "Arrows for Crossbows": 750, "Arrows for Bows": 1000})])
+def test_the_mac_draws_a_dragged_item_in_the_same_place(cut, covered, counts):
+    """Two pictures of the owner's Mac recording of 2026-12-04, with a quiver carried up to a count: that one is not read short, and those in plain view read."""
+    seen = pictures.read(FIXTURES / f"inventory-quiver-dragged-over-{cut}.png")
+    area = np.full((276, 174, 3), 221, np.uint8)
+    area[170:274] = seen  # where it was cut from the reader's window
+    read = {slot.name: slot.count for slot in inventory.InventoryReader().read(area)["inventory"].value.slots if slot.name}
+    assert read[covered] is None
+    assert {name: read[name] for name in counts} == counts
+
+
+@each_way
+@pytest.mark.parametrize("item", CARRIED)
+@pytest.mark.parametrize("name", ["closed", "closed-thumb-out"])
+def test_a_count_under_a_dragged_item_is_never_read_short(name, item, browser):
+    """The hand and the item beside it over a slot, a pixel around the item's measured place too: the count, or none."""
+    colours, where = CARRIED[item]
+    picture, wrong, right = form(name), [], set()
+    for text in ("23", "100", "554"):
+        clean = np.full((DRAG_SIDE, DRAG_SIDE, 3), 221, np.uint8)
+        its = np.s_[DRAG_SLOT:DRAG_SLOT + 32, DRAG_SLOT:DRAG_SLOT + 32]
+        clean[its] = PICTURE
+        write_count(clean[its], text)
+        for n, (y, x) in enumerate((y, x) for y in range(-12, 32, 4 if browser else 3) for x in range(-24, 36, 4 if browser else 2)):
+            top, left = DRAG_SLOT + y, DRAG_SLOT + x
+            down, across = pointer.DRAGGED[0] + n % 3 - 1, pointer.DRAGGED[1] + n // 3 % 3 - 1
+            mixed = clean.copy()
+            under = mixed[top + down:top + down + 32, left + across:left + across + 32]
+            under[where] = ((under[where].astype(int) + colours[where]) // 2).astype(np.uint8)
+            seen = as_shown(pasted(mixed, picture[..., :3], picture[..., 3] > 0, top, left), browser)
+            with browser_pictures(browser):
+                over = pointer.hand_over(seen, dragging=True)
+                got = slots.count(seen[its], hand=None if over is None else over[its])
+            if got == int(text):
+                right.add(text)
+            if got not in (None, int(text)):
+                wrong.append((text, got, x, y))
+    assert not wrong, (len(wrong), wrong[:10])
+    assert right == {"23", "100", "554"}
+
+
+EDGES = [*range(-28, -18, 3), -26, 160, *range(165, 182, 2)]  # the hand's left in the reader's window, where its item reaches a slot at the window's edge
+
+
+@each_way
+@pytest.mark.parametrize("name", pointer.CARRIES)
+def test_a_count_at_the_window_s_edge_under_a_dragged_item_is_never_read_short(name, browser):
+    """There the hand can be outside the reader's window, wholly or but for a few pixels, and the item is not."""
+    colours, where = CARRIED["patterned"]
+    picture, wrong, right = form(name), [], []
+    for text in ("554", "100"):
+        for left in EDGES:
+            for top in range(56, 78, 7 if browser else 3):
+                pixels = window({number: text for number in (0, 4, 5, 9)})[20:190, 60:320]  # enough of the picture for the hand and the item
+                y, x = 30 + top + pointer.DRAGGED[0], 40 + left + pointer.DRAGGED[1]
+                under = pixels[y:y + 32, x:x + 32]
+                under[where] = ((under[where].astype(int) + colours[where]) // 2).astype(np.uint8)
+                seen = as_shown(pasted(pixels, picture[..., :3], picture[..., 3] > 0, 30 + top, 40 + left), browser)
+                with browser_pictures(browser):
+                    over = pointer.hand_dragging(seen, 30, 40, 90, 174)
+                    for x, y in ((0, 44), (144, 44)):
+                        its = np.s_[y:y + 32, x:x + 32]
+                        got = slots.count(seen[30:120, 40:214][its], hand=None if over is None else over[its])
+                        right += [text] * (got == int(text))
+                        if got not in (None, int(text)):
+                            wrong.append((text, got, left, top))
+    assert not wrong, (len(wrong), wrong[:10])
+    assert set(right) == {"554", "100"}
+
+
+def test_the_inventory_s_reader_looks_for_the_hand_beside_its_window(monkeypatch):
+    """The reader cuts its window from the picture. The hand is wholly right of it, the item over the last column's 554."""
+    monkeypatch.setattr(items, "_pictures", lambda: {slots.fingerprint(PICTURE): "Red Potion"})
+    colours, where = CARRIED["patterned"]
+    picture = form("closed")
+    for left in range(166, 176):
+        pixels = window({number: "554" for number in (4, 9)})
+        y, x = 50 + 66 + pointer.DRAGGED[0], 100 + left + pointer.DRAGGED[1]
+        under = pixels[y:y + 32, x:x + 32]
+        under[where] = ((under[where].astype(int) + colours[where]) // 2).astype(np.uint8)
+        seen = pasted(pixels, picture[..., :3], picture[..., 3] > 0, 50 + 66, 100 + left)
+        assert {slot.count for slot in analyse(seen, [inventory.EXTENSION])["inventory"].value.slots} <= {554, None}, left
+
+
+@pytest.mark.parametrize("at", [(0, 0), (2, 0), (1280 - 174, 720 - 276)])
+def test_an_inventory_at_the_picture_s_edge_has_its_hand_found_too(at):
+    pixels, picture = np.full((720, 1280, 3), 221, np.uint8), form("closed")
+    pasted_at = pasted(pixels, picture[..., :3], picture[..., 3] > 0, at[1] + 100, at[0] + 60)
+    over = pointer.hand_dragging(pasted_at, at[1], at[0], 276, 174)
+    assert over.shape == (276, 174)
+    alone = pointer.hand_over(pasted_at[at[1]:at[1] + 276, at[0]:at[0] + 174], dragging=True)
+    assert (over == alone).all()
 
 
 def test_the_open_hand_was_read_short_without_its_shape():

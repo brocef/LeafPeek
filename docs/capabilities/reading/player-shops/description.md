@@ -19,7 +19,7 @@ scroll bar it also says whether the first row and the last row of the shop's who
 that this is not known (when a window, or an item's own picture, covers the bar's thumb, or both of its arrows and more of it), and where the bar's thumb is, in pixels down its track (0 at the
 top to 186 at the bottom), or that this is not known. The thumb is also read through an item's description that lies over it, and while the mouse is on it or holds it. A list too short to scroll, of six rows or fewer, is known by its grey arrows: its first and last rows
 are visible and its place is 0. So a plugin can see any scroll the thumb shows. An empty row below the last one also shows that the list's last
-row is visible, though not whether its first is. The Market Analyzer plugin takes this value as it is, and tells
+row is visible, though not whether its first is. An empty row is known as such under an item's description too, while the place of its picture is in sight. The Market Analyzer plugin takes this value as it is, and tells
 the player's own shop by its seller's name. A capital I looks like a lowercase l; a seller's name in which one cannot
 be told from the other (a capital followed only by l's, such as "Vl") is read with l, and the same name always reads the
 same. A row's item name is decided by the table of items, each l tried both ways, whole or shortened with "...": so a name

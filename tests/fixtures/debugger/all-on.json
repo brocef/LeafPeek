@@ -131,6 +131,74 @@
   },
   {
    "shape": "box",
+   "x": 10,
+   "y": 472,
+   "width": 398,
+   "height": 72,
+   "colour": "#c0c0c0"
+  },
+  {
+   "shape": "text",
+   "x": 12,
+   "y": 474,
+   "text": "3 empty",
+   "colour": "#c0c0c0",
+   "size": 16,
+   "right": false
+  },
+  {
+   "shape": "box",
+   "x": 10,
+   "y": 552,
+   "width": 398,
+   "height": 72,
+   "colour": "#c0c0c0"
+  },
+  {
+   "shape": "text",
+   "x": 12,
+   "y": 554,
+   "text": "4 empty",
+   "colour": "#c0c0c0",
+   "size": 16,
+   "right": false
+  },
+  {
+   "shape": "box",
+   "x": 10,
+   "y": 632,
+   "width": 398,
+   "height": 72,
+   "colour": "#c0c0c0"
+  },
+  {
+   "shape": "text",
+   "x": 12,
+   "y": 634,
+   "text": "5 empty",
+   "colour": "#c0c0c0",
+   "size": 16,
+   "right": false
+  },
+  {
+   "shape": "box",
+   "x": 10,
+   "y": 712,
+   "width": 398,
+   "height": 72,
+   "colour": "#c0c0c0"
+  },
+  {
+   "shape": "text",
+   "x": 12,
+   "y": 714,
+   "text": "6 empty",
+   "colour": "#c0c0c0",
+   "size": 16,
+   "right": false
+  },
+  {
+   "shape": "box",
    "x": 200,
    "y": 300,
    "width": 448,
@@ -206,7 +274,7 @@
   {
    "parts": [
     {
-     "text": "player shop: Shop by Seller, start of the list shown"
+     "text": "player shop: Shop by Seller, page 1 of ?, start of the list shown"
     }
    ],
    "colour": "#00ff00"
@@ -226,6 +294,14 @@
     }
    ],
    "colour": "#ff5050"
+  },
+  {
+   "parts": [
+    {
+     "text": "3, 4, 5 and 6: empty"
+    }
+   ],
+   "colour": "#c0c0c0"
   },
   {
    "parts": [
