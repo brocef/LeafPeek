@@ -9,9 +9,12 @@ from __future__ import annotations
 import os
 import sys
 import threading
+import time
 import traceback
 
 import pytest
+
+from leafpeek.host.host import Host
 
 # What Python itself reports as it happens, whatever name the caller knew it by (settings.py keeps `time.sleep` under a name of its own)
 REPORTED = {"time.sleep", "_thread.start_new_thread", "_thread.start_joinable_thread", "subprocess.Popen", "os.fork", "os.posix_spawn", "os.exec"}
@@ -39,6 +42,14 @@ def _audit(event: str, args: tuple) -> None:
         _now.refuse(event)
 
 
+def _spin(seconds: float) -> None:
+    """The pause for a settings file that another program holds when a host is made or stopped. In a browser no other program can, but on Windows a
+    virus scanner may hold a test's file for an instant, which is no fault of the host's."""
+    until = time.perf_counter() + seconds
+    while time.perf_counter() < until:
+        pass
+
+
 @pytest.fixture
 def like_a_browser(monkeypatch):
     global _now, _hooked
@@ -56,6 +67,7 @@ def like_a_browser(monkeypatch):
 
         monkeypatch.setattr(owner, name, refused)
     monkeypatch.delattr(os, "link")
+    monkeypatch.setattr(Host, "_opening_pause", staticmethod(_spin))
     _now = refusals
     yield refusals
     _now = None

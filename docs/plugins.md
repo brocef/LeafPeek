@@ -511,7 +511,8 @@ on the overlay for 10 seconds, and LeafPeek goes on. A deleted file is written a
 changed from a display, so a player's own comments in it are not kept; a file that cannot be read is first kept beside it as
 `<name>.broken-<time>.yaml`. A file that another program has open for a moment (on Windows: an editor that saves, a virus scanner) is
 tried again for a second and never counts as damaged. If it stays open, a change from a display holds and is marked as not saved, and LeafPeek
-writes it once the file is free, at the latest when LeafPeek stops; at the start the plugin stays off until then; and when it is the core's file, `leafpeek run` ends and says
+writes it once the file is free, at the latest when LeafPeek stops (the same goes for a change that cannot be written for another reason; and
+where the file and a display changed the same setting, the display's value is used, and LeafPeek says so); at the start the plugin stays off until then; and when it is the core's file, `leafpeek run` ends and says
 so, since it would not know which data folder to use. The values are kept as they were read, numbers included, and so are names that are not settings of
 this version; only a number LeafPeek worked out itself, such as the text size after a click, is written with at most 12 significant
 digits.

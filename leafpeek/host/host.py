@@ -313,13 +313,20 @@ class Host:
             self._detach = None
 
     def _finish_settings(self) -> None:
-        """Writes the changes that waited for a held file, with one second of tries for all files together."""
-        tries = held.TRIES
-        for file in self._files.values():
-            problems = file.finish(tries, self._opening_pause)
-            self._report(problems)
-            if problems:
-                tries = 1
+        """Writes the changes that are not written yet, within one second for all files together."""
+        files = [file for file in self._files.values() if file.waits]
+        settle = min(declared.SETTLED, 0.5 / max(len(files), 1))
+        left = 1.0 - settle * len(files)
+
+        def pause(seconds: float) -> None:
+            nonlocal left
+            seconds = min(seconds, left)
+            left -= seconds
+            if seconds > 0:
+                self._opening_pause(seconds)
+
+        for file in files:
+            self._report(file.finish(pause, lambda: self._opening_pause(settle)))
 
     def _finish_report(self) -> None:
         """Waits a little for a report being saved, so that quitting just after its countdown still finishes it, and its answer

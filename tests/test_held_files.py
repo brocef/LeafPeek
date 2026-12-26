@@ -13,7 +13,8 @@ import yaml
 
 import leafpeek
 from held_file import Held, held_by_windows
-from leafpeek import cli, held
+from system_help import unreadable
+from leafpeek import cli, held, platform
 from leafpeek.frames import data
 from leafpeek.host import settings
 from leafpeek.host.driven import DrivenHost
@@ -92,7 +93,7 @@ def test_any_other_error_comes_at_once(tmp_path, monkeypatch, what):
         file.write_bytes(b"good")
     if what == "not allowed":  # as on a Mac, where a refusal means that the player may not read the file
         Held(monkeypatch, file)
-        monkeypatch.setattr(os, "access", lambda path, mode: False)
+        monkeypatch.setattr(platform, "may_not_read", lambda path, last: True)
     if what == "another error":
         monkeypatch.setattr(Path, "read_bytes", lambda path: (_ for _ in ()).throw(OSError(errno.EIO, "Input/output error")))
     with pytest.raises(OSError) as error:
@@ -100,14 +101,44 @@ def test_any_other_error_comes_at_once(tmp_path, monkeypatch, what):
     assert not isinstance(error.value, held.StillHeld) and pauses == []
 
 
-def test_a_file_that_is_gone_for_an_instant_after_a_refusal_is_not_one_that_may_not_be_read(tmp_path, monkeypatch):
-    """Windows' `os.access` says no only for a file that is not there, as while another program replaces it."""
+@pytest.mark.parametrize("last", [True, False])
+@pytest.mark.parametrize("answers, stat, forbidden", [
+    ([True], None, False), ([False, False], None, True), ([False, True], None, False),
+    ([False], FileNotFoundError, False), ([False], PermissionError, True)],
+    ids=["may be read", "may not", "back again", "gone just now", "its folder may not be entered"])
+def test_what_a_refusal_means_where_the_system_tells(tmp_path, monkeypatch, answers, stat, forbidden, last):
+    file, left = tmp_path / "a.yaml", list(answers)
+    file.write_bytes(b"good")
+    monkeypatch.setattr(os, "access", lambda path, mode: left.pop(0))
+    if stat is not None:
+        monkeypatch.setattr(os, "stat", lambda path: (_ for _ in ()).throw(stat()))
+    said = platform.may_not_read(file, last, system="Darwin")
+    monkeypatch.undo()
+    assert said is forbidden and left == []
+
+
+@only_windows
+def test_windows_is_asked_after_the_last_try_only(tmp_path):
     file, pauses = tmp_path / "a.yaml", []
     file.write_bytes(b"good")
-    Held(monkeypatch, file, times=2)
-    there, answers = os.access, iter([False])
-    monkeypatch.setattr(os, "access", lambda path, mode: next(answers, None) is not False and there(path, mode))
-    assert held.read(file, sleep=pauses.append) == b"good" and len(pauses) == 2
+    with held_by_windows(file):
+        assert not platform.may_not_read(file, True)
+    assert not platform.may_not_read(file, True) and not platform.may_not_read(tmp_path / "none", True)
+    with unreadable(file):
+        assert platform.may_not_read(file, True) and not platform.may_not_read(file, False)
+        with pytest.raises(PermissionError) as error:
+            held.read(file, sleep=pauses.append)
+    assert not isinstance(error.value, held.StillHeld) and len(pauses) == held.TRIES - 1
+
+
+def test_a_file_that_the_player_may_not_read_is_treated_the_same_everywhere(tmp_path):
+    one = One(tmp_path)
+    with unreadable(one.path):
+        (problem,) = one.file.open()
+        assert "cannot be read" in problem and "using the defaults" in problem and not one.file.held_back
+        assert one.file.values["started"] is True
+        assert one.file.set("days", 9) == ({"days": 9}, [])
+    assert one.on_disk()["days"] == 9 and len(list(one.path.parent.glob("tester.broken-*.yaml"))) == 1
 
 
 @only_windows
@@ -293,6 +324,137 @@ def test_a_change_after_a_damaged_file_was_deleted_is_written_at_once(one):
     assert one.file.set("days", 9) == ({"days": 9}, []) and one.on_disk()["days"] == 9
 
 
+def refused_writes(tmp_path, text=GOOD):
+    """A file that another program has open for reading, as most do: it can be read, and not replaced."""
+    refusing = [True]
+
+    def replace(source, target):
+        if refusing[0]:
+            raise PermissionError(errno.EACCES, "Permission denied")
+        os.replace(source, target)
+
+    one = One(tmp_path, text, replace=replace)
+    one.file.open()
+    return one, refusing
+
+
+def test_a_change_that_cannot_be_written_is_tried_again_each_second(tmp_path):
+    one, refusing = refused_writes(tmp_path)
+    changed, (problem,) = one.file.set("days", 9)
+    assert changed == {"days": 9} and "could not be saved" in problem and "tries again" in problem and one.file.unsaved == {"days"}
+    changed, (problem,) = one.file.set("deals", False)
+    assert "could not be saved" in problem and one.file.unsaved == {"days", "deals"}
+    assert one.look() == ({}, []) and one.file.unsaved == {"days", "deals"}
+    refusing[0] = False
+    assert one.look() == ({}, []) and one.on_disk() == {"started": False, "days": 9, "deals": False} and not one.file.unsaved
+
+
+def test_an_edit_does_not_undo_a_change_that_could_not_be_written(tmp_path):
+    one, refusing = refused_writes(tmp_path)
+    one.file.set("deals", False)
+    one.path.write_text(EDITED, encoding="utf-8")
+    refusing[0] = False
+    assert one.taken() == ({"days": 5}, []) and one.on_disk() == {"started": False, "days": 5, "deals": False}
+
+
+def test_a_change_that_could_not_be_written_is_written_at_the_end(tmp_path):
+    one, refusing = refused_writes(tmp_path)
+    one.file.set("days", 9)
+    refusing[0] = False
+    assert one.file.finish() == [] and one.on_disk()["days"] == 9
+
+
+@pytest.mark.parametrize("held_first", [True, False])
+def test_the_player_is_told_when_the_file_and_a_display_changed_the_same_setting(one, monkeypatch, held_first):
+    refused = Held(monkeypatch, one.path)
+    refused.on = held_first
+    if held_first:
+        one.file.set("days", 9)
+    one.path.write_text(EDITED, encoding="utf-8")
+    refused.on = False
+    changed, (problem,) = one.taken() if held_first else one.file.set("days", 9)
+    assert "days" in problem and "to 5" in problem and "9" in problem and "is used" in problem
+    assert changed == ({} if held_first else {"days": 9}) and one.on_disk()["days"] == 9
+    assert one.look() == ({}, [])
+
+
+@pytest.mark.parametrize("deleted", [True, False])
+def test_nothing_looks_saved_while_a_file_held_since_the_start_is_taken_in(tmp_path, monkeypatch, deleted):
+    """One write for all, also where the file lacks a setting."""
+    seen = []
+
+    def replace(source, target):
+        seen.append(one.file.unsaved)
+        os.replace(source, target)
+
+    one = One(tmp_path, "started: false\ndays: 3\n", replace=replace)
+    refused = Held(monkeypatch, one.path)
+    one.file.open()
+    one.file.set("days", 9)
+    refused.on = False
+    if deleted:
+        one.path.unlink()
+    one.taken()
+    assert seen == [{"days"}] and one.on_disk() == {"started": deleted, "days": 9, "deals": True}
+
+
+def test_what_is_not_saved_while_the_file_is_held_is_all_that_cannot_be_compared(one, monkeypatch):
+    """The file is held just after its reading: whether it has the values is not known."""
+    refused = Held(monkeypatch, one.path)
+    refused.on = False
+
+    def replace(source, target):
+        refused.on = True
+        raise PermissionError(errno.EACCES, "Permission denied")
+
+    one.file._replace = replace
+    one.file.set("days", 9)
+    assert one.file.unsaved == {"started", "days", "deals"}
+
+
+def test_a_damaged_file_that_cannot_be_moved_is_tried_again(one, monkeypatch):
+    refused = Held(monkeypatch, one.path)
+    one.file.set("days", 9)
+    refused.on = False
+    one.path.write_text("days: [\n", encoding="utf-8")
+    with monkeypatch.context() as stuck:
+        stuck.setattr(settings, "_move", lambda path, copy: (_ for _ in ()).throw(PermissionError("not allowed")))
+        assert one.taken() == ({}, []) and one.look() == ({}, [])
+        (problem,) = one.file.finish()
+        assert "could not be kept as" in problem and "not saved: days" in problem
+    assert one.path.read_text(encoding="utf-8") == "days: [\n" and one.alone()
+    one.look()
+    assert one.on_disk()["days"] == 9 and len(list(one.path.parent.glob("tester.broken-*.yaml"))) == 1
+
+
+def test_at_the_end_a_file_that_is_just_being_written_is_left_alone(one, monkeypatch):
+    refused = Held(monkeypatch, one.path)
+    one.file.set("days", 9)
+    refused.on = False
+    one.path.write_text("", encoding="utf-8")
+    (problem,) = one.file.finish(settle=lambda: one.path.write_text(EDITED, encoding="utf-8"))
+    assert "just being changed" in problem and "open in another program" not in problem
+    assert one.path.read_text(encoding="utf-8") == EDITED and one.alone()
+
+
+def test_at_the_end_the_two_looks_are_a_moment_apart(one, monkeypatch):
+    refused = Held(monkeypatch, one.path)
+    one.file.set("days", 9)
+    refused.on, one.pauses[:] = False, []
+    one.file.finish()
+    assert one.pauses == [settings.SETTLED]
+
+
+def test_at_the_end_another_error_is_named(one, monkeypatch):
+    refused = Held(monkeypatch, one.path)
+    one.file.set("days", 9)
+    refused.on = False
+    with monkeypatch.context() as wrong:
+        wrong.setattr(Path, "read_bytes", lambda path: (_ for _ in ()).throw(OSError(errno.EIO, "Input/output error")))
+        (problem,) = one.file.finish()
+    assert "Input/output error" in problem and "open in another program" not in problem
+
+
 def test_a_waiting_change_that_cannot_be_written_at_the_end_is_told_and_the_file_left(one, monkeypatch):
     refused = Held(monkeypatch, one.path)
     one.file.set("started", True)
@@ -314,7 +476,7 @@ def test_a_change_while_windows_holds_the_file(one):
 def test_a_healthy_file_is_not_set_aside_since_it_could_not_be_read_or_moved_before(one, monkeypatch):
     refused = Held(monkeypatch, one.path)
     with monkeypatch.context() as at_first:
-        at_first.setattr(os, "access", lambda path, mode: False)  # not allowed, which is no moment to wait out
+        at_first.setattr(platform, "may_not_read", lambda path, last: True)  # not allowed, which is no moment to wait out
         at_first.setattr(settings, "_move", lambda path, copy: (_ for _ in ()).throw(PermissionError("not allowed")))
         _, problems = one.file.set("deals", False)
         assert "it was not written" in problems[0] and one.pauses == []
@@ -554,4 +716,43 @@ def test_at_the_stop_the_plugins_save_first_and_held_files_wait_for_one_second_t
     close = host._plugins.close
     monkeypatch.setattr(host._plugins, "close", lambda: (done.append("plugins closed"), close()))
     host.stop()
-    assert len(names) > 1 and done[0] == "plugins closed" and sum(done[1:]) == pytest.approx(1.0)
+    assert len(names) > 1 and done[0] == "plugins closed" and 0.5 < sum(done[1:]) <= 1.0 + 1e-9
+
+
+def test_at_the_stop_writes_that_fail_share_the_same_second(tmp_path, monkeypatch):
+    pauses = []
+    monkeypatch.setattr(leafpeek.Host, "_pause", staticmethod(lambda seconds: None))
+    monkeypatch.setattr(leafpeek.Host, "_opening_pause", staticmethod(pauses.append))
+    host = leafpeek.Host(leafpeek.PushInput(), tmp_path / "player")
+    names = [plugin["name"] for plugin in host.view()["plugins"]]
+    for name in names:
+        host._files[name]._replace = lambda source, target: (_ for _ in ()).throw(PermissionError("not allowed"))
+        host._change(name, "started", False)
+    host.stop()
+    assert len(names) > 1 and 0.9 < sum(pauses) <= 1.0 + 1e-9
+
+
+def test_the_files_of_a_host_whose_thread_is_stuck_are_left_to_it(tmp_path, monkeypatch):
+    """Two threads would otherwise write one file."""
+    host = leafpeek.Host(leafpeek.PushInput(), tmp_path / "player")
+    monkeypatch.setattr(host, "_finish_settings", lambda: pytest.fail("the stuck thread may be using the files"))
+
+    class Stuck:
+        def is_alive(self):
+            return True
+
+        def join(self, seconds):
+            pass
+
+    monkeypatch.setattr(host, "_thread", Stuck())
+    host.stop()
+
+
+@pytest.mark.parametrize("given", ["font_set: windows\npictures_per_second: 2\n", None])
+def test_following_the_game_goes_on_when_only_the_letters_and_the_rate_are_not_known(monkeypatch, core, given):
+    from leafpeek.tools import following
+
+    core.write_text("font_set: windows\npictures_per_second: 2\n", encoding="utf-8")
+    if given is None:
+        Held(monkeypatch, core)
+    assert (following.font_set_setting(None), following.rate_setting()) == (("windows", 2) if given else ("auto", None))
