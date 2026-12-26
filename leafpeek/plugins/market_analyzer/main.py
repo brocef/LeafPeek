@@ -360,13 +360,13 @@ class Analyzer:
             raise wrong
 
     def _write(self, visit, finished: bool) -> None:
-        """The first part after the own shop's opening has no sales, since it was put up anew, and is stored as finished from the start: the next visit is compared
+        """The first part after the own shop's opening has no sales against the shop before, since it was put up anew, but only those seen in it, and is stored as finished from the start: the next visit is compared
         with it, whatever becomes of this one."""
         if visit.stocking:
             self.store.stocks(visit)
             return
         sales, was = compare(self.store.previous(visit) if visit.compared else None, visit.rows)
-        self.store.write(visit, finished or visit.opened, [] if visit.opened else sales, was)
+        self.store.write(visit, finished or visit.opened, visit.seen_sold() if visit.opened else sales, was)
 
     def step(self, state: State) -> None:
         """Takes in the shop of a new picture, once: the host sends its state more often than pictures are taken, and the plugin

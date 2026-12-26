@@ -412,7 +412,7 @@ class Store:
 
     def write(self, visit: Visit, finished: bool, sales: list[Sale], was: dict[tuple[str, float], float]) -> None:
         """Writes a visit with its listings, sales, checks (what was read of its equipment under the mouse) and slots (what each showed last), replacing what was written of it before. A sale's time is when the
-        visit began, the first sight of the shop since the visit it is compared with."""
+        visit began, the first sight of the shop since the visit it is compared with, or when it was seen (`Sale.time`)."""
         if self._read_only:
             raise sqlite3.OperationalError("this store was opened read-only")
         self._ask("select 1 from visits limit 1").fetchall()  # one that cannot be read takes no write either, and is waited for once, not twice
@@ -435,7 +435,7 @@ class Store:
                                  [(visit.number, r.name, r.id, r.category, r.price, r.per_bundle, r.count, int(r.sold), n, was.get((r.name, r.each)))
                                   for r, n in visit.rows.items()])
             self._db.executemany("insert into sales values (?, ?, ?, ?, ?, ?, ?)",
-                                 [(visit.number, s.name, s.id, s.category, s.each, s.items, visit.started) for s in sales])
+                                 [(visit.number, s.name, s.id, s.category, s.each, s.items, visit.started if s.time is None else s.time) for s in sales])
             self._db.executemany("""insert into checks (visit, name, item_id, price, per_bundle, stats, slots, improved, gender, type, read, ended, sold, slot)
                                  values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                                  [(visit.number, c.name, c.id, c.price, c.per_bundle, json.dumps(c.stats, ensure_ascii=False), c.slots, c.improved, c.gender,
