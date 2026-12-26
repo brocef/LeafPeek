@@ -69,8 +69,8 @@ SHARE_THE_POINTER = True
 # An item being dragged is drawn at half strength beside the hand, which is closed then: down and across from the hand's picture to the item's, as measured in
 # 32 pictures of the owner's Windows recording of 2026-12-22 (-5 and -4 down, -5 across, by the item). Its place is taken `AROUND` wider on every side.
 DRAGGED, AROUND, CARRIES = (-5, -5), 2, ("closed", "closed-thumb-out")
-# How many columns left and right of the inventory's window a hand is looked for whose item reaches a slot. With fewer than these, some places of the hand have
-# fewer than HAND_SEEN of its pixels in sight while its item lies over a count; with these none has. Both are inside the inventory's own frame.
+# How many columns left and right of the inventory's window a hand is looked for whose item reaches a slot. With none, some places of the hand have
+# fewer than HAND_SEEN of its pixels in sight while its item lies over a count; with 3 and 15 none has, and these are a pixel more. Both are inside the inventory's own frame.
 BESIDE = (4, 16)
 _WHOLE = object()  # the key of the note (`leafpeek.extend.Frame.notes`) of the pointer found in a picture: form, top, left
 

@@ -73,10 +73,14 @@ def test_the_pointer_s_black_outline_is_no_letter(name, left):
 @pytest.mark.parametrize("right", [-2, 0, 2])
 @pytest.mark.parametrize("over", [2, 4])
 def test_an_empty_slot_of_the_inventory_over_the_list_is_none_of_the_shop_s(monkeypatch, over, right, down, browser):
-    """It has the same colour and size, and a lighter frame. The rows under it are there, and are only not read."""
+    """It has the same colour, size and darker line at its left and top, as recorded (`fixtures/inventory-quiver-dragged-over-11.png`), but no line above it. The rows under
+    it are there, and are only not read."""
     monkeypatch.setattr(player_shop, "from_browser", lambda: browser)
     monkeypatch.setattr(slots, "from_browser", lambda: browser)
     pixels, its = whole_picture(*[item("Leaf", 5)] * 6, thumb=93), with_bar("middle", (0, 0), {})[:276, :184]  # an open inventory, whose first slot is at (0, 44)
+    for top in range(44, 44 + 6 * 34, 34):
+        for first in range(0, 5 * 36, 36):
+            its[top:top + slots.SIZE, first] = its[top, first:first + slots.SIZE] = EDGE
     x, y = AT[0] + SLOT[0] + right, AT[1] + SLOT[1] + over * PITCH - 44 + down
     pixels[y:y + its.shape[0], x:x + its.shape[1]] = its[:pixels.shape[0] - y]
     shop = player_shop.read_window(pixels[AT[1]:AT[1] + 420, AT[0]:AT[0] + 512])
