@@ -1,7 +1,7 @@
 # Plan: the world and the channel, read before the game and kept
 
 Work item: `leafpeek.work/2026-12-06-market-analyzer-…/2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session`.
-Written 2026-12-25 from `spec/spec.md`, and corrected the same day after its review (`plan/review-round-1.md`).
+Written 2026-12-25 from `spec/spec.md`, and corrected the same day after its review (`plan/review-round-1.md`). Part B was rewritten smaller after two more reviews (`spec/review-round-2.md`).
 
 ## Order
 
@@ -10,9 +10,9 @@ Written 2026-12-25 from `spec/spec.md`, and corrected the same day after its rev
 | A | reading the screen, `server`, the log line | steps 2 and 3 of `2026-12-25-hide-the-overlay-while-the-launcher-…` | by itself, second after that item |
 | C | the Market Analyzer uses the world | part A | by itself |
 | D | about 8 pictures a second while the channel screen is shown | part A | by itself |
-| B | the change-channel window, and `channel` | `tasks/change-channel.yaml` | last; the spec is revised first |
+| B | the change-channel window, and `channel` | nothing more: the recording is there, and the spec is revised | last |
 
-A, C and D need nothing from the owner. B also waits for the spec's first open question. The item stays open until B is done.
+A, C and D are merged. The item stays open until B is done. `tasks/change-channel-windows.yaml` checks B at 2560 × 1440; B does not wait for it.
 
 ## Part A
 
@@ -92,14 +92,72 @@ Then `check-rules`, `npm test`, `tests/test_reader_in_browser.py`, and the full 
 - **Proof:** criterion 13. Part A's limits in seconds stay as they are.
 - **Documentation Sync:** `docs/design.md` 6.5 and the release note.
 
-## Part B, once the recording is there
+## Part B
 
-8. Process `tasks/change-channel/` as `docs/recordings.md` says. Measure how the window, the change and the arrival look, beside the map changes of `map-change-1` to `-4`.
-9. Revise the spec, sections 5 and 8, with criteria, and post a new QA plan.
-10. Build it, lay `channel` over the snapshot, let the Market Analyzer take it, and delete the task.
+Rewritten 2026-12-25 from the smaller spec (sections 10 to 15). Each step is a commit of its own, tests first. Changed at its acceptance: only the map's names are compared, rule 3 is 1.5 seconds, and `WITH_BOX` is a commit of its own (11a). Before step 12 a player sees nothing new, but for the log and the map's name under an announcement.
 
-If the recording shows that a change of channel cannot be told from a map change, and the window need not be opened for it, `channel` stays unoffered. That is then brought to the owner.
+Expected size: about 250 lines of code and 350 of tests.
+
+### 8. The log's line about an unknown world
+
+- **Files:** `leafpeek/engine/loop.py` (`_place`), `tests/test_whereabouts.py`.
+- Today one picture with the cells but no name writes it. Now `_place` only remembers that the name was missing, and forgets it once a name is read.
+- The line is written when the channel screen is gone and no name was read since it came. Still once a run.
+- **Proof:** criterion 24. This step can be merged by itself.
+
+### 9. The map's title
+
+- **Files:** `leafpeek/builtin/minimap.py`, `tests/test_minimap.py`. About 25 lines.
+- Where the "WORLD" button is not found in the game's own pictures, look for it at half its brightness (each value halved and rounded down). `state` knows the two buttons beside it at half brightness too.
+- No value for the title's drawing: it differs under the pointer's hand, so only names are compared.
+- **It changes what others get:** `map` and `minimap_edge` exist during announcements too, so the overlay's dock then stands beside the minimap. The documents say so, and a test shows it for the dock.
+- **Proof:** criterion 21. It is useful by itself and can be merged by itself.
+
+### 10. The window's reader
+
+- **Files:** new `leafpeek/builtin/templates/change-channel.png` (the title and "WINDIA"), new `leafpeek/builtin/change_channel.py`, new `tests/test_change_channel.py`. About 110 lines.
+- A panel and a reader, as the shops have, so the halved picture, the pictures in parts and a browser's colours come with it. Its value is the world and the current channel, not announced.
+- The host always names this panel as needed, as the status bar.
+- **Proof:** criteria 14 and 15, also with the pictures doubled, and as Chrome sends them from both systems.
+
+### 11. How long the channel is kept
+
+- **Files:** `leafpeek/engine/whereabouts.py`, `leafpeek/engine/loop.py`, `tests/test_whereabouts.py`, `tests/whereabouts_sessions.py`. About 70 lines.
+- One function says bright, dark or no look, from the status bar's place. `Whereabouts` gets that, the title, the map and the window's reading, and holds the four rules of section 12.
+- The channel's 1.25 seconds in play have a clock of their own, which a picture sent again and a minimized window do not move. The world's clock stays as it is.
+- The line that ends the channel by `fills` goes for play.
+- The made-up evenings learn titles, portals, changes, refusals, the Cash Shop, minimizing, and a change beside a portal with Up held.
+- **Proof:** criteria 16 to 20, and all of part A's.
+
+### 11a. Less time with the box
+
+- **Files:** `leafpeek/engine/whereabouts.py`, `tests/test_whereabouts.py`.
+- `WITH_BOX` becomes 0.6 for the channel. `_leave` uses it for the world too, which keeps 1.25.
+- **Proof:** part A's criteria 1 to 6 are run first. If they do not hold with it, it stays 1.25 and the implement round says so.
+
+### 12. `channel` is offered
+
+- **Files:** `leafpeek/engine/loop.py` (`_values`, the event), `leafpeek/host/host.py` (the view's values), `leafpeek/tools/events.py`, `leafpeek/plugins/debugger/main.py`, `leafpeek/plugins/market_analyzer/main.py` (`context`), `visits.py` (`see`), and their tests. About 45 lines.
+- The Debugger remembers the world that it named last.
+- `see` takes the context's channel as it is, also None, when the shop was out of sight since the last look. Otherwise it only fills in a missing one, as now.
+- When the window is read after a time without a channel, the visits since the last possible change get that channel too. `Whereabouts` knows that moment. Left out if it needs more than about 30 lines.
+- The tests that say "channel" is not offered are turned round. The others pass unchanged.
+- **Proof:** criteria 22 and 23.
+
+### 13. Documentation Sync for part B
+
+| File | What |
+|---|---|
+| `docs/design.md` | 6.5 the window and the title under an announcement; 7.4 the four rules; 7.5 the event |
+| `docs/plugins.md`, `docs/displays.md` | `channel`, and that it is absent after each change until the window is opened |
+| `docs/compatibility.md` | the spec's table in section 14; "Untested" where it says "expected" |
+| `docs/privacy.md` | the change-channel window is read |
+| `docs/bundled-plugins.md` | "Where" |
+| the item's release note | "New", and "For plugin authors" |
+| Capabilities | `reading/world-and-channel` with the gaps of section 15, and those `capabilities.yaml` names |
+
+Then `check-rules`, `npm test`, `tests/test_reader_in_browser.py`, and the full suite once on each computer. Delete `tasks/change-channel.yaml`, and sort its recording as `docs/recordings.md` says.
 
 ## Verification
 
-What tests cannot show: that the log's channel is the one the player is on, checked by the owner in the game's own window (the QA plan).
+What tests cannot show: that the channel offered is the one the player is on, checked by the owner in the game's own window. The QA plan is posted anew with step 13.

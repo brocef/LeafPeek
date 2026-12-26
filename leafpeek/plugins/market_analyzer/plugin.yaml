@@ -1,7 +1,7 @@
 title: Market Analyzer
 short_title: Market
 command: [python, main.py]
-events: []
+events: [whereabouts_changed]
 reads: [player_shop, descriptions]
 groups:  # what a display can hide; the plugin works out what stands beside a row in every combination of them
   deals: {description: "How far each price is from what the item sold for (\"-\": too few sold), and what a hovered scrolled item costs to make."}

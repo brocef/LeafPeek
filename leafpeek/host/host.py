@@ -48,7 +48,7 @@ MOST_WANTED = 500  # items' icons a display may ask for in one message
 SURFACES = ("window", "monitor", "browser")  # the kinds of share that displays know, in the browser's words: a window, a whole screen, a tab
 ODD_SURFACES = 5  # how many other kinds are logged and kept, since a page can say another one with each picture
 LONGEST_TYPED = 200  # letters a display may pass on from an `input` part
-ALWAYS_READ = frozenset({"status_bar", "minimap"})  # the panels that are read whoever needs them
+ALWAYS_READ = frozenset({"status_bar", "minimap", "change_channel"})  # the panels that are read whoever needs them
 # What the view's `values` can hold, by the game state's own names.
 STATUS_BAR_VALUES = ("level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max", "character_name", "character_name_folded", "job")
 
@@ -399,7 +399,7 @@ class Host:
                 for owner, file in self._files.items() if (unsaved := file.unsaved)}
 
     def _status_bar_values(self, now: float) -> dict[str, dict[str, Any]]:
-        """The status bar's values, the map's name and the world (`server`, read before play), each with how many whole seconds ago it was last accepted, or None when it was accepted from the
+        """The status bar's values, the map's name, the world and the channel (`server` and `channel`, kept while they are out of sight), each with how many whole seconds ago it was last accepted, or None when it was accepted from the
         newest picture. One not read since this character's play began is left out, and so is the level while the EXP was accepted
         without one (design 7.2). It does not go by `visible`, which says that a value was read, not that it was accepted: an EXP can
         be read and refused, and a level can be accepted without being read.
@@ -411,7 +411,7 @@ class Host:
         newest = self.engine.state.picture_time
         values = self.engine.state.snapshot()
         found = {}
-        for name in (*STATUS_BAR_VALUES, "map", "server"):
+        for name in (*STATUS_BAR_VALUES, "map", "server", "channel"):
             if (accepted := values.get(name)) is not None:
                 current = newest is not None and accepted.read_at >= newest
                 value = accepted.value.name if name == "map" else accepted.value  # a `Map`, or a `MapTitle` that several maps share

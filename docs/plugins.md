@@ -208,7 +208,11 @@ plugin.run()
   `stats` before using an entry, and use `descriptions` when you need to know the item.
 - `state.values["server"].value` is the world the player chose at login, `"Windia"` or `"Zenith"`. It is read on "Select a world/channel" and kept through play, so its `visible` is always `False`, and `read_at` is from before the game: go by its
   being there. It is missing when LeafPeek was started after the login, at a window size where that screen is not known ([compatibility.md](compatibility.md)), for a world that LeafPeek does not know, and whenever it could be another one by now.
-  It stays when the character changes. The event `whereabouts_changed` tells when it became known or was lost, with `server` (`None` when lost) and `channel`. The channel is always `None` for now, since LeafPeek cannot tell yet when a player changes it in the game.
+  It stays when the character changes.
+- `state.values["channel"].value` is the channel, a whole number from 1. It comes from the login, and from the game's window "Change Channel" whenever the player opens it; `visible` is `True` only while that window shows it, and not while the mouse is over another channel's button there. **It is absent after each change of channel until the player opens that window again,**
+  and whenever the channel could have changed: after the Cash Shop, a minimized game, a portal inside one map, a death that leads back to the same town, or a change of map while no map name reads. So a plugin must do without it.
+- The event `whereabouts_changed` tells when the world or the channel became known, changed or was lost, with `server` and `channel` (`None` when lost). A portal that keeps both gives none. `leafpeek.helpers.whereabouts.said(event.data, world)` puts it in words.
+  `since` is the time, on the clock of `state.now` and `read_at`, from which on the character was on this channel for certain: what your plugin noted after it was on that channel too. It is `None` when the channel is not known, and after a login.
 - In `equipment_numbers`, `mouse` of the first entry is where the mouse points, x and y in the reader's area in pixels of the interface, or `None` when the
   pointer's hand was not found where the description puts it, and always from a browser's pictures. Missing from an older LeafPeek.
 - In both `descriptions` and `equipment_numbers`, `at_edge` is `True` when the game may have moved the description away from the mouse,
@@ -225,7 +229,7 @@ plugin.run()
 
 ## What your plugin reads
 
-LeafPeek always reads the status bar and the minimap. It reads the other panels only while a plugin that is on needs them. `reads` in `plugin.yaml` says which ones yours needs:
+LeafPeek always reads the status bar, the minimap and the window "Change Channel". It reads the other panels only while a plugin that is on needs them. `reads` in `plugin.yaml` says which ones yours needs:
 
 ```yaml
 reads: [player_shop, descriptions]
@@ -235,6 +239,7 @@ reads: [player_shop, descriptions]
 |---|---|---|
 | `status_bar` (always read) | `level`, `exp`, `exp_percent`, `hp`, `hp_max`, `mp`, `mp_max`, `job`, `character_name`, `character_name_folded` | `exp_progress`, `level_up`, `died`, `revived` and `stint_started`, among others |
 | `minimap` (always read) | `map`, `minimap_edge` | `value_changed:map` |
+| `change_channel` (always read): the window "Change Channel" | `channel_window`, what the open window shows; take `server` and `channel` instead, which are kept while they can be right | `whereabouts_changed` |
 | `gain_messages` | `gain_lines`, `gain_unread` | `exp_received`, `mesos_gained`, `item_gained`, `item_not_in_table` |
 | `shop`: an NPC's shop | `shop` | `new_item`, with `inventory`, `descriptions` and `gain_messages` |
 | `player_shop` | `player_shop` | |
@@ -245,8 +250,9 @@ reads: [player_shop, descriptions]
 - **`reads: []`** is for a plugin that needs nothing but its events, the status bar and the minimap. **`reads: all`** is for one that uses everything.
 - **Without the line everything is read** while your plugin is on, so a plugin from before it misses nothing. The same holds for a name that LeafPeek does not know. The log and the web page's Overview then say so, by your plugin's name.
 - **Items in the inventory get their names** from NPC shops and descriptions, where a picture does not come with LeafPeek. A plugin that goes by those names also names `shop` and `descriptions`, as the Progression Tracker does.
+- **The map is read during announcements too.** While one runs across the top of the game, `map` and `minimap_edge` stay as they are, and a map that the player comes to is told as always. A minimized minimap has no name then, and in a browser's pictures the minimap is not found.
 - **You still know that a window is open.** `state.areas` has the place of each open panel, needed or not. The `reason` of an area whose panel nobody needs is `not_needed`, and `state.values` has nothing of it.
-- **The world is always read.** `server` and the event `whereabouts_changed` come from the screen before the game, not from a panel, so `reads` need not name anything for them.
+- **The world and the channel are always read.** `server`, `channel` and the event `whereabouts_changed` come from the screen before the game and from the window "Change Channel", so `reads` need not name anything for them.
 - **Try your plugin alone,** with all others off. While another one is on, a panel that you forgot to name can be read for that one.
 
 ## Parts that do not read

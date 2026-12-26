@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 
 from leafpeek import extend
-from leafpeek.builtin import before_play, descriptions, gain_messages, inventory, minimap, player_shop, shop, status_bar, world_channel
+from leafpeek.builtin import before_play, change_channel, descriptions, gain_messages, inventory, minimap, player_shop, shop, status_bar, world_channel
 from leafpeek.engine.analysis import NOT_NEEDED, ReadArea, UnreadPart, analyse, panels_by_name
 from leafpeek.engine.asking import Asking
 from leafpeek.engine.before_play import BeforePlay
@@ -26,7 +26,7 @@ from leafpeek.engine.reading_status import WAITING, PictureRate, ReadingStatus
 from leafpeek.engine.samples import Samples, ValueSamples
 from leafpeek.engine.state import Accepted, Event, GameState
 from leafpeek.engine.subscriptions import Subscription, Subscriptions
-from leafpeek.engine.whereabouts import Whereabouts
+from leafpeek.engine.whereabouts import Look, Whereabouts, bright
 from leafpeek.extend import Extension, Reading
 from leafpeek.helpers import Helper
 from leafpeek.platform.base import CaptureReason, GameWindow
@@ -34,7 +34,7 @@ from leafpeek.tables.seen import LearnedPictures, SeenItems
 
 log = logging.getLogger("leafpeek")
 BUILT_IN_EXTENSIONS = (status_bar.EXTENSION, gain_messages.EXTENSION, shop.EXTENSION, player_shop.EXTENSION, inventory.EXTENSION, descriptions.EXTENSION,
-                       minimap.EXTENSION)
+                       minimap.EXTENSION, change_channel.EXTENSION)
 FAILING = 3.0  # seconds without pictures, for no visible reason, before saying so
 # The reasons for no picture that may pass by themselves. The engine's notice waits `FAILING` on them before saying so, and
 # `state.reading` waits just as long before saying "no picture", so that the two change on the same observation.
@@ -164,10 +164,12 @@ class Engine:
         self._explained = False
         self._rate = PictureRate()
         self._before_play = BeforePlay()
-        self._whereabouts = Whereabouts()
+        self._whereabouts = Whereabouts(twice=browser)
         self._at_channels = False  # the last picture showed "Select a world/channel"
         self._hurrying = False  # the input was asked for more pictures (`_hurry`)
         self._unknown_world = False  # whether the log said that a world's name could not be read
+        self._logged: int | None = None  # the channel that the log named since the window "Change Channel" was opened
+        self._named: bool | None = None  # whether a name was read since the channels came; None while none was looked for
         self._keep = keep_last_picture
         self._kept: KeptPicture | None = None
         self._picture_time: float | None = None  # when the newest picture was taken, on the frame input's clock
@@ -289,7 +291,7 @@ class Engine:
                 self._asking.seen(seen.time, (seen.pixels.shape[1], seen.pixels.shape[0]), seen.parts, areas, self._panel_of, lost)
         # The status bar's panel was found, also when its level does not read, or something covers the badge by which it is found
         game = "level_badge" in areas or "level" in readings_seen and readings_seen["level"].reason == "covered"
-        events += self._place(seen, self._before_play.see(seen, game), game)
+        events += self._place(seen, self._before_play.see(seen, game), game, readings_seen)
         events += self._explain(seen)
         with extend._reading_as(self._browser, used):  # a helper can ask for the letters of the picture too
             events += self._helpers.run(seen.time, events)
@@ -314,22 +316,43 @@ class Engine:
         self._subscriptions.publish(events)
         return events
 
-    def _place(self, seen: Observation, book: np.ndarray | None, game: bool) -> list[Event]:
-        """Follows the world and the channel that the player chooses before play (design 6.5 and 7.4). `book`: the picture, when it shows a screen before
-        play. The channel is only written to the log: how a change of channel in the game looks is not known, so in play it may be another one."""
+    def _place(self, seen: Observation, book: np.ndarray | None, game: bool, readings: Mapping[str, Reading]) -> list[Event]:
+        """Follows the world and the channel that the player chooses before play, and the channel in play (design 6.5 and 7.4). `book`: the picture, when it shows a
+        screen before play."""
         known = seen.pixels is None or before_play.book_known(seen.pixels)
         fills = seen.pixels is None or before_play.grid_known(seen.pixels)  # 2560 x 1440 is also a whole screen, on which the game can have another size
         shown = None if book is None else world_channel.read(book)
         if seen.pixels is not None:
             self._at_channels = fills and shown is not None and shown.screen == "channels"  # the world alone needs no more pictures
-        if shown is not None and shown.grid and shown.world is None and not self._unknown_world:
-            self._unknown_world = True
-            log.info("the world's name on the channel screen cannot be read: LeafPeek does not know this world yet, or something covers the name")
+        if shown is not None and shown.grid:
+            self._named = bool(self._named or shown.world is not None)
+        elif seen.pixels is not None and (seen.parts is None or seen.parts.places is None) and not (shown is not None and shown.scroll):  # the channels are gone
+            if self._named is False and not self._unknown_world:  # one picture without the name says nothing: something may have covered it for a moment
+                self._unknown_world = True
+                log.info("the world's name on the channel screen cannot be read: LeafPeek does not know this world yet, or something covers the name")
+            self._named = None
         where = self._whereabouts
-        before = where.server
-        if where.see(seen, shown, game, known, fills):
+        before = where.server, where.channel
+        if (window := readings.get("channel_window")) is not None and window.reason == "not_open":
+            self._logged = None
+        if where.see(seen, shown, game, known, fills, self._look(seen, readings)):
             log.info("world %s, %s", where.server, "chosen at login; which channel could not be told" if where.channel is None else f"channel {where.channel} chosen at login")
-        return [] if where.server == before else [self._game.make("whereabouts_changed", seen.time, False, {"server": where.server, "channel": None})]
+        elif where.in_window and where.channel != self._logged:  # once for each time it is opened, also when the mouse on a button hides the channel meanwhile
+            self._logged = where.channel
+            log.info("channel %s, from the change-channel window", where.channel)
+        if (where.server, where.channel) == before:
+            return []
+        since = None if where.channel is None else where.since
+        return [self._game.make("whereabouts_changed", seen.time, False, {"server": where.server, "channel": where.channel, "since": since})]
+
+    @staticmethod
+    def _look(seen: Observation, readings: Mapping[str, Reading]) -> Look | None:
+        """What a picture shows of play, for the channel (`Whereabouts`). The readings are this picture's own, not those accepted before."""
+        light = None if seen.pixels is None or seen.again else bright(seen.pixels, seen.parts)
+        if light is None:
+            return None
+        title, window = (found.value if (found := readings.get(name)) is not None else None for name in ("map", "channel_window"))
+        return Look(light, None if title is None else (title.street, title.name), window)
 
     def _hurry(self, on: bool) -> None:
         """Asks the input for more pictures while the player chooses a channel (design 6.5), when that begins and when it ends. `stop` can come from
@@ -342,9 +365,12 @@ class Engine:
             self._frames.hurry(None)
 
     def _values(self) -> Mapping[str, Accepted]:
-        """What programs read: the game state's values, and the world beside them, which neither another character nor an identity check ends."""
+        """What programs read: the game state's values, and beside them the world and the channel, which no identity check ends."""
         values, where = self._game.snapshot(), self._whereabouts
-        return values if where.server is None else MappingProxyType({**values, "server": Accepted(where.server, where.read_at, False)})
+        known = {} if where.server is None else {"server": Accepted(where.server, where.read_at, False)}
+        if where.channel is not None:
+            known["channel"] = Accepted(where.channel, where.channel_at, where.in_window)
+        return MappingProxyType({**values, **known}) if known else values
 
     def _keep_picture(self, seen: Observation, used: str, readings_seen: Mapping[str, Any], readings: Mapping[str, Any],
                       areas: Mapping[str, ReadArea]) -> None:

@@ -84,7 +84,7 @@ events: ["value_changed:map"]
 reads: []
 ```
 
-`reads` names the panels of the game that it takes values from, beside the status bar and the minimap, which are always read ([plugins.md](plugins.md#what-your-plugin-reads)).
+`reads` names the panels of the game that it takes values from, beside the status bar, the minimap and the window "Change Channel", which are always read ([plugins.md](plugins.md#what-your-plugin-reads)).
 
 `main.py`:
 

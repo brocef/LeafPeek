@@ -13,11 +13,13 @@ from leafpeek.engine.inputs import Observation
 from leafpeek.engine.loop import Engine
 from leafpeek.engine.state import Event
 from leafpeek.frames import data
+from leafpeek.helpers import whereabouts
 from leafpeek.platform import Platform
 from leafpeek.tools.following import Show, add_arguments, follow_game, follow_recording, font_set_setting, rate_setting
 
 
-def describe(event: Event) -> str:
+def describe(event: Event, world: str | None = None) -> str:
+    """`world`: the one known before an event `whereabouts_changed`."""
     d = event.data
     if event.kind == "value_changed":
         old = d["old"] or {}
@@ -32,17 +34,20 @@ def describe(event: Event) -> str:
         "capture_resumed": lambda: f"pictures are back after {d['length']:.1f} s",
         "identity_check_started": lambda: "checking whether this is still the same character",
         "identity_check_ended": lambda: f"check finished: {d['outcome'].replace('_', ' ')}",
-        "whereabouts_changed": lambda: "the world is not known any more" if d["server"] is None else f"world {d['server']}",
+        "whereabouts_changed": lambda: whereabouts.said(d, world),
         "problem": lambda: f"problem: {d['text']}",
     }[event.kind]()
 
 
 def _show(out: TextIO) -> Show:
-    engine = Engine()
+    engine, world = Engine(), None
 
     def show(seen: Observation, start: float, font_set: str) -> None:
+        nonlocal world
         for event in engine.process(seen, font_set):
-            print(f"{event.time - start:7.1f} s  {describe(event)}", file=out, flush=True)
+            print(f"{event.time - start:7.1f} s  {describe(event, world)}", file=out, flush=True)
+            if event.kind == "whereabouts_changed":
+                world = event.data["server"]
 
     return show
 

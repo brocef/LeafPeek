@@ -1,6 +1,7 @@
 [
   {"panel": "status_bar", "shown_as": "Status bar", "keys": ["level_badge", "exp_text", "hp_text", "mp_text", "name_text", "name_folded_text", "job_text"]},
   {"panel": "minimap", "shown_as": "Minimap", "keys": ["minimap"]},
+  {"panel": "change_channel", "shown_as": "Change channel", "keys": ["change_channel"]},
   {"panel": "gain_messages", "shown_as": "Gain messages", "keys": ["gain_lines"]},
   {"panel": "inventory", "shown_as": "Inventory", "keys": ["inventory", "inventory_part"]},
   {"panel": "shop", "shown_as": "NPC shop", "keys": ["shop"]},

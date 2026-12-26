@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+import change_channel_screens
 import numpy as np
 
 from leafpeek.builtin.descriptions import WHITE
@@ -20,12 +21,13 @@ from test_shop_row_covered import AT, npc
 from test_status_bar import exp_on_the_bar, frame_with
 
 SIZE = (1280, 720)  # of the made pictures, with the interface at its normal size
-SHOP_AT, INVENTORY_AT, DESCRIPTION_AT = (400, 60), (1000, 60), (20, 200)
+SHOP_AT, INVENTORY_AT, DESCRIPTION_AT, CHANNELS_AT = (400, 60), (1000, 60), (20, 200), (360, 100)
 ROWS = (row("Moon Rock", 33333, 18), row("Blue Moon", 1111, 5))
 MESSAGES = ("You received EXP (+11)", "You have gained mesos (+1380)")
 # The panel of each piece that `scene` can draw, and a value read from it. A description is drawn alone, without the windows under it.
-PANELS = {"status_bar": "exp", "gain_messages": "gain_lines", "minimap": "map", "inventory": "inventory", "player_shop": "player_shop", "shop": "shop",
+PANELS = {"status_bar": "exp", "gain_messages": "gain_lines", "minimap": "map", "change_channel": "channel_window", "inventory": "inventory", "player_shop": "player_shop", "shop": "shop",
           "descriptions": "descriptions"}
+WITH_THE_CHANNELS = ("status_bar", "gain_messages", "minimap", "change_channel")
 WITH_A_PLAYER_SHOP = ("status_bar", "gain_messages", "minimap", "inventory", "player_shop")
 WITH_AN_NPC_SHOP = ("status_bar", "gain_messages", "minimap", "inventory", "shop")
 WITH_A_DESCRIPTION = ("status_bar", "gain_messages", "minimap", "descriptions")
@@ -40,7 +42,7 @@ def paste(pixels: np.ndarray, piece: np.ndarray, at: tuple[int, int]) -> None:
 
 
 def scene(shown: Iterable[str], bar: str = "level-41", exp: str | None = None, rows=ROWS, counts=None, messages=MESSAGES, name: str = "Iron Ore", shop_at=SHOP_AT,
-          inventory_at=INVENTORY_AT, description_at=DESCRIPTION_AT, size=SIZE) -> np.ndarray:
+          inventory_at=INVENTORY_AT, description_at=DESCRIPTION_AT, channels_at=CHANNELS_AT, size=SIZE) -> np.ndarray:
     """A picture in which these panels are open. `exp` is the bar's EXP text, at level 41, in place of that of `bar`. `messages`: the newest first, each its text, or that
     and how strong it still is."""
     shown = set(shown)
@@ -49,6 +51,8 @@ def scene(shown: Iterable[str], bar: str = "level-41", exp: str | None = None, r
         pixels = frame_with(bar, *size).pixels.copy() if exp is None else exp_on_the_bar(exp, "crossover", *size)
     if "minimap" in shown:
         paste(pixels, minimap_bar("Victoria Road", "Kerning City")[:24, :330], (0, 0))
+    if "change_channel" in shown:
+        paste(pixels, change_channel_screens.window(28), channels_at)
     if "inventory" in shown:
         window = inventory_window("middle", (0, 0), {0: "1", 6: "44", 12: "700"} if counts is None else counts)[:276, :194]
         paste(pixels, window, inventory_at)

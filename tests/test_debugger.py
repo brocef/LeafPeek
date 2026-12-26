@@ -151,13 +151,19 @@ def test_the_last_events_are_listed():
     assert len(rows) == 5 and rows[0] == "   2 s ago  level_up  old 41, new 42"
 
 
-def test_the_world_is_told_in_words():
+def test_the_world_and_the_channel_are_told_in_words(monkeypatch):
+    """Only what changed (criterion 22), also when the event that named the world has left the list."""
+    monkeypatch.setattr(main, "world", None)
     last.clear()
-    for number, world in enumerate(("Windia", None)):
-        plugin.receive({"type": "event", "event": {"kind": "whereabouts_changed", "stint": 1, "time": float(number), "sequence": number, "data": {"server": world, "channel": None}}})
+    for number, (world, channel) in enumerate((("Windia", 27), ("Windia", None), ("Windia", 18), (None, None), ("Zenith", None), ("Zenith", 9))):
+        data = {"server": world, "channel": channel, "since": None}
+        plugin.receive({"type": "event", "event": {"kind": "whereabouts_changed", "stint": 1, "time": float(number), "sequence": number, "data": data}})
+        if number == 0:
+            assert [r.parts[0] for r in noticed(last, 1.0)] == ["   1 s ago  world Windia, channel 27"]
     rows = [r.parts[0] for r in noticed(last, 5.0)]
     last.clear()
-    assert rows == ["   4 s ago  the world is not known any more", "   5 s ago  world Windia"]
+    assert rows == ["   0 s ago  channel 9", "   1 s ago  world Zenith", "   2 s ago  the world is not known any more", "   3 s ago  channel 18",
+                    "   4 s ago  the channel is not known any more"]
 
 
 def test_the_debugger_is_told_about_the_events_it_lists():
@@ -864,7 +870,7 @@ def test_a_value_not_visible_is_drawn_as_remembered():
 def test_every_label_names_the_values_it_uses(name):
     names, label, _, _ = LABELS[name]
     sample = {"level": 42, "character_name": "Somebody", "job": "Bandit", "hp": 1, "hp_max": 2, "mp": 3, "mp_max": 4, "exp": 5,
-              "exp_percent": 6.0, "map": {"street": "Street", "name": "Map", "id": None}}
+              "exp_percent": 6.0, "map": {"street": "Street", "name": "Map", "id": None}, "channel_window": {"server": "Windia", "channel": 18}}
     label({n: sample[n] for n in names})
     for missing in names:
         with pytest.raises(KeyError):

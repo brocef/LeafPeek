@@ -1,4 +1,4 @@
-"""LeafPeek reads only the panels that somebody needs, and always the status bar and the minimap. The others are still looked for (work item
+"""LeafPeek reads only the panels that somebody needs, and always the status bar, the minimap and the window "Change Channel". The others are still looked for (work item
 2026-12-24-leafpeek-reads-only-what-a-running-plugin-or-an-open-page-needs-and-the-debugger-is-off-until-the-player, part 2)."""
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ from test_samples import frame as unread_name
 from test_samples import kept, twice
 from test_shop_row_covered import AT, npc
 
-ALWAYS = frozenset({"status_bar", "minimap"})
+ALWAYS = frozenset({"status_bar", "minimap", "change_channel"})
 FIVE = frozenset(PANELS) - ALWAYS  # those that are read only while somebody needs them
 NEEDS = {"everything but a player's shop": FIVE - {"player_shop"}, "a player's shop and descriptions": {"player_shop", "descriptions"}, "nothing": set(),
          "messages alone": {"gain_messages"}, "all": FIVE}
@@ -47,7 +47,7 @@ sizes = pytest.mark.parametrize("drawn", [lambda pixels: pixels, doubled], ids=[
 
 def everything(shown=tuple(PANELS), **more):
     """A picture in which every panel is open and reads, or these."""
-    at = {"size": (1900, 1000), "shop_at": (300, 60), "inventory_at": (1500, 60), "description_at": (40, 600)}
+    at = {"size": (1900, 1000), "shop_at": (300, 60), "inventory_at": (1500, 60), "description_at": (40, 600), "channels_at": (420, 620)}
     pixels = scene(set(shown) - {"shop"}, **at | more)
     if "shop" in shown:
         paste(pixels, npc("Leaf", "Apple")[AT[1]:AT[1] + 376, AT[0]:AT[0] + 461], (900, 60))
@@ -474,7 +474,7 @@ def test_the_very_first_picture_is_read_by_what_is_needed_too(tmp_path, ran, cap
     caplog.set_level(logging.INFO, "leafpeek")
     host = DrivenHost(PushInput(), tmp_path, reads=(), checking=True)
     host.start()
-    assert "what is read: status_bar, minimap; not read, since no plugin that is on needs it: gain_messages, shop, " in caplog.text
+    assert "what is read: status_bar, minimap, change_channel; not read, since no plugin that is on needs it: gain_messages, shop, " in caplog.text
     assert picture(host, ran) == read_by(())
     host.stop()
 

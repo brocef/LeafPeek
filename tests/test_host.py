@@ -819,6 +819,19 @@ class _State:
         return self._values, self._looked
 
 
+def test_the_dock_stands_beside_the_minimap_during_an_announcement_too(tmp_path):
+    """The overlay puts its dock at `minimap_right`, which was missing for as long as an announcement ran across the top."""
+    from conftest import make_window
+    from test_minimap import announced, full
+
+    pixels, found = full("Dungeon", "Ant Tunnel IV"), []
+    for number, one in enumerate((pixels, announced(pixels), announced(pixels))):
+        host = leafpeek.Host(PushInput(), tmp_path / str(number // 2))  # the last one sees nothing but the announcement
+        host.engine.process(Observation(100.0, make_window(one.shape[1], one.shape[0]), one, None))
+        found.append((host.view()["minimap_right"], host.view()["areas"]["minimap"]))
+    assert found[0][0] is not None and found[0] == found[1] == found[2]
+
+
 def test_the_view_holds_areas_the_minimap_s_right_edge_and_notices_with_tones(tmp_path):
     """The new overlay layout's criterion 15: `areas` are the engine's rectangles, `minimap_right` the minimap area's x plus its
     edge times its scale (none without either), and `notices` each with a tone; `notice` stays for older displays."""
@@ -904,13 +917,19 @@ def test_the_view_says_whether_the_game_is_before_play(tmp_path):
         assert host.view()["before_play"] is before
 
 
-def test_the_view_has_the_world_that_was_chosen(tmp_path):
+def test_the_view_has_the_world_and_the_channel_that_were_chosen(tmp_path):
     host = leafpeek.Host(frames := PushInput(), tmp_path)
     for pixels in (login_screens.channels(27), login_screens.channels(27, box=True), login_screens.characters(), frame_with("level-41").pixels):
         frames.submit(pixels)
         host.engine.process(frames.poll())
     values = host.view()["values"]
-    assert values["server"] == {"value": "Windia", "age": 0} and values["level"]["value"] == 41 and "channel" not in values
+    assert values["server"] == {"value": "Windia", "age": 0} and values["channel"] == {"value": 27, "age": 0} and values["level"]["value"] == 41
+    for _ in range(2):  # black, and the game again on a map without a name: the player can be on another channel
+        frames.submit(np.zeros((768, 1366, 3), np.uint8))
+        host.engine.process(frames.poll())
+    frames.submit(frame_with("level-41").pixels)
+    host.engine.process(frames.poll())
+    assert "channel" not in host.view()["values"] and host.view()["values"]["server"]["value"] == "Windia"
 
 
 def _reads(host, frames, width=64):

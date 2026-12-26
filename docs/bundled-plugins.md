@@ -5,7 +5,7 @@ outlined on the game, and each part that does not read, with the reason. It is o
 
 [plugins.md](plugins.md) says how to use the overlay and its settings, and how to write a plugin of your own.
 
-**What is read for each.** LeafPeek always reads the status bar and the minimap, and the rest only while a plugin that is on needs it:
+**What is read for each.** LeafPeek always reads the status bar, the minimap and the window "Change Channel", and the rest only while a plugin that is on needs it:
 
 - **Progression Tracker:** the gain messages, the inventory, NPC shops and item descriptions. The last two give the things in the inventory their names.
 - **Market Analyzer:** players' shops and item descriptions.
@@ -65,6 +65,8 @@ Equipment that takes no scrolls is priced by its name, like other items. A name 
 While it does not know your world, an open shop has the prices of the world in which LeafPeek saw its seller before. If that does not tell, and while no shop is open, the prices are of the world in which you last visited a shop with the world known.
 A shop that it visited without knowing the world counts for the world in which it saw that seller at another time. If it never did, the shop counts in both, and if it saw that name in both worlds, in none.
 The list of recorded items names those of both worlds, and the newest listings are of both.
+**Each shop is recorded with its channel,** where LeafPeek knows it: from the login, or from the game's window "Change Channel" when you open it. After you change the channel, open that window once more. The shops you visited since the change then get the channel too, if you did not leave the game's screen meanwhile.
+
 Once shops of both worlds are recorded, the web page says from which world its prices are, and `(assumed)` where that is only the last one known. The newest listings then name each shop's world, or `World ?`. The overlay does not name it.
 
 Each of these can be hidden: open Settings on the game, choose the Market Analyzer, and turn off Deals, Values, Own prices or Checks. Its web page and its records stay the same.

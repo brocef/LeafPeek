@@ -21,7 +21,7 @@ LOCK_FILES = {"package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-loc
 IGNORED = ["node_modules/x", "web/library/node_modules/x", "web/library/dist/x", "web/next-check/.next/x", "web/next-check/next-env.d.ts"]
 EXPORTS = {".", "./reader", "./overlay", "./share", "./styles.css", "./look.css", "./look.json", "./mark.svg"}
 # The panels in the order the Overview lists them (the parent spec's "What is read").
-PANEL_ORDER = ["status_bar", "minimap", "gain_messages", "inventory", "shop", "player_shop", "descriptions"]
+PANEL_ORDER = ["status_bar", "minimap", "change_channel", "gain_messages", "inventory", "shop", "player_shop", "descriptions"]
 HEX_COLOUR = re.compile(r"#(?:[0-9A-Fa-f]{8}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{3})\b")
 LEFT_OUT = {"node_modules", "dist"}  # folders the hex check does not read, wherever they are
 

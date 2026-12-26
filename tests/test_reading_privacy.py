@@ -13,6 +13,7 @@ import dataclasses
 import types
 import typing
 
+from leafpeek.builtin.change_channel import ChannelWindow
 from leafpeek.builtin.descriptions import LABELS, Description, Equipment, EquipmentNumbers, Stat
 from leafpeek.builtin.gain_messages import GainLine
 from leafpeek.builtin.inventory import Inventory, Slot
@@ -52,6 +53,7 @@ VALUES = {
     "map": {Map: {"id": OWN, "name": OWN, "street": OWN, "region": OWN, "town": OWN},
             MapTitle: {"street": OWN, "name": OWN, "ids": OWN, "id": OWN}},
     "minimap_edge": OWN,
+    "channel_window": {ChannelWindow: {"server": OWN, "channel": OWN}},
 }
 
 
