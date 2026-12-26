@@ -14,10 +14,11 @@ That was a decision of ours. The owner's wish of 25 December replaces it.
 
 1. An open description removes and shortens no label.
 2. A row that is surely there and not known has a `?` until it reads.
+3. A row that LeafPeek read before, and that surely still stands there, is known (round 2).
 
 ## Non-goals
 
-- **Which covered rows are remembered** stays as it is. It belongs to `2026-12-24-on-the-game-s-overlay-the-market-analyzer-keeps-the-labels-of-rows-that-something-covers-if-a-count-speaks`. See "Open decisions".
+- Changing what the overlay's own memory (`covered.remember`) or the web page's (`RememberedShop`) keeps.
 - Moving, shrinking or fading labels over a description.
 - The web page.
 
@@ -47,6 +48,46 @@ Otherwise nothing is drawn.
 **It cannot be taken for `-`:** it stands alone, where `-` has a price beside it unless Values are off.
 
 **Which switch hides it:** it stands in place of the percent and the prices, which nearly every row has. So it goes only when both Deals and Values are off. Own prices and Checks do not matter, since most rows have neither.
+
+### Rows that the web page still knows (round 2)
+
+The overlay's own memory forgets a covered row after one picture in which the scroll bar does not read. The web page's memory does not. So round 1 showed `?` beside rows read a moment before.
+
+Now such a place has the labels of the page's row (`_from_page`), at once, without the wait of the `?`. A price beside a wrong row is worse than a `?`, so all of these must hold:
+
+- the seller is known;
+- a row reads in this picture, or an open description explains why none does (`_description_over_all`, split off from `_all_covered`);
+- the scroll bar reads whole in this picture and names the page on which the row is remembered;
+- the bar read too when the row was read (`RememberedRow.by_bar`, new). Else only the rows beside it said which page that was, and a page not seen before can look alike;
+- nothing says that the page or the shop was perhaps left since (`left`).
+
+**For the labels alone.** What is stored, checked or compared, and the verdict, never come from such a row. Its check and price group are those of the slot where it is remembered.
+
+**It counts in the shop's line of deals.** That line counts the percents that stand beside the rows. Else it would fall from 6 to 4 while six stand there.
+
+**Known limit:** a row that the seller takes out while the rows below it are covered is not noticed until one of them reads. The overlay's own memory has the same limit.
+
+### What the stored pictures say
+
+All pictures in the data folder were searched. 2374 show a player's shop; they were played in order through round 1 and round 2.
+
+| | Round 1 | Round 2 |
+|---|---|---|
+| places with a `?` | 526, in 190 pictures | 74, in 48 pictures |
+| covered places with labels from the page's memory | 0 | 505 |
+
+- **Of the 505, none is wrong.** 440 read the same just before and just after. For 65 the place never read again on that page. All 65 were looked at, and what is still in sight of the row agrees each time.
+- **The 74 that are left:** 36 rows were never read, 30 are of a page left since, and for 8 the scroll bar does not read.
+
+### The item of 24 December
+
+`2026-12-24-on-the-game-s-overlay-the-market-analyzer-keeps-the-labels-of-rows-that-something-covers-if-a-count-speaks` is done by this. Of 1327 covered places whose row the web page knows, 664 had their labels before and 1169 have them now. The other 158 are meant:
+
+- 72 lie under the game's window that asks for a price;
+- 50 are of a page left since;
+- 36 have the scroll bar unread. 35 of them read the same before and after, but nothing in the picture itself proves the page. The labels go there, and `?` comes after its 0.3 seconds.
+
+Its two questions: an old label looks like a new one, since only certain rows are taken; and a label may lie over a description, as the owner said on 25 December.
 
 ### Does it flicker?
 
@@ -115,6 +156,7 @@ Counted on stored pictures with a description of equipment open, with the labels
 
 **Changed, with the same name:**
 
+- `test_market_remembered.py`: `test_what_is_stored_and_what_is_drawn_on_the_game_never_come_from_a_remembered_row` is now `test_nothing_but_a_label_comes_from_a_remembered_row`.
 - `test_market_groups.py`: `test_the_hovered_piece_of_the_own_shop_keeps_its_name_beside_its_listed_value` and `test_the_hovered_row_says_at_once_what_the_hover_was_good_for` expect all words at each height of the mouse. `test_a_percent_never_stands_alone_above_the_price_of_the_clean_average_piece` is about the lines of the cost to make.
 - `test_market_unread_seller.py`: `test_rows_of_the_first_shop_never_stand_beside_the_second` allows a `?` beside a covered row.
 - `test_market_row_values.py`: `test_no_values_on_the_verdict_below_a_description` has the lines below the description, where they meet labels.
@@ -134,12 +176,17 @@ Each has a test in `tests/test_market_labels_stay.py`.
 7. It stands in the own shop and in one whose seller does not read, and never on the "To sell" dialog.
 8. It stands on the middle of its row, inside the shop's window.
 9. It keeps off the lines of the cost to make.
+10. One picture without the scroll bar takes no label away once the bar reads again. The labels are those of the row as it was last read.
+11. No label comes from the page's memory while the scroll bar does not read or names another place.
+12. None of a page or a shop that was perhaps left: `?` instead.
+13. None of a row that was read only while the scroll bar did not.
+14. A deal that stays beside its row counts in the shop's line.
+15. The check is that of the slot where the row is remembered.
+16. The verdict takes no price from the page's memory. `tests/test_market_remembered.py` shows the same for all that is stored.
 
 ## Open decisions
 
-1. **Rows that the web page still knows.** The overlay forgets covered rows after one picture in which the scroll bar does not read, and the page does not. In the Mac recording all 476 places that were there and unknown were known to the page. In Chrome's pictures it was 66 of 163.
-   So today the owner sees `?` for items that LeafPeek has read a moment before. Taking the page's rows (`RememberedShop`) for the labels leaves no `?` at all in the Mac recording, and 36 in place of 79 in Chrome's. It is a small change. It is not built here, since the labels have no sign that says "from before", which is the question of the item of 24 December.
-2. **The place of the labels over a description,** above.
+1. **The place of the labels over a description,** above.
 
 ## Risks
 
