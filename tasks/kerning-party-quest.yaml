@@ -1,0 +1,12 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The recording goes to tasks/kerning-party-quest/ in the data folder.
+# Wanted: any picture of Kerning City's party quest, of which there is none: the map's name, the Coupon in its slot, whether a gain message
+# tells of it, and the numbers that Cloto asks for. The plugin's first version does without it.
+title: "Kerning City's party quest: Cloto and the coupons"
+work: leafpeek.work/2026-12-13-party-quester-a-plugin-that-shows-every-party-member-s-count-of-a-party-quest-s-items/2026-12-26-party-quester-the-player-s-own-count
+kind: recording        # recording or capture
+platform: any          # mac, windows or any
+amount: 1              # how many results finish the task
+seconds: 120           # the longest one recording lasts
+instructions: |
+  In the first stage, ask Cloto how many coupons you need. Then pick up a few with the Etc tab open, and point at them.

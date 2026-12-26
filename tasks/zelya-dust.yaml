@@ -1,0 +1,10 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The capture goes to tasks/zelya-dust/ in the data folder.
+# Wanted: how many Glowing Dust the stage needs. OSMS's data does not have it, and no guide may be the source (the owner, 2026-12-26).
+title: "The Dimlit Path: how many Zelya wants"
+work: leafpeek.work/2026-12-13-party-quester-a-plugin-that-shows-every-party-member-s-count-of-a-party-quest-s-items/2026-12-26-party-quester-the-player-s-own-count
+kind: capture          # recording or capture
+platform: any          # mac, windows or any
+amount: 1              # how many results finish the task
+instructions: |
+  Capture Zelya's words in The Dimlit Path that say how many Glowing Dust she wants.

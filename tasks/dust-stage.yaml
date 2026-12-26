@@ -1,0 +1,12 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The recording goes to tasks/dust-stage/ in the data folder.
+# Wanted: whether the game tells of a party quest's item in a gain message, how the number changes in the slot as dust comes and goes, and
+# that the description names the slot. The three captures of 2026-12-13 are single pictures and show none of it.
+title: "The Dimlit Path: picking up Glowing Dust"
+work: leafpeek.work/2026-12-13-party-quester-a-plugin-that-shows-every-party-member-s-count-of-a-party-quest-s-items/2026-12-26-party-quester-the-player-s-own-count
+kind: recording        # recording or capture
+platform: any          # mac, windows or any
+amount: 1              # how many results finish the task
+seconds: 90            # the longest one recording lasts
+instructions: |
+  In The Dimlit Path, with the Etc tab open, point at your Glowing Dust, then pick up a few more. Then drop some for your leader.
