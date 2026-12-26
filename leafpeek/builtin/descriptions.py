@@ -52,9 +52,6 @@ UNDER_GLOW = 25
 # The tip of the item's own picture can stand solid under the letters, as with Crescent Polearm. The letters stand on row 9; below it only
 # tails reach. White from this row down that touches no ink above is then no letter, except the last pixel of a "y" and of the Mac's ")".
 BELOW_LETTERS = 10
-# How far each channel may be off a name's colour for ink that a stronger glow covers. It is not read: it only says that a name goes on. The
-# box itself is always farther off, at most 92 in green and 90 in red (`TINTED`), whatever is behind it.
-STILL_INK = 130
 BESIDE, OWNER = 238, 24  # how far apart two descriptions are, and how much lower a name is below the owner's
 ABOVE_NAME = 13  # the rows of a box above its name, without the owner's line (291 descriptions from Chrome and 69 of the Mac's recordings, 2026-12-24)
 LINE = range(112, 190)  # rows in which the white line can be, below "Untradable" and the like
@@ -253,8 +250,9 @@ def _name(area: np.ndarray, told: list[tuple[int, str]] | None = None, sent: np.
     (`UNDER_GLOW`), and then without what stands loose under the letters (`_without_tip`). So is one with near-coloured pixels in it or just
     after it, since a glow can leave a shorter name of the tables ("Orange" of "Orange Striped Trainer") or make a "j" an "i".
 
-    A further look takes only a name of the tables, and none after which the line goes on. It has all the ink above row 10 that the first look
-    has, so its name is never a shorter one. Where none is taken, the first look's answer stands, and so does what it `told`."""
+    A further look takes only a name of the tables, and a white one only where nothing can hide a next word (`_goes_on`). An orange one always
+    has its end, the "(+N)". A further look has all the ink above row 10 that the first look has, so its name is never a shorter one. Where
+    none is taken, the first look's answer stands, and so does what it `told`."""
     name = _name_in(area, told)
     known = name is not None and (items.known(name[0]) or _own_name(name[0]))
     seen = area if sent is None else sent
@@ -262,7 +260,7 @@ def _name(area: np.ndarray, told: list[tuple[int, str]] | None = None, sent: np.
         return name
     for picture in _looks(_without_glow(seen)):
         again = _name_in(picture, known_only=True)
-        if again is not None and not _goes_on(seen, again):
+        if again is not None and (again[1] or not _goes_on(seen, again[3])):
             return again
     return name
 
@@ -301,18 +299,18 @@ def _without_tip(near: np.ndarray, fewest: int) -> np.ndarray:
     return out
 
 
-def _goes_on(area: np.ndarray, name: tuple[str, int, str | None, int]) -> bool:
-    """Whether ink that a stronger glow covers follows this name, or the picture ends there, so that it may be only the beginning of one. The
-    column after the name can hold its last letter's soft edge; a column of ink from top to bottom is the box's border."""
-    after = area[:NAME_HEIGHT, name[3] + 1:name[3] + GAP + 1]
-    if after.shape[1] < GAP:
+def _goes_on(area: np.ndarray, end: int) -> bool:
+    """Whether a next word may stand after a name that ends before this column: something other than the box's own colour is there, such as ink
+    under a stronger glow, the pointer's hand or another window, or the picture ends. The first column can hold the last letter's soft edge.
+    Below the letters the tip of the item's picture may stand. After the box's border, one column wide, nothing of the name can come."""
+    after = area[:NAME_HEIGHT, end:end + GAP + 1]
+    if after.shape[1] <= GAP:
         return True
-    colour = ORANGE if name[1] else WHITE
-    if extend.from_browser():
-        ink = _is(colours.in_inks(after, (N_STILL_ORANGE if name[1] else N_STILL_WHITE,)), colour)
-    else:
-        ink = within(after, colour, STILL_INK)
-    return bool((ink[:BELOW_LETTERS].any(axis=0) & ~ink.all(axis=0)).any())
+    other = ~_tinted(after, NEAR_TINT)
+    border = other[:, :-1].all(axis=0) & ~other[:, 1:].any(axis=0)
+    border[:max(BORDER_FROM - end, 0)] = False
+    until = int(np.argmax(border)) if border.any() else GAP + 1
+    return bool(other[:BELOW_LETTERS, 1:until].any())
 
 
 def _without_glow(area: np.ndarray) -> np.ndarray:
@@ -328,7 +326,7 @@ def _name_in(area: np.ndarray, told: list[tuple[int, str]] | None = None, known_
         ink = _first_line(area, colour, NAME_HEIGHT)
         if ink is None:
             continue
-        texts = every = _all(14, ink)
+        texts = every = _all(14, ink) if len(ink) == NAME_HEIGHT else ()  # fewer rows where the picture ends inside the name
         # Only real names are kept when the caller asks, when a point and a comma look alike (several readings), and always with the windows letters,
         # which are learned from few pictures (a misread name would be learned as a new item). The name is checked without its
         # (M), (F) and (+N), or whole for the few items whose own name ends in "(M)" or "(F)".
@@ -701,8 +699,6 @@ def _white_line_boxes(pixels: np.ndarray) -> list[tuple[int, int]] | None:
 N_WHITE, N_CREAM, N_ORANGE, N_MORE = Ink(WHITE, 9, 60), Ink(CREAM, 4, 55), Ink(ORANGE, 3, 170), Ink(MORE, 3, 55)
 # Under a glow (`_without_glow`): in brightness the letters' soft edges were 49 or more off white in all but one of 253 names from Chrome, and 25 or more off orange in all 81
 N_WHITE_UNDER_GLOW, N_ORANGE_UNDER_GLOW = Ink(WHITE, UNDER_GLOW, 60), Ink(ORANGE, 10, 170)
-# As `STILL_INK`, in brightness: the box itself is at most 96 bright, white 255 and orange 176.
-N_STILL_WHITE, N_STILL_ORANGE = Ink(WHITE, 130, 170), Ink(ORANGE, 50, 170)
 N_GREY, N_CAN, N_CANNOT = Ink(NOT_NEEDED, 3, 38), Ink(CAN, 3, 140, redder=True), Ink(CANNOT, 3, 38)
 # For finding a box whose dot is covered, where missing one is the danger (the worn item beside it would be read for it) and one too many
 # only reads nothing: as far off as these inks were at any start, over the most colourful ground. The box lets no ground be as bright.
@@ -715,7 +711,7 @@ DOT_BLUER = 30  # how much more blue than red each pixel of the dot has at least
 MOST_COLOURED = 6000  # of every ninth pixel, how many may be the dot's before the whole picture is tested instead (`_may_have_dots`)
 AROUND_DOT, FEWEST_AROUND = 12, 9  # of the 12 pixels beside the dot in its 5 x 5, how many are at least that far from it in brightness
 DOT_MARGIN, DOT_TINT = (6, 90), 0.3  # the rows below the dot in which the box's left margin must have its tint, and the least part of them
-NEAR_TINT = 6  # how much wider `TINTED` is for a browser's picture, where the box's margin and its edge are looked for
+NEAR_TINT = 6  # how much wider `TINTED` is for a browser's picture, where the box's margin and its edge are looked for, and after a name (`_goes_on`)
 
 
 def _in_exact_colours(box: np.ndarray, off: int) -> np.ndarray:

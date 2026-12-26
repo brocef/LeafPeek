@@ -14,10 +14,19 @@ from leafpeek import extend
 from leafpeek.builtin import descriptions as d
 from leafpeek.engine.analysis import analyse
 from leafpeek.frames import pictures
-from test_descriptions import picture
+import test_descriptions
 
 CROP = Path(__file__).parent / "fixtures" / "glowing-name" / "dark-seraphim.png"
 GLOW = (200, 90, 105)  # the glow's own colour in these made pictures: it takes less of the blue than of the rest, as the real one
+
+
+def picture(*names):
+    """A drawn description on the box's own colour, which the game always shows around a name."""
+    pixels = test_descriptions.picture(*names)
+    box = pixels[190:420, 300:540]
+    ground = ~d._is(box, d.DOT, d.WHITE, d.ORANGE)
+    box[ground] = np.random.default_rng(2).integers((55, 0, 0), (130, 88, 86), (ground.sum(), 3))
+    return pixels
 
 
 def real():
@@ -155,6 +164,55 @@ def test_nor_in_a_browser_s_picture(system):
     assert found["descriptions"].value is None and [one.name for one in found["equipment_numbers"].value] == [None]
 
 
+def glow(pixels, x):
+    pixels[200:213, x:540] = np.round(0.3 * pixels[200:213, x:540] + 0.7 * np.array(GLOW))
+
+
+def hand(pixels, x):
+    pixels[204:230, x:x + 20] = 0
+    pixels[205:229, x + 1:x + 19] = 255
+
+
+def window(pixels, x):
+    pixels[150:300, x:700] = (170, 150, 140)
+
+
+def pale_window(pixels, x):
+    pixels[150:300, x:700] = 255
+
+
+COVERS = pytest.mark.parametrize("cover", [glow, hand, window, pale_window])
+
+
+@COVERS
+@pytest.mark.parametrize("letters", ["crossover", "windows"])
+@pytest.mark.parametrize("name, end", [("Orange Striped Trainer", "Orange"), ("Dark Avenger (F)", "Dark Avenger")])
+def test_a_name_is_not_taken_where_something_covers_the_line_after_it(cover, name, end, letters):
+    token = extend._FONT_SET.set(letters)
+    try:
+        pixels, wide = glowing(name, d.WHITE, 0.04), d._bold(14).draw(end, start=0).shape[1]
+    finally:
+        extend._FONT_SET.reset(token)
+    cover(pixels, 309 + wide + 3)
+    assert read(pixels, letters)[0] == []
+
+
+@COVERS
+@pytest.mark.parametrize("system", SENDERS)
+def test_nor_is_it_in_a_browser_s_picture(cover, system):
+    pixels = glowing("Orange Striped Trainer", d.WHITE, 0.1)
+    cover(pixels, 362)
+    found = analysed(through_browser(pixels[100:400, 200:700], *LINED_UP, seed=3, noise=1.0, system=system), [d.EXTENSION], LINED_UP, "crossover")[1]
+    assert found["descriptions"].value is None and [one.name for one in found["equipment_numbers"].value] == [None]
+
+
+def test_an_orange_name_is_taken_with_its_end_whatever_follows():
+    """It is taken with its closing "(+N)" alone, so nothing of it can be missing."""
+    pixels = glowing("Dark Avenger (F) (+12)", d.ORANGE, 0.04)
+    window(pixels, 309 + d._bold(14).draw("Dark Avenger (F) (+12)", start=0).shape[1] + 3)
+    assert read(pixels) == ([("Dark Avenger", 12, "F")], [])
+
+
 def test_a_further_look_takes_no_name_that_the_picture_s_edge_may_cut():
     line = glowing("Orange Striped Trainer", d.WHITE, 0.04, rows=slice(0, 13), across=slice(9, d.WIDTH))[200:, 300:]
     assert d._name(line)[0] == "Orange Striped Trainer"
@@ -231,11 +289,48 @@ def test_a_tip_beside_the_name_s_end_is_no_next_word():
     assert read(pixels) == ([("Iron Ore", 0, None)], [])
 
 
-def test_the_box_s_border_after_a_name_is_no_next_word():
-    """The border shows what is behind the box, here something less than white."""
-    pixels = glowing("Iron Ore", d.WHITE, 0.04)
-    pixels[190:240, 366] = 200
-    assert read(pixels) == ([("Iron Ore", 0, None)], [])
+def with_border(name, border):
+    """The border shows what is behind the box. After it comes one column of the box's colour, and then the game."""
+    pixels = glowing(name, d.WHITE, 0.04)
+    pixels[190:240, 300 + border:302 + border] = [[200] * 3, (90, 40, 40)]
+    pixels[190:240, 302 + border:330 + border] = 180
+    return pixels
+
+
+@pytest.mark.parametrize("name", ["Crossbow Attack Scroll: Greater", "Red-Dotted Feathered Bandana", "Cape Magic Def. Scroll: Lesser"])
+def test_nothing_after_the_box_s_border_is_a_next_word(name):
+    """These end 0, 3 and 10 columns before it."""
+    assert read(with_border(name, d.BORDER_FROM)) == ([(name, 0, None)], [])
+
+
+def test_a_column_where_no_border_can_stand_may_hide_a_next_word():
+    assert read(with_border("Iron Ore", 68)) == ([], [("name", "letters_unread")])
+
+
+def test_a_window_where_the_border_can_stand_may_hide_a_next_word():
+    """The border is one column wide."""
+    name = "Red-Dotted Feathered Bandana"
+    pixels = with_border(name, d.BORDER_FROM)
+    pixels[150:300, 300 + d.BORDER_FROM:700] = (170, 150, 140)
+    assert read(pixels) == ([], [("name", "letters_unread")])
+
+
+@pytest.mark.parametrize("system", SENDERS)
+def test_the_box_s_brightest_colour_hides_nothing_in_a_browser_s_picture(system):
+    """What the browser sends for it is a little beyond the box's own colours."""
+    pixels = glowing("Dark Avenger (F)", d.WHITE, 0.1)
+    box = pixels[190:420, 300:540]
+    box[box.max(-1) < 131] = [high for _, high in d.TINTED]
+    sent = through_browser(pixels[100:400, 200:700], *LINED_UP, seed=3, noise=1.0, system=system)
+    assert not d._tinted(sent[100:110, 220:232]).all()
+    found = analysed(sent, [d.EXTENSION], LINED_UP, "crossover")[1]
+    assert [(one.name, one.gender) for one in found["descriptions"].value or ()] == [("Dark Avenger", "F")]
+
+
+@pytest.mark.parametrize("rows", [7, 10, 12])
+@pytest.mark.parametrize("colour", [d.WHITE, d.ORANGE])
+def test_a_box_whose_name_the_picture_s_lower_edge_cuts_has_no_name(rows, colour):
+    assert read(picture(("Iron Ore", colour))[:200 + rows]) == ([], [("name", "letters_unread")])
 
 
 def test_a_tip_of_one_pixel_is_left_out_too():
