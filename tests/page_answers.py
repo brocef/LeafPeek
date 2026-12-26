@@ -39,7 +39,7 @@ class Page:
     def __init__(self, files, server, said, steps):
         self.address = f"http://127.0.0.1:{server.server_port}/"
         self._files, self._said, self._steps = files, said, steps
-        self._visit, self._browser, self._log, self._began = 0, None, None, 0.0
+        self._visit, self._browser, self._ended, self._log, self._began = 0, None, None, None, 0.0
 
     @contextlib.contextmanager
     def visit(self, program, profile, log=None, gently=False):
@@ -55,13 +55,17 @@ class Page:
         try:
             yield browser
         finally:
+            hung = gently
             if gently:
-                with contextlib.suppress(subprocess.TimeoutExpired):  # one that hangs is killed, so that the test can say why it failed
+                with contextlib.suppress(subprocess.TimeoutExpired):  # told below, unless the test failed already and says why
                     browser.terminate()
-                    browser.wait(20)
+                    hung = browser.wait(20) is None
             browser.kill()
             browser.wait(20)
             watching.join()
+            self._ended, self._browser = browser.returncode, None  # on Windows the programs that a browser started end only once nobody holds it any more
+        if hung:
+            pytest.fail(f"Visit {number}: the browser did not end within 20 seconds after it was asked to")
 
     def get(self, timeout):
         """The page's next answer: its address and what it holds. Fails the test when none comes within `timeout` seconds."""
@@ -90,7 +94,7 @@ class Page:
                 lines += ["Before it:", *(f"  {at:.1f} s {what}" for _, at, what in steps[-1 - BEFORE:-1])]
         else:
             lines.append("It told no step.")
-        code = self._browser.poll()
+        code = self._ended if self._browser is None else self._browser.poll()
         lines.append(f"The browser: still ran, {time.monotonic() - self._began:.1f} s after its start" if code is None else f"The browser: ended with exit code {code}")
         wrote = self._log.read_text(encoding="utf-8", errors="replace").strip()
         lines.append(f"The end of what it wrote, from {self._log}:\n{wrote[-END:]}" if wrote else "It wrote nothing.")
