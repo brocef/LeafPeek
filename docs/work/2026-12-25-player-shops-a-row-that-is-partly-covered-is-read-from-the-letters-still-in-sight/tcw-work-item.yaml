@@ -1,6 +1,5 @@
 tcw-version: 4.4.2
-title: 'Player shops: a row that is partly covered is read from the letters still
-  in sight'
+title: 'Player shops: a price is read when only its end, "esos", is covered'
 stage: plan
 priority: medium
 effort: medium

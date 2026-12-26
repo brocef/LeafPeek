@@ -69,8 +69,8 @@ Gaps: 'Only the six visible rows: the scroll bar tells whether the list''s first
   have at most one column of its own in the ink''s colour left of its other colours
   (the pointer''s hand and an item''s description, as measured). Ink right against
   a cover is first taken as that column and, only when the line then cannot be read,
-  as the text''s own last column: so a shortened name''s last dot, or a price''s last
-  "s", right against a cover with no outline (an item''s description box) is read,
+  as the text''s own last column: so a shortened name''s last dot, or a price''s
+  "m", right against a cover with no outline (an item''s description box) is read,
   while a whole name''s last letter right against any cover leaves the line unread.
   This rests on the dot being the only character with a dot-like column between two
   empty ones in both font sets, and on no item name holding "..". A count partly under
