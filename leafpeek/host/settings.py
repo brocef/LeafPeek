@@ -505,11 +505,11 @@ class File:
         """What the file holds under names that are no setting of this version."""
         return self._extras
 
-    def open(self, tries: int = held.TRIES) -> list[str]:
+    def open(self, tries: int = held.TRIES, sleep: Callable[[float], object] | None = None) -> list[str]:
         """At start: makes a missing file, or reads it and adds what it lacks. When another program holds the file, `held_back` is true: the defaults
-        hold until it can be read, and a plugin is off, since the player may have turned it off."""
+        hold until it can be read, and a plugin is off, since the player may have turned it off. `sleep` is for the pauses here, if not the file's own."""
         try:
-            data, error = self._read(tries)
+            data, error = self._read(tries, sleep)
         except held.StillHeld:
             self.held_back, stays = True, ""
             if "started" in self.values:
@@ -611,7 +611,7 @@ class File:
         self._waiting = {}
         return self._changes(before), problems + self._save()
 
-    def _catch_up(self, data: bytes | None) -> list[str]:
+    def _catch_up(self, data: bytes | None, tries: int = 1) -> list[str]:
         """Once the file is free: takes in what it holds, puts the displays' changes on top and writes them. While they cannot be written they go on waiting,
         and only what is wrong in the file itself is told: that they are not saved yet was said before."""
         problems = self._open(data) if self.held_back else []
@@ -621,20 +621,20 @@ class File:
                 problems = problems + found
             for name, value in self._waiting.items():
                 self._put(name, value)
-            self._save(tries=1)
+            self._save(tries)
             if not self.unsaved:
                 self._waiting = {}
         return problems
 
-    def finish(self) -> list[str]:
+    def finish(self, tries: int = held.TRIES, sleep: Callable[[float], object] | None = None) -> list[str]:
         """At the end: writes the changes that still wait, if the file is free now, and says which are not saved."""
         if not self._waiting:
             return []
         try:
-            data, error = self._read(held.TRIES)
-            self._sleep(SETTLED)
+            data, error = self._read(tries, sleep)
+            (sleep or self._sleep)(SETTLED)
             if not error and self._read() == (data, ""):  # the same at two looks, as in `check`
-                self._catch_up(data)
+                self._catch_up(data, 3)
         except held.StillHeld:
             pass
         return [f"{self.label} is open in another program; not saved: {', '.join(self._waiting)}"] if self._waiting else []
@@ -671,10 +671,10 @@ class File:
         self.unsaved = frozenset(self._waiting)  # every other value comes from the file now, or is the default of one it lacks
         return problems, missing
 
-    def _read(self, tries: int = 1) -> tuple[bytes | None, str]:
+    def _read(self, tries: int = 1, sleep: Callable[[float], object] | None = None) -> tuple[bytes | None, str]:
         """What the file holds, None for a missing one, and why it cannot be read. `StillHeld` when another program has it open."""
         try:
-            return held.read(self.path, tries, self._sleep), ""
+            return held.read(self.path, tries, sleep or self._sleep), ""
         except FileNotFoundError:
             return None, ""
         except held.StillHeld:
@@ -691,6 +691,7 @@ class File:
         if error:
             self._broken = True
         elif data is None:
+            self._broken = False  # nothing is left to keep a copy of
             return []
         elif data != self._known or self._broken:  # `_broken` may be of an earlier look, which could not read the file at all
             changed, self._known = data != self._known, data

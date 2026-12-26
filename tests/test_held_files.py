@@ -16,6 +16,7 @@ from held_file import Held, held_by_windows
 from leafpeek import cli, held
 from leafpeek.frames import data
 from leafpeek.host import settings
+from leafpeek.host.driven import DrivenHost
 from leafpeek.tables.seen import SeenItems
 
 only_windows = pytest.mark.skipif(os.name != "nt", reason="only Windows refuses a file that another program has open for itself alone")
@@ -257,6 +258,41 @@ def test_a_waiting_change_is_written_at_the_end(one, monkeypatch):
     assert one.file.finish() == []
 
 
+def test_the_last_write_is_tried_as_often_as_any_other(tmp_path, monkeypatch):
+    refusing = [False, False]  # how the first two tries end
+
+    def replace(source, target):
+        if refusing:
+            refusing.pop()
+            raise PermissionError(errno.EACCES, "Permission denied")
+        os.replace(source, target)
+
+    one = One(tmp_path, replace=replace)
+    one.file.open()
+    refused = Held(monkeypatch, one.path)
+    one.file.set("days", 9)
+    refused.on = False
+    assert one.file.finish() == [] and one.on_disk()["days"] == 9
+
+
+def test_a_change_is_written_when_the_damaged_file_it_waited_for_is_deleted(one, monkeypatch):
+    one.path.write_text("days: [\n", encoding="utf-8")
+    assert "cannot be read" in one.taken()[1][0]
+    refused = Held(monkeypatch, one.path)
+    one.file.set("days", 9)
+    one.path.unlink()
+    refused.on = False
+    one.taken()
+    assert one.on_disk() == {"started": False, "days": 9, "deals": True} and not one.file.unsaved
+
+
+def test_a_change_after_a_damaged_file_was_deleted_is_written_at_once(one):
+    one.path.write_text("days: [\n", encoding="utf-8")
+    one.taken()
+    one.path.unlink()
+    assert one.file.set("days", 9) == ({"days": 9}, []) and one.on_disk()["days"] == 9
+
+
 def test_a_waiting_change_that_cannot_be_written_at_the_end_is_told_and_the_file_left(one, monkeypatch):
     refused = Held(monkeypatch, one.path)
     one.file.set("started", True)
@@ -445,7 +481,7 @@ def test_items_says_in_one_line_that_the_list_is_held(learned, monkeypatch, caps
 
 
 def test_a_plugin_that_the_player_turned_off_does_not_start_while_its_file_is_held(tmp_path, monkeypatch):
-    monkeypatch.setattr(leafpeek.Host, "_pause", staticmethod(lambda seconds: None))
+    monkeypatch.setattr(leafpeek.Host, "_opening_pause", staticmethod(lambda seconds: None), raising=False)
     file = tmp_path / "player/settings/plugins/progression_tracker.yaml"
     leafpeek.Host(leafpeek.PushInput(), tmp_path / "player")  # makes the files
     file.write_text(file.read_text(encoding="utf-8").replace("started: true", "started: false"), encoding="utf-8")
@@ -478,7 +514,7 @@ def test_a_change_that_waits_for_a_held_file_is_saved_when_leafpeek_stops(tmp_pa
 
 def test_no_host_is_made_while_the_core_s_file_is_held(tmp_path, monkeypatch):
     """The defaults would delete pictures the player keeps, fetch icons and record, against what the file says."""
-    monkeypatch.setattr(leafpeek.Host, "_pause", staticmethod(lambda seconds: None))
+    monkeypatch.setattr(leafpeek.Host, "_opening_pause", staticmethod(lambda seconds: None), raising=False)
     leafpeek.Host(leafpeek.PushInput(), tmp_path / "player")
     Held(monkeypatch, tmp_path / "player/settings/core.yaml")
     with pytest.raises(held.StillHeld, match="your settings"):
@@ -487,10 +523,35 @@ def test_no_host_is_made_while_the_core_s_file_is_held(tmp_path, monkeypatch):
 
 def test_several_held_files_wait_for_one_second_together(tmp_path, monkeypatch):
     pauses = []
-    monkeypatch.setattr(leafpeek.Host, "_pause", staticmethod(pauses.append))
+    monkeypatch.setattr(leafpeek.Host, "_opening_pause", staticmethod(pauses.append), raising=False)
     leafpeek.Host(leafpeek.PushInput(), tmp_path / "player")
     files = sorted((tmp_path / "player/settings/plugins").glob("*.yaml"))
     for file in files:
         Held(monkeypatch, file)
     host = leafpeek.Host(leafpeek.PushInput(), tmp_path / "player")
     assert len(files) > 1 and sum(pauses) == pytest.approx(1.0) and not any(plugin["on"] for plugin in host.view()["plugins"])
+
+
+def test_a_driven_host_is_made_though_the_core_s_file_is_held_for_a_moment(tmp_path, monkeypatch):
+    """Its steps never wait, but making it may: tries with no time between them would all fall into the same moment."""
+    pauses = []
+    monkeypatch.setattr(leafpeek.Host, "_opening_pause", staticmethod(pauses.append), raising=False)
+    DrivenHost(leafpeek.PushInput(), tmp_path / "player")
+    Held(monkeypatch, tmp_path / "player/settings/core.yaml", times=2)
+    DrivenHost(leafpeek.PushInput(), tmp_path / "player")
+    assert len(pauses) == 2
+
+
+def test_at_the_stop_the_plugins_save_first_and_held_files_wait_for_one_second_together(tmp_path, monkeypatch):
+    done = []
+    monkeypatch.setattr(leafpeek.Host, "_pause", staticmethod(lambda seconds: None))
+    monkeypatch.setattr(leafpeek.Host, "_opening_pause", staticmethod(lambda seconds: done.append(seconds)), raising=False)
+    host = leafpeek.Host(leafpeek.PushInput(), tmp_path / "player")
+    names = [plugin["name"] for plugin in host.view()["plugins"]]
+    for name in names:
+        Held(monkeypatch, tmp_path / f"player/settings/plugins/{name}.yaml")
+        host._change(name, "started", False)
+    close = host._plugins.close
+    monkeypatch.setattr(host._plugins, "close", lambda: (done.append("plugins closed"), close()))
+    host.stop()
+    assert len(names) > 1 and done[0] == "plugins closed" and sum(done[1:]) == pytest.approx(1.0)

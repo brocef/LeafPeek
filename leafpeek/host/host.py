@@ -82,6 +82,7 @@ class Host:
     # pause between two tries at replacing a settings file.
     _runs_as: type[bridge._Process] | None = None
     _pause: Callable[[float], object] = staticmethod(time.sleep)
+    _opening_pause: Callable[[float], object] = staticmethod(time.sleep)  # at the start and the stop, where a host without threads waits for a held file too
 
     @staticmethod
     def _usual_rate(frames: FrameInput, browser: bool) -> int | None:
@@ -216,13 +217,13 @@ class Host:
             files[manifest.name] = declared.File(self.settings_folder / "plugins" / f"{manifest.name}.yaml", f"settings/plugins/{manifest.name}.yaml",
                                                  manifest.title, declared.for_plugin(manifest.on, wanted(own)), sleep=self._pause,
                                                  turned_off_once=manifest.name in declared.TURNED_OFF_ONCE)
-        problems += files[CORE].open()
+        problems += files[CORE].open(sleep=self._opening_pause)
         if files[CORE].held_back:  # the defaults would delete, record or download against what the player chose
             raise held.StillHeld(files[CORE].path, "your settings")
         tries = held.TRIES
         for owner, file in files.items():
             if owner != CORE:
-                problems += file.open(tries)
+                problems += file.open(tries, self._opening_pause)
                 if file.held_back:  # one second in all, also when a program holds the whole folder
                     tries = 1
         return files, problems + self._data_folder_problem(files[CORE].values)
@@ -286,29 +287,39 @@ class Host:
         return f"settings in {logs.shown(settings)}, data in {logs.shown(data)}"
 
     def stop(self) -> None:
-        """Handles the display messages still queued, so that a setting clicked just before shutting down is kept, also one that waited for its
-        file. Then plugins have
-        2 seconds to save. Waits at most STOP_WAIT seconds for the host's own thread to finish its step, and not at all for an icon
+        """Handles the display messages still queued, so that a setting clicked just before shutting down is kept. Then plugins have
+        2 seconds to save, and changes that waited for a held file get their last try. Waits at most STOP_WAIT seconds for the host's own thread to finish its step, and not at all for an icon
         still being downloaded."""
         if self._icons is not None:
             self._icons.close()
         self._stopped.set()
         self._changed.set()
+        settled = False
         if self._thread.is_alive():
             self._thread.join(STOP_WAIT)
         if self._thread.is_alive():  # a step stuck (a plugin that cannot be written to, say): its messages are left to it
             log.warning("the host's own thread was still busy %g seconds after it was asked to stop; stopping anyway", STOP_WAIT)
         else:
             self._handle_messages()
-            for file in self._files.values():
-                self._report(file.finish())
+            settled = True
         self._finish_report()
         self._plugins.close()
+        if settled:  # after the plugins, which must have saved by then
+            self._finish_settings()
         self.engine.stop()
         log.info("LeafPeek shut down")
         if self._detach is not None:
             self._detach()
             self._detach = None
+
+    def _finish_settings(self) -> None:
+        """Writes the changes that waited for a held file, with one second of tries for all files together."""
+        tries = held.TRIES
+        for file in self._files.values():
+            problems = file.finish(tries, self._opening_pause)
+            self._report(problems)
+            if problems:
+                tries = 1
 
     def _finish_report(self) -> None:
         """Waits a little for a report being saved, so that quitting just after its countdown still finishes it, and its answer
