@@ -1,0 +1,5 @@
+new: []
+changed:
+- leafpeek.capabilities/reading/player-shops
+- leafpeek.capabilities/plugins/market-analyzer
+removed: []

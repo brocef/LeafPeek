@@ -1,0 +1,7 @@
+tcw-version: 4.4.2
+title: 'Player shops: a row that is partly covered is read from the letters still
+  in sight'
+stage: plan
+priority: medium
+effort: medium
+complexity: high
