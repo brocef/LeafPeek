@@ -78,7 +78,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Equipment stats in descriptions | Supported | | [item descriptions][cap-descriptions] |
 | EXP, meso and item messages | Supported | | [gain messages][cap-gains] |
 | Map name from the minimap | Supported | Also while an announcement runs across the top of the game, but not from a minimized minimap then. | [minimap][cap-minimap] |
-| The world and the channel chosen at login, at 1366 × 768 | Supported | On three of the owner's recordings. Channels 3 to 6 are mostly not known, and an older, blurred capture gave the world alone. | [test_world_channel.py][t-world-channel], [world and channel][cap-world] |
+| The world and the channel chosen at login, at 1366 × 768 | Supported | On three of the owner's recordings. Channels 3 to 6 are mostly not known, and an older, blurred capture gave the world alone. Where the game takes more than 2.5 seconds to appear after the characters, the channel is not known. | [test_world_channel.py][t-world-channel], [world and channel][cap-world] |
 | The world chosen at login, at 2560 × 1440 | Untested | It is read there on Windows; a Mac's pictures of that size were never seen. Never the channel. | [design.md][design] (6.5) |
 | The world and the channel chosen at login, at any other size | Not supported | Where the channels stand there was not measured. | [design.md][design] (6.5) |
 | The channel in play, at 1366 × 768, from the window "Change Channel" | Supported | On one recording with two changes, in Windia. Zenith's window was never seen and is not read. After each change the channel is unknown until the window is opened again. | [test_whereabouts.py][t-whereabouts], [test_change_channel.py][t-change-channel], [design.md][design] (7.4) |
