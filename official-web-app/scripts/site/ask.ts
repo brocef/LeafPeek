@@ -3,14 +3,19 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { LLMS, ROBOTS } from "../../app/programs.ts";
+import { currentOf, type Entries, TITLES, type Which } from "../../shared/agreement.ts";
 import { readNews } from "../../shared/news.ts";
 import { readerAnswer } from "../../shared/reader-files.ts";
+import { sinceProblem } from "../../shared/settings.ts";
+import { type Named, timeOn } from "./agreement.ts";
 import { SITE, type Vercel } from "./tools.ts";
 
 export type Expected = {
   version: string; // the app's
   folder: string; // holds the reader's version
   reader: string | undefined; // the reader's version, when there is one
+  since: string | undefined; // from when on accounts are asked to agree
+  entries: Entries; // the versions of the two agreements
 };
 
 type Answer = { status: number; headers: Headers; body: Buffer };
@@ -33,12 +38,34 @@ const NEWS = ["--request", "POST", "--header", `Origin: ${SITE}`, "--data", ""];
 export const versionAt = (vercel: Vercel, address: string, scratch: string): string | undefined =>
   readNews(ask(vercel, `${address}/news`, scratch, ...NEWS))?.version;
 
+/** What the sign-in page there says of the agreement. Only a page that came whole and names no time says that nobody is asked. */
+export function sinceAt(vercel: Vercel, address: string, scratch: string): Named {
+  try {
+    const { status, body } = ask(vercel, `${address}/sign-in`, scratch);
+    const since = timeOn(body.toString());
+    if (status !== 200 || (since !== undefined && sinceProblem(since))) return "could not be asked";
+    return since === undefined ? "none" : { since };
+  } catch {
+    return "could not be asked";
+  }
+}
+
+/** What an official text lacks, by two marks in its HTML and by no words, which a lawyer may change: its number, which a copy's page has not (app/Agreement.tsx), and the link to whom to write to
+ * (app/Contact.tsx). */
+export function whatATextLacks(which: Which, html: string, entries: Entries): string[] {
+  const { number } = currentOf(entries, which);
+  return [
+    ...(html.includes(` data-version="${number}"`) ? [] : [`/${which} does not show the official site's ${TITLES[which]}, number ${number}.`]),
+    ...(/<a href="(mailto:|https:\/\/)[^"]+" data-contact="true">/.test(html) ? [] : [`/${which} does not say whom to write to.`]),
+  ];
+}
+
 const sum = (content: Buffer) => createHash("sha256").update(content).digest("hex");
 /** A header's value, however it is written. Vercel adds "charset=utf-8" to the type of JSON, which is always in it. */
 const plain = (value: string | null) => value?.toLowerCase().replaceAll(" ", "").replace(/^application\/json;charset=utf-8$/, "application/json");
 
 /** Asks this address for all that shows whether the version works, and gives a sentence for each thing that is wrong. */
-export function whatIsWrong(vercel: Vercel, address: string, scratch: string, { version, folder, reader }: Expected): string[] {
+export function whatIsWrong(vercel: Vercel, address: string, scratch: string, { version, folder, reader, since, entries }: Expected): string[] {
   const wrong: string[] = [];
   const get = (path: string, status: number, ...flags: string[]) => {
     const answer = ask(vercel, address + path, scratch, ...flags);
@@ -48,13 +75,18 @@ export function whatIsWrong(vercel: Vercel, address: string, scratch: string, { 
   get("/health", 200);
   const news = readNews(get("/news", 401, ...NEWS));
   if (news?.version !== version) wrong.push("/news does not name the new version.");
-  const page = get("/sign-in", 200).headers;
+  const signIn = get("/sign-in", 200);
+  const page = signIn.headers;
   if (!page.get("content-security-policy")?.includes("frame-ancestors 'none'")) wrong.push("/sign-in comes without its policy.");
   if (!page.get("cache-control")?.includes("no-store")) wrong.push("/sign-in may be kept by a browser.");
-  const notice = get("/privacy", 200);
-  if (!/Write to <a href="(mailto:|https:\/\/)[^"]+">/.test(notice.body.toString())) wrong.push("/privacy does not say whom to write to.");
-  const terms = get("/terms", 200);
-  if (terms.status === 200 && !/asks us first: <a href="(mailto:|https:\/\/)[^"]+">/.test(terms.body.toString())) wrong.push("/terms does not show the official site's terms, with whom to ask.");
+  const named = timeOn(signIn.body.toString());
+  if (signIn.status === 200 && named !== since) {
+    wrong.push(since === undefined ? `/sign-in asks accounts since ${named} to agree to the terms, and this version should ask nobody.` : `/sign-in does not say that accounts since ${since} are asked to agree to the terms.`);
+  }
+  for (const which of ["privacy", "terms"] as const) {
+    const text = get(`/${which}`, 200);
+    if (text.status === 200) wrong.push(...whatATextLacks(which, text.body.toString(), entries));
+  }
   const robots = get("/robots.txt", 200);
   if (robots.status === 200 && robots.body.toString() !== ROBOTS) wrong.push("/robots.txt is not the official site's.");
   const llms = get("/llms.txt", 200);

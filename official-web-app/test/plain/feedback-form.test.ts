@@ -7,7 +7,7 @@ import { PicturePart } from "../../app/(player)/ReportPicture.tsx";
 import { ReportPicture, type PictureState } from "../../app/(player)/report-picture.ts";
 import { Feedback } from "../../app/(player)/send-feedback.ts";
 
-const SAYS = 'An AI assistant from Anthropic may read it too, and see the picture if you add one, to help find the fault. <a href="/privacy" target="_blank" rel="noopener">Our privacy notice says what it gets.</a>';
+const SAYS = 'An AI assistant from Anthropic may read it too, and see the picture if you add one, to help find the fault. <a href="/privacy" target="_blank" rel="noopener">Our Privacy Policy says what it gets.</a>';
 
 it.each([[true, "problem", true], [true, "idea", false], [false, "problem", false], [false, "idea", false]] as const)("official site: %s, %s: it is said: %s", (official, kind, said) => {
   const feedback = new Feedback("the-account");
@@ -28,9 +28,9 @@ const pageOf = (state: PictureState) => {
   return renderToStaticMarkup(createElement(PicturePart, { picture, state, part: "part", closed: false, leftOut: false, tooLarge: false }));
 };
 it.each<[PictureState, boolean, boolean]>([[{ step: "closed" }, false, false], [{ step: "asks", wrong: null }, true, false], [{ step: "counts", left: 3 }, true, false], [{ ...TAKEN, adds: false }, true, true], [{ ...TAKEN, adds: true }, true, true]])(
-  "of a picture, %o: the notice about how long it is kept is linked: %s; the player is told to look at it in its real size: %s", (state, linked, look) => {
+  "of a picture, %o: the Privacy Policy about how long it is kept is linked: %s; the player is told to look at it in its real size: %s", (state, linked, look) => {
     const page = pageOf(state);
-    expect(page.includes('after 28 days at the latest. You can delete it yourself in your profile. <a href="/privacy" target="_blank" rel="noopener">The privacy notice says when it can take longer.</a>')).toBe(linked);
+    expect(page.includes('after 28 days at the latest. You can delete it yourself in your profile. <a href="/privacy" target="_blank" rel="noopener">The Privacy Policy says when it can take longer.</a>')).toBe(linked);
     expect(/look all over it in its real size\..*<button[^>]*>Show it in its real size</.test(page)).toBe(look);
   });
 

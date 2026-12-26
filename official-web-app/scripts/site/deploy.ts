@@ -5,10 +5,12 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { basename, join, relative } from "node:path";
 import { migrate as migrateDatabase } from "../../database/migrate.ts";
+import { ENTRIES, type Entries } from "../../shared/agreement.ts";
 import { versionsIn } from "../../shared/reader-files.ts";
 import { StartProblem } from "../../shared/start.ts";
 import { versionOf } from "../../shared/version.ts";
-import { versionAt, whatAStrangerGets, whatIsWrong } from "./ask.ts";
+import { comparedWith, SINCE, whatStandsAgainst } from "./agreement.ts";
+import { sinceAt, versionAt, whatAStrangerGets, whatIsWrong } from "./ask.ts";
 import { whatIsOpen as whatIsOpenThere } from "./closed.ts";
 import { databaseIn, withDatabase } from "./database.ts";
 import { tooManyFiles, whatIsUnguarded } from "./firewall.ts";
@@ -91,8 +93,9 @@ function build(vercel: Vercel, root: string, clone: string, env: Environment): {
 }
 
 /** Sends the result up without the domain, and gives the address that Vercel made for it. */
-function sendUp(vercel: Vercel, version: string, reader?: string): string {
-  const said = vercel(["deploy", "--prebuilt", "--prod", "--skip-domain", "--yes", "--json", "--env", `LEAFPEEK_VERSION=${version}`, ...(reader ? ["--env", `LEAFPEEK_READER_VERSION=${reader}`] : [])], { take: true });
+function sendUp(vercel: Vercel, version: string, reader?: string, since?: string): string {
+  const settings = { LEAFPEEK_VERSION: version, LEAFPEEK_READER_VERSION: reader, LEAFPEEK_AGREEMENT_SINCE: since };
+  const said = vercel(["deploy", "--prebuilt", "--prod", "--skip-domain", "--yes", "--json", ...Object.entries(settings).flatMap(([name, value]) => (value ? ["--env", `${name}=${value}`] : []))], { take: true });
   // When an agent runs it, `vercel` puts the same one level deeper.
   const parsed = JSON.parse(said);
   const address = URL.parse(parsed.deployment?.url ?? parsed.url ?? "");
@@ -140,7 +143,12 @@ function wayBack(before: string | undefined, { VERCEL_ORG_ID, VERCEL_PROJECT_ID 
     : `No version before it was found, to which one could go back. This line takes the site offline:\n${line("project pause")}`;
 }
 
-export async function deploy({ folder = APP, environment = process.env as Environment, send = fetch, migrate = migrateDatabase, whatIsOpen = whatIsOpenThere } = {}): Promise<void> {
+/** Everything that a test puts something else in the place of. */
+type Given = {
+  folder?: string; environment?: Environment; send?: typeof fetch; migrate?: typeof migrateDatabase; whatIsOpen?: typeof whatIsOpenThere; since?: string; entries?: Entries;
+};
+
+export async function deploy({ folder = APP, environment = process.env, send = fetch, migrate = migrateDatabase, whatIsOpen = whatIsOpenThere, since = SINCE, entries = ENTRIES }: Given = {}): Promise<void> {
   let stopped = false;
   const say = (step: number, what: string) => {
     if (stopped) throw new StartProblem("You stopped it.");
@@ -158,6 +166,7 @@ export async function deploy({ folder = APP, environment = process.env as Enviro
   process.once("SIGINT", stop);
   try {
     say(1, "Looking at the settings and the commit");
+    stopFor(whatStandsAgainst(since, entries));
     const settings = readFile(folder);
     const { VERCEL_PROJECT_ID } = settings;
     const database = databaseIn(settings);
@@ -179,12 +188,16 @@ export async function deploy({ folder = APP, environment = process.env as Enviro
     const { app, version, reader } = build(vercel, root, clone, env);
     const there: Vercel = (args, options) => vercel(args, { cwd: app, ...options });
     if (!reader) process.stdout.write("This commit has no reader for the browser, so no game can be shared on the site.\n");
-    const expected = { version, reader, folder: join(app, "public/reader") };
+    const expected = { version, reader, folder: join(app, "public/reader"), since, entries };
     const tooMany = reader && tooManyFiles(readdirSync(join(expected.folder, reader)).length);
     if (tooMany) note(tooMany);
 
+    const { stops, notes: aboutTheAgreement } = comparedWith(sinceAt(there, SITE, scratch), since);
+    stopFor(stops);
+    note(...aboutTheAgreement);
+
     say(3, "Sending it up without the domain, and asking for it as a stranger");
-    const deployment = sendUp(there, version, reader);
+    const deployment = sendUp(there, version, reader, since);
     const closed = [deployment, ...(isClosed ? ownAddresses(api, VERCEL_PROJECT_ID!) : [])];
     const asStranger = async (addresses: string[]) => (await Promise.all(addresses.map((address) => whatAStrangerGets(send, address, expected)))).flat();
     stopFor(await asStranger(closed));

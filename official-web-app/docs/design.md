@@ -61,7 +61,7 @@ leads on to `/` when somebody is signed in. How the page learns of it stands bel
 
 **Around them**
 
-- **Pages outside the interface** (signing in, Supabase being away, an unknown address) are one card, `app/Gate.tsx`. One that is read, as the privacy notice and the licences, is wider: `app/TextPage.tsx`.
+- **Pages outside the interface** (signing in, Supabase being away, an unknown address) are one card, `app/Gate.tsx`. One that is read, as the Privacy Policy and the licences, is wider: `app/TextPage.tsx`.
 - **`app/site.css` holds the few styles of our own.** It takes every colour and size from the library's look, which has one theme, dark.
 
 ## Sharing the game
@@ -317,8 +317,8 @@ What a player reports or suggests. The page is `app/(player)/Feedback.tsx` with 
   - **A report counts once it is a minute old,** so that one which is just being saved is not passed over.
   - **Told is only what Discord confirms.** When its answer is lost, the same news can come twice. The operator's command says for a day that the last message was not confirmed.
   - **Why not another way:** mail needs an account at one more company. A webhook of Supabase's would hand on the player's words. Vercel tells of its own events only. The operator's computer sleeps at times, and nobody would notice.
-- **An AI assistant from Anthropic may read problems** (decided by the owner, 2026-12-24), at the official site only. Ideas were no part of that decision, so the notice leaves them out. The form says so beside a problem, and the notice says what it gets.
-- **Whether it may read this one stands in the details, as `ai_may_read`.** The page adds it when its form has said so. A date could not tell: a tab opened before the notice changed still shows the old form, and sends without it.
+- **An AI assistant from Anthropic may read problems** (decided by the owner, 2026-12-24), at the official site only. Ideas were no part of that decision, so the Privacy Policy leaves them out. The form says so beside a problem, and the Privacy Policy says what it gets.
+- **Whether it may read this one stands in the details, as `ai_may_read`.** The page adds it when its form has said so. A date could not tell: a tab opened before the Privacy Policy changed still shows the old form, and sends without it.
   The command says it of each, and `feedback for-assistant` lists no other.
 - **A problem can bring one picture of the game** (`app/(player)/report-picture.ts`, `ReportPicture.tsx`). The library's reader takes it, only of a window that is shared alone, and covers all that LeafPeek does not know to be harmless (LeafPeek's `docs/design.md`, 12.5).
   - **The player sees what would be sent,** can add one frame out of the rest of the picture, and cover what they like. The file is made of the very pixels that the page shows. While the player chooses the frame they see more than would be sent, so the report waits until they have.
@@ -328,30 +328,30 @@ What a player reports or suggests. The page is `app/(player)/Feedback.tsx` with 
   - **It goes after its report, in a request of its own,** so a picture that fails never costs the report. Account and report stand in two headers and not in the address, which would go into the logs. When no answer comes, the page can send it again for the same report; whoever leaves it out then has it deleted, since it can have been saved.
   - **Whose report it is, and whether it may have a picture,** is asked of the database before the file is unpacked.
   - **A file is read before it is kept** (`shared/png.ts`): a PNG as a canvas writes it, unpacked no further than its size says. Only its header, its pixels and its end are written anew, so no text or second picture goes along.
-  - **The table `feedback_pictures`** (`shared/picture-store.ts`) holds the pictures. A report takes one, within an hour, and no other after that was deleted: `feedback.had_picture` remembers it. It goes with its report and so with the account, by Postgres itself. It also goes when the report becomes `done` or `declined`, in the same transaction, and 25 days after it came: the notice promises 28 at the most, so nothing is late when the looks fail for two days.
+  - **The table `feedback_pictures`** (`shared/picture-store.ts`) holds the pictures. A report takes one, within an hour, and no other after that was deleted: `feedback.had_picture` remembers it. It goes with its report and so with the account, by Postgres itself. It also goes when the report becomes `done` or `declined`, in the same transaction, and 25 days after it came: the Privacy Policy promises 28 at the most, so nothing is late when the looks fail for two days.
   - **`/health` looks for old ones.** Docker asks it all the time, and Vercel once an hour (`vercel.json`). Anybody may ask it, and it can delete nothing before its day.
   - **Limits:** 3 pictures of an account and 100 MB for the site, kept at a time, counted behind the same lock as the reports.
   - **A picture goes by its report's mark** `ai_may_read`: the operator's command gives no path of any other unless a person says that they look themselves.
 
-## The privacy notice
+## The Privacy Policy
 
 - **`/privacy` asks nothing but the settings:** neither Supabase nor who is signed in, and `proxy.ts` renews no sign-in for it. So it opens while Supabase is away, and sets no cookie.
 - **There are two texts:** that of the official site (`app/privacy/official.tsx`), chosen by its address alone, and a short one (`Copy.tsx` there) for a copy that somebody else runs, whose logs and backups we do not know.
 - **Whoever gets something new to read is named there first,** and what was sent before stays under the words of its time: see `ai_may_read` under "Feedback".
 - **Whom to write to is a setting,** `LEAFPEEK_CONTACT`. The official site is not brought online without it. The repository never holds that address.
-- **It must be true for the code that it goes online with.** Tests fail when something more is kept, and name the notice: `test/plain/kept.test.ts` for the browser's storage and cookies, and `test/database/kept.test.ts` for our own
+- **It must be true for the code that it goes online with.** Tests fail when something more is kept, and name the Privacy Policy: `test/plain/kept.test.ts` for the browser's storage and cookies, and `test/database/kept.test.ts` for our own
   tables and for what Supabase's program keeps. No test sees what Vercel and Supabase write into their logs. That was taken from their documentation and Supabase's source on 2026-12-23.
 - Every page outside the interface links to it, the sign-in page with a sentence, before anything is sent to Discord.
 
-## The terms of use
+## The Terms of Service
 
 Decided by the owner on 2026-12-26: the official site is for people, by hand in a browser. It is no place for bots, scraping or other programs; whoever wants to build on LeafPeek runs a server of their own.
 
-- **`/terms` is made like the privacy notice:** it asks nothing but the settings, `proxy.ts` renews no sign-in for it, and the site's address alone chooses between two texts. On a copy it says that whoever runs it sets the rules.
+- **`/terms` is made like the Privacy Policy:** it asks nothing but the settings, `proxy.ts` renews no sign-in for it, and the site's address alone chooses between two texts. On a copy it says that whoever runs it sets the rules.
 - **Each official text is one file,** `app/terms/official.tsx` and `app/privacy/official.tsx`, with its day at the top. Another wording goes in there alone. `app/Agreement.tsx` draws both: what stands above, a list of the parts with a link to each, and the
   parts. The part that stands third is at `#section-3`. A table in such a text is its `Table`, whose rows become blocks in a narrow window.
 - **It must be true for how the site is run.** The limit on how often an address may ask is the firewall's, and holds for the reader's files alone, so the page says "for some of what this site gives out". Addresses are blocked and accounts closed by hand ([official-site.md](official-site.md), "When somebody breaks the terms").
-- **Where it is linked:** the sign-in page names it before the button, and so do the foot of every other page in `app/Gate.tsx`, the profile and the privacy notice. Nobody is asked to agree yet, so no page says that anybody has agreed.
+- **Where it is linked:** the sign-in page names it before the button, and so do the foot of every other page in `app/Gate.tsx`, the profile and the Privacy Policy. Nobody is asked to agree yet, so no page says that anybody has agreed.
 
 ## What programs are told
 
@@ -370,7 +370,7 @@ Decided by the owner on 2026-12-26: AI agents get to know the same thing on ever
 
 ## The licences
 
-- **`/licences` says what the site gives out that others made.** As the privacy notice, it asks nobody anything, and `proxy.ts` renews no sign-in for it. `/privacy` and the profile lead to it.
+- **`/licences` says what the site gives out that others made.** As the Privacy Policy, it asks nobody anything, and `proxy.ts` renews no sign-in for it. `/privacy` and the profile lead to it.
 - **What a licence asks to be shown stands on the page itself:** FFmpeg with its source and recipes, the sentence of the Independent JPEG Group, the credit to OSMS Data Explorer, and that the game's names are Nexon's.
 - **The list of the reader's parts is asked for by the page's script** (`app/licences/Parts.tsx`), from `packages.json` beside the very files that the site gives out. So it cannot name another version. The texts are in
   `licences.txt` there, which LeafPeek's tool makes ([browser-reader.md](../../docs/browser-reader.md)). When the list does not come, the two links stand there alone; without a reader the whole passage is left out.

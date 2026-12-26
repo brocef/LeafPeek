@@ -15,7 +15,7 @@ export const LIMITS = {
   details: 8000, // bytes as JSON
 } as const;
 
-/** Of the picture that a player can add to a problem (shared/picture-store.ts). The notice and the page say how long it is kept: 28 days at the most. */
+/** Of the picture that a player can add to a problem (shared/picture-store.ts). The Privacy Policy and the page say how long it is kept: 28 days at the most. */
 export const PICTURES = {
   bytes: 2_600_000, // of one file
   minutes: 60, // after its report
@@ -193,7 +193,7 @@ function errorsIn(lines: string[]): Pick<Details, "errors" | "places"> {
 
 /** What the page has when a problem is reported. */
 export type Source = {
-  /** Whether this is the official site, whose privacy notice says that an AI assistant may read problems. */
+  /** Whether this is the official site, whose Privacy Policy says that an AI assistant may read problems. */
   official: boolean;
   site: string;
   reader: string | null;

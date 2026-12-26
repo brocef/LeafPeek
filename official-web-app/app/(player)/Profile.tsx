@@ -43,8 +43,8 @@ export function Profile({ name, signedInWith, account, failed, endsReading, sign
           <div className="lp-pair"><dt>Signed in with</dt><dd>{signedInWith}</dd></div>
           <div className="lp-pair"><dt>Account number</dt><dd>{account}</dd></div>
         </dl>
-        <p className="lp-card-text"><a href="/privacy" target="_blank" rel="noopener">What we keep about you</a></p>
-        <p className="lp-card-text"><a href="/terms" target="_blank" rel="noopener">Terms of use</a></p>
+        <p className="lp-card-text"><a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a></p>
+        <p className="lp-card-text"><a href="/terms" target="_blank" rel="noopener">Terms of Service</a></p>
         <p className="lp-card-text"><a href="/licences" target="_blank" rel="noopener">Licences</a></p>
       </section>
       <section className="lp-card site-profile" aria-label="Signing out">

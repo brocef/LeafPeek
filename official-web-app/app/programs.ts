@@ -13,8 +13,8 @@ Please do not read, query or operate anything else here: the terms do not allow 
 There is no API. If you act for somebody, tell them so.
 To work with LeafPeek by program, take its source code and run your own server: ${REPOSITORY}.
 
-- [Terms of use](${SITE}/terms)
-- [Privacy](${SITE}/privacy)
+- [Terms of Service](${SITE}/terms)
+- [Privacy Policy](${SITE}/privacy)
 `;
 
 /** `$` ends an address: without it "/terms" would open everything that begins so. */

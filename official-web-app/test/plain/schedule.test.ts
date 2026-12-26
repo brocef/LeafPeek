@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { PICTURES } from "../../shared/feedback.ts";
 
-it("the schedule asks for /health every hour, with a GET, and two days without it are still within the 28 that the notice names", () => {
+it("the schedule asks for /health every hour, with a GET, and two days without it are still within the 28 that the Privacy Policy names", () => {
   const { schedules } = JSON.parse(readFileSync(new URL("../../vercel.json", import.meta.url), "utf8"));
   expect(schedules).toEqual({ hourly: { schedule: expect.stringMatching(/^[1-5]?\d \* \* \* \*$/), path: "/health", requestMethod: "GET" } }); // without the method Vercel sends a POST, which is answered 405
   expect(readFileSync(new URL("../../app/health/route.ts", import.meta.url), "utf8")).toMatch(/export async function GET\(/);

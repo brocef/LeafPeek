@@ -92,7 +92,7 @@ describe("the text for programs", () => {
     await page.goto(`${SITE}/licences`);
     const links = page.getByRole("contentinfo").getByRole("link");
     expect(await links.evaluateAll((all) => all.map((link) => [link.textContent, link.getAttribute("href")]))).toEqual([["/terms", "/terms"], ["/privacy", "/privacy"], ["https://github.com/brocef/LeafPeek", "https://github.com/brocef/LeafPeek"]]);
-    for (const [name, heading] of [["/terms", "Terms of use"], ["/privacy", "Privacy"]] as const) {
+    for (const [name, heading] of [["/terms", "Terms of Service"], ["/privacy", "Privacy Policy"]] as const) {
       await page.goto(`${SITE}/licences`);
       await links.filter({ hasText: name }).first().click();
       await page.getByRole("heading", { level: 1, name: heading, exact: true }).waitFor();
@@ -111,7 +111,7 @@ describe("the text for programs", () => {
   });
 });
 
-describe("the table of the privacy notice", () => {
+describe("the table of the Privacy Policy", () => {
   const table = () => page.getByRole("table");
   const open = async (width: number) => {
     await size(width, 844);

@@ -372,12 +372,12 @@ it("every page can be used with the keyboard alone", async () => {
   await page.waitForURL(SIGN_IN);
 });
 
-it("the sign-in page and a page that is not there lead to the privacy notice, and that leads back", async () => {
+it("the sign-in page and a page that is not there lead to the Privacy Policy, and that leads back", async () => {
   const page = await context.newPage();
-  for (const [path, name] of [["sign-in", "privacy notice"], ["nowhere", "Privacy"]] as const) {
+  for (const [path, name] of [["sign-in", "Privacy Policy"], ["nowhere", "Privacy Policy"]] as const) {
     await page.goto(HOME + path);
     await page.getByRole("link", { name, exact: true }).click();
-    await heading(page, "Privacy");
+    await heading(page, "Privacy Policy");
   }
   await page.getByRole("link", { name: "Go to LeafPeek", exact: true }).click();
   await page.waitForURL(SIGN_IN);
@@ -423,18 +423,18 @@ it("the page of the licences names each part of the reader's list, and leads to 
   }
 });
 
-it("the sign-in page, a page that is not there and the privacy notice lead to the terms of use, and those to the notice", async () => {
+it("the sign-in page, a page that is not there and the Privacy Policy lead to the Terms of Service, and those to the policy", async () => {
   const page = await context.newPage();
-  for (const [path, name] of [["sign-in", "terms of use"], ["nowhere", "Terms of use"], ["privacy", "Terms of use"]] as const) {
+  for (const [path, name] of [["sign-in", "Terms of Service"], ["nowhere", "Terms of Service"], ["privacy", "Terms of Service"]] as const) {
     await page.goto(HOME + path);
     await page.getByRole("link", { name, exact: true }).click();
-    await heading(page, "Terms of use");
+    await heading(page, "Terms of Service");
   }
-  await page.getByRole("link", { name: "Privacy", exact: true }).click();
-  await heading(page, "Privacy");
+  await page.getByRole("link", { name: "Privacy Policy", exact: true }).click();
+  await heading(page, "Privacy Policy");
 });
 
-it.each(["Licences", "Terms of use"])("the privacy notice and the profile lead to the page \"%s\"", async (name) => {
+it.each(["Licences", "Terms of Service"])("the Privacy Policy and the profile lead to the page \"%s\"", async (name) => {
   const page = await context.newPage();
   await page.goto(`${HOME}privacy`);
   await page.getByRole("link", { name, exact: true }).click();

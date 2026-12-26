@@ -1,10 +1,10 @@
-import { DataHere } from "./DataHere.tsx";
+import type { Given } from "../Agreement.tsx";
 
-// What the notice of the official site and that of a copy have in common. It must be true for the code that goes online with it.
+// What the Privacy Policy of the official site and that of a copy have in common. It must be true for the code that goes online with it.
 export const NOTHING_SENT = <li><b>Your browser reads the game itself.</b> No picture of the game is sent to this site, unless you add one to a problem report. Nothing that is read from it is sent either, unless you report a problem.</li>;
 
 /** What lies in the player's own browser: the same on every copy of the app. */
-export const InYourBrowser = () => (
+export const InYourBrowser = ({ dataHere }: Pick<Given, "dataHere">) => (
   <>
     <ul>
       <li><b>Cookies</b> whose names begin with <code>__Host-leafpeek</code>. They keep you signed in, and serve nothing else. They hold the facts about your account that this page names, and the passes that
@@ -20,7 +20,7 @@ export const InYourBrowser = () => (
         browser, on your computer, and not over the internet.</li>
       <li><b>A log that you save</b> is a file on your computer. It can hold names from the game. Look at it before you give it to somebody.</li>
     </ul>
-    <DataHere />
+    {dataHere}
     <noscript><p>To see here what is kept, and to delete it, switch JavaScript on. Your browser&apos;s settings can delete the data of this site too.</p></noscript>
   </>
 );

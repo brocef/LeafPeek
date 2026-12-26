@@ -1,4 +1,4 @@
-// What the app keeps in a browser is what the privacy notice says (app/privacy/official.tsx).
+// What the app keeps in a browser is what the Privacy Policy says (app/privacy/official.tsx).
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";

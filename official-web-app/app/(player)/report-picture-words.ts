@@ -1,4 +1,4 @@
-// Every text of the picture that a player can add to a problem. How long it is kept stands in shared/feedback.ts, and is said in the privacy notice too (app/privacy/official.tsx).
+// Every text of the picture that a player can add to a problem. How long it is kept stands in shared/feedback.ts, and is said in the Privacy Policy too (app/privacy/official.tsx).
 import type { AfterReport } from "./send-feedback.ts";
 import type { NoPicture } from "./report-picture.ts";
 
@@ -26,7 +26,7 @@ export const PAGE_WIDE = "Show it as wide as the page";
 export const TAKE_ANOTHER = "Take another";
 export const LEAVE_IT_OUT = "Leave the picture out";
 export const WHO_SEES_IT = "Whoever runs LeafPeek looks at it. It is deleted when the report is dealt with, after 28 days at the latest. You can delete it yourself in your profile.";
-export const MAY_TAKE_LONGER = "The privacy notice says when it can take longer.";
+export const MAY_TAKE_LONGER = "The Privacy Policy says when it can take longer.";
 export const CHOOSE_FIRST = "Draw the frame, or add no part, before you send.";
 export const KEEP_OR_DRAW = "Draw another in the place of the part that is there, or keep that one, before you send.";
 export const STILL_GOES = "The picture is left out. The details above still go with your report, as LeafPeek read them when the picture was taken.";

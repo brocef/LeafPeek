@@ -1,4 +1,4 @@
-// What our own tables and Supabase's sign-in program keep of a player is what the privacy notice says (app/privacy/official.tsx).
+// What our own tables and Supabase's sign-in program keep of a player is what the Privacy Policy says (app/privacy/official.tsx).
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
@@ -30,15 +30,15 @@ async function kept(words: string[]): Promise<Record<string, string[]>> {
   return found;
 }
 
-it("our own tables keep of a player only what they send as feedback", async () => {
+it("our own tables keep of a player only what they send as feedback, and what they agreed to", async () => {
   const columns = await database.ask("select table_name || '.' || column_name as name from information_schema.columns where table_schema not in ('pg_catalog', 'information_schema') order by 1");
-  expect(columns.map(({ name }) => name), LOOK).toEqual(["feedback.account", "feedback.created_at", "feedback.details", "feedback.had_picture", "feedback.id", "feedback.kind", "feedback.led_to", "feedback.state", "feedback.state_since", "feedback.words",
+  expect(columns.map(({ name }) => name), LOOK).toEqual(["agreements.account", "agreements.agreed_at", "agreements.privacy", "agreements.terms", "feedback.account", "feedback.created_at", "feedback.details", "feedback.had_picture", "feedback.id", "feedback.kind", "feedback.led_to", "feedback.state", "feedback.state_since", "feedback.words",
     "feedback_pictures.bytes", "feedback_pictures.created_at", "feedback_pictures.feedback", "feedback_pictures.height", "feedback_pictures.png", "feedback_pictures.width",
     "feedback_telling.only_row", "feedback_telling.tried_at", "feedback_telling.up_to", // of the messages to whoever runs the app, and nothing of a player
     "migrations.applied_at", "migrations.number", "players.id"]);
 });
 
-it("the database keeps of a player what the privacy notice says, and no e-mail address", async () => {
+it("the database keeps of a player what the Privacy Policy says, and no e-mail address", async () => {
   const player = server.discord.player = newPlayer();
   const browsers = [server.visitor(), server.visitor()];
   for (const browser of browsers) await browser.signIn(server.discord);

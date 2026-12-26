@@ -13,6 +13,9 @@ body { display: flex; flex-direction: column; min-height: 100vh; margin: 0; back
 .site-gate form + form { padding-top: var(--s6); border-top: var(--border) solid var(--bark); }
 .site-gate label { display: grid; gap: var(--s3); width: 100%; font-weight: var(--type-label-weight); }
 .site-gate .lp-field { box-sizing: border-box; width: 100%; }
+.site-gate .site-tick { grid-template-columns: auto minmax(0, 1fr); align-items: start; font-weight: inherit; }
+.site-tick input { font: inherit; width: var(--s6); height: var(--s6); margin: calc((1lh - var(--s6)) / 2) 0 0; accent-color: var(--lantern); }
+.site-number { overflow-wrap: anywhere; }
 .site-again { margin: 0; }
 
 /* The player's interface and what programs are told share the window, so that a short page does not scroll for it. */
