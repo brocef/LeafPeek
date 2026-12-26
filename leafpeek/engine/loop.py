@@ -314,13 +314,14 @@ class Engine:
         """Follows the world and the channel that the player chooses before play (design 6.5 and 7.4). `book`: the picture, when it shows a screen before
         play. The channel is only written to the log: how a change of channel in the game looks is not known, so in play it may be another one."""
         known = seen.pixels is None or before_play.book_known(seen.pixels)
+        fills = seen.pixels is None or before_play.grid_known(seen.pixels)  # 2560 x 1440 is also a whole screen, on which the game can have another size
         shown = None if book is None else world_channel.read(book)
         if shown is not None and shown.grid and shown.world is None and not self._unknown_world:
             self._unknown_world = True
             log.info("the world's name on the channel screen cannot be read: LeafPeek does not know this world yet, or something covers the name")
         where = self._whereabouts
         before = where.server
-        if where.see(seen, shown, game, known):
+        if where.see(seen, shown, game, known, fills):
             log.info("world %s, %s", where.server, "chosen at login; which channel could not be told" if where.channel is None else f"channel {where.channel} chosen at login")
         return [] if where.server == before else [self._game.make("whereabouts_changed", seen.time, False, {"server": where.server, "channel": None})]
 

@@ -68,3 +68,15 @@ The channel is only written to the log so far. A change of size alone does not c
 
 - **A world whose name is drawn like Windia or Zenith** is told from them as at 1366 x 768, by the lead of 0.15 and the paper beside the name; no other world's name was ever seen.
 - **At 2 pictures a second, or on a quick double click,** the name may be seen only once, and then no world is known. There is no ring here to make one picture enough.
+
+## After the first review: the game at another size inside such a picture
+
+2560 x 1440 is also a whole screen, and a picture of it says nothing of the size at which the game draws. In full screen at 1280 x 720 or 1024 x 768, or in a shared screen with the game in a window, the
+login can stand elsewhere in the picture. Its screens are not recognised then, and a player who logs out and chooses another world would keep the old one. How the game draws these screens there was never recorded.
+
+- **Rule:** at 2560 x 1440, pictures that show neither a screen before play nor the status bar end the world, and a channel known from 1366 x 768, once more than 5 seconds have passed since one of them was last seen.
+  Logging out and entering again took 8.5 seconds at the quickest. The time in which the window is minimized does not count. At 1366 x 768 all stays as it was.
+- **What it costs:** a status bar covered for longer than 5 seconds loses the world at this size, until the next login. In the owner's 81 recordings on Windows (3,072 pictures) the longest such time in play was
+  1.25 seconds; on the way to another character it was 1.5.
+- **What is left:** before play the old world can stay for a moment, for whoever goes from the game to the characters and "Back" to another world within the 5 seconds. In made-up evenings in which the game changes its size
+  this happened in 3 of 18,000, and in play never. A browser's share that stalls has the same limit as at 1366 x 768.

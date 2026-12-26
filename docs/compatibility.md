@@ -152,7 +152,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | EXP, meso and item messages | Supported | Shown in one recording: every EXP and meso message and 20 of 22 item messages are read. | [gain messages][cap-gains] |
 | Map name from the minimap | Supported | Open minimap: only titles whose letters are learned, at most 227 of 378. Minimized: the seven titles seen so far were read. | [minimap][cap-minimap] |
 | The world and the channel chosen at login, at 1366 × 768 | Untested | Windows' own pictures of this screen were never seen at this size. | [design.md][design] (6.5) |
-| The world chosen at login, at 2560 × 1440 | Supported | Windia, on two of the owner's recordings, and kept over two changes of character. Zenith was never recorded at this size. Never the channel: where the channels stand there was not measured. | [test_world_channel.py][t-world-channel], [world and channel][cap-world] |
+| The world chosen at login, at 2560 × 1440 | Supported | Windia, on two of the owner's recordings. In a third it stayed over two changes of character, with made-up pictures of the login before it. A status bar covered for longer than 5 seconds loses it. Zenith was never recorded at this size. Never the channel: where the channels stand there was not measured. | [test_world_channel.py][t-world-channel], [world and channel][cap-world] |
 | The world and the channel chosen at login, at any other size | Not supported | As on a Mac. | [design.md][design] (6.5) |
 
 ### Learning items, the overlay and plugins

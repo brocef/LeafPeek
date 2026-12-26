@@ -11,7 +11,7 @@ from leafpeek.platform.base import CaptureReason
 WITH_BOX = 1.25
 WITHOUT_BOX = 0.35
 NO_PICTURES = 1.25  # seconds without a picture, but for a minimized window, after which the channel may be another one
-NO_PICTURES_WORLD = 5.0  # the same for the world in play: logging out and entering again took 8.5 seconds at the quickest
+NO_PICTURES_WORLD = 5.0  # seconds since the game was last seen, if pictures were missing: logging out and entering again took 8.5 at the quickest
 TWICE = 2  # new pictures in a row that must show the same, where nothing else confirms it
 
 
@@ -22,20 +22,24 @@ class Whereabouts:
     character". A wrong world or channel is worse than none, so whatever leaves room for another choice drops it: each picture of the
     channels must show the same world and the same ring as the one before it.
 
-    A change of character leads from the game to the characters without the channels, so the world stays then, if pictures came all the while."""
+    A change of character leads from the game to the characters without the channels, so the world stays then, if pictures came all the while.
+
+    A picture sent again counts as a picture: a sender cannot tell a game that stands still from a share that gives nothing (the spec's section 9)."""
 
     def __init__(self) -> None:
         self._window: int | None = None  # the number of the game's window
         self._pictures_until: float | None = None  # when there last was a picture that could show these screens or the game, or a minimized window
+        self._told_at = 0.0  # when the game or a screen before play was last seen, moved on by the time the window was minimized
         self._forget()
 
     def _forget(self) -> None:
         self.server: str | None = None
         self.channel: int | None = None
         self.read_at = 0.0  # when the last picture that showed the world was taken
-        self._at_characters = False  # the characters' screen is in sight since the picture that made the world known, or kept it
+        self._at_characters = False  # the characters' screen is in sight since the picture that made the world known
         self._playing = False  # the game was seen, and no screen before play since
-        self._unseen = 0.0  # seconds without pictures since the game was last seen, of each time longer than `NO_PICTURES`
+        self._game_at = 0.0  # when the game was last seen, moved on by the time the window was minimized
+        self._missed = False  # since then no pictures came for longer than `NO_PICTURES`
         self._drop()
 
     def _drop(self) -> None:
@@ -48,24 +52,30 @@ class Whereabouts:
         self._last = 0.0  # when that one was taken
         self._gone = False  # the channels' scroll is gone, and it went in time
 
-    def see(self, seen: Observation, shown: Seen | None, game: bool, known: bool) -> bool:
+    def see(self, seen: Observation, shown: Seen | None, game: bool, known: bool, fills: bool = True) -> bool:
         """Whether a world was entered with this observation. `shown`: what the screen before play shows, None when it is none. `game`: the status bar
-        was found. `known`: these screens would be recognised in a picture of this size, though perhaps not the channel."""
+        was found. `known`: these screens would be recognised in a picture of this size. One of another size counts as none, since on a Mac a window
+        has such sizes while it is being minimized. When it keeps one for longer than `NO_PICTURES`, the player could log out unnoticed.
+        `fills`: in a picture of this size the game always fills it at its own size. Otherwise the game may be drawn at another size in it, where these
+        screens would not be recognised: so pictures that show neither them nor the status bar end the world after `NO_PICTURES_WORLD`."""
         whole = seen.pixels is not None and (seen.parts is None or seen.parts.places is None)
         if seen.reason is CaptureReason.WINDOW_GONE or seen.window is not None and seen.window.id != self._window:
             self._forget()
             self._window, self._pictures_until = None if seen.window is None else seen.window.id, None
-        self._wait(seen.time, whole or game or seen.reason is CaptureReason.MINIMIZED)
-        if seen.pixels is None:
+        minimized = seen.reason is CaptureReason.MINIMIZED
+        self._wait(seen.time, minimized or known and (whole or game), minimized, known)
+        if seen.pixels is None or not known:
             return False
-        if not known:  # the player could log out and choose another world unnoticed
-            self._forget()
-        elif game:
-            self._at_characters, self._playing, self._unseen = False, True, 0.0
+        if game or shown is not None:
+            self._told_at = seen.time
+        if game:
+            self._at_characters, self._playing, self._game_at, self._missed = False, True, seen.time, False
             self._drop()
         elif not whole:
             pass  # only some places were sent, and these screens' are not among them
         elif shown is None:
+            if not fills and seen.time - self._told_at > NO_PICTURES_WORLD:
+                self.server = self.channel = None
             self._at_characters = False
             self._drop()
         else:
@@ -74,7 +84,7 @@ class Whereabouts:
 
     def _before_play(self, seen: Observation, shown: Seen) -> bool:
         """One picture of the login, the channels or the characters."""
-        if self._unseen:  # the way here from the game was not seen, and may have led over the login or the channels
+        if self._missed:  # the way here from the game was not seen, and may have led over the login or the channels
             self.server = None
         if self._playing:  # the character may come back on another channel
             self.channel = None
@@ -91,17 +101,18 @@ class Whereabouts:
             self._drop()
         return False
 
-    def _wait(self, time: float, tells: bool) -> None:
+    def _wait(self, time: float, tells: bool, minimized: bool, known: bool) -> None:
         """Ends what may have changed while no pictures came. `tells`: this observation says that nothing was chosen unnoticed until now."""
         without = 0.0 if self._pictures_until is None else time - self._pictures_until
         if without > NO_PICTURES:
-            self.channel = None
+            self.channel, self._missed = None, True
             self._drop()
-            # From the characters it is not far to another world. The black screen after them does not prove that the game follows
-            if not self._playing or self._unseen + without > NO_PICTURES_WORLD:
-                self.server = None
-        if tells and without > NO_PICTURES:
-            self._unseen += without
+        elif minimized:  # the player can do nothing meanwhile
+            self._game_at += without
+            self._told_at += without
+        # From the characters it is not far to another world. A black screen does not prove that the game follows, nor that it was there just before
+        if self._missed and (not self._playing or not known or time - self._game_at > NO_PICTURES_WORLD):
+            self.server = None
         if tells or self._pictures_until is None:
             self._pictures_until = time
 
@@ -146,7 +157,6 @@ class Whereabouts:
             return False
         if self.server is not None:  # neither the login nor the channels were seen since it was chosen: a change of character
             self.channel = None
-            self._at_characters = True
             return False
         if self._world is not None and not self._gone:
             self._leave(time)
