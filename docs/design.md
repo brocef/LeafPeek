@@ -648,6 +648,7 @@ capture and 2 where a page in a browser takes the pictures and reads them there.
 
 - **It is a most.** The engine asks for a picture when it is done with the last one, so a slow computer reads fewer, each new, and none waits.
 - **A change holds from the next picture on,** without a restart.
+- **One exception:** while "Select a world/channel" is shown, LeafPeek's own capture takes up to 8 a second (6.5). The setting stays as it is.
 - **It exists only where it can be kept:** on a host whose input sets its own pace (`FrameInput.usual_rate`, `set_rate`), and on a `DrivenHost`, whose
   program takes the pictures and reads the number from `core_settings` or the view. Not for a recording, `leafpeek host-process` or
   `leafpeek browser-app`, where the sender sets the pace. So a server's player cannot raise it there.
@@ -1146,6 +1147,14 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   - **The ring** around the chosen channel is one drawing of 602 red pixels. The ringed cell had 0.93 of them or more, also under the pointer's hand and in pictures made like a browser's, and any other cell 0.18 at most. 0.85 is asked for, with no other
     cell above 0.4. The channel must exist: a later one's label is there, or its own beside the ring, which hides the letter C.
   - Which channel counts, and for how long, is in 7.4.
+  - **More pictures while it is shown** (part D of the same item). At 4 a second a double click can leave the ring in one picture, or in none. So LeafPeek's own capture, on a Mac and on Windows, then takes up to 8 a second (`CHANNEL_RATE`).
+    - The engine asks its input for it once, when a picture's sign begins to say "Select a world/channel", and ends it once, with the first picture that shows something else (`FrameInput.hurry`). It holds for the very next picture.
+    - It also ends with a window that is gone or minimized, after 3 seconds in which pictures fail, with an error, and when LeafPeek stops. The search for a window is never hurried.
+    - The player's `pictures_per_second` is kept apart and does not change. A faster pace stays, and one chosen meanwhile holds afterwards.
+    - Pictures from a browser, from another program or from a recording keep their pace. So does `leafpeek events`, whose engine is not the one that asks for the pictures.
+    - The last 10 seconds of pictures that `leafpeek run` keeps are then twice as many: 255 MB instead of 129, never more, since nothing is read at a larger size.
+    - A Mac takes 60 to 110 ms for a picture as a rule, so there is little time left over, and a slow one makes them fewer.
+    - Nothing else that counts pictures does anything here, since no panel is in sight: held changes, learned items and deaths need the values of the game itself.
 - **Party list** (**planned, not built**, work item `2026-12-06-read-the-party-size-from-the-party-list`): party size.
 
 ### 6.6 Observation and group checks

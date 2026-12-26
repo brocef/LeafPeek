@@ -223,6 +223,12 @@ At 4 pictures a second a double click can pass between two pictures, or leave it
 - Pictures from a browser, or from a program that hands them over, set their own pace: nothing changes there.
 - It is a step of its own, after part A works at 4 a second.
 
+Decided while it was built:
+
+- **It also ends** while the window is minimized, once pictures failed for 3 seconds, and after an error. Without this a capture that never succeeds would be tried twice as often for as long as it lasts.
+- **It begins and ends with the very next picture.** The player's own setting holds one picture later, as before (`set_rate`).
+- **For the channels under the box it can be worse.** They are known only when no picture catches the box, and more pictures catch it more often (`implement/round-2-part-d.md`).
+
 ### 9. Corrected while part A was built
 
 Each of these takes the more careful way, but for the first and the third, without which nothing or too little would be known.
