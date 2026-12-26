@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 
 from leafpeek import extend
-from leafpeek.builtin import before_play, change_channel, descriptions, gain_messages, inventory, minimap, player_shop, shop, status_bar, world_channel
+from leafpeek.builtin import before_play, cash_shop, change_channel, descriptions, gain_messages, inventory, minimap, player_shop, shop, status_bar, world_channel
 from leafpeek.engine.analysis import NOT_NEEDED, ReadArea, UnreadPart, analyse, panels_by_name
 from leafpeek.engine.asking import Asking
 from leafpeek.engine.before_play import BeforePlay
@@ -335,7 +335,10 @@ class Engine:
         before = where.server, where.channel
         if (window := readings.get("channel_window")) is not None and window.reason == "not_open":
             self._logged = None
-        if where.see(seen, shown, game, known, fills, self._look(seen, readings)):
+        # Only where pictures without a status bar end the world, and only while one is known
+        in_shop = (known and not fills and not game and book is None and where.server is not None and (seen.parts is None or seen.parts.places is None)
+                   and cash_shop.in_sight(seen.pixels))
+        if where.see(seen, shown, game, known, fills, self._look(seen, readings), in_shop):
             log.info("world %s, %s", where.server, "chosen at login; which channel could not be told" if where.channel is None else f"channel {where.channel} chosen at login")
         elif where.in_window and where.channel != self._logged:  # once for each time it is opened, also when the mouse on a button hides the channel meanwhile
             self._logged = where.channel

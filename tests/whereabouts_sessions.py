@@ -35,6 +35,7 @@ class Moment:
     bright: bool = False  # in play and not dark
     map: str | None = None  # the name on the minimap, if it reads
     window: int | None = None  # the channel that the window "Change Channel" shows, if it reads
+    shop: bool = False  # the Cash Shop is open
     away: float = 0.0  # how long the player minimizes the game from here on, while it goes on
 
 
@@ -128,7 +129,10 @@ class Evening:
                 self.change(at_once=True)
             else:  # the Cash Shop
                 self.dark(0.5, 1.0)
-                self.shows(None, 0.5, 20.0, bright=True)
+                self.shows(None, 0.5, 40.0, bright=True, shop=True)
+                if self.random.random() < 0.1:  # the connection is lost there
+                    self.shows(None, 1.0, 1.5)
+                    return self.login
                 self.dark(0.5, 1.0)
         self.bright(0.5, 10.0)
         self.shows(None, 1.0, 1.5)  # as short as a way out can be, so without a fading picture of the game in it
@@ -168,8 +172,8 @@ class Evening:
 
 
 def pictures(evening: Evening, random: Random, stalls: bool):
-    """Each observation, what the reader says of it, whether it has the status bar, whether its size is known, what is true then, and what the picture shows of play. `stalls`: a
-    browser's share gives nothing new for a while, and its page sends the last picture again each second, also each black one like the last."""
+    """Each observation, what the reader says of it, whether it has the status bar, whether its size is known, what is true then, what the picture shows of play, and whether it is a
+    whole one of the Cash Shop. `stalls`: a browser's share gives nothing new for a while, and its page sends the last picture again each second, also each black one like the last."""
     a_second, gaps, less = random.uniform(1, 10), random.choice([0, 0.02, 0.1]), random.random() < 0.2
     sizes = random.random() < 0.1
     now, extra, at, whole, last, known, until = random.random(), 0.0, 0, None, None, True, 0.0
@@ -181,7 +185,7 @@ def pictures(evening: Evening, random: Random, stalls: bool):
         if true.away and at not in left:  # minimized right after the click, while the game goes on
             left.add(at)
             for step in range(int(true.away / 0.25)):
-                yield Observation(time + 0.25 * step, None, None, CaptureReason.MINIMIZED), None, False, True, None, None
+                yield Observation(time + 0.25 * step, None, None, CaptureReason.MINIMIZED), None, False, True, None, None, False
             now += true.away
             continue
         if sizes and now >= until:
@@ -198,7 +202,7 @@ def pictures(evening: Evening, random: Random, stalls: bool):
         window = None if in_part or true.window is None or true.world is None else ChannelWindow(true.world, true.window)
         look = Look(true.bright, true.map if not in_part or random.random() < 0.7 else None, window) if with_bar and known and not again and true.shown is None else None
         parts = None if not in_part else WITH_BAR if with_bar else SOME
-        yield Observation(time, None, PIXELS, None, again, parts), None if in_part or not known else shown, true.game and with_bar, known, true, look
+        yield Observation(time, None, PIXELS, None, again, parts), None if in_part or not known else shown, true.game and with_bar, known, true, look, true.shop and known and not in_part
         last = at
         now += random.uniform(0.8, 1.2) / a_second
         if random.random() < gaps:
@@ -206,42 +210,48 @@ def pictures(evening: Evening, random: Random, stalls: bool):
                 begun, moving = time, 1 / a_second
                 for step in range(int(random.uniform(0.2, 0.8) / moving)):  # as on a Mac, the window shrinks and has odd sizes
                     time += moving
-                    yield Observation(time, None, PIXELS, None), None, False, False, true, None
+                    yield Observation(time, None, PIXELS, None), None, False, False, true, None, False
                 for _ in range(random.randint(1, 40)):
                     time += 0.25
-                    yield Observation(time, None, None, CaptureReason.MINIMIZED), None, False, True, None, None
+                    yield Observation(time, None, None, CaptureReason.MINIMIZED), None, False, True, None, None, False
                 for step in range(int(random.uniform(0.2, 0.8) / moving)):
                     time += moving
-                    yield Observation(time, None, PIXELS, None), None, False, False, true, None
+                    yield Observation(time, None, PIXELS, None), None, False, False, true, None, False
                 extra += time - begun
             elif stalls and not in_part and random.random() < 0.5:
                 for step in range(1, random.randint(2, 15)):
-                    yield Observation(time + step, None, PIXELS, None, True), shown if known else None, true.game, known, None, None
+                    yield Observation(time + step, None, PIXELS, None, True), shown if known else None, true.game, known, None, None, true.shop and known
                 now += step
             else:
                 gap = random.uniform(0.2, 8.0)
                 if random.random() < 0.5:
                     for step in range(1, int(gap / 0.25)):
-                        yield Observation(time + 0.25 * step, None, None, CaptureReason.TIMED_OUT), None, False, True, None, None
+                        yield Observation(time + 0.25 * step, None, None, CaptureReason.TIMED_OUT), None, False, True, None, None, False
                 now += gap
 
 
-def count(seed: int, sessions: int, make, stalls: bool = False, large: bool = False, anywhere: bool = False) -> Counter:
+def count(seed: int, sessions: int, make, stalls: bool = False, large: bool = False, anywhere: bool = False, resizes: float = 0.0) -> Counter:
     """Of so many evenings: those with a wrong world or a wrong channel (the engine logs it once, on entering), how many pictures of play had the world, and
     how often it was lost without need: the player was still in it, or on the way to another character. `large`: pictures of 2560 x 1440, which never show a ring; and at some moment of play the
-    game takes another size inside them, so that no screen before play is recognised from then on. `anywhere`: at any moment, not only in play."""
+    game takes another size inside them, so that no screen before play is recognised from then on. `anywhere`: at any moment, not only in play.
+    `resizes`: the size changes again and again instead, there and back, each time after so many seconds on average and also in the Cash Shop."""
     found: Counter = Counter()
     for number in range(sessions):
         random = Random(f"{seed} {number}")
         where, wrong, before = make(), set(), None
-        elsewhere, moment = False, random.uniform(0, 200)
-        for seen, shown, game, known, true, look in pictures(Evening(random), random, stalls):
+        elsewhere, moment, change = False, random.uniform(0, 200), Random(f"size {seed} {number}")
+        size_until = 100.0
+        for seen, shown, game, known, true, look, shop in pictures(Evening(random), random, stalls):
             if large:
-                elsewhere = elsewhere or (game or anywhere) and seen.pixels is not None and seen.time > moment
+                if not resizes:
+                    elsewhere = elsewhere or (game or anywhere) and seen.pixels is not None and seen.time > moment
+                elif seen.time > size_until:
+                    elsewhere, size_until = change.random() < 0.5, seen.time + change.expovariate(1 / resizes)
                 shown = None if elsewhere or shown is None else replace(shown, grid=False, ring=None)
-            entered = where.see(seen, shown, game, known, not large, look)
+            entered = where.see(seen, shown, game, known, not large, look, shop and not elsewhere)
             if before is not None and where.server is None and (true is None or true.world is not None):
                 found["world lost without need"] += 1
+                found["world lost in the Cash Shop"] += shop
                 wrong.add("world lost")
             before = where.server
             if true is None or true.world is None:
@@ -252,6 +262,9 @@ def count(seed: int, sessions: int, make, stalls: bool = False, large: bool = Fa
                     wrong.add("wrong world in play")
             if where.channel not in (None, true.channel):
                 wrong.add("wrong channel in the log" if entered else "wrong channel kept")
+            if true.shop:
+                found["the Cash Shop"] += 1
+                found["the Cash Shop, world known"] += where.server is not None
             if true.game:
                 after = "play after a switch" if true.switched else "play"
                 found[after] += 1

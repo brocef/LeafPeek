@@ -14,6 +14,7 @@ import login_screens as screens
 import numpy as np
 import pytest
 import whereabouts_sessions
+from cash_shop_screen import cash_shop_screen
 from chrome_like import chrome_like
 from conftest import make_window
 from test_before_play import BLACK, GAME, HEIGHT, RECORDINGS, WIDTH, framed, large
@@ -21,7 +22,7 @@ from test_minimap import full
 from test_status_bar import frame_with
 
 import leafpeek
-from leafpeek.builtin import before_play, world_channel
+from leafpeek.builtin import before_play, cash_shop, world_channel
 from leafpeek.builtin.change_channel import ChannelWindow
 from leafpeek.engine import whereabouts
 from leafpeek.engine.inputs import Observation
@@ -79,7 +80,7 @@ class Player:
             shown = _shown(id(pixels))
         light = None if pixels is None or more.get("again") else bright(pixels, more.get("parts"))
         look = None if light is None else Look(light, None if map is None else ("Victoria Road", map), None if in_window is None else ChannelWindow("Windia", in_window))
-        if self.where.see(Observation(self.now, window, pixels, reason, **more), shown, game, known, pixels is None or before_play.grid_known(pixels), look):
+        if self.where.see(Observation(self.now, window, pixels, reason, **more), shown, game, known, pixels is None or before_play.grid_known(pixels), look, pixels is SHOP):
             self.said.append(self.known)
         return self.known
 
@@ -534,7 +535,7 @@ def test_a_choice_is_not_kept_over_pictures_of_another_size(player):
     assert player.show(CHARACTERS) == UNKNOWN
 
 
-LARGE_GAME = np.zeros((1440, 2560, 3), np.uint8)
+LARGE_GAME, SHOP = np.zeros((1440, 2560, 3), np.uint8), cash_shop_screen()
 
 
 def test_a_switch_at_2560_by_1440_keeps_the_world(player):
@@ -558,6 +559,43 @@ def test_long_without_the_game_at_2560_by_1440_loses_the_world(player):
     for _ in range(100):
         player.fails(CaptureReason.MINIMIZED)
     assert player.known[0] == "Windia" and player.show(LARGE_GAME) == UNKNOWN  # the time minimized does not count
+
+
+def test_the_cash_shop_keeps_the_world_and_not_the_channel(player):
+    """Also for a minute, and a picture sent again counts. Afterwards the 5 seconds begin anew."""
+    player.plays()
+    for _ in range(4):
+        player.show(LARGE_GAME)
+    for again in [False] * 200 + [True] * 40:
+        assert player.show(SHOP, again=again)[0] == "Windia"
+    assert player.known == WORLD
+    assert [player.show(LARGE_GAME) for _ in range(21)] == [WORLD] * 20 + [UNKNOWN]
+
+
+def test_the_cash_shop_seen_too_late_does_not_keep_the_world(player):
+    player.plays()
+    assert player.show(SHOP, after=1.25)[0] == "Windia"
+    for _ in range(20):
+        player.show(LARGE_GAME)
+    assert player.known == WORLD and player.show(SHOP) == UNKNOWN
+
+
+def test_what_looks_like_the_cash_shop_before_play_keeps_nothing(player):
+    player.enters(large(grid(27)), large(grid(27)))
+    assert [player.show(SHOP) for _ in range(11)] == [WORLD] * 10 + [UNKNOWN]
+
+
+def test_missing_pictures_in_the_cash_shop_have_the_same_limit_as_before(player):
+    """1.25 seconds, once the status bar was last seen more than 5 seconds ago."""
+    player.plays()
+    for _ in range(24):
+        player.show(SHOP)
+    assert player.show(SHOP, after=1.25) == WORLD and player.show(SHOP, after=1.5) == UNKNOWN
+
+
+def test_a_login_after_the_cash_shop_ends_the_world_at_once(player):
+    player.plays().show(SHOP)
+    assert player.show(large(LOGIN)) == UNKNOWN
 
 
 def test_another_world_chosen_where_the_screens_are_not_recognised(shown):
@@ -610,6 +648,21 @@ def test_made_up_evenings_at_2560_by_1440_never_give_a_wrong_world_in_play_nor_a
     found = whereabouts_sessions.count(2, 1500, Whereabouts, large=True, anywhere=anywhere)
     assert found["wrong world in play"] == found["wrong channel in the log"] == found["channel wrong in a picture of play"] == 0
     assert found["wrong world"] <= 2 and found["play, world known"] > 0.05 * found["play"]
+
+
+def test_made_up_evenings_whose_size_changes_also_in_the_cash_shop_never_give_a_wrong_world_in_play():
+    """There and back, every 15 seconds on average, with visits that end at the login too."""
+    found = whereabouts_sessions.count(6, 1500, Whereabouts, large=True, resizes=15.0)
+    assert found["wrong world in play"] == found["channel wrong in a picture of play"] == 0 and found["wrong world"] <= 2
+    without = whereabouts_sessions.count(6, 1500, Blind, large=True, resizes=15.0)
+    assert found["the Cash Shop, world known"] > 1.2 * without["the Cash Shop, world known"]
+
+
+class Blind(Whereabouts):
+    """The rule without the Cash Shop."""
+
+    def see(self, *given):
+        return super().see(*given[:6])
 
 
 @pytest.mark.parametrize("large", [False, True])
@@ -1162,6 +1215,29 @@ def test_at_2560_by_1440_the_engine_gives_the_world_without_the_channel(shown, c
     assert "world Windia, chosen at login; which channel could not be told" in caplog.messages
 
 
+LARGE_BAR = frame_with("level-42", 1280, 720).pixels.repeat(2, 0).repeat(2, 1)
+
+
+@pytest.mark.parametrize("seconds", [6.87, 60.0])
+def test_the_engine_keeps_the_world_over_a_visit_to_the_cash_shop(shown, seconds):
+    """The recorded visit: dark for 1.05 seconds, the shop for 6.87, and dark for 1.06, at 3.7 pictures a second."""
+    visit = [LARGE_GAME] * 4 + [SHOP] * round(seconds / 0.27) + [LARGE_GAME] * 4 + [LARGE_BAR] * 2
+    assert shown.show(large(grid(27)), large(grid(27)), large(CHARACTERS), LARGE_GAME, LARGE_BAR).value == "Windia"
+    assert shown.show(*visit, after=0.27).value == "Windia" and shown.told == [("Windia", None)] and shown.channel is None
+
+
+def test_the_cash_shop_is_looked_for_only_when_that_can_matter(shown, monkeypatch):
+    asked = []
+    monkeypatch.setattr(cash_shop, "in_sight", lambda pixels: bool(asked.append(pixels.shape)))
+    shown.show(LARGE_GAME, SHOP)  # no world is known
+    shown.show(large(grid(27)), large(grid(27)), large(CHARACTERS), LARGE_BAR)
+    shown.show(LARGE_GAME, parts=Parts(None, False, {"status_bar": (0, 660, 1280, 60)}))
+    shown.show(BLACK, GAME)  # at 1366 x 768 the world has no such limit
+    assert not asked
+    shown.show(LARGE_GAME)
+    assert len(asked) == 1
+
+
 def test_a_browser_s_pictures_give_the_world_and_the_channel_too():
     shown = Shown(leafpeek.Engine(frames=leafpeek.Replay("none"), browser=True))
     for picture in (grid(27), grid(27, box=True), CHARACTERS):
@@ -1277,7 +1353,7 @@ class Read:
         frames = leafpeek.Replay(change_channel_screens.recording())
         frames.open()
         self.pictures, looks, see = [], [], engine._whereabouts.see
-        engine._whereabouts.see = lambda seen, shown, game, known, fills, look: looks.append((game, look)) or see(seen, shown, game, known, fills, look)
+        engine._whereabouts.see = lambda seen, shown, game, known, fills, look, shop: looks.append((game, look)) or see(seen, shown, game, known, fills, look, shop)
         while (seen := frames.next(Stop())) is not None:
             if seen.pixels is not None:
                 engine.process(seen)

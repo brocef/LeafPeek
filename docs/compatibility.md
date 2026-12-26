@@ -155,9 +155,9 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | EXP, meso and item messages | Supported | Shown in one recording: every EXP and meso message and 20 of 22 item messages are read. | [gain messages][cap-gains] |
 | Map name from the minimap | Supported | Open minimap: only titles whose letters are learned, at most 227 of 378. Minimized: the seven titles seen so far were read. While an announcement runs: untested. | [minimap][cap-minimap] |
 | The world and the channel chosen at login, at 1366 × 768 | Untested | Windows' own pictures of this screen were never seen at this size. | [design.md][design] (6.5) |
-| The world chosen at login, at 2560 × 1440 | Supported | Windia, on two of the owner's recordings. In a third it stayed over two changes of character, with made-up pictures of the login before it. A status bar covered for longer than 5 seconds loses it. Zenith was never recorded at this size. Never the channel: where the channels stand there was not measured. | [test_world_channel.py][t-world-channel], [world and channel][cap-world] |
+| The world chosen at login, at 2560 × 1440 | Supported | Windia, on two of the owner's recordings. In a third it stayed over two changes of character, with made-up pictures of the login before it. A status bar covered for longer than 5 seconds loses it, but not a visit to the Cash Shop, whose screen is recognised at this size (from cuts of one recorded visit). Zenith was never recorded at this size. Never the channel: where the channels stand there was not measured. | [test_world_channel.py][t-world-channel], [test_cash_shop.py][t-cash-shop], [world and channel][cap-world] |
 | The world and the channel chosen at login, at any other size | Not supported | As on a Mac. | [design.md][design] (6.5) |
-| The channel in play, from the window "Change Channel" | Untested | The window was recorded only on a Mac at 1366 × 768. At 2560 × 1440 it is looked for in the picture made half as large. `tasks/change-channel-windows.yaml` asks for a recording. | [test_whereabouts.py][t-whereabouts], [test_change_channel.py][t-change-channel], [design.md][design] (7.4) |
+| The channel in play, from the window "Change Channel" | Untested | The window was recorded only on a Mac at 1366 × 768. At 2560 × 1440 it is looked for in the picture made half as large. The owner recorded it there on 2026-12-26; what LeafPeek reads in that recording is not noted here yet. | [test_whereabouts.py][t-whereabouts], [test_change_channel.py][t-change-channel], [design.md][design] (7.4) |
 | The channel kept over a change of map | Untested | Kept in the two recordings of a change of map at 2560 × 1440, with a channel filled in by hand. At 1366 × 768 it needs a map name that reads with Windows' letters: 227 of 378 titles. At the others it is lost, and at portals inside one map, which turn the screen dark too (three recorded). | [test_whereabouts.py][t-whereabouts], [test_change_channel.py][t-change-channel], [design.md][design] (7.4) |
 
 ### Learning items, the overlay and plugins
@@ -315,6 +315,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [t-world-channel]: ../tests/test_world_channel.py
 [t-whereabouts]: ../tests/test_whereabouts.py
 [t-change-channel]: ../tests/test_change_channel.py
+[t-cash-shop]: ../tests/test_cash_shop.py
 [cap-world]: capabilities/reading/world-and-channel/tcw-capability.yaml
 [t-shop]: ../tests/test_shop.py
 [t-shop-browser]: ../tests/test_player_shop_browser.py

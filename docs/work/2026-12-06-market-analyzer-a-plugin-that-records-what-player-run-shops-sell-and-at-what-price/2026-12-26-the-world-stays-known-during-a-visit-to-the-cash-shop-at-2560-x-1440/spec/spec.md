@@ -44,7 +44,7 @@ Four pieces of the screen, each only at its own place, in grey, by correlation, 
 
 ### What was measured
 
-On 2026-12-26. "Others" are 468 recorded pictures of 2560 x 1440, and 825 of other sizes enlarged to it, logins among them. No recording on this Mac shows a login at 2560 x 1440 itself.
+On 2026-12-26. "Others" are all 7,763 usable recorded pictures on this Mac: 1,871 of 2560 x 1440, and 5,892 of other sizes enlarged to it, among them 163 of the screens before play. No recording on this Mac shows a login at 2560 x 1440 itself.
 
 | | Preview | Cash Inventory | Item Inventory | CART |
 |---|---|---|---|---|
@@ -52,9 +52,8 @@ On 2026-12-26. "Others" are 468 recorded pictures of 2560 x 1440, and 825 of oth
 | the shop faded to a fiftieth | 0.974 | 0.965 | 0.971 | 0.973 |
 | halved and enlarged again, as from the server's page, the least | 0.960 | 0.953 | 0.949 | 0.944 |
 | the same with every other pixel only, the least | 0.917 | 0.897 | 0.891 | 0.889 |
-| others, the most | 0.335 | 0.235 | 0.302 | 0.377 |
 
-In one other picture the best piece reached 0.377, the second best 0.243 and the third best 0.108. The limit is 0.8 and not the book's 0.9, since 0.9 would lose the last kind of the shop's pictures.
+In one other picture the best piece reached 0.412 at the most, the second best 0.269 and the third best 0.135. The limit is 0.8 and not the book's 0.9, since 0.9 would lose the last kind of the shop's pictures.
 
 The three rows of the shop itself come from cuts laid on noise, since no whole picture is on this Mac.
 
@@ -81,12 +80,12 @@ The three rows of the shop itself come from cuts laid on noise, since no whole p
 6. The shop seen for the first time more than 5 seconds after the status bar does not keep the world. Seen from a screen before play, it does not lengthen the 2.5 seconds.
 7. The channel is unknown after a visit, as before. An evening without a Cash Shop gives the same world and channel in every picture as on 177d8cf4.
 8. In recorded pictures of play and login on this Mac no piece reaches 0.5, and the shop is recognised in none.
-9. Of 20,000 made-up evenings with visits, logins and changes of size (also while the shop is open), no more have a wrong world than on 177d8cf4 with the same evenings, and none in play. The world is lost less often.
+9. Of 20,000 made-up evenings with visits, logins and changes of size (also while the shop is open), no more have a wrong world than on 177d8cf4 with the same evenings, and none in play. The world is lost less often. In a browser's share that stalls, where the older rule gives wrong worlds in play too, the numbers are no higher than its.
 10. Looking takes under 1 millisecond, and it is not done in a picture with a status bar, nor while no world is known.
 
 ## Risks
 
 - **The shop may look different** with a sale, a window over it or after an update. Then it is not recognised, and the world is lost as today.
-- **A false find would keep an old world.** It needs three pieces at their exact places; the third best of any other picture reached 0.108.
+- **A false find would keep an old world.** It needs three pieces at their exact places; the third best of any other picture reached 0.135.
 - **Leaving the shop for a login unseen.** If the game lost its connection there and drew its login at another size, the player would have 5 seconds to be in another world. Logging out and entering again took 8.5 seconds at the quickest.
 - **Not verified:** a whole real picture on this Mac, a real browser's picture, and any visit but one.

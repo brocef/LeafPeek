@@ -77,7 +77,7 @@ class Whereabouts:
         self._pictures_until: float | None = None  # when there last was a picture that could show these screens or the game, or a minimized window
         self._new_at = 0.0  # as `_pictures_until`, but a picture sent again does not count
         self._screen_at = 0.0  # when a screen before play was last seen, moved on by the time the window was minimized
-        self._told_at = 0.0  # when the game or a screen before play was last seen, moved on by the time the window was minimized
+        self._told_at = 0.0  # when the game, its Cash Shop or a screen before play was last seen, moved on by the time the window was minimized
         self._forget()
 
     def _forget(self) -> None:
@@ -113,13 +113,14 @@ class Whereabouts:
         self._last = 0.0  # when that one was taken
         self._gone = False  # the channels' scroll is gone, and it went in time
 
-    def see(self, seen: Observation, shown: Seen | None, game: bool, known: bool, fills: bool = True, look: Look | None = None) -> bool:
+    def see(self, seen: Observation, shown: Seen | None, game: bool, known: bool, fills: bool = True, look: Look | None = None, cash_shop: bool = False) -> bool:
         """Whether a world was entered with this observation. `shown`: what the screen before play shows, None when it is none. `game`: the status bar
         was found. `known`: these screens would be recognised in a picture of this size. One of another size counts as none, since on a Mac a window
         has such sizes while it is being minimized. When it keeps one for longer than `NO_PICTURES`, the player could log out unnoticed.
         `fills`: a picture of this size is taken to be the game at its own size. Otherwise the game may be drawn at another size in it, where these
         screens would not be recognised: so pictures that show neither them nor the status bar end the world after `NO_PICTURES_WORLD` or, from a screen
-        before play, `UNKNOWN_WORLD`, and there the channel at once. `look`: what the picture shows of play, None when it is no look."""
+        before play, `UNKNOWN_WORLD`, and there the channel at once. `look`: what the picture shows of play, None when it is no look. `cash_shop`: it shows
+        the Cash Shop, from which no other world can be entered. In play the 5 seconds then begin anew, if they are not over yet."""
         whole = seen.pixels is not None and (seen.parts is None or seen.parts.places is None)
         if seen.reason is CaptureReason.WINDOW_GONE or seen.window is not None and seen.window.id != self._window:
             self._forget()
@@ -142,6 +143,8 @@ class Whereabouts:
                     self.channel = None  # known from another size, and these pictures cannot tell whether it still holds
                 if seen.time - self._told_at > (NO_PICTURES_WORLD if self._playing else UNKNOWN_WORLD):
                     self.server = None
+                elif cash_shop and self._playing:
+                    self._told_at = seen.time
             self._at_characters = False
             self._drop()
         else:
