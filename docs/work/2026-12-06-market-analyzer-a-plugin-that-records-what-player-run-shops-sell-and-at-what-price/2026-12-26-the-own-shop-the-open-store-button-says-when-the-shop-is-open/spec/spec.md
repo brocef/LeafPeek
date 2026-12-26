@@ -184,7 +184,7 @@ Market Analyzer, in `tests/test_market_analyzer.py`, own shop, made-up names, pi
 9. One orange picture in an open shop, then grey again: one visit. A sale made afterwards is counted. Orange twice: a second visit, being stocked.
 10. **An old count at the opening makes no sale:**
     a. Garnet and 100 Opal are read; the Opal row goes unread while 60 replace the 100; the shop opens; the row reads again. The same where the row was never read before the opening.
-    b. A list of 8 rows, 100 Opal in row 6. Scrolled down, that row is taken back, with a row of 60 Opal below it. The shop opens, and the list is scrolled up.
+    b. A list of 8 rows, 100 Opal in row 6. On its second page (a player's shop turns whole pages), that row is taken back, with a row of 60 Opal below it. The shop opens, and the list is scrolled up.
 11. **Orange, then four hours of "not known"** while 100 Opal fall to 10: nothing is stored in the first minute, and the sales after it are counted.
 12. **A crash after the opening:** the last shop had 100 Opal, 60 are put up and the shop is opened. The program is killed, at once or a minute later, and started again: no sale of 40. Then 50 Opal: a sale of 10, where
     the 60 were stored before the crash.

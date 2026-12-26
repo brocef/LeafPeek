@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from itertools import product
 from pathlib import Path
 
@@ -84,3 +85,20 @@ def test_the_owner_s_recordings(name, expected):
     found = [analyse(cv2.imread(str(path)), [player_shop.EXTENSION])["player_shop"].value for path in frames]
     said = [shop.own_open for shop in found if shop is not None]
     assert said and set(said) == {expected}
+
+
+@pytest.mark.owner_data
+def test_the_opening_that_was_recorded():
+    """Criterion 19: the recording that the cuts are from, on the Windows computer. `-s` shows the counts."""
+    frames = sorted((data.recording_path("own-shop-stocking-20261226") / "frames").glob("*.png"))
+    if not frames:
+        pytest.skip("needs the owner's recording of a shop's opening, on the Windows computer")
+    said = {"stocking": Counter(), "opening": Counter(), "open": Counter()}
+    for path in frames:
+        number = int(path.stem)
+        shop = analyse(cv2.imread(str(path)), [player_shop.EXTENSION], font_set="windows")["player_shop"].value if number >= 165 else None
+        if shop is not None:
+            said["stocking" if number <= 855 else "opening" if number < 870 else "open"][shop.own_open] += 1
+    print({when: dict(found) for when, found in said.items()})
+    for when, right in (("stocking", False), ("open", True)):
+        assert said[when][not right] == 0 and said[when][right] >= 0.9 * said[when].total() > 0

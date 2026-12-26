@@ -33,7 +33,8 @@ Each step ends with its own tests passing. The near tests run while building; th
 ## 3. The Windows recording
 
 What this step was to find out is known: the seller reads while stocking (646 of 691 pictures), the place is right, and the grey cuts are in the repository. What is left is criterion 19: the Windows computer runs
-the reader of step 2 over `own-shop-stocking-20261226` and reports counts of `own_open` only, for pictures 165 to 855, 856 to 869, and 870 on.
+the reader of step 2 over `own-shop-stocking-20261226` and reports counts of `own_open` only, for pictures 165 to 855, 856 to 869, and 870 on. The test
+`test_the_opening_that_was_recorded` in `tests/test_own_shop_button.py` does it, and is skipped where the recording is not.
 
 **Done when** criterion 19 holds. It blocks the merge, not the steps below.
 
