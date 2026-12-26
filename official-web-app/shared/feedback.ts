@@ -35,7 +35,7 @@ export const JOBS = ["Beginner", "Swordman", "Fighter", "Page", "Spearman", "Cru
 export const REASONS = ["window_gone", "minimized", "off_screen", "permission_missing", "timed_out", "failed", "stream_lost"] as const;
 export const FONT_SETS = ["auto", "crossover", "windows"] as const;
 /** The files and folders at the top of the package `leafpeek`: each part of its log, and each of its files, begins with one. */
-export const PARTS = ["__init__", "__main__", "builtin", "cli", "desktop", "devtools", "engine", "extend", "frames", "helpers", "host", "look", "overlay", "own_tree", "platform", "plugin", "plugins", "tables", "tools",
+export const PARTS = ["__init__", "__main__", "builtin", "cli", "desktop", "devtools", "engine", "extend", "frames", "held", "helpers", "host", "look", "overlay", "own_tree", "platform", "plugin", "plugins", "tables", "tools",
   "ui_parts"] as const;
 
 const VALUES = ["level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max"] as const;
