@@ -19,7 +19,7 @@ It is under the [MIT licence](../LICENSE). You need not take all of it: the ways
 | **Displays** | An overlay on the game and a web page, both drawn from one description of your panel |
 | **Trying it without the game** | Recordings that are read again as if the game ran |
 
-**How well it reads** is measured, and stands with its limits in [compatibility.md](compatibility.md). For example, of 2,493 rows of player shops in 495 pictures from Chrome on Windows it read 1,701, and no wrong reading was found. Nearly
+**How well it reads** is measured, and stands with its limits in [compatibility.md](compatibility.md). For example, of 2,493 rows of player shops in 495 pictures from Chrome on Windows it read 1,833, and no wrong reading was found. Nearly
 all the others lay under the mouse pointer or a description. Wrong readings remain possible, and the page names those that are known.
 
 ## Which way fits

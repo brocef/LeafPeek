@@ -212,6 +212,9 @@ plugin.run()
   one entry for each row: for `player_shop` those of `rows`, for `shop` those of `stock` and then those of `own`. `True` means that something
   (the pointer's hand, a description, another window) certainly lies over the row, `False` that the row is certainly in plain view but LeafPeek
   could not read it, and `None` that neither is certain, or that the row was read. A value from an older LeafPeek has no `covered`.
+- `state.values["player_shop"].value` also has `price_end_covered`, one entry for each of `rows`. It is `True` for a row that was read although something certainly
+  lies over the end of its price, the letters "esos" (all digits are in sight then), and `False` for every other row, also for one that was not read. To count
+  the rows that something lies over, count the `True` in both lists: no row has it in both. A value from an older LeafPeek has no `price_end_covered`.
 - `set_aside(path, companions=())` moves a damaged file of the plugin's own to `<name>-damaged<ending>` beside it (or `-damaged-2`, and so on), never replacing a file, and returns where it went (in a browser's Python, which has no `os.link`, too); `companions` are endings of files that belong with it, such as `-journal` for an SQLite database. The built-in plugins keep their damaged files this way.
 
 ## What your plugin reads

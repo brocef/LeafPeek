@@ -303,6 +303,43 @@ def hidden_start(pixels, n, start_of_line, price=False, shade=0):
     pixels[y - 2:y + 13, x - 6:x + font().advance(start_of_line)] = np.array(player_shop.FOR_SALE[1]) + shade
 
 
+def last_of_m(price, bundle):
+    """The last column, in the picture, of the "m" of "mesos" in such a price line."""
+    return AT[0] + player_shop.TEXT_X + ROW_PEN + font().advance(f"{bundle} for {price:,} ") + int(np.flatnonzero(font().draw("m", 40).any(axis=0))[-1])
+
+
+@starts
+@systems
+def test_a_price_whose_mesos_is_covered_after_the_m_is_read(system, start):
+    """For sale, in bundles and sold: read with a cover two columns after the "m", as a browser's blocks of colour can join one that is nearer,
+    and never with one over the "m"."""
+    rows = [row("Moon Rock", 15999, 2), row("Icicle", 386, 3, 11), row("Leaf", 1234567, 0, sold=True)]
+    for over, colour in enumerate([(110, 62, 60), (235, 235, 235), (30, 30, 30)]):
+        for right, read_there in ((3, True), (0, False), (-2, False)):
+            pixels = drawn(*rows)
+            for n, (_, price, _, bundle, _, _) in enumerate(rows):
+                x, y = last_of_m(price, bundle) + right, AT[1] + player_shop.NAME_TOP + 40 * n + player_shop.PRICE_BELOW
+                pixels[y - 2:y + 13, x:AT[0] + player_shop.TEXT_X + player_shop.TEXT_WIDTH] = colour
+            found = [short(r) for r in read(pixels, system, start, over).rows]
+            assert found == ([short(r) for r in read(drawn(*rows)).rows] if read_there else [None] * 3), (colour, right)
+
+
+@starts
+@systems
+@pytest.mark.parametrize("sold", [False, True], ids=["for sale", "sold"])
+def test_the_hand_over_the_end_of_a_price_never_gives_another(system, start, sold):
+    random, read_ones = np.random.default_rng(STARTS.index(start) + 10 * sold), 0
+    for seed in range(12):
+        price, bundle = int(random.integers(1, 10 ** int(random.integers(1, 10)))), int(random.choice([1, 1, 10, 250]))
+        pixels = drawn(row("Moon Rock", price, 0 if sold else 2, bundle, sold))
+        x = last_of_m(price, bundle) + int(random.integers(-8, 12))
+        y = AT[1] + player_shop.NAME_TOP + player_shop.PRICE_BELOW + int(random.integers(-4, 9))
+        found = read(fakes.pasted(pixels, *fakes.hand(FORMS[seed % len(FORMS)]), y, x), system, start, seed).rows[0]
+        assert found is None or (found.price, found.per_bundle) == (price, bundle)
+        read_ones += found is not None
+    assert read_ones
+
+
 SHADES = pytest.mark.parametrize("shade", [-2, 0, 2], ids=["darker", "the same", "lighter"])
 
 

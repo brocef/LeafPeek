@@ -204,6 +204,12 @@ def read_line(line, price=False):
     return player_shop._row_line(line, INK, BACKGROUND, price)
 
 
+def read_price(line):
+    """The price line that a covered one stands for, or None."""
+    found = player_shop.PRICE.fullmatch(read_line(line, price=True) or "")
+    return found and f"{found[1]} for {found[2]} mesos"
+
+
 def refused_cases():
     """(name, line, price) for every case of criterion 2 that must be None, in the current font set."""
     cases = []
@@ -217,9 +223,8 @@ def refused_cases():
     for column in range(first_dot, dots[-1] + 1):  # over the "..." (right after its last dot, it reads: see below)
         cases.append((f"'...' cut at {column}", covered(drawn(short), column), False))
     price = "1 for 25,555 mesos"
-    ink = ink_columns(price)
-    for column in range(ink_columns("1 for 25,555 ")[-1] + 1, ink[-1] + 1):  # over "mesos"
-        cases.append((f"'mesos' cut at {column}", covered(drawn(price), column), True))
+    for column in range(ink_columns("1 for 25,")[-1] + 1, ink_columns("1 for 25,555 m")[-1] + 1):  # up to the last column of "mesos"'s "m"
+        cases.append((f"a price cut at {column}", covered(drawn(price), column), True))
     for word in ("Gold", "Gold Mo", "Gold Moon Sho"):  # over part of a letter: each column of the next letter
         start, end = ink_columns(word)[-1] + 1, ink_columns(name[:len(word) + 1])[-1]
         for column in range(start, end + 1):
@@ -257,10 +262,10 @@ def test_a_cover_after_the_text_is_read(font_set):
         name, short, price = "Gold Moon Shoes", "Gold Moon Sh...", "1 for 25,555 mesos"
         assert read_line(covered(drawn(name), ink_columns(name)[-1] + 1 + player_shop.TEXT_GAP + 1)) == name
         assert read_line(covered(drawn(short), ink_columns(short)[-1] + 2)) == short
-        assert read_line(covered(drawn(price), ink_columns(price)[-1] + 2), price=True) == price
+        assert read_price(covered(drawn(price), ink_columns(price)[-1] + 2)) == price
         # a cover with no outline right against the last dot, or the last "s": that column is the text's own
         assert read_line(covered(drawn(short), ink_columns(short)[-1] + 1)) == short
-        assert read_line(covered(drawn(price), ink_columns(price)[-1] + 1), price=True) == price
+        assert read_price(covered(drawn(price), ink_columns(price)[-1] + 1)) == price
         # a cover whose own ink-coloured column looks like a fourth dot, a dot's step after the last one: as an outline it is
         # left out, which reads, so it is never taken for text ("Gold Moon Sh...." would name items beginning "Gold Moon Sh.")
         dotted = covered(drawn(short), ink_columns(short)[-1] + 4)
@@ -274,6 +279,94 @@ def test_a_cover_after_the_text_is_read(font_set):
         assert read_line(drawn(name)) == name and read_line(drawn(price), price=True) == price
     finally:
         extend._FONT_SET.reset(token)
+
+
+# A price whose "mesos" is covered from its first "e" on
+
+COVERED_PRICES = ["1 for 25,555 mesos", "1 for 7 mesos", "10 for 1,111 mesos", "250 for 88 mesos", "3 for 2,147,483,647 mesos"]
+
+
+def end_of_m(price):
+    """The last column of the "m" of "mesos"."""
+    return ink_columns(price.removesuffix("esos"))[-1]
+
+
+@pytest.fixture(params=FONT_SETS)
+def letters(request):
+    with extend._reading_as(False, request.param):
+        yield request.param
+
+
+@pytest.mark.parametrize("price", COVERED_PRICES)
+def test_a_price_is_read_from_its_whole_m_on(letters, price):
+    """With a cover that has no outline, one with an outline, and one that begins with a strip of the row's own colour, which cannot be seen."""
+    line, last = drawn(price), end_of_m(price)
+    for column in range(player_shop.ROW_PEN, player_shop.TEXT_WIDTH - 1):
+        assert read_price(covered(line, column)) == (price if column > last else None), column
+        outlined = covered(line, column + 1)
+        outlined[:, column] = INK
+        assert read_price(outlined) == (price if column > last else None), column
+        for wide in range(1, min(15, player_shop.TEXT_WIDTH - column)):
+            strip = covered(line, column + wide)
+            strip[:, column:column + wide] = BACKGROUND
+            assert read_price(strip) == (price if column > last else None), (column, wide)
+        alone = line.copy()  # such a strip with nothing else beside it
+        alone[:, column:] = BACKGROUND
+        assert read_price(alone) in ((None, price) if column > last else (None,)), column
+
+
+def test_an_m_that_is_cut_is_no_m(letters):
+    """Cut, it is a part that looks like an "r" or an "n". Where a cover's black outline takes the place of its last stroke, it is whole again,
+    and all before it is in sight."""
+    price = "1 for 15,999 mesos"
+    line, last = drawn(price), end_of_m(price)
+    first = ink_columns("1 for 15,999 ")[-1] + 1
+    stroke = line[:, last].copy()
+    for column in range(first, last + 1):
+        cut = covered(line, column + 3)
+        cut[:, column:column + 3] = BACKGROUND
+        assert read_price(cut) is None, column
+    cut = covered(line, last + 1)
+    cut[:, last] = stroke
+    assert read_price(cut) == price
+
+
+@pytest.mark.parametrize("text", ["1 for 1599 mesos", "1 for 15,99 mesos", "1 for ,999 mesos", "1 for 15,999m", "15,999 mesos", "for 15,999 mesos",
+                                  "1 for 15,999 n", "1 for 15,999 r", "1 for 15,999 M", "1 for 15 999 mesos"])
+def test_what_is_no_price_is_not_read_before_a_cover(letters, text):
+    line = drawn(text)
+    for column in range(player_shop.ROW_PEN, player_shop.TEXT_WIDTH):
+        assert read_price(covered(line, column)) is None, column
+
+
+def test_a_cover_in_front_of_the_price_leaves_it_unread(letters):
+    """What stands right of a cover is never read, and what a strip of the row's own colour hides in front is missed (`ROW_PEN`)."""
+    price = "11 for 15,999 mesos"
+    line, last = drawn(price), end_of_m(price)
+    for column in range(player_shop.ROW_PEN, last + 1):
+        over = line.copy()
+        over[:, column] = COVER
+        assert read_price(over) is None, column
+    hidden = covered(line, last + 1)
+    hidden[:, :ink_columns("1")[-1] + 1] = BACKGROUND
+    assert read_price(hidden) is None
+
+
+def test_the_cover_s_own_ink_beside_the_price_changes_nothing(letters):
+    """One column in the ink's colour, with any of its pixels, at each place after the "m": the price is the same or not read."""
+    price, read = "1 for 15,999 mesos", 0
+    line, last = drawn(price), end_of_m(price)
+    for column in range(last - 8, last + 14):
+        for top in range(player_shop.LINE):
+            for bottom in range(top + 1, player_shop.LINE + 1):
+                over = covered(line, column + 1)
+                over[:, column] = BACKGROUND
+                over[top:bottom, column] = INK
+                found = read_price(over)
+                assert found in (None, price), (column, top, bottom, found)
+                read += found is not None
+                assert found == price or column <= last, (column, top, bottom)
+    assert read
 
 
 # An item's description box over a row's end, as the crops show it: columns 151 to 160 (the box's first ten) of each line.
@@ -406,7 +499,7 @@ def test_real_covers_never_give_a_wrong_line(font_set, part, cached_text):
             line = drawn(shown)
             for column in range(2, player_shop.TEXT_WIDTH):
                 for cover in real_covers(line, column, hand_too=price or column % 4 == 0, price=price):
-                    found = read_line(cover, price)
+                    found = read_price(cover) if price else read_line(cover)
                     if found is None:
                         continue
                     read += 1
