@@ -15,7 +15,7 @@ Gaps: The party size is not read. The compact minimap shows no name.
   51 letters and the touching pairs Vi, VI, Wa, va, vi and ys, enough for at most 227 of the
   378 titles. A title with ' * - B G O X Y Z or q, or with a V, W or v outside those pairs,
   reads as no map until a picture shows them. So does one with another pair that touches, as the
-  yw of Sleepywood and the ye of Decayed Tunnel do by the measured gaps, and The Dimlit Path,
-  whose icon is unlike the others.
+  yw of Sleepywood and the ye of Decayed Tunnel do by the measured gaps.
   The minimized bar reads on Windows with the names overlay (checked on three Free
   Market titles, among them <3> and <20>, and on four Victoria Road shops and rooms).
+  The full minimap's title never reads on a map that has no icon, such as Marr's Forest.

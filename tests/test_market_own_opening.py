@@ -6,6 +6,7 @@ from __future__ import annotations
 import random
 import sqlite3
 from collections import Counter
+from dataclasses import replace
 
 import pytest
 
@@ -15,7 +16,9 @@ from leafpeek.plugins.market_analyzer.names import APART
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import GONE, UNREAD, WRITE_EVERY, Sale, Visit, row_of
 from test_market_analyzer import DAY, Game, row, shop
-from test_market_checks import ME, OTHERS, Play, avenger, mouse
+from test_market_below_unread import ROWS, List, at
+from test_market_checks import LOOK, ME, OTHERS, Play, avenger, mouse, under
+from test_market_under_mouse import AT_ITS_END, KEPT, says
 
 STOCKING, OPEN, NOT_KNOWN = False, True, None  # what the button says
 WHOLE, TOP, END = (True, True, 0), (True, False, 0), (False, True, 186)  # the scroll bar: a list in sight whole, a longer one at its top and at its end
@@ -1038,3 +1041,23 @@ def test_only_the_same_opening_s_sales_are_left_out(two, by, later, seller, worl
         two[0].store.write(*ours)
         two[by == "the other"].store.write(*theirs)
     assert sum(items for _, items in sold(two[0])) == counted
+
+
+@pytest.mark.parametrize("opens", [None, 0, 3])
+def test_a_hover_below_a_row_that_never_reads_says_and_keeps_the_same_while_the_shop_is_stocked(opens):
+    """As in an open shop, also where it opens with the mouse on the row. `opens`: after so many pictures."""
+    def told(opens):
+        game, said = List(LOOK), []
+        for n, hover in enumerate([None, None, at(3, 20), at(3, 20), at(3, 190), at(3, 190), None, None]):
+            state = game.picture(under(ROWS, 0), hover, seller=ME)
+            value = {**state.values["player_shop"].value, "own_open": opens is not None and n >= opens}
+            state.values["player_shop"] = replace(state.values["player_shop"], value=value)
+            said.append(game.tell(replace(state, picture_time=game.now)))
+            game.now += LOOK
+        assert game.analyzer.visits.open.stocking is (opens is None)
+        return said, [check.spot for check in game.checks]
+
+    said, checks = told(opens)
+    assert checks == [("top", 3)] and (said, checks) == told(0)
+    says(said[3], AT_ITS_END)
+    says(said[5], KEPT)

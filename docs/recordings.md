@@ -253,7 +253,8 @@ read from that same picture, for an agent to look into.
   `values` (every reading by value name: `value` and `reason`, the reason it has none); `completed` (the readings that
   learning items changed, with their new `value`); `areas` (where each reader looked: `x`, `y`, `width`, `height`, `reason`,
   `scale`); the reason is `not_needed` where no plugin that is on needs the panel, and `N values read, M not read` counts no such value; `accepted` (the values LeafPeek held at that moment: `value`, `seconds_old`, `visible`); `withheld` (the fields
-  left out, below).
+  left out, below); `plugins` (what LeafPeek's own plugins say for a report, by the plugin's name; only these fields, and no text of theirs: `SAID` in leafpeek/host/readings_file.py). The Market Analyzer says it of the hover in its newest
+  picture: `seconds_old` against the saved picture; `reason`, a code; `stats_read`; `mouse` (`hand`, `box` or `edge`: what tells where the mouse is); `page`; and the numbers of `rows_in_question`, `rows_not_read` and `rows_with_text_in_view`, from 1. Without a hover in a shop whose seller is read it is missing.
 - **Other players' words are withheld.** A player shop's title and its seller's name are `"withheld"` in `readings.json`
   (`WITHHELD` in leafpeek/host/readings_file.py; a reader of other players' text adds its fields there). The picture still
   shows them, so a report folder never enters the repository: only crops cut from it, with names blurred (design 14.5).
@@ -264,8 +265,8 @@ read from that same picture, for an agent to look into.
   folder and handle any report they missed. The session on the computer where the report was made handles it: look at the
   picture and `readings.json`, find why the kind's readers did not read it, note it in the work item that covers that reader
   (`tcw work comment`) or file a new one, cut any crop a test needs (names blurred), then delete the report's folder and say so.
-  A `hover` report says what the shop's and the description's readers gave, and not why the Market Analyzer made no check: give its picture to
-  the analyzer three times, a moment apart, and see `Places.why` (`leafpeek/plugins/market_analyzer/hovers.py`), the reason that the page gives too. For a folder of a browser's pictures `tools/count_hovers.py` counts the reasons. Where the picture alone makes a check,
+  A `hover` report says why the Market Analyzer made no check: `plugins.market_analyzer.reason`, one of the codes in `leafpeek/plugins/market_analyzer/hovers.py`, or `one_picture`, `no_row_can_be_it`, `row_never_seen`, `needs_no_check` or
+  `row_has_its_check`, where the player is told nothing. For a report from before 2026-12-26, or to try a change, give its picture to the analyzer three times, a moment apart, and see `Places.why`. For a folder of a browser's pictures `tools/count_hovers.py` counts the reasons. Where the picture alone makes a check,
   what came before it mattered, and a recording is needed.
   A report to keep for later is moved into `recordings/` and given a category there instead.
 

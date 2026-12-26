@@ -153,6 +153,9 @@ class Host:
         self._collector = collector
         self._plugins = bridge.Plugins(manifests, self.folder / "plugin-data", self.engine.subscribe, lambda name: self._values[name],
                                        logs=self.logs / "plugins", sizes=self.log_sizes, collector=collector, hide=self._hide, held=checking, run=self._runs_as)
+        hear = getattr(collector, "hear", None)
+        if hear is not None:
+            hear(self._plugins.reports)
         self._checking, self._begin_lock = checking, threading.Lock()
         self._by_name = {p.manifest.name: p for p in self._plugins.all}
         self._events = self.engine.subscribe(("problem", "capture_resumed", "game_window_found", "game_window_lost"))

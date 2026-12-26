@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import random
 from collections import Counter
 from itertools import product
 from pathlib import Path
@@ -14,8 +15,10 @@ from chrome_like import SENDERS, STARTS, through_browser
 from conftest import owner_data_folder
 from leafpeek import extend
 from leafpeek.builtin import player_shop, status_bar
+from leafpeek.builtin.gain_messages import font
 from leafpeek.engine.analysis import analyse
 from leafpeek.frames import data
+from test_player_shop import _cut_window, _full_names
 from test_shop_row_covered import AT, players
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -116,3 +119,13 @@ def test_the_own_shop_shared_by_a_real_browser():
     found = {number: analyse(cv2.imread(str(SHARED / f"{number:03}.png")), extensions, browser=True, font_set="windows")["player_shop"].value
              for number in (*range(240, 400, 8), 399, 400)}
     assert {number: shop and shop.own_open for number, shop in found.items()} == {**dict.fromkeys(found, False), 400: True}
+
+
+@pytest.mark.parametrize("which", [855, 870, "buy"])
+def test_the_button_reads_beside_a_seller_whose_name_fills_its_box(which):
+    """A name of 12 wide letters, which ends in the box's last column, is the player's own as well as any other."""
+    name = _full_names(random.Random(5), "D", "k", 1)[0]
+    window, cut = _cut_window(name, (player_shop.SELLER[2] - font().advance(name)) // 2), cv2.imread(str(CUTS[which]))
+    window[PLACE[1]:PLACE[1] + cut.shape[0], PLACE[0]:PLACE[0] + cut.shape[1]] = cut
+    shop = player_shop.read_window(window)
+    assert (shop.seller, shop.own_open) == (name, READS[which])

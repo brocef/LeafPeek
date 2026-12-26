@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import random
 from dataclasses import asdict
+from itertools import product
 from pathlib import Path
 
 import cv2
@@ -640,22 +641,146 @@ def _long_names(seed, advances, letters=player_shop.LONGEST_NAME, most=60):
     return found
 
 
+def _place(name):
+    """The first and the last column with ink of a centred name, also outside its box."""
+    ink = np.flatnonzero(font().draw(name, width=300, start=100 + (85 - font().advance(name)) // 2).any(axis=0))
+    return int(ink[0]) - 100, int(ink[-1]) - 100
+
+
+def _full_names(rng, first, last, most, advances=range(84, 88), whole=True):
+    """Made-up names of 12 letters with this first and last one. Whole, they end exactly in the box's last column; else they lose ink at an end."""
+    found = []
+    for _ in range(6000):
+        name = first + "".join(rng.choices(LONG_LETTERS, k=10)) + last
+        if font().advance(name) in advances:
+            left, right = _place(name)
+            if (left >= 0 and right == 84) if whole else (left < 0 or right > 84):
+                found.append(name)
+                if len(found) == most:
+                    break
+    return found
+
+
+def _wider_twins(name):
+    """The names with another first and last letter that look the same in the box, found by drawing every one that leaves the middle letters
+    where they are."""
+    wide = {c: font().advance(c) for c in font().glyphs if c != " "}
+    middle, seen = font().advance(name[1:-1]), _box_ink(name)
+    second = (85 - wide[name[0]] - middle - wide[name[-1]]) // 2 + wide[name[0]]
+    return [other for a in wide for z in wide if (85 - wide[a] - middle - wide[z]) // 2 + wide[a] == second
+            and (other := a + name[1:-1] + z) != name and (_box_ink(other) == seen).all()]
+
+
+def _box_ink(name):
+    return font().draw(name, width=205, start=60 + (85 - font().advance(name)) // 2)[:, 60:145]
+
+
+def _as_read(name):
+    return player_shop.with_capital_i(name) or name
+
+
 @pytest.mark.parametrize("font_set", ["windows", "crossover"])
 def test_a_seller_of_twelve_letters_that_fills_its_box_is_read(font_set):
-    """No name has more letters, so nothing of it is hidden. With ink in the box's last column, one column off its place, or with one letter
-    fewer, it is not read."""
+    """No name has more letters, so nothing of it is hidden. One column off its place, or with one letter fewer, it is not read."""
     with extend._reading_as(False, font_set):
         at_an_edge, full = 0, 0
         for name in _long_names(1, range(82, 86), most=150):
             to_the_end = bool(font().draw(name, width=85, start=(85 - font().advance(name)) // 2)[:, -1].any())
             full += to_the_end
             at_an_edge += font().advance(name) > 82 and not to_the_end
-            assert player_shop._seller(_seller_window(name)) == (None if to_the_end else name), name
+            assert player_shop._seller(_seller_window(name)) == name, name
             assert player_shop._seller(_cut_window(name, 1 + (85 - font().advance(name)) // 2)) is None, name
             assert player_shop._seller(_cut_window(name, -1 + (85 - font().advance(name)) // 2)) is None, name
         assert at_an_edge > 20 and full
-        for name in _long_names(2, (84, 85), letters=11, most=20):
+        for name in _long_names(2, (84, 85, 86, 87), letters=11, most=40):
+            assert player_shop._seller(_cut_window(name, (85 - font().advance(name)) // 2)) is None, name
+
+
+@pytest.mark.parametrize("font_set", ["windows", "crossover"])
+def test_a_seller_that_ends_in_its_box_s_last_column_is_read_with_any_first_and_last_letter(font_set):
+    """12 letters whose ink ends in the last column: the one of 2026-12-26 has advance 87 and begins one column left of its box. Each is read,
+    but for one that a name with a wider first and last letter, cut off at both ends, looks the same as."""
+    with extend._reading_as(False, font_set):
+        rng, last_ones, first_ones, advances = random.Random(5), set(), set(), set()
+        pairs = [(c, "") for c in LONG_LETTERS + "1"] + [("", c) for c in LONG_LETTERS + "1"]
+        for first, last in pairs:
+            # a first letter that keeps no empty column on its left cannot begin left of the box, so its last one keeps none on its right
+            for name in _full_names(rng, first or rng.choice("BDbeh"), last or ("k" if font().glyphs[first].before == 0 else rng.choice("aeosBD")), 3):
+                assert not _wider_twins(name)  # only with one of a few letters at both ends (below)
+                assert player_shop._seller(_cut_window(name, (85 - font().advance(name)) // 2)) == _as_read(name), name
+                first_ones.add(name[0])
+                last_ones.add(name[-1])
+                advances.add(font().advance(name))
+        assert 87 in advances
+        # the 1 and the Mac's M keep 2 or 3 empty columns on their right, so they never end there
+        assert set(LONG_LETTERS + "1") - last_ones == {c for c in LONG_LETTERS + "1" if font().glyphs[c].after > 1}
+        assert first_ones == set(LONG_LETTERS + "1")
+
+
+@pytest.mark.parametrize("font_set", ["windows", "crossover"])
+def test_a_seller_that_a_wider_name_cut_off_at_both_ends_looks_like_is_not_read(font_set):
+    """The game centres a name, so one wider letter moves it, and a cut at one end alone never passes. With one at each end, both names give
+    the same picture: "d...m" is "l...n"."""
+    with extend._reading_as(False, font_set):
+        rng, met = random.Random(6), set()
+        for first, last in product("lvd", "lnrvc"):
+            for name in _full_names(rng, first, last, 12):
+                twins = _wider_twins(name)
+                expected = None if twins else _as_read(name)
+                assert player_shop._seller(_cut_window(name, (85 - font().advance(name)) // 2)) == expected, name
+                for twin in twins[:5]:
+                    assert player_shop._seller(_cut_window(twin, (85 - font().advance(twin)) // 2)) is None, twin
+                    met.add((name[0] + name[-1], twin[0] + twin[-1]))
+        assert ("ln", "dm") in met and {pair[0][1] for pair in met} == set("lnrv")  # never c: q and d are only one column wider
+        assert {pair[0][0] for pair in met} == ({"l", "v"} if font_set == "windows" else {"l"})  # the Mac's v ends with its box only behind an l
+
+
+@pytest.mark.parametrize("font_set", ["windows", "crossover"])
+def test_a_cover_that_reaches_in_from_an_end_of_the_box_gives_no_other_seller(font_set):
+    """Of any width, also one that ends just where a letter does, and of the box's own blue too, which cannot be seen: a name that loses a letter,
+    or a part of one, at one end is no longer where its centre says. Only a "q" (on the Mac a "d" too) that loses just its last column to that
+    blue can still read as a "c", as anywhere in the box: the "c" is one column narrower, which half of the time leaves the name where it is."""
+    with extend._reading_as(False, font_set):
+        rng, (top, left, width) = random.Random(12), player_shop.SELLER
+        blue = np.array(player_shop.SELLER_BLUE, np.uint8)[:, None]
+        whole, upper = slice(top, top + player_shop.LINE), slice(top, top + 4)
+        for first, last in ("De", "Bq", "hm", "bB", "dw", "Hh", "Mk", "Dl", "ln"):
+            for name in _full_names(rng, first, last, 3):
+                bare = _cut_window(name, (85 - font().advance(name)) // 2)
+                for wide, (rows, colour) in product(range(1, 16), ((whole, blue), (whole, 255), (whole, 50), (upper, 50), (upper, 120))):
+                    if last == "q" and colour is blue and wide == 1:
+                        continue
+                    for columns in (slice(left, left + wide), slice(left + width - wide, left + width)):
+                        window = bare.copy()
+                        window[rows, columns] = colour
+                        found = player_shop._seller(window)
+                        assert found in (None, _as_read(name)), (name, found, wide, columns)
+
+
+@pytest.mark.parametrize("font_set", ["windows", "crossover"])
+def test_a_seller_of_twelve_letters_that_loses_ink_at_an_end_is_not_read(font_set):
+    """Advance 88 and more always does; 85 to 87 with some letters."""
+    with extend._reading_as(False, font_set):
+        rng, tried = random.Random(8), 0
+        for last in LONG_LETTERS:
+            for name in _full_names(rng, rng.choice(LONG_LETTERS), last, 6, range(85, 91), whole=False):
+                tried += 1
+                assert player_shop._seller(_cut_window(name, (85 - font().advance(name)) // 2)) is None, name
+        assert tried > 200
+
+
+@pytest.mark.parametrize("font_set", ["windows", "crossover"])
+def test_a_seller_with_room_for_a_letter_out_of_sight_at_each_end_is_not_read(font_set):
+    """The game centres a name wider than the box too. "a", 10 letters of advance 83 and "e" are 12, and the box shows the 10 alone, away from
+    its edges. With 11 letters only one more could be out of sight, and it would move the name."""
+    with extend._reading_as(False, font_set):
+        for name in _long_names(9, (83,), letters=10):
             assert player_shop._seller(_seller_window(name)) is None, name
+            assert (_box_ink(f"a{name}e") == _box_ink(name)).all() and player_shop._seller(_cut_window(f"a{name}e", (85 - font().advance(f"a{name}e")) // 2)) is None, name
+        for letters, advances in ((10, (81, 82)), (11, (82, 83)), (12, (82, 83))):
+            for name in _long_names(10, advances, letters=letters, most=20):
+                expected = _as_read(name) if letters == 12 or min(_place(name)[0], 84 - _place(name)[1]) >= 2 else None
+                assert player_shop._seller(_seller_window(name)) == expected, name
 
 
 @pytest.mark.parametrize("font_set", ["windows", "crossover"])
@@ -672,17 +797,10 @@ def test_a_seller_that_the_game_may_have_shortened_is_not_read(font_set):
 
 @pytest.mark.parametrize("font_set", ["windows", "crossover"])
 def test_a_seller_wider_than_its_box_gives_no_other_name(font_set):
-    """Whatever the game does with one: cut off at both ends, as its centre says, or at the right alone. Only one that loses exactly a whole letter
-    at each end leaves a text that looks whole, away from the edges (about 1 in 180); whether the game ever cuts a name is not known."""
+    """Cut off at both ends, as its centre says. (The game does centre such a name: the one of 2026-12-26 begins one column left of its box.)"""
     with extend._reading_as(False, font_set):
-        for name in _long_names(3, range(86, 110), most=250):
-            for start in ((85 - font().advance(name)) // 2, 0):
-                window = _cut_window(name, start)
-                found = player_shop._seller(window)
-                if found not in (None, name):
-                    top, left, width = player_shop.SELLER
-                    ink = np.flatnonzero((window[top:top + player_shop.LINE, left:left + width] == 255).all(axis=-1).any(axis=0))
-                    assert 2 <= ink[0] and ink[-1] < width - 2 and found == name[1:-1], (name, start)
+        for name in _long_names(3, range(86, 110), most=500):
+            assert player_shop._seller(_cut_window(name, (85 - font().advance(name)) // 2)) in (None, name), name
 
 
 def _seller_moved(window, right):

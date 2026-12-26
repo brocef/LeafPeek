@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: 'Player shops: a seller''s name that fills its box to the last column is read
+  when all 12 letters are whole'
+stage: completed
+priority: high
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price

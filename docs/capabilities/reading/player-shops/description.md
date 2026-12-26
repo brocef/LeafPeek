@@ -5,12 +5,12 @@ sale or sold), the bundles in stock, the items per bundle, the price per bundle,
 row's line that something covers is read when the cover begins only where that line's text can no longer be: after a name
 shortened with "...", after the "m" of "N for P mesos" (all digits are in sight then), or 8 or more empty columns after a whole name; otherwise the row is
 left unread. Of each unread row the program is told whether something covers it, whether it is in plain view (its item's
-name is not in the tables, say), or that neither is certain. Of a row that was read it is told when something certainly covers the end of its price. The title or the seller's name that anything covers is left unread, as is a line whose text reaches the end
+name is not in the tables, say), or that neither is certain. Of a row that was read it is told when something certainly covers the end of its price. Of every row, read or not, it is told whether both lines of its text are wholly in plain view. The title or the seller's name that anything covers is left unread, as is a line whose text reaches the end
 of its box, but for the seller's name of 12 letters (below), and a seller's name that ends in ".."; the
 title's white box goes on past the part read, so a title with ink in that part's last 8 columns, wider than any space
 between words in the font, is left unread too. A cover of exactly the background's colour cannot be seen, so the title is
 read only when its first letter begins where the game puts it, and the seller's name only when it is centred in its box
-exactly as the game centres it and holds no space (one that reaches an edge of its box only with 12 letters or digits, the most that a name can have, all in view); how many seller names were left unread by these two checks is logged
+exactly as the game centres it and holds no space (one that reaches an edge of its box only with 12 letters or digits, which LeafPeek takes to be the most that a name can have, all of them whole; one that a wider name, cut off at both ends of the box, would look the same as is left unread, and so is one of 10 letters or fewer that leaves room for a letter out of sight at each end); how many seller names were left unread by these two checks is logged
 at most once a minute, with no name, and the same line counts, apart, seller names whose ink matches no single text in
 the names font (a character the font lacks, say); a count still waiting is written at the next
 reading of a shop window a minute or more after the last line, so only a count made in the last minute before the last

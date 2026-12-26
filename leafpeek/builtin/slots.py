@@ -7,13 +7,15 @@ are no known form of the hand (one with something drawn over it, or one never re
 from __future__ import annotations
 
 import hashlib
+from functools import cache
 
 import cv2
 import numpy as np
 
 from leafpeek.engine.colours import brightness, snapped
-from leafpeek.engine.glyphs import overlaid, per_set
+from leafpeek.engine.glyphs import TEMPLATES, overlaid, per_set
 from leafpeek.extend import from_browser
+from leafpeek.frames import pictures
 
 SIZE = 32  # of a slot in the inventory
 SOLID_COMPARED = 40  # the fewest of an item's own pixels that say which item it is
@@ -80,6 +82,11 @@ NEAR_HAND = 12
 # sends them (tests/chrome_like.py): no real one of these icons is known. Work item
 # 2026-12-21-player-shops-from-a-browser-read-a-count-whose-picture-has-the-pointer-s-lightest-cream-beside-it-as-the.
 TOO_BLUE, HAND_LEFT = 80, 8
+# Items whose own colours beside a count look like part of a further digit: what is there with nothing over it, the digits' 11 rows of the slot from column ART_LEFT, right
+# of a "1", to its end. The Moon and Sun Cape has a white cloud there, with 4 pixels of the digits' (255, 238, 221) in that colour's own row; cut from the owner's picture of
+# 26 December 2026, on Windows. Where all of the next digit's place is exactly so, nothing is hidden there (`_known_plain`). Work item
+# 2026-12-26-market-analyzer-a-row-that-does-not-read-stops-every-hover-on-the-rows-below-it-and-nothing-says-why.
+ART, ART_LEFT = ("count-art-moon-and-sun-cape.png",), 5
 TINTED, PLACE, MIN_TINTED = 5, 8, 2  # FILL's rows from 5 on are clearly tinted; 2 such pixels anywhere in a digit's place (8 columns) show a digit (the Mac)
 EXACT_SHOWN = 3  # a digit beside the hand (the Mac): at least this many of its pixels show, all exactly right
 SHOWN_SHARE = 0.8  # a digit beside the hand (a browser): this share of its pixels left showing right
@@ -285,8 +292,23 @@ def count(slot: np.ndarray, left: int = 0, cooldown: bool = False, hand: np.ndar
                     hand is not None and bool(hand[DIGITS_TOP - 1:DIGITS_TOP + 10, pen:pen + PLACE].any())
             else:  # the hand found by its pictures first; the colour checks after it catch covers that are no known form
                 hidden = (hand is not None and bool(hand[DIGITS_TOP - 1:DIGITS_TOP + 10, pen:pen + PLACE].any())) or hand_hides(after, beside_count=True) \
-                    or _partly_hidden(slot, pen)
+                    or (_partly_hidden(slot, pen) and not _known_plain(slot, pen))
             return int(text) if text and not hidden else None
+
+
+@cache
+def _art() -> tuple[np.ndarray, ...]:
+    """The pictures of `ART`."""
+    return tuple(pictures.read(str(TEMPLATES / name)) for name in ART)
+
+
+def _known_plain(slot: np.ndarray, pen: int) -> bool:
+    """Whether the whole place of a further digit shows exactly what one of the pictures `ART` has there: a digit, the pointer or a window would change some of it. Only for
+    the game's own pictures, whose colours are exact."""
+    if from_browser() or not ART_LEFT <= pen <= SIZE - PLACE:
+        return False
+    place, at = slot[DIGITS_TOP - 1:DIGITS_TOP + 10, pen:pen + PLACE], slice(pen - ART_LEFT, pen - ART_LEFT + PLACE)
+    return any(np.array_equal(place, art[:, at]) for art in _art())
 
 
 def _over_band(area: np.ndarray) -> bool:

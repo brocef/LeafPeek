@@ -298,6 +298,7 @@ class Analyzer:
         self._verdict_words: str | None = None
         self._not_priced: str | None = None
         self._under_lines: tuple[str, ...] = ()
+        self.report: dict[str, Any] | None = None  # what a report says of the hover in the newest picture of a shop (docs/recordings.md, "Reports"); no other player's words
         self.notice = ""  # what happened to the database at start, shown on the panel
         self._placed: list[Visit] = []  # visits whose channel was read later and is not stored yet
 
@@ -560,13 +561,13 @@ class Analyzer:
             if page["seller"] is not None and self.visits.open is not None and state.picture_time is not None:  # out of sight for less than 2 seconds (`visits.GONE`), or in one picture
                 self._page = page
             self._places.forget()
-            self._followed = None
+            self._followed = self.report = None
             return
         seller = self._seller(shop.value)
         if seller is None:
             self._places.forget()
             self._under.forget()
-            self._followed = None
+            self._followed = self.report = None
             yield from self._unnamed(state, area, shop.value, not_known, days, good, bad)
             return
         self._check(state, area, shop.value)
@@ -716,7 +717,11 @@ class Analyzer:
         self._checked, self._followed = looked, visit.checks
         rows = [row_of(raw) for raw in value.get("rows") or ()][:self.slots.length]  # without the empty places that a description covers
         number_of_list, self._list = self._list, self.slots.number
-        ties = self._places.look(looked, rows, self._sight(state, area, len(rows), looked))
+        lines = value.get("text_in_view") or ()  # missing from an older LeafPeek
+        in_view = None if len(lines) < len(rows) else [i for i, whole in enumerate(lines[:len(rows)]) if whole]
+        plain = {i for i, row in enumerate(rows) if row is None and (value.get("covered") or ())[i:i + 1] in ((False,), [False])}
+        plain |= {i for i in in_view or () if rows[i] is None}
+        ties = self._places.look(looked, rows, self._sight(state, area, len(rows), looked), in_view, plain)
         now = self.clock()
         slots = self.slots
         visit.checks.see(rows, slots.pages == 1, [slots.spot(i) for i in range(len(rows))], now, slots.page if slots.read else None, slots.pages,
@@ -736,6 +741,7 @@ class Analyzer:
                 visit.checks.tried(row, tie.spot)
         later.follow(visit.checks, now)  # a new check says more of the other rows too
         self._tell(state.time, list(zip(ties, had)), state.unread, already)
+        self.report = self._report(looked, state)
 
     def _checked_already(self, now: float) -> tuple[str, At] | None:
         """Whether the row under the mouse has a check of what the description says, as far as that reads, or its piece had one in an earlier visit: the reason, and
@@ -815,6 +821,16 @@ class Analyzer:
             if made is None and under.why == hovers.CHECKED_EARLIER and (row := places.row_at(under.at[1])) is not None and self._agrees(under.last[0], row, under.at[1]):
                 made, had = (row, under.at[1]), True  # it reads now, and is still that piece
             under.miss(now, made, under.last is not None and places.waits(*under.last), holds, had)
+
+    def _report(self, looked: float, state: State) -> dict[str, Any] | None:
+        """What a report says of the hover in the newest picture, read at `looked`: the code of the reason, also where the player is told none, and what it rests on. None without
+        a description. The host takes only the fields and codes that it knows (`SAID` and `REASONS` in leafpeek/host/readings_file.py)."""
+        seen, under = self._places.seen, self._under
+        if seen is None:
+            box = unread_box(state.unread)
+            return None if box is None else {"at": looked, "reason": box}
+        reason = under.why or self._places.untold or ("needs_no_check" if not self._places.shown[0].needs_check else "row_has_its_check")
+        return {"at": looked, "reason": reason, **seen}
 
     def _keeps(self, numbers: hovers.Numbers, row: ShopRow, spot: checks.Spot | None) -> bool:
         """Whether the row's check has all the numbers of the description, which must all have read."""
@@ -1090,6 +1106,7 @@ plugin, analyzer = Plugin(), Analyzer()
 plugin.on_start(lambda: analyzer.open(*Store.opened(plugin.data_folder / "scans.sqlite3")))
 plugin.on_end(analyzer.close)
 plugin.on("whereabouts_changed")(lambda event: analyzer.moved(event.data))
+plugin.data(lambda: None if analyzer.report is None else {"report": analyzer.report})  # of the drawing before: a report says how old it is
 plugin.draw(lambda state: list(analyzer.rows(state, plugin.settings)))  # read at each drawing, so a change applies at the next
 plugin.web_panel(lambda state: analyzer.web_panel(plugin.settings))
 plugin.overview(lambda state: analyzer.overview(plugin.settings))

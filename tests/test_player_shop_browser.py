@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import random
 import sys
 from itertools import product
 from pathlib import Path
@@ -33,6 +34,7 @@ from leafpeek.tools.browser_share import SharedInput
 from test_browser_share import post, share, within  # noqa: F401  (`share` is a fixture)
 from test_inventory import write_count
 from test_market_analyzer import Messages, _visits
+from test_player_shop import _as_read, _full_names, _wider_twins
 from test_shop_row_covered import AT, npc, players
 from test_status_bar import frame_with
 
@@ -419,6 +421,27 @@ def test_a_seller_that_fills_its_box_is_read(system, start, letters):
     assert read(boxed(name), system, start).seller in ((name,) if start == STARTS[0] else (name, None))
     fewer = "WWbdqdwnqkk"  # 11 letters, as wide: one more could be out of sight
     assert font().advance(fewer) in (84, 85) and read(boxed(fewer), system, start).seller is None
+
+
+def full():
+    """Made-up names of 12 letters, whole, with ink in the box's last column, and what each is read as: None for one that a wider name, cut off
+    at both ends, looks the same as."""
+    rng, found = random.Random(3), []
+    for first, last in ("De", "Bo", "hs", "b8", "Dc", "Bl", "en", "Hr", "ln", "lr"):
+        names = [(name, bool(_wider_twins(name))) for name in _full_names(rng, first, last, 20)]
+        name, twin = next(one for one in names if one[1] is (first in "lv"))
+        found.append((name, None if twin else _as_read(name)))
+    return found
+
+
+@starts
+@systems
+def test_a_seller_that_ends_in_its_box_s_last_column_is_read_from_a_browser(system, start):
+    """Beside the box's white edge, which a browser mixes into the last column. Lined up, it is read; else read or left unread, never another."""
+    names = full()
+    for seed, (name, expected) in enumerate(names):
+        found = read(boxed(name), system, start, seed).seller
+        assert found == expected if start == STARTS[0] else found in (expected, None), name
 
 
 @starts
