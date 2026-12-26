@@ -2122,6 +2122,12 @@ half way from the panel's colour to white, which gives the same letters on any p
 several pieces, such as the two strokes of an H, so its letters (`builtin/templates/minimap.json`) are learned with
 `leafpeek minimap-font` from recordings whose titles a person names, and matched from their first piece to their last. Single pictures saved with the overlay's Capture button serve as well as recordings. As of 2026-12-07 it has 58 letters, enough for 318 of the 359 titles (the rest need G, ' or Y); the minimized bar's letters cover 358 (all but the one with `*`).
 
+**Where the full title begins** is measured from the right edge of the map's icon: the last column in which at least 20 of the
+icon's rows are near black (25 until 2026-12-26). Most icons have 33 there, but the wreath of Forgotten Hollow's stage 4 has white
+pixels on its edge and only 23, so the edge was taken a column too far left, and three white pixels of the wreath for a cover before
+the title. Both lines must begin 5 to 8 columns after that place, with only the panel before them. A dark box over the icon and the
+title's beginning can pass for the edge, but then the street must still be whole after it, since no street ends with another.
+
 **Gaps in the full title** (2026-12-19). Two letters of a word are never read when they are further apart than expected. Otherwise
 something that is not ink could hide a narrow letter and leave another map's name: "VII" read as "VI", since V and I are 1
 column apart and the 4 columns left were a gap the digit 1 also has. The letters file keeps the gap measured for each pair of letters,

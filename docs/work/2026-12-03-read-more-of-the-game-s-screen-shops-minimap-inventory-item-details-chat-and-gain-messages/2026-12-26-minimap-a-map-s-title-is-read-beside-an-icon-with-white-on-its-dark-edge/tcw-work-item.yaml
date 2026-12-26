@@ -1,0 +1,7 @@
+tcw-version: 4.4.2
+title: 'Minimap: a map''s title is read beside an icon with white on its dark edge'
+stage: completed
+priority: medium
+effort: low
+complexity: low
+parent: leafpeek.work/2026-12-03-read-more-of-the-game-s-screen-shops-minimap-inventory-item-details-chat-and-gain-messages
