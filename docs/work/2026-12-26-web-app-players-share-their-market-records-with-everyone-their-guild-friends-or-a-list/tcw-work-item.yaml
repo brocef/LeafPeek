@@ -1,0 +1,9 @@
+tcw-version: 4.4.2
+title: 'Web app: players share their market records with everyone, their guild, friends
+  or a list'
+stage: request
+priority: low
+effort: very-high
+complexity: very-high
+blocked-by:
+- leafpeek.work/2026-12-05-a-server-package-that-serves-leafpeek-to-many-users-through-their-browser-s-screen-sharing/2026-12-05-the-rest-of-the-leafpeek-server-once-the-owner-chooses-how-pictures-are-taken/2026-12-23-web-app-history-is-kept-with-the

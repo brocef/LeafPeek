@@ -3,7 +3,7 @@
 `items.json`, `maps.json` and `equipment.json` are made together by `leafpeek tables update` from one set of OSMS Data
 Explorer's files, and each carries that set's generation id. A run stopped between moving two of them into place leaves
 tables that do not belong together, so they are used only when all three have the same id (`check_generation`). The other
-files here are not covered: `meowdb.json`, `pictures.json`, and `shared-icons.json`, which `leafpeek tables icons` makes."""
+files here are not covered: `pictures.json`, and `shared-icons.json`, which `leafpeek tables icons` makes."""
 
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ from pathlib import Path
 
 GENERATED = ("items.json", "maps.json", "equipment.json")
 HERE = Path(__file__).parent
+# One item or map on OSMS Data Explorer's site, by the site's tab and the game's ID, in the form that its "Copy link" button gives
+OSMS_PAGE = "https://osmsdataexplorer.com/#{}?q=id%3A{}"
 
 
 def straight(name: str) -> str:

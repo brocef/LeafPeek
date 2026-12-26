@@ -369,7 +369,7 @@ show names alone. The `leafpeek tables` commands, for developers, also download 
 
 | Command | |
 |---|---|
-| `leafpeek items --find TEXT` | Looks up items and maps by name. |
+| `leafpeek items --find TEXT` | Looks up items and maps by name, with a link to each one's page on OSMS Data Explorer. |
 | `leafpeek tables update` | Updates the item and map tables after a patch ([docs/game-data.md](docs/game-data.md)). |
 | `leafpeek tables icons` | Lists again, after a patch, which names that several items share have one icon ([docs/game-data.md](docs/game-data.md#the-items-icons)). |
 | `leafpeek price NAME --stats ...` | The average cost of making a scrolled piece of equipment from a clean one ([docs/plugins.md](docs/plugins.md)). |

@@ -68,7 +68,7 @@ The clone's `.git` folder and the program `git` do as well, and need no list.
 
 **The version** is LeafPeek's own with a checksum of the files, such as `0.1.0-3f2a91c07b4e`. The same source gives the same version and the same bytes on every computer. So one address never changes what it holds.
 
-**Left out of LeafPeek:** what takes pictures of the screen or draws on it, the commands, the web pages, the links to meowdb.com, and the Development plugin.
+**Left out of LeafPeek:** what takes pictures of the screen or draws on it, the commands, the web pages, and the Development plugin.
 
 ## Giving them out
 
