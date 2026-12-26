@@ -149,7 +149,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Status bar | Supported | | [status bar][cap-bar] |
 | Inventory | Supported | | [inventory][cap-inventory] |
 | NPC shops | Supported | Checked on one shop. | [shops][cap-shops] |
-| Player shops | Supported | A title with a sign LeafPeek has no picture of, such as "[" or "?", is not read. | [player shops][cap-player-shops] |
+| Player shops | Supported | A title with a sign LeafPeek has no picture of, such as "[" or "?", is not read. The count of a "Moon and Sun Cape" reads since 2026-12-26, in one real list. | [player shops][cap-player-shops], [test_cape_count.py][t-cape] |
 | Item names in descriptions | Supported | Only names whose letters are learned. An improved item's "(+N)" is read for 1 to 7, 9 and 10; with any other N the whole name stays unread. | [item descriptions][cap-descriptions], [the "(+N)" on Windows][w-plus-n], [the "(+5)"][w-plus-5] |
 | Equipment stats in descriptions | Supported | Every Type, and every attack speed that a weapon in the item data has. 59 of the 67 different pieces in the pictures kept until 2026-12-22 read before "Very Fast" did (many daggers); it was not counted again since. Not yet: a piece whose "(+N)" is 8 or more than 10. The stats and remaining slots alone (`equipment_numbers`) need neither the name nor the words: they read in 33 of the 34 descriptions kept in the repository. Not yet: a bow's, whose "Knockback Chance" has a "%". | [item descriptions][cap-descriptions], [Windows stat letters][w-type-words] |
 | EXP, meso and item messages | Supported | Shown in one recording: every EXP and meso message and 20 of 22 item messages are read. | [gain messages][cap-gains] |
@@ -268,7 +268,7 @@ What such a reader keeps for the player lies there twice where the browser has s
 | Overlay beside a page, minimized before play, at 1366 × 768 or 2560 × 1440 | Untested | Untested | Found in pictures made as Chrome sends them; tried in no browser. At any other size of the game it is not supported. | [test_before_play.py][t-before-play] |
 | Overlay on the game, with `browser-share` or `browser-app` | Not supported | Not supported | They draw none. | [overlay][cap-overlay], [browser share][cap-share] |
 | Market Analyzer's record of player shops and their prices | Not supported | Supported | With player shops as above: measured from Chrome on Windows, from a Mac only in simulated pictures. A shop whose seller's name is covered is not recorded, and its rows are shown all the same: 4 of the 64 shops, about 1 in 16, on the evening measured. | [Market Analyzer][cap-market], [from a browser][b-player-shops] |
-| Market Analyzer's marks on equipment to hover, and what a hover reads | Not supported | Untested | Marks only with an overlay beside the page (above). The checks are made in any case, and the web page shows their stats, or `not checked`: of 88 recorded hovers, 33 count with one good picture. | [Market Analyzer][cap-market] |
+| Market Analyzer's marks on equipment to hover, and what a hover reads | Not supported | Untested | Marks only with an overlay beside the page (above). The checks are made in any case, and the web page shows their stats, or `not checked`: of 88 recorded hovers, 33 count with one good picture. Below a row that does not read no hover counts (2026-12-26), since the pointer's hand is found only beside the counts. | [Market Analyzer][cap-market] |
 | Market Analyzer's market values of equipment, by the stats that a hover read | Not supported | Untested | On the game only with an overlay beside the page (above). Tested with made-up shops only. From a game on Windows a bow never gets one, since the "%" of its "Knockback Chance" does not read. | [Market Analyzer][cap-market] |
 | Market Analyzer's verdict on a scrolled item | Not supported | Untested | It would have appeared in none of the 495 pictures from Chrome on Windows, though scrolled items' names now read for "(+1)" to "(+7)", "(+9)" and "(+10)". Mostly no one row of the shop was certain: the description or the pointer covered it, or the mouse was on no row. The mouse also has to rest on one row for two pictures. Two scrolled items did so: one's Type did not read, and the other's shop had a seller whose name did not. Expect it seldom. | [Market Analyzer][cap-market], [from a browser][b-descriptions], [the "(+N)" on Windows][w-plus-n] |
 | Progression Tracker sessions | Untested | Untested | | [Progression Tracker][cap-tracker] |
@@ -356,6 +356,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [cap-inventory]: capabilities/reading/inventory/tcw-capability.yaml
 [cap-shops]: capabilities/reading/shops/tcw-capability.yaml
 [cap-player-shops]: capabilities/reading/player-shops/tcw-capability.yaml
+[t-cape]: ../tests/test_cape_count.py
 [cap-descriptions]: capabilities/reading/item-descriptions/tcw-capability.yaml
 [cap-gains]: capabilities/helpers/gain-messages/tcw-capability.yaml
 [cap-minimap]: capabilities/reading/more-panels/tcw-capability.yaml

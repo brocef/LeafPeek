@@ -7,16 +7,19 @@ import json
 from datetime import datetime
 from types import MappingProxyType
 
+import pytest
+
 import leafpeek
 from leafpeek.builtin.player_shop import PlayerShop, PlayerShopRow
 from leafpeek.engine.inputs import Observation
 from leafpeek.engine.state import Accepted
 from leafpeek.extend import Reading
-from leafpeek.host.readings_file import counted, readings_file
+from leafpeek.host.readings_file import REASONS, counted, readings_file
+from leafpeek.plugins.market_analyzer import hovers, under_mouse
 from test_status_bar import frame_with
 
 FIELDS = ["format", "about", "readers", "created", "leafpeek", "font_set", "pictures_from", "picture", "values", "completed",
-          "areas", "accepted", "withheld"]
+          "areas", "accepted", "withheld", "plugins"]
 
 
 def kept_picture(name="level-41", at=0.0):
@@ -77,3 +80,35 @@ def test_a_field_nothing_was_read_for_stays_empty():
     kept = dataclasses.replace(kept_picture(), readings=MappingProxyType({"player_shop": Reading(shop)}))
     value = readings_file(kept, "item", [])["values"]["player_shop"]["value"]
     assert (value["title"], value["seller"]) == (None, None)
+
+
+def test_what_the_plugins_say_comes_last_with_its_age():
+    kept = kept_picture(at=5.0)
+    dump = readings_file(kept, "hover", ["player_shop"], {"market_analyzer": {"at": 4.75, "reason": "row_above"}})
+    assert list(dump) == FIELDS
+    assert dump["plugins"] == {"market_analyzer": {"seconds_old": 0.25, "reason": "row_above"}}
+    assert readings_file(kept, "hover", [])["plugins"] == {}
+
+
+NAME = "Sellername"
+
+
+@pytest.mark.parametrize("wrong", [NAME, [NAME], {NAME: NAME}, 10 ** 400, float("nan"), None, True, NAME * 20_000, ["1", NAME], [1] * 7, [0], [True]])
+def test_nothing_that_a_plugin_made_up_gets_into_a_report(wrong):
+    """A seller's name in any field, also one of another kind, is left out, and so is a field that nobody knows."""
+    fields = ("at", "reason", "stats_read", "mouse", "page", "rows_in_question", "rows_not_read", "rows_with_text_in_view", "words", "item", "seller", NAME)
+    text = json.dumps(readings_file(kept_picture(), "hover", [], {"market_analyzer": dict.fromkeys(fields, wrong)})["plugins"], allow_nan=False)
+    assert NAME not in text and text in ('{"market_analyzer": {}}', '{"market_analyzer": {"page": null}}', '{"market_analyzer": {"stats_read": true}}')
+    assert readings_file(kept_picture(), "hover", [], {"market_analyzer": wrong})["plugins"] == {"market_analyzer": {}}
+
+
+def test_the_largest_report_of_a_plugin_is_small():
+    most = {"at": -1e9 / 3, "reason": max(REASONS, key=len), "stats_read": False, "mouse": "hand", "page": "bottom",
+            **dict.fromkeys(("rows_in_question", "rows_not_read", "rows_with_text_in_view"), [1, 2, 3, 4, 5, 6])}
+    said = readings_file(kept_picture(), "hover", [], {"market_analyzer": most})["plugins"]
+    assert len(said["market_analyzer"]) == len(most) and len(json.dumps(said)) < 400
+
+
+def test_every_reason_of_the_market_analyzer_is_known_to_the_report_and_no_other():
+    codes = {*under_mouse.WORDS, hovers.KEPT, hovers.ONE_PICTURE, hovers.NO_ROW, hovers.NEVER_SEEN, "needs_no_check", "row_has_its_check"}
+    assert codes == REASONS
