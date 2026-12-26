@@ -29,6 +29,7 @@ from typing import Any, NamedTuple
 from leafpeek.host.ui_parts import short_price
 from leafpeek.plugins.market_analyzer.checks import needs_hover
 from leafpeek.plugins.market_analyzer.groups import CLEAN_AVERAGE, Group, group_of
+from leafpeek.plugins.market_analyzer.stacks import priced_as, whole_stack
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.tables import equipment, items
 
@@ -293,8 +294,8 @@ def own_last(store: Store, name: str) -> OwnLast | None:
     seen, rows = found
     if needs_hover(name) or (may_be_equipment(name) and equipment.shared(name) == equipment.DIFFERENT):
         return OwnLast(None, None, None, seen)
-    bundles = {(price, size) for price, size, sold, _ in rows if not sold} or {(price, size) for price, size, _, _ in rows}
-    each = [price / size for price, size in bundles]
+    last = [row for row in rows if not row[2]] or rows
+    each, bundles = [price / priced_as(item, size) for price, size, _, _, item in last], {(price, size) for price, size, *_ in last}
     return OwnLast(min(each), max(each), next(iter(bundles)) if len(bundles) == 1 else None, seen)
 
 
@@ -305,8 +306,11 @@ def money(n: float) -> str:
     return f"{n:.2f}".rstrip("0").rstrip(".") if n >= 0.01 else "<0.01"
 
 
-def bundle_words(price: int, size: int) -> str | None:
-    """A bundle's size and price, "700 for 299,999"; None for a single item."""
+def bundle_words(price: int, size: int, item: int | None = None) -> str | None:
+    """A bundle's size and price, "700 for 299,999"; None for a single item. Of what is sold as a whole stack, only how many it holds: its price is told already.
+    A 1 there says no number, since a sold stack often stands as one."""
+    if whole_stack(item):
+        return f"a stack of {size:,}" if size > 1 else "a whole stack"
     return f"{size:,} for {price:,}" if size > 1 else None
 
 
@@ -414,7 +418,7 @@ def _lines(listing: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _listed_line(r: dict[str, Any], sold: MarketValue | None) -> dict[str, Any]:
     """What the page's table of who lists an item now shows of a row."""
-    return {"time": r["time"], "seller": r["seller"], "title": r["title"], "map": r["map"], "channel": r["channel"], "count": r["count"],
+    return {"id": r["id"], "time": r["time"], "seller": r["seller"], "title": r["title"], "map": r["map"], "channel": r["channel"], "count": r["count"],
             "per_bundle": r["per_bundle"], "each": r["each"], "was": r["was"], "own": r["own"],
             "check": r.get("check"), "slot": r.get("slot"), "rows": r["rows"],
             "vs_sold": percent(r["each"], sold.price) if sold else None}
