@@ -8,7 +8,7 @@ from pathlib import Path
 import cv2
 import fakes
 import numpy as np
-from test_inventory import window
+from test_inventory import with_bar
 
 from leafpeek.builtin import inventory, slots
 from leafpeek.builtin.descriptions import HOVERED, OWNER, TIPS
@@ -17,15 +17,15 @@ from leafpeek.tables import items
 FOLDER = Path(__file__).parent / "fixtures" / "windows" / "party-quest"
 CUTS = ("174125", "174133", "174140")  # the hand is over the dust in the first, below it in the second, and away in the third
 CUT_AT = (5, 171)  # where a cut begins in the window, in the interface's pixels
-AT = (100, 50)  # where `window` puts the inventory
+AT = (100, 50)  # where `bare` puts the inventory
 LAST = 29  # the slot with the Glowing Dust
 DUST = "Glowing Dust"
 DUST_LIKE = ("Fairy Dust", "Glowing Dust", "Glowing Pollen")
 
 
 def bare(tab="etc"):
-    """An open inventory without anything in it."""
-    pixels = window({}, AT)
+    """An open inventory without anything in it, all of its tab in sight."""
+    pixels = with_bar("whole", AT)
     left, top = AT[0] + inventory.TABS[tab], AT[1] + inventory.TAB_ROW
     pixels[top - 5:top + 6, left - 10:left + 20] = inventory.CHOSEN
     return np.ascontiguousarray(pixels[:360, :420])

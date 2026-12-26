@@ -1,0 +1,6 @@
+title: Party Quester
+short_title: Party
+command: [python, main.py]
+events: [stint_ended]
+reads: [inventory, shop, descriptions]  # the pictures of items get their names from NPC shops and descriptions
+on: false  # until the party's counts are there too, players are not offered the own count alone

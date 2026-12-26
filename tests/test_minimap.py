@@ -212,6 +212,14 @@ def test_a_title_reads_beside_an_icon_with_white_on_its_dark_edge(street, name):
     assert found is not None and (found.street, found.name) == (street, name)
 
 
+@pytest.mark.parametrize("stage, id, letters", [("1st Stage", 80000000, "crossover"), ("1st Stage", 80000000, "windows"), ("Last Stage", 80000400, "crossover")])
+def test_the_titles_of_kerning_city_s_party_quest_read(stage, id, letters):
+    """No picture of them exists. Party Quester has a card in these two stages."""
+    with extend._reading_as(False, letters):
+        pixels = full("Hidden Street", f"1st Accompaniment <{stage}>")
+    assert analyse(pixels, [minimap.EXTENSION], font_set=letters)["map"].value.id == id
+
+
 @pytest.mark.parametrize("cover", [0, 40, 153, 255])
 @pytest.mark.parametrize("icon", [lambda pixels: pixels, wreathed], ids=["plain", "wreath"])
 def test_a_box_of_any_height_over_the_beginning_never_leaves_a_shorter_title(icon, cover):
