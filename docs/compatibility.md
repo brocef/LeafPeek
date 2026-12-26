@@ -102,6 +102,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Progression Tracker sessions | Supported | Tested; the owner's saved sessions load (QA scenario 7); in the owner's use in the game. | [Progression Tracker][cap-tracker], [test_progression_tracker.py][t-tracker], [complete tables QA][q-tables], [plugins and host QA][q-host] |
 | Progression Tracker's wait while the player is away | Untested | Tested with made-up play. While the player's own display settings were tried for 153 seconds without playing, it would wait for half a minute. | [Progression Tracker][cap-tracker], [test_progression_away.py][t-away] |
 | Progression Tracker's items from the inventory | Untested | Tested with made-up evenings, and with two of the owner's recordings; it has not been tried in play. While the scroll bar of the inventory lies beyond the edge of a small window, its items do not count from it. | [Progression Tracker][cap-tracker], [test_progression_evening.py][t-evening] |
+| Party Quester's count of a party quest's items | Untested | Off until you turn it on. Tested with cuts of the game on Windows and with made pictures; it has not been tried in play, and no picture of Kerning City's quest exists. Coupon and Pass count once you have pointed at them. | [Party Quester][cap-party], [test_party_quester.py][t-party] |
 
 ## Windows
 
@@ -178,6 +179,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Progression Tracker sessions | Untested | | [Progression Tracker][cap-tracker] |
 | Progression Tracker's wait while the player is away | Untested | The wait while the player is away is tested with made-up play, and never found somebody away in 18 short recordings of play; no absence was tried yet. | [Progression Tracker][cap-tracker], [test_progression_away.py][t-away] |
 | Progression Tracker's items from the inventory | Untested | Made-up evenings only. While the scroll bar of the inventory lies beyond the edge of a small window, its items do not count from it. | [Progression Tracker][cap-tracker], [test_progression_evening.py][t-evening] |
+| Party Quester's count of a party quest's items | Untested | Off until you turn it on. Glowing Dust, its number and the title of its map read in cuts of the game on Windows; the rest is tested with made pictures. It has not been tried in play, and no picture of Kerning City's quest exists. There, the last stage's title is not known to read with the minimap fully open. | [Party Quester][cap-party], [test_party_quester.py][t-party] |
 
 ## Linux
 
@@ -274,6 +276,7 @@ What such a reader keeps for the player lies there twice where the browser has s
 | Progression Tracker sessions | Untested | Untested | | [Progression Tracker][cap-tracker] |
 | Progression Tracker's wait while the player is away | Untested | Untested | Tested with made-up play only. While the game's window stands still or is minimised, a share gives no new picture, and that counts as time without a sign. A page that the browser puts to sleep never makes the player away. | [Progression Tracker][cap-tracker], [test_progression_away.py][t-away] |
 | Progression Tracker's items from the inventory | Not supported | Untested | No inventory is read at 1×, so all items count from the messages there. On a web page the tracker does not ask for the inventory there. At 2× the items that have a name count from it. | [Progression Tracker][cap-tracker], [test_progression_evening.py][t-evening] |
+| Party Quester's count of a party quest's items | Not supported | Untested | At 1× no inventory and no map is read, so you type the numbers on its page. At 2× Glowing Dust is counted, in simulated pictures; Coupon and Pass only where `leafpeek run` has learned them on the same computer, so on a website you type them. | [Party Quester][cap-party], [test_party_quester.py][t-party] |
 
 ## Other picture sources
 
@@ -337,6 +340,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [t-tracker]: ../tests/test_progression_tracker.py
 [t-away]: ../tests/test_progression_away.py
 [t-evening]: ../tests/test_progression_evening.py
+[t-party]: ../tests/test_party_quester.py
 [q-tables]: work/2026-12-06-ship-complete-tables-of-the-game-s-items-and-maps-taken-in-bulk-from-a-comprehensive-source/qa/round-1.md
 [q-host]: work/2026-12-01-milestone-3-apps-and-the-host/2026-12-03-plugins-the-host-the-bridge-to-the-core-the-debugger-and-the-progression-tracker/qa/round-1.md
 [cap-local]: capabilities/frames/local-capture/tcw-capability.yaml
@@ -362,6 +366,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [cap-learned]: capabilities/reading/learned-items/tcw-capability.yaml
 [cap-market]: capabilities/plugins/market-analyzer/tcw-capability.yaml
 [cap-tracker]: capabilities/plugins/progression-tracker/tcw-capability.yaml
+[cap-party]: capabilities/plugins/party-quester/tcw-capability.yaml
 [w-tests]: work/2026-12-01-milestone-6-windows/2026-12-12-leafpeek-s-tests-pass-on-windows
 [w-platform]: work/2026-12-01-milestone-6-windows/2026-12-12-windows-platform-layer-find-the-game-window-capture-it-with-windows-graphics-capture-and-the-rules-check-s
 [w-agent]: work/2026-12-01-milestone-6-windows/2026-12-12-a-capture-agent-on-windows-feeds-an-engine-on-another-computer

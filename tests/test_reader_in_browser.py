@@ -96,7 +96,7 @@ def test_the_browser_reads_what_the_desktop_reads(tmp_path):
     wrong = []
     with chromium.Browser(program, version, files, tmp_path / "profile") as browser:
         assert browser.versions == {"Python": listed["Python"], "NumPy": listed["numpy"], "OpenCV": listed["opencv-python"].rsplit(".", 1)[0], "PyYAML": listed["pyyaml"]}
-        assert browser.plugins == {"debugger": "", "market_analyzer": "", "progression_tracker": ""}, "leafpeek.zip lacks something that the host or a plugin needs"
+        assert browser.plugins == {"debugger": "", "market_analyzer": "", "party_quester": "", "progression_tracker": ""}, "leafpeek.zip lacks something that the host or a plugin needs"
         for way, (shared, computer, sent) in WAYS.items():
             desktop, seen, events = reading.Reader(shared, computer), set(), ""
             for n, (name, pixels) in enumerate(SCENES.items()):

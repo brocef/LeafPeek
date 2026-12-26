@@ -74,7 +74,7 @@ OSMS's icon, drawn over an empty slot, was compared with the picture in the game
 
 - the description's name is one of the names it can have, now or in the last look in which nothing covered it,
 - no other slot fits, and the description was not moved from the picture's edge,
-- **no slot under either of the two points is unread:** covered, and not seen uncovered since the tab was opened,
+- **no slot under either of the two points is unread:** hidden by the hand, and not seen without it since the tab was opened,
 - and two new pictures in a row say so. So the mouse has to rest for about a second.
 
 **Why the last uncovered look:** the pointing hand hides the item that it should confirm. In the cut `-174125` 36 of its pixels are off, where 30 is the limit, so it has no `could_be`.
@@ -161,7 +161,7 @@ The plugin's `data`, which the page gets with each view, holds this and nothing 
 - **`at_least`** is true while the card says "Another item looks the same": the player may hold more.
 - **`asked`** has the items of the stage in sight, is empty on every other map, and null while no map was read.
 
-The plugin names `inventory`, `inventory_part`, `shop` and `descriptions` in `reads`. It is off until part B is there, and on at first from then on.
+The plugin names `inventory` (which brings `inventory_part`), `shop` and `descriptions` in `reads`. It is off until part B is there, and on at first from then on.
 
 ### What rests on a guess
 
@@ -215,5 +215,7 @@ Run against the code of today: 20 holds. 4 and 5 guard what holds. The others fa
 - **Two stacks that are never in sight together are not added.** The card then shows the one pointed at last.
 - **Whoever carries a look-alike points often:** after each opening of the inventory.
 - **Two new kinds of items picked up between two looks** count as several changes at once, so the card asks again.
+- **Sorting among items that LeafPeek does not know goes unnoticed,** since one unknown item looks like the next. On the site most Etc items are unknown.
+- **With a look-alike right above or below,** the mouse has to be at the slot's lower edge, where only one slot lies under it.
 - **Leaving the stage goes unnoticed** where the next map's name does not read. The card then stays, with its age growing.
 - **The three pictures are the game's artwork,** as the 100 that LeafPeek ships already. Two would come from OSMS's files.

@@ -18,7 +18,7 @@ from leafpeek.host.driven import DrivenHost
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import Row, Visit
 
-NAMES = ["debugger", "market_analyzer", "progression_tracker"]
+NAMES = ["debugger", "market_analyzer", "progression_tracker"]  # the plugins that are on
 
 
 def plugin(host, name):
@@ -50,8 +50,8 @@ def exp_sizes(host):
 
 
 def all_run(host):
-    return [(p["name"], p["on"], p["problem"]) for p in host.view()["plugins"]] == [(name, True, "") for name in NAMES] \
-        and all(p._process is not None and p._process.running for p in host._plugins.all)
+    return [(p["name"], p["problem"]) for p in host.view()["plugins"] if p["on"]] == [(name, "") for name in NAMES] \
+        and all(p._process is not None and p._process.running for p in host._plugins.all if p.on)
 
 
 def walk(folder: Path, level_40: np.ndarray, level_41: np.ndarray) -> DrivenHost:

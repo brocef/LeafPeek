@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 import pytest
 
+from leafpeek import extend
 from leafpeek.builtin import minimap
 from leafpeek.builtin.gain_messages import font
 from leafpeek.engine.analysis import analyse

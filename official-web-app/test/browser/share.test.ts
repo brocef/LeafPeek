@@ -147,8 +147,8 @@ async function toReading(page: Page): Promise<void> {
 
 /** Which plugins the reader says are running, whatever the page draws. */
 const pluginsRun = (page: Page) => page.evaluate(() => window.stand.view!.plugins.map(({ on }) => on));
-/** They start one after another, a moment after Start. The first one, the Debugger, is off until the player turns it on. */
-const pluginsStarted = (page: Page) => expect.poll(() => pluginsRun(page), { timeout: LIMIT, message: "whether each plugin runs that is on at first" }).toEqual([false, true, true]);
+/** They start one after another, a moment after Start. The Debugger, the first, and Party Quester, the third, are off until the player turns them on. */
+const pluginsStarted = (page: Page) => expect.poll(() => pluginsRun(page), { timeout: LIMIT, message: "whether each plugin runs that is on at first" }).toEqual([false, true, false, true]);
 
 /** A setting of the Market Analyzer, which every LeafPeek has. */
 const daysOf = (page: Page) => page.getByLabel("Lookback days");
@@ -194,7 +194,7 @@ it("a player shares the game, sees that it is read, starts, and uses every page,
   await sideBarSays(page, "Checking the window");
   for (const line of [LEVEL, "Kerning City", DOUBLE]) await says(page, line);
   // No plugin runs before Start, and no page draws one.
-  expect(await pluginsRun(page)).toEqual([false, false, false]);
+  expect(await pluginsRun(page)).toEqual([false, false, false, false]);
   for (const [hash, name] of [["#/plugin/debugger", "Plugins"], ["#/settings", "Settings"], ["#/", "Overview"]] as const) {
     await goTo(page, hash);
     await heading(page, name);
@@ -213,7 +213,7 @@ it("a player shares the game, sees that it is read, starts, and uses every page,
   }
   await goTo(page, "#/plugin/debugger");
   await page.getByRole("switch", { name: "Run", exact: true }).click();
-  await expect.poll(() => pluginsRun(page), { timeout: LIMIT }).toEqual([true, true, true]);
+  await expect.poll(() => pluginsRun(page), { timeout: LIMIT }).toEqual([true, true, false, true]);
   await there(page, page.getByRole("main").getByText("Moon Rock").first()); // from the shop in the picture
   await setDays(page, "14");
   await goTo(page, "#/profile");
@@ -846,7 +846,7 @@ describe("a plugin that never returns", () => {
     await says(page, "LeafPeek runs without plugins. Turn the one that hung off in Settings, then start the others.");
     await goTo(page, "#/");
     await showsTheLevel(page);
-    expect(await pluginsRun(page)).toEqual([false, false, false]);
+    expect(await pluginsRun(page)).toEqual([false, false, false, false]);
 
     await goTo(page, "#/settings/debugger");
     const run = page.getByRole("switch", { name: "Run", exact: true });
@@ -855,7 +855,7 @@ describe("a plugin that never returns", () => {
     await expect.poll(() => run.getAttribute("aria-checked"), { timeout: LIMIT }).toBe("false");
     await press(page, "Start the plugins");
     await expect.poll(() => page.evaluate(() => window.stand.view!.plugins.map(({ name, on }) => `${name} ${on}`)), { timeout: LIMIT })
-      .toEqual(["debugger false", "market_analyzer true", "progression_tracker true"]);
+      .toEqual(["debugger false", "market_analyzer true", "party_quester false", "progression_tracker true"]);
     await saysNoMore(page, /^LeafPeek runs without plugins/);
   }, 180_000);
 });

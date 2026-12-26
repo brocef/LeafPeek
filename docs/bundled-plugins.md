@@ -1,6 +1,6 @@
 # The plugins that come with LeafPeek
 
-What the Progression Tracker and the Market Analyzer show on the game and on their web pages, and what you have to do for it. The third one, the Debugger, shows everything that is read and where,
+What the Progression Tracker, the Market Analyzer and Party Quester show on the game and on their web pages, and what you have to do for it. The fourth one, the Debugger, shows everything that is read and where,
 outlined on the game, and each part that does not read, with the reason. It is off until you turn it on: with **Run** on its page of the web page, or **Start** in the overlay's settings window.
 
 [plugins.md](plugins.md) says how to use the overlay and its settings, and how to write a plugin of your own.
@@ -9,6 +9,7 @@ outlined on the game, and each part that does not read, with the reason. It is o
 
 - **Progression Tracker:** the gain messages, the inventory, NPC shops and item descriptions. The last two give the things in the inventory their names.
 - **Market Analyzer:** players' shops and item descriptions.
+- **Party Quester:** the inventory, NPC shops and item descriptions.
 - **Debugger:** everything.
 
 Both the Tracker and the Market Analyzer are on at first, and then everything is read. "What is read" on the web page's Overview says what is not. Turned on again, a plugin has its values with the next picture.
@@ -88,3 +89,28 @@ stats: `Show` picks a piece that was seen, and buttons such as `DEX 6` or `0 lef
 Rows that you did not hover stand apart, under "Not checked", and count for no price.
 
 Below the list are the newest listings.
+
+## Party Quester
+
+Shows how many of a party quest's items you hold, and how old that number is. It is off until you turn it on, since the counts of the rest of your party are still missing.
+
+| Party quest | Where its card appears | What it counts |
+|---|---|---|
+| Forgotten Hollow | The Dimlit Path | Glowing Dust |
+| Kerning City | the first and the last stage | Coupon and Pass |
+
+Everywhere else there is no card. Kerning City was built without any picture of that quest, so it may show nothing there.
+
+**Point at the item once.** These items look exactly like others, such as Glowing Pollen, so LeafPeek cannot tell by the picture alone. Open the Etc tab, point at your item and hold the mouse still for a second or two.
+Then its number is read as long as the tab is open. With the inventory closed, the card keeps the last number and says how long ago it was seen.
+
+- **"Move the inventory away from the edge":** at the right or bottom edge the game moves the description, and it no longer says which item is meant.
+- **"Another item looks the same. Point at it too":** that one is not counted until you point at it.
+- **"Not sure any more which is your …":** you sorted the tab, two such items may have changed places, or the item is gone. Point at it again.
+- **Two stacks** are added only when you have pointed at both and both are in sight together.
+- **If another item lies right above or below** and the mouse gives no name, point at the lower edge of the slot.
+
+**Type the number** on Party Quester's own page when it does not read: from a browser with the game at normal size, and for Coupon and Pass, whose pictures do not come with LeafPeek. `leafpeek run` learns those two when you point at them; the website does not.
+"I have none", on the card and on the page, is the same as typing 0. The next number that is read takes the place of the typed one.
+
+**The numbers are forgotten** when you leave the quest, change the character or stop LeafPeek. Nothing is saved or sent.
