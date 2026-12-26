@@ -69,4 +69,4 @@ The middle of 15, in milliseconds, on 6,000 made-up visits, on a busy Mac; the s
 ## Not verified
 
 - Play with the game, on the Mac or Windows, and a share from a browser. QA steps 4 and 5 ask for it.
-- How often a seller has one name in both worlds. A visit without a world is then taken for the wrong shop until the seller is seen in the other one too, as the spec says.
+- How often a seller has one name in both worlds. A visit without a world is then taken for the wrong shop until the seller is seen in the other one too. A false sale noticed meanwhile stays, though: none 10, Zenith 5, then Windia keeps the sale of 5. *(Corrected in round 2: this said that all of it ends then.)*

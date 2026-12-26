@@ -2554,8 +2554,10 @@ neither does a name of different items. It is of the world whose prices are show
 its own, or else the only one in which its seller was ever seen. It stays unknown where the seller was seen in none, or in two; in the second case those visits are a shop of their own. This is worked out while reading, so no stored visit is changed and an older LeafPeek still
 opens the database. It decides what are visits of one shop, for noticed sales, for sold pieces and for checks taken over. An open visit, or one that ended less than a minute ago, takes the world when it becomes known and goes on.
 
-A price is of one world: the one the player is on, or, while that is not known, the one of the last visit that has one. It counts the visits that count for that world and those of sellers never seen in a known one, and leaves out all others. The store does this where it gives its rows
+A price is of one world: the one the player is on. While that is not known, it is the open shop's: its visit's own, or the only one in which its seller was seen. By the other world's prices a row that is too dear could look like a bargain. Else it is the one of the last visit that has one, which is only assumed. It counts the visits that count for that world and those of sellers never seen in a known one, and leaves out all others. The store does this where it gives its rows
 (`Store.listings` and the four readings beside it), so all that works out a price goes by the seller alone. What is kept of a price has the world beside it. The list of recorded items and the newest listings are no prices and stay whole. While no visit has a world, all is as it was.
+Once two worlds are on record the web page names the one its prices are of, with "(assumed)" where it is, and the newest listings name each shop's. Before that it says nothing of worlds. The overlay does not name it: its only line with room counts the visits of both.
+A stored world that is no valid text counts as none.
 A player who trades in both worlds sees the visits from before in both, until they are too old to count or their seller is seen again. Work item
 2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session.
 
