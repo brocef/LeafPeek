@@ -443,13 +443,13 @@ def test_an_empty_row_with_the_scroll_bar_s_thumb_covered_shows_only_the_end():
 
 def test_the_player_s_own_shop_scrolled_to_its_end_does_not_show_its_start():
     """m0-p2-dell-2-2026-12-03 frame 304: the owner's own shop scrolled to its end shows two rows of its list, then empty
-    ones; the pointer is over the scroll bar (and two rows), but not over its thumb, which stands at the end."""
+    ones; the pointer is over the scroll bar (and two of the empty ones, which are known to be so), but not over its thumb, which stands at the end."""
     path = data.recording_path("m0-p2-dell-2-2026-12-03") / "frames/000304.png"
     if not path.exists():
         pytest.skip("needs the owner's recording of their own shop")
     shop = analyse(cv2.imread(str(path)), [player_shop.EXTENSION])["player_shop"].value
     seen = (len(shop.rows), shop.rows[0] is not None, shop.rows[1] is not None, shop.first_row_visible, shop.last_row_visible)
-    assert seen == (4, True, True, False, True)
+    assert seen == (2, True, True, False, True)
 
 
 # The seller's name and the shop's title: each capture's reading is compared with its uncovered reading, never with a name.

@@ -91,7 +91,7 @@ from leafpeek.engine.colours import within
 from leafpeek.engine.find import Finder
 from leafpeek.engine.glyphs import TEMPLATES
 from leafpeek.engine.kept import kept
-from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, Reasons, Unread, ValueDefinition, from_browser
+from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, Reasons, Unread, ValueDefinition, _frame, from_browser
 from leafpeek.frames import pictures
 from leafpeek.tables import items
 
@@ -100,9 +100,12 @@ COIN = (110, 132)  # the coin beside the mesos, and the start of their box
 ROWS, PITCH = 6, 40
 NAME_TOP, PRICE_BELOW, TEXT_X, TEXT_WIDTH = 161, 17, 42, 161  # a row's name line, its price line that far below, both this wide (a sold row's colour is a column narrower)
 EDGE = (190, 201, 206)  # the darker line down the left of the place of a row's picture
-NEAR_EDGE = 8  # how far a browser's pictures may be from it: 3 at most in 922 empty slots, where the inventory's frame is 57 off
+NEAR_EDGE = 14  # how far a browser's pictures may be from it: 3 at most in 922 empty slots, 9 in made pictures at the starts off by one. An empty slot's own colour is 23 off, the inventory's frame 57
 SLOT = (5, 159)  # the first row's picture, as the inventory's slots are cut (`slots.count`)
 ROW_PLACE = (5, 156, 199, 36)  # the first row: x, y, width, height
+# How many rows below the window's area the pointer's hand is looked for. An item that the owner drags onto the list is drawn up and left of the hand, so it can lie over the
+# last row with the hand below the area. With 12, 61 or more of the hand's pixels are in sight then; with none, there are places with no pixel of it.
+BELOW = 12
 TITLE = (10, 17, 493)  # its top, left and width: black text on white, right of the light grey column at the box's left edge
 # The title's white box goes on 8 columns past the line read (to window column 517, beyond the window's area), so a title can
 # go on there unseen. A word space leaves at most 7 empty columns between two letters (3 after a "1", 3 for the space, 1 before
@@ -116,6 +119,7 @@ TITLE_PEN = 2
 # and all 8,327 and 8,314 in the Mac's recordings, begin there, for sale and sold alike. A line that begins elsewhere has had its beginning
 # covered by something of the row's own colour (in a browser's pictures, of nearly that colour), which cannot be seen, and is not read.
 ROW_PEN = 4
+FIRST_INK = ROW_PEN + 3  # the last column where the first letter of a line can begin: no letter has more empty columns on its left
 SELLER = (137, 13, 85)  # its top, left and width: white text, centred, on dark blue (the box inside its white edge)
 # The game centres the seller's name by its advance in the font (each letter's empty columns on the left, its ink and its empty
 # columns on the right, summed): the first letter's space begins at (85 - advance) // 2. All five sellers seen fit exactly
@@ -143,6 +147,8 @@ LINE = 11  # the font's rows
 # Gloves"; 39 of the 5,139 names have a character neither set has). A covered name with more empty columns than this between
 # its last letter and the cover is whole.
 TEXT_GAP = 7
+# A price line has letters up to this column at least ("1 for 1 mesos", with either font set), and no gap in it is wider than `TEXT_GAP`
+PRICE_LEAST = 76
 TRACK = (204, 168, 25, 211)  # the scroll bar between its arrows: x, y, width, height; its thumb is the same width
 SCROLL_END = TRACK[3] - 25  # 186: the thumb's top at the bottom of the track (the thumb is 25 high)
 ARROWS, ARROW = (154, 380), 13  # the tops of the upper and the lower arrow, as wide as the track and at its x, and their height
@@ -165,9 +171,9 @@ NEAR_SELLER_BLUE, NEAR_SELLER_BLUE_LIGHT = 22, 3
 NEAR_BAR, NEAR_BAR_LIGHT = 24, 6  # the scroll bar's lines and thumb
 # Its arrows: at most 45 and 6.3 off at a start that is a column off; the arrow of the other colour is at least 112 and 64 off.
 NEAR_ARROW, NEAR_ARROW_LIGHT = 60, 10
-# The part of the window where a count can be, and so the only one searched for the pointer's hand there: the whole window takes 119 to
-# 183 ms, this 8 to 10, and 2,493 real rows read the same.
-COUNTS = np.s_[150:, :48]
+# The part of the window that is searched for the pointer's hand there, as the whole window takes far longer: wherever a hand can be that
+# lies over the place of a row's picture, or whose dragged item does (its place ends 7 columns left of the hand's picture).
+COUNTS = np.s_[150:, :80]
 # A scroll's tier by its picture: a pixel is off by more than TIER_OFF (TIER_OFF_SOLD in a sold row, whose four pictures are paler and so
 # more alike); the nearest of the four, at most TIER_SAME of 288 off, names it when the next has TIER_GAP more. On 263 real rows its own
 # picture was at most 25 off and the next at least 129 more; sent as Chrome does from a start that is a column off, at most 54 and 73.
@@ -350,11 +356,12 @@ def _restored_title_and_seller(window: np.ndarray) -> np.ndarray:
     return copy
 
 
-def _restored_row(window: np.ndarray) -> np.ndarray:
-    """A copy of a browser's window with the first row's two lines in their own colours (`_restore`). The rest, its picture and count
-    among it, is as given."""
+def _restored_row(window: np.ndarray, sold: bool | None = None) -> np.ndarray:
+    """A copy of a browser's window with the first row's two lines in their own colours (`_restore`): those of a sold row or of one for sale, or, with `sold` None, what
+    the row is by its name line. The rest, its picture and count among it, is as given."""
     copy = window.copy()
-    sold = bool(within(_restore(copy, window, NAME_TOP, TEXT_X, TEXT_WIDTH, _row_colours(True)), SOLD[1]).any())
+    if sold is None:
+        sold = bool(within(_restore(copy, window, NAME_TOP, TEXT_X, TEXT_WIDTH, _row_colours(True)), SOLD[1]).any())
     for down in (0, PRICE_BELOW):
         _restore(copy, window, NAME_TOP + down, TEXT_X, TEXT_WIDTH, _row_colours(sold))
     return copy
@@ -367,14 +374,19 @@ def _row_colours(sold: bool) -> list[tuple[object, int]]:
 
 
 def _hand_over(window: np.ndarray) -> np.ndarray | None:
-    """Where the pointer's hand is over the window, or None; in a browser's pictures, only the part of it that lies in `COUNTS`."""
-    if not from_browser():
-        return pointer.hand_over(window)
-    part = pointer.hand_over(window[COUNTS])
+    """Where the pointer's hand is over the window, or None, with the place where a closed hand draws the item it drags, whether or not there is one: the owner stocks
+    the shop by dragging items onto its list. In a browser's pictures, only what lies in `COUNTS`."""
+    height, width = window.shape[:2]
+    first, across = (COUNTS[0].start, COUNTS[1].stop) if from_browser() else (0, width)
+    frame = _frame()
+    place = None if frame is None else frame.place(window)
+    # where the picture round the window is not known, only the window is searched
+    pixels, (top, left) = (window, (0, 0)) if place is None else (frame.pixels, place)
+    part = pointer.hand_dragging(pixels, top + first, left, height - first, min(across, width), beside=(0, 0), below=BELOW)
     if part is None:
         return None
-    over = np.zeros(window.shape[:2], bool)
-    over[COUNTS] = part
+    over = np.zeros((height, width), bool)
+    over[first:, :part.shape[1]] = part
     return over
 
 
@@ -564,10 +576,12 @@ def _row(window: np.ndarray, row: int, over: np.ndarray | None = None, texts: _T
 
 
 def _empty_under(window: np.ndarray, row: int, over: np.ndarray | None) -> bool:
-    """Whether a row that something covers has no item: the place of its picture is empty and the shop's own, and no letter shows before what covers its lines.
-    `over`: where the pointer's hand is, whose outline has the letters' black, or None."""
+    """Whether a row that something covers has no item: the place of its picture is empty and the shop's own, and no letter shows before what covers its lines; or
+    (`_empty_beside`) what the hand and its item leave in sight shows it. `over`: where they are (`_hand_over`), or None. The hand's outline has the letters' black."""
     x, y, top = SLOT[0], SLOT[1] + row * PITCH, NAME_TOP + row * PITCH
     slot = window[y:y + slots.SIZE, x:x + slots.SIZE]
+    if over is not None and over[y:y + slots.SIZE, x:x + slots.SIZE].any():
+        return _empty_beside(window, row, over)
     if not slots.is_empty(slot) or np.abs(slot[:, 0].astype(int) - EDGE).max() > (NEAR_EDGE if from_browser() else 0):
         return False
     for down in (top, top + PRICE_BELOW):
@@ -576,9 +590,34 @@ def _empty_under(window: np.ndarray, row: int, over: np.ndarray | None) -> bool:
         other, ink = ~within(line, FOR_SALE[1]), within(line, FOR_SALE[0])
         if over is not None:
             other, ink = other & ~over[its], ink & ~over[its]
-        if other.any() and ink[:, int(np.argmax(other.any(axis=0)))].any():
-            return False  # the first that is not the row's own colour is a letter
+        first = int(np.argmax(other.any(axis=0))) if other.any() else 0
+        if first <= FIRST_INK and ink[:, first].any():
+            return False  # the first that is not the row's own colour is a letter. One further on is none: the text would have begun before it
     return True
+
+
+def _empty_beside(window: np.ndarray, row: int, over: np.ndarray) -> bool:
+    """Whether a row has no item whose picture's place lies under the hand or the item it drags, wholly or in part (`over`): what is left of that place is empty and the
+    shop's own, both lines show nothing but the row's colour, and the price line shows that in more columns together than any gap in a price has, where even the
+    shortest price has letters. The hand and its item are at most 41 columns wide, so some such columns are always in sight."""
+    x, y, top = SLOT[0], SLOT[1] + row * PITCH, NAME_TOP + row * PITCH
+    its = np.s_[y:y + slots.SIZE, x:x + slots.SIZE]
+    near, edge = (slots.NEAR_EMPTY, NEAR_EDGE) if from_browser() else (0, 0)
+    off = np.abs(window[its].astype(int) - slots.EMPTY).max(axis=-1) > near
+    off[:2] = off[-2:] = off[:, :2] = off[:, -2:] = False  # as `slots.is_empty`: the sides have the shop's lines
+    off[:, 0] = np.abs(window[its][:, 0].astype(int) - EDGE).max(axis=-1) > edge
+    if (off & ~over[its]).any():
+        return False
+    for down in (top, top + PRICE_BELOW):
+        its = np.s_[down:down + LINE, TEXT_X:TEXT_X + TEXT_WIDTH]
+        plain = within(window[its], FOR_SALE[1])
+        if not (plain | over[its]).all():
+            return False
+    together = most = 0
+    for bare in plain[:, ROW_PEN:PRICE_LEAST + 1].all(axis=0):  # of the price line, the last looked at
+        together = together + 1 if bare else 0
+        most = max(most, together)
+    return most > TEXT_GAP
 
 
 def _row_covered(window: np.ndarray, row: int, over: np.ndarray | None, texts: _Texts) -> bool | None:
@@ -644,12 +683,12 @@ def _whole_row(part: np.ndarray, over: np.ndarray | None) -> tuple[PlayerShopRow
         window[ROW_PART] = its
         return window
 
-    window, hand = in_a_window(part), None if over is None else in_a_window(over)
-    if from_browser():
-        window = _restored_row(window)
+    given, hand = in_a_window(part), None if over is None else in_a_window(over)
+    window = _restored_row(given) if from_browser() else given
     texts, came = _texts(window, 0), []
     found = _row(window, 0, hand, texts, came)
-    if found == "" or (found is None and _empty_under(window, 0, hand)):
+    # an empty slot has the colours of a row for sale, though a light pixel of the hand can make a browser's row look sold
+    if found == "" or (found is None and _empty_under(_restored_row(given, sold=False) if from_browser() else given, 0, hand)):
         return None
     if found is None:
         return None, _row_covered(window, 0, hand, texts), False, tuple(came)

@@ -232,9 +232,11 @@ def test_a_name_no_item_has_is_not_said_to_be_covered_past_its_end(browser, colo
 @each_way
 @pytest.mark.parametrize("line", [0, 17], ids=["name", "price"])
 def test_a_player_shop_s_line_under_something_is_covered(browser, line):
-    """In a browser's picture the hand is looked for only beside the counts, so over the name alone it is not told from what is never seen."""
+    """In a browser's picture the hand is looked for only over the place of a row's picture and a little right of it, so further along the name it is not told from what is
+    never seen."""
     x, y = row_at("player")
-    assert second(fakes.pasted(players("Leaf", "Apple"), *fakes.hand(), y - 4 if line == 0 else y + 5, x + 15), browser) is (None if browser and line == 0 else True)
+    assert second(fakes.pasted(players("Leaf", "Apple"), *fakes.hand(), y - 4 if line == 0 else y + 5, x + 15), browser) is True
+    assert second(fakes.pasted(players("Leaf", "Apple"), *fakes.hand(), y - 4 if line == 0 else y + 5, x + 60), browser) is (None if browser and line == 0 else True)
     pixels = players("Leaf", "Apple")
     pixels[(y - 8 if line == 0 else y + 18):(y + 9 if line == 0 else y + 33), x + 12:x + 160] = DIALOG
     assert second(pixels, browser) is True
@@ -322,7 +324,6 @@ SEEN = {("auto-session-20261204-105026", 36, "own", 1): True,  # a dialog
         ("auto-session-20261204-105026", 76, "own", 4): True,  # two descriptions
         ("auto-session-20261204-105026", 144, "stock", 5): True,  # the red arrows of the scroll bar's pointer
         ("auto-session-20261204-105026", 302, "own", 5): True,  # the hand
-        ("m0-p2-dell-2-2026-12-03", 304, "rows", 3): True,  # the hand over an empty row
         ("m0-p2-dell-2-2026-12-03", 315, "rows", 2): True}  # a description
 
 
