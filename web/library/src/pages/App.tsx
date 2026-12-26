@@ -35,6 +35,8 @@ export interface AppProps {
   href?: (route: Route) => string;
   /** The sidebar's foot; when none is given it says whether LeafPeek runs on this computer or on another. The place for a link to a page of the app's own. */
   foot?: ReactNode;
+  /** LeafPeek's version, which stands under its name. Without one it is the version that the view's `controls` name, and with neither nothing stands there. */
+  version?: string | null;
   /** How a game is shared in this app: stands on each of the library's pages while none is (the connection's state `not_shared`). */
   howToShare?: ReactNode;
   /** What the app says of the connection and of reading, in place of the library's own sentence: in the sidebar, over the library's pages when it
@@ -48,7 +50,7 @@ export interface AppProps {
   children?: ReactNode;
 }
 
-export function App({ connection, look, route: asked, go, href = hashFromRoute, foot, howToShare, says, top, notices = [], children }: AppProps) {
+export function App({ connection, look, route: asked, go, href = hashFromRoute, foot, version: ofApp, howToShare, says, top, notices = [], children }: AppProps) {
   const snapshot = useSnapshot(connection);
   const shared = snapshot.state !== "not_shared";
   const view = useMemo(() => readView(snapshot.view), [snapshot.view]);
@@ -59,6 +61,7 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
   const sender = useMemo(() => senderOf(connection), [connection]);
   const navigation = useMemo(() => ({ go, href }), [go, href]);
   const own = view.controls;
+  const version = ofApp || own?.version;
   const { stopping, shuttingDown } = useStopping(snapshot, own?.stopping ?? false);
   const program = own === null ? UNKNOWN : { stopping, command: own.started_with, here: own.here };
   const sentence = says ?? connectionSentence(snapshot, look !== null, view.reading, program);
@@ -71,7 +74,7 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
       <LookProvider look={look ?? {}}>
         <div className="lp-app">
           <nav className="lp-side" aria-label="LeafPeek">
-            <Brand /><ConnectionLine sentence={sentence} />{foot !== undefined && <div className="lp-foot">{foot}</div>}
+            <Brand version={version} /><ConnectionLine sentence={sentence} />{foot !== undefined && <div className="lp-foot">{foot}</div>}
           </nav>
           <main className="lp-main">{strip}{banners(notices)}{banner}</main>
         </div>
@@ -102,7 +105,7 @@ export function App({ connection, look, route: asked, go, href = hashFromRoute, 
     <LookProvider look={look ?? {}}>
       <NavigationContext.Provider value={navigation}>
         <div className="lp-app">
-          <Sidebar plugins={shared ? view.plugins : null} route={route} sentence={sentence} controls={view.controls} foot={foot} />
+          <Sidebar plugins={shared ? view.plugins : null} route={route} sentence={sentence} controls={view.controls} foot={foot} version={version} />
           <main className={`lp-main${live && !usable ? " lp-dimmed" : ""}`}>
             {strip}
             {banners(notices)}
