@@ -2,6 +2,7 @@
 // fails or misbehaves where the test's plan.json says so. It never asks anything of another computer.
 import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { LLMS, ROBOTS } from "../../app/programs.ts";
 import { readerAnswer } from "../../shared/reader-files.ts";
 import { allSet } from "../firewall.ts";
 
@@ -28,16 +29,28 @@ function sendUp() {
   for (const path of Object.values(filePathMap)) copyFileSync(path, join(place, "up", basename(path)));
 }
 
-/** The answer to one request, as the app gives it. */
+const POLICY = { "content-security-policy": "frame-ancestors 'none'", "cache-control": "no-store" };
+/** The sign-in page with the time from which on accounts are asked to agree, or without one. */
+const signIn = (since) => ({ status: 200, headers: POLICY, body: `<p class="lp-card-text"${since ? ` data-agreement-since="${since}"` : ""}>page</p>` });
+/** An official text, with words about whom to write to as the lawyer's drafts have them. */
+const agreement = (number) => ({ status: 200, body: `<nav aria-label="Contents" data-version="${number}"></nav><h2>14. Contact</h2><p><a href="mailto:privacy@example.org" data-contact="true">privacy@example.org</a></p>` });
+
+/** The answer to one request, as the app gives it. `plan.online`: that of the sign-in page which the domain has before it moves; `plan.after`: answers at the domain once it has moved. */
 function answer(address) {
-  const path = address.slice(new URL(address).origin.length);
+  const { origin } = new URL(address);
+  const path = address.slice(origin.length);
+  const atDomain = origin === "https://leafpeek.app", hasMoved = existsSync(join(place, "moved"));
+  if (atDomain && !hasMoved && path === "/sign-in") return plan.online ?? signIn();
+  if (atDomain && hasMoved && plan.after?.[path]) return plan.after[path];
   if (plan.answers?.[path]) return plan.answers[path];
   const version = readFileSync(join(place, "version"), "utf8");
   if (path === "/health") return { status: 200, body: "ok" };
   if (path === "/news") return { status: 401, headers: { "leafpeek-news": JSON.stringify({ account: null, version }) } };
   if (path === "/sign-out") return args.includes("account=x") && args.includes("Origin: https://leafpeek.app") ? { status: 303, headers: { location: "/sign-in" } } : { status: 403 };
-  if (path === "/privacy") return { status: 200, body: 'Write to <a href="mailto:privacy@example.org">privacy@example.org</a>' };
-  if (path === "/sign-in") return { status: 200, headers: { "content-security-policy": "frame-ancestors 'none'", "cache-control": "no-store" }, body: "page" };
+  if (path === "/privacy" || path === "/terms") return agreement(plan.numbers ?? 0);
+  if (path === "/robots.txt") return { status: 200, body: ROBOTS };
+  if (path === "/llms.txt") return { status: 200, body: LLMS };
+  if (path === "/sign-in") return signIn(readFileSync(join(place, "since"), "utf8"));
   const { status, headers, file } = readerAnswer("public/reader", { url: path, headers: { host: "leafpeek.app" } });
   // Vercel names the letters' encoding for JSON too, though our rule does not.
   const type = headers["content-type"] === "application/json" && { "content-type": "application/json; charset=utf-8" };
@@ -62,8 +75,10 @@ const does = {
   deploy: () => {
     sendUp();
     writeFileSync(join(place, "version"), args.find((one) => one.startsWith("LEAFPEEK_VERSION=")).split("=")[1]);
+    writeFileSync(join(place, "since"), args.find((one) => one.startsWith("LEAFPEEK_AGREEMENT_SINCE="))?.split("=")[1] ?? "");
     console.log(JSON.stringify({ url: "https://new-one.vercel.app", inspectorUrl: "https://vercel.com/x" }));
   },
+  promote: () => writeFileSync(join(place, "moved"), ""),
   curl: () => {
     const { status, headers = {}, body = "" } = answer(args[1]);
     writeFileSync(after("--dump-header"), `HTTP/2 ${status} \r\n${Object.entries(headers).map(([name, value]) => `${name}: ${value}\r\n`).join("")}\r\n`);

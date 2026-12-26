@@ -1,0 +1,9 @@
+new:
+- leafpeek.capabilities/official-web-app/agreement
+changed:
+- leafpeek.capabilities/official-web-app/sign-in
+- leafpeek.capabilities/official-web-app/privacy-notice
+- leafpeek.capabilities/official-web-app/terms-of-use
+- leafpeek.capabilities/official-web-app/delete-my-data
+- leafpeek.capabilities/official-web-app/feedback
+- leafpeek.capabilities/official-web-app/profile

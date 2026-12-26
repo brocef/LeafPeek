@@ -8,7 +8,7 @@ import { WEB } from "./web.ts";
 
 export const metadata: Metadata = { title: "Licences · LeafPeek" };
 
-/** What this site gives out that others made, and under which licences. As the privacy notice, it asks neither Supabase nor the database, and not who is signed in. */
+/** What this site gives out that others made, and under which licences. As the Privacy Policy, it asks neither Supabase nor the database, and not who is signed in. */
 export default async function Licences() {
   await connection(); // drawn for each request, as every page (app/not-found.tsx), and with the reader's version of the program that answers
   const reader = readerVersion();

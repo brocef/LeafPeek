@@ -186,20 +186,20 @@ export async function signInByName(request: Headers, typed: string | null): Prom
 /** A text of what Supabase holds about a player, who can change that by themselves. */
 const text = (value: unknown) => (typeof value === "string" && value !== "" ? value : undefined);
 
-/** `by`: how one signs in to this account, with Discord or with a name alone. `part`: which part of a browser's storage is this player's (part.ts). */
-export type Player = { account: string; name: string; by: "discord" | "name"; part: string };
+/** `by`: how one signs in to this account, with Discord or with a name alone. `part`: which part of a browser's storage is this player's (part.ts). `made`: when the account was made, by Supabase's clock. */
+export type Player = { account: string; name: string; by: "discord" | "name"; part: string; made: string };
 
 /** The player of an account at Supabase, or "nobody" for one that has no way in here. */
-function playerOf({ app_metadata: { provider }, user_metadata: { custom_claims, full_name }, id: account, email = "", identities }: User): Player | "nobody" {
+function playerOf({ app_metadata: { provider }, user_metadata: { custom_claims, full_name }, id: account, email = "", identities, created_at: made }: User): Player | "nobody" {
   if (provider === "discord") {
     const atDiscord = identities?.find((identity) => identity.provider === "discord")?.id; // not that of user_metadata, which the player can change
     if (!atDiscord) log("a player's account has no id at Discord"); // so what their browser keeps lies elsewhere than usual
-    return { account, name: text(custom_claims?.global_name) ?? text(full_name) ?? "?", by: "discord", part: partOf(atDiscord ? `discord:${atDiscord}` : `account:${account}`) };
+    return { account, name: text(custom_claims?.global_name) ?? text(full_name) ?? "?", by: "discord", part: partOf(atDiscord ? `discord:${atDiscord}` : `account:${account}`), made };
   }
   // Such accounts can be there without the setting too, from another way in than Discord.
   if (!readSettings(process.env).nameSignIn) return "nobody";
   const name = email.split("@")[0]!;
-  return { account, name, by: "name", part: partOf(`name:${name}`) };
+  return { account, name, by: "name", part: partOf(`name:${name}`), made };
 }
 
 /** Who is signed in, or "away" when nobody can say. It asks Supabase each time: only so is a sign-in that has ended refused at once. It never throws: Next.js would print
@@ -257,10 +257,19 @@ function accountOf(pass: string): unknown {
   return JSON.parse(Buffer.from(pass.split(".")[1] ?? "", "base64url").toString()).sub;
 }
 
+/** What became of a deletion. 204: the account is gone, also when it was gone before. 401: nobody is signed in. 409: another account's page asked. 503: nobody can say whether it is gone, and `begun` whether
+ * this press can have deleted it: Supabase was asked to. */
+export type Deletion = { cookies: string[] } & ({ status: 204 | 401 | 409 } | { status: 503; begun: boolean });
+/** The account stays, for the reason that `look` gave. */
+export type Kept<Reason> = { status: "kept"; reason: Reason; cookies: string[] };
+
 /** Deletes the account of whoever these cookies are of, with everything that hangs on it, and no other: which one it is, Supabase says and not the page.
  * @param asked the account whose page asks. When the cookies are of another, nothing is deleted
- * @returns 204 when the account is gone, also when it was gone before; 401 when nobody is signed in; 409 for another account's page; 503 when nobody can say whether it is gone */
-export async function deleteAccount(request: Headers, asked: string | null): Promise<{ status: 204 | 401 | 409 | 503; cookies: string[] }> {
+ * @param look is asked last of all before the deletion, and only about an account that is there. It gives a reason to keep it, or nothing */
+export function deleteAccount(request: Headers, asked: string | null): Promise<Deletion>;
+export function deleteAccount<Reason>(request: Headers, asked: string | null, look: (player: Player) => Promise<Reason | undefined>): Promise<Deletion | Kept<Reason>>;
+export async function deleteAccount<Reason>(request: Headers, asked: string | null, look?: (player: Player) => Promise<Reason | undefined>): Promise<Deletion | Kept<Reason>> {
+  let begun = false;
   try {
     const { auth, cookies, inTime, forget } = open(request);
     const done = () => {
@@ -278,11 +287,14 @@ export async function deleteAccount(request: Headers, asked: string | null): Pro
     const player = playerOf(user);
     if (player === "nobody") return { status: 401, cookies: [] };
     if (player.account !== asked) return { status: 409, cookies: [] };
+    const reason = await look?.(player);
+    if (reason !== undefined) return { status: "kept", reason, cookies: [] };
+    begun = true;
     const { error: refusal } = await inTime(auth.admin.deleteUser(player.account));
     if (refusal && refusal.code !== "user_not_found") throw refusal; // another press was quicker
     return done();
   } catch (error) {
     log("an account could not be deleted", { error });
-    return { status: 503, cookies: [] };
+    return { status: 503, begun, cookies: [] };
   }
 }

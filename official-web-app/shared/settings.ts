@@ -11,6 +11,7 @@ export type Settings = {
   supabaseKey: string;
   contact?: string; // whom players may write to: an e-mail address, or one that begins with https://. Two have a comma between them
   webhook?: string; // where whoever runs the app is told that something new was reported: a Discord channel's own address, which is a secret. Without it nobody is told
+  agreementSince?: string; // accounts made at this time or later are asked to agree to the terms, at the official site alone (agreement-store.ts). Without it nobody is asked
   discord: boolean; // whether one signs in with Discord: not in local development without its settings
   nameSignIn: boolean; // whether one signs in by typing any name: only in local development
 };
@@ -64,6 +65,13 @@ export function contactProblem(contact: string): string | undefined {
 function webhookProblem(webhook: string): string | undefined {
   if (/^(https:\/\/((canary|ptb)\.)?discord\.com|http:\/\/localhost:\d+)\/api\/webhooks\/\d+\/[\w-]+$/.test(webhook)) return;
   return 'must be a webhook\'s address, https://discord.com/api/webhooks/<number>/<word>, with nothing after it. Copy it at Discord: Server Settings > Integrations > Webhooks > "Copy Webhook URL".';
+}
+
+/** What is wrong with the time from which on accounts are asked to agree, or nothing. */
+export function sinceProblem(since: string): string | undefined {
+  const time = new Date(since);
+  if (!Number.isNaN(time.getTime()) && time.toISOString().replace(".000Z", "Z") === since) return;
+  return "must be a time in UTC that is written like 2027-01-10T18:00:00Z.";
 }
 
 export const NOT_STARTED_BY_DEV = "it was not started by `npm run dev`";
@@ -129,11 +137,14 @@ export function readSettings(environment: Environment, more?: typeof dockerSetti
   const webhook = environment.LEAFPEEK_DISCORD_WEBHOOK || undefined;
   const wrongWebhook = webhook && webhookProblem(webhook);
   if (wrongWebhook) problems.push(`LEAFPEEK_DISCORD_WEBHOOK ${wrongWebhook}`);
+  const agreementSince = environment.LEAFPEEK_AGREEMENT_SINCE || undefined;
+  const wrongSince = agreementSince && sinceProblem(agreementSince);
+  if (wrongSince) problems.push(`LEAFPEEK_AGREEMENT_SINCE ${wrongSince}`);
   const nameSignIn = Boolean(environment.LEAFPEEK_NAME_SIGN_IN);
   const nameProblem = nameSignIn && nameSignInProblem(environment);
   if (nameProblem) problems.push(nameProblem);
   more?.(read, environment);
 
   if (problems.length > 0) throw new StartProblem(problems.join("\n"));
-  return { address, database, supabaseUrl, supabaseKey, contact, webhook, discord: !nameSignIn || Boolean(environment.DISCORD_CLIENT_ID), nameSignIn };
+  return { address, database, supabaseUrl, supabaseKey, contact, webhook, agreementSince, discord: !nameSignIn || Boolean(environment.DISCORD_CLIENT_ID), nameSignIn };
 }

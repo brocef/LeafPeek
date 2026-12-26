@@ -1,0 +1,9 @@
+tcw-version: 4.4.2
+title: The official site asks everybody again after a change of its terms or privacy
+  policy that matters
+stage: request
+priority: medium
+effort: medium
+complexity: medium
+blocked-by:
+- leafpeek.work/2026-12-26-the-official-site-asks-new-accounts-to-agree-to-the-terms-and-to-read-the-privacy-notice

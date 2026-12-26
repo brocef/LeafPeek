@@ -1,4 +1,4 @@
-// Keeping the picture of a reported problem: one for each, within the limits, and never longer than the notice says.
+// Keeping the picture of a reported problem: one for each, within the limits, and never longer than the Privacy Policy says.
 import { randomBytes, randomUUID } from "node:crypto";
 import type pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
