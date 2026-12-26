@@ -412,7 +412,7 @@ it("LeafPeek's version stands under the logo, where the site has a reader, and m
     }
   };
   try {
-    for (const [path, name] of [["sign-in", "Sign in"], ["privacy", "Privacy"], ["nowhere", "There is no such page"]] as const) await both(path, () => heading(page, name));
+    for (const [path, name] of [["sign-in", "Sign in"], ["privacy", "Privacy Policy"], ["nowhere", "There is no such page"]] as const) await both(path, () => heading(page, name));
     front.port = port;
     await signIn(page);
     await both("", () => isSignedIn(page));
