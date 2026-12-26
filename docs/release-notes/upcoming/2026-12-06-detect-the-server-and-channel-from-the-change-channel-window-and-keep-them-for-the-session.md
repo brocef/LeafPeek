@@ -1,7 +1,7 @@
 ## New
 
-- LeafPeek knows the world you play in, Windia or Zenith. It reads it when you choose a world and a channel, and keeps it until you log out. For this LeafPeek must be running before you log in, with the game at 1366 × 768. It does not read it at any other size
-  yet. Nothing that comes with LeafPeek uses the world yet, but the Debugger tells when it becomes known.
+- LeafPeek knows the world you play in, Windia or Zenith. It reads it when you choose a world and a channel, and keeps it until you log out, also when you change your character. For this LeafPeek must be running before you log in, with the game at 1366 × 768. It does not read it at any other size
+  yet. Nothing that comes with LeafPeek uses the world yet, but the Debugger tells when it becomes known or is lost.
 - The log also says which channel you chose at login, when LeafPeek could tell. It is often not known for the channels 3 to 6 and 11 to 14, since the game's box "Connecting to server" lies over them.
 
 ## For plugin authors

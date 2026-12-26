@@ -1142,6 +1142,7 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   "Select a world/channel", before the game. This is no panel: the engine calls it only for a whole picture that shows the book (6.3a), and only at 1366 × 768, also from a browser. At 2560 × 1440 the book is known, but where the channels
   stand there was not measured, so nothing is read. In play it costs nothing; on the channel screen it takes about 0.4 ms.
   - **Pieces** cut from a recording are compared in grey, each at its one place: the sign, the name (Windia or Zenith), the box "Connecting to server", the scroll's two ends, and the labels "CH.1" to "CH.40".
+    The paper right after the name must be even, or the name is a longer one, of another world.
   - **Four labels** at 0.97 or more, each in its own place, prove that the channels stand where they are known to. Without them no ring is read.
   - **The ring** around the chosen channel is one drawing of 602 red pixels. The ringed cell had 0.93 of them or more, also under the pointer's hand and in pictures made like a browser's, and any other cell 0.18 at most. 0.85 is asked for, with no other
     cell above 0.4. The channel must exist: a later one's label is there, or its own beside the ring, which hides the letter C.
@@ -1532,8 +1533,10 @@ identifier.
   after that must show the same world and the same ring. The characters must come within 1.25 seconds of the last one, or within 0.35 when that one had no box, since the player could have clicked another channel in between. The world alone counts when the
   last two pictures of the channels showed it, no more than 1.25 seconds before.
 - **Channels 3 to 6 and 11 to 14** lie under the box, wholly or in part. They are known only when no picture catches the box.
-- **Both end** with the login's sign, the channel screen, characters that were not reached from the channels in sight, a window that is gone or another one, and one picture of a size at which these screens are not known: the player could then log out unnoticed.
-- **Without pictures** the channel ends after 1.25 seconds and the world after 5. A minimized window ends neither.
+- **Both end** with the login's sign, the channel screen, a window that is gone or another one, and one picture of a size at which these screens are not known: the player could then log out unnoticed.
+- **A change of character** leads from the game over black pictures to "Select a character", and never over the channels (seen twice, by one player). It keeps the world and ends the channel. When pictures were missing for more than 1.25 seconds on the way, it ends both.
+- **Without pictures** the channel ends after 1.25 seconds. In play the world ends after 5, and several such times count together until the game is seen. From the characters until the game is seen it ends after 1.25 too: "Back", another world and the characters
+  again fit into 5 seconds. A minimized window ends neither. A picture sent in parts counts only when it shows the status bar, since it can show none of these screens.
 - **A sign that cannot be told,** as while the screen fades to black, ends only a choice that is not made yet. No other world can be chosen without the channels' scroll in sight.
 - **`server` is offered** in the state's values, never as visible. **`channel` is held back:** the player can change it in the game, and how that looks was never recorded. Until then the log alone says which one was chosen at login.
 
@@ -4203,3 +4206,4 @@ While it was built, one more way was found for such a picture to be saved: the n
 **The world and the channel, spec and plan review (2026-12-25)**: the first draft kept a channel although another one had been clicked under the box, gave it too long after a refused connection, and kept an old world after the game's size
 had changed (section 7.4). While it was built, three things came to light: the ring hides the C of its own label, so a world's last channel could never be read; the screen fades to black with a sign that no longer reads, which must not end what was chosen;
 and nothing said how the characters are told from the scroll that rolls up between two worlds, so the scroll's two ends are compared too.
+The review of the code found that another world could be chosen from the characters' screen within the 5 seconds without pictures, that a change of character forgot the world for the rest of the evening, and that a longer name beginning like a known one would be read as that one (sections 6.5 and 7.4).
