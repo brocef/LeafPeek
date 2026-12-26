@@ -51,7 +51,7 @@ Found while looking, and used below:
 ## Acceptance criteria
 
 1. `git grep -il -E "meowdb|niadb" -- leafpeek web guides examples tools official-web-app README.md` finds nothing. In `tests/` only the guard matches. In
-   `docs/`, outside `docs/work/`, only `docs/design.md` (the decision in section 11, open question 8, the review history) and `docs/game-data.md`'s note on what was removed match.
+   `docs/`, outside `docs/work/`, only `docs/design.md` (the decision in section 11, open question 8, the review history) `docs/game-data.md`'s note on what was removed and this item's release note match.
 2. `leafpeek items --find "Red Potion"` prints OSMS's pages for 2000000 and 2000007, and `--find henesys` prints one for each map.
 3. The guard fails when a file under `leafpeek/` names the site.
 4. An old session file with numbers under `id` still loads, and they are dropped (existing test).
