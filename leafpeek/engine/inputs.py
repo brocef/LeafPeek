@@ -21,6 +21,7 @@ from leafpeek.platform.base import CaptureReason, GameWindow, Rect, Size
 
 RATE = 4  # pictures per second, unless the player chose (the setting `pictures_per_second`)
 BROWSER_RATE = 2  # the same, where a page in a browser takes the pictures and reads them there
+CHANNEL_RATE = 8  # at least so many while "Select a world/channel" is shown: a double click can leave its ring in sight for less than a quarter of a second
 SEARCH = 2.0  # seconds between searches for the game window
 MOST_WAITING = 4  # pictures that were handed over
 LOST = 3.0  # seconds without one
@@ -77,6 +78,11 @@ class FrameInput(ABC):
     def set_rate(self, rate: float) -> None:
         """The most pictures a second from now on, from any thread. Nothing, for an input whose pace is not its own."""
 
+    def hurry(self, rate: float | None) -> None:
+        """At least so many pictures a second for a while, or None when that is over; from any thread. The engine asks for it while the player chooses a
+        channel. It never slows an input down, and the number of `set_rate` stays as it is and holds again afterwards. Nothing, for an input whose
+        pace is not its own."""
+
     def open(self) -> None:
         """Called once, before the first observation. Raises an error that explains what is missing."""
 
@@ -101,8 +107,10 @@ class LocalCapture(FrameInput):
         with the player's choice."""
         self._platform, self._interval, self._clock = platform, 1 / (RATE if rate is None else rate), clock
         self.usual_rate = RATE if rate is None else None
+        self._hurried: float | None = None  # the longest wait between two pictures for now, beside the player's own `_interval`; None for no other
         self._window: GameWindow | None = None
-        self._due: float | None = None
+        self._looked: float | None = None  # when the last picture was asked for
+        self._wait = 0.0  # from then until the next one, unless it is hurried
 
     @property
     def pictures_from(self) -> str | None:
@@ -112,6 +120,11 @@ class LocalCapture(FrameInput):
         """Holds from the next picture on, so a slower pace before it can delay it by at most that pace's own wait. A picture is taken only
         when the engine asks for one: an engine that cannot keep up gets fewer, each new, and none waits."""
         self._interval = 1 / rate
+
+    def hurry(self, rate: float | None) -> None:
+        """Holds for the very next picture, as its end does: that one is due by what the last one showed. A faster pace of the player's own stays, and
+        the search for a window that is gone is never hurried."""
+        self._hurried = None if rate is None else 1 / rate
 
     def now(self) -> float:
         return self._clock()
@@ -126,15 +139,18 @@ class LocalCapture(FrameInput):
             raise PermissionError(missing)
 
     def next(self, stopped: Stopped) -> Observation | None:
-        if self._due is not None and stopped.wait(max(0.0, self._due - self._clock())):
-            return None
+        if self._looked is not None:
+            hurried = self._hurried  # once: another thread can change it
+            wait = self._wait if hurried is None or self._window is None else min(self._wait, hurried)
+            if stopped.wait(max(0.0, self._looked + wait - self._clock())):
+                return None
         started = self._clock()
         windows = self._platform.windows
         self._window = windows.refresh(self._window) if self._window else windows.find_game_window()
         if self._window is None:
-            self._due = started + SEARCH
+            self._looked, self._wait = started, SEARCH
             return Observation(started, None, None, CaptureReason.WINDOW_GONE)
-        self._due = started + self._interval
+        self._looked, self._wait = started, self._interval
         result = self._platform.frames.grab(self._window, 1.0)
         if result.frame is None:
             return Observation(started, self._window, None, result.reason)

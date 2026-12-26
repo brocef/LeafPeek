@@ -19,7 +19,7 @@ from leafpeek.engine.asking import Asking
 from leafpeek.engine.before_play import BeforePlay
 from leafpeek.engine.glyphs import choose_set
 from leafpeek.engine.helping import Running
-from leafpeek.engine.inputs import FrameInput, LocalCapture, Observation
+from leafpeek.engine.inputs import CHANNEL_RATE, FrameInput, LocalCapture, Observation
 from leafpeek.engine.kept import Kept
 from leafpeek.engine.learning import Learner, name_learned
 from leafpeek.engine.reading_status import WAITING, PictureRate, ReadingStatus
@@ -165,6 +165,8 @@ class Engine:
         self._rate = PictureRate()
         self._before_play = BeforePlay()
         self._whereabouts = Whereabouts()
+        self._at_channels = False  # the last picture showed "Select a world/channel"
+        self._hurrying = False  # the input was asked for more pictures (`_hurry`)
         self._unknown_world = False  # whether the log said that a world's name could not be read
         self._keep = keep_last_picture
         self._kept: KeptPicture | None = None
@@ -192,6 +194,7 @@ class Engine:
 
     def stop(self) -> None:
         self._stopped.set()
+        self._frames.hurry(None)  # after `_stopped` is set: see `_hurry`
         self._frames.close()
         if self._thread.is_alive():
             self._thread.join(0.8)
@@ -294,6 +297,7 @@ class Engine:
         self._learn(lambda learner: learner.seen.save())
         events += [self._game.make("new_item", seen.time, False, item) for item in new]
         reading = self._reading_after(seen)
+        self._hurry(self._at_channels and reading.state == "reading")  # not while the window is minimized, or no picture comes for long
         self.state._values, shown = self._values(), MappingProxyType(shown)
         before = {"before_play": self._before_play.on, "played": self._before_play.played}
         self.state._looked = (replace(self.state._looked, areas=shown, unread=(), perhaps=(), taken=False, over=reading.state != "reading", **before) if seen.pixels is None else
@@ -315,6 +319,8 @@ class Engine:
         play. The channel is only written to the log: how a change of channel in the game looks is not known, so in play it may be another one."""
         known = seen.pixels is None or before_play.grid_known(seen.pixels)
         shown = None if book is None or not known else world_channel.read(book)
+        if seen.pixels is not None:
+            self._at_channels = shown is not None and shown.screen == "channels"
         if shown is not None and shown.grid and shown.world is None and not self._unknown_world:
             self._unknown_world = True
             log.info("the world's name on the channel screen cannot be read: LeafPeek does not know this world yet, or something covers the name")
@@ -323,6 +329,16 @@ class Engine:
         if where.see(seen, shown, game, known):
             log.info("world %s, %s", where.server, "chosen at login; which channel could not be told" if where.channel is None else f"channel {where.channel} chosen at login")
         return [] if where.server == before else [self._game.make("whereabouts_changed", seen.time, False, {"server": where.server, "channel": None})]
+
+    def _hurry(self, on: bool) -> None:
+        """Asks the input for more pictures while the player chooses a channel (design 6.5), when that begins and when it ends. `stop` can come from
+        another thread at any moment and ends it too, so whether it came is asked after the input was told."""
+        if on == self._hurrying:
+            return
+        self._hurrying = on
+        self._frames.hurry(CHANNEL_RATE if on else None)
+        if on and self._stopped.is_set():
+            self._frames.hurry(None)
 
     def _values(self) -> Mapping[str, Accepted]:
         """What programs read: the game state's values, and the world beside them, which neither another character nor an identity check ends."""
@@ -438,6 +454,8 @@ class Engine:
             self._error = ""
             return True
         except Exception as error:  # one bad picture must not end the engine
+            self._at_channels = False
+            self._hurry(False)  # one that fails each time must not be tried twice as often
             text = f"{type(error).__name__}: {error}"
             if text != self._error:  # say it once, not four times a second
                 log.exception("the engine could not handle a picture")
