@@ -172,12 +172,13 @@ def hand_over(area: np.ndarray, dragging: bool = False) -> np.ndarray | None:
     return mask
 
 
-def hand_dragging(pixels: np.ndarray, top: int, left: int, height: int, width: int) -> np.ndarray | None:
+def hand_dragging(pixels: np.ndarray, top: int, left: int, height: int, width: int, beside: tuple[int, int] = BESIDE, below: int = 0) -> np.ndarray | None:
     """`hand_over` for a window at this place of the picture over whose sides an item can be dragged. The item reaches in from a hand that is outside the
-    window but for a few pixels, so the hand is looked for `BESIDE` the window too: no further, since what moves behind it would be searched anew each time."""
-    before, after = min(BESIDE[0], left), min(BESIDE[1], pixels.shape[1] - left - width)
-    mask = hand_over(pixels[top:top + height, left - before:left + width + max(0, after)], dragging=True)
-    mask = None if mask is None else mask[:, before:before + width]
+    window but for a few pixels, so the hand is looked for `beside` the window too (so many columns left and right), and so many rows `below` it: no further, since what
+    moves behind it would be searched anew each time."""
+    before, after = min(beside[0], left), min(beside[1], pixels.shape[1] - left - width)
+    mask = hand_over(pixels[top:top + height + below, left - before:left + width + max(0, after)], dragging=True)
+    mask = None if mask is None else mask[:height, before:before + width]
     return mask if mask is not None and mask.any() else None
 
 
