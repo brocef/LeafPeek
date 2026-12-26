@@ -6,65 +6,43 @@ This needs a Chromium, the reader's downloads and the built library, and makes o
 from __future__ import annotations
 
 import json
-import queue
-import sys
-import threading
 from pathlib import Path
 
 import pytest
 from chrome_like import SENDERS
+from page_answers import given_out
 from parts_pictures import WITH_A_PLAYER_SHOP, scene
 from test_reader_in_browser import chromium_or_skip, files_or_skip, png
 from test_reader_page_in_browser import played
 
 HERE = Path(__file__).parent
 BUILT = HERE.parent / "web" / "library" / "dist"
-sys.path.insert(0, str(HERE.parent / "tools"))
-
-import reader_page  # noqa: E402
-from browser_reading import chromium  # noqa: E402
-from leafpeek.host import quiet_server  # noqa: E402
-
 LIMIT = 180  # seconds for one visit, in which Python is loaded about a dozen times
+
+
+def told_in_two_visits(program, version, reader, folder, script, limit=LIMIT):
+    """What the page with this script tells in each visit. The first one ends with the browser killed, and the second one gets the reader under another version."""
+    versions = [version, f"{version}-another"]
+    files = {"index.html": b'<!doctype html><script src="/tells.js"></script><script type="module" src="/kept.js"></script>', "kept.js": script,
+             "picture.png": png(SENDERS["mac"](scene(WITH_A_PLAYER_SHOP, exp="244,913[75.53%]").repeat(2, 0).repeat(2, 1))),
+             **{f"lib/{path.relative_to(BUILT).as_posix()}": path.read_bytes() for path in BUILT.rglob("*.js")},
+             **{f"reader/{one}/{name}": data for one in versions for name, data in {**reader, "refusing-worker.js": (HERE / "reader_page/refusing-worker.js").read_bytes()}.items()}}
+    told = []
+    with given_out(files) as page:
+        for visit, wanted in ((1, "/kill"), (2, "/told")):
+            files["visit.json"] = json.dumps({"visit": visit, "versions": versions}).encode()
+            with page.visit(program, folder / "profile"):
+                where, what = page.get(timeout=limit)
+            assert where == wanted, what
+            told.append(what)
+    return told
 
 
 def test_settings_a_session_and_a_shop_are_there_after_the_browser_was_killed_and_with_another_version(tmp_path):
     (version, reader), program = files_or_skip(), chromium_or_skip()
     if not (BUILT / "reader" / "store.js").is_file():
         pytest.skip("the library is not built: npm ci, then npm run build")
-    versions = [version, f"{version}-another"]
-    files = {"index.html": b'<!doctype html><script type="module" src="/kept.js"></script>', "kept.js": (HERE / "reader_page/kept.js").read_bytes(),
-             "picture.png": png(SENDERS["mac"](scene(WITH_A_PLAYER_SHOP, exp="244,913[75.53%]").repeat(2, 0).repeat(2, 1))),
-             **{f"lib/{path.relative_to(BUILT).as_posix()}": path.read_bytes() for path in BUILT.rglob("*.js")},
-             **{f"reader/{one}/{name}": data for one in versions for name, data in {**reader, "refusing-worker.js": (HERE / "reader_page/refusing-worker.js").read_bytes()}.items()}}
-    said, only = queue.SimpleQueue(), reader_page.handler(files)
-
-    class WithAnswers(only):
-        def do_POST(self):
-            what = self.rfile.read(int(self.headers["Content-Length"])).decode("utf-8")
-            said.put((self.path, what))
-            self._answer(204, b"", {})
-
-    server = quiet_server.bound(0, WithAnswers)  # one for both visits, since what is kept belongs to its port
-    serving = threading.Thread(target=server.serve_forever)
-    serving.start()
-    told = []
-    try:
-        for visit in (1, 2):
-            files["visit.json"] = json.dumps({"visit": visit, "versions": versions}).encode()
-            browser = chromium.start(program, tmp_path / "profile", f"http://127.0.0.1:{server.server_port}/")
-            try:
-                where, what = said.get(timeout=LIMIT)
-            finally:
-                browser.kill()
-                browser.wait(20)
-            assert where == ("/kill" if visit == 1 else "/told"), what
-            told.append(json.loads(what))
-    finally:
-        server.shutdown()
-        serving.join()
-        server.server_close()
-    first, second = told
+    first, second = told_in_two_visits(program, version, reader, tmp_path, (HERE / "reader_page/kept.js").read_bytes())
     kept = first.pop("stored")
     # Milliseconds. Usually it is about one second, and on a busy computer more: a save that ends while LeafPeek reads a picture seems to have taken that long too, and the pause is ten times that.
     assert first.pop("waited") < 35_000  # the longest pause (keeping.ts), and some time for the save itself

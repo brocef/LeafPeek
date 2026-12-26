@@ -10,8 +10,14 @@ const LIMIT = 60_000; // milliseconds, in which Python loads too
 const { visit, versions } = await (await fetch("/visit.json")).json();
 const PART = "a-made-up-part";
 
+/** Tells the test where the page is, in case no answer comes (tells.js). Nothing waits for it, so it changes nothing here. */
+let section = "";
+const begins = (what) => { section = what; void step(what); };
+const does = (what) => void step(`${section}: ${what}`);
+
 /** Settles once `found` gives something, asked after each change of the reader. */
 function until(reader, found) {
+  does(`waits for ${found}`);
   return new Promise((done, fail) => {
     const look = () => {
       const what = found(reader.current(), reader.connection.current().view);
@@ -27,9 +33,21 @@ const made = (version, file = "worker.js") => new BrowserReader(`/reader/${versi
 const ready = (reader) => until(reader, ({ stage }) => stage === "ready");
 const plugin = (view, name) => view?.plugins.find((one) => one.name === name);
 const days = (view) => plugin(view, "market_analyzer")?.settings.lookback_days;
-const set = (reader, value) => reader.connection.send({ type: "setting", owner: "market_analyzer", name: "lookback_days", value });
+function set(reader, value) {
+  does(`sets the days to ${value}`);
+  return reader.connection.send({ type: "setting", owner: "market_analyzer", name: "lookback_days", value });
+}
+function finish(reader) {
+  does("finishes the reader");
+  return reader.finish();
+}
+async function share(reader) {
+  does("chooses the window");
+  void reader.read(await chooseWindow());
+}
 
 async function game() {
+  begins("the picture is loaded");
   const picture = new Image();
   picture.src = "/picture.png";
   await picture.decode();
@@ -43,6 +61,7 @@ async function game() {
 
 /** What a copy holds: what the list says, and the names of the files. */
 async function holds(copy) {
+  does("looks into a copy");
   const store = await copy.find();
   if (!store) return null;
   const list = await store.list(), paths = (await store.paths()).sort();
@@ -57,6 +76,7 @@ async function stored() {
 }
 /** Changes copies behind the reader's back: both, or only the one with this number. */
 async function harm(how, only) {
+  does("changes the copies by hand");
   for (const [n, copy] of copiesOf(PART).entries()) {
     if (only !== undefined && n !== only) continue;
     const store = await copy.open();
@@ -67,6 +87,7 @@ async function harm(how, only) {
 
 const SETTINGS = "settings/plugins/market_analyzer.yaml", DEBUGGER = "settings/plugins/debugger.yaml";
 async function kept(path) {
+  does(`reads ${path}`);
   const store = await openStore(PART), text = new TextDecoder().decode(await store.read(path));
   store.close();
   return text;
@@ -81,6 +102,7 @@ const hears = (word) => new Promise((done) => saves.addEventListener("message", 
   done();
 }));
 async function refuse(is) {
+  does(`tells the worker ${is ? "to refuse saves" : "to save again"}`);
   const heard = hears("heard");
   saves.postMessage(is);
   await heard;
@@ -88,6 +110,7 @@ async function refuse(is) {
 
 /** Has every save wait, until the function that it gives is called. */
 async function holdTheStore() {
+  does("holds the store");
   const asked = indexedDB.open(`leafpeek:${PART}`);
   await new Promise((done, fail) => Object.assign(asked, { onsuccess: done, onerror: fail }));
   const files = asked.result.transaction("files", "readwrite").objectStore("files");
@@ -105,14 +128,16 @@ async function holdTheStore() {
 
 async function first() {
   await game();
+  begins("a reader that keeps nothing");
   const without = new BrowserReader(`/reader/${versions[0]}/worker.js`);
   await ready(without);
   const databases = (await indexedDB.databases()).length, nothing = without.current().keeping;
   without.end();
 
+  begins("a reader that keeps");
   const reader = made(versions[0]);
   const { empty } = (await until(reader, ({ stage, keeping }) => stage === "ready" && keeping.state === "on" && { ...keeping }));
-  void reader.read(await chooseWindow());
+  await share(reader);
   await until(reader, (_, view) => view?.values?.level?.value === 41 && plugin(view, "progression_tracker")?.on);
   await reader.connection.send({ type: "click", plugin: "progression_tracker", id: "Start session" });
   await until(reader, (_, view) => JSON.stringify(plugin(view, "progression_tracker")).includes("Pause"));
@@ -121,6 +146,7 @@ async function first() {
   const changed = Date.now();
   const saved = (after) => until(reader, ({ keeping }) => keeping.savedAt > after && keeping.savedAt);
   const waited = (await saved(changed - 1)) - changed;
+  begins("the session is written");
   // The session is written by its plugin each 10 seconds only.
   const [copy] = copiesOf(PART);
   let now = await holds(copy);
@@ -128,62 +154,70 @@ async function first() {
     await saved(now.savedAt);
     now = await holds(copy);
   }
+  begins("the answer");
   await tell("/kill", { databases, nothing, empty, taken, waited, stored: now });
 }
 
 async function second() {
   await game();
   const seen = {};
+  begins("what the first visit left");
   let reader = made(versions[1]); // of another version, and from another address
   await ready(reader);
-  void reader.read(await chooseWindow());
+  await share(reader);
   await until(reader, (_, view) => view?.values?.level && plugin(view, "progression_tracker")?.on);
   const view = reader.connection.current().view;
   Object.assign(seen, { days: days(view), empty: reader.current().keeping.empty, session: JSON.stringify(plugin(view, "progression_tracker")).includes("Resume") });
 
+  begins("finishing keeps the last change");
   // Finishing keeps what was changed a moment before, and the next reader of the page has it at once.
   await set(reader, 15);
-  seen.finished = [await reader.finish(), reader.current().stage, reader.current().sharing];
+  seen.finished = [await finish(reader), reader.current().stage, reader.current().sharing];
   reader = made(versions[1]);
   await ready(reader);
-  void reader.read(await chooseWindow());
+  await share(reader);
   seen.after = await until(reader, (_, view) => days(view));
-  seen.again = await reader.finish();
+  seen.again = await finish(reader);
 
+  begins("the last save fails");
   // The last save fails, and the next one has to wait. Until it is made nobody else gets the part.
   reader = made(versions[1], "refusing-worker.js");
   await ready(reader);
   await refuse(true);
   await set(reader, 16);
-  seen.refused = { why: await reader.finish(), stage: reader.current().stage, held: await heldElsewhere(PART), days: await daysKept() };
+  seen.refused = { why: await finish(reader), stage: reader.current().stage, held: await heldElsewhere(PART), days: await daysKept() };
   const letGo = await holdTheStore();
   await refuse(false);
   let over = false;
-  const begun = hears("put"), finishing = reader.finish().finally(() => { over = true; });
+  const begun = hears("put"), finishing = finish(reader).finally(() => { over = true; });
+  does("waits for the save to begin");
   await begun;
   seen.waits = { held: await heldElsewhere(PART), over };
   letGo();
   seen.saved = { why: await finishing, stage: reader.current().stage, days: await daysKept() };
 
+  begins("one copy is gone, and then the other");
   // One of the two copies is gone, and then the other one: nobody is asked, and it is made good though nothing changes.
   // The refused saves above can have left the second copy behind, so a reader begins and ends first.
   reader = made(versions[1]);
   await ready(reader);
-  await reader.finish();
+  await finish(reader);
   await stored();
   seen.copies = [];
   for (const copy of copiesOf(PART)) {
+    does("removes a copy");
     await copy.remove();
     const gone = await holds(copy);
     reader = made(versions[1]);
     const states = [];
     const stop = reader.subscribe(() => states.push(reader.current().keeping.state));
     await ready(reader);
-    const finished = await reader.finish();
+    const finished = await finish(reader);
     stop();
     seen.copies.push({ gone, asked: states.includes("damaged"), finished, days: await daysKept(), whole: (await stored()).paths.includes(SETTINGS) });
   }
 
+  begins("the Debugger's old settings");
   // The Debugger's settings are from before it was off at first. It is turned off once, and stays on when the player turns it on again.
   const old = new TextEncoder().encode("# Mine\n# Whether LeafPeek starts this plugin. (true or false; default: true)\nstarted: true\n");
   await harm(async (store, list) => store.save(new Map([[DEBUGGER, old]]), [], { ...list, files: new Map(list.files).set(DEBUGGER, old.length) }));
@@ -191,15 +225,16 @@ async function second() {
   for (const turn of [false, true, false]) {
     reader = made(versions[1]);
     await ready(reader);
-    void reader.read(await chooseWindow());
+    await share(reader);
     const { on } = await until(reader, (_, view) => plugin(view, "debugger") && { on: plugin(view, "debugger").started });
     if (turn) {
       await reader.connection.send({ type: "turn", plugin: "debugger", on: true });
       await until(reader, (_, view) => plugin(view, "debugger").started);
     }
-    seen.debugger.push([on, await reader.finish(), await kept(DEBUGGER)]);
+    seen.debugger.push([on, await finish(reader), await kept(DEBUGGER)]);
   }
 
+  begins("one file is gone");
   // One file is gone, from both copies.
   await harm(async (store, list) => store.save(new Map(), [SETTINGS], list));
   const harmed = await stored();
@@ -208,10 +243,11 @@ async function second() {
   seen.damaged = { lost: keeping.lost, stage, same: JSON.stringify(await stored()) === JSON.stringify(harmed) };
   reader.goOn("without the lost files");
   await ready(reader);
-  void reader.read(await chooseWindow());
+  await share(reader);
   seen.damaged.days = await until(reader, (_, view) => days(view));
-  seen.damaged.finished = await reader.finish();
+  seen.damaged.finished = await finish(reader);
 
+  begins("a newer LeafPeek was here");
   // A newer LeafPeek was here.
   await harm(async (store, list) => store.save(new Map(), [], { ...list, format: list.format + 1 }));
   const newer = await stored();
@@ -221,9 +257,10 @@ async function second() {
   await ready(reader);
   seen.newer.state = reader.current().keeping.state;
   await set(reader, 21);
-  seen.newer.finished = await reader.finish();
+  seen.newer.finished = await finish(reader);
   seen.newer.same = JSON.stringify(await stored()) === JSON.stringify(newer);
 
+  begins("the data are deleted");
   // The data are deleted while LeafPeek runs, which it notices though nothing changes. Nothing is written back.
   // Only the first copy is deleted, as by a script or by the developer tools. The reader takes the other one away.
   const remove = () => copiesOf(PART)[0].remove();
@@ -232,12 +269,14 @@ async function second() {
   await ready(reader);
   await set(reader, 21);
   await until(reader, ({ keeping }) => keeping.savedAt !== null);
+  does("removes the first copy");
   await remove();
   const { why } = (await until(reader, ({ keeping }) => keeping.state === "off" && { keeping })).keeping;
   await set(reader, 22);
-  seen.deleted = { why, finished: await reader.finish(), databases: (await indexedDB.databases()).length, second: await holds(copiesOf(PART)[1]) };
+  seen.deleted = { why, finished: await finish(reader), databases: (await indexedDB.databases()).length, second: await holds(copiesOf(PART)[1]) };
   const left = await new Pair(copiesOf(PART)).find();
   seen.deleted.left = left && (await left.list()).savedAt;
+  begins("the answer");
   await tell("/told", seen);
 }
 

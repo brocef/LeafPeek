@@ -6,7 +6,6 @@ This needs a Chromium, the reader's downloads and the built page, and makes or f
 from __future__ import annotations
 
 import json
-import queue
 import re
 import sys
 import threading
@@ -14,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from chrome_like import SENDERS
+from page_answers import given_out
 from parts_pictures import WITH_A_PLAYER_SHOP, scene
 from test_reader_in_browser import chromium_or_skip, files_or_skip, png
 
@@ -21,41 +21,17 @@ HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent / "tools"))
 
 import reader_page  # noqa: E402
-from browser_reading import chromium  # noqa: E402
 from leafpeek.host import quiet_server  # noqa: E402
 
 LIMIT = 120  # seconds, in which the browser starts and loads Python
 
 
 def played(program, files, profile):
-    """What the script on the page told, given out with these files. A browser that ends, and a script that failed, are told at once."""
-    told, only = queue.SimpleQueue(), reader_page.handler(files)
-
-    class WithAnswers(only):
-        def do_POST(self):
-            said = self.rfile.read(int(self.headers["Content-Length"])).decode("utf-8")
-            self._answer(204, b"", {})
-            told.put((self.path == "/told", said))
-
-    server = quiet_server.bound(0, WithAnswers)
-    serving = threading.Thread(target=server.serve_forever)
-    serving.start()
-    try:
-        browser = chromium.start(program, profile, f"http://127.0.0.1:{server.server_port}/")
-        watching = threading.Thread(target=lambda: told.put((False, f"the browser ended with exit code {browser.wait()}")))
-        watching.start()
-        try:
-            well, said = told.get(timeout=LIMIT)
-        finally:
-            browser.terminate()
-            browser.wait(20)
-            watching.join()
-    finally:
-        server.shutdown()
-        serving.join()
-        server.server_close()
-    assert well, said
-    return json.loads(said)
+    """What the script on the page told, given out with these files. A browser that ends, and a script that failed, are told at once (tests/page_answers.py)."""
+    with given_out(files) as page, page.visit(program, profile, gently=True):
+        where, told = page.get(timeout=LIMIT)
+    assert where == "/told", (where, told)
+    return told
 
 
 def test_the_small_page_reads_a_canvas_and_shows_what_it_read(tmp_path):

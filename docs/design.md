@@ -2287,7 +2287,10 @@ under `settings:` in its `plugin.yaml`, each with a type, default and descriptio
 defaults when first made and a comment above each setting: `settings/core.yaml` and `settings/plugins/<name>.yaml` in the LeafPeek
 folder for `leafpeek run`, or in the player's folder for a host on a server, where settings marked `local` are left out. The host
 checks every value, notices a player's change to a file within about 3 seconds, passes a plugin its settings, and takes a display's
-`setting` message (`docs/displays.md`); a damaged file or a value it cannot use is reported and never stops it. A file missing a
+`setting` message (`docs/displays.md`); a damaged file or a value it cannot use is reported and never stops it. **A file that another program holds open is not
+a damaged one** (2026-12-25, `leafpeek/held.py`): Windows refuses it for a moment, so it is tried for a second, and never moved or written over while what it holds is
+unknown. A display's change waits in memory for it, as after any write that fails, a plugin stays off at the start, and `leafpeek run` does not start without the core's file: the usual data folder in
+place of the chosen one would split the player's records without a word. Whether the player may not read a file at all, Windows is asked after the last try (`leafpeek/platform/win/files.py`). A file missing a
 setting, such as one a newer LeafPeek added, is saved again at start with valid values for all of them, so a value it cannot use
 is reset to its default then. Every plugin has
 `started` (whether it starts with LeafPeek, written when the player turns it on or off, and once by LeafPeek itself for the Debugger, below). The core's settings include
