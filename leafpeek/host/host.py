@@ -563,7 +563,7 @@ class Host:
                 log.info("the game's window was found, %d×%d", *event.data["size"])
             elif event.kind == "game_window_lost":
                 log.info("the game's window was lost")
-            else:
+            elif "panel" not in event.data:  # what is wrong with one panel is said by its sentence (`now`), only while the picture shows it
                 if event.kind == "problem" and event.data["text"] != self._notice:
                     log.warning("the overlay shows: %s", event.data["text"])
                 self._notice = event.data["text"] if event.kind == "problem" else ""

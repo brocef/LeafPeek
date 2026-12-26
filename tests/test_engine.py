@@ -634,3 +634,189 @@ def test_the_engine_pauses_after_an_error(monkeypatch):
     assert engine.wait(10)
     engine.stop()
     assert order == ["next", 0.1, "next", 0.1, "next"]
+
+
+# The status bar drawn at a scale LeafPeek does not read (work item
+# 2026-12-18-tell-a-covered-status-bar-from-an-unsupported-display-setting).
+
+def _pictures(engine, pixels, times, start=0.0):
+    """Gives the engine the same picture `times` times, a quarter second apart; the events, and the readings `GameState` saw."""
+    from conftest import make_window
+    window, events, seen = make_window(pixels.shape[1], pixels.shape[0]), [], []
+    observe = engine._game.observe
+    engine._game.observe = lambda time, window, readings, **more: seen.append(dict(readings)) or observe(time, window, readings, **more)
+    for n in range(times):
+        events += engine.process(Observation(start + n / 4, window, pixels, None))
+    engine._game.observe = observe
+    return events, seen
+
+
+def _reasons(seen):
+    return [seen_once["level"].reason for seen_once in seen]
+
+
+def test_a_covered_or_absent_status_bar_is_never_called_unsupported():
+    from test_status_bar import _painted_over
+    for pixels in (np.zeros((768, 1366, 3), np.uint8), _painted_over(frame_with("level-41").pixels)):
+        events, seen = _pictures(leafpeek.Engine(frames=leafpeek.PushInput()), pixels, 25)
+        assert set(_reasons(seen)) == {"display_mode_unknown"} and not [e for e in events if e.kind.startswith("problem")]
+
+
+def test_a_status_bar_at_another_scale_is_called_unsupported_from_the_20th_picture_and_its_end_is_said():
+    from test_status_bar import _default_window
+    engine, pixels = leafpeek.Engine(frames=leafpeek.PushInput()), _default_window()
+    events, seen = _pictures(engine, pixels, 19)
+    assert _reasons(seen) == ["display_mode_unknown"] * 19 and not [e for e in events if e.kind.startswith("problem")]
+    _, between = _pictures(engine, np.zeros_like(pixels), 1, 5.0)  # nothing found: neither adds nor clears
+    assert _reasons(between) == ["display_mode_unknown"]
+    events, seen = _pictures(engine, pixels, 3, 6.0)
+    assert _reasons(seen) == ["unsupported_display_mode"] * 3
+    told = [e.data["text"] for e in events if e.kind == "problem"]
+    assert told == ["LeafPeek cannot read the game at this UI Size. Try setting UI Size to Ideal in the game's options."]
+    assert {r.reason for seen_once in seen for r in seen_once.values()} & {"another_scale"} == set()
+    small = frame_with("level-41", 1920, 1080)  # the bar at its normal size, in a picture of the same size
+    events, seen = _pictures(engine, small.pixels, 1, 8.0)
+    assert [(e.kind, e.data["text"]) for e in events if e.kind.startswith("problem")] == [("problem_ended", told[0])]
+    assert seen[0]["level"].value == 41
+
+
+def test_the_window_gone_ends_the_notice():
+    from test_status_bar import _default_window
+    engine = leafpeek.Engine(frames=leafpeek.PushInput())
+    _pictures(engine, _default_window(), 20)
+    events = engine.process(Observation(10.0, None, None, CaptureReason.WINDOW_GONE))
+    assert [e.kind for e in events if e.kind.startswith("problem")] == ["problem_ended"]
+
+
+UI_SIZE = "LeafPeek cannot read the game at this UI Size. Try setting UI Size to Ideal in the game's options."
+
+
+class Telling:
+    """A host that is given pictures a quarter second apart, and what the player is told after each."""
+
+    def __init__(self, folder):
+        self.host, self.time = leafpeek.Host(leafpeek.PushInput(), folder, checking=True), 0.0  # `checking`: no plugin runs
+
+    def show(self, pixels, times=1, reason=None, parts=None):
+        """What is said after the last of them: the sentences about the status bar, and the notices."""
+        from conftest import make_window
+        size = (1920, 1080) if pixels is None else (pixels.shape[1], pixels.shape[0])
+        for _ in range(times):
+            self.time += 0.25
+            self.host.engine.process(Observation(self.time, make_window(*size), pixels, reason, parts=parts))
+            self.host._step(self.time)
+        view = self.host.view()
+        return [f"{one['text']} {one['do']}" for entry in view["now"] if entry["panel"] == "status_bar" for one in entry["unread"]], view["notices"]
+
+
+@pytest.fixture
+def telling(tmp_path):
+    return Telling(tmp_path)
+
+
+def test_the_player_is_told_of_the_ui_size_by_one_sentence_after_5_seconds(telling):
+    from test_status_bar import _default_window
+    from leafpeek.builtin import status_bar
+    problems = telling.host.engine.subscribe(("problem", "problem_ended"))
+    pixels = _default_window()
+    assert telling.show(pixels, 20) == ([], [])
+    assert telling.show(pixels, 1) == ([UI_SIZE], [])  # and no notice beside it
+    assert telling.show(pixels, 8) == ([UI_SIZE], [])
+    assert telling.show(frame_with("level-41", 1920, 1080).pixels) == ([], [])
+    assert [(e.kind, dict(e.data)) for e in problems.poll()] == [(kind, {"text": UI_SIZE, "panel": "status_bar"}) for kind in ("problem", "problem_ended")]
+    assert status_bar.NOTICE == UI_SIZE  # a plugin is told in the player's words
+
+
+def _without_a_bar(name):
+    from cash_shop_screen import cash_shop_screen
+    from test_before_play import book, large
+    from test_status_bar import _default_window, _painted_over
+    return {"map change": lambda: np.zeros((1080, 1920, 3), np.uint8), "covered bar": lambda: _painted_over(_default_window()),
+            "screens before play": book, "screens before play, large": lambda: large(book()), "Cash Shop": cash_shop_screen}[name]()
+
+
+@pytest.mark.parametrize("screen", ["map change", "covered bar", "screens before play", "screens before play, large", "Cash Shop"])
+def test_the_player_is_not_told_of_the_ui_size_where_no_bar_is_drawn(telling, screen):
+    """Neither from there, nor any longer once such a picture came: what was said before goes with the first."""
+    from test_status_bar import _default_window
+    pixels = _without_a_bar(screen)
+    assert telling.show(pixels, 40) == ([], [])
+    assert telling.show(_default_window(), 25) == ([UI_SIZE], [])
+    assert telling.show(pixels) == ([], [])
+    assert telling.show(pixels, 40) == ([], [])
+    assert telling.show(_default_window(), 20) == ([], [])  # the five seconds begin anew
+
+
+@pytest.mark.parametrize("reason", list(CaptureReason))
+def test_the_player_is_not_told_of_the_ui_size_without_a_picture(telling, reason):
+    from test_status_bar import _default_window
+    assert telling.show(_default_window(), 25) == ([UI_SIZE], [])
+    assert telling.show(None, 1, reason) == ([], [])
+    assert telling.show(_default_window(), 25) == ([UI_SIZE], [])
+
+
+def test_leafpeek_events_prints_the_problem_and_its_end(tmp_path):
+    import io
+    from conftest import make_window
+    from test_status_bar import _default_window
+    from leafpeek.frames.recording import RecordingWriter
+    from leafpeek.platform.base import Frame
+    from leafpeek.tools import events
+    writer = RecordingWriter(tmp_path / "rec", start=0.0)
+    for n, pixels in enumerate([_default_window()] * 20 + [frame_with("level-41", 1920, 1080).pixels]):
+        writer.frame(Frame(pixels=pixels, time=n / 4, window=make_window(1920, 1080)))
+    writer.close()
+    out = io.StringIO()
+    assert events.events_of_recording(tmp_path / "rec", out) == 0
+    said = [line.split(" s  ", 1)[1] for line in out.getvalue().splitlines() if " s  " in line]
+    assert [line for line in said if UI_SIZE in line] == [f"problem: {UI_SIZE}", f"no longer: {UI_SIZE}"]
+
+
+def test_a_problem_that_names_no_panel_is_still_a_notice(telling):
+    telling.host.engine._subscriptions.publish(telling.host.engine._game.report(0.0, "something else"))
+    telling.host._step(0.0)
+    assert [one["text"] for one in telling.host.view()["notices"]] == ["something else"]
+    from test_status_bar import _default_window
+    assert [one["text"] for one in telling.show(_default_window(), 25)[1]] == ["something else"]
+    assert [one["text"] for one in telling.show(frame_with("level-41", 1920, 1080).pixels)[1]] == ["something else"]
+
+
+def test_a_picture_sent_in_parts_that_does_not_look_for_the_bar_ends_no_count():
+    """The join with pictures sent in parts: `not_looked_for` says nothing of the size."""
+    from leafpeek.builtin import status_bar
+    from leafpeek.extend import Reading
+    count, pixels = status_bar.DisplayModeCount(), np.zeros((1080, 1920, 3), np.uint8)
+    for n in range(status_bar.PICTURES):
+        for reason in ("not_looked_for", "not_in_its_place", "display_mode_unknown"):
+            assert count.seen({"level": Reading.none(reason)}, pixels).readings["level"].reason == reason
+        seen = count.seen({"level": Reading.none(status_bar.ANOTHER_SCALE)}, pixels)
+    assert seen.began == status_bar.NOTICE and seen.readings["level"].reason == "unsupported_display_mode"
+
+
+def test_the_game_s_sizes_are_the_platform_layer_s():
+    """Work item 2026-12-18-tell-a-covered-status-bar-from-an-unsupported-display-setting: the status bar keeps its own copy of the
+    list, since a reader does not import the platform layer; the Mac's module imports on every system."""
+    from leafpeek.builtin import status_bar
+    from leafpeek.platform.mac.windows import GAME_SIZES
+    assert status_bar.GAME_SIZES == GAME_SIZES
+
+
+def test_a_notice_whose_picture_failed_is_given_at_the_next_picture(monkeypatch):
+    """The reviewer's finding 1: when a step after the count raises on the 20th picture, nothing of it is passed on; the notice
+    is then given at the next picture, and its end likewise."""
+    from test_status_bar import _default_window
+    engine, pixels = leafpeek.Engine(frames=leafpeek.PushInput()), _default_window()
+    _pictures(engine, pixels, 19)
+    name = engine._name
+    monkeypatch.setattr(engine, "_name", lambda *given: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        engine.process(Observation(5.0, frame_with("level-41", 1920, 1080).window, pixels, None))
+    monkeypatch.setattr(engine, "_name", name)
+    events, _ = _pictures(engine, pixels, 1, 6.0)
+    assert [e.kind for e in events if e.kind.startswith("problem")] == ["problem"]
+    monkeypatch.setattr(engine, "_name", lambda *given: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        engine.process(Observation(7.0, frame_with("level-41", 1920, 1080).window, frame_with("level-41", 1920, 1080).pixels, None))
+    monkeypatch.setattr(engine, "_name", name)
+    events, _ = _pictures(engine, np.zeros_like(pixels), 1, 8.0)
+    assert [e.kind for e in events if e.kind.startswith("problem")] == ["problem_ended"]

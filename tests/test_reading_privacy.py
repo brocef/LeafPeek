@@ -138,6 +138,7 @@ UNREAD = {
     }),
     "player_shop": ({"row": {"covered", "in_view", "perhaps_covered"}},
                     {"row": NUMBER, "name": {"read", "not_read", "not_known"}, "price": {"read", "not_read"}, "count": {"not_read"}}),
+    "status_bar": ({"bar": {"another_scale"}}, {}),
 }
 
 

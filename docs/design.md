@@ -742,12 +742,10 @@ The **display mode** is therefore a pair: a scale, and a drawing method. The pos
 | any other scale | `smooth_filtered` | Default, filter on |
 
 **What exists** (`leafpeek/engine/analysis.py`): for each picture afresh, the engine tries normal size, an exact double, and
-near copies of double size ("Near copies from a browser", below). It tells no drawing method. The status bar's values are
-`None` with `unsupported_display_mode` from the first picture without its badge or a label, also when the bar is only covered.
+near copies of double size ("Near copies from a browser", below). It tells no drawing method. A status bar drawn at another size
+is told from a covered one, and nothing of it is read ("As built", below).
 
-**Planned, not built** (milestone 1; for a setting that cannot be read, work item
-`2026-12-18-tell-a-covered-status-bar-from-an-unsupported-display-setting`): the display mode finder, from here to "The filter
-can be drawn".
+**Planned, not built** (milestone 1): the display mode finder, from here to "The filter can be drawn", but for what "As built" says.
 
 It is **detected, not configured**. The display mode finder takes the window's drawing size and lists the
 candidates for it: first the combinations the table above gives for that height (usually two or three), then,
@@ -779,6 +777,37 @@ than staying silent.
   some scale (above), readers return `None` with the reason `unsupported_display_mode`, and the `problem` event suggests turning
   the filter off if it is on. Detection goes on being tried. A covered status bar shows no anchor, so it only leaves the mode
   unknown.
+- **As built (2026-12-18, work item `2026-12-18-tell-a-covered-status-bar-from-an-unsupported-display-setting`).** The readers
+  read the interface at 1× and 2× only, so "visible at some scale" is checked for the LV. badge alone. When neither it, nor an
+  HP, MP or EXP label (`covered`), nor the badge above a full-screen black bar is found, the status bar looks for the badge
+  enlarged with smoothing, plain and filtered, to each scale UI Size Default can give at the picture's size (windowed at
+  height ÷ 768, and each of the game's resolutions stretched to the picture in full screen), and reads nothing there.
+  - A score of `OTHER_SCALE` (0.79) or more gives one picture's internal reason `another_scale`. The badge at its right scale
+    scored 0.973 to 0.990 in the Mac's real Default pictures; nothing else, on either computer, scored above 0.611.
+  - Anything less gives `display_mode_unknown`: covered, or a screen that shows no bar.
+  - `analyse` keeps nothing between pictures. A `DisplayModeCount` for each stream of pictures (the engine, `leafpeek read`,
+    and one for each picture of browser-check) turns `another_scale` into `display_mode_unknown`, and into
+    `unsupported_display_mode` from the 20th such picture in a row. A picture with nothing found neither adds nor clears; the
+    bar at its normal size, a new picture size, or the window gone clears.
+  - At the 20th, the engine gives one `problem`: "LeafPeek cannot read the game at this UI Size. Try setting UI Size to Ideal
+    in the game's options." It is the one text everywhere: Ideal is untested at many sizes, and a picture cannot tell a window
+    from a full screen of the same size.
+    The log names the scales tried. The filter is not mentioned: at another scale the setting is unsupported with or without
+    it.
+  - When the count clears, the engine gives `problem_ended` with the same text. Both events are for plugins and other programs, and name
+    the panel (`panel`: `status_bar`).
+  - **The player is told by the status bar's sentence** (6.4, "The host says it in one line for each panel"; decided 2026-12-26, when this was
+    joined to it), with the same words, and the host shows no notice for a `problem` that names a panel. `locate` names the part `bar` with the
+    code `another_scale`. The sentence comes after 5 seconds of such pictures and goes with the first other one, so it never stands on a screen
+    without a status bar (before play, the Cash Shop, a map change), over a covered bar, or without a picture. A notice that stood until
+    `problem_ended` would have.
+  - A picture sent in parts in which the bar was not looked for neither adds nor clears.
+  - **Limit.** A browser that sends the picture halved, since the interface was at 2×, goes on so after a change to Default at the same window
+    size, and the badge is not looked for at the scale it then has. The sentence comes once full pictures are sent again.
+  - A moment without a picture for a brief reason (a time-out, a failure, a missing permission) keeps the count, so that an
+    occasional one cannot keep it from reaching 20. The engine compares what holds with what it last passed on, so a picture
+    whose handling fails loses neither event: they are given at the next picture.
+  - The doctor does not report the display mode yet (work item 2026-12-18-the-doctor-reports-the-display-mode).
 
 **The filter can be drawn** (**planned, not built**, milestone 1). Templates under `smooth_filtered` are drawn from 1× templates, like `smooth` ones, and then
 sharpened as the game does it: the enlarged picture plus 1.1 times its difference from a copy blurred by 0.55 × scale
@@ -1003,7 +1032,7 @@ missing, and one reason. Beside it, a reader can name each part that failed: `Re
 - **How it travels:** `analyse(..., unread=[])` fills the list, `engine.state.unread()` has those of the last picture, and plugins get them as `State.unread` with the values of the same picture.
   Nothing of it is stored or logged, and it is not in a report's `readings.json`.
 
-So far the item descriptions and the rows of a player's shop name their parts (docs/plugins.md, "Parts that do not read").
+So far the item descriptions, the rows of a player's shop and the status bar (only one drawn at a size that is not read) name their parts (docs/plugins.md, "Parts that do not read").
 
 **The host says it in one line for each panel** (2026-12-24, `leafpeek/host/now.py`, the view's `now`), whichever plugins are on:
 
@@ -1620,6 +1649,7 @@ number** that increases by one with each event.
 | `panel_shown`, `panel_hidden` | **planned, not built** (no work item yet): panel name |
 | `identity_check_started`, `identity_check_ended` | outcome: same character or different character |
 | `problem` | a plain explanation: missing permission, a lossy frame format, an extension or plugin that was turned off, and so on |
+| `problem_ended` | the text of a `problem` that no longer holds; so far only the interface drawn at a size LeafPeek cannot read (6.2) |
 | `value_added`, `value_removed` | a value that appeared or disappeared because an extension was added or removed while running (12.6) |
 | `helper_restarted` | a helper's process was restarted; its totals count again from now (12.6) |
 | `events_dropped`, `subscription_closed` | see section 7.6 |
@@ -2153,7 +2183,8 @@ look wider.
   compared with the frame. Drawn templates are cached per display mode.
 - **The filter needs no templates of its own**: milestone 0 showed it can be imitated closely enough (section 6.2).
   A display mode that drawn templates do not match makes the affected readers return `None` with the reason
-  `unsupported_display_mode`, which the doctor tool reports.
+  `unsupported_display_mode`, and the engine's `problem` event says so (6.2, "As built"). The doctor tool does not report it
+  yet (work item 2026-12-18-the-doctor-reports-the-display-mode).
 - **Built from lossless frames** by a tool (`leafpeek build-templates`) from labelled frames. The game's own
   screenshots are JPEG files with colour stored at half resolution, which damages one- and two-pixel letters, so
   they are **never** used to build templates or in tests (section 14.1).

@@ -256,6 +256,14 @@ reads: [player_shop, descriptions]
 - **The world and the channel are always read.** `server`, `channel` and the event `whereabouts_changed` come from the screen before the game and from the window "Change Channel", so `reads` need not name anything for them.
 - **Try your plugin alone,** with all others off. While another one is on, a panel that you forgot to name can be read for that one.
 
+## Problems, and their end
+
+- **`problem`** says in `event.data["text"]` that something is wrong, such as that no pictures arrive.
+- **`problem_ended`** (new in 0.2.0) says that a problem no longer holds, with the same `text`. So far only the one about UI Size has an end: the game's interface is drawn at a size that LeafPeek does not read,
+  told after 20 such pictures and ended when the status bar reads again, the picture's size changes, or the game's window is gone or minimised.
+- **`event.data.get("panel")`** names the panel that a problem is about, here `status_bar`, and is missing for all others. LeafPeek tells the player of such a problem itself, at that panel, so a plugin need not.
+- **A plugin gets only the events it names,** so one from 0.1.0 that asks for `problem` alone goes on as before: it gets that text and no end.
+
 ## Parts that do not read
 
 `state.unread` names each part of the last picture that a reader looked at and could not read, so that a plugin can say which one it is. It is empty where all reads, and from an older
@@ -284,6 +292,9 @@ for one in state.unread:
 | `stats`: the lines together | `no_type`, `no_last_line`: every line found reads, and the first or the last that every description has is not among them. With `no_last_line` nobody knows which lines are missing, so do not name one | `lines`, `read` |
 | `requirement` | `unread` | `need`: `level`, `str`, `dex`, `int`, `luk` or `fame` |
 | `jobs` | `unread` | |
+
+**The status bar** has the part `bar` with the code `another_scale`, from the reader `level_badge`: the game draws its interface at a size that LeafPeek does not read, as under UI Size Default
+in a window taller than 768 pixels. It has no facts and no place. It is there from the first such picture; LeafPeek's own sentence waits 5 seconds.
 
 **A player's shop** (`player_shop`) has the part `row`, with `covered`, `in_view` or `perhaps_covered`, as `covered` in its value says. Facts: `row` from 1, and how far it came: `name` (`read`,
 `not_read`, `not_known`: letters that no item has, or that several items can have), `price` (`read`, `not_read`) and `count` (`not_read`).

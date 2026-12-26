@@ -119,6 +119,8 @@ SENTENCES = [
     ([row(5, "perhaps_covered")], "Some of the list does not read.", "", ""),
     ([row(5, "perhaps_covered"), row(6, "perhaps_covered")], "Some of the list does not read.", "", ""),
     ([UnreadPart("player_shop", "seller", "unread")], "The seller's name does not read.", "", "The seller's name does not read"),
+    ([UnreadPart("level_badge", "bar", "another_scale")], "LeafPeek cannot read the game at this UI Size.", "Try setting UI Size to Ideal in the game's options.",
+     "This UI Size does not read: try Ideal"),
     ([UnreadPart("minimap", "map", "unreadable")], "The map's name does not read.", "", ""),
     ([UnreadPart("minimap", "map", "not_in_table")], "The map's name, as read, is not in LeafPeek's list.", "", ""),
 ]
@@ -133,7 +135,7 @@ def test_the_words(parts, text, do, short):
 def test_every_code_that_a_built_in_reader_declares_has_a_sentence_here():
     """Whoever adds a code must say what a player is told of it."""
     declared = {(extension.name, name, code) for extension in BUILT_IN_EXTENSIONS for name, codes in extension.reasons.parts.items() for code in codes}
-    assert declared <= {(one.reader, one.part, one.code) for parts, *_ in SENTENCES for one in parts} | {("descriptions", "stat", "value_unread")}
+    assert declared <= {(PANEL_OF[one.reader], one.part, one.code) for parts, *_ in SENTENCES for one in parts} | {("descriptions", "stat", "value_unread")}
     assert not [said.text for parts, *_ in SENTENCES for said in sentences(PANEL_OF[parts[0].reader], parts) if "part" in said.text.split()]
 
 

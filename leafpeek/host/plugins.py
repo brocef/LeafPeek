@@ -815,7 +815,7 @@ class Running:
                 self.crashed(now, "is too slow for its events", "was too slow for its events")
                 return
             message = {k: plain(getattr(event, k)) for k in ("kind", "stint", "time", "sequence", "data")}
-            if self._hide is not None and event.kind == "problem":
+            if self._hide is not None and event.kind in ("problem", "problem_ended"):
                 message["data"]["text"] = self._hide(message["data"]["text"])  # an error of the engine, with paths of this computer
             self._process.send({"type": "event", "event": message})
         self._process.stepped(now)

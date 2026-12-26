@@ -458,6 +458,7 @@ The events ([design, section 7.5](docs/design.md#75-events)) include:
 | `stint_started`, `stint_ended` | One character's continuous stretch in one game window began or ended. |
 | `whereabouts_changed` | The world or the channel became known, changed or was lost; `event.data` has `server` and `channel`, None while not known. |
 | `problem` | Something is wrong, in plain words, such as a missing permission. |
+| `problem_ended` | A `problem` no longer holds; `event.data["text"]` is its text. So far only the one about UI Size, which also names its `panel`. |
 | `level_up`, `exp_progress`, `died`, `revived` | With `helpers=["level_ups", "exp_progress", "deaths"]`. |
 | `exp_received`, `mesos_gained`, `item_gained` | Gain messages, with `helpers=["gains"]`. An item the item table lacks is a misreading, given as `item_not_in_table`. |
 
