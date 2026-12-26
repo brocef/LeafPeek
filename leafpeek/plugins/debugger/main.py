@@ -475,6 +475,11 @@ def noticed(events: deque[Event], now: float) -> list[Row]:
     """The last events, newest first. Gains are not among them, since they are shown where the game writes them."""
     rows = []
     for event in reversed(events):
+        if event.kind == "whereabouts_changed":  # in words, since the loss of the world would leave nothing to list
+            world = event.data["server"]
+            said = "the world is not known any more" if world is None else f"world {world}"
+            rows.append(Row(f"{max(0, now - event.time):4.0f} s ago  {said}"[:60], colour=GREEN))
+            continue
         data = ", ".join(f"{name} {value:.1f}" if isinstance(value, float) else f"{name} {value}" for name, value in event.data.items() if value not in (None, False))
         rows.append(Row(f"{max(0, now - event.time):4.0f} s ago  {event.kind}  {data}"[:60], colour=GREEN))
     return rows
@@ -482,7 +487,7 @@ def noticed(events: deque[Event], now: float) -> list[Row]:
 
 plugin, last, seen = Plugin(), deque(maxlen=5), Remembered()
 for kind in ("level_up", "died", "death_updated", "revived", "stint_started", "stint_ended", "identity_check_started", "identity_check_ended",
-             "game_window_found", "game_window_lost", "capture_paused", "capture_resumed", "problem", "new_item"):
+             "game_window_found", "game_window_lost", "capture_paused", "capture_resumed", "problem", "new_item", "whereabouts_changed"):
     plugin.on(kind)(last.append)
 
 

@@ -1,6 +1,6 @@
 # Review round 1 of the spec (25 December 2026)
 
-Two reviews of the first draft (28433eca). Both said: build smaller. The session that rewrote the spec wrote this round from what the orchestrator passed on, so it is an account of the reviews and no judgement. **The verdict line is left to the orchestrator.**
+Two reviews of the first draft (28433eca). Both said: build smaller. The session that rewrote the spec wrote this round from what the orchestrator passed on, so it is an account of the reviews and no judgement. **The orchestrator accepted the smaller version.**
 
 | Finding | What was done |
 |---|---|

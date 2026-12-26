@@ -284,7 +284,7 @@ def test_each_name_is_asked_once_between_writes(monkeypatch):
     """Criterion 13, a name without an own price included."""
     asked = []
     real = prices.own_last
-    monkeypatch.setattr(prices, "own_last", lambda store, name: asked.append(name) or real(store, name))
+    monkeypatch.setattr(prices, "own_last", lambda store, name, *given: asked.append(name) or real(store, name, *given))
     game = game_with(row("Opal", 1050))
     for _ in range(100):
         drawn_of(game, row("Opal", 900), row("Garnet", 5), row("Opal", 950))

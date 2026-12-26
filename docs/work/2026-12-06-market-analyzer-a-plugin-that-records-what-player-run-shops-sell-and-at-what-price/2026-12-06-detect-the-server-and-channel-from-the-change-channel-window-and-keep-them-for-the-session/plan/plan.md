@@ -25,7 +25,7 @@ A, C and D need nothing from the owner. B also waits for the spec's first open q
 ### 2. The reader
 
 - **Files:** `leafpeek/builtin/world_channel.py`, new `tests/test_world_channel.py`.
-- `read(book) -> Seen`: the screen, the world, whether the box is there, the ringed channel or None, and the cells that are surely without a ring. Which cells the box covers is a fixed set beside the pieces' places: 3 to 6 and 11 to 14. `book` is what the first item's `book_at` gives.
+- `read(book) -> Seen`: the screen, the world, whether the box is there, the ringed channel or None, whether the scroll is there, and whether the channels are proven (spec, section 9: no list of cells without a ring is needed). `book` is what the first item's `book_at` gives.
 - **Proof:** criteria 5 and 9. The made-up grid is built from the pieces on a plain ground.
 
 ### 3. Which channel counts, and how long
@@ -36,7 +36,7 @@ A, C and D need nothing from the owner. B also waits for the spec's first open q
 
 ### 4. Into the engine
 
-- **Files:** `leafpeek/engine/loop.py`, `leafpeek/host/host.py` (the view's `values`, the log line), `tests/test_whereabouts.py`, `tests/test_host.py`.
+- **Files:** `leafpeek/engine/loop.py`, `leafpeek/host/host.py` (the view's `values`), `leafpeek/tools/events.py` and the Debugger (they list every event), `tests/test_whereabouts.py`, `tests/test_host.py`. The log line is written by the engine, since the event does not carry the channel.
 - `Engine.process` calls the reader only when the first item found the book. It lays `server` over the snapshot, and makes the event with `GameState.make`, after the capture events.
 - `channel` is kept inside and not laid over the snapshot. A test says so, and part B turns it round.
 - **Proof:** criteria 1 to 4 and 8. Tests on the recordings skip where the data folder lacks them.

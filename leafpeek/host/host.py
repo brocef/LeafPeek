@@ -399,7 +399,7 @@ class Host:
                 for owner, file in self._files.items() if (unsaved := file.unsaved)}
 
     def _status_bar_values(self, now: float) -> dict[str, dict[str, Any]]:
-        """The status bar's values and the map's name, each with how many whole seconds ago it was last accepted, or None when it was accepted from the
+        """The status bar's values, the map's name and the world (`server`, read before play), each with how many whole seconds ago it was last accepted, or None when it was accepted from the
         newest picture. One not read since this character's play began is left out, and so is the level while the EXP was accepted
         without one (design 7.2). It does not go by `visible`, which says that a value was read, not that it was accepted: an EXP can
         be read and refused, and a level can be accepted without being read.
@@ -411,7 +411,7 @@ class Host:
         newest = self.engine.state.picture_time
         values = self.engine.state.snapshot()
         found = {}
-        for name in (*STATUS_BAR_VALUES, "map"):
+        for name in (*STATUS_BAR_VALUES, "map", "server"):
             if (accepted := values.get(name)) is not None:
                 current = newest is not None and accepted.read_at >= newest
                 value = accepted.value.name if name == "map" else accepted.value  # a `Map`, or a `MapTitle` that several maps share

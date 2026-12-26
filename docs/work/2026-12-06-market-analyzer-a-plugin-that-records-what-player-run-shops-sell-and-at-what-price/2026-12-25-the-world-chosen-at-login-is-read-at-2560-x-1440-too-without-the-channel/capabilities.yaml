@@ -1,0 +1,9 @@
+# LeafPeek knows the world the player chose also with the game at 2560 x 1440.
+new: []
+changed:
+  - leafpeek.capabilities/reading/world-and-channel
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

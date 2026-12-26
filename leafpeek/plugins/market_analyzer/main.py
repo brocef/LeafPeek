@@ -3,7 +3,7 @@ a shop, how far its price is from a market value, green for good deals and red f
 and the item's market value; and on its web page (page.py) the shop open now, and each item's two market values, history and current listings.
 
 It reads `player_shop` (the player-shop reader's value; see the work item's spec for its form), `map`, `channel` and
-`server` when they are known, and `character_name_folded`, the character's name with every capital I written as a lowercase
+`server`, the world, when they are known, and `character_name_folded`, the character's name with every capital I written as a lowercase
 l. A shop whose seller is the character's name (compared the same way) is the player's own: it is kept and counted like any
 other, and shown as "your shop" in another colour. Beside its rows the percent is black, since cheap is good for a buyer and not for the
 seller, and the player's own last price is not drawn: the open shop is itself recorded, so it would only repeat the rows. Nothing is drawn
@@ -22,6 +22,10 @@ rule the Debugger shares). On the web page covered rows stay by another rule, `l
 of either is ever stored. A shop whose seller does not read, and is not the open visit's, shows the rows that read now and no others, says nothing of whose it is,
 and is not recorded (`_unnamed`; work item 2026-12-24-market-analyzer-a-player-s-shop-whose-seller-cannot-be-read-still-shows-its-rows). Work item:
 2026-12-08-market-analyzer-overlay-beside-each-row-of-another-player-s-shop-how-far-its-price-is-from-the-market-s.
+
+Each world has its own market, so every price is of the world that the player is on, or, while that is not known, of the open shop's or the last one (`_know_world`, `worlds`). A visit goes on when
+its world becomes known. Work item:
+2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session.
 
 What stands beside a row belongs to four groups that a player can hide on a display (`GROUPS`). The plugin is not told which are shown. As the labels
 share their room, it works out what stands there in each of the 16 combinations, and sends each label with those it belongs to (`by_choice`). Work item:
@@ -65,7 +69,7 @@ from __future__ import annotations
 import math
 import sqlite3
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import replace
 from functools import lru_cache
 from itertools import product
@@ -83,6 +87,7 @@ from leafpeek.plugins.market_analyzer.store import Store, asked
 from leafpeek.plugins.market_analyzer.under_mouse import NAME_COVERED, At, Seen, UnderMouse, codes, every_code, name_covered, not_read, numbers_unread, unread_box
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
 from leafpeek.plugins.market_analyzer.visits import GONE, WRITE_EVERY, Visit, Visits, compare, own, row_of, rows_of
+from leafpeek.plugins.market_analyzer.worlds import counts_for
 from leafpeek.tables import equipment
 
 GREEN = "#40ff80"
@@ -124,6 +129,12 @@ def _player(state: State) -> str | None:
     """The character's name as last read, with I and l as one letter. It is taken while the status bar is hidden too, as the
     Debugger takes it: the name changes only with the character, and the core forgets it then (a new stint begins)."""
     found = state.values.get("character_name_folded")
+    return found.value if found is not None else None
+
+
+def _world(state: State) -> str | None:
+    """The world that the player is on. It is read before the game and out of sight during play, so it is taken as it is: the core drops it when it can be wrong."""
+    found = state.values.get("server")
     return found.value if found is not None else None
 
 
@@ -278,8 +289,9 @@ def by_choice(drawn_by: Mapping[tuple[bool, ...], Sequence[Row | Text]]) -> Iter
 
 class Analyzer:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
-        self.clock, self.store, self.visits = clock, None, Visits()
+        self.clock, self.store, self.visits = clock, None, Visits(known=self._worlds_of)
         self.page: Page | None = None  # the web page, once the store is open
+        self.world: str | None = None  # the world whose prices are shown (`_know_world`), None while none is known
         self._waiting: list[tuple[Visit, bool]] = []  # visits still to write, oldest first, each with whether it has ended
         self._refused: tuple[float, str] | None = None  # when the database last refused a write, and why, until it takes one
         self._logged: str | None = None  # why the records could not be read, as last written to the log
@@ -380,10 +392,38 @@ class Analyzer:
                 self._write_all([])
                 return
             self._taken = shop.read_at
-        context = {"server": _known(state, "server"), "channel": _known(state, "channel"), "map": _map(_known(state, "map")),
+        context = {"server": _world(state), "channel": _known(state, "channel"), "map": _map(_known(state, "map")),
                    "character": _player(state)}
         picture = shop.read_at if value is not None and value.get("seller") else state.picture_time
         self._write_all(self.visits.see(value, context, self.clock(), picture))
+
+    def _worlds_of(self, seller: str) -> Collection[str]:
+        return asked(self.store.worlds_of, seller, refused=())
+
+    def _know_world(self, state: State) -> None:
+        """Whose prices are shown from now on: those of the world that the player is on, or, while that is not known, of the likely one (`_likely_world`).
+        While the database cannot be read, they stay what they were. All prices that are kept have the world beside them."""
+        before, server = self.world, _world(state)
+        self.world, self.page.assumed = (server, False) if server else asked(self._likely_world, state, refused=(before, self.page.assumed))
+        self.page.world = self.world
+        if None not in (before, self.world) and before != self.world:
+            self._page = _no_shop("none in sight", self._page["days"])  # it has the prices of the other world
+
+    def _likely_world(self, state: State) -> tuple[str | None, bool]:
+        """The world to take while nobody knows on which the player is, and whether it is only assumed. The open shop comes first: its visit's own world, or the only one
+        in which its seller was ever seen, since by the other one's prices a row that is too dear can look like a bargain. Else it is the world of the last visit that has
+        one, and that is assumed. A shop stays the open one for as long as its visit lasts, so nothing changes in the pictures that do not show it."""
+        shop, visit = state.values.get("player_shop"), self.visits.open
+        if shop is not None and shop.visible and isinstance(shop.value, Mapping):
+            seller = self._seller(shop.value)
+        else:
+            seller = None if visit is None else visit.seller
+        if seller is not None:
+            own_world = visit.server if visit is not None and visit.seller == seller else None
+            if (its := counts_for(own_world, self.store.worlds_of(seller))) is not None:
+                return its, False
+        newest = self.store.newest_world()
+        return newest, newest is not None
 
     def _caches(self) -> tuple[dict, dict, dict, dict]:
         """The kept market values, clean prices, verdicts and last own prices: begun again after a write to the store, or once `KEPT` seconds
@@ -398,9 +438,10 @@ class Analyzer:
         """An item's two market values for the rows of this seller's shop, looking back `days`, kept until the next write and
         for a minute at most."""
         cache = self._caches()[0]
-        if (name, seller, days) not in cache:
-            cache[(name, seller, days)] = prices.values(self.store, name, self.clock(), leave_out=seller, days=days)
-        return cache[(name, seller, days)]
+        key = name, seller, self.world, days
+        if key not in cache:
+            cache[key] = prices.values(self.store, name, self.clock(), leave_out=seller, days=days, world=self.world)
+        return cache[key]
 
     def group(self, group: groups.Group, seller: str | None, days: int = 7) -> prices.GroupPrices:
         """The prices of a price group for the rows of this seller's shop. An item's pieces are read once for all its groups, which takes long with many
@@ -410,26 +451,29 @@ class Analyzer:
             self._kept_groups = (others, now, {}, {})
         _, _, sorted_pieces, cache = self._kept_groups
         days = prices.look_back(group.name, days)
-        if (group, days) not in cache:
-            if (group.name, days) not in sorted_pieces:
-                found = prices.pieces(self.store, group.name, now - days * prices.DAY)
-                sorted_pieces[(group.name, days)] = prices.by_group(group.name, found)
-            cache[(group, days)] = prices.of_group(sorted_pieces[(group.name, days)].get(group), leave_out=seller)
-        return cache[(group, days)]
+        key, of_item = (group, self.world, days), (group.name, self.world, days)
+        if key not in cache:
+            if of_item not in sorted_pieces:
+                found = prices.pieces(self.store, group.name, now - days * prices.DAY, world=self.world)
+                sorted_pieces[of_item] = prices.by_group(group.name, found)
+            cache[key] = prices.of_group(sorted_pieces[of_item].get(group), leave_out=seller)
+        return cache[key]
 
     def low(self, name: str, seller: str | None, days: int = 7) -> prices.MarketValue | None:
         """The clean price of a piece of equipment (`prices.low`), kept as `values` are."""
         cache = self._caches()[1]
-        if (name, seller, days) not in cache:
-            cache[(name, seller, days)] = prices.low(self.store, name, self.clock(), leave_out=seller, days=days)
-        return cache[(name, seller, days)]
+        key = name, seller, self.world, days
+        if key not in cache:
+            cache[key] = prices.low(self.store, name, self.clock(), leave_out=seller, days=days, world=self.world)
+        return cache[key]
 
     def own_last(self, name: str) -> prices.OwnLast | None:
         """The last price the player listed an item for (`prices.own_last`), kept as `values` are, also when there is none."""
         cache = self._caches()[3]
-        if name not in cache:
-            cache[name] = prices.own_last(self.store, name)
-        return cache[name]
+        key = name, self.world
+        if key not in cache:
+            cache[key] = prices.own_last(self.store, name, self.world)
+        return cache[key]
 
     def _thresholds(self, good: int, bad: int) -> tuple[int, int, bool]:
         """The thresholds to use, and whether they are the defaults because the player's are in the wrong order."""
@@ -481,6 +525,7 @@ class Analyzer:
                 raise  # with it a visit was dropped for an error of its own, which nothing else would tell
             print(f"a shop visit could not be saved yet: {error}")  # to the plugin's log
         counted = asked(self.store.counts, refused=None)
+        self._know_world(state)
         shown = list(self._shop(state, given, good, bad))
         if self.store.unread != self._logged:
             self._logged = self.store.unread
@@ -750,17 +795,19 @@ class Analyzer:
         return numbers.read and self._agrees(numbers, row, spot)
 
     def _remember(self, visit: Visit) -> None:
-        """Asks the store what the shop's earlier visits saw: once, and again when the title or the map reads otherwise. Not while a visit that has ended
+        """Asks the store what the shop's earlier visits saw: once, and again when the title or the map reads otherwise, or when the world becomes known, which can
+        say that some of them were another shop's; until that is answered they stay. Not while a visit that has ended
         waits to be written, since it can be one of them and speak against a check. While the database cannot be read, the rows ask for a hover."""
-        shop = visit.title, visit.map
+        shop = visit.title, visit.map, visit.server
         if not visit.title or visit.checks.earlier_of == shop:
             return
-        visit.checks.earlier, visit.checks.earlier_of, visit.checks.asked = [], None, None  # those of another shop, if there were any
+        if visit.checks.earlier_of is None or visit.checks.earlier_of[:2] != shop[:2]:
+            visit.checks.earlier, visit.checks.earlier_of, visit.checks.asked = [], None, None  # those of another shop, if there were any
         if any(finished for _, finished in self._waiting):
             return
         earlier = asked(self.store.earlier, visit, refused=None)
         if earlier is not None:
-            visit.checks.earlier, visit.checks.earlier_of = earlier, shop
+            visit.checks.earlier, visit.checks.earlier_of, visit.checks.asked = earlier, shop, None
 
     @staticmethod
     def _sight(state: State, area: Area, rows: int, looked: float) -> hovers.Sight | str | None:
@@ -835,7 +882,7 @@ class Analyzer:
         if paired is None or looked[0] <= first[0] or looked[1] <= first[1]:  # the description follows the mouse one picture late
             return
         verdicts = self._caches()[2]
-        wanted = (described, paired.price, seller, days, good, bad)
+        wanted = (described, paired.price, seller, self.world, days, good, bad)
         if wanted not in verdicts:
             judged = asked(verdict.judge, name, described[2], described[3], described[1], stats, described[5] or 0, paired.price,
                            lambda n: self.values(n, seller, days).listed, lambda n: self.low(n, seller, days), good, bad, refused=None)

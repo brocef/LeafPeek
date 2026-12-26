@@ -1,7 +1,7 @@
 # Spec: the world and the channel, read before the game and kept
 
 Work item: `leafpeek.work/2026-12-06-market-analyzer-…/2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session`.
-Written 2026-12-25 at the spec stage, and corrected the same day after its review (`spec/review-round-1.md`). Assumptions are marked **(assumption)**.
+Written 2026-12-25 at the spec stage, and corrected the same day after its review (`spec/review-round-1.md`). Assumptions are marked **(assumption)**. Corrected three times more while part A was built and reviewed (section 9).
 
 It builds on `2026-12-25-hide-the-overlay-while-the-launcher-…` ("the first item"), which finds the book on which these screens are drawn. In LeafPeek the world is called `server`, as the Market Analyzer already does.
 
@@ -94,7 +94,7 @@ Only when the book was found, in a whole picture at the size the first item know
 - **Sign, name, box:** the best match at 0.9 or more, and at least 0.15 above the next.
 - **The grid is proven** by at least four labels at 0.97 or more, each in its own place. Without it no ring is read, so a changed layout gives nothing.
 - **The ring's channel:** a cell with at least 0.85 of the ring's pixels, while no other has more than 0.4. The channel must exist: a label stands in its cell, or in a later one.
-- **Without a ring, cell by cell.** A cell is surely without a ring when it has less than 0.2. Under the box this is said only of the cells that the box leaves free; channels 3 to 6 and 11 to 14 are then "covered". Anything between is "cannot tell".
+- **Without a ring, cell by cell.** A cell is surely without a ring when it has less than 0.2. Under the box this is said only of the cells that the box leaves free; channels 3 to 6 are then "covered", and of 11 to 14 only the part beside the box is asked for (section 9). Anything between is "cannot tell".
 - **From a browser** the same rules hold. The marks, the name and the ring passed in made-up pictures; `docs/compatibility.md` says "Untested" until a real share was seen.
 
 ### 2. Which channel counts
@@ -104,13 +104,13 @@ Only when the book was found, in a whole picture at the size the first item know
 1. **It was seen surely**, in one of two ways:
    - in one picture together with the box. The box shows that the choice was made and the game is connecting, so ring and box are two signs of one thing;
    - in two new pictures in a row, without the box.
-2. **Nothing can have changed since.** After a ring with the box, the characters must come within 1.25 seconds of the last picture that showed the ring, the box or both. After rings without a box, within 0.35 seconds. The player could otherwise have clicked another channel in between. **The last picture decides which limit holds:** once a picture shows the grid without the box, as after a refusal, it is 0.35 seconds again. "The characters come" means the first picture of the book without the scroll, which is one before the sign changes.
+2. **Nothing can have changed since.** After a ring with the box, the characters must come within 1.25 seconds of the last picture that showed the ring, the box or both; at channels 11 to 14 within 0.35 (section 9). After rings without a box, within 0.35 seconds. The player could otherwise have clicked another channel in between. **The last picture decides which limit holds:** once a picture shows the grid without the box, as after a refusal, it is 0.35 seconds again. "The characters come" means the first picture of the book without the scroll, which is one before the sign changes.
 
 **What drops the candidate:**
 
 - another channel's ring, which begins anew;
 - a picture in which the candidate's own cell is surely without its ring, also under the box;
-- the box over the candidate's own cell: nobody can see whether the ring is still there;
+- the box over the candidate's own cell, at channels 3 to 6: nobody can see whether the ring is still there;
 - a picture without the box in which the ring cannot be told;
 - another world's name, a scroll without a name, or the login's sign.
 
@@ -119,7 +119,8 @@ So a ring on 27, a double click on 4 and the box over 4's ring give no channel: 
 | Case | Result |
 |---|---|
 | the hand over the ring | read all the same: at least 0.95 was left in all pictures |
-| the box over the ring's place (3 to 6, 11 to 14) | unknown. These eight are known only when no picture catches the box |
+| the box over the ring's place (3 to 6) | unknown. These four are known only when no picture catches the box |
+| the box over a part of it (11 to 14) | known, when the characters come within 0.35 seconds |
 | the connection is refused, and the grid comes back | the candidate stays while its ring is in sight, with 0.35 seconds from its last picture |
 | after a refusal another channel is clicked | that one's ring begins anew, and needs the box or two pictures of its own |
 | at 1 or 2 pictures a second, such as from a browser | known when a picture catches ring and box together; else mostly unknown |
@@ -149,16 +150,29 @@ They are kept apart from the other values, in a small part of the engine of thei
 | play, map changes, a covered screen, a minimized window | kept | kept |
 | another character is noticed | kept | kept |
 | the login's sign, or the world and channel screen | unknown at once | unknown at once |
-| the characters' screen, not reached from the channel screen in sight | unknown | unknown |
+| the characters' screen after play, with pictures all the while (a change of character) | kept | unknown |
+| the characters' screen after play, with more than 1.25 s without a picture on the way | unknown | unknown |
 | the window is gone, or another one | unknown | unknown |
-| a picture of a size whose places are not known (first item, section 1) | unknown at once | unknown at once |
-| no pictures for more than 1.25 s, but for a minimized window | kept for 5 s, then unknown | unknown |
+| pictures of a size whose places are not known (first item, section 1), for 1.25 s or less | kept | kept |
+| the same for longer | unknown | unknown |
+| in play, no pictures for more than 1.25 s, but for a minimized window | kept until 5 s after the last picture of the game, then unknown | unknown |
+| from the characters' screen until the game is seen, the same | unknown | unknown |
 | a change of channel in the game | kept | **not known yet how it looks** |
 | LeafPeek starts after the game | unknown | unknown |
 
 **Why another size ends both.** The book is not recognised there, so a player could log out and choose another world unnoticed, and the old one would stay. A player who changes the game's size in play loses the world until the next login at a known size.
 
-The 5 seconds: going back and choosing another world takes longer. From the login's first picture to the game it took 8.5 seconds at the quickest.
+**Why not at once.** On a Mac a window has other sizes while it is being minimized and restored: 1354 × 797, then 1039 × 652 and 1369 × 796 in `m0-interruptions-3-2026-12-02`, for 0.7 seconds at most between two pictures that count. So such a picture counts as none, and only 1.25 seconds of them end the world.
+
+The 5 seconds: from play, going back and choosing another world takes longer. From the login's first picture to the game it took 8.5 seconds at the quickest. They begin at the last picture that shows the game, since a black one just before the pictures stop can already be the way out. Time in which the window is minimized does not count. Black pictures alone, with none missing, end nothing.
+
+At the characters they would be too long: "Back", another world and the characters again fit into them. So 1.25 seconds end the world there, and also while the screen is black afterwards, since black does not prove that the game follows.
+
+**A change of character** keeps the world, since another one can only be chosen on the channels' screen, with its scroll in sight. Seen twice, by one player on the Windows PC (`character-switch-there-and-back`, 2560 × 1440, 4 pictures a second): the game fades (0.25 s), black
+(1.25 s), "Select a character" (2.0 and 2.5 s), black (0.5 s), the game. Neither the scroll nor the sign "Select a world/channel" was in sight, and no two pictures were more than 0.25 seconds apart. Black pictures count as pictures. That screen also has "Choose another world" and "Back", which
+nobody pressed there; the scroll or the login then ends what is known.
+
+**A picture sent in parts** can show none of these screens, so it does not count as a picture here, unless it shows the status bar: that is the game.
 
 ### 5. Why `channel` waits
 
@@ -196,14 +210,26 @@ It must not simply take the world once it is there:
 
 **Two worlds' prices are never put together.** They are separate markets, and a player cannot buy in the other one.
 
-- **A price is of one world:** the one the player is on. While that is unknown, it is the world of the newest visit that has one.
+- **A price is of one world:** the one the player is on. While that is unknown, it is the open shop's: its visit's own, or the only one in which its seller was seen. Else it is the world of the newest visit that has one, and the page says that it is assumed.
+  *(Changed after the reviews of part C. It was always the newest visit's. A shop whose seller was seen only in the other world then had that market's prices beside its rows: one 50% too dear showed as 50% under the market. The visit itself counts for the seller's world already, so its prices now do too.)*
 - **It counts** the visits that count for that world, and those of sellers never seen in a known world. It leaves out the visits of other worlds, and the unknown ones of a seller seen in two.
 - **While no visit has a world, nothing changes:** all count, as today.
 - **This is chosen once, where the store gives its rows.** What comes after can then go by the seller alone, as it does now, since a name is one character within a world **(assumption)**: the three shops that a value needs (`prices.py:145`, `:155`), `_newest_by_shop`, `_lowest_of_shops` and `_paid_in_shops` (`prices.py:112` to `:136`), `leave_out` (`:117`, `:134`), and the page's count of shops (`page.py:154`). A seller with both kinds of visits is thus one shop of the three.
 - **The kept prices** (`main.py:391` to `:432`, `page.py:386`) get the world beside the seller, so that a change of world does not show the other market's.
 - **What is no price stays whole:** the page's list of all visits, and its counts of records.
+- **The page and `leafpeek price` name the world** once two are on record, and only then: in the figures at the top, above an item's figures, below the open shop and the list, in the empty texts, and in "Where" of the newest listings. The overlay does not, since its only line with room counts the visits of both.
+- **A stored world that is no valid text** counts as none, and is taken out when the Market Analyzer next starts.
 
-**What this cannot tell.** Visits from before this version have no world. A player who trades in Zenith too sees them in both markets, until they are older than the days that count.
+**What this cannot tell.** Visits from before this version have no world. A player who trades in Zenith too sees them in both markets, until they are older than the days that count: 7 or the player's own setting, 30 for equipment that takes scrolls, and no limit for the own last price.
+
+**Known limits,** all of them only for a player of both worlds or of two versions:
+
+- **A sale can leave the prices.** Windia 10, none 5, Windia 5: the visit without a world has the sale, and it counts for Windia. Once that name is seen in Zenith too, it counts for neither, and the sale is in no price.
+  Letting a visit between two of the same world count for that world was weighed and left out. Which world a visit counts for would then hang on its place among the others, while every question to the store finds a shop's visits by seller and world alone. So all of them would have to change. And it would still be a guess: the visit between can be the one to Zenith.
+- **A false sale stays.** None 10, Zenith 5, then Windia: the first visit counted for Zenith when the second was compared with it. What was noticed is not worked out again.
+- **An older LeafPeek** that writes a visit after one with a world compares it with the last one without, so a sale can be stored twice.
+- **A visit without a world within 60 seconds** of one of the same seller goes on with it, and takes its world, unless the name was seen in another one.
+- **A first moment in a new world.** While only Windia is on record and the player is in Zenith, the page names no world until the first shop there is recorded.
 
 ### 8. What of the request of 2026-12-06 stays open
 
@@ -223,6 +249,52 @@ At 4 pictures a second a double click can pass between two pictures, or leave it
 - Pictures from a browser, or from a program that hands them over, set their own pace: nothing changes there.
 - It is a step of its own, after part A works at 4 a second.
 
+Decided while it was built:
+
+- **It also ends** while the window is minimized, once pictures failed for 3 seconds, and after an error. Without this a capture that never succeeds would be tried twice as often for as long as it lasts.
+- **It begins and ends with the very next picture.** The player's own setting holds one picture later, as before (`set_rate`).
+- **For channels 3 to 6 it can be worse.** They are known only when no picture catches the box, and more pictures catch it more often (`implement/round-2-part-d.md`). Channels 11 to 14 were cured (section 9).
+
+### 9. Corrected while part A was built
+
+Each of these takes the more careful way, but for the first and the third, without which nothing or too little would be known.
+
+- **A world's last channel.** The ring hides the C of its own cell's label (0.79 to 0.81 of the correlation), so "a label stands in its cell, or in a later one" failed for channel 40, and for Zenith's 10. The ringed cell's own label is now compared
+  beside the ring, where it was 1.0 in the 12 sharp pictures.
+- **How the characters are told from a scroll without a name** was not said. The scroll's two ends are pieces of their own: 0.827 or more while the scroll is there, 0.212 at most once it is gone. From 0.4 to 0.8 it cannot be told, which drops the choice.
+- **A sign that cannot be told** has no row in section 4. The screen fades to black between the characters and the game, so this comes with a normal login. It keeps what was chosen, and drops a choice not made yet. Another world cannot be chosen without
+  the scroll in sight.
+- **Every picture of the channels must show the candidate's ring.** Section 1's three answers for each cell (without a ring, covered, cannot tell) came to the same in every row but one: a ring that cannot be told under the box dropped nothing. Now it does, so one rule is enough.
+- **The world has a limit of its own:** no more than 1.25 seconds between the last picture that showed it and the characters. Section 3 named none.
+- **The event's `channel` is always None** in part A. Section 6 has the event carry it, but it would be offered then, which section 5 rules out.
+- **Channels 11 to 14 are read under the box** (part D's second round). The box covers 249 × 142 pixels from (559, 313) and leaves 409 to 426 of their ring's 602 free, but 50 at most at 3 to 6. Of the free ones the ringed cell had 0.951 or more, exact and as
+  sent by browsers, and any other cell 0.261 at most, with the limits as they were. No login into one of these four was recorded, so a real ring of another channel was moved there.
+  - **Their label can be hidden.** Then only a later channel's label proves that the channel exists, as in Windia. In a world that ended with one of these four it would stay unknown.
+  - **They get 0.35 seconds, not 1.25.** With 1.25, a refusal and another choice while pictures failed gave a wrong channel that gave none before. With 0.35 this was gone. At 2 pictures a second they stay unknown for it, as before.
+- **The hand can hide any ring.** Where it stood in the recordings, at least 0.95 of the ring was left. With its tip further left or lower in the cell too little is left, at every channel, and the channel is then unknown.
+- **The ring has 602 pixels** with the limits for red as built: 0.949 or more of them in the ringed cell, 0.932 as sent from Windows, 0.176 at most in any other. In the blurred recording it is 0.975.
+
+**Changed after the review of part A** (`review/round-1.md`):
+
+- **A change of character keeps the world,** and the limit without pictures is 1.25 seconds from the characters until the game is seen (section 4).
+- **A longer name.** Only 72 pixels were compared, so "WINDIA 2" would have been Windia. The 10 pixels after them must be even: paper has no difference there at all, the box's shadow 31 at most, and a letter is 100 darker or more. 60 is the limit.
+- **The reader itself gives nothing** at a size without known places. It said there that the scroll is gone.
+
+**Changed after the review of round 2** (`review/round-2.md`): one picture of another size no longer ends both, and the 5 seconds begin at the last picture of the game (section 4).
+
+**Known limits, not built:**
+
+- **A browser's share that stalls.** When a share gives no new picture, its page sends the last one again each second, whether the game stands still or the browser stopped giving any. The page cannot tell which. So such a picture counts, no limit runs, and a player who logs out and chooses
+  another world meanwhile keeps the old one: 459 of 200,000 made-up evenings with many stalls. A game that stands still, or is minimized beside a browser, is sent again in the same way, so forgetting would lose the world in ordinary play.
+- **At 1 picture a second, one missing picture at a change of character loses the world:** 2 seconds then lie between two pictures, more than the 1.25.
+- **A wrong channel in the log.** After a refusal, another double click can fall between two pictures: ring 27 with the box, both gone, 9 with the box, and the characters, all within 1.25 seconds. It matters once `channel` is offered (part B).
+- **A very short look at the characters** can pass between two pictures at 1 or 2 a second. The channel from before then stays, inside the engine only. It matters for part B too. The two real switches showed the characters for 2 seconds or more.
+- **Pictures sent in parts** (`--less`) have a whole one only every 2 to 5 seconds. The world is then mostly lost at a change of character.
+- **Another client shared from a browser** within 5 seconds has the same window number, 0, so it is taken for the same game, and keeps the world of the one before.
+- **The game at a smaller size inside a whole screen of 1366 × 768.** If the game changes to a smaller size in full screen there, the login is drawn at a size that is not recognised, and the old world can stay after another was chosen. Seen with made-up pictures only; how the real game draws
+  these screens there was never recorded. At 2560 × 1440, a common whole screen, pictures that show nothing known end the world after a limit (`fills` in `leafpeek/engine/whereabouts.py`). At 1366 × 768 that would lose the world in ordinary play whenever the status bar is covered for longer.
+- **A longer name with a wide space** (more than about 15 pixels) before its next letter would still read as the known one.
+
 ## Open questions, for the owner
 
 1. **Can the Cash Shop, a party or a shop search move a player to another channel?** Each would be a change that no screen before play shows. No recording holds one.
@@ -239,7 +311,8 @@ Part A:
 3. `game-restart` gives Windia and 36, or nothing, but no other answer.
 4. With every second picture of these three left out, and with only every fourth kept, each start of the count tried: the right channel or none.
 5. Made-up pictures of the grid give each of the 40 channels its own number, exact and `chrome_like`, with the hand's picture over the ring's right side.
-6. Made-up pictures and a clock that the test moves give each row of the tables in sections 2 and 4. By name: 27 ringed twice and then the box without a ring at 27 gives no channel; the ring on 4 twice and then the box gives none; the box, the grid without it, and characters 0.75 seconds later give none; one picture at 1920 × 1080 in play drops both.
+6. Made-up pictures and a clock that the test moves give each row of the tables in sections 2 and 4. By name: 27 ringed twice and then the box without a ring at 27 gives no channel; the ring on 4 twice and then the box gives none; the ring on each of 11 to 14 with the box gives that channel when the characters come within 0.35 seconds, and none after that; the box, the grid without it, and characters 0.75 seconds later give none; one picture at 1920 × 1080 in play drops nothing, and more than 1.25 seconds of them drop both; a window minimized and restored with the recorded sizes keeps both, in play and at the characters; a change of character with the recorded times keeps the world, and drops the channel. In made-up logins into all 40 channels, with refusals, double clicks and other worlds, at 4 and at 8 pictures a second, no channel is wrong, none that was unknown without the reading beside the box becomes wrong, and 11 to 14 are always known.
+6a. In 100,000 or more made-up evenings, with changes of character and of world, refusals, gaps, parts, other sizes, a minimized window and 1 to 10 pictures a second, no wrong world is ever given. Stalls of a browser's share are left out (section 9).
 7. A sent-again picture never counts as the second one. A picture sent in parts changes nothing.
 8. The state's `server` survives a change of character, and `channel` is not in the state's values.
 9. On the channel screen the whole reading takes at most 5 ms at 1366 × 768 (the trial script took 2.8); in play it does not run.
@@ -251,6 +324,8 @@ Part C:
 11a. A seller with both kinds of visits, who sold one piece that both saw, gives one line in `Store.sold`, and counts as one of the three shops.
 11b. Three sellers in Windia and three in Zenith with other prices give two values, one for each world, and never one of six. `leave_out` in Windia leaves a seller of the same name in Zenith alone.
 11c. After the world changes, no kept price of the other world is given, on the game or on the page.
+11d. While the player's world is unknown, a shop whose seller was seen only in Windia has Windia's prices beside its rows, though the newest visit is Zenith's, and the next shop has its own.
+11e. With one world or none on record, no text of the page names a world. With two, the title and the empty texts of an item do.
 12. On a store whose visits all have no world, every value of the Market Analyzer's tests stays as it is.
 
 Part D:

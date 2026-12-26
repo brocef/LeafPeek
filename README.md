@@ -256,7 +256,7 @@ leafpeek run        # reads the game and starts the plugins that are on, shown a
 
 `leafpeek run` shows the plugins on a web page on this computer and prints its address; nothing is drawn on the game. The
 page has a sidebar with each plugin and whether it is on, off or has a problem; an Overview; a page for each plugin; and Settings, where the core's and each plugin's settings can be changed. **Pictures per second** there
-says how many pictures of the game LeafPeek reads each second at most (1 to 5, usually 4): fewer leaves more of the computer to the game, but at 1 many short messages are missed.
+says how many pictures of the game LeafPeek reads each second at most (1 to 5, usually 4; up to 8 only while you choose a channel): fewer leaves more of the computer to the game, but at 1 many short messages are missed.
 The Overview is for a look while you play. First come the cards of the Market Analyzer and the Progression Tracker, then your character's name, job, level, EXP, HP and MP
 and what LeafPeek is reading, then the other plugins, and last those you turned off. When something in the game does not read, a line beside the heading says so.
 Each plugin can be turned on and off there, and its buttons work. `--port` picks another port. LeafPeek does not start on a port that another program, or another LeafPeek, already serves; it says so in one line.
@@ -438,6 +438,7 @@ picture arrives). Read `picture_time` first and `snapshot()` after it; in the ot
 | `level`, `exp`, `exp_percent`, `hp`, `hp_max`, `mp`, `mp_max`, `job`, `character_name` | The status bar. |
 | `character_name_folded` | The name with every capital I written as l; read even where `character_name` is not. It is what tells characters apart. Not announced. |
 | `map` | From the minimap: the map's game ID, name and street. |
+| `server` | The world you chose at login, Windia or Zenith, read before the game and kept through play (`.visible` is always false). Missing when the login was not seen, or at a window size where it is not read. Not announced: see `whereabouts_changed`. |
 | `minimap_edge` | From the minimap: its real right edge, from the WORLD button, so that the overlay sits beside it. Not announced. |
 | `shop` | An open NPC shop's visible rows (a covered row is None), your own rows and your mesos. |
 | `player_shop` | An open player shop's title, seller and visible rows. |
@@ -454,6 +455,7 @@ The events ([design, section 7.5](docs/design.md#75-events)) include:
 |---|---|
 | `value_changed`, `value_changed:NAME` | Any value, or the one named, changed; `event.data` has `old` and `new`. |
 | `stint_started`, `stint_ended` | One character's continuous stretch in one game window began or ended. |
+| `whereabouts_changed` | The world became known or was lost; `event.data` has `server`, and `channel`, which is always None for now. |
 | `problem` | Something is wrong, in plain words, such as a missing permission. |
 | `level_up`, `exp_progress`, `died`, `revived` | With `helpers=["level_ups", "exp_progress", "deaths"]`. |
 | `exp_received`, `mesos_gained`, `item_gained` | Gain messages, with `helpers=["gains"]`. An item the item table lacks is a misreading, given as `item_not_in_table`. |

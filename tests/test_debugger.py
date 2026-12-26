@@ -151,6 +151,15 @@ def test_the_last_events_are_listed():
     assert len(rows) == 5 and rows[0] == "   2 s ago  level_up  old 41, new 42"
 
 
+def test_the_world_is_told_in_words():
+    last.clear()
+    for number, world in enumerate(("Windia", None)):
+        plugin.receive({"type": "event", "event": {"kind": "whereabouts_changed", "stint": 1, "time": float(number), "sequence": number, "data": {"server": world, "channel": None}}})
+    rows = [r.parts[0] for r in noticed(last, 5.0)]
+    last.clear()
+    assert rows == ["   4 s ago  the world is not known any more", "   5 s ago  world Windia"]
+
+
 def test_the_debugger_is_told_about_the_events_it_lists():
     assert set(Manifest.read(Path(main.__file__).parent).events) == set(plugin._functions)
 

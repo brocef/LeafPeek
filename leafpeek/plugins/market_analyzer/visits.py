@@ -22,7 +22,7 @@ since a part counts no sale of an item of which it holds more rows than any one 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Container, Mapping
+from collections.abc import Callable, Collection, Container, Mapping
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
@@ -30,6 +30,7 @@ from leafpeek.builtin.player_shop import ROWS
 from leafpeek.plugin import same_name
 from leafpeek.plugins.market_analyzer.checks import Checks
 from leafpeek.plugins.market_analyzer.stacks import priced_as, whole_stack
+from leafpeek.plugins.market_analyzer.worlds import counts_for
 
 # Seconds without the shop window that end a visit. But one picture without it ends none, however late the next one comes: that one may show it again.
 GONE = 2.0
@@ -327,12 +328,15 @@ class Visits:
     window hidden for a moment, or another shop looked at in between) is not compared with its own first half; but only
     while the visit began less than `LONGEST` seconds ago, or a shop looked into every minute would never be compared.
 
-    `parted` says which visits are cut into parts while open (by default the player's own shop)."""
+    `parted` says which visits are cut into parts while open (by default the player's own shop), and `known` in which worlds a seller was seen before.
 
-    def __init__(self, parted: Callable[[Visit], bool] = own_shop) -> None:
-        self.parted = parted
+    A visit takes the world, its `server`, when it begins or when that becomes known, and keeps it. Neither learning nor losing it ends the visit; only
+    another world does."""
+
+    def __init__(self, parted: Callable[[Visit], bool] = own_shop, known: Callable[[str], Collection[str]] = lambda seller: ()) -> None:
+        self.parted, self.known = parted, known
         self.open: Visit | None = None
-        self.ended: dict[tuple[str, str | None], Visit] = {}  # each shop's last ended visit, by seller and server
+        self.ended: dict[tuple[str, str | None], Visit] = {}  # each shop's last ended visit, by seller and server, as it had it at its end
         self._shown: float | None = None  # when the picture was taken in which the open visit's shop was last seen
         self._unseen: float | None = None  # since when it is out of sight
         self._missing: float | None = None  # when the first picture without it was taken
@@ -341,6 +345,14 @@ class Visits:
         out.append((self.open, True))
         self.ended[(self.open.seller, self.open.server)] = self.open
         self.open = None
+
+    def _again(self, seller: str, server: str | None) -> tuple[str, str | None]:
+        """The key in `ended` of the visit that this shop goes on with, if it is there: of the same seller, where both count for the same world, or both for none."""
+        others = [world for name, world in self.ended if name == seller and world != server]
+        if not others or (seller, server) in self.ended:
+            return seller, server
+        known = {*self.known(seller), *others, server} - {None}
+        return seller, next((world for world in others if counts_for(world, known) == counts_for(server, known)), server)
 
     def still(self, now: float, picture: float | None = None) -> None:
         """The last picture was sent again: the open visit's shop is still in view, and nothing new was read."""
@@ -355,17 +367,18 @@ class Visits:
         seller = value and value.get("seller")
         if seller:
             server = context.get("server")
-            if self.open is not None and (self.open.seller != seller or self.open.server != server):  # another shop at once
+            if self.open is not None and (self.open.seller != seller or None not in (self.open.server, server) and self.open.server != server):  # another shop at once
                 self._end(out)
             if self.open is None:
                 self.ended = {shop: v for shop, v in self.ended.items() if now - v.seen < JOIN and now - v.started < LONGEST}
-                self.open = self.ended.pop((seller, server), None)
+                self.open = self.ended.pop(self._again(seller, server), None)
                 if self.open is not None:
                     self.open.written = float("-inf")  # written again at once, as open
                 else:
                     self.open = Visit(seller, value.get("title") or "", server, context.get("channel"), context.get("map"), now, now)
             visit, self._shown, self._unseen, self._missing = self.open, picture, None, None
             visit.seen, visit.title = now, value.get("title") or visit.title
+            visit.server = visit.server or server
             visit.channel, visit.map = context.get("channel") or visit.channel, context.get("map") or visit.map
             visit.player = context.get("character") or visit.player
             picture: Picture = [row_of(raw) for raw in value.get("rows") or ()]

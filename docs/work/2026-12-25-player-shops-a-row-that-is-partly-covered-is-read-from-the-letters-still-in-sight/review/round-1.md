@@ -1,6 +1,11 @@
+---
+verdict: rejected
+judges: 1
+---
+
 # Review round 1 (25 December 2026)
 
-A review of the code of implement round 1 (a6cc0ecb). The session that built round 2 wrote this down from what the orchestrator passed on, so it is an account of the findings and no judgement. **The verdict and `judges` are left to the orchestrator.**
+A review of the code of implement round 1 (a6cc0ecb). The session that built round 2 wrote this down from what the orchestrator passed on, so it is an account of the findings and no judgement. The orchestrator did not accept the change until these were mended.
 
 The rule for prices is right. The findings:
 

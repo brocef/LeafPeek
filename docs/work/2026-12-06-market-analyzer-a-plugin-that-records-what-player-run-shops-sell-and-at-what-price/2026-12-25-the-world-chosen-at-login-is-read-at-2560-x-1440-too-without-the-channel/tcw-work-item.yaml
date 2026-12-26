@@ -1,0 +1,7 @@
+tcw-version: 4.4.2
+title: The world chosen at login is read at 2560 x 1440 too, without the channel
+stage: qa
+priority: medium
+effort: low
+complexity: low
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price

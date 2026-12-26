@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import numpy as np
+
 from leafpeek.builtin import before_play
 from leafpeek.engine.inputs import Observation
 from leafpeek.platform.base import CaptureReason
@@ -29,8 +31,9 @@ class BeforePlay:
     def _no_longer_else(self) -> None:
         self._else, self._last = 0.0, None  # for how long something else was seen without the book between, and when it was last seen
 
-    def see(self, seen: Observation, game: bool) -> None:
-        """`game`: the status bar was found in this picture, or something covers its badge."""
+    def see(self, seen: Observation, game: bool) -> np.ndarray | None:
+        """The picture as `book_at` gives it, when it shows the book. `game`: the status bar was found in this picture, or something covers its badge."""
+        book = None
         if seen.reason is CaptureReason.WINDOW_GONE or seen.window is not None and seen.window.id != self._window:
             self._anew()
             self._window = None if seen.window is None else seen.window.id
@@ -41,7 +44,7 @@ class BeforePlay:
             self._no_longer_else()
         elif seen.parts is not None and seen.parts.places is not None:
             pass  # only some places were sent, and the book's are not among them
-        elif before_play.book_at(seen.pixels) is not None:
+        elif (book := before_play.book_at(seen.pixels)) is not None:
             self.on = True
             self._no_longer_else()
         elif self.on and not seen.again:
@@ -50,3 +53,4 @@ class BeforePlay:
             if self._else >= ELSE:
                 self.on = False
                 self._no_longer_else()
+        return book
