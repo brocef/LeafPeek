@@ -108,14 +108,16 @@ the tests' imitation of Chrome (Mac and Windows, four starts each), give:
 | "BUY ITEM", also lit | 14% to 20% | 0% |
 | Lit, pressed | 45% to 79% | 0% |
 
-Lit and pressed can so read as orange there. That is right: the shop is not open yet. No real browser picture of the own shop exists, so this rests on the
-imitation.
+Lit and pressed can so read as orange there. That is right: the shop is not open yet.
+
+One real recording of the own shop exists, shared by Chrome on Windows: `browser-check/player-shops-20261219-123426` in the owner's data. All of its 160 pictures of the shop being stocked (240 to 399) read orange, and picture
+400 reads grey. Lit and pressed from a browser rest on the imitation.
 
 ### What the Market Analyzer does with it
 
 The button is ignored in a shop known to be another player's (`own` is False). Otherwise a visit is either **being stocked** or not.
 
-**While being stocked** nothing is stored: not now and then, not when the window or LeafPeek closes. The visit is kept in memory with the stats read by a hover, so the overlay and the page
+**While being stocked** no record is stored: not now and then, not when the window or LeafPeek closes. Only that the shop is being stocked is (below). The visit is kept in memory with the stats read by a hover, so the overlay and the page
 show the same as now. It is not cut into parts. The panel's line "Your shop" reads "Your shop, not open yet", or nobody could tell why the count of visits stands still.
 
 **What each reading does:**
@@ -135,7 +137,17 @@ One grey reading is enough, since grey and orange share no pixel that counts. Or
 **The wait of a minute** is for a shop that can be another one by now: closed, stocked anew, and its button covered. It begins with the first picture in which the button does not read, and anew when the shop was out of
 sight. It ends, or a shop open all evening under a covered button would not be recorded at all. What it costs is up to a minute of records, when the button does not read.
 
-**A stored record is never written over** by another shop's.
+**A stored record keeps its rows, its sales and its times** when another shop follows. Its `slots`, what each place of the list showed last, can take the new shop's rows: those of the pictures before orange was read twice. That is so on main too.
+
+**An opening that was missed.** That a shop is being stocked is remembered until it is seen open. The next visit of that seller and world counts as being stocked from its first picture, so grey, or a minute in which the button does not read, is its opening. This holds however long the
+gap was, and after LeafPeek was closed or killed:
+
+- **What is stored:** the seller and the world, in a table of its own, `stocked (seller, server)`. It is written with the first picture that shows the shop being stocked, and deleted together with the writing of the first record since the opening, in one step.
+- **It is no visit,** so it is in no list, count or price, and not in "your last price". It is no change of the records either, so nothing that is shown is worked out anew.
+- **An older database** gets the table when it is opened, empty. One opened only for reading does without.
+- **An older LeafPeek** leaves the table alone. If it records the shop meanwhile, the entry is out of date, and one later record counts no sales.
+- **A world that is not known** can be any, so the entry then counts for the seller in each.
+- **Turned down:** storing the stocking as a visit, as main does. Each list, count and price would have to leave it out, and an older LeafPeek would show it.
 
 **The name.** While the character's name is not known, a button that does not read is most likely another player's "BUY ITEM", so such a shop is recorded at once, as today. So is one from a LeafPeek whose reader does not give
 `own_open`.
@@ -149,18 +161,23 @@ sight. It ends, or a shop open all evening under a covered button would not be r
 - **Its first part is stored as finished from the start**, so that after a crash the next visit is compared with it, not with the shop before.
 - The stats read by a hover stay.
 
-**Rows that were not all read since the opening**, such as those on the second page of a long list, are listed in the first part all the same. At the opening the rows that the list is known to have are kept, with their
-places (`Checks.spots`). One whose place reads as another item afterwards is dropped. For each item, price and bundle of which the part read fewer rows than are left of these, one row is stored with 0 in the column
-`rows` ("how many such rows one picture showed") and 0 in stock:
+**A sale is counted against the first part only for an item of which it surely read every row.** That is so when the whole list is known and has no more rows of the item, at that price and bundle, than the part read. The whole list is known (`Checks.whole_list`) when
+
+- each of its places was read since the shop was last out of sight for 2 seconds before the opening,
+- no page can have changed since it was seen, which `Checks` already keeps track of, and
+- the first page is full if there is a second.
+
+For any other item one more row is stored, with 0 in the column `rows` ("how many such rows one picture showed") and 0 in stock. While the whole list is not known, that is each item. So is each item that the shop opened with and the part did not read, such as those on the
+second page of a long list, unless its place is gone or shows another item since. That row does two things:
 
 - **"Your last price" knows it.** Nothing else does: it is not for sale, in no listed value and in no count, neither on the page nor beside a row.
 - **No sale of that item at that price is counted against this part** (`compare`), also after a crash or when the window was away. Comparing rests on having seen as many rows as before. With Opal 60 on the first page and
   100 on the second, a shop opened with the second page in sight shows the 100 first, and the 60 would then pass for what is left of them: 40 sold.
 
-Reading the row's own place is not enough to drop it: in that example the 60 have been read when the comparison comes, and pass for the other stack. What counts is whether as many rows were read as the shop has.
-No table of the database changes.
+Reading the row's own place is not enough to drop it: in that example the 60 have been read when the comparison comes, and pass for the other stack. What counts is whether as many rows were read as the shop has. Counting the rows seen while
+stocking (rounds 1 and 2) gave too few when a page was in doubt, after a gap and after a restart.
 
-**Out of sight.** A visit being stocked goes on when its window is seen again within a minute, however long ago it began.
+**Out of sight.** A visit being stocked goes on when its window is seen again within a minute, however long ago it began. After a longer gap a new one begins, being stocked too.
 
 ### What a wrong reading would cost
 
@@ -198,7 +215,7 @@ Market Analyzer, in `tests/test_market_own_opening.py`, own shop, made-up names,
 12. **A crash after the opening:** the last shop had 100 Opal, 60 are put up and the shop is opened. The program is killed, at once or a minute later, and started again: no sale of 40. Then 50 Opal: a sale of 10, where
     the 60 were stored before the crash.
 13. Rows 7 and 8 of a list, seen while stocking and never after, are in the record with their price, "your last price" gives it, and reading them later with a lower count makes no sale. They are not among the item's
-    listings, in no listed value and in no count. A row whose place reads as another item after the opening is not in the record.
+    listings, in no listed value and in no count. A row whose place is gone or reads as another item after the opening is not in the record.
 14. "Not known" at first: nothing is stored until the button reads, for up to a minute. Then grey is recorded as today, and orange is being stocked. A shop whose button did not read for over a minute, with a real sale
     of 20, keeps its records and that sale when orange follows, at once or after 5 or 20 seconds out of sight; the first pictures after that, unread, make no sale.
 15. `own_open` missing, or `None` in every picture and each shop in sight for over a minute: the results of the table under "Problem" stay as they are today, the last row's sale of 10 included.
@@ -207,7 +224,10 @@ Market Analyzer, in `tests/test_market_own_opening.py`, own shop, made-up names,
 18. The panel says "Your shop, not open yet" while orange, and "Your shop" once open.
 
 20. **Two stacks on two pages:** Opal 60 in row 2 and Opal 100 in row 8 at one price, both read while stocking. The shop opens with the list's end in sight, the list is scrolled up, and one of row 1 sells: one sale, of row
-    1. The same with the window away for two minutes after the opening, with the two stacks the other way round, and with two alike.
+    1. The same with the window away for two minutes after the opening, with the two stacks the other way round, and with two alike. The same with the eight rows put up one by one, and where the first page changed unseen. After a restart while stocking, with one page seen since: no sale either.
+21. **An opening that was missed.** The last shop had 100 Opal. The new one is seen being stocked, empty, with another item, or with Opal at 60 or at another price. Then the window is away for 70 seconds or an hour, or LeafPeek is killed, after one picture or many. Next the shop is
+    open with 60 Opal at 800, its button grey or not reading for a minute: no sale. Then 50: one sale of 10. The table `stocked` is empty once the opening's record is stored, counts nowhere, and is made in an older database. A shop stocked in one world says nothing of the
+    other. A database that is locked meanwhile loses nothing.
 
 On the Windows computer, with `own-shop-stocking-20261226`:
 
@@ -218,14 +238,17 @@ On the Windows computer, with `own-shop-stocking-20261226`:
 - **Not known: whether the button turns grey when the last item is taken back**, or when an open shop is closed for a change. If it did while stocking, the record would begin too early, with no sales in its first
   part, and orange again would count as a new shop.
 - **Not known: whether an open shop can turn orange again** without closing. It would count as a new shop, and sales between the two would be missed.
-- **A crash while stocking** loses the stats read by a hover, since nothing is stored. They have to be hovered again.
+- **A crash while stocking** loses the stats read by a hover, since only that the shop is being stocked is stored. They have to be hovered again.
 - **The character's name is an old one for a moment**, after the player changed characters: the shop then counts as another player's, and the button is ignored until the new name reads. Then orange,
   read twice, is a new shop.
 - **The button covered for over a minute while stocking**, by another window for example: the record begins too early, and rows changed under the cover can count as sales, as today.
-- **LeafPeek not running at the opening**, or the window out of sight for over a minute before it: the first record is compared with the last shop, as today. Stats read by a hover
-  before such a gap are lost.
+- **LeafPeek not running at the opening**, or the window out of sight for over a minute before it: stats read by a hover before such a gap are lost, and the rows that are not read again after it have no "last price".
+- **The last row taken back just as the shop opens**, on a page that is not seen again: its row with 0 stays, and "your last price" gives its price, as on main.
+- **Several stacks of one item at one price in an open shop:** two records of which each saw another page, or a row covered while another is read, can still make a false sale, as on main. It comes from comparing the parts of an open shop, not from stocking. Doubting every record as the first one
+  is doubted here took away nearly all of these in played evenings, and missed more true sales; it needs an item of its own.
+- **A list of three pages or more of which the middle was never seen** counts as known whole.
 - **All of the stocking out of sight, and grey read first**, with LeafPeek running or not: the first record is compared with the last shop, so a smaller stack is a false sale, as today.
 - **LeafPeek started with something over the button of a half-stocked shop** for over a minute: it is recorded as today, and a false sale stored then stays.
 - **A button that never reads, with the window out of sight again and again**, more than once a minute: each return waits anew, so the shop is not recorded.
-- **A sale missed after the opening:** while not all rows of an item were read since, a sale of it that ends the first part is not counted.
+- **A sale missed after the opening:** the sale that ends the first part is not counted for an item of which not every row was surely read, and for no item while the whole list is not known.
 - **A shop that is stocked and never opened** leaves no record, so "your last price" does not know its prices. That is meant: nobody could buy there.

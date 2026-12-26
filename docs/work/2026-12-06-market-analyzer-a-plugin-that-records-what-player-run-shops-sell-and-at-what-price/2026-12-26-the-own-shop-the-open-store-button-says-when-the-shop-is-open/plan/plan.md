@@ -42,20 +42,22 @@ the reader of step 2 over `own-shop-stocking-20261226` and reports counts of `ow
 
 The riskiest step. It comes after the reader is proven and touches one file and its tests.
 
-- First add the tests of criteria 5 to 17 and 20 to a new file, `tests/test_market_own_opening.py`, with the helpers of `tests/test_market_analyzer.py`.
+- First add the tests of criteria 5 to 17, 20 and 21 to a new file, `tests/test_market_own_opening.py`, with the helpers of `tests/test_market_analyzer.py`.
 - Change `leafpeek/plugins/market_analyzer/visits.py`:
   - `UNREAD = 60.0`, the seconds for which the rows wait for a button that does not read;
-  - `Visit` gets `recorded` (False while nothing of it is to be stored), `stocking`, `opened` (its first part after an opening), `orange` (read once in a recorded shop), `unread` (since when the button does not read) and
-    `stocked` (the rows of the list at the opening, by their place);
+  - `Visit` gets `recorded` (False while nothing of it is to be stored), `stocking`, `opened` (its first part after an opening), `orange` (read once in a recorded shop), `unread` (since when the button does not read),
+    `since` (since when it was in sight without a gap while stocked) and `stocked` (the rows of the list at the opening, by their place);
+  - `Visits.stocked`: the shops that were seen being stocked and not open since. A new visit of one is being stocked from its first picture. The first picture of a visit being stocked is given to be written, for the table `stocked`;
   - `Visit.opens(now)`: the opening, as the spec lists it. `Visit.list_stocked`: the rows with the number 0;
   - `Visits._button`: the spec's table. `see` calls it before it takes the picture's title and rows;
-  - a visit being stocked gathers only which rows were seen, and is not cut into parts. A part that `_at_top` begins takes over `unread` and `orange`, and not `opened` or `stocked`;
+  - a visit being stocked gathers only which rows were seen, and is not cut into parts. A part that `_at_top` begins takes over `unread`, and not `opened` or `stocked`;
   - the rule `LONGEST` does not apply to a visit being stocked when its window is seen again;
   - `compare` counts no sale of an item and price that has a row with 0 in the record before;
   - the module's description.
-- Change `leafpeek/plugins/market_analyzer/main.py`: `_write_all` leaves out every visit that is not `recorded`, and so covers `close` too. `_write` drops the sales of a visit
+- Change `leafpeek/plugins/market_analyzer/main.py`: `_write_all` leaves out every visit that is neither `recorded` nor being stocked, and so covers `close` too. `_write` stores of one being stocked only that it is. `_write` drops the sales of a visit
   with `opened`, keeps the earlier prices, and writes it as finished.
-- Change `leafpeek/plugins/market_analyzer/store.py`: the listings, the names and their counts, and what an earlier visit saw leave out rows with 0. `own_listings` and `previous` keep them.
+- Change `leafpeek/plugins/market_analyzer/checks.py`: `Checks.last_read`, what each place showed last, and `Checks.whole_list`, the rows of the whole list or None while it is not known whole.
+- Change `leafpeek/plugins/market_analyzer/store.py`: the table `stocked`, read when the file is opened, written by `Store.stocks`, and emptied of a shop in the step that writes its opening. The listings, the names and their counts, and what an earlier visit saw leave out rows with 0. `own_listings` and `previous` keep them.
 
 **Done when** the new tests pass with all of `tests/test_market_*.py`, none of whose old tests was changed.
 
@@ -74,7 +76,7 @@ The riskiest step. It comes after the reader is proven and touches one file and 
 - `docs/plugins.md` [Public-Plugin-API]: `own_open` beside `price_end_covered`: it means something only in the player's own shop, and is missing from an older LeafPeek.
 - `docs/bundled-plugins.md` [Bundled-Plugins]: two sentences in the Market Analyzer's section.
 - `docs/design.md` [Design-Decision]: a paragraph beside "Empty places and rows taken out in the player's own shop", with the reason for each side of "twice" and "not known".
-- `docs/compatibility.md` [Compatibility]: from a browser the button was read in imitated pictures only. In the lines of player shops and of the Market Analyzer's record, for Chrome on a Mac and on Windows.
+- `docs/compatibility.md` [Compatibility]: from a browser the button was read in one recording from Chrome on Windows, else in imitated pictures. In the lines of player shops and of the Market Analyzer's record, for Chrome on a Mac and on Windows.
 - `docs/release-notes/upcoming/2026-12-26-the-own-shop-the-open-store-button-says-when-the-shop-is-open.md` [User-Visible]: the change for players, and the new field under the plugin interface's
   heading.
 
@@ -97,4 +99,4 @@ merged, or the combined difference is reviewed as well. Neither blocks this item
 What no test can show, and the QA plan asks of the owner: the panel's line while stocking and after the opening, a smaller stack put up the next time, and a real sale. No recording has a sale in the
 own shop.
 
-Criteria and steps: 1 to 4 in step 2; 19 in step 3; 5 to 17 and 20 in step 4; 18 in step 5.
+Criteria and steps: 1 to 4 in step 2; 19 in step 3; 5 to 17, 20 and 21 in step 4; 18 in step 5.

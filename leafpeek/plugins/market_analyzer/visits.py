@@ -20,7 +20,8 @@ the player added to a stack of an open shop, the row is listed once too often an
 since a part counts no sale of an item of which it holds more rows than any one picture showed (`Rows.unsure`).
 
 The own shop's button "Open Store" (`own_open` of the reader's value) says whether the shop is open or still being stocked, when nobody can buy. A visit being
-stocked (`Visit.stocking`) is kept in memory and never written. Its record begins with the opening (`Visit.opens`), which forgets every row read before it: a count
+stocked (`Visit.stocking`) is kept in memory and has no record; only that the shop is being stocked is stored, so that the next visit of it is taken for its opening,
+however long after (`Visits.stocked`). Its record begins with the opening (`Visit.opens`), which forgets every row read before it: a count
 from then can be old, and would look like a sale. While the button does not read, no rows are taken for a minute (`UNREAD`): the shop can be another one, being
 stocked. Then it is recorded all the same, or a covered button would leave a whole evening out (work item
 2026-12-26-the-own-shop-the-open-store-button-says-when-the-shop-is-open)."""
@@ -98,6 +99,11 @@ def own(seller: str | None, player: str | None) -> bool | None:
     """Whether a shop is the player's own: its seller is the character's name (`player`, as `character_name_folded` gives
     it), compared by `leafpeek.plugin.same_name`. None when either name is not known."""
     return same_name(seller, player)
+
+
+def is_shop(shop: tuple[str, str | None], visit: Visit) -> bool:
+    """Whether a shop, by its seller and server, can be this visit's: a server that is not known can be any."""
+    return shop[0] == visit.seller and (shop[1] == visit.server or None in (shop[1], visit.server))
 
 
 def rows_of(value: Mapping[str, Any]) -> list[Row]:
@@ -286,6 +292,7 @@ class Visit:
     recorded: bool = True  # False for the own shop while it is being stocked, or while its button has not read yet: nothing of it is written
     stocking: bool = False  # the own shop, not open yet
     opened: bool = False  # the first part since the opening, which records no sales
+    since: float = float("-inf")  # since when the shop, while it was stocked, was in sight without a gap
     orange: bool = False  # whether the button said once, and not twice yet, that a recorded shop is being stocked
     unread: float | None = None  # since when the button does not read
     stocked: dict[Spot, Row] = field(default_factory=dict)  # the rows that the list had at the opening, each until its place reads as another item
@@ -300,25 +307,29 @@ class Visit:
         """The shop was stocked and is open now: its record begins here, and nothing read before is compared with what comes. The hovers' checks stay."""
         self.stocking, self.recorded, self.opened, self.compared = False, True, True, True
         self.started, self.written = now, float("-inf")  # written at once, so that a crash leaves a record to compare the next visit with
-        self.stocked = {spot: row for spot, _, _, row, _, _ in self.checks.spots() if row is not None}
+        self.stocked = {spot: row for spot, (row, _) in self.checks.last_read().items()}
         self.top = self.held = self.earlier = None
         self.rows, self.last, self.together, self.stacks, self.order = Counter(), Counter(), Counter(), [], {}
 
     def list_stocked(self) -> None:
-        """Lists the rows that the shop opened with and that were not all read since, 0 times each and with none in stock. So their price is known, and no sale is
-        counted (`compare`) of an item of which this part saw fewer rows than the shop has: a row seen for the first time would pass for one sold from."""
-        if not self.stocked:
+        """In the first part since the opening, lists each item of which the part did not surely read every row once more, 0 times and with none in stock. All were
+        read when the whole list is known and has no more of them than the part. So the price of a row that the shop opened with is known, though it was not read since,
+        and no sale of the item is counted against this part (`compare`): its other row, seen for the first time, would pass for the one that was read, sold from."""
+        if not self.opened:
             return
-        shows = {spot: row for spot, _, _, row, when, _ in self.checks.spots() if row is not None and when >= self.started}
-        self.stocked = {spot: row for spot, row in self.stocked.items() if spot not in shows or _kind(shows[spot]) == _kind(row)}
-        read = Counter()
+        there, shows = self.checks.whole_list(self.since), self.checks.last_read()
+        self.stocked = {spot: row for spot, row in self.stocked.items() if spot in shows and _kind(shows[spot][0]) == _kind(row)}
+        read, rows = Counter(), {_kind(row): row for row in self.stocked.values()}
         for row, times in list(self.rows.items()):
             read[_kind(row)] += times
-            if not times:
+            if times:
+                rows[_kind(row)] = row
+            else:
                 del self.rows[row]
-        for kind, times in Counter(map(_kind, self.stocked.values())).items():
-            if times > read[kind]:
-                self.rows[replace(next(row for row in self.stocked.values() if _kind(row) == kind), count=0)] = 0
+        listed = Counter(map(_kind, there or ()))
+        for kind, row in rows.items():
+            if there is None or listed[kind] > read[kind]:
+                self.rows[replace(row, count=0, sold=False)] = 0
 
     def add(self, rows: Counter) -> None:
         for row, times in rows.items():
@@ -377,6 +388,7 @@ class Visits:
         self.parted, self.known = parted, known
         self.open: Visit | None = None
         self.ended: dict[tuple[str, str | None], Visit] = {}  # each shop's last ended visit, by seller and server, as it had it at its end
+        self.stocked: set[tuple[str, str | None]] = set()  # the shops, by seller and server, that were seen being stocked and not seen open since, however long ago
         self.unplaced: deque[Visit] = deque(maxlen=UNPLACED)  # those that began without a channel, the newest last
         self._shown: float | None = None  # when the picture was taken in which the open visit's shop was last seen
         self._unseen: float | None = None  # since when it is out of sight
@@ -393,6 +405,10 @@ class Visits:
         self.unplaced.extend([self.open] if self.open.channel is None else [])
         return self.open
 
+    def _open(self, visit: Visit, now: float) -> None:
+        visit.opens(now)
+        self.stocked = {shop for shop in self.stocked if not is_shop(shop, visit)}
+
     def _button(self, value: Mapping[str, Any], context: Mapping[str, Any], now: float, picture: float | None, new: bool,
                 out: list[tuple[Visit, bool]]) -> Visit | None:
         """What the button "Open Store" says of the open visit, which can be another one afterwards; None while the picture's rows are not to be taken. One grey
@@ -401,6 +417,8 @@ class Visits:
         if visit.own is False or "own_open" not in value:  # another player's shop, or a LeafPeek that does not read the button
             visit.stocking, visit.recorded = False, True
             return visit
+        if new and any(is_shop(shop, visit) for shop in self.stocked):  # it can only be the opening that was missed
+            visit.stocking, visit.recorded = True, False
         says = value["own_open"]
         if says is None:
             if visit.own is None and not visit.stocking:  # most likely another player's
@@ -410,13 +428,13 @@ class Visits:
                 visit.recorded = visit.recorded and not new
                 return None
             if visit.stocking:
-                visit.opens(now)
+                self._open(visit, now)
             visit.recorded = True
             return visit
         visit.unread = None
         if says:
             if visit.stocking:
-                visit.opens(now)
+                self._open(visit, now)
             visit.recorded, visit.orange = True, False
         elif new or not visit.recorded:
             visit.stocking, visit.recorded = True, False
@@ -427,6 +445,8 @@ class Visits:
             self._end(out)
             visit = self._begin(value, context, now, picture)
             visit.stocking, visit.recorded = True, False
+        if visit.stocking:
+            self.stocked.add((visit.seller, visit.server))
         return visit
 
     def _again(self, seller: str, server: str | None) -> tuple[str, str | None]:
@@ -470,6 +490,8 @@ class Visits:
                     self.open.written = float("-inf")  # written again at once, as open
                     self.open.unread = None  # out of sight it can have been closed, so the button is waited for anew
             self._shown, self._unseen, self._missing = picture, None, None
+            if self.open.stocking and now - self.open.seen >= GONE:  # what was read before can have been changed meanwhile
+                self.open.since = now
             self.open.seen, self.open.player = now, context.get("character") or self.open.player
             visit = self._button(value, context, now, picture, new, out)
             if visit is None:
@@ -484,6 +506,9 @@ class Visits:
             if visit.stocking:  # not cut into parts, since nothing of it is compared
                 visit.add(twice)
                 visit.last = read
+                if visit.written == float("-inf"):  # not its rows, only that the shop is being stocked
+                    visit.written = now
+                    out.append((visit, False))
                 return out
             if not self.parted(visit):
                 rows = read
@@ -552,7 +577,7 @@ class Visits:
         out.append((visit, True))
         part = Visit(visit.seller, visit.title, visit.server, visit.channel, visit.map, began, now, player=visit.player,
                      top=view, compared=found == IN_PLACE, parted=True, checks=visit.checks.copy(), began=visit.began,
-                     unread=visit.unread, orange=visit.orange)
+                     unread=visit.unread)
         self.unplaced.extend([part] if part.channel is None else [])
         visit.checks.before(visit.rows, began)
         self.open = part

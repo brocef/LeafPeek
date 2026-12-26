@@ -10,7 +10,7 @@ import sqlite3
 import time
 import traceback
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence, Set
 from contextlib import contextmanager, suppress
 from dataclasses import replace
 from pathlib import Path
@@ -28,6 +28,8 @@ from leafpeek.plugins.market_analyzer.worlds import Worlds, counts_for
 
 # `rows` of a listing: how many such rows one picture showed. 0 for a row that the own shop opened with, of an item of which not all rows were read since
 # (`Visit.list_stocked`): it is there for the player's last price (`own_listings`) and for `compare`, and is no listing for all else
+# `stocked`: the player's own shops that were seen being stocked and not seen open since. It is no visit and counts nowhere: the next visit of such a shop is its
+# opening, also when LeafPeek was started again meanwhile. An older LeafPeek leaves the table alone
 SCHEMA = """
 create table if not exists visits (id integer primary key, seller text not null, server text, channel integer, map text,
     title text, started real not null, seen real not null, finished integer not null, own integer, pages integer);
@@ -42,6 +44,7 @@ create table if not exists checks (visit integer not null references visits(id),
 create table if not exists slots (visit integer not null references visits(id), slot integer not null, certain integer not null, name text,
     item_id integer, price integer, per_bundle integer, count integer, sold integer, seen real not null, read real,
     primary key (visit, slot));
+create table if not exists stocked (seller text not null, server text);
 create index if not exists sales_by_name on sales(name);
 create index if not exists checks_by_name on checks(name);
 create index if not exists checks_by_visit on checks(visit);
@@ -228,6 +231,7 @@ def same_shop(visits: Iterable[Visited], title: str | None, place: str | None, b
 
 class Store:
     until = ""  # said beside what is kept: until when, where no file holds it (`_for_now`)
+    stocked: Set[tuple[str, str | None]] = frozenset()  # the table of that name, as it was when the file was opened; none when it is only read
     unread: str | None = None  # why the database last refused to be read, until it answers again
     clock: Callable[[], float] = time.time  # the Market Analyzer sets its own
     _unread_since: float | None = None  # when it refused last; None: it is asked at the next read
@@ -263,6 +267,8 @@ class Store:
                             except sqlite3.OperationalError as error:  # another program opening the same database added it first
                                 if "duplicate column name" not in str(error):
                                     raise
+            found = [(_text(seller), server and _text(server)) for seller, server in self._db.execute("select cast(seller as blob), cast(server as blob) from stocked")]
+            self.stocked = {(seller, server) for seller, server in found if seller is not None}
             with self._db:  # a visit left open by a crash has its sales already, so the next visit is compared with it
                 self._db.execute("update visits set finished = 1 where finished = 0")
             with suppress(sqlite3.OperationalError):  # no room, or another program holds it: all works without them, only slower
@@ -423,6 +429,8 @@ class Store:
                 self._db.execute("delete from sales where visit = ?", (visit.number,))
                 self._db.execute("delete from checks where visit = ?", (visit.number,))
                 self._db.execute("delete from slots where visit = ?", (visit.number,))
+            if visit.opened:
+                self._opened(visit)
             self._db.executemany("insert into listings values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                  [(visit.number, r.name, r.id, r.category, r.price, r.per_bundle, r.count, int(r.sold), n, was.get((r.name, r.each)))
                                   for r, n in visit.rows.items()])
@@ -451,6 +459,15 @@ class Store:
         self._last.pop(visit.seller, None)
         self._last[visit.seller] = self.changes
         self._names[visit.seller].update(r.name for r in (*visit.rows, *visit.checks, *(r for _, _, r, _, _ in visit.checks.slots() if r is not None)))
+
+    def _opened(self, visit: Visit) -> None:
+        self._db.execute("delete from stocked where seller = :seller and (server is :server or server is null or :server is null)", {"seller": visit.seller, "server": visit.server})
+
+    def stocks(self, visit: Visit) -> None:
+        """Keeps that a shop is being stocked, until the first record since its opening is written. Nothing that is shown is built from it, so it is no change."""
+        with self._db:
+            self._opened(visit)
+            self._db.execute("insert into stocked values (?, ?)", (visit.seller, visit.server))
 
     def place(self, visits: list[Visit]) -> None:
         """Writes the channel of visits that were stored without one."""

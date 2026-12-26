@@ -425,6 +425,19 @@ class Checks:
         for _, (spot, found, row, when) in sorted(newest.items()):
             yield spot, *found, row, when, next(iter(self._at(spot) if row is None else self._at(spot, (kind(row), row.sold))), None)
 
+    def last_read(self) -> dict[Spot, tuple[Row, float]]:
+        """What each slot showed when it was last read, and when: on a page that can have changed since, too."""
+        return {spot: (row, when) for spot, (row, when) in self._rows.items() if row is not None}
+
+    def whole_list(self, since: float) -> list[Row] | None:
+        """The rows of the whole list, or None unless each was read since then and none of its pages can have changed after it was seen. A list of which only the first
+        and the last page were seen is taken to have no other."""
+        pages, read = sorted(self._lengths, key=_order), self.last_read()
+        if self._maybe or len(pages) != (self.pages or 2) or any(self._lengths[page] != PAGE for page in pages[:-1]):
+            return None
+        rows = [read.get((page, k), (None, 0.0)) for page in pages for k in range(self._lengths[page])]
+        return None if any(row is None or when < since for row, when in rows) else [row for row, _ in rows]
+
     def before(self, listed: Iterable[Row], began: float) -> None:
         """For a part of the own shop's visit that is finished: it lists (`listed`) what sold in it as for sale, so the piece's check and its slot say so
         too, and the next part says sold. A check that no slot shows any more stays as it is, since no later part would say that the piece sold.

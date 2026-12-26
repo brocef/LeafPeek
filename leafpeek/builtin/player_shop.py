@@ -70,7 +70,7 @@ a scroll's tier is the one whose picture is clearly the nearest; and the scroll 
 The button "Open Store", in the player's own shop, says whether the shop is open: it is orange while the shop is being stocked, and grey once it is
 open (own-shop-stocking-20261226: orange in all 141 pictures with an empty list too, grey from 1.3 seconds after the press). Another player's
 shop has "BUY ITEM" at that place, in the same orange, so only the pixels that tell each look from the other two are compared (`_own_open`). The looks of a
-button that is lit under the mouse or pressed are not known by themselves.
+button that is lit under the mouse or pressed are not known by themselves; from a browser they can read as orange, since a pixel only has to be near there.
 
 The value is a `PlayerShop`; plugins receive it as the form the Market Analyzer's spec gives:
 `{"title": str | None, "seller": str | None, "rows": [{"name", "id", "category", "count", "per_bundle", "price", "sold", "place"}
@@ -182,7 +182,7 @@ TIER_OFF, TIER_OFF_SOLD, TIER_SAME, TIER_GAP = 32, 12, 72, 40
 # button leaves 86% of them or more in the cuts; the other looks and "BUY ITEM" have at most 1.4%.
 OPEN_STORE, ENOUGH_OF_BUTTON = (144, 93, 75, 14), 0.5
 # How far a browser's pixel may be from it, in each channel and in brightness. Sent as Chrome sends them, a look then has 86% or more of its own pixels, and
-# "BUY ITEM" at most 20% of the orange one's. No real picture of the own shop from a browser was seen yet.
+# "BUY ITEM" at most 20% of the orange one's. In a real recording from Chrome on Windows (player-shops-20261219-123426) all 160 orange pictures and the grey one read right.
 NEAR_BUTTON, NEAR_BUTTON_LIGHT = 40, 8
 
 # What is said of a row that does not read (`leafpeek.extend.Unread`): whether something lies over it, as `PlayerShop.covered` says, and how far the

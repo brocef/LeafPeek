@@ -4,13 +4,15 @@
 from __future__ import annotations
 
 import sqlite3
+from collections import Counter
 
 import pytest
 
 from leafpeek.plugin import Row as PanelRow
 from leafpeek.plugins.market_analyzer import prices
+from leafpeek.plugins.market_analyzer.names import APART
 from leafpeek.plugins.market_analyzer.store import Store
-from leafpeek.plugins.market_analyzer.visits import GONE, UNREAD, WRITE_EVERY
+from leafpeek.plugins.market_analyzer.visits import GONE, UNREAD, WRITE_EVERY, Visit, row_of
 from test_market_analyzer import DAY, Game, row, shop
 from test_market_checks import ME, OTHERS, Play, avenger, mouse
 
@@ -444,3 +446,256 @@ def test_the_panel_says_that_the_shop_is_not_open_yet():
     assert said(look(game, [opal(60)], STOCKING)) == ("Your shop, not open yet",)
     assert said(look(game, [opal(60)], NOT_KNOWN)) == ("Your shop, not open yet",)
     assert said(look(game, [opal(60)], OPEN)) == ("Your shop",)
+
+
+def one_by_one(game, rows, times=3):
+    """Rows put up one after the other, each with the page in sight that it is on: the list turns when its first page is full."""
+    for n in range(1, len(rows) + 1):
+        look(game, rows[:n] if n <= 6 else rows[6:n], STOCKING, times, bar=WHOLE if n <= 6 else END)
+
+
+@pytest.mark.parametrize("away", [0, 120])
+@pytest.mark.parametrize("last", [[opal(100), EIGHT[7]], [EIGHT[6], opal(100)], [opal(100), opal(60), EIGHT[7]]])
+def test_stacks_on_two_pages_that_were_put_up_one_by_one_are_no_sale(away, last):
+    """Criterion 20, as a shop is really stocked: a row put up on the second page leaves open whether the first one is still as it was."""
+    def first(a):
+        return [row("A", 100, a), opal(60), *EIGHT[2:6]]
+
+    game = Game()
+    one_by_one(game, [*first(5), *last])
+    look(game, last, OPEN, 6, bar=END)
+    if away:
+        close(game, away)
+    look(game, first(5), OPEN, 6, bar=TOP)
+    look(game, first(4), OPEN, 6, bar=TOP)
+    close(game)
+    assert sold(game) == [("A", 1)]
+
+
+def test_a_page_that_changed_while_the_window_was_away_makes_no_sale():
+    """Criterion 20: on the first page a stack of 60 came in place of another item while nobody saw it, and the second page looks as before."""
+    first, end = [row(name, 100 + n, 5) for n, name in enumerate("ABCDEF")], [opal(100)]
+    game = Game()
+    look(game, first, STOCKING, bar=TOP)
+    look(game, end, STOCKING, bar=END)
+    close(game, 10)
+    look(game, end, STOCKING, bar=END)
+    look(game, end, OPEN, 6, bar=END)
+    close(game, 120)
+    look(game, [*first[:5], opal(60)], OPEN, 6, bar=TOP)
+    close(game)
+    assert sold(game) == []
+
+
+@pytest.mark.parametrize("first, before, after", [
+    ([opal(1, 5), *EIGHT[1:6]], [opal(60), opal(100), EIGHT[7]], [opal(100), EIGHT[7]]),
+    (EIGHT[1:6], None, [opal(100)]),
+], ids=["a row moved up to the first page", "the first page's last row never seen"])
+def test_a_first_page_that_nobody_saw_as_it_is_now_makes_no_sale(first, before, after):
+    """Criterion 20: between two pictures a stack of 60 came to the end of the first page, and what the second one shows says so."""
+    game = Game()
+    look(game, first, STOCKING, bar=TOP if before else WHOLE)
+    if before:
+        look(game, before, STOCKING, bar=END)
+    else:
+        game.show(None)  # one picture without the shop
+    look(game, after, STOCKING, bar=END)
+    look(game, after, OPEN, 6, bar=END)
+    close(game, 120)
+    look(game, [*first[-5:], opal(60)], OPEN, 6, bar=TOP)
+    close(game)
+    assert sold(game) == []
+
+
+@pytest.mark.parametrize("bar", [TOP, (None, None, None)], ids=["the first page", "the scroll bar not read"])
+def test_a_list_of_which_one_page_was_seen_makes_no_sale(tmp_path, bar):
+    """Criterion 20: LeafPeek was started again while the shop was stocked, and the other page was not seen since."""
+    path = tmp_path / "shops.sqlite"
+    first, end = [EIGHT[0], opal(100), *EIGHT[2:6]], [EIGHT[6], opal(60)]
+    game = Game(Store(path))
+    look(game, first, STOCKING, bar=TOP)
+    game.store._db.close()
+    game = Game(Store(path), now=game.now + 5)
+    look(game, first, OPEN, 6, bar=bar)
+    close(game, 120)
+    look(game, end, OPEN, 6, bar=END)
+    close(game)
+    assert sold(game) == []
+    game.analyzer.close()
+
+
+@pytest.mark.parametrize("then", [[], [row("Ruby", 700)]], ids=["gone", "another item"])
+def test_a_row_taken_back_as_the_shop_opens_is_dropped_though_the_first_page_was_not_seen(then):
+    """Criterion 13: its place shows that it is gone, also where the list is not known whole."""
+    game = Game()
+    look(game, [EIGHT[6], opal(100)], STOCKING, bar=END)
+    look(game, [EIGHT[6], *then], OPEN, 30, bar=END)
+    assert "Opal" not in {name for name, *_ in listed(game)} and prices.own_last(game.store, "G").low == 106
+
+
+def test_a_sold_row_is_kept_beside_the_one_that_is_stored_0_times():
+    """Criterion 13: a sold row has none in stock either."""
+    gone = row("Opal", 800, 0, sold=True)
+    game = Game()
+    look(game, [EIGHT[6], gone], STOCKING, bar=END)
+    look(game, [EIGHT[6], gone], OPEN, 30, bar=END)
+    assert game.store._db.execute("select sold, rows from listings where name = 'Opal' order by sold").fetchall() == [(0, 0), (1, 1)]
+
+
+def test_rows_of_a_page_not_seen_again_since_have_a_last_price():
+    """Criterion 13: also where a row put up later leaves open whether that page is still as it was."""
+    game, end = Game(), [opal(100), opal(60)]
+    one_by_one(game, [*EIGHT[:6], *end])
+    look(game, end, OPEN, 30, bar=END)
+    assert [prices.own_last(game.store, name).low for name in "ABCDEF"] == [100, 101, 102, 103, 104, 105]
+    assert [one["name"] for one in game.store.items(0)] == ["Opal"]
+
+
+def test_the_last_row_taken_back_just_before_the_opening_is_not_in_the_record():
+    """Criterion 13: the whole list was read since, and it is not there."""
+    game = Game()
+    look(game, [GARNET, opal(100)], STOCKING)
+    look(game, [GARNET], OPEN, 30)
+    assert listed(game) == [("Garnet", 2, 1)] and prices.own_last(game.store, "Opal") is None
+
+
+TOPAZ = row("Topaz", 700, 2)
+
+
+@pytest.mark.parametrize("first_read", [OPEN, NOT_KNOWN])
+@pytest.mark.parametrize("how", [70, 4000, "killed", "killed at once"])
+@pytest.mark.parametrize("stocked", [[], [TOPAZ], [TOPAZ, opal(60)], [opal(60, 900)]], ids=["empty", "another item", "the same", "another price"])
+def test_an_opening_that_was_missed_makes_no_sale(tmp_path, stocked, how, first_read):
+    """Criterion 21: the shop was seen being stocked, and the next time it is open, however long after and whether or not LeafPeek ran on."""
+    path = tmp_path / "shops.sqlite"
+    game = last_shop(store=Store(path))
+    look(game, stocked, STOCKING, 1 if how == "killed at once" else 20)
+    if isinstance(how, int):
+        close(game, how)
+    else:
+        game.store._db.close()
+        game = Game(Store(path), now=game.now + 20)
+    assert visits(game) == 1
+    look(game, [TOPAZ, opal(60)], first_read, A_MINUTE + 5)
+    assert visits(game) == 2 and sold(game) == []
+    look(game, [TOPAZ, opal(50)], OPEN)
+    assert sold(game) == [("Opal", 10)]
+    close(game, 120)
+    look(game, [TOPAZ, opal(45)], OPEN)  # the opening was seen, so this is no other one
+    close(game)
+    assert sold(game) == [("Opal", 10), ("Opal", 5)]
+    game.analyzer.close()
+
+
+def test_a_kill_after_a_missed_opening_brings_no_comparison_back(tmp_path):
+    """Criterion 21: that the shop was stocked is forgotten only with the opening's record."""
+    path = tmp_path / "shops.sqlite"
+    game = last_shop(store=Store(path))
+    look(game, [TOPAZ], STOCKING)
+    for _ in range(3):  # each time before the button read
+        game.store._db.close()
+        game = Game(Store(path), now=game.now + 20)
+        look(game, [TOPAZ, opal(60)], NOT_KNOWN)
+    look(game, [TOPAZ, opal(60)], OPEN, 1)
+    game.store._db.close()
+    game = Game(Store(path), now=game.now + 20)
+    assert game.store.stocked == set()
+    look(game, [TOPAZ, opal(50)], OPEN)
+    close(game)
+    assert sold(game) == []  # the record of that one picture has no row yet, so the sale is missed
+    game.analyzer.close()
+
+
+def test_that_a_shop_is_being_stocked_is_stored_and_counts_nowhere(tmp_path):
+    """Criterion 21: no visit, no listing, no price, and nothing that is shown is built anew."""
+    game = last_shop(store=Store(tmp_path / "shops.sqlite"))
+    before = game.store.counts(), game.store.listing_count(), game.store.changes, prices.own_last(game.store, "Opal")
+    look(game, [TOPAZ, opal(60, 900)], STOCKING, 60)
+    close(game)
+    assert (game.store.counts(), game.store.listing_count(), game.store.changes, prices.own_last(game.store, "Opal")) == before
+    assert game.store._db.execute("select * from stocked").fetchall() == [(ME, None)]
+    game.analyzer.close()
+
+
+def test_a_database_from_before_the_table_is_used_and_one_with_it_is_read_only(tmp_path):
+    """Criterion 21."""
+    path = tmp_path / "shops.sqlite"
+    game = last_shop(store=Store(path))
+    game.store._db.execute("drop table stocked")
+    game.analyzer.close()
+    reading = Store.read_only(path)
+    assert reading.stocked == set() and reading.counts()[0] == 1
+    reading.close()
+    game = Game(Store(path), now=game.now + DAY)
+    look(game, [opal(60)], STOCKING)
+    game.analyzer.close()
+    again = Store(path)
+    assert again.stocked == {(ME, None)}
+    again.close()
+
+
+def test_a_shop_stocked_in_one_world_says_nothing_of_the_other(tmp_path):
+    """Criterion 21: a seller in each world is two shops."""
+    def seen(game, rows, button, world, times=3):
+        for _ in range(times):
+            state = game.state({**shop(rows, ME), "first_row_visible": True, "last_row_visible": True, "scroll_position": 0, "own_open": button}, player=ME)
+            context = {"server": world, "channel": 1, "map": None, "character": ME}
+            game.analyzer._write_all(game.analyzer.visits.see(state.values["player_shop"].value, context, game.now, game.now))
+            game.now += 0.5
+
+    game = Game(Store(tmp_path / "shops.sqlite"))
+    seen(game, [opal(100)], OPEN, "Windia")
+    close(game, DAY)
+    seen(game, [opal(30)], STOCKING, "Zenith")
+    close(game, DAY)
+    seen(game, [opal(90)], OPEN, "Windia", 30)
+    assert sold(game) == [("Opal", 10)] and game.analyzer.visits.stocked == {(ME, "Zenith")}
+    assert game.store._db.execute("select * from stocked").fetchall() == [(ME, "Zenith")]
+    game.analyzer.close()
+
+
+def test_a_locked_database_while_stocking_loses_nothing(tmp_path):
+    """Criterion 21: no visit waits then, and the opening is known all the same."""
+    path = tmp_path / "shops.sqlite"
+    game = last_shop(store=Store(path))
+    game.store._db.execute("pragma busy_timeout = 0")
+    other = sqlite3.connect(path)
+    other.execute("begin exclusive")
+    look(game, [TOPAZ], STOCKING, 1)
+    assert game.analyzer.problems(False)[-1].startswith("0 shop visits")
+    look(game, [TOPAZ], STOCKING, 4)
+    other.rollback()
+    other.close()
+    look(game, [TOPAZ], STOCKING, 30)
+    assert game.store._db.execute("select * from stocked").fetchall() == [(ME, None)]
+    close(game, 70)
+    look(game, [TOPAZ, opal(60)], OPEN)
+    assert visits(game) == 2 and sold(game) == []
+    game.analyzer.close()
+
+
+def test_two_misreadings_far_apart_cut_no_record():
+    """Criterion 9: grey between them makes the second one a first one again."""
+    game = Game()
+    look(game, [opal(60)], OPEN)
+    for _ in range(2):
+        look(game, [opal(60)], STOCKING, 1)
+        look(game, [opal(60)], OPEN, 30)
+    close(game)
+    assert visits(game) == 1
+
+
+def test_a_row_stored_0_times_is_no_item_in_older_records_and_was_not_shown():
+    """Criterion 13: in the sums of all records but the newest, and in what an earlier visit without slots is said to have shown."""
+    game = Game()
+    look(game, EIGHT[:6], STOCKING, bar=TOP)
+    look(game, EIGHT[6:], STOCKING, bar=END)
+    look(game, EIGHT[6:], OPEN, 30, bar=END)
+    close(game)
+    game.store._db.execute("delete from slots")
+    later = Visit(ME, shop([])["title"], None, None, None, game.now, game.now)
+    assert [name for name, *_ in game.store.earlier(later)[0].listings] == ["G", "H"]
+    for n in range(APART + 1):
+        game.store.write(Visit(f"Seller {n}", "", None, None, None, game.now, game.now, rows=Counter({row_of(opal(1)): 1})), True, [], {})
+    game.store._every = None  # read anew, as after a start
+    assert sorted(one["name"] for one in game.store.items(0)) == ["G", "H", "Opal"]

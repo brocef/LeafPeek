@@ -11,8 +11,9 @@ import cv2
 import pytest
 
 from chrome_like import SENDERS, STARTS, through_browser
+from conftest import owner_data_folder
 from leafpeek import extend
-from leafpeek.builtin import player_shop
+from leafpeek.builtin import player_shop, status_bar
 from leafpeek.engine.analysis import analyse
 from leafpeek.frames import data
 from test_shop_row_covered import AT, players
@@ -102,3 +103,16 @@ def test_the_opening_that_was_recorded():
     print({when: dict(found) for when, found in said.items()})
     for when, right in (("stocking", False), ("open", True)):
         assert said[when][not right] == 0 and said[when][right] >= 0.9 * said[when].total() > 0
+
+
+SHARED = owner_data_folder(data.leafpeek_folder()) / "browser-check/player-shops-20261219-123426"  # Chrome 159 on Windows
+
+
+@pytest.mark.owner_data
+@pytest.mark.skipif(not (SHARED / "400.png").exists(), reason="needs the owner's pictures from Chrome on Windows of 2026-12-19")
+def test_the_own_shop_shared_by_a_real_browser():
+    """The player's own shop while it is stocked, and once open."""
+    extensions = [status_bar.EXTENSION, player_shop.EXTENSION]  # the status bar tells that the interface is doubled
+    found = {number: analyse(cv2.imread(str(SHARED / f"{number:03}.png")), extensions, browser=True, font_set="windows")["player_shop"].value
+             for number in (*range(240, 400, 8), 399, 400)}
+    assert {number: shop and shop.own_open for number, shop in found.items()} == {**dict.fromkeys(found, False), 400: True}

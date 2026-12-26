@@ -16,7 +16,7 @@ the names font (a character the font lacks, say); a count still waiting is writt
 reading of a shop window a minute or more after the last line, so only a count made in the last minute before the last
 shop window LeafPeek reads can go unwritten. The window stays found while the pointer lights its buttons.
 In the player's own shop the button "Open Store" says whether the shop is open (grey) or still being stocked (orange); the program is told that neither is known while
-something covers most of the button, while it is lit under the mouse or pressed, and in another player's shop, which has no such button. From the window's
+something covers most of the button, and in another player's shop, which has no such button. While the button is lit under the mouse or pressed, neither is known, or, from a browser, it can say that the shop is still being stocked, which is so. From the window's
 scroll bar it also says whether the first row and the last row of the shop's whole list are among the visible ones, or
 that this is not known (when a window, or an item's own picture, covers the bar's thumb, or both of its arrows and more of it), and where the bar's thumb is, in pixels down its track (0 at the
 top to 186 at the bottom), or that this is not known. The thumb is also read through an item's description that lies over it, and while the mouse is on it or holds it. A list too short to scroll, of six rows or fewer, is known by its grey arrows: its first and last rows
