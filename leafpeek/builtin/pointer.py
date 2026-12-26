@@ -66,6 +66,12 @@ BROWSER_FORMS_ONLY_UNCOVERED = True
 # instead of searching them (`finds`). False searches every window alone, as before work item
 # 2026-12-14-one-pointer-finder-per-frame-shared-by-slots-shop-rows-descriptions-covered-dot-and-the-level-reader.
 SHARE_THE_POINTER = True
+# An item being dragged is drawn at half strength beside the hand, which is closed then: down and across from the hand's picture to the item's, as measured in
+# 32 pictures of the owner's Windows recording of 2026-12-22 (-5 and -4 down, -5 across, by the item). Its place is taken `AROUND` wider on every side.
+DRAGGED, AROUND, CARRIES = (-5, -5), 2, ("closed", "closed-thumb-out")
+# How many columns left and right of the inventory's window a hand is looked for whose item reaches a slot. With fewer than these, some places of the hand have
+# fewer than HAND_SEEN of its pixels in sight while its item lies over a count; with these none has. Both are inside the inventory's own frame.
+BESIDE = (4, 16)
 _WHOLE = object()  # the key of the note (`leafpeek.extend.Frame.notes`) of the pointer found in a picture: form, top, left
 
 
@@ -145,9 +151,10 @@ def _near(area: np.ndarray, colour: tuple[int, int, int], limit: int) -> np.ndar
     return cv2.inRange(area, low, high)
 
 
-def hand_over(area: np.ndarray) -> np.ndarray | None:
+def hand_over(area: np.ndarray, dragging: bool = False) -> np.ndarray | None:
     """Where the pointer's hand is over this area (blue, green, red), as a true/false mask of its size, or None when it is not:
-    the form placed where `finds` found it (in a browser's pictures, only the best-fitting of placements that overlap), widened by a pixel all round in a browser's pictures, for the blur."""
+    the form placed where `finds` found it (in a browser's pictures, only the best-fitting of placements that overlap), widened by a pixel all round in a browser's pictures, for the blur.
+    `dragging`: an item can be dragged here, so the place of one beside a closed hand belongs to the mask too, whether or not there is one."""
     found = finds(area)
     if not found:
         return None
@@ -157,9 +164,21 @@ def hand_over(area: np.ndarray) -> np.ndarray | None:
     for name, top, left in found:
         (y0, y1), (x0, x1) = _overlap(top, height), _overlap(left, width)
         mask[y0:y1, x0:x1] |= solid[name][y0 - top:y1 - top, x0 - left:x1 - left]
+        if dragging and name in CARRIES:
+            first, before = top + DRAGGED[0] - AROUND, left + DRAGGED[1] - AROUND
+            mask[max(0, first):max(0, first + SIZE + 2 * AROUND), max(0, before):max(0, before + SIZE + 2 * AROUND)] = True
     if from_browser():
         mask = cv2.dilate(mask.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
     return mask
+
+
+def hand_dragging(pixels: np.ndarray, top: int, left: int, height: int, width: int) -> np.ndarray | None:
+    """`hand_over` for a window at this place of the picture over whose sides an item can be dragged. The item reaches in from a hand that is outside the
+    window but for a few pixels, so the hand is looked for `BESIDE` the window too: no further, since what moves behind it would be searched anew each time."""
+    before, after = min(BESIDE[0], left), min(BESIDE[1], pixels.shape[1] - left - width)
+    mask = hand_over(pixels[top:top + height, left - before:left + width + max(0, after)], dragging=True)
+    mask = None if mask is None else mask[:, before:before + width]
+    return mask if mask is not None and mask.any() else None
 
 
 def solid(form: str) -> np.ndarray:

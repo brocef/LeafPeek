@@ -53,7 +53,8 @@ class Slot:
     id: int | None = None  # the game's ID; None when several items have the name (docs/game-data.md)
     empty: bool = False
     place: tuple[int, int, int, int] | None = field(default=None, compare=False)  # x, y, width and height in the window, in pixels of the interface
-    # Only for a slot that is neither empty nor named: True when the pointer's hand is over it, False when it is in plain view but its
+    # Only for a slot that is neither empty nor named: True when the pointer's hand is over it, or a closed hand is so near that an item it
+    # drags would be (`pointer.DRAGGED`), whether or not it drags one; False when it is in plain view but its
     # item could not be named (it is not known or, in a browser's pictures, looks too much like another item, which a cooldown's band makes
     # more likely), None when neither is certain (`unnamed`). Compared, since the game state keeps the older of two equal values.
     covered: bool | None = None
@@ -162,8 +163,10 @@ class InventoryReader(Reader):
     def read(self, area: np.ndarray) -> dict[str, Reading]:
         places = [(FIRST[0] + c * PITCH[0], FIRST[1] + r * PITCH[1]) for r in range(ROWS) for c in range(COLUMNS)]
         tab = _tab(area)
-        over = pointer.hand_over(area)  # once for the window; each slot gets its part
         frame = _frame()
+        place = None if frame is None else frame.place(area)
+        # once for the window; each slot gets its part. Where the picture round the window is not known, only the window is searched
+        over = pointer.hand_over(area, dragging=True) if place is None else pointer.hand_dragging(frame.pixels, *place, *area.shape[:2])
         start = None if frame is None else frame.start
         found = []
         for x, y in places:
