@@ -594,7 +594,8 @@ ENLARGED = [(w, h) for w, h in status_bar.GAME_SIZES if h > 768 and h != 1536]  
 @pytest.mark.parametrize("size", ENLARGED, ids=lambda size: f"{size[0]}x{size[1]}")
 def test_default_is_found_in_a_browser_s_picture_of_a_window_with_its_title_bar(size, rows):
     score, at = status_bar.other_scale(_with_title_bar(_default_window(*size), rows))
-    assert score > 0.95 and at.scale == size[1] / 768
+    # Within one row: a window one row taller has the same badge, pixel for pixel, and only the score's last digits, which differ between computers, choose
+    assert score > 0.95 and abs(at.scale * 768 - size[1]) < 1.01
 
 
 @pytest.mark.parametrize("size, rows, dots", [((1920, 1080), 28, 1), ((1920, 1080), 28, 2), ((1920, 1200), 31, 1), ((2560, 1440), 32, 1)])
