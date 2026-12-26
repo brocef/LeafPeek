@@ -9,5 +9,6 @@ removed: []
 taxonomy:
   new:
     - leafpeek.taxonomy/game-state/whereabouts
-  changed: []
+  changed:
+    - leafpeek.taxonomy/market-value
   removed: []

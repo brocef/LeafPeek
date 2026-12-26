@@ -1,8 +1,14 @@
 ## New
 
 - LeafPeek knows the world you play in, Windia or Zenith. It reads it when you choose a world and a channel, and keeps it until you log out. For this LeafPeek must be running before you log in, with the game at 1366 × 768. It does not read it at any other size
-  yet. Nothing that comes with LeafPeek uses the world yet, but the Debugger tells when it becomes known.
+  yet. The Debugger tells when it becomes known.
 - The log also says which channel you chose at login, when LeafPeek could tell. It is often not known for the channels 3 to 6 and 11 to 14, since the game's box "Connecting to server" lies over them.
+
+## Changed
+
+- The Market Analyzer keeps the worlds apart. The prices it shows are of the world you are on, since you cannot buy in the other one. While it does not know your world, it shows those of the world in which you last visited a shop with the world known.
+- A shop that you visited before this version goes on with its earlier visits, its noticed sales and the pieces you hovered, whether the world was known then or not. Two sellers of the same name in Windia and in Zenith are now two shops.
+- Shops you visited before this version have no world on record. Until you see such a seller again with the world known, their prices count in both worlds. So if you trade in Windia and in Zenith, prices can still be mixed for some days.
 
 ## For plugin authors
 

@@ -60,6 +60,11 @@ Once 3 other shops had sold such a piece, its row shows the percent and the mark
 it sold for: `DEX 6, 7 left` and `2 shops sold 320K-410K`. `clean, average` is a piece with the usual main stats and all its enhancements left; below any other piece stands what that one goes for: `clean, average: sold 15,000`. In your own shop, what shops ask for such pieces is shown too: `DEX 7, 7 left` and `880K, market listed 1.00M`.
 Equipment that takes no scrolls is priced by its name, like other items. A name that different items share, such as Leaf, gets only the recorded price and `market -`, and so does equipment you did not hover. What is shown beside a row needs `--overlay`.
 
+**Each world has its own prices.** All prices on the game and on the web page, your own last price too, are from the world you are on, Windia or Zenith. LeafPeek reads that when you choose a world and channel, so start it before you log in.
+While it does not know your world, it shows the prices of the world in which you last visited a shop with the world known.
+A shop that it visited without knowing the world counts for the world in which it saw that seller at another time. If it never did, the shop counts in both, and if it saw that name in both worlds, in none.
+The list of recorded items names those of both worlds, and the newest listings are of both.
+
 Each of these can be hidden: open Settings on the game, choose the Market Analyzer, and turn off Deals, Values, Own prices or Checks. Its web page and its records stay the same.
 
 Its card on the game says how much is recorded, `85 shop visits, 426 listings kept`, and in another player's shop how many deals there are: `ShopSeven's shop: 2 good and 2 bad deals`.

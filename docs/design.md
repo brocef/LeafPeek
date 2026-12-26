@@ -2547,8 +2547,17 @@ at once are both given, the lowest and the highest; a price changed below the li
 recorded again, since nothing stored says which is newer. The web page always shows it, or why there is none. On the game it stands beside other
 players' rows on a line below the percent (after it, where two lines do not fit), which never gives way to it, in the look's colour for the player's own, with its age; the overlay's
 switch "Own prices" hides it. Equipment that needs a hover gets none, since a shop row does not show stats, and on the game
-neither does a name of different items. The prices are not kept apart by server, as no server is read yet. Work item
+neither does a name of different items. It is of the world whose prices are shown (below). Work item
 2026-12-19-market-analyzer-remember-the-last-price-the-player-listed-an-item-for-and-show-it-on-the-web-page-and-on-the.
+
+**The worlds' markets are kept apart** (decided 2026-12-25). The core offers the world as `server` (7.4), but no visit from before has one, nor any of a day on which LeafPeek was started after the game. `worlds.py` alone says for which world a visit counts:
+its own, or else the only one in which its seller was ever seen. It stays unknown where the seller was seen in none, or in two; in the second case those visits are a shop of their own. This is worked out while reading, so no stored visit is changed and an older LeafPeek still
+opens the database. It decides what are visits of one shop, for noticed sales, for sold pieces and for checks taken over. An open visit, or one that ended less than a minute ago, takes the world when it becomes known and goes on.
+
+A price is of one world: the one the player is on, or, while that is not known, the one of the last visit that has one. It counts the visits that count for that world and those of sellers never seen in a known one, and leaves out all others. The store does this where it gives its rows
+(`Store.listings` and the four readings beside it), so all that works out a price goes by the seller alone. What is kept of a price has the world beside it. The list of recorded items and the newest listings are no prices and stay whole. While no visit has a world, all is as it was.
+A player who trades in both worlds sees the visits from before in both, until they are too old to count or their seller is seen again. Work item
+2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session.
 
 **A stack of throwing stars has one price, however many stars it holds** (the owner, 2026-12-25: "A stack of 100 kumbis should be considered equivalent to a stack of 1 when it comes to price"). Stars are always sold as an
 entire stack, so a row's price is the price of the stack, for every item with a number from 2070000 to 2079999. `stacks.py` alone says so, and all that works out a price for one, stock or sales asks it. Other goods sold in bundles have
