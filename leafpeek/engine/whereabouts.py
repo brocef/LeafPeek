@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from leafpeek.builtin.world_channel import Seen
+from leafpeek.builtin.world_channel import Seen, box_over
 from leafpeek.engine.inputs import Observation
 from leafpeek.platform.base import CaptureReason
 
@@ -47,7 +47,7 @@ class Whereabouts:
         self._ring: int | None = None
         self._rings = 0
         self._sure = False  # the ring was seen together with the box, or in enough new pictures
-        self._box = False  # the last picture of the channels showed the box
+        self._box = False  # the last picture of the channels showed the box, and not over a part of the ring
         self._last = 0.0  # when that one was taken
         self._gone = False  # the channels' scroll is gone, and it went in time
 
@@ -126,7 +126,9 @@ class Whereabouts:
         if shown.ring is not None:
             self._rings = max(1, self._rings + new)
             self._sure = self._sure or shown.connecting or self._rings >= TWICE
-        self._box, self._last = shown.connecting, seen.time
+        # A ring that the box hides in part gets no more time than one without the box, so that a refusal and another choice never fit in
+        self._box = shown.connecting and not (shown.ring is not None and box_over(shown.ring))
+        self._last = seen.time
 
     def _leave(self, time: float) -> None:
         """The characters came at this time: what of the choice cannot have changed since the last picture of it."""

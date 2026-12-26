@@ -6,7 +6,8 @@ Subject:
 Gaps: 'Only on "Select a world/channel", with LeafPeek running before the login, the
   game at 1366 x 768 and the world Windia or Zenith. The channel is not offered to
   plugins and displays: a player can change it in the game, and how that looks was
-  never recorded, so only the log names the one chosen at login. Channels 3 to 6 and
-  11 to 14 lie under the box "Connecting to server" and are known only when no picture
-  shows it. Never seen on Windows at this size, nor in a real share from a browser,
-  where at 2 pictures a second about half of the logins give a channel.'
+  never recorded, so only the log names the one chosen at login. Channels 3 to 6
+  lie under the box "Connecting to server" and are known only when no picture shows
+  it. Never seen on Windows at this size, nor in a real share from a browser,
+  where at 2 pictures a second about half of the logins give a channel, and
+  none into channels 3 to 6 or 11 to 14.'

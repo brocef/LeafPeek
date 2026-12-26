@@ -12,7 +12,7 @@ from leafpeek.frames import pictures
 
 PAPER, SKY = (160, 210, 250), (250, 140, 90)  # blue, green, red
 RED, BOX = (20, 30, 178), (190, 215, 230)
-COVERED = {3, 4, 5, 6, 11, 12, 13, 14}  # the channels whose ring lies under the box "Connecting to server", wholly or in part
+COVERED = {3, 4, 5, 6}  # the channels whose ring the box "Connecting to server" hides but for a twelfth at most
 BOOK = book()
 
 
@@ -63,7 +63,8 @@ def channels(ring=None, box=False, world="Windia", last=None, hand=None, labels=
             solid = pointer[..., 3] > 0
             made[y + hand[1]:, x + hand[0]:][:32, :32][solid] = pointer[..., :3][solid]
     if box:
-        made[302:452, 562:806] = BOX
+        x, y, width, height = w.BOX
+        made[y:y + height, x:x + width] = BOX
         _paste(made, w.CONNECTING, w.CONNECTING_IN_FILE)
     return made
 

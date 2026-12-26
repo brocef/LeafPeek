@@ -648,6 +648,7 @@ capture and 2 where a page in a browser takes the pictures and reads them there.
 
 - **It is a most.** The engine asks for a picture when it is done with the last one, so a slow computer reads fewer, each new, and none waits.
 - **A change holds from the next picture on,** without a restart.
+- **One exception:** while "Select a world/channel" is shown, LeafPeek's own capture takes up to 8 a second (6.5). The setting stays as it is.
 - **It exists only where it can be kept:** on a host whose input sets its own pace (`FrameInput.usual_rate`, `set_rate`), and on a `DrivenHost`, whose
   program takes the pictures and reads the number from `core_settings` or the view. Not for a recording, `leafpeek host-process` or
   `leafpeek browser-app`, where the sender sets the pace. So a server's player cannot raise it there.
@@ -1151,7 +1152,17 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   - **Four labels** at 0.97 or more, each in its own place, prove that the channels stand where they are known to. Without them no ring is read.
   - **The ring** around the chosen channel is one drawing of 602 red pixels. The ringed cell had 0.93 of them or more, also under the pointer's hand and in pictures made like a browser's, and any other cell 0.18 at most. 0.85 is asked for, with no other
     cell above 0.4. The channel must exist: a later one's label is there, or its own beside the ring, which hides the letter C.
+  - **Under the box** only the pixels beside it are asked for, by the same limits. At channels 11 to 14 it leaves 409 to 426 of the 602, of which the ringed cell had 0.95 or more and any other 0.27 at most. At 3 to 6 it leaves 50 at most,
+    so no ring is read there. A hidden label proves nothing: in a world that ended with one of these four, the channel would stay unknown.
   - Which channel counts, and for how long, is in 7.4.
+  - **More pictures while it is shown** (part D of the same item). At 4 a second a double click can leave the ring in one picture, or in none. So LeafPeek's own capture, on a Mac and on Windows, then takes up to 8 a second (`CHANNEL_RATE`).
+    - The engine asks its input for it once, when a picture's sign begins to say "Select a world/channel", and ends it once, with the first picture that shows something else (`FrameInput.hurry`). It holds for the very next picture.
+    - It also ends with a window that is gone or minimized, after 3 seconds in which pictures fail, with an error, and when LeafPeek stops. The search for a window is never hurried.
+    - The player's `pictures_per_second` is kept apart and does not change. A faster pace stays, and one chosen meanwhile holds afterwards.
+    - Pictures from a browser, from another program or from a recording keep their pace. So does `leafpeek events`, whose engine is not the one that asks for the pictures.
+    - The last 10 seconds of pictures that `leafpeek run` keeps are then twice as many: 255 MB instead of 129, never more, since nothing is read at a larger size.
+    - A Mac takes 60 to 110 ms for a picture as a rule, so there is little time left over, and a slow one makes them fewer.
+    - Nothing else that counts pictures does anything here, since no panel is in sight: held changes, learned items and deaths need the values of the game itself.
 - **Party list** (**planned, not built**, work item `2026-12-06-read-the-party-size-from-the-party-list`): party size.
 
 ### 6.6 Observation and group checks
@@ -1537,7 +1548,9 @@ identifier.
 - **What is chosen** counts with the first picture whose sign says "Select a character". The channel's ring must have been seen in one picture together with the box "Connecting to server", or in two new pictures in a row. Every picture of the channels
   after that must show the same world and the same ring. The characters must come within 1.25 seconds of the last one, or within 0.35 when that one had no box, since the player could have clicked another channel in between. The world alone counts when the
   last two pictures of the channels showed it, no more than 1.25 seconds before.
-- **Channels 3 to 6 and 11 to 14** lie under the box, wholly or in part. They are known only when no picture catches the box.
+- **Channels 3 to 6** lie under the box. They are known only when no picture catches it, and more pictures catch it more often.
+- **Channels 11 to 14** are read beside the box, but the characters must then come within 0.35 seconds and not 1.25. In 1.25 the game could refuse, and the player choose another channel, while no pictures come. So at 2 pictures a second, as from a browser,
+  they stay unknown.
 - **Both end** with the login's sign, the channel screen, a window that is gone or another one, and more than 1.25 seconds of pictures of a size at which these screens are not known: the player could then log out unnoticed. Fewer count as no pictures, since on a Mac a window has such sizes while it is being minimized and restored.
 - **A change of character** leads from the game over black pictures to "Select a character", and never over the channels (seen twice, by one player). It keeps the world and ends the channel. When pictures were missing for more than 1.25 seconds on the way, it ends both.
 - **Without pictures** the channel ends after 1.25 seconds. In play the world ends 5 seconds after the last picture that shows the game. From the characters until the game is seen it ends after 1.25 too: "Back", another world and the characters

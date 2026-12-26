@@ -16,7 +16,7 @@ from leafpeek.platform.base import CaptureReason
 
 PIXELS = np.zeros((1, 1, 3), np.uint8)  # the reader's answer is given beside it
 SOME = Parts(None, False, {})
-COVERED = {3, 4, 5, 6, 11, 12, 13, 14}
+COVERED = {3, 4, 5, 6}
 LAST = {"Windia": 40, "Zenith": 10}
 
 
