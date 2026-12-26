@@ -690,7 +690,27 @@ def test_the_log_says_when_the_channel_could_not_be_told(shown, caplog):
 def test_the_log_says_once_that_a_world_is_not_known(shown, caplog):
     for _ in range(2):
         shown.show(grid(world="Broa"), grid(world="Broa"), COMING, CHARACTERS, GAME)
-    assert shown.told == [] and len([m for m in caplog.messages if "does not know this world yet" in m]) == 1
+    assert shown.told == [] and len([m for m in caplog.messages if NOT_KNOWN in m]) == 1
+
+
+NOT_KNOWN = "does not know this world yet"
+
+
+def test_the_log_does_not_say_so_when_a_picture_reads_the_name(shown, caplog):
+    """In the first real login something covered the name for one picture, 18 seconds before it was read."""
+    shown.show(LOGIN, grid(world="Broa"), grid(), grid(world="Broa"), COMING, CHARACTERS, GAME)
+    assert not [m for m in caplog.messages if NOT_KNOWN in m]
+    shown.show(LOGIN, grid(), ROLLED, grid(world="Broa"), LOGIN)
+    assert not [m for m in caplog.messages if NOT_KNOWN in m]
+
+
+@pytest.mark.parametrize("then", [COMING, CHARACTERS, LOGIN, BLACK, GAME], ids=["characters coming", "characters", "login", "black", "game"])
+def test_the_log_says_so_once_the_channels_are_gone(shown, caplog, then):
+    shown.show(grid(world="Broa"), grid(world="Broa"), ROLLED)
+    shown.engine.process(Observation(shown.now + 0.25, make_window(WIDTH, HEIGHT), BLACK, None, parts=PART))  # a part cannot tell
+    assert not [m for m in caplog.messages if NOT_KNOWN in m]
+    shown.show(then, then)
+    assert len([m for m in caplog.messages if NOT_KNOWN in m]) == 1
 
 
 def test_another_character_and_its_identity_check_keep_the_world(shown):

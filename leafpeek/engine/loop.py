@@ -168,6 +168,7 @@ class Engine:
         self._at_channels = False  # the last picture showed "Select a world/channel"
         self._hurrying = False  # the input was asked for more pictures (`_hurry`)
         self._unknown_world = False  # whether the log said that a world's name could not be read
+        self._named: bool | None = None  # whether a name was read since the channels came; None while none was looked for
         self._keep = keep_last_picture
         self._kept: KeptPicture | None = None
         self._picture_time: float | None = None  # when the newest picture was taken, on the frame input's clock
@@ -322,9 +323,13 @@ class Engine:
         shown = None if book is None else world_channel.read(book)
         if seen.pixels is not None:
             self._at_channels = fills and shown is not None and shown.screen == "channels"  # the world alone needs no more pictures
-        if shown is not None and shown.grid and shown.world is None and not self._unknown_world:
-            self._unknown_world = True
-            log.info("the world's name on the channel screen cannot be read: LeafPeek does not know this world yet, or something covers the name")
+        if shown is not None and shown.grid:
+            self._named = bool(self._named or shown.world is not None)
+        elif seen.pixels is not None and (seen.parts is None or seen.parts.places is None) and not (shown is not None and shown.scroll):  # the channels are gone
+            if self._named is False and not self._unknown_world:  # one picture without the name says nothing: something may have covered it for a moment
+                self._unknown_world = True
+                log.info("the world's name on the channel screen cannot be read: LeafPeek does not know this world yet, or something covers the name")
+            self._named = None
         where = self._whereabouts
         before = where.server
         if where.see(seen, shown, game, known, fills):
