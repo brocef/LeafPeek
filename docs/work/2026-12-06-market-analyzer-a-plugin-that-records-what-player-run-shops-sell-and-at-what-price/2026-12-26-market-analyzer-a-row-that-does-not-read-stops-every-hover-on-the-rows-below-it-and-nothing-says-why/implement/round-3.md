@@ -28,7 +28,7 @@ The same made evenings for each version, with the truth beside them. "Before" is
 | Shops of 1 to 24 rows, 33,936 places of the mouse, all rows read: checked | 33,936 | 26,124 | 33,936 |
 | The same below a row that does not read, the mouse on the text, 19,200 places | 6,400 | 6,940 | 14,120 |
 | The simulation of rounds 1 and 2, its box corrected, 3,000 shops: checks, and of a wrong piece | 5,520, 76 | 5,179, 67 | 5,664, 67 |
-| The owner's two recordings that have hovers: hovers tied to a row | 71 | 64 | 72 |
+| The owner's two recordings that have hovers: times that a hover was tied to a row (11 pieces in each version) | 71 | 64 | 72 |
 
 - **The 11 lost** are in three shops. A row was taken out, and the list's new length is now noticed although its last row does not read. The checks of the page end then, as they do on main where the last row reads. In the last line of the table but one, 7 more pictures in two shops have the same cause.
 - **The places** are each height at four columns, and each column at one height, and every third at another. Of the 5,080 not checked below an unread row, the hand or the description covers the row's text.
