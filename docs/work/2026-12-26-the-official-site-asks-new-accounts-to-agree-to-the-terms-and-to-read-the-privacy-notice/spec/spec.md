@@ -55,7 +55,7 @@ Each text is linked and opens in a new tab.
 
 ### Declining
 
-One rule, looked at when the button is pressed. It deletes with `deleteAccount` (`shared/sign-in.ts:263`).
+One rule, looked at when the button is pressed. It deletes with `deleteAccount` (`shared/sign-in.ts:263`), and is looked at inside that function: after it knows whose account it is, and before it deletes.
 
 - **With a row in `agreements`,** the account is never deleted by this button, ticked or not. The profile has "Delete my account".
 - **Without a row, and with nothing in `feedback`,** one press deletes it.
@@ -68,16 +68,21 @@ One rule, looked at when the button is pressed. It deletes with `deleteAccount` 
 | What happened | "Continue" | "No, delete my account" |
 |---|---|---|
 | Another origin, or none | 403 | 403 |
-| Nobody is signed in, and no earlier press deleted the account | the sign-in page | the sign-in page: "You were signed out before, so this press deleted nothing." |
+| An earlier press deleted the account | the sign-in page | the sign-in page with `deleted_not_here` |
+| Nobody is signed in | the sign-in page | the sign-in page: "You were signed out before, so this press deleted nothing." |
 | Another account is signed in here | `/` of that one | `/` of that one |
-| Our database does not answer, or nobody can say who is signed in | `/`: "We do not know whether your answer was saved. Try again in a minute." | `/`: "Your account was not deleted, because LeafPeek is not answering. Try again in a minute." |
+| Nobody can say who is signed in, since Supabase is away | `/`: "We do not know whether your answer was saved. Try again in a minute." | `/`: "This press deleted nothing. Try again in a minute." |
+| Our database does not answer | `/`: "We do not know whether your answer was saved. Try again in a minute." | `/`: "Your account was not deleted, because LeafPeek is not answering. Try again in a minute." |
 | The account has a row, or is not to be asked | `/` | `/` |
 | A box is missing | the page, which says which one | the page: "Tick the box first if you want to delete your account and all that you sent." |
 | A number is not the current one | the page: "The text has changed since you opened this page. Please look at it again." | – |
-| None of these | stores one row; `/`, the interface | deletes; the sign-in page with `deleted_not_here`. The same when an earlier press deleted it |
+| None of these | stores one row; `/`, the interface | deletes; the sign-in page with `deleted_not_here` |
+| The account vanishes just before the row is stored: the pointer to `players` refuses | the sign-in page | – |
 | Supabase does not answer the deletion itself | – | `/`: "We do not know whether your account is deleted. Try again in a minute." |
 
-- **Only "None of these" stores or deletes.** The two that say "do not know" may have.
+- **Only "None of these" stores or deletes.** Those that say "do not know" may have.
+- **"No" looks for an earlier deletion before it asks our database** (`shared/sign-in.ts:274`). Else "was not deleted" could be false. For the same reason it says no more than "This press deleted nothing" while Supabase is away.
+- **"We do not know whether your account is deleted" goes along to the sign-in page.** If the account is gone, `/` leads there (`app/player.ts:12`), and the sentence would be lost.
 - **`deleted_not_here`** (`shared/problems.ts`) becomes: "Your account is deleted. If LeafPeek kept something in this browser, it is still here: a button in our Privacy Policy deletes it."
 
 ### What else is refused until there is a row
@@ -121,6 +126,7 @@ The migration `0007-agreements.sql` makes one table. It points to `players`, so 
 `scripts/site/agreement.ts` holds `SINCE`, a time or nothing. `npm run site -- deploy` hands it over as it does `LEAFPEEK_VERSION` (`scripts/site/deploy.ts:95`). The sentence about agreeing on `/sign-in` carries the time in its HTML, so the command can ask any version for it.
 
 - **Before anything is sent,** it stops when `SINCE` is in the future, when a text's current number is 0 although `SINCE` is there, and when `SINCE` is later than the time that https://leafpeek.app names now. Else accounts would slip through.
+- **Only an answer 200 without the time means that the site names none.** Anything else is "could not be asked".
 - **It prints a "NOTE:"** when the site names a time and the new version has none, and when the site could not be asked.
 - **Before the domain moves, and after it,** it stops when `/sign-in` does not name exactly `SINCE`, or names a time although there is none.
 - **Its checks of `/privacy` and `/terms`** look for words that the approved texts lack (`scripts/site/ask.ts:55`, `:57`). Now they look for two marks in the HTML: the text's number, which a copy has not, and one on the link to whom to write to.
@@ -140,7 +146,7 @@ The migration `0007-agreements.sql` makes one table. It points to `players`, so 
 
 **The titles are "Terms of Service" and "Privacy Policy" everywhere** from the merge on, also on a copy.
 
-**Today's privacy text** gets what is newly kept, and that an account without an answer stays.
+**Today's privacy text** gets what is newly kept, and that an account without an answer stays. Both are worded "once we ask you to agree", so that they are true while the agreement is off.
 
 ## Acceptance criteria
 
@@ -154,7 +160,7 @@ The migration `0007-agreements.sql` makes one table. It points to `players`, so 
 6. One with a row is not deleted by `POST /agreement/decline`, ticked or not.
 7. Before agreeing, the two addresses that send answer 403 and save nothing. `/feedback/mine` and `/feedback/picture/delete` work.
 8. With our database away, an account made before `SINCE` gets the interface. One that is to be asked gets the page for that, and 503 from the two that send.
-9. Without `SINCE`, and on a copy also with it, all is as today but for the titles, and both new addresses change nothing. With a wrong time the app does not start.
+9. Without `SINCE`, and on a copy also with it, all is as today but for the titles, the sentence `deleted_not_here` and what is new in the privacy text, and both new addresses change nothing. With a wrong time the app does not start.
 10. `npm run site -- deploy` stops in each case under "Bringing it online", before the domain moves where it says so, and prints each "NOTE:". `/privacy` passes with the drafts' words about whom to write to, and not without the link.
 11. On a made-up text, the checksum changes with a letter, a link's address, a section's number, the box, or a paragraph cut in two, and not with spaces, bold, or whom to write to. A wrong checksum in an entry fails a test.
 12. The version before works with the migrated database, and the rows still count afterwards.
