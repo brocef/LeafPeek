@@ -12,7 +12,7 @@ Written 2026-12-25 from `spec/spec.md`, and corrected the same day after its rev
 | D | about 8 pictures a second while the channel screen is shown | part A | by itself |
 | B | the change-channel window, and `channel` | nothing more: the recording is there, and the spec is revised | last |
 
-A, C and D are merged. The item stays open until B is done. `tasks/change-channel-windows.yaml` checks B at 2560 × 1440; B does not wait for it.
+A, C and D are merged. The item stays open until B is done. A recording of 2026-12-26 checks B at 2560 × 1440; B does not wait for it.
 
 ## Part A
 

@@ -39,8 +39,8 @@ WORKER = "web/library/reader/worker.js"  # the reader itself, built and committe
 LOCK = "pyodide-lock.json"  # Pyodide's own list of packages, by which it finds and checks them
 PYODIDE = (LOCK, "pyodide.asm.mjs", "pyodide.asm.wasm", "pyodide.mjs", "python_stdlib.zip")
 TEXT = {".css", ".json", ".py", ".svg", ".yaml"}
-# Of leafpeek/: the commands, the web pages, links that nothing in a browser needs.
-LEFT_OUT = ("tools/", "cli.py", "__main__.py", "host/web/", "tables/meowdb.json")  # and devtools/, but for --development
+# Of leafpeek/: the commands and the web pages.
+LEFT_OUT = ("tools/", "cli.py", "__main__.py", "host/web/")  # and devtools/, but for --development
 # Of leafpeek/platform/ these alone. The rest takes pictures of the screen or draws on it, also in a file that is new there.
 OF_PLATFORM = ("__init__.py", "base.py", "posix.py")
 VERSION = r"[0-9A-Za-z][0-9A-Za-z._-]*-[0-9a-f]{12}"
