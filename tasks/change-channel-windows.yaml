@@ -1,7 +1,7 @@
 # A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
-# Wanted: the change-channel window at 2560 x 1440, where it was never seen, and more changes by double click. The rule for the new channel rests on two
-# changes recorded on the Mac. Opening the window again after each change tells which channel was reached. The portal right after "Cancel" must not
-# look like a change (the work item's spec, section 12 and "What stays unsure").
+# Wanted: the change-channel window at 2560 x 1440, where it was never seen, and how long the screen stays dark at a change on this computer: LeafPeek
+# takes 1.25 seconds as less than any change (the work item's spec, sections 10 and 12). Opening the window again after each change tells which channel was
+# reached. The Cash Shop's screen was never recorded; with it LeafPeek could keep the channel there (section 15).
 title: Changing the channel, at 2560 x 1440
 work: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price/2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session
 kind: recording        # recording or capture
@@ -11,4 +11,4 @@ seconds: 90            # the longest one recording lasts
 instructions: |
   With the game at 2560 x 1440:
   1. Change the channel three times by double click, and open the window again after each.
-  2. Stand in a portal, click another channel once, press Cancel and go through the portal at once.
+  2. Enter the Cash Shop and leave it again.
