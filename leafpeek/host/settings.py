@@ -518,6 +518,9 @@ class File:
         hold until it can be read, and a plugin is off, since the player may have turned it off. `sleep` is for the pauses here, if not the file's own."""
         try:
             data, error = self._read(tries, sleep)
+            if data == b"":  # a program that saves empties the file first
+                (sleep or self._sleep)(SETTLED)
+                data, error = self._read(tries, sleep)
         except held.StillHeld:
             self.held_back, stays = True, ""
             if "started" in self.values:
@@ -611,6 +614,8 @@ class File:
         if not waits:
             try:
                 data, error = self._read(held.TRIES)
+                if data == b"" != self._known:  # a program that saves empties the file first
+                    waits, self._why = True, "is empty just now"
             except held.StillHeld:
                 waits, self._why = True, HELD
         if waits:
@@ -761,9 +766,10 @@ class File:
         return self._write(render(self.title, self.settings, values, self._extras, shorten=self._worked_out).encode("utf-8"), tries, sleep)
 
     def _write(self, data: bytes, tries: int = 3, sleep: Callable[[float], object] | None = None) -> list[str]:
-        """Through a temporary file that then replaces the old one, so that a crash never leaves half a file."""
+        """Through a temporary file that then replaces the old one, so that a crash never leaves half a file. The file is looked at again just before
+        each try: what another program has saved since it was last taken in is left there, for `check` to take in."""
         temporary = self.path.with_name(f".{self.path.name}.tmp")
-        error: OSError | None = None
+        error: OSError | str | None = None
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             temporary.write_bytes(data)
@@ -772,6 +778,9 @@ class File:
         else:
             for attempt in range(tries):  # on Windows another program may hold the file open for a moment
                 try:
+                    if self._read() not in ((self._known, ""), (None, "")):
+                        error = "it was changed by another program just now"
+                        break
                     self._replace(temporary, self.path)
                     self._known, self._seen = data, _NOTHING
                     self.unsaved = frozenset()
