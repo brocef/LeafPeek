@@ -363,7 +363,8 @@ Send the file with the header `Content-Security-Policy: sandbox allow-scripts`. 
 - **For buttons of your own above every page,** such as one that stops a share, give them as `top`. They stand above the notices, and are never dimmed when the values below are old.
 - **When the library's sentence about the connection does not fit your app,** give your own as `says`: `{ text: "Checking the window", tone: "neutral", banner: false }`. It takes that sentence's place in the
   sidebar, as the heading of the pages while no game is shared, and, with `banner: true`, above every page. Without it, or with null, the library's own stands there.
-- **For a page outside `App`,** `Brand` draws LeafPeek's leaf and name, with the link to its source on GitHub.
+- **LeafPeek's version** stands in small text under its name when you give it as `version`: `version="0.2.0"`. Without one, `App` shows the version that the view's `controls` name, and where there are none it shows nothing.
+- **For a page outside `App`,** `Brand` draws LeafPeek's leaf and name, with the link to its source on GitHub. It takes `version` too.
 
 ```tsx
 <App connection={connection} look={look} route={route} go={go} href={href} foot={<a href="/about">About</a>} howToShare={<ShareButton />}>

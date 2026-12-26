@@ -53,9 +53,11 @@ type ShellProps = Account & {
   version: string;
   /** The version of the reader's files that the site gives out, or null when it has none. */
   reader: string | null;
+  /** LeafPeek's version in it, for the logo. */
+  leafpeek: string | null;
 };
 
-export function Shell({ name, signedInWith, account, part, signOutFailed, official, version, reader }: ShellProps) {
+export function Shell({ name, signedInWith, account, part, signOutFailed, official, version, reader, leafpeek }: ShellProps) {
   const hash = useSyncExternalStore(onHashChange, () => location.hash, () => null); // null on the server, which never learns it
   const page = hash === null ? null : pageAt(hash);
   const [sites, setSites] = useState(version); // the site's version, as the last news named it
@@ -112,7 +114,7 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, offici
     </>
   );
   return (
-    <App connection={sharing.connection} look={LOOK} route={typeof page === "string" ? null : page} go={(route) => { location.hash = hashFromRoute(route); }} foot={foot}
+    <App connection={sharing.connection} look={LOOK} route={typeof page === "string" ? null : page} go={(route) => { location.hash = hashFromRoute(route); }} foot={foot} version={leafpeek}
       notices={sites === version ? undefined : NEW_VERSION} says={sideBarSays(state)} howToShare={deletes ? undefined : <ShareCard sharing={sharing} state={state} />}
       top={deletes && elsewhere ? <section className="site-strip" aria-label="Deleting"><Doing deleting={deleting} state={deletingState} account={account} /></section> : leaving ? <LeaveCard sharing={sharing} leaving={leaving} handsOver={state.handsOver} /> : stage === "reading" || stage === "ended" ? <ShareStrip sharing={sharing} state={state} overlay={page === "overlay" || stage !== "reading" ? null : stripSays(overlayNow)} /> : undefined}>
       {writes && <FeedbackPage feedback={feedback} state={feedbackState} part={part} />}

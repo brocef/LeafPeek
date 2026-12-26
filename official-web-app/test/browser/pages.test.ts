@@ -383,6 +383,44 @@ it("the sign-in page and a page that is not there lead to the privacy notice, an
   await page.waitForURL(SIGN_IN);
 });
 
+it("LeafPeek's version stands under the logo, where the site has a reader, and moves nothing", async () => {
+  const versions = () => page.locator(".lp-version").allInnerTexts();
+  /** Where the logo's parts and what follows it are, and how much wider than the window the page is. */
+  const places = () => page.evaluate(() => {
+    const at = (chosen: string) => { const { left, right, top, bottom } = document.querySelector(chosen)!.getBoundingClientRect(); return { left, right, top, bottom }; };
+    return { mark: at(".lp-brand-mark"), source: at(".lp-source"), next: at(".lp-brand + *"), wider: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+  });
+  const page = await context.newPage();
+  await using other = await Server.start(database.address, { SUPABASE_URL: between.address, LEAFPEEK_READER_VERSION: "0.2.0-0123456789ab" });
+  const { port } = front;
+  const both = async (path: string, there: () => Promise<void>) => {
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 700 });
+      front.port = port;
+      await page.goto(HOME + path);
+      await there();
+      expect(await versions()).toEqual([]);
+      const without = await places();
+      front.port = Number(new URL(other.address).port);
+      await page.goto(HOME + path);
+      await there();
+      expect(await versions()).toEqual(["Version 0.2.0"]);
+      expect(await places()).toEqual(without);
+      const line = (await page.locator(".lp-version").boundingBox())!;
+      expect(line.y + line.height).toBeLessThanOrEqual(without.next.top);
+      expect(line.x + line.width).toBeLessThanOrEqual(without.source.left);
+    }
+  };
+  try {
+    for (const [path, name] of [["sign-in", "Sign in"], ["privacy", "Privacy"], ["nowhere", "There is no such page"]] as const) await both(path, () => heading(page, name));
+    front.port = port;
+    await signIn(page);
+    await both("", () => isSignedIn(page));
+  } finally {
+    front.port = port;
+  }
+});
+
 it("the page of the licences names each part of the reader's list, and leads to the texts also when the list does not come", async () => {
   const folder = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
   const part = (name: string, more = {}) => ({ name, version: `1.0 of ${name}`, licence: `Licence of ${name}`, in: ["a.whl"], source: `https://example.org/${name}`, ...more });

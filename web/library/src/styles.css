@@ -175,6 +175,10 @@
 .lp-brand { display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s4) var(--s5); font-size: var(--type-title-size);
   font-weight: var(--type-display-weight); }
 .lp-brand-mark { width: var(--s6); height: var(--s6); border-radius: var(--leaf-mark); background: var(--good); flex: none; }
+/* The version stands in the free space under the name and takes none of its own, so nothing moves when it arrives after the page is drawn. */
+.lp-brand-name { position: relative; }
+.lp-version { position: absolute; top: 100%; left: 0; margin-top: calc(-1 * var(--s3)); color: var(--lichen);
+  font: var(--type-caption-weight) var(--type-caption-size)/var(--type-caption-line) var(--face); white-space: nowrap; }
 .lp-brand .lp-source { display: flex; margin-left: auto; padding: var(--s2); border-radius: var(--leaf-btn); color: var(--lichen); }
 .lp-brand .lp-source:hover { background: var(--understory); color: var(--vellum); }
 .lp-source svg { width: var(--s6); height: var(--s6); fill: currentColor; }
