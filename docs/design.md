@@ -1150,9 +1150,9 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   in plain sight or through the box. What fits neither says nothing. All 187 places compete, and one is taken only when enough pixels speak for it, hardly any against it, every other place fits clearly worse, and the track shows in each column beside the thumb, by which another window's bar is told apart.
   It also knows the thumb held by the mouse, and with the mouse on it. **Decided:** it never picks the nearest of the known places, nor uses the rows or the page before: that would be a guess that looks like a reading. A list too short to scroll is still known by a grey arrow in plain sight only.
 - **The window "Change Channel"** (decided 2026-12-25, part B of the work item below; `leafpeek/builtin/change_channel.py`): the world in its head, and the channel the character is on. It is always read, since nothing else tells the channel in play. It is found by its title anywhere in the picture.
-  - **The current channel** is the one dark cell. Without a dark one it is the one blue cell, if each of the other 39 is seen to be plain or lighter. Otherwise nothing is read: when the player chooses another channel, that one turns blue and the current one dark, so a covered cell may be the dark one.
+  - **The current channel** is the one dark cell. Without a dark one it is the one blue cell, if each of the other 39 is seen to be plain. Otherwise nothing is read: when the player chooses another channel, that one turns blue and the current one dark, so a covered cell may be the dark one, and so may a lighter one, under the mouse. How the game draws the dark one there was never seen.
   - **A window that does not read changes nothing,** such as one with an unknown name in its head. Zenith's was never seen, so it counts as one.
-  - From a browser two new pictures must agree. It is read only at the sizes at which the login screens are known too, since the channel would be lost again at once at any other.
+  - From a browser two new pictures must agree. There the title is searched for only where every 16th column shows the colours of the window's two bars, which takes a fifth of the search. It is read only at the sizes at which the login screens are known too, since the channel would be lost again at once at any other.
   - The value `channel_window` is what the picture shows. Plugins should take `server` and `channel`, which hold the rules of 7.4.
 - **The world and the channel** (decided 2026-12-25, work item `2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session`; `leafpeek/builtin/world_channel.py`): read on
   "Select a world/channel", before the game. This is no panel: the engine calls it only for a whole picture that shows the book (6.3a), and only at a size where the book is known, also from a browser. In play it costs nothing; on the channel screen it takes about 0.4 ms.
@@ -1576,16 +1576,18 @@ identifier.
 
 Each picture is a look when it shows the status bar's place. It is **bright** when at least 50 pixels of the 60 rows at the bottom are 240 or more, and otherwise **dark**. Among the stored pictures with a status bar 7,612 are bright, with 544 such pixels or more, and the fading ones have none. No picture, one sent again and one sent in parts without the status bar are no look.
 
-1. **After a dark one** the channel stays only if the map's name is another one than before. The same name, or none on either side, ends it.
+1. **After a dark one** the channel stays only if the map's name is another one than before. The same name, or none on either side, ends it. When a fade has just begun, the picture can still count as bright while no name reads: then the name of the look before it counts, if that was bright too and at most 0.5 seconds earlier. It is never handed on further.
 2. **More than 1.25 seconds between two looks** end it. A change is dark for 1.52 seconds or more, so one cannot pass unseen in less.
 3. **More than 1.5 seconds since the game was last seen bright** end it. The recorded changes took 2.02 and 2.03 seconds from bright to bright, and ten portals 1.00 to 1.37. Without this rule a portal and a change beside it look like one portal.
 4. **The window** sets it, and the world too.
 
+**Before play is seen to begin,** the channel of the login ends after more than 1.75 seconds without a new picture, and after more than 2.5 without a screen before play. The first is for a browser's share that stalls and sends its last picture again, the second for a covered status bar. The world has limits of its own, above.
+
 - **Only the map's names are compared,** not the title's drawing: under the pointer's hand no name reads and the drawing differs, which kept an old channel.
-- **It is also lost though it did not change:** in the Cash Shop, with a town scroll used in that town, between two maps of one name, after a minimized game, after a death with a long black screen, with the minimap closed at a change of map, and when a share stands still for 1.25 seconds.
-- **`since`** is when one of the rules last fired, or would have, or when play began to be seen. What was seen after it was on the channel that the window shows, so the Market Analyzer gives that channel to its visits from then on.
-- **Tried** with 120,000 made-up evenings: no wrong channel in 13.1 million pictures of play. Without rule 3 there are 26,970 in 4.4 million, and with 2.5 seconds in it 3,287.
-- **One known way to a wrong channel:** a browser's share that stalls during the login, where another channel can be chosen unseen.
+- **It is also lost though it did not change:** in the Cash Shop, with a town scroll used in that town or a death that leads back to it, at a portal inside one map, between two maps of one name, after a minimized game, after a death with a long black screen, with the minimap closed at a change of map, and when a share stands still for 1.25 seconds.
+- **`since`** is when one of the rules last fired, or would have, or when play began to be seen, or when the window contradicted what was known. What was seen after it was on the channel that the window shows, so the Market Analyzer gives that channel to its visits from then on.
+- **Tried** with 120,000 made-up evenings: no wrong channel in 13.1 million pictures of play. Without rule 3 there are 26,970 in 4.4 million, and with 2.5 seconds in it 3,287. With a browser's share that often stalls, 66 of 18.6 million were wrong, all from the login.
+- **Known ways to a wrong channel:** a browser's share that stalls during the login for less than 1.75 seconds, where another channel can be chosen unseen; and something white over the bottom rows during a change, since fading pictures then count as bright.
 
 ### 7.5 Events
 

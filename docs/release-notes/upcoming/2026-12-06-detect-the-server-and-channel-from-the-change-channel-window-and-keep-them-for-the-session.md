@@ -3,7 +3,7 @@
 - LeafPeek knows the world you play in, Windia or Zenith. It reads it when you choose a world and a channel, and keeps it until you log out, also when you change your character. For this LeafPeek must be running before you log in, with the game at 1366 × 768. It does not read it at any other size
   yet. The Debugger tells when it becomes known or is lost.
 - LeafPeek also knows your channel: from the login, and from the game's window "Change Channel" whenever you open it. It keeps it while you walk from map to map. **After you change the channel, open that window once more:** nothing else in the game tells the new one, so until then LeafPeek says that it does not know it.
-  The same holds after the Cash Shop, a minimized game, and a change of map with the minimap closed. The Debugger tells when the channel becomes known or is lost.
+  Keep the mouse off the other channels' buttons for a moment, since LeafPeek does not read the channel while one of them lights up. The same holds after the Cash Shop, a minimized game, a portal that leads to the same map, a death that brings you back to the same town, and a change of map with the minimap closed. The Debugger tells when the channel becomes known or is lost.
 - The Market Analyzer notes the channel with each shop you visit. When you open the window later, the shops visited since the last possible change get it too.
 - At login the channel is mostly not known for the channels 3 to 6, since the game's box "Connecting to server" lies over them.
 - While you choose a world and a channel, LeafPeek takes up to 8 pictures a second instead of 4, so that it sees a quick double click on a channel more often. Your setting "Pictures per second" stays as it is and holds again as soon as another screen is shown.
