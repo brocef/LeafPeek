@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 
+import cv2
 import login_screens as screens
 import numpy as np
 import pytest
@@ -116,6 +117,16 @@ def test_a_longer_name_is_another_world(world, box, send):
     made[364:386, 552:556] = (15, 69, 122)  # a stroke in the name's own colour
     assert world_channel._alike(made, world_channel.NAME, world_channel.WORLDS[world]) == pytest.approx(1)
     assert read(send(made)).world is None
+
+
+@pytest.mark.parametrize("darker, known", [(50, True), (70, False)])
+def test_how_even_the_paper_beside_the_name_must_be(darker, known):
+    """The box's shadow makes it 31 darker, and a letter 100 or more."""
+    made = screens.channels(ring=27)
+    x, y, width, height = world_channel.BESIDE
+    paper = int(cv2.cvtColor(made[y:y + height, x:x + width], cv2.COLOR_BGR2GRAY).max())
+    made[y:y + height, x + 2:x + 6] = paper - darker
+    assert read(made).world == ("Windia" if known else None)
 
 
 def test_the_scroll_between_two_worlds():

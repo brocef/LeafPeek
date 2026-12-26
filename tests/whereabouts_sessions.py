@@ -1,5 +1,5 @@
 """Made-up evenings before the game and in it, to ask `Whereabouts` whether it ever names a wrong world: a simple truth of what the screen shows and
-where the player really is, and pictures of it taken at any pace, with gaps, repeats, parts and other sizes."""
+where the player really is, and pictures of it taken at any pace, with gaps, repeats, parts, other sizes and a window that is minimized."""
 
 from __future__ import annotations
 
@@ -104,6 +104,9 @@ class Evening:
         self.shows(None, 0.25, 3.0)
         for _ in range(self.random.randint(1, 4)):
             self.shows(None, 1.0, 10.0, game=True)
+            if self.random.random() < 0.1:
+                self.shows(None, 1.0, 30.0)  # something lies over the status bar
+                self.shows(None, 0.5, 3.0, game=True)
             self.shows(None, 0.25, 1.0)  # another map
         self.shows(None, 0.5, 10.0, game=True)
         self.shows(None, 1.0, 1.5)
@@ -113,8 +116,9 @@ class Evening:
         return self.characters
 
 
-def pictures(evening: Evening, random: Random):
-    """Each observation, what the reader says of it, whether it has the status bar, whether its size is known, and what is true then."""
+def pictures(evening: Evening, random: Random, stalls: bool):
+    """Each observation, what the reader says of it, whether it has the status bar, whether its size is known, and what is true then. `stalls`: a
+    browser's share gives nothing new for a while, and its page sends the last picture again each second."""
     a_second, gaps, less = random.uniform(1, 10), random.choice([0, 0.02, 0.1]), random.random() < 0.2
     sizes = random.random() < 0.1
     now, extra, at, whole, last, known, until = random.random(), 0.0, 0, None, None, True, 0.0
@@ -136,10 +140,21 @@ def pictures(evening: Evening, random: Random):
         now += random.uniform(0.8, 1.2) / a_second
         if random.random() < gaps:
             if random.random() < 0.3:  # minimized: the player can do nothing meanwhile
+                begun, moving = time, 1 / a_second
+                for step in range(int(random.uniform(0.2, 0.8) / moving)):  # as on a Mac, the window shrinks and has odd sizes
+                    time += moving
+                    yield Observation(time, None, PIXELS, None), None, False, False, true
                 for _ in range(random.randint(1, 40)):
-                    extra += 0.25
-                    yield Observation(time + 0.25, None, None, CaptureReason.MINIMIZED), None, False, True, None
                     time += 0.25
+                    yield Observation(time, None, None, CaptureReason.MINIMIZED), None, False, True, None
+                for step in range(int(random.uniform(0.2, 0.8) / moving)):
+                    time += moving
+                    yield Observation(time, None, PIXELS, None), None, False, False, true
+                extra += time - begun
+            elif stalls and not in_part and random.random() < 0.5:
+                for step in range(1, random.randint(2, 15)):
+                    yield Observation(time + step, None, PIXELS, None, True), shown if known else None, true.game, known, None
+                now += step
             else:
                 gap = random.uniform(0.2, 8.0)
                 if random.random() < 0.5:
@@ -148,14 +163,19 @@ def pictures(evening: Evening, random: Random):
                 now += gap
 
 
-def count(seed: int, sessions: int, make) -> Counter:
-    """Of so many evenings: those with a wrong world or a wrong channel (the engine logs it once, on entering), and how many pictures of play had the world."""
+def count(seed: int, sessions: int, make, stalls: bool = False) -> Counter:
+    """Of so many evenings: those with a wrong world or a wrong channel (the engine logs it once, on entering), how many pictures of play had the world, and
+    how often it was lost without need: the player was still in it, or on the way to another character."""
     found: Counter = Counter()
     for number in range(sessions):
         random = Random(f"{seed} {number}")
-        where, wrong = make(), set()
-        for seen, shown, game, known, true in pictures(Evening(random), random):
+        where, wrong, before = make(), set(), None
+        for seen, shown, game, known, true in pictures(Evening(random), random, stalls):
             entered = where.see(seen, shown, game, known)
+            if before is not None and where.server is None and (true is None or true.world is not None):
+                found["world lost without need"] += 1
+                wrong.add("world lost")
+            before = where.server
             if true is None or true.world is None:
                 continue
             if where.server not in (None, true.world):

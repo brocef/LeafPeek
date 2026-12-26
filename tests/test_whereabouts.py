@@ -27,7 +27,8 @@ from leafpeek.platform.base import CaptureReason
 
 UNKNOWN = (None, None)
 PART = Parts(None, False, {"status_bar": (0, HEIGHT - 60, WIDTH, 60)})
-SMALLER_BOOK = np.zeros((1080, 1920, 3), np.uint8)
+ELSEWHERE = np.zeros((1080, 1920, 3), np.uint8)  # a size at which these screens are not known
+PLAY_ELSEWHERE = ELSEWHERE.copy()  # the same with the status bar found
 
 
 @cache
@@ -65,10 +66,11 @@ class Player:
         window = None if number is None else replace(make_window(width, height), id=number)
         known = pixels is None or before_play.grid_known(pixels)
         shown = None
-        if pixels is not None and known and pixels is not GAME:
+        game = pixels is GAME or pixels is PLAY_ELSEWHERE
+        if pixels is not None and known and not game:
             _PICTURES[id(pixels)] = pixels
             shown = _shown(id(pixels))
-        if self.where.see(Observation(self.now, window, pixels, reason, **more), shown, pixels is GAME, known):
+        if self.where.see(Observation(self.now, window, pixels, reason, **more), shown, game, known):
             self.said.append(self.known)
         return self.known
 
@@ -422,10 +424,93 @@ def test_the_status_bar_in_a_part_is_the_game(player):
     assert switches(player)[-1] == WORLD
 
 
-@pytest.mark.parametrize("size", [SMALLER_BOOK, large(CHARACTERS)], ids=["1920 x 1080", "2560 x 1440"])
-def test_a_switch_at_a_size_without_known_places_ends_the_world(player, size):
-    player.plays().show(size)
-    assert switches(player)[-1] == UNKNOWN
+def test_the_5_seconds_begin_at_the_last_picture_of_the_game(player):
+    """A black picture just before or after a time without pictures can be the way to another world."""
+    for gap, known in ((4.5, WORLD), (4.75, UNKNOWN)):
+        player.plays().show(BLACK)
+        assert player.show(BLACK, gap) == WORLD
+        assert player.show(GAME) == known  # 5 seconds after the last picture of the game, or a quarter more
+    player.plays().show(BLACK, 4.0)
+    for _ in range(4):
+        assert player.show(BLACK) == WORLD
+    assert player.show(BLACK) == UNKNOWN
+
+
+def test_long_without_the_status_bar_and_no_picture_missing_keeps_both(player):
+    """Something covers it, or the screen stays black for long."""
+    player.plays()
+    for _ in range(100):
+        assert player.show(BLACK) == ("Windia", 27)
+    assert player.show(GAME) == ("Windia", 27)
+
+
+def test_a_map_change_with_missing_pictures_keeps_the_world(player):
+    player.plays()
+    for _ in range(3):
+        for picture, after in ((BLACK, 0.25), (BLACK, 2.0), (GAME, 0.25), (GAME, 0.25)):
+            assert player.show(picture, after)[0] == "Windia"
+
+
+def minimizes(player, back, seconds=5):
+    """Minimizes the window and restores it, with the sizes and times of `m0-interruptions-3-2026-12-02`: on a Mac it is captured while it moves."""
+    known = [player.show(np.zeros((797, 1354, 3), np.uint8)), player.fails(CaptureReason.OFF_SCREEN, 0.2)]
+    known += [player.fails(CaptureReason.MINIMIZED) for _ in range(seconds * 4)]
+    known += [player.show(np.zeros((*size, 3), np.uint8)) for size in ((652, 1039), (796, 1369))]
+    return {*known, player.show(back)}
+
+
+def test_minimizing_the_game_on_a_mac_keeps_both(player):
+    player.plays()
+    for _ in range(3):
+        assert minimizes(player, GAME) == {("Windia", 27)}
+    assert minimizes(player, BLACK) == {("Windia", 27)}
+    assert player.show(GAME) == ("Windia", 27)
+
+
+def test_minimizing_the_game_at_the_characters_keeps_what_is_known(player):
+    player.enters(grid(27, box=True))
+    assert minimizes(player, CHARACTERS) == {("Windia", 27)}
+    player.show(GAME)
+    player.show(CHARACTERS)
+    assert minimizes(player, CHARACTERS) == {WORLD}
+    assert minimizes(player, BLACK) == {WORLD}
+    assert player.show(GAME) == WORLD
+
+
+def test_minimizing_for_long_is_no_time_since_the_game(player):
+    """The player can do nothing meanwhile, so it does not count towards the 5 seconds."""
+    minimizes(player.plays(), BLACK, seconds=60)
+    assert player.show(BLACK, 1.5) == WORLD
+    assert player.show(GAME) == WORLD
+
+
+@pytest.mark.parametrize("picture", [ELSEWHERE, PLAY_ELSEWHERE], ids=["no status bar", "status bar"])
+@pytest.mark.parametrize("more", [{}, {"parts": PART}], ids=["whole", "in parts"])
+def test_a_window_that_stays_at_a_size_without_known_places_loses_the_world(player, picture, more):
+    """The player could log out and choose another world there unnoticed. The animation of a minimized window takes less than 1.25 seconds."""
+    player.plays()
+    assert [player.show(picture, **more) for _ in range(6)] == [("Windia", 27)] * 5 + [UNKNOWN]
+    assert player.show(GAME) == UNKNOWN
+
+
+@pytest.mark.parametrize("picture", [ELSEWHERE, large(CHARACTERS)], ids=["1920 x 1080", "2560 x 1440"])
+def test_at_the_characters_such_a_size_has_the_same_limit(player, picture):
+    player.enters(grid(27, box=True))
+    assert [player.show(picture) for _ in range(6)] == [("Windia", 27)] * 5 + [UNKNOWN]
+
+
+def test_a_switch_at_a_size_without_known_places_ends_the_world(player):
+    player.plays()
+    for _ in range(6):
+        player.show(PLAY_ELSEWHERE)
+    assert player.show(CHARACTERS) == UNKNOWN
+
+
+def test_a_choice_is_not_kept_over_pictures_of_another_size(player):
+    player.show(grid(27, box=True))
+    for _ in range(5):
+        player.show(ELSEWHERE)
+    assert player.show(CHARACTERS) == UNKNOWN
 
 
 def test_made_up_evenings_never_give_a_wrong_world():
@@ -452,11 +537,11 @@ def test_a_window_that_is_gone_or_another_one_ends_both(player):
     assert player.fails(CaptureReason.MINIMIZED, number=2) == UNKNOWN
 
 
-@pytest.mark.parametrize("picture", [SMALLER_BOOK, large(CHARACTERS)], ids=["1920 x 1080", "2560 x 1440"])
+@pytest.mark.parametrize("picture", [ELSEWHERE, PLAY_ELSEWHERE, large(CHARACTERS)], ids=["1920 x 1080", "with the status bar", "2560 x 1440"])
 @pytest.mark.parametrize("more", [{}, {"parts": PART}], ids=["whole", "in parts"])
-def test_one_picture_of_a_size_without_known_places_ends_both(player, picture, more):
-    assert player.plays().show(picture, **more) == UNKNOWN
-    assert player.show(GAME) == UNKNOWN
+def test_one_picture_of_a_size_without_known_places_keeps_both(player, picture, more):
+    assert player.plays().show(picture, **more) == ("Windia", 27)
+    assert player.show(GAME) == ("Windia", 27)
 
 
 @pytest.mark.parametrize("reason", [CaptureReason.TIMED_OUT, CaptureReason.FAILED, CaptureReason.OFF_SCREEN, CaptureReason.STREAM_LOST])
@@ -558,6 +643,17 @@ def test_a_switch_of_character_says_nothing_of_the_world(shown, caplog):
     assert shown.show(*[BLACK] * 6, *[CHARACTERS] * 8, UNREAD_SIGN, BLACK, BLACK, GAME, GAME).value == "Windia"
     assert shown.told == [("Windia", None)] and shown.engine._whereabouts.channel is None
     assert len([m for m in caplog.messages if m.startswith("world ")]) == 1
+
+
+def test_minimizing_the_game_on_a_mac_says_nothing_of_the_world(shown):
+    """As `minimizes` above, through the engine."""
+    shown.show(grid(27), grid(27, box=True), CHARACTERS, BLACK, GAME, GAME)
+    shown.show(np.zeros((797, 1354, 3), np.uint8))
+    for reason in [CaptureReason.OFF_SCREEN, *[CaptureReason.MINIMIZED] * 20]:
+        shown.now += 0.25
+        shown.events += shown.engine.process(Observation(shown.now, None, None, reason))
+    assert shown.show(np.zeros((652, 1039, 3), np.uint8), np.zeros((796, 1369, 3), np.uint8), GAME).value == "Windia"
+    assert shown.told == [("Windia", None)]
 
 
 def test_in_play_the_channels_are_not_read(shown, monkeypatch):
