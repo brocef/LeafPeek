@@ -568,7 +568,7 @@ def test_labels_kept_by_the_new_rule_do_not_change_the_sales():
 
 # What is drawn on the game and in the panel stays as it was before the page of UI parts (that item's criterion 2)
 
-BEFORE = Path(__file__).with_name("data") / "market-drawings.json"  # made by this file run on the code of commit 815bd44d, which has the own shop's labels and not the page; with sold rows' labels since 2026-12-22, and the two market values and the sign for too few sales since 2026-12-23, and the rows of a shop whose seller is not read since 2026-12-24, and the panel's two shorter lines since the same day
+BEFORE = Path(__file__).with_name("data") / "market-drawings.json"  # made by this file run on the code of commit 815bd44d, which has the own shop's labels and not the page; with sold rows' labels since 2026-12-22, and the two market values and the sign for too few sales since 2026-12-23, and the rows of a shop whose seller is not read since 2026-12-24, and the panel's two shorter lines since the same day, and labels that stay over a description and "?" since 2026-12-25
 
 
 def drawings():
@@ -638,7 +638,7 @@ def test_the_game_s_drawings_and_the_panel_are_as_before_the_page_of_ui_parts():
     assert list(now) == list(before)
     for what in before:
         assert now[what] == before[what], what
-    assert len([w for w in before if before[w]["shapes"]]) == 16 and any("costs" in json.dumps(before[w]["panel"]) for w in before)
+    assert len([w for w in before if before[w]["shapes"]]) == 21 and any("costs" in json.dumps(before[w]["panel"]) for w in before)
 
 
 if __name__ == "__main__":

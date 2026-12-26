@@ -10,10 +10,11 @@ from dataclasses import asdict, replace
 
 import pytest
 
+from leafpeek.builtin import descriptions
 from leafpeek.host.plugins import areas_for_plugins, plain
 from leafpeek.plugin import Area, Row, State, Text, Value
 from leafpeek.plugins.market_analyzer import prices
-from leafpeek.plugins.market_analyzer.main import BAD_FULL, BLACK, LETTER, LINE, LINE_GREY, TALL, Analyzer, _boxes, wide
+from leafpeek.plugins.market_analyzer.main import BAD_FULL, BLACK, LETTER, LINE, LINE_GREY, TALL, Analyzer, wide
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
 from leafpeek.plugins.market_analyzer.visits import Visit
@@ -292,11 +293,9 @@ def test_the_verdict_shows_below_the_description_where_the_right_has_no_room():
 
 
 def test_the_lines_do_not_touch_the_description_s_box():
-    place, hover = box_area(1, 30), Hover()
-    _, drawn = hover.twice(avenger_rows(), described(), place)
-    state = State(hover.now, {"descriptions": Value([described()], hover.now, True)}, {"descriptions": place})
-    (_, _, right, _), = _boxes(state, SHOP_AREA, [])
-    assert all(t.x >= right + 2 for t in verdict_lines(drawn, place))
+    place = box_area(1, 30)
+    _, drawn = Hover().twice(avenger_rows(), described(), place)
+    assert all(t.x >= place.x + descriptions.NARROWEST + 2 for t in texts(drawn))
 
 
 def test_the_lines_are_dropped_when_there_is_no_room_at_the_right_nor_below():

@@ -296,28 +296,24 @@ def beside(game, found, scale=1, rows=6, **settings):
     return [[d.text for d in drawn if 0 <= (d.y - 50) / scale - 156 - 40 * n < 36] for n in range(rows)]
 
 
-ALL, COVERED = ["-12%", "880, market sold 1,000", "yours 1,100"], ["-12%"]
+ALL = ["-12%", "880, market sold 1,000", "yours 1,100"]
 
 
 @pytest.mark.parametrize("scale", [1, 2])
-@pytest.mark.parametrize("found, expected", [
-    ([], [ALL] * 6),
-    ([described("Blue Avenger", 100, 250, height=60)], [ALL] + [COVERED] * 3 + [ALL] * 2),  # its box: from 37 rows above the name to 6 below what is read
-    ([described("Red Potion", 100, 260, equipment=False)], [ALL] * 2 + [COVERED] * 4),  # from 13 above, and 170 below
-    ([described("Blue Avenger", 5, 260)], [ALL] * 6),  # 230 wide: it ends at 235, before the labels at 239
-    ([described("Red Potion", 5, 260, equipment=False)], [ALL] * 2 + [COVERED] * 4),  # 282 wide
-    ([described("Red Potion", 5, 600), described("Blue Avenger", 243, 250, height=60)], [ALL] + [COVERED] * 3 + [ALL] * 2),  # the worn item's beside it
-    ([{**described("Blue Avenger", 100, 260), "place": None}], [ALL] * 6)])
-def test_no_values_or_own_price_on_a_description(scale, found, expected):
-    game = game_with(row("Opal", 1100))
-    assert beside(game, found, scale) == expected
+@pytest.mark.parametrize("found", [
+    [], [described("Blue Avenger", 100, 250, height=60)], [described("Red Potion", 100, 260, equipment=False)],
+    [described("Red Potion", 5, 600), described("Blue Avenger", 243, 250, height=60)],  # the worn item's beside it
+    [{**described("Blue Avenger", 100, 260), "place": None}]])
+def test_the_values_and_the_own_price_stay_over_a_description(scale, found):
+    """Asked by the owner on 2026-12-25; until then they were left out there."""
+    assert beside(game_with(row("Opal", 1100)), found, scale) == [ALL] * 6
 
 
 def test_no_values_on_the_verdict_below_a_description():
     """The verdict on a scrolled item is drawn as before, and the values beside the rows it lies over are left out."""
     from test_market_scroll_overlay import SHOP_AREA, Hover, avenger_rows, at, box_area, described as scrolled
 
-    rows, place = avenger_rows() + [at(n, "Red Potion", 50, category="Use") for n in (3, 4, 5)], box_area(1, 30)
+    rows, place = avenger_rows() + [at(n, "Red Potion", 50, category="Use") for n in (3, 4, 5)], replace(box_area(1, 30), width=300)  # no room at the right: the lines are below
     wide_shop = replace(SHOP_AREA, width=512)
     short = scrolled(height=30)  # so that the verdict's lines lie beside rows
 
@@ -603,11 +599,10 @@ def test_the_settings_turn_off_their_own_part_in_the_own_shop(deals, values):
     assert panel_said(drawn)[-1] == "Your shop"
 
 
-def test_the_own_shop_s_values_keep_clear_of_a_description():
-    """Criterion 8."""
+def test_the_own_shop_s_values_stay_over_a_description():
     found = [described("Blue Avenger", 100, 250, height=60)]
     drawn = labels(in_mine(game_with(), *(row("Opal", 880, count=n) for n in range(1, 7)), descriptions=(Area(100, 50, 900, 700, "", 1), found)))
-    assert [sum(0 <= d.y - 206 - 40 * n < 36 for d in drawn) for n in range(6)] == [3, 1, 1, 1, 3, 3]
+    assert [sum(0 <= d.y - 206 - 40 * n < 36 for d in drawn) for n in range(6)] == [3] * 6
 
 
 def covering(rows, *hidden, ends=()):
@@ -779,14 +774,13 @@ def test_a_sold_row_under_the_mouse_keeps_its_label_while_the_list_has_not_moved
     assert level(drawn_at(game, None, *rows[1:5], row("Opal", 1)), 0) == []  # the list may have moved
 
 
-def test_a_sold_row_s_label_gives_way_to_a_description():
-    """Criterion 7."""
+def test_a_sold_row_s_label_stays_over_a_description():
     game = game_with()
 
     def seen(*found):
         return [len(level(drawn_at(game, *[sold()] * 6, descriptions=(Area(100, 50, 900, 700, "", 1), list(found))), n)) for n in range(6)]
 
-    assert seen() == [1] * 6 and seen(described("Blue Avenger", 100, 250, height=60)) == [1, 0, 0, 0, 1, 1]
+    assert seen() == seen(described("Blue Avenger", 100, 250, height=60)) == [1] * 6
 
 
 @pytest.mark.parametrize("own", [False, True])

@@ -217,7 +217,7 @@ def test_rows_of_the_first_shop_never_stand_beside_the_second(bar, seller, title
         section = game.see(rows, bar=bar, seller=None, title=title)
         if section["title"] == "Shop open now":
             assert shown(section) == asked(rows)
-            assert [bool(some) for some in beside(game)] == [one is not None for one in rows]
+            assert all(some in ([], ["?"]) if one is None else some and some != ["?"] for one, some in zip(rows, beside(game)))
         else:  # a row reads as in the visit that is still open, and its title does too or is covered: as before this change
             assert seller and all(price in (None, there) for price, there in zip(shown(section), asked(OTHER)))
 
