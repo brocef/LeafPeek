@@ -237,6 +237,17 @@ def test_a_player_shop_s_line_under_something_is_covered(browser, line):
 
 
 @each_way
+def test_a_row_whose_name_is_covered_is_covered_also_when_its_price_reads(browser):
+    """The price reads up to its "m", and what lies over the rest of it reaches past the row; the patch over the name stays inside the row."""
+    x, y = row_at("player")
+    pixels = players("Leaf", "Apple")
+    pixels[y + 14:y + 33, x + font().advance("1 for 4,999 me") + player_shop.ROW_PEN:x + 167] = DIALOG
+    assert [r.name for r in read(pixels, browser).rows] == ["Leaf", "Apple"]
+    pixels[y + 2:y + 8, x + 8:x + 20] = DIALOG
+    assert second(pixels, browser) is True
+
+
+@each_way
 def test_a_count_under_the_hand_is_covered(browser):
     x, y = row_at("player")
     assert second(fakes.pasted(players("Leaf", "Apple"), *fakes.hand(), y + 12, x - 33), browser) is True

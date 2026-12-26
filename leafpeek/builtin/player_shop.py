@@ -8,13 +8,14 @@ lost (capture-20261208-132232). Each row has the item's picture with the bundles
 sold row is greyed and shows no stock. Its text is not smoothed, on one colour, so any other colour in a line means that the
 mouse or something else covers it. A row's line covered only where its text can no longer be is still read: its own text
 shows that it is complete when it is a name shortened with "..." (the game draws nothing after it, and no item name has two
-dots in a row), a whole "N for P mesos", or a whole name with more than `TEXT_GAP` empty columns between its last letter and
+dots in a row), "N for P m" with the whole "m" of "mesos" in sight, or a whole name with more than `TEXT_GAP` empty columns between its last letter and
 the cover (no item name has a wider gap inside it). Otherwise the row is not read (None), as in NPC shops (`shop`). Ink in
 the column just left of a cover's other colours may be the cover's own outline, one column wide (the pointer's hand has
 one), or the text's last column (an item's description box has no outline). It is first left out of the text; only when
-the line then cannot be read is it taken as text, where only a name ending in "..." or a whole price can pass. So a
-shortened name's last dot, or a price's last "s", right against a cover with no outline is read, while a whole name's last
-letter right against any cover leaves the line unread. The title (black on white) and
+the line then cannot be read is it taken as text, where only a name ending in "..." or a price can pass. So a
+shortened name's last dot, or a price's "m", right against a cover with no outline is read, while a whole name's last
+letter right against any cover leaves the line unread. A price needs no more than the "m", since nothing but "mesos" stands
+after the digits: all of them are in sight then, and the commas must stand where they belong. The title (black on white) and
 the seller's name (white, centred, on a blue that darkens down the line) are read the same way: anything but their ink and
 background, or ink at the end of their box (and, for the centred name, its start, but see `LONGEST_NAME`; for the title, anywhere in its
 last `TITLE_END` columns, as its white goes on past the part read), leaves them unread (None). A cover of exactly the background's
@@ -174,7 +175,8 @@ READ, NOT_READ, NOT_KNOWN = "read", "not_read", "not_known"
 REASONS = Reasons(parts={"row": tuple(ROW_CODES.values())},
                   facts={"row": None, "name": (READ, NOT_READ, NOT_KNOWN), "price": (READ, NOT_READ), "count": (NOT_READ,)})  # `row`: 1 is the topmost in sight
 
-PRICE = re.compile(r"(\d+) for (\d{1,3}(?:,\d{3})*) mesos")
+# A price line, of which something may cover the end: nothing but "mesos" follows the digits, so all of them are in sight once the whole "m" is
+PRICE = re.compile(r"(\d+) for (\d{1,3}(?:,\d{3})*) m(?:e|es|eso|esos)?")
 
 
 log = logging.getLogger("leafpeek")
@@ -433,7 +435,7 @@ def _line(area: np.ndarray, ink_colour: tuple[int, int, int], background: tuple[
 
 def _row_line(area: np.ndarray, ink_colour: tuple[int, int, int], background: tuple[int, int, int], price: bool) -> str | None:
     """A row's name line (or, with `price`, its price line): as `_line` when nothing covers it, "" included. With a cover (a
-    pixel of neither colour), the text before the cover when that text shows it is complete: a whole price; a name ending in
+    pixel of neither colour), the text before the cover when that text shows it is complete: a price with its "m"; a name ending in
     "..."; or a name followed by more than `TEXT_GAP` empty columns. Otherwise None, never "": a covered empty row is not the
     end of the list. Covered or not, a line whose text does not begin at `ROW_PEN` is None. A name's capital I's are put back by
     the table of items (`_decided`)."""
@@ -462,36 +464,48 @@ def _row_text(area: np.ndarray, ink_colour: tuple[int, int, int], background: tu
     # Ink right against the cover is either the cover's own outline (the pointer's hand has one, in the ink's colour) or the
     # text's last column (an item's description box has no outline, so a name's last dot can touch it). It is first left out,
     # as an outline: whatever that reads is the reading. Only when that reads nothing is it taken as text, and then only a
-    # name ending in "..." or a whole price can pass (its last ink touches the cover, so the gap rule cannot). That is safe:
+    # name ending in "..." or a price can pass (its last ink touches the cover, so the gap rule cannot). That is safe:
     # - a name: its last "." is that column, and the ink before it reads "X.." with two empty columns after each dot. In both
     #   font sets no character but "." has a column like a dot's with two empty columns round it, so those two dots are real,
     #   and as no item name holds "..", the game shortened the name there and its third dot is in exactly that column. A
     #   reading "X...." never gets here: without its last dot it reads "X...", which is accepted first.
-    # - a price: the line is always "N for P mesos", and everything but its last column is in view.
+    # - a price: the line is always "N for P mesos", and everything but the last column of its "m", or of a letter after it, is in view.
     found = _complete(ink, edge - 1, price)
     return found if found is not None else _complete(ink, edge, price)
 
 
 def _complete(ink: np.ndarray, edge: int, price: bool) -> str | None:
     """The text of the ink before column `edge`, as the font reads it (every capital I as l), when it shows that it is complete:
-    a whole price; a name ending in "..."; or a name followed by more than `TEXT_GAP` empty columns before `edge`; and when it
-    begins at `ROW_PEN`. Otherwise None, never "" (no ink there)."""
+    a price (`_covered_price`); a name ending in "..."; or a name followed by more than `TEXT_GAP` empty columns before `edge`; and
+    when it begins at `ROW_PEN`. Otherwise None, never "" (no ink there)."""
     before = ink[:, :edge]
     if not before.any():
         return None
+    last = int(np.flatnonzero(before.any(axis=0))[-1])
+    if price:
+        return _covered_price(before, last)
     found = _text(before)
     if found is None or found[1] != ROW_PEN:
         return None
     text = found[0]
-    if price:
-        return text if PRICE.fullmatch(text) else None
-    last = int(np.flatnonzero(before.any(axis=0))[-1])
     return text if text.endswith("...") or edge - last - 1 > TEXT_GAP else None
+
+
+def _covered_price(before: np.ndarray, last: int) -> str | None:
+    """What is in sight of a price line (`PRICE`) in the ink before a cover, whose last column is `last`: "N for P m", or more of it; else
+    None. The letter that the cover cuts reads as nothing, so the ink is also read without it: up to the last empty column. An "m" that
+    is cut is never read so, as it has no empty column inside it."""
+    empty = np.flatnonzero(~before[:, :last].any(axis=0))
+    for end in (last + 1, *empty[-1:]):
+        found = _text(before[:, :end]) if before[:, :end].any() else None
+        if found is not None and found[1] == ROW_PEN and PRICE.fullmatch(found[0]):
+            return found[0]
+    return None
 
 
 @dataclass(frozen=True)
 class _Texts:
-    """A row's two lines as `_row_text` gives them, and whether it is drawn as sold."""
+    """A row's two lines as `_row_text` gives them, a price without its covered end, and whether it is drawn as sold."""
 
     sold: bool
     name: str | None
@@ -548,7 +562,9 @@ def _row_covered(window: np.ndarray, row: int, over: np.ndarray | None, texts: _
         known = (colours.restored(area, _row_colours(texts.sold), NEAR_LIGHT) != colours.NO_COLOUR).any(axis=-1)
     else:
         known = np.any([(area == colour).all(axis=-1) for colour in (SOLD if texts.sold else FOR_SALE)], axis=0)
-    unread = [at for at, text in zip(lines, (texts.name, texts.price)) if text is None]
+    # a price whose end is covered counts here as a line that is not whole: what lies over it shows that something lies over the row
+    whole = texts.name is not None, texts.price == "" or (texts.price or "").endswith("mesos")
+    unread = [at for at, read in zip(lines, whole) if not read]
     return shop_rows.covered(window, box, known, lines, unread, place, over)
 
 
