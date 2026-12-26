@@ -10,7 +10,7 @@ Throwing stars are always sold as an entire stack (the owner, 2026-12-25). The M
 
 - `visits.Row.each` (visits.py:54), `Store.listings` and `Store.sold` (store.py), and `prices.own_last`.
 
-So a stack of 700 at 644,444 counts as 921. In the owner's records a sold row of stars stands as `1 for 730,000`, with no stock, so it counts as 730,000. The two never meet.
+So a stack of 700 at 644,444 counts as 921. In the owner's records a sold row of stars can stand as `1 for 730,000`, with no stock, so it counts as 730,000. The two never meet. Most sold rows keep the number of stars; `Risks` has the counts.
 
 More follows from it:
 
@@ -45,14 +45,15 @@ More follows from it:
 **Two stored numbers were worked out from the old price for one**, so the store corrects them for throwing stars while it reads:
 
 - `listings.was`: worked out again from the shop's visit before, by the rule of `compare`. Empty stays empty.
-- `sales`: a sale of stars stands only where its visit has a sold row at that price, whole or divided. It gets the whole price, and no more stacks than there are such rows. The old rule could count a stack that shrank.
+- `sales`: a sale of stars stands only where its visit has a sold row at that price, whole or divided. It gets the whole price, and no more stacks than there are such rows. By the price of a single star, only the rows with that number of stars count, since the others have a sale of their own. The old rule could count a stack that shrank.
 
 **Words:**
 
 | Where | Other goods | A stack |
 |---|---|---|
 | Beside a row on the game | `429 each, market sold 435` | `644K, market sold 730K` |
-| Note below a price on the page | `700 for 299,999` | `a stack of 700` |
+| Note below a price on the page | `700 for 299,999` | `a stack of 700`, or `a whole stack` where the row says 1 |
+| Title of the prices in a table of several items (the card on the Overview, "Newest listings") | `Price, each` | with stars in it: `Price, each or stack` |
 | In stock | `4 × 10` | `1 stack of 700` |
 | An item in full | "for one", "Price, each", "Price of one" | "for a stack", "Price of a stack" |
 | Below the open shop | "Prices are for one item." | with stars in it: "Prices are for one item, and for throwing stars for a whole stack." |
@@ -68,5 +69,12 @@ More follows from it:
 
 ## Risks
 
-- **How a sold stack looks** rests on one sold row in the owner's records (`1 for 730,000`). A row that keeps its number of stars when sold works too, since the number does not count.
+- **How a sold stack looks** is known from the 50 sold stacks recorded on the owner's Windows PC: 40 say a full stack, 7 say 1 and 3 another number. The count is 0 in all. Every form works, since the number does not count.
 - **Two stacks alike in price** are told apart only by their number of stars, and a sold one says none. Which of them was sold is not known, and does not matter for a price.
+
+## Known limits
+
+- **Two stacks at one price with different numbers of stars, on different pages of the player's own shop:** when one of them sells, no sale is counted. The sold one can be either, and no picture shows both (`Visit.match`, `Rows.unsure`).
+- **A stack that sold, and another put up at the same price between two visits,** makes no sale, as with single items.
+- **A row whose item has no number** stays priced by the star, since nothing says that it is a stack.
+- **Two old sales whose price for a single star is the same though their stacks had different prices** were stored as one. Only the stacks at one of these prices are counted.

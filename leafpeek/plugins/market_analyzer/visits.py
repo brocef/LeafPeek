@@ -133,7 +133,8 @@ def _shows(row: Row) -> tuple:
 
 
 def _kind(row: Row) -> tuple:
-    """What stays the same in a row while it is in the shop. A stack of throwing stars that sells no longer says how many it held."""
+    """What stays the same in a row while it is in the shop. A stack of throwing stars that was sold can still say how many it held,
+    or say 1 or another number."""
     return row.name, row.price, row.bundle
 
 

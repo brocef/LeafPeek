@@ -2536,9 +2536,9 @@ their price for one as before, and so has a row whose item has no number.
 
 - **The number of stars is stored as the row says it,** and only what is worked out from it changed. So older records count right, and an older LeafPeek still opens them. Two stored numbers came from the price of a single star, the old price
   (`was`) and a noticed sale's, and the store puts them right while it reads (`Store._stack_was`, `Store._stacks_sold`).
-- **A sold stack** is read as `1 for 730,000`. It is the same row as the stack for sale at that price, so it is noticed as one sale, in the player's own shop too.
+- **A sold stack** has a count of 0, and says how many stars it held (40 of the 50 in the owner's records on Windows), 1 (7) or another number (3). It is the same row as the stack for sale at that price, so it is noticed as one sale, in the player's own shop too.
 - **A stack with fewer stars** is another one, or was used. It is no sale, and at the same price no new price.
-- **What is read** has no "each" for a stack. The page says how many stars it holds: `a stack of 700`.
+- **What is read** has no "each" for a stack. The page says how many stars it holds, `a stack of 700`, or `a whole stack` where the row says 1. A table with other goods in it too names its prices `Price, each or stack`.
 
 Work item `2026-12-25-market-analyzer-a-stack-of-throwing-stars-counts-as-one-item-in-prices-however-many-stars-it-holds`.
 

@@ -732,10 +732,12 @@ class Store:
 
     def _stacks_sold(self, name: str, visit: int, each: float, items: int) -> tuple[float, int]:
         """The price and the number of the stacks of throwing stars in a stored sale. One that an older LeafPeek stored can have the price of a single star, and
-        can be a stack that only held fewer stars than before. A stack that was sold is a sold row of the visit, so there are no more than those."""
+        can be a stack that only held fewer stars than before. A stack that was sold is a sold row of the visit, so there are no more than those: than all of them at
+        its price, or, by the price of a single star, than those that held as many stars, since the others have a sale of their own."""
         rows = self._ask("select price, per_bundle, rows from listings where visit = ? and name = ? and sold = 1", (visit, name)).fetchall()
-        whole = each if any(price == each for price, _, _ in rows) else next((float(price) for price, bundle, _ in rows if price / bundle == each), each)
-        return whole, min(items, sum(times for price, _, times in rows if price == whole))
+        its = [(price, times) for price, _, times in rows if price == each] or [(price, times) for price, bundle, times in rows if price / bundle == each]
+        whole = float(its[0][0]) if its else each
+        return whole, min(items, sum(times for price, times in its if price == whole))
 
     def identity(self, name: str) -> tuple[int | None, str]:
         """An item's ID and category, as its first record has them."""

@@ -254,6 +254,11 @@ def _seller(row: dict[str, Any]) -> Cell:
     return Cell(words(row["seller"], SELLER), note=_note(row["title"], TITLE), tone="info" if own else None, unit="your shop" if own else None)
 
 
+def _price_title(ids: Iterable[int | None]) -> str:
+    """The title of the prices in a table of several items, by the numbers of those in it: a stack of throwing stars has no price for each star."""
+    return "Price, each or stack" if any(map(whole_stack, ids)) else "Price, each"
+
+
 def _where(row: dict[str, Any]) -> str:
     return f"Ch {words(row['channel'], 5) or '?'} · {words(row['map'], MAP) or 'map not read'}"
 
@@ -468,8 +473,9 @@ class Page:
             last = Row("No deal is marked in your own shop", tone="neutral", wrap=True)
         else:
             last = Row(self._recorded(), tone="neutral", wrap=True)
+        title = _price_title(one["row"].id for one in (shop["rows"] if shown else ()) if one is not None)
         first = "No player shop in sight" if not shown else "A player's shop" if unnamed else _whose(shop, CARD_TITLE)
-        return [Row(first, tone="neutral", wrap=True), Table(["Item", "Deal", "Price, each"], rows, empty="Open a player's shop in the game, and its rows show here."), last]
+        return [Row(first, tone="neutral", wrap=True), Table(["Item", "Deal", title], rows, empty="Open a player's shop in the game, and its rows show here."), last]
 
     def _recorded(self) -> str:
         counted = asked(self.store.counts, refused=None)
@@ -823,7 +829,7 @@ class Page:
             cells = [named(r["name"], r["id"], checked.get(_record(r)) or None), money(r["each"], note=prices.bundle_words(r["price"], r["per_bundle"], r["id"])), _stock(r, r["sold"]), _seller(r),
                      _where(r), age(r["time"])]
             rows.append(self._row(key(f"new {r['visit']}", r["name"]), r["name"], cells, good, bad))
-        return Section("Newest listings", [Table(["Item", "Price, each", "In stock", "Seller", "Where", "Seen"], rows, id="newest", total=total, offset=first,
+        return Section("Newest listings", [Table(["Item", _price_title(r["id"] for r in found), "In stock", "Seller", "Where", "Seen"], rows, id="newest", total=total, offset=first,
                                                  page=self.newest_page, empty="The rows of every recorded shop come here, newest first.")])
 
     def _groups_of(self, found: list[dict[str, Any]]) -> dict[tuple, str]:
