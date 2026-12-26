@@ -125,6 +125,7 @@ class Hover:
     latest: dict[int, Row]  # the rows read in its last picture
     pairs: list[frozenset[int]] = field(default_factory=list)  # for each two pictures in a row, what either did not read
     told: tuple[int, bool] | None = None  # the row it was tied to, and whether that was sold
+    length: int = 0  # how many rows the page seemed to have then
 
     def looked(self) -> set[int]:
         """The row places that decide which row the mouse is on: `verdict.pair` looks at no other."""
@@ -219,6 +220,10 @@ class Places:
         self._see(now)
         read = {i: row for i, row in enumerate(rows) if row is not None}
         unread = frozenset(range(len(rows))) - read.keys()
+        # The page is shorter than it seemed during a hover: covered empty places, or a row that nobody read went and those below it moved up
+        self._waiting = [hover for hover in self._waiting if hover.where != self.where or hover.length <= len(rows)]
+        if self._hover is not None and self._hover.where == self.where and self._hover.length > len(rows):
+            self._hover = None
         # While the place of the list is not known, nothing read is kept, and a hover has only its own two pictures
         known = self._known.setdefault(self.where, {}) if self.where is not None else {}
         before = frozenset(known)
@@ -245,7 +250,7 @@ class Places:
                 if last not in self._waiting:
                     self._waiting.append(last)
             else:
-                self._hover = Hover(sight, self.where, now, before, dict(read), unread, read)
+                self._hover = Hover(sight, self.where, now, before, dict(read), unread, read, length=len(rows))
             if self._of_the_list(self._hover, known):
                 self._listed = now
         ties, still = [], []

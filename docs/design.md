@@ -1956,8 +1956,8 @@ on the second page. The Debugger shows these numbers and the Market Analyzer kee
   rows are `?+1` to `?+6`.
 - **Empty slots** (2026-12-26, from the owner's hovers that were asked for again and again). A description lies over the empty places below a short list too, and they looked like rows that do
   not read: the list then seemed longer, and shorter again when the mouse left, which ended the checks of its page. The reader now knows an empty slot by the place of its picture, all of the empty
-  colour, with no letter in sight before the cover: true of every empty slot in plain sight in 5,288 stored pictures, and of no slot with an item, sold ones too. Where that place is hidden as well, `ShopSlots.length`
-  says how many rows the page can have by what it showed before. A page first seen so asks for its hover once more, since a row that nobody read can have gone there.
+  colour, with the shop's darker line down its left, which the inventory's equal slots lack, and with no letter in sight before the cover: true of every empty slot in plain sight in 5,288 stored pictures, and of no slot with an item, sold ones too. Where that place is hidden as well, `ShopSlots.length`
+  says how many rows the page can have by what it showed before. A page first seen so asks for its hover once more, since a row that nobody read can have gone there; a hover still waiting for its row is dropped with it.
 - **The Debugger** outlines empty slots in grey, with their numbers, and says the page: `page 2 of 3`, `page 2? of 2?` where a longer list is possible, `page 1 of ?`, `page unknown`.
 - A description lies over the bar, and its place is mostly read through it. Where the item's own picture or a window hides the thumb, the page is the one before, while every row read is one that page had. **Known limit:** a page turned meanwhile to one that looks
   the same is noticed only when the bar is read again.

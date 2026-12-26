@@ -39,8 +39,8 @@ or the mouse's hand leaves of it, and in its other looks while the mouse is on i
 to be certain, leave both unknown (None).
 An empty row below the last one read shows that the list's end is visible, whatever the bar shows, but says nothing about its
 start: scrolled to its end, a list shows its last rows and then empty ones.
-Such a row is also known under an item's description, which leaves the place of its picture in sight: that place is all of the empty colour, and nothing of
-a text is in sight before the cover. Of 14,071 rows with an item in the stored pictures of 26 December 2026, read as the game's own pictures or as a browser's,
+Such a row is also known under an item's description, which leaves the place of its picture in sight: that place is all of the empty colour, with the shop's
+darker line down its left (an inventory's empty slot has the same colour and size, and no such line), and nothing of a text is in sight before the cover. Of 14,071 rows with an item in the stored pictures of 26 December 2026, read as the game's own pictures or as a browser's,
 sold ones too, none has such a place (348 of its pixels or more differ), and every row that is empty in plain sight has.
 
 A list of six rows or fewer cannot scroll: its track has no thumb, and its arrows are grey, where those of every other list are blue, also
@@ -99,6 +99,8 @@ from leafpeek.tables import items
 COIN = (110, 132)  # the coin beside the mesos, and the start of their box
 ROWS, PITCH = 6, 40
 NAME_TOP, PRICE_BELOW, TEXT_X, TEXT_WIDTH = 161, 17, 42, 161  # a row's name line, its price line that far below, both this wide (a sold row's colour is a column narrower)
+EDGE = (190, 201, 206)  # the darker line down the left of the place of a row's picture
+NEAR_EDGE = 8  # how far a browser's pictures may be from it: 3 at most in 922 empty slots, where the inventory's frame is 57 off
 SLOT = (5, 159)  # the first row's picture, as the inventory's slots are cut (`slots.count`)
 ROW_PLACE = (5, 156, 199, 36)  # the first row: x, y, width, height
 TITLE = (10, 17, 493)  # its top, left and width: black text on white, right of the light grey column at the box's left edge
@@ -562,9 +564,10 @@ def _row(window: np.ndarray, row: int, over: np.ndarray | None = None, texts: _T
 
 
 def _empty_under(window: np.ndarray, row: int) -> bool:
-    """Whether a row that something covers has no item: the place of its picture is empty, and no letter shows before what covers its lines."""
+    """Whether a row that something covers has no item: the place of its picture is empty and the shop's own, and no letter shows before what covers its lines."""
     x, y, top = SLOT[0], SLOT[1] + row * PITCH, NAME_TOP + row * PITCH
-    if not slots.is_empty(window[y:y + slots.SIZE, x:x + slots.SIZE]):
+    slot = window[y:y + slots.SIZE, x:x + slots.SIZE]
+    if not slots.is_empty(slot) or np.abs(slot[:, 0].astype(int) - EDGE).max() > (NEAR_EDGE if from_browser() else 0):
         return False
     for down in (top, top + PRICE_BELOW):
         line = window[down:down + LINE, TEXT_X:TEXT_X + TEXT_WIDTH]

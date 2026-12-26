@@ -39,6 +39,20 @@ def test_a_check_stays_when_the_mouse_leaves(first, many, bar, page):
     assert len(held(play, (page, 0))) == 1
 
 
+@pytest.mark.parametrize("bar, page", [(WHOLE, "top"), (LAST, "bottom")])
+def test_a_piece_that_moved_up_under_the_description_does_not_get_the_stats_of_the_one_before(bar, page):
+    """The page is first seen under a description, and the piece under the mouse is sold there: one alike stands in its place when the mouse leaves."""
+    play = Play()
+    for _ in range(3):
+        play.look([OTHERS[0], *[None] * 5], mouse(1), bar=bar)
+    for _ in range(3):
+        play.look([OTHERS[0], avenger()], bar=bar)
+    assert not held(play, (page, 1)), play.checks
+    for _ in range(3):
+        play.look([OTHERS[0], avenger()], mouse(1), bar=bar)
+    assert held(play, (page, 1))
+
+
 def test_covered_empty_places_are_no_longer_list():
     slots = ShopSlots()
     shown(slots, rows(7, 11), LAST)

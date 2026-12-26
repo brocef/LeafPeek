@@ -8,7 +8,11 @@ import pytest
 from leafpeek.builtin import player_shop, slots
 from leafpeek.builtin.player_shop import FOR_SALE, LINE, NAME_TOP, PITCH, PRICE_BELOW, ROW_PLACE, ROWS, SLOT, TEXT_WIDTH, TEXT_X
 from leafpeek.helpers.shop_slots import ShopSlots
+from test_inventory import with_bar
+from test_player_shop_browser import AT, row as item
+from test_player_shop_browser import drawn as whole_picture
 
+EDGE = (190, 201, 206)  # the darker line down the left of an empty slot's place, and along its top
 BOX = (110, 60, 70)  # a description's blue, near enough: no colour of a row
 
 
@@ -20,6 +24,7 @@ def window():
         drawn[y + row * PITCH:y + row * PITCH + height, x:x + width] = FOR_SALE[1]
         x, y = SLOT[0], SLOT[1] + row * PITCH
         drawn[y:y + slots.SIZE, x:x + slots.SIZE] = slots.EMPTY
+        drawn[y - 3:y + slots.SIZE, x] = drawn[y - 3, x:x + slots.SIZE] = EDGE
     return drawn
 
 
@@ -51,6 +56,21 @@ def test_a_slot_with_a_letter_in_sight_is_not_empty(line):
     drawn = window()
     drawn[NAME_TOP + line + 3:NAME_TOP + line + LINE - 3, TEXT_X + 4] = FOR_SALE[0]
     assert player_shop.read_window(cover(drawn, TEXT_X + 20)).rows == (None,)
+
+
+@pytest.mark.parametrize("browser", [False, True])
+@pytest.mark.parametrize("down", [-2, 0, 2])
+@pytest.mark.parametrize("right", [-2, 0, 2])
+@pytest.mark.parametrize("over", [2, 4])
+def test_an_empty_slot_of_the_inventory_over_the_list_is_none_of_the_shop_s(monkeypatch, over, right, down, browser):
+    """It has the same colour and size, and a lighter frame. The rows under it are there, and are only not read."""
+    monkeypatch.setattr(player_shop, "from_browser", lambda: browser)
+    monkeypatch.setattr(slots, "from_browser", lambda: browser)
+    pixels, its = whole_picture(*[item("Leaf", 5)] * 6, thumb=93), with_bar("middle", (0, 0), {})[:276, :184]  # an open inventory, whose first slot is at (8, 44)
+    x, y = AT[0] + SLOT[0] - 8 + right, AT[1] + SLOT[1] + over * PITCH - 44 + down
+    pixels[y:y + its.shape[0], x:x + its.shape[1]] = its
+    shop = player_shop.read_window(pixels[AT[1]:AT[1] + 420, AT[0]:AT[0] + 512])
+    assert len(shop.rows) == ROWS and not shop.last_row_visible
 
 
 def test_a_slot_whose_picture_is_partly_hidden_is_not_said_to_be_empty():
