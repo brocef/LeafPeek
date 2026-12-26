@@ -350,7 +350,7 @@ The game draws the dragged item's picture at half strength beside the hand, whic
 item. So where the inventory's reader or the learner finds a closed hand, `pointer.hand_over(..., dragging=True)` adds that place to the mask, 2 pixels wider on each side, whether or not an item is there. A count whose next digit lies in it is
 left unread.
 
-The item reaches in from a hand that is outside the reader's window but for a few pixels, so the hand is looked for 4 columns left and 16 right of the window too (`pointer.hand_dragging`): the fewest with which no place of a hand is missed whose item
+The item reaches in from a hand that is outside the reader's window but for a few pixels, so the hand is looked for 4 columns left and 16 right of the window too (`pointer.hand_dragging`): a small margin over the fewest with which no place of a hand is missed whose item
 lies over a slot, and all inside the inventory's own frame, so that nothing moves there (reviews of 2026-12-26). A closed hand under the small mouse picture is not known in the game's own pictures, nor is the item it drags.
 
 **Shops:** the owner stocks their own shop by dragging items onto its list (2026-12-26), so a player's shop needs this too: its own item, `2026-12-26-the-own-shop-an-item-dragged-over-the-list-is-never-read-wrong`. That nothing is dragged over an NPC shop's list is an assumption.
