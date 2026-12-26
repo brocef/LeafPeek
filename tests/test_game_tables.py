@@ -1,4 +1,4 @@
-"""The complete tables of the game's items and maps (docs/game-data.md), and the removable meowdb link table."""
+"""The complete tables of the game's items and maps (docs/game-data.md)."""
 
 from __future__ import annotations
 
@@ -102,26 +102,18 @@ def test_maps_are_found_by_id_and_title():
     assert len(henesys) == 1 and henesys[0].town and maps.by_id(henesys[0].id) == henesys[0]
     assert maps.by_id(1).name == "Mushroom Town - West Entrance"
     assert len(maps.titled("Hidden Street", "Coconut Harvest")) == 3
-    assert maps.meowdb_url(1) == "https://meowdb.com/msclassic/maps/000000001"
+    assert maps.osms_url(1) == "https://osmsdataexplorer.com/#maps?q=id%3A000000001"
+    assert maps.osms_url(-1) is None
 
 
-def test_meowdb_links_come_only_from_their_own_table():
-    links = _doc("meowdb.json")["items"]
-    assert links["2000000"] == 270 and len(links) == 106
-    for game_id, number in links.items():
-        assert items.meowdb_url(int(game_id)) == f"https://meowdb.com/msclassic/item-db/{number}" and items.by_id(int(game_id))
-    assert items.meowdb_url(2000007) is None and items.meowdb_url(None) is None
-
-
-def test_without_the_meowdb_table_only_the_links_go(monkeypatch, tmp_path):
-    before = [(items.named(s["name"], among={s["category"]}), items.identify(s.get("shown_as") or s["name"], s["category"])) for s in SEEN_BEFORE]
-    monkeypatch.setattr(items, "MEOWDB", tmp_path / "meowdb.json")
-    items._meowdb.cache_clear()
-    try:
-        assert items.meowdb_url(2000000) is None
-        assert [(items.named(s["name"], among={s["category"]}), items.identify(s.get("shown_as") or s["name"], s["category"])) for s in SEEN_BEFORE] == before
-    finally:
-        items._meowdb.cache_clear()
+def test_each_item_has_its_page_on_osms_s_site():
+    """Its tabs divide the items: the Cash Shop's, the game's own equipment, and the rest."""
+    assert items.osms_url(2000000) == "https://osmsdataexplorer.com/#items?q=id%3A02000000"
+    assert items.osms_url(2040400) == "https://osmsdataexplorer.com/#items?q=id%3A02040400"  # a scroll
+    assert [items.osms_url(i) for i in items.named("Red Headband", among={"Equip"}).ids] \
+        == ["https://osmsdataexplorer.com/#equipment?q=id%3A01002003", "https://osmsdataexplorer.com/#cashshop?q=id%3A01007248"]
+    assert items.osms_url(5000000) == "https://osmsdataexplorer.com/#cashshop?q=id%3A05000000"
+    assert items.osms_url(999) is None and items.osms_url(None) is None
 
 
 def test_a_name_is_a_cash_item_when_any_of_its_ids_is():
