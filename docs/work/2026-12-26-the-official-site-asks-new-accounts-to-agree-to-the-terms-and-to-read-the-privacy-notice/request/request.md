@@ -29,6 +29,14 @@ Today an account is made as soon as Discord sends somebody back. Nobody is asked
 - Migrations that are merged are never edited.
 - The privacy notice names what is newly kept.
 
+## Added on 2026-12-26
+
+The work is cut to a small first version, after a third review of the spec.
+
+- **One setting,** a time, says from when on accounts are asked. A time before the first account asks existing ones too. The default is new accounts only.
+- **Asking everybody again after a change** is no part of this item any more. It has one of its own: `2026-12-26-the-official-site-asks-everybody-again-after-a-change-of-its-terms-or-privacy-policy-that-matters`. That one must be built before the first change of a text that matters.
+- **"No" needs a tick first** when the account has sent something, and never deletes an account that has agreed.
+
 ## References
 
 - `official-web-app/shared/sign-in.ts`: the sign-in and the deletion that exist.
