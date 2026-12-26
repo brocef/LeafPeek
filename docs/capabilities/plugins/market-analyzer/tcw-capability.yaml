@@ -66,8 +66,8 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   picture showed. A sale in the last of the six rows in view is missed when the item has several stacks at that price, since a stack taken out looks
   the same. Stock is believed only to fall: adding to a stack of an open shop can list it twice and hide a sale.
   When my own shop opens is known by its button "Open Store". Where LeafPeek does not see the opening, because it was started later or the shop''s window was out of sight,
-  the first record is compared with my last shop, so an item I put up fewer of can count as sold. A button that does not read for a minute while I stock counts as an opening,
-  and what sells in such a minute is missed. Stats that I hovered while stocking are lost if LeafPeek stops before the opening. False sales recorded before 2026-12-26 stay.
+  the first record is compared with my last shop, so an item I put up fewer of can count as sold. While the button does not read, nothing of my shop is recorded for up to a minute; then it is recorded all the same, also when I am still stocking it, and a row
+  changed then can count as sold. Of an item whose rows were not all seen since the opening, the first sale can be missed. Stats that I hovered while stocking are lost if LeafPeek stops before the opening. False sales recorded before 2026-12-26 stay.
   Other players'' shops are not compared while open. A sale is dated when its visit,
   or its part of the player''s own shop, began, so it can be earlier than the sale
   by as long as a long or rejoined visit lasted. When two visits each missed a different

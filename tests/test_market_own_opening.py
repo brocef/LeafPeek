@@ -17,6 +17,7 @@ from test_market_checks import ME, OTHERS, Play, avenger, mouse
 STOCKING, OPEN, NOT_KNOWN = False, True, None  # what the button says
 WHOLE, TOP, END = (True, True, 0), (True, False, 0), (False, True, 186)  # the scroll bar: a list in sight whole, a longer one at its top and at its end
 GARNET = row("Garnet", 900, 2)
+A_MINUTE = int(UNREAD / 0.5) + 1  # so many pictures, after which a shop whose button does not read is recorded
 
 
 def opal(count, price=800):
@@ -151,7 +152,7 @@ def test_a_row_taken_back_out_of_sight_is_no_sale():
     look(game, after[:6], OPEN, 4, bar=TOP)
     close(game)
     assert sold(game) == [] and visits(game) == 1
-    assert ("Opal", 100, 0) not in listed(game) and ("Opal", 100, 1) not in listed(game)
+    assert listed(game) == [*((name, 3, 1) for name in "ABCDE"), ("Opal", 60, 1), ("Z", 1, 1)]
 
 
 def test_a_button_that_never_reads_again_leaves_a_minute_out():
@@ -170,11 +171,21 @@ def test_a_button_that_never_reads_again_leaves_a_minute_out():
     assert sum(items for _, items in sold(game)) == 90
 
 
+def test_after_that_minute_every_sale_is_seen_at_once():
+    """A sale ends a part, and the next one does not wait for the button again."""
+    game = Game()
+    look(game, [opal(100)], STOCKING)
+    look(game, [opal(100)], NOT_KNOWN, A_MINUTE + 5)
+    for count in range(90, 0, -10):
+        look(game, [opal(count)], NOT_KNOWN)
+    assert sum(items for _, items in sold(game)) == 90
+
+
 def test_a_shop_seen_open_again_after_that_minute_goes_on():
     """The button that reads grey at last says nothing new."""
     game = Game()
     look(game, [opal(100)], STOCKING)
-    look(game, [opal(100)], NOT_KNOWN, 140)
+    look(game, [opal(100)], NOT_KNOWN, A_MINUTE + 20)
     look(game, [opal(90)], NOT_KNOWN, 20)
     look(game, [opal(90)], OPEN)
     look(game, [opal(80)], OPEN)
@@ -215,26 +226,63 @@ def test_a_sale_while_the_program_was_down_is_found_against_the_opening_s_record
 EIGHT = [row(name, 100 + n, 5) for n, name in enumerate("ABCDEFGH")]
 
 
+def kept(game, name):
+    """What the page and the prices are told of an item: its listings, and how many records and rows there are in all."""
+    return [(one["price"], one["count"]) for one in game.store.listings(name)], game.store.listing_count(), game.store.counts()[1]
+
+
 @pytest.mark.parametrize("later", ["never seen", "seen with fewer", "seen with fewer in the next part"])
-def test_rows_out_of_sight_at_the_opening_are_listed_and_make_no_sale(later):
-    """Criterion 13."""
+def test_rows_out_of_sight_at_the_opening_have_a_last_price_and_make_no_sale(later):
+    """Criterion 13: they are stored 0 times, and are for sale nowhere."""
     game = Game()
     look(game, EIGHT[:6], STOCKING, bar=TOP)
     look(game, EIGHT[6:], STOCKING, bar=END)
     look(game, EIGHT[:6], STOCKING, bar=TOP)
     look(game, EIGHT[:6], OPEN, 30, bar=TOP)
-    assert listed(game) == [*((name, 5, 1) for name in "ABCDEF"), ("G", 5, 0), ("H", 5, 0)]
+    assert listed(game) == [*((name, 5, 1) for name in "ABCDEF"), ("G", 0, 0), ("H", 0, 0)]
+    assert kept(game, "H") == ([], 6, 6) and [one["name"] for one in game.store.items(0)] == list("ABCDEF")
+    last = prices.own_last(game.store, "G")
+    assert (last.low, last.high) == (106, 106)
     expected = []
     if later.endswith("part"):  # a sale in sight ends the first part
         look(game, [row("A", 100, 4), *EIGHT[1:6]], OPEN, bar=TOP)
         expected = [("A", 1)]
     if later != "never seen":
         look(game, [EIGHT[6], row("H", 107, 2)], OPEN, 30, bar=END)
-        assert ("H", 5, 0) not in listed(game) and ("H", 2, 1) in listed(game)
+        assert ("H", 0, 0) not in listed(game) and ("H", 2, 1) in listed(game) and kept(game, "H")[0] == [(107, 2)]
     close(game)
     assert sold(game) == expected
-    last = prices.own_last(game.store, "G")
-    assert (last.low, last.high) == (106, 106)
+
+
+@pytest.mark.parametrize("away", [0, 120])
+@pytest.mark.parametrize("counts", [(60, 100), (100, 60), (60, 60)])
+def test_a_second_stack_out_of_sight_at_the_opening_is_no_sale(away, counts):
+    """Criterion 20: the same item and price on both pages, opened with the list's end in sight. The first page's stack passed for what was left of the other."""
+    def first(a):
+        return [row("A", 100, a), opal(counts[0]), *EIGHT[2:6]]
+
+    end = [EIGHT[6], opal(counts[1])]
+    game = Game()
+    look(game, first(5), STOCKING, bar=TOP)
+    look(game, end, STOCKING, bar=END)
+    look(game, end, OPEN, 6, bar=END)
+    if away:
+        close(game, away)
+    look(game, first(5), OPEN, 30, bar=TOP)
+    look(game, first(4), OPEN, 6, bar=TOP)
+    close(game)
+    assert sold(game) == [("A", 1)]
+
+
+def test_a_row_whose_place_shows_another_item_since_is_dropped():
+    """Criterion 13: it was taken back while something covered it."""
+    game = Game()
+    look(game, [GARNET, opal(100)], STOCKING)
+    look(game, [GARNET, None], STOCKING)
+    look(game, [GARNET, None], OPEN, 30)
+    assert ("Opal", 0, 0) in listed(game)
+    look(game, [GARNET, row("Ruby", 700)], OPEN, 30)
+    assert listed(game) == [("Garnet", 2, 1), ("Ruby", 1, 1)] and prices.own_last(game.store, "Opal") is None
 
 
 def test_before_the_character_s_name_is_known_a_row_read_since_is_listed_once():
@@ -243,41 +291,53 @@ def test_before_the_character_s_name_is_known_a_row_read_since_is_listed_once():
     look(game, EIGHT[:6], STOCKING, bar=TOP, player=None)
     look(game, EIGHT[6:], STOCKING, bar=END, player=None)
     look(game, EIGHT[:6], OPEN, 30, bar=TOP, player=None)
-    assert ("H", 5, 0) in listed(game)
+    assert ("H", 0, 0) in listed(game)
     look(game, [EIGHT[6], row("H", 107, 2)], OPEN, 30, bar=END, player=None)
     assert listed(game) == [*((name, 5, 1) for name in "ABCDEFG"), ("H", 2, 1)] and visits(game) == 1
 
 
-def test_a_button_covered_at_first_is_the_same_shop():
-    """Criterion 14: what was stored before the button read is written over at the opening, with the sale that was none."""
+@pytest.mark.parametrize("then", [OPEN, STOCKING])
+def test_a_button_covered_at_first_is_waited_for(then):
+    """Criterion 14: nothing is stored until it reads. Grey is a shop open since before, compared with the last one as today."""
     game = last_shop()
-    look(game, [opal(60)], NOT_KNOWN, 30)
-    assert visits(game) == 2 and sold(game) == [("Opal", 40)]
-    look(game, [opal(60)], STOCKING)
-    stored = game.store.changes
-    look(game, [opal(55), GARNET], STOCKING, 60)
-    assert game.store.changes == stored
-    look(game, [opal(55), GARNET], OPEN)
+    look(game, [opal(60)], NOT_KNOWN, A_MINUTE - 2)
+    look(game, [opal(60)], then)
+    assert visits(game) == (2 if then is OPEN else 1)
+    look(game, [opal(60)], OPEN, 30)
     close(game)
-    assert visits(game) == 2 and sold(game) == [] and listed(game) == [("Garnet", 2, 1), ("Opal", 55, 1)]
+    assert visits(game) == 2 and sold(game) == ([("Opal", 40)] if then is OPEN else [])
 
 
-def test_the_shop_before_keeps_its_record_when_its_button_never_read():
-    """Seen again within a minute, and orange: a new shop, though the button of the one before was covered all the time."""
+@pytest.mark.parametrize("away", [0, 5, 20])
+def test_a_record_is_never_written_over(away):
+    """Criterion 14: a real sale in a shop whose button did not read. Then orange, whatever came before, is another shop."""
     game = Game()
-    look(game, [opal(100)], NOT_KNOWN)
-    close(game, 20)
+    look(game, [opal(100)], NOT_KNOWN, A_MINUTE + 30)
+    look(game, [opal(80)], NOT_KNOWN, 30)
+    assert sold(game) == [("Opal", 20)]
+    if away:
+        close(game, away)
+    look(game, [opal(60)], NOT_KNOWN, 3 if away else 0)
+    look(game, [opal(60)], STOCKING)
+    look(game, [opal(60)], OPEN, 30)
+    close(game)
+    assert sold(game) == [("Opal", 20)] and [listed(game, n) for n in (1, 2, 3)] == [[("Opal", count, 1)] for count in (100, 80, 60)]
+
+
+def test_a_new_shop_after_a_short_absence_with_its_button_covered_at_first():
+    """Criterion 6: the first pictures of the new shop are not compared with the one before."""
+    game = last_shop(wait=20)
+    look(game, [opal(60)], NOT_KNOWN)
     look(game, [opal(60)], STOCKING)
     look(game, [opal(60)], OPEN)
     close(game)
-    assert visits(game) == 2 and listed(game, 1) == [("Opal", 100, 1)] and sold(game) == []
+    assert visits(game) == 2 and sold(game) == [] and listed(game, 1) == [("Opal", 100, 1)]
 
 
 def test_a_part_of_an_open_shop_keeps_its_record_when_a_new_shop_is_stocked():
-    """The button read before the part began, and not since."""
     game = Game()
     look(game, [opal(100)], OPEN)
-    look(game, [opal(90)], NOT_KNOWN, 30)
+    look(game, [opal(90)], OPEN)
     look(game, [opal(60)], STOCKING)
     look(game, [opal(60)], OPEN)
     close(game)
@@ -297,23 +357,6 @@ def test_a_shop_being_stocked_goes_on_when_its_window_comes_back():
     assert visits(game) == 2 and sold(game) == []
 
 
-def test_a_visit_that_waits_for_the_database_is_not_stored_once_the_shop_is_stocked(monkeypatch):
-    game = Game()
-    kept, refused = game.store.write, [True]
-
-    def write(*given):
-        if refused[0]:
-            raise sqlite3.OperationalError("database is locked")
-        kept(*given)
-
-    monkeypatch.setattr(game.store, "write", write)
-    look(game, [opal(100)], NOT_KNOWN)
-    look(game, [opal(100)], STOCKING)
-    refused[0] = False
-    look(game, [opal(100)], STOCKING, 60)
-    assert visits(game) == 0
-
-
 @pytest.mark.parametrize("button", ["missing", NOT_KNOWN])
 @pytest.mark.parametrize("pictures, wait, expected", [
     ([[GARNET, opal(60)]], DAY, 40),
@@ -323,10 +366,11 @@ def test_a_visit_that_waits_for_the_database_is_not_stored_once_the_shop_is_stoc
     ([[GARNET, opal(90)]], 3600, 10),
 ], ids=["the next day", "empty first", "another item first", "within a minute", "stayed open"])
 def test_without_the_button_all_is_as_before(button, pictures, wait, expected):
-    """Criterion 15: the table under "Problem"."""
-    game = Game()
-    look(game, [GARNET, opal(100)], button)
+    """Criterion 15: the table under "Problem", once a button that does not read was waited for."""
+    game, waits = Game(), A_MINUTE if button is NOT_KNOWN else 0
+    look(game, [GARNET, opal(100)], button, waits + 3)
     close(game, wait)
+    look(game, pictures[0], button, waits)
     for rows in pictures:
         look(game, rows, button)
     close(game)
@@ -337,7 +381,7 @@ def test_without_the_button_all_is_as_before(button, pictures, wait, expected):
 def test_without_the_button_a_row_put_up_anew_is_as_before(gap, expected):
     """Criterion 15."""
     game = Game()
-    look(game, [GARNET, opal(100)], NOT_KNOWN)
+    look(game, [GARNET, opal(100)], NOT_KNOWN, A_MINUTE + 3)
     look(game, [GARNET], NOT_KNOWN, gap)
     look(game, [GARNET, opal(60)], NOT_KNOWN)
     close(game)
@@ -353,6 +397,13 @@ def test_the_button_counts_for_nothing_in_another_player_s_shop():
     look(game, [opal(90)], STOCKING, seller="Seller B")
     close(game)
     assert visits(game) == 2 and sold(game) == [("Opal", 10)]
+
+
+def test_a_shop_whose_seller_nobody_can_place_is_recorded_at_once():
+    """Criterion 16: while the character's name is not known, a button that does not read is most likely another player's "BUY ITEM"."""
+    game = Game()
+    look(game, [opal(100)], NOT_KNOWN, seller="Seller B", player=None)
+    assert visits(game) == 1
 
 
 def test_stats_read_while_stocking_are_in_the_record():
@@ -374,6 +425,14 @@ def test_stats_read_while_stocking_are_in_the_record():
         game.look(rows, seller=ME)
     close(game)
     assert game.store._db.execute("select name, slot, ended from checks").fetchall() == [("Blue Avenger", 1, None)]
+
+
+def test_a_shop_is_drawn_as_before_while_its_button_is_waited_for():
+    """Also while its seller is covered: it is known by its title and rows."""
+    game = Game()
+    look(game, [opal(60)], NOT_KNOWN)
+    value = {**shop([opal(60)], None), "own_open": NOT_KNOWN}
+    assert [part.parts for part in game.show(value, player=ME) if isinstance(part, PanelRow)][-1] == ("Your shop",)
 
 
 def test_the_panel_says_that_the_shop_is_not_open_yet():

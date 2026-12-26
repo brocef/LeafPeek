@@ -2606,9 +2606,10 @@ the change waits for them too. Work item `2026-12-25-player-shops-read-the-scrol
 **The player's own shop is recorded from its opening on** (decided 2026-12-26). The button "Open Store" (`own_open`, section 6.5) says whether the shop is open. Before, putting up fewer of an item than the last
 shop had left was recorded as a sale. Now a shop being stocked is kept in memory only, and its record begins with the opening. That empties every row read before it, since a count can be old when its row was covered or on
 the other page while it was changed. The first part after the opening counts no sale, and is stored at once and as finished, so that a crash does not bring the comparison with the last shop back.
-One grey reading opens the shop, since the two looks share no pixel that is compared. Orange in a shop taken to be open would cut a record, so it is asked for twice within a minute. A shop being stocked whose button does not read for a minute is
-taken to be open, or a covered button would leave a whole evening unrecorded. Rows on the page that was not in sight since the opening are listed with 0 in the column `rows`: they have a price, and count in no
-comparison. Where the button is never read, all is as before. Work item `2026-12-26-the-own-shop-the-open-store-button-says-when-the-shop-is-open`.
+One grey reading opens the shop, since the two looks share no pixel that is compared. Orange in a recorded shop is always another shop, whatever came before, and is asked for twice, since it cuts a record; a stored record is never written over.
+While the button does not read, the pictures give no rows for up to a minute, since the shop can be another one by then. After that the shop is recorded all the same, or a covered button would leave a whole evening out.
+Where the first part has read fewer rows of an item than the shop opened with, it lists one more with 0 in the column `rows`: the player's last price knows it, it is for sale nowhere, and no sale of the item is counted against that
+part, since a row seen for the first time would pass for one sold from. A first design told by a flag whether grey was ever read and wrote over the record of a shop whose button was covered at first; it was dropped, since it could write over real sales. Work item `2026-12-26-the-own-shop-the-open-store-button-says-when-the-shop-is-open`.
 
 **The last price the player listed an item for** (decided 2026-12-19). It is worked out from the visits marked as the player's own shop,
 with nothing new stored: the price for one item in the newest record that lists it, from the rows for sale, or the sold ones when all

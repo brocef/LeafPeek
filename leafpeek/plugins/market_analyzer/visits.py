@@ -21,19 +21,20 @@ since a part counts no sale of an item of which it holds more rows than any one 
 
 The own shop's button "Open Store" (`own_open` of the reader's value) says whether the shop is open or still being stocked, when nobody can buy. A visit being
 stocked (`Visit.stocking`) is kept in memory and never written. Its record begins with the opening (`Visit.opens`), which forgets every row read before it: a count
-from then can be old, and would look like a sale. Where the button is never known, a visit is recorded from its first picture on (work item
+from then can be old, and would look like a sale. While the button does not read, no rows are taken for a minute (`UNREAD`): the shop can be another one, being
+stocked. Then it is recorded all the same, or a covered button would leave a whole evening out (work item
 2026-12-26-the-own-shop-the-open-store-button-says-when-the-shop-is-open)."""
 
 from __future__ import annotations
 
 from collections import Counter, deque
 from collections.abc import Callable, Collection, Container, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, NamedTuple
 
 from leafpeek.builtin.player_shop import ROWS
 from leafpeek.plugin import same_name
-from leafpeek.plugins.market_analyzer.checks import Checks
+from leafpeek.plugins.market_analyzer.checks import Checks, Spot
 from leafpeek.plugins.market_analyzer.stacks import priced_as, whole_stack
 from leafpeek.plugins.market_analyzer.worlds import counts_for
 
@@ -41,7 +42,7 @@ from leafpeek.plugins.market_analyzer.worlds import counts_for
 GONE = 2.0
 WRITE_EVERY = 10.0  # seconds between rewrites of an open visit
 JOIN = 60.0  # seconds within which the same shop seen again continues its visit
-UNREAD = 60.0  # seconds without the button "Open Store" after which a shop that was being stocked is taken to be open
+UNREAD = 60.0  # seconds for which the own shop's rows wait for the button "Open Store" to read; then the shop is taken to be open
 UNPLACED = 500  # visits without a channel that are remembered, in case it is read later
 LONGEST = 300.0  # but not a visit that began this long ago, so looking in again and again does not make one endless visit
 SAME, IN_PLACE, OTHERWISE = "same", "changed in place", "changed otherwise"  # a picture at the top of a list, against the last
@@ -282,12 +283,12 @@ class Visit:
     compared: bool = True  # False for a part begun by a change otherwise, which records no sales against the part before
     checks: Checks = field(default_factory=Checks)  # the pieces of equipment read under the mouse
     began: float | None = None  # when the first picture of it was taken, on the pictures' own clock
-    stocking: bool = False  # the own shop, not open yet: nothing of it is written
+    recorded: bool = True  # False for the own shop while it is being stocked, or while its button has not read yet: nothing of it is written
+    stocking: bool = False  # the own shop, not open yet
     opened: bool = False  # the first part since the opening, which records no sales
-    grey: bool = False  # whether the button said that the shop is open, so that orange means another shop
-    orange: float | None = None  # when the button first said that a shop taken to be open is being stocked, until that is settled
-    unread: float | None = None  # since when the button does not read while the shop is being stocked
-    stocked: tuple[Row, ...] = ()  # the rows that the list had at the opening
+    orange: bool = False  # whether the button said once, and not twice yet, that a recorded shop is being stocked
+    unread: float | None = None  # since when the button does not read
+    stocked: dict[Spot, Row] = field(default_factory=dict)  # the rows that the list had at the opening, each until its place reads as another item
 
     @property
     def own(self) -> bool | None:
@@ -297,21 +298,27 @@ class Visit:
 
     def opens(self, now: float) -> None:
         """The shop was stocked and is open now: its record begins here, and nothing read before is compared with what comes. The hovers' checks stay."""
-        self.stocking, self.opened, self.compared, self.unread = False, True, True, None
+        self.stocking, self.recorded, self.opened, self.compared = False, True, True, True
         self.started, self.written = now, float("-inf")  # written at once, so that a crash leaves a record to compare the next visit with
-        self.stocked = tuple(row for _, _, row, _, _ in self.checks.slots() if row is not None)
+        self.stocked = {spot: row for spot, _, _, row, _, _ in self.checks.spots() if row is not None}
         self.top = self.held = self.earlier = None
         self.rows, self.last, self.together, self.stacks, self.order = Counter(), Counter(), Counter(), [], {}
 
     def list_stocked(self) -> None:
-        """Lists the rows that the shop opened with and that were not read since, 0 times each: so they have a price and count in no comparison (`compare`).
-        One goes once a row of its item is read."""
-        read = {row.name for row, times in self.rows.items() if times}
-        for row in self.stocked:
-            if row.name not in read:
-                self.rows[row] = 0
-            elif not self.rows[row]:
+        """Lists the rows that the shop opened with and that were not all read since, 0 times each and with none in stock. So their price is known, and no sale is
+        counted (`compare`) of an item of which this part saw fewer rows than the shop has: a row seen for the first time would pass for one sold from."""
+        if not self.stocked:
+            return
+        shows = {spot: row for spot, _, _, row, when, _ in self.checks.spots() if row is not None and when >= self.started}
+        self.stocked = {spot: row for spot, row in self.stocked.items() if spot not in shows or _kind(shows[spot]) == _kind(row)}
+        read = Counter()
+        for row, times in list(self.rows.items()):
+            read[_kind(row)] += times
+            if not times:
                 del self.rows[row]
+        for kind, times in Counter(map(_kind, self.stocked.values())).items():
+            if times > read[kind]:
+                self.rows[replace(next(row for row in self.stocked.values() if _kind(row) == kind), count=0)] = 0
 
     def add(self, rows: Counter) -> None:
         for row, times in rows.items():
@@ -388,34 +395,38 @@ class Visits:
 
     def _button(self, value: Mapping[str, Any], context: Mapping[str, Any], now: float, picture: float | None, new: bool,
                 out: list[tuple[Visit, bool]]) -> Visit | None:
-        """What the button "Open Store" says of the open visit, which can be another one afterwards; None when the picture's rows say nothing until that is settled.
-        One reading opens the shop, since grey and orange are never mixed up. Orange cuts the record of a shop taken to be open, so there it is asked for twice."""
+        """What the button "Open Store" says of the open visit, which can be another one afterwards; None while the picture's rows are not to be taken. One grey
+        reading opens the shop, since grey and orange are never mixed up. Orange in a recorded shop is another shop, and asked for twice, since it cuts a record."""
         visit = self.open
-        says = None if visit.own is False else value.get("own_open")
-        if visit.stocking:
-            if says is None:
-                visit.unread = now if visit.unread is None else visit.unread
-            if says is True or (says is None and now - visit.unread >= UNREAD):
-                visit.opens(now)
-            elif says is False:
-                visit.unread = None
-        elif says is False:
-            if new:
-                visit.stocking = True
-            elif visit.orange is None:
-                visit.orange = now
+        if visit.own is False or "own_open" not in value:  # another player's shop, or a LeafPeek that does not read the button
+            visit.stocking, visit.recorded = False, True
+            return visit
+        says = value["own_open"]
+        if says is None:
+            if visit.own is None and not visit.stocking:  # most likely another player's
+                return visit
+            visit.unread = now if visit.unread is None else visit.unread
+            if now - visit.unread < UNREAD:
+                visit.recorded = visit.recorded and not new
                 return None
-            elif visit.grey:  # another shop, which does not go on with this one
-                self._end(out)
-                visit = self._begin(value, context, now, picture)
-                visit.stocking = True
-            else:  # the same one, whose button was covered at first: what was written of it stays until the opening is written over it
-                visit.stocking, visit.orange = True, None
-        elif says is None and visit.orange is not None and now - visit.orange < UNREAD:
+            if visit.stocking:
+                visit.opens(now)
+            visit.recorded = True
+            return visit
+        visit.unread = None
+        if says:
+            if visit.stocking:
+                visit.opens(now)
+            visit.recorded, visit.orange = True, False
+        elif new or not visit.recorded:
+            visit.stocking, visit.recorded = True, False
+        elif not visit.orange:
+            visit.orange = True
             return None
-        else:
-            visit.orange = None
-        visit.grey = not visit.stocking and (visit.grey or says is True)
+        else:  # its record stays as it is, and the new shop does not go on with it
+            self._end(out)
+            visit = self._begin(value, context, now, picture)
+            visit.stocking, visit.recorded = True, False
         return visit
 
     def _again(self, seller: str, server: str | None) -> tuple[str, str | None]:
@@ -457,11 +468,12 @@ class Visits:
                     self._begin(value, context, now, picture)
                 else:
                     self.open.written = float("-inf")  # written again at once, as open
-                    self.open.grey = not self.open.stocking  # out of sight it can have been closed, and orange is then another shop
+                    self.open.unread = None  # out of sight it can have been closed, so the button is waited for anew
             self._shown, self._unseen, self._missing = picture, None, None
             self.open.seen, self.open.player = now, context.get("character") or self.open.player
             visit = self._button(value, context, now, picture, new, out)
             if visit is None:
+                self.open.last = Counter(rows_of(value))  # by which the shop is known while its seller is covered
                 return out
             visit.title = value.get("title") or visit.title
             visit.server = visit.server or server
@@ -539,7 +551,8 @@ class Visits:
         visit.seen = began  # the part lasted until the change was first seen
         out.append((visit, True))
         part = Visit(visit.seller, visit.title, visit.server, visit.channel, visit.map, began, now, player=visit.player,
-                     top=view, compared=found == IN_PLACE, parted=True, checks=visit.checks.copy(), began=visit.began, grey=visit.grey)
+                     top=view, compared=found == IN_PLACE, parted=True, checks=visit.checks.copy(), began=visit.began,
+                     unread=visit.unread, orange=visit.orange)
         self.unplaced.extend([part] if part.channel is None else [])
         visit.checks.before(visit.rows, began)
         self.open = part
@@ -599,10 +612,11 @@ def compare(previous: Counter | None, now: Counter) -> tuple[list[Sale], dict[tu
     what they show, not where they are in the list, so this is the belief that the two visits saw the same rows. A
     visit that did not scroll to a stack would otherwise count it as sold. The belief is wrong when each visit missed a
     different row of the item at that price and they saw as many: then a sale can still be counted that did not happen.
-    An item at a new price is not compared, so a drop hidden by a price change is missed. Nor is an item of which a part of the own
+    An item is not compared either where the previous visit is the own shop's first part since its opening and did not see all its rows, which it then lists 0 times
+    (`Visit.list_stocked`). An item at a new price is not compared, so a drop hidden by a price change is missed. Nor is an item of which a part of the own
     shop's visit is `unsure` how many rows it has (`Rows`)."""
     previous = previous or Counter()
-    unsure = now.unsure if isinstance(now, Rows) else ()
+    unsure = {*(now.unsure if isinstance(now, Rows) else ()), *((r.name, r.each) for r, times in previous.items() if not times)}
     sales, was = [], {}
     for name, each in sorted({(r.name, r.each) for r in now}):
         kinds = [r for r in now if r.name == name and r.each == each]

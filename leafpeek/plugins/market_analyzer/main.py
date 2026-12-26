@@ -327,11 +327,12 @@ class Analyzer:
         after it wait, and none is tried for `WRITE_EVERY` seconds. Until all are written, each try waits for a lock 1 second at most, not
         5 (`Store.hurry`), since nothing is drawn meanwhile. They are written in order, because a visit's sales are worked out from the
         same shop's visit before it. Any other error is the visit's own: it is dropped, or it would hold up the rest for good, and is
-        raised once the rest are written. A shop that is being stocked is not written, also when it waited since before that was known."""
+        raised once the rest are written. The own shop is not written while it is being stocked (`Visit.recorded`)."""
         for visit, finished in visits:
+            if not visit.recorded:
+                continue
             self._waiting = [w for w in self._waiting if w[0] is not visit] + [(visit, finished)]
             self._lost = [v for v in self._lost if v is not visit]  # tried again
-        self._waiting = [w for w in self._waiting if not w[0].stocking]
         if self._refused is not None and abs(self.clock() - self._refused[0]) < WRITE_EVERY:
             return
         self._refused, taken, wrong = None, False, None

@@ -26,7 +26,8 @@ from leafpeek.plugins.market_analyzer.stacks import priced_as, whole_stack
 from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Row, Sale, Visit
 from leafpeek.plugins.market_analyzer.worlds import Worlds, counts_for
 
-# `rows` of a listing: how many such rows one picture showed, or 0 for one that the own shop opened with and that was not read since (`Visit.list_stocked`)
+# `rows` of a listing: how many such rows one picture showed. 0 for a row that the own shop opened with, of an item of which not all rows were read since
+# (`Visit.list_stocked`): it is there for the player's last price (`own_listings`) and for `compare`, and is no listing for all else
 SCHEMA = """
 create table if not exists visits (id integer primary key, seller text not null, server text, channel integer, map text,
     title text, started real not null, seen real not null, finished integer not null, own integer, pages integer);
@@ -560,7 +561,7 @@ class Store:
                  for slot, certain, name, price, bundle, sold, read in rows}
         listed: Counter = Counter()
         if all(one.what is None for one in shown.values()):
-            for name, price, bundle, times in self._ask("select name, price, per_bundle, rows from listings where visit = ?", (number,)):
+            for name, price, bundle, times in self._ask("select name, price, per_bundle, rows from listings where visit = ? and rows > 0", (number,)):
                 listed[name, price, bundle] += times
         pages, = self._ask("select pages from visits where id = ?", (number,)).fetchone()
         if pages is None and any(slot > PAGE and one.certain for slot, one in shown.items()):
@@ -570,7 +571,7 @@ class Store:
     def _names_of(self, which: str, *given: Any) -> dict[int, dict[str, Name]]:
         """What each of these visits has of each name."""
         found: defaultdict[int, dict[str, Name]] = defaultdict(dict)
-        for visit, name, *summed in self._db.execute(f"select v.id, l.name, {SUMMED} from visits v cross join listings l on l.visit = v.id where {which} group by v.id, l.name", given):
+        for visit, name, *summed in self._db.execute(f"select v.id, l.name, {SUMMED} from visits v cross join listings l on l.visit = v.id where l.rows > 0 and {which} group by v.id, l.name", given):
             found[visit][name] = Name(*summed)
         return found
 
@@ -583,7 +584,7 @@ class Store:
             newest = [visit for visit, in self._ask("select id from visits order by id desc limit ?", (names.APART,))]
             first = newest[-1] if newest else 0
             # "not indexed": the records as they lie in the file. By name, as SQLite would take them, takes five times as long
-            older = {name: Name(*summed) for name, *summed in self._ask(f"select l.name, {SUMMED} from listings l not indexed join visits v on v.id = l.visit where v.id < ? group by l.name", (first,))}
+            older = {name: Name(*summed) for name, *summed in self._ask(f"select l.name, {SUMMED} from listings l not indexed join visits v on v.id = l.visit where v.id < ? and l.rows > 0 group by l.name", (first,))}
             theirs = self._names_of("v.id >= ?", first)
             self._every, self._version = Names(older, {visit: theirs.get(visit, {}) for visit in reversed(newest)}, self._ask("select count(*) from visits").fetchone()[0]), version
         return self._every
@@ -620,7 +621,7 @@ class Store:
         """Listings with their visit, newest first: of one item, or of all. `newest` is how many to give, after the first `offset`. `world`: only those that count
         for its prices, as in the readings below; not together with `newest`."""
         # Of one item only the visits from the first one seen since then on, by their numbers: none seen since then has a lower one, whatever the clock did
-        query = (self._listing if name is not None else self._by_visit) + " where v.seen >= ?"
+        query = (self._listing if name is not None else self._by_visit) + " where l.rows > 0 and v.seen >= ?"
         query += " and l.name = ? and l.visit >= (select min(+id) from visits where seen >= ?)" if name is not None else ""
         query += " order by v.seen desc, l.rowid"
         query += f" limit {int(newest)} offset {int(offset)}" if newest is not None else ""
