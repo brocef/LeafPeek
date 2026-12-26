@@ -27,12 +27,14 @@ SETTLE = 0.5  # an area moves things only once it has been in the view this long
 # A settled area that is gone or replaced is still kept clear this long; sizes shrink after this long; a card goes back to an
 # earlier column only this long after its last move (it moves on to a later one at once).
 HOLD = 3.0
+RISE = 60.0  # the cards move up again only once no minimap has reached as far down as the held one for this long
 SAME = 2  # a rectangle that moved by this many pixels or fewer is the same area
+MINIMAP_PICTURE = "minimap_picture"  # the whole open minimap, in what is kept clear
 DESCRIPTIONS = "descriptions"  # the reader of the description under the mouse: the only area that dims rather than moves things
 
 # Places and counts, in interface pixels (u) unless said
 DOCK_Y, DOCK_FALLBACK_X, DOCK_AFTER_MINIMAP = 6, 182, 10
-COLUMN_X, COLUMN_TOP, CHAT = 8, 142, 150  # the cards' first column; the top is under the minimap (assumed); the chat box allowance
+COLUMN_X, COLUMN_TOP, CHAT = 8, 142, 150  # the cards' first column, lower under a taller minimap; the chat box allowance
 CHAT_WIDTH = 500  # the mockups' chat box reaches this far from the left: a column right of it runs down to the band
 BAND_MARGIN, BAND_UNFOUND = 24, 55  # above the status bar; the band's height from the picture's bottom when it is not found
 AREA_MARGIN = 4  # every read area is kept clear by this much on each side
@@ -228,6 +230,7 @@ class KeepOut:
     rect: Rect
     name: str
     dims: bool = False  # only dims what meets it (the description under the mouse); every other area moves things
+    dims_dragged: bool = True  # whether it dims what the player dragged onto it; the map's picture does not, since it is not read
 
 
 def band_top(view: Mapping[str, Any], sizes: Sizes, picture: tuple[float, float]) -> float:
@@ -239,9 +242,10 @@ def band_top(view: Mapping[str, Any], sizes: Sizes, picture: tuple[float, float]
 
 
 def keep_out(view: Mapping[str, Any], sizes: Sizes, picture: tuple[float, float], areas: Mapping[str, Sequence[Rect]],
-             minimap_right: float | None) -> list[KeepOut]:
+             minimap_right: float | None, minimap_picture: Rect | None = None) -> list[KeepOut]:
     """What the overlay keeps clear: the status bar's band across the whole width, and every area (as steadied), grown by 4 u,
-    the minimap's cut at its right edge."""
+    the minimap's cut at its right edge. `minimap_picture` is the whole open minimap (`MinimapPicture`), whose lower part no area
+    covers."""
     top = band_top(view, sizes, picture)
     found = [KeepOut(Rect(0, top, picture[0], max(picture[1] - top, 0)), "status_bar")]
     for name, rects in areas.items():
@@ -249,7 +253,16 @@ def keep_out(view: Mapping[str, Any], sizes: Sizes, picture: tuple[float, float]
             if name == "minimap" and minimap_right is not None and rect.x < minimap_right < rect.right:
                 rect = replace(rect, width=minimap_right - rect.x)
             found.append(KeepOut(rect.grown(sizes.margin), name, name == DESCRIPTIONS))
+    if minimap_picture is not None:
+        found.append(KeepOut(minimap_picture.grown(sizes.margin), MINIMAP_PICTURE, dims_dragged=False))
     return found
+
+
+def beside_the_minimap(keep: Sequence[KeepOut], minimap_right: float | None, sizes: Sizes) -> list[KeepOut]:
+    """What to keep clear for the dock, the notices and the quiet line. The minimap's picture is held as wide as it was for up to a minute, for
+    the cards. These three follow the edge it has now, so for them it ends there."""
+    return [replace(k, rect=replace(k.rect, width=max(0, min(k.rect.width, minimap_right + sizes.margin - k.rect.x))))
+            if k.name == MINIMAP_PICTURE and minimap_right is not None else k for k in keep]
 
 
 def view_areas(view: Mapping[str, Any]) -> dict[str, Rect]:
@@ -324,26 +337,26 @@ def _close(a: Rect, b: Rect) -> bool:
 
 
 class Held:
-    """Sizes that grow at once and shrink only after they have been smaller for 3 s."""
+    """Sizes that grow at once and shrink only after they have been smaller for 3 s, or for `hold` seconds."""
 
     def __init__(self) -> None:
         self._held: dict[Any, tuple[float, float | None]] = {}  # the size held, and since when a smaller one has been asked
 
-    def see(self, key: Any, value: float, now: float) -> float:
+    def see(self, key: Any, value: float, now: float, hold: float = HOLD) -> float:
         """What `keep` would give, without keeping it."""
         held, since = self._held.get(key, (value, None))
-        if value >= held or since is not None and now - since >= HOLD:
+        if value >= held or since is not None and now - since >= hold:
             return value
         return held
 
-    def keep(self, key: Any, value: float, now: float) -> float:
+    def keep(self, key: Any, value: float, now: float, hold: float = HOLD) -> float:
         held, since = self._held.get(key, (value, None))
         if value >= held:
             self._held[key] = (value, None)
             return value
         if since is None:
             since = now
-        if now - since >= HOLD:
+        if now - since >= hold:
             self._held[key] = (value, None)
             return value
         self._held[key] = (held, since)
@@ -357,6 +370,43 @@ class Held:
         """Drop every size held for a card: under its name, or under a key that starts with it."""
         for key in [key for key in self._held if key == name or isinstance(key, tuple) and key and key[0] == name]:
             del self._held[key]
+
+
+class MinimapPicture:
+    """The open minimap, from its area's top left corner to where it ends on the right and below, held so that the cards do not move
+    at each change of map. It grows at once, and shrinks only after 60 s in which no minimap reached as far. It is dropped 3 s after a
+    minimap last reached the cards' column, and at once when the picture's size or the interface's scale changes, or the minimap is
+    moved up or down, since the held edges are places in the old picture."""
+
+    def __init__(self) -> None:
+        self._edges = Held()
+        self._of: tuple[tuple[float, float], float] | None = None  # the picture's size and the scale the edges are for
+        self._rect: Rect | None = None
+        self._top = 0.0  # the area's top that the edges are for
+        self._reached = 0.0  # when a minimap last reached the column
+
+    def update(self, area: Rect | None, right: float | None, bottom: float | None, sizes: Sizes, picture: tuple[float, float],
+               now: float) -> Rect | None:
+        """What to keep clear on this picture, from the minimap's area and its two edges there, or None for nothing."""
+        if self._of != (picture, sizes.u):
+            self._of = (picture, sizes.u)
+            self._drop()
+        # One that ends higher than this leaves the column's top where it is
+        if area is not None and right is not None and bottom is not None and bottom + sizes.margin + sizes.gap > COLUMN_TOP * sizes.u:
+            # Its left says nothing: it differs from map to map where the minimap is very wide.
+            if self._rect is not None and abs(area.y - self._top) > SAME * sizes.u:
+                self._drop()
+            if self._rect is None:
+                self._top = area.y
+            self._reached = now
+            self._rect = Rect(area.x, area.y, self._edges.keep("right", right, now, RISE) - area.x,
+                              self._edges.keep("bottom", bottom, now, RISE) - area.y)
+        elif now - self._reached >= HOLD:
+            self._drop()
+        return self._rect
+
+    def _drop(self) -> None:
+        self._edges, self._rect = Held(), None
 
 
 # ------------------------------------------------------------------------------------------------------------- card content
@@ -1391,12 +1441,13 @@ class _Column:
 
 
 class Layout:
-    """Placement with its memory: the steadied areas, the held card sizes (each card's fewest-lines height among them, which
-    decides whether it fits in the room it is offered, above something in its column or before the column's end), each card's column, the title bars
-    past their column's end, and the cards folded for want of room."""
+    """Placement with its memory: the steadied areas, the open minimap as it is held, the held card sizes (each card's
+    fewest-lines height among them, which decides whether it fits in the room it is offered, above something in its column or
+    before the column's end), each card's column, the title bars past their column's end, and the cards folded for want of room."""
 
     def __init__(self) -> None:
         self.steady = Steady()
+        self.minimap_picture = MinimapPicture()
         self.widths, self.heights = Held(), Held()
         self._columns: dict[str, list[float | None]] = {}  # each card's column: [index, since, wanted elsewhere since]
         self._dimmed: dict[str, tuple[str, bool, bool]] = {}  # the cards last drawn dimmed for want of any place, by `_held_key`
@@ -1412,7 +1463,8 @@ class Layout:
         u = sizes.u
         blocking = [k.rect for k in keep if not k.dims]
         dims_only = [k.rect for k in keep if k.dims]
-        every = [k.rect for k in keep]
+        every = [k.rect for k in keep if k.dims_dragged]
+        beside = [k.rect for k in beside_the_minimap(keep, minimap_right, sizes) if not k.dims]
         taken: list[Rect] = []
         band = band_of(keep, picture)
         # A card that is missing from this picture, or that the player dragged, is not placed here: when it comes back, nothing
@@ -1458,7 +1510,7 @@ class Layout:
             # 2. the dock
             first = (minimap_right + DOCK_AFTER_MINIMAP * u) if minimap_right is not None else DOCK_FALLBACK_X * u
             dock_rect = Rect(first, DOCK_Y * u, *dock)
-            while (hit := _first(dock_rect, blocking + taken)) is not None:
+            while (hit := _first(dock_rect, beside + taken)) is not None:
                 dock_rect = replace(dock_rect, x=hit.right + sizes.dock_gap)
             if dock_rect.right > picture[0]:
                 dock_rect, dock_dim = Rect(first, DOCK_Y * u, *dock), True
@@ -1469,7 +1521,7 @@ class Layout:
         notices_placed = None
         if notices is not None:
             first = Rect(dock_rect.x, dock_rect.bottom + sizes.notice_gap, *notices)
-            rect = self._free(first, blocking + taken + ([window] if window is not None else []), picture, band, sizes.gap)
+            rect = self._free(first, beside + taken + ([window] if window is not None else []), picture, band, sizes.gap)
             notices_placed = Placed(inside(first, picture), True) if rect is None else Placed(inside(rect, picture), dimmed_by(rect, False))
             taken.append(notices_placed.rect)
 
