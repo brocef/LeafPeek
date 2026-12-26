@@ -152,7 +152,7 @@ class Learner:
 
         def hand(slot: inventory.Slot) -> np.ndarray | None:
             if not masks:  # the window from the corner, as the reader is given it; a slot's place is from the same corner
-                masks.append(pointer.hand_over(_window(pixels, corner)))
+                masks.append(pointer.hand_over(_window(pixels, corner), dragging=True))
             over, (x, y) = masks[0], slot.place[:2]
             return None if over is None else over[y:y + slots.SIZE, x:x + slots.SIZE]
 
@@ -241,7 +241,7 @@ def name_learned(pixels: np.ndarray, readings: Mapping[str, Reading], areas: Map
         def hand() -> np.ndarray | None:
             """The hand's mask over the window, searched for the first time a slot needs it."""
             if not masks:
-                masks.append(pointer.hand_over(window))
+                masks.append(pointer.hand_over(window, dragging=True))
             return masks[0]
 
         start = (area.down, area.across) if area.scale == 2 else None

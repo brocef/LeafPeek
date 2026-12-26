@@ -343,6 +343,15 @@ W5 measured (`finder.py` in the scratch folder; the plan's Design 2 is the same)
 12. The capabilities' gaps for `reading/inventory`, `reading/shops` and `reading/player-shops` say what Capability changes
     says.
 
+### Design 7: an item being dragged (added 2026-12-26, after QA round 1)
+
+The game draws the dragged item's picture at half strength beside the hand, which is closed then. In 32 pictures of the Windows recording it stands 5 columns left of the 32 by 32 picture of the hand and 4 or 5 rows above it, by the
+item. So where the inventory's reader or the learner finds a closed hand, `pointer.hand_over(..., dragging=True)` adds that place to the mask, 2 pixels wider on each side, whether or not an item is there. A count whose next digit lies in it is
+left unread. Shops do not ask for it, since nothing is dragged over their lists.
+
+13. **No count is read short beside a dragged item:** the cut of picture 112, and made-up items (dark, light, patterned) at half strength over 23, 100 and 554, for both closed hands, at places all over the slot, in the game's pictures and at the four starts of a browser's.
+14. **What it costs:** over all stored pictures, readings differ only by counts left unread, in the inventory.
+
 ## Risks
 
 - **A form not among the pictures** (one never recorded) is found only by the older rules, which read counts short under
@@ -364,5 +373,6 @@ W5 measured (`finder.py` in the scratch folder; the plan's Design 2 is the same)
 - **Pressing may draw the item's picture beside the pointer** (the game shows the item being dragged): the Mac task's
   pressing and the Windows task's may then show a picture over the hand or over counts that no test has. Such a frame is a
   cover the older checks handle, and the frames are looked at before they are used (plan step 6).
+  **Amended 2026-12-26, after QA round 1:** they do not handle it. See Design 7.
 - **Tests that used the old fixture's exact pixels**: the description tests (Design 4), `HAND_PLACES`, the `SHORT` places and
   `test_shop_covers`' 514 are measured again (plan step 4).

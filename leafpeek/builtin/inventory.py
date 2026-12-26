@@ -162,7 +162,7 @@ class InventoryReader(Reader):
     def read(self, area: np.ndarray) -> dict[str, Reading]:
         places = [(FIRST[0] + c * PITCH[0], FIRST[1] + r * PITCH[1]) for r in range(ROWS) for c in range(COLUMNS)]
         tab = _tab(area)
-        over = pointer.hand_over(area)  # once for the window; each slot gets its part
+        over = pointer.hand_over(area, dragging=True)  # once for the window; each slot gets its part
         frame = _frame()
         start = None if frame is None else frame.start
         found = []

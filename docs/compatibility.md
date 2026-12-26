@@ -324,7 +324,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [t-inventory]: ../tests/test_inventory.py
 [t-cooldown]: ../tests/test_browser_cooldown.py
 [task-cooldown]: ../tasks/shop-selected-row-browser.yaml
-[task-minimap]: ../tasks/minimap-browser-windows.yaml
+[task-minimap]: ../tasks/shop-hovers-browser-windows.yaml
 [t-replay]: ../tests/test_replay.py
 [t-process-server]: ../tests/test_host_process_server.py
 [t-sizes]: ../tests/test_sizes_recording.py
