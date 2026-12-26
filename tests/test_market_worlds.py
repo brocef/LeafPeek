@@ -11,16 +11,17 @@ from dataclasses import replace
 import pytest
 
 from leafpeek.plugin import Area, Value
-from leafpeek.plugins.market_analyzer import prices
+from leafpeek.plugins.market_analyzer import main, prices, verdict
 from leafpeek.plugins.market_analyzer.page import Page
 from leafpeek.plugins.market_analyzer.store import Store
-from leafpeek.plugins.market_analyzer.visits import GONE, JOIN, LONGEST, Row, Visit, Visits
+from leafpeek.plugins.market_analyzer.visits import GONE, JOIN, LONGEST, Row, Sale, Visit, Visits
 from leafpeek.plugins.market_analyzer.worlds import Worlds, counts_for
 from test_market_analyzer import Game, row, shop
 from test_market_checks import ONE_ROW, Shop, days, kept
 from test_market_checks import visited as checked_on
 from test_market_page import DAY, NOW, Clock, visits_of
 from test_market_row_values import drawn_at, told
+from test_market_scroll_overlay import Hover, avenger_rows, box_area, described
 from test_price_command import ASK, PRICES, run
 
 WINDIA, ZENITH = "Windia", "Zenith"
@@ -134,6 +135,7 @@ def test_a_piece_sold_in_each_of_two_worlds_is_two_and_the_visits_of_neither_sta
 def test_a_world_that_another_program_writes_counts_at_the_next_question(tmp_path):
     store, other = Store(tmp_path / "scans.sqlite3"), sqlite3.connect(tmp_path / "scans.sqlite3")
     seen(store, None, 1, opal())
+    seen(store, None, 1.5, opal())
     seen(store, ZENITH, 2, opal(), seller="Seller E")
     assert store.newest_world() == ZENITH and store.previous(Visit("Seller D", "", ZENITH, None, None, 3, 3)) is not None
     other.execute("update visits set server = ? where id = 1", (WINDIA,))
@@ -278,10 +280,26 @@ def test_noticed_sales_and_the_own_last_price_are_of_one_world():
     for world, each in ((WINDIA, 1000), (ZENITH, 3000)):
         for when, count in ((1, 5), (2, 3)):
             seen(store, world, when, opal(each, count), own=True)
+    page = Page(store, Clock(2))
     for world, each in ((WINDIA, 1000), (ZENITH, 3000)):
         assert [(s["each"], s["items"]) for s in store.sales("Opal", world=world)] == [(each, 2)]
         assert prices.own_last(store, "Opal", world).low == each
+        page.world = world
+        assert page._own_last("Opal", 2).message()["price"] == each
     assert len(store.sales("Opal")) == 2
+
+
+def test_sales_noticed_in_the_other_world_make_no_value():
+    store = Store(":memory:")
+    for world, each in ((WINDIA, 1000), (ZENITH, 3000)):
+        for letter in "ABC":
+            store.write(Visit(f"Seller {letter}", "", world, None, None, NOW - 100, NOW - 100), True, [Sale("Opal", None, "Etc", each, 1)], {})
+    page = Page(store, Clock())
+    for world, each in ((WINDIA, 1000), (ZENITH, 3000)):
+        assert both(store, world)[0] == (each, "sold in 3 shops")
+        assert prices.item(store, "Opal", NOW, world)["summary"]["average_sold"] == each
+        page.world = world
+        assert page._figures({"name": "Opal", "seen": NOW})[0].message() == {"price": each, "note": "seen sold 3 times"}
 
 
 def test_the_pieces_of_equipment_are_of_one_world():
@@ -291,6 +309,10 @@ def test_the_pieces_of_equipment_are_of_one_world():
         found = prices.pieces(store, "Blue Avenger", 0.0, world=world)
         assert [[one["visit"] for one in some] for some in found] == [[visit], [visit]]
         assert {line["visit"] for some in prices.checked(store, "Blue Avenger", 2 * DAY, world).history.values() for line in some} == {visit}
+    page = Page(store, Clock(2 * DAY))
+    for world, visit in ((WINDIA, 1), (ZENITH, 2), (WINDIA, 1)):  # what was read of the one is kept, and never given for the other
+        page.world = world
+        assert {line["visit"] for some in page.checked("Blue Avenger").history.values() for line in some} == {visit}
 
 
 def test_a_store_opened_for_reading_only_gives_each_world_its_own(tmp_path):
@@ -516,3 +538,36 @@ def test_while_the_records_cannot_be_read_the_world_stays():
     game.store.unread, game.store._unread_since = "database is locked", game.now
     game.show(None)
     assert game.analyzer.world == WINDIA
+
+
+def test_the_own_last_price_beside_a_row_is_of_the_world_the_player_is_on():
+    game = Entered(now=NOW)
+    for world, each in ((WINDIA, 1000), (ZENITH, 3000)):
+        seen(game.store, world, NOW - 50, opal(each), seller="Hero A", own=True)
+    for world, each in ((WINDIA, "1,000"), (ZENITH, "3,000"), (WINDIA, "1,000")):
+        game.world = world
+        assert of_shops(game, values=False, deals=False) == [f"yours {each}"]
+
+
+def test_the_verdict_on_a_hovered_piece_is_of_the_world_the_player_is_on(monkeypatch):
+    asked = []
+    monkeypatch.setattr(main.verdict, "judge", lambda *given: asked.append((given[7]("Opal").price, given[8]("Opal").price)) or verdict.Clean())
+    hover = Hover(Store(":memory:"))
+    market(hover.analyzer.store, WINDIA, 1000)
+    market(hover.analyzer.store, ZENITH, 3000)
+    monkeypatch.setattr(hover.analyzer.store, "write", lambda *given: None)  # else each write begins what is kept again
+    for world in (WINDIA, ZENITH, WINDIA):
+        monkeypatch.setattr(main, "_world", lambda state, world=world: world)
+        hover.twice(avenger_rows(), described(), box_area(1, 30))
+    assert asked == [(1000, 1000), (3000, 3000)]
+
+
+def test_a_visit_of_a_seller_known_in_the_other_world_is_not_made_one_of_this_world():
+    game = Entered()
+    game.world = ZENITH
+    game.visit([row("Opal", 800, 5)], wait=JOIN + 1)
+    game.world = None
+    game.visit([row("Opal", 800, 5)])
+    game.world = WINDIA
+    game.visit([row("Opal", 800, 2)])
+    assert [server for _, server, _ in stored(game)] == [ZENITH, None, WINDIA] and game.store.sales("Opal") == []
