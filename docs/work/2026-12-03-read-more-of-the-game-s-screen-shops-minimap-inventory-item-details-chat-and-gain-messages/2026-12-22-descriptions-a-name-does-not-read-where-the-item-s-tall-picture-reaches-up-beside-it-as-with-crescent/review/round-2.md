@@ -1,10 +1,11 @@
 ---
-judges: 1
+verdict: rejected
+judges: 2
 ---
 
 # Review round 2
 
-A fresh review of 8490a5ab. This page lists its findings, as the orchestrator passed them on, and what was done in implement round 3. The verdict is the orchestrator's to add.
+A fresh review of 8490a5ab. This page lists its findings, as the orchestrator passed them on, and what was done in implement round 3. The orchestrator did not accept the change until the first of them was mended.
 
 ## Findings
 

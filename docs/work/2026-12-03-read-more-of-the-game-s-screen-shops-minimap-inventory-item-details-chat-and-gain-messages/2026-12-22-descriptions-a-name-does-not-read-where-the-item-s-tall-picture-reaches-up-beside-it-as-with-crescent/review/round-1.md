@@ -1,10 +1,11 @@
 ---
+verdict: rejected
 judges: 1
 ---
 
 # Review round 1
 
-Two reviews of 1250981c. This page lists their findings, as the orchestrator passed them on, and what was done in implement round 2. The verdict is the orchestrator's to add.
+Two reviews of 1250981c. This page lists their findings, as the orchestrator passed them on, and what was done in implement round 2. The orchestrator did not accept the change until these were mended.
 
 ## Findings
 
