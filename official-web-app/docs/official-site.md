@@ -40,7 +40,7 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 
 ## Bringing a new version
 
-**When the text of `/privacy` or `/terms` has changed,** set the day at its top first: `DAY` in `app/privacy/official.tsx` or `app/terms/official.tsx` is the day on which the new text goes online. Commit it to `main`, and then run the command.
+**When the text of `/privacy` or `/terms` has changed,** and it is still number 0 ("Asking players to agree"), set the day at its top first: `DAY` in `app/privacy/official.tsx` or `app/terms/official.tsx` is the day on which the new text goes online. Commit it to `main`, and then run the command.
 
 `npm run site -- deploy`, with `main` checked out and no change that is in no commit. It takes these steps, and stops at the first that fails:
 
@@ -172,8 +172,12 @@ Vercel asks for `/health` once an hour (`vercel.json`, "schedules"), and that de
 | `/health` answers 503 | The new version does not reach the database. Run `prepare` again, then `deploy` |
 | `/health` answers 500 | The new version ended at its start, most often because a setting at Vercel is wrong. If you have just set `LEAFPEEK_DISCORD_WEBHOOK`, copy the address at Discord once more: it begins with `https://discord.com/api/webhooks/`, with nothing before or after it. Then `deploy` again. The site is as it was |
 | `/news` does not name the new version | Vercel did not hand over the settings of the version |
-| Vercel has no `LEAFPEEK_CONTACT`, or `/privacy` does not say whom to write to | Run `prepare` again, then `deploy` |
-| `/terms`, `/robots.txt` or `/llms.txt` is wrong | The new version does not show the official site's terms, or does not tell programs what the official site tells them. If `/privacy` is named too, run `prepare` again, then `deploy`; else a developer has to look |
+| Vercel has no `LEAFPEEK_CONTACT`, or `/privacy` or `/terms` does not say whom to write to | Run `prepare` again, then `deploy` |
+| `/terms` or `/privacy` does not show the official site's text, or `/robots.txt` or `/llms.txt` is wrong | The new version takes itself for a copy, or has another version of the text than the repository. A developer has to look |
+| SINCE is still to come, is later than what the site has now, or a text has number 0 | "Asking players to agree", above. Nothing was sent |
+| `/sign-in` does not say that accounts are asked, or says so though it should not | Vercel did not hand over the time of the version, or has a setting `LEAFPEEK_AGREEMENT_SINCE` of its own. Delete that one, and run `deploy` again |
+| NOTE: the site asks accounts to agree, and the new version asks nobody | Right only if you mean to switch it off |
+| NOTE: the site could not be asked since when accounts are asked | Look yourself that `SINCE` is not later than it was |
 | `/sign-out` answers 404 or 413 | No form reaches the app, so nobody could sign in or out. Vercel hands a body on without its length, and the app refused it; a developer has to look |
 | **A stranger gets an answer** | Look at once at Vercel > the project > Settings > Deployment Protection. "Vercel Authentication" must be on: for all addresses but our own domains, or for All Deployments when the site is meant to be closed |
 | The project is not closed to strangers | The same. Nothing was sent |
@@ -187,9 +191,30 @@ Vercel asks for `/health` once an hour (`vercel.json`, "schedules"), and that de
 - **The database's password:** `npm run site -- prepare --new-password`, run the text that it prints in the SQL Editor, then `npm run site -- deploy`. Until that has ended, the site does not reach its database.
 - **Supabase's key:** make a new one there, `npm run site -- prepare`, then `npm run site -- deploy`. Only then delete the old key.
 
+## Asking players to agree
+
+New accounts can be asked to agree to the Terms of Service, and to tick that they have read the Privacy Policy, before they use LeafPeek. **It is off** (2026-12-26). [design.md](design.md), "Agreeing to the terms", says how it works.
+
+**To switch it on,** once a lawyer has approved both texts:
+
+1. Put each text into a file of its own, `app/terms/versions/1.tsx` and `app/privacy/versions/1.tsx`, and name it in `versions.ts` beside that folder. Add number 1 with the words of its box to `shared/agreement.ts`. `npm test` names the checksum that belongs there.
+2. In `scripts/site/agreement.ts`, set `SINCE` to a time that has just passed, such as `"2027-01-10T18:00:00Z"` (UTC). Only accounts made from then on are asked.
+3. Commit it to `main`, and run `npm run site -- deploy`.
+
+**To ask the accounts from before too,** set `SINCE` to a time before the first account, and deploy again. Best some days later, when all goes well for new ones.
+
+**What to keep to**
+
+- **Never move `SINCE` to a later time.** Whoever made an account in between would not be asked. The command compares it with the site. While the agreement is off, or after going back a version, it has nothing to compare with: take the last time from Git's history.
+- **Bring versions online with the command alone.** Only it hands the time over and looks at the texts.
+- **Never change the words of a number that was online with the agreement on.** Other words get the next number.
+- **Asking again after a change of a text is not built yet.** Whoever has agreed to any version is let in. It must be built before the first change that matters.
+- **Going back to a version from before the agreement** asks nobody, and works with the database. Go forward again soon: the Privacy Policy of that version does not name what was kept meanwhile. Accounts made meanwhile are asked then.
+- **An account without an answer stays** and can use nothing. Nobody deletes it but its owner, or you when they ask.
+
 ## When a player asks what is kept
 
-`/privacy` says it. For what stands about them alone they give their account number, which stands in their profile: a Discord name proves nothing, since everybody can see it. Supabase > Authentication > Users shows the rest, and `npm run site -- feedback --all` what players sent.
+`/privacy` says it. For what stands about them alone they give their account number, which stands in their profile, and on the page that asks them to agree: a Discord name proves nothing, since everybody can see it. Supabase > Authentication > Users shows the rest, and `npm run site -- feedback --all` what players sent.
 
 A player deletes their own account: the profile has a button for that.
 

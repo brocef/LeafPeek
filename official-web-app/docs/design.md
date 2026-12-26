@@ -295,6 +295,7 @@ Decided by the owner on 2026-12-23: Supabase signs players in. The more that Sup
 - **No lock is needed:** a reader lets its database go as soon as somebody deletes it, and writes nothing back. A tab that hangs keeps it. After 10 seconds the page says so, and it goes on waiting. It goes by the clock and not by the browser's `blocked` event, which nobody promises for a worker that hangs.
 - **Any other answer than 204, 401 and 409, or none within 30 seconds, means that nobody knows.** The page says that and nothing else, and deletes nothing here. It stops following the news, which would send it to the sign-in page in the middle. If it turns out later that nobody is signed in, the sign-in page says that it could not be found out.
 - **When the browser refuses,** the page says what is gone and what is not, tries again, or goes on without.
+- **The page that asks to agree deletes an account too** ("Agreeing to the terms"), and touches nothing in this browser, since it needs no script. The sign-in page then names the button on `/privacy`.
 - **`/privacy` deletes the data of every player of this browser** (`DataHere.tsx`), and cannot say whose they are. That gives nobody a new power: the browser's own settings do the same.
 
 ## Feedback
@@ -348,10 +349,60 @@ What a player reports or suggests. The page is `app/(player)/Feedback.tsx` with 
 Decided by the owner on 2026-12-26: the official site is for people, by hand in a browser. It is no place for bots, scraping or other programs; whoever wants to build on LeafPeek runs a server of their own.
 
 - **`/terms` is made like the Privacy Policy:** it asks nothing but the settings, `proxy.ts` renews no sign-in for it, and the site's address alone chooses between two texts. On a copy it says that whoever runs it sets the rules.
-- **Each official text is one file,** `app/terms/official.tsx` and `app/privacy/official.tsx`, with its day at the top. Another wording goes in there alone. `app/Agreement.tsx` draws both: what stands above, a list of the parts with a link to each, and the
+- **Each official text is one file,** `app/terms/official.tsx` and `app/privacy/official.tsx`, with its day at the top. From number 1 on each version gets a file of its own ("Agreeing to the terms", below). `app/Agreement.tsx` draws both: what stands above, a list of the parts with a link to each, and the
   parts. The part that stands third is at `#section-3`. A table in such a text is its `Table`, whose rows become blocks in a narrow window.
 - **It must be true for how the site is run.** The limit on how often an address may ask is the firewall's, and holds for the reader's files alone, so the page says "for some of what this site gives out". Addresses are blocked and accounts closed by hand ([official-site.md](official-site.md), "When somebody breaks the terms").
-- **Where it is linked:** the sign-in page names it before the button, and so do the foot of every other page in `app/Gate.tsx`, the profile and the Privacy Policy. Nobody is asked to agree yet, so no page says that anybody has agreed.
+- **Where it is linked:** the sign-in page names it before the button, and so do the foot of every other page in `app/Gate.tsx`, the profile and the Privacy Policy.
+- **It is called "Terms of Service", and the other text "Privacy Policy", everywhere,** also on a copy (`test/plain/titles.test.ts`).
+
+## Agreeing to the terms
+
+Asked for by the owner on 2026-12-26: whoever makes an account at the official site agrees to the Terms of Service before they get anything of it. **It is off** until the texts are approved and a time is set ([official-site.md](official-site.md), "Asking players to agree"). The spec is that of
+`2026-12-26-the-official-site-asks-new-accounts-to-agree-to-the-terms-and-to-read-the-privacy-notice` under `docs/work/`.
+
+**Who is asked** (`shared/agreement-store.ts`), looked at in this order:
+
+1. The site is the official one, and `LEAFPEEK_AGREEMENT_SINCE` holds a time.
+2. The account was made at that time or later. A time before the first account asks everybody.
+3. It has no row in the table `agreements`. Only this needs our database, so an older account never waits for it.
+
+**The page** (`app/AgreementPage.tsx`) is drawn at `/` in the place of the interface, and needs no script. We cannot ask earlier, since nobody knows that somebody is new before Discord has sent them back.
+
+- **Until there is a row,** `/feedback` and `/feedback/picture` answer 403 (`fromPlayer` in `app/feedback/answer.ts`). What was sent before can still be seen, and its picture deleted.
+- **No clock deletes an account without an answer.** Two reviews showed that this could reach players. It stays, can use nothing, and is asked at its next visit.
+- **When our database is away,** whoever is to be asked gets the page for "Supabase is away".
+
+**What the two buttons lead to** (`app/agreement/answers.ts`). The first row that fits counts, and only "none of these" stores or deletes.
+
+| What happened | "Continue" | "No, delete my account" |
+|---|---|---|
+| Another origin, or none | 403 | 403 |
+| An earlier press deleted the account | the sign-in page | the sign-in page: it is deleted |
+| Nobody is signed in | the sign-in page | the sign-in page: this press deleted nothing |
+| Supabase is away | not known whether the answer was saved | this press deleted nothing |
+| Another account is signed in here | its page | its page |
+| The account has a row, or is not to be asked | LeafPeek | LeafPeek |
+| Our database is away | not known whether the answer was saved | not deleted |
+| A box is missing | which one | the box must be ticked first |
+| A number is not the current one | the text has changed | – |
+| None of these | stores one row, and opens LeafPeek | deletes, and says so on the sign-in page |
+| Supabase does not answer the deletion itself | – | not known whether it is deleted |
+
+- **"No" never deletes an account that has agreed,** and one that has sent something only with a tick for that. Both are looked at inside `deleteAccount`, between learning whose account it is and deleting it.
+- **It looks for an earlier deletion before it asks our database,** since "was not deleted" could else be false.
+- **"We do not know whether your account is deleted" goes along to the sign-in page,** where the player lands if it is.
+
+**A number stands for exact words** (`shared/agreement.ts`). The table holds only numbers, so what they stand for must never change once somebody can have agreed to it.
+
+- **Number 0 is the makers' own wording.** It may change freely, and `npm run site -- deploy` asks nobody to agree to it. The lawyer's texts are number 1.
+- **Each text from 1 on has a file of its own,** `app/terms/versions/1.tsx` and `app/privacy/versions/1.tsx`, named in `versions.ts` beside that folder. It stays when a newer one follows, and shares no words with another file.
+- **Each has a checksum,** over the number, the words of its box and all that is read, without how it looks (`test/checksum.ts`). `npm test` works it out again and names the right one. Until a number is online with the agreement on, its words may change, and the checksum with them.
+- **The numbers of sections are written as words.** The checksum refuses `<ol>`, which would draw them where nothing counts them.
+- **Somebody can change a text and its checksum in one commit.** Whoever reviews a change of `shared/agreement.ts` looks for that.
+
+**The table `agreements`** holds the account, both numbers and the time. The number of the Privacy Policy says that it was ticked as read, and is no consent. The first answer of an account stays as it is.
+
+**Not yet:** asking again after a change of a text. Any row lets an account in, so that has to be built before the first change that matters (`2026-12-26-the-official-site-asks-everybody-again-after-a-change-of-its-terms-or-privacy-policy-that-matters`).
 
 ## What programs are told
 
@@ -366,7 +417,7 @@ Decided by the owner on 2026-12-26: AI agents get to know the same thing on ever
 - **All of it is a request, and no barrier.** The one thing that holds a program off is the limit on requests for the reader's files ([official-site.md](official-site.md), "Limits on requests"). Vercel's Bot Protection only writes down what it sees, and stops nobody (since 2026-12-23).
 - **A copy has none of it,** since its rules are not ours to set: no text at the end, and `/llms.txt` and `/robots.txt` answer 404.
 - **Both files are routes and no files in `public/`,** so they know whose site it is, and have the headers and the policy of every other address.
-- **`npm run site -- deploy` asks the new version for `/terms` and both files,** and stops when one is wrong.
+- **`npm run site -- deploy` asks the new version for `/terms` and both files,** and stops when one is wrong. Of an agreement it reads no words, only two marks in the HTML: the text's number, and the link to whom to write to.
 
 ## The licences
 
@@ -550,6 +601,8 @@ It runs at Vercel and Supabase, and none of the containers is there. [official-s
 - Help with a slow computer, and with a reader that says nothing.
 
 ## What reviews changed
+
+- **Agreeing to the terms (2026-12-26).** Four reviews of the spec found that deleting accounts without an answer after some days could reach players, that one press could take a player's reports along, that "was not deleted" could be false after an earlier press, and that a later time in the setting would let accounts slip through.
 
 - **The overlay on the game (2026-12-25).** Building it showed that a code taken out of the address by the page's own script came back: Next.js had read the address before. Hence the first script of each page. Two reviews of the code then found that a tab that did not read could take the overlay from the one that did, and that the tab in which a player joined ended with the wrong advice.
 

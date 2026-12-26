@@ -85,6 +85,7 @@ same computer, and not over the internet. No picture goes with it, and the site 
 | Your Discord id, username, display name, and the address of your Discord picture | you delete your account |
 | When your account was made, and when you last signed in | you delete your account |
 | For each browser that you are signed in with: since when, when that was last renewed, and your internet address then | you sign out, or delete your account |
+| Once the site asks you to agree to its Terms of Service, which it does not do yet: which version of them you agreed to, which version of the Privacy Policy you ticked to have read, and when | you delete your account |
 | What you report or suggest: your words, whether it had a picture, and with a problem the details above | you delete your account |
 | A picture that you add to a problem report | the report is dealt with, after 28 days at the most, or you delete it in your profile |
 
@@ -99,7 +100,7 @@ same computer, and not over the internet. No picture goes with it, and the site 
 - **Something can stay a little longer:** if you break off a sign-in half-way, a note of it, with passes from Discord, stays for about a day, and if you only delete your cookies, the entry for that browser stays until you sign out everywhere.
 - **It asks for no e-mail address** and has no password, no advertising and no visitor statistics.
 
-The site's own privacy notice, at `/privacy` there, tells all of it, with the smaller things that are left out here, and how to delete your account. Its source is [official.tsx](../official-web-app/app/privacy/official.tsx).
+The site's own Privacy Policy, at `/privacy` there, tells all of it, with the smaller things that are left out here, and how to delete your account. Its source is [official.tsx](../official-web-app/app/privacy/official.tsx).
 
 ### What your browser keeps
 
