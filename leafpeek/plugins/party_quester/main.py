@@ -36,7 +36,6 @@ class PartyQuester:
         self._character: str | None = None
         self._wrong: int | None = None  # the item for which something was typed that is no number
         self._now = 0.0
-        self._newest: float | None = None  # when the newest picture was taken
         self._at_edge = False
         self._given: dict[str, Any] = {}
 
@@ -44,7 +43,7 @@ class PartyQuester:
 
     def see(self, state: State) -> None:
         """Called with every state, before anything is drawn."""
-        self._now, self._newest = state.time, state.picture_time
+        self._now = state.time
         where, who = state.values.get("map"), state.values.get("character_name_folded")
         place = None if where is None else where.value.get("id")
         if where is not None:
@@ -137,9 +136,7 @@ class PartyQuester:
         return f"Open the Etc tab, point at your {name} and hold the mouse still"
 
     def _age(self, number: Number) -> float:
-        """How many seconds ago the number was read or typed; 0 while it reads."""
-        if not number.typed and self._newest is not None and number.read_at >= self._newest:
-            return 0.0
+        """How many seconds ago the number was read or typed; 0 while it reads. It grows also when no more pictures come."""
         old = max(0.0, self._now - number.read_at)
         return old if old >= CURRENT else 0.0
 

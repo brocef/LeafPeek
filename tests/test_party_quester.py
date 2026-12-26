@@ -143,6 +143,12 @@ def test_a_picture_sent_again_keeps_the_number_current():
     assert game.close(3).lines() == ["Glowing Dust: 12, seen 3 s ago"]
 
 
+def test_when_no_more_pictures_come_the_number_grows_old():
+    game = Game().pointed()
+    game.quester.see(State(game.time + 30, dict(game.values), {}, 2, picture_time=game.time, new_picture_time=game.new))
+    assert game.lines() == ["Glowing Dust: 12, seen 30 s ago"]
+
+
 def test_a_number_seen_before_the_hand_covered_it_counts_once_the_mouse_names_the_item():
     game = Game().look(s4=dust(12)).look(on=(4, D), s4=Slot(covered=True))
     assert game.lines() == ["Glowing Dust: 12"] or "seen" in game.lines()[0]
