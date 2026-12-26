@@ -1869,7 +1869,7 @@ def test_the_earlier_visits_go_back_while_no_two_lie_more_than_seven_days_apart(
 @pytest.mark.parametrize("between, found", [
     ({}, [3, 2, 1]), ({"title": "Other wares"}, [3]), ({"map": "Free Market <2>"}, [3]),
     ({"title": ""}, [3, 2, 1]), ({"map": None}, [3, 2, 1]),  # not read: it says nothing of another title or map
-    ({"seller": "Seller E"}, [3, 1]), ({"server": "Other"}, [3, 1]),
+    ({"seller": "Seller E"}, [3, 1]), ({"server": "Other"}, [3, 2, 1]),  # nor does a server that only one of them has
 ])
 def test_another_title_or_map_in_between_ends_the_chain(between, found):
     store = kept(visited(1, ONE_ROW), visited(2, ONE_ROW, **between), visited(3, ONE_ROW))

@@ -1296,8 +1296,10 @@ def test_sold_rows_are_those_of_the_listings_or_of_the_slots_whichever_are_more(
 def test_a_seller_of_one_name_on_two_servers_is_two():
     shop = visits_of((1, "aB"), (2, "aB"))
     assert len(shop.store.sold("Blue Avenger")) == 1
-    shop.store._db.execute("update visits set server = 'Other' where id = 2")
-    assert [(one["server"], one["rows"]) for one in shop.store.sold("Blue Avenger")] == [("Other", 1), (None, 1)]
+    shop = visits_of((1, "aB"), (2, "aB"))  # one without a server would be of the same shop (tests/test_market_worlds.py)
+    shop.store._db.execute("update visits set server = iif(id = 2, 'Other', 'One')")
+    shop.store._worlds_kept = None
+    assert [(one["server"], one["rows"]) for one in shop.store.sold("Blue Avenger")] == [("Other", 1), ("One", 1)]
 
 
 def test_a_sale_of_exactly_that_time_ago_counts():

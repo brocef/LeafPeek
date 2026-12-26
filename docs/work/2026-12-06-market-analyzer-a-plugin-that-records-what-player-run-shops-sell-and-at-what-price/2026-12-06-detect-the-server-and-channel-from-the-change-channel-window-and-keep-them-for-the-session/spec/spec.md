@@ -210,14 +210,26 @@ It must not simply take the world once it is there:
 
 **Two worlds' prices are never put together.** They are separate markets, and a player cannot buy in the other one.
 
-- **A price is of one world:** the one the player is on. While that is unknown, it is the world of the newest visit that has one.
+- **A price is of one world:** the one the player is on. While that is unknown, it is the open shop's: its visit's own, or the only one in which its seller was seen. Else it is the world of the newest visit that has one, and the page says that it is assumed.
+  *(Changed after the reviews of part C. It was always the newest visit's. A shop whose seller was seen only in the other world then had that market's prices beside its rows: one 50% too dear showed as 50% under the market. The visit itself counts for the seller's world already, so its prices now do too.)*
 - **It counts** the visits that count for that world, and those of sellers never seen in a known world. It leaves out the visits of other worlds, and the unknown ones of a seller seen in two.
 - **While no visit has a world, nothing changes:** all count, as today.
 - **This is chosen once, where the store gives its rows.** What comes after can then go by the seller alone, as it does now, since a name is one character within a world **(assumption)**: the three shops that a value needs (`prices.py:145`, `:155`), `_newest_by_shop`, `_lowest_of_shops` and `_paid_in_shops` (`prices.py:112` to `:136`), `leave_out` (`:117`, `:134`), and the page's count of shops (`page.py:154`). A seller with both kinds of visits is thus one shop of the three.
 - **The kept prices** (`main.py:391` to `:432`, `page.py:386`) get the world beside the seller, so that a change of world does not show the other market's.
 - **What is no price stays whole:** the page's list of all visits, and its counts of records.
+- **The page and `leafpeek price` name the world** once two are on record, and only then: in the figures at the top, above an item's figures, below the open shop and the list, in the empty texts, and in "Where" of the newest listings. The overlay does not, since its only line with room counts the visits of both.
+- **A stored world that is no valid text** counts as none, and is taken out when the Market Analyzer next starts.
 
-**What this cannot tell.** Visits from before this version have no world. A player who trades in Zenith too sees them in both markets, until they are older than the days that count.
+**What this cannot tell.** Visits from before this version have no world. A player who trades in Zenith too sees them in both markets, until they are older than the days that count: 7 or the player's own setting, 30 for equipment that takes scrolls, and no limit for the own last price.
+
+**Known limits,** all of them only for a player of both worlds or of two versions:
+
+- **A sale can leave the prices.** Windia 10, none 5, Windia 5: the visit without a world has the sale, and it counts for Windia. Once that name is seen in Zenith too, it counts for neither, and the sale is in no price.
+  Letting a visit between two of the same world count for that world was weighed and left out. Which world a visit counts for would then hang on its place among the others, while every question to the store finds a shop's visits by seller and world alone. So all of them would have to change. And it would still be a guess: the visit between can be the one to Zenith.
+- **A false sale stays.** None 10, Zenith 5, then Windia: the first visit counted for Zenith when the second was compared with it. What was noticed is not worked out again.
+- **An older LeafPeek** that writes a visit after one with a world compares it with the last one without, so a sale can be stored twice.
+- **A visit without a world within 60 seconds** of one of the same seller goes on with it, and takes its world, unless the name was seen in another one.
+- **A first moment in a new world.** While only Windia is on record and the player is in Zenith, the page names no world until the first shop there is recorded.
 
 ### 8. What of the request of 2026-12-06 stays open
 
@@ -310,6 +322,8 @@ Part C:
 11a. A seller with both kinds of visits, who sold one piece that both saw, gives one line in `Store.sold`, and counts as one of the three shops.
 11b. Three sellers in Windia and three in Zenith with other prices give two values, one for each world, and never one of six. `leave_out` in Windia leaves a seller of the same name in Zenith alone.
 11c. After the world changes, no kept price of the other world is given, on the game or on the page.
+11d. While the player's world is unknown, a shop whose seller was seen only in Windia has Windia's prices beside its rows, though the newest visit is Zenith's, and the next shop has its own.
+11e. With one world or none on record, no text of the page names a world. With two, the title and the empty texts of an item do.
 12. On a store whose visits all have no world, every value of the Market Analyzer's tests stays as it is.
 
 Part D:
