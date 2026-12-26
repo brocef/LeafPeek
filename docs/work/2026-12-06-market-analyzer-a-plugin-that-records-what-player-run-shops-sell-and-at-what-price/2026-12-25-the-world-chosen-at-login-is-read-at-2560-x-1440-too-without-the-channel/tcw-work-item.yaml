@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: The world chosen at login is read at 2560 x 1440 too, without the channel
-stage: request
+stage: implement
 priority: medium
 effort: low
 complexity: low

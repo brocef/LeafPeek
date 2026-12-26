@@ -203,7 +203,8 @@ def test_the_owner_s_pictures_at_2560_by_1440(recording, send):
     frames = sorted((RECORDINGS / recording / "frames").glob("*.png"))
     if not frames:
         pytest.skip("needs the project owner's recordings")
-    seen = {int(f.stem): world_channel.read(book) for f in frames if (book := before_play.book_at(send(pictures.read(f)))) is not None}
+    books = {int(f.stem): book for f in frames if (book := before_play.book_at(pictures.read(f))) is not None}  # only these are sent, which is slow
+    seen = {n: world_channel.read(before_play.book_at(send(book))) for n, book in books.items()}
     assert len(seen) == count
     assert {n for n, s in seen.items() if s.world == "Windia"} == named and {s.world for s in seen.values()} <= {"Windia", None}
     assert {n for n, s in seen.items() if s.connecting} == boxed
@@ -241,12 +242,13 @@ def test_a_blurred_capture_gives_the_world_and_no_channel():
 @pytest.mark.timing
 @pytest.mark.parametrize("made", [lambda: screens.channels(ring=27), lambda: screens.channels(ring=27, box=True), lambda: screens.channels(world=None)],
                          ids=["ring", "box", "empty scroll"])
-def test_the_whole_reading_takes_at_most_5_ms(made):
-    pixels, times = made(), []
-    read(pixels)
+@pytest.mark.parametrize("size, reader", [(lambda p: p, read), (large, larger)], ids=["1366 x 768", "2560 x 1440"])
+def test_the_whole_reading_takes_at_most_5_ms(made, size, reader):
+    pixels, times = size(made()), []
+    reader(pixels)
     for _ in range(7):
         began = time.perf_counter()
-        read(pixels)
+        reader(pixels)
         times.append(time.perf_counter() - began)
     assert min(times) < 0.005, times
 
