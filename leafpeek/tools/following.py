@@ -9,6 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TextIO
 
+from leafpeek import held
 from leafpeek.engine.glyphs import CHOICES, choose_set
 from leafpeek.engine.inputs import FrameInput, LocalCapture, Observation, Replay
 from leafpeek.frames import data, recording
@@ -77,21 +78,30 @@ def add_font_set(parser: argparse.ArgumentParser) -> None:
                              " pictures come from; crossover, a Mac's; windows, Windows' (default: the font_set setting, auto)")
 
 
+def _core(read: Callable[[Path], dict]) -> dict:
+    """The core's settings, or none when another program holds the file: neither value here is worth ending a command for."""
+    try:
+        return read(data.leafpeek_folder() / "settings" / "core.yaml")
+    except held.StillHeld:
+        return {}
+
+
 def font_set_setting(given: str | None) -> str:
     """`--font-set` when given, otherwise the core's `font_set` setting in the LeafPeek folder, and `auto` when it has none or
-    an unknown value (which `leafpeek run` reports)."""
+    an unknown value (which `leafpeek run` reports), or when another program holds the file."""
     if given is not None:
         return given
     from leafpeek.host.settings import read_values  # here, so that the commands that follow pictures do not load the host first
 
-    value = read_values(data.leafpeek_folder() / "settings" / "core.yaml").get("font_set", "auto")
+    value = _core(read_values).get("font_set", "auto")
     return value if value in CHOICES else "auto"
 
 
 def rate_setting() -> int | None:
-    """The core's `pictures_per_second` setting in the LeafPeek folder, or None when the player chose none that fits."""
+    """The core's `pictures_per_second` setting in the LeafPeek folder, or None when the player chose none that fits, or
+    another program holds the file."""
     from leafpeek.host.settings import core_setting, read_values  # here, as in `font_set_setting`
 
     name = "pictures_per_second"
-    fits, value = core_setting(name).fit(read_values(data.leafpeek_folder() / "settings" / "core.yaml").get(name))
+    fits, value = core_setting(name).fit(_core(read_values).get(name))
     return value if fits else None

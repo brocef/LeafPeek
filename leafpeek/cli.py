@@ -87,4 +87,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             print(f"{args.command}: {refusal}", file=sys.stderr)
         return 1
-    return args.run(args)
+    from leafpeek.held import StillHeld
+
+    try:
+        return args.run(args)
+    except StillHeld as error:  # the settings, or the learned items: no command goes on without knowing what they hold
+        print(error, file=sys.stderr)
+        return 1

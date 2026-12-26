@@ -16,6 +16,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 import leafpeek.plugins
+from leafpeek import held
 from leafpeek.engine.asking import Asking
 from leafpeek.engine.glyphs import CHOICES
 from leafpeek.engine.inputs import FrameInput
@@ -81,6 +82,7 @@ class Host:
     # pause between two tries at replacing a settings file.
     _runs_as: type[bridge._Process] | None = None
     _pause: Callable[[float], object] = staticmethod(time.sleep)
+    _opening_pause: Callable[[float], object] = staticmethod(time.sleep)  # at the start and the stop, where a host without threads waits for a held file too
 
     @staticmethod
     def _usual_rate(frames: FrameInput, browser: bool) -> int | None:
@@ -108,7 +110,8 @@ class Host:
         keeps them; the host closes it in `stop`. Without it, names show alone and the setting `item_icons` does not exist.
         `asking` is the engine's (`Engine`): what a program that sends only what changed is asked for. `reads` names the panels that the program itself uses, as
         a plugin's `reads` does (docs/plugins.md): with it, only these, the status bar, the minimap and what the plugins that are on use are read. Without it
-        everything is, since the program can take any value from `engine`. `()` is for a program that takes none. ValueError for a panel that LeafPeek does not know."""
+        everything is, since the program can take any value from `engine`. `()` is for a program that takes none. ValueError for a panel that LeafPeek does not know.
+        `leafpeek.held.StillHeld` when another program keeps the core's settings file open."""
         self._reads = None if reads is None else frozenset(reads)
         if unknown := sorted((self._reads or frozenset()) - set(bridge.PANELS)):
             raise ValueError(f"reads must name panels, which are {', '.join(bridge.PANELS)}, not {unknown[0]!r}")
@@ -214,8 +217,15 @@ class Host:
             files[manifest.name] = declared.File(self.settings_folder / "plugins" / f"{manifest.name}.yaml", f"settings/plugins/{manifest.name}.yaml",
                                                  manifest.title, declared.for_plugin(manifest.on, wanted(own)), sleep=self._pause,
                                                  turned_off_once=manifest.name in declared.TURNED_OFF_ONCE)
-        for file in files.values():
-            problems += file.open()
+        problems += files[CORE].open(sleep=self._opening_pause)
+        if files[CORE].held_back:  # the defaults would delete, record or download against what the player chose
+            raise held.StillHeld(files[CORE].path, "your settings")
+        tries = held.TRIES
+        for owner, file in files.items():
+            if owner != CORE:
+                problems += file.open(tries, self._opening_pause)
+                if file.held_back:  # one second in all, also when a program holds the whole folder
+                    tries = 1
         return files, problems + self._data_folder_problem(files[CORE].values)
 
     def _data_folder_problem(self, core: Mapping[str, Any]) -> list[str]:
@@ -278,25 +288,45 @@ class Host:
 
     def stop(self) -> None:
         """Handles the display messages still queued, so that a setting clicked just before shutting down is kept. Then plugins have
-        2 seconds to save. Waits at most STOP_WAIT seconds for the host's own thread to finish its step, and not at all for an icon
+        2 seconds to save, and changes that waited for a held file get their last try. Waits at most STOP_WAIT seconds for the host's own thread to finish its step, and not at all for an icon
         still being downloaded."""
         if self._icons is not None:
             self._icons.close()
         self._stopped.set()
         self._changed.set()
+        settled = False
         if self._thread.is_alive():
             self._thread.join(STOP_WAIT)
         if self._thread.is_alive():  # a step stuck (a plugin that cannot be written to, say): its messages are left to it
             log.warning("the host's own thread was still busy %g seconds after it was asked to stop; stopping anyway", STOP_WAIT)
         else:
             self._handle_messages()
+            settled = True
         self._finish_report()
         self._plugins.close()
+        if settled:  # after the plugins, which must have saved by then
+            self._finish_settings()
         self.engine.stop()
         log.info("LeafPeek shut down")
         if self._detach is not None:
             self._detach()
             self._detach = None
+
+    def _finish_settings(self) -> None:
+        """Writes the changes that are not written yet, within one second for all files together."""
+        files = [file for file in self._files.values() if file.waits]
+        settle = min(declared.SETTLED, 0.5 / max(len(files), 1))
+        left = 1.0 - settle * len(files)
+
+        def pause(seconds: float) -> None:
+            nonlocal left
+            seconds = min(seconds, left)
+            left -= seconds
+            if seconds > 0:
+                self._opening_pause(seconds)
+
+        for file in files:
+            self._report(file.finish(pause, lambda: self._opening_pause(settle)))
 
     def _finish_report(self) -> None:
         """Waits a little for a report being saved, so that quitting just after its countdown still finishes it, and its answer

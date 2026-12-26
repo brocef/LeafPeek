@@ -44,7 +44,8 @@ def chosen_data_folder(value: Any, leafpeek: Path, make: bool = True) -> tuple[P
 
 def data_folder(make: bool = True) -> Path:
     """Reads `data_folder` from the core's settings once, quietly: the host reports what is wrong with it when it starts. With
-    `make` False the folder is found the same way but never made, and nothing is kept for later calls."""
+    `make` False the folder is found the same way but never made, and nothing is kept for later calls. `leafpeek.held.StillHeld` when
+    another program keeps the settings file open: the usual folder in its place would be a second one, and nobody would notice."""
     leafpeek = leafpeek_folder()
     if not make:
         from leafpeek.host.settings import read_values

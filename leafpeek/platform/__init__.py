@@ -10,6 +10,7 @@ import shlex
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from leafpeek.platform.base import Canvas, FrameSource, Opener, Permissions, Processes, StopRequests, WindowFinder
 
@@ -84,6 +85,27 @@ def prepare_process(system: str | None = None, setter: Callable[[], bool] | None
         from leafpeek.platform.win import dpi
 
         dpi.set_process_awareness(setter)
+
+
+def may_not_read(path: Path, last: bool, system: str | None = None) -> bool:
+    """Whether a file whose reading was just refused is one that the player may not read, and not one that another program has open. `last`: it was
+    the last of several tries. Windows' answer is asked for only then, since it says the same for a moment while a file is being deleted.
+    A file that is gone just now is not forbidden: another program may be replacing it. `system` is what `platform.system()` says; a test gives it."""
+    if (system or _platform.system()) == "Windows":
+        if not last:
+            return False
+        from leafpeek.platform.win import files
+
+        return files.denied(path)
+    if os.access(path, os.R_OK):
+        return False
+    try:
+        os.stat(path)
+    except FileNotFoundError:
+        return False
+    except OSError:  # its folder may not be entered
+        return True
+    return not os.access(path, os.R_OK)  # asked again, as it may just have come back
 
 
 def opener(system: str | None = None) -> Opener | None:
