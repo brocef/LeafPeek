@@ -439,6 +439,7 @@ picture arrives). Read `picture_time` first and `snapshot()` after it; in the ot
 | `character_name_folded` | The name with every capital I written as l; read even where `character_name` is not. It is what tells characters apart. Not announced. |
 | `map` | From the minimap: the map's game ID, name and street. |
 | `server` | The world you chose at login, Windia or Zenith, read before the game and kept through play (`.visible` is always false). Missing when the login was not seen, or at a window size where it is not read. Not announced: see `whereabouts_changed`. |
+| `channel` | The channel, a number, from the login and from the game's window "Change Channel" whenever you open it. Missing whenever it could have changed since. Not announced: see `whereabouts_changed`. |
 | `minimap_edge` | From the minimap: its real right edge, from the WORLD button, so that the overlay sits beside it. Not announced. |
 | `shop` | An open NPC shop's visible rows (a covered row is None), your own rows and your mesos. |
 | `player_shop` | An open player shop's title, seller and visible rows. |
@@ -455,7 +456,7 @@ The events ([design, section 7.5](docs/design.md#75-events)) include:
 |---|---|
 | `value_changed`, `value_changed:NAME` | Any value, or the one named, changed; `event.data` has `old` and `new`. |
 | `stint_started`, `stint_ended` | One character's continuous stretch in one game window began or ended. |
-| `whereabouts_changed` | The world became known or was lost; `event.data` has `server`, and `channel`, which is always None for now. |
+| `whereabouts_changed` | The world or the channel became known, changed or was lost; `event.data` has `server` and `channel`, None while not known. |
 | `problem` | Something is wrong, in plain words, such as a missing permission. |
 | `level_up`, `exp_progress`, `died`, `revived` | With `helpers=["level_ups", "exp_progress", "deaths"]`. |
 | `exp_received`, `mesos_gained`, `item_gained` | Gain messages, with `helpers=["gains"]`. An item the item table lacks is a misreading, given as `item_not_in_table`. |

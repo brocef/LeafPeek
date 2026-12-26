@@ -131,7 +131,7 @@ its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what th
 - `silent` names the plugins that are on and do not say what they need, or not so that LeafPeek understands it. Everything is read because of them. `[]` when there is none; an older host does not send it.
 - `values` holds what was read from the status bar, the map and the world, whichever plugins are on: `{name: {"value", "age"}}`, with the names
   `level`, `exp`, `exp_percent`, `hp`, `hp_max`, `mp`, `mp_max`, `character_name`, `character_name_folded` (the name with
-  every capital I written as l, read even where `character_name` is not), `job`, `map` (the map's name, from the minimap) and `server` (the world chosen at login, `Windia` or `Zenith`, whose age is always the time since then and does not make it old; an older host does not send it). `value` is a number or a text, the last
+  every capital I written as l, read even where `character_name` is not), `job`, `map` (the map's name, from the minimap), `channel` (the channel, a whole number; absent whenever it could have changed, until the player opens the game's window "Change Channel"; its age says when it was last read there or at login, and does not make it old; an older host does not send it) and `server` (the world chosen at login, `Windia` or `Zenith`, whose age is always the time since then and does not make it old; an older host does not send it). `value` is a number or a text, the last
   one LeafPeek accepted. `age` is `null` when it was accepted from the newest picture, and otherwise how many whole seconds
   ago it was last accepted, counted on the host's clock. Show a value with an age as an old one: it may even be the character's
   before this one. A value not read since this character's play began is left out, and before any picture `values` is
@@ -170,7 +170,7 @@ its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what th
   `"monitor"` (a whole screen), `"browser"` (a tab) or `"unknown"` (the browser did not say, or said something else). A browser's picture of a window holds its **title bar**,
   whose height nobody tells. The kind is that of the picture that `picture` and `areas` come from, and `"unknown"` before the first. A display that draws on the game must therefore lay such a picture on the whole window, and one of anything else nowhere
   ("The overlay for a host somewhere else", below). A web page can ignore it.
-- `before_play` is true while the game shows the login, "Select a world/channel" or "Select a character", and until your character stands in the game. Only the world is read on these screens (`server` in `values`), and the game has buttons of
+- `before_play` is true while the game shows the login, "Select a world/channel" or "Select a character", and until your character stands in the game. Only the world and the channel are read on these screens (`server` and `channel` in `values`), and the game has buttons of
   its own there, so a display that draws on the game should make itself small. They are recognised only at some window sizes ([compatibility.md](compatibility.md)); at any other it stays false. An older host does not send it. A web page can ignore it.
 
 - `areas` holds what each reader read in the last picture, as `{name: [x, y, width, height]}`: the shops, the inventory, the gain

@@ -1,1 +1,1 @@
-The world and the channel the character is on, as chosen on the game's own screens before play. LeafPeek offers the world as the value `server`.
+The world and the channel the character is on, as chosen on the game's own screens before play, or for the channel in the game's window "Change Channel". LeafPeek offers them as the values `server` and `channel`, each only while it is known.

@@ -51,7 +51,7 @@ def test_the_world_that_was_chosen_and_that_it_is_not_known_any_more(tmp_path):
     writer.close()
     out = io.StringIO()
     assert events.events_of_recording(tmp_path / "rec", out) == 0
-    assert "world Windia\n" in out.getvalue() and out.getvalue().endswith("the world is not known any more\n")
+    assert "world Windia, channel 27\n" in out.getvalue() and out.getvalue().endswith("the world is not known any more\n")
 
 
 def test_events_of_the_running_game():

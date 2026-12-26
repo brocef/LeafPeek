@@ -345,7 +345,7 @@ Only the login and this window can change the channel (the owner). Both recorded
 
 **Three kinds of picture,** told apart by the status bar's place alone:
 
-- **Bright:** the value of section 10 is 240 or more. **The game is back** with the first bright picture in which the status bar is found, so pictures 49 and 73 do not count.
+- **Bright:** at least 50 grey pixels of the 60 rows at the bottom are 240 or more. It was to be the 200th brightest (section 10), but a browser that sends only the status bar's own place has just 104 such pixels in it. Fading pictures have none. **The game is back** with the first bright picture in which the status bar is found, so pictures 49 and 73 do not count.
 - **Dark:** it is less. A fading picture counts as dark.
 - **No look:** no picture, one sent again, or one sent in parts without the status bar's place. The rest of a picture in parts is black and says nothing.
 
@@ -449,7 +449,7 @@ Part A:
 6. Made-up pictures and a clock that the test moves give each row of the tables in sections 2 and 4. By name: 27 ringed twice and then the box without a ring at 27 gives no channel; the ring on 4 twice and then the box gives none; the ring on each of 11 to 14 with the box gives that channel when the characters come within 0.35 seconds, and none after that; the box, the grid without it, and characters 0.75 seconds later give none; one picture at 1920 × 1080 in play drops nothing, and more than 1.25 seconds of them drop both; a window minimized and restored with the recorded sizes keeps both, in play and at the characters; a change of character with the recorded times keeps the world, and drops the channel. In made-up logins into all 40 channels, with refusals, double clicks and other worlds, at 4 and at 8 pictures a second, no channel is wrong, none that was unknown without the reading beside the box becomes wrong, and 11 to 14 are always known.
 6a. In 100,000 or more made-up evenings, with changes of character and of world, refusals, gaps, parts, other sizes, a minimized window and 1 to 10 pictures a second, no wrong world is ever given. Stalls of a browser's share are left out (section 9).
 7. A sent-again picture never counts as the second one. A picture sent in parts changes nothing.
-8. The state's `server` survives a change of character, and `channel` is not in the state's values.
+8. The state's `server` survives a change of character. (`channel` was held back until part B, see criterion 22.)
 9. On the channel screen the whole reading takes at most 5 ms at 1366 × 768 (the trial script took 2.8); in play it does not run.
 10. No committed piece shows a name, an ID or a whole picture.
 

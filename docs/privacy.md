@@ -12,9 +12,9 @@ each way to run LeafPeek.
 
 ## What is read, and when
 
-**While it runs with its plugins, LeafPeek reads what a plugin that is on needs.** It always reads the status bar and the minimap. It reads your inventory, NPC shops, players' shops, item descriptions and the gain
-messages only while a plugin that is on needs them, and "What is read" on the Overview says which are not read. On the screens before the game it reads the world and the channel that you choose, and otherwise only which of the screens is shown: nothing of your login ID, and nothing of your characters. The world is given to your plugins, and
-LeafPeek's log gets one line with the world and the channel. It does look for where these windows are, also when it does not read them: so that the overlay can keep
+**While it runs with its plugins, LeafPeek reads what a plugin that is on needs.** It always reads the status bar, the minimap and the window "Change Channel". It reads your inventory, NPC shops, players' shops, item descriptions and the gain
+messages only while a plugin that is on needs them, and "What is read" on the Overview says which are not read. On the screens before the game it reads the world and the channel that you choose, and otherwise only which of the screens is shown: nothing of your login ID, and nothing of your characters. In play it reads the same two from the game's window "Change Channel" when you open it. Both are given to your plugins, and
+LeafPeek's log gets a line with them. It does look for where these windows are, also when it does not read them: so that the overlay can keep
 clear of them, and so that plugins know that one is open.
 
 With the Progression Tracker and the Market Analyzer on, as at first, everything is read. A plugin of somebody else that does not say what it needs gets everything too, and so do the commands `leafpeek events`,
@@ -42,7 +42,7 @@ always whole, and so are the recordings.
   Pictures of the login, the channels and your characters are left out where LeafPeek recognises these screens, which is with the game at 1366 × 768 or 2560 × 1440, and at every size until your character first stands in the game. At another size, one can still be saved
   after you log out of the game: as such a picture after 5 seconds, or in a recording whose moment was less than 15 seconds before you logged out or less than 10 seconds after you came back.
 - **Small pictures of items,** cut out of your inventory and of shops, so that LeafPeek knows them again. No new one is kept while no plugin that is on needs the inventory or NPC shops; no setting turns it off.
-- **What the plugins note,** such as your sessions, and the shops that you opened with their sellers' names and the world, where it is known. They stay until you delete them.
+- **What the plugins note,** such as your sessions, and the shops that you opened with their sellers' names, the world and the channel, where they are known. They stay until you delete them.
 - **Logs.** They hold no pictures, and no chat or names of other players, though the message of an error can quote what it failed on. Your own character's name may stand in them.
 
 [The README](../README.md#where-leafpeek-keeps-its-files) says where each of these lies and how to turn it off.

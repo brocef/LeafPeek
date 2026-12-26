@@ -1057,7 +1057,7 @@ texts by their exact ink, as the NPC shop and the descriptions do (work item 202
 
 ### 6.5 Built-in panels and readers
 
-These ship with the framework and are added through the same extension interface as any other. The status bar and the minimap are always read, and the others only while a
+These ship with the framework and are added through the same extension interface as any other. The status bar, the minimap and the window "Change Channel" are always read, and the others only while a
 plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
 
 - **Status bar**: EXP (the number and percentage; the game shows the percentage alone from about level 57, which is not
@@ -1149,6 +1149,11 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   Where that gives no place, a second rule looks through an item's description (`shop_bar.py`; 2026-12-25, work item `2026-12-25-player-shops-read-the-scroll-bar-through-an-item-description-that-lies-over-it`). The box lets the same share of what is behind it through everywhere, so each pixel is asked whether it can be the empty track or a pixel of the thumb,
   in plain sight or through the box. What fits neither says nothing. All 187 places compete, and one is taken only when enough pixels speak for it, hardly any against it, every other place fits clearly worse, and the track shows in each column beside the thumb, by which another window's bar is told apart.
   It also knows the thumb held by the mouse, and with the mouse on it. **Decided:** it never picks the nearest of the known places, nor uses the rows or the page before: that would be a guess that looks like a reading. A list too short to scroll is still known by a grey arrow in plain sight only.
+- **The window "Change Channel"** (decided 2026-12-25, part B of the work item below; `leafpeek/builtin/change_channel.py`): the world in its head, and the channel the character is on. It is always read, since nothing else tells the channel in play. It is found by its title anywhere in the picture.
+  - **The current channel** is the one dark cell. Without a dark one it is the one blue cell, if each of the other 39 is seen to be plain or lighter. Otherwise nothing is read: when the player chooses another channel, that one turns blue and the current one dark, so a covered cell may be the dark one.
+  - **A window that does not read changes nothing,** such as one with an unknown name in its head. Zenith's was never seen, so it counts as one.
+  - From a browser two new pictures must agree. It is read only at the sizes at which the login screens are known too, since the channel would be lost again at once at any other.
+  - The value `channel_window` is what the picture shows. Plugins should take `server` and `channel`, which hold the rules of 7.4.
 - **The world and the channel** (decided 2026-12-25, work item `2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session`; `leafpeek/builtin/world_channel.py`): read on
   "Select a world/channel", before the game. This is no panel: the engine calls it only for a whole picture that shows the book (6.3a), and only at a size where the book is known, also from a browser. In play it costs nothing; on the channel screen it takes about 0.4 ms.
   - **At 2560 × 1440** (work item `2026-12-25-the-world-chosen-at-login-is-read-at-2560-x-1440-too-without-the-channel`) the game's picture is first made 1366 × 768 (`before_play.at_normal`), which takes 1.5 ms more, and
@@ -1553,19 +1558,34 @@ identifier.
 **The world and the channel** outlive a stint (decided 2026-12-25; `leafpeek/engine/whereabouts.py`). They belong to the login and not to the character, so neither another character nor an identity check ends them. A wrong one is worse than none.
 
 - **What is chosen** counts with the first picture whose sign says "Select a character". The channel's ring must have been seen in one picture together with the box "Connecting to server", or in two new pictures in a row. Every picture of the channels
-  after that must show the same world and the same ring. The characters must come within 1.25 seconds of the last one, or within 0.35 when that one had no box, since the player could have clicked another channel in between. The world alone counts when the
+  after that must show the same world and the same ring. The characters must come within 0.6 seconds of the last one, or within 0.35 when that one had no box, since the player could have clicked another channel in between: a refusal and a second double click take longer than that. The world alone counts when the
   last two pictures of the channels showed it, no more than 1.25 seconds before.
 - **Channels 3 to 6** lie under the box. They are known only when no picture catches it, and more pictures catch it more often.
-- **Channels 11 to 14** are read beside the box, but the characters must then come within 0.35 seconds and not 1.25. In 1.25 the game could refuse, and the player choose another channel, while no pictures come. So at 2 pictures a second, as from a browser,
+- **Channels 11 to 14** are read beside the box, but the characters must then come within 0.35 seconds and not 0.6, since the player could have chosen a channel whose ring the box hides. So at 2 pictures a second, as from a browser,
   they stay unknown.
 - **Both end** with the login's sign, the channel screen, a window that is gone or another one, and more than 1.25 seconds of pictures of a size at which these screens are not known: the player could then log out unnoticed. Fewer count as no pictures, since on a Mac a window has such sizes while it is being minimized and restored.
 - **A change of character** leads from the game over black pictures to "Select a character", and never over the channels (seen twice, by one player). It keeps the world and ends the channel. When pictures were missing for more than 1.25 seconds on the way, it ends both.
-- **Without pictures** the channel ends after 1.25 seconds. In play the world ends 5 seconds after the last picture that shows the game. From the characters until the game is seen it ends after 1.25 too: "Back", another world and the characters
-  again fit into 5 seconds. A minimized window ends neither, and its time does not count. A picture that a browser's page sends again counts, since the page cannot tell a game that stands still from a share that stalls: a world chosen during a stall can go unnoticed. A picture sent in parts counts only when it shows the status bar, since it can show none of these screens.
+- **Without pictures** the channel ends after 1.25 seconds, also while the game is minimized. In play the world ends 5 seconds after the last picture that shows the game. From the characters until the game is seen it ends after 1.25 too: "Back", another world and the characters
+  again fit into 5 seconds. A minimized window does not end the world, and its time does not count for it. A picture that a browser's page sends again counts, since the page cannot tell a game that stands still from a share that stalls: a world chosen during a stall can go unnoticed. A picture sent in parts counts only when it shows the status bar, since it can show none of these screens.
 - **At 2560 × 1440** the picture can be a whole screen on which the game draws at another size, where these screens would not be recognised. So there the world ends too when pictures come, but for more than 5 seconds none shows the
-  game's status bar or a screen before play, or for more than 2.5 after a screen before play. A channel known from 1366 × 768 ends with the first such picture.
+  game's status bar or a screen before play, or for more than 2.5 after a screen before play. Before play a channel known from 1366 × 768 ends with the first such picture; in play the rules below hold.
 - **A sign that cannot be told,** as while the screen fades to black, ends only a choice that is not made yet. No other world can be chosen without the channels' scroll in sight.
-- **`server` is offered** in the state's values, never as visible. **`channel` is held back:** the player can change it in the game, and how that looks was never recorded. Until then the log alone says which one was chosen at login.
+- **`server` and `channel` are offered** in the state's values. The world is never visible; the channel is while the window shows it.
+
+**The channel in play** (decided 2026-12-25, part B of the work item). Only the login and the window "Change Channel" change it. The owner recorded two changes: each went through a black screen, back to the same map. No picture tells to which channel. So LeafPeek tells when it *can* have changed, and then the channel is unknown until the player opens the window.
+
+Each picture is a look when it shows the status bar's place. It is **bright** when at least 50 pixels of the 60 rows at the bottom are 240 or more, and otherwise **dark**. Among the stored pictures with a status bar 7,612 are bright, with 544 such pixels or more, and the fading ones have none. No picture, one sent again and one sent in parts without the status bar are no look.
+
+1. **After a dark one** the channel stays only if the map's name is another one than before. The same name, or none on either side, ends it.
+2. **More than 1.25 seconds between two looks** end it. A change is dark for 1.52 seconds or more, so one cannot pass unseen in less.
+3. **More than 1.5 seconds since the game was last seen bright** end it. The recorded changes took 2.02 and 2.03 seconds from bright to bright, and ten portals 1.00 to 1.37. Without this rule a portal and a change beside it look like one portal.
+4. **The window** sets it, and the world too.
+
+- **Only the map's names are compared,** not the title's drawing: under the pointer's hand no name reads and the drawing differs, which kept an old channel.
+- **It is also lost though it did not change:** in the Cash Shop, with a town scroll used in that town, between two maps of one name, after a minimized game, after a death with a long black screen, with the minimap closed at a change of map, and when a share stands still for 1.25 seconds.
+- **`since`** is when one of the rules last fired, or would have, or when play began to be seen. What was seen after it was on the channel that the window shows, so the Market Analyzer gives that channel to its visits from then on.
+- **Tried** with 120,000 made-up evenings: no wrong channel in 13.1 million pictures of play. Without rule 3 there are 26,970 in 4.4 million, and with 2.5 seconds in it 3,287.
+- **One known way to a wrong channel:** a browser's share that stalls during the login, where another channel can be chosen unseen.
 
 ### 7.5 Events
 
@@ -1579,7 +1599,7 @@ number** that increases by one with each event.
 | `stint_started`, `stint_ended` | why the stint ended; character name if known; window size |
 | `game_window_found`, `game_window_lost` | window size, when found |
 | `new_item` | an item that the tables do not have, the first time it is seen |
-| `whereabouts_changed` | `server`, the world, None when it is no longer known; and `channel`, which is always None until it is offered (7.4) |
+| `whereabouts_changed` | `server`, the world, and `channel`, each None while it is not known; and `since`, the time from which on the character was on this channel for certain, None when nobody knows. It comes when one of the first two differs from before |
 | `capture_paused`, `capture_resumed` | the capture-failure reason; the length of the gap |
 | `display_mode_changed` | **planned, not built** (milestone 1): old and new scale and drawing method |
 | `panel_shown`, `panel_hidden` | **planned, not built** (no work item yet): panel name |
@@ -2359,7 +2379,7 @@ The plugins that come with LeafPeek are the Debugger, the Progression Tracker an
 
 Work item `2026-12-24-leafpeek-reads-only-what-a-running-plugin-or-an-open-page-needs-and-the-debugger-is-off-until-the-player`, part 1.
 
-**Only what somebody needs is read** (asked by the owner, decided 2026-12-24). The status bar and the minimap are always read. The gain messages, NPC shops, players' shops, the inventory and item descriptions are read only while
+**Only what somebody needs is read** (asked by the owner, decided 2026-12-24). The status bar, the minimap and the window "Change Channel" are always read. The gain messages, NPC shops, players' shops, the inventory and item descriptions are read only while
 a plugin that is on needs them.
 
 - **A plugin says it in its `plugin.yaml`,** in the line `reads` (docs/plugins.md, "What your plugin reads"). An event brings the panels that it is told from, so that nobody can ask for an event that never comes.
@@ -3019,7 +3039,7 @@ host's `/view` (200 ms after each answer, or a second while the last view's text
 `/send`; another web app can write its own, over a WebSocket for example. The library is compiled by `tsc` to
 `dist/` (not committed), keeps React as a peer dependency and `"use client"` on its stateful modules, imports no style sheet
 and touches no browser global when a module loads, so both a Vite app and Next.js import it as it is. `panels.json` lists the
-seven panels and the view's `areas` keys that stand for each, checked by a Python test against the built-in readers.
+eight panels and the view's `areas` keys that stand for each, checked by a Python test against the built-in readers.
 **An app in which a game first has to be shared** (decided 2026-12-22): its connection says `not_shared`, and `App` draws the whole shell with a sentence on each page. An
 empty view would have said that pictures are awaited. `App` also draws a page of the app's own, given as its children with no route, so that such an app needs no second
 sidebar. The local app uses neither ([displays.md](displays.md) says how).

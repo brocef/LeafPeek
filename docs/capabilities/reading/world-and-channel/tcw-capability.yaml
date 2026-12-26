@@ -5,9 +5,13 @@ Subject:
 - leafpeek.taxonomy/game-state/whereabouts
 Gaps: 'Only on "Select a world/channel", with LeafPeek running before the login, the
   game at 1366 x 768 or 2560 x 1440 and the world Windia or Zenith; Zenith was never
-  recorded at 2560 x 1440. At that size the channel is not known. The channel is not offered to
-  plugins and displays: a player can change it in the game, and how that looks was
-  never recorded, so only the log names the one chosen at login. Channels 3 to 6
+  recorded at 2560 x 1440. At that size the login does not give the channel. After
+  each change of channel it is not known until the window "Change Channel" is opened again, since nothing else
+  in the game tells it. It is also lost though it did not change: in the Cash Shop, with a town scroll used in
+  that town, between two maps of one name, after a minimized game or a long black screen, and at a change of map while no name of a
+  map reads, as with the minimap closed, with many names on Windows, and in a browser at normal size. The
+  window was recorded only on a Mac at 1366 x 768 and in Windia; Zenith''s is not read. A browser''s share that stalls
+  during the login can leave a wrong world or channel. At login channels 3 to 6
   lie under the box "Connecting to server" and are known only when no picture shows
   it. Never seen on Windows at 1366 x 768, nor in a real share from a browser,
   where at 2 pictures a second about half of the logins give a channel, and

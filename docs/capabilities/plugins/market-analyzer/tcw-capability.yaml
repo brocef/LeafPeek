@@ -7,7 +7,7 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   too, but seldom: on Windows a name with a (+N) is read only for 1, 2, 3, 4, 6 and 7, one row of the shop must be certain,
   the seller''s name must be read, and the mouse must rest
   on one row for two pictures; in 495 real pictures it would have appeared in none.
-  The channel is kept as unknown until it is read. The world is known only when LeafPeek ran before I logged in, at a window size where that screen is read. A visit without it counts
+  The channel is not known after a change of channel until the window "Change Channel" is opened; the visits since the last possible change then get it, but none from before a restart. The world is known only when LeafPeek ran before I logged in, at a window size where that screen is read. A visit without it counts
   for the only world in which its seller was seen, so a seller of the same name in the other world, seen before without a world, is taken for the same shop until that world is seen there too, and a sale wrongly noticed between the two stays. Visits of a seller never
   seen in a known world, such as those from before the world was read, count in both worlds, so the prices can be mixed for players who trade in both; those of a seller seen in both count in neither, and a sale noticed in one of them leaves the prices then. The overlay does not say from which world its prices are. Equipment that can be scrolled
   gets a percent only once its stats were read and 3 other shops had sold a piece with the same primary stats and enhancements left, which is seldom at first. The 12 other names that the game''s tables show
