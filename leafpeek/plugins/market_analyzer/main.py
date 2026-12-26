@@ -105,7 +105,7 @@ LETTER, LINE = 0.6, 1.2  # a monospaced font's letter width and line height, for
 TALL = 15 / 11  # the height of a label's box beside a row, for its size: the look's chip line (docs/look.md)
 GAP = 0.6  # between two labels beside a row, for their size
 BLACK, LINE_GREY = "#000000", "#606060"  # the verdict's lines on the white backing; grey for a line with no figure
-DIALOG_COVERS = 3  # rows covered at once, with no description read, that mean the game's "To sell" dialog: it covers four, the pointer's hand two at most
+DIALOG_COVERS = 3  # rows covered at once, or read with the end of their price covered, with no description read, that mean the game's "To sell" dialog: it covers four, the pointer's hand two at most
 COVERED = 1.0  # seconds for which a row is covered before the page says so
 UNREAD = prices.GroupPrices(prices.NO_VALUES, prices.NONE_AT_ALL)  # told from `NO_PRICES` by `is`: the database could not be asked
 # How far the box of an open description reaches from where its name was read, in interface pixels, measured on the recorded ones: the
@@ -572,9 +572,11 @@ class Analyzer:
 
     @staticmethod
     def _under_dialog(state: State, value: Mapping[str, Any]) -> bool:
-        """Whether the game's "To sell" dialog, which opens in the player's own shop, lies where the labels stand."""
+        """Whether the game's "To sell" dialog, which opens in the player's own shop, lies where the labels stand. A row with a short name and price is
+        read though the dialog lies over the end of its price, and counts as well."""
         found = state.values.get("descriptions")
-        return not (found is not None and found.visible and found.value) and list(value.get("covered") or ()).count(True) >= DIALOG_COVERS
+        covers = [*(value.get("covered") or ()), *(value.get("price_end_covered") or ())]  # no row is True in both
+        return not (found is not None and found.visible and found.value) and covers.count(True) >= DIALOG_COVERS
 
     def _beside_rows(self, state: State, area: Area, seller: str | None, mine: bool, plain: Row | Explains, judged: Sequence[tuple[ShopRow | None, Any]], held: Sequence[checks.Check | None],
                      mark_of: Sequence[tuple[str, str] | None], told: Sequence[Row | Text], days: int, good: int, bad: int) -> Iterator[Row | Text | When]:

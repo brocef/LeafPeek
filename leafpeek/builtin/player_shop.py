@@ -67,7 +67,7 @@ a scroll's tier is the one whose picture is clearly the nearest; and the scroll 
 The value is a `PlayerShop`; plugins receive it as the form the Market Analyzer's spec gives:
 `{"title": str | None, "seller": str | None, "rows": [{"name", "id", "category", "count", "per_bundle", "price", "sold", "place"}
 or None, ...], "first_row_visible": bool | None, "last_row_visible": bool | None, "scroll_position": int | None, "covered": [bool |
-None, ...]}`. Most rows are 1 per bundle; bundles of 3 to 1,000 were seen on 2026-12-19, and are read from their "N for" the same way.
+None, ...], "price_end_covered": [bool, ...]}`. Most rows are 1 per bundle; bundles of 3 to 1,000 were seen on 2026-12-19, and are read from their "N for" the same way.
 """
 
 from __future__ import annotations
@@ -245,6 +245,9 @@ class PlayerShop:
     # certainly in plain view, None when neither is certain (`shop_rows`). None for every row that was read. Compared, since the game
     # state keeps the older of two equal values.
     covered: tuple[bool | None, ...] = ()
+    # One entry for each of `rows`: True for a row that was read though something certainly lies over the end of its price ("esos"). The game's
+    # "To sell" dialog can lie so over a row with a short price. False for every other row, also for one that was not read
+    price_end_covered: tuple[bool, ...] = ()
 
 
 @cache
@@ -470,8 +473,12 @@ def _row_text(area: np.ndarray, ink_colour: tuple[int, int, int], background: tu
     #   and as no item name holds "..", the game shortened the name there and its third dot is in exactly that column. A
     #   reading "X...." never gets here: without its last dot it reads "X...", which is accepted first.
     # - a price: the line is always "N for P mesos", and everything but the last column of its "m", or of a letter after it, is in view.
+    #   Where that column makes "mesos" whole, the whole line is the reading: its digits are the same, and nothing of it is covered.
     found = _complete(ink, edge - 1, price)
-    return found if found is not None else _complete(ink, edge, price)
+    if found is None or (price and not found.endswith("mesos")):
+        with_it = _complete(ink, edge, price)
+        return with_it if found is None or (with_it or "").endswith("mesos") else found
+    return found
 
 
 def _complete(ink: np.ndarray, edge: int, price: bool) -> str | None:
@@ -553,18 +560,27 @@ def _row(window: np.ndarray, row: int, over: np.ndarray | None = None, texts: _T
 
 def _row_covered(window: np.ndarray, row: int, over: np.ndarray | None, texts: _Texts) -> bool | None:
     """What `PlayerShop.covered` says of a row that `_row` could not read, whose lines are `texts`."""
-    top, (x, y, width, height) = NAME_TOP + row * PITCH, ROW_PLACE
-    place, box = (x, y + row * PITCH, width, height), (TEXT_X, top, TEXT_WIDTH)
     if over is not None and _only_count_missing(window, row, texts, over):
         return True
+    return _lines_covered(window, row, over, texts)
+
+
+def _price_whole(texts: _Texts) -> bool:
+    """Whether the row's price line was read to its end, or is empty."""
+    return texts.price == "" or (texts.price or "").endswith("mesos")
+
+
+def _lines_covered(window: np.ndarray, row: int, over: np.ndarray | None, texts: _Texts) -> bool | None:
+    """Whether something lies over the row, as `shop_rows.covered` tells it from those of its lines that are not whole."""
+    top, (x, y, width, height) = NAME_TOP + row * PITCH, ROW_PLACE
+    place, box = (x, y + row * PITCH, width, height), (TEXT_X, top, TEXT_WIDTH)
     area, lines = window[shop_rows.part(*box)], ((0, 0), (PRICE_BELOW, 0))
     if from_browser():
         known = (colours.restored(area, _row_colours(texts.sold), NEAR_LIGHT) != colours.NO_COLOUR).any(axis=-1)
     else:
         known = np.any([(area == colour).all(axis=-1) for colour in (SOLD if texts.sold else FOR_SALE)], axis=0)
     # a price whose end is covered counts here as a line that is not whole: what lies over it shows that something lies over the row
-    whole = texts.name is not None, texts.price == "" or (texts.price or "").endswith("mesos")
-    unread = [at for at, read in zip(lines, whole) if not read]
+    unread = [at for at, whole in zip(lines, (texts.name is not None, _price_whole(texts))) if not whole]
     return shop_rows.covered(window, box, known, lines, unread, place, over)
 
 
@@ -597,9 +613,9 @@ ROW_PART = np.s_[NAME_TOP + shop_rows.ABOVE:NAME_TOP + shop_rows.BELOW + 1, ROW_
 
 
 @kept(most=36)  # six windows' rows, 24 KB each, or 32 KB with a hand
-def _whole_row(part: np.ndarray, over: np.ndarray | None) -> tuple[PlayerShopRow | None, bool | None, tuple[tuple[str, str], ...]] | None:
-    """The row in this part of the window (`ROW_PART`, moved down to it), as if it were the first, what `PlayerShop.covered` says of
-    it, and how far the reading of one that is None came (`_row`); or None past the last row. `over`: where the pointer's hand is over the part, or None."""
+def _whole_row(part: np.ndarray, over: np.ndarray | None) -> tuple[PlayerShopRow | None, bool | None, bool, tuple[tuple[str, str], ...]] | None:
+    """The row in this part of the window (`ROW_PART`, moved down to it), as if it were the first, what `PlayerShop.covered` and
+    `PlayerShop.price_end_covered` say of it, and how far the reading of one that is None came (`_row`); or None past the last row. `over`: where the pointer's hand is over the part, or None."""
     def in_a_window(its: np.ndarray) -> np.ndarray:  # one with nothing but this row, where the rules below look for it
         window = np.zeros((ROW_PART[0].start + its.shape[0], ROW_PART[1].start + its.shape[1], *its.shape[2:]), its.dtype)
         window[ROW_PART] = its
@@ -612,13 +628,16 @@ def _whole_row(part: np.ndarray, over: np.ndarray | None) -> tuple[PlayerShopRow
     found = _row(window, 0, hand, texts, came)
     if found == "":
         return None
-    return found or None, None if found else _row_covered(window, 0, hand, texts), tuple(came)
+    if found is None:
+        return None, _row_covered(window, 0, hand, texts), False, tuple(came)
+    return found, None, not _price_whole(texts) and _lines_covered(window, 0, hand, texts) is True, ()
 
 
 def read_window(window: np.ndarray, unread: list[Unread] | None = None) -> PlayerShop:
     """What the window shows. `unread` gets the rows that do not read."""
     rows: list[PlayerShopRow | None] = []
     covered: list[bool | None] = []
+    ends: list[bool] = []
     over = _hand_over(window)  # once for the window; each row gets its part
     for row in range(ROWS):
         down, (x, y, width, height) = row * PITCH, ROW_PLACE
@@ -628,8 +647,9 @@ def read_window(window: np.ndarray, unread: list[Unread] | None = None) -> Playe
             break
         rows.append(read[0] and replace(read[0], place=(x, y + down, width, height)))
         covered.append(read[1])
+        ends.append(read[2])
         if read[0] is None and unread is not None:
-            unread.append(Unread("row", ROW_CODES[read[1]], (("row", row + 1), *read[2]), (x, y + down, width, height)))
+            unread.append(Unread("row", ROW_CODES[read[1]], (("row", row + 1), *read[3]), (x, y + down, width, height)))
     if from_browser():
         window = _restored_title_and_seller(window)
     title, seller = _title(window), _seller(window)
@@ -639,7 +659,7 @@ def read_window(window: np.ndarray, unread: list[Unread] | None = None) -> Playe
     # An empty row shows that the list's end is visible, but not its start: a list scrolled to its end shows its last rows
     # and then empty ones (m0-p2-dell-2-2026-12-03 frame 304), so the start comes from the scroll bar alone.
     last = True if short or len(rows) < ROWS else None if at is None else at == SCROLL_END
-    return PlayerShop(title, seller, tuple(rows), first, last, at, tuple(covered))
+    return PlayerShop(title, seller, tuple(rows), first, last, at, tuple(covered), tuple(ends))
 
 
 class PlayerShopReader(Reader):

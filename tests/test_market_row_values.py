@@ -610,10 +610,10 @@ def test_the_own_shop_s_values_keep_clear_of_a_description():
     assert [sum(0 <= d.y - 206 - 40 * n < 36 for d in drawn) for n in range(6)] == [3, 1, 1, 1, 3, 3]
 
 
-def covering(rows, *hidden):
-    """The shop with these places under something: not read, and certainly covered."""
+def covering(rows, *hidden, ends=()):
+    """The shop with these places under something: not read, and certainly covered. Those of `ends` are read, with the end of their price under it."""
     value = shop(placed(*(None if n in hidden else r for n, r in enumerate(rows))), "")
-    return {**value, "covered": [True if n in hidden else None for n in range(len(rows))]}
+    return {**value, "covered": [True if n in hidden else None for n in range(len(rows))], "price_end_covered": [n in ends for n in range(len(rows))]}
 
 
 @pytest.mark.parametrize("seller, hidden, found, expected", [
@@ -636,6 +636,25 @@ def test_nothing_is_drawn_on_the_game_s_dialog_in_the_own_shop(seller, hidden, f
     before = drawn(covering(rows))
     assert len(before) == (18 if seller == ME else 12)
     assert len(drawn(covering(rows, *hidden))) == expected
+    assert drawn(covering(rows)) == before
+
+
+@pytest.mark.parametrize("seller, hidden, ends, expected", [
+    (ME, (), (0,), 18), (ME, (0,), (1,), 18),  # the mouse
+    (ME, (0, 1), (2, 3), 0), (ME, (0,), (1, 2, 3), 0), (ME, (), (0, 1, 2, 3), 0), (ME, (3,), (1, 2), 0),
+    ("Seller D", (0, 1), (2, 3), 12)])
+def test_a_row_read_with_its_price_s_end_under_the_dialog_counts_as_covered(seller, hidden, ends, expected):
+    game = game_with()
+    rows = [row("Opal", 900 + n) for n in range(6)]
+
+    def drawn(value):
+        state = replace(game.state({**value, "seller": seller}, player=ME), text_size=1.0)
+        game.now += 0.5
+        return told(on_display(game.analyzer.rows(state, {})))
+
+    before = drawn(covering(rows))
+    assert len(before) == (18 if seller == ME else 12)
+    assert len(drawn(covering(rows, *hidden, ends=ends))) == expected
     assert drawn(covering(rows)) == before
 
 
