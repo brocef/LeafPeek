@@ -1,5 +1,5 @@
 tcw-version: 4.4.2
 title: 'The own shop: an item dragged over the list is never read wrong'
-stage: plan
+stage: review
 priority: high
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price

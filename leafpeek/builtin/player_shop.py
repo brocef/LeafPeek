@@ -40,7 +40,7 @@ to be certain, leave both unknown (None).
 An empty row below the last one read shows that the list's end is visible, whatever the bar shows, but says nothing about its
 start: scrolled to its end, a list shows its last rows and then empty ones.
 Such a row is also known under an item's description, which leaves the place of its picture in sight: that place is all of the empty colour, with the shop's
-darker line down its left (an inventory's empty slot has the same colour and size, and no such line), and nothing of a text is in sight before the cover. Of 14,071 rows with an item in the stored pictures of 26 December 2026, read as the game's own pictures or as a browser's,
+darker line down its left from 3 rows above it (an inventory's empty slot has the same colour, size and line, but no line above it), and nothing of a text is in sight before the cover. Of 14,071 rows with an item in the stored pictures of 26 December 2026, read as the game's own pictures or as a browser's,
 sold ones too, none has such a place (348 of its pixels or more differ), and every row that is empty in plain sight has.
 The owner of a shop drags items onto its list, and the game draws the carried item at half strength beside the closed hand. That place counts as covered (`_hand_over`): a count
 that can go on under it is not read. An empty slot under it is known by what is left in sight (`_empty_beside`).
@@ -101,8 +101,9 @@ from leafpeek.tables import items
 COIN = (110, 132)  # the coin beside the mesos, and the start of their box
 ROWS, PITCH = 6, 40
 NAME_TOP, PRICE_BELOW, TEXT_X, TEXT_WIDTH = 161, 17, 42, 161  # a row's name line, its price line that far below, both this wide (a sold row's colour is a column narrower)
-EDGE = (190, 201, 206)  # the darker line down the left of the place of a row's picture
-NEAR_EDGE = 14  # how far a browser's pictures may be from it: 3 at most in 922 empty slots, 9 in made pictures at the starts off by one. An empty slot's own colour is 23 off, the inventory's frame 57
+EDGE, EDGE_ABOVE = (190, 201, 206), 3  # the darker line down the left of the place of a row's picture, and how many rows above that place it begins
+NEAR_EDGE = 14  # how far a browser's pictures may be from it: 3 at most in 922 empty slots, 9 in made pictures at the starts off by one. An empty slot's own colour is 23 off,
+# and the lighter frame above an inventory's slot 57
 SLOT = (5, 159)  # the first row's picture, as the inventory's slots are cut (`slots.count`)
 ROW_PLACE = (5, 156, 199, 36)  # the first row: x, y, width, height
 # How many rows below the window's area the pointer's hand is looked for. An item that the owner drags onto the list is drawn up and left of the hand, so it can lie over the
@@ -584,7 +585,7 @@ def _empty_under(window: np.ndarray, row: int, over: np.ndarray | None) -> bool:
     slot = window[y:y + slots.SIZE, x:x + slots.SIZE]
     if over is not None and over[y:y + slots.SIZE, x:x + slots.SIZE].any():
         return _empty_beside(window, row, over)
-    if not slots.is_empty(slot) or np.abs(slot[:, 0].astype(int) - EDGE).max() > (NEAR_EDGE if from_browser() else 0):
+    if not slots.is_empty(slot) or np.abs(window[y - EDGE_ABOVE:y + slots.SIZE, x].astype(int) - EDGE).max() > (NEAR_EDGE if from_browser() else 0):
         return False
     for down in (top, top + PRICE_BELOW):
         its = np.s_[down:down + LINE, TEXT_X:TEXT_X + TEXT_WIDTH]
@@ -606,9 +607,9 @@ def _empty_beside(window: np.ndarray, row: int, over: np.ndarray) -> bool:
     its = np.s_[y:y + slots.SIZE, x:x + slots.SIZE]
     near, edge = (slots.NEAR_EMPTY, NEAR_EDGE) if from_browser() else (0, 0)
     off = np.abs(window[its].astype(int) - slots.EMPTY).max(axis=-1) > near
-    off[:2] = off[-2:] = off[:, :2] = off[:, -2:] = False  # as `slots.is_empty`: the sides have the shop's lines
-    off[:, 0] = np.abs(window[its][:, 0].astype(int) - EDGE).max(axis=-1) > edge
-    if (off & ~over[its]).any():
+    off[:2] = off[-2:] = off[:, :2] = off[:, -2:] = False  # as `slots.is_empty`
+    line = np.s_[y - EDGE_ABOVE:y + slots.SIZE, x]
+    if (off & ~over[its]).any() or ((np.abs(window[line].astype(int) - EDGE).max(axis=-1) > edge) & ~over[line]).any():
         return False
     for down in (top, top + PRICE_BELOW):
         its = np.s_[down:down + LINE, TEXT_X:TEXT_X + TEXT_WIDTH]

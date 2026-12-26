@@ -195,3 +195,20 @@ def test_the_owner_s_pictures_of_an_item_dragged_over_the_list(number, way):
     assert len(got) == len(REAL[number]) and found.last_row_visible
     assert [one for one, true in zip(got, REAL[number]) if one not in (None, true)] == []
     assert sum(one is None for one in got) <= 2  # the item and the hand reach over two rows at most
+
+
+@ways
+def test_an_inventory_s_empty_slots_under_a_dragged_item_are_none_of_the_shop_s(way):
+    """An open inventory over the list, from which the item is dragged: its empty slots have the same colour, size and darker line, and lie where the shop's pictures do. The rows
+    under it are there, and are only not read."""
+    pixels = shop(FULL)
+    frame, across = (247, 246, 245), slots.SIZE + 4
+    x, y = ROOM + AT[0] + player_shop.SLOT[0], ROOM + AT[1] + player_shop.SLOT[1] + 2 * player_shop.PITCH
+    for down, right in product(range(4), range(5)):
+        top, left = y + down * player_shop.PITCH, x + right * across
+        pixels[top - 4:top + 36, left - 2:left + across] = frame
+        pixels[top:top + 32, left:left + 32] = slots.EMPTY
+        pixels[top:top + 32, left] = pixels[top, left:left + 32] = EDGE
+    for number, (top, left) in enumerate(some(product(range(230, 380, 12), range(-10, 60, 10)), way, 1, 9)):
+        found = seen(dragged(pixels, ITEMS[number % len(ITEMS)], pointer.CARRIES[number % 2], top, left), way, number)
+        assert len(found.rows) == 6 and found.rows[2:] == (None,) * 4, (top, left)
