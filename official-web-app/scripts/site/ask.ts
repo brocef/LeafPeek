@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { LLMS, ROBOTS } from "../../app/programs.ts";
 import { readNews } from "../../shared/news.ts";
 import { readerAnswer } from "../../shared/reader-files.ts";
 import { SITE, type Vercel } from "./tools.ts";
@@ -55,7 +56,9 @@ export function whatIsWrong(vercel: Vercel, address: string, scratch: string, { 
   const terms = get("/terms", 200);
   if (terms.status === 200 && !/asks us first: <a href="(mailto:|https:\/\/)[^"]+">/.test(terms.body.toString())) wrong.push("/terms does not show the official site's terms, with whom to ask.");
   const robots = get("/robots.txt", 200);
-  if (robots.status === 200 && !/^User-agent: \*\nDisallow: \/$/m.test(robots.body.toString())) wrong.push("/robots.txt does not ask crawlers to stay away.");
+  if (robots.status === 200 && robots.body.toString() !== ROBOTS) wrong.push("/robots.txt is not the official site's.");
+  const llms = get("/llms.txt", 200);
+  if (llms.status === 200 && llms.body.toString() !== LLMS) wrong.push("/llms.txt is not the official site's.");
   // A form that nobody is signed in for. Vercel may hand a body on without its length, and app/only-ours.ts or app/form.ts could then refuse it.
   const form = get("/sign-out", 303, "--header", `Origin: ${SITE}`, "--data", "account=x");
   if (form.status === 303 && URL.parse(form.headers.get("location") ?? "", SITE)?.pathname !== "/sign-in") wrong.push("/sign-out does not lead to the sign-in page.");

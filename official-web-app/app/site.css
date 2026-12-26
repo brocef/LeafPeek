@@ -1,9 +1,9 @@
 /* What this site adds to the library's styles: its window, the pages outside the interface, and the player's name. It names no colour and no
    size of its own, only the look's (docs/look.md of LeafPeek). */
 html { scrollbar-color: var(--moss) var(--loam); }
-body { margin: 0; background: var(--loam); color: var(--vellum); font: var(--type-body-weight) var(--type-body-size)/var(--type-body-line) var(--face); }
+body { display: flex; flex-direction: column; min-height: 100vh; margin: 0; background: var(--loam); color: var(--vellum); font: var(--type-body-weight) var(--type-body-size)/var(--type-body-line) var(--face); }
 
-.site-gate { display: grid; place-content: center; grid-template-columns: minmax(0, calc(var(--s8) * 13)); min-height: 100vh; box-sizing: border-box; padding: var(--s6); }
+.site-gate { display: grid; place-content: center; grid-template-columns: minmax(0, calc(var(--s8) * 13)); flex: 1; box-sizing: border-box; padding: var(--s6); }
 .site-gate > .lp-card { gap: var(--s6); padding: var(--s8); }
 .site-gate .lp-brand { padding: 0; }
 .site-gate h1 { margin: 0; font-size: var(--type-title-size); line-height: var(--type-title-line); font-weight: var(--type-title-weight); }
@@ -15,6 +15,12 @@ body { margin: 0; background: var(--loam); color: var(--vellum); font: var(--typ
 .site-gate .lp-field { box-sizing: border-box; width: 100%; }
 .site-again { margin: 0; }
 
+/* The player's interface and what programs are told share the window, so that a short page does not scroll for it. */
+body > .lp-app { flex: 1; min-height: 0; }
+.site-programs { padding: var(--s4) var(--s6); color: var(--lichen); font-size: var(--type-caption-size); }
+.site-programs p { max-width: calc(var(--s8) * 32); margin: 0 auto; overflow-wrap: anywhere; }
+.site-programs a { color: inherit; }
+
 .site-text { grid-template-columns: minmax(0, calc(var(--s8) * 24)); }
 .site-text-part { display: grid; gap: var(--s4); min-width: 0; }
 .site-text h2 { margin: var(--s5) 0 0; font-size: var(--type-title-size); line-height: var(--type-title-line); font-weight: var(--type-title-weight); }
@@ -23,6 +29,13 @@ body { margin: 0; background: var(--loam); color: var(--vellum); font: var(--typ
 .site-text details > div { margin: var(--s4) 0; }
 .site-text pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 .site-text ul { display: grid; gap: var(--s3); padding-left: var(--s6); }
+@media (max-width: 40em) {
+  .site-table :is(table, tbody, tr, td) { display: block; }
+  .site-table thead { position: absolute; clip-path: inset(50%); }
+  .site-table tr { padding: var(--s4) 0; border-bottom: var(--border) solid var(--bark); }
+  .site-table td { padding: var(--s1) 0; border: 0; }
+  .site-table td:not([data-head=""])::before { content: attr(data-head); display: block; color: var(--lichen); font-size: var(--type-small-size); }
+}
 
 .lp-foot .site-player { display: block; overflow: hidden; margin: 0 calc(var(--s3) * -1); padding: var(--s1) var(--s3); border-radius: var(--leaf-btn); color: var(--vellum);
   font-size: var(--type-body-size); font-weight: var(--type-label-weight); text-overflow: ellipsis; white-space: nowrap; }

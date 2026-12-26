@@ -30,7 +30,8 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
           {discord && (
             <form action="/sign-in/start" method="post">
               <p className="lp-card-text">Sign in to LeafPeek with your Discord account.</p>
-              <p className="lp-card-text">{address === SITE ? <>By signing in you agree to our <a href="/terms">terms of use</a>.</> : <>Whoever runs this site sets the <a href="/terms">terms of use</a>.</>}</p>
+              <p className="lp-card-text">{address === SITE ? <>How you may use this site stands in our <a href="/terms">terms of use</a>.</> : <>Whoever runs this site sets the <a href="/terms">terms of use</a>.</>}</p>
+              <p className="lp-card-text">You stay signed in for up to 400 days in this browser, or until you sign out.</p>
               <button className="lp-button">Sign in with Discord</button>
             </form>
           )}

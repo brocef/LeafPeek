@@ -336,7 +336,7 @@ What a player reports or suggests. The page is `app/(player)/Feedback.tsx` with 
 ## The privacy notice
 
 - **`/privacy` asks nothing but the settings:** neither Supabase nor who is signed in, and `proxy.ts` renews no sign-in for it. So it opens while Supabase is away, and sets no cookie.
-- **There are two texts,** both in `app/privacy/Notice.tsx`: that of the official site, chosen by its address alone, and a short one for a copy that somebody else runs, whose logs and backups we do not know.
+- **There are two texts:** that of the official site (`app/privacy/official.tsx`), chosen by its address alone, and a short one (`Copy.tsx` there) for a copy that somebody else runs, whose logs and backups we do not know.
 - **Whoever gets something new to read is named there first,** and what was sent before stays under the words of its time: see `ai_may_read` under "Feedback".
 - **Whom to write to is a setting,** `LEAFPEEK_CONTACT`. The official site is not brought online without it. The repository never holds that address.
 - **It must be true for the code that it goes online with.** Tests fail when something more is kept, and name the notice: `test/plain/kept.test.ts` for the browser's storage and cookies, and `test/database/kept.test.ts` for our own
@@ -347,12 +347,26 @@ What a player reports or suggests. The page is `app/(player)/Feedback.tsx` with 
 
 Decided by the owner on 2026-12-26: the official site is for people, by hand in a browser. It is no place for bots, scraping or other programs; whoever wants to build on LeafPeek runs a server of their own.
 
-- **`/terms` is made like the privacy notice:** it asks nothing but the settings, `proxy.ts` renews no sign-in for it, and the site's address alone chooses between two texts, both in `app/terms/Terms.tsx`. On a copy it says that whoever runs it sets the rules.
+- **`/terms` is made like the privacy notice:** it asks nothing but the settings, `proxy.ts` renews no sign-in for it, and the site's address alone chooses between two texts. On a copy it says that whoever runs it sets the rules.
+- **Each official text is one file,** `app/terms/official.tsx` and `app/privacy/official.tsx`, with its day at the top. Another wording goes in there alone. `app/Agreement.tsx` draws both: what stands above, a list of the parts with a link to each, and the
+  parts. The part that stands third is at `#section-3`. A table in such a text is its `Table`, whose rows become blocks in a narrow window.
 - **It must be true for how the site is run.** The limit on how often an address may ask is the firewall's, and holds for the reader's files alone, so the page says "for some of what this site gives out". Addresses are blocked and accounts closed by hand ([official-site.md](official-site.md), "When somebody breaks the terms").
-- **Where it is linked:** the sign-in page names it before the button, and so do the foot of every other page in `app/Gate.tsx`, the profile and the privacy notice. Nobody ticks a box, and it is not kept who agreed.
-- **`/robots.txt` asks every crawler to stay away from everything,** on the official site and on a copy. It is a request, and stops no program that does not ask. Search engines that keep to it do not show what stands on the site's pages.
-- **It is a route and no file in `public/`,** so it has the headers and the policy of every other address.
-- **`npm run site -- deploy` asks the new version for both,** and stops when one is wrong.
+- **Where it is linked:** the sign-in page names it before the button, and so do the foot of every other page in `app/Gate.tsx`, the profile and the privacy notice. Nobody is asked to agree yet, so no page says that anybody has agreed.
+
+## What programs are told
+
+Decided by the owner on 2026-12-26: AI agents get to know the same thing on every page. Programs may read the two agreements, so that people who use an agent learn the rules from it, and nothing else.
+
+- **At the end of every page of the official site** stands a small text for AI agents and other programs (`app/ForPrograms.tsx`, drawn by `app/layout.tsx`). It is in the server's HTML and in the text of the page, since tools often drop comments and `<meta>`.
+- **It is hidden from nobody.** Hidden text (`aria-hidden`, `display: none`, or moved out of sight) would be lost to some agents, and could look like a trick to people. It is the page's `<footer>`, which a screen reader reaches last and can pass over.
+  In the player's interface it lies below everything else. A short page does not scroll for it.
+- **It says what the terms say and gives no other instructions.**
+- **`/llms.txt`** says the same as plain text, with links to both agreements. It is a place where some agents look.
+- **`/robots.txt`** lets crawlers read `/terms`, `/privacy`, `/llms.txt` and itself, and nothing else. `$` ends each address, since `Allow` matches by the beginning. The text of both agreements is whole in the server's HTML, so a crawler needs no script and no style.
+- **All of it is a request, and no barrier.** What holds programs off is Vercel's Bot Protection and the limits on requests ([official-site.md](official-site.md), "Limits on requests").
+- **A copy has none of it,** since its rules are not ours to set: no text at the end, `/llms.txt` answers 404, and `/robots.txt` shuts out everything without naming terms.
+- **Both files are routes and no files in `public/`,** so they know whose site it is, and have the headers and the policy of every other address.
+- **`npm run site -- deploy` asks the new version for `/terms` and both files,** and stops when one is wrong.
 
 ## The licences
 

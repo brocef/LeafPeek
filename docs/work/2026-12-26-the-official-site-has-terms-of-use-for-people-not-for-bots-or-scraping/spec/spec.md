@@ -58,3 +58,22 @@ On a copy, the sign-in line says that whoever runs the site sets the terms, sinc
 - **A robots.txt is a request.** A program that ignores it is not stopped. The page promises no more.
 - **Search engines leave too.** The site's pages will drop out of search results, or stand there without a description. The owner should know this.
 - **The makers wrote the terms, not a lawyer.** The page says so.
+
+## Added (2026-12-26)
+
+What changed with the additions to the request. Where it differs from the text above, this counts.
+
+**Design**
+
+- **The text for programs** is the `<footer>` of `app/layout.tsx`, visible on every page of the official site. Hiding it was weighed and turned down: some agents would lose it too, and it could look like a trick.
+- **`/robots.txt` differs** between the official site, which allows exactly four addresses, and a copy, which allows none and names no terms.
+- **`app/terms/official.tsx` and `app/privacy/official.tsx`** hold the official texts, drawn by `app/Agreement.tsx`. The notice's words did not change.
+
+**Acceptance criteria**
+
+- Criterion 1: the terms have six parts, and also say what programs may read.
+- Criterion 4 becomes: the official `/robots.txt` has the lines `Allow: /terms$`, `/privacy$`, `/llms.txt$`, `/robots.txt$` and `Disallow: /`. A copy's has `Disallow: /` alone.
+- Criterion 5: the sign-in page names the terms and how long one stays signed in, and does not say that anybody agrees.
+- 8. The text for programs is in the server's HTML of each page of the official site, and on no page of a copy.
+- 9. `/llms.txt` answers 200 with the same text and links to both agreements on the official site, and 404 on a copy.
+- 10. Bringing a version online stops when `/llms.txt` is wrong too.

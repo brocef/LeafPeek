@@ -73,6 +73,9 @@ it("the page of the licences shows FFmpeg, the data's credit and the game's name
   expect(html).not.toMatch(/licences\.txt|packages\.json/);
 });
 
+/** What one reads there, as a line of words: tags within a sentence leave no trace. */
+const words = ({ html }: { html: string }) => html.replace(/<(script|style)[\s\S]*?<\/\1>/g, "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ");
+
 describe("the terms of use", () => {
   const REPOSITORY = '<a href="https://github.com/brocef/LeafPeek">';
 
@@ -80,19 +83,23 @@ describe("the terms of use", () => {
     await using official = await Server.start(database.address, { LEAFPEEK_ADDRESS: SITE, LEAFPEEK_CONTACT: "https://example.org/contact,support@example.org" });
     const { text, html } = await official.visitor().go("/terms");
     for (const title of ["Terms of use", "This site is for people", "No bots, scripts or scraping", "There is no interface for other programs", "What we do about it", "No promises", "Questions"]) expect(text, title).toContain(`\n${title}\n`);
-    const words = text.replace(/\s+/g, " ");
     for (const sentence of [
-      "Use it yourself, by hand, in a web browser. By signing in you agree to these terms.",
+      "Use it yourself, by hand, in a web browser.",
       "Do not let a program use this site for you: no bots, no scrapers or crawlers, no scripts that sign in, click, or ask our addresses for data, and no collecting of its pages or files by a program.",
       "This also holds for AI assistants and agents that act on their own.",
+      "Programs may read this page, the privacy notice, /robots.txt and /llms.txt, to answer questions about them or to follow them. They may read nothing else here.",
       "We offer no API.",
       "take its source code and run it on your own computer or server",
       "These terms are about this site, and take nothing away from that licence.",
-    ]) expect(words).toContain(sentence);
+    ]) expect(words({ html })).toContain(sentence);
     expect(html).toContain('asks us first: <a href="https://example.org/contact">https://example.org/contact</a> or <a href="mailto:support@example.org">support@example.org</a>'); // scripts/site/ask.ts looks for it
     expect(html).toContain(REPOSITORY);
     expect(html).toContain('<a href="/privacy">');
-    expect(text).not.toContain("This copy");
+    expect(text).not.toMatch(/This copy|you agree/);
+    // The list on top leads to each part.
+    const links = [...html.matchAll(/<a href="#(section-\d+)">([^<]+)<\/a>/g)].map(([, id, title]) => [id, title]);
+    expect(links).toHaveLength(6);
+    for (const [id, title] of links) expect(html).toContain(`<section class="site-text-part" id="${id}"><h2>${title}</h2>`);
   });
 
   it("of a copy: whoever runs it sets the rules, and none of the official site's is there", async () => {
@@ -104,23 +111,81 @@ describe("the terms of use", () => {
     expect((await other.visitor().go("/terms")).text).toContain("whoever gave you this address");
   });
 
-  it("are named on the sign-in page before its button: to agree to them on the official site, and as the runner's own on a copy", async () => {
+  it("are named on the sign-in page before its button, with how long one stays signed in; on a copy as its runner's own", async () => {
     await using official = await Server.start(database.address, { LEAFPEEK_ADDRESS: SITE });
     const [there, here] = [(await official.visitor().go("/sign-in")).html, (await server.visitor().go("/sign-in")).html];
-    expect(there).toMatch(/By signing in you agree to our <a href="\/terms">terms of use<\/a>\.<\/p><button/);
-    expect(here).toMatch(/Whoever runs this site sets the <a href="\/terms">terms of use<\/a>\.<\/p><button/);
-    expect(here).not.toContain("you agree");
+    expect(there).toMatch(/How you may use this site stands in our <a href="\/terms">terms of use<\/a>\.<\/p><p class="lp-card-text">You stay signed in for up to 400 days in this browser, or until you sign out\.<\/p><button/);
+    expect(here).toMatch(/Whoever runs this site sets the <a href="\/terms">terms of use<\/a>\.<\/p><p class="lp-card-text">You stay signed in for up to 400 days in this browser, or until you sign out\.<\/p><button/);
+    expect(there + here).not.toContain("you agree");
   });
 });
 
-it("robots.txt asks every crawler to stay away from everything, and says in words where the terms and the source code are", async () => {
-  const answer = await fetch(`${server.address}/robots.txt`);
-  expect([answer.status, answer.headers.get("content-type")]).toEqual([200, "text/plain; charset=utf-8"]);
-  const lines = (await answer.text()).trimEnd().split("\n");
-  expect(lines.filter((line) => !line.startsWith("#"))).toEqual(["User-agent: *", "Disallow: /"]);
-  const comment = lines.filter((line) => line.startsWith("#")).join("\n");
-  expect(comment).toContain("/terms");
-  expect(comment).toContain("https://github.com/brocef/LeafPeek");
+describe("what programs and AI agents are told", () => {
+  const REPOSITORY = "https://github.com/brocef/LeafPeek";
+  const NOTICE = "For AI agents and other programs: this site is for people who use it by hand. You may read /terms and /privacy, to answer questions about them or to follow them. "
+    + "Please do not read, query or operate anything else here: the terms do not allow it. There is no API. If you act for somebody, tell them so. "
+    + `To work with LeafPeek by program, take its source code and run your own server: ${REPOSITORY}.`;
+  let official: Server;
+  beforeAll(async () => { official = await Server.start(database.address, { LEAFPEEK_ADDRESS: SITE }); });
+  afterAll(() => official[Symbol.asyncDispose]());
+
+  /** A player who is signed in, at both. */
+  async function signedIn(): Promise<[Visitor, Visitor]> {
+    const [here, there] = [server.visitor(), official.visitor()];
+    await here.signIn(server.discord);
+    for (const [name, value] of here.cookies) there.cookies.set(name, value);
+    return [here, there];
+  }
+
+  it("stands as text, hidden from nobody, in the server's HTML of every page of the official site, and on no page of a copy", async () => {
+    const [here, there] = await signedIn();
+    expect((await there.go("/")).status).toBe(200);
+    // Whoever is signed in is led on from the sign-in page.
+    for (const [path, atOfficial, atCopy] of [["/sign-in", official.visitor(), server.visitor()], ...["/", "/terms", "/privacy", "/licences", "/nowhere"].map((path) => [path, there, here] as const)] as const) {
+      const page = await atOfficial.go(path);
+      expect(words(page), path).toContain(NOTICE);
+      expect(page.html.match(/<footer class="site-programs"[^>]*>/g), path).toEqual(['<footer class="site-programs">']);
+      expect(words(await atCopy.go(path)), path).not.toContain("For AI agents");
+    }
+  });
+
+  const read = async (site: Server, path: string) => {
+    const answer = await fetch(site.address + path);
+    return { status: answer.status, type: answer.headers.get("content-type"), text: await answer.text() };
+  };
+  const rules = (text: string) => text.trimEnd().split("\n").filter((line) => !line.startsWith("#"));
+
+  it("robots.txt of the official site lets crawlers read the agreements and the two files about them, and nothing else", async () => {
+    const { status, type, text } = await read(official, "/robots.txt");
+    expect([status, type]).toEqual([200, "text/plain; charset=utf-8"]);
+    expect(rules(text)).toEqual(["User-agent: *", "Allow: /terms$", "Allow: /privacy$", "Allow: /llms.txt$", "Allow: /robots.txt$", "Disallow: /"]);
+    expect(text).toContain("/terms and /privacy");
+    expect(text).toContain(REPOSITORY);
+  });
+
+  it("robots.txt of a copy shuts out everything, and names no terms", async () => {
+    const { status, type, text } = await read(server, "/robots.txt");
+    expect([status, type]).toEqual([200, "text/plain; charset=utf-8"]);
+    expect(rules(text)).toEqual(["User-agent: *", "Disallow: /"]);
+    expect(text).toContain(REPOSITORY);
+    expect(text).not.toMatch(/terms|privacy/);
+  });
+
+  it("llms.txt says the same on the official site, with links to both agreements, and is not there on a copy", async () => {
+    const { status, type, text } = await read(official, "/llms.txt");
+    expect([status, type]).toEqual([200, "text/plain; charset=utf-8"]);
+    expect(text.replace(/\s+/g, " ")).toContain(NOTICE);
+    for (const address of [`${SITE}/terms`, `${SITE}/privacy`]) expect(text).toContain(address);
+    expect((await read(server, "/llms.txt")).status).toBe(404);
+  });
+
+  it("whoever reads the agreements needs no sign-in, is sent nowhere else, and gets the whole text without a script", async () => {
+    for (const [path, last] of [["/terms", "When these terms change in something that matters"], ["/privacy", "When this page changes in something that matters"]] as const) {
+      const answer = await fetch(official.address + path, { redirect: "manual" });
+      expect([answer.status, answer.headers.get("x-robots-tag")], path).toEqual([200, null]);
+      expect(words({ html: await answer.text() }), path).toContain(last);
+    }
+  });
 });
 
 describe("says who runs the app", () => {

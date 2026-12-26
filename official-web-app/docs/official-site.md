@@ -40,7 +40,7 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 
 ## Bringing a new version
 
-**When the text of `/privacy` or `/terms` has changed,** set the day at its top first: `CHANGED` in `app/privacy/Notice.tsx` or `app/terms/Terms.tsx` is the day on which the new text goes online. Commit it to `main`, and then run the command.
+**When the text of `/privacy` or `/terms` has changed,** set the day at its top first: `DAY` in `app/privacy/official.tsx` or `app/terms/official.tsx` is the day on which the new text goes online. Commit it to `main`, and then run the command.
 
 `npm run site -- deploy`, with `main` checked out and no change that is in no commit. It takes these steps, and stops at the first that fails:
 
@@ -173,7 +173,7 @@ Vercel asks for `/health` once an hour (`vercel.json`, "schedules"), and that de
 | `/health` answers 500 | The new version ended at its start, most often because a setting at Vercel is wrong. If you have just set `LEAFPEEK_DISCORD_WEBHOOK`, copy the address at Discord once more: it begins with `https://discord.com/api/webhooks/`, with nothing before or after it. Then `deploy` again. The site is as it was |
 | `/news` does not name the new version | Vercel did not hand over the settings of the version |
 | Vercel has no `LEAFPEEK_CONTACT`, or `/privacy` does not say whom to write to | Run `prepare` again, then `deploy` |
-| `/terms` or `/robots.txt` is wrong | The new version does not show the official site's terms, or does not ask crawlers to stay away. If `/privacy` is named too, run `prepare` again, then `deploy`; else a developer has to look |
+| `/terms`, `/robots.txt` or `/llms.txt` is wrong | The new version does not show the official site's terms, or does not tell programs what the official site tells them. If `/privacy` is named too, run `prepare` again, then `deploy`; else a developer has to look |
 | `/sign-out` answers 404 or 413 | No form reaches the app, so nobody could sign in or out. Vercel hands a body on without its length, and the app refused it; a developer has to look |
 | **A stranger gets an answer** | Look at once at Vercel > the project > Settings > Deployment Protection. "Vercel Authentication" must be on: for all addresses but our own domains, or for All Deployments when the site is meant to be closed |
 | The project is not closed to strangers | The same. Nothing was sent |
@@ -203,7 +203,7 @@ A player deletes their own account: the profile has a button for that.
 
 ## Before you change a plan or a switch
 
-**Look at `/privacy` first** (`app/privacy/Notice.tsx`): it says how long logs are kept, that there are no backups, and that no other company's script runs in our pages. These would make it untrue:
+**Look at `/privacy` first** (`app/privacy/official.tsx`): it says how long logs are kept, that there are no backups, and that no other company's script runs in our pages. These would make it untrue:
 
 - **Supabase's paid plan:** logs for 7 days, and backups. Its audit log in the database, which outlives a deleted account: it stays off.
 - **Vercel's paid plan:** it can keep logs for 30 days. Bot Protection at "Challenge" shows visitors a page of Vercel's, with a script.

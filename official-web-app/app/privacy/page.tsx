@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { readSettings, SITE } from "../../shared/settings.ts";
+import { Agreement } from "../Agreement.tsx";
 import { TextPage } from "../TextPage.tsx";
-import { Notice } from "./Notice.tsx";
+import { Copy } from "./Copy.tsx";
+import { privacy } from "./official.tsx";
 
 export const metadata: Metadata = { title: "Privacy · LeafPeek" };
 
@@ -12,7 +14,7 @@ export default async function Privacy() {
   const { address, contact } = readSettings(process.env);
   return (
     <TextPage title="Privacy">
-      <Notice official={address === SITE} contact={contact} />
+      {address === SITE ? <Agreement text={privacy(contact)} /> : <Copy contact={contact} />}
       <p>The rules for using this site: <a href="/terms">Terms of use</a></p>
       <p>Which programs by others LeafPeek uses: <a href="/licences">Licences</a></p>
     </TextPage>

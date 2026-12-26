@@ -8,8 +8,8 @@ import { readerAnswer } from "./shared/reader-files.ts";
 import { renew, UNTIL } from "./shared/sign-in.ts";
 
 /** Addresses where no sign-in is renewed: the health check has none, the end of a sign-in sets the cookies itself, and the privacy notice, the
- * licences, the terms of use and what crawlers are asked must open while Supabase is away. */
-const NOT_RENEWED = ["/health", "/sign-in/end", "/privacy", "/licences", "/terms", "/robots.txt"];
+ * licences, the terms of use and what programs are told must open while Supabase is away. */
+const NOT_RENEWED = ["/health", "/sign-in/end", "/privacy", "/licences", "/terms", "/robots.txt", "/llms.txt"];
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const policy = policyFor(randomBytes(18).toString("base64"), process.env.NODE_ENV === "development", process.env.SUPABASE_URL);

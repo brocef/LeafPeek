@@ -99,7 +99,7 @@ same computer, and not over the internet. No picture goes with it, and the site 
 - **Something can stay a little longer:** if you break off a sign-in half-way, a note of it, with passes from Discord, stays for about a day, and if you only delete your cookies, the entry for that browser stays until you sign out everywhere.
 - **It asks for no e-mail address** and has no password, no advertising and no visitor statistics.
 
-The site's own privacy notice, at `/privacy` there, tells all of it, with the smaller things that are left out here, and how to delete your account. Its source is [Notice.tsx](../official-web-app/app/privacy/Notice.tsx).
+The site's own privacy notice, at `/privacy` there, tells all of it, with the smaller things that are left out here, and how to delete your account. Its source is [official.tsx](../official-web-app/app/privacy/official.tsx).
 
 ### What your browser keeps
 

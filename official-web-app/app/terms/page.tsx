@@ -1,10 +1,17 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { readSettings, SITE } from "../../shared/settings.ts";
+import { Agreement } from "../Agreement.tsx";
+import { Contact } from "../Contact.tsx";
 import { TextPage } from "../TextPage.tsx";
-import { Terms } from "./Terms.tsx";
+import { terms } from "./official.tsx";
 
 export const metadata: Metadata = { title: "Terms of use · LeafPeek" };
+
+/** What stands there on a copy that somebody else runs: its rules are not ours to set. */
+const Copy = ({ contact }: { contact: string | undefined }) => (
+  <p>This copy of LeafPeek is not run by LeafPeek&apos;s makers. Whoever runs it sets the rules for using it. To learn them, ask <Contact contact={contact} />.</p>
+);
 
 /** The rules for using this site. As the privacy notice, it asks neither Supabase nor the database, and not who is signed in. */
 export default async function TermsOfUse() {
@@ -12,7 +19,7 @@ export default async function TermsOfUse() {
   const { address, contact } = readSettings(process.env);
   return (
     <TextPage title="Terms of use">
-      <Terms official={address === SITE} contact={contact} />
+      {address === SITE ? <Agreement text={terms(contact)} /> : <Copy contact={contact} />}
       <p>What this site keeps about you: <a href="/privacy">Privacy</a></p>
     </TextPage>
   );

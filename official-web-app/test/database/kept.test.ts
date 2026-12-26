@@ -1,10 +1,10 @@
-// What our own tables and Supabase's sign-in program keep of a player is what the privacy notice says (app/privacy/Notice.tsx).
+// What our own tables and Supabase's sign-in program keep of a player is what the privacy notice says (app/privacy/official.tsx).
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
 import { Server } from "../server.ts";
 
-const LOOK = "Look at /privacy first (app/privacy/Notice.tsx): does it still say all that is kept? Then change the list here.";
+const LOOK = "Look at /privacy first (app/privacy/official.tsx): does it still say all that is kept? Then change the list here.";
 
 let database: Database;
 let accounts: Database;

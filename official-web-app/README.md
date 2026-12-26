@@ -6,7 +6,7 @@ Their browser reads the game itself, and no picture of it is sent to the site, u
 **It is no part of the LeafPeek library**, and nothing in the library uses it.
 
 - **To use it:** open the official site, https://leafpeek.app. It is being tried out, and not finished yet.
-  The site is for people, by hand in a browser: no bots, no scripts, no scraping, and no interface for other programs (`/terms`). Whoever wants one runs a copy.
+  The site is for people, by hand in a browser: no bots, no scripts, no scraping, and no interface for other programs (`/terms`). Programs may read `/terms` and `/privacy` alone. Whoever wants one runs a copy.
 - **To host it, or to run it on your own computer:** you may do both; read on.
 - **To build a tool of your own, use the library** and not this code: [docs/for-developers.md](../docs/for-developers.md) says how to begin, and
   [docs/displays.md](../docs/displays.md) how to show plugins in a web app of your own. This app can change at any time without a word to those
@@ -98,8 +98,8 @@ Keep the computer and the backups safe, and take new versions soon.
 
 The page `/privacy` tells players what the app keeps. Write into `LEAFPEEK_CONTACT` in `.env.production.local` whom they may ask about it: an e-mail address, or the address of a page, or two with a comma between them. Everybody can read it there.
 
-The page `/terms` says that whoever runs a copy sets the rules for using it, and names the same contact. The rules of the official site do not hold for your copy. To show your own, change `Copy` in `app/terms/Terms.tsx`.
-`/robots.txt` asks every crawler to stay away from a copy too (`app/robots.txt/route.ts`).
+The page `/terms` says that whoever runs a copy sets the rules for using it, and names the same contact. The rules of the official site do not hold for your copy. To show your own, change `Copy` in `app/terms/page.tsx`.
+`/robots.txt` asks every crawler to stay away from a copy too (`app/programs.ts`). The official site's word to AI agents stands on no page of a copy, and a copy has no `/llms.txt`.
 
 ## Learn of a new version
 

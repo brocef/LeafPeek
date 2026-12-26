@@ -42,7 +42,7 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
     expect(of("promote")).toEqual([["promote", NEW, "--yes"]]);
     expect([of("migrate"), of("look")]).toEqual([[["5432"]], [["5432"]]]);
     const asked = (at: string) => of("curl").map(([, address]) => address!).filter((address) => address.startsWith(at)).map((address) => address.slice(at.length));
-    const all = ["/health", "/news", "/sign-in", "/privacy", "/terms", "/robots.txt", "/sign-out", "/reader/v1/packages.json", "/reader/v1/python.wasm", "/reader/v1/worker.js", "/reader/x%2f..%2fnews"];
+    const all = ["/health", "/news", "/sign-in", "/privacy", "/terms", "/robots.txt", "/llms.txt", "/sign-out", "/reader/v1/packages.json", "/reader/v1/python.wasm", "/reader/v1/worker.js", "/reader/x%2f..%2fnews"];
     expect(asked(NEW)).toEqual(all);
     expect(asked(SITE)).toEqual(["/news", ...all]);
     const paths = ["/", "/sign-in", "/health", "/reader/v1/worker.js"];
@@ -132,7 +132,9 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
     ["/privacy", { status: 200, body: "Write to whoever gave you this address" }, /does not say whom to write to/],
     ["/terms", { status: 404 }, /\/terms answers 404, not 200/],
     ["/terms", { status: 200, body: "This copy of LeafPeek is not run by LeafPeek's makers." }, /\/terms does not show the official site's terms/],
-    ["/robots.txt", { status: 200, body: "User-agent: *\nDisallow:\n" }, /\/robots\.txt does not ask crawlers to stay away/],
+    ["/robots.txt", { status: 200, body: "User-agent: *\nDisallow:\n" }, /\/robots\.txt is not the official site's/],
+    ["/robots.txt", { status: 200, body: "User-agent: *\nDisallow: /\n" }, /\/robots\.txt is not the official site's/],
+    ["/llms.txt", { status: 404 }, /\/llms\.txt answers 404, not 200/],
     ["/sign-out", { status: 413 }, /\/sign-out answers 413, not 303/],
     ["/sign-out", { status: 303, headers: { location: "/#/profile" } }, /\/sign-out does not lead to the sign-in page/],
     ["/reader/v1/worker.js", { status: 200, body: "other" }, /worker\.js is not the file/],

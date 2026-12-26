@@ -1,4 +1,4 @@
-// Every text of the picture that a player can add to a problem. How long it is kept stands in shared/feedback.ts, and is said in the privacy notice too (app/privacy/Notice.tsx).
+// Every text of the picture that a player can add to a problem. How long it is kept stands in shared/feedback.ts, and is said in the privacy notice too (app/privacy/official.tsx).
 import type { AfterReport } from "./send-feedback.ts";
 import type { NoPicture } from "./report-picture.ts";
 
