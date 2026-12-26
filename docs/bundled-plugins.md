@@ -50,7 +50,7 @@ and `market -` means that too few were seen sold. What other shops ask is shown 
 On a line below stands the last price you listed that item for in your own shop, and how long ago.
 A sold row has its price and market value too, light on dark, with no percent and without your last price.
 Your own shop shows the percent and the price too, and below them both market values, `market sold 1,190, listed 1,300`. Where one is not known it says `-`, as in `market sold -, listed 450`. The percent compares with the sold one there too. It is in black there, since cheap is good for a buyer and not for you; the last price you listed is not repeated there.
-The labels stay where they are while an item's details lie over the rows, and can hide a part of those details. `?` stands beside a row that something covers and that LeafPeek has not read yet.
+The labels stay where they are while an item's details lie over the rows, and can hide a part of those details. `?` stands beside a row that something covers and that LeafPeek has not read yet, or that may have changed since, as after you turned the page.
 While the game asks you for a price, the labels go so that they do not cover its window; beside items with a short name and a price below 10,000 they can stay.
 Equipment that can be scrolled has `hover to check` first, for sale or sold, in your own shop too: hold the mouse on the row for a moment and LeafPeek
 keeps the piece's stats and remaining enhancements with its price. Two pieces alike in item and price each need their own hover, and `could not read` means to try again.

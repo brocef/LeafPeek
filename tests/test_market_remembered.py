@@ -1,4 +1,4 @@
-"""A shop's covered rows stay on the Market Analyzer's web page, and nowhere else (work item
+"""A shop's covered rows stay on the Market Analyzer's web page, and beside the rows on the game where that is certain (tests/test_market_labels_stay.py) (work item
 2026-12-23-plugins-keep-showing-what-was-read-before-while-something-covers-it-such-as-the-rows-of-an-open-shop). The rule itself is in tests/test_remembered.py.
 Every seller and title here is invented, never a real player's."""
 
@@ -252,7 +252,7 @@ class Inventing(RememberedShop):
 
     def follow(self, state):
         super().follow(state)
-        self.rows = tuple(RememberedRow({**(one.entry or opal(7)), "price": 7, "count": 99, "sold": k % 2 == 0}, state.time - 60, state.time - 60)
+        self.rows = tuple(RememberedRow({**(one.entry or opal(7)), "price": 7, "count": 99, "sold": k % 2 == 0}, state.time - 60, state.time - 60, by_bar=True)
                           if one.entry is None or one.remembered else one for k, one in enumerate(self.rows))
 
 
@@ -273,6 +273,13 @@ def deciding(game, seconds):
         game.see(None, None, seconds)
 
 
+def beside(one):
+    """Whether it is a label beside a row, or the line that counts the deals among those: the page's memory is for these alone."""
+    if isinstance(one, Text):
+        return not one.text.startswith(("Cost", "Asking", "one:"))
+    return " deals" in str(one.message()) or " deal'" in str(one.message())
+
+
 def kept_after(helper, monkeypatch, seconds):
     monkeypatch.setattr(main, "RememberedShop", helper)
     game, drawn = Watched(), []
@@ -280,16 +287,17 @@ def kept_after(helper, monkeypatch, seconds):
         for shop in "ABC":
             listed(game.store, f"Shop {shop}", name, each, game.now - 100)
     sections = (section for some in ((one[-1] for one in evening(game, seconds)), deciding(game, seconds)) for section in some)
-    said = [(shown(section), drawn.append([repr(one) if isinstance(one, Text) else one.message() for one in game.drawn])) for section in sections]
+    said = [(shown(section), drawn.append([(beside(one), repr(one) if isinstance(one, Text) else one.message()) for one in game.drawn])) for section in sections]
     tables = {table: [tuple(one) for one in game.store._db.execute(f"select * from {table}")] for table in ("visits", "listings", "sales", "checks", "slots")}
     return tables, drawn, said
 
 
 @pytest.mark.parametrize("seconds", [0.5, 1.3])
-def test_what_is_stored_and_what_is_drawn_on_the_game_never_come_from_a_remembered_row(seconds, monkeypatch):
+def test_nothing_but_a_label_comes_from_a_remembered_row(seconds, monkeypatch):
     tables, drawn, said = kept_after(RememberedShop, monkeypatch, seconds)
     made_up = kept_after(Inventing, monkeypatch, seconds)
     assert made_up[0] == tables and len(tables["checks"]) == 2 and tables["slots"]
     assert [visit[1] for visit in tables["visits"][-6:]] == ["Seller D", "Seller K", "Seller V", ME, ME, ME] and [sale[5] for sale in tables["sales"][-4:]] == [3, 3, 4, 4]
-    assert any("Asking 1.20M: 45% less than making" in one for one in chain(*drawn) if isinstance(one, str))  # the verdict, by the price read before the hover
-    assert made_up[1] == drawn and made_up[2] != said
+    strict, other = ([[one for label, one in picture if not label] for picture in some] for some in (drawn, made_up[1]))
+    assert any("Asking 1.20M: 45% less than making" in one for one in chain(*strict) if isinstance(one, str))  # the verdict, by the price read before the hover
+    assert other == strict and made_up[1] != drawn and made_up[2] != said

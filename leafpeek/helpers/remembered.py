@@ -51,6 +51,7 @@ class RememberedRow:
     read_at: float | None = None  # when it was last read
     covered_since: float | None = None  # when the first picture came that did not show it, after the last one that did; None: it is read now
     left: bool = False  # whether its page was left, or can have been, since it was read: show it as remembered at once
+    by_bar: bool = False  # whether the scroll bar named its page when it was read as it is here: else only the rows beside it said which page it was
 
     @property
     def remembered(self) -> bool:
@@ -67,6 +68,7 @@ class _Kept:
     batch: object = None  # the same for the rows that began to wait together
     older: bool = False  # whether its page was left again since: the bar must name the page then
     sure: bool = True  # whether the seller was read with it: else it can be another shop's with the same title
+    by_bar: bool = False  # as `RememberedRow` has it
 
 
 @dataclass
@@ -123,7 +125,8 @@ class _Page:
                 self.rows[k], kept.older = kept, False
         self.waiting = {k: kept for k, kept in self.waiting.items() if k not in back}
         for k, kind in read.items():
-            self.rows[k] = _Kept(kind, rows[k], looked, sure=sure)
+            before = self.rows.get(k)
+            self.rows[k] = _Kept(kind, rows[k], looked, sure=sure, by_bar=bar or (before is not None and before.by_bar and before.entry == rows[k]))
         self.length = min(self.length, places)
 
 
@@ -238,7 +241,8 @@ class RememberedShop:
         self._cover(read, state.time, page if learns else None)
         self.page = page.name if shown else bar if bar is not None else self._likely(read, len(rows))
         places = min(len(rows), page.length) if shown else len(rows)
-        self.rows = tuple(RememberedRow(rows[k], looked) if k in read else RememberedRow(known[k].entry, known[k].read_at, known[k].since, known[k].left) if k in known
+        self.rows = tuple(RememberedRow(rows[k], looked, by_bar=bar is not None) if k in read
+                          else RememberedRow(known[k].entry, known[k].read_at, known[k].since, known[k].left, known[k].by_bar) if k in known
                           else RememberedRow(None) for k in range(places))
 
     @staticmethod

@@ -18,8 +18,8 @@ the seller's name, the shop is the open visit's (for as long as it lasts, 2 seco
 rows are ones that visit saw, since another shop may have been opened: `_seller`); while it
 covers a row, the row keeps its last label as long as the list has surely not moved (`leafpeek.helpers.covered.unmoved`, the
 rule the Debugger shares). On the web page covered rows stay by another rule, `leafpeek.helpers.RememberedShop`, and are marked there (work item
-2026-12-23-plugins-keep-showing-what-was-read-before-while-something-covers-it-such-as-the-rows-of-an-open-shop). Nothing
-of either is ever stored. A shop whose seller does not read, and is not the open visit's, shows the rows that read now and no others, says nothing of whose it is,
+2026-12-23-plugins-keep-showing-what-was-read-before-while-something-covers-it-such-as-the-rows-of-an-open-shop). A row that the first rule lost takes its
+labels from the second, where that is sure of it (`_from_page`). Nothing of either is ever stored. A shop whose seller does not read, and is not the open visit's, shows the rows that read now and no others, says nothing of whose it is,
 and is not recorded (`_unnamed`; work item 2026-12-24-market-analyzer-a-player-s-shop-whose-seller-cannot-be-read-still-shows-its-rows). Work item:
 2026-12-08-market-analyzer-overlay-beside-each-row-of-another-player-s-shop-how-far-its-price-is-from-the-market-s.
 
@@ -179,10 +179,15 @@ class _Placed:
 def _all_covered(state: State, shop: Area, key: tuple, picture: Sequence[tuple[ShopRow | None, Any]], memory: covered.Memory | None) -> bool:
     """Whether the mouse on the first row hides the whole list, and nothing says that it moved: the hand lies on that row and an open description on those
     below. `covered.unmoved` wants a row that is read in both pictures. Here the scroll bar must say it alone, so all of it must be read in both and be the
-    same. A description that opens further down does not explain why the rows above it are unread. Where its name does not read, `descriptions` has no value
-    and `equipment_numbers` still says where it is."""
+    same."""
     if memory is None or None in key or tuple(memory.key) != key or len(memory.places) != len(picture) or any(row is not None for row, _ in picture):
         return False
+    return _description_over_all(state, shop)
+
+
+def _description_over_all(state: State, shop: Area) -> bool:
+    """Whether an open description explains why no row reads. One that opens further down does not explain why the rows above it are unread. Where its name does not
+    read, `descriptions` has no value and `equipment_numbers` still says where it is."""
     area = state.areas.get("descriptions")
     found = next((value.value for name in ("descriptions", "equipment_numbers") if (value := state.values.get(name)) is not None and value.visible and value.value), ())
     third = shop.y + (player_shop.ROW_PLACE[1] + 2 * player_shop.PITCH) * shop.scale
@@ -271,7 +276,7 @@ class Analyzer:
         self._places = hovers.Places(self.slots)  # what was read at each place of the open shop's list, and the hovers that wait for their row
         self._list = self.slots.number  # the list that `_check` last saw
         self._followed: checks.Checks | None = None  # the checks that took in the picture before; None once the shop was out of sight
-        self.shown = RememberedShop()  # the open shop's rows as the page shows them, with those that are covered now; nothing else asks it
+        self.shown = RememberedShop()  # the open shop's rows as the page shows them, with those that are covered now; of what is drawn on the game only the labels ask it (`_from_page`)
         self._under = UnderMouse()  # what the player is told of the item under the mouse
         self._checked: float | None = None  # when the shop last taken in by `_check` was read
         self._page = _no_shop("none in sight", DEFAULTS["lookback_days"])  # the open shop, for the page, from the last drawing
@@ -538,7 +543,7 @@ class Analyzer:
             self._memory, merged = memory, [(row, place, when, row is not None) for row, place, when in memory.places]
         else:
             self._memory, merged = covered.remember(memory, key, picture, state.time, _same, unknown_differs=True)
-        judged = [(row, place) for row, place, _, _ in merged]
+        judged = self._from_page(state, area, key, [(row, place) for row, place, _, _ in merged], any(row is not None for row, _ in picture))  # for the labels and their count of deals alone: the verdict goes by `merged`
         mine = own(seller, _player(state)) is True
         spots = [self.slots.spot(number) for number in range(len(judged))]
         held = [None if row is None else self._held(row, spot) for (row, _), spot in zip(judged, spots)]  # once, so that all that is said of a row is of one check
@@ -576,6 +581,14 @@ class Analyzer:
         nothing = [None] * len(picture)
         self._follow_not_known(state, value, picture, not_known)
         yield from self._beside_rows(state, area, None, False, plain, picture, nothing, nothing, [], days, good, bad)
+
+    def _from_page(self, state: State, area: Area, key: tuple, judged: Sequence[tuple[ShopRow | None, Any]], some_read: bool) -> list[tuple[ShopRow | None, Any]]:
+        """The rows, and in the place of each that is not known the one that the page's memory has there. A price beside a wrong row is worse than none, so only while the
+        scroll bar reads and names the page that the row was read on, by the bar too, and only while nothing says that this page, or the shop, was left since. Where no row reads now, an open description must explain it."""
+        if None in key or not self.slots.read or self.shown.page != self.slots.page or not (some_read or _description_over_all(state, area)):
+            return list(judged)
+        sure = {k: one.entry for k, one in enumerate(self.shown.rows) if one.entry is not None and one.by_bar and not one.left}
+        return [(row_of(sure[k]), sure[k].get("place")) if row is None and k in sure else (row, place) for k, (row, place) in enumerate(judged)]
 
     def _follow_not_known(self, state: State, value: Mapping[str, Any], judged: Sequence[tuple[ShopRow | None, Any]], before: Mapping[int, float]) -> None:
         """Notes since when each row that is surely there has not been known."""

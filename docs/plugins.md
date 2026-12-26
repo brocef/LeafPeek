@@ -170,13 +170,16 @@ plugin.run()
   shop = RememberedShop()  # one for the plugin
   shop.follow(state)
   for row in shop.rows:    # the places of the list, from the top
-      row.entry, row.read_at, row.remembered, row.covered_since, row.left
+      row.entry, row.read_at, row.remembered, row.covered_since, row.left, row.by_bar
   ```
 
   `entry` is the row as the reader gave it, or `None` where nothing is known. A `remembered` one was last read at `read_at`, and is covered since
   `covered_since`: show it as such. With `left` its page was left, or can have been, since it was read, so mark it at once: within a minute one row that reads as
   before brings back its whole page, and another row of it can have changed meanwhile. A row that was read without the seller's name, or that is shown while the name is covered, says
   `left` too: it is known only by the shop's title and a row, and another shop can have both. Where that is not enough, show such a shop's rows only while they read, as the Market Analyzer does.
+
+  `by_bar` says that the scroll bar named the row's page when it was read. Without it only the rows beside it said which page that was, and a page not seen before can look alike. The Market Analyzer's labels on the game,
+  which cannot be marked as old, take only rows with `by_bar` and without `left`, and only while the bar reads.
 
   **It is for showing only.** What a plugin stores or counts must come from `state.values`, since a covered row can have changed. The Market Analyzer's web page and the Debugger use it.
 

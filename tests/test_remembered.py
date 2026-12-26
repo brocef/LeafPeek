@@ -72,6 +72,20 @@ def test_a_count_that_falls_and_a_sale_are_the_same_row_and_the_newest_is_kept()
     assert game.shop.rows[0].entry["count"] == 4 and game.shop.rows[1].entry["sold"]
 
 
+def test_a_row_says_whether_the_bar_named_its_page_when_it_was_read():
+    """`by_bar`. A row that reads the same later without the bar keeps it, and one that sold meanwhile does not."""
+    game = Looks()
+
+    def by_bar(*look, **more):
+        game.look(*look, **more)
+        return [one.by_bar for one in game.shop.rows]
+
+    assert by_bar("AB..EF") == [True, True, False, False, True, True]
+    assert by_bar("ABC.EF", HIDDEN, B=raw("B", 0, True)) == [False] * 6  # read now, or known, without the bar
+    assert by_bar("......") == [True, False, False, False, True, True]
+    assert by_bar(".BC...") == [True, True, True, False, True, True]
+
+
 def test_covered_empty_places_are_no_rows():
     assert play(("AB", WHOLE), ("AB..", WHOLE), ("......", WHOLE)) == ["AB", "AB", "ab"]
     assert play(("AB..", WHOLE), ("AB", WHOLE), ("......", WHOLE)) == ["AB..", "AB", "ab"]  # they were covered first

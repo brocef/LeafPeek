@@ -2644,6 +2644,9 @@ to them, only to the lines of what a scrolled piece costs to make (2026-12-23), 
 - **A row that is there and not known has `?`** in place of its labels until it reads (`main.NOT_KNOWN`), once it was so for 0.3 seconds, since a moving mouse hides rows for a picture or two.
   A covered place past the list's end looks like a covered row, so `?` stands only where a row surely is (`main._there`): above a row that is read or remembered, here or on the page, or in plain view; or anywhere while the list goes on below.
   It is hidden only with both the percent and the values. `-` is another sign: the item is known, and too few were seen sold.
+- **A row that the web page still knows has its labels in place of `?`** (2026-12-25; `main._from_page`). One picture without the scroll bar makes the overlay's own memory forget the covered rows, and `RememberedShop` (8.4) does not.
+  A price beside a wrong row is worse than `?`, so the row is taken only while the bar reads and names the page on which the row was read, by the bar too (`RememberedRow.by_bar`), and never once the page or the shop was perhaps left (`left`). Where no row reads at all, an open description must explain it.
+  Such a row is for the labels, and for the shop's line, which counts the deals that stand there. The verdict, the checks and all that is stored never come from it. Its check is the one of the slot where it is remembered.
 
   Work item `2026-12-25-market-analyzer-the-labels-beside-a-shop-s-rows-stay-while-a-description-lies-over-them-and-an-unknown-row`.
 - **The web page** shows the shop open now, from the same market values, for the player's own shop too, whose percent has no colour. The shop goes 2 seconds
@@ -2825,7 +2828,7 @@ is kept with the shop's visit and shown on the web page. It says in which price 
   - **Known limits:** an open visit is written every 10 seconds, so an item in full says what "Shop open now" says up to 10 seconds later.
 - **Covered rows on the web page** (decided 2026-12-24) stay in "Shop open now" by `RememberedShop` (8.4), and each row's slot, check and open details go by its page alone. Once a row was
   covered for a second, or at once where its page was left, its name and price have the look's `remembered` and "covered now", then "10 s ago", stands below the price: there no row gets higher. A bundle, which has its own words
-  there, has the tone, and the words when pointed at. The deal's chip keeps its colour. The labels on the game keep the stricter `covered.remember` and are unmarked. Nothing stored comes from either.
+  there, has the tone, and the words when pointed at. The deal's chip keeps its colour. The labels on the game are unmarked. They go by the stricter `covered.remember`, and take from this memory only what is certain (`main._from_page`). Nothing stored comes from either.
 - **Colours:** `canopy` on the look's `unknown`, on its `warning` for `could not read`, and a sold row's own colours on a sold row. The mark is the first label
   of its row and stays over an open description, as all labels do (2026-12-25).
   With the mouse on the first row no row may be read at all. The rows keep their labels then too, as long as the scroll bar is read whole and says the same as before
