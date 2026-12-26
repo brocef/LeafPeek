@@ -23,11 +23,20 @@ EVERY = 0.02  # seconds between two looks of `until`
 
 def until(condition: Callable[[], object], seconds: float, why: str) -> None:
     """Returns as soon as `condition()` is true; fails the test with `why` once `seconds` have passed without it. `why` says
-    what is waited for, and why there is no event to wait on instead."""
+    what is waited for, and why there is no event to wait on instead.
+
+    A look that ends in PermissionError counts as "not yet": Windows can refuse to open a file for the moment in which LeafPeek, or
+    another program, replaces it. When the last look was still refused, the failure says so. Any other error comes through at once."""
     end = time.monotonic() + seconds
-    while not condition():
+    while True:
+        refused = ""
+        try:
+            if condition():
+                return
+        except PermissionError as error:
+            refused = f"; the last look was refused: {error}"
         if time.monotonic() >= end:
-            pytest.fail(f"{why} (not within {seconds:g} seconds)", pytrace=False)
+            pytest.fail(f"{why} (not within {seconds:g} seconds){refused}", pytrace=False)
         time.sleep(EVERY)
 
 
