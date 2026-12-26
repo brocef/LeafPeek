@@ -1146,6 +1146,8 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   - **Four labels** at 0.97 or more, each in its own place, prove that the channels stand where they are known to. Without them no ring is read.
   - **The ring** around the chosen channel is one drawing of 602 red pixels. The ringed cell had 0.93 of them or more, also under the pointer's hand and in pictures made like a browser's, and any other cell 0.18 at most. 0.85 is asked for, with no other
     cell above 0.4. The channel must exist: a later one's label is there, or its own beside the ring, which hides the letter C.
+  - **Under the box** only the pixels beside it are asked for, by the same limits. At channels 11 to 14 it leaves 409 to 426 of the 602, of which the ringed cell had 0.95 or more and any other 0.27 at most. At 3 to 6 it leaves 50 at most,
+    so no ring is read there. A hidden label proves nothing: in a world that ended with one of these four, the channel would stay unknown.
   - Which channel counts, and for how long, is in 7.4.
   - **More pictures while it is shown** (part D of the same item). At 4 a second a double click can leave the ring in one picture, or in none. So LeafPeek's own capture, on a Mac and on Windows, then takes up to 8 a second (`CHANNEL_RATE`).
     - The engine asks its input for it once, when a picture's sign begins to say "Select a world/channel", and ends it once, with the first picture that shows something else (`FrameInput.hurry`). It holds for the very next picture.
@@ -1540,7 +1542,9 @@ identifier.
 - **What is chosen** counts with the first picture whose sign says "Select a character". The channel's ring must have been seen in one picture together with the box "Connecting to server", or in two new pictures in a row. Every picture of the channels
   after that must show the same world and the same ring. The characters must come within 1.25 seconds of the last one, or within 0.35 when that one had no box, since the player could have clicked another channel in between. The world alone counts when the
   last two pictures of the channels showed it, no more than 1.25 seconds before.
-- **Channels 3 to 6 and 11 to 14** lie under the box, wholly or in part. They are known only when no picture catches the box.
+- **Channels 3 to 6** lie under the box. They are known only when no picture catches it, and more pictures catch it more often.
+- **Channels 11 to 14** are read beside the box, but the characters must then come within 0.35 seconds and not 1.25. In 1.25 the game could refuse, and the player choose another channel, while no pictures come. So at 2 pictures a second, as from a browser,
+  they stay unknown.
 - **Both end** with the login's sign, the channel screen, characters that were not reached from the channels in sight, a window that is gone or another one, and one picture of a size at which these screens are not known: the player could then log out unnoticed.
 - **Without pictures** the channel ends after 1.25 seconds and the world after 5. A minimized window ends neither.
 - **A sign that cannot be told,** as while the screen fades to black, ends only a choice that is not made yet. No other world can be chosen without the channels' scroll in sight.

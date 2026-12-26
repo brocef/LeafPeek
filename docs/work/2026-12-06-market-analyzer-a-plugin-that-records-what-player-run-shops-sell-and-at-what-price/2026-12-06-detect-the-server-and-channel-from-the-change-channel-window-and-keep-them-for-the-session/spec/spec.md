@@ -94,7 +94,7 @@ Only when the book was found, in a whole picture at the size the first item know
 - **Sign, name, box:** the best match at 0.9 or more, and at least 0.15 above the next.
 - **The grid is proven** by at least four labels at 0.97 or more, each in its own place. Without it no ring is read, so a changed layout gives nothing.
 - **The ring's channel:** a cell with at least 0.85 of the ring's pixels, while no other has more than 0.4. The channel must exist: a label stands in its cell, or in a later one.
-- **Without a ring, cell by cell.** A cell is surely without a ring when it has less than 0.2. Under the box this is said only of the cells that the box leaves free; channels 3 to 6 and 11 to 14 are then "covered". Anything between is "cannot tell".
+- **Without a ring, cell by cell.** A cell is surely without a ring when it has less than 0.2. Under the box this is said only of the cells that the box leaves free; channels 3 to 6 are then "covered", and of 11 to 14 only the part beside the box is asked for (section 9). Anything between is "cannot tell".
 - **From a browser** the same rules hold. The marks, the name and the ring passed in made-up pictures; `docs/compatibility.md` says "Untested" until a real share was seen.
 
 ### 2. Which channel counts
@@ -104,13 +104,13 @@ Only when the book was found, in a whole picture at the size the first item know
 1. **It was seen surely**, in one of two ways:
    - in one picture together with the box. The box shows that the choice was made and the game is connecting, so ring and box are two signs of one thing;
    - in two new pictures in a row, without the box.
-2. **Nothing can have changed since.** After a ring with the box, the characters must come within 1.25 seconds of the last picture that showed the ring, the box or both. After rings without a box, within 0.35 seconds. The player could otherwise have clicked another channel in between. **The last picture decides which limit holds:** once a picture shows the grid without the box, as after a refusal, it is 0.35 seconds again. "The characters come" means the first picture of the book without the scroll, which is one before the sign changes.
+2. **Nothing can have changed since.** After a ring with the box, the characters must come within 1.25 seconds of the last picture that showed the ring, the box or both; at channels 11 to 14 within 0.35 (section 9). After rings without a box, within 0.35 seconds. The player could otherwise have clicked another channel in between. **The last picture decides which limit holds:** once a picture shows the grid without the box, as after a refusal, it is 0.35 seconds again. "The characters come" means the first picture of the book without the scroll, which is one before the sign changes.
 
 **What drops the candidate:**
 
 - another channel's ring, which begins anew;
 - a picture in which the candidate's own cell is surely without its ring, also under the box;
-- the box over the candidate's own cell: nobody can see whether the ring is still there;
+- the box over the candidate's own cell, at channels 3 to 6: nobody can see whether the ring is still there;
 - a picture without the box in which the ring cannot be told;
 - another world's name, a scroll without a name, or the login's sign.
 
@@ -119,7 +119,8 @@ So a ring on 27, a double click on 4 and the box over 4's ring give no channel: 
 | Case | Result |
 |---|---|
 | the hand over the ring | read all the same: at least 0.95 was left in all pictures |
-| the box over the ring's place (3 to 6, 11 to 14) | unknown. These eight are known only when no picture catches the box |
+| the box over the ring's place (3 to 6) | unknown. These four are known only when no picture catches the box |
+| the box over a part of it (11 to 14) | known, when the characters come within 0.35 seconds |
 | the connection is refused, and the grid comes back | the candidate stays while its ring is in sight, with 0.35 seconds from its last picture |
 | after a refusal another channel is clicked | that one's ring begins anew, and needs the box or two pictures of its own |
 | at 1 or 2 pictures a second, such as from a browser | known when a picture catches ring and box together; else mostly unknown |
@@ -227,7 +228,7 @@ Decided while it was built:
 
 - **It also ends** while the window is minimized, once pictures failed for 3 seconds, and after an error. Without this a capture that never succeeds would be tried twice as often for as long as it lasts.
 - **It begins and ends with the very next picture.** The player's own setting holds one picture later, as before (`set_rate`).
-- **For the channels under the box it can be worse.** They are known only when no picture catches the box, and more pictures catch it more often (`implement/round-2-part-d.md`).
+- **For channels 3 to 6 it can be worse.** They are known only when no picture catches the box, and more pictures catch it more often (`implement/round-2-part-d.md`). Channels 11 to 14 were cured (section 9).
 
 ### 9. Corrected while part A was built
 
@@ -241,6 +242,11 @@ Each of these takes the more careful way, but for the first and the third, witho
 - **Every picture of the channels must show the candidate's ring.** Section 1's three answers for each cell (without a ring, covered, cannot tell) came to the same in every row but one: a ring that cannot be told under the box dropped nothing. Now it does, so one rule is enough.
 - **The world has a limit of its own:** no more than 1.25 seconds between the last picture that showed it and the characters. Section 3 named none.
 - **The event's `channel` is always None** in part A. Section 6 has the event carry it, but it would be offered then, which section 5 rules out.
+- **Channels 11 to 14 are read under the box** (part D's second round). The box covers 249 × 142 pixels from (559, 313) and leaves 409 to 426 of their ring's 602 free, but 50 at most at 3 to 6. Of the free ones the ringed cell had 0.951 or more, exact and as
+  sent by browsers, and any other cell 0.261 at most, with the limits as they were. No login into one of these four was recorded, so a real ring of another channel was moved there.
+  - **Their label can be hidden.** Then only a later channel's label proves that the channel exists, as in Windia. In a world that ended with one of these four it would stay unknown.
+  - **They get 0.35 seconds, not 1.25.** With 1.25, a refusal and another choice while pictures failed gave a wrong channel that gave none before. With 0.35 this was gone. At 2 pictures a second they stay unknown for it, as before.
+- **The hand can hide any ring.** Where it stood in the recordings, at least 0.95 of the ring was left. With its tip further left or lower in the cell too little is left, at every channel, and the channel is then unknown.
 - **The ring has 602 pixels** with the limits for red as built: 0.949 or more of them in the ringed cell, 0.932 as sent from Windows, 0.176 at most in any other. In the blurred recording it is 0.975.
 
 ## Open questions, for the owner
@@ -259,7 +265,7 @@ Part A:
 3. `game-restart` gives Windia and 36, or nothing, but no other answer.
 4. With every second picture of these three left out, and with only every fourth kept, each start of the count tried: the right channel or none.
 5. Made-up pictures of the grid give each of the 40 channels its own number, exact and `chrome_like`, with the hand's picture over the ring's right side.
-6. Made-up pictures and a clock that the test moves give each row of the tables in sections 2 and 4. By name: 27 ringed twice and then the box without a ring at 27 gives no channel; the ring on 4 twice and then the box gives none; the box, the grid without it, and characters 0.75 seconds later give none; one picture at 1920 × 1080 in play drops both.
+6. Made-up pictures and a clock that the test moves give each row of the tables in sections 2 and 4. By name: 27 ringed twice and then the box without a ring at 27 gives no channel; the ring on 4 twice and then the box gives none; the ring on each of 11 to 14 with the box gives that channel when the characters come within 0.35 seconds, and none after that; the box, the grid without it, and characters 0.75 seconds later give none; one picture at 1920 × 1080 in play drops both. In made-up logins into all 40 channels, with refusals, double clicks and other worlds, at 4 and at 8 pictures a second, no channel is wrong, none that was unknown without the reading beside the box becomes wrong, and 11 to 14 are always known.
 7. A sent-again picture never counts as the second one. A picture sent in parts changes nothing.
 8. The state's `server` survives a change of character, and `channel` is not in the state's values.
 9. On the channel screen the whole reading takes at most 5 ms at 1366 × 768 (the trial script took 2.8); in play it does not run.
