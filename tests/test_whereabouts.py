@@ -719,6 +719,17 @@ def test_a_part_without_the_status_bar_says_nothing_of_the_brightness():
     assert bright(BLACK, WITHOUT_THE_BAR) is None and bright(BLACK, Parts(None, False, None)) is False
 
 
+def test_a_second_login_after_play_is_kept_over_its_black_screen(player):
+    """The time since the game was last seen belongs to the play before it."""
+    player.show(GAME, **HERE)
+    player.show(BLACK)
+    player.show(CHARACTERS)
+    assert player.enters(grid(27, box=True)) == ("Windia", 27)
+    for _ in range(8):
+        assert player.show(BLACK) == ("Windia", 27)
+    assert player.show(GAME, **HERE) == ("Windia", 27)
+
+
 def test_since_when_the_channel_cannot_have_changed(player):
     """Also while it is not known, since what is read then holds back to that moment."""
     since = lambda: player.where.since  # noqa: E731

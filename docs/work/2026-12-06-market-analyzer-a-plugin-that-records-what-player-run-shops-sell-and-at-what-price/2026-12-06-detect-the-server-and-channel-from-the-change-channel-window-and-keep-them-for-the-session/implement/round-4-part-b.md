@@ -19,7 +19,7 @@ Branch `channel-in-game`. With it every part of the item is built.
 - **The whole recording** is unknown from picture 48 and 72, not 50 and 74: rule 3 at 1.5 seconds ends the channel while the screen is still black.
 - **The `fills` line** stays before play. Only in play do the new rules replace it.
 - **The event has `since`,** the last possible change. The Market Analyzer needs it for point 7.
-- **The rules were written shortly before their tests,** against the plan. So they were broken one at a time, in 12 ways, and a test failed for 10. The other two were 1.27 seconds in place of 1.25, for which a test was added, and one condition that the later lines also cover.
+- **The rules were written shortly before their tests,** against the plan. So they were broken one at a time, in 12 ways, and a test failed for 10. The other two were 1.27 seconds in place of 1.25, and the play before not being forgotten at the characters. The first got a test. The second changes no channel, since choosing a world forgets it anyway; it matters for `since`, whose test fails without it.
 
 ## Criteria
 
@@ -52,7 +52,7 @@ Branch `channel-in-game`. With it every part of the item is built.
 
 ## Tests
 
-The near tests, with 4 workers: 5,104 passed and 38 skipped (recordings that are not on this Mac, Windows, and a page that is not built). `npm test`: 1,145 and 14 passed. `check-rules`: no forbidden names. `tcw validate`: no errors. The full suite was not run, nor anything on Windows.
+The near tests, with 4 workers: 5,105 passed and 38 skipped (recordings that are not on this Mac, Windows, and a page that is not built). `npm test`: 1,145 and 14 passed. `check-rules`: no forbidden names. `tcw validate`: no errors. The full suite was not run, nor anything on Windows.
 
 ## Not verified
 
