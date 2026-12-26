@@ -44,7 +44,7 @@ Each member knows only their own count. The site has no way from one player to a
 - **A member of whom nothing was heard for 15 minutes is out,** and can join again.
 - **Whoever made it can close joining,** with a button. The code then opens nothing any more, also for somebody who was in before. If the maker leaves first, joining stays as it is.
 
-**How a stranger is kept out:** there are 32 to the power of 8 codes, about a million million. If the whole budget of requests below went into guessing, with 100 parties going on, the chance to hit one would be about 1 in 50,000.
+**How a stranger is kept out:** there are 32 to the power of 8 codes, about a million million. If the whole budget of requests below went into guessing, with 100 parties going on, the chance to hit one would be about 1 in 70,000.
 
 - A wrong code, an ended party and a closed one get the same answer. A full party says that it is full.
 - **Whoever has the code can come in** until joining is closed, also a stranger who reads it in the public chat. All see the members' names, so a stranger is seen.
@@ -132,28 +132,31 @@ An account that is asked to agree to the terms and has not done so gets 403 from
 
 ### Requests and cost
 
-**What counts at Vercel.** The free plan gives 1 million runs of a function, 4 hours of computing and 360 GB-hours of memory a month. Past one of them the whole site can be paused, and does not come back by itself. Each request that reaches `proxy.ts` is a run too. That both kinds share the million is not said outright, so we assume it: **one request of the page is 2 runs.**
+**What counts at Vercel.** The free plan gives, for 30 days, 1 million runs, 4 hours of computing and 360 GB-hours of memory. Memory counts at 2 GB for as long as a run lasts, waiting for the database included: 180 hours of runs in all. Past a limit the whole site can be paused until the owner acts.
 
-**The budget: 200,000 requests in 30 days.** A party of 4 that asks every 15 seconds makes 720 in 45 minutes and 1,440 in 90.
+`proxy.ts` counts as a run too, so **one request of the page is probably 2 runs** (inferred, not stated by Vercel).
 
-| The budget as a part of the free plan | Used | Share |
-|---|---|---|
-| Runs | 400,000 | 40 % |
-| Computing, at a guess of 10 ms a run | 1.1 hours | 28 % |
-| Memory, at a guess of half a second a request with 2 GB | 56 GB-hours | 15 % |
-| Supabase's 5 GB of traffic, at a guess of 2 kB a request | 0.4 GB | 8 % |
+**The budget: 150,000 requests in 30 days.** A party of 4 that asks every 15 seconds makes 720 in 45 minutes. That gives 208 such parties, 7 a day.
 
-That is 277 parties of 45 minutes in 30 days, 9 a day.
+| Part of the free plan | Rest of the site, a guess | The budget | Together |
+|---|---|---|---|
+| Runs | 50,000 (5 %) | 300,000 (30 %) | 35 % |
+| Computing, at a guess of 10 ms a run | 0.1 hours (3 %) | 0.8 hours (21 %) | 24 % |
+| Memory, at a guess of 1 second a request | 14 GB-hours (4 %) | 83 GB-hours (23 %) | 27 % |
+| The same when each request takes 1.5 seconds | 21 GB-hours (6 %) | 125 GB-hours (35 %) | 41 % |
 
+- **The rest of the site** is guessed from 20 players with a page open for 3 hours a day, which asks every 5 minutes.
+- **A request of a party gives up after 1.5 seconds** and answers 503, since the 10 seconds that other pages wait would use up the memory when the database is slow. Only the renewal of a sign-in, once an hour, may take longer.
 - **Requests are counted, not parties:** each one of a signed-in account to these addresses, refused ones too, by the day. The sum of 30 days counts.
-- **From 180,000 on no new party is made,** so that those going on can end. At 200,000 every address of the feature but "Leave" answers 429. No other address of the site looks at the budget.
-- **An account has 1,000 requests a day,** which is 4 hours in a party. So one account can use at most 15 % of the budget, also by making and leaving. What it sends beyond that is refused and not counted, else it could close the feature for all.
+- **From 135,000 on no new party is made,** so that those going on can end. At 150,000 every address of the feature but "Leave" answers 429. No other address of the site looks at the budget.
+- **An account has 1,000 requests a day,** which is 4 hours in a party. So one account can use at most 20 % of the budget, also by making and leaving. What it sends beyond that is refused and not counted, else it could close the feature for all.
 - **Not stopped by this:** a program that goes on asking after a 429, as at any other address. Vercel's firewall and closing the account are for that.
-- **Measured before it opens:** what 1,000 requests cost in Vercel's own figures. If the budget takes more than half of any allowance, it is lowered.
+- **After a failure the page waits longer:** 15 seconds, 30, then 60. Supabase renews 150 sign-ins in 5 minutes for one internet address. If renewing is broken, four members behind one address try about 28 times.
+- **Measured before it opens:** what the site uses in 30 days, and what 1,000 requests of parties cost, in Vercel's own figures. If both together take more than half of any allowance, the budget is lowered.
 
 **Supabase Realtime, where pages listen, would carry more.** Pages would send changes only. At 60 changes of each player a party is 960 messages (one to 3 others counts as 4), so the free 2 million carry about 2,000 parties, and Vercel's million is not touched. It is not taken: the page would need a key of Supabase's and a connection that stays open, against the decision of 2026-12-23, and our server could not check names and numbers before others get them. **It is the way to look at again if the budget proves too small.**
 
-Sources, read on 2026-12-26: [Vercel's Hobby plan](https://vercel.com/docs/plans/hobby), [its functions' pricing](https://vercel.com/docs/functions/usage-and-pricing), [Routing Middleware](https://vercel.com/docs/routing-middleware), [Supabase's plans](https://supabase.com/docs/guides/platform/billing-on-supabase), [Realtime's limits](https://supabase.com/docs/guides/realtime/limits), [how its messages count](https://supabase.com/docs/guides/platform/manage-your-usage/realtime-messages). Vercel's were read through a search that sums them up: read them once more before building.
+Sources, read on 2026-12-26: [Vercel's Hobby plan](https://vercel.com/docs/plans/hobby), [its functions' pricing](https://vercel.com/docs/functions/usage-and-pricing), [Routing Middleware](https://vercel.com/docs/routing-middleware), [Supabase's plans](https://supabase.com/docs/guides/platform/billing-on-supabase), [Realtime's limits](https://supabase.com/docs/guides/realtime/limits), [how its messages count](https://supabase.com/docs/guides/platform/manage-your-usage/realtime-messages).
 
 ### Sentences that become untrue
 
@@ -187,9 +190,9 @@ Each has an automatic test. "In a party" means an account that made or joined on
 9. A name of 21 characters is refused, and so is one of which nothing is left after the cleaning. One with HTML, a link or characters that turn the direction of writing shows as plain text on the page and the card.
 10. A negative number, 10,000, a fraction, a fourth item and any unknown field are refused, or left out and not stored.
 11. The total is plain only when each member's number is at most 60 seconds old. With one of 61 seconds, or none, the card says so.
-12. With 180,000 requests in 30 days, making is refused, and asking goes on. With 200,000, all but Leave gives 429, and the page, `/news`, signing in and a report work as before. A day that is more than 30 days old no longer counts.
+12. With 135,000 requests in 30 days, making is refused, and asking goes on. With 150,000, all but Leave gives 429, and the page, `/news`, signing in and a report work as before. A day that is more than 30 days old no longer counts.
 13. A refused request of an account counts, up to its 1,000th of the day. The 1,001st gives 429 and changes no count. Making and leaving 500 times uses up that account's day and nobody else's.
-14. After a 429 the page sends nothing more by itself. Loading it anew twice within a second gives no 429.
+14. With a database that does not answer, a party's request ends with 503 after 1.5 seconds, and the page asks after 15, 30, 60 and 60 seconds. After a 429 it sends nothing more by itself. Loading it anew twice within a second gives no 429.
 15. An account that has to agree first and has not gets 403 and leaves no row. Leave works for it.
 16. Each line of the table of sentences appears in its case, the share that ends by itself included.
 17. With no map read, the page shows the party and three fields, and the game shows no card.
@@ -202,7 +205,7 @@ Each has an automatic test. "In a party" means an account that made or joined on
 
 - **Nothing of it was tried in the game.** Part A's guesses hold here as well.
 - **A character's name reaches the site for the first time.** It is on no report today.
-- **The budget is small:** 9 parties a day.
+- **The budget is small:** 7 parties a day.
 
 ## For the owner
 
