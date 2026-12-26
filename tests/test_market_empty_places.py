@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 
 from leafpeek.helpers.shop_slots import ShopSlots
-from test_market_checks import OTHERS, SCROLLED, WHOLE, Play, avenger, mouse
+from test_market_checks import OTHERS, SCROLLED, WHOLE, Play, avenger, mouse, pointed
 from test_shop_slots import rows, shown
 
 LAST = (False, True, 186)  # the scroll bar at the end of a longer list
@@ -57,7 +57,7 @@ def test_a_hovered_row_that_is_covered_too_is_not_tied_to_the_piece_that_moved_u
     """Five alike pieces, first seen with all but the first covered. That first one is taken out under the description: the second row is another piece then."""
     play, piece = Play(), avenger()
     for _ in range(3):
-        play.look([piece, *[None] * 4], mouse(1), bar=WHOLE)
+        play.look([piece, *[None] * 4], pointed(1, 10), bar=WHOLE)
     for _ in range(3):
         play.look([piece] * 4, bar=WHOLE)
     assert not [check for check in play.checks if check.ended is None], play.checks

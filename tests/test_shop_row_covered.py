@@ -322,7 +322,6 @@ SEEN = {("auto-session-20261204-105026", 36, "own", 1): True,  # a dialog
         ("auto-session-20261204-105026", 76, "own", 4): True,  # two descriptions
         ("auto-session-20261204-105026", 144, "stock", 5): True,  # the red arrows of the scroll bar's pointer
         ("auto-session-20261204-105026", 302, "own", 5): True,  # the hand
-        ("m0-p2-dell-2-2026-12-03", 304, "rows", 3): True,  # the hand over an empty row
         ("m0-p2-dell-2-2026-12-03", 315, "rows", 2): True}  # a description
 
 
