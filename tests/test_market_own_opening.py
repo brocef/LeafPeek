@@ -13,7 +13,7 @@ from leafpeek.plugin import Row as PanelRow
 from leafpeek.plugins.market_analyzer import prices
 from leafpeek.plugins.market_analyzer.names import APART
 from leafpeek.plugins.market_analyzer.store import Store
-from leafpeek.plugins.market_analyzer.visits import GONE, UNREAD, WRITE_EVERY, Visit, row_of
+from leafpeek.plugins.market_analyzer.visits import GONE, UNREAD, WRITE_EVERY, Sale, Visit, row_of
 from test_market_analyzer import DAY, Game, row, shop
 from test_market_checks import ME, OTHERS, Play, avenger, mouse
 
@@ -979,3 +979,62 @@ def test_a_sale_by_which_the_next_record_is_compared_is_not_counted_in_the_first
     look(game, [opal(90), None], OPEN)
     close(game)
     assert sold(game) == [("Opal", 10)]
+
+
+@pytest.fixture
+def two(tmp_path):
+    """Two LeafPeeks on one database, which look at the same screen."""
+    games = [Game(Store(tmp_path / "shops.sqlite")) for _ in range(2)]
+    yield games
+    for game in games:
+        game.store.close()
+
+
+def both_look(games, *given, **more):
+    """Picture by picture, so that each writes between the other's writes."""
+    for _ in range(more.pop("times", 3)):
+        for game in games:
+            look(game, *given, times=1, **more)
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_two_leafpeeks_on_one_database_count_a_sale_once(two, order):
+    """Whichever of them writes first. The second sees each opening a little later."""
+    games = two[::order]
+    games[1].now += 0.3
+    both_look(games, [opal(60), GARNET], STOCKING)
+    for count in (60, 50, 45):
+        both_look(games, [opal(count), GARNET], OPEN, times=25)
+    for game in games:
+        close(game)
+    assert sum(items for _, items in sold(games[0])) == 15
+
+
+def test_of_two_leafpeeks_the_one_that_goes_on_counts_what_the_other_did_not_see(two):
+    first, second = two
+    both_look(two, [*EIGHT[:5], opal(60)], STOCKING, bar=TOP)
+    both_look(two, [GARNET, opal(100, 900)], STOCKING, bar=END)
+    both_look(two, [GARNET, opal(100, 900)], OPEN, bar=END, times=5)
+    both_look(two, [GARNET, opal(90, 900)], OPEN, bar=END, times=25)
+    assert sold(first) == [("Opal", 10)]
+    first.analyzer.close()
+    look(second, [GARNET, opal(70, 900)], OPEN, 25, bar=END)
+    close(second)
+    assert sum(items for _, items in sold(second)) == 30
+
+
+@pytest.mark.parametrize("by, later, seller, world, counted", [
+    ("the other", 1, ME, "Mapleroot", 25), ("the other", -1, ME, None, 25),  # the same opening
+    ("the other", 6, ME, "Mapleroot", 40), ("itself", 1, ME, "Mapleroot", 40),  # the next shop
+    ("the other", 0, "Hero B", "Mapleroot", 40), ("the other", 0, ME, "Hazelwood", 40)], ids=["later", "no world", "next", "its own next", "seller", "world"])
+def test_only_the_same_opening_s_sales_are_left_out(two, by, later, seller, world, counted):
+    """Two records with a sale each, of 15 and 25. Written again, each has what it had."""
+    def opening(seller, world, started, items):
+        visit = Visit(seller, "", world, None, None, started, started + 1, player=seller, opened=True)
+        return visit, True, [Sale("Opal", None, "", 800.0, items, started)], {}
+
+    ours, theirs = opening(ME, "Mapleroot", 1000.0, 15), opening(seller, world, 1000.0 + later, 25)
+    for _ in range(2):
+        two[0].store.write(*ours)
+        two[by == "the other"].store.write(*theirs)
+    assert sum(items for _, items in sold(two[0])) == counted

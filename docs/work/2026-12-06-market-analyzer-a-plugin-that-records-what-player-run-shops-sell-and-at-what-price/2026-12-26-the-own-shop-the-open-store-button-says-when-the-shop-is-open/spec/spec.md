@@ -260,7 +260,8 @@ On the Windows computer, with `own-shop-stocking-20261226`:
 - **A row put up on a page out of sight.** A new row is taken to go to the list's end, where it is seen as soon as that page is. The game was seen to turn to that page by itself; where it did not, and nobody looked, the row would be missing from the list that counts as known.
 - **A count changed where the row stands.** A stack put up is taken to change only by being taken back and put up again at the end. If the game let a player change a count in its place, on a page that is not seen again before the opening, that would count as a sale.
 - **A list of three pages or more of which the middle was not seen since a gap or a restart**, where nothing says that there is one, counts as known whole.
-- **Two LeafPeeks that write to one database**, both watching the own shop: each counts what it sees sold in the first record, so such a sale counts twice.
+- **Two LeafPeeks that write to one database**, both watching the own shop: their first records of one opening have each sale once together (`Store._not_counted_yet`). Two such records are of one opening when they began within 5 seconds of each other. A sale can still count twice where
+  only one of the two is sure of every count of the list: one counts the sale in its first record, the other by comparing its next one.
 - **All of the stocking out of sight, and grey read first**, with LeafPeek running or not: the first record is compared with the last shop, so a smaller stack is a false sale, as today.
 - **LeafPeek started with something over the button of a half-stocked shop** for over a minute: it is recorded as today, and a false sale stored then stays.
 - **A button that never reads, with the window out of sight again and again**, more than once a minute: each return waits anew, so the shop is not recorded.

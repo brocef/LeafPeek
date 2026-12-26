@@ -146,6 +146,7 @@ def _numbered_once_kept(visit: Visit) -> Iterator[None]:
 
 LONGEST_GAP = 7 * 86400.0  # seconds between two visits of a seller, beyond which the shop counts as another one
 SHORT_WAIT = 1000  # milliseconds another program's lock is waited for at most, after `Store.hurry`
+SAME_OPENING = 5.0  # seconds within which two LeafPeeks see one opening of the own shop. Nobody opens a shop, closes it, and stocks and opens another so fast
 HEADER = 100  # bytes: the database file's header, where bytes 18 and 19 say its journal mode (1 rollback, 2 WAL)
 
 Given = TypeVar("Given")
@@ -281,6 +282,7 @@ class Store:
             raise
         self.changes = 0  # counts writes, so that what is built from the store can tell when to build it again
         self._written: Counter = Counter()  # and how many of them were of each seller
+        self._mine: set[int] = set()  # the visits written in this run; the others are of runs before it, or of another LeafPeek on the same database
         self._last: dict[str, int] = {}  # which write was each seller's last, the newest at the end
         self._names: defaultdict[str, set[str]] = defaultdict(set)  # the items each seller was ever written with in this run, those of rows since corrected too
         self._listing, self._by_visit, self._read_only, self._marked, self._checked = LISTING, BY_VISIT, False, True, True
@@ -431,6 +433,7 @@ class Store:
                 self._db.execute("delete from slots where visit = ?", (visit.number,))
             if visit.opened:
                 self._opened(visit)
+                sales = self._not_counted_yet(visit, sales)
             self._db.executemany("insert into listings values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                  [(visit.number, r.name, r.id, r.category, r.price, r.per_bundle, r.count, int(r.sold), n, was.get((r.name, r.each)))
                                   for r, n in visit.rows.items()])
@@ -444,6 +447,7 @@ class Store:
                                  [(visit.number, slot, int(certain), *((r.name, r.id, r.price, r.per_bundle, r.count, int(r.sold)) if r else (None,) * 6), seen, c and c.read)
                                   for slot, certain, r, seen, c in visit.checks.slots()])
             kept = None if self._every is None else self._names_of("l.visit = ?", visit.number)
+        self._mine.add(visit.number)
         if kept is not None:  # only now, since the database can take back what is written above
             every, self._every = self._every, None  # the visit is stored: whatever goes wrong with the sums, they are read from the file again
             try:
@@ -462,6 +466,18 @@ class Store:
 
     def _opened(self, visit: Visit) -> None:
         self._db.execute("delete from stocked where seller = :seller and (server is :server or server is null or :server is null)", {"seller": visit.seller, "server": visit.server})
+
+    def _not_counted_yet(self, visit: Visit, sales: list[Sale]) -> list[Sale]:
+        """The sales that the first record since the own shop's opening counted itself, less those that another LeafPeek's record of the same opening has: both saw the same shop. So
+        the two have together what the one that saw more did, whichever writes first, and also when one was closed before the other. It is asked while the
+        visit is being written, when no other program can write."""
+        near = self._db.execute("select id from visits where seller = ? and (server is ? or server is null or ? is null) and own = 1 and abs(started - ?) <= ? order by id",
+                                (visit.seller, visit.server, visit.server, visit.started, SAME_OPENING))
+        other = next((number for number, in near if number != visit.number and number not in self._mine), None)  # its first: a later one can be of the same evening
+        if other is None:
+            return sales
+        counted = {(name, each): items for name, each, items in self._db.execute("select name, each, sum(items) from sales where visit = ? group by name, each", (other,))}
+        return [replace(sale, items=left) for sale in sales if (left := sale.items - counted.get((sale.name, sale.each), 0)) > 0]
 
     def stocks(self, visit: Visit) -> None:
         """Keeps that a shop is being stocked, until the first record since its opening is written. Nothing that is shown is built from it, so it is no change."""
