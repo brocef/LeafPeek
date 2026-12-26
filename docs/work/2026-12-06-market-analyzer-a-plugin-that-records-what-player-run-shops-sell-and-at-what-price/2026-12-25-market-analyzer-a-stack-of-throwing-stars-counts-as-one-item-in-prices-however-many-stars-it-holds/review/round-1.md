@@ -1,10 +1,11 @@
 ---
+verdict: rejected
 judges: 1
 ---
 
 # Review round 1
 
-Two reviews read round 1's code. The author of the change wrote down their findings here, and what was done about them in `implement/round-2.md`. The verdict is the orchestrator's, and is not given yet.
+Two reviews read round 1's code. The author of the change wrote down their findings here, and what was done about them in `implement/round-2.md`. The orchestrator did not accept the change until these were mended.
 
 ## Findings and what was done
 
