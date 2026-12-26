@@ -327,10 +327,11 @@ class Analyzer:
         after it wait, and none is tried for `WRITE_EVERY` seconds. Until all are written, each try waits for a lock 1 second at most, not
         5 (`Store.hurry`), since nothing is drawn meanwhile. They are written in order, because a visit's sales are worked out from the
         same shop's visit before it. Any other error is the visit's own: it is dropped, or it would hold up the rest for good, and is
-        raised once the rest are written."""
+        raised once the rest are written. A shop that is being stocked is not written, also when it waited since before that was known."""
         for visit, finished in visits:
             self._waiting = [w for w in self._waiting if w[0] is not visit] + [(visit, finished)]
             self._lost = [v for v in self._lost if v is not visit]  # tried again
+        self._waiting = [w for w in self._waiting if not w[0].stocking]
         if self._refused is not None and abs(self.clock() - self._refused[0]) < WRITE_EVERY:
             return
         self._refused, taken, wrong = None, False, None
@@ -353,8 +354,10 @@ class Analyzer:
             raise wrong
 
     def _write(self, visit, finished: bool) -> None:
+        """The first part after the own shop's opening has no sales, since it was put up anew, and is stored as finished from the start: the next visit is compared
+        with it, whatever becomes of this one."""
         sales, was = compare(self.store.previous(visit) if visit.compared else None, visit.rows)
-        self.store.write(visit, finished, sales, was)
+        self.store.write(visit, finished or visit.opened, [] if visit.opened else sales, was)
 
     def step(self, state: State) -> None:
         """Takes in the shop of a new picture, once: the host sends its state more often than pictures are taken, and the plugin
@@ -581,7 +584,8 @@ class Analyzer:
             places = [None if page is None else (page, k) for k in range(len(rows))]
             self._page = self._page_shop(seller, shop.value.get("title"), mine, [(row, row and self._held(row, spot), spot) for row, spot in zip(rows, places)], days,
                                          [_covered(one, state.time) for one in self.shown.rows])
-        plain = Row("Your shop", colour=OWN) if mine else Row(f"{seller}'s shop", colour=GREEN)
+        stocking = self.visits.open is not None and self.visits.open.stocking
+        plain = Row("Your shop, not open yet" if stocking else "Your shop", colour=OWN) if mine else Row(f"{seller}'s shop", colour=GREEN)
         if mine and self._under_dialog(state, shop.value):
             yield plain
             return

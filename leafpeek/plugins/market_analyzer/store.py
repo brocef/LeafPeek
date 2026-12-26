@@ -26,6 +26,7 @@ from leafpeek.plugins.market_analyzer.stacks import priced_as, whole_stack
 from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Row, Sale, Visit
 from leafpeek.plugins.market_analyzer.worlds import Worlds, counts_for
 
+# `rows` of a listing: how many such rows one picture showed, or 0 for one that the own shop opened with and that was not read since (`Visit.list_stocked`)
 SCHEMA = """
 create table if not exists visits (id integer primary key, seller text not null, server text, channel integer, map text,
     title text, started real not null, seen real not null, finished integer not null, own integer, pages integer);
