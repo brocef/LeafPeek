@@ -52,7 +52,10 @@ AFTER_COLON = 3  # and the name's, after the colon
 LINES = (23, 37)  # the full title's two lines begin this many rows below the button's top
 LINE_ROWS = 11
 ICON = (19, 56)  # rows the map's icon takes, left of the full title
-ICON_EDGE = 25  # of those rows, how many are near black in a column of the icon's dark frame
+# Of those rows, how many at least are near black in the last column of the icon's dark frame: 33 for most icons, and 23 for Forgotten Hollow's
+# wreath, which has white pixels there. Right of the frame no icon has any. A dark cover can pass for the frame, whatever this number is:
+# then too both lines must begin where the game puts them after it, and no street ends with another, so none of the street can be hidden.
+ICON_EDGE = 20
 RIGHT = 38  # the title box ends this many columns right of the button's left
 FIRST = range(5, 9)  # a full title's line begins this many columns after `left`, 2 right of the icon (6 or 7 in every recording)
 SHADOW = 3  # columns right of a full title's letters that its shadow can take

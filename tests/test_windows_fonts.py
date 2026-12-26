@@ -323,6 +323,15 @@ def test_the_titles_that_taught_the_rest_of_the_letters_read(name, title):
     assert minimap_title("crossover", name).value is None
 
 
+def test_a_title_beside_an_icon_with_white_on_its_dark_edge_reads():
+    """Forgotten Hollow's wreath: only 23 rows of its frame's last column are dark, where other icons have 33, and three of its white
+    pixels stand one column further right. The cut is at double size."""
+    from leafpeek.builtin import minimap
+
+    found = reading("windows", minimap.read_title, crop("party-quest/minimap-title-174125.png")[::2, ::2]).value
+    assert (found.street, found.name) == ("Hidden Street", "The Dimlit Path")
+
+
 def as_windows_draws(font, text, letter_gap, space_gap):
     """A line's ink with each touching pair as its one entry, and whether two of its entries touch or overlap; None where a letter is not known."""
     ink, at, last, touching = np.zeros((11, 600), bool), 0, None, False
