@@ -6,11 +6,11 @@ Each step ends with its near tests passing. `P` is `leafpeek/plugins/market_anal
    column, windows over the upper rows that hold pieces of the shop's names, and the reasons given. Run it on the start 177d8cf4, and on it with rule 6 off.
    Done when rule 6 off shows wrong checks, so that the simulation can see them.
 2. **The cape's count.** `tests/test_cape_count.py` first: the real list (criterion 4), and counts under every hand and a box (criterion 5).
-   Then `leafpeek/builtin/templates/count-art/moon-and-sun-cape.png` and `leafpeek/builtin/slots.py` (`_known_plain`, asked by `count` only where
+   Then `leafpeek/builtin/templates/count-art-moon-and-sun-cape.png` and `leafpeek/builtin/slots.py` (`_known_plain`, asked by `count` only where
    `_partly_hidden` says yes).
 3. **The text in view.** `tests/test_shop_text_in_view.py` first (criterion 9). Then `leafpeek/builtin/player_shop.py`: `PlayerShop.text_in_view`,
    `_text_in_view`, `_whole_row`, `read_window`, and the module's description of the value.
-4. **Rule 6.** `tests/test_market_below_unread.py` first (criteria 1 and 3). Then `P/hovers.py` (`Sight.on_text`, `Places.look` with `in_view`) and `P/main.py`
+4. **Rule 6.** `tests/test_market_below_unread.py` first (criteria 1 and 3). Then `P/hovers.py` (`Sight.on_text`, `Hover.clear_above`, `Places.look` with `in_view`) and `P/main.py`
    (`_check` passes them on). The riskiest step: the simulation runs again right after it (criterion 2).
 5. **The reasons.** The new tests of criterion 6 in `tests/test_market_below_unread.py`; `tests/test_market_under_mouse.py` where it asks for silence that the spec
    ends. Then `P/hovers.py` (`_why`) and `P/under_mouse.py` (`WORDS`). The simulation counts refused hovers without a reason (criterion 7).

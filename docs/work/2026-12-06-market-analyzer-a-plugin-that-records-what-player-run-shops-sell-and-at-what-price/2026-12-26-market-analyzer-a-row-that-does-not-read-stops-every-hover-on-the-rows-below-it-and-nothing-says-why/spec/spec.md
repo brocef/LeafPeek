@@ -48,15 +48,19 @@ of the list.
 A window is a rectangle, and the mouse is on it when the description is of an item in it. So if the mouse is in the columns of the rows'
 text, a window that reaches up to a row above covers part of that row's text. If that text is wholly in plain view, no such window is there.
 
-- **The reader says it.** `PlayerShop` gets `text_in_view`, one entry for each row: True for a row that was not read whose name line and
-  price line are, over their whole width, only the row's own ink and background, whose price reads to its end, and whose name begins at
-  the usual column. False for every other row, also for one that was read.
-- **Rule 6 uses it.** In each picture, an unread row with its text in view does not count as unread for rule 6, if every point where the
-  mouse can be is in the text's columns: 3 pixels or more inside window columns 42 to 202. Both pictures of the hover must allow it.
-- **Else all is as before.** With the mouse on the row's picture (window columns 5 to 41) a window that hides only the pictures would
-  leave the text in view, so the hover is refused, and the reason says to hold the mouse on the name.
+- **The reader says it.** `PlayerShop` gets `text_in_view`, one entry for each row, read or not: True where its name line and price line are, over
+  their whole width, only the row's own ink and background, and both read as text, the price to its end.
+- **Rule 6 uses it.** An unread row with its text in view does not count as unread for rule 6, if in both pictures of the hover:
+  1. every point where the mouse can be is in the text's columns: 3 pixels or more inside window columns 42 to 202;
+  2. every row that the mouse can be on reads, with its text in view too where the pointer's hand was not found;
+  3. the nearest row above both the hovered row and the description has its text in view;
+  4. the unread row reads in neither picture. If it reads in one, a row may have been taken out, and the rows below it have moved up.
+- **A last row that never reads is a row.** `ShopSlots` took one that was added at the end of a short list for an empty place under a cover, and the hover on it was of no row. Its text in view says that it is one.
+- **Else all is as before.** The hover is refused, and the reason says to hold the mouse on the right end of the row where that would help. There the
+  pointer hides nothing of the row, as the page's section already says.
 
-This is as strong as a row that reads: what a read row shows against a window over the mouse's columns is its text too.
+**Conditions 2 to 4 were added on 26 December 2026,** after the simulations. The first draft had condition 1 alone, "as strong as a row that
+reads". That let through 13 windows more than the start: windows that begin just above the hovered row, which rule 6 stopped only by chance.
 
 Options weighed:
 
@@ -70,7 +74,7 @@ Options weighed:
 
 ### 2. The cape's count
 
-The part of the cape's picture right of a 1 is kept as a small picture (`leafpeek/builtin/templates/count-art/`): the slot's rows 20 to 30,
+The part of the cape's picture right of a 1 is kept as a small picture (`leafpeek/builtin/templates/count-art-moon-and-sun-cape.png`): the slot's rows 20 to 30,
 columns 5 to 31, cut from the owner's lossless picture. Where `_tinted` or its neighbours would say that a digit is partly hidden after a count, and all 88
 pixels of the next digit's place are exactly those of the kept picture at the same place, nothing is hidden there, and the count is read.
 
@@ -92,8 +96,8 @@ New reasons, by the rules of `under_mouse.py` (the second picture, for its item 
 
 | When | Page | Overlay |
 | ---- | ---- | ------- |
-| Rule 6, and the mouse on the text would help | A row further up does not read, so another window could lie over the list. Hold the mouse on the row's name, not on its picture. | Hold the mouse on the name, not the picture |
-| Rule 6 else | A row further up does not read, so another window could lie over the list. If one does, move it off the list. | A row further up does not read: nothing is kept |
+| Rule 6, and the right end of the row would help | A row further up does not read: another window may lie over the list. Hold the mouse on the right end of the row. | Hold the mouse on the right end of the row |
+| Rule 6 else | A row further up does not read: another window may lie over the list. If one does, move it off the list. | A row further up does not read: nothing is kept |
 | The row did not read without the mouse either | This row of the shop does not read, so nothing can be kept for it. | This row does not read, so nothing is kept |
 | The bar did not read without the mouse either | The shop's scroll bar does not read, so the row is not certain. | The scroll bar does not read: row not certain |
 | The list changed under an open description | The list changed under the mouse. Move the mouse off the list for a moment. | The list changed: move the mouse off it |
@@ -113,20 +117,23 @@ New reasons, by the rules of `under_mouse.py` (the second picture, for its item 
 ## Acceptance criteria
 
 1. In a made shop whose first row never reads and has its text in view, a hover of two pictures on the third row, or further down, with the mouse in the text's
-   columns makes one check, of that row. With the mouse on the picture it makes none and gives the first new reason.
-2. In the simulation (3,000 random shops, with rows that never read and windows over the upper rows), the branch has no wrong check that
-   the start 177d8cf4 does not have, more hovers kept below such rows, and rule 6 turned off has wrong checks.
-3. With a window over a row above, wherever its sides are, no check is made for a description of the window's item, for every column of the mouse on it.
+   columns and the row read makes one check, of that row. With the mouse on the picture it makes none and gives the first new reason.
+2. In the simulation (6,000 random shops, with rows that never read and windows over the list), the branch makes no check for a wrong piece that
+   the start 177d8cf4 does not make, keeps more hovers below such rows, and rule 6 turned off makes more wrong ones.
+3. With a window that begins above the text of the row next above the hovered one, wherever its left side is, no check is made for a description of the window's item, with
+   the mouse at every fourth column of it.
 4. The real list reads six rows, the cape with count 1.
-5. With each count 1, 11 to 19 and 21 drawn on the cape's picture, and each known form of the hand, and a plain box, at every place 1 pixel apart
-   over the slot, every reading is None or the true count.
+5. With each count 1, 11 to 19 and 21 drawn on the cape's picture, and each known form of the hand at every place 1 pixel apart
+   over the slot, every reading is None or the true count. A plain box, or another cape, can hide a digit wholly, of any item; there the kept picture gives no wrong count that
+   the start does not give.
 6. Every row of the table in section 3 has a test in which the page and the overlay say those words, and each overlay line has at most 47 letters.
 7. For every refused hover of the simulation (as defined in section 3) a reason is given.
 8. A `hover` report's `readings.json` has `plugins.market_analyzer.reason`, and no seller's name or title in it.
-9. `text_in_view` is False for a row with anything over either line, tried with a box over each column of the text.
+9. `text_in_view` is False for a row with anything over either line, tried with a window up to and from each column of the text.
 
 ## Risks
 
+- **A window that begins between the row next above and the hovered row,** right of the hovered row's letters, still passes, as on the start.
 - **A window whose colours are exactly a row's text and background** over a whole line would pass as the row's text. It passes as a read row today too.
 - **An older host** gives no `text_in_view`; then rule 6 is as before.
 - **More lines on the overlay** when the player's inventory lies over rows that never read. They can be hidden with Checks.
