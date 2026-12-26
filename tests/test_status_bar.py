@@ -593,8 +593,9 @@ ENLARGED = [(w, h) for w, h in status_bar.GAME_SIZES if h > 768 and h != 1536]  
 @pytest.mark.parametrize("rows", [1, 22, 28, 31, 32, 40, 48])
 @pytest.mark.parametrize("size", ENLARGED, ids=lambda size: f"{size[0]}x{size[1]}")
 def test_default_is_found_in_a_browser_s_picture_of_a_window_with_its_title_bar(size, rows):
+    """Under a bar of 1 row the game stretched to the whole picture, 1 row in 1200 larger, fits as well, and wins on Windows. The player is told the same."""
     score, at = status_bar.other_scale(_with_title_bar(_default_window(*size), rows))
-    assert score > 0.95 and at.scale == size[1] / 768
+    assert score > 0.95 and at.scale == pytest.approx(size[1] / 768, rel=0.001)
 
 
 @pytest.mark.parametrize("size, rows, dots", [((1920, 1080), 28, 1), ((1920, 1080), 28, 2), ((1920, 1200), 31, 1), ((2560, 1440), 32, 1)])
