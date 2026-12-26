@@ -390,7 +390,7 @@ For the owner, on the Mac with the game open; steps 1 to 6 again on Windows with
    opens that folder in front. Say whether the capture shows the whole game without the browser. Do it again with the browser over the
    whole game, and with the game in full screen. Not known for the Mac: what is found is written in `docs/design.md` 5.3.
 3. **Capture after a wait.** Set 5, press Capture, go back to the game, and put the mouse on an item. Expected: the page counts down, and the capture shows the
-   item's description. Do it again and press Cancel capture: nothing is saved.
+   item's description. The field still says 5. Do it again and press Cancel capture: nothing is saved.
 4. **Files.** Under Settings, press Open settings file and Open log for LeafPeek and for a plugin. Expected: the right file each time.
 5. **Report.** Press Report an issue. Expected: the issues page opens in a new tab.
 6. **Shut down.** Press Shut down LeafPeek, then Keep it running: nothing stops. Do it by keyboard alone, then shut down. Expected: the page
