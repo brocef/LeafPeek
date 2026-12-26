@@ -1085,6 +1085,8 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   A second value, `minimap_edge`, not announced, is the minimap's real right edge in interface pixels from the area's left: the
   WORLD button's right end (`not_open` when it is not found). The host turns it into the view's `minimap_right`, so the overlay's
   dock sits beside the minimap and not beside the much wider area the reader searches (the new overlay layout, 2026-12-15).
+  **While an announcement runs** across the top of the game, the game halves the brightness of the first 23 rows, rounded down, and with them the minimap's buttons (measured on 82 pictures, 2026-12-25). So where the bright button is not found, it is looked for at half its brightness. A full title stands
+  below those rows and is read as always. The minimized bar lies in them and is not (`unreadable`). Until then both values were missing for as long as an announcement ran, and the overlay's dock stood at its place for a minimap that is not found. Not in a browser's pictures.
   From a browser's pictures at double size both values are read by near colours (2026-12-19, work item `2026-12-06-read-the-map-name-from-a-browser-s-screen-sharing`).
   The title's panel and the bar let nothing of the scene through, so each pixel's brightness is the game's to a step or two:
   - **The button** is found by `Finder.near` with limits of its own: green within 12, red within 55, blue within 110, since its orange takes much colour from its neighbours.

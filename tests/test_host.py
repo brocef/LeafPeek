@@ -819,6 +819,19 @@ class _State:
         return self._values, self._looked
 
 
+def test_the_dock_stands_beside_the_minimap_during_an_announcement_too(tmp_path):
+    """The overlay puts its dock at `minimap_right`, which was missing for as long as an announcement ran across the top."""
+    from conftest import make_window
+    from test_minimap import announced, full
+
+    pixels, found = full("Dungeon", "Ant Tunnel IV"), []
+    for number, one in enumerate((pixels, announced(pixels), announced(pixels))):
+        host = leafpeek.Host(PushInput(), tmp_path / str(number // 2))  # the last one sees nothing but the announcement
+        host.engine.process(Observation(100.0, make_window(one.shape[1], one.shape[0]), one, None))
+        found.append((host.view()["minimap_right"], host.view()["areas"]["minimap"]))
+    assert found[0][0] is not None and found[0] == found[1] == found[2]
+
+
 def test_the_view_holds_areas_the_minimap_s_right_edge_and_notices_with_tones(tmp_path):
     """The new overlay layout's criterion 15: `areas` are the engine's rectangles, `minimap_right` the minimap area's x plus its
     edge times its scale (none without either), and `notices` each with a tone; `notice` stays for older displays."""

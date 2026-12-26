@@ -6,6 +6,8 @@ The minimap has three states, told apart by its "–" and "+" buttons beside the
 - **minimized**: one grey bar, "Street: Name", in the pixel letters of names and gain messages;
 - **compact**: the map's picture, with no name at all.
 
+While an announcement runs across the top of the screen, the buttons are dark (`_dark_world`). A full title is read then too, the minimized bar's is not.
+
 A title is given only when it is read exactly and is in the table of the game's maps (`leafpeek/tables/maps.json`).
 
 A browser's pictures have no exact colours. At double size the button and the title are read there by near ones, held closely in
@@ -38,6 +40,7 @@ TOP = 5  # rows above the "WORLD" button that the area begins, when the picture 
 # Relative to the "WORLD" button's top left:
 MINUS, PLUS = (-25, 5), (-13, 5)  # a pixel inside each of the "–" and "+" buttons (x, y)
 BLUE, GREY = (221, 170, 51), (170, 170, 170)  # a button that can be pressed, and one that cannot
+DARK_BLUE, DARK_GREY = (tuple(value // 2 for value in colour) for colour in (BLUE, GREY))  # the same under an announcement (`_dark_world`)
 BAR_TEXT = 1  # the minimized bar's letters begin a row below the button's top
 BAR_END = -29  # and end left of the "–" button
 BAR_BELOW = 13  # a row of the bar under its letters, which shows where the bar begins on the left
@@ -74,6 +77,13 @@ def _world() -> Finder:
     return Finder(pictures.read(str(TEMPLATES / "minimap-world.png")))
 
 
+@cache
+def _dark_world() -> Finder:
+    """The "WORLD" button under an announcement across the top of the screen, which halves the brightness of what is there, rounded down. It reaches
+    the minimap's buttons and the minimized bar, and leaves a full title as it is."""
+    return Finder(pictures.read(str(TEMPLATES / "minimap-world.png")) // 2)
+
+
 # --- A browser's pictures at double size (work item 2026-12-06-read-the-map-name-from-a-browser-s-screen-sharing). The minimap's title
 # and bar let nothing of the scene through, so each pixel's brightness is the game's to a step or two, while its colour is shared with
 # its neighbours. Measured on Chrome's pictures from a Mac and on own captures sent as both systems send them, at every start.
@@ -94,8 +104,8 @@ SURE = 2 / 3  # the least part of a letter's ink that must be ink for certain (0
 
 
 def _places(pixels: np.ndarray) -> list[tuple[int, int]]:
-    """Where the "WORLD" button is."""
-    return _world().places_or_near(pixels, N_WORLD, WORLD_ROUGH) if from_browser() else _world().places(pixels)
+    """Where the "WORLD" button is, in the game's own pictures also under an announcement."""
+    return _world().places_or_near(pixels, N_WORLD, WORLD_ROUGH) if from_browser() else _world().places(pixels) or _dark_world().places(pixels)
 
 
 def _button(area: np.ndarray) -> tuple[int, int] | None:
@@ -116,12 +126,13 @@ class MinimapPanel(PanelDefinition):
 
 
 def state(area: np.ndarray, x: int, y: int) -> str | None:
-    """"full", "minimized" or "compact", from the "–" and "+" buttons; None when they show neither colour."""
+    """"full", "minimized" or "compact", from the "–" and "+" buttons, both bright or both under an announcement; None when they show neither colour."""
     pixels = [area[y + dy, x + dx] if 0 <= x + dx < area.shape[1] else None for dx, dy in (MINUS, PLUS)]
     if from_browser():
         pixels = [None if p is None else in_inks(p[None, None], (N_BLUE, N_GREY))[0, 0] for p in pixels]
     colours = [None if p is None else tuple(p.tolist()) for p in pixels]
-    return {(BLUE, GREY): "full", (GREY, GREY): "minimized", (GREY, BLUE): "minimized", (BLUE, BLUE): "compact"}.get(tuple(colours))
+    states = {(BLUE, GREY): "full", (GREY, GREY): "minimized", (GREY, BLUE): "minimized", (BLUE, BLUE): "compact"}
+    return states.get(tuple(colours)) or states.get(tuple({DARK_BLUE: BLUE, DARK_GREY: GREY}.get(colour) for colour in colours))
 
 
 def _spellings(text: str) -> list[str]:

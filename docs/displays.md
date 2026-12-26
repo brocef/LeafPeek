@@ -176,7 +176,7 @@ its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what th
 - `areas` holds what each reader read in the last picture, as `{name: [x, y, width, height]}`: the shops, the inventory, the gain
   messages, the status bar's texts, the minimap and the rest. The overlay keeps its own drawing clear of them.
 - `minimap_right` is the minimap's real right edge, from its WORLD button, or `null` when the minimap is not found. The
-  `minimap` area is wider than the minimap itself, so a display that keeps clear of the minimap uses this edge.
+  `minimap` area is wider than the minimap itself, so a display that keeps clear of the minimap uses this edge. It is there while an announcement runs across the top of the game, too, but for a browser's pictures.
 - `notices` are `[{"text", "tone"}]`: the core's problem as a `warning`, and each report from the settings as `warning` or `info`.
   `notice` is the same texts joined, kept for older displays; a display that finds no `notices` shows `notice` as one warning.
 Places are in pixels of the picture. A view is plain JSON; ignore what you do not know, since there may be more later. A few keys must be

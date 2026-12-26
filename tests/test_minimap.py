@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from dataclasses import replace
 
+import change_channel_screens
 import cv2
 import numpy as np
 import pytest
@@ -525,3 +526,54 @@ def test_the_minimap_s_edge_is_the_world_button_s_x_plus_40():
     assert nothing["minimap_edge"].value is None and nothing["minimap_edge"].reason == "not_open" and nothing["map"].reason == "not_open"
     assert minimap.MinimapReader.produces == ("map", "minimap_edge")  # the map first: an area's reason is the first output's
     assert next(d for d in minimap.EXTENSION.values if d.name == "minimap_edge").announced is False
+
+
+# An announcement across the top halves the brightness of the picture's first rows, and with them the minimap's buttons (work item
+# 2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-..., part B)
+
+ANNOUNCED = 23  # rows it darkens; a full title stands below them
+
+
+def announced(pixels):
+    pixels = pixels.copy()
+    pixels[:ANNOUNCED] //= 2
+    return pixels
+
+
+def test_an_announcement_hides_neither_the_map_nor_the_minimap_s_edge():
+    pixels = full("Dungeon", "Ant Tunnel IV")
+    before, found = (analyse(one, [minimap.EXTENSION]) for one in (pixels, announced(pixels)))
+    assert found == before and found["map"].value.name == "Ant Tunnel IV"
+
+
+def test_under_an_announcement_the_bar_s_name_is_not_read_but_its_edge_is():
+    pixels = bar("Dungeon", "Regular Sauna")
+    before, found = (analyse(one, [minimap.EXTENSION]) for one in (pixels, announced(pixels)))
+    assert found["map"].reason == "unreadable" and found["minimap_edge"] == before["minimap_edge"]
+
+
+def test_under_an_announcement_the_compact_minimap_has_no_name():
+    pixels = full("Dungeon", "Ant Tunnel IV")
+    buttons(pixels, *minimap._world().places(pixels)[0], minimap.BLUE, minimap.BLUE)
+    assert read(announced(pixels)).reason == "no_name_shown"
+
+
+def test_a_whole_picture_at_half_its_brightness_gives_no_map():
+    """As the screen fades on the way to another map."""
+    assert read(full("Dungeon", "Ant Tunnel IV") // 2).value is None
+
+
+def test_buttons_of_which_only_one_is_dark_give_no_map():
+    pixels = announced(full("Dungeon", "Ant Tunnel IV"))
+    x, y = minimap._dark_world().places(pixels)[0]
+    across, down = minimap.MINUS
+    pixels[y + down - 2:y + down + 3, x + across - 2:x + across + 3] = minimap.BLUE
+    assert read(pixels).reason == "unreadable"
+
+
+@pytest.mark.owner_data  # reads the owner's recordings
+def test_the_map_in_every_bright_picture_of_the_change_of_channel():
+    """An announcement ran all the while."""
+    found = [read(cv2.imread(str(path))).value for path in change_channel_screens.frames()]
+    assert {n for n, one in enumerate(found) if one is None} == change_channel_screens.DARK
+    assert {(one.street, one.name) for one in found if one is not None} == {("Victoria Road", "Perion")}

@@ -9,6 +9,7 @@
 
 ## Changed
 
+- While an announcement runs across the top of the game, LeafPeek still finds the minimap and reads the map's name from it, unless the minimap is minimized. The overlay's bar then stays beside the minimap. In a shared browser window this does not work yet.
 - The Market Analyzer keeps the worlds apart. The prices it shows are of the world you are on, since you cannot buy in the other one. While it does not know your world, an open shop has the prices of the world in which its seller was seen before, and all else those of the world in which you last visited a shop with the world known.
 - A shop that you visited before this version goes on with its earlier visits, its noticed sales and the pieces you hovered, whether the world was known then or not. Two sellers of the same name in Windia and in Zenith are now two shops.
 - Shops you visited before this version have no world on record. Until you see such a seller again with the world known, their prices count in both worlds. So if you trade in Windia and in Zenith, prices can still be mixed: for up to 7 days, or the days you set, for up to 30 days for equipment that takes scrolls, and without a limit for the last price in your own shop.
@@ -19,4 +20,5 @@
 ## For plugin authors
 
 - `state.values["server"]` is the world chosen at login. Its `visible` is always `False`, since it is read before the game. It is missing while the world is not known.
+- `map` and `minimap_edge` are now read while an announcement runs across the top of the game.
 - The new event `whereabouts_changed` tells when the world became known or was lost, with `server` and `channel`. `channel` is always `None` for now: LeafPeek cannot tell yet when a player changes the channel in the game.

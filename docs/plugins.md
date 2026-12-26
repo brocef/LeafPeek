@@ -239,6 +239,7 @@ reads: [player_shop, descriptions]
 - **`reads: []`** is for a plugin that needs nothing but its events, the status bar and the minimap. **`reads: all`** is for one that uses everything.
 - **Without the line everything is read** while your plugin is on, so a plugin from before it misses nothing. The same holds for a name that LeafPeek does not know. The log and the web page's Overview then say so, by your plugin's name.
 - **Items in the inventory get their names** from NPC shops and descriptions, where a picture does not come with LeafPeek. A plugin that goes by those names also names `shop` and `descriptions`, as the Progression Tracker does.
+- **The map is read during announcements too.** While one runs across the top of the game, `map` and `minimap_edge` stay as they are, and a map that the player comes to is told as always. A minimized minimap has no name then, and in a browser's pictures the minimap is not found.
 - **You still know that a window is open.** `state.areas` has the place of each open panel, needed or not. The `reason` of an area whose panel nobody needs is `not_needed`, and `state.values` has nothing of it.
 - **The world is always read.** `server` and the event `whereabouts_changed` come from the screen before the game, not from a panel, so `reads` need not name anything for them.
 - **Try your plugin alone,** with all others off. While another one is on, a panel that you forgot to name can be read for that one.
