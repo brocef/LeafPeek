@@ -1,0 +1,1 @@
+As a player, LeafPeek knows the world I chose at login, without my typing it, and keeps it until I log out, also when I change my character. Its log also says which channel I chose, when that could be told. When either could be another one by now, it is unknown rather than wrong.

@@ -648,6 +648,7 @@ capture and 2 where a page in a browser takes the pictures and reads them there.
 
 - **It is a most.** The engine asks for a picture when it is done with the last one, so a slow computer reads fewer, each new, and none waits.
 - **A change holds from the next picture on,** without a restart.
+- **One exception:** while "Select a world/channel" is shown, LeafPeek's own capture takes up to 8 a second (6.5). The setting stays as it is.
 - **It exists only where it can be kept:** on a host whose input sets its own pace (`FrameInput.usual_rate`, `set_rate`), and on a `DrivenHost`, whose
   program takes the pictures and reads the number from `core_settings` or the view. Not for a recording, `leafpeek host-process` or
   `leafpeek browser-app`, where the sender sets the pace. So a server's player cannot raise it there.
@@ -918,7 +919,7 @@ otherwise (the status bar's numbers).
 
 ### 6.3a The screens before play
 
-Decided 2026-12-25. The login, "Select a world/channel" and "Select a character" have nothing to read, so the engine says when one of them is shown
+Decided 2026-12-25. On the login, "Select a world/channel" and "Select a character" only the world and the channel are read (6.5), so the engine says when one of them is shown
 (`Looked.before_play`), and the overlay is minimized there (12.8, "Before play").
 
 **The book.** The game draws the same open book behind all three. Four pieces of the book's edge are its marks (`leafpeek/builtin/before_play.py`), each compared in grey by
@@ -1143,6 +1144,27 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   Where that gives no place, a second rule looks through an item's description (`shop_bar.py`; 2026-12-25, work item `2026-12-25-player-shops-read-the-scroll-bar-through-an-item-description-that-lies-over-it`). The box lets the same share of what is behind it through everywhere, so each pixel is asked whether it can be the empty track or a pixel of the thumb,
   in plain sight or through the box. What fits neither says nothing. All 187 places compete, and one is taken only when enough pixels speak for it, hardly any against it, every other place fits clearly worse, and the track shows in each column beside the thumb, by which another window's bar is told apart.
   It also knows the thumb held by the mouse, and with the mouse on it. **Decided:** it never picks the nearest of the known places, nor uses the rows or the page before: that would be a guess that looks like a reading. A list too short to scroll is still known by a grey arrow in plain sight only.
+- **The world and the channel** (decided 2026-12-25, work item `2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session`; `leafpeek/builtin/world_channel.py`): read on
+  "Select a world/channel", before the game. This is no panel: the engine calls it only for a whole picture that shows the book (6.3a), and only at a size where the book is known, also from a browser. In play it costs nothing; on the channel screen it takes about 0.4 ms.
+  - **At 2560 × 1440** (work item `2026-12-25-the-world-chosen-at-login-is-read-at-2560-x-1440-too-without-the-channel`) the game's picture is first made 1366 × 768 (`before_play.at_normal`), which takes 1.5 ms more, and
+    compared with the same pieces and limits: the sign, the name, the box and the scroll's ends. In 69 of the owner's pictures on Windows, also as Chrome sends them, the right sign had 0.98 or more and a wrong one 0.71 at most;
+    the name Windia had 0.99 and Zenith there 0.64. **Never a channel:** the labels' places do not hold there well enough, and nobody measured others. So one look at a world is never enough at this size, as no ring makes it sure.
+  - **Pieces** cut from a recording are compared in grey, each at its one place: the sign, the name (Windia or Zenith), the box "Connecting to server", the scroll's two ends, and the labels "CH.1" to "CH.40".
+    The paper right after the name must be even, or the name is a longer one, of another world.
+  - **Four labels** at 0.97 or more, each in its own place, prove that the channels stand where they are known to. Without them no ring is read.
+  - **The ring** around the chosen channel is one drawing of 602 red pixels. The ringed cell had 0.93 of them or more, also under the pointer's hand and in pictures made like a browser's, and any other cell 0.18 at most. 0.85 is asked for, with no other
+    cell above 0.4. The channel must exist: a later one's label is there, or its own beside the ring, which hides the letter C.
+  - **Under the box** only the pixels beside it are asked for, by the same limits. At channels 11 to 14 it leaves 409 to 426 of the 602, of which the ringed cell had 0.95 or more and any other 0.27 at most. At 3 to 6 it leaves 50 at most,
+    so no ring is read there. A hidden label proves nothing: in a world that ended with one of these four, the channel would stay unknown.
+  - Which channel counts, and for how long, is in 7.4.
+  - **More pictures while it is shown** (part D of the same item). At 4 a second a double click can leave the ring in one picture, or in none. So LeafPeek's own capture, on a Mac and on Windows, then takes up to 8 a second (`CHANNEL_RATE`). Not at 2560 × 1440, where only the world is read and each picture has 3.5 times the pixels.
+    - The engine asks its input for it once, when a picture's sign begins to say "Select a world/channel", and ends it once, with the first picture that shows something else (`FrameInput.hurry`). It holds for the very next picture.
+    - It also ends with a window that is gone or minimized, after 3 seconds in which pictures fail, with an error, and when LeafPeek stops. The search for a window is never hurried.
+    - The player's `pictures_per_second` is kept apart and does not change. A faster pace stays, and one chosen meanwhile holds afterwards.
+    - Pictures from a browser, from another program or from a recording keep their pace. So does `leafpeek events`, whose engine is not the one that asks for the pictures.
+    - The last 10 seconds of pictures that `leafpeek run` keeps are then twice as many: 255 MB instead of 129, never more, since nothing is read at a larger size.
+    - A Mac takes 60 to 110 ms for a picture as a rule, so there is little time left over, and a slow one makes them fewer.
+    - Nothing else that counts pictures does anything here, since no panel is in sight: held changes, learned items and deaths need the values of the game itself.
 - **Party list** (**planned, not built**, work item `2026-12-06-read-the-party-size-from-the-party-list`): party size.
 
 ### 6.6 Observation and group checks
@@ -1523,6 +1545,23 @@ seconds. These are accepted limits.
 **The game state never compares values across a stint boundary.** Every value and event carries its stint
 identifier.
 
+**The world and the channel** outlive a stint (decided 2026-12-25; `leafpeek/engine/whereabouts.py`). They belong to the login and not to the character, so neither another character nor an identity check ends them. A wrong one is worse than none.
+
+- **What is chosen** counts with the first picture whose sign says "Select a character". The channel's ring must have been seen in one picture together with the box "Connecting to server", or in two new pictures in a row. Every picture of the channels
+  after that must show the same world and the same ring. The characters must come within 1.25 seconds of the last one, or within 0.35 when that one had no box, since the player could have clicked another channel in between. The world alone counts when the
+  last two pictures of the channels showed it, no more than 1.25 seconds before.
+- **Channels 3 to 6** lie under the box. They are known only when no picture catches it, and more pictures catch it more often.
+- **Channels 11 to 14** are read beside the box, but the characters must then come within 0.35 seconds and not 1.25. In 1.25 the game could refuse, and the player choose another channel, while no pictures come. So at 2 pictures a second, as from a browser,
+  they stay unknown.
+- **Both end** with the login's sign, the channel screen, a window that is gone or another one, and more than 1.25 seconds of pictures of a size at which these screens are not known: the player could then log out unnoticed. Fewer count as no pictures, since on a Mac a window has such sizes while it is being minimized and restored.
+- **A change of character** leads from the game over black pictures to "Select a character", and never over the channels (seen twice, by one player). It keeps the world and ends the channel. When pictures were missing for more than 1.25 seconds on the way, it ends both.
+- **Without pictures** the channel ends after 1.25 seconds. In play the world ends 5 seconds after the last picture that shows the game. From the characters until the game is seen it ends after 1.25 too: "Back", another world and the characters
+  again fit into 5 seconds. A minimized window ends neither, and its time does not count. A picture that a browser's page sends again counts, since the page cannot tell a game that stands still from a share that stalls: a world chosen during a stall can go unnoticed. A picture sent in parts counts only when it shows the status bar, since it can show none of these screens.
+- **At 2560 × 1440** the picture can be a whole screen on which the game draws at another size, where these screens would not be recognised. So there the world ends too when pictures come, but for more than 5 seconds none shows the
+  game's status bar or a screen before play, or for more than 2.5 after a screen before play. A channel known from 1366 × 768 ends with the first such picture.
+- **A sign that cannot be told,** as while the screen fades to black, ends only a choice that is not made yet. No other world can be chosen without the channels' scroll in sight.
+- **`server` is offered** in the state's values, never as visible. **`channel` is held back:** the player can change it in the game, and how that looks was never recorded. Until then the log alone says which one was chosen at login.
+
 ### 7.5 Events
 
 Every event carries: its kind, the stint identifier, the time of the frame it came from, and a **sequence
@@ -1535,6 +1574,7 @@ number** that increases by one with each event.
 | `stint_started`, `stint_ended` | why the stint ended; character name if known; window size |
 | `game_window_found`, `game_window_lost` | window size, when found |
 | `new_item` | an item that the tables do not have, the first time it is seen |
+| `whereabouts_changed` | `server`, the world, None when it is no longer known; and `channel`, which is always None until it is offered (7.4) |
 | `capture_paused`, `capture_resumed` | the capture-failure reason; the length of the gap |
 | `display_mode_changed` | **planned, not built** (milestone 1): old and new scale and drawing method |
 | `panel_shown`, `panel_hidden` | **planned, not built** (no work item yet): panel name |
@@ -1565,7 +1605,7 @@ from value events. An extension cannot make events of its own; a program's own h
 1. stint events;
 2. game window, capture, identity-check and `problem` events;
 3. `value_changed` events, in the order values were registered (built-in values first: the level-and-EXP group,
-   then HP, MP, the rest);
+   then HP, MP, the rest), and after them `whereabouts_changed`;
 4. helper events, in helper order (section 8): the built-in helpers in a fixed order (`level_up`, `exp_progress`, the death
    events, then the gains), then a program's own in the order it gave them, each after the helpers it requires;
 5. `new_item` events.
@@ -2535,8 +2575,19 @@ at once are both given, the lowest and the highest; a price changed below the li
 recorded again, since nothing stored says which is newer. The web page always shows it, or why there is none. On the game it stands beside other
 players' rows on a line below the percent (after it, where two lines do not fit), which never gives way to it, in the look's colour for the player's own, with its age; the overlay's
 switch "Own prices" hides it. Equipment that needs a hover gets none, since a shop row does not show stats, and on the game
-neither does a name of different items. The prices are not kept apart by server, as no server is read yet. Work item
+neither does a name of different items. It is of the world whose prices are shown (below). Work item
 2026-12-19-market-analyzer-remember-the-last-price-the-player-listed-an-item-for-and-show-it-on-the-web-page-and-on-the.
+
+**The worlds' markets are kept apart** (decided 2026-12-25). The core offers the world as `server` (7.4), but no visit from before has one, nor any of a day on which LeafPeek was started after the game. `worlds.py` alone says for which world a visit counts:
+its own, or else the only one in which its seller was ever seen. It stays unknown where the seller was seen in none, or in two; in the second case those visits are a shop of their own. This is worked out while reading, so no stored visit is changed and an older LeafPeek still
+opens the database. It decides what are visits of one shop, for noticed sales, for sold pieces and for checks taken over. An open visit, or one that ended less than a minute ago, takes the world when it becomes known and goes on.
+
+A price is of one world: the one the player is on. While that is not known, it is the open shop's: its visit's own, or the only one in which its seller was seen. By the other world's prices a row that is too dear could look like a bargain. Else it is the one of the last visit that has one, which is only assumed. It counts the visits that count for that world and those of sellers never seen in a known one, and leaves out all others. The store does this where it gives its rows
+(`Store.listings` and the four readings beside it), so all that works out a price goes by the seller alone. What is kept of a price has the world beside it. The list of recorded items and the newest listings are no prices and stay whole. While no visit has a world, all is as it was.
+Once two worlds are on record the web page names the one its prices are of, with "(assumed)" where it is, and the newest listings name each shop's. Before that it says nothing of worlds. The overlay does not name it: its only line with room counts the visits of both.
+A stored world that is no valid text counts as none.
+A player who trades in both worlds sees the visits from before in both, until they are too old to count or their seller is seen again. Work item
+2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session.
 
 **A stack of throwing stars has one price, however many stars it holds** (the owner, 2026-12-25: "A stack of 100 kumbis should be considered equivalent to a stack of 1 when it comes to price"). Stars are always sold as an
 entire stack, so a row's price is the price of the stack, for every item with a number from 2070000 to 2079999. `stacks.py` alone says so, and all that works out a price for one, stock or sales asks it. Other goods sold in bundles have
@@ -3581,6 +3632,8 @@ repository):
   list. That is the same approach as LeafPeek's, which is encouraging. It is not open source, and its terms
   forbid reuse without permission, so nothing is taken from it.
 
+LeafPeek reads the world and the channel from the screen on which the player chooses them (sections 6.5 and 7.4).
+
 Lessons taken: the approach of sections 6.2 to 6.4 is the one both successful tools converged on; a Free Market
 shop panel is a good candidate for an extension, using the item table of section 11.
 
@@ -4197,3 +4250,8 @@ A second review found that only the newest picture was asked: a piece whose stat
 **The overlay before play, spec and plan review (2026-12-25)**: the first draft left a player who had hidden the overlay in play no way to open it at the login, let "Hide all drawings" at the login hide it in play too, and did not see
 that pictures of the login and the characters were saved without being asked for. A rule for plain black and white pictures was dropped, since 2 seconds of anything else do the same (sections 6.3a and 12.8).
 While it was built, one more way was found for such a picture to be saved: the newest picture of all can be the first of the login, which the engine has not read yet. A debug picture is now of the newest picture that was read.
+
+**The world and the channel, spec and plan review (2026-12-25)**: the first draft kept a channel although another one had been clicked under the box, gave it too long after a refused connection, and kept an old world after the game's size
+had changed (section 7.4). While it was built, three things came to light: the ring hides the C of its own label, so a world's last channel could never be read; the screen fades to black with a sign that no longer reads, which must not end what was chosen;
+and nothing said how the characters are told from the scroll that rolls up between two worlds, so the scroll's two ends are compared too.
+The review of the code found that another world could be chosen from the characters' screen within the 5 seconds without pictures, that a change of character forgot the world for the rest of the evening, and that a longer name beginning like a known one would be read as that one (sections 6.5 and 7.4).

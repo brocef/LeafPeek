@@ -1,7 +1,7 @@
 title: Debugger
 short_title: Debugger
 command: [python, main.py]
-events: [level_up, died, death_updated, revived, stint_started, stint_ended, identity_check_started, identity_check_ended, game_window_found, game_window_lost, capture_paused, capture_resumed, problem, new_item]
+events: [level_up, died, death_updated, revived, stint_started, stint_ended, identity_check_started, identity_check_ended, game_window_found, game_window_lost, capture_paused, capture_resumed, problem, new_item, whereabouts_changed]
 reads: all  # it shows everything that LeafPeek reads
 on: false  # until the player turns it on: most players do not need it
 groups:  # what a display can hide; the Debugger always draws all of it

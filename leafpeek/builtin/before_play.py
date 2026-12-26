@@ -39,7 +39,7 @@ def marks() -> tuple[np.ndarray, ...]:
     return tuple(found)
 
 
-def _varying(grey: np.ndarray) -> tuple[np.ndarray, float]:
+def varying(grey: np.ndarray) -> tuple[np.ndarray, float]:
     """How each pixel differs from the mean, and the size of all these differences together."""
     away = grey.astype(np.float32)
     away -= away.mean()
@@ -49,12 +49,12 @@ def _varying(grey: np.ndarray) -> tuple[np.ndarray, float]:
 @cache
 def _prepared(size: tuple[int, int]) -> tuple[tuple[np.ndarray, float], ...]:
     """The marks as large as the game draws them at this size, made once."""
-    return tuple(_varying(mark if size == NORMAL else cv2.resize(mark, (width, height), interpolation=cv2.INTER_LINEAR))
+    return tuple(varying(mark if size == NORMAL else cv2.resize(mark, (width, height), interpolation=cv2.INTER_LINEAR))
                  for (_, _, width, height), mark in zip(PLACES[size], marks()))
 
 
-def _like(piece: np.ndarray, mark: tuple[np.ndarray, float]) -> float:
-    away, size = _varying(cv2.cvtColor(piece, cv2.COLOR_BGR2GRAY))
+def like(piece: np.ndarray, mark: tuple[np.ndarray, float]) -> float:
+    away, size = varying(cv2.cvtColor(piece, cv2.COLOR_BGR2GRAY))
     return float(np.vdot(away, mark[0])) / (size * mark[1]) if size >= 1 else 0.0  # a piece of one colour is like nothing
 
 
@@ -82,6 +82,14 @@ def grid_known(pixels: np.ndarray) -> bool:
     return size is not None and size[:2] == NORMAL
 
 
+def at_normal(book: np.ndarray) -> np.ndarray:
+    """The game's part of a picture that `book_at` gave, at 1366 x 768. The game enlarges these screens smoothly at a larger size, and smooth
+    shrinking gives them back: pieces cut at the normal size were more alike than with `INTER_AREA`, in a sixth of the time."""
+    wide, high, _ = _measured(book)
+    game = book[-high:]
+    return game if (wide, high) == NORMAL else cv2.resize(game, NORMAL, interpolation=cv2.INTER_LINEAR)
+
+
 def _halved(pixels: np.ndarray) -> np.ndarray:
     return cv2.resize(pixels, (pixels.shape[1] // 2, pixels.shape[0] // 2), interpolation=cv2.INTER_AREA)
 
@@ -101,7 +109,7 @@ def book_at(pixels: np.ndarray) -> np.ndarray | None:
     above, found = pixels.shape[0] // scale - high, 0
     for (x, y, w, h), mark in zip(PLACES[wide, high], _prepared((wide, high))):
         piece = pixels[scale * (above + y):scale * (above + y + h), scale * x:scale * (x + w)]
-        found += _like(_halved(piece) if scale == 2 else piece, mark) >= MATCH  # only the pieces are halved, which is quicker
+        found += like(_halved(piece) if scale == 2 else piece, mark) >= MATCH  # only the pieces are halved, which is quicker
     if found < ENOUGH:
         return None
     return _halved(pixels) if scale == 2 else pixels

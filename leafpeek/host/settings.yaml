@@ -15,8 +15,8 @@ pictures_per_second:
   minimum: 1
   maximum: 5
   description: >-
-    The most pictures of the game read each second. Without a choice: 4, or 2 when a browser reads the game. More shows changes
-    sooner; fewer spares the computer, but misses more messages.
+    The most pictures read each second (up to 8 while you pick a channel, except in a browser). Without a choice: 4, or 2 when a browser
+    reads the game. More shows changes sooner; fewer misses messages.
 font_set:
   type: text
   default: auto
