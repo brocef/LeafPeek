@@ -94,7 +94,7 @@ Then `check-rules`, `npm test`, `tests/test_reader_in_browser.py`, and the full 
 
 ## Part B
 
-Rewritten 2026-12-25 from the smaller spec (sections 10 to 15). Each step is a commit of its own, tests first. Before step 12 a player sees nothing new, but for the log and the map's name under an announcement.
+Rewritten 2026-12-25 from the smaller spec (sections 10 to 15). Each step is a commit of its own, tests first. Changed at its acceptance: only the map's names are compared, rule 3 is 1.5 seconds, and `WITH_BOX` is a commit of its own (11a). Before step 12 a player sees nothing new, but for the log and the map's name under an announcement.
 
 Expected size: about 250 lines of code and 350 of tests.
 
@@ -109,8 +109,9 @@ Expected size: about 250 lines of code and 350 of tests.
 
 - **Files:** `leafpeek/builtin/minimap.py`, `tests/test_minimap.py`. About 25 lines.
 - Where the "WORLD" button is not found in the game's own pictures, look for it at half its brightness (each value halved and rounded down). `state` knows the two buttons beside it at half brightness too.
-- A third value, `map_title`, not announced: the drawing of the full title's two lines (`title_lines`), also where its letters cannot be read.
-- **Proof:** criterion 21, and one drawing for each map over the recordings that `tests/test_minimap.py` names. It is useful by itself and can be merged by itself.
+- No value for the title's drawing: it differs under the pointer's hand, so only names are compared.
+- **It changes what others get:** `map` and `minimap_edge` exist during announcements too, so the overlay's dock then stands beside the minimap. The documents say so, and a test shows it for the dock.
+- **Proof:** criterion 21. It is useful by itself and can be merged by itself.
 
 ### 10. The window's reader
 
@@ -124,15 +125,22 @@ Expected size: about 250 lines of code and 350 of tests.
 - **Files:** `leafpeek/engine/whereabouts.py`, `leafpeek/engine/loop.py`, `tests/test_whereabouts.py`, `tests/whereabouts_sessions.py`. About 70 lines.
 - One function says bright, dark or no look, from the status bar's place. `Whereabouts` gets that, the title, the map and the window's reading, and holds the four rules of section 12.
 - The channel's 1.25 seconds in play have a clock of their own, which a picture sent again and a minimized window do not move. The world's clock stays as it is.
-- `WITH_BOX` becomes 0.6 for the channel. The line that ends the channel by `fills` goes.
-- The made-up evenings learn titles, portals, changes, refusals, the Cash Shop and minimizing.
+- The line that ends the channel by `fills` goes for play.
+- The made-up evenings learn titles, portals, changes, refusals, the Cash Shop, minimizing, and a change beside a portal with Up held.
 - **Proof:** criteria 16 to 20, and all of part A's.
+
+### 11a. Less time with the box
+
+- **Files:** `leafpeek/engine/whereabouts.py`, `tests/test_whereabouts.py`.
+- `WITH_BOX` becomes 0.6 for the channel. `_leave` uses it for the world too, which keeps 1.25.
+- **Proof:** part A's criteria 1 to 6 are run first. If they do not hold with it, it stays 1.25 and the implement round says so.
 
 ### 12. `channel` is offered
 
 - **Files:** `leafpeek/engine/loop.py` (`_values`, the event), `leafpeek/host/host.py` (the view's values), `leafpeek/tools/events.py`, `leafpeek/plugins/debugger/main.py`, `leafpeek/plugins/market_analyzer/main.py` (`context`), `visits.py` (`see`), and their tests. About 45 lines.
 - The Debugger remembers the world that it named last.
 - `see` takes the context's channel as it is, also None, when the shop was out of sight since the last look. Otherwise it only fills in a missing one, as now.
+- When the window is read after a time without a channel, the visits since the last possible change get that channel too. `Whereabouts` knows that moment. Left out if it needs more than about 30 lines.
 - The tests that say "channel" is not offered are turned round. The others pass unchanged.
 - **Proof:** criteria 22 and 23.
 

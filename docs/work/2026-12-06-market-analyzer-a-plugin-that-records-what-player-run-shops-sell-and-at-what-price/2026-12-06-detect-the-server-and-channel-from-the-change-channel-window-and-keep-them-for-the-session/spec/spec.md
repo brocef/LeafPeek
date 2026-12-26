@@ -328,7 +328,7 @@ Rewritten smaller on 2026-12-25 after two reviews (`spec/review-round-2.md`). Le
 
 - The title's two lines are one and the same drawing in every picture of a map: 13 maps, 3,977 pictures. No two maps share one.
 - The reader finds the title by the "WORLD" button. **An announcement across the top halves that button's brightness exactly,** and the title below it stays as it is. With the halved button looked for as well, all 82 bright pictures of `change-channel-1` give "Perion". Today none does.
-- **The minimap's picture is no sure sign.** On one map it was only 0.28 alike after 2.5 seconds of play. So the title is compared, and never the picture.
+- **Neither the minimap's picture nor the title's drawing is a sure sign.** The picture was only 0.28 alike on one map after 2.5 seconds of play. The drawing differs under the pointer's hand: over the middle of the title no name reads, and comparing drawings kept an old channel in 217 of 1,178 places tried. So only the map's names are compared.
 
 ### 11. Reading the window
 
@@ -351,16 +351,16 @@ Only the login and this window can change the channel (the owner). Both recorded
 
 **The rules in play:**
 
-1. **After a dark picture,** when the game is back, the channel stays only if the map's title is surely another one. The last bright picture before is compared with the first one after. Where both names were read, the names are compared, else the two drawings. The same title, or none in either picture: unknown.
+1. **After a dark picture,** when the game is back, the channel stays only if the map's name is surely another one. The last bright picture before is compared with the first one after, by the street and the name that were read. The same name, or none read in either picture: unknown. That is also so where the minimap was not among the parts that were sent.
 2. **More than 1.25 seconds between two looks:** unknown. A change is dark for 1.52 seconds or more, so at least one look falls into it otherwise. A minimized window is such a gap.
-3. **More than 2.5 seconds since the game was last seen:** unknown. Without this, a portal and a change right after it can look like one portal, and so can a quick change of character.
+3. **More than 1.5 seconds since the game was last seen** (the last bright picture with the status bar): unknown. Without this, a portal and a change right after it can look like one portal, and so can a quick change of character. From bright to bright the recorded changes took 2.02 and 2.03 seconds, and ten portals 1.00 to 1.37. It was 2.5 at first: a change beside a portal with Up held (about 2.0 seconds and 0.5) then passed as one portal.
 4. **The window** sets the channel whenever it is read (section 11).
 
 What was known stays offered until one of these ends it. So a portal gives no event and no gap. While the screen is black the old channel is still there, but no shop can be open then.
 
-**Before play** the rules of sections 2 to 4 hold, with one number changed: the 1.25 seconds with the box become 0.6. A refusal and a second double click no longer fit in. This number was not tried again; part A's criteria 1 to 6 check it. The black screen between the characters and the game ends nothing, since the game was not seen before it.
+**Before play** the rules of sections 2 to 4 hold, with one number changed: the 1.25 seconds with the box become 0.6. A refusal and a second double click no longer fit in. This number was not tried again; part A's criteria 1 to 6 check it. It is for the channel only, the world keeps its 1.25. The black screen between the characters and the game ends nothing, since the game was not seen before it.
 
-**The world's rules stay as they are.** The line that ends the channel at once at 2560 × 1440 (`fills`) goes, since rules 1 to 3 cover it.
+**The world's rules stay as they are.** The line that ends the channel at once at 2560 × 1440 (`fills`) goes for play, since rules 1 to 3 cover it. Before play it stays, since those rules begin with the game.
 
 #### Why a minimized window ends it
 
@@ -368,7 +368,7 @@ The reviews asked for a sure sign that no change had begun. None was found. A la
 
 #### Tried
 
-With scripts that are not kept, on the rules above. Brightness and titles were measured in the pictures. The channel that the window shows was filled in by hand, since its reader does not exist yet.
+With scripts that are not kept, on the rules as they were before the last review: with the title's drawing, and 2.5 seconds in rule 3. The numbers on the real code are in the implement round. Brightness and titles were measured in the pictures. The channel that the window shows was filled in by hand, since its reader does not exist yet.
 
 | What | Runs | A wrong or old channel in a bright picture |
 |---|---|---|
@@ -388,7 +388,7 @@ With scripts that are not kept, on the rules above. Brightness and titles were m
 
 #### How often it is lost wrongly
 
-- **Map changes:** the stored recordings hold 10. In 6 the channel stays, at 4, 2 and 1 pictures a second. In the 4 others it is lost: they are the blurred recordings `map-change-1` to `4`, in which the reader never finds the "WORLD" button.
+- **Map changes:** the stored recordings hold 10. In 6 the channel stays at 4 pictures a second, and also at 2 and 1 where the pictures before and after are at most 1.5 seconds apart (rule 3). In the 4 others it is lost: they are the blurred recordings `map-change-1` to `4`, in which the reader never finds the "WORLD" button.
 - **Portals inside one map:** none is recorded. Nobody knows whether the screen turns dark there. If it does, the channel is lost.
 - **A closed minimap:** in 681 of the 6,571 bright pictures it showed no title. Whoever plays so loses the channel at each map change.
 - **Gaps:** at 4 and 2 pictures a second only where the game was minimized or closed, or the recording paused. At 1 a second also after a picture that came 0.7 seconds late.
@@ -403,13 +403,14 @@ With scripts that are not kept, on the rules above. Brightness and titles were m
 - **The Market Analyzer** takes it whether visible or not, as the world.
   - A visit takes the channel when it begins, or when it becomes known while the shop is in sight.
   - **A shop that was out of sight and goes on with its visit takes what is known now, also nothing.** Today the visit keeps the old channel (`visits.py:382`).
+  - **Visits from before the window was opened get its channel too,** when none can have changed between: those that began after the last possible change. That is the last moment at which one of the rules would have ended a known channel. Never one from before it, of another world, or from before a restart. It is built only if it stays below about 30 lines.
 
 ### 14. Sizes and browsers
 
 | | From the window | At a map change |
 |---|---|---|
 | Mac, 1366 × 768 | yes | kept |
-| Windows, 1366 × 768 | expected | expected. The drawing helps there: only 227 of 378 titles can be read with Windows' letters |
+| Windows, 1366 × 768 | expected | expected where the map's name reads: 227 of 378 titles with Windows' letters. At the others it is lost |
 | 2560 × 1440, UI Size Ideal | expected: the picture comes halved | kept in the recordings |
 | other sizes | no | no |
 | a browser at double size | expected | expected, but not while an announcement runs |
@@ -429,7 +430,7 @@ With scripts that are not kept, on the rules above. Brightness and titles were m
   - after a minimized game;
   - in a browser's share that gives no new picture for 1.25 seconds. A game in play hardly stands still for so long: in the recordings it did so only twice, for the 3 seconds before it was closed.
 - **A quicker computer.** 1.52 seconds come from two changes on one Mac. A change that is dark for less than 1.25 seconds could be missed at 1 picture a second. The recording from Windows shows whether the limit must be lower.
-- **How long black lasts no longer matters otherwise.** After a death it took up to 1.25 seconds on Windows, after a portal up to 0.75. The first of the two can be lost by rule 3 at 1 picture a second.
+- **How long black lasts no longer matters otherwise.** After a death it took up to 1.25 seconds on Windows, after a portal up to 0.75. A death so long loses the channel by rule 3.
 
 ## Answered by the owner, 2026-12-25
 
@@ -472,12 +473,12 @@ Part B:
 15. **Made-up windows.** Each of the 40 channels as current, alone and with another one chosen, is read as itself. With the dark cell covered, or with any one cell covered and none dark, nothing is read. With an unknown name in the head, a known world and channel stay.
 16. **The whole recording** gives 28, unknown from 50, 18 from 52, unknown from 74, and nothing else. With the window's reading left out and 28 known at the start: 28, and unknown from 50.
 17. **Thinned** to 4, 2 and 1 a second at each start, in 2,000 runs with pictures left out, and in the order 27, 31, 35, 39, 43, 49 at 1 and 2 a second: no wrong channel in a bright picture, with the window read and without.
-18. **Each rule of section 12 on its own,** with a clock that the test moves: 1.25 and 1.26 seconds between two looks; 2.5 and 2.6 seconds without the game; another title, the same, and none before or after; a minimized window; pictures sent again; pictures in parts with and without the status bar's place; a black screen between the characters and the game, which ends nothing.
-19. **The six map changes with a readable title** (`auto-level-up-20261207-101840`, `auto-new-level-digit-20261206-003202`, `auto-new-level-digit-20261211-113610`, two in `gains-bright`, one in `gains-bright-2`) keep a known channel at 4, 2 and 1 a second, without an event.
-20. **In 100,000 made-up evenings** as in section 12, no wrong channel in a bright picture. The test finds some when rule 3 is taken out.
-21. **The title under an announcement:** all 82 bright pictures of `change-channel-1` give "Perion". Every other reading of the minimap's tests stays as it is.
+18. **Each rule of section 12 on its own,** with a clock that the test moves: 1.25 and 1.26 seconds between two looks; 1.5 and 1.51 seconds without the game; another name, the same, and none before or after; the pointer's hand anywhere on the title, which never makes another name of it; a first bright picture sent in parts without the minimap; a minimized window; pictures sent again; pictures in parts with and without the status bar's place; a black screen between the characters and the game, which ends nothing.
+19. **The six map changes with a readable title** (`auto-level-up-20261207-101840`, `auto-new-level-digit-20261206-003202`, `auto-new-level-digit-20261211-113610`, two in `gains-bright`, one in `gains-bright-2`) keep a known channel at 4 a second, without an event. At 2 and 1 a second it is kept or unknown, by rule 3.
+20. **In 100,000 made-up evenings** as in section 12, also with a change beside a portal while Up is held, no wrong channel in a bright picture. The test finds some when rule 3 is taken out, or is 2.5 seconds.
+21. **The title under an announcement:** all 82 bright pictures of `change-channel-1` give "Perion". Every other reading of the minimap's tests stays as it is. The overlay's dock has the minimap's edge then too.
 22. **What is offered.** `channel` is in the state's values and in the view, and absent while unknown. The event comes only when the world or the channel differs, and the Debugger does not name an unchanged world.
-23. **The Market Analyzer.** A visit that begins with a known channel has it. One that goes on after the shop was out of sight has the channel known then, or none.
+23. **The Market Analyzer.** A visit that begins with a known channel has it. One that goes on after the shop was out of sight has the channel known then, or none. When the window is read later, the visits since the last possible change get its channel, and no other visit does.
 24. **The log's line about a world whose name cannot be read:** none when a later picture reads the name. One, when the channel screen goes by without it.
 
 ## Risks

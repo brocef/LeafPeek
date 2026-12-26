@@ -24,6 +24,17 @@ Two reviews of part B as written at 7a74965e. The session that rewrote the spec 
 - **An announcement hides the map's name today.** It halves the "WORLD" button's brightness exactly, so the button can still be found. Without this every map change during an announcement would lose the channel.
 - **The title's drawing** serves where its letters cannot be read, which on Windows is 151 of 378 titles.
 
+## At the acceptance
+
+The orchestrator accepted the spec with these changes:
+
+- **Names only.** The title's drawing goes: with the pointer's hand over the middle of the title no name reads and the drawing differs, which kept an old channel in 217 of 1,178 places tried.
+- **Rule 3 is 1.5 seconds.** With 2.5, a change beside a portal with Up held can pass as one portal.
+- **`WITH_BOX` at 0.6** is a commit of its own, for the channel only, after part A's criteria were run with it.
+- **The title under an announcement** also changes what others get, so the documents say it and the dock has a test.
+- **More tests:** the pointer on the title, and a first bright picture sent in parts without the minimap.
+- **Earlier visits** of the Market Analyzer get a channel read later, if that stays small.
+
 ## Not settled
 
 - Whether a change on another computer is dark for less than 1.52 seconds.
