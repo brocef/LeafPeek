@@ -1,5 +1,5 @@
 tcw-version: 4.4.2
 title: 'The own shop: the Open Store button says when the shop is open'
-stage: implement
+stage: review
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
