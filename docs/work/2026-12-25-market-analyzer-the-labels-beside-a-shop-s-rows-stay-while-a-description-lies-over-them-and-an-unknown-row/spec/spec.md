@@ -78,7 +78,10 @@ All rows below such a place move, and their labels would then stand beside the w
 - the mouse is on one row for certain: by the pointer's hand, or by the description's box where both points that it allows are on one row;
 - the name is one that the tables have, and neither name is the beginning of the other. A name that the shop shortens is such a beginning. The number and the gender, as in `(+1)` and `(F)`, are read apart from the name;
 - the description is not left over from the page before. A page turned under the mouse leaves the old one for a moment. So one that was open over another page never counts. One that is first seen in the first picture of a page, or while the page was not known, counts from the second picture on;
-- the rows well above it read. Else another window of the game may lie there.
+- the rows well above it read, or are in plain view without reading, as one whose shortened name several items have (round 4). Else another window of the game may lie there;
+- where the description is at the edge of the picture, the same item and the same row came in two different pictures running (round 4). There the reader takes any hand near the box, so the hand can be on the next row while the box is still of the row before.
+
+At the picture's edge the item under the mouse also brings rows back only by its second picture (round 4). Else a page turned unseen, with an item of the old page in another row, could bring the old page's rows back for a picture. Away from the edge the hand must be at its fixed distance from the box, so one picture is enough.
 
 ### Known limits: what is not noticed
 
@@ -87,9 +90,13 @@ In these cases a label can stand beside a wrong row until that row, or one that 
 - a row taken out or put in further down than the mouse, or while no description is open;
 - a row in whose place an item of the same name now stands, or one whose name begins like it;
 - a description whose name does not read, or is not in the tables, or a mouse whose row is not certain, as often in a browser's pictures, where the pointer's hand is not found;
+- at the edge of the picture, a change that the description shows is noticed one picture later than elsewhere (round 4);
 - a row that sold while it was covered: it keeps the labels of a row for sale.
 
-The other way round, right labels go where the player turned the page and turned it back between two pictures, and the other page's description was still open.
+The other way round, right labels go in these cases:
+
+- the player turned the page and turned it back between two pictures, and the other page's description was still open;
+- the mouse is on an item in another window of the game that lies over the first two rows. No row well above the mouse can be checked there, so that item is taken for the row's, and the labels go from the first row on until the rows read.
 
 ### Two pictures without the scroll bar (round 3)
 
@@ -134,6 +141,8 @@ Shops from the stored pictures, with the covers of real pictures, half a minute 
 - **Right labels lost:** 1,482. 1,020 of them had the scroll bar unread twice. 163 went after a real change, where an alike row had moved into the place. **299 went for a false contradiction,** 0.4 of 100: a page turned and turned back between two pictures. To wait for a second picture would save them, and left about a quarter more wrong labels in 960 of the runs. A price beside a wrong row is worse than a `?`, so one picture is enough.
 
 The reviewer's own made-up shops, with alike rows and page turns and no row taken out: 30 wrong labels of 69,775 before, none of 59,071 now.
+
+**After round 4** all of this is the same: every label, every `?` and every remembered row in the stored pictures, and the counts of the made-up shops, played again for a third of the runs. A further run has every description at the picture's edge, and the box one row behind the hand 143 times, with no row taken out: 10,860 right labels after round 4, 9,615 before, and none wrong in either.
 
 ### The item of 24 December
 
@@ -221,6 +230,8 @@ Counted on stored pictures with a description of equipment open, with the labels
 
 **Changed in round 3:** the shops of `test_market_row_values.py`, `test_market_own_price.py`, `test_market_second_shop.py` and `test_market_deals.py` that cover a row now give the scroll bar, as the reader does. `test_a_row_under_the_mouse_keeps_its_label_while_the_scroll_position_is_the_same` is now `test_a_row_under_the_mouse_keeps_its_label_only_while_the_scroll_position_is_read`.
 
+**Changed in round 4:** `test_a_scroll_the_scroll_bar_does_not_show_withholds_the_covered_row_s_label` and `test_nothing_read_both_now_and_before_keeps_no_label` in `test_market_deals.py` have a scroll bar that reads, so that they test their own rule again. In `test_remembered.py` a description at the picture's edge no longer brings rows back in its first picture.
+
 ## Acceptance criteria
 
 Each has a test in `tests/test_market_labels_stay.py`.
@@ -242,7 +253,7 @@ Each has a test in `tests/test_market_labels_stay.py`.
 15. The check is that of the slot where the row is remembered.
 16. The verdict takes no price from the page's memory. `tests/test_market_remembered.py` shows the same for all that is stored.
 17. Where the open description names another item than the row remembered under the mouse, that row and those below it have no labels, but `?` where a row surely is, whichever memory they came from. Nothing brings them back but reading them.
-18. No label goes for a description that reads in part or not, whose row is not certain, or that is left over from another page.
+18. No label goes for a description that reads in part or not, whose row is not certain, or that is left over from another page. At the picture's edge none goes for one picture alone (round 4).
 19. With the mouse at any height of the first row all labels stay, with a line naming the maker or without.
 20. No `?` past the list's end by the rows of a page or a shop that is not certain.
 21. Two pictures without the scroll bar keep no covered row.

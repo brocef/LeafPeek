@@ -182,7 +182,7 @@ plugin.run()
   which cannot be marked as old, take only rows with `by_bar` and without `left`, and only while the bar reads.
 
   `shop.moved_from` is the first place, from 0, whose remembered row the open description took away in the last picture, since it names another item: a row was taken out or put in while it was covered. `RememberedShop` has forgotten the
-  covered rows from there on, and every other page. A plugin with a memory of its own must do the same. `shop.under_mouse` is the place of the row whose description is open, where that is certain. Both are `None` otherwise.
+  covered rows from there on, and every other page. A plugin with a memory of its own must do the same. `shop.under_mouse` is the place of the row whose description is open, where that is certain. Where the description is at the picture's edge, both wait for a second picture. Both are `None` otherwise.
 
   **It is for showing only.** What a plugin stores or counts must come from `state.values`, since a covered row can have changed. The Market Analyzer's web page and the Debugger use it.
 
