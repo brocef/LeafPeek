@@ -16,6 +16,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 import leafpeek.plugins
+from leafpeek import held
 from leafpeek.engine.asking import Asking
 from leafpeek.engine.glyphs import CHOICES
 from leafpeek.engine.inputs import FrameInput
@@ -108,7 +109,8 @@ class Host:
         keeps them; the host closes it in `stop`. Without it, names show alone and the setting `item_icons` does not exist.
         `asking` is the engine's (`Engine`): what a program that sends only what changed is asked for. `reads` names the panels that the program itself uses, as
         a plugin's `reads` does (docs/plugins.md): with it, only these, the status bar, the minimap and what the plugins that are on use are read. Without it
-        everything is, since the program can take any value from `engine`. `()` is for a program that takes none. ValueError for a panel that LeafPeek does not know."""
+        everything is, since the program can take any value from `engine`. `()` is for a program that takes none. ValueError for a panel that LeafPeek does not know.
+        `leafpeek.held.StillHeld` when another program keeps the core's settings file open."""
         self._reads = None if reads is None else frozenset(reads)
         if unknown := sorted((self._reads or frozenset()) - set(bridge.PANELS)):
             raise ValueError(f"reads must name panels, which are {', '.join(bridge.PANELS)}, not {unknown[0]!r}")
@@ -214,8 +216,15 @@ class Host:
             files[manifest.name] = declared.File(self.settings_folder / "plugins" / f"{manifest.name}.yaml", f"settings/plugins/{manifest.name}.yaml",
                                                  manifest.title, declared.for_plugin(manifest.on, wanted(own)), sleep=self._pause,
                                                  turned_off_once=manifest.name in declared.TURNED_OFF_ONCE)
-        for file in files.values():
-            problems += file.open()
+        problems += files[CORE].open()
+        if files[CORE].held_back:  # the defaults would delete, record or download against what the player chose
+            raise held.StillHeld(files[CORE].path, "your settings")
+        tries = held.TRIES
+        for owner, file in files.items():
+            if owner != CORE:
+                problems += file.open(tries)
+                if file.held_back:  # one second in all, also when a program holds the whole folder
+                    tries = 1
         return files, problems + self._data_folder_problem(files[CORE].values)
 
     def _data_folder_problem(self, core: Mapping[str, Any]) -> list[str]:
@@ -277,7 +286,8 @@ class Host:
         return f"settings in {logs.shown(settings)}, data in {logs.shown(data)}"
 
     def stop(self) -> None:
-        """Handles the display messages still queued, so that a setting clicked just before shutting down is kept. Then plugins have
+        """Handles the display messages still queued, so that a setting clicked just before shutting down is kept, also one that waited for its
+        file. Then plugins have
         2 seconds to save. Waits at most STOP_WAIT seconds for the host's own thread to finish its step, and not at all for an icon
         still being downloaded."""
         if self._icons is not None:
@@ -290,6 +300,8 @@ class Host:
             log.warning("the host's own thread was still busy %g seconds after it was asked to stop; stopping anyway", STOP_WAIT)
         else:
             self._handle_messages()
+            for file in self._files.values():
+                self._report(file.finish())
         self._finish_report()
         self._plugins.close()
         self.engine.stop()

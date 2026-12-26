@@ -22,6 +22,20 @@ class StillHeld(PermissionError):
         super().__init__(f"{path} is open in another program, so LeafPeek cannot read {wanted or 'it'}. Try again in a moment.")
 
 
+def _never(path: Path) -> bool:
+    """Whether a refused file is refused for good: a folder, or a file that the player may not read, as the system tells it. (Windows does not
+    tell: a file that may not be read counts as held there.) One that is gone just now is not, since another program may be replacing it."""
+    if os.access(path, os.R_OK):
+        return path.is_dir()
+    try:
+        os.stat(path)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    return not os.access(path, os.R_OK)  # asked again, as it may just have come back
+
+
 def read(path: Path, tries: int = TRIES, sleep: Callable[[float], object] | None = None) -> bytes:
     """What the file holds. A refusal is tried again, `tries` times in all, and then is `StillHeld`. Every other error comes at once, and
     so does the refusal of a folder, or of a file that the player may not read."""
@@ -30,7 +44,7 @@ def read(path: Path, tries: int = TRIES, sleep: Callable[[float], object] | None
         try:
             return path.read_bytes()
         except PermissionError as error:
-            if path.is_dir() or not os.access(path, os.R_OK):
+            if _never(path):
                 raise
             if number == tries - 1:
                 raise StillHeld(path) from error
