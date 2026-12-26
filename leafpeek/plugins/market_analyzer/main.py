@@ -3,7 +3,7 @@ a shop, how far its price is from a market value, green for good deals and red f
 and the item's market value; and on its web page (page.py) the shop open now, and each item's two market values, history and current listings.
 
 It reads `player_shop` (the player-shop reader's value; see the work item's spec for its form), `map`, `channel` and
-`server` when they are known, and `character_name_folded`, the character's name with every capital I written as a lowercase
+`server`, the world, when they are known, and `character_name_folded`, the character's name with every capital I written as a lowercase
 l. A shop whose seller is the character's name (compared the same way) is the player's own: it is kept and counted like any
 other, and shown as "your shop" in another colour. Beside its rows the percent is black, since cheap is good for a buyer and not for the
 seller, and the player's own last price is not drawn: the open shop is itself recorded, so it would only repeat the rows. Nothing is drawn
@@ -22,6 +22,9 @@ rule the Debugger shares). On the web page covered rows stay by another rule, `l
 of either is ever stored. A shop whose seller does not read, and is not the open visit's, shows the rows that read now and no others, says nothing of whose it is,
 and is not recorded (`_unnamed`; work item 2026-12-24-market-analyzer-a-player-s-shop-whose-seller-cannot-be-read-still-shows-its-rows). Work item:
 2026-12-08-market-analyzer-overlay-beside-each-row-of-another-player-s-shop-how-far-its-price-is-from-the-market-s.
+
+Each world has its own market, so every price is of the world that the player is on (`_know_world`, `worlds`), and a visit goes on when that becomes known. Work item:
+2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session.
 
 What stands beside a row belongs to four groups that a player can hide on a display (`GROUPS`). The plugin is not told which are shown. As the labels
 share their room, it works out what stands there in each of the 16 combinations, and sends each label with those it belongs to (`by_choice`). Work item:
@@ -65,7 +68,7 @@ from __future__ import annotations
 import math
 import sqlite3
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import replace
 from functools import lru_cache
 from itertools import product
@@ -124,6 +127,12 @@ def _player(state: State) -> str | None:
     """The character's name as last read, with I and l as one letter. It is taken while the status bar is hidden too, as the
     Debugger takes it: the name changes only with the character, and the core forgets it then (a new stint begins)."""
     found = state.values.get("character_name_folded")
+    return found.value if found is not None else None
+
+
+def _world(state: State) -> str | None:
+    """The world that the player is on. It is read before the game and out of sight during play, so it is taken as it is: the core drops it when it can be wrong."""
+    found = state.values.get("server")
     return found.value if found is not None else None
 
 
@@ -278,9 +287,9 @@ def by_choice(drawn_by: Mapping[tuple[bool, ...], Sequence[Row | Text]]) -> Iter
 
 class Analyzer:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
-        self.clock, self.store, self.visits = clock, None, Visits()
+        self.clock, self.store, self.visits = clock, None, Visits(known=self._worlds_of)
         self.page: Page | None = None  # the web page, once the store is open
-        self.world: str | None = None  # the world whose prices are shown: the one of the last visit that has one, None while no visit has
+        self.world: str | None = None  # the world whose prices are shown (`_know_world`), None while none is known
         self._waiting: list[tuple[Visit, bool]] = []  # visits still to write, oldest first, each with whether it has ended
         self._refused: tuple[float, str] | None = None  # when the database last refused a write, and why, until it takes one
         self._logged: str | None = None  # why the records could not be read, as last written to the log
@@ -381,10 +390,13 @@ class Analyzer:
                 self._write_all([])
                 return
             self._taken = shop.read_at
-        context = {"server": _known(state, "server"), "channel": _known(state, "channel"), "map": _map(_known(state, "map")),
+        context = {"server": _world(state), "channel": _known(state, "channel"), "map": _map(_known(state, "map")),
                    "character": _player(state)}
         picture = shop.read_at if value is not None and value.get("seller") else state.picture_time
         self._write_all(self.visits.see(value, context, self.clock(), picture))
+
+    def _worlds_of(self, seller: str) -> Collection[str]:
+        return asked(self.store.worlds_of, seller, refused=())
 
     def _know_world(self, server: str | None) -> None:
         """Whose prices are shown from now on: those of the world that the player is on (`server`), or, while that is not known, of the last visit that has one.
@@ -494,7 +506,7 @@ class Analyzer:
                 raise  # with it a visit was dropped for an error of its own, which nothing else would tell
             print(f"a shop visit could not be saved yet: {error}")  # to the plugin's log
         counted = asked(self.store.counts, refused=None)
-        self._know_world(None)
+        self._know_world(_world(state))
         shown = list(self._shop(state, given, good, bad))
         if self.store.unread != self._logged:
             self._logged = self.store.unread
@@ -762,17 +774,19 @@ class Analyzer:
         return numbers.read and self._agrees(numbers, row, spot)
 
     def _remember(self, visit: Visit) -> None:
-        """Asks the store what the shop's earlier visits saw: once, and again when the title or the map reads otherwise. Not while a visit that has ended
+        """Asks the store what the shop's earlier visits saw: once, and again when the title or the map reads otherwise, or when the world becomes known, which can
+        say that some of them were another shop's; until that is answered they stay. Not while a visit that has ended
         waits to be written, since it can be one of them and speak against a check. While the database cannot be read, the rows ask for a hover."""
-        shop = visit.title, visit.map
+        shop = visit.title, visit.map, visit.server
         if not visit.title or visit.checks.earlier_of == shop:
             return
-        visit.checks.earlier, visit.checks.earlier_of, visit.checks.asked = [], None, None  # those of another shop, if there were any
+        if visit.checks.earlier_of is None or visit.checks.earlier_of[:2] != shop[:2]:
+            visit.checks.earlier, visit.checks.earlier_of, visit.checks.asked = [], None, None  # those of another shop, if there were any
         if any(finished for _, finished in self._waiting):
             return
         earlier = asked(self.store.earlier, visit, refused=None)
         if earlier is not None:
-            visit.checks.earlier, visit.checks.earlier_of = earlier, shop
+            visit.checks.earlier, visit.checks.earlier_of, visit.checks.asked = earlier, shop, None
 
     @staticmethod
     def _sight(state: State, area: Area, rows: int, looked: float) -> hovers.Sight | str | None:

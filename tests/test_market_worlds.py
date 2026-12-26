@@ -6,17 +6,18 @@ from __future__ import annotations
 
 import sqlite3
 from collections import Counter
+from dataclasses import replace
 
 import pytest
 
-from leafpeek.plugin import Area
+from leafpeek.plugin import Area, Value
 from leafpeek.plugins.market_analyzer import prices
 from leafpeek.plugins.market_analyzer.page import Page
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import GONE, JOIN, LONGEST, Row, Visit, Visits
 from leafpeek.plugins.market_analyzer.worlds import Worlds, counts_for
 from test_market_analyzer import Game, row, shop
-from test_market_checks import ONE_ROW, days, kept
+from test_market_checks import ONE_ROW, Shop, days, kept
 from test_market_checks import visited as checked_on
 from test_market_page import DAY, NOW, Clock, visits_of
 from test_market_row_values import drawn_at, told
@@ -367,3 +368,151 @@ def test_without_a_known_world_the_prices_are_those_of_the_last_visit_that_has_o
     market(game.store, None, 3000, "K")  # it has none, so it does not say which
     assert of_shops(game) == ["-50%", "1,500, market sold 3,000"]
     assert game.analyzer.world == ZENITH and game.analyzer.page.world == ZENITH
+
+
+# Taking the world (criterion 11c)
+
+class World:
+    """Pictures that say on which world the player is: `world`, as the core keeps it, out of sight during play."""
+    world = None
+
+    def state(self, value, **given):
+        state = replace(super().state(value, **given), picture_time=self.now)
+        if self.world is not None:
+            state.values["server"] = Value(self.world, self.now - 3000, False)
+        return state
+
+
+class Entered(World, Game):
+    pass
+
+
+def stored(game):
+    return game.store._db.execute("select seller, server, finished from visits order by id").fetchall()
+
+
+def test_a_visit_has_the_world_that_is_out_of_sight_during_play():
+    game = Entered()
+    game.world = WINDIA
+    game.visit([row("Opal", 800)])
+    assert stored(game) == [("Seller A", WINDIA, 1)]
+
+
+def test_a_world_known_today_and_not_yesterday_goes_on_with_the_shop_s_sales():
+    game = Entered()
+    game.visit([row("Opal", 800, 5)], wait=JOIN + 1)
+    game.world = WINDIA
+    game.visit([row("Opal", 800, 2)], wait=JOIN + 1)
+    game.world = None  # started after the game again
+    game.visit([row("Opal", 800, 1)], wait=JOIN + 1)
+    assert [(s["each"], s["items"]) for s in game.store.sales("Opal")] == [(800, 3), (800, 1)]
+    game.world = ZENITH
+    game.visit([row("Opal", 800, 0, sold=True)])
+    assert len(game.store.sales("Opal")) == 2 and [server for _, server, _ in stored(game)] == [None, WINDIA, None, ZENITH]
+
+
+def test_a_world_learned_while_the_shop_is_open_keeps_its_sales_and_is_stored():
+    game = Entered()
+    game.visit([row("Opal", 800, 5)], wait=JOIN + 1)
+    for world in (None, WINDIA, None):
+        game.world = world
+        game.show(shop([row("Opal", 800, 2)]), 11)  # 11 seconds: written again each time
+    assert stored(game) == [("Seller A", None, 1), ("Seller A", WINDIA, 0)]
+    assert [(s["each"], s["items"]) for s in game.store.sales("Opal")] == [(800, 3)]
+
+
+class Travelled(World, Shop):
+    pass
+
+
+@pytest.mark.parametrize("worlds", [(None, None, WINDIA), (WINDIA, None, WINDIA), (None, WINDIA, None), (WINDIA, WINDIA, None), (None, WINDIA, WINDIA)])
+def test_the_checks_of_an_earlier_visit_stay_when_the_world_is_learned_or_lost(worlds):
+    """Yesterday's world, today's at first, and later in the same visit."""
+    shop = Travelled()
+    shop.world, *today = worlds
+    shop.come(1, "ABC", True)
+    for world in today:
+        shop.world = world
+        assert shop.come(2, "ABC", stay=True) == [1, 2, 3]
+    assert shop.rows_of("select count(*) from visits") == [(2,)]
+
+
+def test_checks_stay_while_the_database_refuses_the_question_for_the_learned_world(monkeypatch):
+    shop = Travelled()
+    shop.come(1, "ABC", True)
+    shop.come(2, "ABC", stay=True)
+    real, shop.world = shop.store.earlier, WINDIA
+
+    def refuses(visit):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(shop.store, "earlier", refuses)
+    assert shop.come(2, "ABC", stay=True) == [1, 2, 3]
+    monkeypatch.setattr(shop.store, "earlier", real)
+    assert shop.come(2, "ABC", stay=True) == [1, 2, 3]
+
+
+def test_a_check_of_the_shop_of_that_name_in_the_other_world_is_not_taken_over():
+    shop = Travelled()
+    shop.world = ZENITH
+    shop.come(1, "ABC", True)
+    assert shop.come(2, "ABC", stay=True) == [1, 2, 3]
+    shop.leave()
+    shop.world = WINDIA
+    assert shop.come(3, "ABC") == [None] * 3
+
+
+def test_a_shop_known_in_zenith_and_seen_without_a_world_asks_again_once_it_is_windia_s():
+    shop = Travelled()
+    shop.world = ZENITH
+    shop.come(1, "ABC", True)
+    shop.world = None
+    assert shop.come(2, "ABC", stay=True) == [1, 2, 3]
+    shop.world = WINDIA
+    assert shop.come(2, "ABC", stay=True) == [None] * 3
+
+
+def test_the_prices_beside_a_row_are_those_of_the_world_the_player_is_on():
+    game = Entered(now=NOW)
+    market(game.store, WINDIA, 1000)
+    market(game.store, ZENITH, 3000)
+    for world, expected in ((WINDIA, ["+50%", "1,500, market sold 1,000"]), (ZENITH, ["-50%", "1,500, market sold 3,000"]), (WINDIA, ["+50%", "1,500, market sold 1,000"])):
+        game.world = world  # no time passes, so what is kept would still count
+        assert of_shops(game) == expected
+        assert [one["sold"].price for one in game.analyzer._page["rows"]] == [1000 if world == WINDIA else 3000]
+        assert game.analyzer.low("Opal", None).price == (1000 if world == WINDIA else 3000)
+
+
+def test_the_page_forgets_the_shop_of_the_other_world_and_its_prices():
+    game = Entered(now=NOW)
+    market(game.store, WINDIA, 1000)
+    market(game.store, ZENITH, 3000)
+    game.world = WINDIA
+    of_shops(game)
+    assert "1000" in str(game.page()[3])
+    game.world = ZENITH
+    game.show(None)
+    assert game.analyzer._page["open"] is False and "1000" not in str(game.page()[3])
+
+
+def test_the_groups_of_equipment_have_the_prices_of_the_world_the_player_is_on():
+    store = visits_of((1, "aB", (1, 2)), (2, "aB", (1, 2), {"seller": "Seller E"})).store
+    given_worlds(store, WINDIA, ZENITH)
+    game = Entered(store, now=3 * DAY)
+    found = {}
+    for world in (WINDIA, ZENITH, WINDIA):
+        game.world = world
+        game.show(None)
+        some = {group: game.analyzer.group(group, None) for group in game.analyzer.page.checked("Blue Avenger").groups if group is not None}
+        assert some and found.setdefault(world, some) == some
+    seen_at = [{few.seen for prices_of in found[world].values() for few in prices_of.few if few is not None} for world in (WINDIA, ZENITH)]
+    assert seen_at[0] and seen_at[1] and not seen_at[0] & seen_at[1]
+
+
+def test_while_the_records_cannot_be_read_the_world_stays():
+    game = Entered(now=NOW)
+    market(game.store, WINDIA, 1000)
+    game.show(None)
+    game.store.unread, game.store._unread_since = "database is locked", game.now
+    game.show(None)
+    assert game.analyzer.world == WINDIA
