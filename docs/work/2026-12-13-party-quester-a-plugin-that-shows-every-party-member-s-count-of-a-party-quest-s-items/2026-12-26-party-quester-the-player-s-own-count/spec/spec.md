@@ -1,6 +1,6 @@
 # Spec: Party Quester, the player's own count
 
-Revised on 2026-12-26 after two reviews. It rests on the cuts of the three captures (`tests/fixtures/windows/party-quest/`). Paths of code are from the repository's top. **Players get this only together with part B.**
+Revised on 2026-12-26 after three reviews. It rests on the cuts of the three captures (`tests/fixtures/windows/party-quest/`). Paths of code are from the repository's top. **Players get this only together with part B.**
 
 ## Capability changes
 
@@ -25,7 +25,7 @@ A party quest's stage asks for items, and LeafPeek cannot say how many the playe
 
 **The map does not settle the name.** "Light for the Road" comes right before the quest that sends the party down this road, so a player can well carry Pollen there.
 
-**OSMS's data has no stages and no numbers needed.**
+**OSMS's data has no stages, and does not say how many a stage needs.** So the card does not say it either.
 
 ### What was measured for the pictures
 
@@ -56,6 +56,7 @@ OSMS's icon, drawn over an empty slot, was compared with the picture in the game
 ## Non-goals
 
 - Anything sent anywhere, other members' counts and a total (part B).
+- How many a stage needs. In Kerning City each member needs a different number of Coupons, and no source that we may use has any of the numbers.
 - Counting on from the game's messages. No picture shows one for a quest's item, and they tell nothing of what was handed over.
 - **A helper for covered slots.** This plugin draws no slot. The helper goes to the item on market values beside the inventory (decided on 2026-12-26).
 - The minimap's title on Forgotten Hollow's maps: the branch `minimap-wreath`.
@@ -69,11 +70,18 @@ OSMS's icon, drawn over an empty slot, was compared with the picture in the game
 - **`could_be`:** the names it can have. Empty for every other slot.
 - **`count`:** its number, read by the rules for a named slot.
 
-**The mouse on it gives it its name,** as today in LeafPeek's own pictures (`leafpeek/engine/learning.py:177`). New is the same for a browser's: the slot under the mouse, by the description's place, gets the description's name when
+**The mouse on it gives it its name,** as today in LeafPeek's own pictures (`leafpeek/engine/learning.py`, `_under_mouse`). New is the same for a browser's: the slot under the mouse, by the description's place, gets the description's name when
 
-- the description's name is one of its `could_be`,
+- the description's name is one of the names it can have, now or in the last look in which nothing covered it,
 - no other slot fits, and the description was not moved from the picture's edge,
+- **no slot under either of the two points is unread:** covered, and not seen uncovered since the tab was opened,
 - and two new pictures in a row say so. So the mouse has to rest for about a second.
+
+**Why the last uncovered look:** the pointing hand hides the item that it should confirm. In the cut `-174125` 36 of its pixels are off, where 30 is the limit, so it has no `could_be`.
+
+**Why no unread slot:** a description does not say whether the mouse is at one point or 24 rows higher (`hovered_points`). With the Dust hidden by the hand, a Glowing Pollen in the slot above would be the only one that fits, and be called Dust. The same rule goes into LeafPeek's own pictures.
+
+**What was seen uncovered is forgotten** when the window closes or another tab opens, and for the covered slots when several slots show another item than before, as after scrolling.
 
 **The pictures that come with LeafPeek:** Glowing Dust's from the cut `-174140`, with its number cleared as for other pictures. Coupon's and Pass's from OSMS's icons, at each place in the range above. The places of one item count as one item when a browser's picture is compared.
 
@@ -99,6 +107,7 @@ OSMS's icon, drawn over an empty slot, was compared with the picture in the game
 
 - when the place is empty or shows something else;
 - **when its number and another place that can be the item have both changed** since the last look in which both read. That is what swapping or sorting dust and Pollen looks like;
+- **when several places show another item at once,** which is what sorting looks like. In a tab that scrolls it can bring a look-alike from out of sight onto the confirmed place. Two changes count as at once when they can have happened between the same two looks. What changed while the window was closed does not count, since nothing can be sorted then;
 - **when the part comes back into sight,** after closing, scrolling or another tab, and another place that can be the item is there, or was there before.
 
 **Everything ends, numbers too,** when the player leaves the quest's maps (80000000 to 80000600 and 80004000 to 80004900), with another character, and with the run.
@@ -109,11 +118,13 @@ OSMS's icon, drawn over an empty slot, was compared with the picture in the game
 
 Whoever hands everything over has an empty slot. The number is 0 when, in one look, the whole tab is in sight (`inventory_part` is `"whole"`) and each slot is empty, has another item's name, or has a `could_be` without the item. A slot without a name and without `could_be` prevents it. The 0 ends as soon as a slot can be the item.
 
-**In a tab that scrolls there is no 0,** only no number.
+**In a tab that scrolls there is no 0,** only no number. On the site a 0 is rare: one item whose picture LeafPeek does not know prevents it, and it knows about 40 of the 435 Etc items. The button "I have none" is for that.
 
 ### What the player types
 
-On the plugin's web page the player can type, for each item of the stage, the number held and how many are needed. Neither is a setting, and neither is kept: **both end where the confirmed places all end.** The next number that is read takes the place of the one typed.
+On the plugin's web page the player can type, for each item of the stage, the number held. It is no setting and is not kept: **it ends where the confirmed places all end.** The next number that is read takes the place of the one typed.
+
+**The button "I have none"** beside it, and on the card while it asks, is the same as typing 0. It is for whoever handed everything over, and for a leader without Coupons.
 
 This is the way for whoever's game is not read, such as from a browser with the game at normal size. No map reads there, so the page then offers all three items.
 
@@ -131,8 +142,24 @@ This is the way for whoever's game is not read, such as from a browser with the 
 | Another place in the same part looks the same | also `Another item looks the same. Point at it too` |
 
 - **The card claims nothing about the stage.** The player still held 2 after it was cleared.
-- **With a number needed** the card says `12 of 25`. None comes with LeafPeek, since no source that we may use has one.
 - **On other maps** the panel is empty, so there is no card and no chip (`leafpeek/host/screen.py:442`). The web page names the stages where the card appears.
+
+### What part B gets
+
+The plugin's `data`, which the page gets with each view, holds this and nothing else:
+
+```json
+{"party_quest": {"asked": [4001024], "counts": [
+  {"item": 4001024, "name": "Glowing Dust", "count": 12, "age": 40, "how": "read", "at_least": true},
+  {"item": 4001001, "name": "Coupon", "count": null, "age": null, "how": null, "at_least": false},
+  {"item": 4001002, "name": "Pass", "count": null, "age": null, "how": null, "at_least": false}]}}
+```
+
+- **`counts`** always has the three items, in this order. `count` null means "none": there is no number.
+- **`age`** is in whole seconds, 0 for a number that reads now. The view has no clock, so the plugin works it out.
+- **`how`** is `read` or `typed`.
+- **`at_least`** is true while the card says "Another item looks the same": the player may hold more.
+- **`asked`** has the items of the stage in sight, is empty on every other map, and null while no map was read.
 
 The plugin names `inventory`, `inventory_part`, `shop` and `descriptions` in `reads`. It is off until part B is there, and on at first from then on.
 
@@ -172,9 +199,13 @@ Tests use the cuts, OSMS's IDs, and pictures that they make.
 15. **The 0:** in a whole tab where the last dust is gone, the card says 0. With one slot covered, one that can be dust, one without name and `could_be`, or a tab that scrolls, it has no number. When a slot that can be dust appears, the 0 goes.
 16. A description at the edge that names the item, or a look-alike, gives the sentence about the edge.
 17. A typed 7 shows as typed with its age, until a number is read. Anything but a whole number from 0 to 9,999 is refused with a line that says so.
-18. On each map of the table without a card the panel has no parts. After leaving the quest's maps, with another character, and in a new run, no number is there, read, typed or needed.
+18. On each map of the table without a card the panel has no parts. After leaving the quest's maps, with another character, and in a new run, no number is there, read or typed.
 19. Without Coupon's and Pass's pictures, their slots give no name, no 0 and no wrong number, and typing works.
 20. Drawn titles of 80000000 read as that map with both sets of letters.
+21. **The hand drawn over the item:** in pictures of the game and of a browser, with the mouse on Dust that was seen uncovered before, that slot gets the name. With the tab opened under the hand, and a Pollen under the higher point, neither slot gets a name.
+22. **Sorting in a tab that scrolls:** when two or more places show another item at once, the card asks again, also when the confirmed place still can be the item.
+23. `data` holds what "What part B gets" says, in each state, and `at_least` is true exactly while the card says that another item looks the same.
+24. "I have none" gives a typed 0.
 
 Run against the code of today: 20 holds. 4 and 5 guard what holds. The others fail, or have no plugin to test.
 
@@ -183,5 +214,6 @@ Run against the code of today: 20 holds. 4 and 5 guard what holds. The others fa
 - **Two wrong numbers stay possible.** With the window closed, all dust goes, and Pollen that was never in sight comes to lie at the same place. Or dust and Pollen are swapped while both have the same number. Only pointing afresh each time would prevent it, and make the card useless.
 - **Two stacks that are never in sight together are not added.** The card then shows the one pointed at last.
 - **Whoever carries a look-alike points often:** after each opening of the inventory.
+- **Two new kinds of items picked up between two looks** count as several changes at once, so the card asks again.
 - **Leaving the stage goes unnoticed** where the next map's name does not read. The card then stays, with its age growing.
 - **The three pictures are the game's artwork,** as the 100 that LeafPeek ships already. Two would come from OSMS's files.
