@@ -1569,6 +1569,17 @@ identifier.
   again fit into 5 seconds. A minimized window does not end the world, and its time does not count for it. A picture that a browser's page sends again counts, since the page cannot tell a game that stands still from a share that stalls: a world chosen during a stall can go unnoticed. A picture sent in parts counts only when it shows the status bar, since it can show none of these screens.
 - **At 2560 × 1440** the picture can be a whole screen on which the game draws at another size, where these screens would not be recognised. So there the world ends too when pictures come, but for more than 5 seconds none shows the
   game's status bar or a screen before play, or for more than 2.5 after a screen before play. Before play a channel known from 1366 × 768 ends with the first such picture; in play the rules below hold.
+- **The Cash Shop** has no status bar, and no other world can be entered from it (decided 2026-12-26; `leafpeek/builtin/cash_shop.py`). So at 2560 × 1440 its own screen is recognised, and in play each new picture of it begins the 5 seconds anew, if they are not over yet.
+  One sent again does not: a browser's share that stalls repeats the shop while the player can log in to another world.
+  Keeping the world on any unknown screen was ruled out: the size can be changed in play and on the screens before it, though not in the Cash Shop (the owner, 2026-12-26; full screen is not known), so a login could pass unseen. Of 5,000 made-up evenings such a rule gave a wrong world in 81.
+  - **Its marks** are the headings "Preview", "Cash Inventory" and "Item Inventory" and the tab "CART", each compared in grey at its one place. Three of the four must reach 0.8. The recorded ones reach 0.889 or more in every form in which a browser's picture can come. In 7,763 other
+    recorded pictures the best single one reached 0.412 and the third best 0.135. The corner of the book there is no mark, since the screens before play show a book too.
+  - **It is looked for** only in a whole picture at 2560 × 1440 with neither the status bar nor the book, while a world is known; that takes 0.1 ms. At 1366 × 768 there is no such limit to begin anew. Where the game is drawn smaller inside the picture it is not recognised, and the 5 seconds run.
+  - **Missing pictures** and the channel have their rules as before. So more than 1.25 seconds without a picture, later than 5 seconds after the last status bar, still ends the world there. So does a shop that stands still for more than 5 seconds, and one in pictures sent in parts, of which whole ones come 2 seconds apart.
+  - **Tried** with 120,000 made-up evenings with visits, logins from the shop and changes of size: in 60,000 without a stalling share 11 with a wrong world, none in play; in 60,000 with stalls of up to a minute 243, of them 131 in play. Both are as many as without the rule.
+    A rule that also takes repeated pictures gave 280, of them 160 in play. Only one visit was ever recorded.
+  - **A limit:** a share that stalls after the visit, on a picture of the status bar, keeps the world while the player logs in to another one, as it does without a visit. Before, the visit had ended the world already. In evenings with a visit before each logout and stalls
+    of up to a minute, 23 of 20,000 had a wrong world, against 21 without the rule; without stalls none.
 - **A sign that cannot be told,** as while the screen fades to black, ends only a choice that is not made yet. No other world can be chosen without the channels' scroll in sight.
 - **`server` and `channel` are offered** in the state's values. The world is never visible; the channel is while the window shows it.
 
@@ -1577,8 +1588,8 @@ identifier.
 Each picture is a look when it shows the status bar's place. It is **bright** when at least 50 pixels of the 60 rows at the bottom are 240 or more, and otherwise **dark**. Among the stored pictures with a status bar 7,612 are bright, with 544 such pixels or more, and the fading ones have none. No picture, one sent again and one sent in parts without the status bar are no look.
 
 1. **After a dark one** the channel stays only if the map's name is another one than before. The same name, or none on either side, ends it. When a fade has just begun, the picture can still count as bright while no name reads: then the name of the look before it counts, if that was bright too and at most 0.5 seconds earlier. It is never handed on further.
-2. **More than 1.25 seconds between two looks** end it. A change is dark for 1.52 seconds or more, so one cannot pass unseen in less.
-3. **More than 1.5 seconds since the game was last seen bright** end it. The recorded changes took 2.02 and 2.03 seconds from bright to bright, and ten portals 1.00 to 1.37. Without this rule a portal and a change beside it look like one portal.
+2. **More than 1.25 seconds between two looks** end it. A change is dark for 1.32 seconds or more (1.52 on a Mac), so one cannot pass unseen in less.
+3. **More than 1.5 seconds since the game was last seen bright** end it. The recorded changes took 2.02 and 2.03 seconds from bright to bright on a Mac, and 2.11, 2.11 and 1.85 on Windows at 2560 × 1440, and ten portals 1.00 to 1.37. Without this rule a portal and a change beside it look like one portal.
 4. **The window** sets it, and the world too.
 
 **Before play is seen to begin,** the channel of the login ends after more than 1.75 seconds without a new picture, and after more than 2.5 without a screen before play. The first is for a browser's share that stalls and sends its last picture again, the second for a covered status bar. The world has limits of its own, above.
