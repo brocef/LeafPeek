@@ -178,7 +178,7 @@ def test_the_labels_from_the_page_are_those_of_the_row_as_it_was_last_read():
 
 def test_with_no_row_read_a_description_must_say_why():
     """Criterion 11: over all rows with the mouse on the first one, and not with nothing that covers them, or with a description that opens further down."""
-    for hover, there in ((mouse(0), True), (None, False), (mouse(2), False)):
+    for hover, there in ((mouse(0, name="Opal"), True), (None, False), (mouse(2, name="Opal"), False)):
         game = Play()
         before = forgetful(game, bar=MIDDLE)
         drawn = look(game, [None] * 6, bar=MIDDLE, hover=hover)
@@ -192,7 +192,7 @@ def test_none_while_the_list_may_have_moved(rows, bar):
     forgetful(game, bar=MIDDLE)
     drawn = beside(look(game, rows, bar=bar))
     assert not any("902" in text or "903" in text for texts in drawn for text in texts)
-    assert drawn[2] == drawn[3] == ["?"]
+    assert drawn[2] == drawn[3] == (["?"] if bar is TOP else [])  # with the bar unread it can be the list's last page
 
 
 @pytest.mark.parametrize("between", [
@@ -261,3 +261,110 @@ def test_the_verdict_never_takes_its_price_from_the_page_s_memory():
         assert unknown(drawn) == []
         seen.append(any("to make from a clean one" in text for text in panel(drawn)))
     assert seen == [True, False]
+
+
+# A row that was taken out while it was covered
+
+SIX = [row(name, 401 + n) for n, name in enumerate(("Opal", "Leaf", "Red Potion", "Garnet", "Topaz", "Amethyst"))]
+
+
+def pointed(k, name, **given):
+    """The open description of an item that is no equipment, with the pointer's hand on row k."""
+    return {**mouse(k, name=name, stats=None), "mouse": [50, 156 + 40 * k + 10], **given}
+
+
+@pytest.mark.parametrize("seller", ["Seller D", ME])
+@pytest.mark.parametrize("bar, there", [(TOP, range(1, 6)), (WHOLE, [1])])  # a list that can end has a row where the description says so
+@pytest.mark.parametrize("forgets", [False, True])  # whether the overlay's own memory has the rows, or only the page's
+def test_a_description_of_another_item_takes_the_labels_of_its_row_and_of_those_below(forgets, bar, there, seller):
+    """Criterion 17."""
+    game = Play()
+    before = beside(look(game, SIX, bar=bar, seller=seller))
+    if forgets:
+        look(game, under(SIX, 2, 3), bar=HIDDEN, seller=seller, times=1)
+    left = [*SIX[:1], *SIX[2:]]
+    assert beside(look(game, under(SIX, 1, 2, 3, 4, 5), hover=pointed(1, "Leaf"), bar=bar, seller=seller, times=1)) == before
+    for name, times in (("Red Potion", 1), ("Red Potion", 3), ("Leaf", 1), (None, 1)):  # nothing brings them back
+        drawn = look(game, [SIX[0], *[None] * 5], hover=pointed(1, name), bar=bar, seller=seller, times=times)
+        assert beside(drawn)[0] == before[0] and not any(text != "?" for texts in beside(drawn)[1:] for text in texts)
+        if times == 3:
+            assert unknown(drawn) == list(there)
+    assert unknown(look(game, left + ([row("Leaf", 9)] if bar is TOP else []), bar=bar, seller=seller, times=1)) == []
+
+
+def test_with_the_mouse_on_the_first_row_all_labels_go():
+    """Criterion 17: no row reads then."""
+    game = Play()
+    look(game, SIX, bar=TOP)
+    assert unknown(look(game, [None] * 6, hover=pointed(0, "Leaf"), bar=TOP)) == list(range(6))
+
+
+@pytest.mark.parametrize("name, given, rows", [
+    ("Blue Avenger", {"improved": 1, "gender": "F"}, [avenger(), *SIX[1:]]),  # its number and gender stand beside its name
+    ("Blue Avenger", {}, [row("Blue Av...", 5, category="Equip"), *SIX[1:]]),  # a name that the shop shortens
+    ("Blue Aven", {}, [avenger(), *SIX[1:]]), (None, {"stats": mouse(1)["stats"]}, SIX),  # one that reads in part, or not
+    ("Garnet", {"mouse": None}, SIX), ("Garnet", {"mouse": None, "at_edge": True}, SIX)])  # it is not certain where the mouse is
+def test_a_right_label_never_goes_for_a_description_that_is_not_certain(name, given, rows):
+    """Criterion 18."""
+    game = Play()
+    rows = [rows[1], rows[0], *rows[2:]]  # the row in question is the second one
+    before = beside(look(game, rows, bar=TOP))
+    assert beside(look(game, [rows[0], *[None] * 5], hover=pointed(1, name, **given), bar=TOP)) == before
+
+
+def test_a_description_left_over_from_the_page_before_takes_no_label():
+    """Criterion 18."""
+    game = Play()
+    before = beside(look(game, SIX, bar=TOP))
+    look(game, [OTHER_PAGE[0], *[None] * 5], hover=pointed(1, "Diamond"), bar=MIDDLE)
+    look(game, SIX, hover=pointed(1, "Diamond"), bar=TOP, times=1)
+    assert beside(look(game, [SIX[0], *[None] * 5], hover=pointed(1, "Diamond"), bar=TOP)) == before
+
+
+# What the review of round 2 found besides
+
+@pytest.mark.parametrize("hand", [False, True])
+@pytest.mark.parametrize("maker", [False, True])
+@pytest.mark.parametrize("into", [0, 10, 30, 33, 34, 35])
+def test_all_labels_stay_with_the_mouse_at_any_height_of_the_first_row(into, maker, hand):
+    """Criterion 19: also on its last pixels, with a line naming the piece's maker, which puts the description lower."""
+    game = Play()
+    rows = [avenger(), *ROWS[1:]]
+    before = beside(look(game, rows, bar=TOP))
+    hover = mouse(0, into, maker=maker)
+    assert beside(look(game, [None] * 6, hover={**hover, "mouse": [50, 156 + into]} if hand else hover, bar=TOP)) == before
+
+
+@pytest.mark.parametrize("hover, whole", [
+    ({"stats": None}, None), ({"name": "New Hat"}, None), ({"name": "New Hat"}, "with its stats")])  # known for a piece by its name, or by its stats alone
+def test_the_line_with_the_maker_is_allowed_for_with_every_piece_of_equipment(hover, whole):
+    """Criterion 19."""
+    game = Play()
+    rows, hover = [{**avenger(), "name": hover.get("name", "Blue Avenger")}, *ROWS[1:]], {**mouse(0, 34, maker=True), **hover}
+    before = beside(look(game, rows, bar=TOP))
+    found = None if whole is None else ({**hover, "equipment": {}, "stats": None},)
+    assert beside(look(game, [None] * 6, hover=hover, whole=found, bar=TOP)) == before
+
+
+def test_the_place_of_another_item_s_description_or_of_one_further_down_explains_no_unread_list():
+    """Criterion 19: such an item has no maker's line, and with the mouse on the second row the first one should read."""
+    for hover in ({**mouse(1, 18, name="Opal", stats=None)}, {**mouse(1, 18), "mouse": [50, 156 + 40 + 18]}, mouse(1, 22)):
+        game = Play()
+        look(game, [ROWS[0], avenger() if hover["name"] == "Blue Avenger" else ROWS[1], *ROWS[2:]], bar=TOP)
+        assert unknown(look(game, [None] * 6, hover=hover, bar=TOP)) == list(range(6))
+
+
+@pytest.mark.parametrize("seller, bar", [("Seller D", HIDDEN), (None, END)])
+def test_no_question_mark_past_the_end_of_a_page_that_is_not_certain(seller, bar):
+    """Criterion 20: the page's memory has six rows, but of the page before, or of a shop that can be another one."""
+    game = Play()
+    forgetful(game, bar=END if seller is None else TOP)
+    assert unknown(look(game, [ROWS[0], *[None] * 5], bar=bar, seller=seller)) == []
+
+
+def test_two_pictures_without_the_scroll_bar_keep_no_covered_row():
+    """Criterion 21: the page can have been turned between the two, to one with an alike row."""
+    game = Play()
+    look(game, ROWS, bar=HIDDEN, times=1)
+    drawn = beside(look(game, [ROWS[0], *[None] * 5], bar=HIDDEN, times=1))
+    assert drawn[0] and drawn[1:] == [[]] * 5

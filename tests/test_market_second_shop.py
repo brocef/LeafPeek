@@ -8,7 +8,7 @@ import pytest
 
 from leafpeek.plugin import Row as PanelRow
 from leafpeek.plugin import Text
-from test_market_analyzer import Game, row, shop, traded
+from test_market_analyzer import WHOLE, Game, row, shop, traded
 
 TITLE = "Made-up wares"  # `shop`'s own
 FIRST = [row("Opal", 900, 5), row("Garnet", 700, 3), row("Topaz", 400, 2)]
@@ -71,10 +71,10 @@ def test_nothing_of_a_second_shop_is_stored_under_the_first(title):
 def test_the_mouse_over_the_seller_s_name_changes_nothing(title, rows):
     """The purpose of the open visit's name: the panel and the labels stay, and the visit goes on when the name is read again."""
     game = _game()
-    before = _said(game.show(shop(FIRST, "Seller A")))
+    before = _said(game.show({**shop(FIRST, "Seller A"), **WHOLE}))
     visit = game.analyzer.visits.open
     assert before[0].startswith("Seller A's shop") and before[1] == ["-10%"]
-    assert _said(game.show(shop(rows, None, title=title))) == before
+    assert _said(game.show({**shop(rows, None, title=title), **WHOLE})) == before
     game.show(shop(FIRST, "Seller A"))
     assert game.analyzer.visits.open is visit
 

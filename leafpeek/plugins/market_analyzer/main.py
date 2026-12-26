@@ -186,22 +186,36 @@ def _all_covered(state: State, shop: Area, key: tuple, picture: Sequence[tuple[S
 
 
 def _description_over_all(state: State, shop: Area) -> bool:
-    """Whether an open description explains why no row reads. One that opens further down does not explain why the rows above it are unread. Where its name does not
-    read, `descriptions` has no value and `equipment_numbers` still says where it is."""
+    """Whether an open description explains why no row reads. One that opens further down does not explain why the rows above it are unread, unless it is that much
+    lower for a line naming a piece's maker, which is not read, with the mouse on the first row. Where its name does not read, `descriptions` has no value and
+    `equipment_numbers` still says where it is, and where the pointer's hand is."""
     area = state.areas.get("descriptions")
-    found = next((value.value for name in ("descriptions", "equipment_numbers") if (value := state.values.get(name)) is not None and value.visible and value.value), ())
-    third = shop.y + (player_shop.ROW_PLACE[1] + 2 * player_shop.PITCH) * shop.scale
-    return area is not None and any(area.y + (one["place"][1] - ABOVE) * area.scale < third for one in found if isinstance(one, Mapping) and one.get("place"))
+    whole, numbers = (value.value if (value := state.values.get(name)) is not None and value.visible and value.value else () for name in ("descriptions", "equipment_numbers"))
+    placed = [one for one in whole or numbers if isinstance(one, Mapping) and one.get("place")]
+    if area is None or not placed:
+        return False
+    end = shop.y + (player_shop.ROW_PLACE[1] + 2 * player_shop.PITCH) * shop.scale
+    if any(area.y + (one["place"][1] - ABOVE) * area.scale < end for one in placed):
+        return True
+    first = placed[0]  # the item under the mouse
+    name, mouse = first.get("name") or "", next((one.get("mouse") for one in numbers if tuple(one["place"][:2]) == tuple(first["place"][:2])), None)
+    if name and first.get("stats") is None and first.get("equipment") is None and not prices.may_be_equipment(name):
+        return False
+    point = hovered_points(_Placed(first["place"]))[1] if mouse is None else mouse
+    return area.y + point[1] * area.scale < shop.y + (player_shop.ROW_PLACE[1] + player_shop.ROW_PLACE[3]) * shop.scale
 
 
-def _there(value: Mapping[str, Any], judged: Sequence[tuple[ShopRow | None, Any]], known: Sequence[RememberedRow]) -> int:
+def _there(value: Mapping[str, Any], judged: Sequence[tuple[ShopRow | None, Any]], shown: RememberedShop) -> int:
     """How many places of the list in sight surely hold a row, read or not. A covered place past the list's end looks like a covered row. But a list has no empty
-    place between its rows, so all above a row that is there are there too: one that is read or remembered, here or on the page (`known`), or that is in plain view and
-    does not read. Where the list goes on below, every place is filled."""
+    place between its rows, so all above a row that is there are there too: one that is read or remembered, here or on the page (`shown`), that is under the mouse, or that
+    is in plain view and does not read. Where the list goes on below, every place is filled. While the scroll bar or the seller does not read, the page's rows can be
+    those of another page or shop, and say nothing of this one."""
     if value.get("last_row_visible") is False:
         return len(judged)
+    known = shown.rows if value.get("seller") and value.get("last_row_visible") is not None else ()
     in_view = [k for k, hidden in enumerate(value.get("covered") or ()) if hidden is False]
-    return max([0, *(k + 1 for k, (row, _) in enumerate(judged) if row is not None), *(k + 1 for k in in_view), *(k + 1 for k, one in enumerate(known) if one.entry is not None)])
+    under = [] if shown.under_mouse is None else [shown.under_mouse]
+    return 1 + max([-1, *(k for k, (row, _) in enumerate(judged) if row is not None), *in_view, *under, *(k for k, one in enumerate(known) if one.entry is not None)])
 
 
 def _same(a: ShopRow, b: ShopRow) -> bool:
@@ -539,6 +553,8 @@ class Analyzer:
         # A scroll bar unread in either picture counts as a move: its labels are drawn unmarked, so the rule must be strict on
         # what says where the list is (only shifts that compare nothing are not counted any more).
         key = (seller, *(shop.value.get(name) for name in ("first_row_visible", "last_row_visible", "scroll_position")))
+        if memory is not None and self.shown.moved_from is not None:  # the item under the mouse says that the list changed there
+            memory = covered.Memory(memory.key, [(None if k >= self.shown.moved_from else row, place, when) for k, (row, place, when) in enumerate(memory.places)])
         if _all_covered(state, area, key, picture, memory):
             self._memory, merged = memory, [(row, place, when, row is not None) for row, place, when in memory.places]
         else:
@@ -585,14 +601,14 @@ class Analyzer:
     def _from_page(self, state: State, area: Area, key: tuple, judged: Sequence[tuple[ShopRow | None, Any]], some_read: bool) -> list[tuple[ShopRow | None, Any]]:
         """The rows, and in the place of each that is not known the one that the page's memory has there. A price beside a wrong row is worse than none, so only while the
         scroll bar reads and names the page that the row was read on, by the bar too, and only while nothing says that this page, or the shop, was left since. Where no row reads now, an open description must explain it."""
-        if None in key or not self.slots.read or self.shown.page != self.slots.page or not (some_read or _description_over_all(state, area)):
+        if None in key or not (some_read or _description_over_all(state, area)):
             return list(judged)
         sure = {k: one.entry for k, one in enumerate(self.shown.rows) if one.entry is not None and one.by_bar and not one.left}
         return [(row_of(sure[k]), sure[k].get("place")) if row is None and k in sure else (row, place) for k, (row, place) in enumerate(judged)]
 
     def _follow_not_known(self, state: State, value: Mapping[str, Any], judged: Sequence[tuple[ShopRow | None, Any]], before: Mapping[int, float]) -> None:
         """Notes since when each row that is surely there has not been known."""
-        self._not_known = {k: before.get(k, state.time) for k, (row, _) in enumerate(judged[:_there(value, judged, self.shown.rows)]) if row is None}
+        self._not_known = {k: before.get(k, state.time) for k, (row, _) in enumerate(judged[:_there(value, judged, self.shown)]) if row is None}
 
     @staticmethod
     def _under_dialog(state: State, value: Mapping[str, Any]) -> bool:

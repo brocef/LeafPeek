@@ -21,6 +21,9 @@ The rule. A player's shop shows six places, and its scroll bar turns whole pages
 5. **Rows that fit no page** are a new page without a name. It gets one from a picture in which the bar reads together with one of these rows.
 6. **A row that reads otherwise on the page that the bar names,** one past the list's end, or a list that ends before a row it had: a row was taken out or put
    in, and every page is forgotten. `ShopSlots` says it too where the bar shows that the list has another length.
+7. **The item under the mouse is not the row remembered there,** which is covered: the same, so that row, those below it and every other page are forgotten
+   (`moved_from`). Only what is certain counts: the page, which one row the mouse is on, a name that the tables have and that is no longer or shorter form of the
+   row's, a description that is not left over from the page before, and no unread row well above it, where another window of the game may lie.
 
 In doubt nothing old is shown, and nothing is forgotten: the next sign brings it back. A row is the same by item, price and bundle; its count may fall, and it
 may sell. A row of a page that was left says so (`left`) until it is read again: it can have changed. The shop is closed, and all is forgotten, once it was out of
@@ -39,6 +42,7 @@ from typing import Any
 from leafpeek.builtin.descriptions import hovered_points
 from leafpeek.builtin.player_shop import PITCH, ROW_PLACE, ROWS
 from leafpeek.helpers.shop_slots import BOTTOM, TOP, ShopSlots
+from leafpeek.tables import items
 
 GONE = 2.0  # seconds without the shop, and two pictures, after which it is closed: as the Market Analyzer ends a visit
 TRUSTED = 60.0  # seconds since a page was last read for which one row that agrees brings back all of it (decided 2026-12-24)
@@ -141,9 +145,18 @@ def _named(row: Mapping[str, Any], name: str) -> bool:
     return shown == name or (shown.endswith("...") and name.startswith(shown[:-3]))
 
 
+def _another(row: Mapping[str, Any], name: str) -> bool:
+    """Whether a row is surely not of the item that a description names. A name that the tables do not have can be misread, and one that only begins as the other
+    does can be read in part."""
+    shown = (row.get("name") or "").removesuffix("...")
+    return items.known(name) and not name.startswith(shown) and not shown.startswith(name)
+
+
 class RememberedShop:
     """Follows the open player's shop, state by state. `rows` are its places as they can be shown now, `page` where the list stands, by `ShopSlots`' names, and
-    `pages` how many pages it has; each is None while not known."""
+    `pages` how many pages it has; each is None while not known. `under_mouse` is the place of the row whose description is open, where that is certain, and
+    `moved_from` the first place whose remembered row that description took away in the last picture: what else remembers the list must forget the covered rows from
+    there on too. Both count from 0 and are None otherwise."""
 
     def __init__(self) -> None:
         self._slots = ShopSlots()  # says when the bar shows another list; it is given only what is certain
@@ -157,6 +170,10 @@ class RememberedShop:
         self._title: str | None = None
         self.rows: tuple[RememberedRow, ...] = ()
         self.page: str | None = None
+        self.under_mouse: int | None = None
+        self.moved_from: int | None = None
+        # The last picture's certain page and the item named then, the page over which that description opened, and in how many pictures of it since
+        self._told: tuple[str | None, str | None, str | None, int] = None, None, None, 0
         self._begin_anew()
 
     def _begin_anew(self) -> None:
@@ -236,6 +253,12 @@ class RememberedShop:
             if shown:
                 page.leave()
                 known = {**page.rows, **page.spoken_for(read, looked)}
+        self._hear(state, looked, page if shown and learns else None, read, len(rows))
+        if self.moved_from is not None:
+            self._pages, self._loose = {page.name: page}, None
+            for kept in (page.rows, page.waiting):
+                for k in [k for k in kept if k >= self.moved_from and k not in read]:
+                    del kept[k]
         if not seller:
             self._stayed = False  # the next picture can be of another shop with the same title
         self._cover(read, state.time, page if learns else None)
@@ -326,16 +349,39 @@ class RememberedShop:
         page = self._now
         return page.name if page is not None and read and page.agree(read) == read.keys() and not page.differs(read, places) else None
 
-    def _under_mouse(self, state: Any, looked: float) -> bool:
-        """Whether the item under the mouse is the row remembered there on the last page, which has it once, and on no other page has it there."""
+    def _hear(self, state: Any, looked: float, page: _Page | None, read: Mapping[int, tuple], length: int) -> None:
+        """Works out `under_mouse` and `moved_from`. `page` is the one in sight, None where that is not certain."""
+        self.under_mouse = self.moved_from = None
+        name, places = self._hovered(state, looked)
+        before, item, over, times = self._told
+        where = None if page is None else page.name
+        if name != item:  # a page turned under the mouse leaves its description for a moment, so the first picture of another page says nothing yet
+            over, times = where, 0 if name is None or where is None else 2 if where == before else 1
+        else:
+            over = over or where
+            times = times + 1 if name is not None and where is not None and where == over else 0
+        self._told = where, name, over, times
+        if times < 2 or len(places) != 1:
+            return
+        k, = places
+        if k >= length or not read.keys() >= set(range(k - 1)):  # it is of no row, or another window may lie there
+            return
+        every = page.all
+        if k in read or k not in every or not _another(every[k].entry, name):
+            self.under_mouse = k if k not in read or _named(every[k].entry, name) else None
+            return
+        self.under_mouse, self.moved_from = k, k - 1 if k and k - 1 not in read else k  # the one above can be the one that is gone
+
+    @staticmethod
+    def _hovered(state: Any, looked: float) -> tuple[str | None, set[int]]:
+        """The name of the item under the mouse in this picture, and the places of the list that the mouse can be on. None and none where that is not told."""
         found, box, shop = state.values.get("equipment_numbers"), state.areas.get("descriptions"), state.areas.get("player_shop")
-        if (self._now is None or not self._stayed or box is None or shop is None or found is None or not found.visible or not found.value
-                or state.looked_at("equipment_numbers") < looked):
-            return False
+        if box is None or shop is None or found is None or not found.visible or not found.value or state.looked_at("equipment_numbers") < looked:
+            return None, set()
         one = found.value[0]
         name, mouse = one.get("name"), one.get("mouse")
         if not name or (mouse is None and one.get("at_edge", True)):
-            return False
+            return name or None, set()
         x, y, width, height = ROW_PLACE
         under = set()
         for across, down in hovered_points(SimpleNamespace(place=one["place"])) if mouse is None else (mouse,):
@@ -343,6 +389,13 @@ class RememberedShop:
             k = int((down - y) // PITCH)
             if 0 <= k < ROWS and x <= across < x + width and (down - y) % PITCH < height:
                 under.add(k)
+        return name, under
+
+    def _under_mouse(self, state: Any, looked: float) -> bool:
+        """Whether the item under the mouse is the row remembered there on the last page, which has it once, and on no other page has it there."""
+        name, under = self._hovered(state, looked) if self._now is not None and self._stayed else (None, ())
+        if not name:
+            return False
         here = [(page, k) for page in self._every() for k in under if k in page.all and _named(page.all[k].entry, name)]
         once = sum(_named(kept.entry, name) for kept in self._now.all.values()) == 1  # else a page turned unseen can have another of its name there
         return once and len(here) == 1 and here[0][0] is self._now and here[0][1] in self._now.rows

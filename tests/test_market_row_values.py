@@ -21,7 +21,7 @@ from leafpeek.plugin import Row as PanelRow
 from leafpeek.plugins.market_analyzer import main, prices
 from on_overlay import on_display
 from test_look import contrast
-from test_market_analyzer import Game, listed, row, shop, traded
+from test_market_analyzer import WHOLE, Game, listed, row, shop, traded
 
 DAY = prices.DAY
 NOW = 10_000_000.0
@@ -130,7 +130,7 @@ def test_the_own_price_begins_right_of_the_percent_s_box():
 
 def drawn_at(game, *rows, text_size=1.0, seller="Seller D", player=None, descriptions=None, **shown):
     """What a display draws of one picture of a shop with these rows, at a text size of the player's, with these groups shown or hidden. `descriptions` is (area, descriptions)."""
-    state = replace(game.state(shop(placed(*rows), seller), player=player), text_size=text_size)
+    state = replace(game.state({**shop(placed(*rows), seller), **WHOLE}, player=player), text_size=text_size)
     if descriptions is not None:
         area, found = descriptions
         state = replace(state, values={**state.values, "descriptions": Value(found, game.now, True)}, areas={**state.areas, "descriptions": area})
@@ -608,7 +608,7 @@ def test_the_own_shop_s_values_stay_over_a_description():
 def covering(rows, *hidden, ends=()):
     """The shop with these places under something: not read, and certainly covered. Those of `ends` are read, with the end of their price under it."""
     value = shop(placed(*(None if n in hidden else r for n, r in enumerate(rows))), "")
-    return {**value, "covered": [True if n in hidden else None for n in range(len(rows))], "price_end_covered": [n in ends for n in range(len(rows))]}
+    return {**value, **WHOLE, "covered": [True if n in hidden else None for n in range(len(rows))], "price_end_covered": [n in ends for n in range(len(rows))]}
 
 
 @pytest.mark.parametrize("seller, hidden, found, expected", [
