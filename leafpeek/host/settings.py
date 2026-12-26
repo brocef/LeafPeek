@@ -42,6 +42,7 @@ CORE_FILE = Path(__file__).with_name("settings.yaml")
 PATIENCE = 1.0  # seconds over which replacing a file is tried, while another program holds it open (Windows)
 CHECKED = 1.0  # seconds between two looks at a file
 HELD = "is open in another program"
+JUST_CHANGED = "it was changed by another program just now"
 SETTLED = 0.1  # seconds between the two looks at the end, when there is no time for more
 HEADER = (
     "# Change a value and save; LeafPeek notices within 3 seconds. A value it cannot use is replaced by its default,",
@@ -461,7 +462,11 @@ def read_values(path: Path) -> dict:
     """A file's names and values without any checks or reports, or nothing when it is missing, damaged or not allowed to be read. `StillHeld` when
     another program keeps it open: what the player chose is then not known, and going on without it could keep their data in another folder."""
     try:
-        found, _ = parse(held.read(path))
+        data = held.read(path)
+        if data == b"":  # a program that saves empties the file first
+            time.sleep(SETTLED)
+            data = held.read(path)
+        found, _ = parse(data)
     except held.StillHeld as error:
         raise held.StillHeld(path, "your settings, such as where your data is kept") from error
     except OSError:
@@ -518,6 +523,9 @@ class File:
         hold until it can be read, and a plugin is off, since the player may have turned it off. `sleep` is for the pauses here, if not the file's own."""
         try:
             data, error = self._read(tries, sleep)
+            if data == b"":  # a program that saves empties the file first
+                (sleep or self._sleep)(SETTLED)
+                data, error = self._read(tries, sleep)
         except held.StillHeld:
             self.held_back, stays = True, ""
             if "started" in self.values:
@@ -611,6 +619,8 @@ class File:
         if not waits:
             try:
                 data, error = self._read(held.TRIES)
+                if data == b"" != self._known:  # a program that saves empties the file first
+                    waits, self._why = True, "is empty just now"
             except held.StillHeld:
                 waits, self._why = True, HELD
         if waits:
@@ -761,9 +771,10 @@ class File:
         return self._write(render(self.title, self.settings, values, self._extras, shorten=self._worked_out).encode("utf-8"), tries, sleep)
 
     def _write(self, data: bytes, tries: int = 3, sleep: Callable[[float], object] | None = None) -> list[str]:
-        """Through a temporary file that then replaces the old one, so that a crash never leaves half a file."""
+        """Through a temporary file that then replaces the old one, so that a crash never leaves half a file. The file is looked at again just before
+        each try: what another program has saved since it was last taken in is left there, for `check` to take in."""
         temporary = self.path.with_name(f".{self.path.name}.tmp")
-        error: OSError | None = None
+        error: OSError | str | None = None
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             temporary.write_bytes(data)
@@ -772,12 +783,16 @@ class File:
         else:
             for attempt in range(tries):  # on Windows another program may hold the file open for a moment
                 try:
+                    there, error = self._read()
+                    if error or there not in (self._known, None):
+                        error = error or JUST_CHANGED
+                        break
                     self._replace(temporary, self.path)
                     self._known, self._seen = data, _NOTHING
                     self.unsaved = frozenset()
                     return []
                 except OSError as failed:
-                    error = failed
+                    error = "it " + HELD if isinstance(failed, held.StillHeld) else failed
                     if attempt < tries - 1:
                         (sleep or self._sleep)(PATIENCE / 2)
             try:
@@ -786,7 +801,8 @@ class File:
                 pass
         self.unsaved = self._lacking(data)
         self._why = f"could not be saved ({error})"
-        return [f"{self.label} {self._why}; its values hold{', and LeafPeek tries again' if self._waiting else ' until LeafPeek ends'}"]
+        holds = ", and LeafPeek tries again" if self._waiting else " until it is read again" if error is JUST_CHANGED else " until LeafPeek ends"
+        return [f"{self.label} {self._why}; its values hold{holds}"]
 
     def _lacking(self, data: bytes) -> frozenset[str]:
         """The settings whose value in `data`, which could not be written, is not the one in the file as it is now."""

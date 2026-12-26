@@ -10,7 +10,7 @@ The rule, for a list read now (the picture) against the memory of the last one:
 
 (a) every field of the key (what says where the list is, such as the scroll bar's position) that is known both now and in
     the memory is the same; a field that is None on either side is unknown, not different, unless the caller asks
-    (`unknown_differs`) that a field known on one side only be taken as a change;
+    (`unknown_differs`) that a field unknown on either side be taken as a change;
 (b) the list has the same number of places;
 (c) at least one place is read both now and in the memory;
 (d) every place read both now and in the memory holds the same entry, by the caller's `same`;
@@ -23,7 +23,7 @@ cover the bar in 7 of 14 covered shop pictures), the rows alone decide, and a li
 match the memory in place, at no other shift comparing read rows, is not caught: for example rows S, S, S, S, S, T scrolled down
 one to S, S, S, S, T, T with rows 1 to 5 covered keeps row 5 as S. Whatever is kept by this relaxed rule must therefore be shown
 as remembered, with its age, never as read now, as the Debugger does. A program that cannot mark it passes `unknown_differs=True`,
-so that a scroll bar unread in one picture only refuses: the Market Analyzer does, and draws what it keeps unmarked (a price label
+so that a scroll bar unread in either picture, or in both, refuses: the Market Analyzer does, and draws what it keeps unmarked (a price label
 has no age). That is acceptable only with the strict key: a row it keeps wrongly then needs the bar read and unchanged in both
 pictures, a case it already accepted before this rule was shared. The real fix is the scroll bar thumb's rule (item
 2026-12-10-market-analyzer-keep-a-covered-row-s-deal-label-while-the-scroll-bar-s-thumb-has-not-moved).
@@ -64,7 +64,7 @@ def pairs(memory: Sequence[Place], picture: Sequence[tuple[Any, Any]], shift: in
 
 def _same_key(then: tuple, now: tuple, unknown_differs: bool) -> bool:
     if unknown_differs:
-        return tuple(then) == tuple(now)  # None and None are the same; None and a value differ
+        return None not in now and tuple(then) == tuple(now)  # unread twice does not say that the list stands where it stood
     return len(then) == len(now) and all(a is None or b is None or a == b for a, b in zip(then, now))
 
 
@@ -72,7 +72,7 @@ def unmoved(memory: Memory | None, key: tuple, picture: Sequence[tuple[Any, Any]
             unknown_differs: bool = False) -> bool:
     """Whether the list has surely not moved since the memory was taken: conditions (a) to (e) above. `picture` is the list read
     now, each place an entry (None where it is not read) and where it is. `shifts` are the other shifts to rule out (default:
-    every one, for a list that scrolls by single places). `unknown_differs`: a key field known on one side only is a change."""
+    every one, for a list that scrolls by single places). `unknown_differs`: a key field unknown on either side is a change."""
     if memory is None or not _same_key(memory.key, key, unknown_differs) or len(memory.places) != len(picture):
         return False
     here = pairs(memory.places, picture, 0)

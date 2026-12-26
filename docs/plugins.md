@@ -159,7 +159,7 @@ plugin.run()
   the plugin's, not the game state's, which keeps whole values only (design 7.3). A key field unknown on either side is no
   difference, so with the scroll bar unread a scroll whose rows happen to match is not caught: show what comes from it as
   remembered, with its age, as the Debugger does (in violet). A plugin that cannot mark it passes `unknown_differs=True`, so that
-  a key field read in one picture only counts as a move; the Market Analyzer does, since its price labels are unmarked.
+  a key field unread in either picture, or in both, counts as a move; the Market Analyzer does, since its price labels are unmarked.
 - `leafpeek.helpers.RememberedShop` does the same for an open player's shop, whose list turns whole pages, by a stricter rule: it knows each page seen
   since the shop was opened, and shows nothing old while it is in doubt which page or shop is in sight.
 
@@ -170,13 +170,19 @@ plugin.run()
   shop = RememberedShop()  # one for the plugin
   shop.follow(state)
   for row in shop.rows:    # the places of the list, from the top
-      row.entry, row.read_at, row.remembered, row.covered_since, row.left
+      row.entry, row.read_at, row.remembered, row.covered_since, row.left, row.by_bar
   ```
 
   `entry` is the row as the reader gave it, or `None` where nothing is known. A `remembered` one was last read at `read_at`, and is covered since
   `covered_since`: show it as such. With `left` its page was left, or can have been, since it was read, so mark it at once: within a minute one row that reads as
   before brings back its whole page, and another row of it can have changed meanwhile. A row that was read without the seller's name, or that is shown while the name is covered, says
   `left` too: it is known only by the shop's title and a row, and another shop can have both. Where that is not enough, show such a shop's rows only while they read, as the Market Analyzer does.
+
+  `by_bar` says that the scroll bar named the row's page when it was read. Without it only the rows beside it said which page that was, and a page not seen before can look alike. The Market Analyzer's labels on the game,
+  which cannot be marked as old, take only rows with `by_bar` and without `left`, and only while the bar reads.
+
+  `shop.moved_from` is the first place, from 0, whose remembered row the open description took away in the last picture, since it names another item: a row was taken out or put in while it was covered. `RememberedShop` has forgotten the
+  covered rows from there on, and every other page. A plugin with a memory of its own must do the same. `shop.under_mouse` is the place of the row whose description is open, where that is certain. Where the description is at the picture's edge, both wait for a second picture. Both are `None` otherwise.
 
   **It is for showing only.** What a plugin stores or counts must come from `state.values`, since a covered row can have changed. The Market Analyzer's web page and the Debugger use it.
 
@@ -525,7 +531,8 @@ changed from a display, so a player's own comments in it are not kept; a file th
 `<name>.broken-<time>.yaml`. A file that another program has open for a moment (on Windows: an editor that saves, a virus scanner) is
 tried again for a second and never counts as damaged. If it stays open, a change from a display holds and is marked as not saved, and LeafPeek
 writes it once the file is free, at the latest when LeafPeek stops (the same goes for a change that cannot be written for another reason; and
-where the file and a display changed the same setting, the display's value is used, and LeafPeek says so); at the start the plugin stays off until then; and when it is the core's file, `leafpeek run` ends and says
+where the file and a display changed the same setting, the display's value is used, and LeafPeek says so; an edit that you
+save while LeafPeek is trying to write is left in the file and taken in); at the start the plugin stays off until then; and when it is the core's file, `leafpeek run` ends and says
 so, since it would not know which data folder to use. The values are kept as they were read, numbers included, and so are names that are not settings of
 this version; only a number LeafPeek worked out itself, such as the text size after a click, is written with at most 12 significant
 digits.

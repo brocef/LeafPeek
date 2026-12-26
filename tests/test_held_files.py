@@ -758,3 +758,134 @@ def test_following_the_game_goes_on_when_only_the_letters_and_the_rate_are_not_k
     if given is None:
         Held(monkeypatch, core)
     assert (following.font_set_setting(None), following.rate_setting()) == (("windows", 2) if given else ("auto", None))
+
+
+# An edit of the player's between LeafPeek's look at the file and its writing
+
+def edited_after(tmp_path, refused, text=EDITED):
+    """A file that cannot be replaced so many times, and that the player saves with other values in the last pause between two tries."""
+    left = [refused]
+
+    def replace(source, target):
+        if left[0]:
+            left[0] -= 1
+            raise PermissionError(errno.EACCES, "Permission denied")
+        os.replace(source, target)
+
+    def pause(seconds):
+        if not left[0]:
+            one.path.write_text(text, encoding="utf-8")
+
+    one = One(tmp_path, replace=replace)
+    one.file.open()
+    one.file._sleep = pause
+    return one
+
+
+@pytest.mark.parametrize("refused", [1, 2])
+def test_an_edit_saved_between_two_tries_is_taken_in(tmp_path, refused):
+    one = edited_after(tmp_path, refused)
+    changed, (problem,) = one.file.set("deals", False)
+    assert changed == {"deals": False} and one.path.read_text(encoding="utf-8") == EDITED and one.file.unsaved == {"days", "deals"}
+    assert "was changed by another program" in problem and "tries again" in problem and one.alone()
+    assert one.taken() == ({"days": 5}, []) and one.on_disk() == {"started": False, "days": 5, "deals": False} and not one.file.unsaved
+
+
+@pytest.mark.parametrize("text", ["", "days: ["])
+def test_what_another_program_has_half_written_between_two_tries_is_left_alone(tmp_path, text):
+    one = edited_after(tmp_path, 1, text)
+    one.file.set("deals", False)
+    assert one.path.read_text(encoding="utf-8") == text and one.alone()
+    assert one.look() == ({}, [])  # one look is not enough
+    one.path.write_text(EDITED, encoding="utf-8")
+    assert one.taken() == ({"days": 5}, []) and one.on_disk() == {"started": False, "days": 5, "deals": False}
+
+
+def test_a_file_held_at_the_look_before_a_try_is_not_replaced(one, monkeypatch):
+    """What it holds is not known then."""
+    refused = Held(monkeypatch, one.path)
+    refused.on = False
+
+    def replace(source, target):
+        refused.on = True
+        raise PermissionError(errno.EACCES, "Permission denied")
+
+    one.file._replace = replace
+    tries = []
+    one.file._sleep = lambda seconds: setattr(one.file, "_replace", lambda source, target: tries.append(target))
+    one.file.set("deals", False)
+    assert not tries and one.file.unsaved
+
+
+def test_a_file_deleted_between_two_tries_is_made_again(tmp_path):
+    one = edited_after(tmp_path, 1)
+    one.file._sleep = lambda seconds: one.path.unlink()
+    assert one.file.set("deals", False) == ({"deals": False}, []) and one.on_disk()["deals"] is False
+
+
+def test_an_empty_file_is_not_believed_at_one_look(one):
+    """A program that saves empties the file first."""
+    one.path.write_text("", encoding="utf-8")
+    changed, (problem,) = one.file.set("deals", False)
+    assert changed == {"deals": False} and "is empty just now" in problem and one.file.unsaved == {"deals"} and one.path.read_bytes() == b""
+    one.path.write_text(EDITED, encoding="utf-8")
+    assert one.taken() == ({"days": 5}, []) and one.on_disk() == {"started": False, "days": 5, "deals": False}
+
+
+def test_a_file_that_stays_empty_is_filled_again(one):
+    one.path.write_text("", encoding="utf-8")
+    one.file.set("deals", False)
+    one.taken()
+    assert one.on_disk() == {"started": True, "days": 7, "deals": False} and not one.file.unsaved
+
+
+@pytest.mark.parametrize("stays", [True, False])
+def test_an_empty_file_at_the_start_is_looked_at_twice(tmp_path, stays):
+    one = One(tmp_path, "")
+    one.file.open(sleep=lambda seconds: stays or one.path.write_text(EDITED, encoding="utf-8"))
+    assert one.on_disk()["days"] == one.file.values["days"] == (7 if stays else 5)
+
+
+def test_an_empty_core_file_is_looked_at_twice_before_the_data_folder_is_chosen(core, monkeypatch):
+    core.write_text("", encoding="utf-8")
+    monkeypatch.setattr(settings.time, "sleep", lambda seconds: core.write_text("data_folder: elsewhere\n", encoding="utf-8"))
+    assert settings.read_values(core) == {"data_folder": "elsewhere"}
+
+
+def test_the_file_is_looked_at_before_the_first_try_too(one, monkeypatch):
+    """The try each second has no other."""
+    one.file._replace = lambda source, target: (_ for _ in ()).throw(PermissionError("not allowed"))
+    one.file.set("deals", False)
+    one.file._replace, save = os.replace, one.file._save
+
+    def edited(*given):
+        one.path.write_text(EDITED, encoding="utf-8")
+        monkeypatch.undo()
+        return save(*given)
+
+    monkeypatch.setattr(one.file, "_save", edited)
+    one.look()
+    assert one.path.read_text(encoding="utf-8") == EDITED and one.file.unsaved
+    assert one.taken() == ({"days": 5}, []) and one.on_disk() == {"started": False, "days": 5, "deals": False}
+
+
+def test_what_is_said_of_a_file_held_at_the_look_before_a_try(one, monkeypatch):
+    refused = Held(monkeypatch, one.path)
+    refused.on = False
+
+    def replace(source, target):
+        refused.on = True
+        raise PermissionError("not allowed")
+
+    one.file._replace = replace
+    _, (problem,) = one.file.set("deals", False)
+    assert problem == "settings/plugins/tester.yaml could not be saved (it is open in another program); its values hold, and LeafPeek tries again"
+
+
+def test_what_is_said_of_an_edit_during_a_write_without_a_change_of_the_player_s(tmp_path):
+    """The file lacks a setting, so LeafPeek writes it at the start."""
+    one = One(tmp_path, "started: false\n", replace=lambda source, target: (_ for _ in ()).throw(PermissionError("not allowed")))
+    one.file._sleep = lambda seconds: one.path.write_text(EDITED, encoding="utf-8")
+    (problem,) = one.file.open()
+    assert "changed by another program just now" in problem and "until it is read again" in problem
+    assert one.taken() == ({"days": 5}, [])

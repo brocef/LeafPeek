@@ -89,7 +89,10 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   never opened again counts as listed for 30 days, though it may be gone. On Windows a bow never gets a value, since the "%" of its "Knockback Chance" does not read. At large text sizes the recorded price
   beside a row gives way, then the word "market", then a market value; the web page has all. Beside the rows of my own shop nothing is drawn while three or more of
   them are covered and no description is read, so that no label lies on the game''s window that asks for a price; with two or more short names at
-  prices below 10,000 under that window, labels can still lie on it.
+  prices below 10,000 under that window, labels can still lie on it. The labels beside the rows hide a part of an open description, mostly its
+  requirements, and now and then a stat. A covered row can show "?" though the web page still has it: after its page was turned, and while the scroll bar cannot be read. A covered place that can be past
+  the list''s end shows nothing. When the seller takes a row out or puts one in while the rows are covered, the prices of the rows below can stand beside the wrong rows until one of them reads. LeafPeek notices it at once only where the
+  item under the mouse is surely another one than before; not further down than the mouse, nor where an item of the same name moved there. A row that sells while it is covered keeps its old prices until it reads.
   An opened item on the web page has it up to 10 seconds later
   than the open shop there. A sold piece that nobody hovered is
   missed where one like it was cleared from the shop and no visit saw that. A shop with another title or map, or not visited for more than 7 days,
