@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: 'Inventory: a count is not read short when a description''s corner hides its
+  next digit'
+stage: review
+priority: medium
