@@ -16,7 +16,7 @@ import numpy as np
 
 from leafpeek.engine.colours import as_sent
 from leafpeek.frames import pictures
-from leafpeek.tables import check_generation, straight
+from leafpeek.tables import OSMS_PAGE, check_generation, straight
 
 if TYPE_CHECKING:
     from leafpeek.tables.seen import LearnedPictures  # it imports this table
@@ -62,6 +62,7 @@ class _Index:
     by_name: dict[str, tuple[Item, ...]]
     by_id: dict[int, Item]
     names: dict[str, tuple[str, ...]]  # each category's names, sorted, for shortened names
+    cash_ids: frozenset[int] = frozenset()  # of the items that the Cash Shop sells
 
 
 @cache
@@ -78,7 +79,8 @@ def _index() -> _Index:
     for (name, category), item in by_key.items():
         by_name[name] = (*by_name.get(name, ()), item)
         names.setdefault(category, []).append(name)
-    return _Index(by_key, by_name, {i: item for item in by_key.values() for i in item.ids}, {c: tuple(sorted(n)) for c, n in names.items()})
+    return _Index(by_key, by_name, {i: item for item in by_key.values() for i in item.ids}, {c: tuple(sorted(n)) for c, n in names.items()},
+                  frozenset(r["id"] for found in groups.values() for r in found if r["cash"]))
 
 
 @cache
@@ -200,23 +202,13 @@ def known(shown: str, category: str | None = None) -> bool:
     return shown.endswith("...") and any(_beginning(shown[:-3], c, 1) for c in categories)
 
 
-MEOWDB_ITEMS = "https://meowdb.com/msclassic/item-db/{}"
-MEOWDB = Path(__file__).with_name("meowdb.json")
-
-
-@cache
-def _meowdb() -> dict[int, int]:
-    """Game ID to meowdb's number, for linking to its pages only. Nothing else uses it, and it may be removed (docs/game-data.md)."""
-    try:
-        return {int(k): v for k, v in json.loads(MEOWDB.read_text(encoding="utf-8"))["items"].items()}
-    except FileNotFoundError:
-        return {}
-
-
-def meowdb_url(item_id: int | None) -> str | None:
-    """The item's page on meowdb.com, when it is known."""
-    number = _meowdb().get(item_id) if item_id is not None else None
-    return MEOWDB_ITEMS.format(number) if number is not None else None
+def osms_url(item_id: int | None) -> str | None:
+    """The item's page on OSMS Data Explorer's site, or None for an ID that the table lacks."""
+    item = by_id(item_id) if item_id is not None else None
+    if item is None:
+        return None
+    tab = "cashshop" if item_id in _index().cash_ids else "equipment" if item.category == "Equip" else "items"
+    return OSMS_PAGE.format(tab, f"{item_id:08d}")
 
 
 # The four pictures that every equipment scroll of one tier shares, as a slot's fingerprint part (docs/items.md). A sold row

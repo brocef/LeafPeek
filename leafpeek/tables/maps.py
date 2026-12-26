@@ -7,9 +7,7 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
-from leafpeek.tables import check_generation, straight
-
-MEOWDB_MAPS = "https://meowdb.com/msclassic/maps/{:09d}"  # meowdb numbers its map pages by the game's map ID
+from leafpeek.tables import OSMS_PAGE, check_generation, straight
 
 
 @dataclass(frozen=True)
@@ -51,6 +49,6 @@ def titled(street: str, name: str) -> tuple[Map, ...]:
     return _by_title().get((straight(street), straight(name)), ())
 
 
-def meowdb_url(map_id: int) -> str:
-    """The map's page on meowdb.com. Not every map has one."""
-    return MEOWDB_MAPS.format(map_id)
+def osms_url(map_id: int) -> str | None:
+    """The map's page on OSMS Data Explorer's site, or None for an ID that the table lacks."""
+    return OSMS_PAGE.format("maps", f"{map_id:09d}") if by_id(map_id) else None

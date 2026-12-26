@@ -11,3 +11,16 @@ Either way, check the other uses of meowdb in docs and code (the EXP figures quo
 
 ## Constraints
 - No more automated requests to meowdb.com from this project's agents (recorded 2026-12-15).
+
+## Added (2026-12-26): the owner's decision
+The owner decided on 2026-12-26:
+
+> I think we should fully remove our dependency on NiaDB entirely so that we don't need permissions. The only thing we can have safely is a link to a page on their website, which does not qualify as hosting their data. I did get in touch with the owner of osmsdataexplorer.com and have a good relationship with them, so if we want to use a third-party site's data then OSMS data explorer is the one.
+
+This replaces the two choices above and the answer of 2026-12-18. So:
+- `leafpeek/tables/meowdb.json` and everything that reads it goes. NiaDB is not asked for permission.
+- Figures, names and plans that rest on NiaDB's data go, or get another source: OSMS Data Explorer or our own recordings.
+- A link to a page of theirs would be allowed. A link to OSMS Data Explorer is better where it has the page.
+- Players' own old session files with NiaDB's numbers stay readable.
+- Git history and release 0.1.0 are not changed. They still hold the file.
+- meowdb.com is never opened, by any means.

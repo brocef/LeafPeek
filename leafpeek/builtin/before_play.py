@@ -58,7 +58,7 @@ def like(piece: np.ndarray, mark: tuple[np.ndarray, float]) -> float:
     return float(np.vdot(away, mark[0])) / (size * mark[1]) if size >= 1 else 0.0  # a piece of one colour is like nothing
 
 
-def _measured(pixels: np.ndarray) -> tuple[int, int, int] | None:
+def measured(pixels: np.ndarray) -> tuple[int, int, int] | None:
     """The size among `PLACES` whose places hold for this picture, and how many pixels of it one of the game's takes; None for any other
     size. Above the game there may be a title bar. A browser sends exactly twice the size from a Retina screen."""
     height, width = pixels.shape[:2]
@@ -73,24 +73,24 @@ def _measured(pixels: np.ndarray) -> tuple[int, int, int] | None:
 
 def book_known(pixels: np.ndarray) -> bool:
     """Whether the book would be recognised in a picture of this size."""
-    return _measured(pixels) is not None
+    return measured(pixels) is not None
 
 
 def grid_known(pixels: np.ndarray) -> bool:
     """Whether `book_at` would give a picture of this size at 1366 x 768, for a reader whose own places on these screens are those of that size."""
-    size = _measured(pixels)
+    size = measured(pixels)
     return size is not None and size[:2] == NORMAL
 
 
 def at_normal(book: np.ndarray) -> np.ndarray:
     """The game's part of a picture that `book_at` gave, at 1366 x 768. The game enlarges these screens smoothly at a larger size, and smooth
     shrinking gives them back: pieces cut at the normal size were more alike than with `INTER_AREA`, in a sixth of the time."""
-    wide, high, _ = _measured(book)
+    wide, high, _ = measured(book)
     game = book[-high:]
     return game if (wide, high) == NORMAL else cv2.resize(game, NORMAL, interpolation=cv2.INTER_LINEAR)
 
 
-def _halved(pixels: np.ndarray) -> np.ndarray:
+def halved(pixels: np.ndarray) -> np.ndarray:
     return cv2.resize(pixels, (pixels.shape[1] // 2, pixels.shape[0] // 2), interpolation=cv2.INTER_AREA)
 
 
@@ -102,14 +102,14 @@ def book_at(pixels: np.ndarray) -> np.ndarray | None:
     the two apart. A title bar above the game stays in it, so places in it are counted from the bottom."""
     if pixels.dtype != np.uint8 or pixels.ndim != 3 or pixels.shape[2] != 3:
         return None
-    size = _measured(pixels)
+    size = measured(pixels)
     if size is None:
         return None
     wide, high, scale = size
     above, found = pixels.shape[0] // scale - high, 0
     for (x, y, w, h), mark in zip(PLACES[wide, high], _prepared((wide, high))):
         piece = pixels[scale * (above + y):scale * (above + y + h), scale * x:scale * (x + w)]
-        found += like(_halved(piece) if scale == 2 else piece, mark) >= MATCH  # only the pieces are halved, which is quicker
+        found += like(halved(piece) if scale == 2 else piece, mark) >= MATCH  # only the pieces are halved, which is quicker
     if found < ENOUGH:
         return None
-    return _halved(pixels) if scale == 2 else pixels
+    return halved(pixels) if scale == 2 else pixels
