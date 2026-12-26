@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: A player shop's empty slots are known under a description, and a hover's check
+  stays
+stage: request
+priority: high
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price

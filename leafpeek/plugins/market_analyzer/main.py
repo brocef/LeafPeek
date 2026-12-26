@@ -701,7 +701,7 @@ class Analyzer:
             return
         followed = self._followed is visit.checks and self._checked is not None and looked - self._checked < GONE  # with no picture for longer, nobody saw what became of it
         self._checked, self._followed = looked, visit.checks
-        rows = [row_of(raw) for raw in value.get("rows") or ()]
+        rows = [row_of(raw) for raw in value.get("rows") or ()][:self.slots.length]  # without the empty places that a description covers
         number_of_list, self._list = self._list, self.slots.number
         ties = self._places.look(looked, rows, self._sight(state, area, len(rows), looked))
         now = self.clock()

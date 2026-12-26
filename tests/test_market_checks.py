@@ -1002,7 +1002,7 @@ def test_the_debugger_s_numbers_are_the_checks_slots():
         on_display(game.analyzer.rows(state, {}))
         game.now += LOOK
         numbers = [d.text for d in on_display(items(state, memory=seen)) if isinstance(d, Text)]
-        assert numbers == [game.analyzer.slots.text(k) for k in range(len(rows))]
+        assert numbers == [game.analyzer.slots.text(k) + " empty" * (k >= len(rows)) for k in range(6)]
     assert game.analyzer.slots.pages == 3
 
 

@@ -12,7 +12,7 @@ from dataclasses import replace
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from typing import Any
 
-from leafpeek.builtin.player_shop import ROWS
+from leafpeek.builtin.player_shop import PITCH, ROW_PLACE, ROWS
 from leafpeek.helpers import RememberedRow, RememberedShop, ShopSlots, covered, whereabouts
 from leafpeek.plugin import Area, Box, Event, Explains, Plugin, Row, State, Text, Unread, Value, When, same_name
 from leafpeek.plugins.debugger import unread as parts
@@ -22,6 +22,7 @@ GREEN, RED, OWN = "#00ff00", "#ff5050", "#60c0ff"  # OWN: the player's own shop
 # green, red or blue, nor the host's yellow for rows, #ffe060, nor the Market Analyzer's white). Not called "held", which is
 # the game state's word for an unusual change waiting to be confirmed (design 7.2).
 REMEMBERED = "#e080ff"
+EMPTY = "#c0c0c0"  # a slot of a player's shop with no item
 COLUMNS = 5  # the inventory's slots in a row: it scrolls by whole rows
 OLD = 2.0  # seconds after which items are not shown; during an identity check, the core keeps the last ones it accepted
 # What is printed above a reader's area: the values it uses, how it is made from them, and how far above: fixed pixels and lines of
@@ -201,21 +202,21 @@ PART_SHOWN = {(True, True): "start and end of the list shown", (True, False): "s
 
 
 def player_shop(area: Area, value: Mapping[str, Any], player: str | None = None, kept: Sequence[RememberedRow] | None = None,
-                now: float = 0.0, slots: ShopSlots | None = None) -> Iterator[Box | Text | Row]:
+                now: float = 0.0, slots: ShopSlots | None = None, current: bool = True) -> Iterator[Box | Text | Row]:
     """Rows that cannot be read have a number here, and their outline and reason from `unread_rows`. `kept`: the rows as `RememberedShop` gives them, fewer than the value's where the list is known
     to end before the last ones. Each row's number is its slot in the shop (`slots.text`). The player's own shop (its seller is `player`, the character's
     name as `character_name_folded` gives it, every capital I written as a lowercase l) says so, and its rows are in another
-    colour. The seller and `player` are compared by `same_name`, the rule the Market Analyzer uses."""
+    colour. An empty slot is grey, and drawn only from a picture that is `current`. The seller and `player` are compared by `same_name`, the rule the Market Analyzer uses."""
     part = PART_SHOWN.get((value.get("first_row_visible"), value.get("last_row_visible")), "part of the list unknown")
     if (position := value.get("scroll_position")) is not None:  # the thumb's pixels down its track, 0 to 186
         part += f", scroll bar at {position} of 186"
-    mine = same_name(value["seller"], player) is True
-    colour = OWN if mine else GREEN
-    yield Row(f"{'your shop' if mine else 'player shop'}: {value['title'] or '?'} by {value['seller'] or '?'}, {part}", colour=colour)
-    rows = value["rows"]
     if slots is None:
         slots = ShopSlots()
         slots.take(value)
+    mine = same_name(value["seller"], player) is True
+    colour = OWN if mine else GREEN
+    yield Row(f"{'your shop' if mine else 'player shop'}: {value['title'] or '?'} by {value['seller'] or '?'}, {slots.page_text()}, {part}", colour=colour)
+    rows = value["rows"]
     known = [RememberedRow(row) for row in rows] if kept is None else kept
     for k, over in enumerate(_covered(value, len(rows))):
         number, one = slots.text(k), known[k] if k < len(known) else None
@@ -227,6 +228,11 @@ def player_shop(area: Area, value: Mapping[str, Any], player: str | None = None,
             state = "sold" if row["sold"] else f"{row['count']} left"
             yield Row(f"{number:>3}. {row['name']}" + (f" #{row['id']}" if row["id"] is not None else "")
                       + f", {row['per_bundle']} for {row['price']:,} mesos, {state}" + (f", from {_age(now, one.read_at)}{LEFT if one.left else ''}" if one.remembered else ""), colour=shown)
+    if current and (empty := range(len(rows), ROWS)):  # the reader gives no row for a slot that it saw to be empty, nor for those after it
+        x, y, width, height = ROW_PLACE
+        for k in empty:
+            yield from _outline(area, (x, y + k * PITCH, width, height), EMPTY, f"{slots.text(k)} empty")
+        yield Row(f"{parts.listed([slots.text(k) for k in empty])}: empty", colour=EMPTY)
 
 
 def descriptions(area: Area, value: list[Mapping[str, Any]]) -> Iterator[Box | Text | Row]:
@@ -375,6 +381,7 @@ def items(state: State, memory: Remembered | None = None) -> Iterator[When]:
             # the last name read, also while the status bar is hidden: it changes only with the character, and the core
             # forgets it then. The Market Analyzer takes it the same way, so the two agree.
             me = state.values.get("character_name_folded")
+            given["current"] = found.visible
             if memory is not None:
                 given["slots"] = memory.slots
             drawn = show(state.areas[name], found.value, me.value if me is not None else None, **given)

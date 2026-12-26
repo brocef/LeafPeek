@@ -39,6 +39,9 @@ or the mouse's hand leaves of it, and in its other looks while the mouse is on i
 to be certain, leave both unknown (None).
 An empty row below the last one read shows that the list's end is visible, whatever the bar shows, but says nothing about its
 start: scrolled to its end, a list shows its last rows and then empty ones.
+Such a row is also known under an item's description, which leaves the place of its picture in sight: that place is all of the empty colour, and nothing of
+a text is in sight before the cover. Of 14,071 rows with an item in the stored pictures of 26 December 2026, read as the game's own pictures or as a browser's,
+sold ones too, none has such a place (348 of its pixels or more differ), and every row that is empty in plain sight has.
 
 A list of six rows or fewer cannot scroll: its track has no thumb, and its arrows are grey, where those of every other list are blue, also
 at its two ends (115 of Chrome's pictures from Windows, with 0 to 6 rows). One grey arrow says that the whole list is in sight, so both
@@ -558,6 +561,19 @@ def _row(window: np.ndarray, row: int, over: np.ndarray | None = None, texts: _T
                          int(found[2].replace(",", "")), sold, (left, first + row * PITCH, width, height))
 
 
+def _empty_under(window: np.ndarray, row: int) -> bool:
+    """Whether a row that something covers has no item: the place of its picture is empty, and no letter shows before what covers its lines."""
+    x, y, top = SLOT[0], SLOT[1] + row * PITCH, NAME_TOP + row * PITCH
+    if not slots.is_empty(window[y:y + slots.SIZE, x:x + slots.SIZE]):
+        return False
+    for down in (top, top + PRICE_BELOW):
+        line = window[down:down + LINE, TEXT_X:TEXT_X + TEXT_WIDTH]
+        other = ~within(line, FOR_SALE[1])
+        if other.any() and np.isin(True, within(line, FOR_SALE[0])[:, int(np.argmax(other.any(axis=0)))]):
+            return False  # the first that is not the row's own colour is a letter
+    return True
+
+
 def _row_covered(window: np.ndarray, row: int, over: np.ndarray | None, texts: _Texts) -> bool | None:
     """What `PlayerShop.covered` says of a row that `_row` could not read, whose lines are `texts`."""
     if over is not None and _only_count_missing(window, row, texts, over):
@@ -626,7 +642,7 @@ def _whole_row(part: np.ndarray, over: np.ndarray | None) -> tuple[PlayerShopRow
         window = _restored_row(window)
     texts, came = _texts(window, 0), []
     found = _row(window, 0, hand, texts, came)
-    if found == "":
+    if found == "" or (found is None and _empty_under(window, 0)):
         return None
     if found is None:
         return None, _row_covered(window, 0, hand, texts), False, tuple(came)

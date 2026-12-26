@@ -161,14 +161,14 @@ def test_without_a_page_the_rows_that_read_are_shown_without_a_slot():
 
 
 def test_a_row_s_number_goes_by_the_pages_that_the_helper_knows():
-    """Three pages, and a dialog over the last one, whose two rows then look like six covered ones: `ShopSlots` takes that for another list and forgets
-    how many pages there are, and the page does not."""
+    """Three pages, and a dialog over the last one, whose two rows then look like six covered ones: neither `ShopSlots` nor the page takes that
+    for another list."""
     game, middle = Watched(), [opal(701 + k) for k in range(6)]
     game.see(FIRST, bar=TOP)
     game.see(middle, bar=(False, False, 93))
     before = game.see(SECOND[:2], bar=BOTTOM)
     after = game.see(NONE, bar=BOTTOM)
-    assert game.analyzer.slots.pages is None and [[one["id"] for one in section["parts"][0]["rows"]] for section in (before, after)] == [["shop 13 Opal", "shop 14 Opal"]] * 2
+    assert game.analyzer.slots.pages == 3 and [[one["id"] for one in section["parts"][0]["rows"]] for section in (before, after)] == [["shop 13 Opal", "shop 14 Opal"]] * 2
 
 
 # Never another page's or another shop's

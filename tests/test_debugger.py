@@ -90,22 +90,24 @@ def test_numbers_are_listed_only_where_the_description_has_none():
     assert not list(main.numbers(State(9.0, {"equipment_numbers": Value(plain((nameless,)), 1.0, True)}, {}, 2, picture_time=9.0)))  # an older picture's
 
 
-@pytest.mark.parametrize("first, last, said, one, two", [
-    (True, False, "start of the list shown", "  1", "  2"), (False, True, "end of the list shown", " 7?", " 8?"),
-    (False, False, "middle of the list shown", "?+1", "?+2"), (True, True, "start and end of the list shown", "  1", "  2"),
-    (None, None, "part of the list unknown", "?+1", "?+2"),
+@pytest.mark.parametrize("first, last, said, one, two, empty", [
+    (True, False, "page 1 of ?, start of the list shown", "  1", "  2", "3, 4, 5 and 6"),
+    (False, True, "page 2? of 2?, end of the list shown", " 7?", " 8?", "9?, 10?, 11? and 12?"),
+    (False, False, "page unknown, middle of the list shown", "?+1", "?+2", "?+3, ?+4, ?+5 and ?+6"),
+    (True, True, "page 1 of 1, start and end of the list shown", "  1", "  2", "3, 4, 5 and 6"),
+    (None, None, "page unknown, part of the list unknown", "?+1", "?+2", "?+3, ?+4, ?+5 and ?+6"),
 ])
-def test_a_player_shop_says_which_part_of_its_list_is_shown(first, last, said, one, two):
+def test_a_player_shop_says_which_part_of_its_list_is_shown(first, last, said, one, two, empty):
     shop = PlayerShop("Shop", "Seller", (PlayerShopRow("Leaf", 4000000, "etc", 3, 1, 10, False, (5, 156, 199, 36)), None), first, last)
     shown = [r.parts[0] for r in items(State(1.0, {"player_shop": Value(plain(shop), 1.0, True)}, {"player_shop": Area(0, 0, 1024, 800, "", 2)}, 2))
              if isinstance(r, Row)]
-    assert shown == [f"player shop: Shop by Seller, {said}", f"{one}. Leaf #4000000, 1 for 10 mesos, 3 left", f"{two}. unreadable or covered"]
+    assert shown == [f"player shop: Shop by Seller, {said}", f"{one}. Leaf #4000000, 1 for 10 mesos, 3 left", f"{two}. unreadable or covered", f"{empty}: empty"]
 
 
 @pytest.mark.parametrize("first, last, position, said", [
-    (False, False, 93, "middle of the list shown, scroll bar at 93 of 186"),
-    (True, False, 0, "start of the list shown, scroll bar at 0 of 186"),  # 0 is a position, shown like any other
-    (False, False, None, "middle of the list shown"),  # a guard against going backwards: the line as before the change
+    (False, False, 93, "page 2 of 3, middle of the list shown, scroll bar at 93 of 186"),
+    (True, False, 0, "page 1 of ?, start of the list shown, scroll bar at 0 of 186"),  # 0 is a position, shown like any other
+    (False, False, None, "page unknown, middle of the list shown"),  # a guard against going backwards: the line as before the change
 ])
 def test_a_player_shop_says_where_its_scroll_bar_is_when_known(first, last, position, said):
     """Criterion 9."""
@@ -128,7 +130,7 @@ def test_the_player_s_own_shop_is_shown_as_theirs_in_another_colour(seller, play
     shown = list(items(State(1.0, values, {"player_shop": Area(0, 0, 1024, 800, "", 2)}, 2)))
     rows, boxes_drawn = [r for r in shown if isinstance(r, Row)], [b for b in shown if isinstance(b, Box)]
     assert rows[0].parts[0].startswith("your shop: " if mine else "player shop: ")
-    assert {r.colour for r in rows} == {main.OWN if mine else main.GREEN} and {b.colour for b in boxes_drawn} == {main.OWN if mine else main.GREEN}
+    assert {r.colour for r in rows} == {b.colour for b in boxes_drawn} == {main.OWN if mine else main.GREEN, main.EMPTY}
 
 
 def test_everything_the_core_reads_is_shown():
@@ -275,8 +277,8 @@ def test_each_group_hides_only_its_own(fresh, group):
     expected = {
         "inventory": (["inventory: use, 1,234 mesos", "  1. 44 × Red Potion #270", "  3. unknown or covered", "1", "3"], [(100, 138), (244, 138)]),
         "shops": (["shop: stock and own etc, ? mesos", "  1. Leaf, 11 mesos", "  2. unreadable or covered", "1"], [(508, 302)]),
-        "player_shops": (["player shop: Shop by Seller, start of the list shown", "  1. Leaf #4000000, 1 for 10 mesos, 3 left", "  2. unreadable or covered", "1"],
-                              [(10, 312)]),
+        "player_shops": (["player shop: Shop by Seller, page 1 of ?, start of the list shown", "  1. Leaf #4000000, 1 for 10 mesos, 3 left", "  2. unreadable or covered",
+                               "3, 4, 5 and 6: empty", "1", "3 empty", "4 empty", "5 empty", "6 empty"], [(10, 312 + 80 * k) for k in (0, 2, 3, 4, 5)]),
         "descriptions": (["under the mouse: Blood Avarice (+6)", "     Claw, Fast, 0 enhancements left", "     for thief; needs level 40", "     Weapon Attack 36 (+7)",
                                "worn: Meba"], [(200, 300), (676, 300)]),
         "gain_messages": (["exp 120", "item 1 Leaf"], [(2000, 1200)]),
@@ -512,7 +514,7 @@ def test_alike_rows_do_not_hide_a_covered_one():
 
 def test_a_place_past_the_list_s_end_is_not_said_to_be_a_row():
     """A cover over the empty places below a short list looks like more rows. They were seen to be empty."""
-    assert _rows(_shown([*SIX_ROWS[:2], None, None], 2.0, SIX_ROWS[:2]))[-2:] == [(f"  {n}. unreadable or covered; {main.PAST_THE_END}", main.RED) for n in (3, 4)]
+    assert _rows(_shown([*SIX_ROWS[:2], None, None], 2.0, SIX_ROWS[:2]))[-3:-1] == [(f"  {n}. unreadable or covered; {main.PAST_THE_END}", main.RED) for n in (3, 4)]
 
 
 @pytest.mark.parametrize("case", ["title", "seller", "first_row_visible", "another page", "another row differs", "one place fewer"])
