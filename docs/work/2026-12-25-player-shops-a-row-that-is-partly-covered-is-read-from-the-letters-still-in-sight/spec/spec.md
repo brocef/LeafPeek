@@ -3,7 +3,7 @@
 ## Capability changes
 
 - **Changed:** `reading/player-shops`.
-- No new taxonomy term. Nothing changes in the Market Analyzer.
+- No new taxonomy term. In the Market Analyzer one thing changes: how it knows the game's "To sell" dialog (below).
 
 ## Problem
 
@@ -34,7 +34,13 @@ A price is read when the text before the cover is "N for P m" with the whole "m"
 
 A strip of the row's own colour alone, with no other cover beside it, may hide "esos" too. The price is then read by the same proof.
 
-**What is said of rows that stay unread** does not change. A price with its end covered still counts as a covered line when `PlayerShop.covered` is asked whether something lies over the row. The Market Analyzer needs that to know the "To sell" dialog.
+**What is said of rows that stay unread** does not change. A price with its end covered still counts as a covered line when `PlayerShop.covered` is asked whether something lies over the row.
+
+**What is said of rows that now read** (added after the review of the code). The Market Analyzer draws no labels in the own shop while three or more rows are covered, since the "To sell" dialog lies there. A row that now reads has nothing in `covered`, so fewer counted.
+
+- A new list, `PlayerShop.price_end_covered`, says True for a row that was read though something certainly lies over the end of its price. The Market Analyzer counts the True of both lists.
+- `covered` keeps its meaning: it speaks only of rows that did not read. A plugin that takes True there for "not read" stays right.
+- Where the whole "mesos" is in sight and the cover only touches it, nothing of the price is covered, and the list says False.
 
 Bundles need nothing more, as N stands first. A sold row has its own colours and the same rule. A cover in front of the price leaves it unread, as nothing right of a cover is read.
 
@@ -57,8 +63,9 @@ Bundles need nothing more, as N stands first. A sold row has its own colours and
 3. **Made-up prices:** at least 20,000 under covers at every column, with both letter sets, exact and as a browser sends them: no wrong price.
 4. **Named cases,** each with a test: a cut "m"; a strip of the row's own colour; a cover's own ink beside the "m"; wrong commas; a cover in front; a bundle; a sold row.
 5. **Time:** a row that is not covered costs nothing more.
+6. **The "To sell" dialog** is known in the same stored pictures as before, and `covered` says the same of every row that stays unread.
 
 ## Risks
 
 - **An old limit stays:** a strip of the row's own colour over the left side of an 8 can make a 3 of it, with or without this rule.
-- **A cover with text of its own** in the row's exact colours, showing an "m" at the right place, would be taken for the price's. No window known has these colours.
+- **A cover with text of its own** in the row's exact colours, showing an "m" at the right place, would be taken for the price's. Made up, it gave 3 wrong prices in 59,240, as many as before this change. No window known has these colours.

@@ -5,6 +5,8 @@
 3. **Proof:** all stored pictures before and after (criteria 1 and 2), made-up prices (criterion 3) and the time (criterion 5), with scripts that are not kept. The numbers go into the implement round.
 4. **Documents:** `docs/design.md` (6.5), `docs/compatibility.md` and `docs/for-developers.md` (rows read), the capability `reading/player-shops`, a release note.
 
+5. **After the review of the code:** `price_end_covered` in the reader, counted by `_under_dialog` in the Market Analyzer, with made-up dialogs over rows that read. Main, round 1 and round 2 are compared over all stored pictures (criterion 6). `docs/plugins.md` says the new list.
+
 `slots.py` is not touched: counts beside a cover are another item's.
 
 ## Verification
