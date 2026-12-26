@@ -622,6 +622,8 @@ is filled everywhere (a **whole**) or only in the places of the panels that are 
 value read from an `H` is the one the full-size picture gives. An `H` has 142 KB in the median and 568 KB at the 95th percentile, against 5.4 and 5.6 MB for the
 whole PNG at 2560 × 1440; the 400 pictures of the longest share need 3.6 megabits a second in the worst minute. (Sizes of an `H` are OpenCV's times 1.27, as measured in Chromium.) Hunting and scrolling were not in them.
 
+**Known limit:** the open minimap's lower edge (7.1) comes from wholes only, since its map's picture is black in a part. After "+" it stays at the bar until the next whole.
+
 **Known limit:** after a loading screen that leads to another map, nothing is read until the next whole, up to about 5 seconds, since most of
 the picture changed.
 

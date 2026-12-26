@@ -180,6 +180,8 @@ its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what th
 - `minimap_bottom` is where the open minimap ends below, its map's picture included, or `null` when the minimap is not found or its
   lower edge was never certain. The `minimap` area ends below the title, so a display that draws under the minimap uses this edge.
   While something covers the frame's right border, the last certain edge stays. A minimized minimap ends just below its bar.
+  Where pictures come in parts (`browser-share --less`), the edge is read from whole pictures only: after the minimap is opened it stays at
+  the bar until the next whole one, 2 to 5 seconds later.
 - `notices` are `[{"text", "tone"}]`: the core's problem as a `warning`, and each report from the settings as `warning` or `info`.
   `notice` is the same texts joined, kept for older displays; a display that finds no `notices` shows `notice` as one warning.
 Places are in pixels of the picture. A view is plain JSON; ignore what you do not know, since there may be more later. A few keys must be
