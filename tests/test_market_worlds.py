@@ -12,7 +12,7 @@ import pytest
 
 from leafpeek.plugin import Area, Value
 from leafpeek.plugins.market_analyzer import main, prices, verdict
-from leafpeek.plugins.market_analyzer.page import Page
+from leafpeek.plugins.market_analyzer.page import NO_WORLD, Page
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import GONE, JOIN, LONGEST, Row, Sale, Visit, Visits
 from leafpeek.plugins.market_analyzer.worlds import Worlds, counts_for
@@ -571,3 +571,238 @@ def test_a_visit_of_a_seller_known_in_the_other_world_is_not_made_one_of_this_wo
     game.world = WINDIA
     game.visit([row("Opal", 800, 2)])
     assert [server for _, server, _ in stored(game)] == [ZENITH, None, WINDIA] and game.store.sales("Opal") == []
+
+
+# The world of the open shop, while the player's is not known
+
+def test_while_the_world_is_unknown_a_shop_has_the_prices_of_the_only_world_its_seller_was_seen_in():
+    """Else a row 50% too dear in its own market would look like a bargain."""
+    game = Entered(now=NOW)
+    market(game.store, WINDIA, 1000, "ABCZ")
+    market(game.store, ZENITH, 3000, "DEF")
+    page = game.analyzer.page
+    for _ in range(2):  # from one shop to the next and back
+        assert of_shops(game) == ["+50%", "1,500, market sold 1,000"]
+        assert (game.analyzer.world, page.world, page.assumed) == (WINDIA, WINDIA, False)
+        assert [one["sold"].price for one in game.analyzer._page["rows"]] == [1000]
+        assert told(drawn_at(game, row("Opal", 1500), seller="Seller D")) == ["-", "1,500, market -"]  # two others sold it in Zenith, and three in Windia
+        assert (page.world, page.assumed) == (ZENITH, False)
+    game.show(None, GONE + 1)
+    game.show(None)
+    game.show(None)
+    assert (game.analyzer.world, page.world, page.assumed) == (ZENITH, ZENITH, True)  # no shop is open: the last visit that has one
+
+
+def test_the_verdict_and_the_own_price_are_of_the_seller_s_world_while_the_player_s_is_unknown(monkeypatch):
+    asked = []
+    monkeypatch.setattr(main.verdict, "judge", lambda *given: asked.append((given[7]("Opal").price, given[8]("Opal").price)) or verdict.Clean())
+    hover = Hover(Store(":memory:"))
+    store = hover.analyzer.store
+    market(store, WINDIA, 1000)
+    seen(store, WINDIA, NOW - 90, seller="Seller Q")
+    market(store, ZENITH, 3000)
+    for world, each in ((WINDIA, 1000), (ZENITH, 3000)):
+        seen(store, world, NOW - 50, opal(each), seller="Hero A", own=True)
+    monkeypatch.setattr(hover.analyzer, "_seller", lambda value: "Seller Q")
+    hover.twice(avenger_rows(), described(), box_area(1, 30))
+    assert asked == [(1000, 1000)] and hover.analyzer.own_last("Opal").low == 1000
+
+
+@pytest.mark.parametrize("known, expected", [((), (ZENITH, True)), ((WINDIA,), (WINDIA, False)), ((WINDIA, ZENITH), (ZENITH, True))])
+def test_only_a_seller_seen_in_one_world_says_which_it_is(known, expected):
+    game = Entered(now=NOW)
+    for world in known:
+        seen(game.store, world, NOW - 300, seller="Seller Z")
+    seen(game.store, ZENITH, NOW - 200, seller="Seller Y")
+    of_shops(game)
+    assert (game.analyzer.world, game.analyzer.page.assumed) == expected
+
+
+def test_a_shop_keeps_the_world_it_was_opened_in_when_that_is_lost_and_while_it_is_out_of_sight():
+    game = Entered(now=NOW)
+    for world in (WINDIA, ZENITH):
+        seen(game.store, world, NOW - 300, seller="Seller Z")
+    game.world = WINDIA
+    of_shops(game)
+    game.world = None
+    of_shops(game)
+    assert (game.analyzer.world, game.analyzer.page.assumed) == (WINDIA, False)
+    game.show(None)  # for less than GONE
+    assert game.analyzer.world == WINDIA and game.analyzer._page["open"]
+
+
+def test_a_shop_whose_seller_does_not_read_has_the_prices_of_the_last_world():
+    game = Entered(now=NOW)
+    seen(game.store, WINDIA, NOW - 300, seller="Seller Z")
+    seen(game.store, ZENITH, NOW - 200, seller="Seller Y")
+    of_shops(game)
+    assert game.analyzer.world == WINDIA
+    game.show(shop([row("Garnet", 5)], None, "Other wares"))
+    assert (game.analyzer.world, game.analyzer.page.assumed) == (ZENITH, True)
+
+
+def test_the_world_the_player_is_on_comes_before_the_seller_s():
+    game = Entered(now=NOW)
+    seen(game.store, WINDIA, NOW - 300, seller="Seller Z")
+    game.world = ZENITH
+    of_shops(game)
+    assert (game.analyzer.world, game.analyzer.page.assumed) == (ZENITH, False)
+
+
+# What the page says of the world
+
+def texts(part):
+    """Every text of a message."""
+    if isinstance(part, dict):
+        return [text for value in part.values() for text in texts(value)]
+    return [text for value in part for text in texts(value)] if isinstance(part, list) else [part] if isinstance(part, str) else []
+
+
+def in_full(page, name="Opal"):
+    page.search(name)
+    return texts(page.parts()[4].message())
+
+
+def newest_where(page):
+    return [line["cells"][4] for line in page.parts()[5].message()["parts"][0]["rows"]]
+
+
+@pytest.mark.parametrize("recorded", [(None,), (WINDIA,), (None, WINDIA)])
+def test_the_page_names_no_world_until_two_are_on_record(recorded):
+    store = Store(":memory:")
+    for world in recorded:
+        market(store, world, 1000)
+    page = Page(store, Clock())
+    page.world, page.assumed = store.newest_world(), True
+    said = [*texts([part.message() for part in page.parts()]), *in_full(page), *in_full(page, "Garnet")]
+    assert not [text for text in said if WINDIA in text or "World" in text or "assumed" in text]
+    assert "The last 7 days, every shop's prices, for one" in said and "Ch ? · Free Market <1>" in said
+
+
+def test_with_two_worlds_the_page_names_the_one_its_prices_are_of():
+    store = Store(":memory:")
+    market(store, ZENITH, 3000, "D", name="Garnet")
+    market(store, WINDIA, 1000)
+    market(store, WINDIA, 1000, "A", name="Garnet")
+    market(store, WINDIA, 1000, "E", name="Topaz")
+    page = Page(store, Clock())
+    page.world = ZENITH
+    assert "Not listed in Zenith in the last 7 days." in in_full(page) and "not seen in your shop in Zenith" in in_full(page)
+    assert "No prices in Zenith in this time" in in_full(page) and "In Zenith, the last 7 days, every shop's prices, for one" in in_full(page)
+    page.everything()
+    assert {"label": "Prices from", "value": "Zenith"} in page.parts()[1].message()["pairs"]
+    assert any(text.startswith("“Sold”, “Listed” and “Lowest now” are of the last 7 days in Zenith, and") for text in texts(page.parts()[4].message()))
+    page.assumed = True  # nothing else changes
+    assert {"label": "Prices from", "value": "Zenith (assumed): yours was not read, so the last one known"} in page.parts()[1].message()["pairs"]
+    assert "In Zenith (assumed), the last 7 days, every shop's prices, for one" in in_full(page) and "Not listed in Zenith in the last 7 days." in in_full(page)
+
+
+def test_the_open_shop_says_of_which_world_its_market_values_are():
+    game = Entered(now=NOW)
+    market(game.store, WINDIA, 1000)
+    of_shops(game)
+    assert not any(WINDIA in text for text in texts(game.page()[3]))
+    market(game.store, ZENITH, 3000)
+    of_shops(game)
+    assert any("Market value: the last 7 days in Zenith (assumed), without this shop's own prices." in text for text in texts(game.page()[3]))
+    game.world = WINDIA
+    of_shops(game)
+    assert any("Market value: the last 7 days in Windia, without this shop's own prices." in text for text in texts(game.page()[3]))
+
+
+def test_equipment_says_of_which_world_its_pieces_are():
+    store = visits_of((1, "aB", (1, 2)), (2, "B", (1,), {"seller": "Seller E"})).store
+    given_worlds(store, WINDIA, ZENITH)
+    page = Page(store, Clock(2 * DAY))
+    page.world = ZENITH
+    said = in_full(page, "Blue Avenger")
+    assert "In Zenith, the last 30 days, every shop's prices for one piece with these stats" in said
+    assert "No checked piece with these stats was seen sold in Zenith." in said and "No unchecked row in Zenith in the last 30 days." in said
+    page._done, page.world = page._done + 1, "Elsewhere"
+    said = in_full(page, "Blue Avenger")
+    assert "No checked piece with these stats was listed in Elsewhere in the last 30 days." in said
+    assert any("was checked in Elsewhere in the last 30 days." in text for text in said)
+
+
+def test_the_newest_listings_say_in_which_world_each_shop_counts():
+    store = Store(":memory:")
+    for when, (seller, world) in enumerate((("In one", None), ("In one", ZENITH), ("In both", WINDIA), ("In both", ZENITH), ("In both", None), ("In none", None))):
+        seen(store, world, NOW - 100 + when, opal(), seller=seller)
+    page = Page(store, Clock())
+    assert newest_where(page) == [f"{world} · Ch ? · Free Market <1>" for world in (NO_WORLD, NO_WORLD, ZENITH, WINDIA, ZENITH, ZENITH)]
+
+
+def test_the_page_stays_whole_while_the_worlds_cannot_be_read():
+    game = Entered(now=NOW)
+    market(game.store, WINDIA, 1000)
+    market(game.store, ZENITH, 3000)
+    game.show(None)
+    game.store.unread, game.store._unread_since = "database is locked", game.now
+    assert len(game.page()) == 6
+
+
+def test_the_price_command_names_the_world_once_two_are_on_record(tmp_path, capsys):
+    path = tmp_path / "plugin-data" / "market_analyzer" / "scans.sqlite3"
+    path.parent.mkdir(parents=True)
+    from time import time
+    for world, named in ((WINDIA, False), (ZENITH, True)):
+        store = Store(path)
+        for name, each in PRICES.items():
+            for letter in "ABC":
+                store.write(Visit(f"Shop {letter}", "t", world, None, None, time() - 90, time() - 90, Counter([Row(name, None, "Use", each, 1, 1, False)])), True, [], {})
+        store.close()
+        code, out = run(capsys, *ASK, "--data", str(tmp_path))
+        assert code == 0 and ("World: " in out) is named
+    assert "World: Zenith, the last one known (each world has its own prices)\n" in out
+
+
+# A world that is no text
+
+def broken(store, number):
+    store._db.execute("update visits set server = cast(x'57ff' as text) where id = ?", (number,))
+    store._db.commit()
+    store._every = store._worlds_kept = None
+
+
+def test_a_stored_world_that_is_no_valid_text_stops_no_visit_from_being_saved():
+    """Another program wrote it while this one runs."""
+    store = Store(":memory:")
+    seen(store, WINDIA, 1, opal())
+    seen(store, WINDIA, 2, opal(), seller="Seller E")
+    broken(store, 2)
+    assert store.newest_world() == WINDIA and store.worlds() == {WINDIA} and store.worlds_of("Seller E") == frozenset()
+    seen(store, None, 3, opal(count=2))
+    assert [s["items"] for s in store.sales("Opal")] == [3]
+
+
+def test_a_seller_that_is_no_valid_text_does_not_either():
+    store = Store(":memory:")
+    seen(store, WINDIA, 1, opal())
+    seen(store, ZENITH, 2, opal(), seller="Seller E")
+    store._db.execute("update visits set seller = cast(x'57ff' as text) where id = 2")
+    store._worlds_kept = None
+    assert store.newest_world() == WINDIA and store.worlds_of("Seller D") == {WINDIA}
+
+
+def test_after_the_next_start_such_a_visit_has_no_world_and_counts(tmp_path):
+    store = Store(tmp_path / "scans.sqlite3")
+    seen(store, WINDIA, 1, opal())
+    seen(store, ZENITH, 2, opal(count=4), seller="Seller E")
+    broken(store, 2)
+    store.close()
+    store = Store(tmp_path / "scans.sqlite3")
+    assert [one["server"] for one in store.listings("Opal")] == [None, WINDIA]
+    seen(store, WINDIA, 3, opal(count=1), seller="Seller E")
+    assert [s["items"] for s in store.sales("Opal", world=WINDIA)] == [3]
+    store.close()
+
+
+# Known limits, written down in the spec
+
+def test_a_sale_noticed_without_a_world_leaves_the_prices_once_the_name_is_seen_in_both():
+    store = Store(":memory:")
+    for when, (world, count) in enumerate(((WINDIA, 10), (None, 5), (WINDIA, 5)), 1):
+        seen(store, world, when, opal(count=count))
+    assert [s["items"] for s in store.sales("Opal", world=WINDIA)] == [5]
+    seen(store, ZENITH, 4, opal(count=5))
+    assert store.sales("Opal", world=WINDIA) == [] and len(store.sales("Opal")) == 1

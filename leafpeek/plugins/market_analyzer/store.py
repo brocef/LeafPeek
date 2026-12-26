@@ -75,6 +75,22 @@ COMPANIONS = ("-journal", "-wal", "-shm")  # files SQLite keeps beside a databas
 DAMAGED = {"SQLITE_NOTADB", "SQLITE_CORRUPT"}  # what SQLite says of a file that is not a database, or a broken one
 
 
+def _text(raw: bytes) -> str | None:
+    """A text of the database read as its bytes, None where it is no valid text: read as a text, one such would refuse the whole question."""
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def _drop_broken_worlds(db: sqlite3.Connection) -> None:
+    """A stored world that is no valid text says nothing, and no question that reads it is answered. So its visits have none from now on."""
+    broken = [(raw,) for raw, in db.execute("select distinct cast(server as blob) from visits where server is not null").fetchall() if _text(raw) is None]
+    if broken:
+        with db:
+            db.executemany("update visits set server = null where cast(server as blob) = ?", broken)
+
+
 def _columns(db: sqlite3.Connection, table: str) -> set[str]:
     return {row[1] for row in db.execute(f"pragma table_info({table})")}
 
@@ -250,6 +266,8 @@ class Store:
             with suppress(sqlite3.OperationalError):  # no room, or another program holds it: all works without them, only slower
                 for index in INDEXES:
                     self._db.execute(index)
+            with suppress(sqlite3.OperationalError):  # the same: then only the questions that read such a world are refused
+                _drop_broken_worlds(self._db)
         except BaseException:
             self._db.close()  # Store.opened then uses memory, and nothing else would close it
             raise
@@ -455,17 +473,23 @@ class Store:
                                      {"seller": seller, "name": name}).fetchone()[0])
 
     def _worlds(self) -> Worlds:
-        """In which worlds each seller was seen: read once, and again only after another program wrote to the database, as in `_all`."""
+        """In which worlds each seller was seen: read once, and again only after another program wrote to the database, as in `_all`. Every visit that is saved asks
+        this, so a world or a seller that is no valid text counts as none, whoever wrote it."""
         version = self._ask("pragma data_version").fetchone()[0]
         if self._worlds_kept is None or version != self._worlds_version:
             self._worlds_kept = None
-            found = self._ask("select seller, server, max(id) from visits where server is not null group by seller, server")
-            self._worlds_kept, self._worlds_version = Worlds(found), version
+            found = [(_text(seller), _text(server), number) for seller, server, number in self._ask(
+                "select cast(seller as blob), cast(server as blob), max(id) from visits where server is not null group by seller, server")]
+            self._worlds_kept, self._worlds_version = Worlds(one for one in found if None not in one), version
         return self._worlds_kept
 
     def worlds_of(self, seller: str) -> frozenset[str]:
         """The worlds in which a seller was seen."""
         return self._worlds().of(seller)
+
+    def worlds(self) -> frozenset[str]:
+        """All worlds that a visit has."""
+        return frozenset(self._worlds().every)
 
     def newest_world(self) -> str | None:
         """The world of the last visit that has one, None where none has."""

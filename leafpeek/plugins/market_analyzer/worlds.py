@@ -24,11 +24,13 @@ class Worlds:
         self._known: defaultdict[str, set[str]] = defaultdict(set)
         self._last = 0
         self.newest: str | None = None  # the world of the last visit that has one, by its number
+        self.every: set[str] = set()  # all worlds that a visit has
         for seller, server, number in visits:
             self.add(seller, server, number)
 
     def add(self, seller: str, server: str, number: int) -> None:
         self._known[seller].add(server)
+        self.every.add(server)
         if number >= self._last:
             self._last, self.newest = number, server
 

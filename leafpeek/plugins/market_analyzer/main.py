@@ -23,7 +23,8 @@ of either is ever stored. A shop whose seller does not read, and is not the open
 and is not recorded (`_unnamed`; work item 2026-12-24-market-analyzer-a-player-s-shop-whose-seller-cannot-be-read-still-shows-its-rows). Work item:
 2026-12-08-market-analyzer-overlay-beside-each-row-of-another-player-s-shop-how-far-its-price-is-from-the-market-s.
 
-Each world has its own market, so every price is of the world that the player is on (`_know_world`, `worlds`), and a visit goes on when that becomes known. Work item:
+Each world has its own market, so every price is of the world that the player is on, or, while that is not known, of the open shop's or the last one (`_know_world`, `worlds`). A visit goes on when
+its world becomes known. Work item:
 2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session.
 
 What stands beside a row belongs to four groups that a player can hide on a display (`GROUPS`). The plugin is not told which are shown. As the labels
@@ -86,6 +87,7 @@ from leafpeek.plugins.market_analyzer.store import Store, asked
 from leafpeek.plugins.market_analyzer.under_mouse import NAME_COVERED, At, Seen, UnderMouse, codes, every_code, name_covered, not_read, numbers_unread, unread_box
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
 from leafpeek.plugins.market_analyzer.visits import GONE, WRITE_EVERY, Visit, Visits, compare, own, row_of, rows_of
+from leafpeek.plugins.market_analyzer.worlds import counts_for
 from leafpeek.tables import equipment
 
 GREEN = "#40ff80"
@@ -398,13 +400,30 @@ class Analyzer:
     def _worlds_of(self, seller: str) -> Collection[str]:
         return asked(self.store.worlds_of, seller, refused=())
 
-    def _know_world(self, server: str | None) -> None:
-        """Whose prices are shown from now on: those of the world that the player is on (`server`), or, while that is not known, of the last visit that has one.
+    def _know_world(self, state: State) -> None:
+        """Whose prices are shown from now on: those of the world that the player is on, or, while that is not known, of the likely one (`_likely_world`).
         While the database cannot be read, they stay what they were. All prices that are kept have the world beside them."""
-        before, self.world = self.world, server or asked(self.store.newest_world, refused=self.world)
+        before, server = self.world, _world(state)
+        self.world, self.page.assumed = (server, False) if server else asked(self._likely_world, state, refused=(before, self.page.assumed))
         self.page.world = self.world
         if None not in (before, self.world) and before != self.world:
             self._page = _no_shop("none in sight", self._page["days"])  # it has the prices of the other world
+
+    def _likely_world(self, state: State) -> tuple[str | None, bool]:
+        """The world to take while nobody knows on which the player is, and whether it is only assumed. The open shop comes first: its visit's own world, or the only one
+        in which its seller was ever seen, since by the other one's prices a row that is too dear can look like a bargain. Else it is the world of the last visit that has
+        one, and that is assumed. A shop stays the open one for as long as its visit lasts, so nothing changes in the pictures that do not show it."""
+        shop, visit = state.values.get("player_shop"), self.visits.open
+        if shop is not None and shop.visible and isinstance(shop.value, Mapping):
+            seller = self._seller(shop.value)
+        else:
+            seller = None if visit is None else visit.seller
+        if seller is not None:
+            own_world = visit.server if visit is not None and visit.seller == seller else None
+            if (its := counts_for(own_world, self.store.worlds_of(seller))) is not None:
+                return its, False
+        newest = self.store.newest_world()
+        return newest, newest is not None
 
     def _caches(self) -> tuple[dict, dict, dict, dict]:
         """The kept market values, clean prices, verdicts and last own prices: begun again after a write to the store, or once `KEPT` seconds
@@ -506,7 +525,7 @@ class Analyzer:
                 raise  # with it a visit was dropped for an error of its own, which nothing else would tell
             print(f"a shop visit could not be saved yet: {error}")  # to the plugin's log
         counted = asked(self.store.counts, refused=None)
-        self._know_world(_world(state))
+        self._know_world(state)
         shown = list(self._shop(state, given, good, bad))
         if self.store.unread != self._logged:
             self._logged = self.store.unread
