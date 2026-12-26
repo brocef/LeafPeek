@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Minimap: a map''s title is read beside an icon with white on its dark edge'
-stage: review
+stage: completed
 priority: medium
 effort: low
 complexity: low
