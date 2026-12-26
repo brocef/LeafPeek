@@ -19,7 +19,7 @@ Branch `hovers-below-unread`, worktree `.claude/worktrees/hovers-below-unread`, 
 - **Every row from the unread one down to the hovered one must be in plain view,** read or not, and the hovered one must read, in both pictures. The hand is left out of that where it is found.
 - **It costs ordinary hovers nothing.** The hand never covers the row above (0 of 3,168 places on the real list), and wherever the hovered row read, it was in view (1,153 of 1,153). The description covers the row above only where the screen's edge moved it up; then the hover is refused.
 - **The gap where row 1 reads is closed too:** a row that reads with something other than the hand or the description over its end stops the hover, with a reason of its own.
-- **On real lists** (31 crops): every row that read and was not in view had a window, a description or a dragged item over it. In browser-like copies the only others were hovered rows with the hand on them, which the rule does not ask there.
+- **On real lists** (27 crops): every row that read and was not in view had a window, a description or a dragged item over it. In browser-like copies the only others were hovered rows with the hand on them, which the rule does not ask there.
 
 ## Results
 
@@ -38,7 +38,7 @@ Simulation, 6,000 random shops, windows beginning at every height and side:
 - Of the 1,608: 1,371 are of a row that nothing proves uncovered (point 1), 123 are too early to say, 93 have their own check, 21 are of no row as far as is known.
 - The harder set: 124 wrong of 8,566, the start 123 of 8,183; the new one is that of round 1.
 
-Tests, near ones only: 4,417 passed, 37 skipped, 4 failed, all in `test_count_hovers.py`, where a shop without `text_in_view` was taken for one with nothing in view. Mended (`main.py`); then that file and the four files of the hovers: 1,438 passed. The others were not run again after that line.
+Tests, near ones only: 4,417 passed, 37 skipped, 4 failed, all in `test_count_hovers.py`, where a shop without `text_in_view` was taken for one with nothing in view. Mended (`main.py`); then that file and the four files of the hovers: 1,438 passed, and 16 files of the others: 1,256 passed, 3 skipped.
 Each clause of the rule was taken out once, and tests failed each time. `leafpeek check-rules` exits 0, `tcw validate` has no errors.
 
 ## What the plan, the spec and round 1 got wrong
