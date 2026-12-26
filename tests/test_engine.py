@@ -727,6 +727,15 @@ def test_the_player_is_told_of_the_ui_size_by_one_sentence_after_5_seconds(telli
     assert status_bar.NOTICE == UI_SIZE  # a plugin is told in the player's words
 
 
+def test_the_player_is_told_of_the_ui_size_from_a_browser_s_picture_of_the_window_with_its_title_bar(telling):
+    from chrome_like import chrome_like
+    from test_status_bar import _default_window, _painted_over, _with_title_bar
+    pixels = chrome_like(_with_title_bar(_default_window(), 28))
+    assert telling.show(pixels, 20) == ([], [])
+    assert telling.show(pixels, 1) == ([UI_SIZE], [])
+    assert telling.show(_with_title_bar(_painted_over(_default_window()), 28)) == ([], [])
+
+
 def _without_a_bar(name):
     from cash_shop_screen import cash_shop_screen
     from test_before_play import book, large

@@ -10,9 +10,26 @@ limits is in its record in [capabilities/](capabilities/); this page gathers the
 
 Under UI Size **Ideal** the game copies its interface at 1×, or at exactly 2× from 1440 pixels tall. Under **Default** it is
 smoothed to fit any window taller than 768 pixels, which no reader can read yet; at 768 or less both settings draw the same
-picture, filter or not ([design.md][design], 6.2). LeafPeek tells it from a covered status bar: after 5 seconds
-of a bar drawn at such a size, the overlay and the web page say that this UI Size does not read, and to try Ideal. A covered bar, or a screen without
-one, says nothing of the kind ([status bar][cap-bar]).
+picture, filter or not ([design.md][design], 6.2).
+
+**Where LeafPeek says that this UI Size does not read, and to try Ideal.** It comes on the overlay and the web page after 5 seconds of a status bar drawn at
+such a size ([status bar][cap-bar], [test_status_bar.py][t-bar]):
+
+- in a window of 1920 × 1080, 1920 × 1200, 2560 × 1440, 2560 × 1600 or 3840 × 2160 under Default;
+- in full screen under Default, wherever the interface is stretched to anything but its normal or exactly double size;
+- in LeafPeek's own capture, and in a browser's share of the game's window or of a screen that the game fills. The share of a window may hold a title bar of up to
+  48 rows (96 on a Retina screen).
+
+It was measured on a Mac's own pictures at 1920 × 1080 in a window and at 1800 × 1168 in full screen. All else rests on made-up pictures, those from a browser too.
+
+**Where it says nothing, though Default does not read:**
+
+- where Default gives exactly double size: a window of 2732 × 1536, or 1280 × 720 in full screen on a screen of 2560 × 1440;
+- in a browser's share of a whole screen on which the game is only a window, of a window with a higher title bar, or of one that the browser or the system
+  has made larger or smaller;
+- for a browser that goes on sending halved pictures after a change from Ideal at the same window size ([design.md][design], 6.2, "Limit").
+
+A covered status bar, or a screen without one, never brings it, nor does a window of 1024 × 768, 1280 × 720 or 1366 × 768, where Default reads.
 
 Sizes are the game's resolution, as its Resolution menu names it; in a window the captured picture is that size too (on a
 Retina screen after the capture keeps one pixel of each 2 × 2 block). In full screen the picture is stretched to fill the

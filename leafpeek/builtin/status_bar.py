@@ -97,20 +97,32 @@ class DefaultScale:
     y: float
 
 
+# A browser's picture of a window holds its title bar too, above the game (28 rows on a Mac, 56 on a Retina screen, 31 or 32 on Windows, about 46 at
+# its 150% scaling), and nothing in the picture says how high that is. A window is therefore known by its width, which is a game size's. The bound is
+# below the 64 rows by which a MacBook Air's whole screen (2560 x 1664) is taller than a game size.
+TITLE_BAR = 48  # the highest one, before a Retina screen doubles it
+FRAME = 2  # pixels by which the picture's width may differ from the game's, as in leafpeek/host/placing.py
+
+
+def titled_windows(width: int, height: int) -> list[tuple[int, int]]:
+    """Each game size, as its height and how many pixels of the picture one of its pixels takes (2 on a Retina screen), whose window with a title bar
+    gives a picture of this size."""
+    return [(h, dots) for w, h in GAME_SIZES for dots in (1, 2) if abs(width - dots * w) <= FRAME and 0 < height - dots * h <= dots * TITLE_BAR]
+
+
 def default_scales(width: int, height: int) -> list[DefaultScale]:
-    """Each scale at which UI Size Default can draw the badge in a picture of this size: windowed at the picture's own size, or
-    in full screen at a resolution stretched by the smaller of the two ratios and centred. The scales LeafPeek reads, 1 and 2,
-    are left out."""
+    """Each scale at which UI Size Default can draw the badge in a picture of this size. In a window with its title bar the game lies at the picture's
+    bottom, and its own height gives the scale. Any other picture is the game's alone: windowed at the picture's own size, or in full screen at a
+    resolution stretched by the smaller of the two ratios and centred. The scales LeafPeek reads, 1 and 2, are left out."""
+    if windows := titled_windows(width, height):
+        ways = [(dots * max(1.0, h / 768), float(height)) for h, dots in windows]
+    else:
+        stretches = [(h, min(width / w, height / h)) for w, h in ((width, height), *GAME_SIZES) if w <= width and h <= height]
+        ways = [(stretch * max(1.0, h / 768), (height + h * stretch) / 2) for h, stretch in stretches]
     found: dict[float, DefaultScale] = {}
-    for w, h in ((width, height), *GAME_SIZES):
-        if w > width or h > height:
-            continue
-        stretch = min(width / w, height / h)
-        scale = stretch * max(1.0, h / 768)
-        if abs(scale - 1) < 0.01 or abs(scale - 2) < 0.01:
-            continue
-        bottom = (height + h * stretch) / 2
-        found.setdefault(round(scale, 4), DefaultScale(scale, width / 2 - (512 - 125) * scale, bottom - 24 * scale))
+    for scale, bottom in ways:
+        if abs(scale - 1) >= 0.01 and abs(scale - 2) >= 0.01:
+            found.setdefault(round(scale, 4), DefaultScale(scale, width / 2 - (512 - 125) * scale, bottom - 24 * scale))
     return list(found.values())
 
 

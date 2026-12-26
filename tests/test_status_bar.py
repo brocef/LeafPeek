@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 import pytest
 
-from chrome_like import chrome_like
+from chrome_like import chrome_like, windows_like
 from conftest import make_window
 from fakes import FakeClock, FakeGame, fake_platform
 from leafpeek.builtin import status_bar
@@ -569,6 +569,91 @@ def test_a_picture_without_the_bar_is_not_taken_for_another_scale(pixels):
     pixels = pixels()
     assert status_bar.other_scale(pixels)[0] < status_bar.OTHER_SCALE
     assert {r.reason for r in analyse(pixels, [EXTENSION]).values()} == {"display_mode_unknown"}
+
+
+def _ideal_window(width, height):
+    """UI Size Ideal in a window: the interface at its normal size, or exactly doubled from 1440 pixels tall."""
+    if height < 1440:
+        return frame_with("level-41", width, height).pixels
+    return _doubled_pixels(frame_with("level-41", width // 2, height // 2).pixels)
+
+
+def _doubled_pixels(pixels):
+    return pixels.repeat(2, 0).repeat(2, 1)
+
+
+def _with_title_bar(pixels, rows):
+    """A browser's picture of a window: the title bar lies above the game."""
+    return np.vstack([np.full((rows, pixels.shape[1], 3), 225, np.uint8), pixels])
+
+
+ENLARGED = [(w, h) for w, h in status_bar.GAME_SIZES if h > 768 and h != 1536]  # at 1536 Default gives exactly 2
+
+
+@pytest.mark.parametrize("rows", [1, 22, 28, 31, 32, 40, 48])
+@pytest.mark.parametrize("size", ENLARGED, ids=lambda size: f"{size[0]}x{size[1]}")
+def test_default_is_found_in_a_browser_s_picture_of_a_window_with_its_title_bar(size, rows):
+    score, at = status_bar.other_scale(_with_title_bar(_default_window(*size), rows))
+    assert score > 0.95 and at.scale == size[1] / 768
+
+
+@pytest.mark.parametrize("size, rows, dots", [((1920, 1080), 28, 1), ((1920, 1080), 28, 2), ((1920, 1200), 31, 1), ((2560, 1440), 32, 1)])
+@pytest.mark.parametrize("sent", [chrome_like, lambda pixels: chrome_like(pixels, 1, 0, noise=2.0), windows_like], ids=["Chrome on a Mac", "a row off, with noise", "Chrome on Windows"])
+def test_default_is_told_in_the_colours_a_browser_sends_also_from_a_retina_screen(size, rows, dots, sent):
+    pixels = _with_title_bar(_default_window(*size), rows)
+    readings = analyse(sent(pixels if dots == 1 else _doubled_pixels(pixels)), [EXTENSION], browser=True)
+    assert {(r.value, r.reason) for r in readings.values()} == {(None, status_bar.ANOTHER_SCALE)}
+
+
+@pytest.mark.parametrize("rows", [0, 28, 32])
+@pytest.mark.parametrize("size", status_bar.GAME_SIZES, ids=lambda size: f"{size[0]}x{size[1]}")
+def test_ideal_is_never_taken_for_another_scale(size, rows):
+    """With the bar in sight, with something over a part of its badge, and with nothing of it in sight."""
+    pixels, dots = _ideal_window(*size), 2 if size[1] >= 1440 else 1
+    x, y = (size[0] - 1024 * dots) // 2 + 125 * dots, size[1] - 24 * dots
+    touched = pixels.copy()
+    touched[y + 11 * dots:y + 14 * dots, x - 9 * dots:x + 40 * dots] = (200, 120, 60)
+    for shown in (pixels, touched, _painted_over(pixels)):
+        shown = _with_title_bar(shown, rows) if rows else shown
+        assert status_bar.ANOTHER_SCALE not in {r.reason for r in analyse(shown, [EXTENSION], browser=True).values()}
+
+
+@pytest.mark.parametrize("size", [(800, 600), (1024, 768), (1280, 720), (1366, 768)], ids=lambda size: f"{size[0]}x{size[1]}")
+@pytest.mark.parametrize("dots", [1, 2])
+def test_no_other_scale_is_tried_in_a_window_where_default_reads(size, dots):
+    """At 768 tall or less both settings draw the same picture, so the sentence would be wrong whatever covers the bar. A Mac's title bar is 28 rows high.
+    One below 25 on a Retina screen gives the same size as a window of 2560 x 1440, so there the scale of that is tried."""
+    for rows in range(1 if dots == 1 else 25, status_bar.TITLE_BAR + 1):
+        assert status_bar.default_scales(dots * size[0], dots * (size[1] + rows)) == []
+
+
+@pytest.mark.parametrize("screen", [(1440, 900), (1280, 800), (1280, 832), (1470, 956), (1512, 982), (1680, 1050), (1728, 1117), (1800, 1168), (2560, 1600), (2560, 1664),
+                                    (2880, 1800), (2880, 1864), (3024, 1964), (3456, 2234), (3840, 2400), *status_bar.GAME_SIZES], ids=lambda size: f"{size[0]}x{size[1]}")
+def test_a_whole_screen_is_not_taken_for_a_window_with_a_title_bar(screen):
+    assert status_bar.titled_windows(*screen) == []
+
+
+def test_the_filtered_badge_is_drawn_as_the_filter_draws_it():
+    """Drawn plain it would pass the bound too in this clean picture, with a little less to spare (0.976 for 0.979)."""
+    pixels = _default_full_screen((1366, 768), filtered=True)
+    at = status_bar.other_scale(pixels)[1]
+    x, y = round(at.x), round(at.y)
+
+    def score(filtered):
+        drawn = status_bar.drawn_badge(round(at.scale, 4), filtered)
+        part = pixels[y - 4:y + drawn.shape[0] + 4, x - 4:x + drawn.shape[1] + 4]
+        return cv2.minMaxLoc(cv2.matchTemplate(part, drawn, cv2.TM_CCOEFF_NORMED))[1]
+
+    assert status_bar.other_scale(pixels)[0] == pytest.approx(score(True)) and score(True) > score(False) + 0.002
+
+
+@pytest.mark.parametrize("size", [(2560, 1440), (2732, 1536)], ids=lambda size: f"{size[0]}x{size[1]}")
+def test_the_doubled_interface_is_no_other_scale(size):
+    """The status bar looks at the picture before it is halved. There Ideal's doubled badge would fit the scale 2, which 1280 x 720 in full screen or a
+    window 1536 tall gives under Default, and the player would be told to try the setting that is on."""
+    pixels = _ideal_window(*size)
+    assert StatusBar().locate(pixels).reason == "display_mode_unknown"
+    assert not [one.scale for one in status_bar.default_scales(*size) if abs(one.scale - 2) < 0.01 or abs(one.scale - 1) < 0.01]
 
 
 def _readings(reason="", value=None):

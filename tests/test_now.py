@@ -132,6 +132,14 @@ def test_the_words(parts, text, do, short):
     assert (said.text, said.do, said.short) == (text, do, short)
 
 
+def test_the_words_about_the_ui_size_are_for_leafpeek_s_own_reader_alone():
+    """The words name their reader (`reader`), which has not the panel's name. By the same part and code another reader can mean something else."""
+    own, *others = (sentences("status_bar", [UnreadPart(reader, "bar", "another_scale")])[0] for reader in ("level_badge", "status_bar", "somebody_s"))
+    assert "UI Size" in own.text and own.do
+    assert not [one for one in others if "UI Size" in one.text + one.do + one.short]
+    assert "seller" not in sentences("player_shop", [UnreadPart("level_badge", "seller", "unread")])[0].text  # and a panel without `reader` keeps to its own name
+
+
 def test_every_code_that_a_built_in_reader_declares_has_a_sentence_here():
     """Whoever adds a code must say what a player is told of it."""
     declared = {(extension.name, name, code) for extension in BUILT_IN_EXTENSIONS for name, codes in extension.reasons.parts.items() for code in codes}

@@ -782,6 +782,10 @@ than staying silent.
   HP, MP or EXP label (`covered`), nor the badge above a full-screen black bar is found, the status bar looks for the badge
   enlarged with smoothing, plain and filtered, to each scale UI Size Default can give at the picture's size (windowed at
   height ÷ 768, and each of the game's resolutions stretched to the picture in full screen), and reads nothing there.
+  - **A browser's picture of a window** holds the title bar too, which the picture does not tell apart. The readers need no more than the picture's bottom, where the
+    game ends. The scale needs the game's height, so such a window is known by its width: that of a game size, or twice that on a Retina screen, with at most 48 rows
+    (or 96) above the game. Then only that game size's scale is tried, at the picture's bottom, and none in a window 768 tall or less, where Default reads. Until 2026-12-26
+    the scale was taken from the whole height, or the game was looked for in the middle, so a browser's share of a window never got the sentence.
   - A score of `OTHER_SCALE` (0.79) or more gives one picture's internal reason `another_scale`. The badge at its right scale
     scored 0.973 to 0.990 in the Mac's real Default pictures; nothing else, on either computer, scored above 0.611.
   - Anything less gives `display_mode_unknown`: covered, or a screen that shows no bar.

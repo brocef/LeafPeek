@@ -9,6 +9,9 @@
   stretched in full screen), LeafPeek says so after 5 seconds. The overlay has the line "This UI Size does not read: try Ideal", and the
   web page, at the status bar: "LeafPeek cannot read the game at this UI Size. Try setting UI Size to Ideal in the game's options."
   It goes as soon as the status bar is read, covered or out of the picture.
+  - It works with LeafPeek's own capture, and when a browser shares the game's window or a screen that the game fills.
+  - It does not come where Default draws the interface at exactly double size (a window of 2732 × 1536, or 1280 × 720 in full screen on a screen of
+    2560 × 1440), nor when a browser shares a whole screen on which the game is only a window.
 
 ## For plugin authors
 
