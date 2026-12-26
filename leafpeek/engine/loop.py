@@ -16,6 +16,7 @@ from leafpeek import extend
 from leafpeek.builtin import descriptions, gain_messages, inventory, minimap, player_shop, shop, status_bar
 from leafpeek.engine.analysis import NOT_NEEDED, ReadArea, UnreadPart, analyse, panels_by_name
 from leafpeek.engine.asking import Asking
+from leafpeek.engine.before_play import BeforePlay
 from leafpeek.engine.glyphs import choose_set
 from leafpeek.engine.helping import Running
 from leafpeek.engine.inputs import FrameInput, LocalCapture, Observation
@@ -70,6 +71,8 @@ class Looked:
     perhaps: tuple[UnreadPart, ...] = ()
     taken: bool = True  # False when the last observation had no picture; the size, the surface and the time are then of the last one that had
     over: bool = False  # True once LeafPeek no longer says that it reads (`StateView.reading`): at once for a minimised window, and after `FAILING` seconds of brief failures
+    before_play: bool = False  # the game shows a screen before play, or the black pictures after one (`leafpeek.engine.before_play`); without a picture, as it was
+    played: bool = False  # this window of the game has shown a status bar
 
 
 class StateView:
@@ -97,6 +100,12 @@ class StateView:
     def unread(self) -> tuple[UnreadPart, ...]:
         """The parts that the readers could not read in the last picture, as far as they say so. Empty when there was none."""
         return self._looked.unread
+
+    def _in_play(self, time: float) -> bool:
+        """Whether the last observation is the picture taken at that time, and shows play: not a screen before it, nor anything that the game's window
+        showed before its first status bar. For the host's recordings only (`leafpeek.frames.clips`)."""
+        looked = self._looked
+        return looked.taken and looked.time == time and looked.played and not looked.before_play
 
     def _of_one_picture(self) -> tuple[Mapping[str, Accepted], Looked]:
         """The values and where the readers looked, from one picture: what is said of an unread part never stands beside another picture's values. The
@@ -153,6 +162,7 @@ class Engine:
         self._failing: float | None = None  # since when
         self._explained = False
         self._rate = PictureRate()
+        self._before_play = BeforePlay()
         self._keep = keep_last_picture
         self._kept: KeptPicture | None = None
         self._picture_time: float | None = None  # when the newest picture was taken, on the frame input's clock
@@ -271,6 +281,8 @@ class Engine:
                 unread = [part for part in self.state.unread() if part.reader in (unnamed & shown.keys()) - left_out] + unread
             if self._asking is not None:
                 self._asking.seen(seen.time, (seen.pixels.shape[1], seen.pixels.shape[0]), seen.parts, areas, self._panel_of, lost)
+        # The status bar's panel was found, also when its level does not read, or something covers the badge by which it is found
+        self._before_play.see(seen, "level_badge" in areas or "level" in readings_seen and readings_seen["level"].reason == "covered")
         events += self._explain(seen)
         with extend._reading_as(self._browser, used):  # a helper can ask for the letters of the picture too
             events += self._helpers.run(seen.time, events)
@@ -279,8 +291,9 @@ class Engine:
         events += [self._game.make("new_item", seen.time, False, item) for item in new]
         reading = self._reading_after(seen)
         self.state._values, shown = self._game.snapshot(), MappingProxyType(shown)
-        self.state._looked = (replace(self.state._looked, areas=shown, unread=(), perhaps=(), taken=False, over=reading.state != "reading") if seen.pixels is None else
-                             Looked(shown, (seen.pixels.shape[1], seen.pixels.shape[0]), seen.surface, tuple(unread), seen.time, tuple(perhaps)))
+        before = {"before_play": self._before_play.on, "played": self._before_play.played}
+        self.state._looked = (replace(self.state._looked, areas=shown, unread=(), perhaps=(), taken=False, over=reading.state != "reading", **before) if seen.pixels is None else
+                             Looked(shown, (seen.pixels.shape[1], seen.pixels.shape[0]), seen.surface, tuple(unread), seen.time, tuple(perhaps), **before))
         self.state.reading = reading
         if seen.pixels is not None:
             self.state.picture_time = seen.time  # after the values, so that a reader never compares old values with a new time

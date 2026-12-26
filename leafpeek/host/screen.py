@@ -121,7 +121,9 @@ class Screen:
         self._dock_at = Rect(layout.DOCK_FALLBACK_X, layout.DOCK_Y, 0, 0)  # where the dock was last drawn, in pixels of the picture
         self._window_at: Rect | None = None  # where the settings window opened: it stays there while open
         self._plugins: list[Shown] = []
-        self.hidden, self.scale = False, 1
+        self.hidden, self.scale = False, 1  # `hidden`: whether the player hid every drawing in play
+        self._before_play = False  # whether the last view was of a screen before play
+        self._opened = False  # whether the player opened the overlay on the screens before play that are shown now
         self.shut_down = False  # whether the player asked for it
         self._asked = -SURE  # when the button for it was clicked once
         self._picture: tuple[float, float] = NO_PICTURE
@@ -225,20 +227,38 @@ class Screen:
             return ""
         return f"Capture in {math.ceil(left)}"
 
-    def _toggle(self) -> None:
-        """The dock's Hide and Show: every drawing hidden, or shown again. Hiding closes the settings window."""
-        self.hidden = not self.hidden
-        if self.hidden:
+    @property
+    def minimized(self) -> bool:
+        """Whether only the dock's grip and Show button are drawn: before play until the player opens the overlay there, and in play once they hid it."""
+        return not self._opened if self._before_play else self.hidden
+
+    def _minimize(self, on: bool) -> None:
+        """What the player chose, for these screens before play or for play, whichever is shown now. Minimizing closes the settings window."""
+        if self._before_play:
+            self._opened = not on
+        else:
+            self.hidden = on
+        if on:
             self._window.close()
 
+    def _see_before_play(self, now: bool) -> None:
+        """Takes in whether the view is of a screen before play. What the player opened there holds until play."""
+        if now != self._before_play:
+            self._before_play, self._opened = now, False
+            if self.minimized:
+                self._window.close()
+
+    def _toggle(self) -> None:
+        """The dock's Hide and Show: every drawing hidden, or shown again."""
+        self._minimize(not self.minimized)
+
     def _hide_all(self) -> None:
-        self.hidden = True
-        self._window.close()
+        self._minimize(True)
 
     def _settings_button(self) -> None:
         """Opens or closes the settings window. While everything is hidden it shows everything again, and opens the window."""
-        if self.hidden:
-            self.hidden = False
+        if self.minimized:
+            self._minimize(False)
             if not self._window.open:
                 self._window.toggle()
         else:
@@ -366,6 +386,7 @@ class Screen:
         self.scale = view["scale"]
         picture = view.get("picture")
         self._picture = (float(picture[0]), float(picture[1])) if picture else NO_PICTURE
+        self._see_before_play(view.get("before_play") is True)  # an older host does not say
         now = self._clock()
         if self._own.take_over(view):
             self._save()
@@ -378,13 +399,13 @@ class Screen:
         self._versions = icons if self._pixels is not None and isinstance(icons, Mapping) else None
         if self._versions is None:
             self._wanted.clear()  # the host forgets what was asked for when icons are turned off
-        if not self._window.open or self.hidden:
+        if not self._window.open or self.minimized:
             self._window_at = None
         sizes = Sizes(self.scale, self.text_size)
         reports = self._take_reports(now)  # also while hidden, so that reports never pile up
         notices = self._all_notices(view, _notices(notices), reports)
         counting = self._counting()
-        if self.hidden:
+        if self.minimized:
             waiting = next((n.tone for n in layout.ordered(notices) if n.tone in ("bad", "warning")), None)
             items = [self._grip(), DockItem("button", "Show", self._toggle, dot=waiting)]
             return self._dock_only(items, sizes, view, now)

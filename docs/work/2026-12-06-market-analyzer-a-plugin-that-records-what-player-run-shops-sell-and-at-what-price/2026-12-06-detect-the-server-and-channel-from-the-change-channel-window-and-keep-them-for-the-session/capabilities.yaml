@@ -1,0 +1,13 @@
+# LeafPeek knows the world the player chose, and later the channel, and keeps them during play.
+new:
+  - leafpeek.capabilities/reading/world-and-channel
+changed:
+  - leafpeek.capabilities/state/values
+  - leafpeek.capabilities/state/events
+  - leafpeek.capabilities/plugins/market-analyzer
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/game-state/whereabouts
+  changed: []
+  removed: []

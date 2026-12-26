@@ -108,7 +108,7 @@ A plugin must be `[python, <file>.py]` and use the plugin library (docs/plugins.
 ## The view and the messages
 
 `view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,
-`settings` (the core's settings and their values, such as `font_set`), `reading`, `now`, `not_needed`, `silent`, `values`, `declarations`, `unsaved`, `icons`, `text_size`, `earlier`, `share`, and `plugins`. Each
+`settings` (the core's settings and their values, such as `font_set`), `reading`, `now`, `not_needed`, `silent`, `values`, `declarations`, `unsaved`, `icons`, `text_size`, `earlier`, `share`, `before_play`, and `plugins`. Each
 plugin has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
 its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what the plugin sent: `shapes`, `panel`, `web_panel`, `overview` and `data`
 (docs/plugins.md).
@@ -169,6 +169,8 @@ its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what th
   `"monitor"` (a whole screen), `"browser"` (a tab) or `"unknown"` (the browser did not say, or said something else). A browser's picture of a window holds its **title bar**,
   whose height nobody tells. The kind is that of the picture that `picture` and `areas` come from, and `"unknown"` before the first. A display that draws on the game must therefore lay such a picture on the whole window, and one of anything else nowhere
   ("The overlay for a host somewhere else", below). A web page can ignore it.
+- `before_play` is true while the game shows the login, "Select a world/channel" or "Select a character", and until your character stands in the game. There is nothing to read on these screens, and the game has buttons of
+  its own there, so a display that draws on the game should make itself small. They are recognised only at some window sizes ([compatibility.md](compatibility.md)); at any other it stays false. An older host does not send it. A web page can ignore it.
 
 - `areas` holds what each reader read in the last picture, as `{name: [x, y, width, height]}`: the shops, the inventory, the gain
   messages, the status bar's texts, the minimap and the rest. The overlay keeps its own drawing clear of them.
@@ -983,6 +985,8 @@ For a host in a page of a browser on the same computer, see the next section.
 | `null`, or missing (an older host) | The picture lies on the game's drawing area |
 | `{"surface": "window"}`, and the picture has the size of the game's whole window with its title bar | The picture lies on the whole window |
 | Anything else | The dock alone, with a line that says what to share. Nothing is drawn on the game, and no card |
+
+**Before play** (the view's `before_play` is true) only the dock's mark and its Show button are drawn, until the player presses Show or the game is in sight.
 
 **A server that hands on a browser's pictures** writes `share` into each view itself, such as `{"surface": "window"}`, from what the player's page says (`share.source().surface` of the share kit): with the `{"surface": "unknown"}` of
 `leafpeek host-process --browser` the overlay shows only its dock, and with no `share` at all it would lay the picture on the drawing area, which is the wrong place.

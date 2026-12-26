@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+name: Before play
+kind: Vocabulary
+relatesTo: []
+parent: leafpeek.taxonomy/game-state

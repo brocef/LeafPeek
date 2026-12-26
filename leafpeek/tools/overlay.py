@@ -254,9 +254,10 @@ class FromPage(_Drawing):
 
     def _without_view(self, window: GameWindow, scale: float | None) -> dict[str, Any]:
         """The dock and the list of plugins, with nothing that a view said about the game or its host. Without `text_size`, which an old view can
-        hold as unknown, so that it is not said again and again."""
+        hold as unknown, so that it is not said again and again; and without `before_play`, since the game may have gone on."""
         found = bare(self._kept, window, scale)
-        found.pop("text_size", None)
+        for old in ("text_size", "before_play"):
+            found.pop(old, None)
         return {**found, "notices": [], "notice": "", "plugins": [{**plugin, "problem": ""} for plugin in found["plugins"]]}
 
     def _draw(self) -> list[Shape]:

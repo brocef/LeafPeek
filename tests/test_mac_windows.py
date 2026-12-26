@@ -51,6 +51,20 @@ def test_while_the_game_starts_its_helper_window_is_not_taken_for_it():
     assert (smallest.width, smallest.height) == (800, 600)
 
 
+def test_the_launcher_is_not_the_game():
+    """The launcher belongs to the same application. Its window is 802 × 600, title bar included; the smallest game's is 800 × 628."""
+    launcher = entry(20, 300, 200, 802, 600, onscreen=True)
+    assert windows.choose([launcher]) is None
+    assert windows.choose([launcher, *PROBE_2026_12_01]).id == 10908
+    assert windows.choose([launcher, entry(3, 0, 0, 800, 628)]).id == 3
+
+
+@pytest.mark.parametrize("width, height", [(801.6, 600.4), (802.4, 600.0), (802.0, 600.3)])
+def test_the_launcher_s_size_is_rounded(width, height):
+    """The window list gives a window's size with a fraction where it has one."""
+    assert windows.choose([entry(20, 300, 200, width, height, onscreen=True)]) is None
+
+
 def test_a_title_alone_never_identifies_the_game():
     # Found live on 2026-12-01: a Discord channel about the game was taken for the game.
     discord = entry(9056, 0, 0, 1800, 1169, owner="Discord", title="#maple-community | Maplestory Classic World - Discord")

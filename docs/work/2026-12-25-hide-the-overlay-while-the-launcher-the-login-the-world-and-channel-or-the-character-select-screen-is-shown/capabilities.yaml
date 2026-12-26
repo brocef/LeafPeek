@@ -1,0 +1,13 @@
+# The overlay is minimized on the screens before play, and the launcher is not taken for the game.
+new: []
+changed:
+  - leafpeek.capabilities/apps/overlay
+  - leafpeek.capabilities/apps/displays
+  - leafpeek.capabilities/frames/local-capture
+  - leafpeek.capabilities/tools/overlay
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/game-state/before-play
+  changed: []
+  removed: []

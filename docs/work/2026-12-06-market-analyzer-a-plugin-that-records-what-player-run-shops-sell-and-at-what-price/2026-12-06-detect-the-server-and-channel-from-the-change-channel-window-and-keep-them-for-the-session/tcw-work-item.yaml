@@ -1,6 +1,8 @@
 tcw-version: 4.3.0
 title: Detect the server and channel from the change-channel window, and keep them
   for the session
-stage: request
+stage: plan
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
+blocked-by:
+- leafpeek.work/2026-12-25-hide-the-overlay-while-the-launcher-the-login-the-world-and-channel-or-the-character-select-screen-is-shown

@@ -132,6 +132,12 @@ def test_a_clips_from_build_reads_screenshots_kept_from_the_core_s_settings(leaf
     assert clips.kept() == 7
 
 
+def test_what_is_recorded_by_itself_asks_the_engine_what_is_play(leafpeek):
+    clips = Clips(PushInput())
+    host, _, _ = run.build(clips, False, leafpeek, data.data_folder())
+    assert clips.in_play == host.engine.state._in_play
+
+
 # The screenshot limit at start (its criteria 7, 8, 10 and 12). Capture and picture names are built from parts.
 
 def _fill(folder, captures, pictures):

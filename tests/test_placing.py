@@ -72,7 +72,7 @@ def test_before_the_first_picture_there_is_nothing_to_place_and_nothing_to_say(s
 
 def test_a_bare_view_holds_nothing_that_was_read_and_every_plugin():
     plugins = [{"name": "one", "title": "One", "on": True, "problem": "", "shapes": [{"shape": "label"}], "panel": [{"type": "row"}], "settings": {"started": True}}]
-    full = view([2732, 1592], "monitor", areas={"minimap": [0, 0, 9, 9]}, minimap_right=172, status_bar=1500, text_size=1.2, notices=[], plugins=plugins)
+    full = view([2732, 1592], "monitor", areas={"minimap": [0, 0, 9, 9]}, minimap_right=172, status_bar=1500, text_size=1.2, notices=[], before_play=True, plugins=plugins)
     kept = {**full, "plugins": [{**plugins[0]}]}
     found = bare(full, RETINA, 2.0)
     assert found == {**full, "picture": [1366, 768], "areas": {}, "minimap_right": None, "status_bar": None, "plugins": [{**plugins[0], "shapes": [], "panel": []}]}

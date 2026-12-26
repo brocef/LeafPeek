@@ -52,7 +52,8 @@ def place(window: GameWindow, scale: float | None, view: Mapping[str, Any]) -> P
 
 def bare(view: Mapping[str, Any] | None, window: GameWindow, scale: float | None) -> dict[str, Any]:
     """The view without all that was read, for a picture that has no place: the overlay then draws its dock alone, on the game's own window, and
-    nothing moves with what is read. The settings window still lists the plugins. Without a view, as before the first one, there are none."""
+    nothing moves with what is read. `before_play` stays: the view is of the game as it is now, and without it the whole dock would come back
+    for a moment while the window is resized at the login. The settings window still lists the plugins. Without a view, as before the first one, there are none."""
     if view is None:
         view = {"scale": scale or 1, "plugins": []}
     return {**view, "picture": [window.drawing.width, window.drawing.height], "areas": {}, "minimap_right": None, "status_bar": None,

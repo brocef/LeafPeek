@@ -85,6 +85,9 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 |---|---|---|---|
 | Learning items' pictures | Supported | | [learned items][cap-learned] |
 | Overlay on the game | Supported | With `leafpeek run --overlay`; a plain `leafpeek run` shows the plugins on a web page instead. | [overlay][cap-overlay] |
+| Overlay minimized before play (the login, the world and channel, the characters), at 1366 × 768 | Supported | On three of the owner's recordings. | [test_before_play.py][t-before-play], [overlay][cap-overlay] |
+| Overlay minimized before play, at 2560 × 1440 | Untested | Where the game draws these screens there was measured on Windows' own capture. | [design.md][design] (6.3a) |
+| Overlay minimized before play, at any other size | Not supported | The overlay stays open there: where the game draws these screens was not measured. | [design.md][design] (6.3a) |
 | The web page: sidebar, Overview, plugin pages and Settings | Untested | Tested without a browser; the owner's check in Chrome and Safari is the local web app item's qa. | [plugins' web page][cap-web-page], [test_web_page.py][t-web-page] |
 | Scrolling a card with the wheel | Untested | A card whose "N more" is open and whose lines still do not fit takes the wheel over it, through a window of its own; to be checked at the Development panel item's qa. Up and Down scroll it too. | [overlay][cap-overlay], [design.md][design] (cards) |
 | Market Analyzer's marks on equipment to hover, and what a hover reads | Untested | The rules are tested with made-up shops only. | [Market Analyzer][cap-market] |
@@ -152,6 +155,9 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 |---|---|---|---|
 | Learning items' pictures | Untested | | [learned items][cap-learned] |
 | Overlay on the game | Supported | With `leafpeek run --overlay`; a plain `leafpeek run` shows the plugins on a web page instead. | [overlay][cap-overlay] |
+| Overlay minimized before play, at 1366 × 768 | Untested | Windows' own pictures of these screens were never seen at this size. | [design.md][design] (6.3a) |
+| Overlay minimized before play, at 2560 × 1440 | Supported | Measured on Windows' own capture; the login screen itself and a browser's picture there are untested. On the world and channel and the character screens, 69 pictures. | [design.md][design] (6.3a), [test_before_play.py][t-before-play] |
+| Overlay minimized before play, at any other size | Not supported | As on a Mac. | [design.md][design] (6.3a) |
 | The web page: sidebar, Overview, plugin pages and Settings | Untested | Opened in Edge 159 on Windows without the game on 2026-12-22: Overview, the three plugin pages and Settings show as they should. Live values and changing settings were not tried. | [plugins' web page][cap-web-page] |
 | Scrolling a card with the wheel | Untested | Windows gives the wheel to the window with the keyboard focus, the game; whether it ever gives the overlay's window one over a scrolling card is measured at the Development panel item's qa. Up and Down scroll the card either way. | [overlay][cap-overlay], [design.md][design] (5.3a) |
 | Overlay over exclusive full screen | Not supported | The overlay is not shown over it. The game's own full screen is borderless, so this matters only if a game version offers exclusive full screen. | [overlay][cap-overlay], [design.md][design] (5.3a) |
@@ -244,6 +250,7 @@ What such a reader keeps for the player lies there twice where the browser has s
 | Learning items' pictures | Not supported | Not supported | Items learned by `leafpeek run` on the same computer are used at 2×. | [learned items][cap-learned] |
 | Overlay on the game, beside the official web app in Chrome or Edge on Windows | Untested | Untested | `leafpeek overlay --page`, on the same computer. The connection was tried in Chromium without a window, with made-up pictures and a made-up overlay, and in Chrome and Edge on Windows with a stand-in page. The owner's check with the site and the game is still to come. | [on the site][cap-site-overlay], [overlay.test.ts][t-site-overlay], [test_overlay_page_in_browser.py][t-overlay-page] |
 | Overlay on the game, beside the official web app in Chrome or Edge on a Mac | Untested | Untested | As on Windows, but tried only in Chromium without a window, and neither in Chrome or Edge nor with the game. | [on the site][cap-site-overlay], [overlay.test.ts][t-site-overlay] |
+| Overlay beside a page, minimized before play, at 1366 × 768 or 2560 × 1440 | Untested | Untested | Found in pictures made as Chrome sends them; tried in no browser. At any other size of the game it is not supported. | [test_before_play.py][t-before-play] |
 | Overlay on the game, with `browser-share` or `browser-app` | Not supported | Not supported | They draw none. | [overlay][cap-overlay], [browser share][cap-share] |
 | Market Analyzer's record of player shops and their prices | Not supported | Supported | With player shops as above: measured from Chrome on Windows, from a Mac only in simulated pictures. A shop whose seller's name is covered is not recorded, and its rows are shown all the same: 4 of the 64 shops, about 1 in 16, on the evening measured. | [Market Analyzer][cap-market], [from a browser][b-player-shops] |
 | Market Analyzer's marks on equipment to hover, and what a hover reads | Not supported | Untested | Marks only with an overlay beside the page (above). The checks are made in any case, and the web page shows their stats, or `not checked`: of 88 recorded hovers, 33 count with one good picture. | [Market Analyzer][cap-market] |
@@ -289,6 +296,7 @@ shows an untested row working or failing. Every mark links its evidence; a mark 
 [t-reader-in-browser]: ../tests/test_reader_in_browser.py
 [share-kit]: ../web/library/src/share/share.ts
 [t-browser-names]: ../tests/test_browser_names.py
+[t-before-play]: ../tests/test_before_play.py
 [t-shop]: ../tests/test_shop.py
 [t-shop-browser]: ../tests/test_player_shop_browser.py
 [t-in-stock]: ../tests/test_shop_in_stock_rows.py

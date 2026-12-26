@@ -13,7 +13,8 @@ import pytest
 import waiting as waits  # tests/waiting.py; this file has a `waiting` of its own
 from fakes import FakeGame, fake_platform
 from leafpeek.engine.analysis import ReadArea, analyse
-from leafpeek.engine.inputs import LocalCapture, Observation
+from leafpeek.engine.inputs import LocalCapture, Observation, Replay
+from leafpeek.engine.loop import Engine, Looked
 from leafpeek.platform.base import CaptureReason
 from leafpeek.frames import data, debug, recording
 from leafpeek.frames.clips import Clips
@@ -21,6 +22,8 @@ from leafpeek.builtin.status_bar import EXTENSION
 from leafpeek.host import logs
 from leafpeek.host.diagnostics import Failures, Moments
 from test_status_bar import frame_with
+
+LOGIN = data.recording_path("auto-new-level-digit-20261216-130102")  # now: each test gets a data folder of its own
 
 
 @pytest.fixture
@@ -73,6 +76,138 @@ def test_stopping_early_keeps_what_there_is(clips):
     clips.close()
     assert len(saved()["auto-died"]) == 24
     assert not [t for t in threading.enumerate() if t.name == "leafpeek clip"]
+
+
+def times(name):
+    return [e["t"] for e in saved()[name]]
+
+
+def quarters(first, last):
+    """The times of the pictures from the first to the last, at 4 a second."""
+    return pytest.approx([first + n / 4 for n in range(round((last - first) * 4) + 1)])
+
+
+def test_an_automatic_recording_leaves_out_what_came_before_play(clips):
+    """Criterion 12: a level that does not read, 3 seconds after the login."""
+    clips.in_play = lambda time: time >= 20
+    clips.run(23)
+    clips.save("new-level-digit")
+    clips.run(30)
+    clips.close()
+    assert times("auto-new-level-digit") == quarters(0, 17.75)  # the pictures of the seconds 20 to 37.75; a recording counts from its first
+
+
+def test_an_automatic_recording_that_runs_on_into_a_login_ends_without_it(clips):
+    clips.in_play = lambda time: time < 18
+    clips.run(15)
+    clips.save("died")
+    clips.run(30)
+    clips.close()
+    assert clips.saving == "" and times("auto-died") == quarters(0, 13)  # those of the seconds 4.75 to 17.75
+
+
+def test_a_picture_goes_into_an_automatic_recording_only_once_it_was_read(clips):
+    """The engine asks for the next picture when it has read the one before."""
+    read = []
+    clips.in_play = lambda time: time in read
+    clips.run(1)  # none of these could be handled
+    clips.save("level-up")
+    clips.run(0.25)
+    read.append(clips.latest.time)
+    clips.run(0.25)
+    clips.close()
+    assert times("auto-level-up") == [0]
+
+
+def test_the_last_picture_is_asked_about_before_the_recording_ends(clips):
+    clips.in_play = lambda time: True
+    clips.run(5)
+    clips.save("died")
+    clips.run(1)
+    clips.close()
+    assert len(times("auto-died")) == 24
+
+
+def test_an_automatic_recording_with_nothing_of_play_is_not_made(clips):
+    clips.in_play = lambda time: False
+    clips.run(5)
+    clips.save("died")
+    clips.run(20)
+    clips.close()
+    assert not clips.saving and not clips.failed and not data.recordings_folder().exists()
+
+
+def test_the_time_without_a_picture_is_in_an_automatic_recording(clips):
+    script = clips._source._platform.frames.script
+    script += ["frame"] * 8 + ["minimized"] + ["frame"] * 7
+    clips.in_play = lambda time: True
+    clips.run(4)
+    clips.save("died")
+    clips.close()
+    path = next(data.recordings_folder().iterdir())
+    kinds = [e["type"] for e in recording.read_entries(path) if e["type"] in ("frame", "capture_failure")]
+    assert kinds == ["frame"] * 8 + ["capture_failure"] + ["frame"] * 7
+
+
+def test_an_automatic_recording_of_nothing_but_times_without_a_picture_is_made(clips):
+    clips._source._platform.frames.script += ["frame"] * 4 + ["minimized"] + ["frame"] * 3
+    clips.in_play = lambda time: False
+    clips.run(2)
+    clips.save("died")
+    clips.close()
+    path = next(data.recordings_folder().iterdir())
+    assert [e["type"] for e in recording.read_entries(path) if e["type"] in ("frame", "capture_failure")] == ["capture_failure"]
+
+
+def test_what_the_player_asks_for_holds_the_screens_before_play_too(clips, tmp_path):
+    clips.in_play = lambda time: False
+    clips.run(1)
+    clips.capture()
+    assert clips.capture_to(tmp_path / "one", "for a task", lambda *_: None) == ""
+    assert clips.record_to(tmp_path / "task", "for a task", 60, lambda *_: None) == ""
+    clips.run(5)
+    assert clips.stop_recording()
+    clips.run(0.25)
+    clips.save("run", until_closed=True)
+    clips.run(20)
+    clips.close()
+    frames = lambda path: [e["t"] for e in recording.read_entries(path) if e["type"] == "frame"]  # noqa: E731
+    assert len(times("auto-run")) == 105 and len(times("capture")) == len(frames(tmp_path / "one")) == 1
+    assert frames(tmp_path / "task") == quarters(0, 5.25)
+
+
+def test_everything_recorded_from_now_on_goes_on_with_a_moment_s_recording(clips):
+    """`--record` begins while a moment is being saved: from then on nothing is left out, and nothing is there twice."""
+    clips.in_play = lambda time: time < 2
+    clips.run(2)
+    clips.save("died")
+    clips.run(1)
+    clips.save("run", until_closed=True)
+    clips.run(20)
+    clips.close()
+    found = times("auto-died")
+    assert found == sorted(set(found)) and found[:8] == quarters(0, 1.75) and found[8:] == quarters(2.75, 22.75)
+
+
+def test_a_replayed_login_is_not_in_an_automatic_recording(tmp_path, monkeypatch):
+    """The recording of 2026-12-16 that began with 20 pictures of the characters. Its first of play is the 21st."""
+    if not LOGIN.exists():
+        pytest.skip("needs the project owner's recordings")
+    monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path))
+    clips = Clips(Replay(LOGIN))
+    engine, never = Engine(frames=clips), threading.Event()
+    clips.in_play = engine.state._in_play
+    clips.open()
+    came = []
+    for _ in range(25):
+        engine.process(clips.next(never))
+        came.append(clips.latest.time)
+    clips.save("new-level-digit")
+    for _ in range(5):
+        engine.process(clips.next(never))
+        came.append(clips.latest.time)
+    clips.close()
+    assert times("auto-new-level-digit") == pytest.approx([time - came[20] for time in came[20:]], abs=0.001)
 
 
 def test_everything_can_be_recorded_until_the_end(clips):
@@ -361,8 +496,10 @@ class FakeEngine:
                 return found
 
         class State:
+            _looked = Looked({"gain_lines": ReadArea(40, 30, 120, 50, "")}, played=True)
+
             def areas(self):
-                return {"gain_lines": ReadArea(40, 30, 120, 50, "")}
+                return self._looked.areas
 
             def snapshot(self):
                 return engine.values
@@ -425,6 +562,58 @@ def test_what_is_saved_by_itself_follows_the_core_s_settings(clips, monkeypatch,
         watcher.step()
         now[0] += 1
     assert saved == saved_kinds
+
+
+def watched(clips, monkeypatch):
+    """A watcher with a clock and an engine that the test sets, and what debug pictures it asked for: each picture's time."""
+    from leafpeek.host import diagnostics
+
+    asked, now, engine = [], [1000.0], FakeEngine()
+    monkeypatch.setattr(diagnostics, "save_picture", lambda seen, failed, area=None, said="", kept=None: asked.append(seen.time))
+    monkeypatch.setattr(diagnostics.time, "monotonic", lambda: now[0])
+    watcher = diagnostics.Watcher(engine, clips)
+
+    def shows(seconds, areas={}, **looked):
+        engine.state._looked = Looked(areas, **looked)
+        for _ in range(seconds):
+            clips.run(1)
+            watcher.step()
+            now[0] += 1
+
+    return shows, asked, engine
+
+
+@pytest.mark.parametrize("looked", [{"before_play": True}, {"before_play": True, "played": True}, {"played": False}], ids=["login", "logged out", "new window"])
+def test_no_debug_picture_is_asked_for_before_play(clips, monkeypatch, looked):
+    shows, asked, _ = watched(clips, monkeypatch)
+    clips.in_play = lambda time: True  # so that only the watcher keeps it from being asked for
+    shows(60, **looked)
+    assert asked == []
+    shows(5, played=True)  # no time from before play counts
+    assert asked == []
+    shows(1, played=True)
+    assert len(asked) == 1
+
+
+def test_what_failed_before_the_window_s_first_status_bar_is_saved_once_it_shows_play(clips, monkeypatch):
+    """No picture from before it may be saved. A failure that lasts must not count as saved then, or it never would be."""
+    shows, asked, engine = watched(clips, monkeypatch)
+    shop = {"shop": ReadArea(0, 0, 1, 1, "unreadable")}
+    play = 8
+    clips.in_play = lambda time: time >= play
+    shows(play, areas=shop)
+    assert asked == []
+    shows(6, areas=shop | {"exp_text": ReadArea(0, 0, 1, 1, "")}, played=True)
+    assert len(asked) == 1 and asked[0] >= play
+
+
+def test_a_debug_picture_is_never_the_one_that_the_engine_has_not_read_yet(clips, monkeypatch):
+    """It can be the first of the login, while the watcher still knows only of the picture before it."""
+    shows, asked, engine = watched(clips, monkeypatch)
+    login = 5.5
+    clips.in_play = lambda time: time < login
+    shows(6, played=True)
+    assert asked and max(asked) < login and clips.latest.time >= login
 
 
 def test_a_debug_picture_and_a_capture_saved_are_in_the_core_s_log_without_read_text(clips, caplog):

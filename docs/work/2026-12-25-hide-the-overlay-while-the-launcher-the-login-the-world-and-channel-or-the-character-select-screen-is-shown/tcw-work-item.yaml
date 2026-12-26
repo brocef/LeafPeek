@@ -1,5 +1,5 @@
 tcw-version: 4.4.2
 title: Hide the overlay while the launcher, the login, the world and channel, or the
   character select screen is shown
-stage: request
+stage: qa
 priority: medium

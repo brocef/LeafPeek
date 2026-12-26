@@ -1,0 +1,14 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The results go to tasks/change-channel/ in the data folder.
+# Wanted: what the game's change-channel window shows, and what the game shows while the channel changes. Without it LeafPeek
+# cannot notice that the channel it read at login is no longer the right one, so it does not offer the channel at all.
+# The window closed without a change and the refused change show what must not count as one. The window stays closed at the
+# end, since opening it again would tell the new channel, and the change has to be noticed without that.
+title: Changing the channel in the game
+work: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price/2026-12-06-detect-the-server-and-channel-from-the-change-channel-window-and-keep-them-for-the-session
+kind: recording        # recording or capture
+platform: any          # mac, windows or any
+amount: 2              # how many results finish the task
+seconds: 90            # the longest one recording lasts
+instructions: |
+  Record cancelling the change-channel window, a change that the game refuses (a full channel, if there is one), then a real change, ending with five seconds on the new channel without opening the window again.

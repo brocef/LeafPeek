@@ -333,7 +333,7 @@ class Host:
                 "declarations": self._declarations(),
                 "plugins": [self._plugin_view(p, drawing) for p, drawing in plugins],
                 "icons": self._icons.versions(frozenset().union(*(drawing.items for _, drawing in plugins))) if self._icons is not None else None,
-                "text_size": self._text_size, "earlier": self._earlier(), "share": self._share(looked),
+                "text_size": self._text_size, "earlier": self._earlier(), "share": self._share(looked), "before_play": looked.before_play,
                 "unsaved": self._unsaved()}  # after the values: a change is marked before its value is here, so none looks saved
 
     def _share(self, looked: Looked) -> dict[str, str] | None:
