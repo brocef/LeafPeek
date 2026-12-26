@@ -23,7 +23,8 @@ Each step ends with its own tests passing. The near tests run while building; th
   - the field `own_open: bool | None = None` at the end of `PlayerShop`, filled in `read_window`. It reads the window as it came, not the copy with restored text;
   - the module's description: the button, its looks, and the new field in the value's form.
   - The change stays apart from the rows' code, which two other branches change.
-- Change `tests/test_player_shop.py` (criteria 1, 2 and 4) and `tests/test_player_shop_browser.py` (criterion 3).
+- Create `tests/test_own_shop_button.py` (criteria 1 to 4), a file of its own: the tests of `tests/test_player_shop.py` run only with the owner's data, and other branches change both files of the
+  player shop's tests.
 - Change `tests/test_reading_privacy.py`: the new field in the list of the value's fields, as one that says nothing of another player.
 
 **Done when** those three files pass, with `tests/test_shop_row_covered.py`, `tests/test_shop_empty_slots.py` and `tests/test_debugger.py`, and

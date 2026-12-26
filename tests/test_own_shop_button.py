@@ -1,0 +1,86 @@
+"""The button "Open Store" of the player's own shop (`player_shop.PlayerShop.own_open`; work item
+2026-12-26-the-own-shop-the-open-store-button-says-when-the-shop-is-open), laid into made windows with no name in them."""
+
+from __future__ import annotations
+
+from itertools import product
+from pathlib import Path
+
+import cv2
+import pytest
+
+from chrome_like import SENDERS, STARTS, through_browser
+from leafpeek import extend
+from leafpeek.builtin import player_shop
+from leafpeek.engine.analysis import analyse
+from leafpeek.frames import data
+from test_shop_row_covered import AT, players
+
+FIXTURES = Path(__file__).parent / "fixtures"
+CUTS = {**{number: FIXTURES / f"windows/own-shop/open-store-button-{number}.png" for number in (855, 856, 862, 863, 870, 892)},
+        "buy": FIXTURES / "player-shop-buttons-buy.png", "buy lit": FIXTURES / "player-shop-buttons-buy-lit.png"}
+COIN = FIXTURES / "player-shop-coin.png"
+PLACE = (138, 88)  # where the cuts begin in the window
+# 855 orange with the hand on the button below, 863 with the hand over its end; 856 lit and 862 pressed; 870 grey, 892 with the hand on it
+READS = {855: False, 863: False, 856: None, 862: None, 870: True, 892: True, "buy": None, "buy lit": None}
+
+
+def shop_with(which, cover=None):
+    """A picture with a player's shop that has these buttons. `cover`: the colour that lies over the left 60% of the upper one."""
+    pixels, cut = players("Leaf"), cv2.imread(str(CUTS[which]))
+    x, y = AT[0] + PLACE[0], AT[1] + PLACE[1]
+    pixels[y:y + cut.shape[0], x:x + cut.shape[1]] = cut
+    pixels[AT[1] + 129:AT[1] + 153, AT[0] + 107:AT[0] + 131] = cv2.imread(str(COIN))  # with what is around it, as a browser mixes neighbours' colours
+    if cover is not None:
+        left, top, width, height = player_shop.OPEN_STORE
+        pixels[AT[1] + top:AT[1] + top + height, AT[0] + left:AT[0] + left + width * 6 // 10] = cover
+    return pixels
+
+
+def own_open(pixels, browser=False):
+    return analyse(pixels, [player_shop.EXTENSION], browser=browser, font_set=extend.font_set())["player_shop"].value.own_open
+
+
+@pytest.mark.parametrize("which", READS)
+def test_the_button_says_whether_the_own_shop_is_open(which):
+    """Criterion 1, and "BUY ITEM" of criterion 2."""
+    assert own_open(shop_with(which)) is READS[which]
+
+
+def test_a_shop_without_either_button_says_nothing():
+    assert own_open(players("Leaf")) is None
+
+
+@pytest.mark.parametrize("which", [855, 870])
+@pytest.mark.parametrize("cover", [(110, 62, 60), (168, 173, 181), (81, 145, 226)], ids=["description", "the grey's average", "the orange's average"])
+def test_a_button_mostly_covered_says_nothing(which, cover):
+    """Criterion 2, also as a browser sends it."""
+    pixels = shop_with(which, cover)
+    assert own_open(pixels) is None
+    assert {own_open(through_browser(pixels, *start, noise=1.0, system=system), browser=True) for system, start in product(SENDERS, STARTS)} == {None}
+
+
+def test_a_window_cut_off_above_the_button_s_end_says_nothing():
+    """The picture ends in the middle of the button, which can only be in a window that is read by itself."""
+    window = shop_with(870)[AT[1]:AT[1] + 100, AT[0]:]
+    assert player_shop._own_open(window) is None
+
+
+@pytest.mark.parametrize("which", READS)
+def test_the_button_reads_from_a_browser_s_picture(which):
+    """Criterion 3. Lit and pressed can read as orange there, which is right: the shop is not open yet."""
+    pixels = shop_with(which)
+    found = {own_open(through_browser(pixels, *start, noise=1.0, system=system), browser=True) for system, start in product(SENDERS, STARTS)}
+    assert found <= {False, None} if which in (856, 862) else found == {READS[which]}
+
+
+@pytest.mark.owner_data
+@pytest.mark.parametrize("name, expected", [("m0-p2-1366-sharp-2026-12-03", True), ("four-page-shop-2026-12-25", None)])
+def test_the_owner_s_recordings(name, expected):
+    """Criterion 4: the own shop, open, and another player's."""
+    frames = sorted((data.recording_path(name) / "frames").glob("*.png"))
+    if not frames:
+        pytest.skip("needs the owner's recordings of player shops")
+    found = [analyse(cv2.imread(str(path)), [player_shop.EXTENSION])["player_shop"].value for path in frames]
+    said = [shop.own_open for shop in found if shop is not None]
+    assert said and set(said) == {expected}

@@ -105,8 +105,8 @@ the tests' imitation of Chrome (Mac and Windows, four starts each), give:
 |---|---|---|
 | Orange, also with the hand | 94% to 100% | 0% |
 | Grey | 0% | 100% |
-| "BUY ITEM", also lit | 14% to 19% | 0% |
-| Lit, pressed | 46% to 79% | 0% |
+| "BUY ITEM", also lit | 14% to 20% | 0% |
+| Lit, pressed | 45% to 79% | 0% |
 
 Lit and pressed can so read as orange there. That is right: the shop is not open yet. No real browser picture of the own shop exists, so this rests on the
 imitation.
@@ -157,7 +157,7 @@ means a new shop, and the record of the one before stays.
 
 | Wrong answer | Cost | What prevents it |
 |---|---|---|
-| Another player's shop read as being stocked | It is never recorded | "BUY ITEM" has 0% of the telling pixels, at most 19% from a browser; the button is ignored where the seller is known to be another |
+| Another player's shop read as being stocked | It is never recorded | "BUY ITEM" has 0% of the telling pixels, at most 20% from a browser; the button is ignored where the seller is known to be another |
 | The open own shop read as being stocked | Its record is cut, and sales are missed until it reads as open again | Half of the telling pixels, twice within a minute; grey and orange share none |
 | A shop being stocked read as open | A record of rows not yet for sale, as today | Half of the telling pixels; no orange picture has any of grey's |
 | Not known for long after the opening | Up to a minute is not recorded | The hand on the button leaves 86% of it; after a minute the record begins anyway |
