@@ -24,6 +24,7 @@ from leafpeek.plugins.market_analyzer.names import Name, Names
 from leafpeek.plugins.market_analyzer.sold import Piece, Priced, Seen, sales
 from leafpeek.plugins.market_analyzer.stacks import priced_as, whole_stack
 from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Row, Sale, Visit
+from leafpeek.plugins.market_analyzer.worlds import Worlds, counts_for
 
 SCHEMA = """
 create table if not exists visits (id integer primary key, seller text not null, server text, channel integer, map text,
@@ -63,6 +64,11 @@ CHECK = "c.name, c.item_id, c.price, c.per_bundle, c.stats, c.slots, c.improved,
 def _check(name: str, item: int | None, price: int, bundle: int, stats: str, slots: int, improved: int | None, gender: str | None, kind: str | None,
            read: float, sold: int) -> Check:
     return Check(name, item, price, bundle, tuple(tuple(stat) for stat in json.loads(stats)), slots, improved, gender, kind, read, bool(sold))
+
+
+def _one_of(column: str, servers: Sequence[str | None]) -> str:
+    """What finds the visits with one of these servers, of which one can be None."""
+    return f"({' or '.join([f'{column} is ?'] * len(servers))})"
 
 
 COMPANIONS = ("-journal", "-wal", "-shm")  # files SQLite keeps beside a database, which belong with it
@@ -210,6 +216,8 @@ class Store:
     _usual_wait: int | None = None  # milliseconds a lock is waited for otherwise, while `hurry` holds
     _every: Names | None = None  # what is kept of all visits (`_all`), None until they are read
     _version: int | None = None  # what SQLite counted of other programs' writes when they were read
+    _worlds_kept: Worlds | None = None  # in which worlds each seller was seen (`_worlds`), None until that is read
+    _worlds_version: int | None = None  # as `_version`, of these
 
     def __init__(self, path: Path | str) -> None:
         """Raises Damaged when the file is not a database it can use, and any other sqlite3.Error when it cannot be opened.
@@ -416,6 +424,8 @@ class Store:
                 # To the plugin's log: where it was, but not what the error says, which can hold a seller's words
                 where = ", ".join(f"{Path(at.filename).name}:{at.lineno}" for at in traceback.extract_tb(error.__traceback__, limit=-5))
                 print(f"the sums of the records are read again: {type(error).__name__} at {where}")
+        if self._worlds_kept is not None and visit.server is not None:
+            self._worlds_kept.add(visit.seller, visit.server, visit.number)
         self.changes += 1
         self._written[visit.seller] += 1
         self._last.pop(visit.seller, None)
@@ -444,22 +454,51 @@ class Store:
                                         or exists (select 1 from visits v cross join listings l on l.visit = v.id where v.seller = :seller and l.name = :name)""",
                                      {"seller": seller, "name": name}).fetchone()[0])
 
+    def _worlds(self) -> Worlds:
+        """In which worlds each seller was seen: read once, and again only after another program wrote to the database, as in `_all`."""
+        version = self._ask("pragma data_version").fetchone()[0]
+        if self._worlds_kept is None or version != self._worlds_version:
+            self._worlds_kept = None
+            found = self._ask("select seller, server, max(id) from visits where server is not null group by seller, server")
+            self._worlds_kept, self._worlds_version = Worlds(found), version
+        return self._worlds_kept
+
+    def worlds_of(self, seller: str) -> frozenset[str]:
+        """The worlds in which a seller was seen."""
+        return self._worlds().of(seller)
+
+    def newest_world(self) -> str | None:
+        """The world of the last visit that has one, None where none has."""
+        return self._worlds().newest
+
+    def _servers(self, seller: str, server: str | None) -> tuple[str | None, ...]:
+        """What the visits of one shop can have as their server: a world, None, or both. The shop is that of a visit of `seller` with this `server`, stored or not."""
+        known = self.worlds_of(seller) | ({server} - {None})
+        world = counts_for(server, known)
+        return (world, None) if world is not None and len(known) == 1 else (world,)
+
+    def _last_finished(self, seller: str, server: str | None, which: str, number: int | None) -> int | None:
+        """The number of a shop's last finished visit of those that `which` allows. Each kind of server is asked for by itself, since the index then gives the last at once."""
+        found = [self._ask(f"select id from visits where seller = ? and server is ? and finished = 1 and {which} order by id desc limit 1", (seller, one, number)).fetchone()
+                 for one in self._servers(seller, server)]
+        return max((one[0] for one in found if one is not None), default=None)
+
     def previous(self, visit: Visit) -> Counter | None:
         """The rows of the same shop's last finished visit before this one, or None when there is none. The last by its number, as for `earlier`: one dated
         later than now, before the computer's clock was set back, would be compared with every visit until that date, and a sale since counted each time."""
-        found = self._ask("select id from visits where seller = ? and server is ? and finished = 1 and id is not ? order by id desc limit 1",
-                                 (visit.seller, visit.server, visit.number)).fetchone()
+        found = self._last_finished(visit.seller, visit.server, "id is not ?", visit.number)
         if found is None:
             return None
-        rows = self._ask("select name, item_id, category, price, per_bundle, count, sold, rows from listings where visit = ?", found)
+        rows = self._ask("select name, item_id, category, price, per_bundle, count, sold, rows from listings where visit = ?", (found,))
         return Counter({Row(n, i, c, p, b, k, bool(s)): times for n, i, c, p, b, k, s, times in rows})
 
     def earlier(self, visit: Visit) -> list[Earlier]:
         """What the finished visits of the same shop before this one saw, the last one first (`same_shop`): none without a title. They go by their numbers,
         the order they were written in, since the computer's clock can have been set back. One dated later than this one gives no check, since nobody knows
         how long ago it was, and neither does one whose title was not read; both speak against a check like any other."""
-        rows = self._ask("""select id, title, map, started, seen from visits where seller = ? and server is ? and finished = 1 and id is not ?
-                            order by id desc""", (visit.seller, visit.server, visit.number)).fetchall() if visit.title else []
+        servers = self._servers(visit.seller, visit.server) if visit.title else ()
+        rows = self._ask(f"""select id, title, map, started, seen from visits where seller = ? and {_one_of("server", servers)} and finished = 1 and id is not ?
+                            order by id desc""", (visit.seller, *servers, visit.number)).fetchall() if visit.title else []
         return [self._saw(number, started) if title and started <= visit.started else replace(self._saw(number, started), gives=False)
                 for number, title, _, started, _ in same_shop(rows, visit.title, visit.map, visit.started, Dates(rows, visit.started))]
 
@@ -558,10 +597,9 @@ class Store:
     def _stack_was(self, row: Mapping[str, Any]) -> float | None:
         """The old price of a listing of throwing stars, as `compare` finds it. The stored one can be the price of a single star, by which an older LeafPeek
         compared: it also took a stack with fewer stars for a new price."""
-        earlier = self._ask("select id from visits where seller = ? and server is ? and finished = 1 and id < ? order by id desc limit 1",
-                            (row["seller"], row["server"], row["visit"])).fetchone()
+        earlier = self._last_finished(row["seller"], row["server"], "id < ?", row["visit"])
         before, now = ({price for price, in self._ask("select price from listings where visit = ? and name = ?", (visit, row["name"]))}
-                       for visit in (earlier and earlier[0], row["visit"]))
+                       for visit in (earlier, row["visit"]))
         return float(min(before)) if before and not before & now else None
 
     def checked_listings(self, name: str, since: float = 0.0) -> list[dict[str, Any]]:
@@ -600,6 +638,8 @@ class Store:
         shows = ["listings one join visits v on v.id = one.visit"] + ["checks one join visits v on v.id = one.visit", "visits v cross join slots one on one.visit = v.id"] * self._checked
         shops = self._ask(" union ".join(f"select v.seller, v.server from {table} where one.name = ? and one.sold = 1 and v.id >= (select min(id) from visits where started >= ?)" for table in shows),
                                  (name, since) * len(shows)).fetchall()
+        # By the world that each counts for, so that a seller's visits with and without a world are gone through once
+        shops = list(dict.fromkeys((seller, counts_for(server, self.worlds_of(seller))) for seller, server in shops))
         sellers = list({seller for seller, _ in shops})
         theirs = f"v.seller in ({', '.join('?' * len(sellers))})"
         rows: defaultdict[int, Counter] = defaultdict(Counter)  # each visit's sold rows, by price and bundle
@@ -619,10 +659,11 @@ class Store:
                 places[visit][piece] = slot
         found = []
         for shop in shops:
+            servers = self._servers(*shop)
             slots: defaultdict[int, dict[int, tuple[Priced, bool]]] = defaultdict(dict)  # the item's rows of each visit whose slot is certain
             shown: Counter = Counter()  # how many slots of a visit showed it sold, by price and bundle
-            for visit, slot, certain, price, bundle, sold in self._ask("""select v.id, s.slot, s.certain, s.price, s.per_bundle, s.sold from visits v
-                    cross join slots s on s.visit = v.id where v.seller = ? and v.server is ? and s.name = ?""", (*shop, name)) if self._checked else ():
+            for visit, slot, certain, price, bundle, sold in self._ask(f"""select v.id, s.slot, s.certain, s.price, s.per_bundle, s.sold from visits v
+                    cross join slots s on s.visit = v.id where v.seller = ? and {_one_of("v.server", servers)} and s.name = ?""", (shop[0], *servers, name)) if self._checked else ():
                 shown[visit, (price, bundle)] += sold
                 if certain:
                     slots[visit][slot] = (price, bundle), bool(sold)
@@ -639,12 +680,13 @@ class Store:
         return sorted(found, key=lambda one: -one["time"])
 
     def _visits_of(self, seller: str, server: str | None) -> list[list[tuple[dict[str, Any], tuple[int, int, bool]]]]:
-        """All visits of a seller, the first one first, by their numbers as for `earlier`, those of each shop set up (`same_shop`) by themselves. Each has its last slot in sight, how many slots
+        """All visits of a seller that count for one world, or for none that is known, the first one first, by their numbers as for `earlier`, those of each shop set up (`same_shop`) by themselves. Each has its last slot in sight, how many slots
         were read, and whether each one's number is certain."""
         sight, slots = ("coalesce(max(s.slot), 0), count(s.name), coalesce(min(s.certain), 1)", "left join slots s on s.visit = v.id") if self._checked else ("0, 0, 1", "")
+        servers = self._servers(seller, server)
         found = {row[0]: row for row in self._ask(f"""select v.id, v.title, v.map, v.started, v.seen, v.channel, {"v.own" if self._marked else "null"}, {sight}
-                                                         from visits v {slots} where v.seller = ? and v.server is ? group by v.id order by v.id desc""",
-                                                         (seller, server))}
+                                                         from visits v {slots} where v.seller = ? and {_one_of("v.server", servers)} group by v.id order by v.id desc""",
+                                                         (seller, *servers))}
         left, shops = [row[:5] for row in found.values()], []
         dates = Dates(left, self.clock())
         while left:
