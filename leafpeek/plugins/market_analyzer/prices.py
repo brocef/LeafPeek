@@ -307,10 +307,11 @@ def money(n: float) -> str:
 
 
 def bundle_words(price: int, size: int, item: int | None = None) -> str | None:
-    """A bundle's size and price, "700 for 299,999"; None for a single item. Of what is sold as a whole stack, only how many it holds: its price is told already."""
-    if size <= 1:
-        return None
-    return f"a stack of {size:,}" if whole_stack(item) else f"{size:,} for {price:,}"
+    """A bundle's size and price, "700 for 299,999"; None for a single item. Of what is sold as a whole stack, only how many it holds: its price is told already.
+    A 1 there says no number, since a sold stack often stands as one."""
+    if whole_stack(item):
+        return f"a stack of {size:,}" if size > 1 else "a whole stack"
+    return f"{size:,} for {price:,}" if size > 1 else None
 
 
 def brief(n: float) -> str:

@@ -4,12 +4,13 @@ Work item: 2026-12-25-market-analyzer-a-stack-of-throwing-stars-counts-as-one-it
 
 from __future__ import annotations
 
-THROWING_STARS = range(2_070_000, 2_080_000)  # the game's numbers for them, and for what is thrown like them: knives, snowballs, tops and icicles
+FIRST, LAST = 2_070_000, 2_079_999  # the game's numbers for them, and for what is thrown like them: knives, snowballs, tops and icicles
 
 
 def whole_stack(item: int | None) -> bool:
     """Whether an item is only sold as a whole stack. Not known of a row whose item has no number: it counts as any other."""
-    return item in THROWING_STARS
+    # Asked for every row read from the records, where a damaged one can hold a text. `in` a range would compare what is no number with each number in it
+    return isinstance(item, int) and FIRST <= item <= LAST
 
 
 def priced_as(item: int | None, per_bundle: int) -> int:
