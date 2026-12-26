@@ -88,6 +88,16 @@ def test_both_pictures_must_say_it(game):
     says(game.see(under(ROWS, 0), at(3, 190)), KEPT)
 
 
+def test_a_row_above_that_reads_in_one_of_the_two_pictures_stops_it(game):
+    """As when a row was taken out of the shop meanwhile, and the one that never reads moved up a place: alike rows show nothing else of it, and the item is the one that
+    stood under the mouse before."""
+    rows = [opal(501), opal(501), opal(501), avenger(), avenger(), avenger()]
+    game.see(under(rows, 1), at(4, 190))
+    says(game.see(under(rows, 0), at(4, 190)), ABOVE)
+    assert game.checks == []
+    says(game.see(under(rows, 0), at(4, 190)), KEPT)
+
+
 def test_an_older_leafpeek_that_says_nothing_of_the_text_leaves_the_rule_as_it_was():
     game = Told(LOOK)
     says(game.rest(under(ROWS, 0), at(3, 190)), ABOVE)
@@ -145,6 +155,19 @@ def test_a_row_that_never_reads(game):
     game.rest(under(ROWS, 3), None)
     says(game.rest(under(ROWS, 3), at(3, 190)), UNREADABLE)
     says(game.see(under(ROWS, 3), at(3, 180)), UNREADABLE)
+
+
+def test_a_row_that_never_reads_and_was_added_at_the_end_of_a_short_list(game):
+    """It is no empty place that something covers: such a place has no text. Under a cover nobody can tell."""
+    rows = [opal(501), avenger()]
+    for _ in range(2):
+        game.see(under(rows, 1)[:1])
+    game.see([*under(rows, 1)[:1], None], dim=(1,))
+    assert game.analyzer.slots.length == 1
+    for _ in range(2):
+        game.see(under(rows, 1))
+    assert game.analyzer.slots.length == 2
+    says(game.rest(under(rows, 1), at(1, 190)), UNREADABLE)
 
 
 def test_a_bar_that_never_reads(game):

@@ -137,7 +137,7 @@ class Hover:
     rows: dict[int, Row]
     unread: frozenset[int]  # in its last picture
     latest: dict[int, Row]  # the rows read in its last picture
-    pairs: list[tuple[frozenset[int], frozenset[int]]] = field(default_factory=list)  # for each two pictures in a row, what either did not read, and `dim` of either
+    pairs: list[tuple[frozenset[int], frozenset[int]]] = field(default_factory=list)  # for each two pictures in a row, what either did not read; and `dim` of either, with what only one of them read
     told: tuple[int, bool] | None = None  # the row it was tied to, and whether that was sold
     length: int = 0  # how many rows the page seemed to have then
     dim: frozenset[int] | None = None  # the rows, read or not, whose text was not wholly in plain view (`PlayerShop.text_in_view`); None: that is not known of any
@@ -163,8 +163,8 @@ class Hover:
         return self.unread, frozenset(range(len(self.sight.places))) if self.dim is None else self.dim
 
     def clear_above(self, row: int, at_its_end: bool = False) -> bool:
-        """Rule 6: no row well above both the description and this row was unread. Another window may lie over the list then. One whose own text is in plain view does not
-        count where three things hold in both pictures, since a window under the mouse would show in one of them: the mouse is on the rows' text, where a window that reached up
+        """Rule 6: no row well above both the description and this row was unread. Another window may lie over the list then. One whose own text is in plain view, and which neither picture reads (else a row may have gone, and those
+        below it moved up), does not count where three things hold in both pictures, since a window under the mouse would show in one of them: the mouse is on the rows' text, where a window that reached up
         to that row would lie over its text; the text of the nearest row above both this one and the description is in plain view too; and every row that the mouse can be on reads,
         with its text in plain view too where no hand was found there, which would lie over some of it. `at_its_end`: as if the mouse were on the right end of this row, where it reads."""
         limit = min(self.sight.top, self.sight.places[row][1]) - ROOM
@@ -277,7 +277,7 @@ class Places:
             if last is not None and (last.sight, last.where) == (sight, self.where) and not any(
                     kind(last.latest[i]) != kind(row) for i, row in read.items() if i in last.latest):  # else the list scrolled between the two
                 self._hover = last
-                last.pairs.append((last.unread | unread, last.seen[1] | dim))
+                last.pairs.append((last.unread | unread, last.seen[1] | dim | (last.unread ^ unread)))
                 if self.where is None:  # the list may have scrolled unseen, so a row counts only when it reads alike in both
                     last.rows = {i: row for i, row in read.items() if i in last.latest}
                 else:
