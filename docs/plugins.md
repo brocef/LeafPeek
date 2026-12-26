@@ -299,7 +299,7 @@ for one in state.unread:
 | `jobs` | `unread` | |
 
 **The status bar** has the part `bar` with the code `another_scale`, from the reader `level_badge`: the game draws its interface at a size that LeafPeek does not read, as under UI Size Default
-in a window taller than 768 pixels. It has no facts and no place. It is there from the first such picture; LeafPeek's own sentence waits 5 seconds.
+in most windows taller than 768 pixels (not where Default gives exactly double size, [compatibility.md](compatibility.md)). It has no facts and no place. It is there from the first such picture; LeafPeek's own sentence waits 5 seconds.
 
 **A player's shop** (`player_shop`) has the part `row`, with `covered`, `in_view` or `perhaps_covered`, as `covered` in its value says. Facts: `row` from 1, and how far it came: `name` (`read`,
 `not_read`, `not_known`: letters that no item has, or that several items can have), `price` (`read`, `not_read`) and `count` (`not_read`).

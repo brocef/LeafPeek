@@ -47,7 +47,7 @@ LeafPeek what is read, what is kept, where, and who can see it.
 
 ## Status and limitations
 
-LeafPeek is early: this is version 0.1.0 ([release notes](docs/release-notes/v0.1.0.md)). While the number starts with 0,
+LeafPeek is early: this is version 0.2.0 ([release notes](docs/release-notes/v0.2.0.md)). While the number starts with 0,
 the interfaces for plugins, displays and Python programs may change between versions. `leafpeek --version` prints the version
 you have. Each feature's known gaps are listed under [docs/capabilities/](docs/capabilities/).
 
@@ -58,7 +58,8 @@ you have. Each feature's known gaps are listed under [docs/capabilities/](docs/c
 - **UI Size Ideal** on a Mac in a window of 1024 × 768, 1280 × 720, 1366 × 768, 1920 × 1080, 1920 × 1200 or 2560 × 1440,
   and in full screen at 1024 × 768, 1280 × 720 or 1366 × 768; on Windows only full screen at 2560 × 1440 (a window there
   is untested). 800 × 600 and anything taller than 1440 are untested. **UI Size Default** only on a Mac in a window of
-  1024 × 768, 1280 × 720 or 1366 × 768: taller windows and full screen smooth the interface, which is not supported yet.
+  1024 × 768, 1280 × 720 or 1366 × 768: taller windows and full screen smooth the interface, which is not supported yet. In most of
+  these LeafPeek says after 5 seconds that the UI Size does not read, and to try Ideal.
 - **Not supported:** capturing the game on Linux (reading pictures pushed to LeafPeek on Linux is untested), Windows older
   than 10 version 2004, and the overlay over exclusive full screen.
 - **On a Mac only one program at a time can take pictures of the game.** A second one (`leafpeek record` included) gets
@@ -262,7 +263,7 @@ and what LeafPeek is reading, then the other plugins, and last those you turned 
 Each plugin can be turned on and off there, and its buttons work.
 
 Its **Controls** page saves the picture of the game (**Capture**, at once or after a wait), opens the captures' folder and LeafPeek's
-log, links to the issues page, and shuts LeafPeek down. Each settings file and log can be opened under Settings. All of this works only on the computer that runs LeafPeek. `--port` picks another port. LeafPeek does not start on a port that another program, or another LeafPeek, already serves; it says so in one line.
+log, links to the issues page, and shuts LeafPeek down. Each settings file and log can be opened under Settings. All of this but the link works only on the computer that runs LeafPeek. `--port` picks another port. LeafPeek does not start on a port that another program, or another LeafPeek, already serves; it says so in one line.
 
 <p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/overview.png" alt="The Overview of LeafPeek's web page. The Market Analyzer's card lists the six items of the open shop, each with its deal in percent, green for a good one and red for a bad one, and its price. The Progression Tracker's card shows the EXP and mesos gained in a running session, and both per hour. Below stand the character's values and what LeafPeek reads." width="800"></p>
 
