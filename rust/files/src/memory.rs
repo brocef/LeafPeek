@@ -256,6 +256,10 @@ impl Files for Memory {
         }
     }
 
+    fn sync(&self, path: &Path) -> io::Result<()> {
+        self.about(path).map(drop)
+    }
+
     fn about(&self, path: &Path) -> io::Result<About> {
         let (path, all) = (plain(path), self.all());
         match there(&all, &path) {
