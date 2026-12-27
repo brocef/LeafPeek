@@ -29,7 +29,7 @@ impl Problem {
 
     /// `FileExistsError`
     pub fn is_exists(&self) -> bool {
-        matches!(self, Self::Exists(_)) || matches!(self, Self::File(_, error) if error.kind() == ErrorKind::AlreadyExists)
+        matches!(self, Self::Exists(_)) || matches!(self, Self::File(_, error) if files::meant(error) == ErrorKind::AlreadyExists)
     }
 
     /// `OSError`, of which `FileExistsError` is one kind.

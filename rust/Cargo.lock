@@ -310,6 +310,7 @@ dependencies = [
  "leafpeek-engine",
  "leafpeek-files",
  "leafpeek-frames",
+ "leafpeek-helpers",
  "leafpeek-mac",
  "leafpeek-picture",
  "leafpeek-plugin",

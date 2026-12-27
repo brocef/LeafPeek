@@ -6,6 +6,7 @@ mod cases;
 mod drive;
 mod engine;
 mod functions;
+mod guides;
 mod gzip;
 mod host;
 mod json_book;
@@ -33,6 +34,8 @@ leafpeek-dev visits <book.jsonl.gz> [--show] [--first]
     The same for the runs of the Market Analyzer's visits (tools/answers_market_visits.py). It tells of a run that differs the first step that does.
 leafpeek-dev host <book.jsonl> [--show] [--first]
     The same for the book of the host.
+leafpeek-dev guides <book.jsonl> [--show] [--first]
+    The same for how collection guides are read (tools/answers_guides.py).
 leafpeek-dev recordings <book.jsonl.gz> [--show] [--first]
     The same for the book of recordings, clips, labels and pictures sent as differences (tools/answers_recordings.py).
 leafpeek-dev ground <book.jsonl> [--show] [--first]
@@ -107,6 +110,7 @@ fn run() -> Result<bool, String> {
         "visits" => visits::compare(one_file()?, given.show, given.first),
         "server" => cases::compare(one_file()?, "server", server::answer, given.show, given.first),
         "host" => json_book::compare(one_file()?, "host-loop", &host::answer, given.show, given.first),
+        "guides" => json_book::compare(one_file()?, "guides", guides::answer, given.show, given.first),
         "recordings" => recordings::compare(one_file()?, given.show, given.first),
         "ground" => json_book::compare(one_file()?, "ground", &web::proof::ground::answer, given.show, given.first),
         "plugins" => json_book::compare(one_file()?, "host-plugins", &plugins::answer, given.show, given.first),

@@ -5,8 +5,8 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use crate::words::reason;
-use crate::{About, Files, Kind};
+use crate::words::{meant, reason};
+use crate::{About, Files, Kind, in_small_letters};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Disk;
@@ -63,7 +63,7 @@ impl Files for Disk {
             Ok(()) => Err(first),
             Err(second) => {
                 let name = to.file_name().unwrap_or_default().to_string_lossy();
-                Err(io::Error::new(first.kind(), format!("{}; {name} could not be removed again ({}), so the file is also there", reason(&first), reason(&second))))
+                Err(io::Error::new(meant(&first), format!("{}; {name} could not be removed again ({}), so the file is also there", reason(&first), reason(&second))))
             }
         }
     }
@@ -90,19 +90,23 @@ impl Files for Disk {
 
     fn list(&self, path: &Path) -> io::Result<Vec<PathBuf>> {
         let mut found = fs::read_dir(path)?.map(|entry| Ok(entry?.path())).collect::<io::Result<Vec<_>>>()?;
-        found.sort();
+        if cfg!(windows) {
+            found.sort_by_cached_key(|path| in_small_letters(path));
+        } else {
+            found.sort();
+        }
         Ok(found)
+    }
+
+    fn sync(&self, path: &Path) -> io::Result<()> {
+        // Windows does it only for a file that may be written
+        fs::OpenOptions::new().write(true).open(path)?.sync_all()
     }
 
     fn about(&self, path: &Path) -> io::Result<About> {
         let found = fs::metadata(path)?;
         let changed = found.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map_or(0.0, |since| since.as_secs_f64() * 1000.0);
         Ok(About { folder: found.is_dir(), size: found.len(), changed })
-    }
-
-    fn sync(&self, path: &Path) -> io::Result<()> {
-        // Windows brings only a file to the disk that was opened for writing
-        fs::OpenOptions::new().append(true).open(path)?.sync_all()
     }
 
     fn link(&self, from: &Path, to: &Path) -> io::Result<()> {
