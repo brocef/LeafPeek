@@ -1,1 +1,1 @@
-As a player, I can use UI Size Default or Ideal, with or without the filter, at any window size, and the engine works out how the interface is drawn.
+As a player, I can use UI Size Default or Ideal, with or without the filter, at any window size, and the engine works out how the interface is drawn. When the game draws it at a size LeafPeek cannot read, I am told after 5 seconds, on the overlay and on the web page, to try UI Size Ideal, for as long as the picture shows it; a covered status bar or a screen without one never says so.

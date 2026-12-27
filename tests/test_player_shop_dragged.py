@@ -36,8 +36,8 @@ NAME_TOP = player_shop.NAME_TOP
 
 
 def shop(rows, thumb=93):
-    """A picture with this shop, its empty slots drawn as the game draws them, and `ROOM` round it."""
-    pixels = drawn(*rows, thumb=thumb, short=thumb is None)
+    """A picture with this shop, its empty slots drawn as the game draws them, the own shop's button of an open one, and `ROOM` round it."""
+    pixels = drawn(*rows, thumb=thumb, short=thumb is None, own=True)
     window = pixels[AT[1]:, AT[0]:]
     for number in range(len(rows), player_shop.ROWS):
         x, y = player_shop.SLOT[0], player_shop.SLOT[1] + number * player_shop.PITCH

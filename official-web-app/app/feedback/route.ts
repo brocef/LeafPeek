@@ -26,4 +26,4 @@ export const POST = (request: Request): Promise<Response> => forPlayer(request, 
   const outcome = await saveFeedback(ourDatabase(), { id, account, kind, words, details });
   if (outcome === "account" || outcome === "site") return Response.json({ limit: outcome }, { status: 429 });
   return refuse({ saved: 204, "another's": 409, gone: 401 }[outcome]);
-});
+}, true);

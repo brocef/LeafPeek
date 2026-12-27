@@ -425,6 +425,10 @@ class Checks:
         for _, (spot, found, row, when) in sorted(newest.items()):
             yield spot, *found, row, when, next(iter(self._at(spot) if row is None else self._at(spot, (kind(row), row.sold))), None)
 
+    def last_read(self) -> dict[Spot, tuple[Row, float]]:
+        """What each slot showed when it was last read, and when: on a page that can have changed since, too."""
+        return {spot: (row, when) for spot, (row, when) in self._rows.items() if row is not None}
+
     def before(self, listed: Iterable[Row], began: float) -> None:
         """For a part of the own shop's visit that is finished: it lists (`listed`) what sold in it as for sale, so the piece's check and its slot say so
         too, and the next part says sold. A check that no slot shows any more stays as it is, since no later part would say that the piece sold.

@@ -153,6 +153,9 @@ class Host:
         self._collector = collector
         self._plugins = bridge.Plugins(manifests, self.folder / "plugin-data", self.engine.subscribe, lambda name: self._values[name],
                                        logs=self.logs / "plugins", sizes=self.log_sizes, collector=collector, hide=self._hide, held=checking, run=self._runs_as)
+        hear = getattr(collector, "hear", None)
+        if hear is not None:
+            hear(self._plugins.reports)
         self._checking, self._begin_lock = checking, threading.Lock()
         self._by_name = {p.manifest.name: p for p in self._plugins.all}
         self._events = self.engine.subscribe(("problem", "capture_resumed", "game_window_found", "game_window_lost"))
@@ -353,7 +356,7 @@ class Host:
         plugins = [(p, p.drawing) for p in self._plugins.all]  # each drawing read once, so that `icons` is about the drawings given
         return {"picture": looked.picture, "scale": self._scale, "status_bar": areas["exp_text"].y if "exp_text" in areas else None,
                 "areas": {name: [area.x, area.y, area.width, area.height] for name, area in areas.items()},
-                "minimap_right": self._minimap_right(areas), "notices": notices,
+                "minimap_right": self._minimap_right(areas), "minimap_bottom": self._minimap_bottom(areas), "notices": notices,
                 "notice": "   ".join(n["text"] for n in notices), "settings": dict(self._values[CORE]),
                 "values": self._status_bar_values(now),
                 "reading": {"state": reading.state, "reason": reading.reason.value if reading.reason is not None else None,
@@ -450,6 +453,14 @@ class Host:
         if area is None or edge is None or not isinstance(edge.value, (int, float)):
             return None
         return area.x + edge.value * area.scale
+
+    def _minimap_bottom(self, areas: Mapping[str, Any]) -> float | None:
+        """Where the minimap ends below, in pixels of the picture: its area's y plus the minimap reader's lower edge times the area's
+        scale. None without either. The area ends below the title, above the map's picture."""
+        area, edge = areas.get("minimap"), self.engine.state.snapshot().get("minimap_bottom")
+        if area is None or edge is None or not isinstance(edge.value, (int, float)):
+            return None
+        return area.y + edge.value * area.scale
 
     def send(self, message: Mapping[str, Any]) -> None:
         """What somebody did at a display: `click` with `plugin` and `id`, `input` with `plugin`, `id` and `text` (typed in an
@@ -563,7 +574,7 @@ class Host:
                 log.info("the game's window was found, %d×%d", *event.data["size"])
             elif event.kind == "game_window_lost":
                 log.info("the game's window was lost")
-            else:
+            elif "panel" not in event.data:  # what is wrong with one panel is said by its sentence (`now`), only while the picture shows it
                 if event.kind == "problem" and event.data["text"] != self._notice:
                     log.warning("the overlay shows: %s", event.data["text"])
                 self._notice = event.data["text"] if event.kind == "problem" else ""

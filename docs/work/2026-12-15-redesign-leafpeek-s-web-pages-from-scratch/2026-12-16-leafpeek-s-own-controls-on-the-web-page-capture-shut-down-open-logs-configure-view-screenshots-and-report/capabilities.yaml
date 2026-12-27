@@ -1,0 +1,14 @@
+new:
+  - leafpeek.capabilities/tools/web-page-controls
+changed:
+  - leafpeek.capabilities/tools/plugins-web-page
+  - leafpeek.capabilities/tools/settings-window
+  - leafpeek.capabilities/tools/overlay
+  - leafpeek.capabilities/host/logs
+  - leafpeek.capabilities/tools/browser-share/home-network
+removed: []
+taxonomy:
+  new: []
+  changed:
+    - leafpeek.taxonomy/web-app
+  removed: []

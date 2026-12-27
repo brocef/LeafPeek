@@ -55,10 +55,14 @@ export async function visitorOf(context: BrowserContext): Promise<Visitor> {
   return visitor;
 }
 
+/** Gives the browser the cookies of a visitor, so that the same player is signed in there. */
+export const addCookies = (context: BrowserContext, visitor: Visitor, address = HOME): Promise<void> =>
+  context.addCookies([...visitor.cookies].map(([name, value]) => ({ name, value, url: address, httpOnly: true, secure: true, sameSite: "Lax" as const })));
+
 /** As when an hour has passed since the browser got its pass. */
 export async function expire(context: BrowserContext): Promise<void> {
   const visitor = await visitorOf(context);
   visitor.expire();
   await context.clearCookies();
-  await context.addCookies([...visitor.cookies].map(([name, value]) => ({ name, value, url: HOME, httpOnly: true, secure: true, sameSite: "Lax" as const })));
+  await addCookies(context, visitor);
 }

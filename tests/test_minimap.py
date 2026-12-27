@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import replace
+from pathlib import Path
 
 import change_channel_screens
 import cv2
@@ -194,6 +195,37 @@ def test_a_covered_beginning_gives_no_map(street, name, kept):
         width = font().draw(name.replace("I", "l")).shape[1] - font().draw(kept.replace("I", "l")).shape[1] - 2
         pixels[2:19, start:start + width] = cover
         assert read(pixels).value is None, cover
+
+
+def wreathed(pixels):
+    """`full`'s picture with Forgotten Hollow's icon, whose frame has white pixels on its right edge and three just outside it."""
+    cut = cv2.imread(str(Path(__file__).parent / "fixtures/windows/party-quest/minimap-title-174125.png"))[::2, ::2]
+    pixels, icon = pixels.copy(), (slice(7 + minimap.ICON[0], 7 + minimap.ICON[0] + 33), slice(8, 45))
+    pixels[7 + minimap.ICON[0]:7 + minimap.ICON[1], 8:45] = 153
+    pixels[icon] = cut[icon]  # the button is 7 rows down in both
+    return pixels
+
+
+@pytest.mark.parametrize("street, name", [("Dungeon", "Deep Ant Tunnel I"), ("Hidden Street", "Monkey Swamp I"), ("Victoria Road", "Perion")])
+def test_a_title_reads_beside_an_icon_with_white_on_its_dark_edge(street, name):
+    found = read(wreathed(full(street, name))).value
+    assert found is not None and (found.street, found.name) == (street, name)
+
+
+@pytest.mark.parametrize("cover", [0, 40, 153, 255])
+@pytest.mark.parametrize("icon", [lambda pixels: pixels, wreathed], ids=["plain", "wreath"])
+def test_a_box_of_any_height_over_the_beginning_never_leaves_a_shorter_title(icon, cover):
+    """From the icon's last columns, or from right of it, to the end of the first word: a dark box can look like more of the icon's
+    frame. "Deep Ant Tunnel I" must not read as "Ant Tunnel I"."""
+    pixels = icon(full("Dungeon", "Deep Ant Tunnel I"))
+    end = 51 + line("Deep Ant Tunnel I").shape[1] - line("Ant Tunnel I").shape[1] - 2
+    for left in (40, 44, 46):
+        for top in range(7 + minimap.ICON[0], 7 + minimap.LINES[1] + 1, 3):
+            for bottom in range(7 + minimap.LINES[1] + minimap.LINE_ROWS, 7 + minimap.ICON[1] + 1, 2):
+                for right in range(end - 6, end + 1):
+                    covered = pixels.copy()
+                    covered[top:bottom, left:right] = cover
+                    assert read(covered).value is None, (left, right, top, bottom)
 
 
 @pytest.mark.parametrize("name, shorter", [("East Rocky Mountain VII", "East Rocky Mountain VI"),
@@ -524,8 +556,8 @@ def test_the_minimap_s_edge_is_the_world_button_s_x_plus_40():
         assert found["minimap_edge"].value == x + 40 and found["map"].value is not None
     nothing = analyse(np.zeros((300, 900, 3), np.uint8), [minimap.EXTENSION])
     assert nothing["minimap_edge"].value is None and nothing["minimap_edge"].reason == "not_open" and nothing["map"].reason == "not_open"
-    assert minimap.MinimapReader.produces == ("map", "minimap_edge")  # the map first: an area's reason is the first output's
-    assert next(d for d in minimap.EXTENSION.values if d.name == "minimap_edge").announced is False
+    assert minimap.MinimapReader.produces == ("map", "minimap_edge", "minimap_bottom")  # the map first: an area's reason is the first output's
+    assert all(d.announced is False for d in minimap.EXTENSION.values if d.name != "map")
 
 
 # An announcement across the top halves the brightness of the picture's first rows, and with them the minimap's buttons (work item

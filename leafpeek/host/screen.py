@@ -461,8 +461,11 @@ class Screen:
         return items
 
     def _areas(self, view: Mapping[str, Any], sizes: Sizes, now: float) -> tuple[list[layout.KeepOut], float | None]:
-        areas, minimap_right = self._layout.steady.update(layout.view_areas(view), layout._number(view.get("minimap_right")), now)
-        return layout.keep_out(view, sizes, self._picture, areas, minimap_right), minimap_right
+        seen, right_now = layout.view_areas(view), layout._number(view.get("minimap_right"))
+        areas, minimap_right = self._layout.steady.update(seen, right_now, now)
+        picture = self._layout.minimap_picture.update(seen.get("minimap"), right_now, layout._number(view.get("minimap_bottom")), sizes,
+                                                      self._picture, now)
+        return layout.keep_out(view, sizes, self._picture, areas, minimap_right, picture), minimap_right
 
     def _dock_only(self, items: list[DockItem], sizes: Sizes, view: Mapping[str, Any], now: float) -> list[Shape]:
         keep, minimap_right = self._areas(view, sizes, now)
@@ -517,7 +520,8 @@ class Screen:
         if text := self._unread_now(view):
             line = layout.now_line(text, sizes, self.measure)
             taken = [*(where.rect for where in placed.cards.values()), *([window] if window is not None else [])]
-            where = layout.now_place(line, placed.dock.rect, placed.notices.rect if placed.notices is not None else None, keep, taken, sizes, self._picture)
+            clear = layout.beside_the_minimap(keep, minimap_right, sizes)
+            where = layout.now_place(line, placed.dock.rect, placed.notices.rect if placed.notices is not None else None, clear, taken, sizes, self._picture)
             if where is not None:
                 found += self._dimmed(layout.now_shapes(line, sizes, where.rect.x, where.rect.y), where)
         found += self._dimmed(layout.dock_shapes(items, sizes, self.measure, placed.dock.rect.x, placed.dock.rect.y), placed.dock)

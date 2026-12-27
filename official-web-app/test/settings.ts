@@ -28,6 +28,8 @@ export const BROKEN: [string, Record<string, string>][] = [
   ["SUPABASE_URL", { SUPABASE_URL: "http://MARKER.example" }],
   ["SUPABASE_SECRET_KEY", { SUPABASE_SECRET_KEY: "MARKERmarker" }],
   ["LEAFPEEK_DISCORD_WEBHOOK", { LEAFPEEK_DISCORD_WEBHOOK: "https://discord.com/api/webhooks/MARKER/marker" }],
+  ["LEAFPEEK_AGREEMENT_SINCE", { LEAFPEEK_AGREEMENT_SINCE: "2027-02-30T18:00:00Z" }],
+  ["LEAFPEEK_AGREEMENT_SINCE", { LEAFPEEK_AGREEMENT_SINCE: "MARKER 10 January 2027" }],
   ["LEAFPEEK_DISCORD_WEBHOOK", { LEAFPEEK_DISCORD_WEBHOOK: "https://MARKER.example/api/webhooks/1/marker" }],
 ];
 

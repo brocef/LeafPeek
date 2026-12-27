@@ -1,9 +1,10 @@
 "use client";
-// The sidebar: the plain mark and "LeafPeek", the connection line, Overview, each plugin with its state, Settings, and the foot.
+// The sidebar: the plain mark and "LeafPeek", the connection line, Overview, each plugin with its state, Settings, Controls
+// where the program has them, and the foot.
 import { useContext, type ReactNode } from "react";
 import { LookContext } from "../look/LookContext.js";
 import { markOf, toneClasses } from "../parts/tone.js";
-import type { ViewPlugin } from "../read/view.js";
+import type { ViewControls, ViewPlugin } from "../read/view.js";
 import { Link } from "./navigation.js";
 import type { Route } from "./routes.js";
 import type { Sentence } from "./sentence.js";
@@ -15,11 +16,13 @@ const GITHUB = "M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.1
   + "-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82"
   + "-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z";
 
-/** LeafPeek's leaf and name, and a link to its source. The link opens a tab of its own, since leaving the page could end what it reads. */
-export function Brand() {
+/** LeafPeek's leaf and name, and a link to its source. The link opens a tab of its own, since leaving the page could end what it reads.
+ * @param version LeafPeek's version, in small text under the name; without one nothing stands there */
+export function Brand({ version }: { version?: string | null }) {
   return (
     <div className="lp-brand">
-      <span className="lp-brand-mark" aria-hidden="true" />LeafPeek
+      <span className="lp-brand-mark" aria-hidden="true" />
+      <span className="lp-brand-name">LeafPeek{version && <span className="lp-version">{`Version ${version}`}</span>}</span>
       <a className="lp-source" href="https://github.com/brocef/LeafPeek" target="_blank" rel="noopener noreferrer" aria-label="LeafPeek on GitHub" title="LeafPeek on GitHub">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d={GITHUB} /></svg>
       </a>
@@ -37,16 +40,16 @@ export function ConnectionLine({ sentence }: { sentence: Sentence }) {
   );
 }
 
-export function Sidebar({ plugins, route, sentence, foot }: {
+export function Sidebar({ plugins, route, sentence, controls, foot, version }: {
   /** Null while no game is shared, when nobody knows them. */
-  plugins: ViewPlugin[] | null; route: Route | null; sentence: Sentence; foot?: ReactNode;
+  plugins: ViewPlugin[] | null; route: Route | null; sentence: Sentence; controls: ViewControls | null; foot?: ReactNode; version?: string | null;
 }) {
   const entry = (to: Route, current: boolean, children: ReactNode, label?: string, title?: string) => (
     <Link to={to} className={`lp-nav${current ? " lp-nav-current" : ""}`} current={current} label={label} title={title}>{children}</Link>
   );
   return (
     <nav className="lp-side" aria-label="LeafPeek">
-      <Brand />
+      <Brand version={version} />
       <ConnectionLine sentence={sentence} />
       {entry({ page: "overview" }, route?.page === "overview", "Overview")}
       <div className="lp-nav-head">Plugins</div>
@@ -63,7 +66,8 @@ export function Sidebar({ plugins, route, sentence, foot }: {
       })}
       <div className="lp-nav-head">You</div>
       {entry({ page: "settings" }, route?.page === "settings", "Settings")}
-      <div className="lp-foot">{foot ?? "On this computer"}</div>
+      {controls !== null && entry({ page: "controls" }, route?.page === "controls", "Controls")}
+      <div className="lp-foot">{foot ?? (controls?.here === false ? "On another computer" : "On this computer")}</div>
     </nav>
   );
 }

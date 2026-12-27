@@ -372,15 +372,53 @@ it("every page can be used with the keyboard alone", async () => {
   await page.waitForURL(SIGN_IN);
 });
 
-it("the sign-in page and a page that is not there lead to the privacy notice, and that leads back", async () => {
+it("the sign-in page and a page that is not there lead to the Privacy Policy, and that leads back", async () => {
   const page = await context.newPage();
-  for (const [path, name] of [["sign-in", "privacy notice"], ["nowhere", "Privacy"]] as const) {
+  for (const [path, name] of [["sign-in", "Privacy Policy"], ["nowhere", "Privacy Policy"]] as const) {
     await page.goto(HOME + path);
     await page.getByRole("link", { name, exact: true }).click();
-    await heading(page, "Privacy");
+    await heading(page, "Privacy Policy");
   }
   await page.getByRole("link", { name: "Go to LeafPeek", exact: true }).click();
   await page.waitForURL(SIGN_IN);
+});
+
+it("LeafPeek's version stands under the logo, where the site has a reader, and moves nothing", async () => {
+  const versions = () => page.locator(".lp-version").allInnerTexts();
+  /** Where the logo's parts and what follows it are, and how much wider than the window the page is. */
+  const places = () => page.evaluate(() => {
+    const at = (chosen: string) => { const { left, right, top, bottom } = document.querySelector(chosen)!.getBoundingClientRect(); return { left, right, top, bottom }; };
+    return { mark: at(".lp-brand-mark"), source: at(".lp-source"), next: at(".lp-brand + *"), wider: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+  });
+  const page = await context.newPage();
+  await using other = await Server.start(database.address, { SUPABASE_URL: between.address, LEAFPEEK_READER_VERSION: "0.2.0-0123456789ab" });
+  const { port } = front;
+  const both = async (path: string, there: () => Promise<void>) => {
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 700 });
+      front.port = port;
+      await page.goto(HOME + path);
+      await there();
+      expect(await versions()).toEqual([]);
+      const without = await places();
+      front.port = Number(new URL(other.address).port);
+      await page.goto(HOME + path);
+      await there();
+      expect(await versions()).toEqual(["Version 0.2.0"]);
+      expect(await places()).toEqual(without);
+      const line = (await page.locator(".lp-version").boundingBox())!;
+      expect(line.y + line.height).toBeLessThanOrEqual(without.next.top);
+      expect(line.x + line.width).toBeLessThanOrEqual(without.source.left);
+    }
+  };
+  try {
+    for (const [path, name] of [["sign-in", "Sign in"], ["privacy", "Privacy Policy"], ["nowhere", "There is no such page"]] as const) await both(path, () => heading(page, name));
+    front.port = port;
+    await signIn(page);
+    await both("", () => isSignedIn(page));
+  } finally {
+    front.port = port;
+  }
 });
 
 it("the page of the licences names each part of the reader's list, and leads to the texts also when the list does not come", async () => {
@@ -423,16 +461,27 @@ it("the page of the licences names each part of the reader's list, and leads to 
   }
 });
 
-it("the privacy notice and the profile lead to the page of the licences", async () => {
+it("the sign-in page, a page that is not there and the Privacy Policy lead to the Terms of Service, and those to the policy", async () => {
+  const page = await context.newPage();
+  for (const [path, name] of [["sign-in", "Terms of Service"], ["nowhere", "Terms of Service"], ["privacy", "Terms of Service"]] as const) {
+    await page.goto(HOME + path);
+    await page.getByRole("link", { name, exact: true }).click();
+    await heading(page, "Terms of Service");
+  }
+  await page.getByRole("link", { name: "Privacy Policy", exact: true }).click();
+  await heading(page, "Privacy Policy");
+});
+
+it.each(["Licences", "Terms of Service"])("the Privacy Policy and the profile lead to the page \"%s\"", async (name) => {
   const page = await context.newPage();
   await page.goto(`${HOME}privacy`);
-  await page.getByRole("link", { name: "Licences", exact: true }).click();
-  await heading(page, "Licences");
+  await page.getByRole("link", { name, exact: true }).click();
+  await heading(page, name);
   await signIn(page);
   await ourCookies();
   await nameOf(page).click();
-  const [opened] = await Promise.all([context.waitForEvent("page"), page.getByRole("link", { name: "Licences", exact: true }).click()]);
-  await heading(opened, "Licences");
+  const [opened] = await Promise.all([context.waitForEvent("page"), page.getByRole("link", { name, exact: true }).click()]);
+  await heading(opened, name);
 });
 
 it("no page scrolls sideways in a narrow window, also with the longest name", async () => {

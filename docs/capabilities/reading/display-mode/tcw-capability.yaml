@@ -1,5 +1,8 @@
 tcw-version: 4.1.2
 name: Read under every UI size setting
-Status: Missing
+Status: Partial
 Subject:
 - leafpeek.taxonomy/display-mode-detection
+Gaps: Only UI Size Ideal (1x, and 2x from 1440 tall) and Default at 768 tall or less are read. Default above 768 tall, in a
+  window or stretched in full screen, is recognised by the LV. badge and reported as unsupported after 20 pictures; it is
+  never read. The doctor does not report the display mode.

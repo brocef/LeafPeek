@@ -1,11 +1,11 @@
-// What the app keeps in a browser is what the privacy notice says (app/privacy/Notice.tsx).
+// What the app keeps in a browser is what the Privacy Policy says (app/privacy/official.tsx).
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 const APP = fileURLToPath(new URL("../../", import.meta.url));
-const LOOK = "Look at /privacy first (app/privacy/Notice.tsx): does it still say all that is kept? Then change the list here.";
+const LOOK = "Look at /privacy first (app/privacy/official.tsx): does it still say all that is kept? Then change the list here.";
 const KEEPS = /\b(localStorage|sessionStorage|indexedDB|cookieStore|caches|openDatabase|storageBuckets)\b|\bdocument\s*\.\s*cookie\b|\bnavigator\s*\.\s*storage\b/;
 
 /** What of the app and of the library as it is built reaches a browser, or could. */

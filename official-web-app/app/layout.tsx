@@ -4,8 +4,10 @@ import type { ReactNode } from "react";
 import mark from "@leafpeek/web/mark.svg";
 import "@leafpeek/web/look.css";
 import "@leafpeek/web/styles.css";
+import { readSettings, SITE } from "../shared/settings.ts";
 import { EARLY } from "./early.ts";
 import { OverlayCode } from "./OverlayCode.tsx";
+import { ForPrograms } from "./ForPrograms.tsx";
 import "./site.css";
 
 export const metadata: Metadata = { title: "LeafPeek", icons: { icon: { url: mark.src, type: "image/svg+xml" } } };
@@ -16,7 +18,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head><script nonce={once} dangerouslySetInnerHTML={{ __html: EARLY }} suppressHydrationWarning /></head>
-      <body>{children}<OverlayCode /></body>
+      <body>{children}{readSettings(process.env).address === SITE && <ForPrograms />}<OverlayCode /></body>
     </html>
   );
 }

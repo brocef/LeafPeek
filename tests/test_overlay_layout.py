@@ -188,6 +188,83 @@ def test_a_size_grows_at_once_and_shrinks_after_three_seconds():
 # ---------------------------------------------------------------------------------------------------------------- the parts
 
 
+# Where the minimap ends below (work item 2026-12-15-read-the-minimap-s-height-so-cards-start-below-its-map-picture)
+MINIMAP_AREA = Rect(0, 2, 560, 66)
+
+
+def _picture_of(held, bottom, now, right=172, area=MINIMAP_AREA, scale=1, picture=(1366, 768)):
+    """The lower edge `held` gives for a minimap that ends at `bottom`, or None."""
+    rect = held.update(area, right, bottom, Sizes(scale, 1), picture, now)
+    return None if rect is None else rect.bottom
+
+
+def test_the_minimap_s_picture_reaches_from_its_area_s_corner_to_its_two_edges():
+    held = layout.MinimapPicture()
+    assert held.update(MINIMAP_AREA, 172, 226, Sizes(1, 1), (1366, 768), 0.0) == Rect(0, 2, 172, 224)
+    for area, right, bottom in ((None, 172, 226), (MINIMAP_AREA, None, 226), (MINIMAP_AREA, 172, None)):
+        assert layout.MinimapPicture().update(area, right, bottom, Sizes(1, 1), (1366, 768), 0.0) is None
+
+
+def test_the_minimap_s_picture_grows_at_once_and_shrinks_after_sixty_seconds_without_a_taller_one():
+    held = layout.MinimapPicture()
+    assert _picture_of(held, 150, 0.0) == 150 and _picture_of(held, 226, 0.1) == 226
+    assert _picture_of(held, 150, 1.0) == 226 and _picture_of(held, 150, 60.9) == 226
+    assert _picture_of(held, 226, 60.95) == 226  # the taller one again: the 60 seconds start again
+    assert _picture_of(held, 150, 61.0) == 226 and _picture_of(held, 150, 120.9) == 226 and _picture_of(held, 150, 121.0) == 150
+
+
+def test_the_minimap_s_picture_is_held_as_wide_in_the_same_way():
+    held = layout.MinimapPicture()
+
+    def right(edge, now):
+        return held.update(MINIMAP_AREA, edge, 226, Sizes(1, 1), (1366, 768), now).right
+
+    assert [right(172, 0.0), right(300, 0.1), right(172, 1.0), right(172, 60.9), right(172, 61.0)] == [172, 300, 300, 300, 172]
+
+
+@pytest.mark.parametrize("bottom", [20, 130, None])
+def test_the_minimap_s_picture_is_dropped_three_seconds_after_it_last_reached_the_column(bottom):
+    held = layout.MinimapPicture()
+    assert _picture_of(held, 226, 0.0) == 226 and _picture_of(held, bottom, 0.1) == 226 and _picture_of(held, bottom, 2.9) == 226
+    assert _picture_of(held, bottom, 3.0) is None
+    assert _picture_of(held, 150, 3.1) == 150  # nothing is left of the 226
+
+
+def test_a_change_of_map_moves_nothing():
+    """The screen is black for about a second, and the minimap is not found."""
+    held = layout.MinimapPicture()
+    assert _picture_of(held, 226, 0.0) == 226
+    assert [_picture_of(held, None, t / 10, right=None, area=None) for t in range(1, 12)] == [226] * 11
+    assert _picture_of(held, 226, 1.2) == 226
+
+
+def test_another_picture_size_or_scale_drops_the_minimap_s_picture_at_once():
+    for change in ({"picture": (1280, 720)}, {"scale": 2}):
+        held = layout.MinimapPicture()
+        assert _picture_of(held, 452, 0.0) == 452
+        assert _picture_of(held, None, 0.1, **change) is None
+        held = layout.MinimapPicture()
+        assert _picture_of(held, 452, 0.0) == 452
+        assert _picture_of(held, 300, 0.1, **change) == 300
+
+
+def test_a_minimap_moved_down_and_back_leaves_no_edge_held():
+    """Its edges are places in the picture, so those of the old place say nothing at the new one."""
+    held = layout.MinimapPicture()
+    assert _picture_of(held, 226, 0.0) == 226
+    assert _picture_of(held, 526, 5.0, area=Rect(0, 302, 560, 66)) == 526
+    assert _picture_of(held, 226, 6.0) == 226
+
+
+@pytest.mark.parametrize("area", [Rect(0, 3, 560, 66), Rect(0, 4, 560, 66), Rect(90, 2, 560, 66)])
+def test_a_change_of_map_is_not_a_move(area):
+    """The area's top can differ by a row from picture to picture, and its left with the width of a very wide minimap."""
+    held = layout.MinimapPicture()
+    assert _picture_of(held, 226, 0.0) == 226
+    assert _picture_of(held, None, 0.5, right=None, area=None) == 226
+    assert _picture_of(held, 150, 1.0, area=area) == 226 and _picture_of(held, 150, 60.9, area=area) == 226
+
+
 def test_every_part_is_drawn_as_the_spec_s_table_says():
     """Criterion 9, part by part: marks before toned values and rows, none on converted rows; old rows in the mono face."""
     made = card([
@@ -940,6 +1017,45 @@ def test_dragged_items_stay_where_they_were_put_and_are_dimmed_over_a_keep_out()
     met = Layout().place(PICTURE, [_band(713), KeepOut(Rect(0, 140, 100, 100), "descriptions", dims=True)], sizes, (300, 26), None, 172,
                          None, [_box("c", 50)], None, 0).cards["c"]
     assert met.rect.x == 8 and met.rect.y == 142 and met.dimmed  # the description dims a card, never moves it
+
+
+def _below(bottom, scale=1, cards=None, minimap_right=172, held_right=None, **more):
+    """The cards, the dock and the notices with a minimap at the top left, `minimap_right` wide, that ends at `bottom`, both in
+    interface pixels. `held_right` is the width still held of a wider one."""
+    sizes, picture = Sizes(scale, 1), (PICTURE[0] * scale, PICTURE[1] * scale)
+    minimap = Rect(0, 0, (held_right or minimap_right) * scale, bottom * scale)
+    keep = keep_out({}, sizes, picture, {"minimap": [Rect(0, 0, 560 * scale, 66 * scale)]}, minimap_right * scale, minimap)
+    cards = [_box("a", 100 * scale, 200 * scale)] if cards is None else cards
+    given = {"dock_dragged": None, "notices": None, **more}
+    return Layout().place(picture, keep, sizes, (300 * scale, 26 * scale), given["dock_dragged"], minimap_right * scale, given["notices"],
+                          cards, None, 0)
+
+
+@pytest.mark.parametrize("scale", [1, 2])
+@pytest.mark.parametrize("bottom, top", [(20, 142), (130, 142), (142, 154), (226, 238)])
+def test_the_first_column_starts_12_below_a_minimap_that_reaches_it(bottom, top, scale):
+    placed = _below(bottom, scale).cards["a"]
+    assert (placed.rect.x, placed.rect.y) == (8 * scale, top * scale) and not placed.dimmed
+
+
+def test_a_second_column_starts_below_the_minimap_only_when_it_crosses_it():
+    cards = [_box("a", 300), _box("b", 300)]  # b does not fit below a
+    beside = _below(226, cards=cards).cards["b"].rect  # its column begins at 216
+    under = _below(226, cards=cards, minimap_right=260).cards["b"].rect
+    assert (beside.x, beside.y) == (216, 142) and (under.x, under.y) == (216, 238)
+
+
+def test_a_card_dragged_onto_the_map_s_picture_is_not_dimmed_but_one_over_the_title_is():
+    placed = _below(226, cards=[_box("picture", 100, dragged=(20, 80)), _box("title", 100, dragged=(20, 40))]).cards
+    assert placed["picture"].rect == Rect(20, 80, 200, 100) and not placed["picture"].dimmed and placed["title"].dimmed
+
+
+def test_the_dock_stays_beside_the_minimap_s_edge_now_while_a_wider_one_is_held():
+    """The cards keep clear of the wider one for a minute; the dock and the notices follow the edge at once, as they always did."""
+    placed = _below(226, held_right=400, notices=(250, 60))
+    assert placed.dock.rect.x == 182 and not placed.dock.dimmed and placed.notices.rect == Rect(182, 36, 250, 60)
+    under = _below(226, notices=(250, 60), dock_dragged=(0, 90)).notices.rect  # they follow the dragged dock, but never over the minimap
+    assert not under.meets(Rect(0, 0, 172, 226))
 
 
 def clear_of_everything(placed, keep):
@@ -2013,6 +2129,49 @@ def test_the_column_hold_adds_no_move_when_the_windows_first_settle(tmp_path):
             last[name] = (rect.x, rect.y)
     assert moves == {"Debugger": [(0.5, 836)], "Long": [(0.5, 376)]}, moves
 
+def _minimap_screen(scale=1):
+    """A screen with one card, and `top(bottom, at, **more)`: the card's top at that time with the minimap ending at `bottom`."""
+    from test_host import plugin
+    screen, now = screen_for([plugin("One", [[("hello",)]])])
+    picture = (PICTURE[0] * scale, PICTURE[1] * scale)
+
+    def top(bottom, at, **more):
+        now[0] = at
+        screen.view.update({"scale": scale, "areas": {"minimap": [0, 0, 560 * scale, 66 * scale]}, "minimap_right": MINIMAP_RIGHT * scale,
+                            "minimap_bottom": bottom, **more})
+        return card_surfaces(screen.now(picture=picture))["One"].y
+
+    return screen, top
+
+
+def test_the_card_starts_below_the_minimap_down_at_once_and_up_after_a_minute():
+    _, top = _minimap_screen()
+    assert top(150, 0.0) == 162 and top(226, 0.25) == 238  # on the first picture, and at once
+    assert top(150, 1.0) == 238 and top(150, 60.75) == 238 and top(150, 61.0) == 162
+    assert _minimap_screen(scale=2)[1](452, 0.0) == 476
+
+
+def test_a_change_of_map_or_a_minimized_minimap_moves_the_card_only_after_three_seconds():
+    _, top = _minimap_screen()
+    gone = {"areas": {}, "minimap_right": None}
+    assert top(226, 0.0) == 238 and [top(None, t / 10, **gone) for t in range(1, 12)] == [238] * 11  # the screen is black meanwhile
+    assert top(226, 1.2) == 238
+    for bottom, more in ((20, {}), (None, gone)):
+        _, top = _minimap_screen()
+        assert top(226, 0.0) == 238 and top(bottom, 0.5, **more) == 238 and top(bottom, 2.9, **more) == 238
+        assert top(bottom, 3.0, **more) == 142 and top(226, 3.5) == 238
+
+
+def test_a_view_with_no_lower_edge_starts_the_cards_at_142():
+    """An older host sends no key, and a wrong one is not read."""
+    for wrong in (None, "226", True, float("nan"), [226]):
+        assert _minimap_screen()[1](wrong, 0.0) == 142
+    screen, top = _minimap_screen()
+    top(None, 0.0)
+    del screen.view["minimap_bottom"]
+    assert card_surfaces(screen.now(picture=PICTURE))["One"].y == 142
+
+
 def test_a_card_with_no_room_is_folded_and_the_player_can_still_unfold_it(tmp_path):
     """Review round 1's decision: at 150% in criterion 1's view at 1366 x 768 the Debugger's card has no free place open, so it
     is folded to its title bar, not dimmed, and its chip shows the folded dot. Clicking its title bar unfolds it anyway, for this
@@ -2811,6 +2970,17 @@ def test_the_line_lies_over_no_card_and_not_over_the_settings_window():
     assert unread_line(screen.now(picture=PICTURE))[1] == under
     screen.press("Settings", PICTURE)
     assert unread_line(screen.now(picture=PICTURE))[1].x >= dock.x + dock.width
+
+
+def test_the_line_stays_under_the_dock_while_the_cards_keep_clear_of_a_wider_minimap_seen_before():
+    screen, now = with_now(unread(NAME))
+    screen.view.update(areas={"minimap": [0, 0, 560, 66]}, minimap_right=400, minimap_bottom=226)
+    screen.now(picture=PICTURE)
+    now[0] = 1.0
+    screen.view["minimap_right"] = MINIMAP_RIGHT
+    shapes = screen.now(picture=PICTURE)
+    dock, line = surfaces(shapes)[-1], unread_line(shapes)[1]
+    assert dock.x == line.x == MINIMAP_RIGHT + 10 and dock.y + dock.height < line.y < dock.y + dock.height + 10
 
 
 def test_the_line_is_faint_over_the_item_details_unless_the_mouse_is_over_it():

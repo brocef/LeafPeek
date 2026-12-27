@@ -3,6 +3,7 @@
 #
 # - `reads`: said while nothing of the panel fails. A panel without it is only "in the picture": its reader does not say which parts fail, so nobody knows that all of it reads.
 # - `parts`: only for LeafPeek's own reader, which has the panel's name; what somebody's own reader says of the same panel gets the words of `other`.
+#   `reader`: that reader's name where it is not the panel's.
 #   The first entry that fits counts, and a panel's sentences come in this order. `with`: only for a part that has this fact.
 #   `many`: for several parts of one kind. `do`: what the player can do. `short`: for a place with room for 48 letters, such as the overlay; without it
 #   nothing is said there, since it is no fault (something covers a row), or would stay for as long as the player is on a map.
@@ -55,7 +56,13 @@ panels:
     parts:
       - {part: map, codes: [unreadable], say: The map's name does not read.}
       - {part: map, codes: [not_in_table], say: "The map's name, as read, is not in LeafPeek's list."}
-  status_bar: {title: Status bar}
+  status_bar:
+    title: Status bar
+    reader: level_badge
+    parts:
+      # Not said for a moment's likeness: LeafPeek tells it from a covered bar and from a screen without one by the badge, drawn at another scale
+      - {part: bar, codes: [another_scale], holds: 5, say: LeafPeek cannot read the game at this UI Size.,
+         do: "Try setting UI Size to Ideal in the game's options.", short: "This UI Size does not read: try Ideal"}
   gain_messages: {title: Gain messages}
   inventory: {title: Inventory}
   shop: {title: NPC shop}

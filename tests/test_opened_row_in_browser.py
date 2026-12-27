@@ -51,6 +51,7 @@ def measured(tmp_path_factory):
         changes.setattr(web_page, "CSP", web_page.CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'"))  # only so that the test's own page can hold it
         server = quiet_server.bound(0, Handler)
         server.host = Host()
+        server.controls = None
         serving = threading.Thread(target=server.serve_forever)
         serving.start()
         browser = chromium.start(program, tmp_path_factory.mktemp("opened") / "profile", f"http://127.0.0.1:{server.server_port}/measure/measure.html")

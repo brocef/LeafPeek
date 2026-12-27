@@ -116,7 +116,7 @@ describe("the account", () => {
     await profile();
     const [{ id }] = await accounts.ask("select user_id as id from auth.identities where provider_id = $1", [server.discord.player.id]);
     await says(id); // the account number, for whoever writes to us
-    expect(await page.getByRole("link", { name: "What we keep about you", exact: true }).getAttribute("href")).toBe("/privacy");
+    expect(await page.getByRole("link", { name: "Privacy Policy", exact: true }).getAttribute("href")).toBe("/privacy");
     await press("Delete my account");
     await press("Delete everything");
     await page.waitForURL(`${SIGN_IN}?problem=deleted`);

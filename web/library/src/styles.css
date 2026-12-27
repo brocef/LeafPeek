@@ -175,6 +175,10 @@
 .lp-brand { display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s4) var(--s5); font-size: var(--type-title-size);
   font-weight: var(--type-display-weight); }
 .lp-brand-mark { width: var(--s6); height: var(--s6); border-radius: var(--leaf-mark); background: var(--good); flex: none; }
+/* The version stands in the free space under the name and takes none of its own, so nothing moves when it arrives after the page is drawn. */
+.lp-brand-name { position: relative; }
+.lp-version { position: absolute; top: 100%; left: 0; margin-top: calc(-1 * var(--s3)); color: var(--lichen);
+  font: var(--type-caption-weight) var(--type-caption-size)/var(--type-caption-line) var(--face); white-space: nowrap; }
 .lp-brand .lp-source { display: flex; margin-left: auto; padding: var(--s2); border-radius: var(--leaf-btn); color: var(--lichen); }
 .lp-brand .lp-source:hover { background: var(--understory); color: var(--vellum); }
 .lp-source svg { width: var(--s6); height: var(--s6); fill: currentColor; }
@@ -238,6 +242,12 @@
 .lp-card-text { margin: 0; color: var(--lichen); }
 .lp-card-off { display: flex; align-items: center; gap: var(--s6); }
 .lp-off { color: var(--lichen); }
+.lp-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
+.lp-capture-told { overflow-wrap: anywhere; }
+.lp-capture-told:empty { display: none; }
+.lp-ending:empty:not(:focus) { display: none; } /* hiding it would take the focus from it */
+.lp-question { display: grid; gap: var(--s4); justify-items: start; }
+.lp-app a.lp-button { color: var(--vellum); text-decoration: none; }
 /* Its height has room for sentences that take a second and third line, so that the cards below stand still while they come and go. */
 .lp-read { display: grid; grid-template-columns: var(--s6) fit-content(40%) minmax(0, 1fr); column-gap: var(--s4); align-content: start;
   min-height: calc(var(--s8) * 9); margin: 0; padding: 0; list-style: none; }
@@ -269,6 +279,9 @@
 .lp-setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2) var(--s7); align-items: center;
   padding: var(--s6) 0; border-bottom: var(--border) solid var(--bark); }
 .lp-setting-switches { display: flex; gap: var(--s7); }
+.lp-setting-files { display: flex; flex-wrap: wrap; gap: var(--s4); }
+.lp-refused { color: var(--lichen); font-size: var(--type-small-size); }
+.lp-refused:empty { display: none; }
 .lp-setting-label { font-weight: var(--type-label-weight); }
 .lp-setting-about { grid-column: 1; color: var(--lichen); font-size: var(--type-small-size); }
 .lp-restart { color: var(--moss); }
@@ -284,6 +297,7 @@
 /* In a window under 1000px wide, the owners are a row above the form instead of beside it, and a text field or list is as narrow as a
    number's, so that a setting's description keeps room beside it down to 700px, the narrowest window the pages are meant for. */
 @media (max-width: 999px) {
+  .lp-grid > .lp-control { grid-column: span 12; }
   .lp-settings { grid-template-columns: minmax(0, 1fr); }
   .lp-owners { display: flex; flex-wrap: wrap; }
   .lp-field, .lp-select { width: calc(var(--s8) * 4); }

@@ -39,7 +39,8 @@ VALUES = {
         "title": WITHHELD_HERE, "seller": WITHHELD_HERE,
         "rows": {PlayerShopRow: {"name": OWN, "id": OWN, "category": OWN, "count": OWN, "per_bundle": OWN, "price": OWN,
                                  "sold": OWN, "place": OWN}},
-        "first_row_visible": OWN, "last_row_visible": OWN, "scroll_position": OWN, "covered": OWN, "price_end_covered": OWN}},
+        "first_row_visible": OWN, "last_row_visible": OWN, "scroll_position": OWN, "covered": OWN, "price_end_covered": OWN, "text_in_view": OWN,
+        "own_open": OWN}},
     "inventory": {Inventory: {"tab": OWN, "mesos": OWN, "slots": {Slot: {"name": OWN, "count": OWN, "id": OWN, "empty": OWN,
                                                                           "place": OWN, "covered": OWN}}}},
     "inventory_part": OWN,
@@ -53,6 +54,7 @@ VALUES = {
     "map": {Map: {"id": OWN, "name": OWN, "street": OWN, "region": OWN, "town": OWN},
             MapTitle: {"street": OWN, "name": OWN, "ids": OWN, "id": OWN}},
     "minimap_edge": OWN,
+    "minimap_bottom": OWN,
     "channel_window": {ChannelWindow: {"server": OWN, "channel": OWN}},
 }
 
@@ -138,6 +140,7 @@ UNREAD = {
     }),
     "player_shop": ({"row": {"covered", "in_view", "perhaps_covered"}},
                     {"row": NUMBER, "name": {"read", "not_read", "not_known"}, "price": {"read", "not_read"}, "count": {"not_read"}}),
+    "status_bar": ({"bar": {"another_scale"}}, {}),
 }
 
 

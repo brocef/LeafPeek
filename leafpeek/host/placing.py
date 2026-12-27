@@ -56,6 +56,6 @@ def bare(view: Mapping[str, Any] | None, window: GameWindow, scale: float | None
     for a moment while the window is resized at the login. The settings window still lists the plugins. Without a view, as before the first one, there are none."""
     if view is None:
         view = {"scale": scale or 1, "plugins": []}
-    return {**view, "picture": [window.drawing.width, window.drawing.height], "areas": {}, "minimap_right": None, "status_bar": None,
+    return {**view, "picture": [window.drawing.width, window.drawing.height], "areas": {}, "minimap_right": None, "minimap_bottom": None, "status_bar": None,
             "scale": max(1, round(view["scale"] / (scale or 1))),  # the view's is in pixels of the picture, and `window` is in units of the screen
             "plugins": [{**plugin, "shapes": [], "panel": []} for plugin in view["plugins"]]}

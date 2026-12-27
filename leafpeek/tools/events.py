@@ -36,6 +36,7 @@ def describe(event: Event, world: str | None = None) -> str:
         "identity_check_ended": lambda: f"check finished: {d['outcome'].replace('_', ' ')}",
         "whereabouts_changed": lambda: whereabouts.said(d, world),
         "problem": lambda: f"problem: {d['text']}",
+        "problem_ended": lambda: f"no longer: {d['text']}",
     }[event.kind]()
 
 

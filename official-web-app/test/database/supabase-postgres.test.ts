@@ -1,6 +1,6 @@
 // The app on Supabase's own Postgres: as the user that the owner makes in the SQL Editor, who can do no more than the app needs, and with
 // tables that Supabase's web access cannot reach.
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,7 @@ import { checkNumber, NUMBER, openPool } from "../../shared/database.ts";
 import { StartProblem } from "../../shared/start.ts";
 import { stepping } from "../stepping.ts";
 import { whatIsOpen } from "../../scripts/site/closed.ts";
+import { saveAgreement, standingOf } from "../../shared/agreement-store.ts";
 import { readDetails } from "../../shared/feedback.ts";
 import { feedbackOf, saveFeedback, setState } from "../../shared/feedback-store.ts";
 import { picturesKept, savePicture } from "../../shared/picture-store.ts";
@@ -172,6 +173,51 @@ describe("what players send hangs on their account", () => {
   });
 });
 
+describe("what a player agreed to", () => {
+  const admin = () => Object.assign(new URL(owner), { username: "supabase_auth_admin" }).href;
+  const account = async () => {
+    const id = randomUUID();
+    await ask(admin(), `insert into auth.users (id) values ('${id}')`);
+    return id;
+  };
+  let pool: pg.Pool;
+  beforeAll(() => { pool = openPool(ours, 5000); });
+  afterAll(() => pool.end());
+
+  it("is shown to the operator by the query of the documents, in the SQL Editor, and to nobody over the web", async () => {
+    const id = await account();
+    await saveAgreement(pool, id, { terms: 1, privacy: 2 });
+    // It is no superuser, and reads the table all the same: Supabase lets it read every one, and the row level security does not hold it.
+    expect(await ask(owner, "select rolsuper, rolbypassrls, pg_has_role(oid, 'pg_read_all_data', 'usage') as reads_all from pg_roles where rolname = current_user")).toEqual([{ rolsuper: false, rolbypassrls: true, reads_all: true }]);
+    const query = readFileSync(new URL("../../docs/official-site.md", import.meta.url), "utf8").match(/```sql\n([\s\S]*?from agreements[\s\S]*?)```/)![1]!;
+    expect(query).toContain("<account number>");
+    expect(await ask(owner, query.replace("<account number>", id))).toEqual([{ account: id, terms: 1, privacy: 2, agreed_at: expect.any(Date) }]);
+    expect(await whatIsOpen(ours)).toEqual([]);
+    // The line for an Editor whose user may not, should Supabase change that.
+    const line = readFileSync(new URL("../../docs/official-site.md", import.meta.url), "utf8").match(/`(grant [^`]+;)`/)![1]!;
+    await ask(owner, line);
+    await ask(owner, "revoke leafpeek_app from postgres");
+  });
+
+  it("goes with the account, and the first answer stays", async () => {
+    const [ann, bob] = [await account(), await account()];
+    for (const id of [ann, bob]) expect(await saveAgreement(pool, id, { terms: 1, privacy: 1 })).toBe("saved");
+    const first = await ask(ours, `select * from agreements where account = '${bob}'`);
+    expect(await saveAgreement(pool, bob, { terms: 2, privacy: 2 })).toBe("saved");
+    expect(await ask(ours, `select * from agreements where account = '${bob}'`)).toEqual(first);
+    await ask(admin(), `delete from auth.users where id = '${ann}'`);
+    expect([await standingOf(pool, ann), await standingOf(pool, bob)]).toEqual([{ agreed: false, sent: false }, { agreed: true, sent: false }]);
+  });
+
+  it.each(["insert into players", "insert into agreements"])("is not kept when the account goes just before \"%s\"", async (before) => {
+    const ann = await account();
+    if (before.endsWith("agreements")) await ask(ours, `insert into players (id) values ('${ann}')`);
+    const slow = stepping(pool, (question) => (question.startsWith(before) ? ask(admin(), `delete from auth.users where id = '${ann}'`) : undefined));
+    expect(await saveAgreement(slow, ann, { terms: 1, privacy: 1 })).toBe("gone");
+    expect(await ask(ours, `select id from players where id = '${ann}' union all select account from agreements where account = '${ann}'`)).toEqual([]);
+  });
+});
+
 describe("the table of players is the operator's", () => {
   const OF_PLAYERS = 4; // the migration that looks for it
 
@@ -184,7 +230,7 @@ describe("the table of players is the operator's", () => {
 
   /** A database of its own on this Postgres would have no schema "auth", so the one there is goes back to before the migration, and comes back afterwards. */
   const without = async (change: string, then: (failure: Error | undefined) => Promise<void> = async () => undefined) => {
-    await ask(ours, `drop table feedback_telling, feedback_pictures, feedback; delete from migrations where number >= ${OF_PLAYERS}`);
+    await ask(ours, `drop table agreements, feedback_telling, feedback_pictures, feedback; delete from migrations where number >= ${OF_PLAYERS}`);
     await ask(owner, `drop table public.players; ${change}`);
     const tables = () => ask(owner, "select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' order by 1");
     try {
@@ -195,7 +241,7 @@ describe("the table of players is the operator's", () => {
       await then(failure);
       return failure;
     } finally {
-      await ask(ours, `drop table if exists feedback_telling, feedback_pictures, feedback; delete from migrations where number >= ${OF_PLAYERS}`);
+      await ask(ours, `drop table if exists agreements, feedback_telling, feedback_pictures, feedback; delete from migrations where number >= ${OF_PLAYERS}`);
       await ask(owner, `drop table if exists public.players; ${makePlayers}`);
       await migrate(ours);
     }
