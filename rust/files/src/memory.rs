@@ -1,0 +1,257 @@
+//! Files in memory, for a page in a browser and for tests.
+
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry as Place;
+use std::fmt;
+use std::io::{self, ErrorKind};
+use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use crate::{About, Files};
+
+/// A file below a folder, as the page that keeps it asks for it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Found {
+    /// Below the folder, with `/` between the names.
+    pub path: String,
+    pub size: u64,
+    /// In milliseconds since 1970.
+    pub changed: f64,
+}
+
+#[derive(Debug)]
+enum Entry {
+    Folder,
+    File { data: Vec<u8>, changed: f64 },
+}
+
+type All = BTreeMap<PathBuf, Entry>;
+
+/// A copy is of the same files.
+#[derive(Clone)]
+pub struct Memory {
+    entries: Arc<Mutex<All>>,
+    clock: Arc<dyn Fn() -> f64 + Send + Sync>,
+}
+
+impl fmt::Debug for Memory {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(out, "Memory({} entries)", self.all().len())
+    }
+}
+
+/// The path without `.` and with `..` worked out, so that each file has one name.
+fn plain(path: &Path) -> PathBuf {
+    let mut found = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                found.pop();
+            }
+            other => found.push(other),
+        }
+    }
+    found
+}
+
+/// What is at a plain path. The topmost folder is always there.
+fn there<'a>(all: &'a All, path: &Path) -> Option<&'a Entry> {
+    if path.parent().is_none() { Some(&Entry::Folder) } else { all.get(path) }
+}
+
+/// What lies below a folder, at any depth, without itself. Paths are in order name by name, so all of it stands together.
+fn below<'a>(all: &'a All, folder: &'a Path) -> impl Iterator<Item = (&'a PathBuf, &'a Entry)> {
+    all.range(folder.to_path_buf()..).take_while(move |(path, _)| path.starts_with(folder)).filter(move |(path, _)| path.as_path() != folder)
+}
+
+/// An error unless what a path lies in is a folder.
+fn in_a_folder(all: &All, path: &Path) -> io::Result<()> {
+    match path.parent().map(|parent| there(all, parent)) {
+        None | Some(Some(Entry::Folder)) => Ok(()),
+        Some(Some(Entry::File { .. })) => Err(ErrorKind::NotADirectory.into()),
+        Some(None) => Err(ErrorKind::NotFound.into()),
+    }
+}
+
+impl Memory {
+    /// The clock gives milliseconds since 1970.
+    pub fn new(clock: impl Fn() -> f64 + Send + Sync + 'static) -> Self {
+        Self { entries: Arc::default(), clock: Arc::new(clock) }
+    }
+
+    /// Every file below a folder, for `Folder.walk` of `keeping.ts`. Nothing where there is no such folder.
+    pub fn walk(&self, folder: &Path) -> Vec<Found> {
+        let (folder, all) = (plain(folder), self.all());
+        let file = |(path, entry): (&PathBuf, &Entry)| match entry {
+            Entry::File { data, changed } => {
+                let names: Vec<_> = path.strip_prefix(&folder).ok()?.iter().map(|name| name.to_string_lossy()).collect();
+                Some(Found { path: names.join("/"), size: data.len() as u64, changed: *changed })
+            }
+            Entry::Folder => None,
+        };
+        below(&all, &folder).filter_map(file).collect()
+    }
+
+    /// Each change is one step, so a thread that broke while it held the lock leaves whole files behind.
+    fn all(&self) -> MutexGuard<'_, All> {
+        self.entries.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Changes the bytes of a file, which is made when there is none. `new`: there must be none.
+    fn change(&self, path: &Path, new: bool, change: impl FnOnce(&mut Vec<u8>)) -> io::Result<()> {
+        let (path, now) = (plain(path), (self.clock)());
+        let mut all = self.all();
+        in_a_folder(&all, &path)?;
+        if new && there(&all, &path).is_some() {
+            return Err(ErrorKind::AlreadyExists.into());
+        }
+        match all.entry(path).or_insert(Entry::File { data: Vec::new(), changed: now }) {
+            Entry::Folder => Err(ErrorKind::IsADirectory.into()),
+            Entry::File { data, changed } => {
+                change(data);
+                *changed = now;
+                Ok(())
+            }
+        }
+    }
+
+    fn rename(&self, from: &Path, to: &Path, over: bool) -> io::Result<()> {
+        let (from, to) = (plain(from), plain(to));
+        let mut all = self.all();
+        let folder = matches!(there(&all, &from).ok_or(ErrorKind::NotFound)?, Entry::Folder);
+        in_a_folder(&all, &to)?;
+        match there(&all, &to) {
+            Some(_) if !over => return Err(ErrorKind::AlreadyExists.into()),
+            Some(_) if from == to => return Ok(()),
+            Some(Entry::Folder) if !folder => return Err(ErrorKind::IsADirectory.into()),
+            Some(Entry::File { .. }) if folder => return Err(ErrorKind::NotADirectory.into()),
+            Some(Entry::Folder) if below(&all, &to).next().is_some() => return Err(ErrorKind::DirectoryNotEmpty.into()),
+            _ if folder && to.starts_with(&from) => return Err(ErrorKind::InvalidInput.into()),
+            _ => {}
+        }
+        let mut moved: Vec<(PathBuf, PathBuf)> = below(&all, &from).filter_map(|(path, _)| Some((path.clone(), to.join(path.strip_prefix(&from).ok()?)))).collect();
+        moved.push((from, to));
+        for (old, new) in moved {
+            if let Some(entry) = all.remove(&old) {
+                all.insert(new, entry);
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Files for Memory {
+    fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
+        match there(&self.all(), &plain(path)) {
+            Some(Entry::File { data, .. }) => Ok(data.clone()),
+            Some(Entry::Folder) => Err(ErrorKind::IsADirectory.into()),
+            None => Err(ErrorKind::NotFound.into()),
+        }
+    }
+
+    fn write(&self, path: &Path, data: &[u8]) -> io::Result<()> {
+        self.change(path, false, |there| *there = data.to_vec())
+    }
+
+    fn write_new_private(&self, path: &Path, data: &[u8]) -> io::Result<()> {
+        self.change(path, true, |there| *there = data.to_vec())
+    }
+
+    fn append(&self, path: &Path, data: &[u8]) -> io::Result<()> {
+        self.change(path, false, |there| there.extend_from_slice(data))
+    }
+
+    fn append_line(&self, path: &Path, line: &[u8]) -> io::Result<()> {
+        self.change(path, false, |there| {
+            if there.last().is_some_and(|&last| last != b'\n') {
+                there.push(b'\n');
+            }
+            there.extend_from_slice(line);
+        })
+    }
+
+    fn replace(&self, from: &Path, to: &Path) -> io::Result<()> {
+        self.rename(from, to, true)
+    }
+
+    fn move_new(&self, from: &Path, to: &Path) -> io::Result<()> {
+        self.rename(from, to, false)
+    }
+
+    fn remove(&self, path: &Path) -> io::Result<()> {
+        match self.all().entry(plain(path)) {
+            Place::Occupied(entry) if matches!(entry.get(), Entry::File { .. }) => {
+                entry.remove();
+                Ok(())
+            }
+            Place::Occupied(_) => Err(ErrorKind::IsADirectory.into()),
+            Place::Vacant(_) => Err(ErrorKind::NotFound.into()),
+        }
+    }
+
+    fn make_folders(&self, path: &Path) -> io::Result<()> {
+        let (path, mut all) = (plain(path), self.all());
+        let mut wanted: Vec<&Path> = path.ancestors().filter(|one| one.parent().is_some()).collect();
+        wanted.reverse();
+        if let Some(file) = wanted.iter().find(|one| matches!(all.get(**one), Some(Entry::File { .. }))) {
+            return Err(if **file == path { ErrorKind::AlreadyExists } else { ErrorKind::NotADirectory }.into());
+        }
+        for one in wanted {
+            all.entry(one.to_path_buf()).or_insert(Entry::Folder);
+        }
+        Ok(())
+    }
+
+    fn make_folder(&self, path: &Path) -> io::Result<()> {
+        let (path, mut all) = (plain(path), self.all());
+        in_a_folder(&all, &path)?;
+        if there(&all, &path).is_some() {
+            return Err(ErrorKind::AlreadyExists.into());
+        }
+        all.insert(path, Entry::Folder);
+        Ok(())
+    }
+
+    fn remove_folder(&self, path: &Path) -> io::Result<()> {
+        let (path, mut all) = (plain(path), self.all());
+        match there(&all, &path) {
+            Some(Entry::Folder) if below(&all, &path).next().is_some() => Err(ErrorKind::DirectoryNotEmpty.into()),
+            Some(Entry::Folder) => {
+                all.remove(&path);
+                Ok(())
+            }
+            Some(Entry::File { .. }) => Err(ErrorKind::NotADirectory.into()),
+            None => Err(ErrorKind::NotFound.into()),
+        }
+    }
+
+    fn remove_all(&self, path: &Path) -> io::Result<()> {
+        let (path, mut all) = (plain(path), self.all());
+        match there(&all, &path) {
+            Some(Entry::Folder) => {
+                all.retain(|one, _| !one.starts_with(&path));
+                Ok(())
+            }
+            Some(Entry::File { .. }) => Err(ErrorKind::NotADirectory.into()),
+            None => Err(ErrorKind::NotFound.into()),
+        }
+    }
+
+    fn list(&self, path: &Path) -> io::Result<Vec<PathBuf>> {
+        let (path, all) = (plain(path), self.all());
+        match there(&all, &path) {
+            Some(Entry::Folder) => Ok(below(&all, &path).map(|(one, _)| one).filter(|one| one.parent() == Some(&path)).cloned().collect()),
+            Some(Entry::File { .. }) => Err(ErrorKind::NotADirectory.into()),
+            None => Err(ErrorKind::NotFound.into()),
+        }
+    }
+
+    fn about(&self, path: &Path) -> io::Result<About> {
+        match there(&self.all(), &plain(path)) {
+            Some(Entry::File { data, changed }) => Ok(About { folder: false, size: data.len() as u64, changed: *changed }),
+            Some(Entry::Folder) => Ok(About { folder: true, size: 0, changed: 0.0 }),
+            None => Err(ErrorKind::NotFound.into()),
+        }
+    }
+}

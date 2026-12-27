@@ -16,7 +16,7 @@ use reader::tables::items::{self, Category};
 use reader::{pointer, proof, slots};
 use serde_json::{Map, Value, json};
 
-use arrays::{Array, fraction, number};
+use arrays::{Array, fraction, number, plain};
 
 /// How near an answer must come to the book's.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -73,7 +73,7 @@ pub fn compare(line: &str) -> Result<Compared, String> {
     else {
         return Err("the line lacks function, arguments or answer".to_string());
     };
-    let answer = answer(function, arguments);
+    let (answer, python) = (answer(function, arguments), &plain(python.clone()));
     let (verdict, off) = match &answer {
         Ok(rust) if rust == python => ("equal", 0.0),
         Ok(rust) => {

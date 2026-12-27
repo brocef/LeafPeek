@@ -1,14 +1,16 @@
-"""Reads pictures with LeafPeek's Python for the comparison with the reader in Rust: the status bar and the NPC shop alone, in the form of an answer
-book, against the clock. The same file runs on the desktop and in the browser."""
+"""Reads pictures with LeafPeek's Python for the comparison with the reader in Rust: the status bar and the NPC shop, or the panels that a book names, in the form of an
+answer book, against the clock. The same file runs on the desktop and in the browser."""
 
 from __future__ import annotations
 
 import dataclasses
+import importlib
 import json
 import platform
 import struct
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
+from functools import cache
 from typing import Any
 
 import cv2
@@ -19,6 +21,22 @@ from leafpeek.engine import analysis
 from leafpeek.engine.kept import Kept
 
 EXTENSIONS = (status_bar.EXTENSION, shop.EXTENSION)
+# Those that LeafPeek comes with, in its order (`BUILT_IN_EXTENSIONS` in `leafpeek.engine.loop`)
+MODULES = ("status_bar", "gain_messages", "shop", "player_shop", "inventory", "descriptions", "minimap", "change_channel")
+
+
+@cache
+def extensions(panels: tuple[str, ...]) -> tuple[Any, ...]:
+    """The extensions with these panels, which must be all that each of them has."""
+    every = [importlib.import_module(f"leafpeek.builtin.{name}").EXTENSION for name in MODULES]
+    found = tuple(one for one in every if {panel.name for panel in one.panels} & set(panels))
+    if sorted(panel.name for one in found for panel in one.panels) != sorted(panels):
+        raise ValueError(f"no extensions have just the panels {', '.join(panels)}")
+    return found
+
+
+def asked_for(panels: Sequence[str] | None) -> tuple[Any, ...]:
+    return EXTENSIONS if panels is None else extensions(tuple(panels))
 
 
 class Steps:
@@ -74,7 +92,7 @@ def read(pixels: np.ndarray, how: Mapping[str, Any]) -> dict[str, Any]:
     unread: list[analysis.UnreadPart] = []
     _steps.taken.clear()
     start = time.perf_counter()
-    readings = analysis.analyse(pixels, EXTENSIONS, areas, how["browser"], how["letters"], kept=_kept if how["remember"] else None, unread=unread)
+    readings = analysis.analyse(pixels, asked_for(how.get("panels")), areas, how["browser"], how["letters"], kept=_kept if how["remember"] else None, unread=unread)
     found: dict[str, Any] = {"milliseconds": 1000 * (time.perf_counter() - start), "steps": dict(_steps.taken)}
     if how.get("answer"):
         found["answer"] = {"readings": {name: {"value": written(one.value), "reason": one.reason} for name, one in readings.items()},
