@@ -5,6 +5,9 @@
 
 pub mod arrays;
 mod descriptions;
+mod engine;
+mod engine_learning;
+pub mod engine_runs;
 pub mod ground;
 mod helpers;
 mod inventory;
@@ -320,6 +323,7 @@ fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, Strin
         "snapped" => array(Array::from_pixels(&colours::snapped(given.pixels("pixels")?.view(), &given.colours()?, given.whole("limit")?))),
         name if name.starts_with("player_shop") || name.starts_with("shop_bar") => player_shop::answer(name, &given),
         name if name.starts_with("helper_") || name.starts_with("table_") => helpers::answer(name, arguments),
+        name if name.starts_with("engine_") => engine::answer(name, arguments),
         name if name.starts_with("tracker") => tracker::answer(name, arguments),
         _ => descriptions::answer(function, &given)
             .or_else(|| inventory::answer(function, &given))

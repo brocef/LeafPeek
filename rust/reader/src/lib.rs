@@ -11,7 +11,7 @@ mod exp_need;
 pub mod gain_messages;
 pub mod inventory;
 pub mod kept;
-mod level_and_exp;
+pub mod level_and_exp;
 mod line_ink;
 pub mod minimap;
 pub mod names;
