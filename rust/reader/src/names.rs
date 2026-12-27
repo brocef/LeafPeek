@@ -72,18 +72,29 @@ const MOST_L: usize = 8;
 /// category (any, when None), whole or shortened with "...". The one reading that the table has; None when it has several, since either could be wrong;
 /// and the guess of `with_capital_i` when it has none, so that others can say that the name is not in the table. Follows `item_name`.
 pub fn item_name(text: &str, category: Option<Category>) -> Option<String> {
-    let mut found = known_readings(text, category);
+    item_name_among(text, |name| items::known(name, category))
+}
+
+/// `item_name`, where `known` says whether the table has a name.
+pub fn item_name_among(text: &str, known: impl Fn(&str) -> bool) -> Option<String> {
+    let mut found = known_readings_among(text, known);
     if found.len() > 1 {
         return None;
     }
     found.pop().or_else(|| with_capital_i(text))
 }
 
+/// Whether the table has this name in the category that a message names. It has none in a category that the game does not have, which a message read
+/// wrongly can name.
+pub fn known_in(name: &str, category: &str) -> bool {
+    Category::named(category).is_some_and(|category| items::known(name, Some(category)))
+}
+
 /// The names that the table has among those the text can be. Follows `_known_readings`.
-fn known_readings(text: &str, category: Option<Category>) -> Vec<String> {
+pub fn known_readings_among(text: &str, known: impl Fn(&str) -> bool) -> Vec<String> {
     let many = text.matches('l').count();
     if many > MOST_L {
-        return with_capital_i(text).filter(|guess| items::known(guess, category)).into_iter().collect();
+        return with_capital_i(text).filter(|guess| known(guess)).into_iter().collect();
     }
     let reading = |capitals: u32| {
         let mut number = 0;
@@ -96,7 +107,7 @@ fn known_readings(text: &str, category: Option<Category>) -> Vec<String> {
         };
         text.chars().map(letter).collect::<String>()
     };
-    (0..1_u32 << many).map(reading).filter(|name| items::known(name, category)).collect()
+    (0..1_u32 << many).map(reading).filter(|name| known(name)).collect()
 }
 
 // For the comparison with Python only (`constants.rs`).
