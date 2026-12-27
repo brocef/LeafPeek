@@ -13,7 +13,7 @@ const TALL: usize = 1440;
 /// Where the 2 x 2 blocks of a doubled interface can start: row, column.
 const STARTS: [(usize, usize); 4] = [(0, 0), (1, 0), (0, 1), (1, 1)];
 /// How far above the status bar's badge `spread` begins to measure, in pixels of the interface.
-const ABOVE: i64 = 8;
+pub const ABOVE: i64 = 8;
 
 /// The size that a picture shows the interface at, and the picture with it at its normal size.
 pub struct Decided<'a> {

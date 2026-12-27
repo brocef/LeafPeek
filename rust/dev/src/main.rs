@@ -7,7 +7,6 @@ mod host;
 mod pictures;
 mod plugins;
 mod reading;
-mod sha256;
 mod time;
 
 use std::path::PathBuf;
