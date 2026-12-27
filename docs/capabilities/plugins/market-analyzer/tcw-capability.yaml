@@ -34,15 +34,13 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   a row. A sold value is a low figure, since what sells was priced low, and can be older than what shops ask now; few items have one, since 3 shops must have been
   seen with it sold, and the others have no percent. When a sold row was sold is not known, only that it was seen so. A visit that saw only an item''s sold row, with another for sale further down the list, leaves that shop
   out of the listed value, and a row that sells while another player''s shop is open counts as for sale until the next visit. Two equal stacks on different
-  parts of a shop''s list count as one, and a stock drop hidden by a price change
-  is not counted as a sale. A sale is counted only when the visit saw at least as
-  many rows of the item at that price as the shop''s previous visit, and a row shown
-  sold only when the previous visit saw it for sale, so some real sales are missed.
+  parts of a shop''s list count as one on the page, and a stock drop hidden by a price change
+  is not counted as a sale. A sale is counted by the places in the shop''s list, and only what surely sold: a place that both visits read alike in two pictures in a row
+  and that has fewer left, or is shown sold. Where a row can have been taken out and one like it have moved up, the least that explains it counts, so some real sales are missed; so is a sale at
+  a place that one visit did not see, even when an earlier one did.
   Seeing a shop again within a minute continues the same visit, for up to five minutes
   from its start, so a sale made in that time is missed (but not in the player''s
-  own shop seen at the top of its list, below); a visit that sees an item''s stock
-  change keeps both counts as rows, so the next comparison of that item may be skipped,
-  except in the player''s own shop, where a row is listed once,
+  own shop seen at the top of its list, below); a row of the player''s own shop is listed once,
   at the count first seen in that part of the visit. When the top of its list is seen, a change seen twice at the same place (every changed place read the same in two pictures in a
   row) ends the visit''s part and begins another, compared with it, so its sales are
   recorded while it stays open. In the player''s own shop a row is kept only once
@@ -50,30 +48,23 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   top of the list), so a row seen in a single picture, such as one passing by while
   the list is dragged, is not listed; and of misreadings, only a count misread the
   same way in two pictures in a row can make up a sale there (a single picture''s
-  misreading cannot). A count under an item dragged onto the list is not read, so it makes up none; sales made up so before 2026-12-26 are not looked for, and stay. A sale can still be made up where two stacks of one item stand at one price: when the first is taken out before the second was ever read, or when two visits each read only the other one. A change made while the list is scrolled away from its top is
+  misreading cannot). A count under an item dragged onto the list is not read, so it makes up none; sales made up so before 2026-12-26 are not looked for, and stay. A change made while the list is scrolled away from its top is
   counted once the list is seen at its top again. What is still missed there: a change
   at the top while the changed place is covered in one of each two pictures in a row
   (the pointer moving over it) waits until two pictures in a row read it; rows never shown at the top of the list keep the first count seen within a part,
-  so their listings can be stale, and a sale among them is counted only when a cut falls between two
-  sightings of them; when an item, price or bundle at a place at the top changes,
-  or the number of rows does (a row replaced, or the list closing up), the new part
-  is not compared at all, so a sale elsewhere in the list at that moment is missed,
-  and every sale is missed if a sold row closes up rather than staying greyed at its
-  place (not yet seen in a recording); and a list whose scroll bar is not read, one
+  so their listings can be stale, and a sale among them is counted only when a part ends; and a list whose scroll bar is not read, one
   with a window or an item''s own picture over its thumb, is not cut while it is not read.
   In the player''s own shop a second stack of an item at the same price with fewer left, never in one picture with the first, is taken
-  for the first one sold from until the first is seen again, and no sale of the item is counted in a part that holds more of its rows than any one
-  picture showed. A sale in the last of the six rows in view is missed when the item has several stacks at that price, since a stack taken out looks
+  for the first one sold from until the first is seen again, so its listings can be wrong. A sale in the last of the six rows in view is missed until the page below was seen, since a row taken out looks
   the same. Stock is believed only to fall: adding to a stack of an open shop can list it twice and hide a sale.
   When my own shop opens is known by its button "Open Store". Where LeafPeek sees neither the opening nor any of the stocking before it, because it was started later or the shop''s window was out of sight,
   the first record is compared with my last shop, so an item I put up fewer of can count as sold. While the button does not read, nothing of my shop is recorded for up to a minute; then it is recorded all the same, also when I am still stocking it, and a row
-  changed then can count as sold. A sale on a page in sight counts from the opening on. Where LeafPeek was started, or the shop''s window was out of sight, while I stocked, one on a page that I did not look at since, or while the window was away for over a minute, can be missed until I looked at every page. Where I have several stacks of one item at one price, a sale is missed while I look at fewer of them than before, and where I look now at one page and now at another, a sale can now and then be counted that did not happen, or too high. Stats that I hovered while stocking are lost if LeafPeek stops before the opening. False sales recorded before 2026-12-26 stay.
+  changed then can count as sold. A sale on a page in sight counts from the opening on. Where LeafPeek was started, or the shop''s window was out of sight, while I stocked, one on a page that I did not look at since, or while the window was away for over a minute, can be missed until I looked at every page. Stats that I hovered while stocking are lost if LeafPeek stops before the opening. False sales recorded before 2026-12-26 stay.
   Other players'' shops are not compared while open. A sale is dated when its visit,
   or its part of the player''s own shop, began, so it can be earlier than the sale
-  by as long as a long or rejoined visit lasted. When two visits each missed a different
-  row of the same item at the same price, or the seller took stock back, a sale that
-  did not happen can still be counted; in the player''s own shop this is rarer, since a change there that a row taken out explains is not counted. A record of the player''s own shop made before
-  2026-12-19 can still hold one row at two counts, and the first comparison with it can be too high. Visits recorded before the player''s own shop
+  by as long as a long or rejoined visit lasted. A sale that did not happen can still be counted when
+  the seller set the shop up anew with the same items and fewer of them, or took several rows out between two visits. A record of the player''s own shop made before
+  2026-12-19 can still hold one row at two counts. Visits recorded before the player''s own shop
   was marked stay not known (no mark). A visit is marked as the player''s own when
   the shop''s seller and the character''s name in the status bar are read the same,
   with a capital I and a lowercase l taken as one letter (they look alike), so another

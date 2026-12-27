@@ -10,6 +10,7 @@ from dataclasses import replace
 
 import pytest
 
+from leafpeek.helpers.shop_slots import TOP
 from leafpeek.plugin import Area, Value
 from leafpeek.plugins.market_analyzer import main, prices, verdict
 from leafpeek.plugins.market_analyzer.page import NO_WORLD, Page
@@ -33,10 +34,12 @@ def opal(price=800, count=5, sold=False):
 
 def seen(store, world, when, *rows, seller="Seller D", finished=True, own=None):
     """One visit written as the plugin writes it, with its sales against the visit before."""
-    from leafpeek.plugins.market_analyzer.visits import compare
+    from leafpeek.plugins.market_analyzer.visits import compare, sold_since
     visit = Visit(seller, "Made-up wares", world, None, "Free Market <1>", when, when, Counter(rows), player=None if own is None else seller if own else "Somebody Else")
-    sales, was = compare(store.previous(visit), visit.rows)
-    store.write(visit, finished, sales, was)
+    visit.checks.pages = 1
+    visit.checks.hold({(TOP, k): row for k, row in enumerate(rows)})
+    before = store.previous(visit)
+    store.write(visit, finished, sold_since(before, visit), compare(before and before.rows, visit.rows)[1])
     return visit
 
 
@@ -82,7 +85,7 @@ def test_the_last_visit_before_is_the_newest_of_both_kinds():
     for when, server, count in ((1, WINDIA, 9), (2, None, 7), (3, WINDIA, 6), (4, None, 4)):
         seen(store, server, when, opal(count=count))
     assert [s["items"] for s in store.sales("Opal")] == [2, 1, 2]
-    assert store.previous(Visit("Seller D", "", WINDIA, None, None, 5, 5)) == Counter([opal(count=4)])
+    assert store.previous(Visit("Seller D", "", WINDIA, None, None, 5, 5)).rows == Counter([opal(count=4)])
     assert store.previous(Visit("Seller E", "", WINDIA, None, None, 5, 5)) is None
 
 

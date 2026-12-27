@@ -53,35 +53,50 @@ def _lists(sight: Sight, most: int) -> Iterator[List]:
                 _page(sight.places, 0, PAGE) + (None,) * (PAGE * (pages - 2)) + _page(last, 0, rows))
 
 
-def _least(old: Place | None, new: Place | None) -> int | None:
-    """The least that was sold when the one became the other, in bundles, or None when it is another row."""
+def _least(old: Place | None, new: Place | None, either: bool) -> int | None:
+    """The least that was sold when the one became the other, in bundles, or None when it is another row. `either`: the second sight can also be the older one of
+    the two at some places, which says of these that nothing was sold after the first."""
     if old is None or new is None:
         return 0
-    if old.kind != new.kind or old.sold and not new.sold:
+    if old.kind != new.kind:
         return None
+    if old.sold and not new.sold:
+        return 0 if either else None
     if new.sold:
         return 0 if old.sold else 1 if old.whole or not old.count else old.count
     if None in (old.count, new.count):
         return 0
     if old.whole:
         return 0 if old.count == new.count else None
-    return old.count - new.count if new.count <= old.count else None
+    return old.count - new.count if new.count <= old.count else 0 if either else None
 
 
-def _sold(then: List, now: List, kind: Kind | None) -> int | None:
-    """The least that was sold of a kind when `now` is `then` without some of its rows, or None when it is not."""
+def _most(old: Place | None, new: Place | None) -> int:
+    """The most that can have been sold of a place of the first sight, where `_least` says that it can be the same row. A place that the first sight does not know counts
+    nothing: no later sight finds a sale there against it."""
+    if old is None or old.sold:
+        return 0
+    if new is None or new.sold or None in (old.count, new.count):
+        return 1 if old.whole or not old.count else old.count
+    return 0 if old.whole else max(0, old.count - new.count)
+
+
+def _sold(then: List, now: List, kind: Kind | None, either: bool = False) -> tuple[int, int] | None:
+    """The least and the most that was sold of a kind when `now` is `then` without some of its rows, or None when it is not."""
     out = len(then) - len(now)
-    best: list[int | None] = [0] + [None] * out  # after so many rows of `then`, by how many of them were taken out
+    best: list[tuple[int, int] | None] = [(0, 0)] + [None] * out  # after so many rows of `then`, by how many of them were taken out
     for i, old in enumerate(then):
+        its = old is not None and old.kind == kind
         for gone in range(min(out, i + 1), -1, -1):
             ways = [best[gone - 1]] if gone and best[gone - 1] is not None else []  # this one was taken out
-            if best[gone] is not None and i - gone >= 0 and i - gone < len(now) and (sold := _least(old, now[i - gone])) is not None:
-                ways.append(best[gone] + (sold if old is not None and old.kind == kind else 0))
-            best[gone] = min(ways, default=None)
+            if best[gone] is not None and 0 <= i - gone < len(now) and (sold := _least(old, now[i - gone], either)) is not None:
+                least, most = best[gone]
+                ways.append((least + sold, most + _most(old, now[i - gone])) if its else best[gone])
+            best[gone] = (min(way[0] for way in ways), max(way[1] for way in ways)) if ways else None
     return best[out]
 
 
-def _ways(then: Sight, now: Sight) -> list[tuple[List, List]]:
+def _ways(then: Sight, now: Sight, either: bool = False) -> list[tuple[List, List]]:
     """The pairs of lists of which the second can have come from the first."""
     most = max(then.pages or 0, now.pages or 0) or MOST_PAGES
     pairs = [(old, new) for old in _lists(then, max(most, 2)) for new in _lists(now, max(most, 2))]
@@ -91,15 +106,29 @@ def _ways(then: Sight, now: Sight) -> list[tuple[List, List]]:
         out = len(old) - len(new)
         if fewest is not None and out > fewest + MORE_OUT:
             break
-        if _sold(old, new, None) is not None:
+        if _sold(old, new, None, either) is not None:
             fewest = out if fewest is None else fewest
             found.append((old, new))
     # Else rows were put up. The list then grew at its end; where rows were taken out too, the shop was set up anew, and nothing says what sold
-    return found or [(old, new[:len(old)]) for old, new in pairs if len(new) > len(old) and _sold(old, new[:len(old)], None) is not None]
+    return found or [(old, new[:len(old)]) for old, new in pairs if len(new) > len(old) and _sold(old, new[:len(old)], None, either) is not None]
+
+
+def _kinds(sight: Sight) -> set[Kind]:
+    return {place.kind for place in sight.places.values() if place is not None}
 
 
 def sold_between(then: Sight, now: Sight) -> Counter[Kind]:
     """What surely sold of each item, price and bundle from the last sight of a shop to this one, in bundles, or in stacks of what sells whole."""
-    kinds = {place.kind for place in then.places.values() if place is not None} & {place.kind for place in now.places.values() if place is not None}
-    ways = _ways(then, now) if kinds else []
-    return +Counter({kind: min(_sold(old, new, kind) for old, new in ways) for kind in sorted(kinds)} if ways else {})
+    kinds = _kinds(then) & _kinds(now)
+    ways = _ways(then, now) if kinds and then != now else []
+    return +Counter({kind: min(_sold(old, new, kind)[0] for old, new in ways) for kind in sorted(kinds)} if ways else {})
+
+
+def most_sold(then: Sight, beside: Sight) -> Counter[Kind] | None:
+    """The most that can have been sold of each kind after `then`, at the places that it knows, until `beside`: another LeafPeek's sight of the same shop, which can be the
+    older one at some places. None when the one list cannot have become the other, so that nobody can tell."""
+    kinds = _kinds(then)
+    if not kinds or then == beside:
+        return Counter()
+    ways = _ways(then, beside, either=True)
+    return +Counter({kind: max(_sold(old, new, kind, either=True)[1] for old, new in ways) for kind in sorted(kinds)}) if ways else None

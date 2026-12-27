@@ -288,7 +288,29 @@ def test_a_record_just_begun_is_not_taken_for_an_empty_shop(tmp_path, opened):
     both.start("a")
     both.see("a", (37,), 3)
     both.end()
-    assert both.sold() == 10
+    assert both.sold() == (60 - 37 if opened else 10)
+
+
+@pytest.mark.parametrize("ends", ["ab", "ba"])
+@pytest.mark.parametrize("glimpse", [0, 1])
+def test_a_fall_that_the_other_alone_saw_counts_once_where_the_place_is_not_certain_here(tmp_path, ends, glimpse):
+    """The spec of 2026-12-22-market-analyzer-compare-two-visits-of-a-shop-slot-by-slot-so-that-a-partly-sold-stack-counts-also-when-not, criterion 14: "a" sees the new count in
+    one picture or in none, and "b" surely. Neither this visit nor the next finds the sale again."""
+    both = begun(tmp_path / "shops.sqlite3")
+    both.see("ab", (60,), 5)
+    both.shut("ab")
+    both.now += 700
+    both.see("ab", (60,), 5)
+    both.see("a", (45,), glimpse)
+    both.see("b", (45,), 5)
+    both.shut(ends)
+    both.now += 700
+    both.see("ab", (45,), 5)
+    both.shut(ends)
+    both.now += 700
+    both.see("ab", (40,), 5)
+    both.end()
+    assert both.sold() == 20
 
 
 class Locked(Both):

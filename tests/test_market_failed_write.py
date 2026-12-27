@@ -155,6 +155,7 @@ def test_a_shop_s_visits_get_their_numbers_in_order_though_their_writes_were_ref
     game = Game(store)
     with Locked(store, begin):
         for count in (10, 8, 7):
+            game.show(shop([row("Opal", 800, count)], "Seller A"))
             game.show(shop([row("Opal", 800, count)], "Seller A"), GONE + 1)
             game.show(shop([row("Garnet", 700, 5)], "Seller B"), GONE + 1)
             game.show(None, JOIN + 1)
@@ -168,6 +169,8 @@ def test_a_shop_s_visits_get_their_numbers_in_order_though_their_writes_were_ref
 def test_sales_already_recorded_are_not_counted_again_after_a_visit_s_end_was_refused(store):
     game = Game(store)
     game.visit([row("Opal", 800, 10)], wait=JOIN + 1)
+    game.show(shop([row("Opal", 800, 6)]), WRITE_EVERY)
+    game.show(shop([row("Opal", 800, 6)]))
     game.show(shop([row("Opal", 800, 6)]), GONE + 1)  # 4 sold, written while the shop is open
     with Locked(store):
         try_to_show(game, None, JOIN + 1)

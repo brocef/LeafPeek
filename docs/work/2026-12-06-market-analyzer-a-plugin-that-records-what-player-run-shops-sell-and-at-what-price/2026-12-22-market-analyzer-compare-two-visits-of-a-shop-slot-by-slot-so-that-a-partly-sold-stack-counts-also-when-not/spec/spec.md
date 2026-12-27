@@ -64,7 +64,7 @@ Measured pair by pair, 20,000 made-up pairs each, 1 to 18 rows, many of them ali
 ### What a visit says of a place
 
 - **The last row that two pictures in a row showed alike:** item, price, count and sold mark together. What one picture alone showed after it is left out, and the place keeps what it had: a sale seen once and never again is lost, and a misread one is not counted. The comparison goes from the last sight of one visit to the last sight of the next, so what sells during a visit is in the difference to the visit before, and each sale falls into exactly one difference. The request supposed that the first count of a visit is needed too. It is needed only where a visit counts sales itself (below).
-- **A row that only ever one picture showed** has its item and price, and its count is not known. Today one misread low count does no harm, since the listings keep every count that was read; by places it would be a sale.
+- **A row that only ever one picture showed** counts as not read, so it fits everything. Today one misread low count does no harm, since the listings keep every count that was read; by places it would be a sale. (Changed 2026-12-27: its item and price were to count, but a misread item would then make the whole shop look set up anew.)
 - **A count read before the own shop opened** is not known either (`Visit.opens`): it can be old.
 - **A last page whose number is not certain** (`7?`) is the last page all the same, and is compared as that.
 
@@ -72,28 +72,28 @@ Measured pair by pair, 20,000 made-up pairs each, 1 to 18 rows, many of them ali
 
 A part ends when two pictures show a change at the top, and the next part takes over what the places showed. So the part that ends already holds the new counts, and the sale would fall between the two.
 
-- **The part that ends keeps what its places showed before that change;** the next one has it. `Checks.before` does so now for rows that sold out, not for a count that fell.
+- **The part that ends keeps what its places showed before that change;** the next one has it (`Checks.hold`).
 - **The first part since the opening** counts what it sees sold itself (`Watched`, `Listed`). It counts all of that, and the next part is compared with its last counts. Whole stacks are the exception: `Watched` leaves them to the next part, whose record needs the sold row beside the sale (`Store._stacks_sold`). So the first part keeps such a place as it was before it sold.
 - **A part begun by a change otherwise** (`compared` is False: a row was taken out) is compared by places all the same, since a row that moved up is one of the ways.
 - The rows listed 0 times and `Visit.counted` stay as they are where `compare` still decides.
 
 ### Which rule applies
 
-By places where both visits have them. `compare` decides only against a record that an older LeafPeek wrote without places. Where one of two new records has none, since the scroll bar never read, nothing is counted: `compare` would count from the listings, which keep a row's first count, what the places had counted already. So a new record needs a mark that says it is one. A visit of an older LeafPeek has slots whose last counts one picture showed: they are taken as known, as they are the best there is, and only once for each shop.
+By places where both visits have them. `compare` decides only against a record that an older LeafPeek wrote without places. Where one of two new records has none, since the scroll bar never read or no two pictures agreed, nothing is counted: `compare` would count from the listings, which keep a row's first count, what the places had counted already. So a new record needs a mark that says it is one. A finished record without places is passed over: the next visit is compared with the one before it, or what sold until then would be lost. A visit of an older LeafPeek has slots whose last counts one picture showed: they are taken as known, as they are the best there is, and only once for each shop.
 
 An item's old price (`was`) comes from `compare` as before.
 
 ### What is needed of `store.py`
 
-Written against main; to be built once `store-two-writers` is merged.
+As built on 2026-12-27, on main with `store-two-writers` and its follow-up in it.
 
-1. **`previous`** gives the earlier visit's places too: slot, certain, item, price, bundle, count, sold, and its number of pages. All are stored.
-2. **`count` in `slots` is null** where it is not known. The column allows it, and no question of `store.py` reads it.
-3. **A mark on each new record** that its sales go by places, for the rule above: a column on `visits`, added when a database is opened, as earlier ones were. It is empty in what an older LeafPeek writes, also in a record that one writes later.
-4. **`_shared`** of that branch compares with `compare(rows, visit.rows)`. One function takes its place, which gets both records and chooses by "Which rule applies". The rest can stay: each record's sum since the opening is then one of least amounts, and the largest of several such sums is still certain.
-5. **`_as_of`** of that branch takes away what another record saw sold after this visit read its rows. Taking away too little lets the next visit find the rest once more, so here the least is the wrong side. The most that can have sold is worked out over the same ways. Where the least and the most are equal, that is taken away; where they differ, the item is unsure and says nothing, as one listed 0 times does today.
+1. **A table `places`**: of each visit the number of pages, and of each place its number, item, price, bundle, count (null where it is not known), whether it is sold, and whether it is a stack that sells whole. `slots` stays as it is, since it holds what one picture alone showed, which the page and the checks need.
+2. **That a visit has a row there is the mark** that its sales go by places. It was to be a column on `visits`. A table needs no change of an old one, and an older LeafPeek leaves it alone.
+3. **`previous`** gives the earlier visit's rows, places and mark together (`Record`), and `_compared_with` passes over a record without places, never from one opening of the own shop to another.
+4. **`_shared`** compared with `compare(rows, visit.rows)`. One function takes its place (`visits.sold_since`), which gets both records and chooses by "Which rule applies". The rest can stay: each record's sum since the opening is then one of least amounts, and the largest of several such sums is still certain.
+5. **`_as_of`** takes away what another record saw sold after this visit read its rows. Taking away too little lets the next visit find the rest once more, so here the least is the wrong side. The most that can have sold is worked out over the same ways. That is taken away (`slot_sales.most_sold`). Where the one sight cannot have become the other, the other record says nothing. (Changed 2026-12-27: an item whose least and most differ was to say nothing at all. Taking away the most is as safe and loses less.)
 
-A place that only one of two LeafPeeks saw for certain makes no sale of the other's record. Points 3 to 5 are agreed with the session on the Mac, whose branch it is (2026-12-27).
+A place that only one of two LeafPeeks saw for certain makes no sale of the other's record. The mark, `_shared` and `_as_of` were agreed with the session on the Mac on 2026-12-27; the two changes above came while building.
 
 ## Acceptance criteria
 
@@ -104,7 +104,7 @@ A place that only one of two LeafPeeks saw for certain makes no sale of the othe
 5. One misread picture counts no sale, whether its count, its sold mark or its item is wrong, and loses none that two pictures showed.
 6. Over the own shop's parts, a visit joined again within 60 seconds, a restart, and a crash between two writes, each sale counts once: played evenings through the plugin, with a true sum for each item, never have more than true where nothing was set up anew.
 7. In made-up pairs of sights, with 1 to 18 rows and at most one taken out, no pair counts more of an item than was sold. The evenings of the table, played through the plugin, make up no more than the table says.
-8. A record of an older LeafPeek without places is compared as today. Two new records of which one has no places count nothing. Opening an old database changes no stored sale.
+8. A record of an older LeafPeek without places is compared as today. Two new records of which one has no places count nothing, and a visit after such a one is compared with the record before it. Opening an old database changes no stored sale.
 9. Writing a visit takes no more than 20 ms longer with 18 rows whose pages are not known.
 10. The recordings `own-shop-1-opened-empty` to `own-shop-8-open-row-covered` count no sale. They are in the owner's data folder on the Windows computer, so the test is skipped elsewhere.
 11. A row taken out of a middle page that nobody saw makes no sale of a stack that comes in sight with it.

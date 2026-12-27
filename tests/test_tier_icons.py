@@ -338,7 +338,7 @@ def test_the_market_analyzer_stores_a_newly_named_row_and_its_sale():
     row = row_of(STR)
     game = Game()
     for shown, wait in ((row, JOIN + 1), (items.sold_icon(row), GONE + 1)):
-        rows = asdict(player_shop.read_window(window_with(shown)))["rows"]
+        rows = [one for one in asdict(player_shop.read_window(window_with(shown)))["rows"] if one is not None]  # the only row of its shop
         game.visit(rows, seller="Seller A", wait=wait)  # a made-up seller
     name, item = "Overall Armor STR Scroll: Greater", items.named("Overall Armor STR Scroll: Greater")
     found = [(r["name"], r["id"], r["price"], r["sold"]) for r in game.store.listings()]

@@ -61,6 +61,7 @@ def test_what_is_seen_during_a_lock_at_the_start_is_written_once_it_is_free(path
     """Criteria 1, 2 and 4."""
     lock = held(path, begin)
     game = started(path)
+    game.show(shop([row("Opal", 800, 7)], "Seller A"))
     drawn = game.show(shop([row("Opal", 800, 7)], "Seller A"), JOIN)
     assert "The records cannot be read at the moment (database is locked)" in red(drawn) and "1 shop visit not saved yet" in red(drawn)
     game.show(shop([row("Garnet", 700, 5)], "Seller B"), GONE + 1)

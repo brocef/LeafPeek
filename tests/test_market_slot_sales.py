@@ -10,7 +10,7 @@ from collections import Counter
 
 import pytest
 
-from leafpeek.plugins.market_analyzer.slot_sales import Place, Sight, sold_between
+from leafpeek.plugins.market_analyzer.slot_sales import Place, Sight, most_sold, sold_between
 
 
 def place(text, whole=False):
@@ -128,3 +128,36 @@ def test_in_no_made_up_shop_more_is_counted_than_was_sold(out, least):
         assert counted <= sales, seed
         true, found = true + sales.total(), found + counted.total()
     assert found >= least * true
+
+
+@pytest.mark.parametrize("mine, theirs, expected", [
+    ("a100 b5", "a75 b5", {"a": 25}),
+    ("a100 b5", "a? b5", {"a": 100}),  # sold from or not: all of it can have been
+    ("a100 b5", "- b5", {"a": 100}),
+    ("a? b5", "a50 b5", {"a": 1}),  # against a count that is not known, a later sight finds one at most, when the row is sold
+    ("a75 b5", "a100 b5", {}),  # the other's sight of this place is the older one
+    ("a100 b5", "a75 b9", {"a": 25}),
+    ("a9 b5", "b5 a9", None),  # a shop set up anew: nobody can tell
+])
+def test_the_most_that_can_have_sold_until_another_sight(mine, theirs, expected):
+    found = most_sold(sight(mine), sight(theirs))
+    assert (None if found is None else {kind[0]: count for kind, count in found.items()}) == expected
+
+
+def test_the_most_that_can_have_sold_leaves_nothing_for_a_later_sight_to_find_again():
+    """Criterion 14, pair by pair: a later visit finds against a sight no more than the most that sold until another LeafPeek's sight, and what sold after that."""
+    said = 0
+    for seed in range(3000):
+        r = random.Random(seed)
+        shop = [((f"Item {k}", 100 + k, 1), r.choice([1, 5, 20, 100])) for k in (r.randrange(r.choice([2, 5, 20])) for _ in range(r.choice([1, 3, 6, 7, 9, 13, 18])))]
+        shops, sales = [shop], []
+        for _ in range(2):
+            fewer = [(kind, left - (r.randint(1, left) if left and r.random() < 0.35 else 0)) for kind, left in shops[-1]]
+            sales.append(Counter({kind: sum(old - new for (one, old), (_, new) in zip(shops[-1], fewer) if one == kind) for kind, _ in shop}))
+            shops.append(fewer)
+        mine, theirs, later = (looked(r, one, r.choice(["all", "one", "ends"])) for one in shops)
+        most = most_sold(mine, theirs)
+        if most is not None:
+            said += 1
+            assert sold_between(mine, later) <= most + sales[1], seed
+    assert said > 2000
