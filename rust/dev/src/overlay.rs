@@ -5,9 +5,11 @@ use std::path::Path;
 
 use types::{Json, Object};
 
+mod choices;
 mod drawing;
 mod hide;
 mod made;
+mod places;
 
 /// What is made once and asked for many cases.
 #[derive(Default)]
@@ -69,6 +71,9 @@ fn answer(function: &str, given: &Json, made: &mut Made) -> Result<Json, String>
         "texts" => drawing::texts(given),
         "mark" => drawing::mark(given),
         "settings_window" => drawing::settings_window(given),
+        "layout" => places::layout(given),
+        "shared_place" => places::shared_place(given),
+        "overlay_settings" => choices::overlay_settings(given),
         "pattern" => hide::pattern(given, made),
         _ => Err("Rust does not know this function".to_string()),
     }

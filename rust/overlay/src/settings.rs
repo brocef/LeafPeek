@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use files::{Files, reason, said};
+use python::json::repr_text;
 use types::{Json, Object};
 
 use crate::ordered::Ordered;
@@ -42,6 +43,9 @@ pub enum Note {
     Tell(String),
 }
 
+/// The places of what was dragged, for each size of the picture, by what it is; in pixels of the game's interface.
+pub type Places = Ordered<Ordered<(f64, f64)>>;
+
 /// The file, and what is needed to write it.
 struct Kept {
     files: Arc<dyn Files>,
@@ -60,8 +64,7 @@ struct Kept {
 /// over.
 #[derive(Default)]
 pub struct OverlaySettings {
-    /// The places of what was dragged, for each size of the picture, by what it is; in pixels of the game's interface.
-    pub places: Ordered<Ordered<(f64, f64)>>,
+    pub places: Places,
     /// The plugins whose cards are folded, for every size of the picture.
     pub folded: BTreeSet<String>,
     pub text_size: Option<f64>,
@@ -127,7 +130,7 @@ impl OverlaySettings {
     }
 
     /// The places and the whole file, or None when it is damaged: no JSON, or not of the form that `save` writes.
-    fn parsed(data: &[u8]) -> Option<(Ordered<Ordered<(f64, f64)>>, Object)> {
+    fn parsed(data: &[u8]) -> Option<(Places, Object)> {
         let saved = Json::parse(std::str::from_utf8(data).ok()?).ok()?;
         // Python takes true and false for 1 and 0. A whole number that is too large for a fraction is damage there too.
         let number = |value: &Json| match value {
@@ -240,13 +243,13 @@ impl OverlaySettings {
         let text = self.text();
         let Some(file) = self.file.as_mut().filter(|file| file.writes) else { return };
         let written = write(&*file.files, &file.path, &file.temporary, text.as_bytes());
-        let Err((error, at)) = written else {
+        let Err((words, error)) = written else {
             (file.failed, file.told) = (None, false);
             return;
         };
         if file.failed.is_none() {
             // On Windows another program may hold the file open for a moment, so the player is told only when it fails again.
-            self.notes.push(Note::Log(format!("the overlay's places and settings could not be saved: {}", said(&error, &at))));
+            self.notes.push(Note::Log(format!("the overlay's places and settings could not be saved: {words}")));
         } else if !file.told {
             file.told = true;
             let name = file_name(&file.path);
@@ -340,12 +343,15 @@ fn file_name(path: &Path) -> String {
     path.file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
 
-/// Writes a file through a temporary one. The error comes with the file that it is about.
-fn write(files: &dyn Files, path: &Path, temporary: &Path, data: &[u8]) -> Result<(), (io::Error, PathBuf)> {
+/// Writes a file through a temporary one. The error comes with its words, as Python has them.
+fn write(files: &dyn Files, path: &Path, temporary: &Path, data: &[u8]) -> Result<(), (String, io::Error)> {
     let folder = path.parent().unwrap_or(Path::new(""));
-    files.make_folders(folder).map_err(|error| (error, folder.to_path_buf()))?;
-    files.write(temporary, data).map_err(|error| (error, temporary.to_path_buf()))?;
-    files.replace(temporary, path).map_err(|error| (error, temporary.to_path_buf()))
+    files.make_folders(folder).map_err(|error| (said(&error, folder), error))?;
+    files.write(temporary, data).map_err(|error| (said(&error, temporary), error))?;
+    files.replace(temporary, path).map_err(|error| {
+        let both = format!("{} -> {}", said(&error, temporary), repr_text(&path.to_string_lossy()));
+        (both, error)
+    })
 }
 
 /// Moves a damaged file to the first free name beside it: `overlay-damaged.json`, `overlay-damaged-2.json` and so on. Never over a file that is there.
