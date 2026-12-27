@@ -25,7 +25,6 @@ fn messages_of_plugins_give_python_s_answers() -> std::io::Result<()> {
     compared("host-books", "plugin-protocol.jsonl.gz")
 }
 
-#[cfg(unix)] // there is no comparison on Windows until its processes are written
 #[test]
 fn sessions_of_a_player_s_host_give_python_s_answers() -> std::io::Result<()> {
     compared("host-books", "host-process.jsonl.gz")
