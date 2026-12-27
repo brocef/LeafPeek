@@ -132,12 +132,9 @@ pub fn constant(name: &str) -> Option<Vec<Part>> {
         crate::shop_bar::constants(),
         crate::slots::constants(),
         crate::pointer::constants(),
-<<<<<<< HEAD
         crate::gain_messages::constants(),
         crate::minimap::constants(),
-=======
         crate::inventory::constants(),
->>>>>>> origin/rust-next-ground
         crate::names::constants(),
         crate::tables::item_pictures::constants(),
         crate::tables::items::constants(),
