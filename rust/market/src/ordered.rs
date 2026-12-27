@@ -1,5 +1,6 @@
 //! A map that keeps the order in which its keys first came, as Python's dictionaries do. That order is part of many answers: which of two equal
-//! ones is taken, and in which order things are written to the database.
+//! ones is taken, and in which order things are written to the database. It finds a key at once also among many thousands, as the names of all
+//! records are; `small` has the one for a few entries, from which some can be taken away again.
 
 use std::borrow::Borrow;
 use std::collections::HashMap;

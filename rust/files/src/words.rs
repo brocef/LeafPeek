@@ -64,3 +64,27 @@ fn in_memory(error: &io::Error) -> Option<(i32, &'static str)> {
 pub fn as_text(text: &str) -> Vec<u8> {
     if cfg!(windows) { text.replace('\n', "\r\n").into_bytes() } else { text.as_bytes().to_vec() }
 }
+
+/// The text of a file, or Python's words for bytes that are no UTF-8: `data.decode("utf-8")`.
+pub fn decoded(data: &[u8]) -> Result<&str, String> {
+    std::str::from_utf8(data).map_err(|error| {
+        let start = error.valid_up_to();
+        let rest = data.get(start..).unwrap_or_default();
+        let first = rest.first().copied().unwrap_or_default();
+        let length = error.error_len().unwrap_or(rest.len());
+        let why = match error.error_len() {
+            None => "unexpected end of data",
+            Some(_) if matches!(first, 0xc2..=0xf4) => "invalid continuation byte",
+            Some(_) => "invalid start byte",
+        };
+        match length {
+            0 | 1 => format!("'utf-8' codec can't decode byte 0x{first:02x} in position {start}: {why}"),
+            _ => format!("'utf-8' codec can't decode bytes in position {start}-{}: {why}", start + length - 1),
+        }
+    })
+}
+
+/// A text file as Python's `read_text` gives it: every end of a line is one letter, whichever system wrote it.
+pub fn read_text(data: &[u8]) -> Result<String, String> {
+    Ok(decoded(data)?.replace("\r\n", "\n").replace('\r', "\n"))
+}

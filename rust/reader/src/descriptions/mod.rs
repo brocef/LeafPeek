@@ -13,10 +13,12 @@
 //! - `boxes`: where descriptions are, in the game's own pictures.
 //! - `browser`: the same in a browser's pictures, and the copy in exact colours.
 //! - `edge`: how far a box reaches, and where the pointer's hand lies over it.
+//! - `learning`: lines of letters with what they can say, from which new letters are learned.
 
 mod boxes;
 mod browser;
 mod edge;
+mod learning;
 mod name;
 mod stats;
 
@@ -33,7 +35,9 @@ use stats::Lines;
 
 pub use boxes::{dots, has_its_dot};
 pub use browser::{NEAR_TINT, near_line_boxes};
+pub(crate) use edge::WIDEST;
 pub use edge::{hovered_points, tinted};
+pub use learning::{LabelledLine, ROW_DEPENDS_ON_OWNER, ValueBox, ValueLine, candidates, item_ids, name_line, shown_forms, value_boxes, value_labels, value_lines, why_no_line};
 
 /// Steps from inside, for the comparison with Python only.
 pub mod proof {
@@ -64,7 +68,7 @@ const CANNOT: [u8; 3] = [85, 102, 119];
 
 // Everything is relative to the left end of the white line and the top of the name.
 /// The dot's first column and row.
-const DOT_AT: (usize, usize) = (3, 2);
+pub(crate) const DOT_AT: (usize, usize) = (3, 2);
 /// Which pixels of its 5 x 5 the dot fills: a square that stands on a corner.
 const DOT_SIDE: usize = 5;
 /// The column where the name begins, the width of a description of equipment, and the empty columns that end a name.
@@ -78,9 +82,9 @@ const NAME_HEIGHT: usize = 13;
 const BORDER_FROM: usize = 228;
 /// How far apart two descriptions are, and how much lower a name is below a line with the maker's or owner's name.
 const BESIDE: usize = 238;
-const OWNER: usize = 24;
+pub(crate) const OWNER: usize = 24;
 /// The rows of a box above its name, without the owner's line.
-const ABOVE_NAME: usize = 13;
+pub(crate) const ABOVE_NAME: usize = 13;
 /// The rows in which the white line can be, below "Untradable" and the like.
 pub const LINE: std::ops::Range<usize> = 112..190;
 /// The first requirement's row above the line, how far apart they are, how high each is, and the columns of the numbers.

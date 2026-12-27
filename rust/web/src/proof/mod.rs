@@ -3,8 +3,9 @@
 //!
 //! A line of the book is `{"function": <name>, "arguments": {…}, "answer": …}`.
 
-mod arrays;
+pub mod arrays;
 mod descriptions;
+mod helpers;
 mod inventory;
 mod player_shop;
 pub mod screens;
@@ -168,7 +169,7 @@ impl Arguments<'_> {
 
 /// Asks a step of a reader about these pixels alone, as if they were the whole picture and nothing was remembered.
 fn with_context<T>(pixels: &Pixels, browser: bool, ask: impl FnOnce(&Context) -> T) -> T {
-    ask(&Context { browser, letters: LetterSet::Crossover, whole: pixels.view(), start: None, kept: None, pointer: &Cell::new(None) })
+    ask(&Context { browser, letters: LetterSet::Crossover, whole: pixels.view(), start: None, kept: None, pointer: &Cell::new(None), refused: &Cell::new(None) })
 }
 
 /// What the function of this name gives in Rust, in the book's form.
@@ -298,6 +299,7 @@ fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, Strin
         "near" => array(Array::from_marks(&colours::near(given.pixels("pixels")?.view(), &given.colours()?, given.whole("limit")?))),
         "snapped" => array(Array::from_pixels(&colours::snapped(given.pixels("pixels")?.view(), &given.colours()?, given.whole("limit")?))),
         name if name.starts_with("player_shop") || name.starts_with("shop_bar") => player_shop::answer(name, &given),
+        name if name.starts_with("helper_") || name.starts_with("table_") => helpers::answer(name, arguments),
         _ => descriptions::answer(function, &given)
             .or_else(|| inventory::answer(function, &given))
             .or_else(|| screens::answer(function, &given))

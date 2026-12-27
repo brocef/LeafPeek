@@ -153,17 +153,6 @@ pub fn grid_known(pixels: &Pixels) -> bool {
     measured(pixels.width(), pixels.height()).is_some_and(|(size, _)| size == NORMAL)
 }
 
-/// The game's part of a picture that `book_at` gave, at 1366 x 768; None when its size is not known. The game enlarges these screens smoothly at a larger
-/// size, and smooth shrinking gives them back. Follows `at_normal`.
-pub fn at_normal(book: &Pixels) -> Option<Cow<'_, Pixels>> {
-    let (size, _) = measured(book.width(), book.height())?;
-    if book.height() == NORMAL.1 {
-        return Some(Cow::Borrowed(book));
-    }
-    let game = book.view().cut(Area { top: book.height() - size.1, left: 0, height: size.1, width: book.width() });
-    Some(Cow::Owned(if size == NORMAL { game.copied() } else { resized(game, NORMAL.1, NORMAL.0) }))
-}
-
 /// How alike each mark is to its place in a picture of the game, which begins `above` rows below the picture's top. Only the pieces are halved, which is
 /// quicker than the whole picture.
 pub(crate) fn scores(pixels: &Pixels, places: &[Place; 4], marks: &[Mark; 4], scale: usize, above: usize) -> [f64; 4] {

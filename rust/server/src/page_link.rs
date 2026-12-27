@@ -81,6 +81,9 @@ pub fn fits(view: &Json) -> bool {
 
 /// A message, or None for anything that is not one: every message is an object, and holds no number that is none.
 pub fn message(text: &str) -> Option<Object> {
+    if text.starts_with('\u{feff}') {
+        return None; // in bytes it would only say how they are written
+    }
     if let Ok(Json::Object(found)) = Json::parse_strictly(text.as_bytes()) { Some(found) } else { None }
 }
 
@@ -109,7 +112,13 @@ impl Hello {
             _ => return None,
         };
         let n = text("n").filter(|n| is_written(n) && text("type") == Some("hello"))?.to_string();
-        Some(Self { by, n, link: message.get("link")?.whole()? })
+        let link = match message.get("link")? {
+            Json::Whole(link) => *link,
+            Json::Huge(digits) if digits.starts_with('-') => i64::MIN,
+            Json::Huge(_) => i64::MAX,
+            _ => return None,
+        };
+        Some(Self { by, n, link })
     }
 }
 
@@ -288,6 +297,12 @@ impl PageLink {
                 let _ = thread.join(); // it returns nothing
             }
         }
+    }
+}
+
+impl Drop for PageLink {
+    fn drop(&mut self) {
+        self.close();
     }
 }
 

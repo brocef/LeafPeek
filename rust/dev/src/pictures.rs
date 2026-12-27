@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use picture::Pixels;
 use png::{BitDepth, ColorType, Compression, Decoder, Encoder, Filter, Transformations};
 
-use crate::sha256;
+use python::sha256;
 
 /// The pixels of a PNG file as `cv2.imdecode(…, cv2.IMREAD_COLOR)` gives them: blue, green, red. What a file says of transparency is left out, and
 /// a grey picture has its one value three times.

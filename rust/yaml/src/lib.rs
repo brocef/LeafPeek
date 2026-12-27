@@ -16,11 +16,13 @@
 //! PyYAML is under the MIT licence: Copyright (c) 2017-2021 Ingy döt Net, Copyright (c) 2006-2016 Kirill Simonov. Its words are in `LICENSE-PyYAML`.
 
 mod data;
+mod dump;
 mod error;
 mod load;
 mod plain;
 mod scan;
 
 pub use data::{Data, Date, DateTime, Id, Item, MOST_DIGITS, Whole};
+pub use dump::dump;
 pub use error::{Error, Kind};
 pub use load::load;
