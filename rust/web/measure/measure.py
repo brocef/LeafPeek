@@ -47,14 +47,14 @@ WAYS = {"without remembering": False, "remembering": True}
 Read = Callable[[Path | bytes, Mapping[str, Any]], dict[str, Any]]
 
 
-def cargo(*words: str, **more: str) -> None:
+def cargo(*words: str) -> None:
     program = shutil.which("cargo") or str(Path.home() / ".cargo" / "bin" / "cargo")
-    subprocess.run([program, "build", "--release", "--quiet", *words], cwd=RUST, env={**os.environ, **more}, check=True)
+    subprocess.run([program, "build", "--release", "--quiet", *words], cwd=RUST, check=True)
 
 
 def built_for_the_web(*more: str) -> bytes:
-    """With the plain vector instructions, which every browser has that LeafPeek works with. Never the relaxed ones: their results depend on the processor."""
-    cargo("-p", "leafpeek-web", "--target", WASM, *more, CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128")
+    """As rust/.cargo/config.toml says."""
+    cargo("-p", "leafpeek-web", "--target", WASM, *more)
     return (target() / WASM / "release" / "leafpeek_web.wasm").read_bytes()
 
 
