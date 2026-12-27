@@ -30,3 +30,5 @@ The owner sees this list before the switch. Everything that is not here is a fau
 | `!!int` before digits of another script, or before sixtieths with a sign or of ten digits (`"1:-5"`) | It is read | It is a broken file | Only Python's own `int` takes them for a number |
 | Half an emoji in a settings file (`"\ud83d"` without its other half) | It is kept, and the file cannot be written again | It becomes U+FFFD | No text in Rust holds half a letter. A whole pair becomes its emoji |
 | Lists nested 481 to about 490 deep in a settings file | They are read | It is a broken file | Python's own limit hangs on how deep it stands in its work |
+| Fetching item icons on a Mac | Python's own https: a proxy named in the environment is used, one try | macOS's own https: the proxy of the system's settings, an empty `Accept-Language`, and a second try when a connection closes without an answer | Rust has no https of its own, and no package is added for it |
+| A picture of the game in a pixel format that is not known | An error of the program | "The picture failed", as for other failures | A fault in Python; it has not been seen |
