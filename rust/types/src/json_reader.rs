@@ -1,4 +1,4 @@
-//! Reads JSON as Python 3.13 does, down to its words for what is wrong: a program that drives LeafPeek gets them as the reason why its message was
+//! Reads JSON as Python 3.14 does, down to its words for what is wrong: a program that drives LeafPeek gets them as the reason why its message was
 //! refused. Follows `json.loads`, the functions of Python's `_json.c`, and its decoding of bytes.
 
 use std::collections::HashMap;
@@ -166,8 +166,8 @@ impl Reader<'_> {
                 Some('u') => {
                     let first = self.four(place)?;
                     place += 4;
-                    // The second half of a letter must follow at once, with something behind it, as in Python
-                    let second = if (0xd800..0xdc00).contains(&first) && place + 6 < self.letters.len() && self.says(place, "\\u") { self.four(place + 2)? } else { 0 };
+                    // The second half of a letter must follow at once
+                    let second = if (0xd800..0xdc00).contains(&first) && self.says(place, "\\u") { self.four(place + 2)? } else { 0 };
                     if (0xdc00..0xe000).contains(&second) {
                         place += 6;
                         0x1_0000 + ((first - 0xd800) << 10) + (second - 0xdc00)
@@ -175,14 +175,14 @@ impl Reader<'_> {
                         first
                     }
                 }
-                _ => return self.fail("Invalid \\escape: ", place - 2),
+                _ => return self.fail("Invalid \\escape", place - 2),
             });
         }
     }
 
     /// The number that four letters stand for, the first at `place`.
     fn four(&self, place: usize) -> Result<u32, String> {
-        let digits = if place + 4 < self.letters.len() { (place..place + 4).map(|place| self.at(place)?.to_digit(16)).collect::<Option<Vec<_>>>() } else { None };
+        let digits = (place..place + 4).map(|place| self.at(place)?.to_digit(16)).collect::<Option<Vec<_>>>();
         match digits {
             Some(digits) => Ok(digits.into_iter().fold(0, |found, digit| found * 16 + digit)),
             None => self.fail("Invalid \\uXXXX escape", place - 1),
