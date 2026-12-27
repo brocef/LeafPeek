@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Market Analyzer: two LeafPeeks on one database never lose a sale of the own
   shop''s opening'
-stage: request
+stage: review
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
