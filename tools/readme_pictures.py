@@ -325,7 +325,7 @@ PICTURES = {
     "item-history": page("plugin/market_analyzer", (1440, 2600), item="Mithril Ore", part=(264, 824, 1412, 1670)),
     **{name: on_the_game(name) for name in readme_game.SCENES},
 }
-IN_README = ("overlay", "overview", "market-analyzer", "item-history")  # made when none is named
+IN_README = ("overlay", "overlay-equipment", "overlay-unread", "overlay-tracker", "overlay-settings", "overview", "market-analyzer", "item-history")  # made when none is named
 
 
 def main() -> None:

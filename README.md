@@ -52,9 +52,9 @@ LeafPeek what is read, what is kept, where, and who can see it.
   the Debugger, once you turn it on, shows everything that is read.
 - **Recordings** without loss, of which you keep only the parts you need.
 
-<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/overlay.png" alt="LeafPeek's overlay beside a player's shop: each of six items has a label with how far its price is from what the item sold for, green for a good deal and red for a bad one, with the price and the market value. Two cards at the left show the Market Analyzer and a running session of the Progression Tracker. A plain sketch stands in the place of the game." width="800"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/overlay.png" alt="LeafPeek's overlay on the game, with a player's shop open. Beside each of the shop's six rows a label says how far the price is from what the item sold for, such as -20% in green or +25% in red, with the price and the market value; the last one has a dash, since nothing is known of that item. At the left are the cards of the Market Analyzer and the Progression Tracker, and at the top the buttons of the overlay. Players' names, shop titles and chat are covered with black." width="800"></p>
 
-*The overlay beside a shop: how far each price is from what the item sold for, and a session with its EXP and mesos per hour. The shops, names and numbers in the pictures here are invented, and a sketch stands in the place of the game.*
+*The overlay on the game: how far each price in a shop is from what the item sold for. In the pictures here, players' names and chat are covered, and the sellers, the market's history and the session are invented.*
 
 ## Status and limitations
 
@@ -285,6 +285,19 @@ login, channel and character screens only a small **Show** button is left, so fa
 settings window starts, stops, shows and hides each plugin, saves the picture on screen (**Capture**), opens the web page (**Open web UI**) and shuts LeafPeek down
 ([docs/plugins.md](docs/plugins.md)).
 
+<details>
+<summary>Pictures: the settings window, and what the overlay says when it cannot read something</summary>
+
+<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/overlay-settings.png" alt="The overlay's settings window on the game. It lists the three plugins, each on or off, with buttons to configure, stop and report the one that is chosen, what that plugin draws on the game, the text size, Capture, Open web UI and Shut down." width="800"></p>
+
+*The settings window, with the Market Analyzer chosen.*
+
+<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/overlay-unread.png" alt="The overlay beside a shop while the mouse pointer covers part of an item's description. The Market Analyzer's card says: The pointer hides the name: move up or down. Two rows are marked: hover to check." width="800"></p>
+
+*The pointer covers the item's name, so the card says what to do. Rows that need the mouse on them say "hover to check".*
+
+</details>
+
 ### Beside the official web app
 
 You can play with https://leafpeek.app in your browser and still see LeafPeek on top of the game. This is new, and was not tried with the running game yet. You need LeafPeek [installed](#install) on the same computer, and Chrome or Edge.
@@ -318,6 +331,17 @@ Three plugins come with LeafPeek.
   the price is from what the item sold for, green for a good deal and red for a bad one.
 
 [docs/bundled-plugins.md](docs/bundled-plugins.md) explains what the last two show, and what to do for it.
+
+<table>
+<tr>
+<td width="50%"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/overlay-tracker.png" alt="The Progression Tracker's card on the game during a hunt: 14 minutes, 7,222 EXP, 30,360 EXP per hour, 1 hour 20 minutes to the next level, 3,470 mesos and 35 items." width="100%"></td>
+<td width="50%"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/overlay-equipment.png" alt="The mouse on a cape in a player's shop. LeafPeek's labels say that it costs 14% less than what it sold for, that making one would cost 6.44M, and that the asking price of 4.60M is 29% less than that." width="100%"></td>
+</tr>
+<tr>
+<td><em>The Progression Tracker during a hunt. The numbers are invented.</em></td>
+<td><em>The Market Analyzer with the mouse on a piece of equipment: its price, and what it would cost to make one. The market's prices are invented.</em></td>
+</tr>
+</table>
 
 <p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/market-analyzer.png" alt="The Market Analyzer's page in LeafPeek's web page: a box to search for an item, and a table of the shop that is open, with each item's deal in percent, its price, its market value and in how many shops it was sold." width="800"></p>
 
@@ -537,7 +561,7 @@ Read the game's Terms of Service, and use LeafPeek at your own risk.
 - Item and map data: [OSMS Data Explorer](https://osmsdataexplorer.com), under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); what was kept and changed is in
   [docs/game-data.md](docs/game-data.md#source-and-credit). This licence does not cover the item icons.
-- Item icons: the game's artwork, © Nexon.
+- Item icons, and the game in the pictures of the overlay above: the game's artwork, © Nexon.
 - [Maple-Classic-Exp-Overlay](https://github.com/beanguri/Maple-Classic-Exp-Overlay) (MIT licensed), the source of much of
   LeafPeek's knowledge of the game's screen; no code is copied from it
   ([design, section 16](docs/design.md#16-knowledge-taken-from-the-reference-project)).

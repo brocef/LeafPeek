@@ -7,7 +7,11 @@ They show LeafPeek's own web page and overlay. `tools/readme_pictures.py` makes 
 
 | Picture | What it shows |
 |---|---|
-| `overlay.png` | The overlay beside a shop. A plain sketch stands in the place of the game |
+| `overlay.png` | The overlay on the game, beside a shop's rows |
+| `overlay-equipment.png` | The mouse on a piece of equipment in a shop: its price, and the cost to make one |
+| `overlay-unread.png` | The card that says that the pointer hides an item's name |
+| `overlay-tracker.png` | The Progression Tracker during a hunt |
+| `overlay-settings.png` | The overlay's settings window |
 | `overview.png` | The web page's Overview, with an open shop and a running session |
 | `market-analyzer.png` | The Market Analyzer's page, with an open shop |
 | `item-history.png` | One item in the Market Analyzer's page: its prices of the last 7 days, and who lists it now |
