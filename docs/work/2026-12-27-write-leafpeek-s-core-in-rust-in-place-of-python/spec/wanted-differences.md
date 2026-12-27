@@ -24,6 +24,7 @@ The owner sees this list before the switch. Everything that is not here is a fau
 | A file of the web app that is a link to nothing | 500 | 404 | There is no such file |
 | Item icons kept on the disk | PNG as OpenCV packs it | The same pixels, packed otherwise, so their versions change once | Another packer |
 | The first line of the log | Names Python's version | Does not | There is no Python |
-| Progression Tracker: a kept session with a whole number beyond 64 bits | It goes on | It is set aside as a damaged one, and the file is kept | LeafPeek never wrote one |
+| Progression Tracker: a kept session with a number beyond 64 bits, half a letter in a text, or an unknown field nested more than 900 deep | It goes on | It is set aside as a damaged one, and the file is kept | LeafPeek never wrote one |
+| Progression Tracker: an event, a value or a setting of a kind that LeafPeek never sends (a gain without an amount, an inventory of null) | An error in the log or in the panel | It is left out, without a word | It cannot happen between LeafPeek's own parts |
 | Progression Tracker: the EXP's percentage is there without the EXP, while there is a rate | The panel shows an error (KeyError) | "time to level" shows "-" | It cannot happen with LeafPeek's own reader, which gives both together |
 | Progression Tracker: one gain message with a shortened name that could be of two things of which more were seen in the same picture | Which one it is given to changes from run to run (the order of a Python set) | Always the first by name | Python has no one answer. The book is made with Python in that order |

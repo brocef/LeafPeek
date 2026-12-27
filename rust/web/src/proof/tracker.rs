@@ -123,6 +123,9 @@ const FOLDER: &str = "/data";
 
 /// A drawing with each part, and each value of the data, under a key of its own.
 fn flat(drawing: &Json) -> Option<Object> {
+    if drawing.get("shapes")?.list()? != [] || drawing.object()?.names().any(|name| !["type", "shapes", "panel", "overview", "data"].contains(&name)) {
+        return None;
+    }
     let mut found = Object::new();
     for place in ["panel", "overview"] {
         for (i, part) in drawing.get(place)?.list()?.iter().enumerate() {
@@ -190,10 +193,12 @@ fn plugin(arguments: &Json) -> Option<Json> {
             }
             _ => return None,
         }
-        if let Some(message) = message
-            && let [drawing] = program.as_mut()?.receive(&message.into()).ok()?.as_slice()
-        {
-            drawn = flat(drawing)?;
+        if let Some(message) = message {
+            match program.as_mut()?.receive(&message.into()).ok()?.as_slice() {
+                [] => {}
+                [drawing] => drawn = flat(drawing)?,
+                _ => return None,
+            }
         }
         let mut now = drawn.clone();
         for path in files.list(folder).ok()? {

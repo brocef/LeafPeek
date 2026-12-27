@@ -384,8 +384,10 @@ def from_the_tracker_tests(of: list[str]) -> Iterator[Case]:
 
     recorder, tests = PluginRecorder(), ROOT / "tests"
     with recorder.tracker(), contextlib.redirect_stdout(sys.stderr):
-        pytest.main(["-q", "-n", "0", "-p", "no:cacheprovider", "--no-header", "-m", "not owner_data", *(str(tests / f"test_progression_{name}.py") for name in of)],
-                    plugins=[recorder])
+        failed = pytest.main(["-q", "-n", "0", "-p", "no:cacheprovider", "--no-header", "-m", "not owner_data", *(str(tests / f"test_progression_{name}.py") for name in of)],
+                             plugins=[recorder])
+    if failed:
+        raise SystemExit("a test failed while it was written down")
     said: set[str] = set()
     for test, given in recorder.found:
         if len(given["steps"]) == 1:  # only opened: so that it says what it found, it draws once and begins a session
