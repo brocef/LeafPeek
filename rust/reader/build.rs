@@ -1,5 +1,9 @@
 //! Turns the pictures and tables that lie beside the Python code into what the program holds, so that nothing is copied by hand and nothing
-//! is opened or worked out while it runs. It writes two files of Rust: `pictures.rs`, one constant for each PNG, and `items.rs`, the item table.
+//! is opened or worked out while it runs. It writes `pictures.rs`, one constant for each PNG, `items.rs`, the item
+//! table, and with `build/fixed_tables.rs` the tables of maps, equipment and icons.
+
+#[path = "build/fixed_tables.rs"]
+mod fixed_tables;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::error::Error;
@@ -16,7 +20,7 @@ fn main() -> Made<()> {
     let out = PathBuf::from(std::env::var("OUT_DIR")?);
     fs::write(out.join("pictures.rs"), pictures(&python, &out)?)?;
     fs::write(out.join("items.rs"), items(&python.join("tables"))?)?;
-    Ok(())
+    fixed_tables::write(&python.join("tables"), &out)
 }
 
 /// The PNG files of a folder, in the order of their names, which is the order Python's `sorted(folder.glob("*.png"))` gives.
@@ -156,6 +160,12 @@ fn items(tables: &Path) -> Made<String> {
     let places = |sorted: &[(String, usize)]| sorted.iter().map(|(_, place)| *place).collect::<Vec<_>>();
     writeln!(text, "/// The places in `ITEMS`, sorted by the items' keys.\npub static BY_NAME: &[u16] = &{:?};", places(&by_name))?;
     writeln!(text, "/// Each ID with its item's place in `ITEMS`, sorted by ID.\npub static BY_ID: &[(u32, u16)] = &{:?};", by_id.iter().collect::<Vec<_>>())?;
+    let mut cash = Vec::new();
+    for record in groups.iter().flat_map(|(_, _, records)| records).filter(|record| record.get("cash").and_then(Value::as_bool).unwrap_or(false)) {
+        cash.push(record.get("id").and_then(Value::as_u64).ok_or("a record without an id")?);
+    }
+    cash.sort_unstable();
+    writeln!(text, "/// The IDs that the Cash Shop sells, sorted.\npub static CASH_IDS: &[u32] = &{cash:?};")?;
     writeln!(text, "/// The places in `ITEMS` of one category's items, sorted by their keys.\npub fn of_category(category: Category) -> &'static [u16] {{\n    match category {{")?;
     for (category, names) in &mut by_category {
         names.sort();
