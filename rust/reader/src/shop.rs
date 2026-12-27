@@ -51,13 +51,13 @@ const SELECTED: [[u8; 3]; 3] = [[41, 153, 231], [63, 171, 245], [51, 140, 214]];
 /// Where the black edge of the button "Rech." is in a row, and its colours, the second under the mouse.
 const BUTTON: usize = 127;
 const BUTTON_COLOURS: [[u8; 3]; 2] = [[28, 154, 216], [0, 162, 242]];
-const TAB_ROW: usize = 97;
-const TABS: [(&str, usize); 4] = [("equip", 261), ("use", 311), ("setup", 351), ("etc", 396)];
+pub(crate) const TAB_ROW: usize = 97;
+pub(crate) const TABS: [(&str, usize); 4] = [("equip", 261), ("use", 311), ("setup", 351), ("etc", 396)];
 /// The two tabs of the left side: the stock, and what was sold.
-const ALL: usize = 26;
-const BUY_BACK: usize = 91;
-const CHOSEN: [u8; 3] = [129, 101, 234];
-const NOT_CHOSEN: [u8; 3] = [175, 172, 172];
+pub(crate) const ALL: usize = 26;
+pub(crate) const BUY_BACK: usize = 91;
+pub(crate) const CHOSEN: [u8; 3] = [129, 101, 234];
+pub(crate) const NOT_CHOSEN: [u8; 3] = [175, 172, 172];
 /// The part of a row's slot cut as the player shop cuts its slots, where the scroll tiers' pictures were measured.
 const TIER_CUT: Area = Area { top: 4, left: 0, height: 32, width: 32 };
 /// How many rows at the bottom of a scroll's part a count of two digits or more can cover.

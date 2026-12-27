@@ -4,7 +4,7 @@
 use std::cell::Cell;
 
 use picture::{Area, LetterSet, Mask, Pixels};
-use reader::panels::{Context, Fault, Reader};
+use reader::panels::{Context, Fault, NotFound, Panel, Reader};
 use reader::tables::icons;
 use reader::tables::item_pictures::{Fingerprint, ItemPicture, Start};
 use reader::tables::items::{self, Category, Item};
@@ -23,6 +23,8 @@ pub fn answer(function: &str, given: &Arguments) -> Option<Answer> {
         "inventory_tab" => tab(given),
         "inventory_mesos" => mesos(given),
         "inventory_slot" => slot(given),
+        "located" => located(given),
+        "panel" => Ok(panel()),
         "read_window" => read_window(given),
         "hands_in_turn" => hands_in_turn(given),
         "dragged" => dragged(given),
@@ -97,6 +99,20 @@ fn slot(given: &Arguments) -> Answer {
     let at = (given.whole("x")?, given.whole("y")?);
     let ask = |context: &Context| inventory::whole_slot(part.view(), at, tab, over.as_ref().map(Mask::view), context);
     Ok(json!(about(&part, given.truth("browser")?, letters(given)?, start(given)?, ask).map_err(told)?))
+}
+
+fn located(given: &Arguments) -> Answer {
+    let picture = given.pixels::<3>("picture")?;
+    match about(&picture, given.truth("browser")?, LetterSet::Crossover, None, |context| inventory::InventoryWindow.locate(context)) {
+        Ok(place) => Ok(json!([place.x, place.y])),
+        Err(NotFound { reason, .. }) => Ok(json!(reason)),
+    }
+}
+
+fn panel() -> Value {
+    let part = |reader: &&dyn Reader| (reader.name().to_owned(), json!([reader.area().x, reader.area().y, reader.area().width, reader.area().height]));
+    let announced: serde_json::Map<_, _> = inventory::InventoryWindow.values().iter().map(|value| (value.name.to_owned(), json!(value.announced))).collect();
+    json!({"areas": inventory::InventoryWindow.readers().iter().map(part).collect::<serde_json::Map<_, _>>(), "announced": announced})
 }
 
 fn read_window(given: &Arguments) -> Answer {
