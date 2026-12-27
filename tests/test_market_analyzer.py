@@ -1450,14 +1450,19 @@ def test_a_row_taken_out_while_the_places_below_are_covered_is_no_sale(whole):
 
 @pytest.mark.parametrize("below", [False, True])
 def test_a_sale_in_the_last_place_of_six_counts_once_the_page_below_is_known(below):
-    """Until then the row can have been taken out, and one like it have moved up from below."""
+    """Until then the row can have been taken out, and one like it have moved up from below: also when only the last page was seen, since nobody knows that no other lies between."""
     game, rows = Game(), [row("Opal", 100 * n, 5) for n in range(1, 7)]
     if below:
         for _ in range(2):
             game.show(shop([row("Garnet", 900)], "Hero A", top=False, bottom=True), player="Hero A")
     _see(game, rows, times=2)
     _see(game, rows[:5] + [row("Opal", 600, 4)], times=2)
-    assert _sold(game) == ([("Opal", 1)] if below else [])
+    assert _sold(game) == []
+    if below:
+        for _ in range(2):
+            game.show(shop([row("Garnet", 900)], "Hero A", top=False, bottom=True), player="Hero A")
+        _close(game)
+        assert _sold(game) == [("Opal", 1)]
 
 
 def test_a_short_list_that_grows_to_seven_rows_and_shrinks_back_makes_up_no_sale():

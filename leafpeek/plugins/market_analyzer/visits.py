@@ -459,6 +459,11 @@ class Visit:
         if self.opened and self.certain is not None and len(self.certain) not in range(ROWS + 1, 2 * ROWS + 1):  # of two pages nobody knows that no other lies between them
             pages = max(1, -(-len(self.certain) // ROWS))
         places = {number: row and Place(row.kind, row.count if counted else None, row.sold, whole_stack(row.id)) for number, (_, row, counted) in self._places().items()}
+        last = [number for number in places if number > ROWS * ((pages or 2) - 1)]
+        if last and not any(places[number] for number in last):  # nothing is known of the last page since a row may have gone: not how many rows it has, and not that it is still there
+            places = {number: place for number, place in places.items() if number not in last}
+            if not any(place for number, place in places.items() if number > ROWS):  # a page between that was seen since would say that it is
+                pages = None
         return Sight(places if any(places.values()) else {}, pages)
 
     def list_stocked(self) -> None:

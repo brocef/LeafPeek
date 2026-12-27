@@ -296,6 +296,39 @@ def test_a_stack_that_moved_up_from_the_page_below_is_no_sale(seller, again, sol
 
 
 @pytest.mark.parametrize("seller", [ME, OTHER])
+@pytest.mark.parametrize("looks", [(0, 1, 2), (2, 1, 0), (0, 2), (2, 0)])
+@pytest.mark.parametrize("length", [13, 14, 16, 18])
+def test_a_stack_that_moved_up_in_a_shop_of_three_pages_is_no_sale(length, looks, seller):
+    """Also when 13 rows become 12, so that the last page is gone, and when the middle page, from which it came, was not looked at this time."""
+    rest = [(f"Ware {k}", 300 + k, 5) for k in range(length - 7)]
+    evening = Evening(":memory:", [*FULL[:5], *items(("Opal", 800, 100), ("Opal", 800, 60), *rest)], seller)
+    for page in (0, 1, 2):
+        evening.see(page, 6)
+    evening.away(JOIN + 1)
+    for page in looks:
+        evening.see(page, 6)
+    del evening.rows[5]
+    evening.see(0, 45)
+    evening.away(JOIN + 1)
+    assert evening.counted() == {}
+
+
+def test_a_misread_row_below_does_not_hide_that_a_row_was_taken_out():
+    evening = Evening(":memory:", [*FULL[:4], *items(("Opal", 800, 100), ("Opal", 800, 1), ("Opal", 800, 1), ("Ruby", 900, 2))])
+    for pages in ((0, 1), (1, 0)):
+        for page in pages:
+            evening.see(page, 6)
+        if pages == (0, 1):
+            evening.away(JOIN + 1)
+    del evening.rows[4]
+    evening.see(0, 1)
+    evening.see(0, 1, change=lambda rows: [*rows[:5], row("Opal", 800, 3)])
+    evening.see(0, 45)
+    evening.away(JOIN + 1)
+    assert evening.counted() == {}
+
+
+@pytest.mark.parametrize("seller", [ME, OTHER])
 def test_a_list_that_became_one_full_page_had_more_rows_before(seller):
     evening = Evening(":memory:", [*FULL[:5], *items(("Opal", 800, 20), ("Opal", 800, 1))], seller)
     for page in (0, 1):

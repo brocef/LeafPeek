@@ -463,8 +463,12 @@ class Checks:
         later = {at for at, _ in self._firm if _order(at) > _order(page)}
         if not changed or not later or len(rows) < PAGE:
             return
-        after = [before.get((page, k)) for k in range(1, PAGE)] + [before.get((min(later, key=_order), 0))]
-        if all(can_be(rows[k], after[k]) for k in range(max(changed), PAGE)):  # what changed above it can have been sold from where it stands
+        first = min(later, key=_order), 0
+        here, there = slot_of((page, 0), self.pages), slot_of(first, self.pages)
+        follows = here is not None and there is not None and here[1] and there[1] and there[0] == here[0] + PAGE  # else a page that nobody saw can lie between them, and any row can have come from it
+        after = [before.get((page, k)) for k in range(1, PAGE)] + [before.get(first) if follows else None]
+        now = [firm and firm.row for firm in (self._firm.get((page, k)) for k in range(PAGE))]  # not the picture's own rows: one of them can be misread
+        if all(can_be(now[k], after[k]) for k in range(max(changed), PAGE)):  # what changed above it can have been sold from where it stands
             self._last, self._firm = ({spot: one for spot, one in of.items() if spot[0] not in later} for of in (self._last, self._firm))
 
     def firm(self) -> dict[int, tuple[Spot, Firm | None]]:
