@@ -141,7 +141,7 @@ class Run:
         now = {name: written(it) for name, it in now.items()} | {"areas": [[name, written(area)] for name, area in now["areas"].items()]}
         reading = [state.reading.state, state.reading.reason.value if state.reading.reason else None, state.reading.per_second]
         answer = {"events": events_of(events), "values": said, "looked": changes(self.looked, now), "reading": reading,
-                  "times": written([state.picture_time, state.new_picture_time]), "asks": written(asks), "hurry": self.input.asked, "log": self.lines.said}
+                  "times": written([state.picture_time, state.new_picture_time]), "asks": written(asks), "hurry": self.input.asked, "log": [[level, text.replace(str(self.items), "/items")] for level, text in self.lines.said]}
         self.looked, self.input.asked, self.lines.said = now, [], []
         return answer
 
@@ -158,7 +158,7 @@ def learned_by_another() -> list[Folder]:
             items.picture(slots.fingerprint(item(number)), item(number), name)
             items.save()
             found.append(folder_of(Path(folder)))
-    return [*found, {"seen.json": "[1, 2"}]
+    return [*found, {"seen.json": "[1, 2"}, {"seen.json": "[1, 2]"}]
 
 
 def answers(run: dict[str, Any], root: Path) -> list[Any]:

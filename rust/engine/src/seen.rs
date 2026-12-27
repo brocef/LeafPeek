@@ -82,10 +82,11 @@ fn check(kept: &Json) -> Result<(Object, Object), String> {
     Ok((names.clone(), pictures.clone()))
 }
 
-/// The list in this file, and why it cannot be used.
+/// The list in this file, and why it cannot be used: the name of Python's error and what it says. A list that is nested too deep has other words there.
 fn parsed(data: Vec<u8>) -> Result<(Object, Object), String> {
-    let text = String::from_utf8(data).map_err(|error| error.to_string())?;
-    check(&Json::parse(&text)?)
+    let text = files::read_text(&data).map_err(|why| format!("UnicodeDecodeError: {why}"))?;
+    let list = Json::parse(&text).map_err(|why| format!("{}: {why}", if why.contains("nested") { "RecursionError" } else { "JSONDecodeError" }))?;
+    check(&list).map_err(|why| format!("ValueError: {why}"))
 }
 
 fn is_missing(error: &io::Error) -> bool {
