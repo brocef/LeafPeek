@@ -266,7 +266,7 @@ describe("the limits", () => {
     await make(ben);
   }, 60_000);
 
-  it("from 135,000 on nobody makes a party, and those that are there go on; at 150,000 only leaving goes on", async () => {
+  it("from 90,000 on nobody makes a party, and those that are there go on; at 100,000 only leaving goes on", async () => {
     const code = await make(ann);
     await used(PARTY.noNew - 1);
     await make(cem);

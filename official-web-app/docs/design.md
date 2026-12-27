@@ -362,11 +362,11 @@ Up to 4 players see how many of a party quest's items each of them holds. The pa
 - **After 15 minutes without a word to the site the page says itself that the player is out,** also when it was refused (403, 429) and asks no more.
 - **The looks at the game are the page's clock,** since browsers slow the timers of a page behind the game.
 
-**The budget** is 150,000 requests in 30 days for all, 1,000 a day for an account. Vercel's free plan pauses the whole site past a limit, so this feature must stop before it does.
+**The budget** is 100,000 requests in 30 days for all, 1,000 a day for an account. Vercel's free plan pauses the whole site past a limit, so this feature must stop before it does.
 
 - **One statement checks and counts,** for the account and for the site. Of many at the same moment it lets no more through than are left. The count stays when the request is then refused for what stands in it. Not counted is what is refused before it is looked at (403, 409, 413, 415), and "Leave" of an account that has still to agree to the terms, of which no row may stay.
 - **What an account sends beyond its day is not counted,** else one account could close the feature for all. When the site has none left, the account's own count still goes up by one.
-- **From 135,000 on no party is made,** so that those going on can end. "Leave" is never refused. No other address looks at the budget.
+- **From 90,000 on no party is made,** so that those going on can end. "Leave" is never refused. No other address looks at the budget.
 - **A request gives up after 1.5 seconds,** the renewal of the sign-in in `proxy.ts` included, since a run costs memory for as long as it waits. Postgres gets the same limit for every question, the counting one too, so that none goes on and holds the process's only connection. A renewal that is cut off is made up for by the next request.
 - **After a 429 the page asks nothing until a press.** After a failure it waits 15, 30, then 60 seconds.
 

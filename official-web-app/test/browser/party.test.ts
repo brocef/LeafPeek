@@ -238,7 +238,7 @@ describe("the ways out", () => {
 });
 
 it("with the budget used up the page says so to whoever wants a party, who can put it away, and the rest of the site goes on", async () => {
-  await database.ask("insert into party_requests (day, requests) values ((now() at time zone 'utc')::date, 150000)");
+  await database.ask("insert into party_requests (day, requests) values ((now() at time zone 'utc')::date, 100000)");
   const page = await player();
   const asked = () => front.asked.filter(({ path }) => path.startsWith("/party")).length;
   await expect.poll(asked, { timeout: LIMIT }).toBe(1); // at Start, of which nothing is told
