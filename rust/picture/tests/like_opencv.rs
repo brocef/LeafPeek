@@ -2,8 +2,8 @@
 //! runs in a browser; the one on a Mac rounds them in another way. All else is the same in both.
 
 use leafpeek_picture::{
-    Bits, Counted, Grid, Mask, Neighbours, Pixels, Shape, Test, best_match, blurred, components, dilated, dilated_cross, eroded, every_other, grey, halved, in_range, matched,
-    mean, median, opposite, order, percentile, places_holding, resized, resized_doubles,
+    Bits, Counted, Grid, Mask, Neighbours, Pixels, Shape, Test, best_match, best_match_from, blurred, components, dilated, dilated_cross, eroded, every_other, grey, halved,
+    in_range, matched, mean, median, opposite, order, percentile, places_holding, resized, resized_doubles,
 };
 
 type Outcome = Result<(), &'static str>;
@@ -73,6 +73,11 @@ fn a_small_picture_in_a_larger_one() -> Outcome {
     let best = best_match(large.view(), small).ok_or("it fits in")?;
     assert_eq!((best.score, best.row, best.column), (1.0, 1, 2));
     assert_eq!(best_match(small, large.view()), None);
+    // The next best place has a score of 0.66, so a limit of 1 leaves only this one, and a place in black gives none.
+    assert_eq!((best_match_from(large.view(), small, 1.0), best_match_from(large.view(), small, 0.1)), (Some(best), Some(best)));
+    let elsewhere = large.view().cut(leafpeek_picture::Area { top: 2, left: 0, height: 3, width: 6 });
+    assert_eq!((best_match_from(elsewhere, small, 0.6), best_match_from(elsewhere, small, 0.7)), (best_match(elsewhere, small), None));
+    assert_eq!(best_match_from(Pixels::<3>::by_rows(9, 9, |_, _| ()).view(), small, 0.1), None);
     // A place of one colour has no contrast to compare, and a small picture of one colour fits everywhere.
     let plain = Pixels::by_rows(5, 6, |_, into| into.fill([7, 80, 200]));
     assert!(matched(plain.view(), small).values().iter().all(|score| *score == 0.0));
