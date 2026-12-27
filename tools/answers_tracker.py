@@ -1,8 +1,9 @@
 """Writes Python's answers for the Progression Tracker in Rust: what it says after each step of many made-up sequences.
 
-    python tools/answers_tracker.py write              rust/books/tracker.jsonl
+    python tools/answers_tracker.py write              Python's answers in rust/books/tracker.jsonl anew, for the sequences that it has
     python tools/answers_tracker.py check              says whether Python still gives the answers of that book, and writes nothing
-    python tools/answers_tracker.py tests <file>       all sequences of the tests, also those too long for the book
+    python tools/answers_tracker.py choose <files>     makes that book from the sequences of files that the next two wrote
+    python tools/answers_tracker.py tests <file>       all sequences of the tests
     python tools/answers_tracker.py many <file> [--first 0] [--seeds 200] [--steps 400]
                                                        evenings for a comparison that is too large to be kept. The same numbers give the same evenings
 
@@ -23,6 +24,7 @@ import io
 import json
 import sys
 import tempfile
+from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import asdict
 from itertools import chain
@@ -54,9 +56,12 @@ in_order()
 from answers_tracker_evenings import bag_evening, plugin_evening  # noqa: E402
 
 from leafpeek.host.plugins import plain  # noqa: E402
+from leafpeek.plugin import State  # noqa: E402
 from leafpeek.plugins.progression_tracker.bag import EMPTY, SLOTS, Bag, Thing  # noqa: E402
+from leafpeek.plugins.progression_tracker.looks import Looks  # noqa: E402
 from leafpeek.plugins.progression_tracker.main import Tracker  # noqa: E402
 
+TESTS = ["bag", "tracker", "looks", "asking", "away", "overview", "evening", "counts"]
 Case = tuple[str, str, dict[str, Any]]  # the function, the case and its arguments
 
 # The counting rule alone
@@ -141,8 +146,15 @@ class Program:
 
 
 def files_of(folder: Path) -> dict[str, str | None]:
-    """The text of each file; for a folder in the place of a file, None."""
-    return {path.name: path.read_bytes().decode("utf-8", "backslashreplace") if path.is_file() else None for path in sorted(folder.iterdir())}
+    """The text of each file; for a folder in the place of a file, or a file that may not be read, None."""
+
+    def text(path: Path) -> str | None:
+        try:
+            return path.read_bytes().decode("utf-8", "backslashreplace") if path.is_file() else None
+        except PermissionError:
+            return None
+
+    return {path.name: text(path) for path in sorted(folder.iterdir())}
 
 
 def tracker(web: bool, files: dict[str, str], steps: list[list[Any]]) -> list[dict[str, Any]]:
@@ -270,6 +282,12 @@ class Recorder:
         self.test = item.name
 
 
+def state_message(state: State) -> dict[str, Any]:
+    values = {name: {"value": plain(value.value), "read_at": value.read_at, "visible": value.visible} for name, value in state.values.items()}
+    return {"time": state.time, "values": values, "areas": {name: asdict(area) for name, area in state.areas.items()}, "scale": state.scale, "text_size": state.text_size,
+            "picture_time": state.picture_time, "new_picture_time": state.new_picture_time}
+
+
 class PluginRecorder:
     """Writes down what the tests do with a `Tracker`, as the messages that a host would have sent."""
 
@@ -298,6 +316,18 @@ class PluginRecorder:
     def tracker(self) -> Iterator[None]:
         kept = {name: getattr(Tracker, name) for name in ("open", "rows", "add", "close", *self.CLICKS)}
 
+        see = Looks.see
+
+        def seen(looks: Any, state: Any, counts: bool = True) -> None:
+            """A test of the looks alone: its pictures as those of a session that has just begun."""
+            if not self.inside:
+                if not hasattr(looks, "steps"):
+                    nothing = State(state.time - 1, {}, {}, picture_time=state.time - 1, new_picture_time=state.time - 1)
+                    looks.steps = [["hello", {}], ["state", state_message(nothing)], ["click", "Start session"]]
+                    self.found.append((self.test, {"web": False, "files": {}, "steps": looks.steps}))
+                looks.steps.append(["state", state_message(state)])
+            see(looks, state, counts)
+
         def message(tracker: Any, name: str, given: tuple[Any, ...]) -> None:
             if name == "open":
                 tracker.steps, tracker.told, tracker.files = [["hello", {}]], {}, {}
@@ -316,9 +346,7 @@ class PluginRecorder:
                 if settings != tracker.told:
                     tracker.told = settings
                     tracker.steps.append(["settings", settings])
-                values = {n: {"value": plain(v.value), "read_at": v.read_at, "visible": v.visible} for n, v in state.values.items()}
-                tracker.steps.append(["state", {"time": state.time, "values": values, "areas": {n: asdict(a) for n, a in state.areas.items()}, "scale": state.scale,
-                                                "text_size": state.text_size, "picture_time": state.picture_time, "new_picture_time": state.new_picture_time}])
+                tracker.steps.append(["state", state_message(state)])
 
         def recorded(name: str) -> Any:
             def called(tracker, *given, **named):
@@ -336,26 +364,28 @@ class PluginRecorder:
 
         for name in kept:
             setattr(Tracker, name, recorded(name))
+        Looks.see = seen
         try:
             yield
         finally:
+            Looks.see = see
             for name, function in kept.items():
                 setattr(Tracker, name, function)
 
 
-def from_the_tracker_tests(most: int) -> Iterator[Case]:
-    """What the tests of the whole tracker do, but for sequences of more than `most` steps. A sequence in which the plugin itself fails, as with a state that
-    no host sends, is left out."""
+def from_the_tracker_tests(of: list[str]) -> Iterator[Case]:
+    """What the tests of the whole tracker do. A sequence in which the plugin itself fails, as with a state that no host sends, is left out."""
     import pytest
 
     recorder, tests = PluginRecorder(), ROOT / "tests"
     with recorder.tracker(), contextlib.redirect_stdout(sys.stderr):
-        pytest.main(["-q", "-n", "0", "-p", "no:cacheprovider", "--no-header", *(str(tests / f"test_progression_{name}.py") for name in ("tracker", "looks", "asking", "away", "overview", "evening", "counts"))],
+        pytest.main(["-q", "-n", "0", "-p", "no:cacheprovider", "--no-header", "-m", "not owner_data", *(str(tests / f"test_progression_{name}.py") for name in of)],
                     plugins=[recorder])
     said: set[str] = set()
     for test, given in recorder.found:
-        if not 1 < len(given["steps"]) <= most:
-            continue
+        if len(given["steps"]) == 1:  # only opened: so that it says what it found, it draws once and begins a session
+            given["steps"] += [["state", state_message(State(time, {}, {}, picture_time=time, new_picture_time=time))] for time in (100.0, 101.0)]
+            given["steps"].insert(2, ["click", "Resume"])
         case = as_changes(given)
         key = json.dumps(case, sort_keys=True)
         try:
@@ -368,8 +398,8 @@ def from_the_tracker_tests(most: int) -> Iterator[Case]:
             yield "tracker", test, case
 
 
-def from_the_tests(most: int) -> Iterator[Case]:
-    """What tests/test_progression_bag.py does, but for sequences of more than `most` steps."""
+def from_the_tests() -> Iterator[Case]:
+    """What tests/test_progression_bag.py does."""
     import pytest
 
     recorder = Recorder()
@@ -380,7 +410,7 @@ def from_the_tests(most: int) -> Iterator[Case]:
     said: set[str] = set()
     for test, given in recorder.bags:
         key = json.dumps(given, sort_keys=True)
-        if given["steps"] and len(given["steps"]) <= most and key not in said:
+        if given["steps"] and key not in said:
             said.add(key)
             yield "tracker_bag", test, given
 
@@ -397,28 +427,88 @@ def many(first: int, seeds: int, steps: int) -> Iterator[Case]:
         yield "tracker", f"evening {seed}", as_changes(plugin_evening(seed, steps))
 
 
-def book() -> Iterator[Case]:
-    yield from from_the_tests(200)
-    yield from from_the_tracker_tests(200)
-    yield from many(0, 12, 400)
+class Ways:
+    """Which ways through the plugin's Python a sequence takes: each pair of lines that ran one after the other."""
+
+    OF = tuple(f"progression_tracker/{name}.py" for name in ("main", "bag", "looks"))
+
+    def __init__(self) -> None:
+        self.found: set[tuple[str, int, int]] = set()
+
+    def called(self, frame: Any, event: str, _: Any) -> Any:
+        file = frame.f_code.co_filename
+        if not file.endswith(self.OF):
+            return None
+        before = 0
+
+        def ran(frame: Any, event: str, _: Any) -> Any:
+            nonlocal before
+            line = -1 if event == "return" else frame.f_lineno
+            self.found.add((file, before, line))
+            before = line
+            return ran
+
+        return ran
+
+
+def chosen(files: list[Path], room: int, times: int) -> Iterator[Case]:
+    """The sequences of these files that are worth their room in the book: each way through the plugin's Python shall be taken by `times` of them, if there
+    are so many, and the shortest come first that take the most ways still wanted. No more than `room` bytes."""
+    asked = {row: json.loads(row) for file in files for row in file.read_text(encoding="utf-8").splitlines()[1:]}
+    ways: dict[str, set[tuple[str, int, int]]] = {}
+    for row, given in asked.items():
+        seen = Ways()
+        sys.settrace(seen.called)
+        try:
+            ASKED[given["function"]](**given["arguments"])
+        finally:
+            sys.settrace(None)
+        ways[row] = seen.found
+    wanted = Counter({way: times for found in ways.values() for way in found})
+    while ways:
+        row = max(ways, key=lambda row: sum(wanted[way] > 0 for way in ways[row]) / len(row))
+        found = ways.pop(row)
+        if not any(wanted[way] > 0 for way in found):
+            return
+        if len(row.encode()) > room:
+            continue
+        room -= len(row.encode())
+        wanted.subtract(found)
+        given = asked[row]
+        yield given["function"], given["case"], given["arguments"]
+
+
+def apart(every: int = 1) -> list[str]:
+    """The cases of the book, or each so-many-th of them, to which Python now gives another answer."""
+    asked = BOOK.read_text(encoding="utf-8").splitlines()[1:][::every]
+    return [given["case"] for line in asked if (given := json.loads(line)) and json.loads(json.dumps(written(ASKED[given["function"]](**given["arguments"])))) != given["answer"]]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=["write", "check", "tests", "many"])
-    parser.add_argument("file", nargs="?", type=Path)
+    parser.add_argument("what", choices=["choose", "write", "check", "tests", "many"])
+    parser.add_argument("files", nargs="*", type=Path)
+    parser.add_argument("--every", type=int, default=1, help="check: only each so-many-th sequence")
     parser.add_argument("--first", type=int, default=0)
     parser.add_argument("--seeds", type=int, default=200)
     parser.add_argument("--steps", type=int, default=400)
+    parser.add_argument("--times", type=int, default=3, help="choose: how many sequences shall take each way through the plugin")
+    parser.add_argument("--only", nargs="+", choices=TESTS, default=TESTS, help="tests: only these files of tests/test_progression_….py")
     given = parser.parse_args()
     if given.what == "check":
-        same = list(lines(book()))[1:] == BOOK.read_text(encoding="utf-8").splitlines(keepends=True)[1:]
-        print("Python gives the same answers" if same else "Python gives other answers than the book")
-        return 0 if same else 1
-    if given.what != "write" and given.file is None:
-        parser.error("name the file to write")
-    file = BOOK if given.what == "write" else given.file
-    cases = {"write": book, "tests": lambda: chain(from_the_tests(10**9), from_the_tracker_tests(10**9)), "many": lambda: many(given.first, given.seeds, given.steps)}[given.what]()
+        others = apart(given.every)
+        print("Python gives other answers than the book in: " + ", ".join(others) if others else "Python gives the same answers")
+        return 1 if others else 0
+    if given.what == "write":
+        kept = [json.loads(row) for row in BOOK.read_text(encoding="utf-8").splitlines()[1:]]
+        file, cases = BOOK, ((one["function"], one["case"], one["arguments"]) for one in kept)
+    elif not given.files:
+        parser.error("name a file")
+    elif given.what == "choose":
+        file, cases = BOOK, iter(list(chosen(given.files, 1_950_000, given.times)))
+    else:
+        file = given.files[0]
+        cases = chain(from_the_tests() if "bag" in given.only else (), from_the_tracker_tests([name for name in given.only if name != "bag"])) if given.what == "tests" else many(given.first, given.seeds, given.steps)
     print(f"{write(file, lines(cases))} sequences, {file.stat().st_size / 1e6:.2f} MB")
     return 0
 

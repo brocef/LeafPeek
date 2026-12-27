@@ -171,6 +171,7 @@ impl Tracker {
         let data = data.strip_suffix(b"\n").unwrap_or(&data);
         let data = data.strip_suffix(b"\r").unwrap_or(data);
         let last = data.rsplit(|byte| matches!(byte, b'\n' | b'\r')).next().unwrap_or_default();
+        let last = last.strip_prefix(b"\xef\xbb\xbf").unwrap_or(last); // which some editors put before the first line, and Python's `json` passes over
         let Some(last) = std::str::from_utf8(last).ok().and_then(|last| Json::parse(last).ok()) else { return false };
         let has = |name, text| last.get(name).and_then(Json::text) == Some(text);
         has("started", started) && has("ended", ended)
@@ -299,7 +300,7 @@ impl Tracker {
         }
         self.waits_for.clear();
         self.looks_on = false;
-        let line = self.to_keep().written_in_letters() + "\n";
+        let line = self.kept_now().written_in_letters() + "\n";
         let current = self.folder.join("current.json");
         if let Err(error) = self.files.append_line(&self.folder.join("sessions.jsonl"), line.as_bytes()) {
             self.not_saved(&error);
@@ -339,8 +340,8 @@ impl Tracker {
     }
 
     /// Follows `_to_keep`.
-    fn to_keep(&mut self) -> Json {
-        let mut kept = self.session.as_mut().map(|session| session.to_json(self.now)).unwrap_or_default();
+    fn kept_now(&mut self) -> Json {
+        let mut kept = self.session.as_mut().map(|session| session.as_kept(self.now)).unwrap_or_default();
         if self.ended {
             kept.set("ended", self.ended_date.as_str());
         }
@@ -353,7 +354,7 @@ impl Tracker {
         if !self.keeps {
             return;
         }
-        let (new, text) = (self.folder.join("current.json.new"), self.to_keep().written_in_letters());
+        let (new, text) = (self.folder.join("current.json.new"), self.kept_now().written_in_letters());
         match self.files.write(&new, &as_text(&text)).and_then(|()| self.files.replace(&new, &self.folder.join("current.json"))) {
             Ok(()) if self.notice.starts_with("could not save") => self.notice.clear(),
             Ok(()) => {}
@@ -408,7 +409,7 @@ impl Tracker {
     pub fn data(&mut self) -> Json {
         let status = self.status();
         match &mut self.session {
-            Some(session) => session.to_json(self.now).with("status", status).into(),
+            Some(session) => session.as_kept(self.now).with("status", status).into(),
             None => Json::Null,
         }
     }

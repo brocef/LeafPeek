@@ -194,7 +194,7 @@ impl Session {
     }
 
     /// Whether this is the gain counted from the old EXP. Only the first one is. A new stint starts from an EXP of its own. Follows `_from_old_exp`.
-    fn from_old_exp(&mut self, event: &Event) -> bool {
+    fn is_of_the_old_exp(&mut self, event: &Event) -> bool {
         let is = matches!(event.kind.as_str(), "exp_progress" | "stint_started") && self.old_exp.as_ref().is_some_and(|old| event.time > old.read_at);
         if is {
             self.old_exp = None;
@@ -211,7 +211,7 @@ impl Session {
         }
         let silence = self.presence.as_mut().and_then(|presence| presence.hear(event));
         self.heard(silence); // before its gain is counted, so that this counts in full
-        let from_old_exp = self.from_old_exp(event); // also for an event from before the click: the next gain is counted from its EXP
+        let is_of_the_old_exp = self.is_of_the_old_exp(event); // also for an event from before the click: the next gain is counted from its EXP
         // Events can arrive a moment after the button was clicked
         let too_late = self.running_since.is_none() && self.paused_at.is_some_and(|paused| event.time > paused);
         if self.resumed_at.is_none_or(|resumed| event.time < resumed) || too_late {
@@ -221,7 +221,7 @@ impl Session {
         let amount = event.data.get("amount").and_then(Json::whole);
         match event.kind.as_str() {
             "exp_progress" => {
-                let Some(amount) = amount.filter(|_| !from_old_exp) else { return }; // that one was partly gained before the session was resumed
+                let Some(amount) = amount.filter(|_| !is_of_the_old_exp) else { return }; // that one was partly gained before the session was resumed
                 self.net += amount;
                 if amount < 0 {
                     self.fall = (Some(event.time), -amount);
@@ -256,7 +256,7 @@ impl Session {
         (self.exp_rate.per_hour(now, &self.left_out), self.meso_rate.per_hour(now, &self.left_out))
     }
 
-    pub fn to_json(&mut self, now: f64) -> Object {
+    pub fn as_kept(&mut self, now: f64) -> Object {
         Object::new()
             .with("started", self.started.as_str())
             .with("seconds", rounded(self.length(now)))
