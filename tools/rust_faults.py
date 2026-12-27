@@ -51,7 +51,7 @@ from answers_strength import steps  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ("reader", "picture", "helpers")
-NEEDED = ("leafpeek/builtin/templates", "leafpeek/tables")  # what the packages' build.rs read beside rust/
+NEEDED = ("leafpeek/builtin/templates", "leafpeek/tables", "leafpeek/look", "leafpeek/reasons.yaml", "leafpeek/host/settings.yaml")  # what the packages' build.rs read beside rust/
 KINDS = ("number", "constant", "comparison", "None", "condition")
 MEMORY = 2_000_000_000  # bytes that the program may hold; it needs far less
 
@@ -733,7 +733,11 @@ def copied(folder: Path, packages: Iterable[str]) -> Path:
     """The Rust packages and what they are built from, in `folder`, with the lints that deny turned off."""
     shutil.copytree(ROOT / "rust", folder / "rust", ignore=lambda at, names: {"target", "books"} & set(names) if Path(at) == ROOT / "rust" else ())
     for name in NEEDED:
-        shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
+        if (ROOT / name).is_dir():
+            shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
+        else:
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / name, folder / name)
     rust = folder / "rust"
     head, mark, lints = _read(rust / "Cargo.toml").partition("[workspace.lints")
     lints, following, rest = lints.partition("[profile")
@@ -921,7 +925,7 @@ class PluginBook(Books):
 def run(places: list[str], jobs: int, more: list[str], plugin: str | None = None) -> None:
     start = time.monotonic()
     packages = (plugin,) if plugin else PACKAGES
-    names = [path for package in packages for path in sorted((ROOT / "rust" / package / "src").rglob("*.rs"))]
+    names = [path for package in packages for path in sorted((ROOT / "rust" / package / "src").rglob("*.rs")) if path.name != "tests.rs"]
     plan = Plan({path.relative_to(ROOT / "rust").as_posix(): _read(path) for path in names}, places)
     for place in places:
         if not any(_wanted(fault.file, fault.line, [place]) for fault in plan.faults.values()):
