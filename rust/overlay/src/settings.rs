@@ -118,7 +118,7 @@ impl OverlaySettings {
                     }
                 },
             },
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) if files::meant(&error) == io::ErrorKind::NotFound => {}
             Err(error) => {
                 writes = false; // it is there, but what it holds is not known
                 found.warn(path, format!("{name} could not be opened ({}); {not_saved}", reason(&error)));
@@ -368,7 +368,7 @@ fn set_aside(files: &dyn Files, path: &Path) -> io::Result<PathBuf> {
             continue;
         }
         match files.move_new(path, &new) {
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) if files::meant(&error) == io::ErrorKind::AlreadyExists => {}
             moved => return moved.map(|()| new),
         }
     }
