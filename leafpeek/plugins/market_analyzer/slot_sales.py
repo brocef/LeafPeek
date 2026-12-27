@@ -16,7 +16,7 @@ from typing import NamedTuple
 from leafpeek.plugins.market_analyzer.checks import PAGE, Kind
 
 MOST_PAGES = 3  # a themed shop has 18 places, a plain one 12 (the owner, 2026-12-22)
-MORE_OUT = 1  # ways with so many rows more taken out than the fewest needed count too: taking out one is ordinary. With 2, only true sales were lost
+MORE_OUT = 1  # ways with so many rows more taken out than the fewest needed count too: taking out one is ordinary. With 2, fewer true sales were found
 
 
 class Place(NamedTuple):

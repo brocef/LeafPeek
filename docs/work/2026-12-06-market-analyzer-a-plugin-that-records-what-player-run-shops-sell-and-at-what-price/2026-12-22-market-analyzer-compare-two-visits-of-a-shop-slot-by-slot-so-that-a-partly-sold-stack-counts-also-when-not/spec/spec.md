@@ -47,7 +47,7 @@ A shop's list changes in three ways: a row is sold from, a row is taken out and 
 - **What sold for certain** of an item at a price is the least that any way gives it. A row that disappeared counts nothing.
 - **A list's end and its pages** are often not known. Then each length and number of pages that fits what was seen is tried.
 - **While neither visit knows the number of pages, two and three are tried.** `stocking.Listed` takes a middle page that nobody saw not to exist. That holds for a shop followed while it is stocked; here it made up sales, when a row taken out brought a page's rows into sight that nobody had known of.
-- **Ways with one row more taken out** than the fewest needed are tried as well, since taking out one row is ordinary. With two more, only true sales are lost.
+- **Ways with one row more taken out** than the fewest needed are tried as well, since taking out one row is ordinary. With two more, about 2 points fewer of the true sales are found, and the one made-up pair of the table's last row is gone.
 - **Throwing stars sell whole.** Another number of them is another stack, and a sold stack is one item, as in `visits._sold_from`.
 - **When rows must have been put up,** only ways in which none was taken out count: the list grew at its end. Where rows were put up and taken out, or a count rose, the seller set the shop up anew, and nothing is counted.
 
@@ -112,7 +112,7 @@ Written against main; to be built once `store-two-writers` is merged.
 
 - **The table is of made-up shops.** How often sellers set up a shop anew, take out rows or have second stacks is a guess in it.
 - **Two or more rows taken out** between two visits can still make up a sale, mostly in shops with many alike rows and pages that were not seen.
-- **Pages seen at different times** can make a list that never was, when a row was taken out between them. In a shop of one item alone the reviewer's played evenings made up 131 items so, in 2 of 600 evenings.
+- **Pages seen at different times** can make a list that never was, when a row was taken out between them. The reviewer's played evenings made up 131 items so, in 2 of 600 evenings; those looked at were shops of one item alone.
 - **A restocked shop** that looks sold from still counts (row 3 of the table).
 - **Fewer true sales are found in some shops:** with only the first page ever in sight and in shops set up anew, where part of what is found now is chance.
 - **The time** is small: 0.1 ms for most pairs, 2.3 ms for the worst of 60,000.
