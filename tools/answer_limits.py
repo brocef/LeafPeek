@@ -843,6 +843,14 @@ def shop_cut(draw: random.Random, system: str) -> np.ndarray:
             return _one_row(draw, shown)[0]
 
 
+def shop_edge(draw: random.Random, system: str) -> np.ndarray:
+    """The button for recharging with an edge in a grey about the limit of the text's brightness."""
+    pixels, side = made.window(draw, most=0), draw.choice((shop.STOCK, shop.OWN))
+    made._row(pixels, side, 0, "Kumbi Throwing Stars", "500", draw, recharge=" 420")
+    pixels[shop.FIRST + draw.randrange(1, 9), side + shop.BUTTON] = shop.INK_BELOW + draw.randrange(-1, 2)
+    return pixels
+
+
 # Tuned: made again and again until a measure of theirs lies just beside its limit.
 
 def _tuned(make: Callable[[float], np.ndarray], measure: Callable[[np.ndarray], float], aim: float, most: float) -> np.ndarray:
@@ -981,13 +989,13 @@ KINDS: dict[str, tuple[int, Callable[[random.Random, str], np.ndarray]]] = {  # 
     "tuned_coin": (1, tuned_coin), "tuned_badge": (4, tuned_badge), "near_two": (1, near_two), "tuned_spread": (4, tuned_spread), "another_size": (10, another_size), "shop_outline": (2, shop_outline), "shop_first_column": (1, shop_first_column), "shop_blue_outline": (1, shop_blue_outline),
     "hand_shares": (12, hand_shares), "hand_edge": (3, hand_edge), "hand_two": (4, hand_two), "shop_shift": (4, shop_shift), "one_level": (8, one_level),
     "bar_threes": (6, bar_threes), "coin_far": (1, coin_far), "total_end": (1, total_end), "shop_fill": (1, shop_fill), "shop_cut": (1, shop_cut),
-    "one_row_less": (1, one_row_less)}
+    "one_row_less": (1, one_row_less), "shop_edge": (1, shop_edge)}
 
 
 def picture(kind: str, number: int) -> tuple[np.ndarray, bool, str]:
     """The picture, whether it is read as a browser's, and whose letters it shows."""
     draw = random.Random(f"{kind} {number}")
-    system, browser = draw.choice(("mac", "mac", "windows")), draw.random() < 0.6 or kind in ("shop_coin", "tuned_coin", "shop_outline", "shop_blue_outline", "hand_shares", "hand_two", "coin_far", "shop_fill")
+    system, browser = draw.choice(("mac", "mac", "windows")), draw.random() < 0.6 or kind in ("shop_coin", "tuned_coin", "shop_outline", "shop_blue_outline", "hand_shares", "hand_two", "coin_far", "shop_fill", "shop_edge")
     with extend._reading_as(False, made.SYSTEMS[system]):
         pixels = np.ascontiguousarray(KINDS[kind][1](draw, system))
     if browser and draw.random() < 0.2 and kind not in ("other_scale", "doubles", "any_scale", "dark_double", "bar_spread", "near_scale", "sized_badge", "tuned_badge", "near_two", "tuned_spread", "another_size"):

@@ -138,5 +138,19 @@
 {"kind": "another_size", "number": 1240, "notices": ["status_bar:GAME_SIZES (line 82, column 35) 2160 -> 2074"]},
 {"kind": "another_size", "number": 1450, "notices": ["status_bar:GAME_SIZES (line 82, column 29) 3840 -> 3686"]},
 {"kind": "shop_blue_outline", "number": 1000, "notices": ["slots:(BRIGHT, DARK) (line 67, column 20) 60 -> 62"]},
-{"kind": "one_row_less", "number": 0, "notices": ["analysis:175 in decided_start (line 175, column 25) 1440 -> 1439"]}
+{"kind": "one_row_less", "number": 0, "notices": ["analysis:175 in decided_start (line 175, column 25) 1440 -> 1439"]},
+{"kind": "shop_creams", "number": 3037, "notices": ["slots:213 in hand_hides (line 213, column 11) 0 < -> 0 <=", "slots:216 in hand_hides (line 216, column 11) 0 < -> 0 <="]},
+{"kind": "shop_beside", "number": 3015, "notices": ["shop:119 in _ink (line 119, column 11) 0 < -> 0 <="]},
+{"kind": "shop_blue", "number": 3012, "notices": ["slots:239 in _beside_blue (line 239, column 12) 0 > -> 0 >="]},
+{"kind": "shop_creams", "number": 3071, "notices": ["slots:223 in hand_hides (line 223, column 7) 0 < -> 0 <="]},
+{"kind": "shop_digit", "number": 3079, "notices": ["slots:192 in _digit_at (line 192, column 52) 0 > -> 0 >="]},
+{"kind": "hand_shares", "number": 3233, "notices": ["pointer:300 in _best (line 300, column 60) 2 -> 3", "pointer:300 in _best (line 300, column 36) 2 -> 1", "pointer:OUTLINE_SHARE (line 42, column 16) 0.25 -> 0.75", "pointer:(BLACK, WHITE) (line 54, column 27) 255 -> 85", "pointer:(BLACK, WHITE) (line 54, column 32) 255 -> 85", "pointer:(BLACK, WHITE) (line 54, column 37) 255 -> 85", "pointer:(BLACK, WHITE) (line 54, column 27) 255 -> 770", "pointer:(BLACK, WHITE) (line 54, column 32) 255 -> 770", "pointer:(BLACK, WHITE) (line 54, column 37) 255 -> 770"]},
+{"kind": "hand_shares", "number": 3006, "notices": ["pointer:300 in _best (line 300, column 36) 2 -> 3", "pointer:300 in _best (line 300, column 60) 2 -> 1", "pointer:300 in _best (line 300, column 71) 3 -> 2"]},
+{"kind": "hand_shares", "number": 3027, "notices": ["pointer:321 in _browser_placements (line 321, column 18) 0 >= -> 0 >", "pointer:321 in _browser_placements (line 321, column 57) 0.5 -> 0.16667", "pointer:418 in _left_in_block (line 418, column 114) 0.5 -> 0.16667"]},
+{"kind": "hand_shares", "number": 3232, "notices": ["pointer:340 in _browser_placements (line 340, column 16) 0 >= -> 0 >", "pointer:340 in _browser_placements (line 340, column 69) 0.5 -> 0.16667", "pointer:418 in _left_in_block (line 418, column 62) 0.5 -> 0.16667"]},
+{"kind": "hand_shares", "number": 3008, "notices": ["pointer:OUTLINE_SHARE (line 42, column 16) 0.25 -> 0.083333"]},
+{"kind": "hand_shares", "number": 3063, "notices": ["pointer:DARK_LIMIT (line 43, column 13) 2 -> 0"]},
+{"kind": "hand_two", "number": 3013, "notices": ["pointer:300 in _best (line 300, column 51) 0 < -> 0 <="]},
+{"kind": "hand_two", "number": 3021, "notices": ["pointer:300 in _best (line 300, column 16) 0 < -> 0 <="]},
+{"kind": "shop_edge", "number": 10, "notices": ["shop:164 in _rechargeable (line 164, column 21) 0 < -> 0 <="]}
 ]

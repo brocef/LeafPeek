@@ -9,6 +9,7 @@ from typing import Any
 import cv2
 import numpy as np
 
+from leafpeek import extend
 from leafpeek.builtin import gain_messages, pointer, shop, shop_rows, slots, status_bar
 from leafpeek.engine import analysis, colours, find, glyphs, spacing
 from leafpeek.engine.colours import brightness, near, snapped
@@ -62,6 +63,12 @@ def _parts(value: Any) -> Iterator[float | str]:
             yield from _parts(one)
 
 
+def _read(function: Callable[..., Any], browser: bool, *given: Any) -> Any:
+    """What a reader's own function gives for a part of the game's own picture, or of a browser's."""
+    with extend._reading_as(browser, "crossover"):
+        return function(*given)
+
+
 Case = tuple[str, str, dict[str, Any]]  # the function, the case's name, and its arguments
 
 # What each function of the book is in Python. Its arguments are the book's.
@@ -73,6 +80,10 @@ ASKED: dict[str, Callable[..., Any]] = {
     "spread": analysis._spread,
     "drawn_badge": status_bar.drawn_badge,
     "constant": constant,
+    "hands": lambda pixels, browser: [list(one) for one in _read(pointer.search, browser, pixels)],
+    "count": lambda slot, browser: _read(slots.count, browser, slot),
+    "shadow": lambda pixels, colour, within: slots.shadow(pixels, tuple(colour), within),
+    "in_plain_view": lambda pixels, browser, x, y, left: _read(slots.in_plain_view, browser, pixels, x, y, slots.EMPTY, left),
     "default_scales": lambda width, height: [[at.scale, at.x, at.y] for at in status_bar.default_scales(width, height)],
     "exactly_doubled": lambda pixels: analysis._scale(pixels) == 2,
     "shown_anywhere": lambda shown, icon, category: _shown(items.shown_anywhere(shown, icon, None if category is None else {category})),
@@ -279,6 +290,124 @@ def _names() -> Iterator[Case]:
                 yield "shown_anywhere", f"{shown} {among}", {"shown": shown, "icon": None, "category": among}
 
 
+def _hands() -> Iterator[Case]:
+    """The pointer's hand in small areas: cut off so far that just enough of its own pixels are left, and in a browser's pictures with just enough of its own
+    pixels, of its outline, of all its pixels, or of its pixels near their colour; and two hands whose squares just touch."""
+    other, forms = np.array((60, 140, 200), np.uint8), pointer._forms()[0]
+    own_colours = np.array(sorted(pointer.HAND_COLOURS), np.int16)
+
+    def area(colours: np.ndarray, solid: np.ndarray, top: int, left: int, height: int, width: int, area_: np.ndarray | None = None) -> np.ndarray:
+        found = np.full((height, width, 3), other, np.uint8) if area_ is None else area_
+        for y, x in zip(*np.nonzero(solid)):
+            if 0 <= y + top < height and 0 <= x + left < width:
+                found[y + top, x + left] = colours[y, x]
+        return found
+
+    for name, solid, colours, own, _, drawn_over in (form for form in forms if form[0] in ("closed-thumb-out", "leaning-mouse-red", "open", "pointing")):
+        for side in ("left", "right", "top", "bottom"):
+            line = own.sum(0 if side in ("left", "right") else 1)
+            inside = np.cumsum(line if side in ("right", "bottom") else line[::-1])
+            for off in sorted({int(np.argmax(inside >= pointer.HAND_SEEN)), max(0, int(np.argmax(inside >= pointer.HAND_SEEN)) - 1)}):
+                top, left = {"left": (1, off - 31), "right": (1, 11 - off), "top": (off - 31, 1), "bottom": (11 - off, 1)}[side]
+                shape = (34, 12) if side in ("left", "right") else (12, 34)
+                yield "hands", f"{name} cut off {side} {off}", {"pixels": area(colours, solid, top, left, *shape), "browser": False}
+        if drawn_over.any():
+            continue
+        black, every, mine = solid & (colours == 0).all(-1), solid, own > 0
+        for what, part, share in (("own", mine, pointer.HAND_SHARE), ("outline", black, pointer.OUTLINE_SHARE), ("every", every, pointer.HAND_SHARE), ("colour", every, pointer.HAND_SHARE)):
+            for cut in range(14):  # columns outside the area, until a whole number of pixels lies exactly at the limit
+                total = int(part[:, cut:].sum())
+                if share * total % 1 == 0.5:
+                    break
+            for by in (0, -1, 1):
+                its, keep = colours.copy(), int(share * total - 0.5) + by
+                ys, xs = np.nonzero(part[:, cut:])
+                xs = xs + cut
+                order = np.random.default_rng(50).permutation(total)
+                if what == "every":  # its own pixels stay, and of the others the outline first, or the hand would be lost by those
+                    order = np.array(sorted(order.tolist(), key=lambda n: (not mine[ys[n], xs[n]], not black[ys[n], xs[n]])))
+                if what == "colour":
+                    order = np.array(sorted(order.tolist(), key=lambda n: bool(mine[ys[n], xs[n]])))
+                for n in order[keep:]:
+                    its[ys[n], xs[n]] = other
+                    if what == "colour":  # another of the hand's own colours, that is not near this one
+                        away = np.abs(own_colours - colours[ys[n], xs[n]].astype(np.int16)).max(-1)
+                        its[ys[n], xs[n]] = own_colours[int(np.argmax(away))]
+                yield "hands", f"{name} {what} {by} beside the limit", {"pixels": area(its, solid, 1, -cut, 34, 33 - cut), "browser": True}
+        for off in (pointer.NEAR_HAND_PICTURE, pointer.NEAR_HAND_PICTURE + 1):
+            its = colours.astype(np.int16)
+            yield "hands", f"{name} {off} from its colours", {"pixels": area(np.where(its + off > 255, its - off, its + off).astype(np.uint8), solid, 1, 1, 34, 34), "browser": True}
+    first, second = (next(form for form in forms if form[0] == name) for name in ("open", "pointing"))
+    for one, two in ((first, first), (first, second), (second, first)):
+        for down, across in ((0, 31), (0, 32), (31, 0), (32, 0)):
+            pixels = area(one[2], one[1], 0, 0, 32 + down, 32 + across)
+            yield "hands", f"{one[0]} and {two[0]} {down} {across}", {"pixels": area(two[2], two[1], down, across, 32 + down, 32 + across, pixels), "browser": True}
+    yield "hands", "none", {"pixels": np.full((3, 3, 3), other, np.uint8), "browser": True}
+
+
+def _slots() -> Iterator[Case]:
+    """Counts whose greys are exactly at the limits, or beside a digit that is partly covered; shadows; and slots at the edge of their window."""
+    def digit(shown: str) -> np.ndarray:
+        inside, _ = slots._digits()[shown]
+        found = np.zeros((*inside.shape, 3), np.uint8)
+        found[1:-1][inside[1:-1]] = slots._colours(inside)
+        return found
+
+    def written(count: str) -> np.ndarray:
+        slot, pen = np.full((36, 36, 3), slots.EMPTY, np.uint8), 0
+        for one in count:
+            inside, outline = slots._digits()[one]
+            slot[slots.DIGITS_TOP - 1:slots.DIGITS_TOP + 10, pen:pen + inside.shape[1]][inside | outline] = digit(one)[inside | outline]
+            pen += inside.shape[1]
+        return slot
+
+    with extend._reading_as(False, "crossover"):
+        made = {count: written(count) for count in ("1", "7", "48", "200", "11111")}
+        for count, slot in made.items():
+            for browser in (False, True):
+                yield "count", f"{count} {browser}", {"slot": slot, "browser": browser}
+        for dark in range(slots.DARK - 1, slots.DARK + 2):
+            slot = made["48"].copy()
+            slot[(slot == 0).all(-1)] = dark
+            yield "count", f"outline {dark}", {"slot": slot, "browser": True}
+        for bright in range(slots.BRIGHT - 1, slots.BRIGHT + 3):
+            slot = made["48"].copy()
+            slot[slot[..., 0] == 255] = bright
+            yield "count", f"fill {bright}", {"slot": slot, "browser": True}
+        # A further digit of which the hand leaves only some rows or columns
+        for grey, fill in ((0, None), (slots.DARK - 1, None), (slots.DARK, None), (0, slots.BRIGHT), (0, slots.BRIGHT + 1)):
+            for shown in "047":
+                inside, outline = slots._digits()[shown]
+                for rows in (2, 4, 5) if shown == "4" else (5,):
+                    slot = made["1"].copy()
+                    place = slot[slots.DIGITS_TOP - 1:slots.DIGITS_TOP + 10, 5:5 + inside.shape[1]]
+                    place[outline] = grey
+                    place[inside] = digit(shown)[inside] if fill is None else fill
+                    place[rows:] = slots.HAND[4] if rows != 4 else (90, 90, 90)
+                    yield "count", f"1 and {rows} rows of {shown}, {grey} {fill}", {"slot": slot, "browser": True}
+        for blue in (slots.DARK - 1, slots.DARK):  # a blue beside the hand's colours that is just dark, or just not
+            slot = made["1"].copy()
+            place = slot[slots.DIGITS_TOP - 1:slots.DIGITS_TOP + 10, 5:13]
+            place[:] = (90, 90, 90)
+            place[:4, :7] = slots.HAND[0]
+            green = next(green for green in range(256) if brightness(np.array([[[200, green, 0]]], np.uint8))[0, 0] >= blue)
+            place[2, 7] = (200, green, 0)
+            yield "count", f"beside a blue of {blue}", {"slot": slot, "browser": True}
+    colour = (200, 100, 50)
+    shades = np.array([[(80, 40, 20), (79, 40, 20), (200, 100, 50), (199, 100, 50), (100, 50, 25), (102, 50, 25), (103, 50, 25), (100, 52, 25), (78, 39, 20), (198, 99, 50)]], np.uint8)
+    for within in (0.0, 0.5, 1.0, 1.5, 8.0):
+        yield "shadow", f"{within}", {"pixels": shades, "colour": list(colour), "within": within}
+    window = np.full((34, 35, 3), slots.EMPTY, np.uint8)
+    window[0, :], window[33, :], window[:, 0], window[:, 34] = (30, 90, 200), (30, 90, 200), (30, 90, 200), (30, 90, 200)
+    whole = window[1:33, 1:33].copy()  # an item that reaches the window's last row and column, which are not its edge on the other sides
+    whole[31], whole[:, 31] = (30, 90, 200), (30, 90, 200)
+    for browser in (False, True):
+        yield "in_plain_view", f"an item to the end {browser}", {"pixels": whole, "browser": browser, "x": 0, "y": 0, "left": True}
+        for x, y, part in ((1, 1, window), (0, 0, window[1:33, 1:34]), (0, 0, window[1:33, 1:33]), (1, 0, window[1:, :33]), (0, 1, window[:33, 1:33]), (1, 1, window[:33, :33]), (0, 0, window[1:, 1:]), (2, 1, window[:, 0:])):
+            for left in ((True, False) if x and not y else (True,)):
+                yield "in_plain_view", f"{part.shape[0]} {part.shape[1]} {x} {y} {browser} {left}", {"pixels": part, "browser": browser, "x": x, "y": y, "left": left}
+
+
 def _constants() -> Iterator[Case]:
     for module, names in CONSTANTS.items():
         for name in names.split():
@@ -286,5 +415,5 @@ def _constants() -> Iterator[Case]:
 
 
 def cases() -> Iterator[Case]:
-    for some in (_constants, _names, _exactly_doubled, _grey, _halving, _doubles, _sizes, _smooth, _matching, _numbers, _colours):
+    for some in (_hands, _slots, _constants, _names, _exactly_doubled, _grey, _halving, _doubles, _sizes, _smooth, _matching, _numbers, _colours):
         yield from some()
