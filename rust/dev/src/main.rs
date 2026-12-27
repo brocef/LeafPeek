@@ -3,6 +3,7 @@
 mod answers;
 mod book;
 mod cases;
+mod commands_book;
 mod drive;
 mod engine;
 mod evenings;
@@ -20,6 +21,7 @@ mod plugins;
 mod process;
 mod reading;
 mod recorded;
+mod rules;
 mod screens;
 mod server;
 mod showable;
@@ -27,6 +29,7 @@ mod small_plugins;
 mod time;
 mod together;
 mod visits;
+mod words;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -66,6 +69,12 @@ leafpeek-dev screens <book.jsonl> --pictures <folder>
     The same for the book of recorded pictures that tools/answers_before_play.py writes: the screens before play, the Cash Shop and the window for changing the channel.
 leafpeek-dev plugins <book.jsonl> [--show] [--first]
     The same for the book of the settings and the plugins (tools/answers_host_plugins.py).
+leafpeek-dev commands <book.jsonl.gz> --pictures <repository> [--show] [--first]
+    The same for the book of what the commands print and write (tools/answers_commands.py).
+leafpeek-dev rules <book.jsonl> [--show] [--first]
+    The same for the book of what check-rules finds (tools/answers_rules.py).
+leafpeek-dev words <book.jsonl> [--show] [--first]
+    The same for the book of the words behind `leafpeek` (tools/answers_words.py).
 leafpeek-dev host-books <book.jsonl.gz> [--show] [--first]
     The same for the books settings, plugin-protocol and host-process (tools/answers_host.py).
 leafpeek-dev mac <book.jsonl> [--show]
@@ -145,6 +154,9 @@ fn run() -> Result<bool, String> {
         "small-plugins" => small_plugins::compare(one_file()?, given.show, given.first),
         "engine" => engine::compare(one_file()?, pictures()?, given.show, given.first),
         "visits" => visits::compare(one_file()?, given.show, given.first),
+        "commands" => commands_book::compare(one_file()?, pictures()?, given.show, given.first),
+        "rules" => rules::compare(one_file()?, given.show, given.first),
+        "words" => words::compare(one_file()?, given.show, given.first),
         "evenings" => evenings::compare(one_file()?, given.show, given.first),
         "together" => together::compare(one_file()?, given.show, given.first),
         "together-one" => together::beside(one_file()?),
@@ -156,13 +168,13 @@ fn run() -> Result<bool, String> {
         "ground" => json_book::compare(one_file()?, "ground", web::proof::ground::answer, given.show, given.first),
         "plugins" => json_book::compare(one_file()?, "host-plugins", plugins::answer, given.show, given.first),
         "mac" => mac::compare(one_file()?, given.show),
+        "showable" => showable::compare(one_file()?, pictures()?, given.show, given.first),
         "overlay" => overlay::compare(one_file()?, given.show, given.first),
         "host-books" => plugins::books::compare(one_file()?, given.show, given.first),
         "drive" => match given.files.as_slice() {
             [python, plugins, folder] => drive::serve(python, plugins, folder).map(|()| true),
             _ => Err(format!("drive needs a Python, the plugins and a folder\n\n{HELP}")),
         },
-        "showable" => showable::compare(one_file()?, pictures()?, given.show, given.first),
         "time" => time::list(one_file()?, pictures()?, given.rounds.unwrap_or(5)).map(|()| true),
         "answer" => answers::serve(std::io::stdin().lock(), std::io::stdout().lock()).map(|()| true),
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),
