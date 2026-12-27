@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use crate::error::{Error, Kind, Mark};
+use crate::plain::{Tag, too_many_digits};
 use python::json::repr_text as quoted;
 
 /// Ends of lines, as YAML 1.1 has them.
@@ -28,6 +29,10 @@ pub enum What {
     FlowEntry,
     Alias(String),
     Anchor(String),
+    /// A word such as `!!str`, which says what the next value is.
+    Tag(Tag),
+    /// A line that begins with `%`: for `%YAML` whether its version is 1.
+    Directive(Option<bool>),
     /// A text, and whether it was written without quotes and not as a block.
     Scalar(String, bool),
 }
@@ -53,6 +58,8 @@ impl What {
             Self::FlowEntry => ",",
             Self::Alias(_) => "<alias>",
             Self::Anchor(_) => "<anchor>",
+            Self::Tag(_) => "<tag>",
+            Self::Directive(_) => "<directive>",
             Self::Scalar(..) => "<scalar>",
         }
     }
@@ -229,7 +236,7 @@ impl Scanner {
         let alone = blank_or_end(self.ahead(1));
         match letter {
             '\0' => self.fetch_stream_end(),
-            '%' if first => Err(Error::not_read(&self.letters, "lines that begin with %", self.at)),
+            '%' if first => self.fetch_directive(),
             '-' if first && self.separator("---") => self.fetch_document_indicator(What::DocumentStart),
             '.' if first && self.separator("...") => self.fetch_document_indicator(What::DocumentEnd),
             '[' => self.fetch_flow_start(What::FlowSequenceStart),
@@ -241,7 +248,7 @@ impl Scanner {
             '?' if flow || alone => self.fetch_key(),
             ':' if flow || alone => self.fetch_value(),
             '*' | '&' => self.fetch_simple(Self::scan_anchor),
-            '!' => Err(Error::not_read(&self.letters, "words that begin with ! (put the text in quotes)", self.at)),
+            '!' => self.fetch_simple(Self::scan_tag),
             '|' | '>' if !flow => self.fetch_block_scalar(letter == '>'),
             '\'' | '"' => self.fetch_simple(Self::scan_flow_scalar),
             _ if !"-?:,[]{}#&*!|>'\"%@`\t".contains(letter) || !alone && (letter == '-' || !flow && matches!(letter, '?' | ':')) => self.fetch_simple(Self::scan_plain),
@@ -319,6 +326,16 @@ impl Scanner {
         self.possible_simple_keys.clear();
         self.push(What::StreamEnd, self.at);
         self.done = true;
+        Ok(())
+    }
+
+    fn fetch_directive(&mut self) -> Done {
+        self.unwind_indent(-1);
+        self.remove_possible_simple_key(self.flow_level)?;
+        self.allow_simple_key = false;
+        let start = self.at;
+        let what = self.scan_directive()?;
+        self.push(what, start);
         Ok(())
     }
 
@@ -445,6 +462,86 @@ impl Scanner {
         Ok(if alias { What::Alias(name) } else { What::Anchor(name) })
     }
 
+    /// `!!str` and the four like it. PyYAML has more, and lets a text name others.
+    fn scan_tag(&mut self) -> Done<What> {
+        let mut length = 0;
+        while !blank_or_end(self.ahead(length)) {
+            length += 1;
+        }
+        let tag = match self.prefix(length).as_str() {
+            _ if self.ahead(length) == '\t' => None,
+            "!!str" => Some(Tag::Text),
+            "!!null" => Some(Tag::Null),
+            "!!bool" => Some(Tag::Bool),
+            "!!int" => Some(Tag::Whole),
+            "!!float" => Some(Tag::Float),
+            _ => None,
+        };
+        let Some(tag) = tag else {
+            return Err(Error::not_read(&self.letters, "words that begin with ! (put the text in quotes)", self.at));
+        };
+        self.forward(length);
+        Ok(What::Tag(tag))
+    }
+
+    fn scan_directive(&mut self) -> Done<What> {
+        let start = self.at;
+        let doing = Some(("while scanning a directive", start));
+        self.forward(1);
+        let mut length = 0;
+        while in_name(self.ahead(length)) {
+            length += 1;
+        }
+        let name = self.take(length);
+        if name == "TAG" {
+            return Err(Error::not_read(&self.letters, "lines that begin with %TAG", start));
+        }
+        if name.is_empty() || !self.space_or_end() {
+            return self.wrong(doing, format!("expected alphabetic or numeric character, but found {}", self.found()));
+        }
+        let mut version = None;
+        if name == "YAML" {
+            self.skip_spaces();
+            let major = self.scan_yaml_directive_number(start)?;
+            if self.peek() != '.' {
+                return self.wrong(doing, format!("expected a digit or '.', but found {}", self.found()));
+            }
+            self.forward(1);
+            self.scan_yaml_directive_number(start)?;
+            if !self.space_or_end() {
+                return self.wrong(doing, format!("expected a digit or ' ', but found {}", self.found()));
+            }
+            version = Some(major.trim_start_matches('0') == "1");
+        } else {
+            while !ends_line(self.peek()) {
+                self.forward(1);
+            }
+        }
+        self.skip_spaces();
+        self.skip_comment();
+        if !ends_line(self.peek()) {
+            return self.wrong(doing, format!("expected a comment or a line break, but found {}", self.found()));
+        }
+        self.scan_line_break();
+        Ok(What::Directive(version))
+    }
+
+    fn space_or_end(&self) -> bool {
+        self.peek() != '\t' && blank_or_end(self.peek())
+    }
+
+    fn scan_yaml_directive_number(&mut self, start: Mark) -> Done<String> {
+        let mut length = 0;
+        while self.ahead(length).is_ascii_digit() {
+            length += 1;
+        }
+        if length == 0 {
+            return self.wrong(Some(("while scanning a directive", start)), format!("expected a digit, but found {}", self.found()));
+        }
+        too_many_digits(length)?;
+        Ok(self.take(length))
+    }
+
     fn scan_block_scalar(&mut self, folded: bool) -> Done<String> {
         const DOING: &str = "while scanning a block scalar";
         let start = self.at;
@@ -555,6 +652,8 @@ impl Scanner {
 
     fn scan_flow_scalar_non_spaces(&mut self, double: bool, start: Mark, text: &mut String) -> Done {
         const DOING: &str = "while scanning a double-quoted scalar";
+        // The first half of a pair of codes, and the length of the text when it stood at its end
+        let mut half: Option<(u32, usize)> = None;
         loop {
             match self.peek() {
                 '\'' if !double && self.ahead(1) == '\'' => {
@@ -579,8 +678,16 @@ impl Scanner {
                         if code > 0x10FFFF {
                             return Err(Error::value("chr() arg not in range(0x110000)"));
                         }
-                        // Python keeps half of a pair of codes as a letter of its own, which no text in Rust can hold: it becomes the sign for "unknown".
-                        text.push(char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER));
+                        // JSON writes an emoji as a pair of codes. Python keeps each as half a letter; no text in Rust can hold one, so a whole pair is
+                        // joined, and a half without its other becomes the sign for "unknown".
+                        let first = half.take().filter(|&(_, end)| end == text.len()).map(|(first, _)| first);
+                        if let (Some(first), 0xDC00..=0xDFFF) = (first, code) {
+                            text.pop();
+                            text.extend(char::from_u32(0x10000 + ((first - 0xD800) << 10) + (code - 0xDC00)));
+                        } else {
+                            text.push(char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER));
+                            half = (0xD800..=0xDBFF).contains(&code).then_some((code, text.len()));
+                        }
                     } else if self.scan_line_break().is_some() {
                         text.push_str(&self.scan_flow_scalar_breaks(start)?);
                     } else {

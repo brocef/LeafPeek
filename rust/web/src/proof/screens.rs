@@ -151,6 +151,12 @@ fn drawn(pixels: &Pixels, step: &Value) -> Option<Pixels> {
         "doubled" => Pixels::by_rows(2 * pixels.height(), 2 * pixels.width(), |row, into| {
             into.chunks_mut(2).zip(pixels.view().row(row / 2)).for_each(|(two, pixel)| two.fill(*pixel));
         }),
+        // The picture inside a larger one of one colour
+        "placed" => {
+            let colour = colour(5)?;
+            let larger = Pixels::by_rows(whole(2)?, whole(1)?, |_, into| into.fill(colour));
+            pasted(&larger, pixels.view(), (whole(3)?, whole(4)?))
+        }
         "framed" => {
             let (rows, colour): (usize, _) = (whole(1)?, colour(2)?);
             Pixels::by_rows(rows + pixels.height(), pixels.width(), |row, into| match row.checked_sub(rows) {

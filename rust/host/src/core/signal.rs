@@ -30,6 +30,10 @@ impl Signal {
 
     /// Waits until it is set, at most so many seconds. Whether it is.
     pub fn wait(&self, seconds: f64) -> bool {
+        // Looked at first: a browser has no clock that waiting could ask
+        if *locked(&self.set) {
+            return true;
+        }
         let longest = Duration::try_from_secs_f64(seconds.max(0.0)).unwrap_or(Duration::MAX);
         let (set, _) = self.changed.wait_timeout_while(locked(&self.set), longest, |set| !*set).unwrap_or_else(PoisonError::into_inner);
         *set
