@@ -15,6 +15,11 @@ export class Reader {
     this.#start();
   }
 
+  /** The functions and the memory of the program, for whoever calls one that `read` does not. */
+  get exports() {
+    return this.#exports;
+  }
+
   #start() {
     this.#exports = new WebAssembly.Instance(this.#program, { worker: { now: () => performance.now() } }).exports;
   }

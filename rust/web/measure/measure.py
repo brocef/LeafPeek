@@ -1,10 +1,11 @@
 """Compares the reader in Rust with LeafPeek's Python, in a browser and on the desktop, and tells how large the WebAssembly file is.
 
     python rust/web/measure/measure.py books <book.jsonl> --pictures <folder>
+    python rust/web/measure/measure.py functions <functions.jsonl>
     python rust/web/measure/measure.py time <list.jsonl> --pictures <folder> --where browser --rounds 5
     python rust/web/measure/measure.py size
 
-`books` reads an answer book's pictures in a browser. `time` lets Python and Rust take turns on the same pictures, on one thread. A list has lines in
+`books` reads an answer book's pictures in a browser, and `functions` works out a book of single functions there. `time` lets Python and Rust take turns on the same pictures, on one thread. A list has lines in
 the form of an answer book, of which only the picture, `browser` and `letters` are used. The pictures can show other players' names, so nothing that
 was read is ever printed: only counts, numbers of pictures (their place in the list, from 1), and times.
 
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -40,7 +42,7 @@ from browser_reading import chromium  # noqa: E402
 
 WASM = "wasm32-unknown-unknown"
 WAYS = {"without remembering": False, "remembering": True}
-Read = Callable[[Path, Mapping[str, Any]], dict[str, Any]]
+Read = Callable[[Path | bytes, Mapping[str, Any]], dict[str, Any]]
 
 
 def cargo(*words: str, **more: str) -> None:
@@ -48,9 +50,9 @@ def cargo(*words: str, **more: str) -> None:
     subprocess.run([program, "build", "--release", "--quiet", *words], cwd=RUST, env={**os.environ, **more}, check=True)
 
 
-def built_for_the_web() -> bytes:
+def built_for_the_web(*more: str) -> bytes:
     """With the plain vector instructions, which every browser has that LeafPeek works with. Never the relaxed ones: their results depend on the processor."""
-    cargo("-p", "leafpeek-web", "--target", WASM, CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128")
+    cargo("-p", "leafpeek-web", "--target", WASM, *more, CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128")
     return (target() / WASM / "release" / "leafpeek_web.wasm").read_bytes()
 
 
@@ -66,12 +68,12 @@ def listed(file: Path) -> list[dict[str, Any]]:
 
 
 @contextmanager
-def in_a_browser() -> Iterator[Read]:
-    """Reads pictures in a Chromium with an empty profile. One worker holds both readers, so both get the same canvas."""
+def in_a_browser(*more: str) -> Iterator[Read]:
+    """`more`: other words for cargo. Reads pictures in a Chromium with an empty profile. One worker holds both readers, so both get the same canvas."""
     if (program := chromium.program()) is None:
         raise SystemExit("There is no Chromium, Chrome or Edge on this computer. LEAFPEEK_CHROMIUM can name one.")
     version, files = build_reader.make(TREE, build_reader.tracked(TREE), build_reader.the_list(), build_reader.downloads_folder())
-    files = {**files, "rust.wasm": without_names(built_for_the_web()), "rust-reader.js": (HERE.parent / "reader.js").read_bytes()}
+    files = {**files, "rust.wasm": without_names(built_for_the_web(*more)), "rust-reader.js": (HERE.parent / "reader.js").read_bytes()}
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         served = Path(folder) / "served"  # the page of tools/browser_reading, with the worker and the Python file of this folder
         served.mkdir()
@@ -83,7 +85,7 @@ def in_a_browser() -> Iterator[Read]:
             print(f"browser: {browser.versions}", file=sys.stderr, flush=True)
 
             def read(path: Path, how: Mapping[str, Any]) -> dict[str, Any]:
-                browser._pictures.put((path.read_bytes(), json.dumps(how)))
+                browser._pictures.put((path if isinstance(path, bytes) else path.read_bytes(), json.dumps(how)))
                 return json.loads(browser._answer())
 
             yield read
@@ -139,6 +141,27 @@ def books(book: Path, pictures: Path, python_too: bool) -> bool:
         print(f"different, {what}: {len(numbers)} ({', '.join(map(str, numbers))})")
     print("no difference" if not differ and values else "nothing was compared" if not values else "")
     return not differ and values > 0
+
+
+def functions_there(book: Path) -> bool:
+    """Whether the single functions give in a browser what the book says, as near as the spec asks. The checksum is that of `leafpeek-dev functions`."""
+    counts: dict[str, dict[str, float]] = defaultdict(lambda: {"equal": 0, "allowed": 0, "different": 0, "off": 0.0})
+    answers = hashlib.sha256()
+    with in_a_browser("--features", "proof") as read:
+        for number, line in enumerate(book.read_bytes().splitlines()[1:], 1):
+            told = read(line, {"compare": True})
+            if "failed" in told:
+                raise chromium.Failed(f"case {number}: {told['failed']}")
+            of = counts[told["function"]]
+            of[told["verdict"]] += 1
+            of["off"] = max(of["off"], float("inf") if told["off"] is None else told["off"])
+            answers.update(told["answer"].encode() + b"\n")
+            if told["why"]:
+                print(f"case {number}, {told['function']}: {told['why']}")
+    for name, of in sorted(counts.items()):
+        print(f"{name}: {of['equal']} equal, {of['allowed']} allowed, {of['different']} different; by {of['off']:.1e} at most")
+    print(f"checksum of Rust's answers: {answers.hexdigest()}")
+    return bool(counts) and not any(of["different"] for of in counts.values())
 
 
 def times(lines: list[dict[str, Any]], pictures: Path, where: str, rounds: int) -> dict[str, Any]:
@@ -276,11 +299,14 @@ def main() -> int:
         else:
             one.add_argument("--where", choices=("browser", "desktop"), default="browser")
             one.add_argument("--rounds", type=int, default=5)
+    commands.add_parser("functions").add_argument("file", type=Path)
     commands.add_parser("size")
     given = p.parse_args()
     try:
         if given.command == "size":
             size()
+        elif given.command == "functions":
+            return 0 if functions_there(given.file) else 1
         elif given.command == "books":
             return 0 if books(given.file, given.pictures, given.python) else 1
         else:

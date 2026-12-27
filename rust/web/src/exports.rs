@@ -82,3 +82,14 @@ pub extern "C" fn leafpeek_read(height: usize, width: usize, form: u32, browser:
 pub extern "C" fn leafpeek_answer() -> *const u8 {
     HELD.with_borrow(|held| held.answer.as_ptr())
 }
+
+/// Compares the line of a book of single functions that stands in the room, as UTF-8, and gives the length of the answer. For developers only.
+#[cfg(feature = "proof")]
+#[unsafe(no_mangle)]
+pub extern "C" fn leafpeek_compare() -> usize {
+    HELD.with_borrow_mut(|held| {
+        let found = std::str::from_utf8(&held.room).map_err(|error| error.to_string()).and_then(crate::proof::compare);
+        held.answer = found.map_or_else(|why| serde_json::json!({ "failed": why }).to_string(), |found| found.written());
+        held.answer.len()
+    })
+}

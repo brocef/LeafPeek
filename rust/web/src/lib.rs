@@ -3,6 +3,8 @@
 //! The worker needs no generated JavaScript for it. `exports` says what it calls, and `rust/web/reader.js` does so.
 
 mod exports;
+#[cfg(feature = "proof")]
+pub mod proof;
 mod reading;
 
 pub use reading::{Form, How, Reader};

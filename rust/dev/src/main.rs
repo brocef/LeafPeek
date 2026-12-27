@@ -1,7 +1,6 @@
 //! For developers: compares the answers of the Rust reader with the books that Python wrote, and times it.
 
 mod answers;
-mod arrays;
 mod book;
 mod functions;
 mod pictures;

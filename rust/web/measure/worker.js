@@ -53,8 +53,18 @@ function byRust({ data, height, width }, how) {
   return { milliseconds, around: all - milliseconds, steps, ...(how.answer ? { answer: found } : {}) };
 }
 
+/** A line of a book of single functions, which only a program built with the feature `proof` knows. */
+function compared(line) {
+  const { memory, leafpeek_room: room, leafpeek_compare: compare, leafpeek_answer: answer } = rust.exports;
+  const at = room(line.length) >>> 0;
+  new Uint8Array(memory.buffer, at, line.length).set(line);
+  const length = compare() >>> 0;
+  return new TextDecoder().decode(new Uint8Array(memory.buffer, answer() >>> 0, length));
+}
+
 async function read(png, told) {
   const how = JSON.parse(told);
+  if (how.compare) return compared(new Uint8Array(png));
   const pixels = await pixelsOf(png);
   const found = {};
   for (const who of how.order) {
