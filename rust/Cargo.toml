@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["types", "picture", "reader", "system", "web", "dev"]
+members = ["types", "market", "picture", "reader", "system", "web", "dev"]
 
 [workspace.package]
 version = "0.4.0-dev"
@@ -10,11 +10,13 @@ publish = false
 
 [workspace.dependencies]
 types = { path = "types", package = "leafpeek-types" }
+market = { path = "market", package = "leafpeek-market" }
 picture = { path = "picture", package = "leafpeek-picture" }
 reader = { path = "reader", package = "leafpeek-reader" }
 system = { path = "system", package = "leafpeek-system" }
 # From outside: only what the owner approved (docs/work, the Rust epic). Each new one is asked for first.
 png = "0.18"
+rusqlite = { version = "0.44", features = ["bundled", "serialize"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
