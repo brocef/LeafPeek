@@ -245,9 +245,9 @@ struct Search<'a> {
     limit: Option<usize>,
     text: Vec<&'a str>,
     found: Vec<String>,
-    /// Places from which no text fits: the pen, and the columns that a letter may have changed, from the first that may still hold ink. All
-    /// columns after these are as in the picture.
-    dead: HashSet<(i32, Vec<u64>)>,
+    /// Places from which no text fits: the pen, the columns that a letter may have changed and that may still hold ink, and the end of these columns.
+    /// All columns before them are empty, and all after them are as in the picture.
+    dead: HashSet<(i32, usize, Vec<u64>)>,
 }
 
 impl Search<'_> {
@@ -256,7 +256,7 @@ impl Search<'_> {
         if self.limit.is_some_and(|limit| self.found.len() >= limit) {
             return Ok(());
         }
-        let place = (pen, self.rest.get(from..reached).unwrap_or(&[]).to_vec());
+        let place = (pen, reached, self.rest.get(from..reached).unwrap_or(&[]).to_vec());
         if self.dead.contains(&place) {
             return Ok(());
         }
@@ -431,4 +431,113 @@ fn in_the_order_of_a_set(numbers: impl IntoIterator<Item = i32>) -> Vec<i32> {
 /// Sizes of pictures of a screen are far from the limits of either type.
 fn signed(size: usize) -> i32 {
     i32::try_from(size).unwrap_or(i32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{FontFile, LetterSet};
+
+    fn ink(rows: &[&str]) -> Mask {
+        let pixels: Vec<Vec<u8>> = rows.iter().map(|row| row.bytes().map(|pixel| if pixel == b'#' { 255 } else { 0 }).collect()).collect();
+        Mask::by_rows(rows.len(), pixels.first().map_or(0, Vec::len), |n, into| {
+            into.iter_mut().zip(pixels.get(n).into_iter().flatten()).for_each(|(made, pixel)| *made = [*pixel]);
+        })
+    }
+
+    fn font(letters: &[(&str, &[&str], i32, i32)]) -> Font {
+        Font::new(letters.iter().map(|&(letter, rows, before, after)| (letter.to_owned(), Glyph { ink: ink(rows), before, after })))
+    }
+
+    fn texts(font: &Font, rows: &[&str], start: Option<i32>, limit: Option<usize>) -> Result<Vec<String>, LetterError> {
+        font.texts(ink(rows).view(), start, limit)
+    }
+
+    const NUMBERS: [(&str, &[&str], i32, i32); 3] = [("0", &["###", "#.#", "###"], 0, 1), ("1", &["#", "#", "#"], 1, 2), ("7", &["###", "..#", "..#"], 0, 1)];
+
+    #[test]
+    fn a_text_reads_back_and_a_wrong_start_or_pixel_gives_none() -> Result<(), LetterError> {
+        let font = font(&NUMBERS);
+        for text in ["0", "107", "7701", "1111"] {
+            assert_eq!(font.read(font.draw(text, None, None)?.view(), None).as_deref(), Some(text));
+        }
+        let drawn = font.draw("170", None, None)?;
+        assert_eq!((font.read(drawn.view(), Some(0)).as_deref(), font.read(drawn.view(), Some(1))), (Some("170"), None));
+        assert_eq!(font.read(ink(&["###", "###", "###"]).view(), None), None);
+        assert_eq!(font.read(ink(&["...", "...", "..."]).view(), None), None);
+        Ok(())
+    }
+
+    #[test]
+    fn letters_that_touch_or_look_the_same_give_every_text() -> Result<(), LetterError> {
+        let font = font(&[("r", &["##", "#.", "#."], 0, 0), ("n", &["##", "##", "##"], 0, 1), ("I", &["#", "#", "#"], 1, 1), ("l", &["#", "#", "#"], 1, 1)]);
+        assert_eq!(font.texts(font.draw("rnr", None, None)?.view(), None, None)?, ["rnr"]);
+        assert_eq!(font.texts(font.draw("nI", None, None)?.view(), None, None)?, ["nI", "nl"]);
+        assert_eq!(font.texts(font.draw("nI", None, None)?.view(), None, Some(1))?, ["nI"]);
+        assert_eq!(texts(&font, &["...", "...", "..."], None, None)?, [""; 0]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_letter_that_is_not_as_high_as_the_ink_is_stretched_or_an_error() {
+        let (one, two) = (font(&[("A", &["#"], 0, 0)]), font(&[("A", &["#", "#"], 0, 0)]));
+        assert_eq!(texts(&one, &["#", "#"], None, None), Ok(vec!["A".to_owned()]));
+        assert_eq!(texts(&two, &["#"], None, None), Err(LetterError::OtherHeight));
+        assert_eq!(texts(&two, &["#", "#", "#"], None, None), Err(LetterError::OtherHeight));
+        assert_eq!(texts(&two, &[".", ".", "."], None, None), Ok(vec![]));
+        assert_eq!(texts(&two, &["#"], None, Some(0)), Ok(vec![]));
+    }
+
+    /// The places of the first "a" and the second differ only in how far the ink is explained, which an earlier form of the search took for the same.
+    #[test]
+    fn places_are_told_apart_by_what_is_explained() {
+        let font = font(&[("a", &["."], -1, -1), ("b", &["#"], 1, 1)]);
+        assert_eq!(texts(&font, &["##"], None, None), Ok(vec!["baab".to_owned()]));
+    }
+
+    #[test]
+    fn letters_that_never_move_the_pen_are_an_error() {
+        assert_eq!(texts(&font(&[("a", &["."], 0, -1)]), &["#"], Some(0), None), Err(LetterError::Endless));
+    }
+
+    #[test]
+    fn a_drawing_needs_its_letters_and_room() -> Result<(), LetterError> {
+        let font = font(&NUMBERS);
+        assert_eq!(font.advance("1 0")?, 4 + SPACE + 4);
+        assert_eq!((font.can_draw("1 0"), font.can_draw("12"), font.can_draw(" ")), (true, false, false));
+        assert_eq!(font.draw("12", None, None), Err(LetterError::Missing));
+        assert_eq!(font.draw("10", Some(6), Some(0)), Err(LetterError::NoRoom));
+        assert_eq!(font.draw("10", Some(7), Some(0))?, ink(&[".#..###", ".#..#.#", ".#..###"]));
+        Ok(())
+    }
+
+    #[test]
+    fn a_bright_ground_can_make_a_smaller_letter_look_like_a_larger() {
+        let font = font(&[("c", &["##", "#."], 0, 1), ("o", &["##", "##"], 0, 1), ("i", &["#", "#"], 1, 1), ("l", &["#", "#"], 0, 1)]);
+        assert_eq!(font.lit_from("o"), [("c".to_owned(), 1), ("i".to_owned(), 2)]);
+        assert_eq!(font.lit_from("l"), []);
+    }
+
+    /// The orders are what CPython 3.14 gives.
+    #[test]
+    fn a_set_is_walked_as_python_does() {
+        let same = |given: &[i32], walked: &[i32]| assert_eq!(in_the_order_of_a_set(given.iter().copied()), walked);
+        same(&[5, 4, 5, -2, -1], &[4, 5, -2, -1]);
+        same(&[-1, -2], &[-1, -2]);
+        same(&[-2, -1], &[-2, -1]);
+        same(&[3, 1, 2, 0, 9, 17, -7], &[0, 1, 2, 3, 9, 17, -7]);
+        same(&[40, 8, 16, 24, 0, -8], &[0, 40, 8, -8, 16, 24]);
+    }
+
+    #[test]
+    fn the_stored_names_read_back() -> Result<(), LetterError> {
+        for set in [LetterSet::Crossover, LetterSet::Windows] {
+            let mut font = Font::load(FontFile::Names, set);
+            font.remove("I");
+            font.insert(" ".to_owned(), Glyph { ink: Mask::by_rows(11, 0, |_, _| ()), before: 0, after: SPACE });
+            let drawn = font.draw("Scroll for Cape for DEX 60%", None, Some(1))?;
+            assert_eq!(font.texts(drawn.view(), Some(1), Some(2))?, ["Scroll for Cape for DEX 60%"]);
+        }
+        Ok(())
+    }
 }
