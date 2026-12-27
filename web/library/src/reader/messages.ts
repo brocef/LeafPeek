@@ -63,6 +63,8 @@ export type ToReader =
   /** `surface` as the share says it when it is handed over. A share of the page's own may leave it out. */
   | { type: "share"; pictures: ReadableStream<VideoFrame>; browser: string; surface?: Surface }
   | { type: "send"; ask: number; message: unknown }
+  /** Something for a plugin to show, as JSON text of at most 4,000 bytes. There is no answer. */
+  | { type: "hand"; plugin: string; data: string }
   /** Asks for a picture without the names that LeafPeek knows the place of, so many seconds from now. One at a time: a new one ends the one before. */
   | { type: "picture"; ask: number; seconds: number }
   /** The page does not want that picture any more. */

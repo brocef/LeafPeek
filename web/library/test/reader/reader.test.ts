@@ -48,6 +48,17 @@ describe("BrowserReader", () => {
     expect(reader.current()).toMatchObject({ stage: "ready", keeping: { state: "on" } });
   });
 
+  it("hands a plugin what the page has for it, up to 4,000 bytes, while it is ready", () => {
+    const { reader, tell, sent } = started();
+    expect(reader.hand("x", 1)).toBe(false); // it still loads
+    tell({ type: "ready" });
+    expect([reader.hand("x", { a: "\u00e4" }), reader.hand("x", undefined), reader.hand("x", "a".repeat(3998))]).toEqual([true, true, true]);
+    expect([reader.hand("x", "a".repeat(3999)), reader.hand("x", "\u00e4".repeat(2000))]).toEqual([false, false]);
+    expect(sent("hand")).toEqual([{ type: "hand", plugin: "x", data: '{"a":"\u00e4"}' }, { type: "hand", plugin: "x", data: "null" }, { type: "hand", plugin: "x", data: `"${"a".repeat(3998)}"` }]);
+    void reader.finish();
+    expect(reader.hand("x", 1)).toBe(false);
+  });
+
   it("asks the page for its mark whenever the worker does, and not before", () => {
     let is: boolean | undefined = true;
     const marked = vi.fn(() => is), { tell, sent } = started({ keep: "a-part", marked });

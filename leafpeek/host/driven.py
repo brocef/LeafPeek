@@ -33,6 +33,7 @@ PACKAGE = Path(leafpeek.__file__).parent
 PLACE = re.compile(r'  File "(.+)", line ([0-9]{1,6}), in ')  # of a traceback
 # LeafPeek's own files, as a traceback names them. An error's message can hold a line that looks like a place, with whatever the plugin read as its file.
 OWN = {str(path): path.relative_to(PACKAGE).as_posix() for path in PACKAGE.rglob("*.py")}
+MOST_HANDED = 4000  # bytes of what a page hands a plugin, as JSON text
 PLACES = 10  # the last ones, where it broke
 
 
@@ -302,6 +303,18 @@ class DrivenHost(Host):
         if look:
             self.engine._take(self._pictures.poll)
         self._one_step()
+
+    def hand(self, plugin: str, data: str) -> bool:
+        """Hands a plugin something to show that the owner has from elsewhere, as JSON text of at most MOST_HANDED bytes. The plugin gets it at once (`Plugin.on_handed`), and it lies in
+        memory alone: LeafPeek writes it into no log and no file. False, and the plugin gets nothing, when it is larger or no JSON, or when no plugin of this name runs."""
+        found = self._by_name.get(plugin)
+        if found is None or self._stage != "started" or len(data) > MOST_HANDED or len(data.encode("utf-8", "replace")) > MOST_HANDED:
+            return False
+        try:
+            value = json.loads(data)
+        except (ValueError, RecursionError):
+            return False
+        return found.hand(value)
 
     def stop(self) -> None:
         """Handles what displays sent before it, lets each plugin save, and closes the logs. A second call does nothing. A Ctrl+C in a

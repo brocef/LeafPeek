@@ -34,6 +34,8 @@ export interface Core {
   begin(): Step;
   /** Null when the host took the message, else its reason. */
   send(message: unknown): string | null;
+  /** Hands a plugin something to show, as JSON text. False when it did not get it. */
+  hand(plugin: string, data: string): boolean;
   /** Each plugin saves, and LeafPeek ends. */
   close(): void;
 }
@@ -115,6 +117,14 @@ export class Reading {
       }
       this.tell({ type: "answer", ask, reason });
       if (reason === null) this.pass(this.core!.handle()); // also a new pace, by which the next picture that comes is taken
+    });
+  }
+
+  /** Something for a plugin to show, which is drawn at once. */
+  hand(plugin: string, data: string): void {
+    if (!this.core || this.failed) return;
+    this.try(() => {
+      if (this.core!.hand(plugin, data)) this.pass(this.core!.handle());
     });
   }
 
