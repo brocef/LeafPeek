@@ -8,7 +8,7 @@
 The book of whole evenings (tools/answers_market.py) shows what the player sees and what is stored. This one shows what lies between: every field of a visit after
 every picture, so that a difference is found where it begins. It is gzip, UTF-8, an object in each line. The first line is the head. Then come runs and functions:
 
-- `{"run": name, "of": "visits" | "checks" | "listed"}`, followed by a line for each step: `{"do": what is called, ..., "then": what it gives and what changed}`.
+- `{"run": name, "of": "visits" | "checks" | "listed" | "hovers" | "under"}`, followed by a line for each step: `{"do": what is called, ..., "then": what it gives and what changed}`.
   Visits are numbered from 0 as they turn up. `then.visits` has the fields that are others than after the step before, by the visit's number.
 - `{"function": name, "arguments": {...}, "answer": ...}` for a function that takes plain values.
 
@@ -38,7 +38,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests"), str(Path(__file__).resolve().parent)]
 
 from leafpeek.plugins.market_analyzer import checks as checks_module  # noqa: E402
-from leafpeek.plugins.market_analyzer import later, slot_sales, stocking, visits  # noqa: E402
+from leafpeek.plugins.market_analyzer import page as page_module  # noqa: E402
+from leafpeek.plugins.market_analyzer import groups, hovers, later, slot_sales, stocking, under_mouse, verdict, visits  # noqa: E402
 
 BOOK = ROOT / "rust/books/market-visits.jsonl.gz"
 FORMAT = 1
@@ -152,6 +153,68 @@ def whole_list(its: Any) -> dict[str, Any]:
             "known": rows(its.known()), "certain": its.certain()}
 
 
+def numbers(one: Any) -> Any:
+    return None if one is None else [one.name, one.improved, one.gender, one.type, None if one.stats is None else [list(stat) for stat in one.stats], one.slots]
+
+
+def at(one: Any) -> Any:
+    return None if one is None else [row(one[0]), spot(one[1])]
+
+
+def on_rows(one: Any) -> Any:
+    return [sorted(one[0]), one[1]]
+
+
+def of_item(one: Any) -> Any:
+    return None if one is None else [numbers(one[0]), on_rows(one[1])]
+
+
+def made(one: Any) -> Any:
+    return None if one is None else [numbers(one[0]), at(one[1])]
+
+
+def opened(one: Any) -> Any:
+    """What a picture says of a description: null when none is open."""
+    if one is None or isinstance(one, str):
+        return one
+    return {"points": [list(point) for point in one.points], "top": one.top, "places": [list(place) for place in one.places], "numbers": numbers(one.numbers), "at_edge": one.at_edge,
+            "exact": one.exact, "place": one.place and list(one.place)}
+
+
+def hovering(its: Any) -> dict[str, Any]:
+    shown = its.shown
+    return {"why": its.why, "found": at(its.found), "sure": its.sure, "untold": its.untold, "page": its.where, "shown": of_item(shown), "seen": its.seen, "one_row": at(its.one_row),
+            "unfit_row": at(its.unfit_row), "unread_slot": spot(its.unread_slot), "concerned": [at(one) for one in its.concerned()], "perhaps_turned": its.perhaps_turned,
+            "waits": shown is not None and its.waits(*shown)}
+
+
+def under(its: Any, now: float) -> dict[str, Any]:
+    against = its._against
+    return {"lines": list(its.lines(now)), "line": its.line(now), "tells": [list(code) for code in its.tells()], "why": its.why, "at": at(its.at), "last": of_item(its.last), "closed": its._closed,
+            "made": made(its._made), "partly": its._partly, "against": against and [against[0], spot(against[1]), names([against[2]])], "box": its._box and list(its._box),
+            "before": of_item(its._before)}
+
+
+def unread(them: Iterable[Any]) -> list:
+    return [[one.reader, one.part, one.code, dict(one.facts)] for one in them]
+
+
+def group(one: Any) -> Any:
+    return None if one is None else [one.name, one.kind, [list(total) for total in one.totals], one.left]
+
+
+def stats(them: Iterable[Any]) -> list:
+    return [list(stat) for stat in them]
+
+
+def places(them: Iterable[Any]) -> list:
+    return [[one.x, one.y, one.width, one.height, one.name, one.price, one.sold, one.equip] for one in them]
+
+
+def as_it_is(one: Any) -> Any:
+    return one
+
+
 def record(one: Any) -> dict[str, Any]:
     return {"rows": counted(one.rows), "sight": sight(one.sight), "by_places": one.by_places}
 
@@ -168,10 +231,22 @@ FUNCTIONS: dict[str, tuple[Any, dict[str, Any], Any]] = {  # where it is, the fo
     "moves": (checks_module, {"before": lambda them: sorted([k, *what, sold] for k, (what, sold) in them.items()), "length": int, "rows": rows, "maybe": sorted},
               lambda ways: sorted(sorted(map(list, way.items())) for way in ways)),
     "same_page": (checks_module, {"now": rows, "then": rows}, bool),
+    "pair": (verdict, {"points": stats, "places": places, "name": as_it_is}, lambda found: None if found is None else places([found])[0]),
+    "misfit": (groups, {"record": lambda piece: piece.id, "stats": stats, "left": as_it_is}, as_it_is),
+    "group_of": (groups, {"name": as_it_is, "check": check}, group),
+    "average": (groups, {"name": as_it_is, "kind": as_it_is}, group),
+    "named": (groups, {"group": group}, as_it_is),
+    "short": (groups, {"group": group}, as_it_is),
+    "full": (groups, {"group": group}, as_it_is),
+    "stats_text": (page_module, {"stats": stats, "slots": as_it_is}, as_it_is),
+    "not_read": (under_mouse, {"unread": unread}, list),
+    "every_code": (under_mouse, {"unread": unread}, stats),
+    "unread_box": (under_mouse, {"unread": unread}, as_it_is),
+    "name_covered": (under_mouse, {"unread": unread}, as_it_is),
     "compare": (visits, {"previous": lambda them: None if them is None else counted(them), "now": counted},
                 lambda found: [sales(found[0]), [[*one, each] for one, each in found[1].items()]]),
 }
-ARGUMENTS_LEFT_OUT = {"several": (), "maybe": frozenset()}
+ARGUMENTS_LEFT_OUT = {"several": (), "maybe": frozenset(), "kind": None}
 
 
 class Heard:
@@ -193,6 +268,8 @@ class Heard:
         return self.its if self.of == "checks" else self.visits[number].checks
 
     def fields(self, number: int) -> dict[str, Any]:
+        if self.of in ("hovers", "under"):
+            return {}
         form = {"visits": lambda: visit(self.visits[number]), "checks": lambda: checks(self.its), "listed": lambda: whole_list(self.its)}[self.of]
         return json.loads(json.dumps(form()))
 
@@ -255,6 +332,8 @@ class Listener:
         found = next((one for one in self.heard if one.its is its), None)
         if found is None:
             self.heard.append(found := Heard(its, of))
+            if of == "checks":  # a copy of others has a past that this run does not (`Checks.copy`); as a part of a visit it is in that visit's run
+                found.broken = checks(its) != checks(checks_module.Checks())
         return found
 
 
@@ -361,10 +440,42 @@ def _forgotten(old: Any, its: Any) -> None:
     run.after({"do": "forget"}, [0], {})
 
 
+def _hover_step(its: Any, step: Line, ties: list) -> None:
+    LISTENER.run(its, "hovers").steps.append({**step, "slots": [its.slots.number, its.slots.page, its.slots.read], "then": {"ties": ties, **json.loads(json.dumps(hovering(its)))}})
+
+
+def _look(old: Any, its: Any, now: float, rows_: Any, sight_: Any, in_view: Any = None, plain: Any = ()) -> Any:
+    ties = old(its, now, rows_, sight_, in_view, plain)
+    _hover_step(its, {"do": "look over", "now": now, "rows": rows(rows_), "open": opened(sight_), "in_view": None if in_view is None else sorted(in_view), "plain": sorted(plain)},
+                [[spot(tie.spot), row(tie.row), numbers(tie.numbers), tie.fits] for tie in ties])
+    return ties
+
+
+def _forget_hovers(old: Any, its: Any) -> None:
+    old(its)
+    _hover_step(its, {"do": "forget hovers"}, [])
+
+
+def _under(name: str, given_as: Any) -> Any:
+    def hear(old: Any, its: Any, *given: Any, **named: Any) -> Any:
+        step = given_as(*given, **named)
+        found = old(its, *given, **named)
+        LISTENER.run(its, "under").steps.append({"do": name, "until": its.until, **step, "then": json.loads(json.dumps(under(its, step.get("now", 0.0))))})
+        return found
+    return hear
+
+
+def _seen_under(now: float, seen: Any, holds: bool) -> Line:
+    codes = [[list(code) for code in some] for some in (seen.codes, seen.every)]
+    return {"now": now, "holds": holds, "seen": {"numbers": numbers(seen.numbers), "rows": on_rows(seen.rows), "why": seen.why, "sure": seen.sure, "at": at(seen.at), "waits": seen.waits,
+                                                 "parts": list(seen.parts), "codes": codes[0], "every": codes[1], "made": made(seen.made)}}
+
+
 def _function(name: str) -> Any:
     _, forms, answer = FUNCTIONS[name]
 
     def hear(old: Any, *given: Any, **named: Any) -> Any:
+        given = tuple(tuple(one) if isinstance(one, Iterator) else one for one in given)
         found = old(*given, **named)
         its = {**ARGUMENTS_LEFT_OUT, **dict(zip(forms, given)), **named}
         line = {"function": name, "arguments": {one: form(its[one]) for one, form in forms.items()}, "answer": answer(found)}
@@ -390,6 +501,16 @@ def listen() -> None:
     _wrap(later, "seen_then", _seen_then)
     _wrap(stocking.Listed, "take", _listed)
     _wrap(stocking.Listed, "forget", _forgotten)
+    _wrap(hovers.Places, "look", _look)
+    _wrap(hovers.Places, "forget", _forget_hovers)
+    under_ = under_mouse.UnderMouse
+    _wrap(under_, "see", _under("see under", _seen_under))
+    _wrap(under_, "follow", _under("follow under", lambda now, its, rows_, at_: {"now": now, "numbers": numbers(its), "rows": on_rows(rows_), "spot": spot(at_)}))
+    _wrap(under_, "speaks_against", _under("speaks against", lambda its, at_, held: {"numbers": numbers(its), "spot": spot(at_), "check": check(held)}))
+    _wrap(under_, "see_box", _under("see box", lambda why: {"why": why}))
+    _wrap(under_, "miss", _under("miss", lambda now, made, waits, holds, already=False: {"now": now, "made": at(made), "waits": waits, "holds": holds, "already": already}))
+    _wrap(under_, "pause", _under("pause", lambda now: {"now": now}))
+    _wrap(under_, "forget", _under("forget under", lambda: {}))
     for name, (where, _, _) in FUNCTIONS.items():
         _wrap(where, name, _function(name))
 

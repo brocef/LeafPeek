@@ -25,14 +25,6 @@ pub const UNDERSTOOD: &str = "Not a message LeafPeek understands.";
 /// Bytes; a longer body is refused unread.
 const LONGEST_BODY: usize = 10_000;
 
-/// The page that a plugin has.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Page {
-    /// None of its own: the app draws its panel.
-    Panel,
-    Own(PathBuf),
-}
-
 /// Why a message was not taken.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refused {
@@ -46,12 +38,30 @@ pub trait Host: Send + Sync {
     fn view(&self) -> Json;
 
     /// An icon's file, or None when this version of it is not here.
-    fn icon(&self, item: u64, version: &str) -> Option<Arc<[u8]>>;
+    fn icon(&self, item: i64, version: &str) -> Option<Arc<[u8]>>;
 
-    /// The page of a plugin; None for a name that is no plugin's.
-    fn page(&self, plugin: &str) -> Option<Page>;
+    /// The page that a plugin has of its own; None without one, for a name that is no plugin's, and when nobody can tell.
+    fn page(&self, plugin: &str) -> Option<PathBuf>;
 
     fn send(&self, message: Json) -> Result<(), Refused>;
+}
+
+impl Host for host::core::Host {
+    fn view(&self) -> Json {
+        self.view().into()
+    }
+
+    fn icon(&self, item: i64, version: &str) -> Option<Arc<[u8]>> {
+        self.icon(item, version)
+    }
+
+    fn page(&self, plugin: &str) -> Option<PathBuf> {
+        if let Some(Ok(host::core::Page::Own(page))) = self.page(plugin) { Some(page) } else { None }
+    }
+
+    fn send(&self, message: Json) -> Result<(), Refused> {
+        self.send(&message).map_err(Refused::Because)
+    }
 }
 
 /// LeafPeek's own controls, where the program has them. `here`: whether the page is on this computer, which alone may use them.
@@ -139,10 +149,7 @@ impl WebPage {
     /// A plugin's own page, shut off from everything but its scripts; 404 for a name that does not decode or that nobody has, for a plugin without a page
     /// of its own, and for a page that cannot be read.
     fn own_page(&self, sent: &str) -> Answer {
-        let page = match unquoted(sent).and_then(|name| self.host.page(&name)) {
-            Some(Page::Own(page)) => std::fs::read(page).ok(),
-            _ => None,
-        };
+        let page = unquoted(sent).and_then(|name| self.host.page(&name)).and_then(|page| std::fs::read(page).ok());
         page.map_or_else(|| Answer::empty(404), |page| Answer::new(200, page, "text/html; charset=utf-8").with("Content-Security-Policy", "sandbox allow-scripts"))
     }
 
@@ -176,7 +183,7 @@ fn length(sent: Option<&str>) -> Option<usize> {
 
 /// The item and the version in `/item-icons/<item>-<version>.png`: at most 16 digits, the first not 0, and 8 hexadecimal digits in small letters. There
 /// is no other way to write an icon's address.
-fn icon_asked(path: &str) -> Option<(u64, &str)> {
+fn icon_asked(path: &str) -> Option<(i64, &str)> {
     let (item, version) = path.strip_prefix("/item-icons/")?.strip_suffix(".png")?.split_once('-')?;
     let fits = !item.starts_with('0') && item.len() <= 16 && item.bytes().all(|digit| digit.is_ascii_digit());
     let fits = fits && version.len() == 8 && version.bytes().all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'));
