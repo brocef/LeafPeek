@@ -5,8 +5,29 @@
 //! so that "equal" in a book means equal to the last bit.
 
 mod bits;
+mod channel;
+mod descriptions;
+mod events;
+mod gains;
+mod inventory;
+mod json;
+mod json_reader;
+mod maps;
+mod player_shop;
+pub mod protocol;
 mod readings;
+mod record;
+pub mod rules;
 mod shop;
 
+pub use channel::ChannelWindow;
+pub use descriptions::{Description, Equipment, EquipmentNumbers, Gender, Stat};
+pub use events::{Accepted, Data, Event, Snapshot, Values};
+pub use gains::{GainKind, GainLine};
+pub use inventory::{Inventory, Slot};
+pub use json::{Json, Object, fraction_text};
+pub use maps::{Map, MapTitle};
+pub use player_shop::{PlayerShop, PlayerShopRow};
 pub use readings::{Analysis, Fact, Place, ReadArea, Reading, Unread, UnreadPart, Value};
+pub use record::{FromJson, ToJson, word};
 pub use shop::{Shop, ShopItem};
