@@ -42,6 +42,10 @@ def shop(rows, seller="Seller A", title="Made-up wares", top=True, bottom=None):
     return value
 
 
+REST = [row(f"Quartz {k}", 50 + k) for k in range(6)]  # what fills a first page that has another page after it
+RESTS = [(f"Quartz {k}", 1, 0) for k in range(6)]
+
+
 class Game:
     """Shows shops to an analyzer, picture by picture, on a clock of its own."""
 
@@ -728,10 +732,10 @@ def test_a_sale_is_dated_when_the_change_was_first_seen():
 
 def test_a_new_part_gathers_nothing_from_before_its_cut():
     game = Game()
-    _open(game, [row("Opal", 800, 5), row("Ruby", 700, 1)], 30)
+    _open(game, [row("Opal", 800, 5), row("Ruby", 700, 1), *REST[2:]], 30)
     _open(game, [row("Garnet", 900, 2), row("Topaz", 600, 1)], 30, top=False)  # scrolled down
-    _open(game, [row("Opal", 800, 4), row("Ruby", 700, 1)], 30)
-    assert _newest(game.store) == [("Opal", 4, 0), ("Ruby", 1, 0)]
+    _open(game, [row("Opal", 800, 4), row("Ruby", 700, 1), *REST[2:]], 30)
+    assert _newest(game.store) == [("Opal", 4, 0), *RESTS[2:], ("Ruby", 1, 0)]
     assert _sales(game.store, "Opal") == [(800, 1)] and _sales(game.store, "Garnet") == []
 
 
@@ -822,15 +826,15 @@ def test_a_place_first_read_once_wrong_after_the_shop_is_opened_again_is_no_sale
 
 def test_a_row_seen_once_while_scrolled_does_not_join_the_part():
     game = Game()
-    _see(game, [row("Opal", 800, 5)], times=10)
+    _see(game, [row("Opal", 800, 5), *REST[1:]], times=10)
     _see(game, [row("Ruby", 700, 4)], top=False)  # one picture scrolled down, read wrong
-    _see(game, [row("Opal", 800, 5)], times=10)
-    _see(game, [row("Opal", 800, 4)], times=10)  # a sale cuts the part
+    _see(game, [row("Opal", 800, 5), *REST[1:]], times=10)
+    _see(game, [row("Opal", 800, 4), *REST[1:]], times=10)  # a sale cuts the part
     _see(game, [row("Ruby", 700, 3)], top=False, times=10)
     game.show(None, GONE + 1)
     game.show(None)
     assert (_sales(game.store, "Opal"), _sales(game.store, "Ruby")) == ([(800, 1)], [])
-    assert _newest(game.store) == [("Opal", 4, 0), ("Ruby", 3, 0)]
+    assert _newest(game.store) == [("Opal", 4, 0), *RESTS[1:], ("Ruby", 3, 0)]
 
 
 def test_a_view_takes_a_place_only_when_two_pictures_read_it_the_same():
@@ -845,10 +849,10 @@ def test_a_view_takes_a_place_only_when_two_pictures_read_it_the_same():
 
 def test_rows_seen_once_before_the_character_s_name_was_known_are_dropped_once_it_is():
     game = Game()
-    for rows, top in (([row("Opal", 800, 5)], True), ([row("Ruby", 700, 4)], False), ([row("Opal", 800, 5)], True)):
+    for rows, top in (([row("Opal", 800, 5), *REST[1:]], True), ([row("Ruby", 700, 4)], False), ([row("Opal", 800, 5), *REST[1:]], True)):
         game.show(shop(rows, "Hero A", top=top))  # no name known yet: an ordinary visit, gathering every row
-    _see(game, [row("Opal", 800, 5)], times=10)
-    _see(game, [row("Opal", 800, 4)], times=10)
+    _see(game, [row("Opal", 800, 5), *REST[1:]], times=10)
+    _see(game, [row("Opal", 800, 4), *REST[1:]], times=10)
     _see(game, [row("Ruby", 700, 3)], top=False, times=10)
     game.show(None, GONE + 1)
     game.show(None)

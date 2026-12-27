@@ -67,7 +67,9 @@ Measured pair by pair, 20,000 made-up pairs each, 1 to 18 rows, many of them ali
 - **A row that only ever one picture showed** counts as not read, so it fits everything. Today one misread low count does no harm, since the listings keep every count that was read; by places it would be a sale. (Changed 2026-12-27: its item and price were to count, but a misread item would then make the whole shop look set up anew.)
 - **A count read before the own shop opened** is not known either (`Visit.opens`): it can be old.
 - **While the scroll bar is not read,** a picture counts for no place: the page can have been turned, and two pages can look alike.
-- **What a visit found once stays,** though the row is taken out later in it, or its page is in doubt since. The next visit is compared with the last sight, so it does not find that again. It is worked out anew where the same places show more in stock than then, and where the record it was compared with was written again.
+- **A change that a row taken out explains too** (the last changed place of a page and all after it show what the one below each could show now) makes the later pages not known until they are looked at again. Else a stack that moved up would stand there too, and its old place would pass for sold from.
+- **A sale can go again with its row.** A record is worked out anew at each write, from the last sight. When a row goes later in the same visit, so that nobody can tell where the stack stands, a sale that was stored is taken out of the record. Keeping it was built and dropped: a false sale, which the next look at the other page
+  puts right now, then stayed for good. An item of its own.
 - **A last page whose number is not certain** (`7?`) is the last page all the same, and is compared as that.
 
 ### The own shop's parts
@@ -77,6 +79,8 @@ A part ends when two pictures show a change at the top, and the next part takes 
 - **The part that ends keeps what its places showed before that change;** the next one has it (`Checks.hold`).
 - **The first part since the opening** counts what it sees sold itself (`Watched`, `Listed`). It counts all of that, and the next part is compared with its last counts. Whole stacks are the exception: `Watched` leaves them to the next part, whose record needs the sold row beside the sale (`Store._stacks_sold`). So the first part keeps such a place as it was before it sold.
 - **A part begun by a change otherwise** (`compared` is False: a row was taken out) is compared by places all the same, since a row that moved up is one of the ways.
+- **After a row was taken out** a place that did not read is not known in the next part: what stood there can have moved. And a part that ends says nothing of the number of pages when the list has become one page since.
+- **Where a LeafPeek takes over another's sum** since the opening, a place that it saw only while the shop was stocked says nothing: what is gone from it can be in that sum.
 - **Rows after the length that a part began with** were put up since, where that length is known, and are no rows of the part before.
 - The rows listed 0 times and `Visit.counted` stay as they are where `compare` still decides.
 
@@ -120,10 +124,9 @@ A place that only one of two LeafPeeks saw for certain makes no sale of the othe
 Found by the review of 2026-12-27 and left as they are:
 
 - **An older LeafPeek that writes between new ones** can count a sale on a later page of the own shop twice: it compares with the listing, which keeps a stack's first count. New ones cannot prevent it.
-- **Two LeafPeeks of which neither saw the shop's opening,** or in another player's shop, can both keep a sale, where one began its visit before the other and ended it after. That was so before; it happens more often now, since more sales are found (20 of 200 played evenings, 6 before), with about as many items too many.
+- **Two LeafPeeks of which neither saw the shop's opening,** or in another player's shop, can both keep a sale, where one began its visit before the other and ended it after. That was so before; it happens more often now, since more sales are found (20 of 200 played evenings in another player's shop, 6 of 150 before), with about as many items too many.
 - **The place at the end of the first page** counts no sale while the page after it was never seen: the row can have gone, and the one after it moved up.
 - **In a shop of 13 or more rows** whose last page mostly shows rows like those of the first one, the middle page is known at no visit, since `ShopSlots` takes the last page for another list. Sales there are missed. It is an item of its own.
-- **A sale that is gone again before the visit is next written** (10 seconds) is missed.
 
 From before:
 

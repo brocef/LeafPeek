@@ -752,10 +752,10 @@ class Store:
         return max((one[0] for one in found if one is not None), default=None)
 
     def _compared_with(self, visit: Visit, servers: Sequence[str | None] | None = None) -> int | None:
-        """The number of the visit that this one is compared with: the shop's last one before it (`_last_before`), but not one that knows no place of the shop, as after a glimpse or a crash. When such a
+        """The number of the visit that this one is compared with: the shop's last one before it (`_last_before`), but not one that knows no place of the shop, as after a glimpse or a crash. Such a
         one has counted no sale, so what sold until then is found against the one before it. Of two openings of the own shop none is compared with the other."""
         found = self._last_before(visit, servers)
-        while found is not None and self._ask("select shown = '[]' and not exists (select 1 from sales where sales.visit = places.visit) from places where visit = ?", (found,)).fetchone() == (1,):
+        while found is not None and self._ask("select shown = '[]' from places where visit = ?", (found,)).fetchone() == (1,):
             older = self._last_finished(visit.seller, visit.server, "id < ?", found, servers)
             its, theirs = self._since(found), None if older is None else self._since(older)
             if older is None or its is not None and (theirs is None or abs(its.opened - theirs.opened) > SAME_OPENING):
@@ -790,11 +790,11 @@ class Store:
         rows = Counter({Row(n, i, c, p, b, k, bool(s)): times for n, i, c, p, b, k, s, times in listed})
         found = self._ask("select pages, shown from places where visit = ?", (number,)).fetchone()
         if found is not None:
-            return Record(rows, _sight(*found), True, number)
+            return Record(rows, _sight(*found), True)
         slots = self._ask("select slot, name, item_id, price, per_bundle, count, sold from slots where visit = ? order by slot", (number,)).fetchall()
         shown = {slot: None if name is None else Row(name, item, "", price, bundle, count, bool(sold)) for slot, name, item, price, bundle, count, sold in slots}
         pages, = self._ask("select pages from visits where id = ?", (number,)).fetchone()
-        return Record(rows, Sight({slot: row and Place(row.kind, _number(row.count), row.sold, whole_stack(row.id)) for slot, row in shown.items()}, _number(pages)), False, number)
+        return Record(rows, Sight({slot: row and Place(row.kind, _number(row.count), row.sold, whole_stack(row.id)) for slot, row in shown.items()}, _number(pages)), False)
 
     def earlier(self, visit: Visit) -> list[Earlier]:
         """What the finished visits of the same shop before this one saw, the last one first (`same_shop`): none without a title. They go by their numbers,

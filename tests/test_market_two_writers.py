@@ -376,6 +376,28 @@ def test_throwing_stars_that_the_other_saw_sold_before_a_late_look_count_once(tm
     assert counted == (3,)
 
 
+def test_a_stack_sold_out_before_a_late_look_at_another_page_counts_once(tmp_path):
+    """The late one takes over what the other knows, and has the stack only as it stood while the shop was stocked."""
+    both = begun(tmp_path / "shops.sqlite3")
+
+    def see(name, rows, bar, times, button=OPEN):
+        for _ in range(times):
+            both.running[name].now = both.now
+            look(both.running[name], rows, button, 1, bar=bar)
+            both.now += 0.25
+
+    first, sold = ([row("Opal", 900, count, 10, sold=not count), *EIGHT[:5]] for count in (5, 0))
+    for name in "ab":
+        see(name, first, TOP, 3, STOCKING)
+    see("b", first, TOP, 5)
+    see("b", sold, TOP, 25)
+    both.now += 6
+    see("a", [GARNET], END, 25)
+    see("b", sold, TOP, 25)
+    both.end()
+    assert both.sold() == 50
+
+
 class Locked(Both):
     """Two LeafPeeks of which each can start and look while a third program holds the database locked. No try waits for the lock."""
 
