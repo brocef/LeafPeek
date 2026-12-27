@@ -39,7 +39,7 @@ fn ids_of(name: &str) -> BTreeSet<u32> {
 }
 
 /// For each ID of this name whose picture items of other names have, the IDs of those. Follows `icons._others`.
-fn others(name: &str) -> impl Iterator<Item = u32> + use<> {
+pub(super) fn others(name: &str) -> impl Iterator<Item = u32> + use<> {
     let ids = ids_of(name);
     let group = |id: &u32| {
         let place = made::GROUP_OF.binary_search_by_key(id, |(id, _)| *id).ok()?;

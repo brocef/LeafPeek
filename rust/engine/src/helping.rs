@@ -4,13 +4,16 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use picture::LetterSet;
+use types::{Data, Event, Snapshot};
 
-use crate::event::{Data, Event, Snapshot};
 use crate::log::Log;
 use crate::state::GameState;
 
+/// What an event tells, by name.
+pub type Said = Vec<(&'static str, Data)>;
+
 /// Takes an event that a helper makes: its kind, which must be among those the helper produces, and what it tells.
-pub type Emit<'a> = dyn FnMut(&'static str, Data) + 'a;
+pub type Emit<'a> = dyn FnMut(&'static str, Said) + 'a;
 
 /// One observation, as a helper sees it. Python hides the last two in variables of the running thread (`font_set()`, `from_browser()`).
 #[derive(Clone, Copy)]
@@ -69,7 +72,7 @@ impl Running {
             }
             let mut own = Vec::new();
             let mut unknown = None;
-            let mut emit = |its: &'static str, data: Data| match kind.produces.iter().find(|(name, _)| *name == its) {
+            let mut emit = |its: &'static str, data: Said| match kind.produces.iter().find(|(name, _)| *name == its) {
                 Some((_, frequent)) => own.push(game.make(its, time, *frequent, data)),
                 None => unknown = Some(its),
             };
