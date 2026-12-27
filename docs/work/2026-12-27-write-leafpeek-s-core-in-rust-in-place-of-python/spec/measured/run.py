@@ -1,7 +1,8 @@
 """The measurement of 2026-12-27 as it was run: how the time splits between compiled libraries and Python. It ran from a folder outside the repository, beside copies of tools/browser_reading/page.html and worker.js."""
 import sys, json, tempfile, statistics
 from pathlib import Path
-R=Path(sys.argv[1])  # the root of LeafPeek; S=Path(__file__).parent
+R=Path(sys.argv[1])  # the root of LeafPeek
+S=Path(__file__).parent
 sys.path[:0]=[str(R),str(R/"tools")]
 import build_reader, compare_reader, cv2
 from browser_reading import chromium
