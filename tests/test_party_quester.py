@@ -751,7 +751,7 @@ def test_the_host_takes_every_drawing():
 
 
 def test_in_a_host_the_player_types_a_number_and_says_that_there_is_none(tmp_path):
-    """The plugin as it runs with LeafPeek: off at first, turned on, asked by its page and pressed there. No picture was read, so it offers all three items."""
+    """The plugin as it runs with LeafPeek: on at first, asked by its page and pressed there. No picture was read, so it offers all three items."""
     from leafpeek.engine.inputs import PushInput
     from leafpeek.host.driven import DrivenHost
 
@@ -766,8 +766,6 @@ def test_in_a_host_the_player_types_a_number_and_says_that_there_is_none(tmp_pat
         return {one["name"]: (one["count"], one["how"]) for one in shown()["data"]["party_quest"]["counts"]}
 
     try:
-        assert not shown()["on"]
-        host.send({"type": "turn", "plugin": "party_quester", "on": True})
         assert shown()["on"] and shown()["data"]["party_quest"]["asked"] is None and shown()["panel"] == [] and shown()["problem"] == ""
         host.send({"type": "input", "plugin": "party_quester", "id": f"typed {COUPON}", "text": "15"})
         assert count() == {D: (None, None), "Coupon": (15, "typed"), "Pass": (None, None)}

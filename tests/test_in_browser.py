@@ -56,7 +56,7 @@ def test_a_picture_gives_a_view_with_what_was_read(reader):
     found = given(reader, shared())
     view = json.loads(found["view"])
     assert view["values"]["level"]["value"] == 41 and view["scale"] == 2 and "player_shop" in view["areas"]
-    assert [plugin["name"] for plugin in view["plugins"] if plugin["on"]] == ["market_analyzer", "progression_tracker"]  # the Debugger is off at first
+    assert [plugin["name"] for plugin in view["plugins"] if plugin["on"]] == ["market_analyzer", "party_quester", "progression_tracker"]  # the Debugger is off at first
     assert (found["refused"], found["per_second"]) == (None, 2)
 
 
@@ -76,6 +76,7 @@ def test_only_what_a_plugin_that_is_on_needs_is_read(reader, monkeypatch):
         reader.handle()
 
     everything = {"status_bar", "minimap", "gain_messages", "inventory", "player_shop"}  # those that are open in the picture
+    turn("party_quester", False)  # it uses the inventory and the shops too
     panels, first, unread = picture()
     assert (panels, unread) == (everything, [])
     turn("progression_tracker", False)
@@ -214,7 +215,7 @@ def test_a_reader_that_checks_reads_and_starts_no_plugin_until_begin(tmp_path):
     view = json.loads(given(reader, shared())["view"])
     assert view["values"]["level"]["value"] == 41 and not any(plugin["on"] or plugin["panel"] for plugin in view["plugins"])
     begun = json.loads(json.loads(reader.begin())["view"])
-    assert [plugin["name"] for plugin in begun["plugins"] if plugin["on"]] == ["market_analyzer", "progression_tracker"]
+    assert [plugin["name"] for plugin in begun["plugins"] if plugin["on"]] == ["market_analyzer", "party_quester", "progression_tracker"]
     assert begun["reading"]["state"] == "reading"  # it looked for no picture, so it does not say that they stopped
     with pytest.raises(ValueError, match="not checking"):
         reader.begin()
@@ -236,7 +237,7 @@ def test_a_page_s_files_from_before_turn_the_debugger_off_once_and_it_stays_on_w
         reader.close()
         return on
 
-    assert visit() == ["market_analyzer", "progression_tracker"]
+    assert visit() == ["market_analyzer", "party_quester", "progression_tracker"]
     assert file.read_text(encoding="utf-8") == "# Whether LeafPeek starts this plugin. (true or false; default: false)\nstarted: false\n"
     assert "debugger" in visit({"type": "turn", "plugin": "debugger", "on": True})
     assert "debugger" in visit() and "debugger" in visit()

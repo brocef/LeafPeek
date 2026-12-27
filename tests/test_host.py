@@ -1282,7 +1282,7 @@ def _checking(tmp_path, *names, **more):
     """A host that is checking, not started: each test takes its steps itself. Its own plugins are off, so that few programs start."""
     settings = tmp_path / "player" / "settings" / "plugins"
     settings.mkdir(parents=True)
-    for own in ("debugger", "market_analyzer", "progression_tracker"):
+    for own in ("debugger", "market_analyzer", "party_quester", "progression_tracker"):
         (settings / f"{own}.yaml").write_text("started: false\n", encoding="utf-8")
     return leafpeek.Host(PushInput(), tmp_path / "player", [_with_counters(tmp_path / "more", *names)], **{"checking": True, **more})
 
@@ -1371,7 +1371,7 @@ def test_only_a_checking_host_can_begin_and_no_display_can_ask_for_it(tmp_path):
     try:
         with pytest.raises(ValueError, match="checking"):
             host.begin()
-        assert _on(host) == {"market_analyzer", "progression_tracker"}
+        assert _on(host) == {"market_analyzer", "party_quester", "progression_tracker"}
     finally:
         host._plugins.close()
     checking = _checking(tmp_path / "b", "one")

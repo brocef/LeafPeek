@@ -1,4 +1,4 @@
-"""In the stages of a party quest that ask for items, how many of them the player holds, and how old that number is."""
+"""In the stages of a party quest that ask for items, how many of them the player holds, how old that number is, and the same of the party that a page hands it (party.py)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,8 @@ from collections.abc import Mapping
 from typing import Any
 
 from leafpeek.platform import in_a_web_page
-from leafpeek.plugin import Button, Event, Input, Plugin, Row, Section, State
+from leafpeek.plugin import Button, Event, Input, Part, Plugin, Row, Section, State
+from leafpeek.plugins.party_quester.party import Count, Handed, ago, table
 from leafpeek.plugins.party_quester.stacks import TAB, Etc, Number, alike
 from leafpeek.tables import items
 
@@ -22,13 +23,8 @@ RENEW = 60  # seconds after which the card asks to open the tab again
 CURRENT = 1.0  # seconds within which a number that has just gone out of sight shows no age yet
 # The same while it reads in the newest picture. At 1 picture a second, the fewest a player can choose, they come a little more than 1 second apart
 STILL = 3.0
+ELSEWHERE = "The party's counts are on leafpeek.app, which passes them between players."  # where `leafpeek run` shows this, since it sends nothing itself
 WRONG = f"Type a whole number from 0 to {MOST:,}"
-
-
-def ago(seconds: float) -> str:
-    if seconds < 1:
-        return "just now"
-    return f"{int(seconds)} s ago" if seconds < 60 else f"{int(seconds // 60)} min ago"
 
 
 class PartyQuester:
@@ -40,6 +36,7 @@ class PartyQuester:
         self._now = 0.0
         self._picture: float | None = None  # when the newest picture was taken
         self._at_edge = False
+        self._handed = Handed.read(None, 0.0)
         self._given: dict[str, Any] = {}
 
     # What happens
@@ -76,6 +73,10 @@ class PartyQuester:
         if count <= MOST:
             self.etc.type(NAMES[item], count)
 
+    def handed(self, data: Any) -> None:
+        """What the page has of the party. It is dropped by what the page hands over next, and when the party is over."""
+        self._handed = Handed.read(data, self._now)
+
     def _points_from_the_edge(self, state: State) -> bool:
         """Whether the mouse is on one of the stage's items, or on one that looks like it, and the game moved the description away from it, so that it
         does not say which slot is meant."""
@@ -87,26 +88,50 @@ class PartyQuester:
 
     # What the player sees
 
-    def card(self) -> list[Row]:
+    def card(self) -> list[Part]:
         """The panel: on the game, in the stages that ask for items alone."""
-        return [row for item in self.asked or () for row in self._rows(item, f"none {item}")]
+        return [*self._own(True), *self._party(self.asked or (), narrow=True)]
 
-    def overview(self) -> list[Row]:
+    def _own(self, buttons: bool) -> list[Part]:
+        """The player's own numbers of the stage. With the party's table below, only those of which there is more to say than stands in it."""
+        found: list[Part] = []
+        in_a_party = bool(self._members())
+        for item in self.asked or ():
+            rows = self._rows(item, f"none {item}" if buttons else None)
+            if not (in_a_party and len(rows) == 1 and self._told(item)["count"] is not None):
+                found += rows
+        return found
+
+    def _members(self) -> list[tuple[str, Mapping[int, Count]]]:
+        return self._handed.counts(self._now, {one["item"]: Count(one["count"], one["age"], one["how"] == "typed", one["at_least"]) for one in map(self._told, ITEMS) if one["count"] is not None})
+
+    def _party(self, of: tuple[int, ...], narrow: bool = False) -> list[Part]:
+        """The party's numbers of these items, and what the page says of the party."""
+        note = [Row(self._handed.note, tone="warning", wrap=True)] if of and self._handed.note else []
+        return [*(table(self._members(), of, NAMES, COUPON, narrow) if of else []), *note]
+
+    def overview(self) -> list[Part]:
         return self._stage() if self.asked else [Row("Its card appears in these stages:", wrap=True), *(Row(line, wrap=True) for line in WHERE)]
 
-    def _stage(self) -> list[Row]:
-        return [row for item in self.asked or () for row in self._rows(item, None)]
+    def _stage(self) -> list[Part]:
+        return [*self._own(False), *self._party(self.asked or ())]
 
-    def page(self) -> list[Section | Row]:
+    def page(self) -> list[Part]:
         """The plugin's own page. Where no map reads, as from a browser with the game at normal size, it offers all three items."""
+        party = self._party(self.asked or ITEMS)
+        found: list[Part] = []
+        if self._members():
+            party += [Row("The numbers stand here as each player's LeafPeek says. What was handed over can count twice until both have looked at their inventory again.", wrap=True)]
+        if party:
+            found.append(Section("Your party", party))
+        elsewhere = [] if in_a_web_page() else [Row(ELSEWHERE, wrap=True)]
         if self.asked == ():
-            return self.overview()
-        found: list[Section | Row] = []
+            return [*found, *self.overview(), *elsewhere]
         for item in ITEMS if self.asked is None else self.asked:
             name = NAMES[item]
             found.append(Section(name, [*self._rows(item, None), Input(f"typed {item}", "Set", lambda text, item=item: self.typed(item, text), placeholder=f"How many you hold: {name}"),
                                         Row(WRONG if self._wrong == item else "", Button("I have none", lambda item=item: self.typed(item, "0"), id=f"no {item}"), wrap=True)]))
-        return [*found, Row("A number that is read takes the place of the one you typed.", wrap=True)]
+        return [*found, Row("A number that is read takes the place of the one you typed.", wrap=True), *elsewhere]
 
     def _rows(self, item: int, button: str | None) -> list[Row]:
         """`button`: the ID of the button "I have none", or None for a list without it."""
@@ -166,13 +191,14 @@ plugin, quester = Plugin(), PartyQuester()
 
 
 @plugin.draw
-def draw(state: State) -> list[Row]:
+def draw(state: State) -> list[Part]:
     quester.see(state)
     quester.give()
     return quester.card()
 
 
 plugin.on("stint_ended")(quester.ended)
+plugin.on_handed(quester.handed)
 plugin.web_panel(lambda state: quester.page())
 plugin.overview(lambda state: quester.overview())
 plugin.data(quester.data)
