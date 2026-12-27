@@ -17,5 +17,15 @@ pub use grid::Grid;
 pub use masks::{Components, Neighbours, Piece, any, both, components, count, dilated, dilated_cross, either, eroded, in_range, marked, opposite};
 pub use matching::{Best, best_match, matched};
 pub use numbers::{first_largest, mean, median, order, percentile};
+pub mod colours;
+mod find;
+mod glyphs;
+mod letters;
+mod pixels;
+pub mod spacing;
+
+pub use find::{Finder, Place, ROUGH};
+pub use glyphs::{Font, Glyph, LetterError, SPACE, columns};
+pub use letters::{DigitFile, FontFile, LetterSet, PerSet, TitleLetters, digits, title};
 pub use pixels::{Area, Mask, Pixels, View};
 pub use resize::{every_other, halved, resized, resized_doubles};
