@@ -14,14 +14,16 @@ use reader::Kept;
 /// Prints JSON: for each way (with and without remembered answers) the milliseconds that a picture takes, as a mean over the list, of which the
 /// median of the rounds is taken; the same for each step; and each picture's own median. A picture is known by its number only.
 ///
-/// The list has a line for each picture, in the form of an answer book. A line without a picture, such as a book's first, is passed over.
+/// The list has a line for each picture, in the form of an answer book. A line without a picture, such as a book's first, can name the panels.
 pub fn list(file: &Path, root: &Path, rounds: usize) -> Result<(), String> {
     let text = std::fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))?;
-    let mut asked = Vec::new();
+    let (mut asked, mut panels) = (Vec::new(), crate::book::panels(&Value::Null)?);
     for (number, line) in (1..).zip(text.lines().filter(|line| !line.trim().is_empty())) {
         let line: Value = serde_json::from_str(line).map_err(|_| format!("line {number} of the list is no JSON"))?;
         if line.get("picture").is_some() {
             asked.push(serde_json::from_value::<Asked>(line).map_err(|_| format!("line {number} of the list lacks picture, browser or letters"))?);
+        } else {
+            panels = crate::book::panels(&line)?;
         }
     }
     if asked.is_empty() {
@@ -38,7 +40,7 @@ pub fn list(file: &Path, root: &Path, rounds: usize) -> Result<(), String> {
                 }
                 // Decoded anew each time: all pictures of a list together would take some gigabytes.
                 let pixels = pixels(asked, root).map_err(|why| format!("picture {number}: {why}"))?;
-                let (taken, _) = timed(&pixels, asked.browser, &asked.letters, (way == 1).then_some(&memory)).map_err(|why| format!("picture {number}: {why}"))?;
+                let (taken, _) = timed(&pixels, &panels, asked.browser, &asked.letters, (way == 1).then_some(&memory)).map_err(|why| format!("picture {number}: {why}"))?;
                 found.add(&taken.steps, taken.seconds);
             }
         }
