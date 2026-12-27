@@ -45,6 +45,8 @@ name that a picture gives counts in the open tab only when **no other item that 
   the mouse is on. In the game's own pictures the same holds for a slot whose picture before was not the description's. A slot of which the hand leaves the part free by which items are told apart is not hidden.
 - **In the game's own pictures the hand settles it.** A description hangs 24 rows lower on the mouse when it has a line with the item's maker, which is not read, so there are two places for the mouse. The hand stands at one of them (`mouse` in
   `equipment_numbers`), and the slot there gets the name from the third picture on in which the mouse rests, also where both slots look the same. What the hand leaves free of the slot must still show the item, since another window can lie over it.
+  A picture given again, or the same to the last pixel, is no new look. When the list changes under a resting mouse (scrolled, sorted, another tab, also a count), the description that shows can still be of the item that lay there
+  before, so the hand gives no name by it until it has gone, says another name or hangs elsewhere, as when the mouse moves. The same holds when the hand moves up or down by those 24 rows and the description stays.
 
 `leafpeek browser-app` learns nothing from a browser's pictures, whose colours are never exact, but it uses what `leafpeek run`
 learned on the same computer (below). It only reads that folder: nothing there is written, moved or renamed, also when a file is

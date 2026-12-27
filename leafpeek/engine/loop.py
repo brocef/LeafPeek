@@ -287,7 +287,7 @@ class Engine:
             readings_seen = analyse(seen.pixels, self._extensions, areas, self._browser, used, seen.parts, unseen, lost, self._steps, unread, needed)
             counted = self._display.seen(readings_seen, seen.pixels)
             readings_seen = counted.readings
-            readings, new = self._learn(lambda learner: learner.complete(seen.pixels, readings_seen, areas)) or (readings_seen, [])
+            readings, new = self._learn(lambda learner: learner.complete(seen.pixels, readings_seen, areas, seen.again)) or (readings_seen, [])
             readings = self._name(seen.pixels, readings, areas, used)
             readings = self._point(seen, readings, areas, used)
             self._keep_sample(seen.pixels, readings_seen, areas, used)
