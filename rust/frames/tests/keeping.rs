@@ -8,7 +8,8 @@ use std::path::Path;
 use common::World;
 use files::Files;
 use leafpeek_frames::Problem;
-use leafpeek_frames::keeping::{CAPTURE_NOTE, Change, Keeper, change};
+use leafpeek_frames::keeping::{CAPTURE_NOTE, Change, Keeper, change, current};
+use types::Json;
 
 const FOLDER: &str = "/data/recordings";
 
@@ -171,4 +172,41 @@ fn only_the_three_changes_are_made() -> Result<(), Problem> {
     let taken = change(&*world.files, Path::new(FOLDER), Change::Rename(&plain, &dot));
     assert!(taken.is_err_and(|why| why.is_exists()));
     Ok(())
+}
+
+#[test]
+fn an_error_in_one_limit_at_the_start_does_not_stop_the_other() -> Result<(), Problem> {
+    let world = World::new();
+    let keeper = keeper(&world);
+    keeper.at_start(Path::new("/data"), 1, 1); // no folders yet
+    assert!(world.said().is_empty() && !world.files.exists(Path::new("/data")));
+    for number in 1..=3 {
+        capture(&world, &name(number)).map_err(Problem::with(Path::new(FOLDER)))?;
+        picture(&world, number).map_err(Problem::with(Path::new(FOLDER)))?;
+    }
+    world.put(&format!("{FOLDER}/{}/recording.jsonl", name(1)), "[1]\n").map_err(Problem::with(Path::new(FOLDER)))?;
+    keeper.at_start(Path::new("/data"), 1, 1);
+    let said = world.said();
+    assert!(said.first().is_some_and(|line| line.starts_with("Error: the capture limit could not be applied at start: ")), "{said:?}");
+    assert_eq!((world.names(FOLDER).len(), world.names("/data/debug").len()), (3, 2));
+    Ok(())
+}
+
+#[test]
+fn a_limit_that_is_no_whole_number_from_1_is_the_default() {
+    let given = [
+        (Json::from(3), 3),
+        (1.into(), 1),
+        (0.into(), 1000),
+        (Json::Whole(-2), 1000),
+        (true.into(), 1000),
+        (false.into(), 1000),
+        (2.5.into(), 1000),
+        ("7".into(), 1000),
+        (Json::Null, 1000),
+    ];
+    for (value, expected) in given {
+        assert_eq!(current(Some(&value), 1000), expected, "{value:?}");
+    }
+    assert_eq!(current(None, 1000), 1000);
 }
