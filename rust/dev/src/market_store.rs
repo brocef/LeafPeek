@@ -11,7 +11,7 @@ use crate::book;
 use crate::visits::differences;
 
 /// The bytes of a text in base64.
-fn bytes(text: &str) -> Option<Vec<u8>> {
+pub fn bytes(text: &str) -> Option<Vec<u8>> {
     const LETTERS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut found = Vec::new();
     let (mut held, mut bits) = (0_u32, 0);

@@ -9,7 +9,7 @@ use types::{Json, Object};
 use crate::book;
 use crate::visits::differences;
 
-const DRAWN: [&str; 6] = ["shapes", "panel", "explains", "web_panel", "overview", "data"];
+pub const DRAWN: [&str; 6] = ["shapes", "panel", "explains", "web_panel", "overview", "data"];
 
 /// Evenings that Rust answers otherwise, and why that is right.
 const OTHERWISE: [(&str, &str); 1] = [(

@@ -46,11 +46,13 @@ pub struct Outside {
     pub files: Arc<dyn Files>,
     /// How many of the newest visits stand by themselves in memory: `names::APART`, and fewer in a test.
     pub apart: usize,
+    /// How long another program's lock is waited for: `USUAL_WAIT` and `SHORT_WAIT`, and less in a test.
+    pub waits: (u32, u32),
 }
 
 impl Outside {
     pub fn new(clock: Rc<dyn Fn() -> f64>, files: Arc<dyn Files>) -> Self {
-        Self { clock, files, apart: APART }
+        Self { clock, files, apart: APART, waits: (USUAL_WAIT, SHORT_WAIT) }
     }
 }
 
@@ -242,7 +244,7 @@ impl Store {
         }
         let usual = self.with_db(|db| db.wait()).unwrap_or(USUAL_WAIT);
         self.usual_wait.set(Some(usual));
-        self.set_wait(usual.min(SHORT_WAIT));
+        self.set_wait(usual.min(self.outside.waits.1));
     }
 
     /// A lock is waited for as long as before `hurry` again.
@@ -400,6 +402,13 @@ impl Store {
         Ok(Self::made(outside, Some(Db::with(connection, USUAL_WAIT)?)))
     }
 
+    /// What `tables` gives, of a database that no store has opened.
+    pub fn tables_in(connection: rusqlite::Connection, outside: Outside) -> Answer<BTreeMap<String, Vec<Vec<crate::field::Field>>>> {
+        let store = Self::as_it_is(connection, outside)?;
+        store.set_wait(0);
+        store.tables()
+    }
+
     /// As if this store had written what these say: how often, how often each seller, each seller's last write with all its items, and which visits.
     pub fn pretend(&self, changes: u64, written: HashMap<String, u64>, last: Vec<(String, u64, HashSet<String>)>, mine: HashSet<i64>) {
         self.changes.set(changes);
@@ -407,6 +416,11 @@ impl Store {
         self.last.replace(last.iter().map(|(seller, number, _)| (seller.clone(), *number)).collect());
         self.names.replace(last.into_iter().map(|(seller, _, names)| (seller, names)).collect());
         self.mine.replace(mine);
+    }
+
+    /// As if the file could not be used.
+    pub fn pretend_until(&self, until: &str) {
+        self.until.set(if until.is_empty() { "" } else { " until the Market Analyzer stops" });
     }
 
     /// Changes rows as another program would.
