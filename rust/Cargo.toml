@@ -70,6 +70,14 @@ opt-level = 3
 lto = "fat"
 codegen-units = 1
 
+# For comparing with the books, again and again: as quick as what is given out within a few parts in a hundred, and built in a fraction of its time.
+# The answers are the same. Times and sizes are measured with `release`.
+[profile.books]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+
 [profile.dev]
 debug = "line-tables-only"
 opt-level = 1

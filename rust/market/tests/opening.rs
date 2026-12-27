@@ -83,6 +83,9 @@ impl Files for Refuses {
     fn about(&self, path: &Path) -> io::Result<About> {
         Disk.about(path)
     }
+    fn sync(&self, path: &Path) -> io::Result<()> {
+        Disk.sync(path)
+    }
 }
 
 const NO_DATABASE: &str = "These are not the bytes of a database, only words written where one was expected to be. These are not the bytes of a database, only words.";
