@@ -13,6 +13,8 @@ use picture::{Area, DigitFile, Grid, LetterSet, Mask, Neighbours, PerSet, Pixels
 use crate::tables::item_pictures::{EDGE, EMPTY, SIZE, cooled, farthest};
 use crate::tables::templates;
 
+/// The colour around the inventory's slots; in shops it is that of an empty slot.
+pub const FRAME: [u8; 3] = [247, 246, 245];
 /// The row in a slot where the digits of a count begin. Their black outline begins one row above.
 pub const DIGITS_TOP: usize = 21;
 /// The digits' colour in each of their rows, as blue, green, red.
@@ -27,12 +29,12 @@ pub const HAND_SHADES: [[u8; 3]; 5] = [[170, 153, 136], [119, 102, 85], [221, 20
 /// hand and leaves more counts unread.
 const HAND: [[u8; 3]; 6] = [[255, 255, 221], [238, 238, 221], [221, 221, 187], [204, 187, 153], [204, 187, 170], [204, 204, 187]];
 /// This many pixels in the hand's colours can hide a digit, when so many of them have one of `HAND`'s first four: item pictures have the others.
-const HIDES: usize = 20;
+pub const HIDES: usize = 20;
 const HAND_BODY: usize = 4;
 
 // For a browser's pictures: how far a colour may be from the one meant.
 /// Of an empty slot's pixels.
-const NEAR_EMPTY: u8 = 8;
+pub const NEAR_EMPTY: u8 = 8;
 /// When a picture is in plain view: of the frame, of black, and of a shadow.
 const NEAR_FRAME: u8 = 5;
 const NEAR_BLACK: u8 = 40;
@@ -382,6 +384,7 @@ fn partly_hidden(slot: View, pen: usize, digits: &[Digit], browser: bool) -> boo
 
 // For the comparison with Python only (`constants.rs`).
 crate::constants::constants! {
+    "slots:FRAME" => FRAME,
     "slots:SHADOW" => SHADOW,
     "slots:DIGITS_TOP" => DIGITS_TOP,
     "slots:FILL" => FILL,
