@@ -17,7 +17,6 @@ mod player_shop;
 pub mod protocol;
 mod readings;
 mod record;
-mod repr;
 pub mod rules;
 mod shop;
 pub mod ui;
