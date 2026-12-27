@@ -408,3 +408,49 @@ fn mesos(window: View, context: &Context) -> Option<i64> {
     }
     number(&DIGITS.of(context.letters).read(ink.view(), None)?)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use picture::{Grid, LetterError, LetterSet, Pixels};
+
+    use super::*;
+
+    /// A row's part of the window on its plain colour, with its two lines, of which the first `hidden` columns after the pen are covered in the row's colour.
+    fn row(name: &str, price: &str, hidden: usize) -> Result<Pixels, LetterError> {
+        let mut drawn = Grid::filled(shop_rows::HEIGHT, TEXT.left + WIDTH + 1 + shop_rows::BESIDE, PLAIN[0]);
+        for (text, line) in [(name, LINES[0]), (price, LINES[1])].into_iter().filter(|(text, _)| !text.is_empty()) {
+            let ink = FONT.of(LetterSet::Crossover).draw(text, Some(WIDTH - line.right), Some(ROW_PEN))?;
+            for (down, its) in ink.view().rows().enumerate() {
+                let pixels = drawn.row_mut(TEXT.top + line.down + down).iter_mut().skip(TEXT.left + line.right);
+                pixels.zip(its).skip(hidden).filter(|(_, ink)| ink[0] != 0).for_each(|(pixel, _)| *pixel = INK);
+            }
+        }
+        Ok(Pixels::new(drawn.height(), drawn.width(), drawn.values().to_vec()).unwrap_or_default())
+    }
+
+    #[test]
+    fn a_row_is_read_and_one_whose_beginning_is_hidden_is_not() -> Result<(), String> {
+        for browser in [false, true] {
+            let read = |name: &str, price: &str, hidden: usize| {
+                let (row, pointer) = (row(name, price, hidden).map_err(|error| error.to_string())?, Cell::new(None));
+                let context = Context { browser, letters: LetterSet::Crossover, whole: row.view(), start: None, kept: None, pointer: &pointer };
+                read_row(row.view(), Side::Own, Some(Category::Etc), None, &context).map_err(|fault| fault.0.to_owned())
+            };
+            let found = read("lron Ore", "24,500 Mesos", 0)?.and_then(|(item, _)| item).map(|item| (item.name, item.price, item.count, item.id));
+            assert_eq!(found, Some(("Iron Ore".to_owned(), 24_500, None, Some(4_010_001))));
+            assert_eq!(read("Mana Elixir", "24,500 Mesos", 17)?.map(|(item, _)| item), Some(None)); // "500 Mesos" is a whole text too
+            assert_eq!(read("", "", 0)?, None);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_number_has_its_commas_where_they_belong() {
+        let cases = [("7", Some(7)), ("1,203,456", Some(1_203_456)), ("1203", None), ("12,34", None), (",123", None), ("", None), ("+12", None)];
+        for (text, expected) in cases {
+            assert_eq!(number(text), expected, "{text}");
+        }
+    }
+}
