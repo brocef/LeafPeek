@@ -21,9 +21,10 @@ from leafpeek.plugins.market_analyzer import names
 from leafpeek.plugins.market_analyzer.checks import PAGE, Check
 from leafpeek.plugins.market_analyzer.later import NOT_STORED, Earlier, Shown, name_of
 from leafpeek.plugins.market_analyzer.names import Name, Names
+from leafpeek.plugins.market_analyzer.slot_sales import Place, Sight, most_sold
 from leafpeek.plugins.market_analyzer.sold import Piece, Priced, Seen, sales
 from leafpeek.plugins.market_analyzer.stacks import priced_as, whole_stack
-from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Row, Sale, Visit, compare, stock_of
+from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Record, Row, Sale, Visit, sold_since
 from leafpeek.plugins.market_analyzer.worlds import Worlds, counts_for
 
 # `rows` of a listing: how many such rows one picture showed. 0 for a row that the own shop opened with, of an item of which not all rows were read since
@@ -32,6 +33,8 @@ from leafpeek.plugins.market_analyzer.worlds import Worlds, counts_for
 # opening, also when LeafPeek was started again meanwhile. An older LeafPeek leaves the table alone
 # `counted`: of each record since the own shop's opening was seen, when that was (`opened`), and all that had sold since then as this record knows it, those before it
 # included (`sold`: each item, its price for one, and how many). By it two LeafPeeks on one database count a sale once (`Store._shared`). An older LeafPeek leaves it alone
+# `places`: what each place of the shop surely showed last (`Visit.sight`), by which its sales are found: the pages, and of each place its number, item, price, bundle, count, whether
+# it is sold and whether it is a stack that sells whole. A visit without it was written by an older LeafPeek, which leaves the table alone
 SCHEMA = """
 create table if not exists visits (id integer primary key, seller text not null, server text, channel integer, map text,
     title text, started real not null, seen real not null, finished integer not null, own integer, pages integer);
@@ -48,6 +51,7 @@ create table if not exists slots (visit integer not null references visits(id), 
     primary key (visit, slot));
 create table if not exists stocked (seller text not null, server text);
 create table if not exists counted (visit integer primary key references visits(id), opened real not null, sold text not null);
+create table if not exists places (visit integer primary key references visits(id), pages integer, shown text not null);
 create index if not exists sales_by_name on sales(name);
 create index if not exists checks_by_name on checks(name);
 create index if not exists checks_by_visit on checks(visit);
@@ -179,11 +183,33 @@ def _counts(sales: Iterable[Sale]) -> Counts:
     return found
 
 
-def _as_of(rows: Counter, theirs: Counter, sold: Counts) -> Counts:
-    """What another record says was sold, less what it saw sold after a visit read these `rows`: `theirs` have less in stock then. Else the next visit would find
-    that against these rows once more. Of an item that the other record lists 0 times nobody can tell, so it says nothing."""
-    unsure = {(row.name, row.each) for row, times in theirs.items() if not times}
-    return +Counter({one: items - max(0, stock_of(rows, *one) - stock_of(theirs, *one)) for one, items in sold.items() if one not in unsure})
+def _as_of(mine: Sight, theirs: Sight, sold: Counts) -> Counts:
+    """What another record says was sold, less the most that it can have seen sold after a visit had this sight of the shop: the next visit finds that against this one once more.
+    So a sale can be left out, and none counts twice. Where nobody can tell how the one sight became the other, the other record says nothing."""
+    after = most_sold(mine, theirs)
+    if after is None:
+        return Counter()
+    left = Counter(sold)
+    for (name, price, bundle), count in after.items():
+        left[name, price / bundle] -= count if any(p is not None and p.kind == (name, price, bundle) and p.whole for p in mine.places.values()) else count * bundle
+    return +left
+
+
+def _shown(sight: Sight) -> str:
+    """As the table `places` has them."""
+    return json.dumps([[number, *(() if one is None else (*one.kind, one.count, int(one.sold), int(one.whole)))] for number, one in sight.places.items()], ensure_ascii=False)
+
+
+def _number(value: object) -> int | None:
+    return value if isinstance(value, int) else None
+
+
+def _sight(pages: object, shown: object) -> Sight:
+    """What a row of `places` says. One that is damaged says nothing."""
+    try:
+        return Sight({int(number): Place((str(one[0]), float(one[1]), int(one[2])), _number(one[3]), bool(one[4]), bool(one[5])) if one else None for number, *one in json.loads(shown)}, _number(pages))
+    except (ValueError, TypeError, IndexError):
+        return Sight({}, None)
 
 
 class Beside(NamedTuple):
@@ -537,6 +563,8 @@ class Store:
                 self._db.execute("delete from checks where visit = ?", (visit.number,))
                 self._db.execute("delete from slots where visit = ?", (visit.number,))
             sales = self._shared(visit, servers, sales, stored)
+            sight = visit.sight()
+            self._db.execute("insert or replace into places values (?, ?, ?)", (visit.number, sight.pages, _shown(sight)))
             self._db.executemany("insert into listings values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                  [(visit.number, r.name, r.id, r.category, r.price, r.per_bundle, r.count, int(r.sold), n, was.get((r.name, r.each)))
                                   for r, n in visit.rows.items()])
@@ -608,18 +636,18 @@ class Store:
             before = self._compared_with(visit, servers)
             last = None if before is None else self._since(before)
             if last is None:  # nobody saw the opening
-                return sales
+                return self._without_others(visit, before, sales)
             evening = self._evening(visit, last.opened)
             openings = [number for number, one in evening.items() if one.since is not None and one.since.opened == one.started]
             its, known, seen = Since(last.opened, Counter()), Counter(), {}  # what any record knows of; the sales against a record that this visit can be compared with
             for one in evening.values():
                 known |= one.since.sold if one.since is not None else Counter()
             for number in dict.fromkeys([before, *(openings if len(openings) > 1 else ())]):  # more than one: another LeafPeek saw the opening too, and can know more
-                rows = self._listed(number)
-                new = compare(rows, visit.rows)[0] if visit.compared else []
+                record = self._record(number)
+                new = sold_since(record, visit)
                 sold = self._since(number).sold + _counts(new)
-                if number in evening and evening[number].seen > visit.started:  # both looked at the shop at once
-                    sold = _as_of(visit.rows, rows, sold)
+                if number in evening and number not in self._mine and evening[number].seen > (visit.started if visit.first is None else visit.first):  # another LeafPeek's, which can have seen a place later than this one did
+                    sold = _as_of(visit.sight(), record.sight, sold)
                 its = Since(last.opened, its.sold | sold)
                 seen |= {(sale.name, sale.each): sale for sale in new}
             total = known | its.sold
@@ -628,6 +656,17 @@ class Store:
         self._db.execute("insert or replace into counted values (?, ?, ?)",
                          (visit.number, its.opened, json.dumps([[*one, items] for one, items in its.sold.items()], ensure_ascii=False)))
         return sales
+
+    def _without_others(self, visit: Visit, before: int | None, sales: list[Sale]) -> list[Sale]:
+        """The sales of a visit of a shop whose opening nobody saw, less what another LeafPeek has counted in a visit of its own at the same time: both can be compared with one earlier record,
+        and find the same sales. A sale that only one of them can have seen is left out at times too, since nothing tells the two apart."""
+        beside = {number for number, in self._db.execute("""select id from visits where seller = ? and (server is ? or server is null or ? is null) and id is not ? and id is not ?
+                                                                and seen > ? and started <= ?""", (visit.seller, visit.server, visit.server, visit.number, before, visit.started, visit.seen))} - self._mine
+        if not beside:
+            return sales
+        left = _counts(sales)
+        left.subtract(self._stored(beside))  # and nothing is kept only because the record has it already: a sale that was none would then stay for good
+        return _amount(left, sales, ())
 
     def _since(self, number: int) -> Since | None:
         """What a record keeps of the time since the opening, None where nobody saw it, or an older LeafPeek wrote the record."""
@@ -724,6 +763,31 @@ class Store:
         return max((one[0] for one in found if one is not None), default=None)
 
     def _compared_with(self, visit: Visit, servers: Sequence[str | None] | None = None) -> int | None:
+        """The number of the visit that this one is compared with: the shop's last one before it (`_last_before`), but not one that knows no place of the shop, as after a glimpse or a crash. Such a
+        one has counted no sale, so what sold until then is found against the one before it. Of two openings of the own shop none is compared with the other."""
+        found = self._last_before(visit, servers)
+        while found is not None and self._ask("select shown = '[]' from places where visit = ?", (found,)).fetchone() == (1,):
+            older = self._last_finished(visit.seller, visit.server, "id < ?", found, servers)
+            its, theirs = self._since(found), None if older is None else self._since(older)
+            if older is None or its is not None and (theirs is None or abs(its.opened - theirs.opened) > SAME_OPENING):
+                break
+            found = older
+        if found is not None and self._since(found) is None:  # nobody saw the opening
+            return self._before_it(visit, found, servers)
+        return found
+
+    def _before_it(self, visit: Visit, last: int, servers: Sequence[str | None] | None) -> int:
+        """The last of the shop's records, from this one back, that is no other LeafPeek's of the time of this visit: what such a one has counted is left out here (`_without_others`), so that it must
+        not be what this visit is compared with as well. It is, where there is none before it."""
+        found: int | None = last
+        while found is not None:
+            seen, started, empty = self._ask("select seen, started, exists (select 1 from places where visit = visits.id and shown = '[]') from visits where id = ?", (found,)).fetchone()
+            if not empty and (found in self._mine or seen <= visit.started or started > visit.seen):
+                return found if self._since(found) is None else last
+            found = self._last_finished(visit.seller, visit.server, "id < ?", found, servers)
+        return last
+
+    def _last_before(self, visit: Visit, servers: Sequence[str | None] | None = None) -> int | None:
         """The number of the shop's last finished visit before this one. A LeafPeek that starts marks as finished also what another one has only begun and has no rows of
         yet, by which no sale could be told. Then it is the last one with rows that saw the shop at the same time as that. Two visits of one LeafPeek never do, unless the computer's
         clock was set back between them: so where one of the two knows its shop's opening, the other must know the same."""
@@ -738,16 +802,23 @@ class Store:
             return last
         return other
 
-    def previous(self, visit: Visit) -> Counter | None:
-        """The rows of the same shop's last finished visit before this one, or None when there is none. The last by its number, as for `earlier`: one dated
+    def previous(self, visit: Visit) -> Record | None:
+        """The record of the same shop's last finished visit before this one, or None when there is none. The last by its number, as for `earlier`: one dated
         later than now, before the computer's clock was set back, would be compared with every visit until that date, and a sale since counted each time."""
         found = self._compared_with(visit)
-        return None if found is None else self._listed(found)
+        return None if found is None else self._record(found)
 
-    def _listed(self, number: int) -> Counter:
-        """The rows of a visit."""
-        rows = self._ask("select name, item_id, category, price, per_bundle, count, sold, rows from listings where visit = ?", (number,))
-        return Counter({Row(n, i, c, p, b, k, bool(s)): times for n, i, c, p, b, k, s, times in rows})
+    def _record(self, number: int) -> Record:
+        """What is stored of a visit for the comparison with a later one. An older LeafPeek kept what each slot showed last, though perhaps in one picture alone: the best there is."""
+        listed = self._ask("select name, item_id, category, price, per_bundle, count, sold, rows from listings where visit = ?", (number,))
+        rows = Counter({Row(n, i, c, p, b, k, bool(s)): times for n, i, c, p, b, k, s, times in listed})
+        found = self._ask("select pages, shown from places where visit = ?", (number,)).fetchone()
+        if found is not None:
+            return Record(rows, _sight(*found), True)
+        slots = self._ask("select slot, name, item_id, price, per_bundle, count, sold from slots where visit = ? order by slot", (number,)).fetchall()
+        shown = {slot: None if name is None else Row(name, item, "", price, bundle, count, bool(sold)) for slot, name, item, price, bundle, count, sold in slots}
+        pages, = self._ask("select pages from visits where id = ?", (number,)).fetchone()
+        return Record(rows, Sight({slot: row and Place(row.kind, _number(row.count), row.sold, whole_stack(row.id)) for slot, row in shown.items()}, _number(pages)), False)
 
     def earlier(self, visit: Visit) -> list[Earlier]:
         """What the finished visits of the same shop before this one saw, the last one first (`same_shop`): none without a title. They go by their numbers,

@@ -288,7 +288,114 @@ def test_a_record_just_begun_is_not_taken_for_an_empty_shop(tmp_path, opened):
     both.start("a")
     both.see("a", (37,), 3)
     both.end()
-    assert both.sold() == 10
+    assert both.sold() == (60 - 37 if opened else 10)
+
+
+@pytest.mark.parametrize("ends", ["ab", "ba"])
+@pytest.mark.parametrize("glimpse", [0, 1])
+def test_a_fall_that_the_other_alone_saw_counts_once_where_the_place_is_not_certain_here(tmp_path, ends, glimpse):
+    """The spec of 2026-12-22-market-analyzer-compare-two-visits-of-a-shop-slot-by-slot-so-that-a-partly-sold-stack-counts-also-when-not, criterion 14: "a" sees the new count in
+    one picture or in none, and "b" surely. Neither this visit nor the next finds the sale again."""
+    both = begun(tmp_path / "shops.sqlite3")
+    both.see("ab", (60,), 5)
+    both.shut("ab")
+    both.now += 700
+    both.see("ab", (60,), 5)
+    both.see("a", (45,), glimpse)
+    both.see("b", (45,), 5)
+    both.shut(ends)
+    both.now += 700
+    both.see("ab", (45,), 5)
+    both.shut(ends)
+    both.now += 700
+    both.see("ab", (40,), 5)
+    both.end()
+    assert both.sold() == 20
+
+
+@pytest.mark.parametrize("killed", [False, True])
+def test_a_part_that_begins_after_the_other_one_closed_finds_no_sale_of_it_again(tmp_path, killed):
+    """The part has the other page's counts from the parts before it, which are older than those of the record that closed before it began."""
+    page = lambda opal, garnet: ([row("Garnet", 900, garnet), *EIGHT[:5]], [row("Opal", 800, opal)])
+    both = Both.__new__(Both)
+    both.path, both.bar, both.only, both.now, both.running, both.first, both.last = tmp_path / "shops.sqlite3", END, "ab", START, {}, 0, 0
+
+    def see(who, rows, bar, times=5, button=OPEN):
+        for _ in range(times):
+            for name in who:
+                both.running[name].now = both.now
+                look(both.running[name], rows, button, 1, bar=bar)
+                both.now += 0.1
+            both.now += 0.3
+
+    for name in "ab":
+        both.start(name)
+    first, last = page(100, 9)
+    see("ab", first, TOP, button=STOCKING)
+    see("ab", first, TOP)
+    see("ab", last, END)
+    see("a", first, TOP)
+    see("b", page(75, 9)[1], END)
+    both.quit("b", killed)
+    both.now += 5
+    see("a", page(75, 8)[0], TOP)
+    see("a", page(75, 7)[0], TOP)
+    see("a", page(75, 7)[1], END)
+    both.shut("a")
+    both.quit("a")
+    assert both.sold() == 25
+
+
+def test_throwing_stars_that_the_other_saw_sold_before_a_late_look_count_once(tmp_path):
+    """The late one takes over what the other knows, and hands these stacks on as sold. The first page of a longer shop."""
+    both = begun(tmp_path / "shops.sqlite3")
+    stars = lambda *sold: [{**row("Steely Throwing-Knives", 700, 0 if k in sold else 1, 800, sold=k in sold), "id": 2070005} for k in range(6)]
+
+    def see(who, *sold, times=5):
+        for _ in range(times):
+            for name in who:
+                both.running[name].now = both.now
+                look(both.running[name], stars(*sold), OPEN, 1, bar=TOP)
+                both.now += 0.1
+            both.now += 0.3
+
+    for name in "ab":
+        for _ in range(3):
+            both.running[name].now = both.now
+            look(both.running[name], stars(), STOCKING, 1, bar=TOP)
+    both.now += 1
+    see("a")
+    see("a", 0, 1, times=25)
+    both.now += 10
+    see("ab", 0, 1, times=25)
+    see("ab", 0, 1, 2, times=25)
+    both.end()
+    db = sqlite3.connect(both.path)
+    counted = db.execute("select sum(items) from sales").fetchone()
+    db.close()
+    assert counted == (3,)
+
+
+def test_a_stack_sold_out_before_a_late_look_at_another_page_counts_once(tmp_path):
+    """The late one takes over what the other knows, and has the stack only as it stood while the shop was stocked."""
+    both = begun(tmp_path / "shops.sqlite3")
+
+    def see(name, rows, bar, times, button=OPEN):
+        for _ in range(times):
+            both.running[name].now = both.now
+            look(both.running[name], rows, button, 1, bar=bar)
+            both.now += 0.25
+
+    first, sold = ([row("Opal", 900, count, 10, sold=not count), *EIGHT[:5]] for count in (5, 0))
+    for name in "ab":
+        see(name, first, TOP, 3, STOCKING)
+    see("b", first, TOP, 5)
+    see("b", sold, TOP, 25)
+    both.now += 6
+    see("a", [GARNET], END, 25)
+    see("b", sold, TOP, 25)
+    both.end()
+    assert both.sold() == 50
 
 
 class Locked(Both):

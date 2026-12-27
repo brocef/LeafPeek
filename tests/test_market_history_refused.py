@@ -400,7 +400,7 @@ def test_a_date_that_is_too_late_and_the_last_is_known_by_the_clock_once_that_is
 def test_a_sale_first_seen_on_a_wrong_date_counts_as_of_the_visit_before(wrong, after):
     """Else it would be outside the days looked back on, or in the future."""
     store = shops((100, [row("Opal", 800), row("Topaz", 700)]), (wrong, ONE_SOLD), (101, after))
-    assert [(one["time"], one["rows"]) for one in store.sold("Opal", 90 * DAY)] == [(100 * DAY, 1)]
+    assert [(one["time"], one["rows"]) for one in store.sold("Opal", 90 * DAY)] == [(100 * DAY + 0.25, 1)]  # when that visit was last seen
 
 
 def test_a_check_holds_over_a_visit_with_a_date_too_far_in_the_past():

@@ -88,7 +88,7 @@ from leafpeek.plugins.market_analyzer.page import KEPT, Page
 from leafpeek.plugins.market_analyzer.store import Store, asked
 from leafpeek.plugins.market_analyzer.under_mouse import NAME_COVERED, At, Seen, UnderMouse, codes, every_code, name_covered, not_read, numbers_unread, unread_box
 from leafpeek.plugins.market_analyzer.visits import Row as ShopRow
-from leafpeek.plugins.market_analyzer.visits import GONE, WRITE_EVERY, Visit, Visits, compare, own, row_of, rows_of
+from leafpeek.plugins.market_analyzer.visits import GONE, WRITE_EVERY, Visit, Visits, compare, own, row_of, rows_of, sold_since
 from leafpeek.plugins.market_analyzer.worlds import counts_for
 from leafpeek.tables import equipment
 
@@ -383,8 +383,9 @@ class Analyzer:
         if visit.stocking:
             self.store.stocks(visit)
             return
-        sales, was = compare(self.store.previous(visit) if visit.compared else None, visit.rows)
-        self.store.write(visit, finished or visit.opened, visit.seen_sold() if visit.opened else sales, was)
+        before = self.store.previous(visit)
+        _, was = compare(before.rows if before is not None and visit.compared else None, visit.rows)
+        self.store.write(visit, finished or visit.opened, visit.seen_sold() if visit.opened else sold_since(before, visit), was)
 
     def step(self, state: State) -> None:
         """Takes in the shop of a new picture, once: the host sends its state more often than pictures are taken, and the plugin
@@ -743,7 +744,7 @@ class Analyzer:
         now = self.clock()
         slots = self.slots
         visit.checks.see(rows, slots.pages == 1, [slots.spot(i) for i in range(len(rows))], now, slots.page if slots.read else None, slots.pages,
-                         slots.number, followed)
+                         slots.number, followed, visit.taken)
         self._remember(visit)
         later.follow(visit.checks, now)
         if self.slots.number != number_of_list:  # what was said is of another list, or of one that was out of sight

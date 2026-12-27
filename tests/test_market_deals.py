@@ -323,8 +323,9 @@ LEFT_OUT = object()  # `_value`'s scroll position when the value has no "scroll_
 def _value(rows, seller="Seller D", top=False, bottom=False, scroll=40):
     value = shop(placed(*rows), seller, top=top)
     value["last_row_visible"] = bottom
-    if scroll is not LEFT_OUT:
-        value["scroll_position"] = scroll
+    value["scroll_position"] = scroll
+    if scroll is LEFT_OUT:
+        del value["scroll_position"]
     return value
 
 

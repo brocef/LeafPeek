@@ -14,6 +14,7 @@ from leafpeek.plugins.market_analyzer import main, prices
 from leafpeek.plugins.market_analyzer.main import Analyzer
 from leafpeek.plugins.market_analyzer.store import SCHEMA as STORE_SCHEMA
 from leafpeek.plugins.market_analyzer.store import Store
+from leafpeek.builtin.player_shop import ROWS, SCROLL_END
 from leafpeek.plugins.market_analyzer.visits import GONE, IN_PLACE, JOIN, LONGEST, OTHERWISE, SAME, Row, Visits, change, compare, confirmed
 from on_overlay import on_display
 
@@ -27,14 +28,22 @@ def row(name, price, count=1, per_bundle=1, sold=False, category="Etc", place=(0
 WHOLE = {"first_row_visible": True, "last_row_visible": True, "scroll_position": 0}  # the scroll bar of a list in sight whole, as the reader gives it
 
 
-def shop(rows, seller="Seller A", title="Made-up wares", top=None, bottom=None):
-    """`top` is whether the list's first row is shown (`first_row_visible`), `bottom` its last one; each is left out when None."""
+def shop(rows, seller="Seller A", title="Made-up wares", top=True, bottom=None):
+    """`top` is whether the list's first row is shown (`first_row_visible`), `bottom` its last one, None where the scroll bar does not read. With only `top` given
+    it is as in the game: fewer rows than a page has are the whole list, and else there is more below; without the first row it is a page between."""
+    if bottom is None and top:
+        bottom = len(rows) < ROWS
     value = {"title": title, "seller": seller, "rows": rows}
     if top is not None:
         value["first_row_visible"] = top
-    if bottom is not None:
-        value["last_row_visible"] = bottom
+    if top is not None or bottom is not None:
+        value["last_row_visible"] = bool(bottom)
+        value["scroll_position"] = None if top and bottom else 0 if top else SCROLL_END if bottom else SCROLL_END // 2
     return value
+
+
+REST = [row(f"Quartz {k}", 50 + k) for k in range(6)]  # what fills a first page that has another page after it
+RESTS = [(f"Quartz {k}", 1, 0) for k in range(6)]
 
 
 class Game:
@@ -65,8 +74,9 @@ class Game:
         return drawn
 
     def visit(self, *pictures, seller="Seller A", wait=GONE + 1):
-        for rows in pictures:
-            self.show(shop(rows, seller))
+        for rows in pictures:  # each page in two pictures: what one alone shows is no sale
+            self.show(shop(rows, seller), 0.25)
+            self.show(shop(rows, seller), 0.25)
         self.show(None, wait)
         self.show(None)
 
@@ -369,7 +379,10 @@ def test_a_visit_split_in_two_is_one_visit_and_counts_no_sale_against_itself(oth
         game.show(shop([row("Topaz", 700)], "Seller B"))
     game.show(None, GONE + 1)  # the window hidden, say by a lit button
     game.show(None)
-    game.visit([row("Opal", 800, 1), row("Garnet", 900, 0, sold=True)])  # seen again, scrolled down
+    for _ in range(2):
+        game.show(shop([row("Opal", 800, 1), row("Garnet", 900, 0, sold=True)], top=False))  # seen again, scrolled down
+    game.show(None, GONE + 1)
+    game.show(None)
     shops = game.store._db.execute("select seller, count(*) from visits group by seller order by seller").fetchall()
     assert shops == ([("Seller A", 2), ("Seller B", 1)] if other_shop_between else [("Seller A", 2)])
     assert game.store.sales("Opal") == [] and game.store.sales("Garnet") == []
@@ -719,10 +732,10 @@ def test_a_sale_is_dated_when_the_change_was_first_seen():
 
 def test_a_new_part_gathers_nothing_from_before_its_cut():
     game = Game()
-    _open(game, [row("Opal", 800, 5), row("Ruby", 700, 1)], 30)
+    _open(game, [row("Opal", 800, 5), row("Ruby", 700, 1), *REST[2:]], 30)
     _open(game, [row("Garnet", 900, 2), row("Topaz", 600, 1)], 30, top=False)  # scrolled down
-    _open(game, [row("Opal", 800, 4), row("Ruby", 700, 1)], 30)
-    assert _newest(game.store) == [("Opal", 4, 0), ("Ruby", 1, 0)]
+    _open(game, [row("Opal", 800, 4), row("Ruby", 700, 1), *REST[2:]], 30)
+    assert _newest(game.store) == [("Opal", 4, 0), *RESTS[2:], ("Ruby", 1, 0)]
     assert _sales(game.store, "Opal") == [(800, 1)] and _sales(game.store, "Garnet") == []
 
 
@@ -813,15 +826,15 @@ def test_a_place_first_read_once_wrong_after_the_shop_is_opened_again_is_no_sale
 
 def test_a_row_seen_once_while_scrolled_does_not_join_the_part():
     game = Game()
-    _see(game, [row("Opal", 800, 5)], times=10)
+    _see(game, [row("Opal", 800, 5), *REST[1:]], times=10)
     _see(game, [row("Ruby", 700, 4)], top=False)  # one picture scrolled down, read wrong
-    _see(game, [row("Opal", 800, 5)], times=10)
-    _see(game, [row("Opal", 800, 4)], times=10)  # a sale cuts the part
+    _see(game, [row("Opal", 800, 5), *REST[1:]], times=10)
+    _see(game, [row("Opal", 800, 4), *REST[1:]], times=10)  # a sale cuts the part
     _see(game, [row("Ruby", 700, 3)], top=False, times=10)
     game.show(None, GONE + 1)
     game.show(None)
     assert (_sales(game.store, "Opal"), _sales(game.store, "Ruby")) == ([(800, 1)], [])
-    assert _newest(game.store) == [("Opal", 4, 0), ("Ruby", 3, 0)]
+    assert _newest(game.store) == [("Opal", 4, 0), *RESTS[1:], ("Ruby", 3, 0)]
 
 
 def test_a_view_takes_a_place_only_when_two_pictures_read_it_the_same():
@@ -836,10 +849,10 @@ def test_a_view_takes_a_place_only_when_two_pictures_read_it_the_same():
 
 def test_rows_seen_once_before_the_character_s_name_was_known_are_dropped_once_it_is():
     game = Game()
-    for rows, top in (([row("Opal", 800, 5)], True), ([row("Ruby", 700, 4)], False), ([row("Opal", 800, 5)], True)):
+    for rows, top in (([row("Opal", 800, 5), *REST[1:]], True), ([row("Ruby", 700, 4)], False), ([row("Opal", 800, 5), *REST[1:]], True)):
         game.show(shop(rows, "Hero A", top=top))  # no name known yet: an ordinary visit, gathering every row
-    _see(game, [row("Opal", 800, 5)], times=10)
-    _see(game, [row("Opal", 800, 4)], times=10)
+    _see(game, [row("Opal", 800, 5), *REST[1:]], times=10)
+    _see(game, [row("Opal", 800, 4), *REST[1:]], times=10)
     _see(game, [row("Ruby", 700, 3)], top=False, times=10)
     game.show(None, GONE + 1)
     game.show(None)
@@ -874,7 +887,8 @@ class Messages:
         values = {"character_name_folded": {"value": "Hero A", "read_at": self.game.now, "visible": True}}
         if rows is not None:
             values["player_shop"] = {"value": shop(rows, "Hero A", top=top), "read_at": self.game.now, "visible": True}
-        return {"type": "state", "time": self.game.now, "values": values, "areas": {}, "scale": 1, "text_size": 1.0,
+        areas = {} if rows is None else {"player_shop": {"x": 100, "y": 50, "width": 300, "height": 400, "reason": "", "scale": 1}}
+        return {"type": "state", "time": self.game.now, "values": values, "areas": areas, "scale": 1, "text_size": 1.0,
                 "picture_time": self.game.now if self.picture_times else None, **kept}
 
     def picture(self, rows, top=True, again=()):
@@ -1401,12 +1415,12 @@ def test_a_row_put_in_while_another_row_sells():
 
 
 def test_a_second_stack_put_in_while_the_first_sells_never_counts_too_much():
-    """The stock of the item at that price went from 5 to 4 + 3, so nothing shows how many were sold: none is counted."""
+    """5 became 4 and 3 more were put up after it. A new row goes to the list's end, so the first place says that one was sold."""
     game = Game()
     _short(game, OPAL)
     _short(game, row("Opal", 800, 4), row("Opal", 800, 3))
     _close(game)
-    assert _sold(game) == []
+    assert _sold(game) == [("Opal", 1)]
 
 
 @pytest.mark.parametrize("taken", [0, 1, 2])
@@ -1434,12 +1448,21 @@ def test_a_row_taken_out_while_the_places_below_are_covered_is_no_sale(whole):
     assert _sold(game) == []
 
 
-def test_a_sale_in_the_last_place_of_six_is_still_a_sale():
-    """The row below the sixth place is not known, so it does not make the sale doubtful."""
+@pytest.mark.parametrize("below", [False, True])
+def test_a_sale_in_the_last_place_of_six_counts_once_the_page_below_is_known(below):
+    """Until then the row can have been taken out, and one like it have moved up from below: also when only the last page was seen, since nobody knows that no other lies between."""
     game, rows = Game(), [row("Opal", 100 * n, 5) for n in range(1, 7)]
+    if below:
+        for _ in range(2):
+            game.show(shop([row("Garnet", 900)], "Hero A", top=False, bottom=True), player="Hero A")
     _see(game, rows, times=2)
     _see(game, rows[:5] + [row("Opal", 600, 4)], times=2)
-    assert _sold(game) == [("Opal", 1)]
+    assert _sold(game) == []
+    if below:
+        for _ in range(2):
+            game.show(shop([row("Garnet", 900)], "Hero A", top=False, bottom=True), player="Hero A")
+        _close(game)
+        assert _sold(game) == [("Opal", 1)]
 
 
 def test_a_short_list_that_grows_to_seven_rows_and_shrinks_back_makes_up_no_sale():
@@ -1467,7 +1490,7 @@ def test_a_place_past_the_rows_is_known_to_be_empty_only_when_the_whole_list_is_
     for bottom in (None, False):
         game = Game()
         for rows in ([OPAL], [OPAL], [OPAL, GARNET], [OPAL, GARNET]):
-            game.show(shop(rows, "Hero A", top=True, bottom=bottom), player="Hero A")
+            game.show({**shop(rows, "Hero A", top=True, bottom=False), "last_row_visible": bottom}, player="Hero A")
         assert _visits(game.store) == 2
 
 
@@ -1478,9 +1501,9 @@ def test_the_last_row_taken_out_is_listed_no_more():
     assert _sold(game) == [] and _newest(game.store) == [("Opal", 5, 0)]
 
 
-def test_a_sale_above_a_place_that_was_never_read_is_a_sale():
-    """Nothing is known of the row below, so nothing says that it moved up."""
+def test_a_sale_above_a_place_that_was_never_read_is_not_certain():
+    """The row can have been taken out, and the one below, which nobody read, have moved up."""
     game = Game()
     _short(game, OPAL, None)
     _short(game, row("Opal", 800, 4), None)
-    assert _sold(game) == [("Opal", 1)]
+    assert _sold(game) == []

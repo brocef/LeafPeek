@@ -16,8 +16,11 @@ are covered; what a row taken out explains as well is never counted as a sale (`
 
 A row of the own shop is known through its counts (`Stack`): its stock is believed only to fall, so a count no higher than the row's
 newest one is the same row, sold from, and a part lists the row once, at the count it had first. Where the belief is wrong, because
-the player added to a stack of an open shop, the row is listed once too often and a sale may be missed; none is counted too many,
-since a part counts no sale of an item of which it holds more rows than any one picture showed (`Rows.unsure`).
+the player added to a stack of an open shop, the row is listed once too often (`Rows.unsure`).
+
+Sales are found by the places of the rows (`sold_since`, `slot_sales`), from what each place surely showed last in the one visit to what it showed last in the next. The listed rows
+decide only against a record of an older LeafPeek that has no places (`compare`), and give an item's old price (work item
+2026-12-22-market-analyzer-compare-two-visits-of-a-shop-slot-by-slot-so-that-a-partly-sold-stack-counts-also-when-not).
 
 The own shop's button "Open Store" (`own_open` of the reader's value) says whether the shop is open or still being stocked, when nobody can buy. A visit being
 stocked (`Visit.stocking`) is kept in memory and has no record; only that the shop is being stocked is stored, so that the next visit of it is taken for its opening,
@@ -34,9 +37,11 @@ from collections.abc import Callable, Collection, Container, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, NamedTuple
 
-from leafpeek.builtin.player_shop import ROWS
+from leafpeek.builtin.player_shop import ROWS, SCROLL_END
+from leafpeek.helpers.shop_slots import BOTTOM, TOP
 from leafpeek.plugin import same_name
-from leafpeek.plugins.market_analyzer.checks import Checks, Spot
+from leafpeek.plugins.market_analyzer.checks import Checks, Spot, same_page
+from leafpeek.plugins.market_analyzer.slot_sales import Place, Sight, sold_between
 from leafpeek.plugins.market_analyzer.stacks import priced_as, whole_stack
 from leafpeek.plugins.market_analyzer.stocking import Listed, Page, page_of
 from leafpeek.plugins.market_analyzer.worlds import counts_for
@@ -348,6 +353,9 @@ class Visit:
     compared: bool = True  # False for a part begun by a change otherwise, which records no sales against the part before
     checks: Checks = field(default_factory=Checks)  # the pieces of equipment read under the mouse
     began: float | None = None  # when the first picture of it was taken, on the pictures' own clock
+    first: float | None = None  # when the first of the own shop's parts that this one follows began, if there are any: it has places as they saw them
+    length: int | None = None  # how many rows the whole list had when this part of the own shop began, where that is known: the rows after these were put up since
+    taken: bool = True  # whether the rows of the last picture were taken; not while the own shop's button does not read
     recorded: bool = True  # False for the own shop while it is being stocked, or while its button has not read yet: nothing of it is written
     stocking: bool = False  # the own shop, not open yet
     opened: bool = False  # the first part since the opening, which is not compared with the shop before it, and counts what is seen to be sold in it itself
@@ -372,6 +380,7 @@ class Visit:
         self.stocking, self.recorded, self.opened, self.compared = False, True, True, True
         self.started, self.written = now, float("-inf")  # written at once, so that a crash leaves a record to compare the next visit with
         self.stocked = {spot: row for spot, (row, _) in self.checks.last_read().items()}
+        self.checks.opened()
         self.top = self.held = self.earlier = None
         self.rows, self.last, self.together, self.stacks, self.order = Counter(), Counter(), Counter(), [], {}
         self.certain = None
@@ -418,10 +427,64 @@ class Visit:
         return [less.get(k, row) for k, row in enumerate(view)]
 
     def seen_sold(self) -> list[Sale]:
-        """The sales of the first part since the opening. While the whole list is known, its rows are listed with what is left of them, and all that was seen to be
-        sold counts here. Otherwise only that of the items by which the next part is not compared with this one."""
-        doubtful = {(row.name, row.each) for row, times in self.rows.items() if not times}
-        return [sale for sale in self.watched.sales.values() if self.certain is not None or (sale.name, sale.each) in doubtful]
+        """The sales of the first part since the opening: all that was seen to be sold in it. The next part is compared with what was left then (`_places`)."""
+        return list(self.watched.sales.values())
+
+    def _places(self) -> dict[int, tuple[Spot, Row | None, bool]]:
+        """What each slot surely showed last, by its number: where it is, its row, and whether the count is known. In the first part since the opening each has the count down to which
+        its sales were counted there, and while the whole list is known, all of it is. A stack of throwing stars that was sold in it is still for sale: the next part counts it, since the record of the sale needs the sold row."""
+        if self.opened and self.certain is not None:
+            last = (len(self.certain) - 1) // ROWS
+            pages = [TOP if page == 0 else BOTTOM if page == last else str(round(page * SCROLL_END / last)) for page in range(last + 1)]
+            return {k + 1: ((pages[k // ROWS], k % ROWS), row, True) for k, row in enumerate(self.certain)}
+        found = {}
+        for number, (spot, firm) in self.checks.firm().items():
+            row, counted = (firm.row, firm.counted) if firm is not None else (None, False)
+            if self.opened and row is not None:
+                at = 0 if spot[0] == TOP else SCROLL_END if spot[0] == BOTTOM else int(spot[0])
+                rows = self.watched.page(at)
+                known = rows[spot[1]] if spot[1] < len(rows) else None
+                if known is not None and known is not PAST_END and known.kind == row.kind and (not counted or known.left < row.left):
+                    row, counted = known, True
+                if row.sold and whole_stack(row.id) and not self.before:  # else it can be among what another LeafPeek saw sold before this one looked
+                    row = replace(row, sold=False)
+                if self.before and not counted:  # so can what is gone from this place since it was seen while the shop was stocked
+                    row = None
+            found[number] = spot, row, counted
+        return found
+
+    def sight(self, doubtful: Collection[str] = ()) -> Sight:
+        """The shop as the visit surely saw it last, by which it is compared with others (`slot_sales`). No places when none is known. `doubtful`: pages of which nothing is known, for this comparison."""
+        pages = self.checks.pages
+        if self.opened and self.certain is not None and len(self.certain) not in range(ROWS + 1, 2 * ROWS + 1):  # of two pages nobody knows that no other lies between them
+            pages = max(1, -(-len(self.certain) // ROWS))
+        found = {number: (spot, None if spot[0] in doubtful else row, counted) for number, (spot, row, counted) in self._places().items()}
+        if (first := self._last_twice(found, pages)) is not None:
+            found, pages = {number if number <= ROWS else number - first + ROWS: one for number, one in found.items() if number <= ROWS or number > first}, None
+        places = {number: row and Place(row.kind, row.count if counted else None, row.sold, whole_stack(row.id)) for number, (_, row, counted) in found.items()}
+        last = [number for number in places if number > ROWS * ((pages or 2) - 1)]
+        if last and not any(places[number] for number in last):  # nothing is known of the last page since a row may have gone: not how many rows it has, and not that it is still there
+            places = {number: place for number, place in places.items() if number not in last}
+            if not any(place for number, place in places.items() if number > ROWS):  # a page between that was seen since would say that it is
+                pages = None
+        return Sight(places if any(places.values()) else {}, pages)
+
+    def _last_twice(self, found: Mapping[int, tuple[Spot, Row | None, bool]], pages: int | None) -> int | None:
+        """Where the last page begins, when it can be one that was seen between the others until then: 13 rows are 12 once one is taken out, and the second page is the last. Its rows
+        then stand at the last places of a list of which nobody knows the length."""
+        if pages is None or pages < 3 or self.opened and self.certain is not None:
+            return None
+        read, first = self.checks.last_read(), ROWS * (pages - 1)
+        last = [found.get(first + k) for k in range(1, ROWS + 1)]
+        if None in last or last[0][0][0] != BOTTOM:
+            return None
+        when = [read[spot][1] for spot, _, _ in last if spot in read]
+        for page in range(1, pages - 1):
+            then = [found.get(ROWS * page + k) for k in range(1, ROWS + 1)]
+            seen = [read[one[0]][1] for one in then if one is not None and one[0] in read]
+            if when and seen and max(seen) < max(when) and same_page([one[1] for one in last], [one and one[1] for one in then]):
+                return first
+        return None
 
     def list_stocked(self) -> None:
         """In the first part since the opening, lists the whole shop as it is now, where that is known. Else it lists each item of which the part did not surely
@@ -635,6 +698,7 @@ class Visits:
             self.open.seen, self.open.player = now, context.get("character") or self.open.player
             visit = self._button(value, context, now, picture, new, out)
             self.open.follows(value)
+            self.open.taken = visit is not None
             if visit is None:
                 self.open.last = Counter(rows_of(value))  # by which the shop is known while its seller is covered
                 return out
@@ -721,7 +785,16 @@ class Visits:
         out.append((visit, True))
         part = Visit(visit.seller, visit.title, visit.server, visit.channel, visit.map, began, now, player=visit.player,
                      top=view, compared=found == IN_PLACE, parted=True, checks=visit.checks.copy(), began=visit.began,
-                     unread=visit.unread)
+                     unread=visit.unread, first=visit.started if visit.first is None else visit.first,
+                     length=view.index(PAST_END) if PAST_END in view else None)
+        if visit.opened:
+            part.checks.hold({spot: row for spot, row, counted in visit._places().values() if row is not None and counted})
+        # The change is the next part's: this one ends with the view that it had, and the next begins with the new one. The checks take in this picture only later
+        for checks in (visit.checks, part.checks) if not visit.checks.top_gone else ():  # else the pages after it are newer than the view, and the two do not go together
+            checks.hold({(TOP, k): row for k, row in enumerate(visit.top) if row is not None and row is not PAST_END})
+        part.checks.top_now([row for row in view if row is not PAST_END], found == IN_PLACE)
+        if visit.checks.many and visit.checks.pages == 1:
+            visit.checks.pages = None  # the one page is the next part's; this one had more rows, and nobody may take its six for the whole list
         self.unplaced.extend([part] if part.channel is None else [])
         if visit.certain is None:  # else what sold in it is listed as sold, and counted there
             visit.checks.before(visit.rows, began)
@@ -771,6 +844,33 @@ def _newly_sold(previous: Counter, now: Counter, name: str, each: float) -> int:
     items = sorted(max(r.items, r.bundle) for r, n in now.items()
                    if r.sold and r.name == name and r.each == each for _ in range(max(0, n - previous[r])))
     return sum(items[:rows])
+
+
+class Record(NamedTuple):
+    """What the store has of a visit, for the comparison with a later one."""
+    rows: Counter  # as listed
+    sight: Sight  # without places where the scroll bar never read
+    by_places: bool  # whether its sales were found by the places. An older LeafPeek's were not
+
+
+def sold_since(before: Record | None, visit: Visit) -> list[Sale]:
+    """The sales since an earlier visit of the shop: what surely sold at the places that both saw (`slot_sales`). A record of an older LeafPeek that has no places is compared by its rows (`compare`).
+    A visit that knows no place, now or then, says nothing: the rows of a visit keep the first count of a stack, and would find once more what the places found already."""
+    sight = visit.sight(visit.checks.doubtful(before.sight) if before is not None and before.by_places else ())
+    if before is None or visit.missed or not sight.places:
+        return []
+    if visit.length is not None:
+        sight = sight._replace(places={number: place if number <= visit.length else None for number, place in sight.places.items()})
+    if not before.by_places and not before.sight.places:
+        return compare(before.rows, visit.rows)[0] if visit.compared else []
+    rows = {row.kind: row for _, row, _ in visit._places().values() if row is not None}
+    found: dict[tuple[str, float], Sale] = {}
+    for kind, count in sold_between(before.sight, sight).items():
+        row = rows[kind]
+        items = count if whole_stack(row.id) else count * row.per_bundle
+        had = found.get((row.name, row.each))
+        found[row.name, row.each] = Sale(row.name, row.id, row.category, row.each, items + (had.items if had else 0))
+    return [found[one] for one in sorted(found)]
 
 
 def compare(previous: Counter | None, now: Counter) -> tuple[list[Sale], dict[tuple[str, float], float]]:
