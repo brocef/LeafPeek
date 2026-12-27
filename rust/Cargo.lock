@@ -274,6 +274,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "leafpeek-frames"
+version = "0.4.0-dev"
+dependencies = [
+ "crc32fast",
+ "leafpeek-engine",
+ "leafpeek-files",
+ "leafpeek-picture",
+ "leafpeek-python",
+ "leafpeek-reader",
+ "leafpeek-system",
+ "leafpeek-types",
+ "miniz_oxide 0.9.1",
+]
+
+[[package]]
 name = "leafpeek-helpers"
 version = "0.4.0-dev"
 dependencies = [
