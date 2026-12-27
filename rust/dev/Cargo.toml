@@ -12,6 +12,8 @@ workspace = true
 commands.workspace = true
 market = { path = "../market", package = "leafpeek-market", features = ["proof"] }
 miniz_oxide.workspace = true
+files.workspace = true
+host.workspace = true
 types.workspace = true
 picture.workspace = true
 python.workspace = true
