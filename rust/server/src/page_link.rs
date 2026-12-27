@@ -33,15 +33,16 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use files::reason;
 use host::given::{Clock, Level, Log, say};
-use serde_json::{Map, Value, json};
+use types::{Json, Object};
 
 use crate::quiet_server::{self, HERE, Ports};
-use crate::{json, sha256};
+use crate::sha256;
 
 pub use handshake::{Asked, NOT_A_PAGE, asked, page_address};
+use secrets::Once;
 pub use secrets::{CODE_LASTS, Code, Keys, Secret, is_written, proof, random, read_back, write_private, written};
-use secrets::{Once, reason};
 use wire::{AWAY, Heard, REFUSED, Reading, Wire, held};
 pub use wire::{LIMITS, Limits};
 
@@ -64,26 +65,23 @@ const WAITING: usize = 100;
 /// The name of this part in the log.
 const PART: &str = "host.page_link";
 
-fn between(given: Option<&Value>, (least, most): (f64, f64)) -> bool {
-    given.and_then(Value::as_f64).is_some_and(|given| least <= given && given <= most)
+fn between(given: Option<&Json>, (least, most): (f64, f64)) -> bool {
+    given.and_then(Json::number).is_some_and(|given| least <= given && given <= most)
 }
 
 /// Whether a page's view has a size and a number of plugins that can be drawn. `picture` is null before the first one.
-pub fn fits(view: &Value) -> bool {
+pub fn fits(view: &Json) -> bool {
     let picture = match view.get("picture") {
-        None | Some(Value::Null) => true,
-        Some(Value::Array(sides)) => sides.len() == 2 && sides.iter().all(|side| between(Some(side), SIDES)),
+        None | Some(Json::Null) => true,
+        Some(Json::List(sides)) => sides.len() == 2 && sides.iter().all(|side| between(Some(side), SIDES)),
         Some(_) => false,
     };
-    picture && between(view.get("scale"), SCALES) && view.get("plugins").and_then(Value::as_array).is_some_and(|plugins| plugins.len() <= PLUGINS)
+    picture && between(view.get("scale"), SCALES) && view.get("plugins").and_then(Json::list).is_some_and(|plugins| plugins.len() <= PLUGINS)
 }
 
 /// A message, or None for anything that is not one: every message is an object, and holds no number that is none.
-pub fn message(text: &str) -> Option<Map<String, Value>> {
-    match json::read(text.as_bytes())? {
-        Value::Object(found) => Some(found),
-        _ => None,
-    }
+pub fn message(text: &str) -> Option<Object> {
+    if let Ok(Json::Object(found)) = Json::parse_strictly(text.as_bytes()) { Some(found) } else { None }
 }
 
 /// With which secret a page says that it can prove itself.
@@ -103,21 +101,21 @@ pub struct Hello {
 
 impl Hello {
     /// None for a message that is no greeting.
-    pub fn of(message: &Map<String, Value>) -> Option<Self> {
-        let text = |name: &str| message.get(name).and_then(Value::as_str);
+    pub fn of(message: &Object) -> Option<Self> {
+        let text = |name: &str| message.get(name).and_then(Json::text);
         let by = match text("by")? {
             "code" => By::Code,
             "key" => By::Key,
             _ => return None,
         };
         let n = text("n").filter(|n| is_written(n) && text("type") == Some("hello"))?.to_string();
-        Some(Self { by, n, link: message.get("link")?.as_i64()? })
+        Some(Self { by, n, link: message.get("link")?.whole()? })
     }
 }
 
 /// The proof in a page's answer to the greeting; None for a message that is no such answer.
-pub fn proof_in(message: &Map<String, Value>) -> Option<&str> {
-    let text = |name: &str| message.get(name).and_then(Value::as_str);
+pub fn proof_in(message: &Object) -> Option<&str> {
+    let text = |name: &str| message.get(name).and_then(Json::text);
     text("proof").filter(|proof| is_written(proof) && text("type") == Some("proof"))
 }
 
@@ -128,7 +126,7 @@ pub enum Told {
     Joined,
     /// Its connection has ended, and no other came.
     Gone,
-    View(Value),
+    View(Json),
     /// The last view still holds.
     Same,
     /// No game is shared there.
@@ -172,8 +170,8 @@ impl Page {
     }
 
     /// Sends a message, or with None ends the connection after those that wait. False when too many wait already: the connection is then cut.
-    fn put(&self, message: Option<&Value>) -> bool {
-        let full = matches!(self.messages.try_send(message.map(Value::to_string)), Err(TrySendError::Full(_)));
+    fn put(&self, message: Option<&Json>) -> bool {
+        let full = matches!(self.messages.try_send(message.map(Json::written)), Err(TrySendError::Full(_)));
         if full {
             self.wire.cut();
         }
@@ -264,9 +262,9 @@ impl PageLink {
     }
 
     /// Hands a display's message to the page, if there is one. Never waits.
-    pub fn send(&self, message: &Value) {
+    pub fn send(&self, message: &Json) {
         let page = held(&self.link.state).current.clone();
-        if page.is_some_and(|page| !page.put(Some(&json!({"type": "send", "message": message})))) {
+        if page.is_some_and(|page| !page.put(Some(&saying("send").with("message", message.clone()).into()))) {
             self.link.once.say("the page takes no messages any more, so its connection ends");
         }
     }
@@ -384,7 +382,7 @@ impl Link {
         // Without a secret the greeting looks the same, and no proof can be right: nobody learns whether a page ever joined, or a code waits.
         let secret = self.secret(hello.by).map_or_else(random, Ok).ok()?;
         let proof = |word| proof(&secret, word, &self.address, self.port, &hello.n, &m);
-        reading.wire.text(json!({"type": "hello", "link": LINK, "m": m, "proof": proof("overlay")}).to_string()).ok()?;
+        reading.wire.text(Json::from(saying("hello").with("link", LINK).with("m", m.as_str()).with("proof", proof("overlay"))).written()).ok()?;
         let answer = next(reading)?;
         if !sha256::same(proof_in(&answer)?.as_bytes(), proof("page").as_bytes()) {
             self.once.say("a connection was refused: its proof was wrong");
@@ -419,8 +417,8 @@ impl Link {
         }
         state.unproved.remove(&number);
         wire.stays();
-        page.put(Some(&json!({"type": "joined", "leafpeek": env!("CARGO_PKG_VERSION")})));
-        if let Some(before) = state.current.replace(Arc::clone(&page)).filter(|before| before.put(Some(&json!({"type": "replaced"})))) {
+        page.put(Some(&saying("joined").with("leafpeek", env!("CARGO_PKG_VERSION")).into()));
+        if let Some(before) = state.current.replace(Arc::clone(&page)).filter(|before| before.put(Some(&saying("replaced").into()))) {
             before.put(None);
         }
         (state.tell)(Told::Joined);
@@ -436,7 +434,7 @@ impl Link {
             if !state.current.as_ref().is_some_and(|current| Arc::ptr_eq(current, page)) {
                 continue; // another page took over: this one is only being told so
             }
-            match message.get("type").and_then(Value::as_str) {
+            match message.get("type").and_then(Json::text) {
                 Some("view") => match message.remove("view").filter(fits) {
                     Some(view) => (state.tell)(Told::View(view)),
                     None => self.once.say("a view was passed over: its size or its number of plugins cannot be right"),
@@ -457,8 +455,13 @@ impl Link {
     }
 }
 
+/// A message of this type.
+fn saying(what: &str) -> Object {
+    Object::new().with("type", what)
+}
+
 /// The next message, or None for anything that is not one, and for the end.
-fn next(reading: &mut Reading) -> Option<Map<String, Value>> {
+fn next(reading: &mut Reading) -> Option<Object> {
     match reading.next() {
         Heard::Text(text) => message(&text),
         Heard::Bytes | Heard::Ended => None,

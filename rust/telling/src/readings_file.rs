@@ -4,8 +4,7 @@
 //! Other players' words are left out as text (design section 14.5): the picture beside the file shows them, but a picture is never committed whole,
 //! while text is easy to paste by mistake.
 
-use python::json::{Json, Object};
-use types::ReadArea;
+use types::{Json, Object, ReadArea};
 
 const FORMAT: i64 = 1;
 /// The values' fields that hold other players' words. Any new reader of another player's text adds its fields here; the player's own name, gains and
@@ -91,8 +90,7 @@ pub fn readings_file(kept: &Kept, about: &str, readers: &[&str], created: &str, 
         let others = [("reason".to_string(), text(area.reason)), ("scale".to_string(), Json::Whole(area.scale))];
         Json::Object(numbers.into_iter().chain(others).collect())
     };
-    let accepted =
-        |one: &Accepted| object([("value", withhold(one.name, &one.value)), ("seconds_old", hundredths(kept.time - one.read_at)), ("visible", Json::Truth(one.visible))]);
+    let accepted = |one: &Accepted| object([("value", withhold(one.name, &one.value)), ("seconds_old", hundredths(kept.time - one.read_at)), ("visible", Json::Bool(one.visible))]);
     object([
         ("format", Json::Whole(FORMAT)),
         ("about", text(about)),
@@ -118,7 +116,7 @@ fn withhold(name: &str, value: &Json) -> Json {
     let mut object = object.clone();
     for field in fields {
         if object.get(field).is_some_and(|value| *value != Json::Null) {
-            object.set(field, text("withheld"));
+            object.set(*field, text("withheld"));
         }
     }
     Json::Object(object)
@@ -127,7 +125,7 @@ fn withhold(name: &str, value: &Json) -> Json {
 /// Of what a plugin says only the fields below, each only where its value is of the kind given there: no text that a plugin made gets through, so no
 /// other player's name can. `at`, when it saw what it speaks of, becomes `seconds_old`: below 0 for a newer picture.
 fn said(said: &Json, taken: f64) -> Json {
-    let mut found = Object::default();
+    let mut found = Object::new();
     if let Some(at) = said.get("at").and_then(Json::number).filter(|at| at.abs() < 1e12) {
         found.set("seconds_old", hundredths(taken - at));
     }
@@ -144,7 +142,7 @@ type Fits = fn(&Json) -> bool;
 /// What a report takes from a plugin, and what each value must be.
 const SAID: [(&str, Fits); 7] = [
     ("reason", |value| value.text().is_some_and(|value| REASONS.contains(&value))),
-    ("stats_read", |value| matches!(value, Json::Truth(_))),
+    ("stats_read", |value| matches!(value, Json::Bool(_))),
     ("mouse", |value| matches!(value.text(), Some("hand" | "box" | "edge"))),
     ("page", is_page),
     ("rows_in_question", are_rows),

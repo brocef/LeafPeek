@@ -37,8 +37,6 @@ r-efi = "Brought by tungstenite, through getrandom: for computers without an ope
 rand = "Brought by tungstenite: random numbers"
 rand_core = "Brought by tungstenite, through rand: what makers of random numbers have in common"
 sha1 = "Brought by tungstenite: the checksum in the answer to a browser that WebSocket asks for"
-thiserror = "Brought by tungstenite: its error texts"
-thiserror-impl = "Brought by tungstenite, through thiserror: writes code while building"
 typenum = "Brought by tungstenite, through sha1: numbers known while building"
 # Brought by serde and serde_json
 itoa = "Brought by serde_json: writes whole numbers"
@@ -64,6 +62,8 @@ rsqlite-vfs = "Brought by rusqlite, in a browser alone: SQLite's files in memory
 shlex = "Brought by rusqlite, through cc: takes a command line apart while building"
 smallvec = "Brought by rusqlite: short lists"
 sqlite-wasm-rs = "Brought by rusqlite, in a browser alone: SQLite built for WebAssembly"
+thiserror = "Brought by tungstenite, and by rusqlite in a browser alone: writes code for errors while building"
+thiserror-impl = "Brought by thiserror: the part that writes the code"
 vcpkg = "Brought by rusqlite: finds an installed SQLite on Windows while building, which LeafPeek does not use"
 
 [network]

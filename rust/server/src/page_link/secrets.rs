@@ -1,18 +1,17 @@
 //! What the overlay and a page know that nobody else does: the one-time code, the lasting keys and their file, and the proofs.
 //! Part of `page_link`: a person reviews each change to this file.
 
-use std::collections::{BTreeMap, HashSet};
-use std::fs::{self, OpenOptions};
-use std::io::{self, ErrorKind, Write};
+use std::collections::HashSet;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
+use files::{Files, reason};
 use host::given::{Level, Log, say};
-use serde::Serialize;
-use serde_json::Value;
+use types::{Json, Object};
 
-use crate::{json, sha256};
+use crate::sha256;
 
 /// The first line under every proof. The greetings and the proofs stay the same for every number of the connection.
 const MARK: &str = "leafpeek-overlay-1";
@@ -114,48 +113,43 @@ impl Once {
     }
 }
 
-/// What the system says of an error, without its number.
-pub(super) fn reason(error: &io::Error) -> String {
-    let text = error.to_string();
-    text.split_once(" (os error ").map_or(text.as_str(), |(reason, _)| reason).to_string()
-}
-
 /// The lasting keys in `overlay-page.json`, one for each page's address.
 pub struct Keys {
+    files: Arc<dyn Files>,
     file: PathBuf,
     once: Once,
 }
 
 impl Keys {
-    pub fn new(folder: &Path, log: Log) -> Self {
-        Self { file: folder.join(FILE), once: Once::new(log) }
+    pub fn new(files: Arc<dyn Files>, folder: &Path, log: Log) -> Self {
+        Self { files, file: folder.join(FILE), once: Once::new(log) }
     }
 
     /// Deletes what an overlay that was stopped while it wrote the file left beside it, since keys stand in that too. Only for whoever has the port,
     /// so that no other overlay is writing.
     pub fn tidy(&self) {
-        let Some(files) = self.file.parent().and_then(|folder| fs::read_dir(folder).ok()) else { return };
-        for file in files.flatten().filter(|file| file.file_name().to_str().is_some_and(is_left)) {
-            let _ = fs::remove_file(file.path()); // one that cannot be deleted is tried again at the next start
+        let Some(files) = self.file.parent().and_then(|folder| self.files.list(folder).ok()) else { return };
+        for file in files.iter().filter(|file| file.file_name().and_then(|name| name.to_str()).is_some_and(is_left)) {
+            let _ = self.files.remove(file); // one that cannot be deleted is tried again at the next start
         }
     }
 
     /// The error is that of a file which is there and cannot be read, so that `put` never writes over the keys of other pages.
-    fn read(&self) -> io::Result<BTreeMap<String, String>> {
-        let found = match fs::read(&self.file) {
-            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(BTreeMap::new()),
-            found => json::read(&found?),
+    fn read(&self) -> io::Result<Object> {
+        let found = match self.files.read(&self.file) {
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Object::new()),
+            found => String::from_utf8(found?).ok().and_then(|text| Json::parse(&text).ok()),
         };
         if found.is_none() {
             self.once.say(format!("{FILE} cannot be read, so the pages in it are not known any more")); // whoever joined before joins anew
         }
-        let Some(Value::Object(found)) = found else { return Ok(BTreeMap::new()) };
-        Ok(found.into_iter().filter_map(|(address, key)| Some((address, key.as_str().filter(|key| is_written(key))?.to_string()))).collect())
+        let Some(Json::Object(found)) = found else { return Ok(Object::new()) };
+        Ok(found.into_iter().filter(|(_, key)| key.text().is_some_and(is_written)).collect())
     }
 
     pub fn get(&self, address: &str) -> Option<Secret> {
         match self.read() {
-            Ok(keys) => keys.get(address).and_then(|key| read_back(key)),
+            Ok(keys) => keys.get(address).and_then(Json::text).and_then(read_back),
             Err(error) => {
                 self.once.say(format!("{FILE} cannot be read: {}", reason(&error)));
                 None
@@ -166,10 +160,9 @@ impl Keys {
     /// The error says that it could not be saved; the file is then as it was.
     pub fn put(&self, address: &str, key: &str) -> io::Result<()> {
         let mut keys = self.read()?;
-        keys.insert(address.to_string(), key.to_string());
-        let mut text = Vec::new();
-        keys.serialize(&mut serde_json::Serializer::with_formatter(&mut text, serde_json::ser::PrettyFormatter::with_indent(b" ")))?;
-        write_private(&self.file, &text)
+        keys.set(address, key);
+        let lines: Vec<_> = keys.into_iter().map(|(address, key)| format!(" {}: {}", Json::from(address).written(), key.written())).collect();
+        write_private(&*self.files, &self.file, format!("{{\n{}\n}}", lines.join(",\n")).as_bytes())
     }
 }
 
@@ -181,17 +174,13 @@ fn is_left(name: &str) -> bool {
 
 /// Writes a file that only the player can read (where a system has such modes; on Windows it lies in the player's own folder). It is made under a
 /// random name and then renamed, so that nobody finds it half written, or with an older file's mode.
-pub fn write_private(file: &Path, content: &[u8]) -> io::Result<()> {
+pub fn write_private(files: &dyn Files, file: &Path, content: &[u8]) -> io::Result<()> {
     let (Some(folder), Some(name)) = (file.parent(), file.file_name().and_then(|name| name.to_str())) else { return Err(ErrorKind::InvalidInput.into()) };
-    fs::create_dir_all(folder)?;
+    files.make_folders(folder)?;
     let temporary = folder.join(format!(".{name}.{}.tmp", sha256::hex(random()?.first_chunk::<8>().map_or(&[], |some| &some[..]))));
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let done = options.open(&temporary).and_then(|mut out| out.write_all(content)).and_then(|()| fs::rename(&temporary, file));
+    let done = files.write_new_private(&temporary, content).and_then(|()| files.replace(&temporary, file));
     if done.is_err() {
-        let _ = fs::remove_file(&temporary); // the first error is the one to tell
+        let _ = files.remove(&temporary); // the first error is the one to tell
     }
     done
 }

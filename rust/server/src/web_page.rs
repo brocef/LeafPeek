@@ -4,17 +4,14 @@
 //! No other web site can use it through your browser: every request must name one of the server's own addresses, and a message must come from the
 //! server's own page (`quiet_server::own_host`, `own_post`). That is asked before anything else.
 
-use std::collections::BTreeMap;
 use std::io;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde::Deserialize;
-use serde_json::Value;
+use types::{Json, Object};
 
 use crate::http::{Answer, Request, TEXT};
-use crate::json;
 use crate::quiet_server::{NOT_FOUND, Place, Site, own_host, own_post, who};
 
 /// The build's list of its files, written last by the build.
@@ -46,7 +43,7 @@ pub enum Refused {
 
 /// What the page needs of the host.
 pub trait Host: Send + Sync {
-    fn view(&self) -> Value;
+    fn view(&self) -> Json;
 
     /// An icon's file, or None when this version of it is not here.
     fn icon(&self, item: u64, version: &str) -> Option<Arc<[u8]>>;
@@ -54,17 +51,17 @@ pub trait Host: Send + Sync {
     /// The page of a plugin; None for a name that is no plugin's.
     fn page(&self, plugin: &str) -> Option<Page>;
 
-    fn send(&self, message: Value) -> Result<(), Refused>;
+    fn send(&self, message: Json) -> Result<(), Refused>;
 }
 
 /// LeafPeek's own controls, where the program has them. `here`: whether the page is on this computer, which alone may use them.
 pub trait Controls: Send + Sync {
-    fn view(&self, here: bool) -> Value;
+    fn view(&self, here: bool) -> Json;
 
-    fn ask(&self, message: Value, here: bool) -> Result<(), Refused>;
+    fn ask(&self, message: Json, here: bool) -> Result<(), Refused>;
 
     /// Hands on a message for the host, unless LeafPeek is shutting down.
-    fn pass_on(&self, host: &dyn Host, message: Value) -> Result<(), Refused>;
+    fn pass_on(&self, host: &dyn Host, message: Json) -> Result<(), Refused>;
 }
 
 pub struct WebPage {
@@ -107,10 +104,10 @@ impl WebPage {
 
     fn view(&self, here: bool) -> Answer {
         let mut view = self.host.view();
-        if let (Some(controls), Value::Object(view)) = (&self.controls, &mut view) {
-            view.insert("controls".to_string(), controls.view(here));
+        if let (Some(controls), Json::Object(view)) = (&self.controls, &mut view) {
+            view.set("controls", controls.view(here));
         }
-        Answer::new(200, view.to_string(), JSON)
+        Answer::new(200, view.written(), JSON)
     }
 
     /// An icon, or 404 for anything but the address of one that is here. A changed icon has another address, so a browser may keep this one for good.
@@ -130,7 +127,7 @@ impl WebPage {
     fn app_file(&self, path: &str, needed: bool) -> Answer {
         let missing = || Answer::new(500, MISSING, TEXT);
         let Some(outputs) = outputs(&self.app) else { return missing() };
-        if !outputs.contains_key(path) {
+        if !outputs.has(path) {
             return if needed { missing() } else { Answer::empty(404) };
         }
         if !is_inside(&self.app, path) {
@@ -151,7 +148,7 @@ impl WebPage {
 
     fn post(&self, request: &Request, here: bool, body: &mut dyn FnMut(usize) -> io::Result<Vec<u8>>) -> io::Result<Answer> {
         let message = match length(request.header("Content-Length")) {
-            Some(length) => json::read(&body(length)?),
+            Some(length) => Json::parse_bytes(&body(length)?).ok(),
             None => None, // unread, so that nothing waits for a body that does not come
         };
         Ok(match message.map_or(Err(Refused::NotUnderstood), |message| self.take(message, here)) {
@@ -161,10 +158,10 @@ impl WebPage {
         })
     }
 
-    fn take(&self, message: Value, here: bool) -> Result<(), Refused> {
+    fn take(&self, message: Json, here: bool) -> Result<(), Refused> {
         match &self.controls {
             None => self.host.send(message),
-            Some(controls) if message.get("type").and_then(Value::as_str) == Some("control") => controls.ask(message, here),
+            Some(controls) if message.get("type").and_then(Json::text) == Some("control") => controls.ask(message, here),
             Some(controls) => controls.pass_on(&*self.host, message),
         }
     }
@@ -187,16 +184,10 @@ fn icon_asked(path: &str) -> Option<(u64, &str)> {
 }
 
 /// The build's files, by their paths below `app`; None when the list is missing, cannot be read, or is no such list.
-fn outputs(app: &Path) -> Option<BTreeMap<String, String>> {
-    #[derive(Deserialize)]
-    struct Record {
-        outputs: BTreeMap<String, String>,
-    }
-    let list = std::fs::read(app.join(RECORD)).ok()?;
-    if list.trim_ascii_start().first() != Some(&b'{') {
-        return None; // serde would take a list with one thing in it as well
-    }
-    serde_json::from_slice(&list).ok().map(|record: Record| record.outputs)
+fn outputs(app: &Path) -> Option<Object> {
+    let record = Json::parse(&std::fs::read_to_string(app.join(RECORD)).ok()?).ok()?;
+    let outputs = record.get("outputs")?.object()?;
+    outputs.iter().all(|(_, hashed)| matches!(hashed, Json::Text(_) | Json::HalfLetter(_))).then(|| outputs.clone())
 }
 
 /// Whether a listed path names a file inside `app`: relative, with no `..`, `.` or empty part, no backslash and no colon (on Windows `C:` names a drive,
