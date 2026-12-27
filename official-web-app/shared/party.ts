@@ -9,7 +9,7 @@ export const PARTY = {
   /** For how long a party lasts, and after how much silence a member is out. */
   minutes: 90, silent: 15,
   /** Requests of one account on a day, and of all accounts in this many days. From `noNew` on no new party is made, so that those going on can end. */
-  accountADay: 1000, site: 150_000, noNew: 135_000, days: 30,
+  accountADay: 1000, site: 100_000, noNew: 90_000, days: 30,
   /** Characters of a name. */
   name: 20,
   most: 9999,

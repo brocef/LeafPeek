@@ -146,7 +146,9 @@ class Listed:
             other = next((k for k in range(both) if not fits(old[k], view[k])), both)
             again = self._page == page  # the picture before showed this page too, so a row can only have been put up after the others
             if page.first or len(old) < len(view) + AT_ONCE and any(map(alone, range(both))) or again and other == both < len(view):
-                found = [*rows[:at], *(after(old[k] if k < other else None, row) for k, row in enumerate(view))]
+                # On a page that is shorter now a row moved up from below the one taken out, so one that does not read is known only above a row that still stands in its place
+                stand = other if len(view) >= len(old) else max((k for k in range(other) if alone(k)), default=0)
+                found = [*rows[:at], *(after(old[k] if k < other and (row is not None or k < stand) else None, row) for k, row in enumerate(view))]
         return found, len(view)
 
     def _gather(self, picture: Sequence[Row | None], page: Page, fits: Callable, after: Callable) -> int:

@@ -2,7 +2,7 @@
 
 `ShopSlots._another` (`leafpeek/helpers/shop_slots.py`) takes a page not seen before for the same page of another list when more than half of its rows that are alone of their kind are on a page known already. A last page with one row, like one of the first page, is always taken so. Everything known of the list is then forgotten at every look at that page, the number of pages too.
 
-**What the player notices:** in a shop with 13 or more rows and such a last page, the rows of the middle page have no number in the Debugger, a hover's check there is not kept for its slot, and since 27 December 2026 no sale on that page is counted.
+**What the player notices:** in a shop with 13 or more rows and such a last page, the rows of the middle page have no number in the Debugger, and since 27 December 2026 no sale on that page is counted.
 
 **Wanted:** the page counts as another list's only when nothing else explains it as well. A page that shows as many rows as the one it is like, each at the same place, is one; a single row on a last page is hardly that.
 

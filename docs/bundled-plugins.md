@@ -144,4 +144,4 @@ Total Glowing Dust: at least 25, not all of it new
 - **A party ends** after 90 minutes, or when the last member leaves. Whoever made it can close joining. If your page is silent for 15 minutes, you are out and can join again.
 - **When the game ends or its window closes,** share it again within 15 minutes, and you are still in.
 - **A number is what each player's LeafPeek says.** Nobody can check it.
-- **It is free for all, and small:** the site has room for about 7 parties a day. When that is used up the page says so, and your own count goes on.
+- **It is free for all, and small:** the site has room for about 4 parties a day. When that is used up the page says so, and your own count goes on.

@@ -132,14 +132,23 @@ Decided by the owner on 2026-12-23: LeafPeek's overlay, a program on the player'
 - **A code never hides a connection that works.** The player can put it away, whether it waits or has failed.
 - **It may send a click on a plugin's button, the start and stop of a plugin, and the text size.** The library drops all else.
 
-**The joining code** comes in the address, as `#/overlay/<code>`, once.
+**The joining code** comes in the address, as `#/overlay/<code>`, once, or the player pastes the address that the overlay printed into the field on the page `#/overlay`.
 
 - **The first script of each page that `app/layout.tsx` draws takes it out** (`app/early.ts`), before the page is drawn. A script of the build would be too late: Next.js reads the address as it starts and writes it back.
-- **A code that is pasted into an open page** is taken by the library's `takeCodes` (`app/overlay-code.ts`), on each of these pages.
+- **A code that comes into the address of an open page** is taken by the library's `takeCodes` (`app/overlay-code.ts`), on each of these pages.
 - **It lies in the page's memory alone,** until the overlay has taken it.
-- **Whoever is not signed in** is sent to the sign-in page, and the browser takes what stands behind `#` along. So the code is taken out there too, and dropped, and the page says to sign in first and then to open the address once more. The overlay's code is not used up by that.
-- **While the sign-in is away** the code is dropped as well, and the page says to open the address once more when the site works again (`app/OverlayWaits.tsx`).
+- **Whoever is not signed in** is sent to the sign-in page, and the browser takes what stands behind `#` along. So the code is taken out there too, and dropped, and the page says to paste the address in the browser that shares the game, or here after signing in. The overlay's code is not used up by that. The page that asks a new account to agree says the same.
+  There is no button to join on these pages: tabs of one browser share the sign-in, so this is most likely not the browser that shares.
+- **While the sign-in is away** the code is dropped as well, and the page says to paste the address when the site works again (`app/OverlayWaits.tsx`).
 - **A browser that cannot share the game** drops it too, and the page names Chrome and Edge.
+
+**The field for the address** (`Address` in `OverlayPage.tsx`, `connectWith` in `overlay.ts`) is for whoever shares the game in another browser than the one that the overlay opens, which is the computer's usual one.
+
+- **It is there whenever this page is not joined** and a new address could help. Its button connects in the same press, so that the browser may ask.
+- **Only this site's own address with a code is taken.** Spaces and line breaks are left out, since a narrow window can break the line. All else is refused in the page.
+- **The browser alone holds what stands in it,** and it is emptied at the press. React does not know the text, since it would write it into the page's HTML. The field has no name, so no form can send it, and spelling check
+  and the memory for forms are off.
+- **A short code was decided against:** the overlay sends its proof first, so another program on the computer could try every short code against it.
 
 **The key** (`overlay-key.ts`) lies in `localStorage` as `leafpeek-overlay`.
 
@@ -150,7 +159,7 @@ Decided by the owner on 2026-12-23: LeafPeek's overlay, a program on the player'
 
 **The page `#/overlay`** says how the overlay is started, with this site's own address in the line, how it stands with it, and what helps. The texts are in `overlay-words.ts`, and most of what went wrong is told in the library's words.
 
-- **The line ends in `--join` as long as this browser has no key,** and when the overlay does not know the key: only then does an overlay that has a key of its own make a new code.
+- **The line ends in `--join` as long as this browser has no key,** and from when the overlay has refused the key until it takes one: only then does an overlay that has a key of its own make a new code. `refused` in `overlay.ts` remembers it, since the player closes the overlay in between.
 - **It names the program by its place in LeafPeek's folder,** since a new window does not know `leafpeek` alone. A test compares it with the README.
 - **The strip has one line,** only while the page reads, when this browser is joined and something is wrong that the player can mend. An overlay that does not run is nothing wrong.
 
@@ -353,11 +362,11 @@ Up to 4 players see how many of a party quest's items each of them holds. The pa
 - **After 15 minutes without a word to the site the page says itself that the player is out,** also when it was refused (403, 429) and asks no more.
 - **The looks at the game are the page's clock,** since browsers slow the timers of a page behind the game.
 
-**The budget** is 150,000 requests in 30 days for all, 1,000 a day for an account. Vercel's free plan pauses the whole site past a limit, so this feature must stop before it does.
+**The budget** is 100,000 requests in 30 days for all, 1,000 a day for an account. Vercel's free plan pauses the whole site past a limit, so this feature must stop before it does.
 
 - **One statement checks and counts,** for the account and for the site. Of many at the same moment it lets no more through than are left. The count stays when the request is then refused for what stands in it. Not counted is what is refused before it is looked at (403, 409, 413, 415), and "Leave" of an account that has still to agree to the terms, of which no row may stay.
 - **What an account sends beyond its day is not counted,** else one account could close the feature for all. When the site has none left, the account's own count still goes up by one.
-- **From 135,000 on no party is made,** so that those going on can end. "Leave" is never refused. No other address looks at the budget.
+- **From 90,000 on no party is made,** so that those going on can end. "Leave" is never refused. No other address looks at the budget.
 - **A request gives up after 1.5 seconds,** the renewal of the sign-in in `proxy.ts` included, since a run costs memory for as long as it waits. Postgres gets the same limit for every question, the counting one too, so that none goes on and holds the process's only connection. A renewal that is cut off is made up for by the next request.
 - **After a 429 the page asks nothing until a press.** After a failure it waits 15, 30, then 60 seconds.
 

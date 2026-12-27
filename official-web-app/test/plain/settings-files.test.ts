@@ -13,7 +13,7 @@ import { Program, runFile } from "../program.ts";
 
 const REPOSITORY = fileURLToPath(new URL("../../../", import.meta.url));
 const APP = join(REPOSITORY, "official-web-app");
-const git = (...args: string[]) => execFileSync("git", ["-C", REPOSITORY, ...args], { encoding: "utf8" }).split("\0").filter(Boolean);
+const git = (...args: string[]) => execFileSync("git", ["-C", REPOSITORY, ...args], { encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
 const tracked = () => git("ls-files", "-z").filter((path) => /(^|\/)\.env[^/]*$/.test(path));
 const template = (environment: string) => readFileSync(join(APP, `settings/env.${environment}.local`), "utf8");
 
