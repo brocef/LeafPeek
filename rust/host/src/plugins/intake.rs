@@ -7,6 +7,7 @@
 //! without end from taking the computer from the engine (design section 12.5).
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use types::Json;
 
@@ -54,6 +55,10 @@ pub(super) struct Shared {
     work: f64,
     /// The step's `now` at the last renewal.
     renewed_at: Option<f64>,
+    /// Over the run.
+    lines_read: usize,
+    /// It has taken a drawing and is checking it.
+    checking: bool,
     /// Drawings replaced in the box before they were checked, over the run.
     pub dropped: usize,
 }
@@ -105,6 +110,13 @@ impl Intake {
         self.changed.wait_while(locked(&self.shared), |shared| !test(shared)).unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// For comparing hosts: waits until the plugin has written so many lines over the run and the newest drawing among them is checked, at most so many seconds.
+    pub fn answered(&self, lines: usize, longest: f64) -> bool {
+        let longest = Duration::try_from_secs_f64(longest).unwrap_or(Duration::MAX);
+        let waiting = |shared: &mut Shared| shared.lines_read < lines || shared.newest.is_some() || shared.checking;
+        !waiting(&mut self.changed.wait_timeout_while(locked(&self.shared), longest, waiting).unwrap_or_else(PoisonError::into_inner).0)
+    }
+
     /// The host has stepped, at `now` on its clock: renews the limits, unless the work since the last renewal took more than `MOST_SHARE` of the time
     /// since then; a later step renews them then. It never waits.
     pub fn stepped(&self, now: f64) {
@@ -142,6 +154,7 @@ impl Intake {
             let mut shared = locked(&self.shared);
             shared.work += spent + dropping;
             shared.lines_left -= 1;
+            shared.lines_read += 1;
             shared.bytes_left -= (line.len() + dropped) as i64;
             if let (true, Ok(message)) = (draws, message) {
                 if shared.newest.replace(message).is_some() {
@@ -184,6 +197,7 @@ impl Intake {
             }
             let Some(message) = shared.newest.take() else { return false };
             shared.checks_left = shared.checks_left.saturating_sub(1);
+            shared.checking = true;
             message
         };
         let start = (self.clock)();
@@ -194,6 +208,7 @@ impl Intake {
         let news = {
             let mut shared = locked(&self.shared);
             shared.work += (self.clock)() - start;
+            shared.checking = false;
             match drawing {
                 Ok(drawing) => {
                     (shared.drawing, shared.refused) = (Arc::new(drawing), String::new());
@@ -202,6 +217,7 @@ impl Intake {
                 Err(why) => self.refusal(&mut shared, &why),
             }
         };
+        self.changed.notify_all(); // for who waits in `answered`
         self.tell(news);
         true
     }

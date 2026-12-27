@@ -243,6 +243,11 @@ pub fn name_in(area: View, mut told: Option<&mut Vec<(usize, &'static str)>>, kn
     Ok(None)
 }
 
+crate::constants::constants! {
+    "descriptions:UNDER_GLOW" => UNDER_GLOW,
+    "descriptions:BELOW_LETTERS" => BELOW_LETTERS,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

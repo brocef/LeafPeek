@@ -23,6 +23,9 @@ pub fn answer(function: &str, given: &Arguments) -> Option<Result<Value, String>
     match function {
         "described" => Some(asked(given, |context| Ok(described(context)))),
         "in_exact_colours" => Some(given.whole("off").and_then(|off| asked(given, |context| Ok(Array::from_pixels(&proof::in_exact_colours(context.whole, off)).written())))),
+        "dots" => Some(asked(given, |context| Ok(json!(descriptions::dots(context.whole, context.browser))))),
+        "line_boxes" => Some(asked(given, |context| Ok(json!(proof::white_line_boxes(context.whole, context.browser))))),
+        "box_touches_edge" => Some(edge(given)),
         "why_no_line" => Some(analysed(given, |pixels, analysis, letters| {
             let line = descriptions::why_no_line(pixels, &analysis.readings, &analysis.areas, letters).map_err(|fault| fault.0.to_owned())?;
             Ok(line.map_or_else(|why| json!(why), |(ink, text)| json!([Array::from_marks(&ink).written(), text])))
@@ -35,6 +38,13 @@ pub fn answer(function: &str, given: &Arguments) -> Option<Result<Value, String>
         "candidates" => Some(given.get("text", |text| Some(json!(descriptions::candidates(text.as_str()?))))),
         _ => None,
     }
+}
+
+fn edge(given: &Arguments) -> Result<Value, String> {
+    let at = given.get("at", |at| serde_json::from_value::<(usize, usize)>(at.clone()).ok())?;
+    let after = given.get("after", |after| serde_json::from_value::<Option<usize>>(after.clone()).ok())?;
+    let known = given.truth("known")?;
+    asked(given, |context| Ok(json!(proof::box_touches_edge(context.whole, at, after, known, context.browser))))
 }
 
 fn value_box(one: &ValueBox) -> Value {

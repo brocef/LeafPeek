@@ -319,3 +319,227 @@ impl Run for Running {
         thread::Builder::new().name(name).spawn(work).ok()
     }
 }
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    use super::*;
+    use crate::given::{CoreLog, Line};
+    use crate::settings::Value;
+
+    /// Seconds after which a test fails: nothing here takes a tenth of it.
+    const PATIENCE: f64 = 20.0;
+
+    #[derive(Default)]
+    struct Told(Mutex<Vec<String>>);
+
+    impl CoreLog for Told {
+        fn take(&self, line: Line) {
+            locked(&self.0).push(line.text);
+        }
+    }
+
+    impl PluginLog for Told {
+        fn line(&self, text: &str, _theirs: bool, cut: bool) {
+            locked(&self.0).push(if cut { format!("{} cut at {}", text.get(..5).unwrap_or(text), text.len()) } else { text.to_string() });
+        }
+        fn path(&self) -> PathBuf {
+            PathBuf::new()
+        }
+        fn close(&self) {}
+    }
+
+    struct Tried {
+        folder: PathBuf,
+        log: Arc<Told>,
+        core: Arc<Told>,
+        run: Result<Arc<dyn Run>, String>,
+    }
+
+    impl Drop for Tried {
+        fn drop(&mut self) {
+            if let Ok(run) = &self.run {
+                run.end(0.0);
+            }
+            let _ = std::fs::remove_dir_all(&self.folder);
+        }
+    }
+
+    impl Tried {
+        /// A run of these words, in a folder of its own. `clock` is what it takes for the time.
+        fn new(command: &[&str], clock: Clock) -> Self {
+            static NUMBER: AtomicU64 = AtomicU64::new(0);
+            let folder = std::env::temp_dir().join(format!("leafpeek-host-{}-{}", std::process::id(), NUMBER.fetch_add(1, Ordering::Relaxed)));
+            let (log, core) = (Arc::new(Told::default()), Arc::new(Told::default()));
+            let core_log: Log = core.clone();
+            let _ = std::fs::create_dir_all(folder.join("one"));
+            let mut manifest = Manifest::of(b"title: One\ncommand: [x]", &folder.join("one"), Path::new("python"), &core_log).ok();
+            if let Some(manifest) = &mut manifest {
+                manifest.command = command.iter().map(|&word| word.to_string()).collect();
+            }
+            let programs =
+                Programs { processes: Arc::new(mac::posix::PosixProcesses), files: Arc::new(files::Disk), environment: std::env::vars_os().collect(), own: Arc::new(|_| None) };
+            let data = folder.join("data").join("one");
+            let run = manifest.ok_or("no manifest".to_string()).and_then(|manifest| {
+                programs.start(Start {
+                    manifest: &manifest,
+                    data_folder: &data,
+                    settings: vec![("rows".to_string(), Value::Whole(7.into()))],
+                    log: Some(log.clone()),
+                    started: &|| log.line("started", false, false),
+                    tasks_folder: None,
+                    on_collect: Arc::new(|_| ()),
+                    pictures_from: Some("mac".to_string()),
+                    hide: None,
+                    core_log,
+                    clock,
+                })
+            });
+            Self { folder, log, core, run }
+        }
+
+        /// A shell that runs this script.
+        fn script(script: &str) -> Self {
+            Self::new(&["/bin/sh", "-c", script], real())
+        }
+
+        fn run(&self) -> &Arc<dyn Run> {
+            match &self.run {
+                Ok(run) => run,
+                Err(why) => unreachable!("{why}"),
+            }
+        }
+
+        /// What the plugin wrote on standard error, once that is closed.
+        fn log(&self) -> Vec<String> {
+            assert!(self.run().output_ended(PATIENCE));
+            locked(&self.log.0).clone()
+        }
+
+        /// Steps until its last drawing, or refusal, is this one.
+        fn shows(&self, data: &str) {
+            let begun = std::time::Instant::now();
+            let mut now = 0.0;
+            while self.run().intake().drawing().data != Json::from(data) && !self.run().intake().refused().contains(data) {
+                assert!(begun.elapsed().as_secs_f64() < PATIENCE, "never {data}: {:?}", self.run().intake().refused());
+                now += 100.0;
+                self.run().stepped(now);
+                thread::yield_now();
+            }
+        }
+    }
+
+    fn real() -> Clock {
+        let begun = std::time::Instant::now();
+        Arc::new(move || begun.elapsed().as_secs_f64())
+    }
+
+    const DRAW: &str = r#"draw() { echo "{\"type\": \"draw\", \"shapes\": [], \"panel\": [], \"data\": \"$1\"}"; }; "#;
+
+    #[test]
+    fn a_plugin_is_greeted_draws_is_told_goodbye_and_ends_by_itself() {
+        let tried = Tried::script(&format!("{DRAW} read hello; echo \"$hello\" >&2; draw first; read bye; echo \"$bye $PYTHONUTF8 ${{PWD##*/}}\" >&2; exit 3"));
+        tried.shows("first");
+        assert!(tried.run().running() && !tried.run().stuck());
+        tried.run().ask_to_end();
+        assert!(!tried.run().end(PATIENCE));
+        assert_eq!(tried.run().how_it_ended(), "stopped with exit code 3");
+        let folder = tried.folder.join("data").join("one");
+        let hello = format!(r#"| {{"type": "hello", "protocol": 1, "leafpeek": "{VERSION}", "data_folder": "{}", "settings": {{"rows": 7}}}}"#, folder.display());
+        assert_eq!(tried.log(), ["started".to_string(), hello, r#"| {"type": "goodbye"} 1 one"#.to_string()]);
+        assert!(folder.is_dir());
+    }
+
+    #[test]
+    fn a_program_that_does_not_end_is_ended_with_what_it_started() {
+        let tried = Tried::script(&format!("{DRAW} trap '' TERM; sleep 1000 & draw $!; while :; do sleep 1000; done"));
+        let begun = std::time::Instant::now();
+        let child = loop {
+            tried.run().stepped(begun.elapsed().as_secs_f64() * 1000.0);
+            if let Json::Text(child) = &tried.run().intake().drawing().data {
+                break child.clone();
+            }
+            assert!(begun.elapsed().as_secs_f64() < PATIENCE);
+            thread::yield_now();
+        };
+        assert!(tried.run().end(0.0));
+        assert_eq!(tried.run().how_it_ended(), "ended by signal 9");
+        // Its child held its output open, so that this ends only once the child is gone too
+        assert!(tried.run().output_ended(PATIENCE), "{child} still runs");
+        assert!(locked(&tried.core.0).is_empty(), "{:?}", locked(&tried.core.0));
+    }
+
+    #[test]
+    fn a_long_line_on_standard_error_is_cut_and_a_silenced_run_says_nothing_more() {
+        let tried = Tried::script(
+            "head -c 8000 /dev/zero | tr '\\0' a >&2; echo >&2; head -c 20000 /dev/zero | tr '\\0' b >&2; echo >&2; printf 'x\\377y\\r\\n' >&2; echo {; read hello; read more; echo late >&2",
+        );
+        tried.shows("not readable");
+        while tried.log.0.lock().map_or(0, |told| told.len()) < 4 {
+            thread::yield_now();
+        }
+        tried.run().silence();
+        tried.run().ask_to_end();
+        assert!(!tried.run().end(PATIENCE));
+        assert_eq!(tried.log(), ["started", "| aaa cut at 8002", "| bbb cut at 8002", "| x\u{fffd}y"]);
+    }
+
+    #[test]
+    fn a_line_that_is_too_long_is_refused_and_the_next_one_is_read() {
+        let tried = Tried::script(&format!("{DRAW} read hello; head -c 3500000 /dev/zero | tr '\\0' a; echo; read go; draw after; read bye"));
+        tried.shows("too long");
+        tried.run().send(&send::click("go"));
+        tried.shows("after");
+        assert_eq!(tried.run().intake().refused(), "");
+        assert_eq!(locked(&tried.core.0).len(), 1);
+    }
+
+    #[test]
+    fn of_a_flood_of_drawings_the_newest_is_shown() {
+        let tried = Tried::script(&format!("{DRAW} read hello; n=0; while [ $n -lt 3000 ]; do n=$((n+1)); draw $n; done; read bye"));
+        tried.shows("3000");
+        tried.run().ask_to_end();
+        assert!(!tried.run().end(PATIENCE));
+        assert!(locked(&tried.core.0).iter().any(|line| line.contains("that a newer one replaced")));
+    }
+
+    #[test]
+    fn a_drawing_that_was_written_just_before_the_end_is_still_checked() {
+        let tried = Tried::script(&format!("{DRAW} draw last"));
+        tried.run().stepped(1.0);
+        drop(tried.run().output_ended(PATIENCE));
+        tried.shows("last");
+    }
+
+    #[test]
+    fn a_plugin_that_reads_nothing_hangs_after_ten_seconds() {
+        let now = Arc::new(Mutex::new(0.0));
+        let clock = now.clone();
+        let tried = Tried::new(&["/bin/sh", "-c", "while :; do sleep 1000; done"], Arc::new(move || *locked(&clock)));
+        let long = "x".repeat(2_000_000); // more than any pipe holds
+        tried.run().send(&send::click(&long));
+        tried.run().send(&send::click(&long));
+        let begun = std::time::Instant::now();
+        while tried.run().waiting() > 1 {
+            assert!(begun.elapsed().as_secs_f64() < PATIENCE);
+            thread::yield_now();
+        }
+        assert!(!tried.run().stuck());
+        *locked(&now) = 10.0;
+        assert!(!tried.run().stuck());
+        *locked(&now) = 10.5;
+        while !tried.run().stuck() {
+            assert!(begun.elapsed().as_secs_f64() < PATIENCE);
+            thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn a_program_that_is_not_there_is_named() {
+        let tried = Tried::new(&["/no/such/program"], real());
+        assert_eq!(tried.run.as_ref().err().map(String::as_str), Some("[Errno 2] No such file or directory: '/no/such/program'"));
+        assert!(locked(&tried.log.0).is_empty());
+    }
+}

@@ -260,6 +260,7 @@ version = "0.4.0-dev"
 dependencies = [
  "leafpeek-files",
  "leafpeek-picture",
+ "leafpeek-python",
  "leafpeek-reader",
  "leafpeek-system",
  "leafpeek-types",
@@ -305,6 +306,9 @@ version = "0.4.0-dev"
 dependencies = [
  "leafpeek-engine",
  "leafpeek-files",
+ "leafpeek-frames",
+ "leafpeek-mac",
+ "leafpeek-picture",
  "leafpeek-plugin",
  "leafpeek-python",
  "leafpeek-reader",
@@ -457,6 +461,7 @@ dependencies = [
  "leafpeek-picture",
  "leafpeek-plugin",
  "leafpeek-reader",
+ "leafpeek-system",
  "leafpeek-tracker",
  "leafpeek-types",
  "miniz_oxide 0.9.1",
