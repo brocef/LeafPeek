@@ -323,7 +323,8 @@ def page(files: dict[str, str | None], checking: bool, steps: list[list[Any]]) -
                         answer = f"ValueError: {error}"
                 if isinstance(answer, str) and answer.startswith("{"):
                     answer = json.loads(answer)
-                    answer["view"] = answer["view"] and json.loads(answer["view"])
+                    if "view" in answer:
+                        answer["view"] = answer["view"] and json.loads(answer["view"])
                 files_now = sorted([str(path.relative_to(top / "host")), path.stat().st_size if path.suffix == ".yaml" else 0] for path in (top / "host").rglob("*") if path.is_file())
                 outcome.append({"answer": answer, "console": list(console), "heard": list(HEARD), "files": files_now})
                 console.clear()
@@ -345,6 +346,8 @@ SEEN = ["picture", [1024, 768], 90, "level-40", 1]
 NEXT = ["picture", [1024, 768], 90, "level-41", 1]
 PAGES: dict[str, tuple[bool, list[list[Any]]]] = {
     "a share": (False, [["step"], SHARED, SEEN, ["again"], ["again"], ["step"], NEXT, ["later", 12], ["step"], ["later", 1], ["again"], ["share_over"], ["again"], ["later", 6], ["step"], ["step"], SHARED, SEEN, ["close"], ["close"]]),
+    "what may be shown": (False, [["showable"], SHARED, SEEN, ["showable"], ["picture", [1024, 768], 90, "level-40", 2], ["showable"], ["picture", [1024, 768], 90, None, 1], ["showable"], ["picture", [64, 48], 0, None, 1], ["showable"], SEEN, ["bytes", 7, 1, 2], ["showable"], ["again"], ["showable"], SEEN, ["showable"],
+                                  ["shared_from", "Edge 140 on Win32", "window"], ["showable"], SEEN, ["showable"], ["share_over"], ["showable"]]),
     "twice as large": (False, [SHARED, ["picture", [1024, 768], 90, "level-40", 2], ["again"], ["picture", [1024, 768], 90, "level-41", 1]]),
     "from Windows": (False, [["shared_from", "Edge 140 on Win32", "monitor"], SEEN, ["shared_from", "Firefox", None], ["again"], SEEN, ["shared_from", "", "a tab"], NEXT]),
     "nothing to read": (False, [SHARED, ["picture", [64, 48], 0, None, 1], ["picture", [1024, 768], 0, None, 1], ["again"]]),
