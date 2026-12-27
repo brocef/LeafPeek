@@ -29,7 +29,6 @@ import json
 import math
 import os
 import random
-import re
 import sqlite3
 import subprocess
 import sys
@@ -70,10 +69,10 @@ def few(one: Any) -> Any:
 
 def listing(one: Mapping[str, Any]) -> Line:
     """A listing, a piece that was sold, or a line of the page's tables."""
-    found = {name: its for name, its in one.items() if name not in ("check", "checks")}
+    found = {name: its for name, its in one.items() if name not in ("check", "checks") and not ("check" in one and name == "alike")}
     if "check" in one:
         found["check"] = check(one["check"])
-    if "checks" in one:
+    if "checks" in one and "check" not in one:
         found["checks"] = [[check(its), slot] for its, slot in one["checks"]]
     return found
 
@@ -139,6 +138,9 @@ ASKED: dict[str, tuple[Any, Callable[[Any], Any]]] = {  # where it is, and the f
 }
 
 
+ALWAYS = ("counts", "listing_count", "last_seen", "worlds", "worlds_of", "newest_world")  # what the clock does not change
+
+
 class Run:
     """What one store of a test was asked."""
 
@@ -146,6 +148,7 @@ class Run:
         self.its, self.steps, self.pages, self.ended = its, [], [], False
         self.read_only = bool(getattr(its, "read_only_file", False))
         self.known, self.head, self.wrote, self.seen = {}, None, None, None
+        self.told: set[str] = set()  # the questions that every drawing asks, since the last change: once is enough
 
     def database(self) -> None:
         """The first time: what the store has. Later: what is another since."""
@@ -159,6 +162,7 @@ class Run:
             after = evenings.contents(db)
             if changed := evenings.changes(self.known, after):
                 self.steps.append({"at": self.its.clock(), "rows": changed})
+                self.told.clear()
             self.known = after
         self.seen = seen
         wrote = {"changes": self.its.changes, "sellers": dict(self.its._written), "last": [[seller, last, sorted(self.its._names[seller])] for seller, last in self.its._last.items()], "mine": sorted(self.its._mine)}
@@ -167,8 +171,8 @@ class Run:
         self.wrote = wrote
 
     def ready(self) -> bool:
-        """Whether the database can be asked, and the test left everything of the store as it is."""
-        if self.its.unread is not None or self.its._awaited is not None or any(name in vars(self.its) for name in ("_ask", "ask", "listings", "sales", "sold", "counts", "items", "_db_real")):
+        """Whether the database can be asked, and the test left everything of the store and of LeafPeek as it is."""
+        if patched() or self.its.unread is not None or self.its._awaited is not None or any(name in vars(self.its) for name in ("_ask", "ask", "listings", "sales", "sold", "counts", "items", "_db_real")):
             self.ended = True
         if not self.ended:
             try:
@@ -184,6 +188,20 @@ class Run:
         self.pages.append((its, [None, False]))
         self.steps.append({"at": its.clock(), "page": len(self.pages) - 1, "new": {name: getattr(its, name) for name in ("asked", "kind", "first", "newest", "opened", "last")}})
         return len(self.pages) - 1
+
+
+PARTS = store, store.Store, prices, page, page.Page, verdict, scrolling, groups
+AS_IT_IS: list[dict[str, Any]] = []
+
+
+def own(part: Any) -> dict[str, Any]:
+    """The names in a module or class, without those that Python keeps there for itself."""
+    return {name: one for name, one in vars(part).items() if not name.startswith("__")}
+
+
+def patched() -> bool:
+    """Whether a test put something of its own in the place of a function or a number."""
+    return any(len(now := own(part)) != len(known) or any(known.get(name) is not one for name, one in now.items()) for part, known in zip(PARTS, AS_IT_IS))
 
 
 class Listener:
@@ -250,7 +268,10 @@ def _asked(name: str) -> Any:
                 run.steps.append({"at": at, "ask": name, "given": plain(arguments), "answer": raised(error)})
             raise
         if good:
-            run.steps.append({"at": at, "ask": name, "given": plain(arguments), "answer": json.loads(json.dumps(form(found)))})
+            step = {"ask": name, "given": plain(arguments), "answer": json.loads(json.dumps(form(found)))}
+            if name not in ALWAYS or json.dumps(step) not in run.told:
+                run.steps.append({"at": at, **step})
+                run.told.add(json.dumps(step))
         return found
     return hear
 
@@ -409,6 +430,7 @@ def listen() -> None:
         found.read_only_file = True
         return found
     store.Store.read_only = classmethod(read_only)
+    AS_IT_IS[:] = [own(part) for part in PARTS]
 
 
 # --- Made cases ---
@@ -535,7 +557,8 @@ def opened(name: str, data: bytes) -> Line:
         path.write_bytes(data)
         only_read = _read_only(path)
         its, notice = store.Store.opened(path)
-        answer = {"notice": re.sub(r"damaged-\S+?(?=\W*$|[ ;])", "KEPT", notice), "until": its.until, "stocked": sorted(map(list, its.stocked), key=json.dumps), "tables": evenings.contents(its._db),
+        its._db.text_factory = lambda text: text.decode(errors="replace")  # a text that is none is told too
+        answer = {"notice": notice, "until": its.until, "stocked": sorted(map(list, its.stocked), key=json.dumps), "tables": evenings.contents(its._db),
                   "schema": [list(one) for one in its._db.execute("select type, name, sql from sqlite_master where name not like 'sqlite_%' order by name")],
                   "files": len(list(Path(folder).iterdir()))}
         its.close()
@@ -546,7 +569,7 @@ def _read_only(path: Path) -> Any:
     try:
         its = store.Store.read_only(path)
     except Exception as error:
-        return [type(error).__name__, str(error).replace(str(path), "PATH")]
+        return ["Missing" if isinstance(error, FileNotFoundError) else type(error).__name__, str(error).replace(str(path), "PATH")]
     try:
         return list(its.counts())
     except Exception as error:
@@ -575,7 +598,10 @@ def pytest_runtest_teardown(item: Any) -> None:
         runs = [run for run in LISTENER.runs if run.head is not None and any("ask" in step or "answer" in step for step in run.steps)]
         for number, run in enumerate(runs[:most], 1):
             for line in ({"run": f"{name} ({number})", **run.head}, *run.steps):
-                file.write(text(line))
+                try:
+                    file.write(text(line).encode().decode())
+                except UnicodeEncodeError:  # half a sign, which no program can send: Rust has no such text
+                    break
         for line in list(LISTENER.functions.values())[:most * 5]:
             file.write(text(line))
     LISTENER.runs.clear()
