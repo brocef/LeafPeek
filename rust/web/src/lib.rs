@@ -11,4 +11,4 @@ mod exports;
 pub mod proof;
 mod reading;
 
-pub use reading::{Form, How, Reader};
+pub use reading::{Form, How, Reader, panels_named};
