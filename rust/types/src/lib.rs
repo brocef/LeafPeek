@@ -7,10 +7,12 @@
 mod bits;
 mod channel;
 mod inventory;
+mod player_shop;
 mod readings;
 mod shop;
 
 pub use channel::ChannelWindow;
 pub use inventory::{Inventory, Slot};
+pub use player_shop::{PlayerShop, PlayerShopRow};
 pub use readings::{Analysis, Fact, Place, ReadArea, Reading, Unread, UnreadPart, Value};
 pub use shop::{Shop, ShopItem};

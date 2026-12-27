@@ -128,6 +128,8 @@ pub fn constant(name: &str) -> Option<Vec<Part>> {
         crate::status_bar::constants(),
         crate::shop::constants(),
         crate::shop_rows::constants(),
+        crate::player_shop::constants(),
+        crate::shop_bar::constants(),
         crate::slots::constants(),
         crate::pointer::constants(),
         crate::inventory::constants(),
