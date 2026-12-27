@@ -247,3 +247,33 @@ pub fn near_line_boxes(pixels: View) -> Option<Vec<(usize, usize)>> {
 pub(super) fn is_line_white(pixel: [u8; 3], browser: bool) -> bool {
     if browser { fits(pixel, &N_LINE) } else { pixel == WHITE }
 }
+
+fn all_of(ink: Ink) -> ([u8; 3], f32, u8, u8) {
+    (ink.colour, ink.light, ink.channel, u8::from(ink.redder))
+}
+
+crate::constants::constants! {
+    "descriptions:N_WHITE" => all_of(N_WHITE),
+    "descriptions:N_CREAM" => all_of(N_CREAM),
+    "descriptions:N_ORANGE" => all_of(N_ORANGE),
+    "descriptions:N_MORE" => all_of(N_MORE),
+    "descriptions:N_WHITE_UNDER_GLOW" => all_of(N_WHITE_UNDER_GLOW),
+    "descriptions:N_ORANGE_UNDER_GLOW" => all_of(N_ORANGE_UNDER_GLOW),
+    "descriptions:N_GREY" => all_of(N_GREY),
+    "descriptions:N_CAN" => all_of(N_CAN),
+    "descriptions:N_CANNOT" => all_of(N_CANNOT),
+    "descriptions:N_LINE" => all_of(N_LINE),
+    "descriptions:N_ANY_CAN" => all_of(N_ANY_CAN),
+    "descriptions:N_ANY_CANNOT" => all_of(N_ANY_CANNOT),
+    "descriptions:RED_CHANNEL" => RED_CHANNEL,
+    "descriptions:RED_LIGHT" => RED_LIGHT,
+    "descriptions:SENDER_LIGHT" => SENDER_LIGHT,
+    "descriptions:N_DOT" => all_of(N_DOT),
+    "descriptions:DOT_BLUER" => DOT_BLUER,
+    "descriptions:AROUND_DOT" => AROUND_DOT,
+    "descriptions:FEWEST_AROUND" => FEWEST_AROUND,
+    "descriptions:DOT_MARGIN" => DOT_MARGIN,
+    "descriptions:DOT_TINT" => DOT_TINT,
+    "descriptions:NEAR_TINT" => NEAR_TINT,
+    "descriptions:AFTER_TINT" => AFTER_TINT,
+}
