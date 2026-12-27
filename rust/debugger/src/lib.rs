@@ -53,9 +53,15 @@ const KINDS: [&str; 14] = [
 enum Item {
     Shape(Shape),
     /// A line of the panel.
-    Row { text: String, colour: &'static str },
+    Row {
+        text: String,
+        colour: &'static str,
+    },
     /// A line of the panel on parts that do not read, with what it is about, if LeafPeek need not say it too.
-    Explains { text: String, of: Vec<About> },
+    Explains {
+        text: String,
+        of: Vec<About>,
+    },
 }
 
 /// What a display hides or shows together.
@@ -87,12 +93,15 @@ impl From<Group> for Drawn<()> {
     }
 }
 
+/// How a label is made from its values.
+type Words = fn(&[&Json]) -> String;
+
 /// What is printed above a reader's area: the values that it uses, how far above in fixed pixels and in lines of text, and how it is made from them.
 struct Label {
     values: &'static [&'static str],
     fixed: f64,
     lines: f64,
-    text: fn(&[&Json]) -> String,
+    text: Words,
 }
 
 /// Values with something between each two.
@@ -113,7 +122,7 @@ fn map_label(values: &[&Json]) -> String {
 
 /// The label of a reader's area. The name is below the job in the game, so both are printed above the job. Follows `LABELS`.
 fn label_of(reader: &str) -> Option<Label> {
-    let (values, fixed, lines, text): (&[&str], f64, f64, fn(&[&Json]) -> String) = match reader {
+    let (values, fixed, lines, text): (&[&str], f64, f64, Words) = match reader {
         "level_badge" => (&["level"], 0.0, 1.0, |values| joined(values, "")),
         "name_text" => (&["character_name"], 14.0, 1.0, |values| joined(values, "")),
         "job_text" => (&["job"], 0.0, 2.0, |values| joined(values, "")),
@@ -135,9 +144,7 @@ fn boxes(state: &State) -> Vec<Group> {
     let named = |name: &str| ITEMS.contains(&name) && state.unread.iter().any(|one| one.reader == name && drawable(one.place).is_some());
     // "not_needed": LeafPeek did not read it, only before the first picture after the Debugger was turned on. Each item, and each part that does not
     // read, has an outline of its own.
-    let own = |(name, area): &(&str, &Area)| {
-        area.reason != "not_needed" && !(ITEMS.contains(name) && area.reason.is_empty()) && !SAME_PLACE.contains(name) && !named(name)
-    };
+    let own = |(name, area): &(&str, &Area)| area.reason != "not_needed" && !(ITEMS.contains(name) && area.reason.is_empty()) && !SAME_PLACE.contains(name) && !named(name);
     state.areas.iter().filter(own).map(|(name, area)| Group { items: area_box(state, name, area), name: group_of(name) }).collect()
 }
 

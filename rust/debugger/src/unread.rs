@@ -337,7 +337,7 @@ pub fn boxes(state: &State) -> Vec<Edges> {
     let scale = area.scale as f64;
     let ends = |number| {
         let of_line = |(one, place): (&Unread, (f64, f64, f64, f64))| Some(place.1 + (count(one, "lines")? - count(one, "line")? + 1) as f64 * PITCH * scale);
-        its().filter(|(one, _)| box_of(one) == Some(number)).filter_map(of_line).last()
+        its().filter(|(one, _)| box_of(one) == Some(number)).filter_map(of_line).next_back()
     };
     let equipment = |number| its().any(|(one, _)| one.part != "name" && box_of(one) == Some(number));
     let of_entry = |one: &Json| {

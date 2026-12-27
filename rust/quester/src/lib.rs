@@ -19,8 +19,7 @@ const COUPON: i64 = 4_001_001;
 const PASS: i64 = 4_001_002;
 /// The items that a quest asks for, with their names in the game.
 const ITEMS: [(i64, &str); 3] = [(DUST, "Glowing Dust"), (COUPON, "Coupon"), (PASS, "Pass")];
-const WHERE: [&str; 2] =
-    ["Forgotten Hollow's party quest: The Dimlit Path (Glowing Dust)", "Kerning City's party quest: the first and the last stage (Coupon and Pass)"];
+const WHERE: [&str; 2] = ["Forgotten Hollow's party quest: The Dimlit Path (Glowing Dust)", "Kerning City's party quest: the first and the last stage (Coupon and Pass)"];
 /// Seconds after which the card asks to open the tab again.
 const RENEW: f64 = 60.0;
 /// Seconds within which a number that has just gone out of sight shows no age yet.

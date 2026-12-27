@@ -8,9 +8,7 @@ use crate::geometry::{Edges, edges};
 use crate::items::{LEFT, PAST_THE_END, RED, REMEMBERED, drawn, group_of, items};
 use crate::memory::Remembered;
 use crate::shapes::{Outline, Shape};
-use crate::unread::{
-    MOST_DRAWN, MOST_LETTERS, ShopRow, beside, boxes, details, drawable, fact_number, in_panel, listed, picture_end, row_words, rows_beside, said, texts, within,
-};
+use crate::unread::{MOST_DRAWN, MOST_LETTERS, ShopRow, beside, boxes, details, drawable, fact_number, in_panel, listed, picture_end, row_words, rows_beside, said, texts, within};
 use crate::words::age;
 use crate::{Group, Item};
 

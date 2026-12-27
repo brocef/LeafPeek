@@ -143,7 +143,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         given = unpacked(&given);
         let rust = send(&given).map(|sent| sent.last().map_or(Json::Null, |rust| plain(rust, false)));
         let why = if let Some(python) = python.get("sha256").and_then(Json::text) {
-            rust.and_then(|rust| if checksum(&rust) == python { Ok(None) } else { Ok(Some(format!("the checksums differ; Rust {}", rust.written()))) })
+            rust.map(|rust| (checksum(&rust) != python).then(|| format!("the checksums differ; Rust {}", rust.written())))
         } else {
             if !python.is_null() {
                 answer = changed(&answer, python)?;
