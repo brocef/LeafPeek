@@ -6,6 +6,7 @@ pub mod cash_shop;
 pub mod change_channel;
 mod constants;
 pub mod display_mode;
+pub mod descriptions;
 mod exp_need;
 pub mod gain_messages;
 pub mod inventory;
