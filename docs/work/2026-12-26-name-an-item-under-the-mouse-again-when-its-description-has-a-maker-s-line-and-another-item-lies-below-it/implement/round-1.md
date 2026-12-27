@@ -26,7 +26,7 @@ Names right, of 231 places in each case. The description is a recorded one, past
 
 - **Main and the new code give the same both ways,** together and first.
 - **Also swept:** an item that took another one's place under the hand, and a tab opened under the hand. Both give 97 now.
-- **Wrong names now and on main: none,** in any picture of any case. 0.2.0 gave some in 13 of the 22 rows of the sweep.
+- **Wrong names now and on main: none,** in any picture of any case. 0.2.0 gave some in 14 of the 22 rows of the sweep.
 - **The 10 places still missing in the first row** all have a closed hand, which can carry an item and leaves nothing of the slot certain.
 - **The main numbers differ from the request's 110,** since here the description's box is drawn too and the picture is one that two items share.
 
