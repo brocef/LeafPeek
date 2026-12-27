@@ -592,7 +592,7 @@ def record_tests(words: list[str], most: int, file: Path, branches: bool = False
     with tempfile.TemporaryDirectory(dir=os.environ.get("LEAFPEEK_TEST_TEMP")) as folder:
         path = os.pathsep.join([str(ROOT / "tools"), str(ROOT)])
         asked = {RECORDING: folder, MOST: str(most), "PYTHONPATH": path} | ({BRANCHES: "1"} if branches else {})
-        subprocess.run([sys.executable, "-m", "pytest", "-q", "-m", "not owner_data", "-p", "answers_market_visits", *given], cwd=ROOT, env=os.environ | asked, check=False)
+        subprocess.run([sys.executable, "-m", "pytest", "-q", "-n", "4", "-m", "not owner_data", "-p", "answers_market_visits", *given], cwd=ROOT, env=os.environ | asked, check=False)
         with file.open("w", encoding="utf-8") as out:
             out.write(json.dumps({"book": "market-visits", "format": FORMAT}) + "\n")
             for one in sorted(Path(folder).glob("*.jsonl")):
