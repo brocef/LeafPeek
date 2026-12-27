@@ -186,9 +186,12 @@ fn side(window: View, side: Side, among: Option<Category>, over: Option<View<1>>
     Ok((found, covered))
 }
 
+/// A row that was read, or None, and what `Shop::covered` says of it.
+type Row = (Option<ShopItem>, Option<bool>);
+
 /// The row in this part of the window, without its place, and what `Shop::covered` says of it; or None where the list has ended. `over`: where the
 /// pointer's hand is over the part. Follows `_row`.
-fn read_row(given: View, side: Side, among: Option<Category>, over: Option<View<1>>, context: &Context) -> Result<Option<(Option<ShopItem>, Option<bool>)>, Fault> {
+fn read_row(given: View, side: Side, among: Option<Category>, over: Option<View<1>>, context: &Context) -> Result<Option<Row>, Fault> {
     let browser = context.browser;
     let exact = if browser { Some(snapped(given, &COLOURS, NEAR)) } else { None };
     let part = exact.as_ref().map_or(given, |exact| exact.view());
