@@ -231,10 +231,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
+name = "leafpeek-debugger"
+version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-helpers",
+ "leafpeek-plugin",
+ "leafpeek-python",
+ "leafpeek-types",
+]
+
+[[package]]
 name = "leafpeek-dev"
 version = "0.4.0-dev"
 dependencies = [
- "leafpeek-engine",
+ "leafpeek-debugger",
  "leafpeek-files",
  "leafpeek-host",
  "leafpeek-mac",
@@ -242,6 +252,7 @@ dependencies = [
  "leafpeek-picture",
  "leafpeek-plugin",
  "leafpeek-python",
+ "leafpeek-quester",
  "leafpeek-reader",
  "leafpeek-server",
  "leafpeek-system",
@@ -308,7 +319,6 @@ dependencies = [
  "leafpeek-engine",
  "leafpeek-files",
  "leafpeek-frames",
- "leafpeek-helpers",
  "leafpeek-mac",
  "leafpeek-picture",
  "leafpeek-plugin",
@@ -350,7 +360,6 @@ version = "0.4.0-dev"
 dependencies = [
  "leafpeek-files",
  "leafpeek-helpers",
- "leafpeek-look",
  "leafpeek-plugin",
  "leafpeek-python",
  "leafpeek-reader",
@@ -390,6 +399,16 @@ version = "0.4.0-dev"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "leafpeek-quester"
+version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-plugin",
+ "leafpeek-python",
+ "leafpeek-reader",
+ "leafpeek-types",
 ]
 
 [[package]]
@@ -438,13 +457,6 @@ dependencies = [
 [[package]]
 name = "leafpeek-tracker"
 version = "0.4.0-dev"
-dependencies = [
- "leafpeek-files",
- "leafpeek-helpers",
- "leafpeek-plugin",
- "leafpeek-reader",
- "leafpeek-types",
-]
 
 [[package]]
 name = "leafpeek-types"

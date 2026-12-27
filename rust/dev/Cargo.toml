@@ -11,6 +11,8 @@ workspace = true
 [dependencies]
 commands.workspace = true
 engine.workspace = true
+debugger.workspace = true
+files.workspace = true
 market = { path = "../market", package = "leafpeek-market", features = ["proof"] }
 miniz_oxide.workspace = true
 files.workspace = true
@@ -18,6 +20,8 @@ host.workspace = true
 mac.workspace = true
 system.workspace = true
 plugin.workspace = true
+host.workspace = true
+quester.workspace = true
 types.workspace = true
 picture.workspace = true
 png.workspace = true
