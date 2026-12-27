@@ -44,12 +44,22 @@ impl TextBox {
     }
 }
 
+/// How a row lies in the picture that it is told from.
+#[derive(Debug, Clone, Copy)]
+pub struct Layout {
+    pub text: TextBox,
+    /// Its lines of text: the name and the price.
+    pub lines: [Line; 2],
+    /// The whole row, which begins with its item's slot.
+    pub place: Area,
+}
+
 /// True when something certainly lies over the row, false when it is certainly in plain view, None when neither is certain.
 ///
-/// `window` has its own colours. `known` says which pixels of `text.part()` have a colour that the row itself can have there. `unread` are those of
-/// the row's `lines` that could not be read. `place` is the whole row, and `over` where the pointer's hand is over the window. Follows `covered`.
-pub fn covered(window: View, text: TextBox, known: View<1>, lines: &[Line], unread: &[Line], place: Area, over: Option<View<1>>, browser: bool) -> Option<bool> {
-    let (part, width) = (text.part(), text.width);
+/// `window` has its own colours. `known` says which pixels of the row's `text.part()` have a colour that the row itself can have there. `unread` are
+/// those of its lines that could not be read, and `over` is where the pointer's hand is over the window. Follows `covered`.
+pub fn covered(window: View, row: &Layout, known: View<1>, unread: &[Line], over: Option<View<1>>, browser: bool) -> Option<bool> {
+    let (part, width, place) = (row.text.part(), row.text.width, row.place);
     let seen = window.cut(part);
     let size = (HEIGHT, part.width);
     if (seen.height(), seen.width()) != size || (known.height(), known.width()) != size {
@@ -81,9 +91,10 @@ pub fn covered(window: View, text: TextBox, known: View<1>, lines: &[Line], unre
         let reaches_out = every.any(|(row, column)| odd(row, column) && patches.at(row, column).is_some_and(|patch| outside.contains(&patch)));
         return reaches_out.then_some(true);
     }
+    let all = row.lines;
     let changed_outside = every.clone().any(|(row, column)| gap(row, column) && unknown(row, column));
     let under_hand = over.is_some_and(|over| over.cut(place).rows().flatten().any(|pixel| pixel[0] != 0));
-    if changed_outside || under_hand || every.any(|(row, column)| in_lines(lines, row, column) && !is(known, row, column)) {
+    if changed_outside || under_hand || every.any(|(row, column)| in_lines(&all, row, column) && !is(known, row, column)) {
         return None;
     }
     if !EMPTY_LINES.iter().all(|row| (0..width.saturating_sub(2)).all(|column| is(known, *row, column))) {

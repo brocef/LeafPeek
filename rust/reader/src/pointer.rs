@@ -4,9 +4,10 @@
 //! Python counts with correlations and Fourier transforms, and asks a slower test where a count is too near a limit to be sure. Here pixels are
 //! counted one by one, so every count is exact and one test decides. That gives the same hands.
 
+use std::cell::LazyCell;
 use std::sync::LazyLock;
 
-use picture::{Area, Bits, Grid, Mask, Pixels, Shape, View, count, dilated, marked};
+use picture::{Area, Bits, Counted, Grid, Mask, Pixels, Shape, Test, View, count, dilated, marked, places_holding};
 
 use crate::kept;
 use crate::panels::{Context, Fault};
@@ -23,6 +24,8 @@ const HAND_SEEN: u32 = 8;
 /// In a browser's pictures a pixel fits when each channel is at most this far from the form's. There 3/4 of a form's pixels must fit, and 1/4 of its
 /// black outline: a flat pale area is near enough to the hand's light colours, but has no outline.
 const NEAR_HAND_PICTURE: u8 = 24;
+const HAND_SHARE: f64 = 0.75;
+const OUTLINE_SHARE: f64 = 0.25;
 /// A browser's outline pixels in the first, rough test: every channel at most this.
 const DARK_LIMIT: u8 = 2 * NEAR_HAND_PICTURE;
 const BLACK: [u8; 3] = [0; 3];
@@ -55,61 +58,18 @@ struct Form {
     solid: Vec<(usize, usize, [u8; 3])>,
     /// Those in the hand's own colours. Others, such as the greys of the small mouse that the game draws over two forms, are common in the game's
     /// windows, so they count only in the full comparison.
-    own: Part,
-    outline: Part,
+    own: Shape,
+    outline: Shape,
     white: Shape,
-    every: Inside,
+    every: Shape,
     /// Whether something is drawn over the hand. Such a form is not looked for in a browser's pictures: the free form finds that hand too.
     covered: bool,
-}
-
-/// Some pixels of a form, and how many of them lie inside an area.
-struct Part {
-    shape: Shape,
-    inside: Inside,
-}
-
-/// How many pixels of a part lie above and left of each corner, from which the number in any rectangle follows at once. It takes the place of Python's
-/// `_inside`, which counts the pixels inside an area for each place.
-struct Inside(Grid<u32>);
-
-impl Inside {
-    fn new(mask: &Mask) -> Self {
-        let mut sums = Grid::filled(SIZE + 1, SIZE + 1, 0);
-        let mut above = vec![0; SIZE + 1];
-        for (row, pixels) in mask.view().rows().enumerate() {
-            let mut so_far = 0;
-            for (sum, pixel) in above.iter_mut().skip(1).zip(pixels) {
-                so_far += u32::from(pixel[0] != 0);
-                *sum += so_far;
-            }
-            sums.row_mut(row + 1).copy_from_slice(&above);
-        }
-        Self(sums)
-    }
-
-    /// How many lie inside an area of this height and width with the form at a place, which is counted from `OUT` above and left of the area.
-    fn count(&self, (row, column): (usize, usize), (height, width): (usize, usize)) -> u32 {
-        let (y0, y1) = shown(row, height);
-        let (x0, x1) = shown(column, width);
-        let sum = |y: usize, x: usize| self.0.at(y, x).unwrap_or(0);
-        sum(y1, x1) + sum(y0, x0) - sum(y0, x1) - sum(y1, x0)
-    }
-}
-
-/// Which of a form's 32 rows (or columns) lie inside an area so high (or wide), with the form at this place.
-fn shown(place: usize, length: usize) -> (usize, usize) {
-    let first = OUT.saturating_sub(place);
-    (first, (length + OUT).saturating_sub(place).clamp(first, SIZE))
 }
 
 struct Forms {
     all: Vec<Form>,
     /// The forms' own colours together.
     colours: Vec<[u8; 3]>,
-    /// The fewest pixels that a place must hold for any form to fit there: `Fewest` for areas of 32 x 32 and larger.
-    exact: Fewest,
-    near: Fewest,
 }
 
 static FORMS: LazyLock<Forms> = LazyLock::new(|| {
@@ -117,8 +77,7 @@ static FORMS: LazyLock<Forms> = LazyLock::new(|| {
     let mut colours: Vec<_> = all.iter().flat_map(|form| form.solid.iter().map(|(_, _, colour)| *colour)).filter(is_own).collect();
     colours.sort_unstable();
     colours.dedup();
-    let (exact, near) = (Fewest::exact(&all, (SIZE, SIZE)), Fewest::near(&all, (SIZE, SIZE)));
-    Forms { all, colours, exact, near }
+    Forms { all, colours }
 });
 
 fn is_own(colour: &[u8; 3]) -> bool {
@@ -127,8 +86,7 @@ fn is_own(colour: &[u8; 3]) -> bool {
 
 impl Form {
     fn new(name: &'static str, picture: &Pixels<4>) -> Self {
-        let part = |is: &dyn Fn(&[u8; 3]) -> bool| marked(picture.view(), |[blue, green, red, solid]| *solid > 0 && is(&[*blue, *green, *red]));
-        let counted = |mask: Mask| Part { shape: Shape::new(mask.view()), inside: Inside::new(&mask) };
+        let part = |is: &dyn Fn(&[u8; 3]) -> bool| Shape::new(marked(picture.view(), |[blue, green, red, solid]| *solid > 0 && is(&[*blue, *green, *red])).view());
         let other = |colour: &[u8; 3]| !is_own(colour) && *colour != BLACK && *colour != WHITE;
         let mut solid = Vec::new();
         for (row, pixels) in picture.view().rows().enumerate() {
@@ -137,11 +95,11 @@ impl Form {
         Self {
             name,
             solid,
-            own: counted(part(&is_own)),
-            outline: counted(part(&|colour| *colour == BLACK)),
-            white: Shape::new(part(&|colour| *colour == WHITE).view()),
-            every: Inside::new(&part(&|_| true)),
-            covered: picture_any(&part(&other)),
+            own: part(&is_own),
+            outline: part(&|colour| *colour == BLACK),
+            white: part(&|colour| *colour == WHITE),
+            every: part(&|_| true),
+            covered: part(&other).pixels() > 0,
         }
     }
 
@@ -151,70 +109,6 @@ impl Form {
             let (y, x) = ((row + down).checked_sub(OUT)?, (column + right).checked_sub(OUT)?);
             Some((*colour, area.pixel(y, x)?))
         })
-    }
-
-    /// The fewest own pixels, and the fewest of the outline, that must fit in a browser's picture: 3/4 less a half of those inside, but at least
-    /// `HAND_SEEN`, and 1/4 less a half.
-    fn near_limits(&self, at: (usize, usize), size: (usize, usize)) -> (u32, u32) {
-        (three_quarters(self.own.inside.count(at, size)).max(HAND_SEEN), self.outline.inside.count(at, size).saturating_sub(2).div_ceil(4))
-    }
-}
-
-/// The smallest whole number that is at least 0.75 times this one less 0.5.
-fn three_quarters(many: u32) -> u32 {
-    (3 * many).saturating_sub(2).div_ceil(4)
-}
-
-fn picture_any(mask: &Mask) -> bool {
-    count(mask.view()) > 0
-}
-
-/// For each place of a form over an area, the fewest pixels of one or two masks that any form needs there. It depends only on how much of the
-/// 32 x 32 square is cut off, so an area of 32 x 32 has every case, and a larger one repeats the middle one.
-struct Fewest {
-    size: (usize, usize),
-    pixels: Grid<(u16, u16)>,
-}
-
-impl Fewest {
-    fn made(forms: &[Form], size: (usize, usize), needs: impl Fn(&Form, (usize, usize)) -> Option<(u32, u32)>) -> Self {
-        let pixels = Grid::made(size.0 + OUT, size.1 + OUT, |row, column| {
-            let needed = forms.iter().filter_map(|form| needs(form, (row, column)));
-            needed.fold((u16::MAX, u16::MAX), |least, (one, other)| (least.0.min(one as u16), least.1.min(other as u16)))
-        });
-        Self { size, pixels }
-    }
-
-    /// In the game's own pictures: a form's own pixels that lie inside, where there are enough to tell.
-    fn exact(forms: &[Form], size: (usize, usize)) -> Self {
-        Self::made(forms, size, |form, at| Some((form.own.inside.count(at, size).max(HAND_SEEN), 0)))
-    }
-
-    /// In a browser's: own pixels, and pixels of the outline.
-    fn near(forms: &[Form], size: (usize, usize)) -> Self {
-        Self::made(forms, size, |form, at| (!form.covered).then(|| form.near_limits(at, size)))
-    }
-
-    /// Of `placements` along a larger area, the one along this table's where as much is cut off, at the same end.
-    fn place(length: usize, place: usize, placements: usize) -> usize {
-        let middle = placements - length - OUT; // how many more places the area has than the table
-        place.min(OUT.max(place.saturating_sub(middle)))
-    }
-
-    /// The places, row by row, where the masks' squares hold enough. `held` says how many pixels each square holds.
-    fn holding(&self, held: &Grid<u16>, other: Option<&Grid<u16>>) -> Vec<(usize, usize)> {
-        let (rows, columns) = (held.height(), held.width());
-        let mut found = Vec::new();
-        for row in 0..rows {
-            let needed = self.pixels.row(Self::place(self.size.0, row, rows));
-            let (held, other) = (held.row(row), other.map(|other| other.row(row)));
-            let enough = |column: usize, (least, less): (u16, u16)| {
-                held.get(column).is_some_and(|held| *held >= least) && other.is_none_or(|other| other.get(column).is_some_and(|other| *other >= less))
-            };
-            let its = |column: usize| needed.get(Self::place(self.size.1, column, columns)).copied().unwrap_or((u16::MAX, u16::MAX));
-            found.extend((0..columns).filter(|column| enough(*column, its(*column))).map(|column| (row, column)));
-        }
-        found
     }
 }
 
@@ -265,7 +159,7 @@ pub fn finds(area: View, context: &Context) -> Result<Vec<Placed>, Fault> {
 fn seen(placed: Placed, size: (usize, usize)) -> bool {
     let at = |start: i64, length: usize| usize::try_from(start + OUT as i64).ok().filter(|place| *place < length + OUT);
     let (Some(row), Some(column), Some(form)) = (at(placed.top, size.0), at(placed.left, size.1), FORMS.all.get(placed.form)) else { return false };
-    form.own.inside.count((row, column), size) >= HAND_SEEN
+    form.own.inside(size, row, column) >= HAND_SEEN
 }
 
 /// Whether the hand lies wholly inside the picture with every one of its pixels exactly the form's colour. Follows `_whole`.
@@ -285,23 +179,21 @@ fn placed(form: usize, (row, column): (usize, usize)) -> Placed {
     Placed { form, top: row as i64 - OUT as i64, left: column as i64 - OUT as i64 }
 }
 
-/// In the game's own pictures: every pixel of the form inside the area has exactly its colour, and at least `HAND_SEEN` of its own are inside.
+/// In the game's own pictures: every pixel of the form inside the area has exactly its colour, and at least `HAND_SEEN` of its own are inside. First
+/// come the places where all its own pixels fall on the hand's colours; those are few, and are compared in full.
 fn searched_exactly(area: View) -> Vec<Placed> {
     let forms = &*FORMS;
     let mask = marked(area, |pixel| forms.colours.contains(pixel));
     if count(mask.view()) < HAND_SEEN as usize {
         return Vec::new();
     }
-    let size = (area.height(), area.width());
-    let bits = Bits::new(mask.view(), OUT);
-    let places = with_fewest(&forms.exact, size, Fewest::exact, |fewest| fewest.holding(&bits.held(), None));
+    let mask = Bits::new(mask.view());
+    let held = mask.held();
     let mut found = Vec::new();
     for (number, form) in forms.all.iter().enumerate() {
-        let fits = |at: &(usize, usize)| {
-            let inside = form.own.inside.count(*at, size);
-            inside >= HAND_SEEN && bits.count(&form.own.shape, at.0, at.1) == inside && form.over(area, *at).all(|(its, seen)| its == seen)
-        };
-        found.extend(places.iter().filter(|at| fits(at)).map(|at| placed(number, *at)));
+        let places = places_holding([Test { mask: &mask, held: &held, shape: &form.own, share: 1.0, least: HAND_SEEN }]);
+        let places = places.iter().map(|place| (place.row, place.column));
+        found.extend(places.filter(|at| form.over(area, *at).all(|(its, seen)| its == seen)).map(|at| placed(number, at)));
     }
     found
 }
@@ -317,30 +209,24 @@ fn searched_near(area: View) -> Vec<Placed> {
         return Vec::new();
     }
     let size = (area.height(), area.width());
-    let bits = |mask: &Mask| Bits::new(mask.view(), OUT);
-    let (own, black) = (bits(&own), bits(&near(BLACK)));
-    let places = with_fewest(&forms.near, size, Fewest::near, |fewest| fewest.holding(&own.held(), Some(&black.held())));
-    if places.is_empty() {
-        return Vec::new();
-    }
-    let dark = bits(&marked(area, |pixel| pixel.iter().all(|value| *value <= DARK_LIMIT)));
-    let white = bits(&near(WHITE));
+    let (own, black) = (Bits::new(own.view()), Bits::new(near(BLACK).view()));
+    let (own_held, black_held) = (own.held(), black.held());
+    // Dark and near white pixels, for the second test. Most windows without the pointer never need them
+    let rough = LazyCell::new(|| (Bits::new(marked(area, |pixel| pixel.iter().all(|value| *value <= DARK_LIMIT)).view()), Bits::new(near(WHITE).view())));
     let mut found = Vec::new();
     for (number, form) in forms.all.iter().enumerate().filter(|(_, form)| !form.covered) {
-        for at @ (row, column) in places.iter().copied() {
-            let (least, outline) = form.near_limits(at, size);
-            let its_own = own.count(&form.own.shape, row, column);
-            if its_own < least || black.count(&form.outline.shape, row, column) < outline {
+        let outline = Test { mask: &black, held: &black_held, shape: &form.outline, share: OUTLINE_SHARE, least: 0 };
+        let its_own = Test { mask: &own, held: &own_held, shape: &form.own, share: HAND_SHARE, least: HAND_SEEN };
+        for Counted { row, column, counts: [_, its_own] } in places_holding([outline, its_own]) {
+            let every = form.every.inside(size, row, column);
+            let enough = HAND_SHARE * f64::from(every) - 0.5;
+            let roughly = its_own + rough.0.count(&form.outline, row, column) + rough.1.count(&form.white, row, column);
+            if f64::from(roughly) < enough {
                 continue;
             }
-            let every = form.every.count(at, size);
-            let roughly = its_own + dark.count(&form.outline.shape, row, column) + white.count(&form.white, row, column);
-            if roughly < three_quarters(every) {
-                continue;
-            }
-            let hits = form.over(area, at).filter(|(its, seen)| farthest(*its, *seen) <= NEAR_HAND_PICTURE).count() as u32;
-            if hits >= three_quarters(every) {
-                found.push((hits as f32 / every as f32, form.name, placed(number, at)));
+            let hits = form.over(area, (row, column)).filter(|(its, seen)| farthest(*its, *seen) <= NEAR_HAND_PICTURE).count();
+            if hits as f64 >= enough {
+                found.push((hits as f32 / every as f32, form.name, placed(number, (row, column))));
             }
         }
     }
@@ -358,9 +244,4 @@ fn best(mut left: Vec<(f32, &'static str, Placed)>) -> Vec<Placed> {
         }
     }
     found
-}
-
-/// The table for an area of this size: the one made once, or for an area less than 32 pixels high or wide one of its own.
-fn with_fewest<T>(large: &Fewest, (height, width): (usize, usize), make: fn(&[Form], (usize, usize)) -> Fewest, ask: impl Fn(&Fewest) -> T) -> T {
-    if height >= SIZE && width >= SIZE { ask(large) } else { ask(&make(&FORMS.all, (height.min(SIZE), width.min(SIZE)))) }
 }

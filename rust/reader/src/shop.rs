@@ -16,7 +16,7 @@ use crate::kept;
 use crate::names::{FONT, item_name, shop_texts};
 use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader};
 use crate::pointer;
-use crate::shop_rows::{self, Line, TextBox};
+use crate::shop_rows::{self, Layout, Line, TextBox};
 use crate::slots;
 use crate::tables::item_pictures::{FINGERPRINT, Fingerprint};
 use crate::tables::items::{self, Category, Item};
@@ -156,6 +156,7 @@ const SLOT_TOP: usize = SLOT_FIRST + shop_rows::ABOVE - FIRST;
 /// The price stands so many rows below the name, and begins so many columns after it, behind the row's small coin.
 const LINES: [Line; 2] = [Line { down: 0, right: 0 }, Line { down: 18, right: 15 }];
 const LINE_HEIGHT: usize = 11;
+const LAYOUT: Layout = Layout { text: TEXT, lines: LINES, place: Area { top: SLOT_TOP, left: 0, height: SLOT, width: TEXT.left + WIDTH } };
 /// The row's small coin, counted from the part's top and the name's left: no text, and not the row's one colour.
 const COIN_PLACE: Area = Area { top: shop_rows::ABOVE + 15, left: 0, height: 13, width: 13 };
 
@@ -368,8 +369,7 @@ fn known(part: View, browser: bool) -> Mask {
 /// What `Shop::covered` says of the row in this part of the window, which could not be read. `given` is the part before its near colours were put onto the
 /// exact ones. Any unknown colour in either line leaves the row unread. Follows `_covered`.
 fn covered(part: View, given: View, over: Option<View<1>>, browser: bool) -> Option<bool> {
-    let place = Area { top: SLOT_TOP, left: 0, height: SLOT, width: TEXT.left + WIDTH };
-    shop_rows::covered(given, TEXT, known(part, browser).view(), &LINES, &LINES, place, over, browser)
+    shop_rows::covered(given, &LAYOUT, known(part, browser).view(), &LINES, over, browser)
 }
 
 /// The window's row of tabs, in exact colours.
