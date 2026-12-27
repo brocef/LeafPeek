@@ -12,7 +12,7 @@ Gaps: The party size is not read. The compact minimap shows no name.
   not been seen. From a browser's screen sharing only at double size, and from
   Chrome on Windows only one real picture that shows a name was seen yet; it was read.
   On Windows (the windows font set) the title letters are learned from Windows titles alone, now
-  51 letters and the touching pairs Vi, VI, Wa, va, vi and ys, enough for at most 227 of the
+  51 letters and the touching pairs Vi, VI, Wa, Wi, va, vi and ys, enough for at most 228 of the
   378 titles. A title with ' * - B G O X Y Z or q, or with a V, W or v outside those pairs,
   reads as no map until a picture shows them. So does one with another pair that touches, as the
   yw of Sleepywood and the ye of Decayed Tunnel do by the measured gaps.
