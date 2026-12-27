@@ -52,7 +52,7 @@ from answers_strength import steps  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ("reader", "picture", "helpers")
-NEEDED = ("leafpeek/builtin/templates", "leafpeek/tables", "leafpeek/look", "leafpeek/reasons.yaml", "leafpeek/host/settings.yaml")  # what the packages' build.rs read beside rust/
+NEEDED = ("leafpeek",)  # what the packages read beside rust/ while they are built; the whole folder, since each new package reads more of it
 KINDS = ("number", "constant", "comparison", "None", "condition")
 MEMORY = 2_000_000_000  # bytes that the program may hold; it needs far less
 
