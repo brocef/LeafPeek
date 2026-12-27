@@ -1,184 +1,156 @@
-# Spec: joining the overlay for the first time, also from the tab that shares, and before signing in
+# Spec: joining the overlay for the first time from the browser that shares the game
 
-Written on 2026-12-26. "The earlier spec" is that of `2026-12-22-the-overlay-beside-the-web-app-on-the`. "The site" is the official LeafPeek web app. "The code" is the overlay's one-time code: 32 random bytes, for one use and 10 minutes.
+Written on 2026-12-26, and revised after a review: the button on the sign-in page is gone. "The site" is the official LeafPeek web app. "The code" is the overlay's one-time code: 32 random bytes, for one use and 10 minutes.
 "The key" is what both sides work out from it and keep. Paths without a folder are in `official-web-app/app/`.
 
 ## Capability changes
 
 | | Capability | What it will say |
 |---|---|---|
-| changed | `official-web-app/overlay` | I can join the overlay before I have signed in. In the tab that shares the game, I can paste the address that the overlay printed. |
+| changed | `official-web-app/overlay` | In the browser that shares the game, I can paste the address that the overlay printed. When it opens the site where I am not signed in, the page says where to paste it. |
 
 No other capability changes, and no term of the taxonomy.
 
 ## Problem
 
-**In the tab that shares, nothing can be pressed.** Its Overlay page shows the line that starts the overlay, and says that the two are joined in another tab (`(player)/overlay-words.ts:29`). It does not say that this tab then connects by itself, though it does
-(`(player)/overlay.ts:55-58`).
+- **In the tab that shares, nothing can be pressed the first time.** Its page "Overlay on the game" shows the line that starts the overlay, and says that the two are joined in another tab (`(player)/overlay-words.ts:29`).
+- **The overlay opens the computer's usual browser.** If the player shares in another one, the new page belongs to the wrong browser, and nothing on it says so.
+- **Whoever is signed out loses the code** (`OverlayWaits.tsx:16-22`), and is told only to sign in and open the address again. Tabs of one browser share the sign-in. So a signed-out page most likely is in another browser than the one that shares.
 
-**Whoever is signed out loses the code.** `OverlayWaits.tsx:16-22` drops it. The player has to find the printed address again, within 10 minutes.
-
-**A likely third cause, not proved:** the overlay opens the computer's usual browser. If the player shares in another one, the new page is signed out, and nothing on it says that it is the wrong browser. The tab that shares cannot hear of the code then, since browsers share nothing.
-
-**What already works:** pasting the address into the address bar of the tab that shares. The code is taken without loading the page again (`test/browser/overlay.test.ts:196`). The site tells nobody.
+**What works already:** an open page takes a code that comes into its address, without being loaded again. The test at `test/browser/overlay.test.ts:196` shows it by setting `location.href`; it pastes nothing. The site tells nobody of this way.
 
 ## Goals
 
 1. Whoever shares the game can join from that very tab, whichever browser the overlay opened.
-2. Whoever is signed out when the overlay opens the site can join there and then, and needs the address no second time.
-3. All four limits stay: only the player's own page draws, only their own overlay learns what the page reads, a press comes first, and the code reaches no server, no log and no storage.
+2. A page in the wrong browser, signed in or not, says what to do.
+3. All limits stay: only the player's own page draws, only their own overlay learns what the page reads, a press comes first, and the code reaches no server, no log and no storage.
 
 ## Non-goals
 
 - A change to the overlay program, `leafpeek/host/page_link.py`, the messages between the two, or the library's part (`web/library/src/overlay/`).
-- Joining without the line in PowerShell or Terminal. Starting the overlay stays as it is.
-- Joining on the page that asks a new account to agree. Its sentence gets plainer (Design, 3).
-- Joining a browser that cannot share the game, such as Firefox.
-- A code that lasts longer than 10 minutes.
+- Joining before the player has signed in and agreed to the terms. It would join the wrong browser, use the code up, and let a new account join before it agreed.
+- Keeping the code across a sign-in, a code that lasts longer, or starting the overlay without its line.
 
 ## Design
 
-### 1. The ways compared
+### 1. Why a field for the address
 
-**How each looks to the player**
+| Other way | Why not |
+|---|---|
+| The new tab passes the code to the tab that shares | It does not help between two browsers. In one browser, the tab that shares connects by itself already (`test/browser/overlay.test.ts:245`) |
+| The code is kept across the sign-in | It would lie in the browser's storage, and most likely in the wrong browser |
+| A short code, shown on the game | The overlay sends its proof first (`page_link.py:429-432`). Another program on the computer could try every short code against it |
+| The page finds the overlay by itself | Any program at that port could say that it is the overlay |
 
-| Way | Steps after the line is typed | Another browser or profile | Terminal not in sight |
-|---|---|---|---|
-| **A. The new tab passes the code to the tab that shares** | A new tab opens in front. The player goes back to the first tab and presses Connect | Does not work: the two browsers share nothing | Works in the same browser |
-| **B. The code is kept across the sign-in** | Sign in, then press Connect | The browser that opened is joined, perhaps the wrong one | Works in the same browser |
-| **C. A short code on the game, typed on the site** | Read the code on the game, type it, press Connect | Works | Works |
-| **D. The tab finds the overlay, and the player confirms on both sides** | Press on the site, compare a number, press on the game | Works | Works |
-| **E. Join where the code arrives, or paste the address in the tab that shares** (recommended) | Press Connect in the tab that opened. Or paste the address in the tab that shares, and press Connect there | Works by pasting | Works in the same browser. Pasting needs the terminal |
+### 2. The field
 
-**What happens when something is in the way**
+It stands on the page "Overlay on the game", in the part "This browser", with a button of its own: **Connect with this address**. The button of today keeps its name, **Connect the overlay**, and its meaning: it uses the code that came, or the key.
 
-| Way | Signed out | Agreement not answered | Chrome asks for access | Code too old |
-|---|---|---|---|---|
-| **A** | No tab shares then, so it does not help | The same | At the press, in the tab that shares | Start the overlay again |
-| **B** | Works, if the sign-in takes less than 10 minutes | The code must be kept over this page too | At the press, after the sign-in | The time runs during the sign-in. Then start again |
-| **C** | Nothing is lost. Type the code after the sign-in | Type it afterwards | At the press | The overlay can show a new one |
-| **D** | Nothing is lost | Nothing is lost | Before the overlay is found, so also when none runs | There is none |
-| **E** | Press Connect before signing in | Paste the address afterwards | At the press, also on the sign-in page | Start the overlay again |
+- **One press, or Enter,** hands the code to the page's memory (`overlay-code.ts`) and connects at once, so that Chrome may ask. A code that waited or failed before is replaced.
+- **It takes** this site's own address with a code, as the overlay prints it. Spaces and line breaks are left out, since a narrow window can break the line. All else is refused with a sentence, and nothing is sent.
+- **The code is not kept.** The field is emptied at the press. Spelling check and the memory for forms are off, since some browsers send text away to check it. The browser never sends the field as a form, and the code never comes into the page's address.
+- **A failed try changes nothing else.** The share goes on, and the player can paste again.
 
-**What each costs**
+### 3. When the field and the buttons show
 
-| Way | Safety | Change |
+The field is there whenever this page is not joined and a new address could help. It does not depend on `--join` in the line, because a browser with an old key learns only while it reads that the key is no longer good.
+
+| State of the page | Field | "Connect the overlay" |
 |---|---|---|
-| **A** | The code goes to every open tab of the site in this browser, in memory alone | Small, in the site. Two tabs then hold one code, and the second must drop it |
-| **B** | The code lies in the browser's storage for up to 10 minutes. It breaks the library's own rule (`web/library/src/overlay/code.ts:14`) | Small. The Privacy Policy must name the code (`app/privacy/shared.tsx`) |
-| **C** | Weaker, or much more work (below) | `page_link.py`, the library, the overlay's drawing, and their documents |
-| **D** | Without a secret at the start, the player's eyes are the only check on both sides | The same as C, and new buttons on the game |
-| **E** | As today. The code stays in the memory of one page | The site alone |
+| No key and no code | yes | no |
+| A code came and waits for the press | no | yes, with "Not now" |
+| Connecting | no | yes, without effect |
+| Joined, also when another code waits or has failed | no | only for a code that waits |
+| **A code failed:** `blocked`, `unanswered`, `none`, `lost` | yes | yes: the code is still in memory, and is tried again |
+| **A code failed:** `stranger` | yes | yes. Not when this browser's key may still be good |
+| **A code failed:** `not taken`, `overlay too old`, `page too old` | yes | no |
+| **By the key:** not tried yet, `none`, `lost` | yes | no |
+| **By the key:** `ask`, `blocked`, `unanswered`, `stranger` | yes | only while this page reads |
+| **By the key:** `not taken`, `overlay too old`, `page too old` | yes | no |
+| **By the key:** `replaced` | only while this page reads | no: otherwise the page says that it can be closed |
+| A browser that cannot share the game | no | no |
 
-**Why not a short code (C).** The overlay sends its proof first, to whoever names the right page in `Origin` (`leafpeek/host/page_link.py:429-432`). A browser does not let another site do that, but another program on the computer can.
-It could then try every short code against that proof, by itself and without asking the overlay again. A limit on wrong tries would not stop it. Only another method of proof would, one made for short passwords. That is new cryptography in the file that a person must review.
+`ask` never comes from a code. The column for the button is what `overlaySays` does today.
 
-**Why not finding it by itself (D).** The overlay would have to speak with a page that has proved nothing, and any program at that port could say that it is the overlay. That gives up what the earlier spec's section 3 is built on.
+**One correction to the line:** it also ends in `--join` while the overlay has refused this browser's key, whatever a pasted code did afterwards. Today a code that fails with `none` takes `--join` away again, and an overlay started so would make no new code.
 
-**Why not A or B.** In the same browser the new tab lies in front and has the button already. After the press the tab that shares gets the key and the overlay by itself, and a test shows it (`test/browser/overlay.test.ts:245`). So A would add a walk to another tab.
-B solves what E avoids: the key belongs to the browser and not to an account (`(player)/overlay-key.ts:1`), so nothing about joining needs a sign-in. Whether the browser's storage for one tab outlives the way over Discord and back is untried.
+### 4. The cases
 
-**Recommended: E.** It changes least, leaves `page_link.py` alone, and is the only way without a new risk that also helps in another browser. It meets the request's second point in another form: the *connection* outlives the sign-in, and the code need not.
+| Case | What happens |
+|---|---|
+| **The new tab is in the browser that shares** | The player presses there. The tab that shares then takes the overlay over. It says "Joined", and the new tab says that it can be closed |
+| **The wrong browser is signed in, and the player has not pressed** | The page says to paste the address in the other browser |
+| **They pressed there** | The code is used up. The page says how to start anew for the other browser |
+| **Pasted in one browser, while another still shows its button** | The first is joined. A press in the other gets `stranger`, and does not disturb the first |
+| **A code that was used or is too old** | `stranger`: the overlay does not say which. The page says to close it and start it with `--join` |
+| **The browser that shares has an old key** | If the overlay still knows it, the page connects by itself. If not, it gets `stranger`, and the field joins it anew |
+| **An address made for another copy of the site** | Refused in the page. Its overlay would refuse this site too |
 
-### 2. In the tab that shares: a field for the address
+### 5. The sentences
 
-The Overlay page gets a field and the button **Connect the overlay**, in the part "This browser".
-
-- **When it is there:** when the line above ends in `--join`, no code waits, and the two are not connecting. So also after a code has failed, and also while no game is shared.
-- **One press** takes the code from the field and connects. That press is the one in which Chrome may ask.
-- **What it takes:** this site's own address with a code, as the overlay prints it. Spaces and line breaks in it are left out, since a narrow terminal can break the line. All else is refused with a sentence, and nothing is sent.
-- **The code is not kept:** the field is emptied at the press. It has the browser's spelling check and its memory for forms turned off, since some browsers send text away to check it. It is never put into the page's address.
-
-Afterwards all is as today: the page says "Joined", and an overlay that another tab had goes to this one.
-
-### 3. Before signing in: the button where the code arrives
-
-**On the sign-in page, and on the page shown while the site cannot say who is signed in,** the sentence of today gives way to the question and the buttons **Connect the overlay** and **Not now**. They appear only when a code came. The form for signing in stays below them.
-
-- **It is the same class as on the player's page** (`Overlay` in `(player)/overlay.ts`), with a stand-in for the share that never reads. So no view can be sent from there, and what the overlay sends has nowhere to go.
-- **After joining** the key lies in the browser. The player signs in and shares, and the page connects by itself, as it does today after a reload.
-- **"Joined" stays there** also when the overlay is closed before the sign-in, since the key is kept.
-- **The browser's rules allow it already:** `proxy.ts` puts the same policy on every page, and `next.config.mjs` the same permissions. That Chrome asks on the sign-in page as it does on the player's is expected, and untried.
-- **The wrong browser** is named in the question, since a press there would use the code up.
-
-**On the page that asks to agree** there is no button. The owner decided that a new account gets nothing of the site before it agrees. The code is dropped as today, and the sentence names the field. A new player rarely gets there with a code: they joined on the sign-in page before.
-
-**If the sign-in page loads itself again,** because somebody has just signed in in another tab (`sign-in/Tabs.tsx`), a code that waits is lost. The player then stands on the Overlay page, which has the field.
-
-### 4. Every sentence that the player reads
-
-**On the Overlay page, not joined**
+**On the page "Overlay on the game"**
 
 | Where | Sentence |
 |---|---|
-| In place of `NOT_JOINED` | "This browser and the overlay are not joined. Start the overlay with the line above. It opens this site in a new tab: press Connect the overlay there. If you share the game in this tab, this tab then connects by itself." |
-| `RUNS_ALREADY`, unchanged | "If the overlay runs already, close it first: press Ctrl+C where you started it." |
-| Above the field | "Did it open another browser, or did you close the new tab? Paste the address here that the overlay printed where you started it. It works once, and for 10 minutes." |
-| The same, on Windows only | "To copy it, mark it and press the right mouse button. Ctrl+C can close the overlay." |
+| Not joined, in place of `NOT_JOINED` | "This browser and the overlay are not joined. Start the overlay with the line above. It opens this site in a new tab: press Connect the overlay there. If you share the game in this tab, this tab then connects by itself." |
+| Above the field | "Did the overlay open another browser, or did you close the new tab? Paste the address here that it printed where you started it. It works once, and for 10 minutes." |
+| The same, on Windows | "To copy it, mark it and press the right mouse button. Ctrl+C can close the overlay." |
 | The field's name | "Address from the overlay" |
-| Under it | `ALLOW`, unchanged: "If your browser asks whether this site may access other apps on this device, choose Allow." |
-| Something else was pasted | "This is not the address that the overlay printed. It begins with https://leafpeek.app/#/overlay/ and is followed by 43 letters, digits and signs." (with the site's own address) |
+| Something else was pasted | "This is not the address that the overlay printed. It begins with https://leafpeek.app/#/overlay/ and is followed by 43 letters, digits and signs." (with this site's own address) |
+| An overlay's address for another site | "This address is for another site. Start the overlay with the line above, and paste the address that it prints then." |
+| A code waits, and this page does not read | Added: "If you share the game in another browser, do not press here. Paste the address there, under Overlay on the game." |
+| Joined, and this page does not read | Added: "If you share the game in another browser, close the overlay and start it again with --join at the end of the line. Then paste the new address there, under Overlay on the game." |
+| A code failed with `stranger`, and there is no key | Added: "If the overlay works with another browser already, you need nothing here." |
+| `CODE_FAILED` | "The code in the address did not work." It may have been pasted, not opened |
 
-**On the sign-in page and while the site is away**
+All other sentences stay, also the library's (`SAYS`).
 
-| When | Sentence |
+**Where the code cannot be used** (`OverlayWaits.tsx`). It is dropped as today, and there is no button.
+
+| Page | Sentence |
 |---|---|
-| A code came | `ASKS`, unchanged: "LeafPeek's overlay on this computer wants to draw what this page reads. Go on only if you have just started it yourself." |
-| The same | "Do you share the game in another browser? Then do not connect here. Open Overlay on the game there, at the foot of the side bar, and paste the address that the overlay printed." |
-| The same | `ALLOW`, unchanged |
-| After the press | "Connecting." and `ALLOW` |
-| Joined | "Joined. The overlay draws once you are signed in and share the game in this browser." |
-| Joined, and another tab has the overlay | `JOINED_ELSEWHERE`, unchanged: "Joined. Another tab or browser has the overlay now, so you can close this one." |
-| It failed | the library's sentence for the reason (`SAYS` in `web/library/src/overlay/link.ts:31`), unchanged. A code that is too old gets the one that begins "What answers on this computer does not know this page." |
-| A browser that cannot share | `NOT_HERE`, unchanged: "The overlay works together with Chrome and Edge. If it has opened this page, open the address that it printed in one of them." |
+| Signed out | "LeafPeek's overlay wants to join this site. Do you share the game in another browser? Paste the address there that the overlay printed, under Overlay on the game. Otherwise sign in here, then paste it here, under Overlay on the game." |
+| To agree | The same, with "Otherwise answer here first, then paste it here, under Overlay on the game." |
+| The site cannot say who is signed in | The same, with "Otherwise wait until this site works again, then paste it here, under Overlay on the game. After more than 10 minutes, close the overlay and start it again instead." |
 
-**On the page that asks to agree:** "LeafPeek's overlay wants to join this site. Answer here first. Then open Overlay on the game, at the foot of the side bar, and paste the address that the overlay printed. After more than 10 minutes, close the overlay and start it again instead."
+### 6. Documents
 
-What the overlay says on the game and in the terminal stays as it is, and stays true.
-
-### 5. Documents
-
-| Document | What happens |
-|---|---|
-| **Privacy Policy** (`privacy/shared.tsx`) and `docs/privacy.md` | They stay true: the same key, in the same place, which the site never gets. The key can now be there before the first sign-in, and the text ties it to using the overlay, not to an account. **It would become untrue** if the code were stored (way B) |
-| **The site's design** (`official-web-app/docs/design.md`, "The overlay on the game") | Two lines become untrue and change: "Whoever is not signed in" and "While the sign-in is away". The page that asks to agree and the field get a line each. "It lies in the page's memory alone" stays true |
-| **`README.md`,** "Beside the official web app" | Step 2 also names the field |
-| **`docs/displays.md`, `docs/design.md`** | They stay true: the messages and the program do not change |
+- **`official-web-app/docs/design.md`,** "The overlay on the game": the lines on who is not signed in and on the sign-in being away change, and the field gets a line.
+- **`README.md`,** "Beside the official web app": step 2 names the field.
+- **The Privacy Policy, `docs/privacy.md`, `docs/displays.md` and `docs/design.md`** stay true.
 
 ## Acceptance criteria
 
-The browser tests use the made-up overlay and Chromium, as the ones of today do.
+"Browser" is `test/browser/overlay.test.ts`, with the made-up overlay and Chromium. "Plain" is `test/plain/overlay.test.ts`.
 
 | | Criterion | Checked in |
 |---|---|---|
-| 1 | In a tab that reads the game, in a browser without a key: the printed address is pasted into the field and the button pressed once. The page says "Joined", and the overlay gets a view from that tab. The share does not end | `test/browser/overlay.test.ts` |
-| 2 | The same with a space and a line break inside the address | `test/plain/overlay.test.ts` |
-| 3 | Another site's address, an address without a code, a code of 42 letters, and an empty field each give the sentence. The overlay hears nothing | the same |
-| 4 | The field is there exactly when the line ends in `--join`, no code waits and nothing is connecting. After a wrong code it is there again, and a right one then joins | the same |
-| 5 | After the press the field is empty. The code is in no address, history, `localStorage`, `sessionStorage` or request to the site. The field has `spellcheck="false"` and `autocomplete="off"` | `test/browser/overlay.test.ts` |
-| 6 | Signed out, with the overlay's address: the page asks, and the overlay has heard nothing. After the press it says "Joined". The player signs in and shares, and the overlay gets a view without another press and without the address | the same |
-| 7 | The same while the site cannot say who is signed in, up to "Joined" | the same |
-| 8 | From the sign-in page the overlay gets `hello`, `proof` and `nothing`, and no other kind of message | the same |
-| 9 | "Not now" on the sign-in page takes the question away, and the overlay's code still works afterwards | the same |
-| 10 | Signed out, with the permission refused: the page says where to change it, and a press after it was allowed joins | the same |
-| 11 | Signed out, in a browser that cannot share: `NOT_HERE`, no button, and the overlay hears nothing | the same |
-| 12 | Without a code the sign-in page shows nothing about the overlay, also in a browser that has a key | the same |
-| 13 | The page that asks to agree has its new sentence and no button, and the overlay hears nothing | `test/browser/agreement.test.ts` |
-| 14 | The list of what keeps something in the browser, and the pages' policy, are the same as before | `test/plain/kept.test.ts`, `test/plain/policy.test.ts`, both unchanged |
-| 15 | `git diff` against `main` names no file under `leafpeek/` or `web/` | by hand, at the review |
+| 1 | In a tab that reads the game, without a key: the printed address is pasted and the button pressed once. The page says "Joined", the overlay gets a view, and the share did not end | Browser |
+| 2 | The same address with a space and a line break inside joins too | Plain |
+| 3 | Another text, an empty field and a code of 42 letters give the first sentence, and another site's overlay address the second. The overlay hears nothing | Plain |
+| 4 | Field and button are as in the table of Design 3, for each row | Plain |
+| 5 | While the page reads, a wrong code is pasted: `stranger`, and the share goes on. The right address, pasted next, joins | Browser |
+| 6 | A used code and one that is too old, pasted: `stranger`, with the sentence that names `--join` | Plain |
+| 7 | With an old key that the overlay refuses, while the page reads: the field is there, the line ends in `--join`, also after a paste that failed with `none`, and the right address joins | Plain |
+| 8 | Two browsers: the address waits in the first and is pasted in the second, which joins. A press in the first gives `stranger` and the added sentence, and the second stays joined | Browser |
+| 9 | Two tabs of one browser, as in the test at `:245`: after the press in the new tab it says that it can be closed, and the tab that reads says "Joined. The overlay is connected" | Browser |
+| 10 | The two sentences on another browser are there while the page does not read, and not while it does | Plain |
+| 11 | After the press the field is empty. The code is in no address, history, `localStorage`, `sessionStorage` or request to the site, also after Enter. The field has `spellcheck="false"` and `autocomplete="off"` | Browser |
+| 12 | Signed out, and while the site cannot say who is signed in: the new sentence, no button, and the overlay hears nothing. After signing in, the pasted address joins | Browser, in place of the tests at `:218` and `:232` |
+| 13 | The page that asks to agree has its new sentence and no button | `test/browser/agreement.test.ts` |
+| 14 | `git diff` against `main` names no file under `leafpeek/` or `web/` | by hand, at the review |
 
-The test of today that says "Sign in first" (`test/browser/overlay.test.ts:218`) gives way to criterion 6, and the one after it (`:232`) to criterion 7.
-
-**Only the owner can try** Chrome's question on the sign-in page, copying from PowerShell, and the game itself. The steps are in the QA plan, a comment on this item.
+**Only the owner can try** Chrome's real question, copying from PowerShell, and the game itself. The steps are in the QA plan, a comment on this item.
 
 ## Risks
 
 | Risk | What is done |
 |---|---|
-| **The player joins the wrong browser on the sign-in page** | The question names the case. If it happens, the Overlay page of the right browser shows the line with `--join`, which joins anew |
-| **Ctrl+C in PowerShell closes the overlay in place of copying.** Microsoft's page on Windows Terminal says that Ctrl+C copies when something is marked, and else goes to the program [1]. That the right mouse button copies is untried here | The sentence beside the field, and QA step 3 |
-| **A program on the computer opens the sign-in page with a code of its own** | As today on the player's page: the question is the guard. Nothing is read or sent from the sign-in page, but a press there would join that program to this browser |
+| **The player joins the wrong browser** | The page says so before and after the press. It costs one new start of the overlay |
+| **Ctrl+C in PowerShell closes the overlay in place of copying.** That the right mouse button copies is untried | The sentence beside the field, and a QA step |
 | **A stranger talks the player into pasting an address** | It works only with a program at that port on the player's own computer, which knows the code |
-| **The browser keeps nothing,** as with storage switched off | The joining then ends with the sign-in, and the Overlay page shows the line again |
+| **The field is also there on days when the overlay just does not run** | It is on this one page alone, and its sentence says when it is needed |
 
-[1] https://learn.microsoft.com/en-us/windows/terminal/customize-settings/actions, seen in a search engine's summary on 2026-12-26.
+## Question for the owner
+
+In the first try, which browser did the overlay open, and was it the one that shared the game? The design does not wait for the answer. It would show whether the wrong browser was the cause.
