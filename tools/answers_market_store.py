@@ -44,8 +44,8 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests"), str(Path(__file__).resolve().par
 import answers_market as evenings  # noqa: E402
 from answers_market_visits import check, row  # noqa: E402
 
-from leafpeek.plugins.market_analyzer import groups, page, prices, scrolling, store, verdict  # noqa: E402
-from leafpeek.tables import equipment  # noqa: E402
+from leafpeek.plugins.market_analyzer import groups, names, page, prices, scrolling, store, verdict  # noqa: E402
+from leafpeek.tables import equipment, items  # noqa: E402
 
 BOOK = ROOT / "rust/books/market-store.jsonl.gz"
 FORMAT = 1
@@ -202,7 +202,7 @@ def state(its: page.Page) -> str:
 
 
 NEW_PAGE = state(page.Page(store.Store(":memory:"), lambda: 0.0))
-PARTS = store, store.Store, prices, page, page.Page, verdict, scrolling, groups
+PARTS = store, store.Store, prices, page, page.Page, verdict, scrolling, groups, names, equipment, items
 AS_IT_IS: list[dict[str, Any]] = []
 
 
