@@ -35,7 +35,7 @@ pub fn save(tools: &Tools, seen: &Picture, area: Option<&ReadArea>, failed: &Fai
     }
     about.set("failed", failed.iter().map(|(name, why)| (name.as_str(), Json::from(why.as_str()))).collect::<Object>());
     let mut text = String::new();
-    indented(&about.into(), 0, &mut text);
+    indented(&about.into(), Json::written, 0, &mut text);
     let beside = path.with_extension("json");
     files.write(&beside, &as_text(&in_ascii(&text))).map_err(Problem::with(&beside))?;
     Ok(path)

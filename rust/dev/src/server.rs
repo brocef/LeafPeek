@@ -13,7 +13,7 @@ use server::diagnostics::{self, Keep, Seen, Watcher};
 use server::item_icons;
 use server::page_link::{self, Asked, By, Code, Hello};
 use server::quiet_server::{self, Place};
-use server::web_page::{Controls, Host, Refused, WebPage};
+use server::web_page::{App, Controls, Host, Refused, WebPage};
 use telling::logs::{self, Around, Failures, Hiding, Level, Lines, LogFile, Moment, Record};
 use telling::now::{self, ItemRead, Known, Looked, Now, Part, Told, Values};
 use telling::readings_file::{self, Kept};
@@ -243,7 +243,7 @@ fn page(of: Given) -> Answer {
         taken: Mutex::default(),
     });
     let controls = of.is("controls").then(|| Arc::clone(&keeps) as Arc<dyn Controls>);
-    let site = WebPage { host: Arc::clone(&keeps) as Arc<dyn Host>, controls, app: folder.0.join("app") };
+    let site = WebPage { host: Arc::clone(&keeps) as Arc<dyn Host>, controls, app: App::Folder(folder.0.join("app")) };
     let place = Place { port: 8770, here: of.0.get("here") != Some(&Json::Bool(false)), also: of.maybe("also").and_then(|also| also.parse().ok()) };
     let sent = quiet_server::answered(&mut bytes(of.text("request")?).as_slice(), place, &site).map_err(told)?.unwrap_or_default();
     let taken = std::mem::take(&mut *keeps.taken.lock().unwrap_or_else(PoisonError::into_inner));
