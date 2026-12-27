@@ -16,7 +16,7 @@ import random
 import sys
 from collections.abc import Callable, Iterator
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -353,7 +353,7 @@ def paired(n: int) -> Case:
     """A description beside the mouse, over a shop whose rows show names."""
     draw, rng = random.Random(n), np.random.default_rng(n)
     letters = draw.choice(("crossover", "windows"))
-    pixels = np.full((620, 900, 3), 90, np.uint8) if draw.random() < 0.5 else rng.integers(0, 120, (620, 900, 3), np.uint8)
+    pixels = np.full((620, 900, 3), 130, np.uint8) if draw.random() < 0.5 else rng.integers(0, 120, (620, 900, 3), np.uint8)
     names = [draw.choice(NAMES[4:]) if draw.random() < 0.4 else draw.choice(items.table()).name.replace("\u2019", "'") for _ in range(6)]
     rows = [name if len(name) < 26 else name[:draw.randint(14, 24)] + "..." for name in names[:draw.randint(1, 6)]]
     row, (wx, wy) = draw.randrange(len(rows)), (draw.randint(20, 200), draw.randint(20, 60))
@@ -408,7 +408,7 @@ def by_chance(n: int) -> Case:
 
 def wide(n: int) -> Case:
     """A case of any kind, for a comparison outside the repository."""
-    return (by_chance, by_chance, small, named, kitted, pointed, edged, dotted, inked)[n % 9](n)
+    return (by_chance, by_chance, small, named, kitted, pointed, edged, dotted, inked, far_hand, unseen, two, slotted)[n % 13](n)
 
 
 def small(n: int) -> Case:
@@ -429,7 +429,7 @@ def small(n: int) -> Case:
     return function, f"small {n}", {"pixels": pixels, "letters": letters, **how}
 
 
-GROUNDS = ((90, 90, 90), (0, 0, 0), (200, 200, 200), (255, 255, 255), (100, 45, 45), (230, 180, 120), (150, 112, 110))
+GROUNDS = ((130, 130, 130), (0, 0, 0), (200, 200, 200), (255, 255, 255), (100, 45, 45), (230, 180, 120), (150, 112, 110))
 
 
 def named(n: int) -> Case:
@@ -543,24 +543,142 @@ def pointed(n: int) -> Case:
 
 
 def edged(n: int) -> Case:
-    """A box without a word, near the edges of the picture."""
+    """A box without a word, whose colour ends, or whose sides are broken, at the limits of what tells how far it reaches."""
     draw = random.Random(f"edged {n}")
-    browser = draw.random() < 0.4
-    wide, tall = draw.choice((draw.randint(224, 236), draw.randint(276, 288), draw.randint(40, 300))), draw.choice((draw.randint(28, 48), draw.randint(60, 90), draw.randint(150, 250)))
-    after = draw.choice((None, draw.randint(60, 230)))
-    left, top = (0, 0) if after is not None and draw.random() < 0.8 else (draw.choice((0, 2, 6, 20)), draw.choice((0, 3, 13, 20)))
-    pixels = np.full((top + tall + draw.choice((draw.randint(0, 12), 40)), left + wide + draw.choice((draw.randint(0, 12), 60)), 3), draw.choice(GROUNDS[:4]), np.uint8)
-    tint = draw.choice(((90, 45, 45), (90, 45, 45), (90, 45, 45), (90, 45, 45), (50, 0, 0), (136, 92, 90), (44, 0, 0), (142, 98, 96), (49, 20, 20), (137, 20, 20)))
-    pixels[top:top + tall, left:left + wide] = tint
+    browser, inside, known = draw.random() < 0.3, draw.random() < 0.4, draw.random() < 0.4
+    behind, tint = draw.choice(GROUNDS[:4]), (90, 45, 45)
+    wide = draw.choice((230, 230, 282, 282, draw.randint(226, 234), draw.randint(278, 286), draw.randint(200, 320)))
+    tall = draw.choice((draw.randint(36, 46), 80, 150, 150))  # below the name's top
+    # How far the box's corner is from where the name begins, and the first column after the name or the white line
+    left, above = (0, 0) if inside else (draw.choice((0, 1, 2, 3, 4, 6, 20)), draw.choice((0, 1, 2, 13)))
+    after = draw.randint(60, 230) if inside or draw.random() < 0.2 else None
+    x, y = left + (d.DOT_AT[0] if inside else 3 + draw.choice((0, 6))), above + d.DOT_AT[1]
+    beyond = draw.choice((*range(4, 14), *[60] * 10)), draw.choice((*range(4, 14), *[60] * 10))
+    pixels = np.full((above + tall + beyond[1], left + wide + beyond[0], 3), behind, np.uint8)
+    pixels[:above + tall, left:left + wide] = tint
     if draw.random() < 0.7:
-        pixels[top:top + tall, left + wide - 2] = pixels[-1, -1] if draw.random() < 0.8 else tint
-        pixels[top + tall - 2, left:left + wide] = pixels[-1, -1]
-    for _ in range(draw.choice((0, 0, 1, 2))):
-        a, b = draw.randint(0, pixels.shape[0] - 1), draw.choice((draw.randint(0, 8), draw.randint(215, 235), draw.randint(270, 290), draw.randint(0, 290)))
-        pixels[a:a + draw.randint(1, 36), b:b + draw.randint(1, 36)] = draw.choice((200, tint))
-    # The name's top is 13 rows below the box's
-    at = (left + (9 if after is None else 3), min(top + 15, len(pixels) - 1) if after is None else top + 2)
-    return "box_touches_edge", f"edged {n}", {"pixels": pixels, "browser": browser, "start": [0, 0] if browser else None, "letters": "crossover", "at": at, "after": after, "known": draw.random() < 0.4}
+        pixels[:, left + wide - 2] = behind
+        pixels[above + tall - 2] = behind
+    begins, height, width = x - d.DOT_AT[0], *pixels.shape[:2]
+    for _ in range(draw.choice((0, 1, 1, 2, 3))):
+        its = draw.choice((behind, behind, tint, (49, 45, 45), (44, 45, 45), (43, 45, 45), (136, 92, 90), (137, 92, 90), (142, 98, 96), (143, 98, 96)))
+        if draw.random() < 0.5:  # down one of the sides
+            column = draw.choice((x - 6, x - 4, begins, begins + 1, begins + 224, begins + 226, begins + 276, begins + 278)) + draw.choice((0, 0, 0, -1, 1))
+            top = draw.choice((y, y + draw.randint(0, 45), above + tall - draw.randint(1, 8)))
+            pixels[top:top + draw.choice((1, 2, 3, height)), max(0, min(column, width - 1))] = its
+        else:  # along the row at the name, or the one near the foot
+            row = draw.choice((y - 3, y - 2, above + tall - 4, above + tall - 5)) + draw.choice((0, 0, 0, -1, 1))
+            column = draw.choice((x, after or x, begins + draw.randint(224, 234), begins + draw.randint(274, 284), draw.randint(0, 290)))
+            pixels[max(0, min(row, height - 1)), column:column + draw.choice((1, 2, 3, width))] = its
+    return "box_touches_edge", f"edged {n}", {"pixels": pixels, "browser": browser, "start": [0, 0] if browser else None, "letters": "crossover", "at": (x, y), "after": after, "known": known}
+
+
+def far_hand(n: int) -> Case:
+    """A name's box with the hand at the ends of where it is looked for: near the name, or anywhere near a box at the picture's edge; or on the name's line."""
+    draw = random.Random(f"far {n}")
+    edge = draw.random() < 0.6
+    ink = drawn("Leaf", d.WHITE, None, 225 if draw.random() < 0.7 else None, 75)
+    x, y = draw.choice((0, 5, 39, 41, 60)), draw.choice((0, 1, 5, 79, 81, 90))
+    right, below = (draw.choice((8, 80, 130)), draw.choice((8, 330, 345))) if edge else (60, 60)
+    pixels = np.full((y + ink.shape[0] + below, x + ink.shape[1] + right, 3), 130, np.uint8)
+    put(pixels, ink, x, y, False)
+    form, step = draw.choice(sorted(d.TIPS)), draw.choice((-2, -1, 0, 0, 1, 2))
+    solid = np.argwhere(HANDS[form][..., 3] > 0)
+    (up, before), (low, last) = solid.min(0).tolist(), solid.max(0).tolist()
+    place = draw.randrange(7)
+    if place == 0:  # as high as it is looked for
+        at = x + draw.randint(-10, 10), y - d.HAND_ABOVE - draw.choice((0, up)) + step
+    elif place == 1:  # as far left
+        at = x - d.HAND_LEFT - draw.choice((0, before)) + step, y - 60
+    elif place == 2:  # as far right
+        at = x + (d.WIDEST if edge else 0) + d.HAND_LEFT - draw.choice((pointer.SIZE, last + 1)) + step, y + (draw.randint(-60, 40) if edge else -60)
+    elif place == 3:  # as low
+        at = x + draw.randint(-10, 10), y + (d.HAND_BELOW if edge else 0) - draw.choice((pointer.SIZE, low + 1)) + step
+    elif place == 4:  # at the beginning, the end, or below the name's line
+        end = int(np.flatnonzero((ink == d.WHITE).all(-1)[:, d.NAME:].any(0)).max()) + d.NAME + 1
+        at = draw.choice(((x + d.NAME - last + step, y), (x + end - before + step, y), (x + 20, y - low + step), (x + 20, y + d.NAME_HEIGHT - up + step)))
+    elif place == 5:
+        at = x + draw.randint(0, 200), y + draw.randint(0, 300)
+    else:  # where the box puts it, a little off
+        tip = d.TIPS[form]
+        at = (x + d.DOT_AT[0] + d.HOVERED[0] - tip[0] + draw.randint(-3, 3), y + d.DOT_AT[1] + d.HOVERED[1] - tip[1] + draw.randint(-3, 3) - draw.choice((0, d.OWNER)))
+    pixels = under_hand(pixels, *at, form)
+    if draw.random() < 0.05:  # nothing above the name at all
+        pixels = pixels[y:]
+    return "described", f"far {n}", {"pixels": pixels, "letters": draw.choice(("crossover", "windows")), **way(None)}
+
+
+def unseen(n: int) -> Case:
+    """A piece of equipment whose dot is not seen, with the hand on it or beside it, and the box as high as boxes are, or not."""
+    draw = random.Random(f"unseen {n}")
+    kit = replace(_kit(draw), line_at=draw.choice((112, 115, 140, 188, 189, 190)))
+    ink = drawn("Leaf", d.WHITE, kit, 225)
+    x, y = draw.choice((6, 20, 40)), draw.choice((20, 40, 60))
+    owner = draw.choice((0, 0, d.OWNER))
+    pixels = np.full((y + ink.shape[0] + 10, x + ink.shape[1] + 8, 3), draw.choice(GROUNDS[:3]), np.uint8)
+    put(pixels, np.vstack([np.zeros((owner, *ink.shape[1:]), np.uint8), ink])[:pixels.shape[0]], x, y - owner, draw.random() < 0.5)
+    if draw.random() < 0.3:  # the box's right margin is broken
+        pixels[draw.randint(0, pixels.shape[0] - 1), x + draw.choice((223, 224, 225, 226, 227)):x + 230][:draw.choice((1, 3))] = 200
+    if draw.random() < 0.2:  # or goes on above it
+        pixels[max(0, y - owner - 40):y - owner, x + 224:x + 227] = (90, 45, 45)
+    form = draw.choice(sorted(HANDS))
+    solid = np.argwhere(HANDS[form][..., 3] > 0)
+    row, column = solid[draw.randrange(len(solid))].tolist()
+    at = x + d.DOT_AT[0] + draw.choice((-2, -1, 0, 2, 4, 5, 6)) - column, y + draw.choice((0, 0, -d.OWNER)) + d.DOT_AT[1] + draw.choice((-2, -1, 0, 2, 4, 5, 6)) - row
+    pixels[y + d.DOT_AT[1] + 2, x + d.DOT_AT[0] + 2] = 0
+    if draw.random() < 0.85:
+        pixels = under_hand(pixels, *at, form)
+    how = way(draw.choice((None, None, None, "mac", "windows")), draw.choice(STARTS))
+    return "described", f"unseen {n}", {"pixels": pixels, "letters": "crossover", **how}
+
+
+def two(n: int) -> Case:
+    """The description under the mouse and the worn item's beside it, of which one may lack its dot, or show nothing but its white line, or reach an edge."""
+    draw = random.Random(f"two {n}")
+    letters = draw.choice(("crossover", "windows"))
+    with extend._reading_as(False, letters):
+        inks = [drawn(draw.choice(("Leaf", "Iron Ore", "Blue Moon")), d.WHITE, replace(_kit(draw), line_at=draw.choice((112, 115))) if draw.random() < 0.8 else None, 225, 40) for _ in range(2)]
+    x, down = draw.choice((0, 3, 6)), draw.choice((0, 0, d.OWNER, 30, 77))
+    tops = [13 + down, 13] if draw.random() < 0.5 else [13, 13 + down]
+    below, right = draw.choice((4, 7, 8, 9, 30)), draw.choice((-3, 0, 7, 8, 9, 30))
+    height = max(top + ink.shape[0] for top, ink in zip(tops, inks)) + below
+    pixels = np.full((height, x + d.BESIDE + 230 + right, 3), draw.choice(GROUNDS[:3]), np.uint8)
+    for k, (ink, top) in enumerate(zip(inks, tops)):
+        left = x + d.BESIDE * k + (draw.choice((-1, 1)) if k and draw.random() < 0.06 else 0)
+        what = draw.random()
+        if what < 0.7:
+            put(pixels, ink, left, top, False)
+            if draw.random() < 0.35:  # the dot is not seen
+                pixels[top + 4, left + 5] = 0
+        elif what < 0.9:  # only its line, or nearly
+            line = top + draw.choice((d.LINE.start - d.OWNER - 1, d.LINE.start - d.OWNER, 112, 150, 189, 190, 213, 214))
+            if line < height:
+                pixels[line, left:left + d.WIDTH + draw.choice((0, 0, 0, -1, 1))] = d.WHITE
+                if left and draw.random() < 0.1:
+                    pixels[line, left - 1] = d.WHITE
+    if draw.random() < 0.25:
+        pixels = under_hand(pixels, x + draw.choice((0, d.BESIDE)) + draw.randint(-20, 5), tops[0] + draw.randint(-20, 5), "open")
+    how = way(draw.choice((None, None, "mac", "windows")), draw.choice(STARTS))
+    if how["browser"] and draw.random() < 0.06:
+        how["start"] = None  # the interface at its normal size
+    return "described", f"two {n}", {"pixels": pixels, "letters": letters, **how}
+
+
+def slotted(n: int) -> Case:
+    """A description over the inventory of a recording (tests/fixtures/bold_edge), of which its title and one slot are there: the mouse at the slot's borders."""
+    draw = random.Random(f"slotted {n}")
+    parts = {name: pictures.read(str(FIXTURES / "bold_edge" / f"721-{name}.png")) for name in ("inventory-title", "slot")}
+    places = {crop["file"]: (crop["x"], crop["y"]) for crop in json.loads((FIXTURES / "bold_edge" / "crops.json").read_text(encoding="utf-8"))["crops"]}
+    moved = places["721-inventory-title.png"][0] - 40, places["721-inventory-title.png"][1] - 10
+    pixels = np.full((520, 640, 3), 130, np.uint8)
+    for name, part in parts.items():
+        x, y = (at - by for at, by in zip(places[f"721-{name}.png"], moved))
+        pixels[y:y + part.shape[0], x:x + part.shape[1]] = part
+    # The slot's place, or one row or column beside its first and last
+    x, y = x + draw.choice((-3, -2, -1, 0, 1, 2, 16, 30, 31, 32, 33, 34, 35, 36)), y + draw.choice((-2, 0, 16, 24, 25, 26, 27, 30, 31, 32, 33, 34, 35, 36))
+    with extend._reading_as(False, "crossover"):
+        put(pixels, drawn("Blue Axe", d.WHITE, None, 225, 75), x - d.HOVERED[0] - d.DOT_AT[0], y - d.HOVERED[1] - d.DOT_AT[1])
+    return "why_no_line", f"slotted {n}", {"pixels": pixels, "letters": "crossover", "browser": False}
 
 
 def dotted(n: int) -> Case:
@@ -656,7 +774,7 @@ def every_name() -> Iterator[Case]:
         for letters, system, start in ways:
             with extend._reading_as(False, letters):
                 ink = drawn(name, rows=20)
-            pixels = np.full((40, ink.shape[1] + 12, 3), 90, np.uint8)
+            pixels = np.full((40, ink.shape[1] + 12, 3), 130, np.uint8)
             put(pixels, ink, 6, 13)
             yield "described", name, {"pixels": pixels, "letters": letters, **way(system, start)}
 
