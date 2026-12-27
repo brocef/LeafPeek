@@ -3,8 +3,10 @@
 mod answers;
 mod book;
 mod functions;
+mod ground;
 mod gzip;
 mod host;
+mod json_book;
 mod pictures;
 mod plugins;
 mod reading;
@@ -29,6 +31,8 @@ leafpeek-dev screens <book.jsonl> --pictures <folder>
     The same for the book of recorded pictures that tools/answers_before_play.py writes: the screens before play, the Cash Shop and the window for changing the channel.
 leafpeek-dev plugins <book.jsonl> [--show] [--first]
     The same for the book of the settings and the plugins (tools/answers_host_plugins.py).
+leafpeek-dev ground <book.jsonl> [--show] [--first]
+    The same for the book of what a plugin draws.
 leafpeek-dev time <list.jsonl> --pictures <folder> [--rounds 5]
     How long the pictures of a list, or of an answer book, take, as JSON: on one thread, with and without remembered answers.
 leafpeek-dev answer
@@ -85,6 +89,7 @@ fn run() -> Result<bool, String> {
         "visits" => visits::compare(one_file()?, given.show, given.first),
         "host" => host::compare(one_file()?, given.show, given.first),
         "plugins" => plugins::compare(one_file()?, given.show, given.first),
+        "ground" => json_book::compare(one_file()?, "ground", ground::answer, given.show, given.first),
         "time" => time::list(one_file()?, pictures()?, given.rounds.unwrap_or(5)).map(|()| true),
         "answer" => answers::serve(std::io::stdin().lock(), std::io::stdout().lock()).map(|()| true),
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),

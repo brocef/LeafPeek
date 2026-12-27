@@ -11,6 +11,8 @@ workspace = true
 [dependencies]
 market = { path = "../market", package = "leafpeek-market", features = ["proof"] }
 miniz_oxide.workspace = true
+files.workspace = true
+plugin.workspace = true
 types.workspace = true
 picture.workspace = true
 python.workspace = true
