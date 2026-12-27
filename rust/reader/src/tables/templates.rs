@@ -1,6 +1,6 @@
 //! The small pictures that the readers compare the game's picture with. `build.rs` reads the PNG files that lie beside the Python code.
 
-use picture::Pixels;
+use picture::{Mask, Pixels};
 
 /// A picture held in the program, as the PNG file has it: with one value for each pixel, with three (blue, green, red), or with four, of
 /// which the last is 0 where the picture is see-through.
@@ -20,6 +20,11 @@ impl Picture {
             [grey, ..] => [grey; 3],
             [] => [0; 3],
         })
+    }
+
+    /// A picture that the file has in grey, with its one value for each pixel. Of one in colours it would be the first value.
+    pub fn grey(&self) -> Mask {
+        self.each(|pixel| [pixel.first().copied().unwrap_or(0)])
     }
 
     /// The picture with the fourth value; 255 where the file has none.

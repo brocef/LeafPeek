@@ -5,10 +5,12 @@
 //! so that "equal" in a book means equal to the last bit.
 
 mod bits;
+mod channel;
 mod inventory;
 mod readings;
 mod shop;
 
+pub use channel::ChannelWindow;
 pub use inventory::{Inventory, Slot};
 pub use readings::{Analysis, Fact, Place, ReadArea, Reading, Unread, UnreadPart, Value};
 pub use shop::{Shop, ShopItem};

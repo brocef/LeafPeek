@@ -169,7 +169,7 @@ pub fn mesos(given: View, context: &Context) -> Option<i64> {
 /// `over`: where the pointer's hand is over the part. Its place is left out. Follows `_whole_slot`.
 pub fn whole_slot(part: View, (x, y): (usize, usize), tab: Option<&'static str>, over: Option<View<1>>, context: &Context) -> Result<Slot, Fault> {
     let key = |key: &mut kept::Key| {
-        let (down, across) = context.start.map_or((2, 2), |start| start);
+        let (down, across) = context.start.unwrap_or((2, 2));
         key.pixels(part).number(x).number(y).text(tab.unwrap_or("")).number(down).number(across);
         if let Some(over) = over {
             key.pixels(over);

@@ -1,6 +1,9 @@
 //! Finds the panels of the game in a picture and reads them.
 
 pub mod analysis;
+pub mod before_play;
+pub mod cash_shop;
+pub mod change_channel;
 mod constants;
 mod exp_need;
 pub mod inventory;
@@ -15,6 +18,7 @@ pub mod shop_rows;
 pub mod slots;
 mod status_bar;
 pub mod tables;
+pub mod world_channel;
 
 /// Steps from inside the readers, for the comparison with Python only.
 pub mod proof {
