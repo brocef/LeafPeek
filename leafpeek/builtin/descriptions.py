@@ -83,7 +83,8 @@ REASONS = Reasons(parts={
              "letters_unread",  # it has, and no text of the letters known fits
              "several_texts",  # more than one does
              "no_such_item",  # what it reads as is no item of the tables
-             "wrong_colour"),  # orange without a "(+N)", or white with one
+             "wrong_colour",  # orange without a "(+N)", or white with one
+             "end_hidden"),  # it reads, and something may hide a next word after it, so it can be another item's name cut short
     "stat": ("label_unread", "no_value",  # its label does not read; it has no white ink, which its value has
              "value_unread", "change_unread",  # its label reads and its value does not, or not what stands in brackets after it
              "sum_differs",  # the value is not the sum of what stands in the brackets
@@ -241,27 +242,32 @@ def _gave_up(told: list | None, *why: Any) -> None:
         told.append(why)
 
 
-def _name(area: np.ndarray, told: list[tuple[int, str]] | None = None, sent: np.ndarray | None = None) -> tuple[str, int, str | None, int] | None:
+def _name(area: np.ndarray, told: list[tuple[int, str]] | None = None, sent: np.ndarray | None = None,
+          box_end: int | None = None) -> tuple[str, int, str | None, int] | None:
     """The name, its +N, the gender, and where the name ends. `told` gets, for each colour with ink, how wide that is and why it is no name.
-    `sent`: a browser's own picture of the box, where `area` is its copy in exact colours.
+    `sent`: a browser's own picture of the box, where `area` is its copy in exact colours. `box_end`: as for `_goes_on`.
+
+    A white name is taken only where nothing can hide a next word (`_goes_on`), since the first words of one item's name can be another item's
+    whole name. An orange one always has its end, the "(+N)".
 
     The item's own picture can reach over the name's lower rows. Its glow takes the letters a little off their colour, and its tip can stand
     under them. So a name that does not read in exact colours, or reads as no name of the tables, is looked at again: in near colours
     (`UNDER_GLOW`), and then without what stands loose under the letters (`_without_tip`). So is one with near-coloured pixels in it or just
     after it, since a glow can leave a shorter name of the tables ("Orange" of "Orange Striped Trainer") or make a "j" an "i".
 
-    A further look takes only a name of the tables, and a white one only where nothing can hide a next word (`_goes_on`). An orange one always
-    has its end, the "(+N)". A further look has all the ink above row 10 that the first look has, so its name is never a shorter one. Where
-    none is taken, the first look's answer stands, and so does what it `told`."""
+    A further look takes only a name of the tables. It has all the ink above row 10 that the first look has, so its name is never a shorter
+    one. Where none is taken, the first look's answer stands, and so does what it `told`."""
     name = _name_in(area, told)
     known = name is not None and (items.known(name[0]) or _own_name(name[0]))
     seen = area if sent is None else sent
-    if known and not _more_ink(area, seen, name[3] + GAP + 1):
-        return name
-    for picture in _looks(_without_glow(seen)):
-        again = _name_in(picture, known_only=True)
-        if again is not None and (again[1] or not _goes_on(seen, again[3])):
-            return again
+    if not known or _more_ink(area, seen, name[3] + GAP + 1):
+        for picture in _looks(_without_glow(seen)):
+            again = _name_in(picture, known_only=True)
+            if again is not None and (again[1] or not _goes_on(seen, again[3], box_end)):
+                return again
+    if name is not None and not name[1] and _goes_on(seen, name[3], box_end):
+        _gave_up(told, name[3] - NAME, "end_hidden")
+        return None
     return name
 
 
@@ -299,18 +305,20 @@ def _without_tip(near: np.ndarray, fewest: int) -> np.ndarray:
     return out
 
 
-def _goes_on(area: np.ndarray, end: int) -> bool:
+def _goes_on(area: np.ndarray, end: int, box_end: int | None = None) -> bool:
     """Whether a next word may stand after a name that ends before this column: something other than the box's own colour is there, such as ink
     under a stronger glow, the pointer's hand or another window, or the picture ends. The first column can hold the last letter's soft edge.
-    Below the letters the tip of the item's picture may stand. After the box's border, one column wide, nothing of the name can come."""
+    Below the letters the tip of the item's picture may stand.
+
+    After the box's border, one column wide, nothing of the name can come. Where something dark behind the box gives the border the box's own
+    colours, the box ends before `box_end`: `WIDEST` unless the caller knows better. The game widens a box only for a name that ends
+    about there or later, and the next word of every item's name that begins with another's would begin before that column."""
     after = area[:NAME_HEIGHT, end:end + GAP + 1]
-    if after.shape[1] <= GAP:
-        return True
-    other = ~_tinted(after, NEAR_TINT)
+    other = ~_tinted(after, AFTER_TINT if extend.from_browser() else 0)
     border = other[:, :-1].all(axis=0) & ~other[:, 1:].any(axis=0)
     border[:max(BORDER_FROM - end, 0)] = False
-    until = int(np.argmax(border)) if border.any() else GAP + 1
-    return bool(other[:BELOW_LETTERS, 1:until].any())
+    until = int(np.argmax(border)) if border.any() else min(GAP + 1, max(0, (box_end or WIDEST) - end))
+    return after.shape[1] < until or bool(other[:BELOW_LETTERS, 1:until].any())
 
 
 def _without_glow(area: np.ndarray) -> np.ndarray:
@@ -711,7 +719,10 @@ DOT_BLUER = 30  # how much more blue than red each pixel of the dot has at least
 MOST_COLOURED = 6000  # of every ninth pixel, how many may be the dot's before the whole picture is tested instead (`_may_have_dots`)
 AROUND_DOT, FEWEST_AROUND = 12, 9  # of the 12 pixels beside the dot in its 5 x 5, how many are at least that far from it in brightness
 DOT_MARGIN, DOT_TINT = (6, 90), 0.3  # the rows below the dot in which the box's left margin must have its tint, and the least part of them
-NEAR_TINT = 6  # how much wider `TINTED` is for a browser's picture, where the box's margin and its edge are looked for, and after a name (`_goes_on`)
+NEAR_TINT = 6  # how much wider `TINTED` is for a browser's picture, where the box's margin and its edge are looked for
+# The same for the place after a name (`_goes_on`), where one pixel off counts. With nothing there the box's colours were at most 11 too dark in 620
+# pictures of the owner's, made as Chrome sends them from both systems, and never too bright; in the game's own pictures they are never off (2026-12-27).
+AFTER_TINT = 16
 
 
 def _in_exact_colours(box: np.ndarray, off: int) -> np.ndarray:
@@ -1104,7 +1115,8 @@ class DescriptionReader(Reader):
                 one = _in_exact_colours(one, sum(frame.start))
             why.append([])
             told: list[Unread] = []
-            boxes.append((x, y, _name(one, why[-1], sent), _equipment_lines(one, told)))
+            lines = _equipment_lines(one, told)
+            boxes.append((x, y, _name(one, why[-1], sent, None if lines is None else NARROWEST), lines))
             unread += [(len(boxes), part) for part in told]
         picture = _to_the_picture_s_end(area)
         numbers = [_numbers(picture, *box) for box in boxes]

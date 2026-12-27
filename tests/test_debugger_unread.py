@@ -199,6 +199,7 @@ SEEN = [
     ("name no_such_item", lambda: named("Iron Ironore"), "windows", "under the mouse, name: it reads, but LeafPeek's list has no such item"),
     ("name wrong_colour", lambda: named("Iron Ore", d.ORANGE), "crossover", "under the mouse, name: it reads, but is orange without a (+N), or white with one"),
     ("name wrong_colour", lambda: named("Iron Ore (+3)"), "crossover", "under the mouse, name: it reads, but is orange without a (+N), or white with one"),
+    ("name end_hidden", lambda: named("Iron Ore", change=lambda line: line[:, 60:].fill(200)), "crossover", "under the mouse, name: it reads, but something right after it may hide another word"),
     ("stat label_unread", lambda: shown(lambda ink, _, tops: first_ink(ink, tops[DEX], d.CREAM)), "windows", "under the mouse, line 2 of 5 found: label not read (4 of the 5 read)"),
     # the same words where the label is whole and where nothing is left of the line: the reader does not look at it
     ("stat no_value", lambda: without(d.WHITE), "windows", "under the mouse, line 2 of 5 found: nothing white in it, so no value; label not tried (4 of the 5 read)"),

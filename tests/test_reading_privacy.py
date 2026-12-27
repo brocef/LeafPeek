@@ -130,7 +130,7 @@ NUMBER = "a whole number: a place in a list, or how many"
 UNREAD = {
     "descriptions": ({
         "box": {"covered", "no_dot", "gave_up", "normal_size"},
-        "name": {"covered", "no_ink", "letters_unread", "several_texts", "no_such_item", "wrong_colour"},
+        "name": {"covered", "no_ink", "letters_unread", "several_texts", "no_such_item", "wrong_colour", "end_hidden"},
         "stat": {"label_unread", "no_value", "value_unread", "change_unread", "sum_differs", "word_unread"},
         "stats": {"no_type", "no_last_line"}, "requirement": {"unread"}, "jobs": {"unread"},
     }, {

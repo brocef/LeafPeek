@@ -14,6 +14,7 @@ from leafpeek import extend
 from leafpeek.builtin import descriptions as d
 from leafpeek.engine.analysis import analyse
 from leafpeek.frames import pictures
+from leafpeek.tables import items
 import test_descriptions
 
 CROP = Path(__file__).parent / "fixtures" / "glowing-name" / "dark-seraphim.png"
@@ -345,3 +346,123 @@ def test_a_tail_that_a_glow_cuts_loose_makes_no_other_name():
     """A "j" without its row 10 has a loose tail, and without that the ink of an "i", which no item's name has there."""
     pixels = glowing("SF Ninja Mask", d.WHITE, 0.3, rows=slice(10, 11), across=slice(0, 100))
     assert read(pixels) == ([], [("name", "letters_unread")])
+
+
+# What stands after a name in exact white, which the first look reads (work item 2026-12-25-descriptions-a-name-cut-at-a-word-by-the-picture-s-
+# edge-or-another-window-reads-as-a-shorter-item).
+
+def wide_box(name, border=280, behind=180):
+    """A name in the box of an item that is no equipment, or in one that the game widened. The border shows what is `behind` the box, as the game after it does."""
+    pixels = picture()
+    pixels[190:420, 300:302 + border] = (90, 40, 40)
+    pixels[190:420, 300 + border] = behind
+    pixels[190:420, 302 + border:] = behind
+    dot = np.array([[abs(c - 2) + abs(r - 2) <= 2 for c in range(5)] for r in range(5)])
+    pixels[202:207, 303:308][dot] = d.DOT
+    ink = d._bold(14).draw(name, start=0)
+    pixels[200:200 + len(ink), 309:309 + ink.shape[1]][ink] = 255
+    return pixels
+
+
+def end_of(name):
+    return 309 + d._bold(14).draw(name, start=0).shape[1]
+
+
+@COVERS
+@pytest.mark.parametrize("letters", ["crossover", "windows"])
+@pytest.mark.parametrize("name, end", [("Pink Bunny Cap", "Pink Bunny"), ("Orange Striped Trainer", "Orange"), ("Dark Avenger (F)", "Dark Avenger")])
+def test_a_white_name_is_not_taken_where_something_covers_the_line_after_it(cover, name, end, letters):
+    with extend._reading_as(False, letters):
+        pixels, after = picture((name, d.WHITE)), end_of(end)
+    cover(pixels, after + 3)
+    found, ((part, code),) = read(pixels, letters)
+    # white of a cover counts as ink of the name
+    assert found == [] and part == "name" and code == ("letters_unread" if cover in (hand, pale_window) else "end_hidden")
+
+
+@COVERS
+@pytest.mark.parametrize("system", SENDERS)
+def test_nor_is_a_white_one_in_a_browser_s_picture(cover, system):
+    pixels = picture(("Orange Striped Trainer", d.WHITE))
+    cover(pixels, 362)
+    found = analysed(through_browser(pixels[100:400, 200:700], *LINED_UP, seed=3, noise=1.0, system=system), [d.EXTENSION], LINED_UP, "crossover")[1]
+    assert found["descriptions"].value is None and [one.name for one in found["equipment_numbers"].value] == [None]
+
+
+@pytest.mark.parametrize("left", [0, 5, 12])
+def test_a_white_name_is_not_taken_where_the_picture_ends_just_after_it(left):
+    pixels = picture(("Pink Bunny Cap", d.WHITE))
+    assert read(pixels[:, :end_of("Pink Bunny") + left])[0] == []
+
+
+def test_a_name_whose_next_word_alone_is_under_a_strong_glow_is_not_taken():
+    pixels = picture(("Orange Striped Trainer", d.WHITE))
+    glow(pixels, 358)
+    assert read(pixels) == ([], [("name", "end_hidden")])
+
+
+def test_a_white_name_with_the_box_s_own_colour_after_it_is_taken():
+    assert read(picture(("Pink Bunny", d.WHITE))) == ([("Pink Bunny", 0, None)], [])
+
+
+LONG = "Overall Armor LUK Scroll: Intermediate"  # it ends right at the border
+
+
+@pytest.mark.parametrize("behind", [180, 255, (60, 60, 60)])
+def test_what_stands_beyond_the_box_is_no_next_word(behind):
+    """Something dark behind the box gives a border of the box's own colours (the owner's stocking recording, picture 505), and then only the box's width says where it ends."""
+    pixels = wide_box(LONG, behind=behind)
+    pixels[190:420, 589:] = (120, 200, 240)
+    assert read(pixels) == ([(LONG, 0, None)], [])
+
+
+@pytest.mark.parametrize("behind", [180, (60, 60, 60)])
+def test_a_long_name_in_a_box_at_the_picture_s_right_edge_is_taken(behind):
+    """The game puts such a box one column from the edge."""
+    assert read(wide_box(LONG, behind=behind)[:, :583]) == ([(LONG, 0, None)], [])
+
+
+def test_a_name_in_a_box_that_the_game_widened_is_taken():
+    name = "One-Handed Axe Attack Scroll: Intermediate"
+    assert read(wide_box(name, border=end_of(name) - 300 + 9)) == ([(name, 0, None)], [])
+
+
+def test_equipment_s_box_ends_sooner():
+    """With the stats read the box is `NARROWEST` wide, also where its border is as dark as the box."""
+    pixels, after = np.full((13, 260, 3), (90, 40, 40), np.uint8), 222
+    pixels[:, d.NARROWEST + 1:] = 255
+    assert d._goes_on(pixels, after) and not d._goes_on(pixels, after, d.NARROWEST)
+
+
+def test_no_item_s_name_that_begins_a_longer_one_ends_where_a_usual_box_does():
+    """In a widened box the next word then begins before a usual box's end (a space is 3 to 5 columns), so what is looked at there says that it comes."""
+    names, letters = {items.straight(one.name) for one in items.table()}, set(d._bold(14).glyphs) | {" "}
+    long = [n for n in names if set(n) <= letters and end_of(n) - 300 > d.WIDEST - 8]
+    assert long and not [(n, m) for n in long for m in names if m.startswith(n + " ")]
+
+
+def cut_names():
+    """Each name of the tables that begins another's or is followed by a gender, with the longer text."""
+    names = {items.straight(one.name): one for one in items.table()}
+    words = [(name[:n], name) for name in names for n, c in enumerate(name) if c == " " and name[:n] in names]
+    return words + [(items.straight(one.name), f"{items.straight(one.name)} ({g})") for one in items.table() for g in "FM" if one.category == "Equip" and one.of_gender(g)]
+
+
+@pytest.mark.parametrize("letters", ["crossover", "windows"])
+def test_no_item_s_name_is_taken_for_a_longer_one_that_is_cut(letters):
+    wrong, seen = [], 0
+    with extend._reading_as(False, letters):
+        font = d._bold(14)
+        for short, long in cut_names():
+            if not set(long) <= {*font.glyphs, " "}:
+                continue
+            seen += 1
+            ink, end = font.draw(long, start=0), d.NAME + font.draw(short, start=0).shape[1]
+            whole = np.full((30, 480, 3), (90, 40, 40), np.uint8)
+            whole[:len(ink), d.NAME:d.NAME + ink.shape[1]][ink] = 255
+            covered = whole.copy()
+            covered[:, end + 2:] = (170, 150, 140)
+            read = [d._name(pixels) for pixels in (whole, covered, whole[:, :end + 2])]
+            if not read[0] or read[1:] != [None, None]:
+                wrong.append((long, read))
+    assert seen > 800 and wrong == []
