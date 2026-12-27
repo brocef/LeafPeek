@@ -157,6 +157,7 @@ dependencies = [
  "leafpeek-picture",
  "leafpeek-reader",
  "leafpeek-types",
+ "miniz_oxide 0.9.1",
  "serde_json",
 ]
 
