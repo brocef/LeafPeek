@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["types", "picture", "reader", "web", "dev"]
+members = ["types", "picture", "reader", "web", "dev", "server"]
 
 [workspace.package]
 version = "0.4.0-dev"
