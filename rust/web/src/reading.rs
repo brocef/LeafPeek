@@ -1,8 +1,8 @@
 //! From a picture's bytes to the answer as text.
 
-use picture::Pixels;
+use picture::{LetterSet, Pixels};
+use reader::{Asked, Kept, analyse_in_steps};
 use serde_json::{Map, Value, json};
-use types::Analysis;
 
 /// How the bytes of a picture follow each other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,18 +13,28 @@ pub enum Form {
     Rgba,
 }
 
+/// How a picture is to be read.
+#[derive(Debug, Clone, Copy)]
+pub struct How {
+    pub browser: bool,
+    pub letters: LetterSet,
+    /// Whether answers are remembered from one picture to the next.
+    pub remember: bool,
+}
+
 /// Reads pictures that follow each other, and remembers answers if it is told to.
 #[derive(Default)]
-pub struct Reader;
+pub struct Reader {
+    kept: Kept,
+}
 
 impl Reader {
     /// The answer as JSON: that of an answer book, and beside it `"took"`, the milliseconds of each step by the clock `now`. The first step,
-    /// `"pixels"`, puts the bytes into the reader's order. `{"failed": why}` when the bytes are no picture.
-    #[allow(clippy::too_many_arguments)] // they come one by one from the worker
-    pub fn read(&self, bytes: &[u8], height: usize, width: usize, form: Option<Form>, browser: bool, letters: &str, remember: bool, now: &dyn Fn() -> f64) -> String {
+    /// `"pixels"`, puts the bytes into the reader's order. `{"failed": why}` when the bytes are no picture of this size.
+    pub fn read(&self, bytes: &[u8], (height, width): (usize, usize), form: Option<Form>, how: How, now: &dyn Fn() -> f64) -> String {
         let mut took = Map::new();
         let mut last = now();
-        let mut done = |step: &str| {
+        let mut done = |step: &'static str| {
             let time = now();
             took.insert(step.to_string(), json!(time - last));
             last = time;
@@ -33,9 +43,8 @@ impl Reader {
             return json!({"failed": "the bytes do not fit the picture's size"}).to_string();
         };
         done("pixels");
-        let _ = (browser, letters, remember, &pixels);
-        let analysis = Analysis { scale: 1, readings: Default::default(), areas: Default::default(), unread: Vec::new() };
-        done("size");
+        let asked = Asked { browser: how.browser, letters: how.letters, kept: how.remember.then_some(&self.kept), panels: reader::analysis::PANELS };
+        let analysis = analyse_in_steps(&pixels, &asked, &mut done);
         match serde_json::to_value(&analysis) {
             Ok(Value::Object(mut answer)) => {
                 answer.insert("took".to_string(), Value::Object(took));
@@ -63,9 +72,9 @@ fn pixels(bytes: &[u8], height: usize, width: usize, form: Form) -> Option<Pixel
 
 #[cfg(test)]
 mod tests {
-    use picture::Pixels;
+    use picture::{LetterSet, Pixels};
 
-    use super::{Form, Reader, pixels};
+    use super::{Form, How, Reader, pixels};
 
     #[test]
     fn both_orders_give_the_same_pixels() {
@@ -78,7 +87,8 @@ mod tests {
     #[test]
     fn bytes_that_are_no_picture_are_said_to_be_none() {
         for form in [None, Some(Form::Rgba)] {
-            assert!(Reader.read(&[0; 6], 1, 2, form, false, "crossover", false, &|| 0.0).contains("failed"));
+            let how = How { browser: false, letters: LetterSet::Crossover, remember: true };
+            assert!(Reader::default().read(&[0; 6], (1, 2), form, how, &|| 0.0).contains("failed"));
         }
     }
 }

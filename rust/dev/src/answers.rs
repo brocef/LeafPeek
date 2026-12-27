@@ -8,8 +8,8 @@ use picture::Pixels;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::reading::Memory;
 use crate::{pictures, reading};
+use reader::Kept;
 
 #[derive(Deserialize)]
 struct Line {

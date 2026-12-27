@@ -13,7 +13,9 @@
 
 use std::cell::RefCell;
 
-use crate::reading::{Form, Reader};
+use picture::LetterSet;
+
+use crate::reading::{Form, How, Reader};
 
 #[cfg(target_arch = "wasm32")]
 #[link(wasm_import_module = "worker")]
@@ -65,11 +67,12 @@ pub extern "C" fn leafpeek_read(height: usize, width: usize, form: u32, browser:
             4 => Some(Form::Rgba),
             _ => None,
         };
-        let letters = if windows == 0 { "crossover" } else { "windows" };
+        let letters = if windows == 0 { LetterSet::Crossover } else { LetterSet::Windows };
+        let how = How { browser: browser != 0, letters, remember: remember != 0 };
         if remember == 2 {
             held.reader = Reader::default();
         }
-        held.answer = held.reader.read(&held.room, height, width, form, browser != 0, letters, remember != 0, &now);
+        held.answer = held.reader.read(&held.room, (height, width), form, how, &now);
         held.answer.len()
     })
 }
