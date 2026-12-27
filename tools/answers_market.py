@@ -18,7 +18,10 @@ The book is `rust/books/market.jsonl.gz`: gzip, UTF-8, an object in each line. T
 `database` of an evening is null for a new, empty file. Else it is `{"schema": [SQL statements], "rows": {table: rows}}`, for a file made before LeafPeek
 opens it, whose first step then also tells what opening it changed. Bytes are written as `{"bytes": hexadecimal}`.
 
-Numbers are compared as numbers: 1 and 1.0 are equal. Every seller, title and player here is invented by the tests."""
+Numbers are compared as numbers: 1 and 1.0 are equal.
+
+The repository is public, so no name of a real player may get into the book. `record` leaves out the tests that read the owner's recordings, and nothing is
+written that has a seller, a shop's title or a player who is not among the made-up ones (`MADE_UP`). A new made-up name is added there by hand."""
 
 from __future__ import annotations
 
@@ -30,6 +33,7 @@ import io
 import json
 import os
 import pickle
+import re
 import sqlite3
 import subprocess
 import sys
@@ -45,6 +49,12 @@ MAIN = ROOT / "leafpeek/plugins/market_analyzer/main.py"
 FORMAT = 1
 DRAWN = ("shapes", "panel", "explains", "web_panel", "overview", "data")
 RECORDING = "LEAFPEEK_EVENINGS"  # the folder where the tests' processes leave what they recorded
+
+NAMED = {"seller", "title"}  # columns of the database, and fields of a shop's value
+PLAYERS = ("character_name", "character_name_folded")
+MADE_UP = re.compile(r"""(Seller|Shop|Hero|HerI|Herl|Both|Clean|Dear|Few)\ [A-Z0-9]\d* | t+ | S+ | W+ | Ivy | IvoIl | lvoll | Madeup | Wwillowbarkmm | Mine | <i>y</i>
+    | <img\ src=z> | Another(\ title)? | (First|Other|Made-up|Other\ made-up)\ wares | Made-up\ wores | Made\ wares\ 4\ Sale | Ores\ and\ more
+    | Cheap\ ores,\ scrolls\ and\ more\ besides""", re.VERBOSE)
 
 Rows = dict[str, list[list[Any]]]
 
@@ -80,6 +90,30 @@ def changes(before: Rows, after: Rows) -> dict[str, dict[str, list]]:
         if gone or added:
             found[table] = {"gone": gone, "new": added}
     return found
+
+
+def names(evening: Mapping[str, Any], steps: Iterable[Mapping[str, Any]]) -> Iterator[str]:
+    """Every seller, title and player that an evening is given. Its answers can only name the same ones."""
+    if (database := evening["database"]) is not None:
+        db = sqlite3.connect(":memory:")
+        for sql in database["schema"]:
+            db.execute(sql)
+        for table, rows in database["rows"].items():
+            for place, one in enumerate(db.execute(f'pragma table_info("{table}")'), 1):  # the rowid stands before the columns
+                if one[1] in NAMED:
+                    yield from (str(row[place]) for row in rows if row[place])
+        db.close()
+    for step in steps:
+        values = step["message"].get("values") or {}
+        yield from (str(values[name]["value"]) for name in PLAYERS if name in values and values[name]["value"])
+        shop = (values.get("player_shop") or {}).get("value") or {}
+        yield from (str(shop[name]) for name in NAMED if shop.get(name))
+
+
+def refuse_real_names(evening: Mapping[str, Any], steps: Iterable[Mapping[str, Any]]) -> None:
+    """The name itself is not told, since a message may be copied to where a real one must not stand."""
+    if strange := sum(not MADE_UP.fullmatch(name) for name in names(evening, steps)):
+        raise ValueError(f"{evening['evening']}: {strange} names of sellers, titles or players are not among the made-up ones (MADE_UP). Nothing was written")
 
 
 def _made(path: Path, database: Mapping[str, Any]) -> None:
@@ -151,6 +185,8 @@ def write(evenings: Iterable[tuple[Mapping[str, Any], Iterable[Mapping[str, Any]
     """The same evenings always give the same file: gzip's own time is left out."""
     lines: list[Any] = [{"book": "market", "format": FORMAT}]
     for evening, steps in evenings:
+        steps = list(steps)
+        refuse_real_names(evening, steps)
         lines += [evening, *answered(evening, steps)]
     text = "".join(json.dumps(line, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n" for line in lines)
     path.write_bytes(gzip.compress(text.encode(), 9, mtime=0))
@@ -236,7 +272,9 @@ def _listen() -> None:
         setattr(cls, name, new)
 
     def opened(analyzer: Any, store: Any, notice: str = "") -> None:
-        with contextlib.suppress(sqlite3.Error):  # a test's locked or damaged file: no evening
+        if store._db is None:  # another program holds the file: such evenings are written by hand
+            return
+        with contextlib.suppress(sqlite3.Error):  # a test's locked or damaged file, the same
             _heard.append((analyzer, _Heard(before_opening(store._db), notice)))
 
     def drawn(analyzer: Any, state: Any, settings: Mapping[str, Any]) -> None:
@@ -246,11 +284,14 @@ def _listen() -> None:
         if dict(settings) != heard.settings:
             heard.settings = dict(settings)
             heard.hear(at, {"type": "settings", "settings": heard.settings})
-        heard.hear(at, {"type": "state", **plain(state)})
+        said = plain(state)
+        said["areas"] = {name: area for name, area in said["areas"].items() if area is not None}  # a host leaves out what is nowhere
+        heard.hear(at, {"type": "state", **said})
 
     def moved(analyzer: Any, data: Mapping[str, Any]) -> None:
         if (heard := of(analyzer)) is not None:
-            heard.hear(analyzer.clock(), {"type": "event", "event": {"kind": "whereabouts_changed", "time": analyzer.clock(), "data": plain(data)}})
+            heard.hear(analyzer.clock(), {"type": "event", "event": {"kind": "whereabouts_changed", "time": analyzer.clock(), "stint": 1,
+                                                                            "sequence": len(heard.steps) + 1, "data": plain(data)}})
 
     def searched(its: Any, text: str) -> None:
         for analyzer, heard in _heard:
@@ -289,7 +330,7 @@ def recorded(words: list[str]) -> list[tuple[dict[str, Any], list[dict[str, Any]
     found = []
     with tempfile.TemporaryDirectory(dir=os.environ.get("LEAFPEEK_TEST_TEMP")) as folder:
         path = os.pathsep.join([str(ROOT / "tools"), str(ROOT)])
-        subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "answers_market", *words], cwd=ROOT, env=os.environ | {RECORDING: folder, "PYTHONPATH": path}, check=True)
+        subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "answers_market", "-m", "not owner_data", *words], cwd=ROOT, env=os.environ | {RECORDING: folder, "PYTHONPATH": path}, check=True)
         for file in Path(folder).glob("*.pickle"):
             with file.open("rb") as opened, contextlib.suppress(EOFError):
                 while True:
