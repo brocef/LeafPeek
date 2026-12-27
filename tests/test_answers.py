@@ -45,4 +45,16 @@ def test_python_still_gives_the_book_s_answers():
 
 
 def test_python_still_gives_the_functions_answers():
-    assert [json.loads(line) for line in answers.functions_lines()][1:] == book("functions.jsonl")[1:]
+    assert {json.loads(line)["function"] for line in answers.lines_of("functions.jsonl")} == answers.answer_functions.ASKED.keys()
+    assert answers.functions_apart() == []
+
+
+def test_only_five_functions_may_differ_and_no_further_than_the_two_computers_do():
+    one = np.full((2, 2), 10, np.uint8)
+    for function in answers.answer_functions.ASKED:
+        assert answers.answer_functions.same(function, one, one.copy())
+        assert answers.answer_functions.same(function, one, one + np.uint8(1)) == (function in ("resized", "drawn_badge"))
+        assert not answers.answer_functions.same(function, one, one + np.uint8(4)) and not answers.answer_functions.same(function, one, one.astype(np.int32))
+    score = np.array([0.5], np.float32)
+    assert answers.answer_functions.same("matched", score, score + np.float32(0.00005)) and not answers.answer_functions.same("matched", score, score + np.float32(0.0001))
+    assert not answers.answer_functions.same("mean", 0.5, np.nextafter(0.5, 1).item())

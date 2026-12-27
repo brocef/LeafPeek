@@ -14,7 +14,10 @@ text (`"ps aux"`). Windows and PowerShell commands ignore capitals, so the comma
 short name `gps`) are found in any capitals (`NETSTAT`, `get-process`); every other name is matched with its capitals as
 written, as Python's names are.
 
-It is an early warning, not proof. It reads only the `.py` files in the folder it is given, not packages installed outside
+Rust source is looked through for the same names, except those of Python's packages with ordinary names, and for what
+`leafpeek.tools.rust_rules` adds: names of its own, use of the network, and packages that are not on the folder's list.
+
+It is an early warning, not proof. It reads only the `.py` and Rust files in the folder it is given, not packages installed outside
 that folder. A package or command not on the list, or a name built while the program runs, slips past it, and so do `ps` as
 the first item of a tuple and an import split over two lines.
 
@@ -33,6 +36,8 @@ import argparse
 import re
 from dataclasses import dataclass
 from pathlib import Path
+
+from leafpeek.tools import rust_rules
 
 FORBIDDEN_NAMES: tuple[str, ...] = (
     # reading or writing another process's memory, or attaching to it
@@ -192,18 +197,24 @@ class Match:
     path: Path
     line: int
     name: str
+    wrong: str = rust_rules.RULES
 
 
 def find_names(text: str) -> list[str]:
     """The forbidden names in one line of text, in the order they appear in it, each in the form found (with its `A` or `W`,
     if any, and its capitals): names as whole words, the command words in any capitals, the packages with ordinary names
     where an import names them, and `ps` where it is run."""
+    return _found(text, python=True)
+
+
+def _found(text: str, python: bool) -> list[str]:
+    """`find_names`; in Rust (`python` false) without the packages with ordinary names, which are Python's."""
     found = [(match.start(1), match.group(1)) for pattern in (_PATTERN, _COMMANDS) for match in pattern.finditer(text)]
-    for match in _IMPORT.finditer(text):
+    for match in _IMPORT.finditer(text) if python else ():
         modules = match.group("modules").split(",") if match.group("modules") else [match.group("module")]
         offset = match.start("modules") if match.group("modules") else match.start("module")
         found.extend((offset, top) for module in modules if (top := module.split()[0].split(".")[0]) in IMPORTED_PACKAGES)
-    found.extend((match.start("module"), top) for match in _IMPORTER.finditer(text)
+    found.extend((match.start("module"), top) for match in (_IMPORTER.finditer(text) if python else ())
                  if (top := match.group("module").split(".")[0]) in IMPORTED_PACKAGES)
     for match in _COMMAND_ONLY.finditer(text):
         word = next(group for group in ("w1", "w2", "w3") if match.group(group) is not None)
@@ -223,7 +234,7 @@ def _list_file(folder: Path) -> Path | None:
 
 
 def scan(folder: Path) -> list[Match]:
-    """Every forbidden name in every Python file under `folder`, in file and line order."""
+    """Everything forbidden in the Python and Rust files under `folder`, in file and line order, Python's first."""
     matches = []
     skipped = _list_file(Path(folder))
     for path in sorted(Path(folder).rglob("*.py")):
@@ -231,6 +242,12 @@ def scan(folder: Path) -> list[Match]:
             continue
         for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), start=1):
             matches.extend(Match(path, number, name) for name in find_names(line))
+    for path in rust_rules.files(Path(folder)):
+        found = [Match(path, *finding) for finding in rust_rules.findings(path)]
+        if path.suffix == ".rs":
+            lines = rust_rules.code(path.read_text(encoding="utf-8", errors="replace")).splitlines()
+            found += [Match(path, number, name) for number, line in enumerate(lines, start=1) for name in _found(line, python=False)]
+        matches.extend(sorted(found, key=lambda match: match.line))
     return matches
 
 
@@ -241,13 +258,13 @@ def _add_arguments(parser: argparse.ArgumentParser) -> None:
 def _run(args: argparse.Namespace) -> int:
     matches = scan(args.folder)
     for match in matches:
-        print(f"{match.path}:{match.line}: names {match.name}, which LeafPeek's rules forbid")
+        print(f"{match.path}:{match.line}: names {match.name}, {match.wrong}")
     if matches:
-        print(f"{len(matches)} forbidden name(s) found; see docs/design.md section 2.")
+        print(f"{len(matches)} forbidden thing(s) found; see docs/design.md section 2.")
         return 1
     print("No forbidden names found.")
     return 0
 
 
-COMMAND = ("check-rules", "scan Python files for the system functions, packages and commands LeafPeek's rules forbid",
+COMMAND = ("check-rules", "scan Python and Rust files for the system functions, packages and commands LeafPeek's rules forbid",
            _add_arguments, _run)
