@@ -6,3 +6,9 @@
 //! - `format` writes numbers, prices and times.
 
 pub mod check;
+pub mod format;
+mod number;
+mod read;
+
+pub use number::Number;
+pub use read::*;
