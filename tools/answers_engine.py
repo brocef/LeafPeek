@@ -1,6 +1,8 @@
 """Writes Python's answers for the engine in Rust: what its parts that remember something say after each step of many sequences.
 
     python tools/answers_engine.py write            rust/books/engine.jsonl
+    python tools/answers_engine.py asked <file> --steps-file <file>
+                                                    the sequences that `tests` wrote down, asked again
     python tools/answers_engine.py check            says whether Python still gives the answers of that book, and writes nothing
     python tools/answers_engine.py tests <file>     all sequences that the Python tests make, also those that the book leaves out
     python tools/answers_engine.py many <file> [--first 0] [--seeds 300]
@@ -674,9 +676,26 @@ def noted(file: Path, cases: list[Case]) -> list[Case]:
     return cases
 
 
-def for_the_book() -> Iterator[Case]:
-    yield from of_the_tests()
-    yield from at_random(0, 3, 160)
+MOST_OF_A_TEST = 3  # cases of one test function and one part, spread over its parameters
+LARGEST = 40_000  # bytes of a case's steps. A larger one is only compared (`tests`)
+
+
+def for_the_book(cases: Iterable[Case]) -> Iterator[Case]:
+    """A choice of the tests' sequences, and some random ones."""
+    groups: dict[tuple[str, str], list[Case]] = {}
+    for function, case, arguments in cases:
+        if len(line(arguments)) <= LARGEST:
+            groups.setdefault((function, case.split("[")[0]), []).append((function, case, arguments))
+    for found in groups.values():
+        step = max(1, -(-len(found) // MOST_OF_A_TEST))
+        yield from found[::step]
+    yield from at_random(0, 2, 160)
+
+
+def steps_of(file: Path) -> Iterator[Case]:
+    with file.open(encoding="utf-8") as noted_ones:
+        for one in map(json.loads, noted_ones):
+            yield one["function"], one["case"], one["arguments"]
 
 
 def check() -> None:
@@ -696,15 +715,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("what", choices=("write", "check", "tests", "asked", "many"))
     parser.add_argument("file", nargs="?", type=Path)
-    parser.add_argument("--steps-file", type=Path, help="for `asked`: what `tests` wrote down, with the ending .steps")
+    parser.add_argument("--steps-file", type=Path, help="what `tests` wrote down, with the ending .steps: then the tests need not run again")
     parser.add_argument("--first", type=int, default=0)
     parser.add_argument("--seeds", type=int, default=300)
     parser.add_argument("--steps", type=int, default=400)
     given = parser.parse_args()
     if given.what == "check":
         check()
-    file, cases = {"write": lambda: (BOOK, for_the_book()), "tests": lambda: (given.file, noted(given.file, of_the_tests())),
-                   "asked": lambda: (given.file, ((one["function"], one["case"], one["arguments"]) for one in map(json.loads, given.steps_file.open(encoding="utf-8")))),
+    file, cases = {"write": lambda: (BOOK, for_the_book(steps_of(given.steps_file) if given.steps_file else of_the_tests())), "tests": lambda: (given.file, noted(given.file, of_the_tests())),
+                   "asked": lambda: (given.file, steps_of(given.steps_file)),
                    "many": lambda: (given.file, at_random(given.first, given.seeds, given.steps))}[given.what]()
     write(file, [head("functions"), *lines(cases)])
 
