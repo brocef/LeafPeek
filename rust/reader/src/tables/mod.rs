@@ -5,7 +5,7 @@
 
 pub mod item_pictures;
 pub mod items;
-mod sha256;
+pub(crate) mod sha256;
 pub mod templates;
 
 /// The name with every curly apostrophe as a straight one. Follows `leafpeek.tables.straight`: none of the game's letters that LeafPeek knows is a

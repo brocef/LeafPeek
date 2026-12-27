@@ -175,7 +175,7 @@ pub(crate) fn scores(pixels: &Pixels, places: &[Place; 4], marks: &[Mark; 4], sc
 }
 
 /// How alike each of the four marks is to its place; None when the picture has no known size. For `book_at` and the comparison with Python.
-pub(crate) fn book_scores(pixels: &Pixels) -> Option<[f64; 4]> {
+pub fn book_scores(pixels: &Pixels) -> Option<[f64; 4]> {
     let (size, scale) = measured(pixels.width(), pixels.height())?;
     let ((_, places), marks) = PLACES.iter().zip(MARKS.iter()).find(|((one, _), _)| *one == size)?;
     Some(scores(pixels, places, marks, scale, pixels.height() / scale - size.1))
