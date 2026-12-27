@@ -480,5 +480,5 @@ impl GameState {
 }
 
 fn size(window: &GameWindow) -> Datum {
-    Datum::Size(window.drawing.0, window.drawing.1)
+    Datum::Size(window.drawing.width.into(), window.drawing.height.into())
 }

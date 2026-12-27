@@ -212,7 +212,7 @@ fn titled<T: AsRef<str>>(streets: &[T], names: &[T]) -> Reading {
         return Reading::of(Value::Map(map));
     }
     let ids = found.iter().map(|map| map.id.into()).collect();
-    Reading::of(Value::MapTitle(types::MapTitle { street: street.to_owned(), name: name.to_owned(), ids, id: None }))
+    Reading::of(Value::MapTitle(types::MapTitle { street: street.to_owned(), name: name.to_owned(), ids, id: () }))
 }
 
 /// The rows of a line of text, from its first row, between two columns.
