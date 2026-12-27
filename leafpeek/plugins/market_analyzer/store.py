@@ -725,13 +725,18 @@ class Store:
 
     def _compared_with(self, visit: Visit, servers: Sequence[str | None] | None = None) -> int | None:
         """The number of the shop's last finished visit before this one. A LeafPeek that starts marks as finished also what another one has only begun and has no rows of
-        yet, by which no sale could be told. Then it is the last one with rows that saw the shop at the same time as that, as two visits of one LeafPeek never do."""
+        yet, by which no sale could be told. Then it is the last one with rows that saw the shop at the same time as that. Two visits of one LeafPeek never do, unless the computer's
+        clock was set back between them: so where one of the two knows its shop's opening, the other must know the same."""
         last = self._last_finished(visit.seller, visit.server, "id is not ?", visit.number, servers)
         if last is None or self._ask("select exists (select 1 from listings where visit = ?)", (last,)).fetchone()[0]:
             return last
         started, seen = self._ask("select started, seen from visits where id = ?", (last,)).fetchone()
         beside = f"id is not ? and seen > {started!r} and started <= {seen!r} and exists (select 1 from listings where visit = visits.id)"
-        return self._last_finished(visit.seller, visit.server, beside, visit.number, servers) or last
+        other = self._last_finished(visit.seller, visit.server, beside, visit.number, servers)
+        its, theirs = self._since(last), None if other is None else self._since(other)
+        if other is None or its is not None and (theirs is None or abs(its.opened - theirs.opened) > SAME_OPENING):
+            return last
+        return other
 
     def previous(self, visit: Visit) -> Counter | None:
         """The rows of the same shop's last finished visit before this one, or None when there is none. The last by its number, as for `earlier`: one dated
