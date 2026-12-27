@@ -4,6 +4,8 @@
     python tools/rust_faults.py status_bar scale:95      only these files, or this line of a file
     python tools/rust_faults.py cash_shop --book before-play    with the cases of rust/books/before-play.jsonl too, a book of single functions; more may be named
     python tools/rust_faults.py gains rates --book helpers     files of the package helpers, which only their own book asks for
+    python tools/rust_faults.py --package tracker --book tracker    another package, planted alone, and asked with this book alone; no pictures are read then
+    python tools/rust_faults.py --package market --book evenings:market.jsonl.gz    the same with a book that another command of leafpeek-dev reads, named before it
     python tools/rust_faults.py --jobs 10                so many faults tried side by side (6 without it)
 
 What is planted, each alone:
@@ -50,7 +52,7 @@ from answers_strength import steps  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ("reader", "picture", "helpers")
-NEEDED = ("leafpeek/builtin/templates", "leafpeek/tables")  # what the packages' build.rs read beside rust/
+NEEDED = ("leafpeek/builtin/templates", "leafpeek/tables", "leafpeek/look", "leafpeek/reasons.yaml")  # what the packages' build.rs read beside rust/
 KINDS = ("number", "constant", "comparison", "None", "condition")
 MEMORY = 2_000_000_000  # bytes that the program may hold; it needs far less
 
@@ -677,8 +679,6 @@ pub fn either<T>(number: u32, own: T, _: T) -> T {
 """
 MAIN = "fn main() -> ExitCode {\n"
 SWITCH = """    let on = std::env::var("LEAFPEEK_FAULT").ok().and_then(|number| number.parse().ok()).unwrap_or(0);
-    picture::faults::switch_on(on);
-    reader::faults::switch_on(on);
 """
 MODULE = "\npub mod faults;\n"
 # A fault can make a list grow without end, which would fill the computer's memory long before the time is over.
@@ -730,11 +730,14 @@ def _write(path: Path, text: str) -> None:
     path.write_bytes(text.encode("latin-1"))
 
 
-def copied(folder: Path) -> Path:
+def copied(folder: Path, packages: tuple[str, ...]) -> Path:
     """The Rust packages and what they are built from, in `folder`, with the lints that deny turned off."""
     shutil.copytree(ROOT / "rust", folder / "rust", ignore=lambda at, names: {"target", "books"} & set(names) if Path(at) == ROOT / "rust" else ())
     for name in NEEDED:
-        shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
+        if (ROOT / name).is_dir():
+            shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
+        else:
+            shutil.copy2(ROOT / name, folder / name)
     rust = folder / "rust"
     head, mark, lints = _read(rust / "Cargo.toml").partition("[workspace.lints")
     lints, following, rest = lints.partition("[profile")
@@ -743,17 +746,21 @@ def copied(folder: Path) -> Path:
     text = _read(main).replace("\r\n", "\n")
     if MAIN not in text:
         raise Failed(f"{main.name} of leafpeek-dev has another beginning of `main` than this tool knows")
-    _write(main, text.replace(MAIN, MAIN + SWITCH) + BOUNDED)
+    switched = "".join(f"    {package}::faults::switch_on(on);\n" for package in packages)
+    _write(main, text.replace(MAIN, MAIN + SWITCH + switched) + BOUNDED)
+    dev = rust / "dev" / "Cargo.toml"
+    names = "".join(f"{package}.workspace = true\n" for package in packages if not re.search(rf"^{package}\b", _read(dev), re.MULTILINE))
+    _write(dev, _read(dev).replace("[dependencies]\n", "[dependencies]\n" + names, 1))
     return rust
 
 
-def cargo(rust: Path, faults: str, *, quick: bool) -> tuple[Path | None, list[dict]]:
+def cargo(rust: Path, faults: str, packages: tuple[str, ...], *, quick: bool) -> tuple[Path | None, list[dict]]:
     """Builds the program with this text as `faults.rs`: where it lies, or None and the compiler's errors. `quick`: the program is, and not its building."""
-    for package in PACKAGES:
+    for package in packages:
         _write(rust / package / "src" / "faults.rs", faults)
     how = {} if quick else {"CARGO_PROFILE_RELEASE_LTO": "off", "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "16"}
     env = {**os.environ, "CARGO_TARGET_DIR": str(rust / "target"), **how}
-    command = ["cargo", "build", "--release", "--locked", "-p", "leafpeek-dev", "--message-format=json"]
+    command = ["cargo", "build", "--release", "--locked" if packages == PACKAGES else "--offline", "-p", "leafpeek-dev", "--message-format=json"]
     done = subprocess.run(command, cwd=rust, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
     said = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
     if done.returncode == 0:
@@ -790,17 +797,17 @@ def blamed(error: dict, texts: dict[str, Rewritten]) -> set[int]:
     return set()
 
 
-def built(plan: Plan, rust: Path) -> tuple[Path, Path, dict[int, str]]:
+def built(plan: Plan, rust: Path, packages: tuple[str, ...]) -> tuple[Path, Path, dict[int, str]]:
     """The program with all faults that can be planted, the one that tells which places are asked for, and the other faults, each with what the compiler says."""
     dropped: dict[int, str] = {}
     while True:
         texts = plan.rewritten(set(dropped))
         for name, text in texts.items():
             _write(rust / name, text.text + (MODULE if name.endswith("src/lib.rs") else ""))
-        telling, errors = cargo(rust, TELLING, quick=False)
+        telling, errors = cargo(rust, TELLING, packages, quick=False)
         if telling:
             kept = Path(shutil.copy2(telling, rust / f"telling{telling.suffix}"))
-            program, errors = cargo(rust, FAULTS, quick=True)
+            program, errors = cargo(rust, FAULTS, packages, quick=True)
             if program:
                 return program, kept, dropped
         before = len(dropped)
@@ -822,9 +829,24 @@ def _env(number: int) -> dict[str, str]:
 class Books:
     """What the program is asked. For each fault only the pictures that ask for its place are read, since the others cannot tell of it."""
 
-    def __init__(self, program: Path, telling: Path, folder: Path, jobs: int, more: list[str]) -> None:
+    def __init__(self, program: Path, telling: Path, folder: Path, jobs: int, more: list[str], *, alone: bool) -> None:
         self._program, self._telling, self._folder = program, telling, folder
         books = ROOT / "rust" / "books"
+        self._by_pictures: dict[int, list[str]] = {}
+        self._others: list[tuple[str, Path, set[int]]] = []  # books that commands of their own read, with the faults whose places they ask for
+        if alone:
+            self._limits, self._by_functions = {}, set()
+            if plain := [name for name in more if ":" not in name]:
+                first, *_ = (books / f"{plain[0]}.jsonl").read_text(encoding="utf-8").splitlines()
+                self._functions = self._written("functions", [first, *(line for name in plain for line in (books / f"{name}.jsonl").read_text(encoding="utf-8").splitlines()[1:])])
+                self._limits["functions"] = 600.0
+                self._pass("functions", self._functions)
+                self._by_functions = self._told(["functions", str(self._functions)])
+            for command, name in (one.split(":", 1) for one in more if ":" in one):
+                self._limits[command] = 600.0
+                self._pass(command, books / name)
+                self._others.append((command, books / name, self._told([command, str(books / name)])))
+            return
         # Unpacking the pictures is most of a run's work, so it is done once. Another file of the same pixels has another checksum, which is left out.
         unpacked = [str(program), "unpack", str(books / "made.jsonl"), "--pictures", str(ROOT), "--to", str(folder / "unpacked")]
         if (done := subprocess.run(unpacked, env=_env(0), capture_output=True, text=True, encoding="utf-8")).returncode:
@@ -842,17 +864,19 @@ class Books:
         self._limits = {"functions": 600.0, "books": 600.0}
         whole = self._written("whole", [self._first, *self._pictures])
         for book, file in (("functions", self._functions), ("books", whole)):
-            begun = time.monotonic()
-            if became := self._ask(book, file, 0):
-                raise Failed(f"with no fault switched on, the changed program does not pass the book \"{book}\": {became}")
-            self._limits[book] = 10 + 6 * (took := time.monotonic() - begun)
-            print(f"without a fault the book \"{book}\" passes, in {took:.2f} s", flush=True)
+            self._pass(book, file)
         self._by_functions = self._told(["functions", str(self._functions)])
-        self._by_pictures: dict[int, list[str]] = {}
         with ThreadPoolExecutor(jobs) as workers:
             for line, numbers in zip(self._pictures, workers.map(self._picture_told, range(len(self._pictures))), strict=True):
                 for number in numbers:
                     self._by_pictures.setdefault(number, []).append(line)
+
+    def _pass(self, book: str, file: Path) -> None:
+        begun = time.monotonic()
+        if became := self._ask(book, file, 0):
+            raise Failed(f"with no fault switched on, the changed program does not pass the book \"{book}\": {became}")
+        self._limits[book] = 10 + 6 * (took := time.monotonic() - begun)
+        print(f"without a fault the book \"{book}\" passes, in {took:.2f} s", flush=True)
 
     def _written(self, name: str, lines: list[str]) -> Path:
         file = self._folder / f"{name}.jsonl"
@@ -889,8 +913,12 @@ class Books:
     def became(self, number: int) -> str:
         """What becomes of a fault: which book notices it, or how the program fails, or that nothing does."""
         lines = self._by_pictures.get(number, [])
-        if not lines and number not in self._by_functions:
+        others = [(command, file) for command, file, told in self._others if number in told]
+        if not lines and not others and number not in self._by_functions:
             return "never asked for"
+        for command, file in others:
+            if became := self._ask(command, file, number):
+                return "books" if became == command else became
         if number in self._by_functions and (became := self._ask("functions", self._functions, number)):
             return became
         if lines:
@@ -902,9 +930,9 @@ class Books:
         return "not noticed"
 
 
-def run(places: list[str], jobs: int, more: list[str]) -> None:
+def run(places: list[str], jobs: int, more: list[str], packages: tuple[str, ...]) -> None:
     start = time.monotonic()
-    names = [path for package in PACKAGES for path in sorted((ROOT / "rust" / package / "src").rglob("*.rs"))]
+    names = [path for package in packages for path in sorted((ROOT / "rust" / package / "src").rglob("*.rs"))]
     plan = Plan({path.relative_to(ROOT / "rust").as_posix(): _read(path) for path in names}, places)
     for place in places:
         if not any(_wanted(fault.file, fault.line, [place]) for fault in plan.faults.values()):
@@ -914,14 +942,14 @@ def run(places: list[str], jobs: int, more: list[str]) -> None:
         print(f"left out, {why}: {len(where)} ({', '.join(dict.fromkeys(where))})")
     with tempfile.TemporaryDirectory(prefix="leafpeek-faults-", ignore_cleanup_errors=True) as temporary:
         folder = Path(temporary).resolve()
-        program, telling, dropped = built(plan, copied(folder))
+        program, telling, dropped = built(plan, copied(folder, packages), packages)
         reasons: dict[str, list[str]] = {}
         for number, why in sorted(dropped.items()):
             fault = plan.faults[number]
             reasons.setdefault(why, []).append(f"{fault.file}:{fault.line}:{fault.column} {fault.shown} -> {fault.to}")
         for why, where in reasons.items():
             print(f"dropped, the compiler says \"{why}\": {len(where)} ({'; '.join(where)})")
-        books = Books(program, telling, folder, jobs, more)
+        books = Books(program, telling, folder, jobs, more, alone=packages != PACKAGES)
         print(f"built and prepared; {time.monotonic() - start:.0f} s so far", flush=True)
         counts: Counter[tuple[str, str]] = Counter((plan.faults[number].kind, "dropped") for number in dropped)
         left = [fault for number, fault in plan.faults.items() if number not in dropped]
@@ -949,10 +977,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("places", nargs="*", help="a file's name without .rs, and a line after a colon if wanted")
     parser.add_argument("--jobs", type=int, default=6)
-    parser.add_argument("--book", action="append", default=[], help="the name of another book of single functions, without .jsonl")
+    parser.add_argument("--book", action="append", default=[], help="the name of another book of single functions, without .jsonl; or a command of leafpeek-dev and its book in rust/books, <command>:<file>")
+    parser.add_argument("--package", action="append", default=[], help="plant in this package alone, in place of reader and picture; more may be named")
     given = parser.parse_args()
+    if given.package and not given.book:
+        parser.error("--package needs --book, the book that asks for that package")
     try:
-        run(given.places, given.jobs, given.book)
+        run(given.places, given.jobs, given.book, tuple(given.package) or PACKAGES)
     except (Failed, OSError, ValueError) as error:
         print(f"failed: {error}", file=sys.stderr)
         return 1

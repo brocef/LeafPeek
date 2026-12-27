@@ -1,9 +1,12 @@
-//! Plays an evening of the book `rust/books/market.jsonl.gz` (tools/answers_market.py): the messages of the host, one after another, on a database in memory.
+//! Plays an evening of the book `rust/books/market.jsonl.gz` (tools/answers_market.py): the messages of the host, one after another, on a database in memory. Or one
+//! of `market-held.jsonl.gz` (tools/answers_market_held.py), on a real file that another connection holds now and then.
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use plugin::{Around, Runner};
 use rusqlite::Connection;
@@ -11,16 +14,51 @@ use rusqlite::types::Value;
 use types::{Json, Object};
 
 use crate::analyzer::Analyzer;
+use crate::db::{Answer, Db};
 use crate::field::Field;
 use crate::store::{Outside, Store};
 
 pub type Tables = BTreeMap<String, Vec<Json>>;
+
+/// Another program that has the database open too.
+struct Other {
+    folder: PathBuf,
+    connection: Db,
+    /// What it has begun.
+    held: Option<String>,
+}
+
+impl Other {
+    fn hold(&mut self, held: Option<&str>) -> Result<(), String> {
+        if self.held.as_deref() == held {
+            return Ok(());
+        }
+        let run = |sql: &str| self.connection.run(sql).map_err(|error| error.to_string());
+        if self.held.is_some() {
+            run("rollback")?;
+        }
+        if let Some(held) = held {
+            run(held)?;
+            self.connection.rows("select count(*) from visits", &[], |line| line.whole(0)).map_err(|error| error.to_string())?; // from here on it reads
+        }
+        self.held = held.map(str::to_owned);
+        Ok(())
+    }
+}
+
+impl Drop for Other {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.folder); // the system clears what cannot be removed
+    }
+}
 
 pub struct Evening {
     runner: Runner<Analyzer>,
     store: Rc<Store>,
     clock: Rc<Cell<f64>>,
     known: Tables,
+    other: Option<Other>,
+    log: Arc<Mutex<Vec<String>>>,
 }
 
 pub fn value(given: &Json) -> Result<Value, String> {
@@ -41,9 +79,8 @@ pub fn value(given: &Json) -> Result<Value, String> {
 }
 
 /// A database as it was before LeafPeek opened it.
-fn made(database: &Json) -> Result<Connection, String> {
+fn made(database: &Json, connection: Connection) -> Result<Connection, String> {
     let said = |error: rusqlite::Error| error.to_string();
-    let connection = Connection::open_in_memory().map_err(said)?;
     let list = |of: Option<&Json>| of.and_then(Json::list).unwrap_or_default().to_vec();
     connection.execute_batch("pragma foreign_keys = off; begin").map_err(said)?;
     for sql in list(database.get("schema")) {
@@ -66,6 +103,16 @@ fn made(database: &Json) -> Result<Connection, String> {
     Ok(connection)
 }
 
+/// Every table's rows, as `Store::tables` gives them, through another connection.
+fn tables(db: &Db) -> Answer<BTreeMap<String, Vec<Vec<Field>>>> {
+    let names = db.rows("select name from sqlite_master where type = 'table' and name not like 'sqlite_%'", &[], |line| line.name(0))?;
+    let rows = |name: &String| {
+        let columns = db.columns(name)?.len();
+        db.rows(&format!("select rowid, * from \"{name}\" order by rowid"), &[], |line| (0..=columns).map(|at| line.field(at)).collect())
+    };
+    names.into_iter().map(|name| Ok((name.clone(), rows(&name)?))).collect()
+}
+
 fn told(field: Field) -> Json {
     match field {
         Field::Null => Json::Null,
@@ -75,6 +122,34 @@ fn told(field: Field) -> Json {
     }
 }
 
+fn into(log: &Arc<Mutex<Vec<String>>>) -> Box<dyn FnMut(&str) + Send> {
+    let log = Arc::clone(log);
+    Box::new(move |line| {
+        if let Ok(mut log) = log.lock() {
+            log.extend(line.lines().map(str::to_owned));
+        }
+    })
+}
+
+/// A store on a file of its own, for which it never waits, and another connection to it.
+fn on_file(database: Option<&Json>, refuses: Option<&str>, now: Rc<dyn Fn() -> f64>) -> Result<(Store, Other), String> {
+    static MADE: AtomicUsize = AtomicUsize::new(0);
+    let said = |error: rusqlite::Error| error.to_string();
+    let folder = std::env::temp_dir().join(format!("leafpeek-evening-{}-{}", std::process::id(), MADE.fetch_add(1, Ordering::Relaxed)));
+    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+    let path = folder.join("scans.sqlite3");
+    if let Some(database) = database {
+        made(database, Connection::open(&path).map_err(said)?)?;
+    }
+    let (store, _) = Store::opened(&path, 0, Outside::new(now, Arc::new(files::Disk))).map_err(|error| format!("{error:?}"))?;
+    let connection = Db::open(&path, 0).map_err(|error| error.to_string())?;
+    if let Some(seller) = refuses {
+        let sql = format!("create trigger refuses before insert on visits when new.seller = '{seller}' begin select raise(abort, 'no visits of this seller'); end");
+        connection.run(&sql).map_err(|error| error.to_string())?;
+    }
+    Ok((store, Other { folder, connection, held: None }))
+}
+
 impl Evening {
     pub fn new(line: &Json) -> Result<Self, String> {
         let clock = Rc::new(Cell::new(0.0));
@@ -82,19 +157,29 @@ impl Evening {
             let clock = Rc::clone(&clock);
             Rc::new(move || clock.get())
         };
-        let outside = Outside::new(Rc::clone(&now), Arc::new(files::Memory::new(|| 0.0)));
         let database = line.get("database").filter(|database| **database != Json::Null);
-        let store = match database {
-            None => Store::in_memory(outside),
-            Some(database) => Store::on(made(database)?, outside),
+        let (store, other) = match line.get("refuses") {
+            None => {
+                let outside = Outside::new(Rc::clone(&now), Arc::new(files::Memory::new(|| 0.0)));
+                let store = match database {
+                    None => Store::in_memory(outside),
+                    Some(database) => Store::on(made(database, Connection::open_in_memory().map_err(|error| error.to_string())?)?, outside),
+                };
+                (store.map_err(|error| format!("{error:?}"))?, None)
+            }
+            Some(refuses) => {
+                let (store, other) = on_file(database, refuses.text(), Rc::clone(&now))?;
+                (store, Some(other))
+            }
         };
-        let store = Rc::new(store.map_err(|error| format!("{error:?}"))?);
+        let store = Rc::new(store);
         let known = database.and_then(|database| database.get("rows")?.object()).into_iter().flat_map(Object::iter);
         let known = known.map(|(table, rows)| (table.to_owned(), rows.list().unwrap_or_default().to_vec())).collect();
-        let mut runner = Runner::new(Analyzer::new(now), Around::for_tests());
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let mut runner = Runner::new(Analyzer::new(now), Around { log: into(&log), ..Around::for_tests() });
         let notice = line.get("notice").and_then(Json::text).unwrap_or_default().to_owned();
         runner.plugin().open(Rc::clone(&store), notice).map_err(|why| why.to_string())?;
-        Ok(Self { runner, store, clock, known })
+        Ok(Self { runner, store, clock, known, other, log })
     }
 
     /// The drawing that answers a message, if one does.
@@ -103,9 +188,23 @@ impl Evening {
         Ok(self.runner.receive(message)?.pop())
     }
 
+    /// What the other program has begun from now on.
+    pub fn hold(&mut self, held: Option<&str>) -> Result<(), String> {
+        self.other.as_mut().map_or(Ok(()), |other| other.hold(held))
+    }
+
+    /// The lines of the plugin's log since the last time it was asked.
+    pub fn log(&mut self) -> Vec<String> {
+        self.log.lock().map(|mut log| std::mem::take(&mut *log)).unwrap_or_default()
+    }
+
     /// The rows that are gone and new since the last time it was asked. Follows `changes`.
     pub fn changes(&mut self) -> Result<Json, String> {
-        let after = in_form(self.store.tables().map_err(|why| why.to_string())?);
+        let after = match &self.other {
+            None => self.store.tables(),
+            Some(other) => tables(&other.connection),
+        };
+        let after = in_form(after.map_err(|why| why.to_string())?);
         let found = changed(&self.known, &after);
         self.known = after;
         Ok(found)

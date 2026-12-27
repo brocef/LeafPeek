@@ -46,7 +46,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
             (None, None) => {}
             (Some(draw), Some(gave)) => {
                 let game = line.get("game").and_then(Json::whole).unwrap_or_default();
-                let drawn = drawn.entry(game).or_insert_with(Object::new);
+                let drawn = drawn.entry(game).or_default();
                 drawn.update(draw.clone());
                 for name in DRAWN {
                     differences(drawn.get(name).unwrap_or(&null), gave.get(name).unwrap_or(&null), name, &mut found);

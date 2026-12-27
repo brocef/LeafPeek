@@ -147,17 +147,23 @@ fn names(of: &Json) -> Option<Names> {
     of.list()?.iter().map(name).collect()
 }
 
+fn shown_in(of: &[Json]) -> Option<Shown> {
+    let [what, certain, held] = of else { return None };
+    Some(Shown { what: key(what), certain: certain.truth()?, check: check(held) })
+}
+
+fn slots(of: &Json) -> Option<BTreeMap<i64, Shown>> {
+    let slot = |one: &Json| if let [slot, shown @ ..] = one.list()? { Some((slot.whole()?, shown_in(shown)?)) } else { None };
+    of.list()?.iter().map(slot).collect()
+}
+
 fn earlier(of: &Json) -> Option<Earlier> {
-    let slot = |one: &Json| {
-        let [slot, what, certain, held] = one.list()? else { return None };
-        Some((slot.whole()?, Shown { what: key(what), certain: certain.truth()?, check: check(held) }))
-    };
     let listing = |one: &Json| {
         let [name, price, bundle, times] = one.list()? else { return None };
         Some((kind_of(name, price, bundle)?, times.whole()?))
     };
     Some(Earlier {
-        slots: of.get("slots")?.list()?.iter().map(slot).collect::<Option<_>>()?,
+        slots: slots(of.get("slots")?)?,
         loose: of.get("loose")?.list()?.iter().map(check).collect::<Option<_>>()?,
         listings: of.get("listings")?.list()?.iter().map(listing).collect::<Option<_>>()?,
         ended: names(of.get("ended")?)?,
@@ -893,6 +899,40 @@ pub fn answer(name: &str, given: &Json) -> Result<Json, Wrong> {
                 "every_code" => told_codes(&under_mouse::every_code(&unread)),
                 "unread_box" => under_mouse::unread_box(&unread).map(Why::code).into(),
                 _ => under_mouse::name_covered(&unread).into(),
+            }
+        }
+        "changed" => {
+            let one = |name: &str| given.get(name).and_then(Json::list).and_then(shown_in);
+            later::changed(one("then").as_ref(), one("now").as_ref()).into()
+        }
+        "ways" | "origins" | "taken_over" => {
+            let its = |name: &str| slots(field(given, name)?).ok_or_else(|| format!("{name} has no slots"));
+            let whole_of = |name: &str| given.get(name).and_then(Json::whole);
+            let told = |found: later::Origins| all(found.into_iter().map(|(slot, then)| all([slot.into(), all(then.into_iter().map(Json::from))])));
+            match name {
+                "ways" => {
+                    let (before, now) = (its("before")?, its("now")?);
+                    let found = later::ways(
+                        &before.iter().map(|(at, one)| (*at, one)).collect(),
+                        &now.iter().map(|(at, one)| (*at, one)).collect(),
+                        whole_of("total"),
+                        whole_of("most").ok_or("no most")?,
+                    );
+                    found.map_or(Json::Null, |(changes, found)| all([changes.into(), told(found)]))
+                }
+                "origins" => {
+                    let then = earlier(field(given, "earlier")?).ok_or("no earlier visit")?;
+                    later::origins(&then, &its("now")?, whole_of("total"), whole_of("pages")).map_or(Json::Null, told)
+                }
+                _ => {
+                    let them: Vec<Earlier> = list(given, "earlier")?.iter().map(earlier).collect::<Option<_>>().ok_or("no earlier visits")?;
+                    let own = names(field(given, "own")?).ok_or("no checks of its own")?;
+                    let found = later::taken_over(&them, &its("now")?, whole_of("total"), &own, whole_of("pages"));
+                    {
+                        let found: BTreeMap<i64, &Check> = found.iter().map(|(slot, check)| (*slot, check)).collect();
+                        all(found.into_iter().map(|(slot, check)| all([slot.into(), told_check(check)])))
+                    }
+                }
             }
         }
         "same_page" => {
