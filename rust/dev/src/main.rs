@@ -2,6 +2,7 @@
 
 mod answers;
 mod book;
+mod cases;
 mod drive;
 mod functions;
 mod ground;
@@ -13,6 +14,8 @@ mod pictures;
 mod plugins;
 mod reading;
 mod screens;
+mod server;
+mod showable;
 mod time;
 mod visits;
 
@@ -31,6 +34,8 @@ leafpeek-dev host <book.jsonl> [--show] [--first]
     The same for the book of the host.
 leafpeek-dev ground <book.jsonl> [--show] [--first]
     The same for the book of what a plugin draws.
+leafpeek-dev server <book.jsonl> [--show] [--first]
+    The same for the book of the page's server, the overlay's connection with a page, the icons, the logs and what LeafPeek tells of its reading.
 leafpeek-dev screens <book.jsonl> --pictures <folder>
     The same for the book of recorded pictures that tools/answers_before_play.py writes: the screens before play, the Cash Shop and the window for changing the channel.
 leafpeek-dev plugins <book.jsonl> [--show] [--first]
@@ -39,6 +44,8 @@ leafpeek-dev mac <book.jsonl> [--show]
     The same for the book of the Mac's part. Drawings and widths of texts are compared on a Mac alone.
 leafpeek-dev drive <python> <folder of plugins> <folder for their data>
     Runs the plugins as programs, one line of standard input at a time: for tests/test_answers_host_plugins.py, which runs them under Python's host too.
+leafpeek-dev showable <book.jsonl> --pictures <folder> [--show] [--first]
+    The same for what of a picture may be shown to somebody else. With --show it prints the pictures' names and places in them, nothing that is read.
 leafpeek-dev time <list.jsonl> --pictures <folder> [--rounds 5]
     How long the pictures of a list, or of an answer book, take, as JSON: on one thread, with and without remembered answers.
 leafpeek-dev answer
@@ -93,10 +100,12 @@ fn run() -> Result<bool, String> {
         "screens" => screens::compare(one_file()?, pictures()?),
         "functions" => functions::compare(one_file()?, given.show, given.first),
         "visits" => visits::compare(one_file()?, given.show, given.first),
-        "host" => json_book::compare(one_file()?, "host-loop", host::answer, given.show, given.first),
-        "ground" => json_book::compare(one_file()?, "ground", ground::answer, given.show, given.first),
-        "plugins" => json_book::compare(one_file()?, "host-plugins", plugins::answer, given.show, given.first),
+        "server" => cases::compare(one_file()?, "server", server::answer, given.show, given.first),
+        "plugins" => json_book::compare(one_file()?, "host-plugins", &plugins::answer, given.show, given.first),
         "mac" => mac::compare(one_file()?, given.show),
+        "host" => json_book::compare(one_file()?, "host-loop", &host::answer, given.show, given.first),
+        "ground" => json_book::compare(one_file()?, "ground", &ground::answer, given.show, given.first),
+        "showable" => showable::compare(one_file()?, pictures()?, given.show, given.first),
         "drive" => match given.files.as_slice() {
             [python, plugins, folder] => drive::serve(python, plugins, folder).map(|()| true),
             _ => Err(format!("drive needs a Python, the plugins and a folder\n\n{HELP}")),

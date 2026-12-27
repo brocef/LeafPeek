@@ -242,7 +242,9 @@ dependencies = [
  "leafpeek-plugin",
  "leafpeek-python",
  "leafpeek-reader",
+ "leafpeek-server",
  "leafpeek-system",
+ "leafpeek-telling",
  "leafpeek-types",
  "leafpeek-web",
  "leafpeek-yaml",
@@ -343,6 +345,7 @@ version = "0.4.0-dev"
 dependencies = [
  "leafpeek-files",
  "leafpeek-helpers",
+ "leafpeek-plugin",
  "leafpeek-python",
  "leafpeek-reader",
  "leafpeek-types",
@@ -400,7 +403,6 @@ version = "0.4.0-dev"
 dependencies = [
  "crc32fast",
  "getrandom",
- "leafpeek-engine",
  "leafpeek-files",
  "leafpeek-host",
  "leafpeek-types",
@@ -443,6 +445,8 @@ dependencies = [
 name = "leafpeek-web"
 version = "0.4.0-dev"
 dependencies = [
+ "leafpeek-engine",
+ "leafpeek-helpers",
  "leafpeek-picture",
  "leafpeek-reader",
  "leafpeek-tracker",
