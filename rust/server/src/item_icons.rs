@@ -14,7 +14,7 @@ mod picture;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -95,7 +95,7 @@ enum Without {
 
 #[derive(Clone)]
 struct Icon {
-    png: Arc<Vec<u8>>,
+    png: Arc<[u8]>,
     /// The first 8 hex digits of its SHA-256: a changed picture has another.
     version: String,
 }
@@ -104,7 +104,7 @@ impl Icon {
     fn of(data: &[u8]) -> Result<Self, BadPicture> {
         let png = written_again(data)?;
         let version = hex(&sha256(&png)).chars().take(8).collect();
-        Ok(Self { png: Arc::new(png), version })
+        Ok(Self { png: png.into(), version })
     }
 }
 
@@ -201,14 +201,14 @@ impl ItemIcons {
     }
 
     /// The version of each of these icons that is ready, by ID, for the view's `icons`. None while icons are off.
-    pub fn versions(&self, items: impl IntoIterator<Item = i64>) -> Option<BTreeMap<String, String>> {
+    pub fn versions(&self, items: impl IntoIterator<Item = i64>) -> Option<Vec<(i64, String)>> {
         let state = self.0.held();
-        let ready = items.into_iter().filter_map(|item| Some((item.to_string(), state.icons.get(&item)?.version.clone())));
+        let ready = items.into_iter().filter_map(|item| Some((item, state.icons.get(&item)?.version.clone())));
         (!state.off).then(|| ready.collect())
     }
 
     /// The icon's file, or None when this version of it is not here or icons are off.
-    pub fn png(&self, item: i64, version: &str) -> Option<Arc<Vec<u8>>> {
+    pub fn png(&self, item: i64, version: &str) -> Option<Arc<[u8]>> {
         let state = self.0.held();
         state.icons.get(&item).filter(|icon| !state.off && icon.version == version).map(|icon| Arc::clone(&icon.png))
     }
@@ -490,4 +490,26 @@ fn is_unfinished(name: &str) -> bool {
     parts.is_some_and(|(item, random)| {
         !item.is_empty() && item.bytes().all(|digit| digit.is_ascii_digit()) && random.len() == 8 && random.bytes().all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'))
     })
+}
+
+impl host::core::Icons for ItemIcons {
+    fn turn(&self, on: bool) {
+        Self::turn(self, on);
+    }
+
+    fn want(&self, ids: &[i64]) {
+        Self::want(self, ids.iter().copied());
+    }
+
+    fn versions(&self, ids: &BTreeSet<i64>) -> Option<Vec<(i64, String)>> {
+        Self::versions(self, ids.iter().copied())
+    }
+
+    fn png(&self, id: i64, version: &str) -> Option<Arc<[u8]>> {
+        Self::png(self, id, version)
+    }
+
+    fn close(&self) {
+        Self::close(self);
+    }
 }
