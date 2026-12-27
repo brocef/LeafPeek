@@ -153,9 +153,9 @@ APP = {
     "app/index.html": "<!doctype html>", "app/page.js": "let a = 1", "app/sub/Page.CSS": "a {}", "app/a.svg": "<svg/>", "app/a.json": "{}", "app/a.png": "\x89PNG", "app/a.woff2": "\x00\xff", "app/none": "none",
     "app/not-listed.html": "x", "secret.txt": "secret", "app/folder.js": None,
     "app/built-from.json": json.dumps({"outputs": dict.fromkeys(["index.html", "page.js", "sub/Page.CSS", "a.svg", "a.json", "a.png", "a.woff2", "none", "missing.js", "../secret.txt", "sub/../page.js", "./page.js",
-                                                                 "a//b.js", "/etc/hosts", "c:page.js", "sub\\page.js", "link.txt", "inside.js", "folder.js", "", "."], "hash")}),
+                                                                 "a//b.js", "/etc/hosts", "c:page.js", "sub\\page.js", "link.txt", "inside.js", "folder.js", "", ".", "to-nothing-outside.js"], "hash")}),
 }
-LINKS = {"app/link.txt": "../secret.txt", "app/inside.js": "page.js"}
+LINKS = {"app/link.txt": "../secret.txt", "app/inside.js": "page.js", "app/to-nothing-outside.js": "../nowhere.js"}
 ICONS = {"5-0123abcd": "\x89PNG 5", "2000000-89abcdef": "\x89PNG", "1234567890123456-01234567": "far"}
 PAGES = {"own": "plugins/own.html", "a b": "plugins/own.html", "sm\u00f8r": "plugins/own.html", "panel": None, "gone": "plugins/gone.html", "folder": "plugins"}
 HOST = f"Host: 127.0.0.1:{PORT}\r\n"
@@ -180,12 +180,12 @@ def page_cases() -> Iterator[Case]:
         return "page", name, {"request": request, **base, **more}
 
     for path in ["/", "/view", "/look.css", "/look.json", "/mark.svg", "/index.html", "/page.js", "/sub/Page.CSS", "/a.svg", "/a.json", "/a.png", "/a.woff2", "/none", "/missing.js", "/not-listed.html", "/built-from.json",
-                 "/../secret.txt", "/%2e%2e/secret.txt", "/..%2fsecret.txt", "/sub/../page.js", "/./page.js", "/a//b.js", "//etc/hosts", "///page.js", "/c:page.js", "/sub\\page.js", "/link.txt", "/inside.js",
+                 "/../secret.txt", "/%2e%2e/secret.txt", "/..%2fsecret.txt", "/sub/../page.js", "/./page.js", "/a//b.js", "//etc/hosts", "///page.js", "/c:page.js", "/sub\\page.js", "/link.txt", "/inside.js", "/to-nothing-outside.js",
                  "/folder.js", "/.", "/page.js?x", "/page.js#x", "/page%2ejs", "/PAGE.JS", "/view/", "/View", "/view?x", "page.js", "view", "*", f"http://127.0.0.1:{PORT}/view", "/send",
                  "/item-icons/5-0123abcd.png", "/item-icons/2000000-89abcdef.png", "/item-icons/1234567890123456-01234567.png", "/item-icons/12345678901234567-01234567.png", "/item-icons/05-0123abcd.png",
                  "/item-icons/5-0123abce.png", "/item-icons/5-0123ABCD.png", "/item-icons/5-0123abcd.PNG", "/item-icons/5-0123abcd.png?x", "/item-icons/5-0123abc.png", "/item-icons/5-0123abcdd.png",
-                 "/item-icons/-0123abcd.png", "/item-icons/0-0123abcd.png", "/item-icons/%35-0123abcd.png", "/item-icons/5-0123abcg.png", "/item-icons/", "/item-icons/5-0123abcd.png\u0085", "/item-icons/\u0665-0123abcd.png".encode().decode("latin-1"),
-                 "/plugins/own", "/plugins/a%20b", "/plugins/a+b", "/plugins/panel", "/plugins/gone", "/plugins/folder", "/plugins/nobody", "/plugins/", "/plugins/own/", "/plugins/OWN", "/plugins/%6fwn", "/plugins/%6Fwn",
+                 "/item-icons/+5-0123abcd.png", "/item-icons/-0123abcd.png", "/item-icons/0-0123abcd.png", "/item-icons/%35-0123abcd.png", "/item-icons/5-0123abcg.png", "/item-icons/", "/item-icons/5-0123abcd.png\u0085", "/item-icons/\u0665-0123abcd.png".encode().decode("latin-1"),
+                 "/plugins/own", "/plugins/a%20b", "/plugins/a+b", "/plugins/panel", "/plugins/gone", "/plugins/folder", "/plugins/nobody", "/plugins/", "/plugins/own/", "/plugins/OWN", "/plugins/%6fwn", "/plugins/%61%20%62", "/plugins/%6Fwn",
                  "/plugins/sm%C3%B8r", "/plugins/sm%c3%b8r", "/plugins/sm%C3r", "/plugins/%ff", "/plugins/own%", "/plugins/own%2", "/plugins/ow%6", "/plugins/ow%6e%", "/plugins/../secret.txt", "/plugins/sm\xc3\xb8r"]:
         yield case(f"GET {path}", got(path), usual)
     for name, headers in {
@@ -214,7 +214,7 @@ def page_cases() -> Iterator[Case]:
         if len(body) < 100:
             yield case(f"a body {body[:30]!r}, with controls", sent(body), controls=True)
             yield case(f"a body {body[:30]!r}, with controls and from the home network", sent(body, f"Host: 192.168.1.9:{PORT}\r\nOrigin: http://192.168.1.9:{PORT}\r\n"), controls=True, here=False, also="192.168.1.9")
-    for length in ["", " ", "2 ", "+2", "-2", "02", "00002", "000002", "0", "1", "3", "10000", "10001", "99999", "100000", "2.0", "0x2", "\xb2", "1_0", "2, 2", "9" * 5000]:
+    for length in ["", " ", "2 ", "+2", "-2", "02", "00002", "000002", "0000000000000002", "010000", "0", "1", "3", "10000", "10001", "99999", "100000", "2.0", "0x2", "\xb2", "1_0", "2, 2", "9" * 5000]:
         yield case(f"a length {length[:20]!r}", sent("[]", length=length))
     yield case("no length", f"POST /send HTTP/1.1\r\n{OWN}\r\n[]")
     yield case("two lengths", f"POST /send HTTP/1.1\r\n{OWN}Content-Length: 2\r\nContent-Length: 10001\r\n\r\n[]")
@@ -354,8 +354,8 @@ def link_cases() -> Iterator[Case]:
     for name, values in {
         "Connection": ["upgrade", "keep-alive, Upgrade", "keep-alive", "Upgrade, Upgrade", ",Upgrade", "Upgrade,,", "", None, "Up grade", "Upgrade;x"], "Upgrade": ["WebSocket", "websocket, h2c", "h2c", "websocket/13", "", None, "websocket,", "websocket, websocket"],
         "Sec-WebSocket-Version": ["12", "13, 12", "013", "", None, " 13 "],
-        "Sec-WebSocket-Key": ["", None, "x", SAMPLE[:-1], SAMPLE + "=", "dGhlIHNhbXBsZSBub25jZ===", "dGhlIHNhbXBsZSBub25j", "dGhlIHNhbXBsZSBub25jZR==", "dGhlIHNhbXBsZSBub25j!Q==", "dGhlIHNhbXBsZSBub25j_Q==", "AAAAAAAAAAAAAAAAAAAAAA=="],
-        "Content-Length": ["0", "1", "00", "x", ""], "Transfer-Encoding": ["chunked", "identity", ""], "Sec-WebSocket-Protocol": ["x", ""], "Sec-WebSocket-Extensions": ["permessage-deflate; client_max_window_bits"], "X": ["a\x00b", "a\x7fb", "a\tb", "\xe9", "a\rb", "a\x0bb"],
+        "Sec-WebSocket-Key": ["", None, "x", SAMPLE[:-1], SAMPLE + "=", "dGhlIHNhbXBsZSBub25jZ===", "dGhlIHNhbXBsZSBub25j", "dGhlIHNhbXBsZSBub25jZR==", "dGhlIHNhbXBsZSBub25j!Q==", "dGhl/HNhbXBsZ+Bub25jZQ==", "dGhlIHNhbXBsZSBub25jdGhlZQ==", "dGhlZQ==", "dGhlIHNhbXBsZSBub25j_Q==", "AAAAAAAAAAAAAAAAAAAAAA=="],
+        "Content-Length": ["0", "1", "00", "x", ""], "Transfer-Encoding": ["chunked", "identity", ""], "Sec-WebSocket-Protocol": ["x", "", "a b", "x, a/b", "x,, y", "\xe9"], "Sec-WebSocket-Extensions": ["permessage-deflate; client_max_window_bits"], "X": ["a\x00b", "a\x7fb", "a\tb", "\xe9", "a\rb", "a\x0bb"],
     }.items():
         for value in values:
             yield case(f"{name} {value!r}", asks(**{name.replace("-", "_"): value}))
@@ -550,6 +550,7 @@ def picture_cases() -> Iterator[Case]:
         "without opacity": built(plain, colour=2), "a see-through colour": built(plain, colour=2, before=block(b"tRNS", b"\0\x40\0\x50\0\x60")), "a see-through colour behind the pixels": built(plain, colour=2, after=block(b"tRNS", b"\0\x40\0\x50\0\x60")),
         "two see-through colours": built(plain, colour=2, before=block(b"tRNS", b"\0\x40\0\x50\0\x60") + block(b"tRNS", b"\0\x10\0\x20\0\x30")), "a see-through colour above 255": built(plain, colour=2, before=block(b"tRNS", b"\1\x40\0\x50\0\x60")),
         "a see-through colour that is too short": built(plain, colour=2, before=block(b"tRNS", b"\0\x40\0\x50\0")), "a see-through colour beside opacity": built(ROWS, before=block(b"tRNS", b"\0\x10\0\x20\0\x30")),
+        "a see-through colour that is too long": built(plain, colour=2, before=block(b"tRNS", b"\0\x40\0\x50\0\x60\0")), "a head that is not the first": item_icons.SIGNATURE + block(b"tEXt", b"\0\0\0\2\0\0\0\2\x08\6\0\0\0") + built(ROWS)[8:],
         "a palette that is not needed": built(ROWS, before=block(b"PLTE", b"\1\2\3")), "a palette of a wrong length": built(plain, colour=2, before=block(b"PLTE", b"\1\2")),
         "empty": b"", "text": b"<html>no picture</html>", "the first bytes": item_icons.SIGNATURE, "cut": good[:-20], "without its last block": good[:-12], "one byte short": good[:-1], "one byte wrong": good[:middle] + bytes([good[middle] ^ 1]) + good[middle + 1:],
         "a wrong check sum": good[:-1] + b"x", "something behind it": good + b"x", "two pictures": good + good, "129 wide": drawn(129), "129 high": drawn(6, 129), "128 each way": drawn(128, 128), "1 by 1": drawn(1, 1), "no width": built(b"", across=0), "no height": built(b"", down=0),
@@ -604,7 +605,7 @@ def stamp(seconds: float, offset: int) -> Any:
 
 
 def stamp_cases() -> Iterator[Case]:
-    for seconds in [0.0, 0.0004, 0.9995, 0.9999996, 59.999, 951782399.5, 951782400.0, 951868800.0, 1709164800.25, 1735689599.999, 1735689600.0, 1798383780.123, 4102444800.0, -1.5, -86400.25, 1798383780.0005, 1798383780.9999999]:
+    for seconds in [0.0, 0.0004, 0.9995, 0.9999996, 59.999, 951782399.5, 951782400.0, 951868800.0, 1709164800.25, 1735689599.999, 1735689600.0, 978220799.0, 978220800.0, 978307199.0, 1078012800.0, 1583020799.0, 4107455999.0, 4107456000.0, 4133980799.0, 4133980800.0, 13574563199.0, 13574563200.0, 13574649600.0, 13601087999.0, 13601088000.0, 1798383780.123, 4102444800.0, -1.5, -86400.25, 1798383780.0005, 1798383780.9999999]:
         for offset in (0, -300, 60, 330, -570, 840, -720):
             yield "stamp", f"{seconds}, {offset}", {"seconds": seconds, "offset": offset}
 
@@ -640,13 +641,14 @@ def log_line(level: str = "INFO", part: str = "host.host", text: str = "", trace
 
 def log_line_cases() -> Iterator[Case]:
     texts = ["", "x", "a\nb\r\nc\rd\n", "\n", "\n\n", "a\x0bb\x0cc\x1cd\x1de\x1ef\x85g\u2028h\u2029i\x1fj", f"{HOME}/a", HOME, f"{HOME}s/a", f"{HOME}-x", f"{HOME}.x", f"{HOME}_x {HOME}/b, {HOME}", f"{HOME}{HOME}", f"x{HOME}\u00e9 {HOME}\u00a0", "secret", "%s %d", "\u00e9\U0001f341",
-             "a" * 1999, "a" * 2000, "a" * 2001, "\U0001f341" * 2001, "a" * 1999 + "\n" + "b", "a" * 1990 + HOME, "a" * 7999 + "secret", "a" * 8001, "a" * 1996 + "secret"]
+             "a" * 1999, "a" * 2000, "a" * 2001, "\U0001f341" * 2001, "a" * 1999 + "\n" + "b", "a" * 1990 + HOME, "a" * 7999 + "secret", "\r\n" * 4000 + "b", "\n" * 7999 + "b", "a" * 8001, "a" * 1996 + "secret"]
     for text in texts:
         for more in ({}, {"plain": True}, {"hide": True}, {"hide": True, "theirs": True, "plain": True}, {"cut": True, "hide": True}, {"cut": True}, {"trace": f"Traceback\n  {HOME}/x.py secret\nError: {text[:50]}"}, {"trace": "secret\n" + "b" * 40_010, "hide": True}):
             yield "log line", f"{text[:30]!r}, {sorted(more)}", {"text": text, **more}
     for level in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
         yield "log line", level, {"text": "x", "level": level, "part": "engine.loop"}
     yield "log line", "a home of one letter", {"text": "/a/b", "home": "/"}
+    yield "log line", "a home of two letters", {"text": "/a/b", "home": "/a"}
     yield "log line", "an empty trace", {"text": "x", "trace": ""}
 
 
@@ -702,6 +704,7 @@ def log_file_cases() -> Iterator[Case]:
     yield case("a folder where the log should be, for a while", [["folder", "logs/core.log"], ["write", 0.0, "a"], ["write", 1.0, "b"], ["free", "logs/core.log"], ["write", 59.9, "c"], ["write", 60.0, "d"], ["write", 60.1, "e"]])
     stuck = [*lines(3), ["folder", "logs/core.log.1"], *lines(9, at=1.0, step=1.0)]
     yield case("it cannot be moved", stuck, kept=1)
+    yield case("it cannot be moved, twice exactly full", [["write", 0.0, "a" * 900], ["folder", "logs/core.log.1"], ["write", 1.0, "b" * 900], ["write", 2.0, "c" * (2048 - 2 * 931 - 31)], ["write", 60.9, "d"], ["write", 61.0, "e"]], kept=1)
     yield case("it cannot be moved, then it can", [*stuck, ["free", "logs/core.log.1"], *lines(3, at=30.0), *lines(3, at=61.0)], kept=1)
     yield case("an older one cannot be moved", [["write", 0.0, "a" * 900], ["folder", "logs/core.log.2"], ["write", 1.0, "b" * 900], ["write", 2.0, "c" * 900], ["write", 3.0, "d" * 900], ["write", 70.0, "e" * 900]])
     yield case("one beyond those kept cannot be deleted", [["folder", "logs/core.log.7"], *lines(9)])
@@ -826,7 +829,7 @@ def now_cases() -> Iterator[Case]:
         "covered rows": steps(14, areas=shop, seller=True, unread=lambda n: [row(k) for k in [(5, 6), (6,), (6, 7), (3, 4, 5, 6)][n % 4]]) + [{"time": 107.0, "areas": shop, "seller": True}], "covered rows beside another": steps(13, areas=shop, seller=True, unread=lambda n: [row(1 + n % 5), row(6, "in_view")]),
         "lines without a name": steps(8, areas=box, unread=lambda n: [["descriptions", "stat", "label_unread", [["box", 1], ["line", k]]] for k in ((2,) if n < 4 and n % 2 else (3, 4))]), "another reason each time": steps(6, areas=shop, unread=lambda n: [row(5, "covered" if n % 2 else "in_view")]),
         "how far it came": steps(5, areas=box, unread=lambda n: [stat("STR", 4 + n % 2)]), "of another item each time": steps(5, areas=box, unread=lambda n: [["descriptions", "name", "no_ink", [["box", 1 + n % 2]]]]),
-        "exactly a second": [{"time": at, "areas": box, "unread": [pointer]} for at in (10.0, 10.999, 11.0, 11.5)], "the clock goes back": [{"time": at, "areas": box, "unread": [pointer]} for at in (10.0, 11.0, 5.0, 5.5, 6.0)],
+        "almost a second": [{"time": at, "areas": box, "unread": [pointer]} for at in (10.0, 10.97)], "what is read, almost a second": [{"time": at, "areas": box, "item": "stats"} for at in (10.0, 10.97, 11.0)], "exactly a second": [{"time": at, "areas": box, "unread": [pointer]} for at in (10.0, 10.999, 11.0, 11.5)], "the clock goes back": [{"time": at, "areas": box, "unread": [pointer]} for at in (10.0, 11.0, 5.0, 5.5, 6.0)],
         "no areas": steps(3, areas=box, unread=[pointer]) + [{"time": 101.5}, *({"time": at, "areas": box, "unread": [pointer]} for at in (102.0, 103.0))], "without a time": [{"time": None}, {"time": None, "areas": box}, {"time": 1.0, "areas": box}],
         "the same look again": [{"time": 1.0, "areas": box, "unread": [pointer]}, *({"time": 1.0, "again": True} for _ in range(3)), {"time": 2.0, "areas": box, "unread": [pointer]}],
         "values of a newer picture": steps(3, areas=box, unread=[pointer]) + [{"time": 101.0, "areas": box, "newest": 101.5}, {"time": 101.0, "areas": box, "newest": 101.0}],
@@ -949,7 +952,7 @@ def watcher_cases() -> Iterator[Case]:
         "a level that does not read": steps(range(0, 1300, 1), areas=bad)[:8] + steps([599, 604, 605, 606], areas=bad), "it reads again": steps(range(7), areas=bad) + steps([7], areas=bar) + steps([8, 13, 14, 604, 605, 606], areas=bad),
         "it reads for a moment": steps(range(4), areas=bad) + steps([4], areas=bar) + steps([5, 9, 10], areas=bad), "the status bar is away": steps(range(4), areas=bad) + steps([4], areas=[]) + steps([5, 9, 10], areas=bad), "the status bar is covered": steps(range(9), areas=[["level_badge", "unreadable"], ["exp_text", "covered"]]),
         "moments are not wanted": steps(range(8), areas=bad, events=[["died", {}]], settings={"record_moments": False}) + steps([8, 9], areas=bad), "a setting that is no truth": steps([0, 6], areas=bad, settings={"record_moments": 0, "debug_pictures": None}),
-        "a new item": steps([0], areas=bar, events=[["new_item", {"seen_in": "message", "item": "Blue Sna..."}], ["new_item", {"seen_in": "message", "item": "Hat"}]]),
+        "an item of another kind of event": steps([0], areas=bar, events=[["item_not_in_table", {"seen_in": "message", "item": "Blue Sna..."}]]), "almost five seconds": steps([0, 4.9], areas=fails) + steps([4.9], areas=bad) + steps([9.75, 9.95], areas=bad), "a new item": steps([0], areas=bar, events=[["new_item", {"seen_in": "message", "item": "Blue Sna..."}], ["new_item", {"seen_in": "message", "item": "Hat"}]]),
         "items not in the table": steps([0, 1], areas=[*bar, ["gain_lines", ""]], events=[["item_not_in_table", {"item": "Hat"}], ["item_not_in_table", {"item": "Cap"}]]), "without the messages' area": steps([0], areas=bar, events=[["item_not_in_table", {"item": "Hat"}]]),
         "lines that do not read": steps([0, 1, 59, 60, 61, 120], areas=[*bar, ["gain_lines", ""]], gain_unread=[1, 3]), "lines of an earlier picture": steps([0], areas=[*bar, ["gain_lines", ""]], gain_unread=[1], unseen=True), "no lines": steps([0], areas=[*bar, ["gain_lines", ""]], gain_unread=[]),
         "lines after an item": steps([0, 1, 60], areas=[*bar, ["gain_lines", ""]], gain_unread=[2], events=lambda at: [["item_not_in_table", {"item": "Hat"}]] if at == 0 else []), "lines without an area": steps([0], areas=bar, gain_unread=[1]) + steps([1], areas=[*bar, ["gain_lines", ""]], gain_unread=[1]),

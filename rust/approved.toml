@@ -67,6 +67,7 @@ thiserror-impl = "Brought by thiserror: the part that writes the code"
 vcpkg = "Brought by rusqlite: finds an installed SQLite on Windows while building, which LeafPeek does not use"
 
 [network]
+"dev/src/server.rs" = "Names the kinds of address, for the comparison of who may get in; it opens no connection"
 "server/Cargo.toml" = "Names tungstenite for the overlay's connection with a page"
 "server/src/page_link.rs" = "The overlay's connection with a page in the browser on this computer: listens on 127.0.0.1 alone"
 "server/src/page_link/handshake.rs" = "Reads what a browser asks for before that connection stands"
