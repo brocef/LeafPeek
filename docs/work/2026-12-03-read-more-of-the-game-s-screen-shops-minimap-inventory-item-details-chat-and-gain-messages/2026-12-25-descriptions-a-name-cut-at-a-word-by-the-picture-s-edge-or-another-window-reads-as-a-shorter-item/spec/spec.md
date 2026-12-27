@@ -27,8 +27,9 @@ Measured on main (3b51b9b1) with every such name of the tables, drawn whole and 
 
 - **`_name` asks `_goes_on` of whatever name it would give**, whichever look found it. If the line may go on, there is no name, with the new code `end_hidden`.
 - **No exception for names that no longer name begins with.** It would keep more names under a cover, but the item tables can lack a new item, and a wrong name is worse than none.
-- **`_goes_on` ends at the box.** It ended at the border only where the border's own colour is not one of the box's. Something dark behind the box makes it so, and then what lies beyond the box counted. Now the box's width ends it: 282, or 230 where the stats of equipment read. The game widens a box only for longer names.
-  In a widened box the next word begins before column 282 for every name of the tables that begins another's, so it is still seen.
+- **`_goes_on` ends at the box.** It ended at the border only where the border's own colour is not one of the box's. Something dark behind the box makes it so, and then what lies beyond the box counted. Now the usual place of the border ends it: column 280, or 228 where the stats of equipment read. The game widens a box only for longer names.
+  Scenery that is dark in some rows only makes a border of both kinds; at those two places any other colour in that one column makes it the border.
+  In a widened box the next word begins before column 280 for every name of the tables that begins another's, so it is still seen.
 - **A picture that ends beyond the box hides nothing.** The game puts a box one column from the picture's right edge.
 - **How far a colour may be off:** 0 in the game's own pictures, and 16 in a browser's. Measured in 310 pictures of the owner's with a box, each also made as Chrome sends it from both systems: 0 in the game's own, at most 11 in the others.
 
@@ -36,12 +37,13 @@ Measured on main (3b51b9b1) with every such name of the tables, drawn whole and 
 
 1. Every name of the tables that begins another's, or that a "(F)" or "(M)" follows, is unread when a window or the picture's end cuts it 2 columns after the shorter name; drawn whole, it reads. Both letter sets.
 2. The same under a strong glow, the pointer's hand and a white window, and in pictures as a browser sends them.
-3. "Overall Armor LUK Scroll: Intermediate" reads over something dark, and in a box at the picture's right edge.
+3. "Overall Armor LUK Scroll: Intermediate" reads over something dark, over scenery that is dark in places, and in a box at the picture's right edge.
 4. The descriptions of all stored pictures are those of main, each read as the game's and as a browser's.
 5. Each display has words for `end_hidden`.
 
 ## Risks
 
-- A cover of the box's own colours after the name is not seen. Nothing can tell it from the box.
-- Equipment whose stats do not read, whose name ends within 12 columns of its box's end and whose border is as dark as the box, is unread when something bright lies beyond. No stored picture shows it.
+- A cover of colours the see-through box can have after the name, dark blue or a plain dark grey, is not seen. Nothing can tell it from the box.
+- Equipment whose stats do not read, whose name ends within 12 columns of its box's end and whose border is as dark as the box in every row, is unread when something bright lies beyond or the picture ends there. No stored picture shows it.
+- A short name whose item's own glow begins just after it, outside the box's colours, no longer reads: the glow can hide a next word. No stored picture shows a name lost so.
 - At the picture's right and bottom edge the pointer can lie just after a name. That name no longer reads until the mouse moves. No stored picture shows it.

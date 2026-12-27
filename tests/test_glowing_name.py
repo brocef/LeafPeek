@@ -427,6 +427,54 @@ def test_a_name_in_a_box_that_the_game_widened_is_taken():
     assert read(wide_box(name, border=end_of(name) - 300 + 9)) == ([(name, 0, None)], [])
 
 
+def scenery(kind):
+    """What can stand behind a box: a border over it has the box's own colours in some rows only."""
+    out = np.full((230, 400, 3), (90, 60, 50), np.uint8)
+    if kind == "dark above":
+        out[16:] = (200, 190, 180)
+    elif kind == "dark below":
+        out[:16] = (200, 190, 180)
+    elif kind == "tiles":
+        out = np.random.default_rng(5).integers(20, 200, (29, 50, 3), np.uint8).repeat(8, 0).repeat(8, 1)[:230]
+    elif kind == "noise":
+        out = np.random.default_rng(3).integers(0, 120, out.shape, np.uint8)
+    return out
+
+
+SCENERY = ["dark above", "dark below", "tiles", "noise"]
+LONG_NAMES = [LONG, "Staff Magic Attack Scroll: Intermediate", "The Second Piece of an Ancient Scroll", "One-Handed Axe Attack Scroll: Greater"]
+
+
+def over(kind, name, width):
+    """The name in a box `width` wide over this scenery, which shows through the box and stands bare in its border."""
+    pixels, behind = wide_box(name), scenery(kind)
+    pixels[190:420, 300:700] = behind
+    pixels[190:420, 300:300 + width] = np.round(0.3 * behind[:, :width] + (55, 8, 8)).astype(np.uint8)
+    pixels[190:420, 298 + width] = behind[:, width - 2]
+    dot, ink = wide_box(name)[202:207, 303:308], d._bold(14).draw(name, start=0)
+    pixels[202:207, 303:308][(dot == d.DOT).all(-1)] = d.DOT
+    pixels[200:200 + len(ink), 309:309 + ink.shape[1]][ink] = 255
+    return pixels
+
+
+@pytest.mark.parametrize("kind", SCENERY)
+@pytest.mark.parametrize("letters", ["crossover", "windows"])
+def test_a_border_over_mixed_scenery_is_no_next_word(kind, letters):
+    with extend._reading_as(False, letters):
+        pictures = {(name, width): over(kind, name, width) for width, names in ((d.WIDEST, LONG_NAMES), (d.NARROWEST, ["Classic Beginnings Label Ring", "Well-Loved Brown Bamboo Hat"])) for name in names}
+        assert [d._name(p[200:, 300:], box_end=width if width == d.NARROWEST else None)[0] for (_, width), p in pictures.items()] == [n for n, _ in pictures]
+    assert [(name, read(p, letters)) for (name, _), p in pictures.items() if read(p, letters) != ([(name, 0, None)], [])] == []
+
+
+@pytest.mark.parametrize("kind", SCENERY)
+@pytest.mark.parametrize("system, start", [(s, w) for s in SENDERS for w in ((0, 0), (0, 1), (1, 0), (1, 1))])
+def test_nor_is_it_one_in_a_browser_s_picture(kind, system, start):
+    for name in LONG_NAMES:
+        pixels = over(kind, name, d.WIDEST)[100:440, 200:700]
+        found = analysed(through_browser(pixels, *start, seed=3, noise=1.0, system=system), [d.EXTENSION], start, "crossover")[1]["descriptions"]
+        assert found.value and found.value[0].name == name
+
+
 def test_equipment_s_box_ends_sooner():
     """With the stats read the box is `NARROWEST` wide, also where its border is as dark as the box."""
     pixels, after = np.full((13, 260, 3), (90, 40, 40), np.uint8), 222

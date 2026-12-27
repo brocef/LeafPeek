@@ -310,14 +310,19 @@ def _goes_on(area: np.ndarray, end: int, box_end: int | None = None) -> bool:
     under a stronger glow, the pointer's hand or another window, or the picture ends. The first column can hold the last letter's soft edge.
     Below the letters the tip of the item's picture may stand.
 
-    After the box's border, one column wide, nothing of the name can come. Where something dark behind the box gives the border the box's own
-    colours, the box ends before `box_end`: `WIDEST` unless the caller knows better. The game widens a box only for a name that ends
-    about there or later, and the next word of every item's name that begins with another's would begin before that column."""
+    After the box's border, one column wide, nothing of the name can come. The border shows what is behind the box: where that is dark, all of it
+    or some rows have the box's own colours. So where a border usually stands, any other colour in that one column makes it the border, and at the
+    latest the box ends with the border of a box `box_end` wide: `WIDEST` unless the caller knows better. The game widens a box only for a name
+    that ends about there or later, and the next word of every item's name that begins with another's would begin before that border."""
     after = area[:NAME_HEIGHT, end:end + GAP + 1]
     other = ~_tinted(after, AFTER_TINT if extend.from_browser() else 0)
-    border = other[:, :-1].all(axis=0) & ~other[:, 1:].any(axis=0)
+    border = other[:, :-1].all(axis=0)
+    for usual in (NARROWEST - 2 - end, WIDEST - 2 - end):
+        if 0 <= usual < len(border):
+            border[usual] = other[:, usual].any()
+    border &= ~other[:, 1:].any(axis=0)
     border[:max(BORDER_FROM - end, 0)] = False
-    until = int(np.argmax(border)) if border.any() else min(GAP + 1, max(0, (box_end or WIDEST) - end))
+    until = int(np.argmax(border)) if border.any() else min(GAP + 1, max(0, (box_end or WIDEST) - 2 - end))
     return after.shape[1] < until or bool(other[:BELOW_LETTERS, 1:until].any())
 
 
@@ -625,8 +630,8 @@ def value_boxes(pixels: np.ndarray, areas: Mapping[str, Any], font_set: str) -> 
             lines = value_lines(one)
             if not lines:
                 continue
-            name = _name(one)
             read = _equipment(one) is not None
+            name = _name(one, box_end=NARROWEST if read else None)
             if _box_touches_edge(picture, x, y):
                 if lines[-1].label != "Remaining Enhancements":
                     found.append(ValueBox((x, y), name and name[0], read, (), "the box is at the frame's edge, and its last line does not show"))
