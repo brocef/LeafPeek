@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import answers_engine as book  # noqa: E402
 import answers_engine_runs as runs  # noqa: E402
 
-FUNCTIONS = ("engine_state", "engine_group", "engine_whereabouts", "engine_before_play", "engine_asking", "engine_rate", "engine_display", "engine_learner", "engine_learned",
+FUNCTIONS = ("engine_state", "engine_group", "engine_need", "engine_whereabouts", "engine_before_play", "engine_asking", "engine_rate", "engine_display", "engine_learner", "engine_learned",
              "engine_pointing", "engine_samples")
 
 
