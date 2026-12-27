@@ -174,9 +174,9 @@ impl Reader for PlayerShopReader {
         &[NAME]
     }
 
-    /// `Seen::refused` ends here: a reader has no way yet to pass on what is for the log alone.
     fn read(&self, area: View, context: &Context) -> Result<Vec<Reading>, Fault> {
         let seen = read_window(area, context)?;
+        context.refused.set(seen.refused);
         Ok(vec![Reading::of(Value::PlayerShop(seen.shop)).with_unread(seen.unread)])
     }
 }

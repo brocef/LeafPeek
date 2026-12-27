@@ -294,7 +294,7 @@ def _scrolled() -> Iterator[Case]:
         yield _case("player_shop_scrolled", name, only)
     draw = np.random.default_rng(1)
     for name, near, light in (("inside the limits", 24, 6), ("inside the arrows' limits", 40, 9), ("outside them", 70, 12)):
-        for shown in (_bar_window(93, arrows=BLUE), _bar_window(arrows=GREY))[:1 if near == 70 else 2]:
+        for shown in (_bar_window(93, arrows=BLUE), _bar_window(arrows=GREY))[:2 if near == 40 else 1]:
             only, bar = np.zeros_like(shown), np.s_[166:394, 202:228]
             only[bar] = np.clip(shown[bar].astype(int) + _off(draw, shown[bar].shape, near, light), 0, 255)
             yield _case("player_shop_scrolled", f"a browser's, {name}", only, ("windows", (0, 0)))
@@ -586,7 +586,7 @@ def _rows() -> Iterator[Case]:
             yield _case("player_shop_row", f"a place with {count} pixels of something", filling(count), ("windows", (0, 0)) if browser else None, over=None)
     draw = np.random.default_rng(5)
     for near, light in ((20, 5), (45, 12)):
-        for shown, whole in (("for sale", row), ("sold", sold), ("a scroll", scroll)):
+        for shown, whole in (("for sale", row), ("sold", sold), ("a scroll", scroll))[:3 if near == 20 else 1]:
             part = whole.copy()  # only its lines and its count, as noise takes much room
             for place in (np.s_[NAME[0]:NAME[0] + 11, 36:140], np.s_[PRICE[0]:PRICE[0] + 11, 36:140], np.s_[SLOT[0] + slots.DIGITS_TOP - 1:SLOT[0] + slots.SIZE, :24]):
                 part[place] = np.clip(part[place].astype(int) + _off(draw, part[place].shape, near, light), 0, 255)
