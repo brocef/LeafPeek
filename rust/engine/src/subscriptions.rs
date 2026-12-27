@@ -7,7 +7,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use crate::event::{Data, Datum, Event};
+use types::{Data, Event};
+
 use crate::log::Log;
 
 /// Frequent events that can wait.
@@ -52,7 +53,7 @@ impl Subscription {
 
     fn wants(&self, event: &Event) -> bool {
         let one = |name: &str| self.kinds.contains(&format!("value_changed:{name}"));
-        self.kinds.contains(event.kind) || event.kind == "value_changed" && event.data.values("new").is_some_and(|new| new.iter().any(|(name, _)| one(name)))
+        self.kinds.contains(event.kind) || event.kind == "value_changed" && event.get("new").and_then(Data::values).is_some_and(|new| new.names().any(one))
     }
 
     pub fn offer(&self, event: &Event) {
@@ -74,7 +75,7 @@ impl Subscription {
             let reason = format!("more than {MOST} events were waiting");
             let kinds: Vec<&str> = self.kinds.iter().map(String::as_str).collect();
             self.log.warning(&format!("a subscription to {} was closed: {reason}", kinds.join(", ")));
-            let closing = Event { kind: "subscription_closed", data: [("reason", reason.into())].into(), frequent: false, ..event.clone() };
+            let closing = Event { kind: "subscription_closed", data: vec![("reason", reason.into())], frequent: false, ..event.clone() };
             *waiting = Waiting { closing: Some(closing), ended: true, ..Waiting::default() };
         }
         self.changed.notify_one();
@@ -87,7 +88,7 @@ impl Subscription {
         events.sort_by_key(|event| event.sequence);
         let dropped = std::mem::take(&mut waiting.dropped);
         if let Some(last) = waiting.last_dropped.as_ref().filter(|_| !dropped.is_empty()) {
-            let data = Data::from([("kinds", Datum::Counts(dropped))]);
+            let data = vec![("kinds", Data::Counts(dropped))];
             events.insert(0, Event { kind: "events_dropped", data, frequent: false, ..last.clone() });
         }
         events.extend(waiting.closing.take());

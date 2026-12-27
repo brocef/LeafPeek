@@ -81,7 +81,7 @@ const COLOURS: [[u8; 3]; 11] = [INK, PLAIN[0], SELECTED[0], SELECTED[1], SELECTE
 pub const NAME: &str = "shop";
 
 static COIN_FINDER: LazyLock<Option<Finder>> = LazyLock::new(|| Finder::new(templates::SHOP.colours(), None));
-static DIGITS: PerSet<Font> = PerSet::new(|letters| Font::load(FontFile::Mesos, letters));
+pub(crate) static DIGITS: PerSet<Font> = PerSet::new(|letters| Font::load(FontFile::Mesos, letters));
 
 pub struct ShopWindow;
 
@@ -104,7 +104,7 @@ impl Panel for ShopWindow {
     }
 
     fn values(&self) -> &'static [ValueDefinition] {
-        const { &[ValueDefinition::quiet("shop")] }
+        const { &[ValueDefinition { announced: false, ..ValueDefinition::new("shop") }] }
     }
 }
 
@@ -232,7 +232,7 @@ fn first_columns<const N: usize>(area: View<N>, width: usize) -> View<N> {
 }
 
 /// The number that a text such as "24,500" shows, or None for any other text.
-fn number(text: &str) -> Option<i64> {
+pub(crate) fn number(text: &str) -> Option<i64> {
     let digits = |group: &str| group.bytes().all(|c| c.is_ascii_digit());
     let mut groups = text.split(',');
     let first = groups.next().filter(|first| (1..=3).contains(&first.len()) && digits(first))?;

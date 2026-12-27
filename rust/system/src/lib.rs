@@ -13,9 +13,10 @@ mod names;
 mod programs;
 mod windows;
 
-pub use actions::{Action, Drag, Wheel};
+pub use actions::{Action, Drag, Dragged, Target, Wheel, WindowAction};
 pub use canvas::{Canvas, Event, canvas_scale};
-pub use drawing::{Button, Colour, Dialog, Dot, Face, Line, Outline, Picture, RoundedBox, ScrollArea, Shape, Text, Wrong};
+pub use drawing::{Button, Colour, Dialog, Dot, Line, Outline, Picture, RoundedBox, ScrollArea, Shape, Text, Wrong};
+pub use look::Face;
 pub use names::{System, command_line};
 pub use programs::{Child, CommandLine, DETACHED, Input, OpenError, Opener, Output, Place, Processes, Program, Started, StopRequests, reason};
 pub use windows::{CaptureFailure, CaptureReason, Clock, Frame, FrameSource, GameWindow, Permissions, Platform, Rect, Size, WindowFinder, WrongSize};

@@ -3,7 +3,6 @@
 
 pub mod asking;
 pub mod before_play;
-pub mod event;
 pub mod helping;
 pub mod inputs;
 pub mod log;
@@ -14,7 +13,7 @@ pub mod state;
 pub mod subscriptions;
 pub mod whereabouts;
 
-pub use event::{Accepted, Data, Datum, Event, Snapshot};
-pub use helping::{Emit, Helper, HelperKind, Now};
+pub use helping::{Emit, Helper, HelperKind, Now, Said};
 pub use log::{Level, Log};
 pub use observation::{CaptureReason, GameWindow, Look, Observation, Picture};
+pub use types::{Accepted, Data, Event, Snapshot, Values};

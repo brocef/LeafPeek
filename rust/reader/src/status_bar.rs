@@ -12,7 +12,7 @@ use types::{Reading, Unread, Value};
 
 use crate::kept;
 use crate::level_and_exp::{AtMost, LevelAndExp};
-use crate::panels::{AreaSpec, Check, Context, Fault, Group, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
+use crate::panels::{AreaSpec, Context, Fault, GroupCheck, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
 use crate::scale::Source;
 use crate::tables::templates;
 
@@ -575,11 +575,6 @@ impl Reader for Name {
     }
 }
 
-/// Whether the first value is at most the second. What is no whole number is not trusted.
-fn at_most(values: &[&Value]) -> bool {
-    matches!(values, [Value::Whole(value), Value::Whole(most)] if value <= most)
-}
-
 static READERS: [&dyn Reader; 7] = [&Level, &Exp, &HP_TEXT, &MP_TEXT, &NAME_TEXT, &NAME_FOLDED_TEXT, &Job];
 
 pub struct StatusBar;
@@ -597,18 +592,13 @@ impl Panel for StatusBar {
         &READERS
     }
 
-    /// Python has a check of the level and EXP too, which always agrees in one picture. Here it is only among the `groups`.
-    fn checks(&self) -> &'static [Check] {
-        &[Check { values: &["hp", "hp_max"], agrees: at_most }, Check { values: &["mp", "mp_max"], agrees: at_most }]
-    }
-
-    fn groups(&self) -> &'static [&'static dyn Group] {
+    fn checks(&self) -> &'static [&'static dyn GroupCheck] {
         &[&LevelAndExp, &AtMost(&["hp", "hp_max"]), &AtMost(&["mp", "mp_max"])]
     }
 
     /// The changes of `character_name` are the events.
     fn values(&self) -> &'static [ValueDefinition] {
-        const FOLDED: ValueDefinition = ValueDefinition { identity: true, ..ValueDefinition::quiet("character_name_folded") };
+        const FOLDED: ValueDefinition = ValueDefinition { identity: true, announced: false, ..ValueDefinition::new("character_name_folded") };
         &[FOLDED]
     }
 }

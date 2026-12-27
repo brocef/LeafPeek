@@ -4,18 +4,19 @@
 //! A line of the book is `{"function": <name>, "arguments": {…}, "answer": …}`.
 
 mod arrays;
+mod tracker;
 
 use std::cell::Cell;
 
 use picture::{Area, Bits, Grid, LetterSet, Pixels, Shape, colours};
-use reader::analysis::PANELS;
+use reader::analysis::ALL;
 use reader::panels::{Context, PanelPlace};
 use reader::tables::item_pictures::{EMPTY, Fingerprint};
 use reader::tables::items::{self, Category};
 use reader::{pointer, proof, slots};
 use serde_json::{Map, Value, json};
 
-use arrays::{Array, fraction, number};
+use arrays::{Array, fraction, number, plain};
 
 /// How near an answer must come to the book's.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -72,7 +73,7 @@ pub fn compare(line: &str) -> Result<Compared, String> {
     else {
         return Err("the line lacks function, arguments or answer".to_string());
     };
-    let answer = answer(function, arguments);
+    let (answer, python) = (answer(function, arguments), &plain(python.clone()));
     let (verdict, off) = match &answer {
         Ok(rust) if rust == python => ("equal", 0.0),
         Ok(rust) => {
@@ -203,7 +204,7 @@ fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, Strin
         }
         "read_area" => {
             let (name, pixels) = (given.get("reader", |value| value.as_str().map(str::to_owned))?, given.pixels::<3>("pixels")?);
-            let reader = PANELS.iter().flat_map(|panel| panel.readers()).find(|reader| reader.name() == name).ok_or("Rust has no such reader")?;
+            let reader = ALL.iter().flat_map(|panel| panel.readers()).find(|reader| reader.name() == name).ok_or("Rust has no such reader")?;
             let found = with_context(&pixels, given.truth("browser")?, |context| reader.read(pixels.view(), context)).map_err(|fault| format!("{fault:?}"))?;
             Ok(Value::Object(reader.produces().iter().zip(found).map(|(name, reading)| ((*name).to_owned(), json!(reading))).collect()))
         }
@@ -290,6 +291,7 @@ fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, Strin
         // Rust marks a pixel with 255, and NumPy says True, which is 1.
         "near" => array(Array::from_marks(&colours::near(given.pixels("pixels")?.view(), &given.colours()?, given.whole("limit")?))),
         "snapped" => array(Array::from_pixels(&colours::snapped(given.pixels("pixels")?.view(), &given.colours()?, given.whole("limit")?))),
+        name if name.starts_with("tracker") => tracker::answer(name, arguments),
         _ => Err(format!("Rust has no function {function} for the book")),
     }
 }

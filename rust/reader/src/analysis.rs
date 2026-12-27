@@ -7,21 +7,22 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use picture::{Area, LetterSet, Pixels, View, every_other};
-use types::{Analysis, Place, ReadArea, Reading, Unread, UnreadPart};
+use types::{Analysis, Place, ReadArea, Reading, Unread, UnreadPart, Values};
 
 use crate::change_channel::ChannelPanel;
+use crate::inventory::InventoryWindow;
 use crate::kept::Kept;
 use crate::panels::{AreaSpec, Context, FAILED, Fault, NotFound, Panel, PanelPlace, Reader};
 use crate::scale::{Decided, decided_start};
 use crate::shop::ShopWindow;
 use crate::status_bar::{self, StatusBar};
 
+/// The panels that the trial's answer books compare, which name no others: `rust/books/made.jsonl`.
+pub static PANELS: &[&dyn Panel] = &[&StatusBar, &ShopWindow];
+
 /// Every panel, in the order in which Python has their extensions (`BUILT_IN_EXTENSIONS`). The order counts: readers of one picture share what they
 /// found out.
-pub static ALL: &[&dyn Panel] = &[&StatusBar, &ShopWindow, &ChannelPanel];
-
-/// The two panels of the trial, whose answer book has no others.
-pub static PANELS: &[&dyn Panel] = &[&StatusBar, &ShopWindow];
+pub static ALL: &[&dyn Panel] = &[&StatusBar, &ShopWindow, &InventoryWindow, &ChannelPanel];
 
 /// How a picture that was sent as differences was made: what its sender said of the interface's size, and which places of it were sent. Follows
 /// `Parts` in `leafpeek/frames/parts.py`.
@@ -160,9 +161,10 @@ pub fn analyse_wanted(pixels: &Pixels, asked: &Asked, wanted: Wanted, done: &mut
     }
     for (panel, _) in &places {
         for check in panel.checks() {
-            let values: Vec<_> = check.values.iter().filter_map(|name| found.readings.get(name)?.value.as_ref()).collect();
-            if values.len() == check.values.len() && !(check.agrees)(&values) {
-                found.readings.extend(check.values.iter().map(|name| (*name, Reading::none("disagree"))));
+            let read = |name: &&'static str| Some((*name, Some(found.readings.get(name)?.value.clone()?)));
+            let values: Option<Vec<_>> = check.values().iter().map(read).collect();
+            if values.is_some_and(|values| !check.agrees(&Values(values))) {
+                found.readings.extend(check.values().iter().map(|name| (*name, Reading::none("disagree"))));
             }
         }
     }

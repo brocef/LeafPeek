@@ -1,0 +1,8 @@
+//! LeafPeek's host: the settings, the plugins and their programs, and what the displays are shown. Follows `leafpeek/host/`.
+//!
+//! Nothing here asks the system by itself for the time, for a new program or for a log: `given` names what a host is handed for that.
+
+pub mod given;
+pub mod held;
+pub mod plugins;
+pub mod settings;

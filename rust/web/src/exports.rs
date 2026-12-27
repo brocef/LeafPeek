@@ -70,7 +70,7 @@ pub extern "C" fn leafpeek_read(height: usize, width: usize, form: u32, browser:
         let letters = if windows == 0 { LetterSet::Crossover } else { LetterSet::Windows };
         let how = How { browser: browser != 0, letters, remember: remember != 0 };
         if remember == 2 {
-            held.reader = Reader::default();
+            held.reader.forget();
         }
         held.answer = held.reader.read(&held.room, (height, width), form, how, &now);
         held.answer.len()
@@ -81,6 +81,24 @@ pub extern "C" fn leafpeek_read(height: usize, width: usize, form: u32, browser:
 #[unsafe(no_mangle)]
 pub extern "C" fn leafpeek_answer() -> *const u8 {
     HELD.with_borrow(|held| held.answer.as_ptr())
+}
+
+/// From now on looks for the panels whose names stand in the room, as a JSON list in UTF-8, and gives the length of the answer: `{}`, or
+/// `{"failed": why}`. For developers only.
+#[cfg(feature = "proof")]
+#[unsafe(no_mangle)]
+pub extern "C" fn leafpeek_panels() -> usize {
+    HELD.with_borrow_mut(|held| {
+        let names = serde_json::from_slice::<Vec<String>>(&held.room).map_err(|error| error.to_string());
+        held.answer = match names.and_then(|names| crate::reading::panels_named(Some(&names))) {
+            Ok(panels) => {
+                held.reader.panels = panels;
+                "{}".to_string()
+            }
+            Err(why) => serde_json::json!({ "failed": why }).to_string(),
+        };
+        held.answer.len()
+    })
 }
 
 /// Compares the line of a book of single functions that stands in the room, as UTF-8, and gives the length of the answer. For developers only.
