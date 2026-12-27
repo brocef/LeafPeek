@@ -3,6 +3,8 @@
 //! tests/test_market_two_writers.py.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+mod folder;
+
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -10,45 +12,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use files::{About, Disk, Files};
+use folder::{Chance, Folder};
 use leafpeek_market::rows::{Row, Sale};
 use leafpeek_market::store::{Closed, OpenError, Outside, Store, USUAL_WAIT};
 use leafpeek_market::visit::Visit;
 
 const START: f64 = 1_000_000.0;
 const ME: &str = "Hero A";
-
-/// A folder of a test's own, gone at its end.
-struct Folder(PathBuf);
-
-impl Folder {
-    fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("leafpeek-market-{}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&path);
-        fs::create_dir_all(&path).unwrap();
-        Self(path)
-    }
-
-    fn database(&self) -> PathBuf {
-        self.0.join("scans.sqlite3")
-    }
-
-    fn names(&self) -> Vec<String> {
-        let mut names: Vec<String> = fs::read_dir(&self.0).unwrap().map(|one| one.unwrap().file_name().into_string().unwrap()).collect();
-        names.sort();
-        names
-    }
-
-    /// Every file with its bytes.
-    fn state(&self) -> Vec<(String, Vec<u8>)> {
-        self.names().into_iter().map(|name| (name.clone(), fs::read(self.0.join(name)).unwrap())).collect()
-    }
-}
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 
 fn outside(files: impl Files + 'static) -> Outside {
     Outside::new(Rc::new(|| START), Arc::new(files))
@@ -261,16 +231,6 @@ fn a_store_that_only_reads_sees_what_a_running_one_wrote_and_writes_nothing() {
     assert!(reader.write(&mut visit, true, Vec::new(), &Default::default()).is_err());
     reader.close();
     assert_eq!(folder.state(), before);
-}
-
-/// Works out the same numbers in each run.
-struct Chance(u64);
-
-impl Chance {
-    fn below(&mut self, most: u64) -> usize {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
-        usize::try_from((self.0 >> 33) % most).unwrap()
-    }
 }
 
 fn sale(items: i64) -> Sale {

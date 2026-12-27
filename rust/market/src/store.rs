@@ -100,6 +100,9 @@ pub struct Store {
     /// What an older file that is only read lacks.
     lacks: Lacks,
     read_only: bool,
+    /// Every question so far, for tests of how much is read.
+    #[cfg(feature = "proof")]
+    asked: RefCell<Vec<String>>,
 }
 
 /// The columns and tables that a file for reading only does not have. One that may be written gets them when it is opened.
@@ -135,6 +138,8 @@ impl Store {
             names: RefCell::default(),
             lacks: Lacks::default(),
             read_only: false,
+            #[cfg(feature = "proof")]
+            asked: RefCell::default(),
         }
     }
 
@@ -201,6 +206,8 @@ impl Store {
         {
             return Err(Trouble::refused(why));
         }
+        #[cfg(feature = "proof")]
+        self.asked.borrow_mut().push(query.to_owned());
         let opened = if self.awaited.borrow().is_some() { self.open_awaited() } else { Ok(()) };
         match opened.and_then(|()| self.with_db(|db| db.question(query, given, read))) {
             Ok(found) => {
@@ -416,6 +423,11 @@ impl Store {
         self.last.replace(last.iter().map(|(seller, number, _)| (seller.clone(), *number)).collect());
         self.names.replace(last.into_iter().map(|(seller, _, names)| (seller, names)).collect());
         self.mine.replace(mine);
+    }
+
+    /// The questions since the last time that this was asked.
+    pub fn take_asked(&self) -> Vec<String> {
+        self.asked.take()
     }
 
     /// As if the file could not be used.
