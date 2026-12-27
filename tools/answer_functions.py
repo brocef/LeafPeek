@@ -23,6 +23,7 @@ ASKED: dict[str, Callable[..., Any]] = {
     "every_other": analysis._every_other,
     "spread": analysis._spread,
     "drawn_badge": status_bar.drawn_badge,
+    "default_scales": lambda width, height: [[at.scale, at.x, at.y] for at in status_bar.default_scales(width, height)],
     "resized": lambda pixels, width, height: cv2.resize(pixels, (width, height), interpolation=cv2.INTER_LINEAR),
     "blurred": lambda pixels, sigma: cv2.GaussianBlur(pixels, (0, 0), sigma),
     "matched": lambda large, small: cv2.matchTemplate(large, small, cv2.TM_CCOEFF_NORMED),
@@ -89,6 +90,19 @@ def _doubles() -> Iterator[Case]:
 def scales() -> list[float]:
     """Each scale at which UI Size Default can draw the badge in a picture of a size that the game offers."""
     return sorted({round(at.scale, 4) for width, height in status_bar.GAME_SIZES for more in (0, 28, 31) for at in status_bar.default_scales(width, height + more)})
+
+
+def _sizes() -> Iterator[Case]:
+    """Pictures of the game's sizes, of its windows with the lowest and highest title bar, and of sizes just beside those; and scales just beside 1 and 2."""
+    found: dict[tuple[int, int], None] = {}
+    for width, height in status_bar.GAME_SIZES:
+        for dots in (1, 2):
+            for wider, higher in ((0, 0), (0, 1), (0, 31), (0, 48 * dots), (0, 48 * dots + 1), (-3, 31), (-2, 31), (2, 31), (3, 31), (-1, 0), (0, -1)):
+                found[dots * width + wider, dots * height + higher] = None
+    for size in ((808, 700), (1608, 1300), (1592, 1300), (1034, 900), (2547, 1436), (1920, 1243), (2560, 1664), (3024, 1964), (3840, 2400), (5120, 2880), (640, 480)):
+        found[size] = None
+    for width, height in found:
+        yield "default_scales", f"{width} {height}", {"width": width, "height": height}
 
 
 def _smooth() -> Iterator[Case]:
@@ -179,5 +193,5 @@ def _colours() -> Iterator[Case]:
 
 
 def cases() -> Iterator[Case]:
-    for some in (_grey, _halving, _doubles, _smooth, _matching, _numbers, _colours):
+    for some in (_grey, _halving, _doubles, _sizes, _smooth, _matching, _numbers, _colours):
         yield from some()

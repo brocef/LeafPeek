@@ -23,6 +23,7 @@ import sys
 import time
 from collections.abc import Iterable, Iterator, Mapping, Set
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
@@ -96,6 +97,16 @@ def head(book: str) -> str:
     return line({"book": book, "format": FORMAT, "leafpeek": leafpeek.__version__, "python": platform.python_version(), "numpy": np.__version__, "opencv": cv2.__version__})
 
 
+def said(pixels: np.ndarray, browser: bool, letters: str) -> dict[str, Any]:
+    """What Python reads in a picture, in the book's form."""
+    areas: dict[str, ReadArea] = {}
+    unread: list[UnreadPart] = []
+    readings = analyse(pixels, EXTENSIONS, areas, browser=browser, font_set=letters, unread=unread)
+    scale = 1 if decided_start(pixels, status_bar.EXTENSION.panels[0]).start is None else 2
+    return {"scale": scale, "readings": {value: {"value": written(reading.value), "reason": reading.reason} for value, reading in readings.items()},
+            "areas": written(areas), "unread": written(unread)}
+
+
 def answer(job: Job) -> str | None:
     """The line of one picture, or None when the file is no picture."""
     root, name, browser, letters = job
@@ -103,13 +114,7 @@ def answer(job: Job) -> str | None:
     pixels = pictures.read(path)
     if pixels is None:
         return None
-    areas: dict[str, ReadArea] = {}
-    unread: list[UnreadPart] = []
-    readings = analyse(pixels, EXTENSIONS, areas, browser=browser, font_set=letters, unread=unread)
-    scale = 1 if decided_start(pixels, status_bar.EXTENSION.panels[0]).start is None else 2
-    return line({"picture": name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "browser": browser, "letters": letters, "scale": scale,
-                 "readings": {value: {"value": written(reading.value), "reason": reading.reason} for value, reading in readings.items()},
-                 "areas": written(areas), "unread": written(unread)})
+    return line({"picture": name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "browser": browser, "letters": letters, **said(pixels, browser, letters)})
 
 
 def answers(jobs: Iterable[Job]) -> Iterator[str]:
@@ -133,12 +138,15 @@ def fixtures() -> list[str]:
 
 
 def made_jobs() -> Iterator[Job]:
-    """Every made picture as it came, and as if it had come the other way; each fifth also with the other computer's letters."""
+    """Every made picture as it came, and as if it had come the other way; each fifth also with the other computer's letters. Those at a limit only as they
+    came, since they are made for that."""
     root = str(ROOT)
     for n, path in enumerate(sorted((BOOKS / "pictures").glob("*.png"))):
         name, (*_, how, system) = path.relative_to(ROOT).as_posix(), path.stem.split("-")
         browser, letters = how == "sent", LETTERS[system]
         yield root, name, browser, letters
+        if path.name.startswith("limit-"):
+            continue
         yield root, name, not browser, letters
         if n % 5 == 0:
             yield root, name, browser, next(other for other in LETTERS.values() if other != letters)
@@ -171,6 +179,7 @@ def write(path: Path, lines: Iterable[str]) -> int:
 
 
 def draw() -> None:
+    import answer_limits
     import answer_pictures
 
     folder = BOOKS / "pictures"
@@ -182,7 +191,7 @@ def draw() -> None:
         return f"{one[0]}.png"
 
     with ThreadPoolExecutor(WORKERS) as workers:  # OpenCV packs several pictures at once
-        now = set(workers.map(store, answer_pictures.made()))
+        now = set(workers.map(store, chain(answer_pictures.made(), answer_limits.chosen(BOOKS / "limits.json"))))
     for old in before - now:
         (folder / old).unlink()
     print(f"{len(now)} pictures, {sum(path.stat().st_size for path in folder.glob('*.png')) / 1e6:.1f} MB")

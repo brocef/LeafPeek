@@ -143,7 +143,7 @@ def _row(window: np.ndarray, side: int, row: int, name: str, price: str, draw: r
         window[line + 18:line + 29, side + 155 - cost.shape[1]:side + 155][cost] = shop.INK
 
 
-def window(draw: random.Random) -> np.ndarray:
+def window(draw: random.Random, most: int = shop.ROWS) -> np.ndarray:
     """A shop's window with rows drawn by chance on both sides."""
     pixels = np.full((376, 461, 3), GAP, np.uint8)
     coin = cv2.imread(str(TEMPLATES / "shop.png"))
@@ -160,7 +160,7 @@ def window(draw: random.Random) -> np.ndarray:
     for at, on in ((shop.ALL, back is False), (shop.BUY_BACK, back is True)):
         pixels[90:104, at - 12:at + 12] = shop.CHOSEN if on else shop.NOT_CHOSEN
     for side in (shop.STOCK, shop.OWN):
-        rows, selected = draw.randrange(7), draw.randrange(12)
+        rows, selected = draw.randrange(most + 1), draw.randrange(12)
         category = next(iter(items.in_tab(chosen))) if side == shop.OWN and chosen else None
         for row in range(shop.ROWS):
             first = shop.PICTURE[side][1] + row * shop.PITCH
