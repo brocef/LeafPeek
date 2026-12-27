@@ -120,7 +120,7 @@ impl Reader for ShopReader {
     }
 
     fn read(&self, area: View, context: &Context) -> Result<Vec<Reading>, Fault> {
-        let over = pointer::hand_over(area, context)?;
+        let over = pointer::hand_over(area, false, context)?;
         let over = over.as_ref().map(Mask::view);
         let tabs = Tabs::of(area, context.browser);
         let own_tab = tabs.own();
