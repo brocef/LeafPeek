@@ -20,6 +20,10 @@ use types::Json;
 use crate::recording::{field, number, read_entries, text};
 use crate::{Problem, pictures};
 
+/// Of a picture that is put together from cut-outs: 16,384 x 16,384, far more than a screen has. Without a limit a wrong number in the file would end the
+/// program for lack of memory.
+const MOST_PIXELS: u64 = 1 << 28;
+
 /// A side or a place in a picture.
 fn pixels(entry: &Json, name: &str) -> Result<usize, Problem> {
     let found = field(entry, name)?;
@@ -51,6 +55,9 @@ pub fn load_pixels(files: &dyn Files, path: &Path, entry: &Json) -> Result<Pixel
         return read(entry);
     }
     let Size { width, height } = drawing_of(entry)?;
+    if u64::from(width) * u64::from(height) > MOST_PIXELS {
+        return Err(Problem::Value(format!("a picture of {width} x {height} pixels is too large")));
+    }
     let mut whole = Pixels::by_rows(height as usize, width as usize, |_, _| ());
     for crop in entry.get("crops").and_then(Json::list).unwrap_or_default() {
         let part = read(crop)?;

@@ -4,6 +4,7 @@
 //! writes each PNG before its line, and each line at once, so a recording cut short by a crash is good up to its last whole line; the reader leaves out
 //! a last line that is not finished.
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use files::{Files, as_text, read_text};
@@ -34,9 +35,13 @@ fn side(number: f64) -> Json {
     if number.fract() == 0.0 && number.abs() < 1e15 { Json::Whole(number as i64) } else { Json::Fraction(number) }
 }
 
-fn with_geometry(entry: Object, window: &GameWindow) -> Object {
+/// `platform` is the program's.
+fn with_geometry(entry: Object, window: &GameWindow, platform: &str) -> Object {
     let (screen, drawing) = (window.screen, window.drawing);
-    let geometry = Object::new().with("x", side(screen.x)).with("y", side(screen.y)).with("width", side(screen.width)).with("height", side(screen.height));
+    // macOS tells a window's place in fractions, and Python writes 100.0; every other system in whole numbers. A picture from
+    // a browser, which has no frame, has its place at a whole 0 on a Mac too
+    let place = |number: f64| if platform == "mac" && window.frame.is_some() { Json::Fraction(number) } else { side(number) };
+    let geometry = Object::new().with("x", place(screen.x)).with("y", place(screen.y)).with("width", side(screen.width)).with("height", side(screen.height));
     let drawing = Object::new().with("width", i64::from(drawing.width)).with("height", i64::from(drawing.height));
     entry.with("window", i64::try_from(window.id).unwrap_or(i64::MAX)).with("geometry", geometry).with("drawing", drawing)
 }
@@ -66,7 +71,9 @@ impl Writer {
             if files.exists(path) {
                 return Err(Problem::Exists(format!("a recording already exists at {}; choose another name", path.display())));
             }
-            files.make_folders(&frames).map_err(Problem::with(&frames))?;
+            files.make_folders(path).map_err(Problem::with(path))?;
+            // Another program can have begun one of the same name since: then this folder is there
+            files.make_folder(&frames).map_err(Problem::with(&frames))?;
         }
         let writer = Self { tools: tools.clone(), path: path.to_path_buf(), start: start.unwrap_or_else(|| (tools.clock)()), frames: 0 };
         let program = &tools.program;
@@ -113,7 +120,9 @@ impl Writer {
         self.frames += 1;
         let name = format!("{FRAMES_FOLDER}/{:06}.png", self.frames);
         pictures::write(&*self.tools.files, &self.path.join(&name), pixels)?;
-        let entry = with_geometry(Object::new().with("type", "frame").with("t", self.time(Some(time))), window).with("format", "png").with("file", name.as_str());
+        let entry = with_geometry(Object::new().with("type", "frame").with("t", self.time(Some(time))), window, &self.tools.program.platform)
+            .with("format", "png")
+            .with("file", name.as_str());
         self.write(if let Some(took) = took { entry.with("took", python::rounded(took, 4)) } else { entry })?;
         Ok(name)
     }
@@ -124,11 +133,11 @@ impl Writer {
     }
 
     pub fn window_found(&self, window: &GameWindow, at: Option<f64>) -> Result<(), Problem> {
-        self.write(with_geometry(Object::new().with("type", "window_found").with("t", self.time(at)), window))
+        self.write(with_geometry(Object::new().with("type", "window_found").with("t", self.time(at)), window, &self.tools.program.platform))
     }
 
     pub fn window_lost(&self, window: &GameWindow, at: Option<f64>) -> Result<(), Problem> {
-        self.write(with_geometry(Object::new().with("type", "window_lost").with("t", self.time(at)), window))
+        self.write(with_geometry(Object::new().with("type", "window_lost").with("t", self.time(at)), window, &self.tools.program.platform))
     }
 
     pub fn note(&self, text: &str, at: Option<f64>) -> Result<(), Problem> {
@@ -142,10 +151,13 @@ impl Writer {
         self.write(entry)
     }
 
-    /// Afterwards every entry is on the disk.
+    /// Afterwards every entry is on the disk. A recording that was deleted meanwhile is no error, as in Python, which holds the file open.
     pub fn close(self) -> Result<(), Problem> {
         let path = self.path.join(ENTRIES_FILE);
-        self.tools.files.sync(&path).map_err(Problem::with(&path))
+        match self.tools.files.sync(&path) {
+            Err(why) if files::meant(&why) != ErrorKind::NotFound => Err(Problem::File(path, why)),
+            _ => Ok(()),
+        }
     }
 }
 

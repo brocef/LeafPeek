@@ -96,7 +96,11 @@ pub fn cut(files: &dyn Files, source: &Path, target: &Path, (start, end): (f64, 
         files.replace(&building, target).map_err(Problem::with(&building))
     };
     _ = files.remove_all(&building);
-    files.make_folders(&building).map_err(Problem::with(&building))?;
+    if let Some(above) = building.parent() {
+        files.make_folders(above).map_err(Problem::with(above))?;
+    }
+    // Never into a folder that could not be removed: its files can be second names of another recording's pictures
+    files.make_folder(&building).map_err(Problem::with(&building))?;
     if let Err(why) = build() {
         _ = files.remove_all(&building);
         return Err(why);
@@ -166,20 +170,20 @@ fn listed(files: &dyn Files, path: &Path, name: &str) -> Result<Option<Listed>, 
         frames += usize::from(text(entry, "type")? == "frame");
     }
     let seconds = body.last().map_or(Ok(0.0), |last| number(last, "t"))?;
-    Ok(Some(Listed { category: said("category")?, name: name.to_owned(), seconds, frames, bytes: alone(files, path)?, notes: said("notes")? }))
+    Ok(Some(Listed { category: said("category")?, name: name.to_owned(), seconds, frames, bytes: alone(files, path), notes: said("notes")? }))
 }
 
-/// The bytes of the files at any depth in the folder that have no other name.
-fn alone(files: &dyn Files, folder: &Path) -> Result<u64, Problem> {
+/// The bytes of the files at any depth in the folder that have no other name. What cannot be looked at counts nothing.
+fn alone(files: &dyn Files, folder: &Path) -> u64 {
     let (mut bytes, mut waiting): (u64, Vec<PathBuf>) = (0, vec![folder.to_path_buf()]);
     while let Some(folder) = waiting.pop() {
-        for path in files.list(&folder).map_err(Problem::with(&folder))? {
-            if files.itself(&path).map_err(Problem::with(&path))? == files::Kind::Folder {
+        for path in files.list(&folder).unwrap_or_default() {
+            if files.itself(&path).is_ok_and(|kind| kind == files::Kind::Folder) {
                 waiting.push(path);
-            } else if files.is_file(&path) && files.names(&path).map_err(Problem::with(&path))? == 1 {
-                bytes += files.about(&path).map_err(Problem::with(&path))?.size;
+            } else if files.is_file(&path) && files.names(&path).is_ok_and(|names| names == 1) {
+                bytes += files.about(&path).map_or(0, |about| about.size);
             }
         }
     }
-    Ok(bytes)
+    bytes
 }

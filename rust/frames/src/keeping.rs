@@ -201,10 +201,16 @@ fn header(files: &dyn Files, path: &Path) -> Result<Option<(Json, bool)>, Proble
         Err(why @ Problem::Fault(_)) => return Err(why),
         Err(_) => return Ok(None),
     };
-    if let Some(entry) = found.iter().find(|entry| entry.object().is_none()) {
-        return Err(Problem::Fault(format!("an entry of {} is {}, and no object", path.display(), entry.repr())));
+    let mut framed = false;
+    for entry in found.iter().skip(1) {
+        if entry.object().is_none() {
+            return Err(Problem::Fault(format!("an entry of {} is {}, and no object", path.display(), entry.repr())));
+        }
+        if entry.get("type").and_then(Json::text) == Some("frame") {
+            framed = true;
+            break; // what stands behind it is not looked at
+        }
     }
-    let framed = found.iter().skip(1).any(|entry| entry.get("type").and_then(Json::text) == Some("frame"));
     Ok(found.into_iter().next().map(|header| (header, framed)))
 }
 

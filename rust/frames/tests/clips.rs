@@ -5,7 +5,7 @@ mod common;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 
 use common::{Seconds, World, locked};
 use engine::inputs::{FrameInput, Stopped};
@@ -132,5 +132,91 @@ fn a_capture_is_saved_though_an_old_one_cannot_be_deleted() -> Result<(), String
     let said = world.said();
     assert!(said.iter().any(|line| line.starts_with("Warning: could not delete the oldest captures: capture-20261201-201530 (")), "{said:?}");
     clips.close();
+    Ok(())
+}
+
+/// Holds the thread that writes until the test lets it go on.
+#[derive(Default)]
+struct Gate(Mutex<(bool, bool)>, Condvar);
+
+impl Gate {
+    fn come(&self) {
+        let mut state = locked(&self.0);
+        state.0 = true;
+        self.1.notify_all();
+        drop(self.1.wait_while(state, |state| !state.1));
+    }
+
+    fn wait_for_it(&self) {
+        drop(self.1.wait_while(locked(&self.0), |state| !state.0));
+    }
+
+    fn open(&self) {
+        locked(&self.0).1 = true;
+        self.1.notify_all();
+    }
+}
+
+/// `--record` begins just while the folder of a failed moment is deleted: it is a recording of its own, and loses nothing.
+#[test]
+fn a_recording_asked_for_while_a_failed_one_is_removed_is_kept() -> Result<(), String> {
+    let world = World::new();
+    let clips = clips(&world, 1000);
+    let gate = Arc::new(Gate::default());
+    let (held, failed) = (gate.clone(), AtomicUsize::new(0));
+    world.files.when(move |_, what, path| {
+        let ending = path.extension().unwrap_or_default();
+        if what == "write" && ending == "png" && failed.fetch_add(1, Ordering::SeqCst) == 0 {
+            return Err(io::Error::other("the disk is full"));
+        }
+        if what == "remove" {
+            held.come();
+        }
+        Ok(())
+    });
+    run(&clips, 2)?;
+    clips.save("item", false);
+    gate.wait_for_it();
+    clips.save("item", true);
+    assert_eq!(clips.saving(), "auto-item-20261201-201530-2");
+    gate.open();
+    run(&clips, 1)?;
+    clips.close();
+    assert_eq!(world.names("/data/recordings"), ["auto-item-20261201-201530-2"]);
+    assert_eq!(world.names("/data/recordings/auto-item-20261201-201530-2/frames").len(), 3);
+    Ok(())
+}
+
+/// The disk is slow, and a second moment begins while the first is still being written.
+#[test]
+fn whoever_ends_the_program_can_wait_for_every_recording() -> Result<(), String> {
+    let world = World::new();
+    let clips = Arc::new(clips(&world, 1000));
+    let (gate, begun) = (Arc::new(Gate::default()), AtomicUsize::new(0));
+    let held = gate.clone();
+    world.files.when(move |_, what, _| {
+        if what == "write" && begun.fetch_add(1, Ordering::SeqCst) == 0 {
+            held.come();
+        }
+        Ok(())
+    });
+    run(&clips, 1)?;
+    clips.save("first", false);
+    gate.wait_for_it();
+    run(&clips, 3)?; // the first one has all its pictures, and none is written yet
+    clips.save("second", false);
+    run(&clips, 3)?;
+    let (ending, ended) = (clips.clone(), Arc::new(Mutex::new(false)));
+    let done = ended.clone();
+    let waits = std::thread::spawn(move || {
+        ending.wait_until_written();
+        *locked(&done) = true;
+    });
+    assert!(!*locked(&ended));
+    gate.open();
+    waits.join().map_err(|_| "the thread that waits broke")?;
+    assert_eq!(world.names("/data/recordings/auto-first-20261201-201530/frames").len(), 3);
+    assert_eq!(world.names("/data/recordings/auto-second-20261201-201530/frames").len(), 5);
+    assert_eq!(world.said().len(), 2);
     Ok(())
 }
