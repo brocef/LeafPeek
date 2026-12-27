@@ -65,6 +65,7 @@ def shared_picture(text, colour, seed):
     return chrome_like(np.repeat(np.repeat(pixels, 2, 0), 2, 1), noise=1.0, seed=seed)
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 def test_the_tool_reads_kept_pictures_and_writes_only_where_it_is_told(tmp_path):
     kept, out = tmp_path / "kept", tmp_path / "out"
     kept.mkdir()
@@ -88,6 +89,7 @@ def measured():
     return tool().measure(KEPT)
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 def test_most_exp_and_meso_lines_are_read_and_the_pairs_agree(measured):
     """Criterion 1: 642 of the lines were read when the rule was measured."""
     kinds = [r["read"][0] for r in measured.rows if r["read"]]
@@ -97,6 +99,7 @@ def test_most_exp_and_meso_lines_are_read_and_the_pairs_agree(measured):
         assert party.setdefault(exp, bonus) == bonus  # one monster's EXP always comes with the same party bonus
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 def test_item_lines_are_read_and_none_wrongly(measured):
     """Criterion 1: every item read is one checked by eye, and at least 34 of the 44 a person reads are read (40 are)."""
     items = set(measured.items())
@@ -104,6 +107,7 @@ def test_item_lines_are_read_and_none_wrongly(measured):
     assert len({(p, n) for p, n, _, _ in items} & SEEN) >= 34
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 def test_the_helper_tells_half_the_exp_and_the_items(measured):
     """Criterion 2."""
     assert 0.5 * measured.exp_rise <= measured.told["exp"] <= measured.exp_rise

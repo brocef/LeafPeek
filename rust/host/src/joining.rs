@@ -2,19 +2,22 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
 use engine::Engine;
 use engine::inputs::{FrameInput, PushInput};
 use engine::subscriptions::Subscription;
 use engine::view::{Looked, Shown};
+use files::Files;
+use telling::logs::Moment;
 use telling::logs::{self, Core, LogFile, Record};
 use telling::now::{ItemRead, Known, Now, Told};
 use types::{Event, Json, Snapshot, Value};
 
 use crate::core::{Logs, Reads, Saying, Subscribed, locked};
 use crate::driven::Steps;
-use crate::given::{CoreLog, Hide, Level, Line, PluginLog};
+use crate::given::{Clock, CoreLog, Hide, Level, Line, PluginLog};
 use crate::plugins::Drawing;
 
 impl Subscribed for Subscription {
@@ -150,6 +153,27 @@ impl Saying for Sentences {
 /// Cleans the lines of a log of what a player may not see of this computer.
 pub type Hiding = Arc<dyn logs::Hiding>;
 
+/// A browser's console: is given the name of the console's function ("log", "warn" or "error") and the line.
+pub type Console = Arc<dyn Fn(&'static str, &str) + Send + Sync>;
+
+/// Where the lines go besides the logs.
+#[derive(Clone)]
+pub enum Prints {
+    /// Standard error: warnings, errors and what the operator must know.
+    OnError(Arc<dyn Fn(&str) + Send + Sync>),
+    /// Every line from information up. Follows `in_browser.ToConsole`.
+    Console(Console),
+}
+
+impl Prints {
+    fn at_once(&self, line: &str) {
+        match self {
+            Self::OnError(print) => print(line),
+            Self::Console(say) => say("warn", line), // what Python writes on standard error in a browser
+        }
+    }
+}
+
 /// The core's log with its file: lines that come before it is opened are kept for it. Follows `leafpeek/host/early.py` too.
 pub struct CoreLogs {
     core: Core,
@@ -160,22 +184,26 @@ pub struct CoreLogs {
     system: String,
     hiding: Option<Hiding>,
     state: Mutex<Opened>,
-    /// Writes a line on standard error.
-    print: Box<dyn Fn(&str) + Send + Sync>,
+    prints: Prints,
+    /// Nothing is printed any more.
+    silent: AtomicBool,
 }
 
 /// Lines that are kept at most before the log opens; later ones are only printed.
 const KEPT: usize = 1000;
 
 enum Opened {
-    NotYet(Vec<Record>),
+    NotYet(Vec<(Record, Moment)>),
     Now(Arc<LogFile>),
     Closed,
 }
 
 /// What `CoreLogs` is made with.
 pub struct Places {
-    pub around: logs::Around,
+    pub files: Arc<dyn Files>,
+    /// The time of day with its zone.
+    pub now: Arc<dyn Fn() -> Moment + Send + Sync>,
+    pub clock: Clock,
     pub home: Option<PathBuf>,
     pub version: String,
     pub system: String,
@@ -183,29 +211,51 @@ pub struct Places {
 }
 
 impl CoreLogs {
-    /// `print` writes a line on standard error, or into a browser's console.
-    pub fn new(places: Places, print: Arc<dyn Fn(&str) + Send + Sync>) -> Self {
-        let Places { around, home, version, system, hiding } = places;
-        let on_error = print.clone();
-        Self {
-            core: Core::new(Box::new(move |line| on_error(line))),
-            state: Mutex::new(Opened::NotYet(Vec::new())),
-            print: Box::new(move |line| print(line)),
-            around,
-            home,
-            version,
-            system,
-            hiding,
-        }
+    pub fn new(places: Places, prints: Prints) -> Arc<Self> {
+        let Places { files, now, clock, home, version, system, hiding } = places;
+        Arc::new_cyclic(|logs: &Weak<Self>| {
+            let logs = logs.clone();
+            let failed = move |text: &str| {
+                if let Some(logs) = logs.upgrade() {
+                    logs.prints.at_once(text);
+                    logs.write(&Record { printed: true, ..Record::new(logs::Level::Warning, "host.logs", text) });
+                }
+            };
+            let around = logs::Around { files, now, clock, failures: Arc::new(logs::Failures::new(Box::new(failed))) };
+            let on_error = match &prints {
+                Prints::OnError(print) => print.clone(),
+                Prints::Console(_) => Arc::new(|_: &str| ()),
+            };
+            let core = Core::new(Box::new(move |line| on_error(line)));
+            Self { core, state: Mutex::new(Opened::NotYet(Vec::new())), around, home, version, system, hiding, prints, silent: AtomicBool::new(false) }
+        })
     }
 
     pub fn write(&self, record: &Record) {
+        if let Prints::Console(say) = &self.prints
+            && record.level >= logs::Level::Info
+            && !record.printed
+            && !self.silent.load(Ordering::Relaxed)
+        {
+            let how = match record.level {
+                logs::Level::Error | logs::Level::Critical => "error",
+                logs::Level::Warning => "warn",
+                _ => "log",
+            };
+            say(how, &logs::Lines { home: self.home.clone(), ..logs::Lines::default() }.format(record, (self.around.now)()));
+        }
         if let Opened::NotYet(kept) = &mut *locked(&self.state)
+            && record.level >= logs::Level::Info
             && kept.len() < KEPT
         {
-            kept.push(record.clone());
+            kept.push((record.clone(), (self.around.now)()));
         }
         self.core.write(record);
+    }
+
+    /// Nothing goes to a browser's console any more.
+    pub fn silence(&self) {
+        self.silent.store(true, Ordering::Relaxed);
     }
 
     /// The log of the plugin of this name, in the logs folder.
@@ -244,14 +294,22 @@ impl Logs for CoreLogs {
 
     fn open(&self, path: &Path, sizes: (i64, i64), _hide: Option<Hide>, first: &[String]) {
         let lines = logs::Lines { plain: false, hide: self.hiding.clone(), home: self.home.clone() };
-        let file = Arc::new(LogFile::new(self.around.clone(), path, in_sizes(sizes), None, lines));
+        // A line that was kept has the time at which it was said
+        let past = Arc::new(Mutex::new(None));
+        let (now, then) = (self.around.now.clone(), past.clone());
+        let around = logs::Around { now: Arc::new(move || locked(&then).unwrap_or_else(|| now())), ..self.around.clone() };
+        let file = Arc::new(LogFile::new(around, path, in_sizes(sizes), None, lines));
         for line in first {
             file.write(&Record::new(logs::Level::Info, "host.host", line));
         }
         // The lock is let go before anything is written: a log that cannot be written says so through `write`
         let before = std::mem::replace(&mut *locked(&self.state), Opened::Now(file.clone()));
         if let Opened::NotYet(kept) = before {
-            kept.iter().for_each(|record| file.write(record));
+            for (record, when) in kept {
+                *locked(&past) = Some(when);
+                file.write(&record);
+            }
+            *locked(&past) = None;
         }
         self.core.attach(&file);
     }
@@ -263,7 +321,7 @@ impl Logs for CoreLogs {
     }
 
     fn tell_operator(&self, lines: &[String]) {
-        lines.iter().for_each(|line| (self.print)(line));
+        lines.iter().for_each(|line| self.prints.at_once(line));
     }
 }
 

@@ -262,6 +262,7 @@ version = "0.4.0-dev"
 dependencies = [
  "leafpeek-files",
  "leafpeek-picture",
+ "leafpeek-python",
  "leafpeek-reader",
  "leafpeek-system",
  "leafpeek-types",
@@ -308,6 +309,7 @@ dependencies = [
  "leafpeek-engine",
  "leafpeek-files",
  "leafpeek-frames",
+ "leafpeek-helpers",
  "leafpeek-mac",
  "leafpeek-picture",
  "leafpeek-plugin",
@@ -349,6 +351,7 @@ version = "0.4.0-dev"
 dependencies = [
  "leafpeek-files",
  "leafpeek-helpers",
+ "leafpeek-look",
  "leafpeek-plugin",
  "leafpeek-python",
  "leafpeek-reader",
@@ -436,6 +439,13 @@ dependencies = [
 [[package]]
 name = "leafpeek-tracker"
 version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-files",
+ "leafpeek-helpers",
+ "leafpeek-plugin",
+ "leafpeek-reader",
+ "leafpeek-types",
+]
 
 [[package]]
 name = "leafpeek-types"
@@ -450,9 +460,12 @@ name = "leafpeek-web"
 version = "0.4.0-dev"
 dependencies = [
  "leafpeek-engine",
+ "leafpeek-files",
  "leafpeek-helpers",
  "leafpeek-picture",
+ "leafpeek-plugin",
  "leafpeek-reader",
+ "leafpeek-system",
  "leafpeek-tracker",
  "leafpeek-types",
  "miniz_oxide 0.9.1",
@@ -575,6 +588,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3e0adef53c21f888deb4fa59fc59f7eb17404926ee8a6f59f5df0fd7f9f3272"
 dependencies = [
  "bitflags",
+ "block2",
  "objc2",
  "objc2-core-foundation",
 ]

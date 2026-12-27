@@ -171,7 +171,7 @@ def _written(name: str, content: bytes | None, given: Mapping[str, Any]) -> Any:
             if (same := pictures.read(ROOT / one)).shape == pixels.shape and (same == pixels).all():
                 said["same as"] = one
         return said
-    lines = content.decode("utf-8").split("\n")
+    lines = content.decode("utf-8").replace("\r\n", "\n").split("\n")  # Python ends lines on Windows with both; that is no part of an answer
     if name.endswith(recording.ENTRIES_FILE) and lines[0].startswith("{"):
         header = json.loads(lines[0])
         for key, word in (("created", "{time}"), ("platform", "{system}"), ("os", "{details}"), ("leafpeek", "{version}")):

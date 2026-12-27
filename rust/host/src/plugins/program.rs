@@ -14,12 +14,11 @@ use std::time::Duration;
 
 use files::{Files, said};
 use system::{Child, CommandLine, Input, Output, Processes, Program};
-use types::protocol::{Hello, send};
-use types::{Json, Object};
+use types::protocol::send;
+use types::Json;
 
 use super::flag::Flag;
-use super::{Intake, LONGEST, Manifest, PART, Run, Start, Starts, VERSION, locked};
-use crate::core::as_json;
+use super::{Intake, LONGEST, Manifest, PART, Run, Start, Starts, locked};
 use crate::given::{Clock, Level, Log, PluginLog, say};
 
 /// Seconds for which a plugin may read nothing.
@@ -61,6 +60,7 @@ impl Starts for Programs {
             let missing = folder.filter(|folder| !self.files.is_folder(folder)); // the system does not say which of the two is not there
             said(&error, missing.as_deref().unwrap_or(Path::new(&program)))
         })?;
+        let hello = start.hello();
         let run = Arc::new(Running {
             name: manifest.name.clone(),
             intake: Intake::new(manifest, start.on_collect, start.hide, start.core_log.clone(), start.clock.clone()),
@@ -74,13 +74,7 @@ impl Starts for Programs {
             clock: start.clock,
         });
         (start.started)();
-        let settings: Object = start.settings.iter().map(|(name, value)| (name.as_str(), as_json(value))).collect();
-        let (tasks_folder, pictures_from) = match start.tasks_folder {
-            Some(folder) => (Some(folder.to_string_lossy().into_owned()), start.pictures_from.filter(|from| from == "mac" || from == "windows")),
-            None => (None, None),
-        };
-        let data_folder = start.data_folder.to_string_lossy().into_owned();
-        run.send(&send::hello(&Hello { leafpeek: Some(VERSION.to_string()), data_folder, settings, tasks_folder, pictures_from }));
+        run.send(&hello);
         // The program is already running, and nothing else holds it yet: if a thread cannot be started, it is ended here, with every program that it started
         run.start_threads().map_err(|error| {
             run.end(0.0);

@@ -7,7 +7,7 @@ pub fn run(_words: &[String]) -> Result<bool, String> {
 }
 
 #[cfg(unix)]
-pub use unix::run;
+pub use unix::{Stepped, run};
 
 #[cfg(unix)]
 mod unix {
@@ -26,12 +26,12 @@ mod unix {
     use host::driven::Steps;
     use host::given::{Clock, Log, Pause};
     use host::held::Shelf;
-    use host::joining::{CoreLogs, Places, Reader, Sentences, for_engine};
-    use host::plugins::{Programs, find};
+    use host::joining::{CoreLogs, Places, Prints, Reader, Sentences, for_engine};
+    use host::plugins::{Programs, Starts, find};
     use host::process::{Over, Process, With};
     use mac::posix::{PosixProcesses, PosixStopRequests, may_not_read};
     use system::StopRequests;
-    use telling::logs::{Around, Failures, Moment};
+    use telling::logs::Moment;
     use types::{Json, Object, ToJson};
 
     static ASKED_TO_STOP: AtomicBool = AtomicBool::new(false);
@@ -48,6 +48,8 @@ mod unix {
         log_files_kept: Option<i64>,
         /// Answers one line of standard input after the other instead of running: see `steps`.
         steps: bool,
+        /// Nothing waits between two tries.
+        no_pause: bool,
     }
 
     impl Words {
@@ -64,6 +66,7 @@ mod unix {
                     "--steps" => found.steps = true,
                     "--log-file-kb" => found.log_file_kb = Some(whole(value()?)?),
                     "--log-files-kept" => found.log_files_kept = Some(whole(value()?)?),
+                    option if option.starts_with("--") => return Err(format!("unknown option {option}")),
                     _ => found.folder = word.into(),
                 }
             }
@@ -77,14 +80,22 @@ mod unix {
         process: Arc<Process>,
     }
 
-    fn make(words: Words, clock: Clock, out: Box<dyn Write + Send>) -> Result<Made, String> {
+    fn make(words: Words, starts: Option<Arc<dyn Starts>>, clock: Clock, out: Box<dyn Write + Send>) -> Result<Made, String> {
         let from = |name: &str| std::env::var_os(name).map(PathBuf::from).ok_or(format!("{name} is not set"));
-        let (python, own_plugins) = (from("LEAFPEEK_PYTHON")?, from("LEAFPEEK_PLUGINS")?);
+        let python = from("LEAFPEEK_PYTHON").unwrap_or_else(|_| "python3".into());
+        let own_plugins = from("LEAFPEEK_PLUGINS").unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../leafpeek/plugins"));
         let home = std::env::var_os("HOME").map(PathBuf::from);
         let now = || Moment { seconds: SystemTime::UNIX_EPOCH.elapsed().map_or(0.0, |since| since.as_secs_f64()), offset: 0 };
-        let around = Around { files: Arc::new(Disk), now: Arc::new(now), clock: clock.clone(), failures: Arc::new(Failures::new(Box::new(|line| eprintln!("{line}")))) };
-        let places = Places { around, home: home.clone(), version: env!("CARGO_PKG_VERSION").to_string(), system: std::env::consts::OS.to_string(), hiding: None };
-        let logs = Arc::new(CoreLogs::new(places, Arc::new(|line| eprintln!("{line}"))));
+        let places = Places {
+            files: Arc::new(Disk),
+            now: Arc::new(now),
+            clock: clock.clone(),
+            home: home.clone(),
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            system: std::env::consts::OS.to_string(),
+            hiding: None,
+        };
+        let logs = CoreLogs::new(places, Prints::OnError(Arc::new(|line| eprintln!("{line}"))));
         let log: Log = logs.clone();
         let folder = std::path::absolute(&words.folder).map_err(|error| error.to_string())?;
         let folders: Vec<PathBuf> = std::iter::once(own_plugins).chain(words.plugins).collect();
@@ -92,10 +103,13 @@ mod unix {
         let asking = words.less.then(|| Arc::new(Asking::default()));
         let reader: Arc<Mutex<Option<Arc<Reader<PushInput>>>>> = Arc::default();
         let (kept, frames, asked, engine_log, browser) = (reader.clone(), input.clone(), asking.clone(), for_engine(&logs), words.browser);
-        let failed: Arc<Mutex<Option<String>>> = Arc::default();
-        let why = failed.clone();
         let names: Vec<&str> = helpers::BUILT_IN.iter().map(|kind| kind.name).collect();
-        let pause: Pause = Arc::new(|seconds| std::thread::sleep(std::time::Duration::from_secs_f64(seconds)));
+        let waits = !words.no_pause;
+        let pause: Pause = Arc::new(move |seconds| {
+            if waits {
+                std::thread::sleep(std::time::Duration::from_secs_f64(seconds));
+            }
+        });
         let (starts_log, starts_folder) = (logs.clone(), folder.join("logs"));
         let options = Options {
             settings_folder: None,
@@ -113,7 +127,10 @@ mod unix {
             hide: None,
             collector: None,
             icons: None,
-            starts: Arc::new(Programs { processes: Arc::new(PosixProcesses), files: Arc::new(Disk), environment: std::env::vars_os().collect(), own: Arc::new(|_| None) }),
+            starts: starts.unwrap_or_else(|| {
+                let environment = std::env::vars_os().collect();
+                Arc::new(Programs { processes: Arc::new(PosixProcesses), files: Arc::new(Disk), environment, own: Arc::new(|_| None) })
+            }),
             plugin_log: Box::new(move |name, sizes| Some(starts_log.plugin_log(&starts_folder, name, sizes))),
             saying: Arc::new(Sentences::new(reader::analysis::ALL)),
             engine: Box::new(move |wanted| {
@@ -124,16 +141,11 @@ mod unix {
                     font_set: wanted.font_set.clone(),
                     browser,
                     asking: asked,
-                    ..Reading::new(around.clone())
+                    ..Reading::new(around)
                 };
-                let engine = Engine::new(frames.clone(), reading).or_else(|error| {
-                    *why.lock().unwrap_or_else(PoisonError::into_inner) = Some(error);
-                    Engine::new(frames.clone(), Reading::new(around))
-                });
-                // One without a choice of helpers has nothing that could be refused
-                let made = Arc::new(Reader { engine: engine.unwrap_or_else(|why| unreachable!("{why}")), input: frames });
+                let made = Arc::new(Reader { engine: Engine::new(frames.clone(), reading)?, input: frames });
                 *kept.lock().unwrap_or_else(PoisonError::into_inner) = Some(made.clone());
-                made
+                Ok(made)
             }),
             shelf: Shelf { may_not_read: Arc::new(|path, _| may_not_read(path)), ..Shelf::plain(Arc::new(Disk), Arc::new(|| "20260102-030405".to_string())) },
             log: log.clone(),
@@ -144,9 +156,6 @@ mod unix {
             folder,
         };
         let host = Host::new(options).map_err(|refused| format!("{refused:?}"))?;
-        if let Some(why) = failed.lock().unwrap_or_else(PoisonError::into_inner).take() {
-            return Err(why);
-        }
         let reader = reader.lock().unwrap_or_else(PoisonError::into_inner).take().ok_or("no engine was made")?;
         let process = Process::new(With { host: host.clone(), frames: input, asking, files: Arc::new(Disk), clock, log }, out);
         Ok(Made { host, reader, process })
@@ -154,11 +163,17 @@ mod unix {
 
     pub fn run(words: &[String]) -> Result<bool, String> {
         let words = Words::read(words)?;
+        let sizes = [("log_file_kb", words.log_file_kb), ("log_files_kept", words.log_files_kept)];
+        for (name, size) in sizes.into_iter().filter_map(|(name, size)| Some((name, size?))) {
+            if host::settings::core_setting(name).is_none_or(|setting| setting.fit(&host::settings::Value::Whole(size.into())).is_none()) {
+                return Err(format!("{name} cannot be {size}"));
+            }
+        }
         if words.steps {
             return steps(words).map(|()| true);
         }
         let begun = Instant::now();
-        let Made { host, process, .. } = make(words, Arc::new(move || begun.elapsed().as_secs_f64()), Box::new(io::stdout()))?;
+        let Made { host, process, .. } = make(words, None, Arc::new(move || begun.elapsed().as_secs_f64()), Box::new(io::stdout()))?;
         PosixStopRequests.handle(&ASKED_TO_STOP).map_err(|error| error.to_string())?;
         host.start()?;
         let code = process.run(io::stdin(), &ASKED_TO_STOP);
@@ -192,6 +207,47 @@ mod unix {
         }
     }
 
+    /// A host and its process that somebody drives by hand, with the time that is given.
+    pub struct Stepped {
+        made: Made,
+        pub process: Arc<Process>,
+        time: Arc<Mutex<f64>>,
+        out: Written,
+    }
+
+    impl Stepped {
+        pub fn new(words: &[String], starts: Arc<dyn Starts>) -> Result<Self, String> {
+            let (time, out) = (Arc::new(Mutex::new(0.0)), Written::default());
+            let clock = time.clone();
+            let words = Words { no_pause: true, ..Words::read(words)? };
+            let made = make(words, Some(starts), Arc::new(move || *clock.lock().unwrap_or_else(PoisonError::into_inner)), Box::new(out.clone()))?;
+            Ok(Self { process: made.process.clone(), made, time, out })
+        }
+
+        pub fn set_time(&self, now: f64) {
+            *self.time.lock().unwrap_or_else(PoisonError::into_inner) = now;
+        }
+
+        /// The engine reads the picture that waits, and the host goes one step on.
+        pub fn step(&self) {
+            self.made.reader.take();
+            self.made.host.one_step();
+        }
+
+        pub fn view(&self) -> Object {
+            self.made.host.view()
+        }
+
+        /// What was written since the last time.
+        pub fn out(&self) -> Vec<u8> {
+            std::mem::take(&mut *self.out.0.lock().unwrap_or_else(PoisonError::into_inner))
+        }
+
+        pub fn stop(&self) {
+            self.made.host.stop();
+        }
+    }
+
     fn bytes(hex: &str) -> Option<Vec<u8>> {
         hex.as_bytes().chunks(2).map(|two| u8::from_str_radix(std::str::from_utf8(two).ok()?, 16).ok()).collect()
     }
@@ -201,7 +257,7 @@ mod unix {
     fn steps(words: Words) -> Result<(), String> {
         let (time, out) = (Arc::new(Mutex::new(0.0)), Written::default());
         let clock = time.clone();
-        let Made { host, reader, process } = make(words, Arc::new(move || *clock.lock().unwrap_or_else(PoisonError::into_inner)), Box::new(out.clone()))?;
+        let Made { host, reader, process } = make(words, None, Arc::new(move || *clock.lock().unwrap_or_else(PoisonError::into_inner)), Box::new(out.clone()))?;
         for line in io::stdin().lock().lines() {
             let line = Json::parse(&line.map_err(|error| error.to_string())?)?;
             if let Some(Json::Fraction(now)) = line.get("now") {

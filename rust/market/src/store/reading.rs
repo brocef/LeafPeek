@@ -10,7 +10,7 @@ use super::{Answer, Store, Trouble, one_of};
 use crate::checks::Check;
 use crate::dates::{Dates, Visited, same_shop};
 use crate::db::Line;
-use crate::field::{Exact, Field};
+use crate::field::{Exact, Field, divided};
 use crate::names::{Name, Names};
 use crate::ordered::Ordered;
 use crate::sold::{Piece, Priced, Seen, Stands, sales};
@@ -104,8 +104,8 @@ pub struct Noticed {
 /// A row of the player's own shop.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OwnRow {
-    pub price: i64,
-    pub per_bundle: i64,
+    pub price: Field,
+    pub per_bundle: Field,
     pub sold: bool,
     /// "" when not known.
     pub category: String,
@@ -131,9 +131,12 @@ type OneShop = (Rc<Dates>, Vec<Sighting>);
 type Alike = (i64, Field, Field, bool);
 
 /// The price for one of a listing. Python raises for a text or a bundle of 0.
-fn each(id: &Field, price: &Field, per_bundle: &Field) -> Answer<f64> {
-    let bundle = if whole_stack(id.whole()) { Some(1.0) } else { per_bundle.number() };
-    match (price.number(), bundle) {
+pub(crate) fn each(id: &Field, price: &Field, per_bundle: &Field) -> Answer<f64> {
+    let bundle = if whole_stack(id.whole()) { &Field::Int(1) } else { per_bundle };
+    if let (Some(price), Some(bundle)) = (price.whole(), bundle.whole()) {
+        return divided(price, bundle).ok_or(Trouble::Broken("a listing is in bundles of 0"));
+    }
+    match (price.number(), bundle.number()) {
         (Some(price), Some(bundle)) if bundle != 0.0 => Ok(price / bundle),
         _ => Err(Trouble::Broken("a listing has no price for one")),
     }
@@ -498,7 +501,7 @@ impl Store {
         let query = "select v.id, v.seen, v.seller, v.server, l.price, l.per_bundle, l.sold, l.category, l.item_id from listings l join visits v on v.id = l.visit
                where l.name = ? and v.own = 1 order by v.seen desc, v.id desc";
         let rows = self.ask(query, &[&name], |line| {
-            let row = OwnRow { price: line.whole(4)?, per_bundle: line.whole(5)?, sold: line.truth(6)?, category: line.name(7)?, id: line.field(8)? };
+            let row = OwnRow { price: line.field(4)?, per_bundle: line.field(5)?, sold: line.truth(6)?, category: line.name(7)?, id: line.field(8)? };
             Ok((line.whole(0)?, line.number(1)?, line.name(2)?, line.text(3)?, row))
         })?;
         let rows = self.of_world(world, rows, |(_, _, seller, server, _)| (seller, server.as_deref()))?;

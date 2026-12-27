@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator
 from typing import Any
 
 from answers import read_back, written
-from answers_helpers import Case, States, plain, shop_of, short
+from answers_helpers import ROW, SHOP, Case, States, plain, shop_of, short
 
 from leafpeek.engine.state import Event
 from leafpeek.helpers import ExpProgress
@@ -211,7 +211,7 @@ def lines_evening(seed: int, steps: int) -> Iterator[Case]:
         lines = before if before is not None and chance.random() < 0.05 else lines
         before, how = lines, chance.random()
         state = {} if how < 0.01 else {"gain_lines": [lines, short(now if how > 0.03 else now - seconds), how > 0.06]}
-        told.append([[["stint_started", short(now), {}]] if chance.random() < 0.01 else [], state])
+        told.append([[["stint_started", short(now), {}]] if chance.random() < 0.03 else [], state])
     yield "helper_events", f"messages of evening {seed}", {"helper": "gains", "letters": chance.choice(("crossover", "windows")), "steps": told}
 
 
@@ -294,7 +294,53 @@ def bars() -> Iterator[Case]:
         yield "helper_slots", f"the bar at {' and '.join(map(str, positions))}", {"rows": [], "steps": [*map(take, positions), take(186, last=True), take(0, first=True), take(positions[0])]}
 
 
+LATER = ("covered", "price_end_covered", "text_in_view", "own_open")  # what LeafPeek 0.1.0 did not send of a player's shop
+
+
+def older_hosts() -> Iterator[Case]:
+    """Shops from a LeafPeek that sends less. They are written as they came, so nothing is filled in."""
+    rows = [{**ROW, "name": name, "price": price, "place": [5, 156 + 40 * k, 199, 36]} for k, (name, price) in enumerate((("Leaf", 5), ("Red Potion", 7)))]
+    for missing in (*((name,) for name in LATER), LATER):
+        steps = []
+        for picture, seen in enumerate((rows, [None, rows[1]], [None, None], rows)):
+            shop = {name: one for name, one in {**SHOP, "seller": "Ann", "title": "Shop", "first_row_visible": True, "last_row_visible": True, "scroll_position": 0}.items() if name not in missing}
+            now = 1.0 + picture
+            steps.append(["anew", ["time", now], ["picture", now], ["new", now], ["v:player_shop", {**shop, "rows": seen if "own_open" in missing else [None if one is None else rows.index(one) for one in seen]}],
+                          ["r:player_shop", [None, True]]])
+        for function in ("helper_remembered", "helper_slots"):
+            yield function, f"without {' and '.join(missing)}", {"rows": rows, "steps": steps}
+
+
+def mouse_evening(seed: int, steps: int) -> Iterator[Case]:
+    """The mouse rests on a row for a few pictures, with the right description or that of an item that slid there, while a browser's share stands still at
+    times, and the shop goes out of sight meanwhile."""
+    chance = random.Random(seed)
+    states, told = States(["player_shop", "equipment_numbers"], ["player_shop", "descriptions"]), []
+    pages = [[{"name": chance.choice(NAMES[:6]), "price": chance.choice((1, 2)), "count": 1, "per_bundle": 1, "sold": False} for _ in range(6)] for _ in range(2)]
+    seller, now, picture, page, rests, k, name, there = chance.choice(("Ann", "Ann", None)), 1.0, 1.0, 0, 0, 0, "", True
+    for _ in range(steps):
+        now += chance.choice((0.5, 0.5, 1.0, 2.0))
+        page = 1 - page if chance.random() < 0.12 else page
+        if not rests and chance.random() < 0.35:
+            rests, k = chance.randrange(1, 5), chance.randrange(6)
+            name = chance.choice(NAMES) if chance.random() < 0.6 else pages[page][k]["name"]
+        cover, bar = chance.choice((0.0, 0.6, 0.6, 1.0)), (None, None, None) if chance.random() < 0.4 else (page == 0, page == 1, 186 * page)
+        rows = [None if chance.random() < cover or cover and rests and at == k else {**one, "place": [5, 156 + 40 * at, 199, 36]} for at, one in enumerate(pages[page])]
+        picture = picture if chance.random() < 0.3 else now
+        there = chance.random() < (0.85 if there else 0.4)
+        shop = {"seller": seller, "title": "Shop", "rows": rows, "first_row_visible": bar[0], "last_row_visible": bar[1], "scroll_position": bar[2],
+                "covered": [None if one else chance.choice((False, False, True, None)) for one in rows]}
+        values = {"player_shop": Value(shop, picture, True)} if there else {}
+        if there and rests:
+            edge = chance.choice(({"at_edge": False}, {"at_edge": False}, {"at_edge": True}, {"at_edge": None}, {}))
+            mouse = [50, 166 + 40 * k] if chance.random() < 0.7 else None
+            values["equipment_numbers"] = Value([{"name": name, "place": [56, 202 + 40 * k, 200, 90], "mouse": mouse, **edge}], picture, True)
+        rests = max(0, rests - 1)
+        told.append(states.step(State(now, values, {window: Area(0, 0, 900, 700, "", 1) for window in ("player_shop", "descriptions")}, 1, 1.0, picture, picture)))
+    yield "helper_remembered", f"the mouse, evening {seed}", {"rows": states.rows, "steps": told}
+
+
 def evenings(seeds: Iterable[int], steps: int) -> Iterator[Case]:
     for seed in seeds:
-        for evening in (shop_evening, presence_evening, rate_evening, lines_evening, fight_evening, covered_evening):
+        for evening in (shop_evening, mouse_evening, presence_evening, rate_evening, lines_evening, fight_evening, covered_evening):
             yield from evening(seed, steps)

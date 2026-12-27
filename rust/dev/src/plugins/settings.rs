@@ -87,20 +87,24 @@ pub fn parse(given: &Json) -> Result<Json, String> {
 
 /// How the file is refused from now on; the names and meanings are those of `file_steps` in Python.
 #[derive(Debug, Default)]
-struct State {
-    held: i64,
+pub(super) struct State {
+    pub held: i64,
     refused: bool,
     stuck: i64,
     unmovable: bool,
     unwritable: bool,
     at_pause: Vec<Json>,
     at_write: Vec<Json>,
+    /// After so many looks at the file, another program writes this into it.
+    pub after_looks: Option<(usize, Vec<u8>)>,
+    /// Each replacing fails, in the words `[Errno 13] refused`.
+    pub refuses_replacing: bool,
 }
 
 /// Files in memory, of which one is refused now and then.
 #[derive(Debug)]
-struct Shaky {
-    files: Memory,
+pub(super) struct Shaky {
+    pub files: Memory,
     path: PathBuf,
     state: Mutex<State>,
 }
@@ -110,7 +114,11 @@ fn refused(why: &str) -> io::Error {
 }
 
 impl Shaky {
-    fn state(&self) -> MutexGuard<'_, State> {
+    pub fn new(path: &Path) -> Self {
+        Self { files: Memory::new(|| 0.0), path: path.to_path_buf(), state: Mutex::default() }
+    }
+
+    pub fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -140,6 +148,15 @@ impl Files for Shaky {
             state.held = (state.held - 1).max(0);
             return Err(refused("refused"));
         }
+        if path == self.path
+            && let Some((looks, data)) = state.after_looks.take()
+        {
+            if looks == 0 {
+                self.files.write(path, &data)?;
+            } else {
+                state.after_looks = Some((looks - 1, data));
+            }
+        }
         self.files.read(path)
     }
     fn write(&self, path: &Path, data: &[u8]) -> io::Result<()> {
@@ -151,6 +168,9 @@ impl Files for Shaky {
     }
     fn replace(&self, from: &Path, to: &Path) -> io::Result<()> {
         let mut state = self.state();
+        if state.refuses_replacing {
+            return Err(refused("[Errno 13] refused"));
+        }
         if state.stuck > 0 {
             state.stuck -= 1;
             return Err(refused("in use"));
@@ -187,6 +207,9 @@ impl Files for Shaky {
     fn list(&self, path: &Path) -> io::Result<Vec<PathBuf>> {
         self.files.list(path)
     }
+    fn sync(&self, path: &Path) -> io::Result<()> {
+        self.files.sync(path)
+    }
     fn about(&self, path: &Path) -> io::Result<About> {
         self.files.about(path)
     }
@@ -204,7 +227,7 @@ pub fn file(given: &Json) -> Result<Json, String> {
         declared = settings::for_plugin(on, declared);
     }
     let path = Path::new("/settings/one.yaml");
-    let files = Arc::new(Shaky { files: Memory::new(|| 0.0), path: path.to_path_buf(), state: Mutex::default() });
+    let files = Arc::new(Shaky::new(path));
     let pauses = Arc::new(Mutex::new(Vec::new()));
     let pause: host::given::Pause = {
         let (files, pauses) = (files.clone(), pauses.clone());

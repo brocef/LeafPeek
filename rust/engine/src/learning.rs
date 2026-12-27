@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use picture::{Area, LetterSet, Mask, Pixels, View, any};
 use reader::analysis::{NOT_LOOKED_FOR, corner as corner_of, interface};
+use reader::descriptions::hovered_points;
 use reader::inventory::{InventoryWindow, called, nearest, under_hand, unnamed};
 use reader::panels::{Context, Fault, Panel};
 use reader::tables::item_pictures::{EMPTY, FINGERPRINT, Fingerprint, SIZE, cooled_alike};
@@ -43,14 +44,6 @@ pub type Areas = BTreeMap<&'static str, ReadArea>;
 type Pointed = ((i64, i64), String);
 /// What a description shows at each place where the item's picture can be, halved.
 type Looks = Vec<Pixels>;
-
-/// The two points where the mouse can be on while this description shows, in its reader's area. Follows `hovered_points` in
-/// `leafpeek/builtin/descriptions.py`.
-fn hovered_points(description: &Description) -> Option<[(i64, i64); 2]> {
-    let (x, y, ..) = description.place?;
-    let (x, y) = (x + 3 - 9, y + 2 - 38);
-    Some([(x, y), (x, y - 24)])
-}
 
 fn at(value: i64) -> usize {
     usize::try_from(value).unwrap_or(0)
@@ -226,7 +219,7 @@ impl Learner {
         before: Option<Pointed>,
     ) -> Result<Option<Pointed>, Fault> {
         let item = described.first().ok_or(Fault("there is no description of the item under the mouse"))?;
-        let Some(points) = hovered_points(item).filter(|_| !item.at_edge) else { return Ok(None) };
+        let Some(points) = item.place.map(hovered_points).filter(|_| !item.at_edge) else { return Ok(None) };
         let Some(large) = large(pixels, its, item)? else { return Ok(None) };
         let points = points.map(|(x, y)| (its.0 + x - corner.0, its.1 + y - corner.1));
         let mut found = Vec::new();
@@ -594,7 +587,7 @@ impl Pointing {
     /// points that did not show the item before. What a slot showed before says only that it can be the item, never that it is not. Follows `_slot`.
     fn slot(&self, value: &Inventory, window: &Window, corner: (i64, i64)) -> Result<Option<Pointed>, Fault> {
         let Some((item, its)) = self.described.as_ref().filter(|(item, _)| !item.at_edge) else { return Ok(None) };
-        let Some(points) = hovered_points(item) else { return Ok(None) };
+        let Some(points) = item.place.map(hovered_points) else { return Ok(None) };
         let points = points.map(|(x, y)| (its.0 + x - corner.0, its.1 + y - corner.1));
         let name = straight(&item.name);
         let mut fits = Vec::new();

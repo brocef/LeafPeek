@@ -8,7 +8,7 @@ use reader::tables::equipment::{self, Equipment, Scroll};
 use reader::tables::{items, maps};
 use serde_json::{Map, Value, json};
 use types::protocol::{self, State};
-use types::{Accepted, Data, Event, FromJson, GainLine, Json, Object, PlayerShop, PlayerShopRow, Snapshot, ToJson, Values};
+use types::{Accepted, Data, Event, FromJson, GainLine, Json, Object, PlayerShopRow, Snapshot, ToJson, Values};
 
 use super::arrays::{fraction, number};
 
@@ -190,7 +190,7 @@ fn slots(arguments: &Map<String, Value>) -> Option<Value> {
     for (what, given) in list(arguments, "steps")?.iter().map(step).collect::<Option<Vec<_>>>()? {
         match what {
             "forget" => slots.forget(),
-            "take" => slots.take(&PlayerShop::from_json(&held.value("player_shop", given.first()?)?)?),
+            "take" => slots.take(&shop_window::read_shop(&held.value("player_shop", given.first()?)?)?),
             _ => slots.follow(&held.take(what, given)?),
         }
         let rows: Vec<String> = (0..shop_window::ROWS).map(|row| slots.text(row)).collect();

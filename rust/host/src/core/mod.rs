@@ -65,7 +65,7 @@ pub struct Hidden {
 }
 
 pub type PluginLogs = Box<dyn Fn(&str, (i64, i64)) -> Option<Arc<dyn PluginLog>> + Send + Sync>;
-pub type MakesEngine = Box<dyn FnOnce(&Wanted) -> Arc<dyn Reads>>;
+pub type MakesEngine = Box<dyn FnOnce(&Wanted) -> Result<Arc<dyn Reads>, String>>;
 
 /// What a host is made with. Follows the arguments of `Host.__init__`, where each is explained. All folders are whole paths.
 pub struct Options {
@@ -255,7 +255,8 @@ impl Host {
             font_set: options.font_set.unwrap_or(chosen),
             learn: folder.join("items"),
             samples: options.collector.is_some().then(|| folder.join("samples")),
-        });
+        })
+        .map_err(Refused::Wrong)?;
         if let Some(Json::Whole(rate)) = core.value(RATE_SETTING).map(as_json) {
             engine.set_rate(rate);
         }
@@ -473,7 +474,12 @@ impl Host {
         };
         for (owner, file) in files.iter_mut().filter(|(_, file)| file.waits()) {
             let problems = file.finish(Some(&pause), Some(&|| (self.opening_pause)(settle)));
+            // The view goes on with the values of before, as in Python, which passes nothing on any more
+            let values = self.values(owner);
             self.take_over(owner, file);
+            if let Some(owned) = locked(&self.owned).get_mut(owner) {
+                owned.values = values;
+            }
             self.report(problems, Level::Warning);
         }
     }
@@ -510,7 +516,7 @@ impl Host {
     }
 
     /// One step. Nothing that breaks down in it ends the host.
-    pub(crate) fn one_step(&self) {
+    pub fn one_step(&self) {
         if catch_unwind(AssertUnwindSafe(|| self.step((self.clock)()))).is_err() {
             self.say(Level::Error, "the host failed");
         }
