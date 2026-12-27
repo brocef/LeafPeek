@@ -7,8 +7,10 @@ use std::collections::BTreeMap;
 use picture::{Area, LetterSet, Pixels, View};
 use types::{Analysis, Place, ReadArea, Reading, Unread, UnreadPart};
 
+use crate::gain_messages::GainMessages;
 use crate::inventory::InventoryWindow;
 use crate::kept::Kept;
+use crate::minimap::Minimap;
 use crate::panels::{AreaSpec, Context, FAILED, NotFound, Panel, PanelPlace, Reader};
 use crate::player_shop::PlayerShopWindow;
 use crate::scale::decided_start;
@@ -19,7 +21,7 @@ use crate::status_bar::{self, StatusBar};
 pub static PANELS: &[&dyn Panel] = &[&StatusBar, &ShopWindow];
 
 /// Every panel, in the order in which Python has their extensions. The order counts: readers of one picture share what they found out.
-pub static ALL: &[&dyn Panel] = &[&StatusBar, &ShopWindow, &PlayerShopWindow, &InventoryWindow];
+pub static ALL: &[&dyn Panel] = &[&StatusBar, &GainMessages, &ShopWindow, &PlayerShopWindow, &InventoryWindow, &Minimap];
 
 /// How a picture that was sent as differences was made: what its sender said of the interface's size, and which places of it were sent. Follows
 /// `Parts` in `leafpeek/frames/parts.py`.

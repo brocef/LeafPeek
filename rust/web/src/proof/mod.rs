@@ -5,6 +5,7 @@
 
 mod arrays;
 mod player_shop;
+mod tracker;
 
 use std::cell::Cell;
 
@@ -291,7 +292,9 @@ fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, Strin
         // Rust marks a pixel with 255, and NumPy says True, which is 1.
         "near" => array(Array::from_marks(&colours::near(given.pixels("pixels")?.view(), &given.colours()?, given.whole("limit")?))),
         "snapped" => array(Array::from_pixels(&colours::snapped(given.pixels("pixels")?.view(), &given.colours()?, given.whole("limit")?))),
-        _ => player_shop::answer(function, &given).unwrap_or_else(|| Err(format!("Rust has no function {function} for the book"))),
+        name if name.starts_with("player_shop") || name.starts_with("shop_bar") => player_shop::answer(name, &given),
+        name if name.starts_with("tracker") => tracker::answer(name, arguments),
+        _ => Err(format!("Rust has no function {function} for the book")),
     }
 }
 

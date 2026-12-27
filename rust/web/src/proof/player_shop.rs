@@ -11,9 +11,9 @@ use serde_json::{Value, json};
 use super::Arguments;
 use super::arrays::{Array, fraction};
 
-/// The answer of the function of this name, or None when it is none of these.
-pub fn answer(function: &str, given: &Arguments) -> Option<Result<Value, String>> {
-    Some(match function {
+/// The answer of the function of this name, which begins with `player_shop` or `shop_bar`.
+pub fn answer(function: &str, given: &Arguments) -> Result<Value, String> {
+    match function {
         "player_shop" => asked(given, |pixels, context| {
             let (top, left) = (given.whole("top")?, given.whole("left")?);
             let window = pixels.view().cut(Area { top, left, height: 400, width: 512 });
@@ -60,8 +60,8 @@ pub fn answer(function: &str, given: &Arguments) -> Option<Result<Value, String>
             let numbers: Vec<f32> = (0..3).flat_map(|way| [side(way, false), side(way, true)]).flatten().collect();
             Ok(Array::from_f32(vec![3, 2, all.len(), values], &numbers).written())
         }),
-        _ => return None,
-    })
+        _ => Err(format!("Rust has no function {function} for the book")),
+    }
 }
 
 fn told<T>(found: Result<T, Fault>) -> Result<T, String> {
