@@ -4,6 +4,7 @@
 [packages]
 # Approved by name
 png = "Reads the templates while building, and the pictures of the answer books. Only for building and for the developers' program"
+rusqlite = "Reads and writes the Market Analyzer's database, with SQLite itself in it, so that nobody has to install SQLite"
 serde = "Turns values into JSON and back"
 serde_json = "Reads and writes JSON"
 # Brought by png
@@ -13,7 +14,7 @@ cfg-if = "Brought by png, through crc32fast: chooses code by system"
 crc32fast = "Brought by png: the checksum of a PNG's parts"
 fdeflate = "Brought by png: unpacks and packs a PNG's data"
 flate2 = "Brought by png: packs a PNG's data"
-miniz_oxide = "Brought by png: unpacks and packs data"
+miniz_oxide = "Brought by png: unpacks and packs data. The answer books' packed arrays use it too, for developers only"
 simd-adler32 = "Brought by png: the checksum in a PNG's data"
 zlib-rs = "Brought by png, through flate2: unpacks and packs data"
 # Brought by serde and serde_json
@@ -26,6 +27,23 @@ serde_derive = "Brought by serde: writes the code for each type while building"
 syn = "Brought by serde: reads code while building"
 unicode-ident = "Brought by serde: tells which letters a name may have, while building"
 zmij = "Brought by serde_json: writes numbers with fractions"
+# Brought by rusqlite
+cc = "Brought by rusqlite: starts the C compiler for SQLite while building"
+fallible-iterator = "Brought by rusqlite: goes through rows that can fail"
+fallible-streaming-iterator = "Brought by rusqlite: the same for rows that are only lent"
+find-msvc-tools = "Brought by rusqlite, through cc: finds Microsoft's compiler while building"
+foldhash = "Brought by rusqlite, through hashbrown: a fast checksum for its tables"
+hashbrown = "Brought by rusqlite, through hashlink: tables in memory"
+hashlink = "Brought by rusqlite: keeps the statements asked last"
+libsqlite3-sys = "Brought by rusqlite: SQLite's own source, which is in the public domain, and its functions for Rust"
+pkg-config = "Brought by rusqlite: finds an installed SQLite while building, which LeafPeek does not use"
+rsqlite-vfs = "Brought by rusqlite, in a browser alone: SQLite's files in memory"
+shlex = "Brought by rusqlite, through cc: takes a command line apart while building"
+smallvec = "Brought by rusqlite: short lists"
+sqlite-wasm-rs = "Brought by rusqlite, in a browser alone: SQLite built for WebAssembly"
+thiserror = "Brought by rusqlite, in a browser alone: writes code for errors while building"
+thiserror-impl = "Brought by thiserror: the part that writes the code"
+vcpkg = "Brought by rusqlite: finds an installed SQLite on Windows while building, which LeafPeek does not use"
 
 [network]
 # No file uses it yet

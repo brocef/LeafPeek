@@ -1,14 +1,14 @@
-//! What the open inventory shows. Follows `Slot` and `Inventory` in `leafpeek/builtin/inventory.py`.
+//! The inventory window. Follows `Slot` and `Inventory` in `leafpeek/builtin/inventory.py`.
 
 use serde::Serialize;
 
 use crate::Place;
+use crate::record::record;
 
-/// One slot of the inventory. Two are equal wherever they stand (`place` does not count), as in Python; a book has the place all the same.
+/// One slot. Its name is None when it is empty, when LeafPeek could not name the item (`covered`, `could_be`), and when the mouse or a description
+/// covers it. Two are equal wherever they stand (`place` does not count).
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Slot {
-    /// None for an empty slot, for an item that LeafPeek could not name (`covered`, `could_be`), and for one that the mouse or a description covers. In a
-    /// browser's pictures, one that the mouse covers only a little may be named.
     pub name: Option<String>,
     pub count: Option<i64>,
     /// The game's number for the item; None when several items have the name.
@@ -16,12 +16,14 @@ pub struct Slot {
     pub empty: bool,
     /// In the window, in pixels of the interface.
     pub place: Option<Place>,
-    /// Only for a slot that is neither empty nor named: true when the pointer's hand is over it, or a closed hand is so near that an item which it drags
-    /// would be; false when it is in plain view but its item could not be named; None when neither is certain.
+    /// Only for a slot that is neither empty nor named: true when the pointer's hand is over it, or so near that an item it drags would be; false when it
+    /// is in plain view but its item could not be named; None when neither is certain.
     pub covered: Option<bool>,
     /// Only for a slot without a name whose picture several items of the tab have: their names, sorted.
     pub could_be: Vec<String>,
 }
+
+record!(Slot { name, count, id, empty, place, covered, could_be });
 
 impl PartialEq for Slot {
     fn eq(&self, other: &Self) -> bool {
@@ -31,7 +33,6 @@ impl PartialEq for Slot {
 
 impl Eq for Slot {}
 
-/// The open inventory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Inventory {
     /// "equip", "use", "setup", "etc", "cash" or "deco"; None while the game changes it.
@@ -40,3 +41,5 @@ pub struct Inventory {
     pub slots: Vec<Slot>,
     pub mesos: Option<i64>,
 }
+
+record!(Inventory { tab, slots, mesos });

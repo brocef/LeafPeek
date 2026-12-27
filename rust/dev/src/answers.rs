@@ -10,12 +10,16 @@ use serde_json::{Map, Value, json};
 
 use crate::{pictures, reading};
 use reader::Kept;
+use reader::panels::Panel;
+use web::panels_named;
 
 #[derive(Deserialize)]
 struct Line {
     picture: String,
     browser: bool,
     letters: String,
+    /// The names of the panels to read; without them the status bar and the NPC shop.
+    panels: Option<Vec<String>>,
     /// Whether answers are remembered from one picture to the next.
     #[serde(default)]
     remember: bool,
@@ -35,11 +39,11 @@ pub struct Taken {
 }
 
 /// Reads a picture against the clock.
-pub fn timed(pixels: &Pixels, browser: bool, letters: &str, memory: Option<&Kept>) -> Result<(Taken, types::Analysis), String> {
+pub fn timed(pixels: &Pixels, panels: &[&dyn Panel], browser: bool, letters: &str, memory: Option<&Kept>) -> Result<(Taken, types::Analysis), String> {
     let mut steps = Vec::new();
     let start = Instant::now();
     let mut last = start;
-    let analysis = reading::read(pixels, browser, letters, memory, &mut |step| {
+    let analysis = reading::read(pixels, panels, browser, letters, memory, &mut |step| {
         let now = Instant::now();
         steps.push((step, (now - last).as_secs_f64()));
         last = now;
@@ -64,7 +68,7 @@ fn answer(line: &str, memory: &mut Kept) -> Result<Value, String> {
         *memory = Kept::default();
     }
     let pixels = pictures::decoded(&pictures::bytes(Path::new(&asked.picture))?)?;
-    let (taken, analysis) = timed(&pixels, asked.browser, &asked.letters, asked.remember.then_some(&*memory))?;
+    let (taken, analysis) = timed(&pixels, &panels_named(asked.panels.as_deref())?, asked.browser, &asked.letters, asked.remember.then_some(&*memory))?;
     let steps: Map<String, Value> = taken.steps.iter().map(|&(step, seconds)| (step.to_string(), json!(seconds))).collect();
     let mut answer = json!({"seconds": taken.seconds, "steps": steps});
     if asked.answer
