@@ -138,6 +138,21 @@ fn ending_a_program_ends_what_it_started_and_may_be_repeated() -> Done {
     Ok(())
 }
 
+/// One signal alone misses what is being started at that moment, in about one of eight of these rounds. What is missed holds the output open.
+#[test]
+fn ending_a_program_that_starts_others_again_and_again_leaves_none() -> Done {
+    for round in 0..60 {
+        let child = start(script("echo on; while :; do sleep 60 & kill -9 $!; done"))?;
+        let mut output = output(&child)?;
+        assert_eq!(line(&mut output)?, "on");
+        assert!(child.end_all()?);
+        let (sender, ended) = std::sync::mpsc::channel();
+        thread::spawn(move || sender.send(output.read_to_end(&mut Vec::new()).is_ok()));
+        assert_eq!(ended.recv_timeout(LIMIT), Ok(true), "round {round}: something still runs");
+    }
+    Ok(())
+}
+
 #[test]
 fn a_program_that_ended_by_itself_keeps_its_exit_code_and_its_group_can_still_be_ended() -> Done {
     let child = start(script("sleep 100 & echo started; exit 3"))?;

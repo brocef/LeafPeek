@@ -33,7 +33,8 @@ impl RateTracker {
         Self { window: window_minutes * 60.0, start: None, amounts: VecDeque::new() }
     }
 
-    /// Takes in an amount. The first one only starts the clock: how long it took to gain is not known. Gives the time before which no amount and no
+    /// Takes in an amount. Whole numbers and fractions may be mixed, but Python then rounds the sum in another way, and the rate can differ in its last
+    /// bit. The first amount only starts the clock: how long it took to gain is not known. Gives the time before which no amount and no
     /// stretch is needed any more.
     pub fn add(&mut self, time: f64, amount: f64, left_out: &Stretches) -> Option<f64> {
         let Some(start) = self.start else {

@@ -234,12 +234,17 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 name = "leafpeek-dev"
 version = "0.4.0-dev"
 dependencies = [
+ "leafpeek-files",
+ "leafpeek-host",
  "leafpeek-mac",
  "leafpeek-market",
  "leafpeek-picture",
+ "leafpeek-plugin",
  "leafpeek-python",
  "leafpeek-reader",
+ "leafpeek-server",
  "leafpeek-system",
+ "leafpeek-telling",
  "leafpeek-types",
  "leafpeek-web",
  "leafpeek-yaml",
@@ -255,6 +260,7 @@ version = "0.4.0-dev"
 dependencies = [
  "leafpeek-files",
  "leafpeek-picture",
+ "leafpeek-python",
  "leafpeek-reader",
  "leafpeek-system",
  "leafpeek-types",
@@ -266,6 +272,21 @@ name = "leafpeek-files"
 version = "0.4.0-dev"
 dependencies = [
  "leafpeek-python",
+]
+
+[[package]]
+name = "leafpeek-frames"
+version = "0.4.0-dev"
+dependencies = [
+ "crc32fast",
+ "leafpeek-engine",
+ "leafpeek-files",
+ "leafpeek-picture",
+ "leafpeek-python",
+ "leafpeek-reader",
+ "leafpeek-system",
+ "leafpeek-types",
+ "miniz_oxide 0.9.1",
 ]
 
 [[package]]
@@ -285,6 +306,9 @@ version = "0.4.0-dev"
 dependencies = [
  "leafpeek-engine",
  "leafpeek-files",
+ "leafpeek-frames",
+ "leafpeek-mac",
+ "leafpeek-picture",
  "leafpeek-plugin",
  "leafpeek-python",
  "leafpeek-reader",
@@ -324,6 +348,7 @@ version = "0.4.0-dev"
 dependencies = [
  "leafpeek-files",
  "leafpeek-helpers",
+ "leafpeek-plugin",
  "leafpeek-python",
  "leafpeek-reader",
  "leafpeek-types",
@@ -381,7 +406,6 @@ version = "0.4.0-dev"
 dependencies = [
  "crc32fast",
  "getrandom",
- "leafpeek-engine",
  "leafpeek-files",
  "leafpeek-host",
  "leafpeek-types",
@@ -424,8 +448,13 @@ dependencies = [
 name = "leafpeek-web"
 version = "0.4.0-dev"
 dependencies = [
+ "leafpeek-engine",
+ "leafpeek-files",
+ "leafpeek-helpers",
  "leafpeek-picture",
+ "leafpeek-plugin",
  "leafpeek-reader",
+ "leafpeek-system",
  "leafpeek-tracker",
  "leafpeek-types",
  "miniz_oxide 0.9.1",

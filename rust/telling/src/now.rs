@@ -19,7 +19,7 @@ mod words;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use types::{Fact, Json, Object, UnreadPart};
+use types::{Fact, Json, Object, Snapshot, UnreadPart, Value};
 
 pub use words::title_of;
 use words::{HOLDS, OTHER_MANY, OTHER_SAY, PANELS, Words, filled};
@@ -292,6 +292,19 @@ fn once(names: impl Iterator<Item = String>) -> Vec<String> {
         }
         found
     })
+}
+
+impl Values {
+    /// From the values that the engine has accepted.
+    pub fn of(values: &Snapshot) -> Self {
+        let seen = |name| values.get(name).filter(|found| found.visible).and_then(|found| found.value.as_ref());
+        let item = if let Some(Value::EquipmentNumbers(items)) = seen("equipment_numbers") { items.first() } else { None };
+        Self {
+            newest: values.0.iter().map(|(_, found)| found.read_at).reduce(f64::max),
+            seller: if let Some(Value::PlayerShop(shop)) = seen("player_shop") { Some(shop.seller.is_some()) } else { None },
+            item: item.filter(|item| item.name.is_some()).map(|item| if item.stats.is_none() { ItemRead::Name } else { ItemRead::Stats }),
+        }
+    }
 }
 
 impl Now {
