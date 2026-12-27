@@ -51,7 +51,10 @@ mod tests {
 
     #[test]
     fn half_a_letter_is_replaced_and_a_whole_one_stays() {
-        assert_eq!(read(br#"["\ud83d\ude00", "\ud83d", "\ude00x", "\ud83d\ud83d\ude00", "\\ud83d", "\u00e9", "\ud83d\n"]"#), Some(json!(["😀", "\u{fffd}", "\u{fffd}x", "\u{fffd}😀", "\\ud83d", "é", "\u{fffd}\n"])));
+        assert_eq!(
+            read(br#"["\ud83d\ude00", "\ud83d", "\ude00x", "\ud83d\ud83d\ude00", "\\ud83d", "\u00e9", "\ud83d\n"]"#),
+            Some(json!(["😀", "\u{fffd}", "\u{fffd}x", "\u{fffd}😀", "\\ud83d", "é", "\u{fffd}\n"]))
+        );
     }
 
     #[test]

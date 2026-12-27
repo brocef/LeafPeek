@@ -9,14 +9,15 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-types.workspace = true
+host.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tungstenite = "0.30.0"
-getrandom = "0.4.4"
-crc32fast = "1.5.6"
-miniz_oxide = "0.9.1"
-png.workspace = true
+types.workspace = true
 
-[build-dependencies]
-serde-saphyr = "3.2.0"
+# A page in the browser needs none of these: it has no server, no overlay and no icons of its own
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+crc32fast = "1"
+getrandom = "0.4"
+miniz_oxide = "0.9"
+png.workspace = true
+tungstenite = "0.30"

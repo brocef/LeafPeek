@@ -14,6 +14,8 @@ picture = { path = "picture", package = "leafpeek-picture" }
 reader = { path = "reader", package = "leafpeek-reader" }
 host = { path = "host", package = "leafpeek-host" }
 yaml = { path = "yaml", package = "leafpeek-yaml" }
+system = { path = "system", package = "leafpeek-system" }
+engine = { path = "engine", package = "leafpeek-engine" }
 # From outside: only what the owner approved (docs/work, the Rust epic). Each new one is asked for first.
 png = "0.18"
 serde = { version = "1", features = ["derive"] }

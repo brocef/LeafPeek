@@ -21,8 +21,8 @@ pub mod page_link;
 pub mod quiet_server;
 pub mod readings_file;
 #[cfg(not(target_arch = "wasm32"))]
-pub mod sha256;
-#[cfg(not(target_arch = "wasm32"))]
 mod sending;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod sha256;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod web_page;
