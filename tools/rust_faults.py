@@ -3,9 +3,8 @@
     python tools/rust_faults.py                          the packages reader, picture and helpers, whole (2,500 faults, 3 minutes on a Mac with 18 cores and --jobs 10)
     python tools/rust_faults.py status_bar scale:95      only these files, or this line of a file
     python tools/rust_faults.py cash_shop --book before-play    with the cases of rust/books/before-play.jsonl too, a book of single functions; more may be named
-    python tools/rust_faults.py --package tracker --book tracker    another package, planted alone, and asked with this book alone; no pictures are read then
-    python tools/rust_faults.py --package debugger --book debugger    the same for a plugin whose book `leafpeek-dev small-plugins` plays: its first line says "plugin ..."
     python tools/rust_faults.py gains rates --book helpers     files of the package helpers, which only their own book asks for
+    python tools/rust_faults.py --package tracker --book tracker    another package, planted alone, and asked with this book alone; no pictures are read then
     python tools/rust_faults.py --jobs 10                so many faults tried side by side (6 without it)
 
 What is planted, each alone:
@@ -52,7 +51,7 @@ from answers_strength import steps  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ("reader", "picture", "helpers")
-NEEDED = ("leafpeek",)  # what the packages read beside rust/ while they are built; the whole folder, since each new package reads more of it
+NEEDED = ("leafpeek/builtin/templates", "leafpeek/tables", "leafpeek/look", "leafpeek/reasons.yaml", "leafpeek/host/settings.yaml")  # what the packages' build.rs read beside rust/
 KINDS = ("number", "constant", "comparison", "None", "condition")
 MEMORY = 2_000_000_000  # bytes that the program may hold; it needs far less
 
@@ -737,7 +736,6 @@ def copied(folder: Path, packages: tuple[str, ...]) -> Path:
         if (ROOT / name).is_dir():
             shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
         else:
-            (folder / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, folder / name)
     rust = folder / "rust"
     head, mark, lints = _read(rust / "Cargo.toml").partition("[workspace.lints")
@@ -834,17 +832,12 @@ class Books:
         self._program, self._telling, self._folder = program, telling, folder
         books = ROOT / "rust" / "books"
         self._by_pictures: dict[int, list[str]] = {}
-        self._plays = "functions"  # the program's command for a book without pictures
         if alone:
             first, *_ = (books / f"{more[0]}.jsonl").read_text(encoding="utf-8").splitlines()
-            if json.loads(first)["book"].startswith("plugin "):
-                if len(more) > 1:
-                    raise Failed("a plugin's book is asked alone, since each of its lines is a change of the one before")
-                self._plays = "small-plugins"
             self._functions = self._written("functions", [first, *(line for name in more for line in (books / f"{name}.jsonl").read_text(encoding="utf-8").splitlines()[1:])])
             self._limits = {"functions": 600.0}
             self._pass("functions", self._functions)
-            self._by_functions = self._told(self._command("functions", self._functions))
+            self._by_functions = self._told(["functions", str(self._functions)])
             return
         # Unpacking the pictures is most of a run's work, so it is done once. Another file of the same pixels has another checksum, which is left out.
         unpacked = [str(program), "unpack", str(books / "made.jsonl"), "--pictures", str(ROOT), "--to", str(folder / "unpacked")]
@@ -883,7 +876,7 @@ class Books:
         return file
 
     def _command(self, book: str, file: Path) -> list[str]:
-        return [self._plays if book == "functions" else book, str(file), "--first", *(["--pictures", str(self._folder / "unpacked")] if book == "books" else [])]
+        return [book, str(file), "--first", *(["--pictures", str(self._folder / "unpacked")] if book == "books" else [])]
 
     def _picture_told(self, number: int) -> set[int]:
         # A program of its own for each picture: what is worked out once and kept would else be put down to the first picture alone.
@@ -927,7 +920,7 @@ class Books:
 
 def run(places: list[str], jobs: int, more: list[str], packages: tuple[str, ...]) -> None:
     start = time.monotonic()
-    names = [path for package in packages for path in sorted((ROOT / "rust" / package / "src").rglob("*.rs")) if path.name != "tests.rs"]  # no book runs what stands there
+    names = [path for package in packages for path in sorted((ROOT / "rust" / package / "src").rglob("*.rs"))]
     plan = Plan({path.relative_to(ROOT / "rust").as_posix(): _read(path) for path in names}, places)
     for place in places:
         if not any(_wanted(fault.file, fault.line, [place]) for fault in plan.faults.values()):
