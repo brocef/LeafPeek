@@ -10,12 +10,12 @@ use engine::reading_status::ReadingStatus;
 use engine::subscriptions::Subscriptions;
 use engine::view::{Looked, Shown};
 use files::{Files, Memory};
-use host::core::{Options, Page, Reads, Refused, Subscribed, locked};
+use host::core::{Icons, Options, Page, Reads, Refused, Reporting, Reports, Subscribed, locked};
 use host::driven::{Driven, InProgram, Speaks, Steps};
 use host::given::Clock;
 use host::held::Shelf;
 use host::joining::{CoreLogs, Places, Prints, Sentences};
-use host::plugins::find;
+use host::plugins::{Collector, find};
 use telling::logs::Moment;
 use types::{Accepted, Data, Event, Fact, Json, MapTitle, Object, ReadArea, Snapshot, UnreadPart, Value};
 
@@ -112,6 +112,81 @@ impl Steps for Shows {
     fn open(&self) {}
 
     fn take(&self) {}
+}
+
+type Noted = Arc<Mutex<Vec<Json>>>;
+
+fn note(noted: &Noted, what: &str, more: Option<Json>) {
+    locked(noted).push(std::iter::once(Json::from(what)).chain(more).collect());
+}
+
+/// Has the icons of these items, and notes what it is asked.
+struct SomeIcons {
+    there: Vec<i64>,
+    noted: Noted,
+    on: Mutex<bool>,
+}
+
+impl Icons for SomeIcons {
+    fn turn(&self, on: bool) {
+        *locked(&self.on) = on;
+        note(&self.noted, "turn", Some(on.into()));
+    }
+
+    fn want(&self, ids: &[i64]) {
+        note(&self.noted, "want", Some(ids.to_vec().into()));
+    }
+
+    fn versions(&self, ids: &BTreeSet<i64>) -> Option<Vec<(i64, String)>> {
+        locked(&self.on).then(|| ids.iter().filter(|id| self.there.contains(id)).map(|id| (*id, "v".to_owned())).collect())
+    }
+
+    fn png(&self, _: i64, _: &str) -> Option<Arc<[u8]>> {
+        None
+    }
+
+    fn close(&self) {
+        note(&self.noted, "close", None);
+    }
+}
+
+/// Answers at once, and notes what it is asked.
+struct Answers {
+    folder: PathBuf,
+    noted: Noted,
+}
+
+impl Collector for Answers {
+    fn ask(&self, message: &Json, answer: Arc<dyn Fn(Json) + Send + Sync>) {
+        note(&self.noted, "ask", Some(message.clone()));
+        let of = |name: &str| message.get(name).cloned().unwrap_or_else(|| "".into());
+        let found = Object::new().with("type", "collected").with("task", of("task")).with("kind", of("kind")).with("status", "saved");
+        answer(found.with("name", "").with("text", "done").into());
+    }
+
+    fn folder(&self) -> PathBuf {
+        self.folder.clone()
+    }
+
+    fn pictures_from(&self) -> Option<String> {
+        None
+    }
+
+    fn end(&self) {
+        note(&self.noted, "end", None);
+    }
+}
+
+impl Reporting for Answers {
+    fn hear(&self, _: Reports) {}
+
+    fn close(&self) {
+        note(&self.noted, "closing", None);
+    }
+
+    fn join(&self, seconds: f64) {
+        note(&self.noted, "join", Some(seconds.into()));
+    }
 }
 
 /// The names in a book live as long as the program that compares them.
@@ -301,12 +376,17 @@ pub fn run(given: &Json) -> Result<Json, String> {
     let shows = Arc::new(Shows { shown: Mutex::default(), news: Subscriptions::new(engine::Log::default()), asked: Mutex::default(), rates: Mutex::default() });
     let option = |name: &str| given.get("options").and_then(|options| options.get(name));
     let (echoes, plugin_logs, folder, slept, made) = (heard.clone(), logs.clone(), top.join("host"), time.clone(), shows.clone());
+    let noted = Noted::default();
+    let development = option("development").and_then(Json::text).map(|name| top.join(name));
+    let folders: Vec<PathBuf> = std::iter::once(top.join("plugins")).chain(development.clone()).collect();
+    let collector = (option("collects") == Some(&Json::Bool(true))).then(|| Arc::new(Answers { folder: top.join("tasks"), noted: noted.clone() }) as Arc<dyn Reporting>);
+    let icons = option("icons").map(|there| Arc::new(SomeIcons { there: wholes(there), noted: noted.clone(), on: Mutex::default() }) as Arc<dyn Icons>);
     let options = Options {
         folder: folder.clone(),
         settings_folder: None,
         home: PathBuf::from("/home"),
-        manifests: find(files.as_ref(), &[top.join("plugins")], Path::new("python"), &core),
-        development: None,
+        manifests: find(files.as_ref(), &folders, Path::new("python"), &core),
+        development,
         browser: option("browser") == Some(&Json::Bool(true)),
         local: option("local") == Some(&Json::Bool(true)),
         checking: option("checking") == Some(&Json::Bool(true)),
@@ -316,8 +396,8 @@ pub fn run(given: &Json) -> Result<Json, String> {
         font_set: None,
         reads: option("reads").and_then(Json::list).map(|reads| reads.iter().filter_map(|name| name.text().map(str::to_owned)).collect()),
         hide: None,
-        collector: None,
-        icons: None,
+        collector,
+        icons,
         starts: Arc::new(InProgram {
             makes: Box::new(move |manifest, around| Some(Box::new(Echo::new(&manifest.name, &echoes, around)))),
             version: VERSION.to_owned(),
@@ -335,7 +415,7 @@ pub fn run(given: &Json) -> Result<Json, String> {
         opening_pause: Arc::new(move |seconds| *locked(&slept) += seconds),
     };
     let names: Vec<String> = options.manifests.iter().map(|manifest| manifest.name.clone()).collect();
-    let host = match Driven::new(options, Box::new(move |_| Ok(made))) {
+    let host = match Driven::with_everything(options, Box::new(move |_| Ok(made))) {
         Err(Refused::Wrong(why) | Refused::StillHeld(_, why)) => return Ok(Object::new().with("refused", why).into()),
         Ok(host) => host,
     };
@@ -382,7 +462,12 @@ pub fn run(given: &Json) -> Result<Json, String> {
         let lines: Object = others.iter_mut().map(|(name, log)| (name.clone(), Json::from(log.new(&files)))).collect();
         let taken = |from: &Mutex<Vec<Json>>| Json::List(std::mem::take(&mut *locked(from)));
         let found = Object::new().with("answers", answers).with("view", new).with("heard", taken(&heard)).with("log", core.new(&files)).with("logs", lines);
-        outcome.push(found.with("asked", taken(&shows.asked)).with("rates", taken(&shows.rates)).with("settings", new_files.map(Json::Object)).into());
+        let mut found = found.with("asked", taken(&shows.asked)).with("rates", taken(&shows.rates)).with("settings", new_files.map(Json::Object));
+        let noted = taken(&noted);
+        if noted.list().is_some_and(|noted| !noted.is_empty()) {
+            found.set("noted", noted);
+        }
+        outcome.push(found.into());
     }
     host.stop();
     without_the_changing(outcome)

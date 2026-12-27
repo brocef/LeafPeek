@@ -746,7 +746,7 @@ def copied(folder: Path, packages: tuple[str, ...]) -> Path:
     text = _read(main).replace("\r\n", "\n")
     if MAIN not in text:
         raise Failed(f"{main.name} of leafpeek-dev has another beginning of `main` than this tool knows")
-    switched = "".join(f"    {package}::faults::switch_on(on);\n" for package in packages)
+    switched = "".join(f"    ::{package}::faults::switch_on(on);\n" for package in packages)
     _write(main, text.replace(MAIN, MAIN + SWITCH + switched) + BOUNDED)
     dev = rust / "dev" / "Cargo.toml"
     names = "".join(f"{package}.workspace = true\n" for package in packages if not re.search(rf"^{package}\b", _read(dev), re.MULTILINE))

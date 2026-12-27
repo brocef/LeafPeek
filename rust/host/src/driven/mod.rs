@@ -46,12 +46,17 @@ pub struct Driven {
 impl Driven {
     /// As `Host::new`, without icons, collector and development, which start threads. `options.engine`, `usual_rate` and `pause` are replaced:
     /// `engine` makes the engine, and nothing waits between two tries but at the start and the stop (`opening_pause`).
-    pub fn new(mut options: Options, engine: MakesSteps) -> Result<Self, Refused> {
+    pub fn new(options: Options, engine: MakesSteps) -> Result<Self, Refused> {
         for (given, name) in [(options.icons.is_some(), "icons"), (options.collector.is_some(), "collector"), (options.development.is_some(), "development")] {
             if given {
                 return Err(Refused::Wrong(format!("a host without threads takes no {name}, which would start one")));
             }
         }
+        Self::with_everything(options, engine)
+    }
+
+    /// The same also with icons, collector and development, for a caller whose own start no threads, as the book's stand-ins.
+    pub fn with_everything(mut options: Options, engine: MakesSteps) -> Result<Self, Refused> {
         let made: Arc<Mutex<Option<Arc<dyn Steps>>>> = Arc::default();
         let kept = made.clone();
         options.usual_rate = Some(if options.browser { BROWSER_RATE } else { RATE });
