@@ -19,13 +19,14 @@ and where, and by taking pictures of the screen or the game's window. It never:
 
 ### Checking each change
 
-Before each commit, run this; it must exit 0:
+Before each commit, run these; both must exit 0:
 
 ```sh
 .venv/bin/leafpeek check-rules leafpeek/
+.venv/bin/leafpeek check-rules rust/
 ```
 
-It scans the Python files for forbidden system functions, packages and commands. It is an early warning, not proof, so a
+It scans the Python and Rust files for forbidden system functions, packages and commands. In `rust/` it also fails on a package from outside that is not in `rust/approved.toml` (the owner approves each first), and on use of the network. It is an early warning, not proof, so a
 person also checks every change to the platform layer (`leafpeek/platform/`) or to the dependencies against the rules.
 
 After editing LeafPeek's look (`leafpeek/look/look.json`), run `.venv/bin/python -m leafpeek.look.build`; never edit

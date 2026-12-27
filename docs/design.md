@@ -184,7 +184,9 @@ reviewed by a person like the platform layer. How the two know each other is in 
 - **Extensions and programs** are other people's code and *could* break these rules on their own. The framework
   cannot prevent that. The rules above are the framework's own promise; the developer documentation states them
   plainly, and the same source scan is offered as a command (`leafpeek check-rules <folder>`) so authors can
-  run it on their own code.
+  run it on their own code. It reads Rust too (`rust/`): the same names and Rust's own, calls by an address looked up while running,
+  use of the network in any file that is not named for it, and every package from outside that is not in the folder's list,
+  `approved.toml`, with a reason, or does not come from crates.io.
 
 ## 3. Terms used in this document
 
@@ -3592,7 +3594,7 @@ Settings opens the **settings window**, a `Dialog` shape: a rectangle with its o
   and refuses one that differs (if the game ever redraws its digits, remove them from `level.json` first). With `--levels-only` it only adds new level digits from labelled frames (a frame showing the status bar at its own size is used as it is; a
   tall frame of a doubled interface is halved when the badge is an exact double), keeping the stored ones (docs/recordings.md). A refusal is one line
   naming the frame and the reason, and nothing is written.
-- `leafpeek check-rules <folder>`: the rules scan from section 2, for anyone's code.
+- `leafpeek check-rules <folder>`: the rules scan from section 2, for anyone's code in Python or Rust.
 - **Planned, not built** (milestone 1):
   - `leafpeek build-tables`: builds the EXP table from labelled recordings (section 11).
   - `leafpeek compare`: runs several analyzers over labelled recordings and compares them (section 6.7).

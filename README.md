@@ -405,7 +405,7 @@ show names alone. The `leafpeek tables` commands, for developers, also download 
 | `leafpeek overlay --page ADDRESS` | Draws on the game what a web page made for it reads in a browser on the same computer. The official web app is [such a page](#beside-the-official-web-app). The first time you join the two in the browser; `--join` does that anew ([docs/displays.md](docs/displays.md#the-overlay-for-a-page-in-your-browser)). |
 | `leafpeek doctor` | Checks that LeafPeek can see the game. |
 | `leafpeek browser-check` | Shows what LeafPeek reads from a browser's screen sharing ([docs/displays.md](docs/displays.md)). |
-| `leafpeek check-rules FOLDER` | Scans Python files for what the rules forbid. |
+| `leafpeek check-rules FOLDER` | Scans Python and Rust files for what the rules forbid. |
 
 ### Reading and recording
 

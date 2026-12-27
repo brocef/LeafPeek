@@ -1,0 +1,31 @@
+# The packages from outside that LeafPeek's Rust code may use, and the files in it that may use the network, each with the reason.
+# `leafpeek check-rules rust/` fails on any other. The project's owner approves a package before it is added here, with what it brings.
+
+[packages]
+# Approved by name
+png = "Reads the templates while building, and the pictures of the answer books. Only for building and for the developers' program"
+serde = "Turns values into JSON and back"
+serde_json = "Reads and writes JSON"
+# Brought by png
+adler2 = "Brought by png: the checksum in a PNG's data"
+bitflags = "Brought by png: sets of flags"
+cfg-if = "Brought by png, through crc32fast: chooses code by system"
+crc32fast = "Brought by png: the checksum of a PNG's parts"
+fdeflate = "Brought by png: unpacks and packs a PNG's data"
+flate2 = "Brought by png: packs a PNG's data"
+miniz_oxide = "Brought by png: unpacks and packs data"
+simd-adler32 = "Brought by png: the checksum in a PNG's data"
+zlib-rs = "Brought by png, through flate2: unpacks and packs data"
+# Brought by serde and serde_json
+itoa = "Brought by serde_json: writes whole numbers"
+memchr = "Brought by serde_json: finds a byte in a text"
+proc-macro2 = "Brought by serde: writes code while building"
+quote = "Brought by serde: writes code while building"
+serde_core = "Brought by serde: its core"
+serde_derive = "Brought by serde: writes the code for each type while building"
+syn = "Brought by serde: reads code while building"
+unicode-ident = "Brought by serde: tells which letters a name may have, while building"
+zmij = "Brought by serde_json: writes numbers with fractions"
+
+[network]
+# No file uses it yet
