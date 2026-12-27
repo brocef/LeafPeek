@@ -31,7 +31,7 @@ const EDGE: usize = 8;
 const FOOT: usize = 4;
 /// The width of a description's box: for equipment, and for another item.
 pub(super) const NARROWEST: usize = 230;
-pub(super) const WIDEST: usize = 282;
+pub(crate) const WIDEST: usize = 282;
 
 /// The two points the mouse can be on while a description with this place shows, in the reader's area's pixels of the interface: the lower one from the
 /// name alone, and the higher one for a box with a line above the name naming the player who made or first owned the item, which begins the box that much
@@ -219,6 +219,22 @@ pub(super) fn box_touches_edge(picture: View, x: usize, y: usize, after: Option<
         return true;
     }
     first.max(begins + size) + EDGE >= width || lowest + EDGE >= height
+}
+
+crate::constants::constants! {
+    "descriptions:RIM" => RIM,
+    "descriptions:STILL" => STILL,
+    "descriptions:HOVERED" => HOVERED,
+    "descriptions:TIPS" => TIPS,
+    "descriptions:HAND_OFF" => HAND_OFF,
+    "descriptions:HAND_ABOVE" => HAND_ABOVE,
+    "descriptions:HAND_LEFT" => HAND_LEFT,
+    "descriptions:HAND_BELOW" => HAND_BELOW,
+    "descriptions:TINTED" => TINTED,
+    "descriptions:EDGE" => EDGE,
+    "descriptions:FOOT" => FOOT,
+    "descriptions:NARROWEST" => NARROWEST,
+    "descriptions:WIDEST" => WIDEST,
 }
 
 #[cfg(test)]

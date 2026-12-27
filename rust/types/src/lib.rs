@@ -11,6 +11,7 @@ mod events;
 mod gains;
 mod inventory;
 mod json;
+mod json_reader;
 mod maps;
 mod player_shop;
 pub mod protocol;
@@ -19,6 +20,7 @@ mod record;
 mod repr;
 pub mod rules;
 mod shop;
+pub mod ui;
 
 pub use channel::ChannelWindow;
 pub use descriptions::{Description, Equipment, EquipmentNumbers, Gender, Stat};

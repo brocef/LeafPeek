@@ -77,7 +77,7 @@ fn area([top, left, height, width]: [usize; 4]) -> Area {
 
 /// Asks about this picture as if it were the whole one, with nothing remembered.
 fn about<T>(whole: &Pixels, browser: bool, letters: LetterSet, start: Option<Start>, ask: impl FnOnce(&Context) -> T) -> T {
-    ask(&Context { browser, letters, whole: whole.view(), start, kept: None, pointer: &Cell::new(None) })
+    ask(&Context { browser, letters, whole: whole.view(), start, kept: None, pointer: &Cell::new(None), refused: &Cell::new(None) })
 }
 
 /// The tab's name as the reader has it.

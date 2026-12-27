@@ -12,12 +12,16 @@ use types::{Reading, Unread, Value};
 
 use crate::kept;
 use crate::level_and_exp::{AtMost, LevelAndExp};
-use crate::panels::{AreaSpec, Check, Context, Fault, Group, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
+use crate::panels::{AreaSpec, Context, Fault, GroupCheck, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
 use crate::scale::Source;
 use crate::tables::templates;
 
 pub const NAME: &str = "status_bar";
 
+/// The width and height of the picture that the bar is found by.
+pub const BADGE: (i64, i64) = (BADGE_WIDTH, 13);
+/// Where the level stands, seen from the badge.
+pub const LEVEL: (i64, i64) = (33, 0);
 const BADGE_WIDTH: i64 = 27;
 /// 1 is a perfect match; the same artwork at another scale reaches about 0.9.
 const MATCH: f64 = 0.97;
@@ -97,7 +101,7 @@ pub fn locate(source: Source) -> Result<PanelPlace, NotFound> {
 const GAME_SIZES: [(i64, i64); 10] = [(800, 600), (1024, 768), (1280, 720), (1366, 768), (1920, 1080), (1920, 1200), (2560, 1440), (2560, 1600), (2732, 1536), (3840, 2160)];
 /// The badge at its right scale scores 0.973 at least, anything else 0.611 at most.
 const OTHER_SCALE: f64 = 0.79;
-const ANOTHER_SCALE: &str = "another_scale";
+pub(crate) const ANOTHER_SCALE: &str = "another_scale";
 /// The highest title bar of a window in a browser's picture, before a Retina screen doubles it.
 const TITLE_BAR: i64 = 48;
 /// Pixels by which the picture's width may differ from the game's.
@@ -112,7 +116,7 @@ pub struct DefaultScale {
 }
 
 /// Python's `round(value, 4)` for a scale. Python rounds the number's exact decimal digits, as writing it with four of them does.
-fn four_digits(value: f64) -> f64 {
+pub(crate) fn four_digits(value: f64) -> f64 {
     format!("{value:.4}").parse().unwrap_or(value)
 }
 
@@ -499,7 +503,7 @@ impl Reader for Level {
     }
 
     fn area(&self) -> AreaSpec {
-        area(33, 0, 34, 13)
+        area(LEVEL.0, LEVEL.1, 34, 13)
     }
 
     fn produces(&self) -> &'static [&'static str] {
@@ -580,11 +584,6 @@ impl Reader for Name {
     }
 }
 
-/// Whether the first value is at most the second. What is no whole number is not trusted.
-fn at_most(values: &[&Value]) -> bool {
-    matches!(values, [Value::Whole(value), Value::Whole(most)] if value <= most)
-}
-
 static READERS: [&dyn Reader; 7] = [&Level, &Exp, &HP_TEXT, &MP_TEXT, &NAME_TEXT, &NAME_FOLDED_TEXT, &Job];
 
 pub struct StatusBar;
@@ -602,18 +601,13 @@ impl Panel for StatusBar {
         &READERS
     }
 
-    /// Python has a check of the level and EXP too, which always agrees in one picture. Here it is only among the `groups`.
-    fn checks(&self) -> &'static [Check] {
-        &[Check { values: &["hp", "hp_max"], agrees: at_most }, Check { values: &["mp", "mp_max"], agrees: at_most }]
-    }
-
-    fn groups(&self) -> &'static [&'static dyn Group] {
+    fn checks(&self) -> &'static [&'static dyn GroupCheck] {
         &[&LevelAndExp, &AtMost(&["hp", "hp_max"]), &AtMost(&["mp", "mp_max"])]
     }
 
     /// The changes of `character_name` are the events.
     fn values(&self) -> &'static [ValueDefinition] {
-        const FOLDED: ValueDefinition = ValueDefinition { identity: true, ..ValueDefinition::quiet("character_name_folded") };
+        const FOLDED: ValueDefinition = ValueDefinition { identity: true, announced: false, ..ValueDefinition::new("character_name_folded") };
         &[FOLDED]
     }
 }
