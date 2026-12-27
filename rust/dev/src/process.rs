@@ -268,7 +268,7 @@ mod unix {
                 let content = line.get("content").and_then(Json::text).and_then(bytes).ok_or("no content")?;
                 match process.handle(kind, &content) {
                     Ok(()) => {}
-                    Err(Over::Broken(why)) => _ = answer.set("over", why),
+                    Err(Over::Broken(why)) => answer.set("over", why),
                     Err(Over::Gone) => return Err("the output is gone".to_string()),
                 }
             } else if line.get("ask").is_some() {

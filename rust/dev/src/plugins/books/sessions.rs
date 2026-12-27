@@ -133,7 +133,7 @@ mod unix {
                 answer.set("out", out);
             }
             let other: Object = view.iter().filter(|(name, value)| before.get(name) != Some(*value)).map(|(name, value)| (name, value.clone())).collect();
-            if other.len() > 0 {
+            if !other.is_empty() {
                 answer.set("view", other);
             }
             let (mut sent, mut state) = (Object::new(), None);
@@ -150,7 +150,7 @@ mod unix {
                     state = Some(one);
                 }
             }
-            if state.is_some() || sent.len() > 0 {
+            if state.is_some() || !sent.is_empty() {
                 answer.set("sent", sent);
             }
             if stepped.process.code() != 0 {

@@ -15,12 +15,15 @@ const PAUSES: [f64; 5] = [0.02, 0.05, 0.13, 0.3, 0.5];
 /// How often a held file is tried.
 pub const TRIES: usize = PAUSES.len() + 1;
 
+/// Whether the player may not read the file, on the last try or before.
+pub type MayNotRead = Arc<dyn Fn(&Path, bool) -> bool + Send + Sync>;
+
 /// LeafPeek's files, and what only the system can tell of one that cannot be opened.
 #[derive(Clone)]
 pub struct Shelf {
     pub files: Arc<dyn Files>,
     /// Whether the player truly may not read this file, in place of another program holding it. The second value: whether it was the last try.
-    pub may_not_read: Arc<dyn Fn(&Path, bool) -> bool + Send + Sync>,
+    pub may_not_read: MayNotRead,
     /// The player's time of day for the name of a file's copy, as in 20261227-174500.
     pub stamp: Arc<dyn Fn() -> String + Send + Sync>,
 }

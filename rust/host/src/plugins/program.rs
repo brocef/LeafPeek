@@ -14,8 +14,8 @@ use std::time::Duration;
 
 use files::{Files, said};
 use system::{Child, CommandLine, Input, Output, Processes, Program};
-use types::protocol::send;
 use types::Json;
+use types::protocol::send;
 
 use super::flag::Flag;
 use super::{Intake, LONGEST, Manifest, PART, Run, Start, Starts, locked};
@@ -319,6 +319,7 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
 
+    use super::super::VERSION;
     use super::*;
     use crate::given::{CoreLog, Line};
     use crate::settings::Value;
@@ -503,7 +504,7 @@ mod tests {
     fn a_drawing_that_was_written_just_before_the_end_is_still_checked() {
         let tried = Tried::script(&format!("{DRAW} draw last"));
         tried.run().stepped(1.0);
-        drop(tried.run().output_ended(PATIENCE));
+        assert!(tried.run().output_ended(PATIENCE));
         tried.shows("last");
     }
 

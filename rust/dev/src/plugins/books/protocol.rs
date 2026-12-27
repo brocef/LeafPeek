@@ -49,7 +49,7 @@ fn alter(message: &mut Json, at: &[Json], put: Option<&Json>) -> Option<()> {
     let (place, rest) = at.split_first()?;
     match (message, place) {
         (Json::Object(fields), Json::Text(name)) if rest.is_empty() => match put {
-            Some(put) => _ = fields.set(name, put.clone()),
+            Some(put) => fields.set(name, put.clone()),
             None => _ = fields.remove(name),
         },
         (Json::Object(fields), Json::Text(name)) => alter(fields.get_mut(name)?, rest, put)?,
