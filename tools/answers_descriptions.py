@@ -644,7 +644,7 @@ def cases() -> Iterator[Case]:
         yield from (made(n) for n in range(count))
 
 
-MADE = ((small, 50), (named, 520), (kitted, 200), (pointed, 120), (edged, 400), (dotted, 300), (inked, 78))
+MADE = ((small, 50), (named, 460), (kitted, 200), (pointed, 120), (edged, 400), (dotted, 300), (inked, 78))
 SHOWN = ("Blue Calaf", "Red Cloth Vest", "Piece of Ice", "Dark Force Horns (M)", "Zelya\u2019s Golden Statue", "Zelya's Golden Statue", "Leaf", "No Such Item", "", "Pink Bow")
 TEXTS = ("Blue Axe", "Earring Crit. Damage Scr...", "Leaf", "Zelya\u2019s Golden Statue", "Zelya's Go...", "No Such Item", "No Such I...", "Overall Armor...", "")
 
