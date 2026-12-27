@@ -10,10 +10,10 @@ use files::{Files, Memory};
 use types::protocol::Fact;
 use types::ui::check::{self, At, Checked, Count, Told};
 use types::ui::{self, Number, format};
-use types::{Json, Object, ToJson};
+use types::{FromJson, Json, Object, ToJson, Value};
 
 /// The functions that this book asks for.
-pub const FUNCTIONS: [&str; 10] = ["check_panel", "with_texts", "check_shape", "check_explains", "read", "numbers", "times", "plugin", "same_name", "set_aside"];
+pub const FUNCTIONS: [&str; 11] = ["check_panel", "with_texts", "check_shape", "check_explains", "read", "numbers", "times", "plugin", "same_name", "set_aside", "value"];
 
 pub fn answer(function: &str, given: &Json) -> Result<Json, String> {
     let get = |name: &str| given.get(name).unwrap_or(&Json::Null);
@@ -56,8 +56,29 @@ pub fn answer(function: &str, given: &Json) -> Result<Json, String> {
         "plugin" => recipes::plugin(given)?,
         "same_name" => plugin::same_name(get("name").text(), get("folded").text()).to_json(),
         "set_aside" => set_aside(given)?,
+        "value" => value(get("kind").text().unwrap_or_default(), get("json"))?,
         _ => return Err("Rust does not know this function".to_owned()),
     })
+}
+
+/// A reader's value made from Python's JSON, and written again.
+fn value(kind: &str, json: &Json) -> Result<Json, String> {
+    fn read<T: FromJson>(json: &Json) -> Result<T, String> {
+        T::from_json(json).ok_or_else(|| "it cannot be made of Python's JSON".to_owned())
+    }
+    let value = match kind {
+        "ChannelWindow" => Value::ChannelWindow(read(json)?),
+        "Descriptions" => Value::Descriptions(read(json)?),
+        "EquipmentNumbers" => Value::EquipmentNumbers(read(json)?),
+        "Gains" => Value::Gains(read(json)?),
+        "Inventory" => Value::Inventory(read(json)?),
+        "Map" => Value::Map(read(json)?),
+        "MapTitle" => Value::MapTitle(read(json)?),
+        "PlayerShop" => Value::PlayerShop(read(json)?),
+        "Shop" => Value::Shop(read(json)?),
+        _ => return Err("Rust has no such value".to_owned()),
+    };
+    Ok(value.to_json())
 }
 
 /// As the generator's own `an_icon`.
