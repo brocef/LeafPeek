@@ -6,6 +6,7 @@ from __future__ import annotations
 import _sre  # type: ignore[import-not-found]
 import hashlib
 import json
+import math
 import random
 import unicodedata
 from collections.abc import Iterator
@@ -70,7 +71,12 @@ def _text(text: str) -> list[Any]:
     return [unicodedata.normalize("NFD", text), unicodedata.normalize("NFC", text), text.casefold(), text.split(), len(text), text[:3], repr(text)]
 
 
-ASKED = {"look_file": _look_file, "look_tables": _look_tables, "look_values": _look_values, "letters": _letters, "text": _text}
+def _fractions(powers: list[list[int]]) -> list[str]:
+    """Each number is a whole one times a power of two, so that no text of it stands in the question."""
+    return [repr(math.ldexp(whole, power)) for whole, power in powers]
+
+
+ASKED = {"fractions": _fractions, "look_file": _look_file, "look_tables": _look_tables, "look_values": _look_values, "letters": _letters, "text": _text}
 
 # ---------------------------------------------------------------------------------------------------------------------------- the cases
 
@@ -120,9 +126,17 @@ def _any_text(chance: random.Random) -> str:
     return "".join(one() for _ in range(chance.randrange(12)))
 
 
+def _near_middles(chance: random.Random) -> list[int]:
+    """A number of 15 to 17 digits that ends in some halves, where two texts can be equally near; or any other."""
+    power = chance.choice([-1, -2, -3, -4, -5, chance.randrange(-1074, 960)])
+    return [chance.randrange(2**52, 2**53) if chance.random() < 0.8 else chance.randrange(1, 2**53), power]
+
+
 def random_cases(chance: random.Random, count: int) -> Iterator[Case]:
     for number in range(count):
-        if number % 2:
+        if number % 4 == 1:
+            yield "fractions", f"random {number}", {"powers": [_near_middles(chance) for _ in range(200)]}
+        elif number % 2:
             yield "text", f"random {number}", {"text": _any_text(chance)}
         else:
             yield "look_file", f"random {number}", {"content": _changed(chance)}
@@ -146,5 +160,7 @@ def cases() -> Iterator[Case]:
         yield "look_tables", document[:20], {"document": document, "tables": "| new |\n"}
     for first in range(0, 0x110000, 0x2000):
         yield "letters", f"from {first:x}", {"first": first, "last": first + 0x1FFF}
+    yield "fractions", "powers of two", {"powers": [[1, power] for power in range(-1074, 1024)]}
+    yield "fractions", "near middles", {"powers": [_near_middles(chance) for _ in range(300)]}
     for number in range(150):
         yield "text", str(number), {"text": _any_text(chance)}

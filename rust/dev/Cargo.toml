@@ -9,18 +9,23 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-files.workspace = true
 look.workspace = true
-overlay.workspace = true
-python.workspace = true
-system.workspace = true
+files.workspace = true
 market = { path = "../market", package = "leafpeek-market", features = ["proof"] }
 miniz_oxide.workspace = true
+overlay.workspace = true
+plugin.workspace = true
+mac.workspace = true
+system.workspace = true
+host.workspace = true
 types.workspace = true
 picture.workspace = true
-reader.workspace = true
-web = { path = "../web", package = "leafpeek-web", features = ["proof"] }
 png.workspace = true
+python.workspace = true
+reader.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+server = { path = "../server", package = "leafpeek-server" }
+telling.workspace = true
+web = { path = "../web", package = "leafpeek-web", features = ["proof"] }
 yaml.workspace = true

@@ -231,7 +231,9 @@ impl ShopSlots {
         if self.between.is_empty() {
             return None;
         }
-        (3..SCROLL_END).find(|pages| self.between.iter().all(|position| stands(*position, *pages).is_some()))
+        // Python asks whether the page is true, and page 0 is not: a thumb at the very top that is said to be between the ends fits no count.
+        let fits = |position: &i64, pages: i64| stands(*position, pages).is_some_and(|page| page != 0);
+        (3..SCROLL_END).find(|pages| self.between.iter().all(|position| fits(position, *pages)))
     }
 
     /// The slot of a row of the last picture, from 0; None while the page is not known.

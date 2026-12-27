@@ -11,6 +11,7 @@ pub mod log;
 pub mod observation;
 pub mod png_files;
 pub mod reading_status;
+pub mod samples;
 pub mod seen;
 pub mod state;
 pub mod subscriptions;

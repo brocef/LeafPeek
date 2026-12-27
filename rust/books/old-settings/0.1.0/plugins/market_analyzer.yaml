@@ -1,0 +1,18 @@
+# Settings of Market Analyzer. LeafPeek made this file with the defaults.
+# Change a value and save; LeafPeek notices within 3 seconds. A value it cannot use is replaced by its default,
+# and LeafPeek says so. LeafPeek writes this file again when a setting is changed from the overlay or the web
+# page, so comments of your own are not kept. Delete the file to go back to the defaults.
+
+# Whether LeafPeek starts this plugin. (true or false; default: true)
+started: true
+# Whether its drawings on the game are shown. It keeps running when they are not. (true or false; default: true)
+shown: true
+
+# Show beside each row of another player's shop how far its price is from the market's, and, below a hovered scrolled item's description, the cost to make it. (true or false; default: true)
+show_deals: true
+# A price this far below the market price, or further, is a good deal, shown in full green. (a whole number from -100 to 0; default: -10)
+good_deal_percent: -10
+# A price this far above the market price, or further, is a bad deal, shown in full red. (a whole number from 0 to 1000; default: 10)
+bad_deal_percent: 10
+# Days of prices used to work out an item's market price on the game (the web page always uses 7). (a whole number from 1 to 30; default: 7)
+lookback_days: 7

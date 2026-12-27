@@ -4,7 +4,7 @@ use look::source::{check, css_text, mark_text, parse, tables_text, with_tables};
 use look::{Colour, Corners, Face, Named, Step, Tone, Weight, weight_name};
 use python::sha256;
 
-use super::{Json, Object, text, whole};
+use super::{Json, Object, list, numbers, text, whole};
 
 pub fn file(given: &Json) -> Result<Json, String> {
     let write = |content: &str| -> Result<Object, String> {
@@ -90,4 +90,15 @@ pub fn of_a_text(given: &Json) -> Result<Json, String> {
         python::start(its, 3).into(),
         python::json::repr_text(its).into(),
     ]))
+}
+
+/// Each number is a whole one times a power of two.
+pub fn fractions(given: &Json) -> Result<Json, String> {
+    let of = |pair: &Json| {
+        let [whole, power] = numbers(Some(pair)).ok_or("no number and power")?;
+        // In two steps, since the smallest powers of two are no whole powers of their own accuracy.
+        let (first, second) = (power.max(-1000.0), (power + 1000.0).min(0.0));
+        Ok(Json::from(python::json::repr_number(whole * first.exp2() * second.exp2())))
+    };
+    list(given, "powers").iter().map(of).collect::<Result<Vec<Json>, String>>().map(Json::List)
 }

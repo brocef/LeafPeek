@@ -35,6 +35,7 @@ use stats::Lines;
 
 pub use boxes::{dots, has_its_dot};
 pub use browser::{NEAR_TINT, near_line_boxes};
+pub(crate) use edge::WIDEST;
 pub use edge::{hovered_points, tinted};
 pub use learning::{LabelledLine, ROW_DEPENDS_ON_OWNER, ValueBox, ValueLine, candidates, item_ids, name_line, shown_forms, value_boxes, value_labels, value_lines, why_no_line};
 
@@ -44,6 +45,15 @@ pub mod proof {
 
     pub fn in_exact_colours(sent: View, off: usize) -> Pixels {
         super::browser::in_exact_colours(sent, off)
+    }
+
+    pub fn white_line_boxes(pixels: View, browser: bool) -> Option<Vec<(usize, usize)>> {
+        if browser { super::browser::near_line_boxes(pixels) } else { super::boxes::white_line_boxes(pixels) }
+    }
+
+    /// `after`: the first column right of what was read, where the picture begins at the name's top.
+    pub fn box_touches_edge(picture: View, (x, y): (usize, usize), after: Option<usize>, known: bool, browser: bool) -> bool {
+        super::edge::box_touches_edge(picture, x, y, after, known, browser)
     }
 }
 
@@ -67,7 +77,7 @@ const CANNOT: [u8; 3] = [85, 102, 119];
 
 // Everything is relative to the left end of the white line and the top of the name.
 /// The dot's first column and row.
-const DOT_AT: (usize, usize) = (3, 2);
+pub(crate) const DOT_AT: (usize, usize) = (3, 2);
 /// Which pixels of its 5 x 5 the dot fills: a square that stands on a corner.
 const DOT_SIDE: usize = 5;
 /// The column where the name begins, the width of a description of equipment, and the empty columns that end a name.
@@ -81,9 +91,9 @@ const NAME_HEIGHT: usize = 13;
 const BORDER_FROM: usize = 228;
 /// How far apart two descriptions are, and how much lower a name is below a line with the maker's or owner's name.
 const BESIDE: usize = 238;
-const OWNER: usize = 24;
+pub(crate) const OWNER: usize = 24;
 /// The rows of a box above its name, without the owner's line.
-const ABOVE_NAME: usize = 13;
+pub(crate) const ABOVE_NAME: usize = 13;
 /// The rows in which the white line can be, below "Untradable" and the like.
 pub const LINE: std::ops::Range<usize> = 112..190;
 /// The first requirement's row above the line, how far apart they are, how high each is, and the columns of the numbers.
@@ -412,4 +422,44 @@ fn unread_name(area: View, read: &Read, at_edge: bool, context: &Context) -> Unr
 /// Whether a mask has any ink.
 fn lit(ink: &Mask) -> bool {
     any(ink.view())
+}
+
+crate::constants::constants! {
+    "descriptions:DOT" => DOT,
+    "descriptions:WHITE" => WHITE,
+    "descriptions:ORANGE" => ORANGE,
+    "descriptions:CREAM" => CREAM,
+    "descriptions:MORE" => MORE,
+    "descriptions:LESS" => LESS,
+    "descriptions:MET" => MET,
+    "descriptions:NOT_NEEDED" => NOT_NEEDED,
+    "descriptions:NOT_MET" => NOT_MET,
+    "descriptions:CAN" => CAN,
+    "descriptions:CANNOT" => CANNOT,
+    "descriptions:DOT_AT" => DOT_AT,
+    "descriptions:WIDTH" => WIDTH,
+    "descriptions:GAP" => GAP,
+    "descriptions:NAME_HEIGHT" => NAME_HEIGHT,
+    "descriptions:BORDER_FROM" => BORDER_FROM,
+    "descriptions:BESIDE" => BESIDE,
+    "descriptions:OWNER" => OWNER,
+    "descriptions:ABOVE_NAME" => ABOVE_NAME,
+    "descriptions:LINE" => LINE,
+    "descriptions:REQUIREMENTS" => REQUIREMENTS,
+    "descriptions:NUMBER" => NUMBER,
+    "descriptions:JOBS" => JOBS,
+    "descriptions:STATS" => STATS,
+    "descriptions:PITCH" => PITCH,
+    "descriptions:HEIGHT" => HEIGHT,
+    "descriptions:MOST_PLACES" => MOST_PLACES,
+    "descriptions:MOST_BOXES" => MOST_BOXES,
+    "descriptions:NAME" => NAME_X,
+    "descriptions:ROW" => (-(REQUIREMENTS_ABOVE as i64), REQUIREMENT_PITCH),
+    "descriptions:JOB_ROWS" => (-(JOBS_ABOVE as i64), JOBS_HEIGHT as i64 - JOBS_ABOVE as i64),
+    "descriptions:MARK" => (MARK_ROW, MARK),
+}
+
+/// The numbers of all files here, for the comparison with Python only.
+pub(crate) fn every_constant() -> Vec<crate::constants::Constant> {
+    [constants(), browser::constants(), edge::constants(), learning::constants(), name::constants(), stats::constants()].concat()
 }

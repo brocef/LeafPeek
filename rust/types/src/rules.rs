@@ -2,7 +2,9 @@
 //! asks. Panels and readers themselves are in the package `reader`.
 //!
 //! Python also checks, when an extension is made, that its names are texts and its words plain (`Extension.__post_init__`, `Reasons.__post_init__`).
-//! Here a wrong one does not compile, or a test over LeafPeek's own lists finds it (`Reasons::fault`).
+//! Here a wrong one does not compile, or a test over a list finds it (`Reasons::fault`). The engine in Rust asks no `Reasons` while it runs, where Python leaves out
+//! what was not declared: a part, a code and a fact are words of the program itself by their type, so no text of the game can stand there. LeafPeek's own readers
+//! say in Rust only what `REASONS` in their Python files declares; a reader written later has to keep to that by itself.
 
 use crate::{Fact, Unread, Value, Values};
 

@@ -3,6 +3,7 @@
 
 use super::Number;
 use super::check::{EARLIEST_TIME, LATEST_TIME};
+use python::json::plain_digits;
 
 /// A number that was rounded: whether it is below 0, its digits before the point and those after it.
 struct Rounded {
@@ -15,7 +16,7 @@ struct Rounded {
 fn rounded(number: Number, decimals: usize) -> Rounded {
     let text = match number {
         Number::Whole(number) => number.to_string(),
-        Number::Fraction(number) => number.to_string(), // all digits, without an exponent, and the fewest that say this number
+        Number::Fraction(number) => plain_digits(number),
     };
     let (below, text) = text.strip_prefix('-').map_or((false, text.as_str()), |rest| (true, rest));
     let (whole, rest) = text.split_once('.').unwrap_or((text, ""));

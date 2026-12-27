@@ -81,6 +81,7 @@ fn answer(function: &str, given: &Json, made: &mut Made) -> Result<Json, String>
         "look_tables" => looks::tables(given),
         "look_values" => Ok(looks::values()),
         "letters" => looks::letters(given),
+        "fractions" => looks::fractions(given),
         "text" => looks::of_a_text(given),
         "pieces" => pieces::pieces(given),
         "own_controls" => program::own_controls(given),
