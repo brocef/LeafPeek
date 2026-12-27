@@ -9,6 +9,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+files.workspace = true
+plugin.workspace = true
 types.workspace = true
 picture.workspace = true
 reader.workspace = true
