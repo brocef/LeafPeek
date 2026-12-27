@@ -403,6 +403,28 @@ def _slots() -> Iterator[Case]:
             green = next(green for green in range(256) if brightness(np.array([[[200, green, 0]]], np.uint8))[0, 0] >= blue)
             place[2, 7] = (200, green, 0)
             yield "count", f"beside a blue of {blue}", {"slot": slot, "browser": True}
+        for browser in (False, True):  # a further digit of which only some rows show, at its top or at its bottom, and no hand
+            for shown in "047":
+                inside, outline = slots._digits()[shown]
+                for rows in (3, 4, 5):
+                    for where, hidden in (("top", np.s_[rows:]), ("bottom", np.s_[:-rows])):
+                        slot = made["1"].copy()
+                        place = slot[slots.DIGITS_TOP - 1:slots.DIGITS_TOP + 10, 5:5 + inside.shape[1]]
+                        place[inside | outline] = digit(shown)[inside | outline]
+                        place[hidden] = (90, 90, 90)
+                        yield "count", f"1 and the {where} {rows} rows of {shown} {browser}", {"slot": slot, "browser": browser}
+        # A blue beside the hand's colours that is exactly as bright as the limit, or one or two pixels away from them
+        for name, blue, y, x in (*((f"{one}", one, 2, 7) for one in ((132, 67, 12), (207, 30, 111), (230, 47, 46))),
+                                 *((f"{y} {x} away", (220, 90, 0), y, x) for y, x in ((5, 4), (6, 4), (8, 4), (9, 4), (7, 0), (7, 1), (7, 6), (7, 7), (10, 4)))):
+            slot = made["1"].copy()
+            place = slot[slots.DIGITS_TOP - 1:slots.DIGITS_TOP + 10, 5:13]
+            place[:] = (90, 90, 90)
+            if y == 2:
+                place[:4, :7] = slots.HAND[0]
+            else:  # hand from row 7 on, or up to it; the blue stands above, below, or to one side
+                place[(np.s_[7:11] if y < 7 else np.s_[3:10] if y == 10 else np.s_[:7] if y > 7 else np.s_[5:10]), (np.s_[:] if y != 7 else np.s_[2:] if x < 2 else np.s_[:6])] = slots.HAND[0]
+            place[y, x] = blue
+            yield "count", f"beside a blue {name}", {"slot": slot, "browser": True}
     colour = (200, 100, 50)
     shades = np.array([[(80, 40, 20), (79, 40, 20), (200, 100, 50), (199, 100, 50), (100, 50, 25), (102, 50, 25), (103, 50, 25), (100, 52, 25), (78, 39, 20), (198, 99, 50)]], np.uint8)
     for within in (0.0, 0.5, 1.0, 1.5, 8.0):
@@ -478,6 +500,119 @@ def _bar_texts() -> Iterator[Case]:
         yield "read_area", f"level with tiles of {grey}", {"reader": "level_badge", "pixels": pixels, "browser": False}
 
 
+def _hands_cut_off() -> Iterator[Case]:
+    """The hand cut off by the edge of a browser's picture, with so many of its own pixels, of its outline or of all its pixels in sight that the limit lies
+    between two whole numbers: with the lower one it is not found, with the higher one it is."""
+    other, forms = np.array((60, 140, 200), np.uint8), pointer._forms()[0]
+    for name, solid, colours, own, _, _ in (form for form in forms if form[0] in ("open", "pointing")):
+        black, mine = solid & (colours == 0).all(-1), own > 0
+        for what, part, share in (("own", mine, pointer.HAND_SHARE), ("outline", black, pointer.OUTLINE_SHARE), ("every", solid, pointer.HAND_SHARE)):
+            for side in ("left", "right", "top", "bottom"):
+                its, seen = colours.copy(), np.ones(solid.shape, bool)
+                for cut in range(6, 14):
+                    seen[:] = True
+                    seen[{"left": np.s_[:, :cut], "right": np.s_[:, -cut:], "top": np.s_[:cut], "bottom": np.s_[-cut:]}[side]] = False
+                    limit = share * int((part & seen).sum()) - 0.5
+                    if limit % 1:
+                        break
+                ys, xs = np.nonzero(part & seen)
+                order = np.random.default_rng(60).permutation(len(ys)).tolist()
+                if what == "every":  # its own pixels stay, and of the others the outline first
+                    order.sort(key=lambda n: (not mine[ys[n], xs[n]], not black[ys[n], xs[n]]))
+                for keep in (int(limit), int(limit) + 1):
+                    its = colours.copy()
+                    for n in order[keep:]:
+                        its[ys[n], xs[n]] = other
+                    area = np.full((34, 34, 3), other, np.uint8)
+                    area[1:33, 1:33][solid] = its[solid]
+                    area = area[{"left": np.s_[:, 1 + cut:], "right": np.s_[:, :33 - cut], "top": np.s_[1 + cut:], "bottom": np.s_[:33 - cut]}[side]]
+                    yield "hands", f"{name} cut off {side}, {keep} of its {what}", {"pixels": area.copy(), "browser": True}
+
+
+def _slot_edges() -> Iterator[Case]:
+    """Counts with one pixel of an outline in another colour, on each side of a digit; so many pixels of the hand's colours after a count as may be the hand,
+    with one of them just outside the place looked at; and slots whose frame or ground is one level off, or has another colour on its left alone."""
+    odd = (30, 90, 200)
+
+    def one_and(many: int, colour: np.ndarray) -> np.ndarray:
+        """A count of 1, and so many pixels of this colour after it."""
+        slot, (inside, outline) = np.full((36, 36, 3), slots.EMPTY, np.uint8), slots._digits()["1"]
+        slot[slots.DIGITS_TOP - 1:slots.DIGITS_TOP + 10, :5][outline] = 0
+        slot[slots.DIGITS_TOP:slots.DIGITS_TOP + 9, :5][inside[1:-1]] = slots._colours(inside)
+        place = slot[slots.DIGITS_TOP + 3:slots.DIGITS_TOP + 7, 6:12].reshape(-1, 3).copy()
+        place[:many] = colour
+        slot[slots.DIGITS_TOP + 3:slots.DIGITS_TOP + 7, 6:12] = place.reshape(4, 6, 3)
+        return slot
+
+    with extend._reading_as(False, "crossover"):
+        for count in ("4", "14", "70"):
+            slot, pen = np.full((36, 36, 3), slots.EMPTY, np.uint8), 0
+            for one in count:
+                inside, outline = slots._digits()[one]
+                slot[slots.DIGITS_TOP - 1:slots.DIGITS_TOP + 10, pen:pen + inside.shape[1]][outline] = 0
+                slot[slots.DIGITS_TOP:slots.DIGITS_TOP + 9, pen:pen + inside.shape[1]][inside[1:-1]] = slots._colours(inside)
+                pen += inside.shape[1]
+            inside, outline = slots._digits()[count[-1]]
+            sides = {"above": (-1, 0), "below": (1, 0), "left": (0, -1), "right": (0, 1)}
+            by = {side: np.roll(inside, step, (0, 1)) & outline for side, step in sides.items()}
+            for side, its in by.items():  # a pixel that is outline for this side's sake alone
+                alone = its & ~np.any([other for name, other in by.items() if name != side], axis=0)
+                for browser in (False, True):
+                    for y, x in list(zip(*np.nonzero(alone)))[:2]:
+                        spoilt = slot.copy()
+                        spoilt[slots.DIGITS_TOP - 1 + y, pen - inside.shape[1] + x] = odd
+                        yield "count", f"{count} without a pixel {side} {y} {x} {browser}", {"slot": spoilt, "browser": browser}
+            framed = slot.copy()
+            framed[slots.DIGITS_TOP - 1:slots.DIGITS_TOP + 10, 0] = odd
+            yield "count", f"{count} in a frame", {"slot": framed, "browser": False}
+        for many in (slots.HIDES - 1, slots.HIDES):
+            for y, x in ((9, 1), (10, 1), (11, 1), (2, 7), (2, 8), (0, 1), (-1, 1)):
+                slot, pen = one_and(many - 1, slots.HAND[0]), 5
+                slot[slots.DIGITS_TOP - 1 + y, pen + x] = slots.HAND[0]
+                yield "count", f"1 and {many} of the hand, one at {y} {x}", {"slot": slot, "browser": True}
+        slot = one_and(slots.HIDES, slots.HAND[4])  # as many of its first four colours as are needed, all in one column
+        slot[slots.DIGITS_TOP + 3:slots.DIGITS_TOP + 3 + slots.HAND_BODY, 6] = slots.HAND[0]
+        yield "count", "1 and the hand's first colours in one column", {"slot": slot, "browser": True}
+    plain = np.full((35, 36, 3), slots.EMPTY, np.uint8)
+    plain[10:20, 10:20] = (60, 140, 60)
+
+    def view(name: str, x: int, y: int, *changes: tuple[Any, Any]) -> Case:
+        window = plain.copy()
+        for where, colour in changes:
+            window[where] = colour
+        return "in_plain_view", name, {"pixels": window, "browser": False, "x": x, "y": y, "left": True}
+
+    up = tuple(value + 1 for value in slots.EMPTY) if max(slots.EMPTY) < 255 else tuple(value - 1 for value in slots.EMPTY)
+    yield view("a frame of its own colour", 1, 1)
+    yield view("a frame's pixel a level off", 1, 1, (np.s_[0, 16], up))
+    yield view("a black pixel of the frame", 1, 1, (np.s_[0, 16], 0))
+    yield view("a nearly black pixel of the frame", 1, 1, (np.s_[0, 16], 1))
+    yield view("the ground a level off", 1, 1, (np.s_[1:33, 1:33], up))
+    yield view("the first column of another colour", 1, 1, (np.s_[:, 0], odd))
+    yield view("the first column of another colour, two before", 2, 1, (np.s_[:, 0], odd))
+    yield view("the second column of another colour", 2, 1, (np.s_[:, 1], odd))
+
+
+def _frame_shadows() -> Iterator[Case]:
+    """A slot in plain view, but for one pixel of its frame's upper side: the frame's colour darkened, and in one channel just within 1.5 of that, or just not."""
+    frame = np.array(slots.EMPTY, float)
+    found: dict[int, np.ndarray] = {}
+    for times in range(45, 95):
+        for channel in range(3):
+            for off in (-3, -2, 2, 3):
+                pixel = np.rint(frame * times / 100)
+                pixel[channel] += off
+                share = (pixel / frame).mean()
+                away = float(np.abs(pixel - share * frame).max())
+                if 1.4 < away < 1.6:
+                    found.setdefault(int(away * 50), pixel.astype(np.uint8))
+    for step, pixel in sorted(found.items()):
+        window = np.full((34, 34, 3), slots.EMPTY, np.uint8)
+        window[10:20, 10:20] = (60, 140, 60)
+        window[0, 16] = pixel
+        yield "in_plain_view", f"a shadow {step / 50} away", {"pixels": window, "browser": False, "x": 1, "y": 1, "left": True}
+
+
 def _constants() -> Iterator[Case]:
     for module, names in CONSTANTS.items():
         for name in names.split():
@@ -485,5 +620,5 @@ def _constants() -> Iterator[Case]:
 
 
 def cases() -> Iterator[Case]:
-    for some in (_hands, _slots, _bar_texts, _constants, _names, _exactly_doubled, _grey, _halving, _doubles, _sizes, _smooth, _matching, _numbers, _colours):
+    for some in (_hands, _hands_cut_off, _slots, _slot_edges, _frame_shadows, _bar_texts, _constants, _names, _exactly_doubled, _grey, _halving, _doubles, _sizes, _smooth, _matching, _numbers, _colours):
         yield from some()

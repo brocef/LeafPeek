@@ -4,6 +4,7 @@
 //! A line of the book is `{"function": <name>, "arguments": {…}, "answer": …}`.
 
 mod arrays;
+mod descriptions;
 
 use std::cell::Cell;
 
@@ -290,7 +291,7 @@ fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, Strin
         // Rust marks a pixel with 255, and NumPy says True, which is 1.
         "near" => array(Array::from_marks(&colours::near(given.pixels("pixels")?.view(), &given.colours()?, given.whole("limit")?))),
         "snapped" => array(Array::from_pixels(&colours::snapped(given.pixels("pixels")?.view(), &given.colours()?, given.whole("limit")?))),
-        _ => Err(format!("Rust has no function {function} for the book")),
+        _ => descriptions::answer(function, &given).unwrap_or_else(|| Err(format!("Rust has no function {function} for the book"))),
     }
 }
 

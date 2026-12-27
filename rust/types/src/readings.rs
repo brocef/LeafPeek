@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::bits::f64_as_bits;
-use crate::{Description, EquipmentNumbers, Shop};
+use crate::{ChannelWindow, Description, EquipmentNumbers, Shop};
 
 /// A rectangle: x, y, width and height. Python has a tuple of four whole numbers, which JSON writes as a list.
 pub type Place = (i64, i64, i64, i64);
@@ -19,6 +19,7 @@ pub enum Value {
     Fraction(f64),
     Text(String),
     Shop(Shop),
+    ChannelWindow(ChannelWindow),
     Descriptions(Vec<Description>),
     EquipmentNumbers(Vec<EquipmentNumbers>),
 }

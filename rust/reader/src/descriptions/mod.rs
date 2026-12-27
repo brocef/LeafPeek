@@ -26,7 +26,7 @@ use types::{Description, EquipmentNumbers, Fact, Place, Reading, Unread, Value};
 
 use crate::kept;
 use crate::names::{self, with_curly};
-use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader};
+use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
 use crate::tables::items::{self, Category};
 use name::Name;
 use stats::Lines;
@@ -34,6 +34,15 @@ use stats::Lines;
 pub use boxes::{dots, has_its_dot};
 pub use browser::{NEAR_TINT, near_line_boxes};
 pub use edge::{hovered_points, tinted};
+
+/// Steps from inside, for the comparison with Python only.
+pub mod proof {
+    use picture::{Pixels, View};
+
+    pub fn in_exact_colours(sent: View, off: usize) -> Pixels {
+        super::browser::in_exact_colours(sent, off)
+    }
+}
 
 pub const NAME: &str = "descriptions";
 
@@ -241,6 +250,10 @@ impl Panel for DescriptionPanel {
 
     fn readers(&self) -> &'static [&'static dyn Reader] {
         &[&DescriptionReader]
+    }
+
+    fn values(&self) -> &'static [ValueDefinition] {
+        const { &[ValueDefinition::quiet("descriptions"), ValueDefinition::quiet("equipment_numbers")] }
     }
 }
 

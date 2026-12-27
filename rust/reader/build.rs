@@ -1,5 +1,9 @@
 //! Turns the pictures and tables that lie beside the Python code into what the program holds, so that nothing is copied by hand and nothing
-//! is opened or worked out while it runs. It writes two files of Rust: `pictures.rs`, one constant for each PNG, and `items.rs`, the item table.
+//! is opened or worked out while it runs. It writes `pictures.rs`, one constant for each PNG, `items.rs`, the item
+//! table, and with `build/fixed_tables.rs` the tables of maps, equipment and icons.
+
+#[path = "build/fixed_tables.rs"]
+mod fixed_tables;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::error::Error;
@@ -16,7 +20,7 @@ fn main() -> Made<()> {
     let out = PathBuf::from(std::env::var("OUT_DIR")?);
     fs::write(out.join("pictures.rs"), pictures(&python, &out)?)?;
     fs::write(out.join("items.rs"), items(&python.join("tables"))?)?;
-    Ok(())
+    fixed_tables::write(&python.join("tables"), &out)
 }
 
 /// The PNG files of a folder, in the order of their names, which is the order Python's `sorted(folder.glob("*.png"))` gives.

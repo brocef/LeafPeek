@@ -21,7 +21,7 @@ import platform
 import struct
 import sys
 import time
-from collections.abc import Iterable, Iterator, Mapping, Set
+from collections.abc import Container, Iterable, Iterator, Mapping, Set
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from itertools import chain
 from pathlib import Path
@@ -224,10 +224,12 @@ def lines_of(name: str) -> list[str]:
     return (BOOKS / name).read_text(encoding="utf-8").splitlines(keepends=True)[1:]
 
 
-def functions_apart() -> list[str]:
-    """The cases of functions.jsonl to which this computer's Python gives another answer, each from the book's own arguments."""
+def functions_apart(without: Container[str] = ()) -> list[str]:
+    """The cases of functions.jsonl to which this computer's Python gives another answer, each from the book's own arguments. `without`: functions not asked."""
     found = []
     for one in map(json.loads, lines_of("functions.jsonl")):
+        if one["function"] in without:
+            continue
         now = answer_functions.ASKED[one["function"]](**read_back(one["arguments"]))
         if not answer_functions.same(one["function"], now, read_back(one["answer"])):
             found.append(f"{one['function']} {one['case']}")

@@ -69,6 +69,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "leafpeek-engine"
+version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-picture",
+ "leafpeek-reader",
+ "leafpeek-types",
+]
+
+[[package]]
 name = "leafpeek-picture"
 version = "0.4.0-dev"
 dependencies = [
@@ -88,6 +97,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "leafpeek-system"
+version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-picture",
+]
+
+[[package]]
 name = "leafpeek-types"
 version = "0.4.0-dev"
 dependencies = [
@@ -101,6 +117,7 @@ dependencies = [
  "leafpeek-picture",
  "leafpeek-reader",
  "leafpeek-types",
+ "png",
  "serde_json",
 ]
 

@@ -20,9 +20,10 @@ struct Cases {
     furthest: f64,
 }
 
-/// Compares, prints for each function how many cases differ and by how much at most, and says whether nothing differs by more than is allowed. The
-/// checksum at the end is that of all answers of Rust: with the same one elsewhere, Rust gave the same there to the last bit.
-pub fn compare(file: &Path, show: bool) -> Result<bool, String> {
+/// Compares, prints for each function how many cases differ and by how much at most, and says whether nothing differs by more than is allowed. With
+/// `first` it stops after the first case that differs or could not be asked. The checksum at the end is that of all answers of Rust: with the same
+/// one elsewhere, Rust gave the same there to the last bit.
+pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     let mut functions: BTreeMap<String, Cases> = BTreeMap::new();
     let mut answers = String::new();
     for (line, text) in (1..).zip(&book::lines(file, "functions")?) {
@@ -46,6 +47,9 @@ pub fn compare(file: &Path, show: bool) -> Result<bool, String> {
             Err(why) => println!("case {line}, {}: {why}", found.function),
         }
         answers.push('\n');
+        if first && !matches!(found.verdict, "equal" | "allowed") {
+            break;
+        }
     }
     for (name, cases) in &functions {
         println!("{name}: {} equal, {} allowed; by {:.1e} at most", cases.equal, cases.allowed, cases.furthest);
@@ -61,4 +65,21 @@ pub fn compare(file: &Path, show: bool) -> Result<bool, String> {
         println!("The book has no case, so nothing was compared.");
     }
     Ok(!functions.is_empty() && functions.values().all(|cases| cases.different.is_empty() && cases.not_asked == 0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compare;
+
+    #[test]
+    fn with_first_no_case_is_asked_after_one_that_could_not_be() -> Result<(), std::io::Error> {
+        let book = std::env::temp_dir().join(format!("leafpeek-dev-functions-{}.jsonl", std::process::id()));
+        // The second case is none, which only a program that goes on can find out.
+        std::fs::write(&book, "{\"book\": \"functions\", \"format\": 1}\n{\"function\": \"no such\", \"case\": \"\", \"arguments\": {}, \"answer\": 1}\n[]\n")?;
+        let (first, all) = (compare(&book, false, true), compare(&book, false, false));
+        std::fs::remove_file(&book)?;
+        assert_eq!(first, Ok(false));
+        assert!(all.is_err());
+        Ok(())
+    }
 }

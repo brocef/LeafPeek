@@ -48,6 +48,11 @@ One call in Rust that does what `leafpeek.engine.analysis.analyse` does with the
 
 The runner says for each picture what differs, by reader. For pictures of the data folder it prints counts and picture numbers only, never a value.
 
+**How sharp the books are** is asked by two tools for developers. Neither is part of the tests, and both end with 0 whatever they find.
+
+- **`tools/answers_strength.py`** changes one number or comparison of Python's source at a time and says which changes the books do not notice. With `--search` it looks for pictures that do.
+- **`tools/rust_faults.py`** does the like in Rust's own source: numbers, uses of named numbers, comparisons, `Some(…)` given as `None`, and conditions left out. It plants all faults in a copy, each behind a number, builds once and runs the program once for each. A place that no case comes to is told apart from one whose fault is not noticed. `python tools/rust_faults.py shop scale:95` tries one file, or one line.
+
 ### Where OpenCV differs from itself
 
 The books are written on the PC. On 2026-12-27 the Mac's Python repeated them: all 566 whole answers were equal, and so were 256 of the 357 single ones. The other 101 differ although both have OpenCV 5.1.0, since it calculates with other instructions on each processor. So nobody can equal both.

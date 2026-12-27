@@ -127,6 +127,7 @@ mod tests {
         assert_eq!(Pixels::<1>::by_rows(3, 0, |_, _| ()).height(), 3);
         let mut changed = Pixels::<1>::by_rows(2, 2, |_, _| ());
         changed.row_mut(1).fill([7]);
-        assert_eq!((changed.view().row(0), changed.view().row(1), changed.row_mut(2).len()), (&[[0], [0]][..], &[[7], [7]][..], 0));
+        assert_eq!(changed.row_mut(2).len(), 0);
+        assert_eq!((changed.view().row(0), changed.view().row(1)), (&[[0], [0]][..], &[[7], [7]][..]));
     }
 }

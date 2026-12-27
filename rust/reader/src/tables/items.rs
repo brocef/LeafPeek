@@ -271,6 +271,11 @@ pub fn icon_above(rows: View<'_>) -> Option<Fingerprint> {
     alone(TIER_ICONS.iter().filter(upper)).map(|icon| icon.for_sale)
 }
 
+/// The four tiers' icons for sale, each with its fingerprint, as the part of a slot that a fingerprint covers. Follows `items._icons_for_sale`.
+pub fn icons_for_sale() -> impl Iterator<Item = (Fingerprint, &'static Pixels)> {
+    TIER_ICONS.iter().map(|icon| (icon.for_sale, &icon.part))
+}
+
 /// Where a scroll's part is in a slot cut as the inventory cuts it, and as the NPC shop's 32 x 32 picture is: 2 rows below and 2 columns left of
 /// `FINGERPRINT`.
 pub const SCROLL_PART: Area = Area { top: 4, left: 10, height: 16, width: 18 };

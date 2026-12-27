@@ -163,6 +163,10 @@ pub(super) fn mouse(area: View, place: Place, at_edge: bool, context: &Context) 
     let (x, y) = (corner.0 + place.0, corner.1 + place.1);
     let end = if at_edge { (x + WIDEST as i64 + HAND_LEFT, y + HAND_BELOW) } else { (x + HAND_LEFT, y) };
     let part = cut(context.whole, (x - HAND_LEFT, y - HAND_ABOVE), end);
+    if part.height() == 0 || part.width() == 0 {
+        // A fault of Python's, copied: OpenCV refuses an empty picture, so nothing at all is read of a box whose name begins in the picture's first row.
+        return Err(Fault("no room above the box to look for the hand"));
+    }
     let found = pointer::finds(part, context)?;
     let [hand] = found.as_slice() else { return Ok(None) };
     let Some((_, right, down)) = TIPS.iter().find(|(form, _, _)| *form == hand.name()) else { return Ok(None) };

@@ -1,9 +1,10 @@
 //! PNG files as the pixels that the reader takes.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use picture::Pixels;
-use png::{ColorType, Decoder, Transformations};
+use png::{BitDepth, ColorType, Compression, Decoder, Encoder, Filter, Transformations};
 
 use crate::sha256;
 
@@ -39,4 +40,47 @@ pub fn tell(files: &[PathBuf]) -> Result<(), String> {
         println!("{} {} {} {}", sha256::of(&values), pixels.height(), pixels.width(), file.display());
     }
     Ok(())
+}
+
+/// The pixels as a PNG file that nothing is packed in: large, and read several times as quickly.
+fn plain(pixels: &Pixels) -> Result<Vec<u8>, String> {
+    let size = |length: usize| u32::try_from(length).map_err(|error| error.to_string());
+    let mut data = Vec::new();
+    let mut encoder = Encoder::new(&mut data, size(pixels.width())?, size(pixels.height())?);
+    encoder.set_color(ColorType::Rgb);
+    encoder.set_depth(BitDepth::Eight);
+    encoder.set_compression(Compression::NoCompression);
+    encoder.set_filter(Filter::NoFilter);
+    let values: Vec<u8> = pixels.view().rows().flatten().flat_map(|&[blue, green, red]| [red, green, blue]).collect();
+    let mut writer = encoder.write_header().map_err(|error| error.to_string())?;
+    writer.write_image_data(&values).map_err(|error| error.to_string())?;
+    writer.finish().map_err(|error| error.to_string())?;
+    Ok(data)
+}
+
+/// Writes these pictures again below `to`, as `plain` gives them, for who reads the same ones very often.
+pub fn unpack(names: &BTreeSet<String>, root: &Path, to: &Path) -> Result<(), String> {
+    for name in names {
+        let file = to.join(name);
+        std::fs::create_dir_all(file.parent().unwrap_or(to)).map_err(|error| error.to_string())?;
+        std::fs::write(&file, plain(&decoded(&bytes(&root.join(name))?)?)?).map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use picture::Pixels;
+
+    use super::{decoded, plain};
+
+    #[test]
+    fn an_unpacked_picture_has_the_same_pixels() -> Result<(), String> {
+        let values: Vec<[u8; 3]> = (0..35).map(|n| [n, 7 * n, 255 - n]).collect();
+        let pixels = Pixels::new(5, 7, values).ok_or("the size does not fit")?;
+        let again = decoded(&plain(&pixels)?)?;
+        assert_eq!((again.height(), again.width()), (5, 7));
+        assert!(again.view().rows().eq(pixels.view().rows()));
+        Ok(())
+    }
 }
