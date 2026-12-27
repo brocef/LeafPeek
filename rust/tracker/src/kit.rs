@@ -46,7 +46,7 @@ impl Row {
         };
         let pieces: Json = self.pieces.iter().map(piece).collect();
         if self.tone.is_none() && self.mark.is_none() && !self.wrap {
-            return Object::new().with("parts", pieces).with("colour", self.colour.unwrap_or("#ffffff")).into();
+            return Object::new().with("parts", pieces).with("colour", self.colour.unwrap_or("#ffe060")).into();
         }
         let mut found = Object::new().with("type", "row").with("pieces", pieces);
         if self.wrap {
@@ -133,4 +133,9 @@ pub fn set_aside(files: &dyn files::Files, path: &std::path::Path) -> std::io::R
             Ok(()) => return Ok(new),
         }
     }
+}
+
+pub fn buttons(panel: &[Row], overview: &[Part]) -> Vec<(String, Action)> {
+    let rows = panel.iter().chain(overview.iter().filter_map(|part| if let Part::Row(row) = part { Some(row) } else { None }));
+    rows.flat_map(|row| &row.pieces).filter_map(|piece| if let Piece::Button(Button(text, action)) = piece { Some(((*text).to_owned(), *action)) } else { None }).collect()
 }

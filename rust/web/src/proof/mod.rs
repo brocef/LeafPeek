@@ -68,6 +68,7 @@ impl Compared {
 
 /// Works out a line of the book and compares. The error says what is wrong with the line itself.
 pub fn compare(line: &str) -> Result<Compared, String> {
+    let text = line;
     let line: Value = serde_json::from_str(line).map_err(|error| error.to_string())?;
     let (Some(function), Some(arguments), Some(python)) = (line.get("function").and_then(Value::as_str), line.get("arguments").and_then(Value::as_object), line.get("answer"))
     else {
@@ -291,7 +292,6 @@ fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, Strin
         // Rust marks a pixel with 255, and NumPy says True, which is 1.
         "near" => array(Array::from_marks(&colours::near(given.pixels("pixels")?.view(), &given.colours()?, given.whole("limit")?))),
         "snapped" => array(Array::from_pixels(&colours::snapped(given.pixels("pixels")?.view(), &given.colours()?, given.whole("limit")?))),
-        name if name.starts_with("tracker") => tracker::answer(name, arguments),
         _ => Err(format!("Rust has no function {function} for the book")),
     }
 }

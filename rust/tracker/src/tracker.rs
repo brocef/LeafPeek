@@ -8,7 +8,7 @@ use files::{Files, as_text, reason};
 use types::protocol::{Current, Event, State};
 use types::{Json, Object};
 
-use crate::looks::{TABS, ends};
+use crate::looks::{ends};
 use crate::session::Session;
 
 const SAVE_EVERY: f64 = 10.0; // seconds
@@ -131,7 +131,7 @@ impl Tracker {
             }
             return;
         }
-        self.notice = match plugin::set_aside(&*self.outside.files, &current) {
+        self.notice = match crate::kit::set_aside(&*self.outside.files, &current) {
             Ok(moved) => format!("the kept session could not be read; it is kept as {}", moved.file_name().unwrap_or_default().to_string_lossy()),
             Err(error) => {
                 self.keeps = false;
@@ -432,10 +432,5 @@ impl Tracker {
     /// The lines for the plugin's log since the last call.
     pub fn log(&mut self) -> Vec<String> {
         self.session.as_mut().map(|session| std::mem::take(&mut session.log)).unwrap_or_default()
-    }
-
-    /// How many tabs there are is fixed; whether all of them were seen from the start on.
-    pub(crate) fn all_from_the_start(session: &Session) -> bool {
-        session.things.bags.iter().filter(|(_, bag)| bag.from_the_start()).count() == TABS.len()
     }
 }

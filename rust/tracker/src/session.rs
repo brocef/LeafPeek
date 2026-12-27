@@ -3,7 +3,7 @@
 
 use helpers::presence::{Presence, Silence};
 use helpers::rates::RateTracker;
-use helpers::stretches::Stretches;
+use helpers::Stretches;
 use types::protocol::{Current, Event, State};
 use types::{Json, Object};
 
