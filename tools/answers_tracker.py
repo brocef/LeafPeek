@@ -283,7 +283,12 @@ class Recorder:
         self.test = item.name
 
 
+MADE_UP = {"Snow", "Rain"}  # the characters of the tests
+
+
 def state_message(state: State) -> dict[str, Any]:
+    if others := {state.values[name].value for name in ("character_name", "character_name_folded") if name in state.values} - MADE_UP - {None}:
+        raise SystemExit(f"{len(others)} character's name is not one of the tests' made-up ones, and shall not come into a file")
     values = {name: {"value": plain(value.value), "read_at": value.read_at, "visible": value.visible} for name, value in state.values.items()}
     return {"time": state.time, "values": values, "areas": {name: asdict(area) for name, area in state.areas.items()}, "scale": state.scale, "text_size": state.text_size,
             "picture_time": state.picture_time, "new_picture_time": state.new_picture_time}
