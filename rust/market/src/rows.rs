@@ -1,6 +1,8 @@
 //! What a row of a player's shop shows, what one picture of the shop shows, and a sale. Follows `Row`, `Sale` and `row_of` in
 //! `leafpeek/plugins/market_analyzer/visits.py`.
 
+use types::Json;
+
 use crate::slot_sales::Kind;
 use crate::stacks::{priced_as, whole_stack};
 use crate::stocking::Page;
@@ -62,9 +64,19 @@ impl Row {
         whole_stack(self.id)
     }
 
-    /// The row, or None where it says something that no row can: `row_of` refuses such a one.
-    pub fn sound(self) -> Option<Self> {
-        (self.per_bundle > 0 && self.price > 0 && self.count >= 0).then_some(self)
+    /// A row of a `player_shop` value, or None when it is unreadable (null), lacks a field or says something that no row can. Follows `row_of`.
+    pub fn of(json: &Json) -> Option<Self> {
+        let whole = |name: &str| json.get(name)?.whole();
+        let row = Self {
+            name: json.get("name")?.text()?.to_owned(),
+            id: whole("id"),
+            category: json.get("category").and_then(Json::text).unwrap_or_default().to_owned(),
+            price: whole("price")?,
+            per_bundle: whole("per_bundle")?,
+            count: whole("count")?,
+            sold: json.get("sold").and_then(Json::truth).unwrap_or(false),
+        };
+        (row.per_bundle > 0 && row.price > 0 && row.count >= 0).then_some(row)
     }
 }
 
@@ -106,6 +118,28 @@ pub struct Look {
 }
 
 impl Look {
+    /// What a `player_shop` value says. A field can be missing, as in a value of an older LeafPeek.
+    pub fn of(value: &Json) -> Self {
+        let text = |name: &str| value.get(name).and_then(Json::text).map(str::to_owned);
+        let truth = |name: &str| value.get(name).and_then(Json::truth);
+        Self {
+            seller: text("seller"),
+            title: text("title"),
+            rows: value.get("rows").and_then(Json::list).unwrap_or_default().iter().map(Row::of).collect(),
+            first_row_visible: truth("first_row_visible"),
+            last_row_visible: truth("last_row_visible"),
+            scroll_position: value.get("scroll_position").and_then(Json::whole),
+            button: match value.get("own_open") {
+                None => Button::NotAsked,
+                Some(open) => match open.truth() {
+                    None => Button::Unread,
+                    Some(true) => Button::Open,
+                    Some(false) => Button::Stocking,
+                },
+            },
+        }
+    }
+
     pub fn page(&self) -> Option<Page> {
         Page::of(self.first_row_visible, self.last_row_visible, self.scroll_position)
     }
