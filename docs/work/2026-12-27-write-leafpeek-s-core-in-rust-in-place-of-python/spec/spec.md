@@ -31,11 +31,12 @@ A player can do the same as with 0.3.0. What changes: how LeafPeek is installed,
 
 ## Design
 
-### One switch, no mixture
+### One switch for players, a mixture for us
 
-**The Rust version grows beside the Python one, in the folder `rust/`, and is not handed out before all of it is ready.** Until then `main` holds a working Python LeafPeek 0.3.
+**The Rust version grows beside the Python one, in the folder `rust/`, and players get it when all of it is ready.** Until then `main` holds a working Python LeafPeek 0.3.
 
-- **Why not part by part inside the Python program:** it needs a bridge for every part, which is thrown away afterwards, a compiler at each player's side or ready-made builds from the first part on, and it brings the browser nothing before the last part (finding: the download falls only when reader, host, SQLite and four plugins are ready).
+- **Why players get no mixture:** they would need ready-made builds from the first part on, and the browser gains nothing before the last one, since Python goes from there only when reader, host, SQLite and all four plugins are ready (`host/driven.py:80`).
+- **On our two computers the mixture is used as early as possible.** A plugin's manifest may name any program (`host/plugins.py:113`), and `leafpeek overlay` takes its views on standard input (`tools/overlay.py:3`). So each Rust plugin and the overlay runs under the Python host as soon as it is built. `tests/both_ways.py`, which starts plugins from manifests, then compares both directly, and the owner can try them on real evenings.
 - **Python is frozen** from 0.3.0 on, but for faults that lose or falsify records, or stop LeafPeek after a change of the game. Such a mend goes into both, with its case in the answer books.
 - **After the switch** the Python program leaves `main`. It stays under the tag of the last 0.3 version, where the answer books can be made again.
 
@@ -53,7 +54,10 @@ The Python tests cannot check a Rust program: 269 of 291 files import `leafpeek`
 
 - **Format:** JSON, a line for each step. Floats are written so that every bit comes back.
 - **A picture's book in the repository holds no name of a player,** by the rules of design section 14.5.
-- **Every Python test file is accounted for** in a list: covered by a book, written again in Rust, or not needed, with the reason. A script fails when one is missing.
+- **Every Python test function is accounted for** in a list, not only every file: covered by a named case of a book, written again in Rust, or not needed, with the reason. A script fails when one is missing.
+- **Books cannot hold everything.** Written again in Rust by hand: two programs on one database and locks (`test_market_two_writers.py`), a write that fails, files that Windows holds (`test_held_files.py`), crashes and process groups (`test_plugins.py`, `test_processes.py`), threads and load, the overlay's windows and the mouse (`test_mac_overlay.py`, `platform_contract/`), permissions, and the rules on source code (`test_win_act_only.py`, `test_os_boundary.py`).
+- **Clock and time zone are handed in** everywhere in Rust, never asked for in the middle. Python's evenings move the clock by a trick that only Python has (`tests/moved_clock/sitecustomize.py`).
+- **The books are tested too:** faults planted in the Rust code must make them fail, some in each part.
 - **A difference** is a fault of the Rust version until somebody shows that Python was wrong. Then it stands in the list of wanted differences, which the owner sees before the switch.
 
 ### How equality is reached
@@ -61,6 +65,7 @@ The Python tests cannot check a Rust program: 269 of 291 files import `leafpeek`
 - **Whole numbers** where Python's result is a count or a comparison of 8-bit values. Grey and halving have exact formulas (checked, no pixel differed).
 - **The same order of adding, 32-bit** where a float decides: brightness, means, percentiles (`engine/colours.py:73-98`, `builtin/gain_messages.py:258-265`).
 - **OpenCV's smooth resize** is repeated by its own whole-number rule. Where that does not succeed, the scores are compared with a margin, and the part's spec proves that no stored picture comes near the limit.
+- **Remembered answers** (`engine/kept.py`) are forgotten by Python's own object sizes today (`:64-73`), and one looser search can change a reason. Both versions get one rule by the pictures' bytes, first in Python, before the books are made.
 - **Order** is part of an answer: the first of equal maxima, stable sorting, the order of the readers. Where Python walks a set (`engine/glyphs.py:274`, `:308`), the part's spec fixes an order, first in Python, before the books are made.
 - **No relaxed vector instructions,** since their results differ by processor.
 
@@ -95,32 +100,40 @@ The Python tests cannot check a Rust program: 269 of 291 files import `leafpeek`
 
 ### Parts and order
 
-**0. Trial.** The NPC shop's reader with what it needs of `picture`, in both forms: a program and WebAssembly. It answers three questions: does equality succeed, how fast is it, how large is it?
+**0. Trial.** Whole pictures, read from the pixels to the values, for two panels:
 
-- **It goes on** if all answers are equal, and the reader takes at most half of Python's time in the browser.
+- **The status bar,** with the decision on the interface's size and the search for the bar. It holds the hardest kinds of equality: normalised matching, smooth resize and blur (`builtin/status_bar.py:59, 136-138, 155`).
+- **The NPC shop,** the costliest reader. It needs `pointer`, `shop_rows`, `slots`, the letter and name functions of `gain_messages`, percentiles (`builtin/gain_messages.py:263`) and the item table (`builtin/shop.py:19-26`).
+
+Both as a program and as WebAssembly, timed for whole pictures and for each step, with and without remembered answers, on both computers and in the browser. The script (`measured/`) and the list of the pictures are kept, so that anybody can repeat it; the list lies in the data folder.
+
+- **It goes on** if all answers are equal, a whole picture without remembered answers takes at most half of Python's time in the browser, and on the desktop no more than Python's.
 - **If not,** the numbers go to the owner before anything else is built.
+- **It also gives the first estimate:** how long two readers took, by agents and by the clock, and from it how long the rest takes.
 
-**1. Ground.** `types`, `picture`, the rules check, the answer books from Python, and the build on both computers.
+**1. Ground.** `types`, `picture`, the rules check, the answer books, the build on both computers. Then what nearly everything needs: tables and `slots`, which import each other, the shared letter and name functions of `gain_messages`, the helpers, state and subscriptions, and the plugin kit with its UI parts.
 
-**2. Side by side.**
+**2. Side by side.** By then no row waits for another one of its kind.
 
 | Mac | Windows PC |
 |---|---|
-| Tables, item pictures, inventory, player shop | Status bar, screens before play, channel |
-| Descriptions, pointer | Gain messages, minimap |
-| Market Analyzer | Tracker, Debugger, Party Quester |
+| Descriptions and pointer | Status bar, screens before play, channel |
+| Inventory, player shop | Gain messages, minimap |
+| Market Analyzer | Tracker, Debugger, Party Quester, Development plugin |
 | `mac` | `windows` |
 | `web` and the worker | `host`: settings, plugins, protocol |
 | Overlay layout and settings window | Web server, overlay link, `host-process` |
 | Commands | Recordings, developers' tools |
 
-Each agent has a folder of its own. Letters of Windows are proven on both computers, since both read the same pictures.
+Each agent has a folder of its own. `types` is changed by one person alone, on request. Letters of Windows are proven on both computers, since both read the same pictures.
 
 **3. Joining.** Engine loop, learning, the program, `run --overlay`, the site with the Rust reader. All books run on both computers.
 
 **4. Trying it.** The owner plays with it on both systems, with a copy of the data folder. Then a second time with the real one, after a backup that LeafPeek makes itself.
 
-**5. Switch.** Python leaves `main`; documents, install steps, site and release 0.4.0.
+**5. Switch.** Python leaves `main`; documents, install steps, `examples/` and the plugin guides, the site and release 0.4.0.
+
+**Going back** is possible until 0.4.1: the site by `vercel rollback`, since the browser's kept files stay readable by both; the program by checking out the last 0.3 tag, on the same data folder.
 
 ### Decisions that are the owner's
 
@@ -130,16 +143,16 @@ Each agent has a folder of its own. Letters of Windows are proven on both comput
 
 ## Acceptance criteria
 
-1. `git ls-files '*.py'` shows no file that a player's LeafPeek or the site's build needs. The release and the site load no Python, OpenCV or NumPy.
+1. `git ls-files '*.py'` is empty, but for a small kit and examples for plugins that others write in Python, if the owner wants them. The release and the site load no Python, OpenCV or NumPy.
 2. All answer books pass on the Mac, on Windows and, for what runs there, in a browser. Every difference stands in the list of wanted ones, which the owner has seen.
-3. The list of the Python test files is complete: each covered, written again, or not needed with a reason.
-4. **Speed in the browser:** on the 60 pictures of the measurement of 2026-12-27, at most half of Python's 48 ms on the owner's Mac. On the desktop no reader is slower than Python's.
-5. **First visit:** the reader's files are at most 5 MB as sent.
-6. A data folder of 0.1, 0.2 and 0.3 opens with all settings, records and sessions. After it was used, 0.3 opens the same folder again.
+3. The list of the Python test functions is complete: each covered by a named case, written again, or not needed with a reason.
+4. **Speed:** over the trial's list of pictures, a whole picture takes at most half of Python's time in the browser, with and without remembered answers, and on both desktops no more than Python's. Single readers may be slower.
+5. **First visit:** the reader's files are at most 5 MB as sent. The trial says whether that number holds.
+6. A data folder of 0.1, 0.2 and 0.3 opens with all settings, records and sessions. After it was used, 0.3 opens the same folder again. The same holds for what a browser keeps (`KEPT_FORMAT`, `host/in_browser.py:23`).
 7. The rules check fails on a planted forbidden call in Rust and on a planted package that is not approved.
 8. A fault made on purpose in each reader and each plugin leaves the rest running, on a computer and in the browser.
 9. A computer without Python, Rust and Git can install and run LeafPeek by the README's steps, on a Mac and on Windows.
-10. Memory after one hour of play is not above Python's.
+10. One fixed recording of an hour, played through both: Rust's memory at the end is not above Python's.
 11. Every trial of the owner's list passes on both systems.
 
 ## Risks
@@ -150,4 +163,4 @@ Each agent has a folder of its own. Letters of Windows are proven on both comput
 4. **The frozen months.** Wishes wait; they are collected as items.
 5. **YAML:** PyYAML reads `on` and `yes` as true and quotes in its own way. Files written by 0.3 are in the books, and strange ones written by hand.
 6. **macOS** ties the Screen Recording permission to a program's identity. To be tried on a clean Mac before part 5.
-7. **The rewrite costs much more than expected.** After part 1 the plan is measured against what was reached, and the owner hears it.
+7. **The rewrite costs much more than expected.** The trial gives the first estimate, and after part 1 it is measured against what was reached. The owner hears both.
