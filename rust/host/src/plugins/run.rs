@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
-use serde_json::Value as Json;
+use types::Json;
 
 use super::{Drawing, Manifest};
 use crate::given::{Hide, Log, PluginLog};
@@ -23,6 +23,9 @@ pub struct Start<'a> {
     pub on_collect: Arc<dyn Fn(&Json) + Send + Sync>,
     pub pictures_from: Option<String>,
     pub hide: Option<Hide>,
+    /// The core's log.
+    pub core_log: Log,
+    pub clock: crate::given::Clock,
 }
 
 /// The kind of run that plugins are started as: a program of its own, or a direct call where no program can be started.

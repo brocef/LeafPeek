@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["dev", "engine", "files", "helpers", "host", "look", "market", "overlay", "picture", "python", "reader", "system", "tracker", "types", "web", "yaml"]
+members = ["dev", "engine", "files", "helpers", "host", "look", "market", "overlay", "picture", "plugin", "python", "reader", "server", "system", "telling", "tracker", "types", "web", "yaml"]
 
 [workspace.package]
 version = "0.4.0-dev"
@@ -14,6 +14,7 @@ overlay = { path = "overlay", package = "leafpeek-overlay" }
 types = { path = "types", package = "leafpeek-types" }
 market = { path = "market", package = "leafpeek-market" }
 picture = { path = "picture", package = "leafpeek-picture" }
+plugin = { path = "plugin", package = "leafpeek-plugin" }
 python = { path = "python", package = "leafpeek-python" }
 reader = { path = "reader", package = "leafpeek-reader" }
 helpers = { path = "helpers", package = "leafpeek-helpers" }
@@ -23,6 +24,7 @@ files = { path = "files", package = "leafpeek-files" }
 engine = { path = "engine", package = "leafpeek-engine" }
 host = { path = "host", package = "leafpeek-host" }
 yaml = { path = "yaml", package = "leafpeek-yaml" }
+telling = { path = "telling", package = "leafpeek-telling" }
 # From outside: only what the owner approved (docs/work, the Rust epic). Each new one is asked for first.
 miniz_oxide = "0.9"
 png = "0.18"

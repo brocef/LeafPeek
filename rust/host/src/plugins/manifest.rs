@@ -32,6 +32,6 @@ pub struct Manifest {
 
 /// The plugins in these folders. One that cannot be used is left out, and the log says why. `python` stands for the word `python` in a command:
 /// the player's own Python, for plugins of others.
-pub fn find(folders: &[PathBuf], python: &Path, log: &Log) -> Vec<Manifest> {
+pub fn find(files: &dyn files::Files, folders: &[PathBuf], python: &Path, log: &Log) -> Vec<Manifest> {
     todo!()
 }
