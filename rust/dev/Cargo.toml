@@ -9,6 +9,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+debugger.workspace = true
+plugin.workspace = true
+quester.workspace = true
 types.workspace = true
 picture.workspace = true
 reader.workspace = true

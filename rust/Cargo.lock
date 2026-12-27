@@ -108,10 +108,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
+name = "leafpeek-debugger"
+version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-helpers",
+ "leafpeek-plugin",
+ "leafpeek-python",
+ "leafpeek-types",
+]
+
+[[package]]
 name = "leafpeek-dev"
 version = "0.4.0-dev"
 dependencies = [
+ "leafpeek-debugger",
  "leafpeek-picture",
+ "leafpeek-plugin",
+ "leafpeek-quester",
  "leafpeek-reader",
  "leafpeek-types",
  "leafpeek-web",
@@ -135,6 +148,17 @@ name = "leafpeek-files"
 version = "0.4.0-dev"
 dependencies = [
  "leafpeek-python",
+]
+
+[[package]]
+name = "leafpeek-helpers"
+version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-engine",
+ "leafpeek-picture",
+ "leafpeek-python",
+ "leafpeek-reader",
+ "leafpeek-types",
 ]
 
 [[package]]
@@ -193,6 +217,16 @@ version = "0.4.0-dev"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "leafpeek-quester"
+version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-plugin",
+ "leafpeek-python",
+ "leafpeek-reader",
+ "leafpeek-types",
 ]
 
 [[package]]

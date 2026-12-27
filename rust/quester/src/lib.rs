@@ -375,7 +375,8 @@ impl Plugin for PartyQuester {
         true
     }
 
-    fn data(&mut self, _: &mut Kit) -> Result<Json, Failure> {
-        Ok(self.told())
+    /// Of the state that was drawn, as in Python, where `draw` fills in what `data` gave.
+    fn data_at_the_end(&mut self, _: Json, _: &mut Kit) -> Json {
+        self.told()
     }
 }
