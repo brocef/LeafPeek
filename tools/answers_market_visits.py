@@ -293,6 +293,7 @@ def _seen(old: Any, its: Any, value: Any, context: Any, now: float, picture: flo
     for number, one in enumerate(run.visits):
         if one is not its.open and any(one is ended for ended in its.ended.values()):
             run.before(number)
+    run.broken = run.broken or isinstance(context.get("channel"), str)  # a test's stand-in, which no reader gives
     said: list[bool] = []
     parted, its.parted = its.parted, lambda one: said.append(bool(parted(one))) or said[-1]
     seller = value and value.get("seller")

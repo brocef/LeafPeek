@@ -724,7 +724,7 @@ impl Places {
             }
         }
         self.olds += usize::from(self.old.is_some());
-        self.shown_then = Some(ShownThen { sight: sight.clone(), page: self.page, rows: read.clone(), told });
+        self.shown_then = Some(ShownThen { sight: Sight::clone(sight), page: self.page, rows: read.clone(), told });
         self.without = 0;
     }
 
