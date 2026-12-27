@@ -118,45 +118,9 @@ impl Ord for Exact {
     }
 }
 
-/// A number with a fraction as Python's `json` writes it: the fewest digits that give it back, and an exponent below 0.0001 and from 10^16 on.
-pub fn written(number: f64) -> String {
-    let size = number.abs();
-    if number.is_nan() {
-        return "NaN".to_owned();
-    }
-    if number.is_infinite() {
-        return if number > 0.0 { "Infinity" } else { "-Infinity" }.to_owned();
-    }
-    if size == 0.0 || (1e-4..1e16).contains(&size) {
-        return format!("{number:?}");
-    }
-    let text = format!("{number:e}");
-    let (digits, exponent) = text.split_once('e').unwrap_or((&text, "0"));
-    let (sign, exponent) = exponent.strip_prefix('-').map_or(('+', exponent), |less| ('-', less));
-    format!("{digits}e{sign}{exponent:0>2}")
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Exact, Field, written};
-
-    #[test]
-    fn numbers_are_written_as_python_writes_them() {
-        let said = [
-            (800.0, "800.0"),
-            (0.1, "0.1"),
-            (1e16, "1e+16"),
-            (9_999_999_999_999_998.0, "9999999999999998.0"),
-            (0.0001, "0.0001"),
-            (0.00001, "1e-05"),
-            (1.5e-7, "1.5e-07"),
-            (1e100, "1e+100"),
-            (-0.0, "-0.0"),
-        ];
-        for (number, text) in said {
-            assert_eq!(written(number), text);
-        }
-    }
+    use super::{Exact, Field};
 
     #[test]
     fn a_text_comes_after_every_number_and_3_is_3() {

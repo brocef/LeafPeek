@@ -13,7 +13,7 @@ mod names;
 mod programs;
 mod windows;
 
-pub use actions::{Action, Drag, Wheel};
+pub use actions::{Action, Drag, Dragged, Target, Wheel, WindowAction};
 pub use canvas::{Canvas, Event, canvas_scale};
 pub use drawing::{Button, Colour, Dialog, Dot, Face, Line, Outline, Picture, RoundedBox, ScrollArea, Shape, Text, Wrong};
 pub use names::{System, command_line};

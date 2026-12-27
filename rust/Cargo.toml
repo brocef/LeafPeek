@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["dev", "engine", "market", "picture", "reader", "system", "types", "web"]
+members = ["dev", "engine", "look", "market", "overlay", "picture", "python", "reader", "system", "types", "web"]
 
 [workspace.package]
 version = "0.4.0-dev"
@@ -9,9 +9,12 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+look = { path = "look", package = "leafpeek-look" }
+overlay = { path = "overlay", package = "leafpeek-overlay" }
 types = { path = "types", package = "leafpeek-types" }
 market = { path = "market", package = "leafpeek-market" }
 picture = { path = "picture", package = "leafpeek-picture" }
+python = { path = "python", package = "leafpeek-python" }
 reader = { path = "reader", package = "leafpeek-reader" }
 system = { path = "system", package = "leafpeek-system" }
 engine = { path = "engine", package = "leafpeek-engine" }
