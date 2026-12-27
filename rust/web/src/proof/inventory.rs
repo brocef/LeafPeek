@@ -7,9 +7,10 @@ use picture::{Area, LetterSet, Mask, Pixels};
 use reader::panels::{Context, Fault, Reader};
 use reader::tables::icons;
 use reader::tables::item_pictures::{Fingerprint, ItemPicture, Start};
-use reader::tables::items::{self, Category, Gender, Item};
+use reader::tables::items::{self, Category, Item};
 use reader::{analysis, inventory, pointer, slots};
 use serde_json::{Value, json};
+use types::Gender;
 
 use super::Arguments;
 use super::arrays::Array;
@@ -186,7 +187,7 @@ fn item(given: &Arguments) -> Answer {
 
 fn by_id(given: &Arguments) -> Answer {
     let id: u32 = given.whole("item_id")?;
-    Ok(json!([items::osms_url(id), items::gender(id).map(Gender::letter), icons::find_id(id)]))
+    Ok(json!([items::osms_url(id), items::gender(id), icons::find_id(id)]))
 }
 
 /// How many lines there are, and a checksum of them (FNV-1a in 64 bits).
@@ -212,9 +213,9 @@ fn table(given: &Arguments) -> Answer {
         "ids" => {
             let mut ids: Vec<u32> = every().iter().flat_map(|item| item.ids).copied().collect();
             ids.sort_unstable();
-            checksum(ids.into_iter().map(|id| json!([id, items::by_id(id).map(|item| item.name), items::osms_url(id), items::gender(id).map(Gender::letter), icons::find_id(id)])))
+            checksum(ids.into_iter().map(|id| json!([id, items::by_id(id).map(|item| item.name), items::osms_url(id), items::gender(id), icons::find_id(id)])))
         }
-        "genders" => checksum(every().iter().map(|item| json!([item.of_gender(Gender::Male), item.of_gender(Gender::Female)]))),
+        "genders" => checksum(every().iter().map(|item| json!([item.of_gender(Gender::M), item.of_gender(Gender::F)]))),
         "names" => checksum(names.into_iter().map(|name| json!([items::several(name), icons::find_named(name), items::picture_known(name)]))),
         "categories" => checksum(Category::ALL.into_iter().map(|category| items::names(category).collect())),
         "tabs" => {

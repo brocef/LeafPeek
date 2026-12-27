@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use picture::{Area, Pixels, View};
+use types::Gender;
 
 use super::item_pictures::{self, Drawn, EDGE, FINGERPRINT, Fingerprint, ItemPicture, SIZE, Start};
 use super::{icons, osms_page, straight, templates};
@@ -64,39 +65,18 @@ impl Item {
         if let [id] = self.ids { Some(*id) } else { None }
     }
 
-    /// The one ID of the version for this gender, which a description's "(M)" or "(F)" names, or None when none or several have it. Follows
-    /// `Item.of_gender`.
+    /// The one ID of the version that a description's "(M)" or "(F)" names, or None when none or several have that gender. Follows `Item.of_gender`.
     pub fn of_gender(&self, shown: Gender) -> Option<u32> {
         alone(self.ids.iter().copied().filter(|id| gender(*id) == Some(shown)))
     }
 }
 
-/// Who can wear a piece of equipment that only men or only women can wear.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Gender {
-    Male,
-    Female,
-}
-
-impl Gender {
-    /// The letter in the game's descriptions.
-    pub fn letter(self) -> &'static str {
-        match self {
-            Self::Male => "M",
-            Self::Female => "F",
-        }
-    }
-}
-
-/// The gender that an equipment's ID says: its digit for thousands is 0 for the male version and 1 for the female one. None for every other item.
-/// Follows `items.gender`.
+/// Who can wear equipment that only men or only women can, as its ID says: the digit for thousands is 0 for the male version and 1 for the female one.
+/// None for every other item. Follows `items.gender`.
 pub fn gender(id: u32) -> Option<Gender> {
-    if !(1_000_000..2_000_000).contains(&id) {
-        return None;
-    }
-    match id / 1000 % 10 {
-        0 => Some(Gender::Male),
-        1 => Some(Gender::Female),
+    match (id / 1_000_000, id / 1000 % 10) {
+        (1, 0) => Some(Gender::M),
+        (1, 1) => Some(Gender::F),
         _ => None,
     }
 }
