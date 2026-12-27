@@ -1,4 +1,4 @@
-//! The SHA-256 checksum, by which a book names each picture. Written here so that no package is needed for it (FIPS 180-4).
+//! The SHA-256 checksum, by which an answer book names each picture and a sample of letters its key: Python's `hashlib.sha256(data).hexdigest()`. Written here so that no package is needed for it (FIPS 180-4).
 
 /// The first 32 bits of the fractions of the cube roots of the first 64 prime numbers, as the standard lists them.
 const ROUNDS: [u32; 64] = [
@@ -50,6 +50,17 @@ fn add(state: &mut [u32; 8], block: &[u8; 64]) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn it_is_what_the_standard_gives() {
+        // The examples that NIST published with FIPS 180
+        for (text, digest) in [
+            ("abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+            ("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"),
+        ] {
+            assert_eq!(super::of(text.as_bytes()), digest);
+        }
+    }
+
     #[test]
     fn it_is_what_python_gives() {
         // hashlib.sha256(bytes(range(n))).hexdigest(), for lengths on both sides of where the end needs a second block

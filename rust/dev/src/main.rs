@@ -4,12 +4,15 @@ mod answers;
 mod book;
 mod functions;
 mod ground;
+mod gzip;
 mod host;
 mod json_book;
 mod pictures;
+mod plugins;
 mod reading;
-mod sha256;
+mod screens;
 mod time;
+mod visits;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -20,10 +23,16 @@ const HELP: &str = "leafpeek-dev books <book.jsonl> --pictures <folder> [--show]
     With --first it stops at the first picture that differs: for tools/rust_faults.py, which only asks whether any does.
 leafpeek-dev functions <book.jsonl> [--show] [--first]
     The same for a book of single functions.
+leafpeek-dev visits <book.jsonl.gz> [--show] [--first]
+    The same for the runs of the Market Analyzer's visits (tools/answers_market_visits.py). It tells of a run that differs the first step that does.
 leafpeek-dev host <book.jsonl> [--show] [--first]
     The same for the book of the host.
 leafpeek-dev ground <book.jsonl> [--show] [--first]
     The same for the book of what a plugin draws.
+leafpeek-dev screens <book.jsonl> --pictures <folder>
+    The same for the book of recorded pictures that tools/answers_before_play.py writes: the screens before play, the Cash Shop and the window for changing the channel.
+leafpeek-dev plugins <book.jsonl> [--show] [--first]
+    The same for the book of the settings and the plugins (tools/answers_host_plugins.py).
 leafpeek-dev time <list.jsonl> --pictures <folder> [--rounds 5]
     How long the pictures of a list, or of an answer book, take, as JSON: on one thread, with and without remembered answers.
 leafpeek-dev answer
@@ -75,9 +84,12 @@ fn run() -> Result<bool, String> {
     let pictures = || given.pictures.as_deref().ok_or(format!("{command} needs --pictures, the folder below which the pictures lie"));
     match command.as_str() {
         "books" => book::compare(one_file()?, pictures()?, given.show, given.first),
+        "screens" => screens::compare(one_file()?, pictures()?),
         "functions" => functions::compare(one_file()?, given.show, given.first),
+        "visits" => visits::compare(one_file()?, given.show, given.first),
         "host" => host::compare(one_file()?, given.show, given.first),
         "ground" => json_book::compare(one_file()?, "ground", ground::answer, given.show, given.first),
+        "plugins" => plugins::compare(one_file()?, given.show, given.first),
         "time" => time::list(one_file()?, pictures()?, given.rounds.unwrap_or(5)).map(|()| true),
         "answer" => answers::serve(std::io::stdin().lock(), std::io::stdout().lock()).map(|()| true),
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),
