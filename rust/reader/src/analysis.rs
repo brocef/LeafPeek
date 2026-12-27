@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use picture::{Area, LetterSet, Pixels, View};
 use types::{Analysis, ReadArea, Reading, Unread, UnreadPart};
 
+use crate::inventory::InventoryWindow;
 use crate::kept::Kept;
 use crate::panels::{AreaSpec, Context, FAILED, NotFound, Panel, PanelPlace, Reader};
 use crate::scale::decided_start;
@@ -14,7 +15,7 @@ use crate::shop::ShopWindow;
 use crate::status_bar::{self, StatusBar};
 
 /// The panels, in the order in which Python has their extensions. The order counts: readers of one picture share what they found out.
-pub static PANELS: &[&dyn Panel] = &[&StatusBar, &ShopWindow];
+pub static PANELS: &[&dyn Panel] = &[&StatusBar, &ShopWindow, &InventoryWindow];
 
 /// What the analysis is told besides the picture.
 #[derive(Clone, Copy)]

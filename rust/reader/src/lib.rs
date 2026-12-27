@@ -3,6 +3,7 @@
 pub mod analysis;
 mod constants;
 mod exp_need;
+pub mod inventory;
 pub mod kept;
 pub mod names;
 pub mod panels;
