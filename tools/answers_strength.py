@@ -6,9 +6,15 @@
     python tools/answers_strength.py --search        then looks for pictures that notice what the book does not, and adds them to rust/books/limits.json
                                                      (after it: `tools/answers.py draw` and `made`)
 
-Each number is changed alone, a step up and a step down, in a process of its own that loads the changed source, so that whatever is worked out from it
-while loading changes too. That process reads the book's pictures until one answer differs, and then the cases of functions.jsonl. A change that nobody notices is tried again as a big one: if
-that is not noticed either, no picture of the book asks for the number at all.
+    python tools/answers_strength.py --steps         changes named numbers by a single step too
+
+What is tried, each alone:
+- a number that has a name, by a lot: that the readers use it. That it is right to the last digit is asked directly (`constant` in functions.jsonl).
+- a number written inside a function, by a step up and a step down.
+- a comparison in a function, with its limit on the other side: `>` for `>=`, `<` for `<=`, and the other way round.
+
+Each change is made in a process of its own that loads the changed source, so that whatever is worked out from it while loading changes too. That process
+reads the book's pictures until one answer differs, and then the cases of functions.jsonl.
 
 It prints what is not noticed, and ends with 0 however much that is. It writes nothing but the list of `--search`."""
 
@@ -36,14 +42,22 @@ OF_THE_SHOP = {"leafpeek.builtin." + name for name in ("shop", "shop_rows", "slo
 WORKERS = 8
 
 
+TURNED: dict[type[ast.cmpop], type[ast.cmpop]] = {ast.Gt: ast.GtE, ast.GtE: ast.Gt, ast.Lt: ast.LtE, ast.LtE: ast.Lt}
+SIGNS = {ast.Gt: ">", ast.GtE: ">=", ast.Lt: "<", ast.LtE: "<="}
+
+
 class Number(NamedTuple):
-    """A number in a module's source: where it stands, the name it is given (or the function it is compared in), and itself."""
+    """A number in a module's source: where it stands, the name it is given (or the function it is compared in), and itself. Or a comparison: its value is
+    then which of the comparison's signs it is, and that sign, as "0 >="."""
 
     module: str
     line: int
     column: int
     name: str
-    value: float
+    value: float | str
+
+    def named(self) -> bool:
+        return " in " not in self.name
 
     def place(self) -> str:
         return f"{self.module.rsplit('.', 1)[1]}:{self.name}"
@@ -71,8 +85,27 @@ def numbers(module: str) -> Iterator[Number]:
                             yield Number(module, node.lineno, node.col_offset, f"{node.lineno} in {function.name}", node.value)
 
 
-def steps(value: float) -> tuple[float, float]:
-    """The number a step down and a step up: 1 for a whole number, about a twenty-fifth for others."""
+def comparisons(module: str) -> Iterator[Number]:
+    """The comparisons in the module's functions that have a limit which counts or does not."""
+    tree = ast.parse((ROOT / (module.replace(".", "/") + ".py")).read_text(encoding="utf-8"))
+    for function in ast.walk(tree):
+        if isinstance(function, ast.FunctionDef):
+            for node in ast.walk(function):
+                if isinstance(node, ast.Compare):
+                    for n, sign in enumerate(node.ops):
+                        if type(sign) in TURNED:
+                            yield Number(module, node.lineno, node.col_offset, f"{node.lineno} in {function.name}", f"{n} {SIGNS[type(sign)]}")
+
+
+def shown(value: float | str) -> str:
+    return value if isinstance(value, str) else f"{value:.5g}"
+
+
+def steps(value: float | str) -> tuple[float | str, ...]:
+    """The number a step down and a step up: 1 for a whole number, about a twenty-fifth for others. For a comparison the other sign."""
+    if isinstance(value, str):
+        n, sign = value.split()
+        return (f"{n} {next(SIGNS[other] for one, other in TURNED.items() if SIGNS[one] == sign)}",)
     if isinstance(value, int):
         return value - 1, value + 1
     if 0.9 < value < 1:  # a share or score that cannot pass 1
@@ -80,7 +113,9 @@ def steps(value: float) -> tuple[float, float]:
     return value * 0.96, value * 1.04
 
 
-def big(value: float) -> tuple[float, float]:
+def big(value: float | str) -> tuple[float, ...]:
+    if isinstance(value, str):
+        return ()
     return (value // 3, value * 3 + 5) if isinstance(value, int) else (value / 3, value * 3)
 
 
@@ -93,7 +128,11 @@ class _Changed(importlib.machinery.SourceFileLoader):
     def get_code(self, fullname: str):
         tree = ast.parse(self.get_data(self.path))
         for node in ast.walk(tree):
-            if _is_number(node) and (node.lineno, node.col_offset) == (self.number.line, self.number.column):
+            if isinstance(self.to, str):
+                if isinstance(node, ast.Compare) and (node.lineno, node.col_offset) == (self.number.line, self.number.column) and len(node.ops) > (n := int(self.to[0])) \
+                        and SIGNS.get(type(node.ops[n])) == str(self.number.value).split()[1]:
+                    node.ops[n] = next(one for one, sign in SIGNS.items() if sign == self.to.split()[1])()
+            elif _is_number(node) and (node.lineno, node.col_offset) == (self.number.line, self.number.column):
                 node.value = self.to
         return compile(tree, self.path, "exec")
 
@@ -210,8 +249,8 @@ def in_play() -> set[Number]:
                     given.setdefault(target, set()).update(_names(one))
     while more := set().union(*(given.get(name, set()) for name in names)) - names:
         names |= more
-    return {number for module in MODULES for number in numbers(module)
-            if (any(number.line in lines for lines in functions.get(module, [])) if " in " in number.name else names & _names(ast.parse(number.name)))}
+    return {number for module in MODULES for number in (*numbers(module), *comparisons(module))
+            if (any(number.line in lines for lines in functions.get(module, [])) if not number.named() else names & _names(ast.parse(number.name)))}
 
 
 def _names(tree: ast.AST) -> set[str]:
@@ -278,11 +317,19 @@ def noticed(number: Number, to: float, folder: str, most: int = 1) -> list[str]:
     return ["crashed"] if done.returncode else json.loads(done.stdout.strip().splitlines()[-1])
 
 
-def judge(number: Number, folder: str) -> tuple[Number, list[float], bool, list[float]]:
-    """The steps that nobody notices, whether a big change is noticed, and the steps that broke the program."""
-    by_step = {to: noticed(number, to, folder) for to in steps(number.value)}
+def judge(number: Number, folder: str, by_steps: bool) -> tuple[Number, list[float | str], bool, list[float | str]]:
+    """The steps that nobody notices, whether a big change is noticed, and the changes that broke the program. A named number is changed by a step only
+    when that is asked for."""
+    by_step = {to: noticed(number, to, folder) for to in steps(number.value)} if by_steps or not number.named() else {}
     missed = [to for to, names in by_step.items() if not names]
-    return number, missed, not missed or any(noticed(number, to, folder) for to in big(number.value)), [to for to, names in by_step.items() if names == ["crashed"]]
+    if len(missed) < len(by_step) or isinstance(number.value, str):
+        return number, missed, True, [to for to, names in by_step.items() if names == ["crashed"]]
+    greatly: dict[float, list[str]] = {}
+    for to in big(number.value):
+        greatly[to] = noticed(number, to, folder)
+        if greatly[to] and greatly[to] != ["crashed"]:
+            break
+    return number, missed, any(greatly.values()), [to for to, names in greatly.items() if names == ["crashed"]]
 
 
 def _fewest(found: dict[str, list[str]]) -> dict[str, list[str]]:
@@ -304,7 +351,7 @@ def search(missed: list[tuple[Number, float]], tries: int, first: int, kinds: li
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, ThreadPoolExecutor(WORKERS) as workers:
         _candidates(Path(folder), tries, first, kinds)
         got = list(workers.map(lambda one: noticed(*one, folder, 12), missed))
-    found = {f"{number.place()} (line {number.line}, column {number.column}) {number.value:.5g} -> {to:.5g}": [name for name in names if name != "crashed"] for (number, to), names in zip(missed, got)}
+    found = {f"{number.place()} (line {number.line}, column {number.column}) {shown(number.value)} -> {shown(to)}": [name for name in names if name != "crashed"] for (number, to), names in zip(missed, got)}
     path = ROOT / "rust" / "books" / "limits.json"
     listed = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
     for name, changes in _fewest(found).items():
@@ -318,6 +365,7 @@ def search(missed: list[tuple[Number, float]], tries: int, first: int, kinds: li
 def main() -> int:
     asked = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     asked.add_argument("places", nargs="*")
+    asked.add_argument("--steps", action="store_true", help="change named numbers by a single step too")
     asked.add_argument("--search", action="store_true", help="look for pictures that notice what the book does not")
     asked.add_argument("--tries", type=int, default=60, help="how many pictures to try, times about fifty")
     asked.add_argument("--first", type=int, default=0, help="the number of the first picture to try, to try others than before")
@@ -332,29 +380,29 @@ def main() -> int:
     if given.ran:
         _run_functions()
         return 0
-    start, found = time.monotonic(), dict.fromkeys(number for module in MODULES for number in numbers(module))
+    start, found = time.monotonic(), dict.fromkeys(number for module in MODULES for number in (*numbers(module), *comparisons(module)))
     chosen = [one for one in found if not given.places or one.place().startswith(tuple(given.places))]
     played = in_play()
     chosen, idle = [one for one in chosen if one in played], [one for one in chosen if one not in played]
-    print(f"{len(chosen)} numbers; {len(idle)} more stand in what does not run for the book: {', '.join(dict.fromkeys(one.place() for one in idle))}", flush=True)
+    print(f"{len(chosen)} numbers and comparisons; {len(idle)} more stand in what does not run for the book: {', '.join(dict.fromkeys(one.place() for one in idle))}", flush=True)
     never: list[Number] = []
     unnoticed: list[tuple[Number, float]] = []
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as unpacked, ThreadPoolExecutor(WORKERS) as workers:
         _unpack(Path(unpacked))
-        for number, missed, asked_for, broke in workers.map(judge, chosen, repeat(unpacked)):
+        for number, missed, asked_for, broke in workers.map(judge, chosen, repeat(unpacked), repeat(given.steps)):
             if broke:
-                print(f"broke the program: {number.place()} (line {number.line}) {number.value} -> {', '.join(f'{to:.5g}' for to in broke)}", flush=True)
+                print(f"broke the program: {number.place()} (line {number.line}) {number.value} -> {', '.join(map(shown, broke))}", flush=True)
             if not asked_for:
                 never.append(number)
             elif missed:
                 unnoticed += [(number, to) for to in missed]
-                print(f"not noticed: {number.place()} (line {number.line}) {number.value} -> {', '.join(f'{to:.5g}' for to in missed)}", flush=True)
-    print(f"{len(unnoticed)} steps of {2 * (len(chosen) - len(never))} are not noticed; {len(never)} numbers are never asked for:")
+                print(f"not noticed: {number.place()} (line {number.line}) {number.value} -> {', '.join(map(shown, missed))}", flush=True)
+    print(f"{len(unnoticed)} steps are not noticed; {len(never)} numbers are never asked for:")
     for number in never:
         print(f"never: {number.place()} (line {number.line}) {number.value}")
     if given.search:
-        for number, to in search([*unnoticed, *((number, to) for number in never for to in steps(number.value))], given.tries, given.first, given.kinds):
-            print(f"still not noticed: {number.place()} (line {number.line}) {number.value} -> {to:.5g}")
+        for number, to in search([*unnoticed, *((number, to) for number in never for to in big(number.value))], given.tries, given.first, given.kinds):
+            print(f"still not noticed: {number.place()} (line {number.line}) {number.value} -> {shown(to)}")
     print(f"{time.monotonic() - start:.0f} s")
     return 0
 

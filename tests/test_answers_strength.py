@@ -53,6 +53,14 @@ def test_a_number_is_changed_a_step_each_way():
     assert strength.steps(0.995) == pytest.approx((0.9925, 0.9975)) and strength.steps(0.5) == pytest.approx((0.48, 0.52))
 
 
+def test_a_comparison_is_turned_and_that_takes_effect(unpacked):
+    turned = {one.value: strength.steps(one.value) for one in strength.comparisons("leafpeek.builtin.status_bar")}
+    assert turned["0 >"] == ("0 >=",) and turned["0 >="] == ("0 >",)
+    found = next(one for one in strength.comparisons("leafpeek.engine.analysis") if one.name.endswith("in _scale") and one.value == "0 <")
+    loader = strength._Finder(found, "0 <=").find_spec(found.module).loader
+    assert loader.get_code(found.module) != strength._Finder(found, "0 <").find_spec(found.module).loader.get_code(found.module)
+
+
 def test_few_pictures_are_chosen_that_notice_every_change():
     chosen = strength._fewest({"a": ["one", "two"], "b": ["two"], "c": ["three"], "d": []})
     assert chosen == {"two": ["a", "b"], "three": ["c"]}
