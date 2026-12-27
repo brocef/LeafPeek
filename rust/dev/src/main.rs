@@ -151,7 +151,6 @@ fn run() -> Result<bool, String> {
         "plugins" => json_book::compare(one_file()?, "host-plugins", &plugins::answer, given.show, given.first),
         "mac" => mac::compare(one_file()?, given.show),
         "overlay" => overlay::compare(one_file()?, given.show, given.first),
-        "engine" => engine::compare(one_file()?, pictures()?, given.show, given.first),
         "host-books" => plugins::books::compare(one_file()?, given.show, given.first),
         "drive" => match given.files.as_slice() {
             [python, plugins, folder] => drive::serve(python, plugins, folder).map(|()| true),
