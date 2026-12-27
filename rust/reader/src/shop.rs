@@ -24,12 +24,12 @@ use crate::tables::templates;
 
 // Everything here is counted from the window's corner.
 /// The coin beside the mesos: its column and row.
-const COIN: (usize, usize) = (341, 64);
+pub(crate) const COIN: (usize, usize) = (341, 64);
 /// Where the mesos are.
-const TOTAL: Area = Area { top: 67, left: 360, height: 10, width: 88 };
+pub(crate) const TOTAL: Area = Area { top: 67, left: 360, height: 10, width: 88 };
 /// How many rows each side shows, how far apart they are, and where the first one's name is.
-const ROWS: usize = 6;
-const PITCH: usize = 40;
+pub(crate) const ROWS: usize = 6;
+pub(crate) const PITCH: usize = 40;
 const FIRST: usize = 131;
 /// The width of a row from its name to the end of its colour.
 const WIDTH: usize = 157;
@@ -38,16 +38,16 @@ const WIDTH: usize = 157;
 const SLOT_FIRST: usize = 126;
 const SLOT: usize = 36;
 
-const INK: [u8; 3] = [51; 3];
-const WHITE: [u8; 3] = [255; 3];
-const BLACK: [u8; 3] = [0; 3];
+pub(crate) const INK: [u8; 3] = [51; 3];
+pub(crate) const WHITE: [u8; 3] = [255; 3];
+pub(crate) const BLACK: [u8; 3] = [0; 3];
 /// Both lines of every row begin at this column of their place, before the first letter's own empty column.
 const ROW_PEN: i32 = 1;
 /// The fewest empty columns between a price and the M of "Mesos"; digits are closer together.
 const M_GAP: usize = 5;
 /// The colours behind the text, of a row and of a selected one.
-const PLAIN: [[u8; 3]; 1] = [[227, 217, 205]];
-const SELECTED: [[u8; 3]; 3] = [[41, 153, 231], [63, 171, 245], [51, 140, 214]];
+pub(crate) const PLAIN: [[u8; 3]; 1] = [[227, 217, 205]];
+pub(crate) const SELECTED: [[u8; 3]; 3] = [[41, 153, 231], [63, 171, 245], [51, 140, 214]];
 /// Where the black edge of the button "Rech." is in a row, and its colours, the second under the mouse.
 const BUTTON: usize = 127;
 const BUTTON_COLOURS: [[u8; 3]; 2] = [[28, 154, 216], [0, 162, 242]];
@@ -65,7 +65,7 @@ const COUNT_ROWS: usize = 2;
 
 // In a browser's pictures colours are near, not exact.
 /// The window's pixels within this of its colours are taken as those colours.
-const NEAR: u8 = 12;
+pub(crate) const NEAR: u8 = 12;
 /// Text is told by brightness there: the ink is 51 bright, the backgrounds at least 149.
 const INK_BELOW: f64 = 100.0;
 /// A pixel this near a background colour is background; so is one beside ink, which takes some of the ink's colour.

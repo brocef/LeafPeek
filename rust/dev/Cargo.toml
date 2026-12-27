@@ -10,9 +10,11 @@ workspace = true
 
 [dependencies]
 engine.workspace = true
+look.workspace = true
 files.workspace = true
 market = { path = "../market", package = "leafpeek-market", features = ["proof"] }
 miniz_oxide.workspace = true
+overlay.workspace = true
 plugin.workspace = true
 mac.workspace = true
 system.workspace = true
