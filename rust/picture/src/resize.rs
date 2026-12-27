@@ -6,11 +6,15 @@ use crate::{Grid, Pixels, View};
 /// (`_halved` in `engine/analysis.py`). A last odd row or column is left out. For blocks that start elsewhere, cut the picture first.
 pub fn halved<const N: usize>(picture: View<'_, N>) -> Pixels<N> {
     let (height, width) = (picture.height() / 2, picture.width() / 2);
+    // First the two rows added, then the neighbours in them: the compiler turns both loops into ones that take many values at once.
+    let mut sums = vec![[0_u16; N]; 2 * width];
     Pixels::by_rows(height, width, |row, into| {
-        let (above, below) = (picture.row(2 * row).as_chunks::<2>().0, picture.row(2 * row + 1).as_chunks::<2>().0);
-        for ((into, [a, b]), [c, d]) in into.iter_mut().zip(above).zip(below) {
-            for ((((mean, &a), &b), &c), &d) in into.iter_mut().zip(a).zip(b).zip(c).zip(d) {
-                *mean = ((u16::from(a) + u16::from(b) + u16::from(c) + u16::from(d) + 2) >> 2) as u8;
+        for ((sum, above), below) in sums.as_flattened_mut().iter_mut().zip(picture.row(2 * row).as_flattened()).zip(picture.row(2 * row + 1).as_flattened()) {
+            *sum = u16::from(*above) + u16::from(*below);
+        }
+        for (into, [left, right]) in into.iter_mut().zip(sums.as_chunks::<2>().0) {
+            for ((into, left), right) in into.iter_mut().zip(left).zip(right) {
+                *into = ((left + right + 2) >> 2) as u8;
             }
         }
     })
