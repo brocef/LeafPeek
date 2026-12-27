@@ -13,7 +13,7 @@ use types::{Fact, PlayerShop, PlayerShopRow, Reading, Unread, Value};
 
 use crate::kept;
 use crate::names::{FONT, item_name, shop_texts, with_capital_i};
-use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader};
+use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
 use crate::pointer;
 use crate::shop_bar;
 use crate::shop_rows::{self, Layout, Line, TextBox};
@@ -153,6 +153,10 @@ impl Panel for PlayerShopWindow {
     fn readers(&self) -> &'static [&'static dyn Reader] {
         &[&PlayerShopReader]
     }
+
+    fn values(&self) -> &'static [ValueDefinition] {
+        const { &[ValueDefinition::quiet(NAME)] }
+    }
 }
 
 struct PlayerShopReader;
@@ -170,9 +174,9 @@ impl Reader for PlayerShopReader {
         &[NAME]
     }
 
-    /// `Seen::refused` ends here: a reader has no way yet to pass on what is for the log alone.
     fn read(&self, area: View, context: &Context) -> Result<Vec<Reading>, Fault> {
         let seen = read_window(area, context)?;
+        context.refused.set(seen.refused);
         Ok(vec![Reading::of(Value::PlayerShop(seen.shop)).with_unread(seen.unread)])
     }
 }
