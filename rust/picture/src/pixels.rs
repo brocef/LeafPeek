@@ -50,6 +50,14 @@ impl<const N: usize> Pixels<N> {
         self.width
     }
 
+    /// One row to write in, or an empty one below the last.
+    pub fn row_mut(&mut self, row: usize) -> &mut [[u8; N]] {
+        if row >= self.height {
+            return &mut [];
+        }
+        self.values.get_mut(row * self.width..(row + 1) * self.width).unwrap_or(&mut [])
+    }
+
     pub fn view(&self) -> View<'_, N> {
         View { whole: self, area: Area { top: 0, left: 0, height: self.height, width: self.width } }
     }
@@ -117,5 +125,9 @@ mod tests {
         let written = Pixels::<1>::by_rows(2, 2, |row, into| into.iter_mut().enumerate().for_each(|(column, value)| *value = [(10 * row + column) as u8]));
         assert_eq!(Some(written), Pixels::<1>::new(2, 2, vec![[0], [1], [10], [11]]));
         assert_eq!(Pixels::<1>::by_rows(3, 0, |_, _| ()).height(), 3);
+        let mut changed = Pixels::<1>::by_rows(2, 2, |_, _| ());
+        changed.row_mut(1).fill([7]);
+        assert_eq!(changed.row_mut(2).len(), 0);
+        assert_eq!((changed.view().row(0), changed.view().row(1)), (&[[0], [0]][..], &[[7], [7]][..]));
     }
 }

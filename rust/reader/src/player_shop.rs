@@ -24,7 +24,7 @@ use crate::tables::templates;
 
 // Everything here is counted from the window's corner.
 /// The coin beside the mesos: its column and row.
-const COIN: (usize, usize) = (110, 132);
+pub(crate) const COIN: (usize, usize) = (110, 132);
 /// How many rows are visible, and how far apart they are.
 const ROWS: usize = 6;
 const PITCH: usize = 40;
@@ -66,11 +66,11 @@ const TEXT_GAP: usize = 7;
 /// A price line has letters up to this column at least.
 const PRICE_LEAST: usize = 76;
 /// The scroll bar between its arrows: its column, row, width and height; and the thumb's place at the bottom of the track.
-const TRACK: (usize, usize, usize, usize) = (204, 168, 25, 211);
+pub(crate) const TRACK: (usize, usize, usize, usize) = (204, 168, 25, 211);
 const SCROLL_END: usize = TRACK.3 - 25;
 /// The tops of its upper and its lower arrow, and their height.
-const ARROWS: (usize, usize) = (154, 380);
-const ARROW: usize = 13;
+pub(crate) const ARROWS: (usize, usize) = (154, 380);
+pub(crate) const ARROW: usize = 13;
 /// A row's ink and background.
 type Colours = ([u8; 3], [u8; 3]);
 const FOR_SALE: Colours = ([0; 3], [227, 217, 205]);
@@ -658,6 +658,21 @@ fn covered_price(before: View<1>, last: usize, context: &Context) -> Result<Opti
         }
     }
     Ok(None)
+}
+
+/// The name that this row of the window shows, with its capital I's put back, or None where there is none or it does not read. `window`: the shop's own part of the
+/// game's own picture. For learning letters. Follows `_row_line`, and what `_row_text` of `descriptions.py` gives it.
+pub(crate) fn name_in_row(window: View, row: usize, context: &Context) -> Result<Option<String>, Fault> {
+    let line = window.cut(Area { top: NAME_TOP + row * PITCH, left: TEXT_X, height: LINE, width: TEXT_WIDTH });
+    let look = if any(within(line, SOLD.1, 0).view()) { SOLD } else { FOR_SALE };
+    Ok(row_text(line, look, false, context)?.filter(|name| !name.is_empty()).and_then(|name| item_name(&name, None)))
+}
+
+/// Which of the window's rows holds this point, counted from the window's corner.
+pub(crate) fn row_at((x, y): (i64, i64)) -> Option<usize> {
+    let (left, top, width, height) = ROW_PLACE;
+    let (across, down) = (usize::try_from(x).ok()?.checked_sub(left)?, usize::try_from(y).ok()?.checked_sub(top)?);
+    (across < width && down % PITCH < height && down / PITCH < ROWS).then_some(down / PITCH)
 }
 
 /// A row's two lines as `row_text` gives them, a price without its covered end, and whether it is drawn as sold. Follows `_Texts`.

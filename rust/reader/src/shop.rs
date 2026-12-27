@@ -51,13 +51,13 @@ const SELECTED: [[u8; 3]; 3] = [[41, 153, 231], [63, 171, 245], [51, 140, 214]];
 /// Where the black edge of the button "Rech." is in a row, and its colours, the second under the mouse.
 const BUTTON: usize = 127;
 const BUTTON_COLOURS: [[u8; 3]; 2] = [[28, 154, 216], [0, 162, 242]];
-const TAB_ROW: usize = 97;
-const TABS: [(&str, usize); 4] = [("equip", 261), ("use", 311), ("setup", 351), ("etc", 396)];
+pub(crate) const TAB_ROW: usize = 97;
+pub(crate) const TABS: [(&str, usize); 4] = [("equip", 261), ("use", 311), ("setup", 351), ("etc", 396)];
 /// The two tabs of the left side: the stock, and what was sold.
-const ALL: usize = 26;
-const BUY_BACK: usize = 91;
-const CHOSEN: [u8; 3] = [129, 101, 234];
-const NOT_CHOSEN: [u8; 3] = [175, 172, 172];
+pub(crate) const ALL: usize = 26;
+pub(crate) const BUY_BACK: usize = 91;
+pub(crate) const CHOSEN: [u8; 3] = [129, 101, 234];
+pub(crate) const NOT_CHOSEN: [u8; 3] = [175, 172, 172];
 /// The part of a row's slot cut as the player shop cuts its slots, where the scroll tiers' pictures were measured.
 const TIER_CUT: Area = Area { top: 4, left: 0, height: 32, width: 32 };
 /// How many rows at the bottom of a scroll's part a count of two digits or more can cover.
@@ -287,6 +287,21 @@ fn dark_line(area: View, context: &Context) -> Result<Option<String>, Fault> {
         return Ok(None);
     }
     if any(ink.view()) { text_of(ink.view(), context) } else { Ok(Some(String::new())) }
+}
+
+/// The name that a row of this side shows at the first of its lines, or None where there is none or it does not read. `window`: the shop's own part of the game's own
+/// picture. For learning letters. Follows `_name_line`, and what `_row_text` of `descriptions.py` gives it.
+pub(crate) fn name_in_row(window: View, own: bool, row: usize, among: Option<Category>, context: &Context) -> Result<Option<String>, Fault> {
+    let left = if own { Side::Own } else { Side::Stock }.left();
+    let text = dark_line(window.cut(Area { top: FIRST + row * PITCH, left: left + TEXT.left, height: LINE_HEIGHT, width: WIDTH }), context)?;
+    Ok(text.filter(|text| !text.is_empty()).and_then(|text| item_name(&text, among)))
+}
+
+/// Which row of this side holds this point, counted from the window's corner. As `name_in_row`.
+pub(crate) fn row_at((x, y): (i64, i64), own: bool) -> Option<usize> {
+    let left = if own { Side::Own } else { Side::Stock }.left();
+    let (across, down) = (usize::try_from(x).ok()?.checked_sub(left)?, usize::try_from(y).ok()?.checked_sub(SLOT_FIRST)?);
+    (across < TEXT.left + WIDTH && down % PITCH < SLOT && down / PITCH < ROWS).then_some(down / PITCH)
 }
 
 /// The same for white text, which counts only on a selected row's colours. `area` has one more row of pixels above the text and one below it: they hold no

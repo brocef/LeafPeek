@@ -10,6 +10,7 @@ use picture::{Area, LetterSet, Pixels, View, every_other};
 use types::{Analysis, Place, ReadArea, Reading, Unread, UnreadPart, Values};
 
 use crate::change_channel::ChannelPanel;
+use crate::descriptions::DescriptionPanel;
 use crate::gain_messages::GainMessages;
 use crate::inventory::InventoryWindow;
 use crate::kept::Kept;
@@ -25,7 +26,8 @@ pub static PANELS: &[&dyn Panel] = &[&StatusBar, &ShopWindow];
 
 /// Every panel, in the order in which Python has their extensions (`BUILT_IN_EXTENSIONS`). The order counts: readers of one picture share what they
 /// found out.
-pub static ALL: &[&dyn Panel] = &[&StatusBar, &GainMessages, &ShopWindow, &PlayerShopWindow, &InventoryWindow, &Minimap, &ChannelPanel];
+
+pub static ALL: &[&dyn Panel] = &[&StatusBar, &GainMessages, &ShopWindow, &PlayerShopWindow, &InventoryWindow, &DescriptionPanel, &Minimap, &ChannelPanel];
 
 /// How a picture that was sent as differences was made: what its sender said of the interface's size, and which places of it were sent. Follows
 /// `Parts` in `leafpeek/frames/parts.py`.
@@ -208,7 +210,7 @@ fn as_sent_in_parts<'a>(pixels: &'a Pixels, parts: &Parts) -> Decided<'a> {
 }
 
 /// Follows `_locate`: a panel whose search breaks off is `failed`, and the others go on.
-fn locate(panel: &dyn Panel, context: &Context) -> Result<PanelPlace, NotFound> {
+pub(crate) fn locate(panel: &dyn Panel, context: &Context) -> Result<PanelPlace, NotFound> {
     catch_unwind(AssertUnwindSafe(|| panel.locate(context))).unwrap_or_else(|_| Err(NotFound::because(FAILED)))
 }
 

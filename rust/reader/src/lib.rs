@@ -5,6 +5,7 @@ pub mod before_play;
 pub mod cash_shop;
 pub mod change_channel;
 mod constants;
+pub mod descriptions;
 pub mod display_mode;
 mod exp_need;
 pub mod gain_messages;
@@ -21,6 +22,7 @@ pub mod scale;
 pub mod shop;
 pub mod shop_bar;
 pub mod shop_rows;
+pub mod showable;
 pub mod slots;
 pub mod status_bar;
 pub mod tables;
@@ -28,9 +30,13 @@ pub mod world_channel;
 
 /// Steps from inside the readers, for the comparison with Python only.
 pub mod proof {
+    pub use crate::before_play::book_scores;
+    pub use crate::cash_shop::shop_scores;
     pub use crate::constants::{Part, constant};
     pub use crate::scale::{exactly_doubled, spread};
     pub use crate::status_bar::{default_scales, drawn_badge};
+    pub use crate::tables::sha256::first_eight;
+    pub use crate::world_channel::red;
 }
 
 pub use analysis::{Asked, analyse, analyse_in_steps};

@@ -8,7 +8,7 @@ use picture::{Area, Finder, Mask, Pixels, ROUGH, View, marked};
 use types::{Inventory, Reading, Slot, Value};
 
 use crate::kept;
-use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader};
+use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
 use crate::pointer;
 use crate::shop::{DIGITS, number};
 use crate::slots;
@@ -75,6 +75,10 @@ impl Panel for InventoryWindow {
 
     fn readers(&self) -> &'static [&'static dyn Reader] {
         &[&InventoryReader, &InventoryPart]
+    }
+
+    fn values(&self) -> &'static [ValueDefinition] {
+        const { &[ValueDefinition::quiet(NAME), ValueDefinition::quiet(PART)] }
     }
 }
 
@@ -292,4 +296,77 @@ crate::constants::constants! {
     "inventory:NEAR_BAR" => NEAR_BAR,
     "inventory:NEAR_BAR_LIGHT" => NEAR_BAR_LIGHT,
     "inventory:NEAR" => NEAR,
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use picture::LetterSet;
+
+    use super::*;
+    use crate::tables::item_pictures::EMPTY;
+
+    /// A row of the tabs with these ones in this colour.
+    fn row(chosen: &[usize], colour: [u8; 3]) -> Pixels {
+        Pixels::by_rows(1, 174, |_, into| into.iter_mut().enumerate().for_each(|(column, pixel)| *pixel = if chosen.contains(&column) { colour } else { [240; 3] }))
+    }
+
+    #[test]
+    fn exactly_one_tab_must_be_chosen() {
+        for colour in MARKS {
+            assert_eq!(tab(row(&[104], colour).view(), false), Some("etc"));
+            assert_eq!(tab(row(&[5, 104], colour).view(), false), None);
+        }
+        assert_eq!(tab(row(&[], CHOSEN).view(), false), None);
+        let near = CHOSEN.map(|value| value + NEAR);
+        assert_eq!((tab(row(&[38], near).view(), true), tab(row(&[38], near).view(), false)), (Some("use"), None));
+    }
+
+    #[test]
+    fn a_name_that_several_items_of_the_tab_share_is_not_given() {
+        // Aquamarine and Sparkling Rock have the same picture, and both are in the tab "etc"
+        let slot = called(Slot::default(), "Aquamarine", Some("etc"), Some(3));
+        assert_eq!((slot.name, slot.count, slot.id), (None, Some(3), None));
+        assert!(slot.could_be.contains(&"Sparkling Rock".to_owned()) && slot.could_be.contains(&"Aquamarine".to_owned()), "{:?}", slot.could_be);
+        let slot = called(Slot { covered: Some(true), ..Slot::default() }, "Orange Potion", Some("use"), None);
+        assert_eq!((slot.name.as_deref(), slot.covered), (Some("Orange Potion"), None));
+        assert!(slot.id == Some(2_000_001) && slot.could_be.is_empty());
+        // An item with several ids gives none of them
+        assert_eq!(called(Slot::default(), "Red Potion", Some("use"), None).id, None);
+    }
+
+    #[test]
+    fn a_slot_is_empty_or_unknown_and_an_unknown_one_says_whether_it_is_covered() -> Result<(), Fault> {
+        let part = |colour: [u8; 3], at: usize| {
+            let inside = |row: usize, column: usize| (1..33).contains(&row) && (1..33).contains(&column);
+            Pixels::by_rows(34, 34, |row, into| {
+                into.iter_mut().enumerate().for_each(|(column, pixel)| {
+                    *pixel = if !inside(row, column) {
+                        slots::FRAME
+                    } else if (10..10 + at).contains(&row) && (10..10 + at).contains(&column) {
+                        colour
+                    } else {
+                        EMPTY
+                    };
+                });
+            })
+        };
+        let read = |part: &Pixels, over: Option<&Mask>| {
+            let context =
+                Context { browser: false, letters: LetterSet::Crossover, whole: part.view(), start: None, kept: None, pointer: &Cell::new(None), refused: &Cell::new(None) };
+            whole_slot(part.view(), (1, 1), Some("use"), over.map(Mask::view), &context)
+        };
+        assert!(read(&part(EMPTY, 0), None)?.empty);
+        let unknown = part([10, 200, 90], 12);
+        assert_eq!(read(&unknown, None)?, Slot { covered: Some(false), ..Slot::default() });
+        let hand = Mask::by_rows(34, 34, |row, into| into.iter_mut().skip(20).take(1).for_each(|pixel| *pixel = [u8::from(row == 20)]));
+        assert_eq!(read(&unknown, Some(&hand))?.covered, Some(true));
+        // Something that is no hand hides the frame on one side
+        let hidden = Pixels::by_rows(34, 34, |row, into| {
+            into.iter_mut().enumerate().for_each(|(column, pixel)| *pixel = if column == 33 { [90, 20, 20] } else { unknown.view().pixel(row, column).unwrap_or_default() })
+        });
+        assert_eq!(read(&hidden, None)?.covered, None);
+        Ok(())
+    }
 }

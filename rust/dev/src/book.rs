@@ -47,7 +47,7 @@ pub fn lines(file: &Path, kind: &str) -> Result<Vec<String>, String> {
 
 /// A book's first line, which must say that it is of this kind, and the others.
 fn opened(file: &Path, kind: &str) -> Result<(Value, Vec<String>), String> {
-    let text = std::fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))?;
+    let text = crate::gzip::text(file)?;
     let mut lines = text.lines().filter(|line| !line.trim().is_empty());
     let first: Value = serde_json::from_str(lines.next().unwrap_or_default()).map_err(|error| format!("the first line of the book: {error}"))?;
     if first.get("book").and_then(Value::as_str) != Some(kind) || first.get("format").and_then(Value::as_u64) != Some(1) {
