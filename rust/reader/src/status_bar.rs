@@ -44,8 +44,8 @@ fn expected_place(source: Source) -> (i64, i64) {
 /// The best match of a small picture in a piece of the picture, and where that is in the whole. None when the piece is too small for it.
 fn best_in(source: Source, small: &Pixels, (top, bottom): (i64, i64), (left, right): (i64, i64)) -> Option<(f64, PanelPlace)> {
     let piece = source.piece((top, bottom), (left, right));
-    let Best { score, top: down, left: across, .. } = best_match(piece.view(), small.view())?;
-    Some((f64::from(score), PanelPlace { x: left + across as i64, y: top + down as i64 }))
+    let Best { score, row, column } = best_match(piece.view(), small.view())?;
+    Some((f64::from(score), PanelPlace { x: left + column as i64, y: top + row as i64 }))
 }
 
 /// The label's best match within `NEAR` pixels of its place, seen from where the badge should be. Follows `_find`.
@@ -549,6 +549,9 @@ struct Name {
     folded: bool,
 }
 
+static NAME_TEXT: Name = Name { name: "name_text", produces: &["character_name"], folded: false };
+static NAME_FOLDED_TEXT: Name = Name { name: "name_folded_text", produces: &["character_name_folded"], folded: true };
+
 impl Reader for Name {
     fn name(&self) -> &'static str {
         self.name
@@ -581,6 +584,8 @@ fn at_most(values: &[&Value]) -> bool {
     matches!(values, [Value::Whole(value), Value::Whole(most)] if value <= most)
 }
 
+static READERS: [&dyn Reader; 7] = [&Level, &Exp, &HP_TEXT, &MP_TEXT, &NAME_TEXT, &NAME_FOLDED_TEXT, &Job];
+
 pub struct StatusBar;
 
 impl Panel for StatusBar {
@@ -593,15 +598,7 @@ impl Panel for StatusBar {
     }
 
     fn readers(&self) -> &'static [&'static dyn Reader] {
-        &[
-            &Level,
-            &Exp,
-            &HP_TEXT,
-            &MP_TEXT,
-            &Name { name: "name_text", produces: &["character_name"], folded: false },
-            &Name { name: "name_folded_text", produces: &["character_name_folded"], folded: true },
-            &Job,
-        ]
+        &READERS
     }
 
     /// Python has a check of the level and EXP too. In one picture it always agrees; its other parts compare pictures with each other.
