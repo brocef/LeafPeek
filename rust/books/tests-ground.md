@@ -51,6 +51,18 @@ cases of `tests/ui_parts/*.json`, which all stand in the book, but for those of 
 | `test_set_aside_reports_both_errors_when_a_move_cannot_be_undone`, `test_set_aside_without_…`, `test_a_move_without_os_link_…`, `test_an_attribute_error_from_os_link_itself_is_passed_on` | One move of a file is `Files::move_new`: `rust/files/` |
 | The other tests of the file | The host's part |
 
+The messages of `types::protocol::send` are f:message: Python's own code sends each of them there to a pretended program. The values in them are f:value, one of each kind that a reader gives.
+
+## tests/test_unread.py
+
+| Test | Where |
+|---|---|
+| `test_what_is_not_declared_is_left_out_and_loses_no_reading`, `test_what_is_no_list_of_parts_loses_no_reading`, `test_a_panel_s_odd_answer_loses_no_picture`, `test_a_reader_of_an_extension_that_declares_nothing_says_nothing` | Not needed for what does not fit the types, such as text of the game or no list. `types::rules::Reasons::allow` has a test; the engine does not ask it (`rust/types/src/rules.rs`) |
+| `test_a_declaration_that_says_nothing_certain_is_refused_when_it_is_made` | `types::rules`, `Reasons::fault` |
+| `test_two_readings_are_equal_whatever_they_say_of_unread_parts` | `types::readings`, a test of the same name |
+| `test_an_extension_can_be_a_key` | Not needed: nothing in Rust takes an extension as a key |
+| The other tests of the file | The readers' and the engine's parts |
+
 ## tests/test_showable.py
 
 "Book" is `showable.jsonl` with its pictures; "chance" are the pictures of `tools/answers_showable.py more`, whose places Rust gives as Python does. What the pieces in plain view are is `plain_view`'s part.
