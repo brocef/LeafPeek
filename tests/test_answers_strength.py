@@ -1,0 +1,66 @@
+"""How sharp the answer book is (tools/answers_strength.py), and the pictures at the readers' limits (tools/answer_limits.py)."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+
+import answer_limits  # noqa: E402
+import answers  # noqa: E402
+import answers_strength as strength  # noqa: E402
+
+LISTED = json.loads((answers.BOOKS / "limits.json").read_text(encoding="utf-8"))
+
+
+def number(module: str, name: str) -> strength.Number:
+    return next(one for one in strength.numbers(module) if one.name == name)
+
+
+@pytest.fixture(scope="module")
+def unpacked(tmp_path_factory) -> Path:
+    """Three pictures of the bar with Python's answers, as the tool hands them to its processes."""
+    folder, asked = tmp_path_factory.mktemp("asked"), []
+    for n in range(3):
+        pixels, browser, letters = answer_limits.picture("bar", n)
+        np.save(folder / f"{n}.npy", pixels)
+        asked.append(strength.Asked(str(n), f"{n}.npy", browser, letters, answers.said(pixels, browser, letters)))
+    (folder / "asked.json").write_text(json.dumps(asked), encoding="utf-8")
+    return folder
+
+
+def test_a_changed_number_takes_effect_and_the_right_one_changes_nothing(unpacked):
+    ink = number("leafpeek.builtin.status_bar", "INK")
+    assert strength.noticed(ink, ink.value, str(unpacked)) == []
+    assert strength.noticed(ink, 250, str(unpacked)) and strength.noticed(ink, 250, str(unpacked)) != ["crashed"]
+
+
+@pytest.mark.parametrize("module", strength.MODULES)
+def test_every_module_still_loads_with_a_number_changed_to_itself(unpacked, module):
+    """A module that did not load would look as if each of its changes were noticed."""
+    one = next(strength.numbers(module), None)
+    assert one is None or strength.noticed(one, one.value, str(unpacked)) == []
+
+
+def test_a_number_is_changed_a_step_each_way():
+    assert strength.steps(3) == (2, 4) and strength.steps(400) == (399, 401)
+    assert strength.steps(0.995) == pytest.approx((0.9925, 0.9975)) and strength.steps(0.5) == pytest.approx((0.48, 0.52))
+
+
+def test_few_pictures_are_chosen_that_notice_every_change():
+    chosen = strength._fewest({"a": ["one", "two"], "b": ["two"], "c": ["three"], "d": []})
+    assert chosen == {"two": ["a", "b"], "three": ["c"]}
+
+
+def test_the_pictures_at_limits_are_those_listed():
+    listed = {name: pixels for name, pixels in answer_limits.chosen(answers.BOOKS / "limits.json")}
+    folder = answers.BOOKS / "pictures"
+    assert len(listed) == len(LISTED) and listed.keys() == {path.stem for path in folder.glob("limit-*.png")}
+    for name in list(listed)[::10]:
+        assert np.array_equal(answers.pictures.read(folder / f"{name}.png"), listed[name]), name
