@@ -29,9 +29,13 @@ pub mod world_channel;
 
 /// Steps from inside the readers, for the comparison with Python only.
 pub mod proof {
+    pub use crate::before_play::book_scores;
+    pub use crate::cash_shop::shop_scores;
     pub use crate::constants::{Part, constant};
     pub use crate::scale::{exactly_doubled, spread};
     pub use crate::status_bar::{default_scales, drawn_badge};
+    pub use crate::tables::sha256::first_eight;
+    pub use crate::world_channel::red;
 }
 
 pub use analysis::{Asked, analyse, analyse_in_steps};

@@ -243,7 +243,7 @@ fn labels(game: View) -> Vec<usize> {
 }
 
 /// The pixels as red as the ring: not the orange of the channels' load bars, nor the pink of their empty ends. Follows `red`.
-pub(crate) fn red(piece: View) -> Mask {
+pub fn red(piece: View) -> Mask {
     marked(piece, |[blue, green, red]| (red.saturating_sub(*green) >= 70) & (*green < 100) & (*blue < 100))
 }
 
