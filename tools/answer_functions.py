@@ -3,7 +3,7 @@ small made arrays, with cases at their limits. `tools/answers.py functions` writ
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import cv2
@@ -13,7 +13,42 @@ from leafpeek.builtin import status_bar
 from leafpeek.engine import analysis
 from leafpeek.engine.colours import brightness, near, snapped
 
-Case = tuple[str, str, dict[str, Any], Any]  # the function, the case's name, its arguments, and its answer
+Case = tuple[str, str, dict[str, Any]]  # the function, the case's name, and its arguments
+
+# What each function of the book is in Python. Its arguments are the book's.
+ASKED: dict[str, Callable[..., Any]] = {
+    "grey": lambda pixels: cv2.cvtColor(pixels, cv2.COLOR_BGR2GRAY),
+    "halved": lambda pixels: analysis._halved(pixels, 0, 0),
+    "halved_from": analysis._halved,
+    "every_other": analysis._every_other,
+    "spread": analysis._spread,
+    "drawn_badge": status_bar.drawn_badge,
+    "resized": lambda pixels, width, height: cv2.resize(pixels, (width, height), interpolation=cv2.INTER_LINEAR),
+    "blurred": lambda pixels, sigma: cv2.GaussianBlur(pixels, (0, 0), sigma),
+    "matched": lambda large, small: cv2.matchTemplate(large, small, cv2.TM_CCOEFF_NORMED),
+    "correlated": lambda mask, part: cv2.matchTemplate(mask, part, cv2.TM_CCORR),
+    "percentile": lambda values, percent: float(np.percentile(values, percent)),
+    "median": lambda values: float(np.median(values)),
+    "mean": lambda values: float(values.mean()),  # NumPy adds in pairs of blocks, not one after the other
+    "brightness": lambda pixels: brightness(pixels),
+    "dilated": lambda mask, kernel: cv2.dilate(mask, kernel),
+    "near": lambda pixels, colours, limit: near(pixels, map(tuple, colours), limit),
+    "snapped": lambda pixels, colours, limit: snapped(pixels, map(tuple, colours), limit),
+}
+# OpenCV calculates these with other instructions on each kind of processor. How far the Mac and the PC were apart on 2026-12-27, for the same
+# input (the trial's spec, "Where OpenCV differs from itself"). All others are equal to the last bit.
+APART = {"resized": 1, "drawn_badge": 3, "matched": 0.00006, "correlated": 0.00003, "blurred": 0.00002}
+
+
+def same(function: str, one: Any, other: Any) -> bool:
+    """Whether two answers of this function count as the same."""
+    if not isinstance(one, np.ndarray):
+        return type(one) is type(other) and one == other
+    if (one.shape, one.dtype) != (other.shape, other.dtype):
+        return False
+    if function not in APART:
+        return one.tobytes() == other.tobytes()
+    return bool((np.abs(one.astype(np.float64) - other.astype(np.float64)) <= APART[function]).all())
 
 
 def _random(seed: int, *shape: int, low: int = 0, high: int = 256) -> np.ndarray:
@@ -28,7 +63,7 @@ def _steps(height: int, width: int) -> np.ndarray:
 def _grey() -> Iterator[Case]:
     for name, pixels in (("each value of each channel", np.concatenate([np.eye(3, dtype=np.uint8)[n][None, None] * np.arange(256, dtype=np.uint8)[:, None, None] for n in range(3)], 1)),
                          ("all equal", np.arange(256, dtype=np.uint8)[:, None, None].repeat(3, 2)), ("by chance", _random(1, 40, 53, 3)), ("one pixel", _random(2, 1, 1, 3))):
-        yield "grey", name, {"pixels": pixels}, cv2.cvtColor(pixels, cv2.COLOR_BGR2GRAY)
+        yield "grey", name, {"pixels": pixels}
 
 
 def _halving() -> Iterator[Case]:
@@ -36,11 +71,11 @@ def _halving() -> Iterator[Case]:
     for name, pixels in (("quarters", ties), ("steps", _steps(12, 18)), ("by chance", _random(3, 22, 38, 3)), ("wide", _random(4, 6, 134, 3)), ("one block", _random(5, 2, 2, 3)),
                          ("odd sides", _random(6, 9, 13, 3))):
         if not (pixels.shape[0] % 2 or pixels.shape[1] % 2):
-            yield "halved", name, {"pixels": pixels}, analysis._halved(pixels, 0, 0)
+            yield "halved", name, {"pixels": pixels}
         for down, across in analysis.STARTS:
             if min(pixels.shape[0] - down, pixels.shape[1] - across) >= 2:
-                yield "halved_from", f"{name} {down} {across}", {"pixels": pixels, "down": down, "across": across}, analysis._halved(pixels, down, across)
-        yield "every_other", name, {"pixels": pixels}, analysis._every_other(pixels)
+                yield "halved_from", f"{name} {down} {across}", {"pixels": pixels, "down": down, "across": across}
+        yield "every_other", name, {"pixels": pixels}
 
 
 def _doubles() -> Iterator[Case]:
@@ -48,7 +83,7 @@ def _doubles() -> Iterator[Case]:
     for name, pixels in (("doubled", twice), ("by chance", _random(8, 32, 42, 3))):
         for down, across in analysis.STARTS:
             for top, left in ((0, 0), (12, 9), (40, 70)):
-                yield "spread", f"{name} {top} {left} {down} {across}", {"pixels": pixels, "top": top, "left": left, "down": down, "across": across}, analysis._spread(pixels, top, left, down, across)
+                yield "spread", f"{name} {top} {left} {down} {across}", {"pixels": pixels, "top": top, "left": left, "down": down, "across": across}
 
 
 def scales() -> list[float]:
@@ -60,24 +95,24 @@ def _smooth() -> Iterator[Case]:
     badge = status_bar._label("lv")
     for n, scale in enumerate(scales()):
         for filtered in (False, True):
-            yield "drawn_badge", f"{scale} {filtered}", {"scale": scale, "filtered": filtered}, status_bar.drawn_badge(scale, filtered)
+            yield "drawn_badge", f"{scale} {filtered}", {"scale": scale, "filtered": filtered}
         if n % 6:  # the steps apart only for some: the numbers with fractions take much room
             continue
         size = max(1, round(badge.shape[1] * scale)), max(1, round(badge.shape[0] * scale))
         larger = cv2.resize(badge, size, interpolation=cv2.INTER_LINEAR)
-        yield "resized", f"badge {scale}", {"pixels": badge, "width": size[0], "height": size[1]}, larger
+        yield "resized", f"badge {scale}", {"pixels": badge, "width": size[0], "height": size[1]}
         smooth = larger.astype(np.float32)
-        yield "blurred", f"badge {scale}", {"pixels": smooth, "sigma": 0.55 * scale}, cv2.GaussianBlur(smooth, (0, 0), 0.55 * scale)
+        yield "blurred", f"badge {scale}", {"pixels": smooth, "sigma": 0.55 * scale}
     for name, pixels, (width, height) in (("up", _random(9, 7, 11, 3), (19, 12)), ("down", _random(10, 21, 17, 3), (9, 13)), ("same", _random(11, 5, 6, 3), (6, 5)),
                                           ("from one pixel", _random(12, 1, 1, 3), (4, 3)), ("steps", _steps(9, 9), (31, 31))):
-        yield "resized", name, {"pixels": pixels, "width": width, "height": height}, cv2.resize(pixels, (width, height), interpolation=cv2.INTER_LINEAR)
+        yield "resized", name, {"pixels": pixels, "width": width, "height": height}
     for sigma in (0.3, 0.55, 1.1, 2.75):  # the last is wider than the picture
         pixels = _random(13, 6, 9, 3).astype(np.float32)
-        yield "blurred", f"small {sigma}", {"pixels": pixels, "sigma": sigma}, cv2.GaussianBlur(pixels, (0, 0), sigma)
+        yield "blurred", f"small {sigma}", {"pixels": pixels, "sigma": sigma}
 
 
 def _matched(name: str, pixels: np.ndarray, label: np.ndarray) -> Case:
-    return "matched", name, {"large": pixels, "small": label}, cv2.matchTemplate(pixels, label, cv2.TM_CCOEFF_NORMED)
+    return "matched", name, {"large": pixels, "small": label}
 
 
 def _matching() -> Iterator[Case]:
@@ -106,7 +141,7 @@ def _matching() -> Iterator[Case]:
             yield _matched(f"a larger badge {scale}", wide, drawn)
     for n in range(3):
         mask, part = _random(20 + n, 50, 60, high=2), _random(30 + n, 32, 32, high=2)
-        yield "correlated", f"masks {n}", {"mask": mask, "part": part}, cv2.matchTemplate(mask, part, cv2.TM_CCORR)
+        yield "correlated", f"masks {n}", {"mask": mask, "part": part}
 
 
 def _numbers() -> Iterator[Case]:
@@ -115,17 +150,17 @@ def _numbers() -> Iterator[Case]:
         for name, values in (("whole", _random(size, size)), ("real", np.random.default_rng(size).random(size) * 255)):
             given = values.astype(np.float64)
             for per_cent in (0, 5, 10, 50, 99.9, 100):
-                assert (answer := float(np.percentile(given, per_cent))) == float(np.percentile(values, per_cent))
-                yield "percentile", f"{name} {size} {per_cent}", {"values": given, "percent": float(per_cent)}, answer
+                assert np.percentile(given, per_cent) == np.percentile(values, per_cent)
+                yield "percentile", f"{name} {size} {per_cent}", {"values": given, "percent": float(per_cent)}
             assert np.median(given) == np.median(values) and given.mean() == values.mean()
-            yield "median", f"{name} {size}", {"values": given}, float(np.median(given))
-            yield "mean", f"{name} {size}", {"values": given}, float(given.mean())  # NumPy adds in pairs of blocks, not one after the other
+            yield "median", f"{name} {size}", {"values": given}
+            yield "mean", f"{name} {size}", {"values": given}
     for name, pixels in (("greys", np.arange(256, dtype=np.uint8)[:, None, None].repeat(3, 2)), ("by chance", _random(40, 20, 31, 3)), ("steps", _steps(16, 16))):
-        yield "brightness", name, {"pixels": pixels}, brightness(pixels)
+        yield "brightness", name, {"pixels": pixels}
     for name, kernel in (("square", np.ones((3, 3), np.uint8)), ("wide", np.ones((3, 5), np.uint8)), ("cross", status_bar.BESIDE)):
         mask = (np.random.default_rng(41).random((14, 23)) < 0.08).astype(np.uint8)
         mask[0, 0] = mask[-1, -1] = 1
-        yield "dilated", name, {"mask": mask, "kernel": kernel}, cv2.dilate(mask, kernel)
+        yield "dilated", name, {"mask": mask, "kernel": kernel}
 
 
 def _colours() -> Iterator[Case]:
@@ -139,8 +174,8 @@ def _colours() -> Iterator[Case]:
     for name, area, palette in (("around", around, colours), ("a small area", around[:6, :7], colours), ("between two", between, pairs), ("between two, small", between[:5, :5], pairs),
                                 ("one colour", around, colours[:1]), ("one colour, small", around[:6, :7], colours[:1]), ("one colour twice", between, [pairs[0], pairs[0]])):
         for limit in (0, 5, 12, 16):
-            yield "near", f"{name} {limit}", {"pixels": area, "colours": palette, "limit": limit}, near(area, palette, limit)
-            yield "snapped", f"{name} {limit}", {"pixels": area, "colours": palette, "limit": limit}, snapped(area, palette, limit)
+            yield "near", f"{name} {limit}", {"pixels": area, "colours": palette, "limit": limit}
+            yield "snapped", f"{name} {limit}", {"pixels": area, "colours": palette, "limit": limit}
 
 
 def cases() -> Iterator[Case]:
