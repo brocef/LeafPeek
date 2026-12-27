@@ -24,6 +24,8 @@ import json
 import sys
 import tempfile
 from collections.abc import Iterable, Iterator
+from dataclasses import asdict
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +53,7 @@ in_order()
 
 from answers_tracker_evenings import bag_evening, plugin_evening  # noqa: E402
 
+from leafpeek.host.plugins import plain  # noqa: E402
 from leafpeek.plugins.progression_tracker.bag import EMPTY, SLOTS, Bag, Thing  # noqa: E402
 from leafpeek.plugins.progression_tracker.main import Tracker  # noqa: E402
 
@@ -192,6 +195,8 @@ def tracker(web: bool, files: dict[str, str], steps: list[list[Any]]) -> list[di
 
 def flat(drawing: dict[str, Any]) -> dict[str, Any]:
     """A drawing with each part, and each value of the data, under a key of its own."""
+    # A Mac says this of a folder that is to be removed as a file. In a browser, in Linux and in Rust's files in memory it is the same as for other calls
+    drawing = json.loads(json.dumps(drawing).replace("could not save the session: Operation not permitted", "could not save the session: Is a directory"))
     assert drawing["type"] == "draw" and drawing["shapes"] == [] and drawing.keys() == {"type", "shapes", "panel", "overview", "data"}
     parts = {f"{place} {i}": part for place in ("panel", "overview") for i, part in enumerate(drawing[place])}
     return parts | ({} if drawing["data"] is None else {f"data {key}": value for key, value in drawing["data"].items()})
@@ -265,6 +270,104 @@ class Recorder:
         self.test = item.name
 
 
+class PluginRecorder:
+    """Writes down what the tests do with a `Tracker`, as the messages that a host would have sent."""
+
+    CLICKS = {"start": "Start session", "clear": "Clear", "pause": "Pause", "resume": "Resume", "end": "End", "finish": "Finish", "not_now": "Not now"}
+
+    def __init__(self) -> None:
+        self.found: list[tuple[str, dict[str, Any]]] = []
+        self.test, self.inside = "", False
+
+    def pytest_runtest_setup(self, item) -> None:
+        self.test = item.name
+
+    def files(self, tracker: Any) -> None:
+        """What the test itself did in the folder since the last call."""
+        now = files_of(tracker.folder)
+        for name in tracker.files.keys() | now.keys():
+            before, text = tracker.files.get(name, ""), now.get(name, "")
+            if name in now and text is None and (name not in tracker.files or before is not None):
+                tracker.steps.append(["folder", name, True])
+            elif name in tracker.files and before is None and text is not None:
+                tracker.steps.append(["folder", name, False])
+            if name in now and text is not None and (name not in tracker.files or before != text) or name in tracker.files and name not in now and before is not None:
+                tracker.steps.append(["file", name, now.get(name)])
+
+    @contextlib.contextmanager
+    def tracker(self) -> Iterator[None]:
+        kept = {name: getattr(Tracker, name) for name in ("open", "rows", "add", "close", *self.CLICKS)}
+
+        def message(tracker: Any, name: str, given: tuple[Any, ...]) -> None:
+            if name == "open":
+                tracker.steps, tracker.told, tracker.files = [["hello", {}]], {}, {}
+                self.found.append((self.test, {"web": False, "files": {file: text for file, text in files_of(given[0]).items() if text is not None}, "steps": tracker.steps}))
+                return
+            self.files(tracker)
+            if name in self.CLICKS:
+                tracker.steps.append(["click", self.CLICKS[name]])
+            elif name == "close":
+                tracker.steps.append(["goodbye"])
+            elif name == "add":
+                event = given[0]
+                tracker.steps.append(["event", {"kind": event.kind, "stint": event.stint, "time": event.time, "sequence": event.sequence, "data": plain(event.data)}])
+            else:
+                state, settings = given[0], dict(given[1]) if len(given) > 1 else {}
+                if settings != tracker.told:
+                    tracker.told = settings
+                    tracker.steps.append(["settings", settings])
+                values = {n: {"value": plain(v.value), "read_at": v.read_at, "visible": v.visible} for n, v in state.values.items()}
+                tracker.steps.append(["state", {"time": state.time, "values": values, "areas": {n: asdict(a) for n, a in state.areas.items()}, "scale": state.scale,
+                                                "text_size": state.text_size, "picture_time": state.picture_time, "new_picture_time": state.new_picture_time}])
+
+        def recorded(name: str) -> Any:
+            def called(tracker, *given, **named):
+                if self.inside or name != "open" and not hasattr(tracker, "steps"):
+                    return kept[name](tracker, *given, **named)
+                self.inside = True
+                try:
+                    message(tracker, name, (*given, *named.values()))
+                    return kept[name](tracker, *given, **named)
+                finally:
+                    self.inside = False
+                    if tracker.folder is not None:
+                        tracker.files = files_of(tracker.folder)
+            return called
+
+        for name in kept:
+            setattr(Tracker, name, recorded(name))
+        try:
+            yield
+        finally:
+            for name, function in kept.items():
+                setattr(Tracker, name, function)
+
+
+def from_the_tracker_tests(most: int) -> Iterator[Case]:
+    """What the tests of the whole tracker do, but for sequences of more than `most` steps. A sequence in which the plugin itself fails, as with a state that
+    no host sends, is left out."""
+    import pytest
+
+    recorder, tests = PluginRecorder(), ROOT / "tests"
+    with recorder.tracker(), contextlib.redirect_stdout(sys.stderr):
+        pytest.main(["-q", "-n", "0", "-p", "no:cacheprovider", "--no-header", *(str(tests / f"test_progression_{name}.py") for name in ("tracker", "looks", "asking", "away", "overview", "evening", "counts"))],
+                    plugins=[recorder])
+    said: set[str] = set()
+    for test, given in recorder.found:
+        if not 1 < len(given["steps"]) <= most:
+            continue
+        case = as_changes(given)
+        key = json.dumps(case, sort_keys=True)
+        try:
+            tracker(**case)
+        except Exception as error:
+            print(f"left out: {test}: {type(error).__name__} {str(error)[:300]}", file=sys.stderr)
+            continue
+        if key not in said:
+            said.add(key)
+            yield "tracker", test, case
+
+
 def from_the_tests(most: int) -> Iterator[Case]:
     """What tests/test_progression_bag.py does, but for sequences of more than `most` steps."""
     import pytest
@@ -296,6 +399,7 @@ def many(first: int, seeds: int, steps: int) -> Iterator[Case]:
 
 def book() -> Iterator[Case]:
     yield from from_the_tests(200)
+    yield from from_the_tracker_tests(200)
     yield from many(0, 12, 400)
 
 
@@ -314,7 +418,7 @@ def main() -> int:
     if given.what != "write" and given.file is None:
         parser.error("name the file to write")
     file = BOOK if given.what == "write" else given.file
-    cases = {"write": book, "tests": lambda: from_the_tests(10**9), "many": lambda: many(given.first, given.seeds, given.steps)}[given.what]()
+    cases = {"write": book, "tests": lambda: chain(from_the_tests(10**9), from_the_tracker_tests(10**9)), "many": lambda: many(given.first, given.seeds, given.steps)}[given.what]()
     print(f"{write(file, lines(cases))} sequences, {file.stat().st_size / 1e6:.2f} MB")
     return 0
 

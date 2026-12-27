@@ -1,9 +1,9 @@
 //! What was gained while a session ran. Follows `Session` in `main.py`; the items are in `things`.
 //! Times are the host's, as in an event.
 
+use helpers::Stretches;
 use helpers::presence::{Presence, Silence};
 use helpers::rates::RateTracker;
-use helpers::Stretches;
 use types::protocol::{Current, Event, State};
 use types::{Json, Object};
 
@@ -62,7 +62,7 @@ impl Session {
             mesos: 0,
             lost: 0,
             fall: (None, 0),
-            things: Things::new(),
+            things: Things::default(),
             exp_rate: RateTracker::default(),
             meso_rate: RateTracker::default(),
             running_since: None,

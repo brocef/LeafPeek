@@ -31,7 +31,7 @@ type Others = BTreeMap<(String, Name), i64>;
 /// What an answer of `counts` was made from.
 type MadeFrom = (Vec<u64>, Others);
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Things {
     pub bags: Bags,
     pub looks: Looks,
@@ -46,10 +46,6 @@ pub struct Things {
 }
 
 impl Things {
-    pub fn new() -> Self {
-        Self { bags: Bags::new(), looks: Looks::new(), others: BTreeMap::new(), order: BTreeMap::new(), counted: None, kept_looks: false, ids: BTreeMap::new() }
-    }
-
     fn came(&mut self, name: &Name) {
         let next = self.order.len();
         self.order.entry(name.clone()).or_insert(next);

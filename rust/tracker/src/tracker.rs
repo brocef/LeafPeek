@@ -8,7 +8,7 @@ use files::{Files, as_text, reason};
 use plugin::protocol::{Current, Event, State};
 use types::{Json, Object};
 
-use crate::looks::{ends};
+use crate::looks::ends;
 use crate::session::Session;
 
 const SAVE_EVERY: f64 = 10.0; // seconds

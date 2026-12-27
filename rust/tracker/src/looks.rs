@@ -21,11 +21,13 @@ pub const TABS: [&str; 3] = ["equip", "use", "etc"];
 #[derive(Debug, Clone)]
 pub struct Bags([Bag; 3]);
 
-impl Bags {
-    pub fn new() -> Self {
+impl Default for Bags {
+    fn default() -> Self {
         Self(TABS.map(|tab| Bag::new(tab, 0.0)))
     }
+}
 
+impl Bags {
     /// Each with its tab, in the order of `TABS`.
     pub fn iter(&self) -> impl Iterator<Item = (&'static str, &Bag)> {
         TABS.into_iter().zip(&self.0)
@@ -85,11 +87,13 @@ pub struct Looks {
     unsure: Option<(Unsure, f64)>,
 }
 
-impl Looks {
-    pub fn new() -> Self {
+impl Default for Looks {
+    fn default() -> Self {
         Self { taken: None, shop_seen: f64::NEG_INFINITY, unsure: None }
     }
+}
 
+impl Looks {
     pub fn shop_open(&self, now: f64) -> bool {
         now - self.shop_seen <= STILL_OPEN
     }
