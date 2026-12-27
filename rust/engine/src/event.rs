@@ -32,6 +32,7 @@ pub enum Datum {
     Size(i64, i64),
     /// Values of the game that are accepted together. None is one that is not known.
     Values(Vec<(&'static str, Option<Value>)>),
+    Numbers(Vec<i64>),
     /// How many of each, such as dropped events by their kind.
     Counts(Vec<(&'static str, i64)>),
 }
@@ -51,6 +52,12 @@ impl From<i64> for Datum {
 impl From<f64> for Datum {
     fn from(value: f64) -> Self {
         Self::Fraction(value)
+    }
+}
+
+impl From<Vec<i64>> for Datum {
+    fn from(value: Vec<i64>) -> Self {
+        Self::Numbers(value)
     }
 }
 
