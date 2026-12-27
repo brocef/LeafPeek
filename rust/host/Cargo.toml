@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 files.workspace = true
+plugin.workspace = true
 python.workspace = true
 system.workspace = true
 types.workspace = true
