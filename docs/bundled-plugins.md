@@ -77,6 +77,7 @@ Each of these can be hidden: open Settings on the game, choose the Market Analyz
 
 Its card on the game says how much is recorded, `85 shop visits, 426 listings kept`, and in another player's shop how many deals there are: `ShopSeven's shop: 2 good and 2 bad deals`.
 Only the rows on screen are counted, so the numbers change when you scroll the list. `Until it stops: 85 visits, 426 listings` means that the records' file could not be opened: what is recorded now is lost when the Market Analyzer stops.
+While another program holds that file, at the start or later, the panel says that the records cannot be read or a shop visit is not saved yet. Nothing is lost if the file is free again before LeafPeek stops: LeafPeek tries every 10 seconds and saves what it saw meanwhile.
 
 Its card on the web page's Overview lists the rows of the open shop that are in sight, in the shop's order, each with its percent and its price for one. Only a price that reaches your good or bad deal setting is green or red there,
 `hover` stands where a row still waits for your mouse, and a violet row is covered now and shown as it was last read.
@@ -95,7 +96,7 @@ Below the list are the newest listings.
 
 ## Party Quester
 
-Shows how many of a party quest's items you hold, and how old that number is. It is off until you turn it on, since the counts of the rest of your party are still missing.
+Shows how many of a party quest's items you hold, and how old that number is. On https://leafpeek.app it also shows the numbers of your party ("Your party", below).
 
 | Party quest | Where its card appears | What it counts |
 |---|---|---|
@@ -118,4 +119,29 @@ Then its number is read as long as the tab is open. With the inventory closed, t
 **Type the number** on Party Quester's own page when it does not read: from a browser with the game at normal size, and for Coupon and Pass, whose pictures do not come with LeafPeek. `leafpeek run` learns those two when you point at them; the website does not.
 "I have none", on the card and on the page, is the same as typing 0. The next number that is read takes the place of the typed one.
 
-**The numbers are forgotten** when you leave the quest, change the character or stop LeafPeek. Nothing is saved or sent.
+**The numbers are forgotten** when you leave the quest, change the character or stop LeafPeek. Nothing is saved, and nothing is sent unless you are in a party.
+
+### Your party
+
+**On https://leafpeek.app** up to 4 players see each other's numbers, on the game and on Party Quester's page. `leafpeek run` shows your own count alone, since it passes nothing between players.
+
+1. One player opens Party Quester's page and presses **Make a party**. The page shows a code, such as `K7QM-3XWD`.
+2. The others type the code there and press **Join**. Your party sees the name in the field, which you can change before, and how many of the items you hold.
+3. A new number is seen by the others within about 30 seconds.
+
+| Member | Glowing Dust |
+|---|---|
+| Ann | at least 12 |
+| Ben | 9, 2 min ago |
+| Cem | 0 |
+| Dan | 4, typed 30 s ago |
+
+Total Glowing Dust: at least 25, not all of it new
+
+- **The total stands alone** only when each member has a number that is at most 60 seconds old. "At least" means that on some member's own card "Another item looks the same". Passes have a total too, and Coupons none, since each player needs another number of them.
+- **After you hand items over,** press **I have none**. By itself LeafPeek seldom reads a 0. Until then the others see "no number yet", and the same items can count twice. In The Dimlit Path the card says so while two members have some.
+- **On the game the party comes first.** In Kerning City what the card asks you to do can stand behind "N more" below it, and your numbers can be typed on Party Quester's page.
+- **A party ends** after 90 minutes, or when the last member leaves. Whoever made it can close joining. If your page is silent for 15 minutes, you are out and can join again.
+- **When the game ends or its window closes,** share it again within 15 minutes, and you are still in.
+- **A number is what each player's LeafPeek says.** Nobody can check it.
+- **It is free for all, and small:** the site has room for about 7 parties a day. When that is used up the page says so, and your own count goes on.

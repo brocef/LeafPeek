@@ -100,6 +100,7 @@ SENTENCES = [
     ([part("name", "letters_unread", box=2)], "The name of the worn item does not read.", "", ""),
     ([part("name", "several_texts", box=1)], "The name of the item does not read for certain.", "", "The item's name does not read for certain"),
     ([part("name", "wrong_colour", box=1)], "The name of the item does not read for certain.", "", "The item's name does not read for certain"),
+    ([part("name", "end_hidden", box=1)], "Something right after the name of the item may hide more of it, so the name is not taken.", "", "More of the item's name may be hidden"),
     ([part("name", "no_such_item", box=1)], "The name of the item, as read, is not in LeafPeek's list.", "", "The item's name is not in LeafPeek's list"),
     ([KNOCKBACK], "“Knockback Chance” of the item does not read.", "", "“Knockback Chance” does not read"),
     ([KNOCKBACK, part("stat", "change_unread", box=1, line=1, stat="STR")], "“Knockback Chance” and “STR” of the item do not read.", "", "2 lines of the item's stats do not read"),
@@ -595,7 +596,7 @@ def test_the_host_refuses_a_mark_that_is_wrong_and_never_quotes_it(wrong):
 def test_the_view_has_it_while_pictures_come_and_names_only_plugins_that_run(monkeypatch, tmp_path):
     host, view = with_quests(monkeypatch, tmp_path)
     first, second, *others = [one for one in host._plugins.all if one.on]
-    assert [one.manifest.name for one in host._plugins.all if not one.on] == ["party_quester"]  # off until it is turned on
+    assert all(one.on for one in host._plugins.all)
     second.on = False
     host._now.entries, asked = lambda telling: asked.append(telling) or [], []
     assert host.view()["now"] == [] and asked[0].keys() == {one.manifest.name for one in (first, *others)}

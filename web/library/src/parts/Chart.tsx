@@ -1,7 +1,7 @@
 "use client";
 // A line chart in SVG, with no chart library: lines and dots in their tones, the band shaded, references as lines, ranges as
 // buttons (choosing one sends nothing, and the choice is kept across views), points and references beyond `clip` at the edge
-// with ▲ or ▼, a legend with each series' mark, and the nearest point's time and value on hover and on keyboard focus.
+// with ▲ or ▼, a legend with each series' mark or dot, and the nearest point's time and value on hover and on keyboard focus.
 // The chart's own tone is shown on its title, or by its sign alone where it has none.
 //
 // Sizes are pixels at any width of the window: places across are shares of the plot's width (0 to 100, written as %), and only the
@@ -20,6 +20,8 @@ const EDGE = 12;
 const SIDE = 8;
 /** The room between the plot and its names, where a short line joins each to its own. */
 const LEADER = 20;
+/** The radius of a dot that has no mark, in the plot and in the legend. */
+const DOT = 4;
 const NOTHING = "Nothing in this range";
 
 /** What is drawn in here stretches to the plot's width; its strokes keep their thickness (styles.css). */
@@ -118,7 +120,7 @@ export function Chart({ part }: { part: ReadChart }) {
                         </text>
                       ) : s.style === "dots" && mark ? (
                         <text x={`${p.x}%`} y={p.y} textAnchor="middle" dominantBaseline="middle">{mark}</text>
-                      ) : s.style === "dots" ? <circle cx={`${p.x}%`} cy={p.y} r={4} /> : null}
+                      ) : s.style === "dots" ? <circle cx={`${p.x}%`} cy={p.y} r={DOT} /> : null}
                     </g>
                   ))}
                 </g>
@@ -150,7 +152,9 @@ export function Chart({ part }: { part: ReadChart }) {
           const mark = markOf(look, s.tone, s.mark);
           return (
             <li key={series} className={toneClasses(s.tone)}>
-              {mark && <span className="lp-mark">{mark}</span>}
+              {mark ? <span className="lp-mark">{mark}</span> : s.style === "dots" && (
+                <svg className="lp-legend-dot" width={2 * DOT} height={2 * DOT} aria-hidden="true"><circle cx={DOT} cy={DOT} r={DOT} /></svg>
+              )}
               <span className="lp-legend-name">{s.name}</span>
             </li>
           );

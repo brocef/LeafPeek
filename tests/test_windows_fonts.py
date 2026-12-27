@@ -313,6 +313,7 @@ def test_a_title_with_touching_letters_reads_with_the_windows_letters():
     ("victoria-road-remains-cliff", ("Victoria Road", "Remains <Cliff>")), ("hidden-street-free-market-10", ("Hidden Street", "Free Market <10>")),
     ("hidden-street-happyville", ("Hidden Street", "Happyville")),
     *((f"hidden-street-free-market-{n}", ("Hidden Street", f"Free Market <{n}>")) for n in (3, 4, 5, 6, 7, 9, 18)),
+    ("victoria-road-the-forest-of-wisdom", ("Victoria Road", "The Forest of Wisdom")),
     ("victoria-road-henesys", ("Victoria Road", "Henesys")), ("victoria-road-excavation-site-i", ("Victoria Road", "Excavation Site I")),
     ("kerning-city-subway-line-1-area-1", ("Kerning City Subway", "Line 1 <Area 1>")),
     ("victoria-road-tree-dungeon-forest-up-north-vi", ("Victoria Road", "Tree Dungeon, Forest Up North VI"))])
@@ -351,7 +352,7 @@ def as_windows_draws(font, text, letter_gap, space_gap):
     return ink[:, :at], touching
 
 
-@pytest.mark.parametrize("which, least, touch", [("street", 11, 0), ("name", 228, 5)])
+@pytest.mark.parametrize("which, least, touch", [("street", 11, 0), ("name", 229, 5)])
 def test_every_title_in_the_windows_letters_reads_as_itself_alone(which, least, touch):
     """A wrong map is worse than none. Each street and name that the letters can write, at every gap seen between letters and between words. One whose
     letters touch where no entry holds the pair, such as the y and w of Sleepywood, reads as nothing."""

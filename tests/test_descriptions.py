@@ -18,11 +18,18 @@ from fakes import hand, pasted
 MAIN = "auto-session-20261204-105026"
 
 
+def in_a_box(pixels, x, y, width=d.NARROWEST):
+    """The box round a name's rows: as the game's, about 0.3 of what is behind it and a dark blue."""
+    box = pixels[y - d.ABOVE_NAME:y + d.NAME_HEIGHT + 3, x:x + width]
+    box[:] = 0.3 * box + np.array((55, 8, 8))
+
+
 def picture(*names, at=(300, 200), seed=1):
-    """Descriptions with a name each, side by side, over scenery that shows through."""
+    """Descriptions with a name each, side by side, over scenery that shows through their boxes."""
     pixels = np.random.default_rng(seed).integers(0, 120, (720, 1280, 3), np.uint8)
     for i, (name, colour) in enumerate(names):
         x, y = at[0] + 238 * i, at[1]
+        in_a_box(pixels, x, y)
         dot = np.array([[abs(c - 2) + abs(r - 2) <= 2 for c in range(5)] for r in range(5)])
         pixels[y + 2:y + 7, x + 3:x + 8][dot] = d.DOT
         ink = d._bold(14).draw(name, 220, start=0)
@@ -59,11 +66,12 @@ def test_a_name_ends_at_the_border_of_a_box_wider_than_usual():
     name = "One-Handed Axe Attack Scroll: Intermediate"
     pixels = picture()  # the scenery alone: `picture` draws a name in 220 columns, too few for this one
     x, y = 300, 200
-    pixels[y + 2:y + 7, x + 3:x + 8][d.DOT_SHAPE] = d.DOT
     ink = d._bold(14).draw(name, 400, start=0)
-    pixels[y:y + ink.shape[0], x + d.NAME:x + d.NAME + 400][ink] = d.WHITE
     border = d.NAME + int(np.flatnonzero(ink.any(axis=0))[-1]) + 10  # 9 empty columns after the name's last
     assert border > d.WIDEST
+    in_a_box(pixels, x, y, border)
+    pixels[y + 2:y + 7, x + 3:x + 8][d.DOT_SHAPE] = d.DOT
+    pixels[y:y + ink.shape[0], x + d.NAME:x + d.NAME + 400][ink] = d.WHITE
     pixels[y - 8:y + 40, x + border:x + border + 20] = 255  # the window behind
     pixels[y - 8:y + 40, x + border + 1] = (124, 74, 68)  # the box's last column of its own colour, beyond its border
     found = read(pixels).value or ()

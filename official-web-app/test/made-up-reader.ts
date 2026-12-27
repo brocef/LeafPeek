@@ -34,6 +34,7 @@ export class MadeUpReader implements Reader {
   current = () => this.state;
   subscribe = (listener: () => void) => { this.#changes.add(listener); return () => void this.#changes.delete(listener); };
   lines = () => ["a line of the reader"];
+  hand = vi.fn((_plugin: string, _data: unknown) => true);
   takePicture = vi.fn(async () => ({ taken: false, why: "none" }) as const);
   /** Since when it hangs. */
   hangs: number | null = null;

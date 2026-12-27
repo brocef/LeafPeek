@@ -28,6 +28,7 @@ panels:
          do: Move the mouse a little up or down., short: "The pointer is on the item's name: move it"}
       - {part: name, codes: [no_ink, letters_unread], say: "The name of {item} does not read.", short: The item's name does not read}
       - {part: name, codes: [several_texts, wrong_colour], say: "The name of {item} does not read for certain.", short: The item's name does not read for certain}
+      - {part: name, codes: [end_hidden], say: "Something right after the name of {item} may hide more of it, so the name is not taken.", short: More of the item's name may be hidden}
       - {part: name, codes: [no_such_item], say: "The name of {item}, as read, is not in LeafPeek's list.", short: The item's name is not in LeafPeek's list}
       - {part: stat, codes: [value_unread, change_unread], with: stat, say: "{stat} of {item} does not read.", many: "{stat} of {item} do not read.",
          short: "{stat} does not read", short_many: "{count} lines of the item's stats do not read"}

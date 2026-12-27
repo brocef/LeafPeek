@@ -318,7 +318,7 @@ def test_the_debugger_draws_no_box_for_what_is_not_needed():
 # --- The host goes by the plugins that are on (criteria 1, 3, 4 and 12)
 
 TRACKER, MARKET = "progression_tracker", "market_analyzer"
-OF = {TRACKER: {"gain_messages", "inventory", "shop", "descriptions"}, MARKET: {"player_shop", "descriptions"}, "debugger": set(FIVE)}
+OF = {TRACKER: {"gain_messages", "inventory", "shop", "descriptions"}, MARKET: {"player_shop", "descriptions"}, "party_quester": {"inventory", "shop", "descriptions"}, "debugger": set(FIVE)}
 PLUGIN = """
 from leafpeek.plugin import Plugin, Row
 plugin = Plugin()

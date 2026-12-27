@@ -352,6 +352,9 @@ class Visit:
     stocking: bool = False  # the own shop, not open yet
     opened: bool = False  # the first part since the opening, which is not compared with the shop before it, and counts what is seen to be sold in it itself
     orange: bool = False  # whether the button said once, and not twice yet, that a recorded shop is being stocked
+    missed: bool = False  # the own shop, stocked before this visit as the store said only later: its opening was not seen
+    shut: float | None = None  # when the own shop was last known to be stocked still: it opened after that
+    before: Counter = field(default_factory=Counter)  # what another LeafPeek had seen sold since the opening, when this one first saw the shop open (`Store._shared`)
     unread: float | None = None  # since when the button does not read
     stocked: dict[Spot, Row] = field(default_factory=dict)  # the rows that the list had at the opening, each until its place reads as another item
     listed: Listed = field(default_factory=Listed)  # the whole list, while it is stocked and in the first part since the opening
@@ -502,10 +505,31 @@ class Visits:
         self.open: Visit | None = None
         self.ended: dict[tuple[str, str | None], Visit] = {}  # each shop's last ended visit, by seller and server, as it had it at its end
         self.stocked: set[tuple[str, str | None]] = set()  # the shops, by seller and server, that were seen being stocked and not seen open since, however long ago
+        self.shut: dict[tuple[str, str | None], float] = {}  # and when each was last known to be
         self.unplaced: deque[Visit] = deque(maxlen=UNPLACED)  # those that began without a channel, the newest last
         self._shown: float | None = None  # when the picture was taken in which the open visit's shop was last seen
         self._unseen: float | None = None  # since when it is out of sight
         self._missing: float | None = None  # when the first picture without it was taken
+
+    def told(self, stocked: Collection[tuple[str, str | None]], now: float) -> None:
+        """The shops that the store has as being stocked when it is opened."""
+        self.stocked |= set(stocked)
+        for shop in stocked:
+            self.shut.setdefault(shop, now)
+
+    def told_late(self, stocked: Collection[tuple[str, str | None]], waiting: Collection[Visit], now: float) -> None:
+        """The shops that the store has as being stocked, known only now since the database was locked. The first visit of such a shop since then is no other than its
+        opening, so what sold in it is not compared with the shop before. `waiting`: the visits to write, the oldest first."""
+        for shop in stocked:
+            visit = next((v for v in waiting if is_shop(shop, v)), None)
+            if visit is None and self.open is not None and is_shop(shop, self.open):
+                visit = self.open
+            if visit is None or visit.stocking or (visit is self.open and not visit.recorded):
+                self.told([shop], now)  # not seen since, or not seen open
+                if visit is not None and visit.own is not False:
+                    visit.stocking = True
+            elif not visit.opened:
+                visit.missed, visit.compared = True, False
 
     def _end(self, out: list[tuple[Visit, bool]]) -> None:
         out.append((self.open, True))
@@ -520,7 +544,9 @@ class Visits:
 
     def _open(self, visit: Visit, now: float) -> None:
         visit.opens(now)
+        visit.shut = max((last for shop, last in self.shut.items() if is_shop(shop, visit)), default=None)
         self.stocked = {shop for shop in self.stocked if not is_shop(shop, visit)}
+        self.shut = {shop: last for shop, last in self.shut.items() if not is_shop(shop, visit)}
 
     def _button(self, value: Mapping[str, Any], context: Mapping[str, Any], now: float, picture: float | None, new: bool,
                 out: list[tuple[Visit, bool]]) -> Visit | None:
@@ -560,6 +586,7 @@ class Visits:
             visit.stocking, visit.recorded = True, False
         if visit.stocking:
             self.stocked.add((visit.seller, visit.server))
+            self.shut[visit.seller, visit.server] = visit.shut = now
         return visit
 
     def _again(self, seller: str, server: str | None) -> tuple[str, str | None]:
@@ -720,7 +747,7 @@ class Visits:
         return Counter(row for row in view or () if row is not None and row is not PAST_END)
 
 
-def _stock(rows: Counter, name: str, each: float) -> int:
+def stock_of(rows: Counter, name: str, each: float) -> int:
     return sum(r.items * n for r, n in rows.items() if not r.sold and r.name == name and r.each == each)
 
 
@@ -766,7 +793,7 @@ def compare(previous: Counter | None, now: Counter) -> tuple[list[Sale], dict[tu
         before = {r.each for r in previous if r.name == name}
         items = 0
         if each in before and (name, each) not in unsure and _stacks(now, name, each) >= _stacks(previous, name, each):
-            items = max(_newly_sold(previous, now, name, each), _stock(previous, name, each) - _stock(now, name, each))
+            items = max(_newly_sold(previous, now, name, each), stock_of(previous, name, each) - stock_of(now, name, each))
         elif before and not any(r.name == name and r.each in before for r in now):
             was[(name, each)] = min(before)
         if items > 0:

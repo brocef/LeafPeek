@@ -388,7 +388,8 @@ def test_of_a_name_s_two_colours_the_one_with_more_ink_counts():
 @pytest.mark.parametrize("code, name, colour, change", [
     ("no_ink", "Iron Ore", d.WHITE, lambda line: line.fill(0)),
     ("letters_unread", "Iron Ore", d.WHITE, lambda line: line[:, 10:12].fill(0)),
-    ("wrong_colour", "Iron Ore", d.ORANGE, None), ("wrong_colour", "Iron Ore (+3)", d.WHITE, None)])
+    ("wrong_colour", "Iron Ore", d.ORANGE, None), ("wrong_colour", "Iron Ore (+3)", d.WHITE, None),
+    ("end_hidden", "Iron Ore", d.WHITE, lambda line: line[:, 60:].fill(200))])
 def test_why_a_name_does_not_read(code, name, colour, change):
     pixels = picture((name, colour))
     if change is not None:

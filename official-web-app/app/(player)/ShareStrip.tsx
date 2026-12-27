@@ -8,15 +8,16 @@ import { Deleted, Silent, Wrong } from "./ShareCard.tsx";
 import type { Sharing, SharingState } from "./sharing.ts";
 import { AGAIN, HAS_ENDED, INSTALLED_IS_FASTER, LEAFPEEK_ITSELF, START_PLUGINS, STOP, WITHOUT_PLUGINS } from "./sharing-words.ts";
 
-/** @param overlay what is wrong with the overlay on the game, or null */
-export function ShareStrip({ sharing, state, overlay }: { sharing: Sharing; state: SharingState; overlay: string | null }) {
+/** @param overlay what is wrong with the overlay on the game, or null
+ * @param stop ends the share at the player's press */
+export function ShareStrip({ sharing, state, overlay, stop }: { sharing: Sharing; state: SharingState; overlay: string | null; stop: () => void }) {
   const ended = state.stage === "ended";
   return (
     <section className="site-strip" aria-label="Sharing the game">
       <div className="site-buttons">
         {ended && <span role="status">{HAS_ENDED}</span>}
         {ended ? <button type="button" className="lp-button" disabled={state.choosing} onClick={() => void sharing.share()}>{AGAIN}</button>
-          : <button type="button" className="lp-button" onClick={() => sharing.stop()}>{STOP}</button>}
+          : <button type="button" className="lp-button" onClick={stop}>{STOP}</button>}
       </div>
       <Silent sharing={sharing} state={state} />
       {state.withoutPlugins && (

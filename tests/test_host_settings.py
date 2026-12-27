@@ -19,7 +19,7 @@ from leafpeek.host import settings
 from leafpeek.host.driven import DrivenHost
 
 FOLDER = Path(__file__).parent / "plugins"
-BUNDLED = ("debugger", "progression_tracker", "market_analyzer")
+BUNDLED = ("debugger", "progression_tracker", "market_analyzer", "party_quester")
 
 
 def declared(name):
@@ -180,7 +180,7 @@ started: {}
     lambda folder: DrivenHost(PushInput(most_waiting=1), folder, browser=True)], ids=["leafpeek run", "a host of one's own", "a browser's page"])
 def test_the_debugger_is_off_until_the_player_turns_it_on(tmp_path, made):
     host = made(tmp_path)
-    assert {p["name"]: p["on"] for p in host.view()["plugins"]} == {"debugger": False, "market_analyzer": True, "party_quester": False, "progression_tracker": True}
+    assert {p["name"]: p["on"] for p in host.view()["plugins"]} == {"debugger": False, "market_analyzer": True, "party_quester": True, "progression_tracker": True}
 
 
 def test_the_debugger_stays_on_once_it_was_turned_on(tmp_path):
@@ -203,7 +203,7 @@ def test_a_file_from_before_the_debugger_was_off_at_first_turns_it_off_once(tmp_
     write(tmp_path, "debugger", BEFORE.format(on))
     write(tmp_path, "market_analyzer", "started: true\n")
     host = make(tmp_path)
-    assert {p["name"]: p["on"] for p in host.view()["plugins"]} == {"debugger": False, "market_analyzer": True, "party_quester": False, "progression_tracker": True}
+    assert {p["name"]: p["on"] for p in host.view()["plugins"]} == {"debugger": False, "market_analyzer": True, "party_quester": True, "progression_tracker": True}
     assert settings_file(tmp_path, "debugger").read_text(encoding="utf-8") == NOW.format("false")
 
 

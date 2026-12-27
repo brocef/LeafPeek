@@ -1161,7 +1161,7 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   So a name that gives no name of the tables in exact colours is looked at again with every pixel at most 25 off white or orange taken as that colour, and then without the pieces of that ink that lie wholly below the letters (rows 10 to 12 of the name). The first of these two looks at the pieces leaves single pixels, since a "y" has a loose one there, and so has the Mac's ")". The one glow recorded was at most 10 off, and the letters' soft edges at least 50.
   From a browser the same is asked of the browser's own pixels, in brightness: at most 25 off white, and 10 off orange, whose soft edges are nearer.
   A glow can also make a wrong name in exact colours: a "j" with its tail under it has the ink of an "i", and "Orange Striped Trainer" gives "Orange", an item too. So a name of the tables is looked at again as well, where near-coloured pixels stand in it or just after it, and the further look's name is taken.
-  A further look takes only a name of the tables, and a white one only where the 12 columns after it show nothing but the box's own colour (rows 0 to 9, up to the box's border), since a stronger glow, the pointer's hand or a window there may hide a next word. It takes none either where the picture ends less than 13 columns after it. An orange name needs no such check: it is only taken with its closing "(+N)". A stronger glow mostly leaves the name unread. It can still leave a wrong text: with the Mac's letters one that no table has ("SF Ninia Mask"), and with both sets the first words alone, if they are an item's name in exact colours.
+  A further look takes only a name of the tables. Every look takes a white name only where the 12 columns after it show nothing but the box's own colour (rows 0 to 9, up to the box's end), since a stronger glow, the pointer's hand or a window there may hide a next word, and the first words can be another item's name ("Pink Bunny" of "Pink Bunny Cap"). It takes none either where the picture ends before those columns and before the box. Such a name is unread with the code `end_hidden`, in the game's own pictures also when no longer name of the tables begins with it, since a new item can be missing there. In a browser's picture a bright item behind the box takes the colours beside it out of the box's own, up to 29 off, and right names were lost so. There a name of the tables is taken without this check when no longer name begins with it and the game writes no gender after it, or when its gender is read; the others are allowed 16 off. The box ends at its border, which shows what is behind the box: where that is dark in all or some rows, the border's usual place in a box of either width says where it is. An orange name needs no such check: it is only taken with its closing "(+N)". A stronger glow mostly leaves the name unread. It can still leave a wrong text: with the Mac's letters one that no table has ("SF Ninia Mask"), and with both sets the first words alone, if they are an item's name in exact colours and the glow leaves what follows them in the box's own colours.
   On Windows the name is read with the windows set's own bold letters (section 9), and only a name the item table has is taken; a name with a letter not learned yet gives `unreadable`, never another name. The equipment's stat values (bold12) read only where their letters are learned (section 9); otherwise the description is given without its stats.
   A second value, `equipment_numbers`, not announced, has one entry for each of the same descriptions, in the same order: the stats and remaining enhancements, given also when the item's name or the word after Type or Attack Speed does not read, and the name and Type where they do.
   Its first entry also says where the mouse points (`mouse`), from the pointer's hand (decided 2026-12-22). The box follows the mouse at a fixed distance, 24 pixels further down with the line
@@ -2083,13 +2083,13 @@ from artwork alone, so it never depends on the font set.
   Arial on Windows, so its letters are learned from pictures in their own item
   (2026-12-12-learn-the-bold-description-letters-from-windows-pictures).
 - **The windows overlays so far** (2026-12-13): `names` (the d's shape and 13 letters' spacing, and five signs the Mac's letters lack), `mesos` (only the comma,
-  whose next digit starts a column further on) and `minimap`, learned from Windows titles alone (57 entries on 2026-12-24, enough for at most 227 of the 378 titles;
+  whose next digit starts a column further on) and `minimap`, learned from Windows titles alone (58 entries on 2026-12-27, enough for at most 228 of the 378 titles;
   `tasks/win-minimap-letters.yaml` asks for more). Counts and the other
   files read as shared. Windows draws some minimap title letter pairs touching, with no empty column between them (the W
   and a of Warning, the V and i of Victoria). A title letter may therefore be an entry of two characters (decided
   2026-12-13): it is matched over whole pieces like any letter, the gap inside it fits only where the title has no space, and
   `leafpeek minimap-font` learns one when no grouping of single letters fits a word, taking exactly one adjacent pair as one
-  piece that is unlike every known letter and wider than its known letters. The windows overlay holds "Vi", "VI", "Wa", "va", "vi" and "ys". Other
+  piece that is unlike every known letter and wider than its known letters. The windows overlay holds "Vi", "VI", "Wa", "Wi", "va", "vi" and "ys". Other
   pairs read as no map until a picture shows them; the Mac's letters hold no pair, so its reading is unchanged.
   The overlay also names its own measured gaps (`pair_gaps` and `word_pair_gaps`, below): a key it does not name would be the Mac's.
   In `names`, the "j" keeps one empty column on its left, not none, and `~ $ ] ^ }` were added (2026-12-19). "~" is in five shop
@@ -2182,6 +2182,10 @@ icon's rows are near black (25 until 2026-12-26). Most icons have 33 there, but 
 pixels on its edge and only 23, so the edge was taken a column too far left, and three white pixels of the wreath for a cover before
 the title. Both lines must begin 5 to 8 columns after that place, with only the panel before them. A dark box over the icon and the
 title's beginning can pass for the edge, but then the street must still be whole after it, since no street ends with another.
+A map without an icon, such as Marr's Forest, is known by the panel's left border (2026-12-26): a white column, a darker one, and then
+the bare panel for 8 columns in every row an icon would take, where beside an icon only 4 are bare. The ink begins 11 columns right of
+the white one, and the same rules hold after it. In a browser's picture the white column counts by its brightness, since the scene's
+colour mixes into it.
 
 **Gaps in the full title** (2026-12-19). Two letters of a word are never read when they are further apart than expected. Otherwise
 something that is not ink could hide a narrow letter and leave another map's name: "VII" read as "VI", since V and I are 1
@@ -2438,7 +2442,7 @@ recordings and debug pictures by itself, and `font_set`, which chooses the lette
 (section 9). The core's `data_folder` setting can put the data folder (what is collected) somewhere
 other than the LeafPeek folder (`LEAFPEEK_DATA` or `~/LeafPeekData`), which keeps the settings, `overlay.json` and the player's own
 plugins. The settings window on the overlay (12.8) opens them: its Configure opens the owner's settings file in a text editor.
-The plugins that come with LeafPeek are the Debugger, the Progression Tracker, the Market Analyzer and Party Quester, which is off at first until it shows the whole party's counts.
+The plugins that come with LeafPeek are the Debugger, the Progression Tracker, the Market Analyzer and Party Quester.
 
 **The Debugger is off until the player turns it on** (asked by the owner, 2026-12-24): most players do not need it, and it uses everything that is read. Its `plugin.yaml` says `on: false`.
 
@@ -2593,6 +2597,11 @@ flooding at all, so replies piled up in the pipe behind stale ones.
 - **0 is read** only with the whole tab in sight and every item in it known. Else the player presses "I have none".
 - **Five wrong numbers stay possible,** as the work item's spec explains: a look-alike that was never in sight comes to lie at the item's place while the window is closed; or the two change places while both have the same number, or there and back before the number read at the item's new place,
   or the item is dragged on from a slot that has not read since the tab was opened, or the look-alike does not read though the mouse does not hide it.
+- **The party's numbers come from outside** (2026-12-26). A page hands them over ("What a page hands a plugin", 12.5), and the plugin draws a table and a total (`party.py`). It takes nothing in them for granted and raises for nothing, since an error would stand in its log with names in it.
+  It lets the numbers grow old by itself and drops them at the party's end, so that a page that has gone quiet leaves nothing current behind. The total stands alone only when every number is at most 60 seconds old and certain.
+  `leafpeek run` sends nothing, and its page says where the party's counts are.
+- **On the game each item has a table of its own,** and a name is cut after 12 letters, also in the total: with two columns of numbers the overlay would cut the numbers.
+- **On the game the party stands above what the player is asked to do** (2026-12-26). A card shows 14 lines. In Kerning City the two tables, the total and a note of the page can take all of them, so with the player's own part first the total could stand behind "N more". That dust can count twice is said on the card where there is one table.
 - **One picture without the inventory counts as closing it** (kept on 2026-12-26). A short wait would treat a real closing as none, and then a look-alike that took the item's place would be counted.
 - **The places and what ends them** are `leafpeek/plugins/party_quester/stacks.py`, which knows no card and no map. `data` hands the numbers on with their age, whether they were read or typed, and whether there can be more.
 - **From a browser** the mouse names such an item too (`Pointing` in `leafpeek/engine/learning.py`), after two new pictures in a row.
@@ -2698,6 +2707,17 @@ While the button does not read, the pictures give no rows for up to a minute, si
 lists the shop as it is, all pages, and counts itself what is seen to be sold; the next part is compared with what was left. Where the list is not known, after 2 seconds out of sight or a restart while stocking, a row seen for the first time would pass for one sold from. So for each item of which not every row was surely read, the
 part lists one more row with 0 in the column `rows`: the player's last price knows it, it is for sale nowhere, and `compare` counts no sale of the item. What is sold of such an item in sight, from a row whose page stays as it is, counts all the same (`Watched`). Counting the rows that were
 seen while stocking was tried first; a page in doubt, a gap or a restart made that number too small. Then a page was in doubt whenever a second stack of an item was put up on a later page: no false sale, but nearly half of the true sales were missed in a shop whose last page stayed in sight, and all of them with such stacks.
+**Two LeafPeeks on one database count a sale since the opening once** (changed 2026-12-26). Each keeps its own records of the shop. Each record since an opening that was seen has a row in the table `counted`: when the shop opened, and all that had sold since
+then as this record knows it, also what it leaves out of its own sales. A record stores only what the others do not have yet, so together they have what the one that knows most does, in whatever order the two write, close, start again and look again
+(`Store._shared`). The first record since the opening gives up no sale that it has stored, since the other one has left it out. Before, each took off what the other had stored, which could itself be reduced already, so a sale was lost; and a later visit that was compared with the record that
+had missed a sale counted it twice. One LeafPeek alone stores what it did before.
+**When two openings are the same one** (changed 2026-12-27). Those that the two saw within 5 seconds are. One of them can also look much later: then its opening is the other's when that was recorded since this one last knew the shop to be stocked (`Visit.shut`), and
+no LeafPeek has seen the shop being stocked again since, which the table `stocked` says. Its record then begins when the shop opened, and what had sold until its first look is taken over from the other's records (`Store._opened_before`). A LeafPeek that stops looking also no longer writes that
+the shop is being stocked once another one has seen it open. A LeafPeek that starts marks all records as finished, also one that the other has just begun and that has no rows yet; a visit is not compared with such a one, but with the last one with rows that saw the shop at the same time (`Store._compared_with`).
+**What the two can still get wrong:** in 2,400 random orders with late looks and restarts they never had more than was sold, where the version before had it in 495, but in 22 they had less than one of them alone (46 before). And where a lock kept the opening from being written, a LeafPeek that starts in the 10 seconds before the next try takes
+it for one of its own, and a sale counts twice. Work item `2026-12-27-market-analyzer-two-leafpeeks-on-one-database-the-rare-orders-that-still-count-too-few-or-twice`.
+The records of the version before have no such row, and go on as they did until the next opening; an older LeafPeek leaves the table alone. Other players' shops, and visits before an opening was seen, are as before: while both LeafPeeks have a visit of
+one open, a sale stands in both, until the one that closes last is compared with the other. Work item `2026-12-26-market-analyzer-two-leafpeeks-on-one-database-never-lose-a-sale-of-the-own-shop-s-opening`.
 **What is still wrong:** 45 of 3,604 played evenings have more sold than true, 1,758 items in all; before this change it was 1,509 of them and 71,094 items, 42 of the 45 among them. They are records of an open shop that saw different pages, of an item with several stacks at one price, and have nothing to do with stocking. 68% of the true sales are found, and
 66.5% were before, among them some that a false sale hit by chance. Work item for the rest: `2026-12-22-market-analyzer-compare-two-visits-of-a-shop-slot-by-slot-so-that-a-partly-sold-stack-counts-also-when-not`.
 A first design told by a flag whether grey was ever read and wrote over the record of a shop whose button was covered at first; it was dropped, since it could write over real sales. Work item `2026-12-26-the-own-shop-the-open-store-button-says-when-the-shop-is-open`.
@@ -2953,6 +2973,9 @@ is kept with the shop's visit and shown on the web page. It says in which price 
   panel says that the records cannot be read, also in the drawing in which that begins. A row whose prices could not be read has no `-` and no `market -`, and the panel no count of deals, since these would say that there are no
   records. One place knows it (`Store._ask`, through which every read goes): after a refusal every read fails at once for 10 seconds, and then the next one asks again. So the drawing waits for the lock once
   in 10 seconds, at most 5 seconds the first time and 1 second after that. A catch around each read would have waited at each. Nothing is kept from a read that failed, so all comes back by itself. A write asks the same place first, and what it could not write waits as before.
+- **A database that is locked when the Market Analyzer starts** is waited out in the same way (2026-12-26): after the first 5 seconds the store refuses every read and write as above, and opens the file at the first try after the lock has ended. What was seen meanwhile is written
+  then, and compared with the visits from before. Until then the whole run was kept in memory only, and lost at its end. That a shop was being stocked before the start is known only then too, so the first visit seen of such a shop counts no sale against the last shop. A file found damaged
+  then is set aside as at a start. Only one that cannot be opened for another reason still leaves the run in memory. Work item `2026-12-23-market-analyzer-records-again-once-a-database-that-was-locked-at-its-start-is-free`.
 - **Kept** in the table `checks` of the plugin's database, written with the visit, those that ended too, with its slot's number in
   the shop (`slot`, from 1), empty while that is not certain. An older database gets the column when it is opened. A check that is taken over is written with the later visit too, with its first time
   and sold or not as it is then: one piece, read once.
@@ -3279,6 +3302,10 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
 - **Nothing but the player ends a reader that is silent:** it may only have been put to sleep, and what it holds would be lost.
 - **`worker.js` is built and committed** (`npm run build:reader`), so that the reader's files can be made with Python alone. It begins with a checksum of each source, of its build's configuration and of itself, which a Python test compares. `npm run build:app` builds it first.
 - **An error while a picture is read** is caught and logged by the engine, as on the desktop. The reader hands it on to the page and reads on, however many come in a row: one screen of the game may cause it. Only errors of the step itself, five in a row, end the reader.
+- **What a page hands a plugin** (decided 2026-12-26, for a party's numbers): `reader.hand(plugin, data)` takes a value of at most 4,000 bytes to one plugin that runs, by `DrivenHost.hand` and the message `handed`, and the plugin is drawn at once.
+  - **It is general and names no site.** What is in it is between the page and the plugin (docs/plugins.md).
+  - **It is no message of a display,** so `Host.send` does not take it: that one quotes what it refuses, and this can hold other people's names. Nothing is logged, saved or answered with it, and what is refused is dropped without a word of its content.
+  - **Nothing is held for later.** A plugin that does not run gets nothing, and the page hands it over again. So the host never keeps other people's data for a plugin that is off.
 - **A picture for somebody else** (decided 2026-12-24, for a report of a fault): `leafpeek/host/showable.py` says which parts of the last picture may be shown. Other players' names stand in it, who agreed to nothing (14.5).
   - **It lists what may be shown, not what must be hidden.** Everything else is covered, so a name that nobody thought of is covered too. A test fails for a panel that nobody has decided about.
 

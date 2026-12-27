@@ -93,8 +93,9 @@ def test_the_owner_s_recordings(name, expected):
 
 @pytest.mark.owner_data
 def test_the_opening_that_was_recorded():
-    """Criterion 19: the recording that the cuts are from, on the Windows computer. `-s` shows the counts."""
-    frames = sorted((data.recording_path("own-shop-stocking-20261226") / "frames").glob("*.png"))
+    """Criterion 19: the key moments of the recording that the cuts are from, on the Windows computer. Their pictures keep the whole recording's
+    numbers. `-s` shows the counts."""
+    frames = sorted(data.recording_path("own-shop-1-opened-empty").parent.glob("own-shop-[1-8]-*/frames/*.png"), key=lambda path: path.stem)
     if not frames:
         pytest.skip("needs the owner's recording of a shop's opening, on the Windows computer")
     said = {"stocking": Counter(), "opening": Counter(), "open": Counter()}
