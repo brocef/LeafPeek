@@ -5,11 +5,13 @@
 
 mod arrays;
 
-use picture::{Area, Bits, Grid, Pixels, Shape, colours};
-use reader::panels::PanelPlace;
-use reader::proof;
-use reader::tables::item_pictures::Fingerprint;
+use std::cell::Cell;
+
+use picture::{Area, Bits, Grid, LetterSet, Pixels, Shape, colours};
+use reader::panels::{Context, PanelPlace};
+use reader::tables::item_pictures::{EMPTY, Fingerprint};
 use reader::tables::items::{self, Category};
+use reader::{pointer, proof, slots};
 use serde_json::{Map, Value, json};
 
 use arrays::{Array, fraction, number};
@@ -134,6 +136,10 @@ impl Arguments<'_> {
         self.get(name, |value| value.as_u64()?.try_into().ok())
     }
 
+    fn truth(&self, name: &str) -> Result<bool, String> {
+        self.get(name, Value::as_bool)
+    }
+
     fn number(&self, name: &str) -> Result<f64, String> {
         self.get(name, number)
     }
@@ -150,6 +156,11 @@ impl Arguments<'_> {
     fn is_single(&self, name: &str) -> Result<bool, String> {
         self.get(name, |value| Some(Array::of(value)?.shape.len() == 2))
     }
+}
+
+/// Asks a step of a reader about these pixels alone, as if they were the whole picture and nothing was remembered.
+fn with_context<T>(pixels: &Pixels, browser: bool, ask: impl FnOnce(&Context) -> T) -> T {
+    ask(&Context { browser, letters: LetterSet::Crossover, whole: pixels.view(), start: None, kept: None, pointer: &Cell::new(None) })
 }
 
 /// What the function of this name gives in Rust, in the book's form.
@@ -189,6 +200,20 @@ fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, Strin
                 })
                 .collect())
         }
+        "hands" => {
+            let pixels = given.pixels::<3>("pixels")?;
+            let found = with_context(&pixels, given.truth("browser")?, |context| pointer::search(pixels.view(), context)).map_err(|fault| format!("{fault:?}"))?;
+            Ok(found.iter().map(|hand| json!([hand.name(), hand.top, hand.left])).collect())
+        }
+        "count" => Ok(json!(slots::count(given.pixels("slot")?.view(), 0, false, None, LetterSet::Crossover, given.truth("browser")?))),
+        "shadow" => {
+            let (colour, within) = (given.get("colour", |value| serde_json::from_value(value.clone()).ok())?, given.number("within")?);
+            array(Array::from_marks(&picture::marked(given.pixels::<3>("pixels")?.view(), |pixel| slots::is_shadow(*pixel, colour, within))))
+        }
+        "in_plain_view" => {
+            let (x, y) = (given.whole("x")?, given.whole("y")?);
+            Ok(json!(slots::in_plain_view(given.pixels("pixels")?.view(), x, y, EMPTY, given.truth("left")?, given.truth("browser")?)))
+        }
         "exactly_doubled" => Ok(json!(proof::exactly_doubled(given.pixels("pixels")?.view()))),
         "shown_anywhere" => {
             let text = |name| given.get(name, |value| Some(value.as_str().map(str::to_owned)));
@@ -206,7 +231,7 @@ fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, Strin
             Ok(found.into_iter().map(|at| json!([fraction(at.scale), fraction(at.x), fraction(at.y)])).collect())
         }
         "drawn_badge" => {
-            let filtered = given.get("filtered", Value::as_bool)?;
+            let filtered = given.truth("filtered")?;
             array(Array::from_pixels(&proof::drawn_badge(given.number("scale")?, filtered)))
         }
         "every_other" => array(Array::from_pixels(&picture::every_other(given.pixels::<3>("pixels")?.view()))),

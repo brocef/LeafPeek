@@ -141,7 +141,7 @@ pub fn is_empty(slot: View, browser: bool) -> bool {
 
 /// Whether the pixel is this colour darkened by the same amount in each channel, as a see-through edge or a shadow leaves it. `within`: how far each
 /// channel may be from that. Follows `shadow`; the three shares are added one after the other, as NumPy does.
-fn is_shadow(pixel: [u8; 3], colour: [u8; 3], within: f64) -> bool {
+pub fn is_shadow(pixel: [u8; 3], colour: [u8; 3], within: f64) -> bool {
     let (seen, behind) = (pixel.map(f64::from), colour.map(f64::from));
     let ([a, b, c], [d, e, f]) = (seen, behind);
     let times = (a / d + b / e + c / f) / 3.0;
