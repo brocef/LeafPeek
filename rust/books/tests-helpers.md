@@ -2,7 +2,7 @@
 
 Where each test function of this part is covered. `tools/answers_helpers.py` runs the Python tests, writes down what they hand to a helper, and asks Python again with those steps alone. So a case is named after its test: `test_presence: test_two_minutes_without_a_sign`, and after its parameters where it has some.
 
-Of a test with many parameters `helpers.jsonl` has three cases at most, spread over all of them. `answers_helpers.py tests <file>` writes every one. A case says more than the test: after each step it has all that can be asked, not only what the test looks at. Where a test counts something else as well, it stands below.
+Of a test with many parameters `helpers.jsonl` has two cases at most for each helper, spread over all of them. `answers_helpers.py tests <file>` writes every one. Sequences for `Gains` without a single message are left out in the tests of other helpers. A case says more than the test: after each step it has all that can be asked, not only what the test looks at. Where a test counts something else as well, it stands below.
 
 ## Covered by cases of their own name
 

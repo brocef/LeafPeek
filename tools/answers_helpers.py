@@ -353,12 +353,13 @@ def table_cases() -> Iterator[Case]:
 
 
 def cases() -> Iterator[Case]:
-    from answers_helpers_made import bars, evenings
+    from answers_helpers_made import bars, evenings, older_hosts
     from answers_helpers_tests import from_tests
 
     yield from table_cases()
     yield from bars()
-    yield from from_tests(most=3)
+    yield from older_hosts()
+    yield from from_tests(most=2)
     yield from evenings(range(3), 40)
 
 
