@@ -79,7 +79,7 @@ impl Mark {
         piece.view().rows().zip(self.picture.view().rows()).for_each(|(row, own)| sums.add(row, own));
         let varies = varying(sums.number, sums.sum, sums.squares);
         // The size of all differences from the mean together must be 1 at least
-        if varies < sums.number || self.varies == 0 {
+        if varies < sums.number {
             return 0.0;
         }
         (sums.number * sums.products - sums.sum * self.sum) as f64 / ((varies as f64).sqrt() * (self.varies as f64).sqrt())
@@ -157,7 +157,7 @@ pub fn grid_known(pixels: &Pixels) -> bool {
 /// size, and smooth shrinking gives them back. Follows `at_normal`.
 pub fn at_normal(book: &Pixels) -> Option<Cow<'_, Pixels>> {
     let (size, _) = measured(book.width(), book.height())?;
-    if size == NORMAL && book.height() == NORMAL.1 {
+    if book.height() == NORMAL.1 {
         return Some(Cow::Borrowed(book));
     }
     let game = book.view().cut(Area { top: book.height() - size.1, left: 0, height: size.1, width: book.width() });

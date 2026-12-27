@@ -341,7 +341,7 @@ def _cases_of_numbers() -> Iterator[Case]:
     for module, names in NAMES.items():
         for name in names.split():
             yield "constant", f"{module}:{name}", {"name": f"{module}:{name}"}
-    for width in (1366, 1367, 2560, 2561, 2732, 5120, 1024):
+    for width in (1366, 1367, 2560, 2561, 2732, 2733, 5120, 5121, 1024):
         for height in (767, 768, 769, 808, 809, 1439, 1440, 1480, 1481, 1534, 1536, 1537, 1616, 1618, 2878, 2880, 2960, 2962):
             if (height > 700 * width // 1366) and height < 1200 * width // 1366:
                 yield "measured", f"{width} x {height}", {"width": width, "height": height}
@@ -419,7 +419,7 @@ def _at_limits() -> Iterator[tuple[str, Steps]]:
                 yield f"end {number} of the scroll {how} alike by {limit}", [*characters("channels"), ["array", *place[:2], likeness(piece(corner, place), limit + sign * NEAR)]]
         yield f"a fourth label {how} alike enough", [*channels(last=4), ["array", *_label(4)[:2], likeness(labels[4], w.LABEL_MATCH + sign * NEAR)]]
         free = w._beside_ring()
-        last = np.full(free.shape, 100, np.uint8)
+        last = (255 * (np.indices(free.shape).sum(0) % 2)).astype(np.uint8)  # what the ring's soft edge covers must not count
         last[free] = likeness(labels[10][free][None], w.LABEL_MATCH + sign * NEAR)[0]
         yield f"the last channel's own label {how} alike enough beside its ring", [*channels(world="Zenith"), ["array", *_label(10)[:2], last], *_ring(10)]
     x, y, width, height = w.BESIDE
@@ -458,6 +458,10 @@ def _channel_screens() -> Iterator[tuple[str, Steps]]:
     yield "no sign", characters(None)
     yield "the channels without their sign", channels(27, sign=None)
     yield "the box without its heading", [*channels(12, box=True), ["fill", *world_channel.CONNECTING, BOXED]]
+    for channel in (11, 14):
+        x, _ = world_channel.cell(channel)
+        yield f"channel {channel} under the box, half of the rest covered", [*channels(channel, box=True), ["fill", x + 24, 455, 52, 25, PAPER]]
+    yield "the channels 6 pixels beside their places", [*channels(None, sign=None), *([*step[:3], step[3] + 6, step[4]] for step in channels()[-40:]), *_ring(27)]
     for name, more in {"faded": [["percent", 60]], "shaken": [["shake", 4, 6]], "with a title bar": [["framed", 28, [200] * 3]], "doubled": [["doubled"]]}.items():
         yield f"channel 27, {name}", channels(27) + more
         yield f"channel 13 under the box, {name}", channels(13, box=True) + more
@@ -538,6 +542,16 @@ def _windows() -> Iterator[tuple[str, Steps, tuple[bool, ...]]]:
     for covered in range(0, 88, 5):
         yield f"{covered} columns under the title have another colour", shown([["fill", AT[0], AT[1] + rows - 1, covered, 1, other]]), sent
         yield f"{covered} columns at its end have another colour", shown([["fill", AT[0] + columns - covered, AT[1] + rows - 1, covered, 1, other]]), sent
+    yield "the window far to the right", shown(at=(800, 20), size=(1366, 230)), sent
+    # Only one row and one column have the colour of the bar beside the name, and exactly four of the columns looked at that under the title
+    under, line = AT[1] + rows, AT[1] + c.NAME[1] + c.NAME[3] // 2
+    four = [["fill", AT[0], under - 1, 37, 1, other], ["fill", AT[0], under, 200, 40, GROUND]]
+    for column in range(64, 177, c.APART):
+        steps = shown([*four, ["fill", column, line, 1, 1, list(beside)]])
+        yield f"the bar beside the name only at column {column}", steps, sent
+        yield f"the bar beside the name only at column {column}, near the picture's edge", [*steps, ["cut", 0, 0, 145, 230]], sent
+    for row in (line - 1, line + 1):
+        yield f"the bar beside the name only at row {row}", shown([*four, ["fill", 128, row, 1, 1, list(beside)]]), sent
     for width, height in ((40, 300), (700, 20), (700, 21), (64, 60), (80, 60), (88, 14)):
         yield f"the row's colour alone, {width} x {height}", [["ground", width, height, list(colour)]], sent
 
