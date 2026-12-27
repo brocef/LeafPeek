@@ -59,7 +59,7 @@ LeafPeek what is read, what is kept, where, and who can see it.
 
 ## Status and limitations
 
-LeafPeek is early: this is version 0.2.0 ([release notes](docs/release-notes/v0.2.0.md)). While the number starts with 0,
+LeafPeek is early: this is version 0.3.0 ([release notes](docs/release-notes/v0.3.0.md)). While the number starts with 0,
 the interfaces for plugins, displays and Python programs may change between versions. `leafpeek --version` prints the version
 you have. Each feature's known gaps are listed under [docs/capabilities/](docs/capabilities/).
 
