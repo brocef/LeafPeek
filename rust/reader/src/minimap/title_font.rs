@@ -229,3 +229,82 @@ fn before(letter: &str, gap: i32, (text, gaps): &Read) -> Read {
 fn is_panel(columns: &[Column]) -> bool {
     columns.iter().all(|column| *column == FULL)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Four letters, each one column wide and unlike the others, that may be 1 to 4 columns apart.
+    fn strokes(pair_gaps: &'static [(&'static str, i32)], word_pair_gaps: &'static [(&'static str, i32)]) -> TitleFont {
+        let letters = [("a", 0b1), ("b", 0b11), ("c", 0b111), ("d", 0b1111)].map(|(letter, column)| (letter.to_owned(), ink::mask(&[column])));
+        TitleFont::new(TitleLetters { letters: letters.to_vec(), letter_gaps: &[1, 2, 3, 4], space_gaps: &[5, 6], pair_gaps, word_pair_gaps })
+    }
+
+    /// The widest gap with which a line with these two columns of ink is read as this word.
+    fn widest(font: &TitleFont, columns: [Column; 2], word: &str) -> Option<usize> {
+        let [first, second] = columns;
+        let line = |gap: usize| [vec![first], vec![0; gap], vec![second]].concat();
+        (1..=4).filter(|gap| font.readings(&line(*gap)).is_some_and(|read| font.fitting(&read, [word]) == [word])).max()
+    }
+
+    #[test]
+    fn a_pair_is_read_up_to_its_gap_and_no_wider() {
+        // Something hidden only ever widens a gap, so a narrower one is read.
+        assert_eq!(widest(&strokes(&[("ab", 2)], &[]), [0b1, 0b11], "ab"), Some(2));
+        // a-d is a-b less c-b plus c-d; b-a is settled by nothing, so any gap that letters can have is allowed.
+        let settled = strokes(&[("ab", 3), ("cb", 2), ("cd", 1)], &[]);
+        assert_eq!((settled.expected_gap('a', 'd'), widest(&settled, [0b1, 0b1111], "ad")), (Some(2), Some(2)));
+        assert_eq!((settled.expected_gap('b', 'a'), widest(&settled, [0b11, 0b1], "ba")), (None, Some(4)));
+        // Nothing links these two pairs.
+        assert_eq!(strokes(&[("ab", 3), ("cd", 1)], &[]).expected_gap('a', 'd'), None);
+    }
+
+    #[test]
+    fn gaps_between_words_settle_pairs_only_when_they_settle_the_space() {
+        assert_eq!(strokes(&[("ab", 2), ("cb", 2), ("cd", 2)], &[("ad", 5)]).expected_gap('a', 'd'), Some(2));
+        let linked = strokes(&[("ab", 2), ("cb", 2), ("cd", 2), ("da", 1)], &[("ad", 5), ("bd", 6)]);
+        assert_eq!((linked.expected_gap('b', 'd'), linked.expected_gap('b', 'a')), (Some(3), None));
+        let unsettled = strokes(&[("ab", 2)], &[("cb", 5)]);
+        assert_eq!((unsettled.expected_gap('c', 'b'), unsettled.expected_gap('a', 'b')), (None, Some(2)));
+    }
+
+    #[test]
+    fn more_than_64_readings_are_none() {
+        // A letter in two pieces that each read as another letter too: each doubles the readings.
+        let letters = vec![("H".to_owned(), ink::mask(&[FULL, 0, 0, FULL])), ("l".to_owned(), ink::mask(&[FULL]))];
+        let font = TitleFont::new(TitleLetters { letters, letter_gaps: &[2], space_gaps: &[5], pair_gaps: &[], word_pair_gaps: &[] });
+        let line = |letters: usize| [[FULL, 0, 0]; 32].as_flattened().iter().copied().take(6 * letters - 2).collect::<Ink>();
+        assert_eq!(font.readings(&line(4)).map(|read| read.len()), Some(34));
+        assert_eq!(font.readings(&line(7)), None);
+        assert_eq!(font.readings(&[0, 0]), Some(vec![]));
+    }
+
+    #[test]
+    fn two_letters_that_touch_are_read_only_as_themselves() {
+        let part = |letter: &str, columns: &[Column]| (letter.to_owned(), ink::mask(columns));
+        let letters = vec![part("W", &[7, 1, 7]), part("Wa", &[7, 1, 7, 9, 9]), part("a", &[9, 9]), part("I", &[FULL]), part("l", &[FULL])];
+        let font = TitleFont::new(TitleLetters { letters, letter_gaps: &[1, 2], space_gaps: &[4], pair_gaps: &[], word_pair_gaps: &[] });
+        let touching = font.readings(&[7, 1, 7, 9, 9, 0, FULL]).unwrap_or_default();
+        assert_eq!(touching, [("WaI".to_owned(), vec![None, Some(1)])]);
+        // I and l have the same ink, so I stands for both. No space can be inside the pair.
+        assert_eq!(font.fitting(&touching, ["Wal", "W al", "Wa l"]), ["Wal"]);
+        let apart = font.readings(&[7, 1, 7, 0, 9, 9]).unwrap_or_default();
+        assert_eq!(apart, [("Wa".to_owned(), vec![Some(1)])]);
+        assert_eq!(font.fitting(&apart, ["Wa"]), ["Wa"]);
+    }
+
+    #[test]
+    fn a_soft_pixel_may_be_ink_or_not_but_sure_ink_must_be_a_letter_s() {
+        let font = strokes(&[], &[]);
+        let bare = |ink: &[Column]| ink.iter().map(|column| if *column == 0 { FULL } else { 0 }).collect::<Ink>();
+        let read = |sure: &[Column], may_be: &[Column]| font.near_readings(&Near { sure: sure.to_vec(), may_be: may_be.to_vec(), panel: bare(may_be) });
+        let line = |first: Column, second: Column| vec![0, 0, 0, 0, 0, 0, first, 0, second, 0, 0, 0];
+        let names = |found: Option<Vec<Read>>| found.map(|read| read.into_iter().map(|(text, _)| text).collect::<Vec<_>>());
+        assert_eq!(names(read(&line(0b111, 0b1), &line(0b111, 0b1))), Some(vec!["ca".to_owned()]));
+        // Two thirds of the third letter is sure and the rest soft: it can be that, or the second.
+        assert_eq!(names(read(&line(0b11, 0b1), &line(0b111, 0b1))), Some(vec!["ba".to_owned(), "ca".to_owned()]));
+        assert_eq!(names(read(&line(0b1, 0b1), &line(0b111, 0b1))), Some(vec!["aa".to_owned()]));
+        assert_eq!(names(read(&line(0b111, 0b1), &line(0b1111, 0b1))), Some(vec!["ca".to_owned(), "da".to_owned()]));
+        assert_eq!(names(read(&line(0b111, 0b10), &line(0b111, 0b10))), Some(vec![]));
+    }
+}

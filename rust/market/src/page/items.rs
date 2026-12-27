@@ -32,7 +32,7 @@ const KINDS: [&str; 5] = ["Equip", "Use", "Etc", "Setup", "Cash"];
 /// The id of the button that ends a search.
 const EVERY_ITEM: &str = "all items";
 /// Where it is not known in which world a listing was.
-const NO_WORLD: &str = "World ?";
+const NO_WORLD: &str = "World\u{a0}?";
 const NO_AVERAGE: &str = "open it for its stats";
 const LEFT: &str = "Enhancements left";
 
@@ -205,16 +205,16 @@ impl Page {
             let records = self.checked(name)?;
             let found = records.groups.get(&average).cloned().unwrap_or_default();
             let lately = records.history.get(&average).into_iter().flatten().map(|line| &line.row).filter(|row| row.time >= now - WEEK);
-            (of_pieces(&found, now, NONE_CHECKED), lowest(&found.listed, now), prices::days(lately, now))
+            (of_pieces(&found, now, NONE_CHECKED)?, lowest(&found.listed, now), prices::days(lately, now)?)
         } else {
             let world = self.world.as_deref();
             let (listings, sales) = (self.store.listings_of(name, now - WEEK, world)?, self.store.sales(name, now - WEEK, world)?);
             let cell = |what: What, value: Option<prices::MarketValue>, times| money(value.map(|value| value.price)).note(seen(what.word(), times));
             let values = [
-                cell(What::Sold, prices::sold_from(&listings, &sales, None), prices::how_many(&prices::seen_sold(&listings, &sales))),
-                cell(What::Listed, prices::listed_from(&listings, None), prices::how_many(&prices::seen_listed(&listings))),
+                cell(What::Sold, prices::sold_from(&listings, &sales, None)?, prices::how_many(&prices::seen_sold(&listings, &sales))),
+                cell(What::Listed, prices::listed_from(&listings, None)?, prices::how_many(&prices::seen_listed(&listings))),
             ];
-            (values, money(prices::lowest_now(&listings)), prices::days(&listings, now))
+            (values, money(prices::lowest_now(&listings)), prices::days(&listings, now)?)
         };
         let days: Vec<f64> = days.into_iter().filter(|day| is_number(*day)).collect();
         let line = match days.as_slice() {
@@ -292,14 +292,14 @@ impl Page {
         let average = groups::average(name, None);
         let shown = Shown { here: self.within()?, ..one };
         let here = shown.here.as_str();
-        let found = prices::piece(&records, group.as_ref(), now);
+        let found = prices::piece(&records, group.as_ref(), now)?;
         let days = format!("the last {EQUIPMENT_DAYS} days");
         let mut cells: Vec<(&str, Value)> = Vec::new();
         if let Some(titled) = titled {
             let (known, category) = self.store.identity(name)?;
             cells.push(("Item", titled.cell(name, &known, &category)));
         }
-        let [sold_for, listed_for] = of_pieces(&found.pieces, now, none_checked);
+        let [sold_for, listed_for] = of_pieces(&found.pieces, now, none_checked)?;
         let any = found.pieces.every().next().is_some();
         cells.extend([
             ("Shown", group.as_ref().map_or_else(none, called).into()),
@@ -332,8 +332,8 @@ impl Page {
         Ok(vec![
             figures(cells, title).into(),
             line.into(),
-            by_stats(&records.groups, group.as_ref(), average.as_ref(), &shown),
-            by_number(&records.groups, group.as_ref(), &shown).into(),
+            by_stats(&records.groups, group.as_ref(), average.as_ref(), &shown)?,
+            by_number(&records.groups, group.as_ref(), &shown)?.into(),
             chart(&found.history, &found.values, &shown, "Price of one with these stats, last 7 days", format!("No checked price{here} in this time"), Some(EQUIPMENT_DAYS)).into(),
             listings(&found.listings, &shown, "Listed now with these stats", empty, Listings::Stats)?,
             were_sold(&found.pieces.sold, &shown, &format!("Sold in {days} with these stats")),
@@ -354,7 +354,7 @@ impl Page {
         } else {
             Cell { price_range: Some((low.into(), high.into())), ..Cell::default() }
         };
-        Ok(cell.tone("info").note(if days >= 1 { format!("{days} d ago") } else { "today".to_owned() }))
+        Ok(cell.tone("info").note(if days >= 1.0 { format!("{days:.0} d ago") } else { "today".to_owned() }))
     }
 
     /// What was recorded last, back to the first listing.
@@ -366,10 +366,7 @@ impl Page {
         let checked = self.groups_of(&found)?;
         let (mut rows, mut details, mut keys) = (Vec::new(), Vec::new(), Keys::default());
         for (row, checked) in found.iter().zip(checked) {
-            let bundle = match (row.price.whole(), row.per_bundle.whole()) {
-                (Some(price), Some(size)) => prices::bundle_words(price, size, row.id.whole()),
-                _ => None,
-            };
+            let bundle = prices::bundle_words(&row.price, &row.per_bundle, row.id.whole());
             let cells = vec![
                 named(&row.name, row.id.whole(), checked).into(),
                 noted(money(Some(row.each)), bundle).into(),
@@ -509,7 +506,7 @@ fn unchecked(lines: &[Line], shown: &Shown, when: &str) -> Draft {
 
 /// A line for each price group that was seen, with a button that sets it, in an order in which neighbours stand beside each other. Where there are too many, the
 /// clean, average one stays, the one shown, and those seen last. Follows `_by_stats`.
-fn by_stats(seen: &Groups, group: Option<&Group>, average: Option<&Group>, shown: &Shown) -> Draft {
+fn by_stats(seen: &Groups, group: Option<&Group>, average: Option<&Group>, shown: &Shown) -> Answer<Draft> {
     let mut every: Vec<&Group> = Vec::new();
     for one in seen.keys().filter_map(Option::as_ref).chain(average).chain(group) {
         if !every.contains(&one) {
@@ -518,29 +515,29 @@ fn by_stats(seen: &Groups, group: Option<&Group>, average: Option<&Group>, shown
     }
     every.sort_by_cached_key(|one| groups::order(one));
     let found = |one: &Group| seen.get(&Some(one.clone()));
-    let row = |one: &&Group| {
+    let row = |one: &&Group| -> Answer<TableRow> {
         let its = found(one);
         let set: Value = if Some(*one) == group {
             Cell::text("shown").tone("info").chip().into()
         } else {
             button("Show", format!("show {} {}", shown.place(), code(one)), shown.set_to(Some((*one).clone()))).into()
         };
-        let [sold, listed] = of_pieces(its.unwrap_or(&Pieces::default()), shown.now, shown.opened.none);
+        let [sold, listed] = of_pieces(its.unwrap_or(&Pieces::default()), shown.now, shown.opened.none)?;
         let last: Value = its.map_or_else(|| NONE.into(), |its| age(last_seen(Some(its))).into());
-        TableRow::new(vec![called(one).into(), sold.into(), listed.into(), last, set])
+        Ok(TableRow::new(vec![called(one).into(), sold.into(), listed.into(), last, set]))
     };
     let mut before: Vec<(usize, &Group)> = every.iter().copied().enumerate().collect();
     let first = |one: &Group| (Some(one) != average, Some(one) != group);
     before.sort_by(|(_, one), (_, other)| first(one).cmp(&first(other)).then(last_seen(found(other)).total_cmp(&last_seen(found(one)))));
     let title = format!("Prices by stats, the last {EQUIPMENT_DAYS} days");
     let cut = format!("{title}: {{}} of {}", every.len());
-    let table = Table::new(columns(&["Stats", "Sold", "Listed", "Last seen", ""]), every.iter().map(row).collect()).title(title).empty("None was checked yet.");
-    Draft::Lines(Lines::new(table, shown.most(), shown.last, cut, before.into_iter().map(|(at, _)| at).collect()))
+    let table = Table::new(columns(&["Stats", "Sold", "Listed", "Last seen", ""]), every.iter().map(row).collect::<Answer<_>>()?).title(title).empty("None was checked yet.");
+    Ok(Draft::Lines(Lines::new(table, shown.most(), shown.last, cut, before.into_iter().map(|(at, _)| at).collect())))
 }
 
 /// A line for each number that makes the price: the average piece's, the one shown, and buttons for the next lower and higher one that was seen of any piece, each
 /// with what it leads to. A stat that neither the average piece nor any other has is left out. Follows `_by_number`.
-fn by_number(seen: &Groups, group: Option<&Group>, shown: &Shown) -> Table {
+fn by_number(seen: &Groups, group: Option<&Group>, shown: &Shown) -> Answer<Table> {
     let mut rows = Vec::new();
     if let Some(group) = group {
         let average = groups::average(&group.name, Some(group.kind));
@@ -552,24 +549,24 @@ fn by_number(seen: &Groups, group: Option<&Group>, shown: &Shown) -> Table {
             if stat.is_some() && numbers.iter().all(|number| *number == 0) {
                 continue;
             }
-            let to = |number: Option<i64>| -> Value {
-                let Some(number) = number else { return NONE.into() };
+            let to = |number: Option<i64>| -> Answer<Value> {
+                let Some(number) = number else { return Ok(NONE.into()) };
                 let mut other = group.clone();
                 match other.totals.get_mut(at) {
                     Some((_, total)) => *total = number,
                     None => other.left = number,
                 }
                 let text = stat.map_or_else(|| format!("{number} left"), |stat| format!("{stat} {number}"));
-                let leads = leads_to(seen.get(&Some(other.clone())).unwrap_or(&Pieces::default()), shown.now, shown.opened.none);
-                button(text, format!("set {} {}", shown.place(), code(&other)), shown.set_to(Some(other))).note(leads).into()
+                let leads = leads_to(seen.get(&Some(other.clone())).unwrap_or(&Pieces::default()), shown.now, shown.opened.none)?;
+                Ok(button(text, format!("set {} {}", shown.place(), code(&other)), shown.set_to(Some(other))).note(leads).into())
             };
-            let lower = to(numbers.iter().copied().filter(|number| *number < here).max());
-            let higher = to(numbers.iter().copied().filter(|number| *number > here).min());
+            let lower = to(numbers.iter().copied().filter(|number| *number < here).max())?;
+            let higher = to(numbers.iter().copied().filter(|number| *number > here).min())?;
             let usual = average.as_ref().map_or_else(|| NONE.to_owned(), |average| number(average).to_string());
             rows.push(TableRow::new(vec![stat.unwrap_or(LEFT).into(), usual.into(), here.to_string().into(), lower, higher]));
         }
     }
-    Table::new(columns(&["Stat", "Average piece", "Shown", "Lower", "Higher"]), rows).title("Or change one number").empty("None was checked yet.")
+    Ok(Table::new(columns(&["Stat", "Average piece", "Shown", "Lower", "Higher"]), rows).title("Or change one number").empty("None was checked yet."))
 }
 
 /// An item's history. `days`: of how many its two values are, where that is not the chart's own week.

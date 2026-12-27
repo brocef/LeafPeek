@@ -15,3 +15,18 @@ The owner sees this list before the switch. Everything that is not here is a fau
 | A broken `about.json`, or a byte in it that is not UTF-8 | Python's own error | "not a recording", as for other broken ones | A fault in Python. Book `recordings` |
 | Two moments of the same name in one second | The second is not saved | Both are saved, the second under a name of its own | A fault in Python. Book `recordings` |
 | A moment's recording that fails on a full disk | Its half-made folder stays | It is cleaned away, as captures do | A fault in Python. Book `recordings` |
+| A window's mark found at exactly four places, one below the other | OpenCV reads the four rows as something else and says `not_open` | `off_screen`, with an area | A fault in how OpenCV is asked; it cannot happen in a real window |
+| The words of an error at opening a file on Windows | "[Errno 13] Permission denied: ..." | "[WinError 32] ..." | Rust's say which refusal it was |
+| Files on Windows | Removing a read-only file, replacing a file held with sharing for deleting, and moving a read-only file are refused | They succeed | How Rust asks Windows; nothing is lost by it |
+| Headers of the local page's server | `Server` and `Date` are sent | Neither | Nobody reads them, and `Server` named Python's version |
+| Malformed requests to the local page's server | Longer explanations | Plainer ones, the same numbers | The words were Python's own |
+| A wrong request for the overlay's connection with a page | 400, 405, 426 or 505 | Always 400 | It is refused in every case |
+| A file of the web app that is a link to nothing | 500 | 404 | There is no such file |
+| Item icons kept on the disk | PNG as OpenCV packs it | The same pixels, packed otherwise, so their versions change once | Another packer |
+| The first line of the log | Names Python's version | Does not | There is no Python |
+| A settings file or `plugin.yaml` with a tag other than `!!str`, `!!int`, `!!float`, `!!bool` and `!!null`: `!!set`, `!!binary`, `!!timestamp`, or a single `!` | It is read | It is a broken file, and the player is told the line | No file of LeafPeek has one, and nobody writes one into a setting. Tool `answers_host_plugins.py`, class `NotRead` |
+| The same with the name `<<` without quotes (one mapping taken into another) | It is read | It is a broken file, and the player is told the line | As above |
+| The same with a line that begins with `%TAG` | It is read | It is a broken file, and the player is told the line | As above. `%YAML 1.1` is read |
+| `!!int` before digits of another script, or before sixtieths with a sign or of ten digits (`"1:-5"`) | It is read | It is a broken file | Only Python's own `int` takes them for a number |
+| Half an emoji in a settings file (`"\ud83d"` without its other half) | It is kept, and the file cannot be written again | It becomes U+FFFD | No text in Rust holds half a letter. A whole pair becomes its emoji |
+| Lists nested 481 to about 490 deep in a settings file | They are read | It is a broken file | Python's own limit hangs on how deep it stands in its work |

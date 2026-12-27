@@ -187,6 +187,9 @@ impl Files for Shaky {
     fn list(&self, path: &Path) -> io::Result<Vec<PathBuf>> {
         self.files.list(path)
     }
+    fn sync(&self, path: &Path) -> io::Result<()> {
+        self.files.sync(path)
+    }
     fn about(&self, path: &Path) -> io::Result<About> {
         self.files.about(path)
     }

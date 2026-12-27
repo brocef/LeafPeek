@@ -89,7 +89,7 @@ fn parsed(data: Vec<u8>) -> Result<(Object, Object), String> {
 }
 
 fn is_missing(error: &io::Error) -> bool {
-    matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
+    matches!(files::meant(error), ErrorKind::NotFound | ErrorKind::NotADirectory)
 }
 
 fn text<'a>(entry: &'a Object, name: &str) -> Option<&'a str> {
@@ -128,7 +128,7 @@ fn set_aside(files: &dyn Files, path: &Path) -> io::Result<PathBuf> {
             continue;
         }
         match files.move_new(path, &new) {
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+            Err(error) if files::meant(&error) == ErrorKind::AlreadyExists => {}
             done => return done.map(|()| new),
         }
     }
