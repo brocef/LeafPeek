@@ -51,6 +51,9 @@ impl Files for Refusing {
     fn about(&self, path: &Path) -> io::Result<About> {
         self.files.about(path)
     }
+    fn sync(&self, path: &Path) -> io::Result<()> {
+        self.files.sync(path)
+    }
     fn list(&self, path: &Path) -> io::Result<Vec<PathBuf>> {
         self.files.list(path)
     }
