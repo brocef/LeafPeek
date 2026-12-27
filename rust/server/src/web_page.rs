@@ -233,7 +233,7 @@ fn is_inside(app: &Path, path: &str) -> bool {
     let Ok(folder) = app.canonicalize() else { return false };
     match app.join(path).canonicalize() {
         Ok(place) => place.starts_with(folder),
-        Err(error) => error.kind() == io::ErrorKind::NotFound && !app.join(path).is_symlink(),
+        Err(error) => files::meant(&error) == io::ErrorKind::NotFound && !app.join(path).is_symlink(),
     }
 }
 
