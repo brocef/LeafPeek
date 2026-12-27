@@ -29,3 +29,14 @@ evenings and 58% of the true sales found; with 16 rows, four of them second stac
 shops with 10 rows, three of them second stacks, it cost much more: 27% of the true sales found in place of 51% with the first page in sight at each look, and 11% in place of 57% with any page. A place in the list says the same without that loss.
 
 **Already there to build on:** `stocking.Listed` follows the whole list page by page while the shop is stocked, and `visits.Watched` counts by place within one record. `slots` keeps what each place showed last, but not what it showed first in a visit, which a comparison needs.
+
+## Pictures of the own shop being stocked, 2026-12-27
+
+Eight recordings on the Windows computer, category `own-shop`, cut from one evening's recording and keeping its picture numbers. The shop is a themed one with 12 rows on two pages:
+
+- `own-shop-1-opened-empty`, `own-shop-2-first-item` to `own-shop-5-items-6-to-9-page-turns`: every change of the list, one item a stack of 7, and the scroll bar's step from page 1 to page 2 (0, then 186).
+- `own-shop-6-items-10-to-12-open-store`: the full second page, and Open Store pressed.
+- `own-shop-7-open-back-to-page-1`: the open shop, from page 2 back to page 1.
+- `own-shop-8-open-row-covered`: a row of the open shop covered for a moment.
+
+Nothing was sold in them.
