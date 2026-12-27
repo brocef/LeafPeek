@@ -10,6 +10,7 @@ import json
 import queue
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -69,10 +70,12 @@ class Page:
 
     def __init__(self, folder, letters=0.0):
         self._shown, self._numbers, self._next, self._told = view(0, None, None), 0, queue.SimpleQueue(), queue.SimpleQueue()
+        self._asked = {}  # when the browser last asked for each address, for the message when it says nothing more
         page, given = self, {"/measure/measure.html": "text/html; charset=utf-8", "/measure/measure.js": "text/javascript; charset=utf-8"}
 
         class Handler(web_page.Handler):
             def do_GET(self):
+                page._asked[self.path] = time.monotonic()
                 if self.path in given:
                     self._answer(200, (HERE / "overview_page" / self.path.rsplit("/", 1)[1]).read_bytes(), given[self.path])
                 elif self.path == "/measure/how":
@@ -84,6 +87,7 @@ class Page:
                     super().do_GET()
 
             def do_POST(self):
+                page._asked[self.path] = time.monotonic()
                 body = self.rfile.read(int(self.headers["Content-Length"])).decode("utf-8")
                 if self.path.startswith("/measure/"):
                     page._told.put((self.path == "/measure/told", body))
@@ -106,7 +110,12 @@ class Page:
         self._numbers += 1
         self._shown = view(self._numbers, market, tracker, **more)
         self._next.put(self._numbers)
-        well, said = self._told.get(timeout=LIMIT)
+        try:
+            well, said = self._told.get(timeout=LIMIT)
+        except queue.Empty:
+            now, asked = time.monotonic(), sorted(self._asked.copy().items(), key=lambda one: one[1])
+            pytest.fail(f"The browser did not say within {LIMIT} seconds how state {self._numbers} looks. Last it asked for "
+                        + (", ".join(f"{path} {now - when:.1f} s ago" for path, when in asked[-6:]) or "nothing"))
         assert well, said
         return {frame["width"]: frame for frame in json.loads(said)}
 

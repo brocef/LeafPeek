@@ -10,6 +10,7 @@ import subprocess
 import sys
 import textwrap
 from contextlib import suppress
+from functools import cache
 from itertools import product
 from pathlib import Path
 
@@ -23,6 +24,16 @@ from test_market_checks import ME
 from test_market_own_opening import EIGHT, END, GARNET, OPEN, STOCKING, TOP, WHOLE, close, look
 
 START = 1_000_000.0
+
+
+@cache
+def ready() -> bytes:
+    """A database file that LeafPeek has just made. Making its tables took more than half of the time of a test that begins with many files."""
+    store = Store(":memory:")
+    try:
+        return store._db.serialize()
+    finally:
+        store.close()
 
 
 class Both:
@@ -40,6 +51,8 @@ class Both:
 
     def start(self, name):
         if name in self.only and name not in self.running:
+            if not self.path.exists():
+                self.path.write_bytes(ready())
             self.running[name] = Game(Store(self.path), now=self.now)
             # Nothing here is about a power cut, and waiting for the disk took most of the time on Windows. The test with two programs waits for it
             self.running[name].store._db.execute("pragma synchronous = off")

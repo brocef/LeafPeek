@@ -84,5 +84,6 @@ async function main() {
   }
 }
 
-addEventListener("unhandledrejection", (event) => void fetch("/measure/failed", { method: "POST", body: String(event.reason?.stack ?? event.reason) }));
-await main();
+const failed = (reason) => void fetch("/measure/failed", { method: "POST", body: String(reason?.stack ?? reason) });
+addEventListener("unhandledrejection", (event) => failed(event.reason));
+await main().catch(failed); // an error that ends the module itself is no unhandled rejection: a broken connection would only look like silence
