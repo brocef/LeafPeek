@@ -64,25 +64,26 @@ describe("the migration step", () => {
     await migrate(database.address, folder);
     await database.ask("insert into accounts (name, email) values ('A', '1@discord.invalid')");
     await migrate(database.address);
-    expect(await database.ask(TABLES)).toEqual(["agreements", "feedback", "feedback_pictures", "feedback_telling", "migrations", "players"].map((name) => ({ table_name: name })));
-    expect(await database.ask("select proname from pg_proc where pronamespace = 'public'::regnamespace")).toEqual([]);
+    expect(await database.ask(TABLES)).toEqual(["agreements", "feedback", "feedback_pictures", "feedback_telling", "migrations", "parties", "party_members", "party_requests", "party_requests_of_accounts", "players"].map((name) => ({ table_name: name })));
+    expect(await database.ask("select proname from pg_proc where pronamespace = 'public'::regnamespace")).toEqual([{ proname: "party_without_members" }]);
   });
 
-  it("the table of agreements is new and changes no other, so the version before it goes on working", async () => {
+  it("the tables of parties are new and change no other, so the version before them goes on working", async () => {
+    const NEW = "('parties', 'party_members', 'party_requests', 'party_requests_of_accounts')";
     const all = async (database: Database) => ({
-      columns: await database.ask("select table_name, column_name, data_type, column_default, is_nullable from information_schema.columns where table_schema = 'public' and table_name <> 'agreements' order by 1, 2"),
-      rules: await database.ask("select conrelid::regclass::text as of, conname, pg_get_constraintdef(oid) as rule from pg_constraint where connamespace = 'public'::regnamespace and conrelid::regclass::text <> 'agreements' order by 1, 2"),
-      indexes: await database.ask("select indexdef from pg_indexes where schemaname = 'public' and tablename <> 'agreements' order by 1"),
+      columns: await database.ask(`select table_name, column_name, data_type, column_default, is_nullable from information_schema.columns where table_schema = 'public' and table_name not in ${NEW} order by 1, 2`),
+      rules: await database.ask(`select conrelid::regclass::text as of, conname, pg_get_constraintdef(oid) as rule from pg_constraint where connamespace = 'public'::regnamespace and conrelid::regclass::text not in ${NEW} order by 1, 2`),
+      indexes: await database.ask(`select indexdef from pg_indexes where schemaname = 'public' and tablename not in ${NEW} order by 1`),
     });
     await using database = await emptyDatabase();
     const folder = folderWith();
-    rmSync(join(folder, "0007-agreements.sql"));
+    rmSync(join(folder, "0008-parties.sql"));
     await migrate(database.address, folder);
     const before = await all(database);
     expect(before.columns.length).toBeGreaterThan(20);
     await migrate(database.address);
     expect(await all(database)).toEqual(before);
-    expect(await database.ask("select relrowsecurity as closed, relacl as rights, (select count(*)::int from pg_policy where polrelid = oid) as policies from pg_class where relname = 'agreements'")).toEqual([{ closed: true, rights: null, policies: 0 }]);
+    expect(await database.ask(`select relrowsecurity as closed, relacl as rights, (select count(*)::int from pg_policy where polrelid = oid) as policies from pg_class where relname in ${NEW}`)).toEqual(Array(4).fill({ closed: true, rights: null, policies: 0 }));
   });
 
   it.each(BROKEN)("ends with code 2 and names %s, case %#", async (name, changes) => {

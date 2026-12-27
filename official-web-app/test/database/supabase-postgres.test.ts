@@ -15,6 +15,8 @@ import { whatIsOpen } from "../../scripts/site/closed.ts";
 import { saveAgreement, standingOf } from "../../shared/agreement-store.ts";
 import { readDetails } from "../../shared/feedback.ts";
 import { feedbackOf, saveFeedback, setState } from "../../shared/feedback-store.ts";
+import { ITEMS, noCount } from "../../shared/party.ts";
+import { askParty, joinParty, makeParty } from "../../shared/party-store.ts";
 import { picturesKept, savePicture } from "../../shared/picture-store.ts";
 import { changePassword, makePlayers, makeUser, newPassword, USER } from "../../scripts/site/user.ts";
 import { startPostgres, type Postgres } from "../postgres.ts";
@@ -138,6 +140,24 @@ describe("what players send hangs on their account", () => {
     }
   });
 
+  it("and a player's party too, as the sign-in program deletes the account: the others stay in it, and it goes with the last", async () => {
+    const [ann, bob] = [await account(), await account()];
+    const pool = openPool(ours, 5000);
+    const entry = { name: "x", counts: ITEMS.map(noCount) };
+    const until = Date.now() + 10_000;
+    try {
+      const made = await makeParty(pool, ann, entry, until) as { code: string };
+      await joinParty(pool, bob, made.code, entry, until);
+      await ask(admin(), `delete from auth.users where id = '${ann}'`);
+      expect(await askParty(pool, bob, undefined, until)).toMatchObject({ party: { members: [{ you: true }] } });
+      expect(await makeParty(pool, ann, entry, until)).toBe("gone");
+      await ask(admin(), `delete from auth.users where id = '${bob}'`);
+      for (const table of ["parties", "party_members", "party_requests_of_accounts"]) expect(await ask(ours, `select from ${table}`), table).toEqual([]);
+    } finally {
+      await pool.end();
+    }
+  });
+
   it("and a picture goes with the account too, as the sign-in program deletes it", async () => {
     const [ann, bob] = [await account(), await account()];
     const pool = openPool(ours, 5000);
@@ -230,7 +250,7 @@ describe("the table of players is the operator's", () => {
 
   /** A database of its own on this Postgres would have no schema "auth", so the one there is goes back to before the migration, and comes back afterwards. */
   const without = async (change: string, then: (failure: Error | undefined) => Promise<void> = async () => undefined) => {
-    await ask(ours, `drop table agreements, feedback_telling, feedback_pictures, feedback; delete from migrations where number >= ${OF_PLAYERS}`);
+    await ask(ours, `drop table party_requests, party_requests_of_accounts, party_members, parties, agreements, feedback_telling, feedback_pictures, feedback; delete from migrations where number >= ${OF_PLAYERS}`);
     await ask(owner, `drop table public.players; ${change}`);
     const tables = () => ask(owner, "select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' order by 1");
     try {
@@ -241,7 +261,7 @@ describe("the table of players is the operator's", () => {
       await then(failure);
       return failure;
     } finally {
-      await ask(ours, `drop table if exists agreements, feedback_telling, feedback_pictures, feedback; delete from migrations where number >= ${OF_PLAYERS}`);
+      await ask(ours, `drop table if exists party_requests, party_requests_of_accounts, party_members, parties, agreements, feedback_telling, feedback_pictures, feedback; delete from migrations where number >= ${OF_PLAYERS}`);
       await ask(owner, `drop table if exists public.players; ${makePlayers}`);
       await migrate(ours);
     }

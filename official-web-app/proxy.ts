@@ -3,6 +3,7 @@
 // another random text each time.
 import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { PARTY } from "./shared/party.ts";
 import { policyFor } from "./shared/policy.ts";
 import { readerAnswer } from "./shared/reader-files.ts";
 import { renew, UNTIL } from "./shared/sign-in.ts";
@@ -10,6 +11,9 @@ import { renew, UNTIL } from "./shared/sign-in.ts";
 /** Addresses where no sign-in is renewed: the health check has none, the end of a sign-in sets the cookies itself, and the Privacy Policy, the
  * licences, the Terms of Service and what programs are told must open while Supabase is away. */
 const NOT_RENEWED = ["/health", "/sign-in/end", "/privacy", "/licences", "/terms", "/robots.txt", "/llms.txt"];
+
+/** Milliseconds that a request may take; undefined for as long as all others. */
+const timeOf = (path: string) => (/^\/party(\/|$)/.test(path) ? PARTY.time : undefined);
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const policy = policyFor(randomBytes(18).toString("base64"), process.env.NODE_ENV === "development", process.env.SUPABASE_URL);
@@ -19,7 +23,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   if (gone) return new NextResponse(null, { status: gone.status, headers: { ...gone.headers, "content-security-policy": policy } });
   const asked = new Headers(request.headers);
   asked.delete(UNTIL); // only `renew` may set it, and not a browser
-  const { headers, cookies } = NOT_RENEWED.includes(request.nextUrl.pathname) ? { headers: asked, cookies: [] } : await renew(asked);
+  const { headers, cookies } = NOT_RENEWED.includes(request.nextUrl.pathname) ? { headers: asked, cookies: [] } : await renew(asked, timeOf(request.nextUrl.pathname));
   headers.set("content-security-policy", policy); // Next.js takes the random text from here, and nowhere else
   const answer = NextResponse.next({ request: { headers } });
   answer.headers.set("content-security-policy", policy);
