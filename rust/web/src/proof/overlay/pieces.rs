@@ -7,23 +7,7 @@ use reader::panels::{Context, PanelPlace};
 use reader::plain_view;
 
 use super::{Json, list, number, numbers, text};
-use crate::pictures;
-
-/// The bytes behind a text in base64.
-fn from_base64(text: &str) -> Option<Vec<u8>> {
-    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut bytes = Vec::with_capacity(text.len() / 4 * 3);
-    let (mut held, mut bits) = (0_u32, 0);
-    for letter in text.trim_end_matches('=').bytes() {
-        held = (held << 6 | LETTERS.iter().position(|one| *one == letter)? as u32) & 0xffff;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            bytes.push((held >> bits) as u8);
-        }
-    }
-    Some(bytes)
-}
+use crate::proof::arrays::Array;
 
 /// The picture with these rectangles of one colour laid over it, cut at its edges.
 fn changed(whole: &Pixels, change: &Json) -> Option<Pixels> {
@@ -41,7 +25,8 @@ fn changed(whole: &Pixels, change: &Json) -> Option<Pixels> {
 }
 
 pub fn pieces(given: &Json) -> Result<Json, String> {
-    let whole = pictures::decoded(&from_base64(text(given, "picture")?).ok_or("the picture is not in base64")?)?;
+    let packed = given.get("picture").and_then(|packed| serde_json::from_str(&packed.written()).ok());
+    let whole: Pixels = packed.and_then(|packed| Array::of(&packed)?.pixels()).ok_or("the picture is not understood")?;
     let letters = if text(given, "letters")? == "windows" { LetterSet::Windows } else { LetterSet::Crossover };
     let (panel, place) = (text(given, "panel")?, PanelPlace { x: number(given, "x")? as i64, y: number(given, "y")? as i64 });
     let answers = list(given, "changes").iter().map(|change| {
