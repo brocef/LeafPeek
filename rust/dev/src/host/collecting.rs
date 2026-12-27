@@ -80,6 +80,13 @@ impl Files for Failing {
 #[derive(Default)]
 pub struct Lines(Mutex<Vec<Json>>);
 
+impl Lines {
+    /// What was said since it was last asked.
+    pub fn taken(&self) -> Vec<Json> {
+        std::mem::take(&mut *locked(&self.0))
+    }
+}
+
 impl CoreLog for Lines {
     fn take(&self, line: Line) {
         let level = match line.level {

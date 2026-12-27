@@ -8,8 +8,10 @@ mod program;
 mod run;
 mod running;
 
+pub(crate) use drawing::MOST_BUTTONS;
 pub use drawing::{Drawing, Told};
 pub use intake::Intake;
+pub(crate) use manifest::SHORT_TITLE;
 pub use manifest::{Manifest, find};
 pub use program::Programs;
 pub use run::{Run, Start, Starts};
