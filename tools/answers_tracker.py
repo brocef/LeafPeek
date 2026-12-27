@@ -26,6 +26,7 @@ import sys
 import tempfile
 from collections import Counter
 from collections.abc import Iterable, Iterator
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict
 from itertools import chain
 from pathlib import Path
@@ -451,30 +452,35 @@ class Ways:
         return ran
 
 
+def ways_of(row: str) -> set[tuple[str, int, int]]:
+    given, seen = json.loads(row), Ways()
+    sys.settrace(seen.called)
+    try:
+        ASKED[given["function"]](**given["arguments"])
+    finally:
+        sys.settrace(None)
+    return seen.found
+
+
 def chosen(files: list[Path], room: int, times: int) -> Iterator[Case]:
     """The sequences of these files that are worth their room in the book: each way through the plugin's Python shall be taken by `times` of them, if there
-    are so many, and the shortest come first that take the most ways still wanted. No more than `room` bytes."""
-    asked = {row: json.loads(row) for file in files for row in file.read_text(encoding="utf-8").splitlines()[1:]}
-    ways: dict[str, set[tuple[str, int, int]]] = {}
-    for row, given in asked.items():
-        seen = Ways()
-        sys.settrace(seen.called)
-        try:
-            ASKED[given["function"]](**given["arguments"])
-        finally:
-            sys.settrace(None)
-        ways[row] = seen.found
-    wanted = Counter({way: times for found in ways.values() for way in found})
+    are so many, and the ones come first that take the most ways still wanted for their length. No more than `room` bytes."""
+    asked = list(dict.fromkeys(row for file in files for row in file.read_text(encoding="utf-8").splitlines()[1:]))
+    with ProcessPoolExecutor() as programs:
+        ways = dict(zip(asked, programs.map(ways_of, asked, chunksize=8), strict=True))
+    left = Counter({way: times for found in ways.values() for way in found})
     while ways:
-        row = max(ways, key=lambda row: sum(wanted[way] > 0 for way in ways[row]) / len(row))
+        row = max(ways, key=lambda row: len(ways[row]) / len(row))
         found = ways.pop(row)
-        if not any(wanted[way] > 0 for way in found):
+        if not found:
             return
         if len(row.encode()) > room:
             continue
         room -= len(row.encode())
-        wanted.subtract(found)
-        given = asked[row]
+        left.subtract(found)
+        if enough := {way for way in found if left[way] <= 0}:
+            ways = {row: ways - enough for row, ways in ways.items()}
+        given = json.loads(row)
         yield given["function"], given["case"], given["arguments"]
 
 
