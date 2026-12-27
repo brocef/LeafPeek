@@ -4,6 +4,13 @@ LeafPeek's core, which finds and reads the panels in the game's pictures, is wri
 
 This is an epic: it is built in parts, each with its own item. **It begins when the work under way on 2026-12-27 is finished** (the owner).
 
+## Decided by the owner on 2026-12-27
+
+- **Everything that is Python today is written in Rust:** the core, the host, the bundled plugins, the overlay, the parts for macOS and Windows, and the tools. Only the web part stays as it is: the Next.js server and the pages in TypeScript.
+- **As fast as possible:** the Mac and the Windows PC work on it at the same time, with as many agents as they can carry. The owner runs no other programs on them meanwhile.
+
+This answers questions 1 and 2 under "Decisions the spec needs" and makes part 6 certain. Questions 3 and 4 are open.
+
 ## Is the reason true?
 
 **Yes, with one correction.** In the browser, Python itself is compiled to WebAssembly, but LeafPeek's Python lines are still interpreted there, as on the desktop. The heavy steps on pixels are not: OpenCV and NumPy are compiled code in both places.
