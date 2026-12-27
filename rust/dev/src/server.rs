@@ -19,7 +19,7 @@ use telling::now::{self, ItemRead, Known, Looked, Now, Part, Told, Values};
 use telling::readings_file::{self, Kept};
 use types::{Data, Event, Json, Object, ReadArea, UnreadPart};
 
-use crate::sha256;
+use python::sha256;
 
 type Answer = Result<Json, String>;
 

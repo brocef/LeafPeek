@@ -4,50 +4,11 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use types::{Event, Json, ReadArea, Snapshot, UnreadPart};
+use engine::view::{Looked, Shown};
+use types::{Event, Json, Snapshot};
 
 use crate::given::Hide;
 use crate::plugins::{Collector, Drawing};
-
-/// Where the readers looked, and in what kind of picture: all of one picture. Follows `leafpeek.engine.loop.Looked`, where each field is explained.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Looked {
-    /// In the order in which the readers ran.
-    pub areas: Vec<(&'static str, ReadArea)>,
-    /// The width and height of the last picture.
-    pub picture: Option<(i64, i64)>,
-    pub surface: Option<String>,
-    pub unread: Vec<UnreadPart>,
-    pub time: Option<f64>,
-    pub perhaps: Vec<UnreadPart>,
-    pub taken: bool,
-    pub over: bool,
-    pub before_play: bool,
-    pub played: bool,
-}
-
-impl Default for Looked {
-    fn default() -> Self {
-        let (areas, unread, perhaps) = (Vec::new(), Vec::new(), Vec::new());
-        Self { areas, picture: None, surface: None, unread, time: None, perhaps, taken: true, over: false, before_play: false, played: false }
-    }
-}
-
-impl Looked {
-    pub fn area(&self, name: &str) -> Option<&ReadArea> {
-        self.areas.iter().find(|(own, _)| *own == name).map(|(_, area)| area)
-    }
-}
-
-/// How reading goes. Follows `leafpeek.engine.reading_status.ReadingStatus`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Reading {
-    /// "waiting", "reading" or "no_picture".
-    pub state: &'static str,
-    /// Why there is none, by the word of `CaptureReason`.
-    pub reason: Option<&'static str>,
-    pub per_second: Option<i64>,
-}
 
 /// News of the engine that wait to be fetched. Follows `leafpeek.engine.subscriptions.Subscription`.
 pub trait Subscribed: Send + Sync {
@@ -58,15 +19,8 @@ pub trait Subscribed: Send + Sync {
 
 /// The engine as the host uses it, with its state. Every function can be called from any thread.
 pub trait Reads: Send + Sync {
-    /// `engine.state._looked`
-    fn looked(&self) -> Arc<Looked>;
-    /// `engine.state.snapshot()`
-    fn values(&self) -> Arc<Snapshot>;
-    /// `engine.state._of_one_picture()`
-    fn of_one_picture(&self) -> (Arc<Snapshot>, Arc<Looked>);
-    fn reading(&self) -> Reading;
-    fn picture_time(&self) -> Option<f64>;
-    fn new_picture_time(&self) -> Option<f64>;
+    /// All that the engine shows now, of one picture: `engine.state`.
+    fn now(&self) -> Shown;
     fn subscribe(&self, kinds: &[String]) -> Arc<dyn Subscribed>;
     /// Only these panels are read from the next picture on; None for all.
     fn need(&self, panels: Option<BTreeSet<String>>);

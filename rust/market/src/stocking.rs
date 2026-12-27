@@ -47,7 +47,7 @@ pub struct Place {
 }
 
 /// Rows of the list; None for one that never was read.
-type Places = Vec<Option<Place>>;
+pub(crate) type Places = Vec<Option<Place>>;
 /// What a picture shows, place by place; None for a row that does not read.
 type View<'a> = &'a [Option<Row>];
 
@@ -100,13 +100,13 @@ pub struct Listed {
     /// None while the list is not known.
     pub(crate) rows: Option<Places>,
     /// Until then, what each page showed, by where the thumb stood.
-    pages: BTreeMap<i64, Places>,
+    pub(crate) pages: BTreeMap<i64, Places>,
     /// The page last seen.
-    page: Option<Page>,
+    pub(crate) page: Option<Page>,
     /// Whether the last page was seen to end where the list does, with nothing covered after it.
-    ends: bool,
+    pub(crate) ends: bool,
     /// Whether the list can have a page between its first and its last one, though none was seen since the list was last known.
-    between: bool,
+    pub(crate) between: bool,
 }
 
 impl Default for Listed {

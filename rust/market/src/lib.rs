@@ -3,11 +3,19 @@
 
 // One line for each file, in the order of their names.
 pub mod checks;
+pub mod counts;
+pub mod dates;
+pub mod db;
 pub mod field;
+pub mod groups;
+pub mod hovers;
 pub mod later;
 pub mod names;
 pub mod ordered;
+pub mod pairing;
 pub mod pictures;
+#[cfg(feature = "proof")]
+pub mod proof;
 pub mod rows;
 pub mod slot_sales;
 pub mod small;
@@ -15,6 +23,7 @@ pub mod sold;
 pub mod spot;
 pub mod stacks;
 pub mod stocking;
+pub mod store;
 pub mod visit;
 pub mod visits;
 pub mod worlds;

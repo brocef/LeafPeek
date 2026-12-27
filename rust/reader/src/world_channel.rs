@@ -6,9 +6,9 @@
 
 use std::sync::LazyLock;
 
-use picture::{Area, Mask, Pixels, View, both, count, dilated, grey, marked, opposite};
+use picture::{Area, Mask, Pixels, View, both, count, dilated, grey, marked, opposite, resized_part};
 
-use crate::before_play::{Mark, Place, area_at, at_normal, grid_known};
+use crate::before_play::{Mark, NORMAL, Place, area_at, measured};
 use crate::constants::{Part, Parts};
 use crate::tables::templates;
 
@@ -200,13 +200,38 @@ pub fn box_over(channel: i64) -> bool {
     known.is_some_and(|one| one.beside_box_pixels != PIECES.ring_pixels)
 }
 
+/// The game's part of a picture with the book. It is read as if it had 1366 x 768 pixels.
+///
+/// Python makes a larger one small as a whole (`at_normal`). Here only the few places that are looked at are made small, with the same pixels.
+struct Game<'a> {
+    picture: View<'a>,
+    /// It has that size, so nothing is made smaller, and the channels stand where they are known to.
+    normal: bool,
+}
+
+impl<'a> Game<'a> {
+    /// None when the picture's size is not known.
+    fn of(book: &'a Pixels) -> Option<Self> {
+        let (size, _) = measured(book.width(), book.height())?;
+        let (height, width) = (size.1, book.width());
+        let picture = book.view().cut(Area { top: book.height() - height, left: 0, height, width });
+        Some(Self { picture, normal: size == NORMAL })
+    }
+
+    /// Asks about the pixels at a place.
+    fn at<T>(&self, place: Place, ask: impl FnOnce(View) -> T) -> T {
+        let area = area_at(place, (0, 0));
+        if self.normal { ask(self.picture.cut(area)) } else { ask(resized_part(self.picture, NORMAL.1, NORMAL.0, area).view()) }
+    }
+}
+
 /// Follows `_alike`.
-fn alike(game: View, place: Place, mark: &Mark) -> f64 {
-    mark.like(game.cut(area_at(place, (0, 0))))
+fn alike(game: &Game, place: Place, mark: &Mark) -> f64 {
+    game.at(place, |piece| mark.like(piece))
 }
 
 /// The one of these that stands at the place; None when none is alike enough, or another nearly as much. Follows `_which`.
-fn which<T: Copy>(game: View, place: Place, among: &[(T, Mark)]) -> Option<T> {
+fn which<T: Copy>(game: &Game, place: Place, among: &[(T, Mark)]) -> Option<T> {
     let mut scores: Vec<(f64, T)> = among.iter().map(|(name, mark)| (alike(game, place, mark), *name)).collect();
     scores.sort_by(|(one, _), (other, _)| other.total_cmp(one));
     let [(best, name), (second, _), ..] = scores[..] else { return None };
@@ -214,14 +239,14 @@ fn which<T: Copy>(game: View, place: Place, among: &[(T, Mark)]) -> Option<T> {
 }
 
 /// The name on the scroll. One that goes on after a known one, as "WINDIA 2" would, is another world's. Follows `_world`.
-fn world(game: View) -> Option<&'static str> {
-    let beside = grey(game.cut(area_at(BESIDE, (0, 0))));
+fn world(game: &Game) -> Option<&'static str> {
+    let beside = game.at(BESIDE, grey);
     let (darkest, brightest) = beside.view().rows().flatten().fold((u8::MAX, 0), |(low, high), [value]| (low.min(*value), high.max(*value)));
     if brightest.saturating_sub(darkest) <= EVEN { which(game, NAME, &PIECES.worlds) } else { None }
 }
 
 /// Follows `_scroll`.
-fn scroll(game: View) -> Option<bool> {
+fn scroll(game: &Game) -> Option<bool> {
     let best = PIECES.scroll.iter().map(|(place, mark)| alike(game, *place, mark)).fold(f64::NEG_INFINITY, f64::max);
     if best >= IN_SIGHT {
         Some(true)
@@ -278,8 +303,7 @@ fn ringed(game: View, labels: &[usize], under_box: bool) -> Option<i64> {
 /// What a picture with the book shows, perhaps with a title bar above. A larger size among those where the book is known is made small first, and gives
 /// everything but the channels, whose places were not measured there. Nothing at any other size. Follows `read`.
 pub fn read(book: &Pixels) -> Seen {
-    let Some(game) = at_normal(book) else { return Seen::default() };
-    let game = game.view();
+    let Some(game) = &Game::of(book) else { return Seen::default() };
     let screen = which(game, SIGN, &PIECES.signs);
     if matches!(screen, Some(Screen::Login | Screen::Characters)) {
         return Seen { screen, ..Seen::default() };
@@ -290,10 +314,10 @@ pub fn read(book: &Pixels) -> Seen {
         return Seen { screen, scroll, ..Seen::default() };
     }
     // With the scroll in sight these are the channels, also when something covers the sign
-    let labels = if grid_known(book) { labels(game) } else { Vec::new() };
+    let labels = if game.normal { labels(game.picture) } else { Vec::new() };
     let grid = labels.len() >= LABELS;
     let connecting = alike(game, CONNECTING, &PIECES.connecting) >= MATCH;
-    let ring = if grid { ringed(game, &labels, connecting) } else { None };
+    let ring = if grid { ringed(game.picture, &labels, connecting) } else { None };
     Seen { screen: Some(Screen::Channels), scroll, world, connecting, grid, ring }
 }
 

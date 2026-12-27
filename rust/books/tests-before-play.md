@@ -97,3 +97,16 @@ From `test_at_first_nothing_is_known` to `test_in_play_the_book_is_not_looked_fo
 | `test_no_order_of_clicks_gives_a_wrong_channel_that_gave_none_before`, `test_a_ring_half_hidden_gets_no_more_time_than_one_without_the_box`, `test_a_refusal_and_then_a_channel_that_the_box_hides` | The engine's (`leafpeek/engine/whereabouts.py`) |
 
 `tests/test_measure_cash_shop.py` tests a developers' tool, and `tests/test_overlay_before_play.py` the overlay; neither is of this part.
+
+## Planted faults that no case notices
+
+`python tools/rust_faults.py before_play world_channel change_channel cash_shop --book before-play` planted 257 faults on 27 December 2026; 223 were noticed. The other 34:
+
+- **`>` for `>=` beside a likeness (9):** no likeness is exactly 0.9, 0.8, 0.97 or 0.4, and no two are exactly 0.15 apart. The cases stand 0.0003 on either side.
+- **The ring's shares (5):** 0.85 and 0.4 of the ring's 602 pixels, or of what the box leaves of it, are no whole number of pixels. Of each channel's ring the box leaves two thirds or more, or a twelfth or less, so half, 0.48 and 0.52 say the same.
+- **More channels than 40, and other room for a list (7):** a 41st cell has no label, no button and no ring.
+- **Whole numbers divided (2):** 41 / 8 and 40 / 7 are 5, as 40 / 8 is.
+- **The ring's file, and its soft edge (3):** the file has only 0 and 255, and a narrower edge leaves the same pixels of a label free.
+- **The search for the two bars (2):** one more black column, and a window of four columns of which four are asked, change nothing.
+- **A ringed channel whose own label is the last one seen (1):** then its label beside the ring is there too.
+- **Never reached (5):** a piece smaller than its mark, a fifth mark, and paper that is black all over.

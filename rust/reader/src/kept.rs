@@ -175,7 +175,7 @@ mod tests {
     /// Asks for one step's answer about a number, and says whether it had to be worked out.
     fn asked(kept: &Kept, step: &'static str, about: usize, browser: bool) -> Result<bool, Fault> {
         let pixels = Pixels::new(1, 1, vec![[0; 3]]).ok_or(Fault("size"))?;
-        let context = Context { browser, letters: LetterSet::Crossover, whole: pixels.view(), start: None, kept: Some(kept), pointer: &Cell::new(None) };
+        let context = Context { browser, letters: LetterSet::Crossover, whole: pixels.view(), start: None, kept: Some(kept), pointer: &Cell::new(None), refused: &Cell::new(None) };
         let worked = Cell::new(false);
         let work = || {
             worked.set(true);
@@ -206,7 +206,8 @@ mod tests {
         assert!(!asked(&kept, "c", 1, false)? && asked(&kept, "a", 1, false)?);
 
         let pixels = Pixels::new(1, 1, vec![[0; 3]]).ok_or(Fault("size"))?;
-        let context = Context { browser: false, letters: LetterSet::Crossover, whole: pixels.view(), start: None, kept: Some(&kept), pointer: &Cell::new(None) };
+        let context =
+            Context { browser: false, letters: LetterSet::Crossover, whole: pixels.view(), start: None, kept: Some(&kept), pointer: &Cell::new(None), refused: &Cell::new(None) };
         assert_eq!(answer(&context, "d", 2, |_| (), || Err::<usize, _>(Fault("on purpose"))), Err(Fault("on purpose")));
         assert_eq!(answer(&context, "d", 2, |_| (), || Ok(5)), Ok(5));
         Ok(())
