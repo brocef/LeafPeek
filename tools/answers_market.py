@@ -53,7 +53,7 @@ RECORDING = "LEAFPEEK_EVENINGS"  # the folder where the tests' processes leave w
 
 NAMED = {"seller", "title"}  # columns of the database, and fields of a shop's value
 PLAYERS = ("character_name", "character_name_folded")
-MADE_UP = re.compile(r"""(Seller|Shop|Hero|HerI|Herl|Both|Clean|Dear|Few)\ [A-Z0-9]\d* | t+ | S+ | W+ | Ivy | IvoIl | lvoll | Madeup | Wwillowbarkmm | Mine | <i>y</i>
+MADE_UP = re.compile(r"""(Seller|Shop|Hero|HerI|Herl|Both|Clean|Dear|Few)\ [A-Z0-9]\d* | t+ | S+ | W+ | Ivy | IvoIl | lvoll | Madeup | Wwillowbarkmm | Quarmby7 | Mine | <i>y</i>
     | <img\ src=z> | Another(\ title)? | (First|Other|Made-up|Other\ made-up)\ wares | Made-up\ wores | Made\ wares\ 4\ Sale | Ores\ and\ more
     | Cheap\ ores,\ scrolls\ and\ more\ besides""", re.VERBOSE)
 

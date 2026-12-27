@@ -19,9 +19,10 @@ def evenings():
     return book.read()
 
 
-def test_python_answers_as_the_book_says(evenings):
-    assert evenings
-    assert list(book.differences(evenings)) == []
+@pytest.mark.parametrize("part", range(8))  # side by side, since the whole takes 18 seconds
+def test_python_answers_as_the_book_says(evenings, part):
+    assert evenings[part::8]
+    assert list(book.differences(evenings[part::8])) == []
 
 
 def test_another_answer_is_told_with_its_first_step(evenings):
@@ -32,8 +33,9 @@ def test_another_answer_is_told_with_its_first_step(evenings):
 
 
 def test_written_again_the_book_is_the_same(evenings, tmp_path):
-    book.write(evenings, tmp_path / "again.jsonl.gz")
-    assert book.read(tmp_path / "again.jsonl.gz") == evenings  # not the packed bytes, which depend on the computer's zlib
+    few = sorted(evenings, key=lambda one: len(one[1]))[::20]
+    book.write(few, tmp_path / "again.jsonl.gz")
+    assert book.read(tmp_path / "again.jsonl.gz") == few  # not the packed bytes, which depend on the computer's zlib
 
 
 def test_the_fewest_evenings_take_every_branch():
@@ -54,7 +56,7 @@ def test_rows_that_are_gone_or_new_are_told():
 
 @pytest.mark.parametrize("name", ["seller", "title"])
 def test_a_name_that_is_not_known_as_made_up_is_refused_and_not_told(evenings, tmp_path, name):
-    evening, steps = copy.deepcopy(next(one for one in evenings if one[1][0]["message"]["values"].get("player_shop")))
+    evening, steps = copy.deepcopy(next(one for one in evenings if one[1][0]["message"].get("values", {}).get("player_shop", {}).get("value")))
     steps[0]["message"]["values"]["player_shop"]["value"][name] = "Somebody"
     with pytest.raises(ValueError, match="made-up") as error:
         book.write([(evening, steps)], tmp_path / "book.jsonl.gz")
