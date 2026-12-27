@@ -13,3 +13,8 @@ types.workspace = true
 picture.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+# For build.rs alone, which turns the pictures and tables that lie beside the Python code into bytes and Rust tables.
+[build-dependencies]
+png.workspace = true
+serde_json.workspace = true
