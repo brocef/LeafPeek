@@ -11,7 +11,7 @@ use picture::{Area, Finder, Pixels, ROUGH, View, colours::within, count};
 use types::{ChannelWindow, Reading, Value};
 
 use crate::before_play::{Place, area_at};
-use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader};
+use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
 use crate::tables::templates;
 
 /// The panel's name, and its reader's.
@@ -93,6 +93,10 @@ impl Panel for ChannelPanel {
 
     fn readers(&self) -> &'static [&'static dyn Reader] {
         &[&ChannelReader]
+    }
+
+    fn values(&self) -> &'static [ValueDefinition] {
+        const { &[ValueDefinition::quiet("channel_window")] }
     }
 }
 

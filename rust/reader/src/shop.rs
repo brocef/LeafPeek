@@ -14,7 +14,7 @@ use types::{Reading, Shop, ShopItem, Value};
 
 use crate::kept;
 use crate::names::{FONT, item_name, shop_texts};
-use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader};
+use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
 use crate::pointer;
 use crate::shop_rows::{self, Layout, Line, TextBox};
 use crate::slots;
@@ -101,6 +101,10 @@ impl Panel for ShopWindow {
 
     fn readers(&self) -> &'static [&'static dyn Reader] {
         &[&ShopReader]
+    }
+
+    fn values(&self) -> &'static [ValueDefinition] {
+        const { &[ValueDefinition::quiet("shop")] }
     }
 }
 
