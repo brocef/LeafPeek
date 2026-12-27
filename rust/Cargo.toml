@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["dev", "engine", "host", "look", "overlay", "picture", "plugin", "python", "reader", "system", "tracker", "types", "web", "yaml"]
+members = ["dev", "engine", "files", "host", "look", "market", "overlay", "picture", "plugin", "python", "reader", "system", "tracker", "types", "web", "yaml"]
 
 [workspace.package]
 version = "0.4.0-dev"
@@ -12,19 +12,24 @@ publish = false
 look = { path = "look", package = "leafpeek-look" }
 overlay = { path = "overlay", package = "leafpeek-overlay" }
 types = { path = "types", package = "leafpeek-types" }
+market = { path = "market", package = "leafpeek-market" }
 picture = { path = "picture", package = "leafpeek-picture" }
 plugin = { path = "plugin", package = "leafpeek-plugin" }
 python = { path = "python", package = "leafpeek-python" }
 reader = { path = "reader", package = "leafpeek-reader" }
-system = { path = "system", package = "leafpeek-system" }
-engine = { path = "engine", package = "leafpeek-engine" }
 tracker = { path = "tracker", package = "leafpeek-tracker" }
+system = { path = "system", package = "leafpeek-system" }
+files = { path = "files", package = "leafpeek-files" }
+engine = { path = "engine", package = "leafpeek-engine" }
 host = { path = "host", package = "leafpeek-host" }
 yaml = { path = "yaml", package = "leafpeek-yaml" }
 # From outside: only what the owner approved (docs/work, the Rust epic). Each new one is asked for first.
+miniz_oxide = "0.9"
 png = "0.18"
+rusqlite = { version = "0.44", features = ["bundled", "serialize"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# Python reads every fraction in JSON exactly; without the feature the last digit is off at times
+serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
