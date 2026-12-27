@@ -515,7 +515,7 @@ impl Host {
         self.plugins.all.iter().find(|plugin| plugin.manifest().name == name)
     }
 
-    /// One step. Nothing that breaks down in it ends the host.
+    /// One step, for a host that its owner steps in place of `start`. Nothing that breaks down in it ends the host.
     pub fn one_step(&self) {
         if catch_unwind(AssertUnwindSafe(|| self.step((self.clock)()))).is_err() {
             self.say(Level::Error, "the host failed");

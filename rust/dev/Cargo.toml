@@ -13,9 +13,11 @@ engine.workspace = true
 files.workspace = true
 helpers.workspace = true
 host.workspace = true
+look.workspace = true
 mac.workspace = true
 market = { path = "../market", package = "leafpeek-market", features = ["proof"] }
 miniz_oxide.workspace = true
+overlay.workspace = true
 picture.workspace = true
 plugin.workspace = true
 png.workspace = true

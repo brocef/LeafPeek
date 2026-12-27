@@ -5,6 +5,7 @@
     python tools/rust_faults.py cash_shop --book before-play    with the cases of rust/books/before-play.jsonl too, a book of single functions; more may be named
     python tools/rust_faults.py gains rates --book helpers     files of the package helpers, which only their own book asks for
     python tools/rust_faults.py --package tracker --book tracker    another package, planted alone, and asked with this book alone; no pictures are read then
+    python tools/rust_faults.py core/view --package host --book host-loop --ask host    the same with a book that `leafpeek-dev host` compares
     python tools/rust_faults.py --jobs 10                so many faults tried side by side (6 without it)
 
 What is planted, each alone:
@@ -51,7 +52,7 @@ from answers_strength import steps  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ("reader", "picture", "helpers")
-NEEDED = ("leafpeek/builtin/templates", "leafpeek/tables", "leafpeek/look", "leafpeek/reasons.yaml", "leafpeek/host/settings.yaml")  # what the packages' build.rs read beside rust/
+NEEDED = ("leafpeek/builtin/templates", "leafpeek/tables", "leafpeek/look", "leafpeek/reasons.yaml", "leafpeek/host/settings.yaml", "leafpeek/host/web")  # what the packages' build.rs read beside rust/
 KINDS = ("number", "constant", "comparison", "None", "condition")
 MEMORY = 2_000_000_000  # bytes that the program may hold; it needs far less
 
@@ -736,6 +737,7 @@ def copied(folder: Path, packages: tuple[str, ...]) -> Path:
         if (ROOT / name).is_dir():
             shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
         else:
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, folder / name)
     rust = folder / "rust"
     head, mark, lints = _read(rust / "Cargo.toml").partition("[workspace.lints")
@@ -828,7 +830,8 @@ def _env(number: int) -> dict[str, str]:
 class Books:
     """What the program is asked. For each fault only the pictures that ask for its place are read, since the others cannot tell of it."""
 
-    def __init__(self, program: Path, telling: Path, folder: Path, jobs: int, more: list[str], *, alone: bool) -> None:
+    def __init__(self, program: Path, telling: Path, folder: Path, jobs: int, more: list[str], *, alone: bool, ask: str) -> None:
+        self._ask_with = ask
         self._program, self._telling, self._folder = program, telling, folder
         books = ROOT / "rust" / "books"
         self._by_pictures: dict[int, list[str]] = {}
@@ -837,7 +840,7 @@ class Books:
             self._functions = self._written("functions", [first, *(line for name in more for line in (books / f"{name}.jsonl").read_text(encoding="utf-8").splitlines()[1:])])
             self._limits = {"functions": 600.0}
             self._pass("functions", self._functions)
-            self._by_functions = self._told(["functions", str(self._functions)])
+            self._by_functions = self._told([self._ask_with, str(self._functions)])
             return
         # Unpacking the pictures is most of a run's work, so it is done once. Another file of the same pixels has another checksum, which is left out.
         unpacked = [str(program), "unpack", str(books / "made.jsonl"), "--pictures", str(ROOT), "--to", str(folder / "unpacked")]
@@ -857,7 +860,7 @@ class Books:
         whole = self._written("whole", [self._first, *self._pictures])
         for book, file in (("functions", self._functions), ("books", whole)):
             self._pass(book, file)
-        self._by_functions = self._told(["functions", str(self._functions)])
+        self._by_functions = self._told([self._ask_with, str(self._functions)])
         with ThreadPoolExecutor(jobs) as workers:
             for line, numbers in zip(self._pictures, workers.map(self._picture_told, range(len(self._pictures))), strict=True):
                 for number in numbers:
@@ -876,7 +879,7 @@ class Books:
         return file
 
     def _command(self, book: str, file: Path) -> list[str]:
-        return [book, str(file), "--first", *(["--pictures", str(self._folder / "unpacked")] if book == "books" else [])]
+        return [self._ask_with if book == "functions" else book, str(file), "--first", *(["--pictures", str(self._folder / "unpacked")] if book == "books" else [])]
 
     def _picture_told(self, number: int) -> set[int]:
         # A program of its own for each picture: what is worked out once and kept would else be put down to the first picture alone.
@@ -918,7 +921,7 @@ class Books:
         return "not noticed"
 
 
-def run(places: list[str], jobs: int, more: list[str], packages: tuple[str, ...]) -> None:
+def run(places: list[str], jobs: int, more: list[str], packages: tuple[str, ...], ask: str) -> None:
     start = time.monotonic()
     names = [path for package in packages for path in sorted((ROOT / "rust" / package / "src").rglob("*.rs"))]
     plan = Plan({path.relative_to(ROOT / "rust").as_posix(): _read(path) for path in names}, places)
@@ -937,7 +940,7 @@ def run(places: list[str], jobs: int, more: list[str], packages: tuple[str, ...]
             reasons.setdefault(why, []).append(f"{fault.file}:{fault.line}:{fault.column} {fault.shown} -> {fault.to}")
         for why, where in reasons.items():
             print(f"dropped, the compiler says \"{why}\": {len(where)} ({'; '.join(where)})")
-        books = Books(program, telling, folder, jobs, more, alone=packages != PACKAGES)
+        books = Books(program, telling, folder, jobs, more, alone=packages != PACKAGES, ask=ask)
         print(f"built and prepared; {time.monotonic() - start:.0f} s so far", flush=True)
         counts: Counter[tuple[str, str]] = Counter((plan.faults[number].kind, "dropped") for number in dropped)
         left = [fault for number, fault in plan.faults.items() if number not in dropped]
@@ -967,11 +970,12 @@ def main() -> int:
     parser.add_argument("--jobs", type=int, default=6)
     parser.add_argument("--book", action="append", default=[], help="the name of another book of single functions, without .jsonl")
     parser.add_argument("--package", action="append", default=[], help="plant in this package alone, in place of reader and picture; more may be named")
+    parser.add_argument("--ask", default="functions", help="the command of leafpeek-dev that compares the books named with --book")
     given = parser.parse_args()
     if given.package and not given.book:
         parser.error("--package needs --book, the book that asks for that package")
     try:
-        run(given.places, given.jobs, given.book, tuple(given.package) or PACKAGES)
+        run(given.places, given.jobs, given.book, tuple(given.package) or PACKAGES, given.ask)
     except (Failed, OSError, ValueError) as error:
         print(f"failed: {error}", file=sys.stderr)
         return 1
