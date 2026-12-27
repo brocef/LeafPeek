@@ -69,6 +69,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "leafpeek-engine"
+version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-picture",
+ "leafpeek-reader",
+ "leafpeek-system",
+ "leafpeek-types",
+]
+
+[[package]]
+name = "leafpeek-host"
+version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-yaml",
+ "serde_json",
+]
+
+[[package]]
 name = "leafpeek-look"
 version = "0.4.0-dev"
 dependencies = [
@@ -121,9 +139,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "leafpeek-tracker"
+version = "0.4.0-dev"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "leafpeek-types"
 version = "0.4.0-dev"
 dependencies = [
+ "leafpeek-python",
  "serde",
 ]
 
@@ -136,6 +162,10 @@ dependencies = [
  "leafpeek-types",
  "serde_json",
 ]
+
+[[package]]
+name = "leafpeek-yaml"
+version = "0.4.0-dev"
 
 [[package]]
 name = "memchr"

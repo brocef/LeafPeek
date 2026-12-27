@@ -121,15 +121,22 @@ mod shared {
 pub fn constant(name: &str) -> Option<Vec<Part>> {
     let every = [
         shared::constants(),
+        crate::before_play::constants(),
+        crate::cash_shop::constants(),
+        crate::change_channel::constants(),
         crate::scale::constants(),
         crate::status_bar::constants(),
         crate::shop::constants(),
         crate::shop_rows::constants(),
+        crate::player_shop::constants(),
+        crate::shop_bar::constants(),
         crate::slots::constants(),
         crate::pointer::constants(),
+        crate::inventory::constants(),
         crate::names::constants(),
         crate::tables::item_pictures::constants(),
         crate::tables::items::constants(),
+        crate::world_channel::constants(),
     ];
     every.into_iter().flatten().find(|(one, _)| *one == name).map(|(_, parts)| parts)
 }
