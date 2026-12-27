@@ -34,11 +34,10 @@ fn yaml_round(given: &Json) -> Result<Json, String> {
     Ok(match yaml::load(text) {
         Ok(data) => {
             let answer = Object::new().with("holds", held(&data, data.root, &mut HashMap::new()));
-            let half_letters = text.contains("\\u") || text.contains("\\U");
             // Python cannot write a whole number of too many digits
             let too_long = data.items.iter().any(|item| matches!(item, Item::Whole(whole) if whole.too_long()));
             let written = || if too_long { Object::new().with("error", "ValueError").into() } else { Json::from(yaml::dump(&data, data.root, width)) };
-            if half_letters { answer } else { answer.with("written", written()) }.into()
+            answer.with("written", written()).into()
         }
         Err(error) if matches!(error.kind, Kind::NotRead | Kind::Deep) => Object::new().with("error", error.name).into(),
         Err(error) => Object::new()

@@ -2,7 +2,7 @@
 //! and `descriptions.py`; the book of answers compares them.
 
 use types::protocol::State;
-use types::{FromJson, Place, PlayerShop, PlayerShopRow};
+use types::{FromJson, Json, Place, PlayerShop, PlayerShopRow};
 
 /// The places of the list that are in sight at once. As `ROWS`.
 pub const ROWS: usize = 6;
@@ -15,7 +15,28 @@ pub const SCROLL_END: i64 = 186;
 
 /// The player's shop that is in sight, if one is.
 pub(crate) fn in_sight(state: &State) -> Option<PlayerShop> {
-    state.values.get("player_shop").filter(|shop| shop.visible).and_then(|shop| PlayerShop::from_json(&shop.value))
+    state.values.get("player_shop").filter(|shop| shop.visible).and_then(|shop| read_shop(&shop.value))
+}
+
+/// The lists that LeafPeek 0.1.0 did not send yet, and an even later one, `own_open`, that is no list.
+const LATER: [&str; 3] = ["covered", "price_end_covered", "text_in_view"];
+const OWN_OPEN: &str = "own_open";
+
+/// A player's shop as a plugin gets it, also from an older LeafPeek that sends less: what is missing is not known, as Python's `value.get(...)` has it.
+pub fn read_shop(value: &Json) -> Option<PlayerShop> {
+    let sent = value.object()?;
+    let empty = |name: &str| sent.get(name).is_none_or(Json::is_null);
+    if !LATER.into_iter().any(empty) && sent.has(OWN_OPEN) {
+        return PlayerShop::from_json(value);
+    }
+    let mut whole = sent.clone();
+    for name in LATER.into_iter().filter(|name| empty(name)) {
+        whole.set(name, Json::List(Vec::new()));
+    }
+    if !sent.has(OWN_OPEN) {
+        whole.set(OWN_OPEN, Json::Null);
+    }
+    PlayerShop::from_json(&Json::Object(whole))
 }
 
 /// Whether two rows are the same in everything, also in their places, as Python compares what a plugin is sent.

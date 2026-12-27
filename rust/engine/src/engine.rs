@@ -29,6 +29,7 @@ use crate::learning::{Areas, Learner, Pointing, Readings, name_learned};
 use crate::log::Log;
 use crate::observation::{CaptureReason, Observation, Picture};
 use crate::reading_status::{PictureRate, ReadingStatus};
+use crate::samples::{Samples, ValueSamples};
 use crate::seen::{Around, LearnedPictures, NewItem, SeenItems};
 use crate::state::{Beside, GameState};
 use crate::subscriptions::{Subscription, Subscriptions, ended_within, locked};
@@ -79,6 +80,8 @@ pub struct Options<'a> {
     pub font_set: String,
     /// Keeps the newest picture with what was read from it, for development mode's reports.
     pub keep_last_picture: bool,
+    /// A folder for samples of the bold letters of the Windows set, kept in development mode only.
+    pub keep_samples: Option<PathBuf>,
     /// A folder of items that another program learned (its `learn`), used for a browser's pictures and only ever read. Never name one player's folder for
     /// another player.
     pub learned: Option<PathBuf>,
@@ -91,7 +94,18 @@ pub struct Options<'a> {
 impl Options<'_> {
     pub fn new(around: Around) -> Self {
         let panels = reader::analysis::ALL;
-        Self { panels, helpers: (&[], &[]), learn: None, browser: false, font_set: "auto".to_owned(), keep_last_picture: false, learned: None, asking: None, around }
+        Self {
+            panels,
+            helpers: (&[], &[]),
+            learn: None,
+            browser: false,
+            font_set: "auto".to_owned(),
+            keep_last_picture: false,
+            keep_samples: None,
+            learned: None,
+            asking: None,
+            around,
+        }
     }
 }
 
@@ -213,6 +227,13 @@ impl Engine {
             },
         }
         self.shared.subscriptions.close(PATIENCE);
+        // A sample being written is finished, not cut off.
+        if let Ok(mut core) = self.core.try_lock()
+            && let Some((names, stats)) = &mut core.samples
+        {
+            names.wait(PATIENCE);
+            stats.wait(PATIENCE);
+        }
         *locked(&self.shared.newest) = Newest::default(); // `stopped` is set: no later picture is kept
     }
 
@@ -332,6 +353,8 @@ struct Told {
     learning: bool,
     naming: bool,
     pointing: bool,
+    samples: bool,
+    value_samples: bool,
     /// The log said that a world's name could not be read.
     unknown_world: bool,
     readers: BTreeSet<(&'static str, &'static str)>,
@@ -367,6 +390,7 @@ struct Core {
     learner: Option<Learner>,
     learned: Option<LearnedPictures>,
     pointing: Option<Pointing>,
+    samples: Option<(Samples, ValueSamples)>,
     told: Told,
     /// Sellers' names left unread, for the log.
     refusals: Refusals,
@@ -390,7 +414,7 @@ struct Core {
 
 impl Core {
     fn new(shared: Arc<Shared>, options: Options) -> Result<Self, String> {
-        let Options { panels, helpers: (known, asked), learn, browser, keep_last_picture, learned, asking, around, .. } = options;
+        let Options { panels, helpers: (known, asked), learn, browser, keep_last_picture, keep_samples, learned, asking, around, .. } = options;
         let mut names = BTreeSet::new();
         if let Some(twice) = panels.iter().map(|panel| panel.name()).find(|name| !names.insert(*name)) {
             return Err(format!("two panels are named {twice}"));
@@ -415,6 +439,7 @@ impl Core {
             letters: None,
             learner,
             pointing: browser.then(Pointing::default),
+            samples: keep_samples.map(|folder| (Samples::new(&folder, around.clone()), ValueSamples::new(&folder, around.clone()))),
             told: Told::default(),
             refusals: Refusals::default(),
             last_time: 0.0,
@@ -501,6 +526,9 @@ impl Core {
     /// An observation without a picture.
     fn nothing(&mut self, seen: &Observation) -> Vec<Event> {
         let Some(reason) = seen.reason() else { return Vec::new() };
+        if let Some((samples, _)) = &mut self.samples {
+            samples.no_picture();
+        }
         let mut events = self.game.no_picture(seen.time, reason);
         if is_gone(reason) {
             self.display.clear();
@@ -528,6 +556,7 @@ impl Core {
         let counted = self.display.seen(&mut readings, (pixels.height(), pixels.width()));
         let mut handled = Handled { picture, letters, readings, inventory: None, areas };
         self.name_items(&mut handled, new);
+        self.keep_sample(&handled);
         let mut completed = None;
         if let Some(inventory) = &handled.inventory {
             let mut all = handled.readings.clone();
@@ -615,6 +644,24 @@ impl Core {
             }
         }
         *inventory = now;
+    }
+
+    /// Keeps samples of the bold letters of names and of the stat values' letters, in development mode. A fault must not stop the reading. Follows
+    /// `_keep_sample`.
+    fn keep_sample(&mut self, handled: &Handled) {
+        let Some((names, stats)) = &mut self.samples else { return };
+        let Handled { picture, letters, readings, areas, .. } = handled;
+        let log = &self.shared.log;
+        if let Err(Fault(why)) = names.keep(&picture.pixels, readings, areas, *letters)
+            && !std::mem::replace(&mut self.told.samples, true)
+        {
+            log.error(&format!("a sample of the bold letters could not be kept in {}: {why}", names.folder().display()));
+        }
+        if let Err(Fault(why)) = stats.keep(&picture.pixels, readings, areas, *letters)
+            && !std::mem::replace(&mut self.told.value_samples, true)
+        {
+            log.error(&format!("a sample of the stat values' letters could not be kept in {}: {why}", stats.folder().display()));
+        }
     }
 
     fn cannot_learn(&mut self, why: &str) {

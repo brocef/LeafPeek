@@ -1,7 +1,7 @@
 """Writes what the inside of the Market Analyzer answers, step by step: visits, their checks and what sold. The Rust code then has to answer the same.
 
-    python tools/answers_market_visits.py write            rust/books/market-visits.jsonl.gz: the runs of the tests, only as few as take every branch
-    python tools/answers_market_visits.py check            says whether Python still answers as that book says, and writes nothing
+    python tools/answers_market_visits.py write [<file>]   rust/books/market-visits.jsonl.gz: the runs of the tests, only as few as take every branch
+    python tools/answers_market_visits.py check            plays the tests of that book again, and says whether Python still answers so; it writes nothing
     python tools/answers_market_visits.py all <file> [--most 20] [<pytest's words>]
                                                            the runs of these tests (without words, of all the plugin's tests), so many of each test
 
@@ -10,10 +10,12 @@ every picture, so that a difference is found where it begins. It is gzip, UTF-8,
 
 - `{"run": name, "of": "visits" | "checks" | "listed" | "hovers" | "under"}`, followed by a line for each step: `{"do": what is called, ..., "then": what it gives and what changed}`.
   Visits are numbered from 0 as they turn up. `then.visits` has the fields that are others than after the step before, by the visit's number.
-- `{"function": name, "arguments": {...}, "answer": ...}` for a function that takes plain values.
+- `{"function": name, "arguments": {...}, "answer": ..., "test": name}` for a function that takes plain values.
+
+`write` plays all the tests, which takes some 30 minutes, and keeps runs until each branch of the plugin's code that any of them took is taken by `TIMES` of them, or by all there are.
 
 A row is a list: name, id, category, price, how many it is for, count, whether sold. A slot is a list: page and row. Numbers are compared as numbers, since Python
-has whole numbers for some times. Nothing here is a player's: `write` stops at a seller that the tests did not make up (`NAMES`), and leaves out the tests that read the
+has whole numbers for some times. Nothing here is a player's: `write` stops at a seller that the tests did not make up (`MADE_UP` in answers_market.py), and leaves out the tests that read the
 owner's recordings."""
 
 from __future__ import annotations
@@ -37,6 +39,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests"), str(Path(__file__).resolve().parent)]
 
+from answers_market import MADE_UP  # noqa: E402
+
 from leafpeek.plugins.market_analyzer import checks as checks_module  # noqa: E402
 from leafpeek.plugins.market_analyzer import page as page_module  # noqa: E402
 from leafpeek.plugins.market_analyzer import groups, hovers, later, slot_sales, stocking, under_mouse, verdict, visits  # noqa: E402
@@ -44,7 +48,10 @@ from leafpeek.plugins.market_analyzer import groups, hovers, later, slot_sales, 
 BOOK = ROOT / "rust/books/market-visits.jsonl.gz"
 FORMAT = 1
 RECORDING, MOST = "LEAFPEEK_VISITS", "LEAFPEEK_VISITS_MOST"  # the folder where the tests' processes leave what they recorded, and how many runs of a test
-NAMES = re.compile(r"(Seller|Hero|Player|Shop|Name) ?[A-Z0-9a-z]{0,2}|Me|Other|Somebody|SeIIer|HeroI|Herol")
+BRANCHES = "LEAFPEEK_VISITS_BRANCHES"  # set while the branches that each run takes are written down with it
+TIMES = 3
+PLUGIN = str(ROOT / "leafpeek/plugins/market_analyzer")
+NAMED = ("seller", "title", "player", "character")  # the fields that hold what a person chose
 Line = dict[str, Any]
 
 
@@ -257,6 +264,8 @@ class Heard:
         self.visits: list[Any] = []
         self.told: dict[int, Any] = {}  # what the earlier visits were, as last written
         self.broken = False
+        self.taken: set[Any] = set()  # the branches of the plugin that its steps took
+        self.known = 0  # so many of its steps have been asked for them
 
     def number(self, one: Any) -> int:
         at = next((k for k, known in enumerate(self.visits) if known is one), None)
@@ -316,6 +325,30 @@ class Listener:
         self.heard: list[Heard] = []
         self.functions: dict[str, Line] = {}
         self.deep = 0
+        self.taken: set[Any] = set()  # the branches since the last call from outside
+
+    def share(self) -> None:
+        """Gives the branches of the call that just ended to the runs that have a new step."""
+        for run in self.heard:
+            if len(run.steps) > run.known:
+                run.known = len(run.steps)
+                run.taken |= self.taken
+
+    def watch(self) -> None:
+        """Branches are told from now on, those of the plugin's own files alone."""
+        monitoring, events = sys.monitoring, sys.monitoring.events
+
+        def taken(code: Any, at: int, to: int) -> Any:
+            if not code.co_filename.startswith(PLUGIN):
+                return monitoring.DISABLE
+            if self.deep:
+                self.taken.add((code.co_filename.rsplit("/", 1)[-1], code.co_firstlineno, at, to))
+            return None
+
+        monitoring.use_tool_id(monitoring.COVERAGE_ID, "answers_market_visits")
+        for kind in (events.BRANCH_LEFT, events.BRANCH_RIGHT):
+            monitoring.register_callback(monitoring.COVERAGE_ID, kind, taken)
+        monitoring.set_events(monitoring.COVERAGE_ID, events.BRANCH_LEFT | events.BRANCH_RIGHT)
 
     def of(self, its: Any) -> tuple[Heard, int] | None:
         """The run that has these checks or visits, and the number of the visit."""
@@ -355,8 +388,11 @@ def _wrap(where: Any, name: str, hear: Any) -> None:
     def new(*given: Any, **named: Any) -> Any:
         if LISTENER.deep:
             return old(*given, **named)
+        LISTENER.taken.clear()
         with inside():
-            return hear(old, *given, **named)
+            found = hear(old, *given, **named)
+        LISTENER.share()
+        return found
 
     setattr(where, name, new)
     for module in [one for one in sys.modules.values() if getattr(one, "__name__", "").startswith(("leafpeek.plugins.market_analyzer", "test_market", "test_picture_rate"))]:
@@ -481,7 +517,7 @@ def _function(name: str) -> Any:
         line = {"function": name, "arguments": {one: form(its[one]) for one, form in forms.items()}, "answer": answer(found)}
         if name == "compare":
             line["arguments"]["unsure"] = sorted(map(list, getattr(its["now"], "unsure", ())))
-        LISTENER.functions.setdefault(json.dumps(line), line)
+        LISTENER.functions.setdefault(json.dumps(line), line | ({"taken": sorted(LISTENER.taken)} if BRANCHES in os.environ else {}))
         return found
     return hear
 
@@ -520,6 +556,8 @@ def listen() -> None:
 def pytest_collection_finish() -> None:
     if RECORDING in os.environ:
         listen()
+        if BRANCHES in os.environ:
+            LISTENER.watch()
 
 
 def pytest_runtest_setup() -> None:
@@ -537,28 +575,144 @@ def pytest_runtest_teardown(item: Any) -> None:
             if not run.steps or run.broken or counts[run.of] >= most:
                 continue
             counts[run.of] += 1
-            for line in ({"run": f"{name} ({counts[run.of]})", "of": run.of}, *run.steps):
+            head = {"run": f"{name} ({counts[run.of]})", "of": run.of} | ({"taken": sorted(run.taken)} if BRANCHES in os.environ else {})
+            for line in (head, *run.steps):
                 file.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")
         for line in LISTENER.functions.values():
             counts[line["function"]] += 1
             if counts[line["function"]] <= most * 5:
-                file.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")
+                file.write(json.dumps({**line, "test": name}, ensure_ascii=False, separators=(",", ":")) + "\n")
     LISTENER.heard.clear()
     LISTENER.functions.clear()
 
 
-def record_tests(words: list[str], most: int, file: Path) -> None:
+def record_tests(words: list[str], most: int, file: Path, branches: bool = False) -> None:
     """The runs of these tests, in one file."""
     given = words or ["tests/test_picture_rate.py", *map(str, sorted((ROOT / "tests").glob("test_market_*.py")))]
     with tempfile.TemporaryDirectory(dir=os.environ.get("LEAFPEEK_TEST_TEMP")) as folder:
         path = os.pathsep.join([str(ROOT / "tools"), str(ROOT)])
-        subprocess.run([sys.executable, "-m", "pytest", "-q", "-m", "not owner_data", "-p", "answers_market_visits", *given], cwd=ROOT,
-                       env=os.environ | {RECORDING: folder, MOST: str(most), "PYTHONPATH": path}, check=False)
+        asked = {RECORDING: folder, MOST: str(most), "PYTHONPATH": path} | ({BRANCHES: "1"} if branches else {})
+        subprocess.run([sys.executable, "-m", "pytest", "-q", "-n", "4", "-m", "not owner_data", "-p", "answers_market_visits", *given], cwd=ROOT, env=os.environ | asked, check=False)
         with file.open("w", encoding="utf-8") as out:
             out.write(json.dumps({"book": "market-visits", "format": FORMAT}) + "\n")
             for one in sorted(Path(folder).glob("*.jsonl")):
                 with one.open(encoding="utf-8") as lines:
                     out.writelines(lines)
+
+
+# --- The book ---
+
+Part = tuple[str, set[tuple], list[str]]  # what it is known by, the branches it took, and its lines
+
+
+def parts(lines: Iterable[str]) -> Iterator[Part]:
+    """The runs and the functions, one by one."""
+    last: Part | None = None
+    for text in lines:
+        if text.startswith('{"do"'):
+            assert last
+            last[2].append(text.rstrip("\n"))
+            continue
+        if last:
+            yield last
+            last = None
+        line = json.loads(text)
+        taken = {tuple(one) for one in line.pop("taken", ())}
+        plain = json.dumps(line, ensure_ascii=False, separators=(",", ":"))
+        if "run" in line:
+            last = f"{line['run']} {line['of']}", taken, [plain]
+        elif "function" in line:
+            yield plain, taken, [plain]
+    if last:
+        yield last
+
+
+def strange(lines: Iterable[str]) -> int:
+    """How many names stand in these lines that no test made up."""
+    found = 0
+
+    def look(one: Any) -> None:
+        nonlocal found
+        if isinstance(one, dict):
+            for name, value in one.items():
+                if name in NAMED and isinstance(value, str) and value and not MADE_UP.fullmatch(value):
+                    found += 1
+                elif name == "stocked" and isinstance(value, list):
+                    found += sum(isinstance(its[0], str) and not MADE_UP.fullmatch(its[0]) for its in value if its)
+                else:
+                    look(value)
+        elif isinstance(one, list):
+            for value in one:
+                look(value)
+
+    for line in lines:
+        look(json.loads(line))
+    return found
+
+
+def chosen(them: Iterable[tuple[str, set[tuple], int]], times: int = TIMES) -> set[str]:
+    """Runs until each branch is taken `times` times, or by all there are: always the one that has the most missing ones for its length."""
+    left, found = [(name, taken, length) for name, taken, length in them if taken], set()
+    missing = Counter()
+    for _, taken, _ in left:
+        missing.update(taken)
+    missing = Counter({one: min(times, many) for one, many in missing.items()})
+    while left:
+        worth = [sum(missing[one] > 0 for one in taken) / (length + 200) for _, taken, length in left]
+        best = max(range(len(left)), key=worth.__getitem__)
+        if not worth[best]:
+            break
+        name, taken, _ = left.pop(best)
+        found.add(name)
+        missing.subtract(taken)
+        left = [one for one in left if any(missing[branch] > 0 for branch in one[1])]
+    return found
+
+
+def write(book: Path) -> None:
+    with tempfile.TemporaryDirectory(dir=os.environ.get("LEAFPEEK_TEST_TEMP")) as folder:
+        every = Path(folder) / "every.jsonl"
+        record_tests([], 20, every, branches=True)
+
+        def told() -> Iterator[Part]:
+            with every.open(encoding="utf-8") as lines:
+                next(lines)
+                yield from parts(lines)
+
+        wanted = chosen((name, taken, sum(map(len, lines))) for name, taken, lines in told())
+        keep = sorted((name, lines) for name, _, lines in told() if name in wanted)
+    left_out = [name for name, lines in keep if strange(lines)]
+    if left_out:
+        raise SystemExit(f"{len(left_out)} runs hold names that are not among the made-up ones (MADE_UP in answers_market.py). Nothing was written")
+    head = json.dumps({"book": "market-visits", "format": FORMAT})
+    text = "".join(f"{line}\n" for line in [head, *(line for _, lines in keep for line in lines)])
+    book.write_bytes(gzip.compress(text.encode(), 9, mtime=0))
+    print(f"{len(keep)} runs and functions, {book.stat().st_size / 1000:.0f} kB")
+
+
+def read(book: Path = BOOK) -> dict[str, list[str]]:
+    with gzip.open(book, "rt", encoding="utf-8") as lines:
+        assert json.loads(next(lines)) == {"book": "market-visits", "format": FORMAT}
+        return {name: lines_ for name, _, lines_ in parts(lines)}
+
+
+def tests_of(book: Mapping[str, list[str]]) -> list[str]:
+    """The tests that a book's runs come from, as pytest is given them."""
+    named = {json.loads(lines[0]).get("test") or json.loads(lines[0])["run"].rsplit(" (", 1)[0] for lines in book.values()}
+    return [f"tests/{name}" for name in sorted(named)]
+
+
+def differences(book: Mapping[str, list[str]], tests: list[str]) -> Iterator[str]:
+    """What the runs of these tests say otherwise than the book, by their names."""
+    with tempfile.TemporaryDirectory(dir=os.environ.get("LEAFPEEK_TEST_TEMP")) as folder:
+        record_tests(tests, 20, Path(folder) / "again.jsonl")
+        with (Path(folder) / "again.jsonl").open(encoding="utf-8") as lines:
+            next(lines)
+            now = {name: lines_ for name, _, lines_ in parts(lines)}
+    for name, was in book.items():
+        if (found := now.get(name)) != was:
+            at = next((k for k, (one, other) in enumerate(zip(was, found)) if one != other), "the end") if found else "nothing"
+            yield f"{name[:120]}: from line {at} of it" if found else f"{name[:120]}: not there any more"
 
 
 def main() -> int:
@@ -569,7 +723,13 @@ def main() -> int:
     if given.do == "all":
         record_tests(words[1:], given.most, Path(words[0]))
         return 0
-    raise SystemExit("not written yet")
+    if given.do == "write":
+        write(Path(words[0]) if words else BOOK)
+        return 0
+    book = read()
+    found = list(differences(book, tests_of(book)))
+    print(*found, f"{len(book)} runs and functions, {len(found)} differ", sep="\n")
+    return bool(found)
 
 
 if __name__ == "__main__":

@@ -480,3 +480,31 @@ mod own {
         "minimap:SURE" => SURE,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn letters_that_could_be_two_titles_give_none() {
+        assert_eq!(titled(&["Dungeon"], &["Ant Tunnel I", "Ant Tunnel II"]).reason, "unreadable");
+        // One of these spellings alone is a title.
+        let one = titled(&["Dungeon"], &["Ant Tunnel II", "Ant Tunnel Il"]);
+        assert!(matches!(one.value, Some(Value::Map(map)) if map.name == "Ant Tunnel II"));
+        assert_eq!(titled::<&str>(&["Dungeon"], &[]).reason, "unreadable");
+        assert_eq!(titled(&["Dungeon"], &["Nowhere"]).reason, "not_in_table");
+    }
+
+    #[test]
+    fn no_street_begins_or_ends_with_another() {
+        // What is read rests on this: a cover over an end of a street could otherwise leave another real one.
+        let streets: std::collections::BTreeSet<&str> = maps::table().iter().map(|map| map.street).collect();
+        assert!(!streets.iter().any(|one| streets.iter().any(|other| one != other && (one.ends_with(other) || one.starts_with(other)))));
+    }
+
+    #[test]
+    fn only_the_first_eight_l_are_tried_as_capitals() {
+        assert_eq!(spellings("al"), ["al", "aI"]);
+        assert_eq!((spellings(&"l".repeat(8)).len(), spellings(&"l".repeat(9)).len()), (256, 256));
+    }
+}

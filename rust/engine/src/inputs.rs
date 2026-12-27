@@ -34,9 +34,18 @@ const ONE_WAIT: f64 = 0.1;
 pub struct Stopped {
     set: Mutex<bool>,
     changed: Condvar,
+    pause: Option<Pause>,
 }
 
+/// Waits so many seconds.
+pub type Pause = Arc<dyn Fn(f64) + Send + Sync>;
+
 impl Stopped {
+    /// One that waits by calling `pause`, for a clock that only moves when somebody waits. It is not woken when it is set.
+    pub fn pausing(pause: Pause) -> Self {
+        Self { pause: Some(pause), ..Self::default() }
+    }
+
     pub fn set(&self) {
         *locked(&self.set) = true;
         self.changed.notify_all();
@@ -48,6 +57,10 @@ impl Stopped {
 
     /// Waits so many seconds, or until it is set. Whether it is.
     pub fn wait(&self, seconds: f64) -> bool {
+        if let Some(pause) = self.pause.as_ref().filter(|_| seconds > 0.0) {
+            pause(seconds);
+            return self.is_set();
+        }
         let set = locked(&self.set);
         if *set || seconds <= 0.0 {
             return *set; // without asking for the time, which a browser's WebAssembly does not have

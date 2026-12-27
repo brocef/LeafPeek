@@ -8,6 +8,7 @@ use super::room::{Draft, neutral};
 use super::{CARD, Cell, OPEN_NOW, Page, Place, Row, Section, Table, TableRow, Value, Whose};
 use crate::checks::Check;
 use crate::db::Answer;
+use crate::field::Field;
 use crate::prices::{self, EQUIPMENT_DAYS, Few, FewPrices, MarketValue};
 use crate::rows::Row as InShop;
 use crate::stacks::whole_stack;
@@ -88,7 +89,7 @@ pub struct ShopRow {
     /// Its number in the shop, None while that is not certain.
     pub slot: Option<i64>,
     /// Where the list stands.
-    pub page: Option<i64>,
+    pub page: Option<crate::spot::Page>,
     /// Which row in sight it is, from 1.
     pub place: i64,
 }
@@ -257,7 +258,7 @@ impl Page {
         let note = one.check.as_ref().map(|check| stats_words(check.as_ref()));
         let (place, shown) = self.settle(shop.seller.as_deref(), shop.list, one);
         let mut name = named(&row.name, row.id, note);
-        let mut price = noted(money(Some(row.each())), prices::bundle_words(row.price, row.per_bundle, row.id));
+        let mut price = noted(money(Some(row.each())), prices::bundle_words(&Field::Int(row.price), &Field::Int(row.per_bundle), row.id));
         if let Some(age) = one.covered {
             // What was read of the row takes the tone, and the deal's chip keeps its own. The words stand below the price, where the market value beside it has a
             // line already, so no row gets higher under the mouse. A bundle has its own words there, and says it when it is pointed at

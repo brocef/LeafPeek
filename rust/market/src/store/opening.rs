@@ -305,9 +305,12 @@ impl Store {
             Err(OpenError::Refused(trouble)) if trouble.is_lock() => return Ok((Self::locked(path.to_owned(), trouble.to_string(), outside), String::new())),
             Err(OpenError::Refused(trouble)) => return Ok((Self::for_now(outside)?, format!("{name} could not be opened ({trouble}); {again}"))),
         }
-        let kept = match (outside.set_aside)(&*outside.files, path, &COMPANIONS) {
+        let kept = match plugin::set_aside(&*outside.files, path, &COMPANIONS) {
             Ok(kept) => name_of(&kept),
-            Err(why) => return Ok((Self::for_now(outside)?, format!("{name} is damaged and could not be moved aside ({why}); it is left as it is, and {again}"))),
+            Err(error) => {
+                let why = files::said(&error, path);
+                return Ok((Self::for_now(outside)?, format!("{name} is damaged and could not be moved aside ({why}); it is left as it is, and {again}")));
+            }
         };
         Ok(match Self::open(path, wait, outside.clone()) {
             Ok(store) => (store, format!("{name} could not be read, so a new one was begun; the old one is kept as {kept}")),
