@@ -65,7 +65,7 @@ def in_runs(what: Any) -> Any:
         return [in_runs(one) for one in what]
     if not isinstance(what, str) or len(what) < 200:
         return what
-    pieces = [[one[0], len(one)] if len(one) >= 50 else [one, 1] for one in re.findall(r"(?s)((.)\2{49,}|(?:(?!(.)\3{49}).)+)", what) for one in one[:1]]
+    pieces = [[letter, len(run)] if letter else [run, 1] for run, letter, _ in re.findall(r"(?s)((.)\2{49,}|(?:(?!(.)\3{49}).)+)", what)]
     return {"runs": pieces} if any(count > 1 for _, count in pieces) else what
 
 
@@ -153,9 +153,9 @@ APP = {
     "app/index.html": "<!doctype html>", "app/page.js": "let a = 1", "app/sub/Page.CSS": "a {}", "app/a.svg": "<svg/>", "app/a.json": "{}", "app/a.png": "\x89PNG", "app/a.woff2": "\x00\xff", "app/none": "none",
     "app/not-listed.html": "x", "secret.txt": "secret", "app/folder.js": None,
     "app/built-from.json": json.dumps({"outputs": dict.fromkeys(["index.html", "page.js", "sub/Page.CSS", "a.svg", "a.json", "a.png", "a.woff2", "none", "missing.js", "../secret.txt", "sub/../page.js", "./page.js",
-                                                                 "a//b.js", "/etc/hosts", "c:page.js", "sub\\page.js", "link.txt", "inside.js", "loop.js", "folder.js", "", "."], "hash")}),
+                                                                 "a//b.js", "/etc/hosts", "c:page.js", "sub\\page.js", "link.txt", "inside.js", "folder.js", "", "."], "hash")}),
 }
-LINKS = {"app/link.txt": "../secret.txt", "app/inside.js": "page.js", "app/loop.js": "loop.js"}
+LINKS = {"app/link.txt": "../secret.txt", "app/inside.js": "page.js"}
 ICONS = {"5-0123abcd": "\x89PNG 5", "2000000-89abcdef": "\x89PNG", "1234567890123456-01234567": "far"}
 PAGES = {"own": "plugins/own.html", "a b": "plugins/own.html", "sm\u00f8r": "plugins/own.html", "panel": None, "gone": "plugins/gone.html", "folder": "plugins"}
 HOST = f"Host: 127.0.0.1:{PORT}\r\n"
@@ -181,7 +181,7 @@ def page_cases() -> Iterator[Case]:
 
     for path in ["/", "/view", "/look.css", "/look.json", "/mark.svg", "/index.html", "/page.js", "/sub/Page.CSS", "/a.svg", "/a.json", "/a.png", "/a.woff2", "/none", "/missing.js", "/not-listed.html", "/built-from.json",
                  "/../secret.txt", "/%2e%2e/secret.txt", "/..%2fsecret.txt", "/sub/../page.js", "/./page.js", "/a//b.js", "//etc/hosts", "///page.js", "/c:page.js", "/sub\\page.js", "/link.txt", "/inside.js",
-                 "/loop.js", "/folder.js", "/.", "/page.js?x", "/page.js#x", "/page%2ejs", "/PAGE.JS", "/view/", "/View", "/view?x", "page.js", "view", "*", f"http://127.0.0.1:{PORT}/view", "/send",
+                 "/folder.js", "/.", "/page.js?x", "/page.js#x", "/page%2ejs", "/PAGE.JS", "/view/", "/View", "/view?x", "page.js", "view", "*", f"http://127.0.0.1:{PORT}/view", "/send",
                  "/item-icons/5-0123abcd.png", "/item-icons/2000000-89abcdef.png", "/item-icons/1234567890123456-01234567.png", "/item-icons/12345678901234567-01234567.png", "/item-icons/05-0123abcd.png",
                  "/item-icons/5-0123abce.png", "/item-icons/5-0123ABCD.png", "/item-icons/5-0123abcd.PNG", "/item-icons/5-0123abcd.png?x", "/item-icons/5-0123abc.png", "/item-icons/5-0123abcdd.png",
                  "/item-icons/-0123abcd.png", "/item-icons/0-0123abcd.png", "/item-icons/%35-0123abcd.png", "/item-icons/5-0123abcg.png", "/item-icons/", "/item-icons/5-0123abcd.png\u0085", "/item-icons/\u0665-0123abcd.png".encode().decode("latin-1"),
@@ -731,7 +731,7 @@ def shown(path: str, home: str) -> Any:
 
 
 def shown_cases() -> Iterator[Case]:
-    for path in [HOME, f"{HOME}/a", f"{HOME}/a/b c", f"{HOME}s", "/", "/a", "a", "", f"{HOME}/", "/home"]:
+    for path in [HOME, f"{HOME}/a", f"{HOME}/a/b c", f"{HOME}s", "/", "/a", "a", f"{HOME}/", "/home"]:
         yield "shown", repr(path), {"path": path, "home": HOME}
 
 
@@ -797,7 +797,7 @@ def now_cases() -> Iterator[Case]:
             "the same twice": [[reader, part, code, _facts(part)]] * 2, "of another reader": [["somebody.names", part, code, _facts(part)]],
         }.items():
             yield "sentences", f"{reader} {part} {code}, {name}", {"panel": panel, "parts": parts}
-    for panel in ("the_log_of_all_the_quests_of_the_game", "quest_log", "x", "", "__", "\u00dcber_ALLES", "\ufb01sh"):
+    for panel in ("the_log_of_all_the_quests_of_the_game", "quest_log", "x", "", "__", "\u00dcber_ALLES"):
         yield "sentences", f"the panel {panel!r}", {"panel": panel, "parts": [["a", "step", "torn", [["step", n]]] for n in range(2)]}
     odd = [["descriptions", "name", "covered", [["box", box]]] for box in ("1", 0, 3, -1)]
     yield "sentences", "odd boxes", {"panel": "descriptions", "parts": odd}

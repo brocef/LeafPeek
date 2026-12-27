@@ -17,7 +17,7 @@ use server::web_page::{Controls, Host, Refused, WebPage};
 use telling::logs::{self, Around, Failures, Hiding, Level, Lines, LogFile, Moment, Record};
 use telling::now::{self, ItemRead, Known, Looked, Now, Part, Told, Values};
 use telling::readings_file::{self, Kept};
-use types::{Data, Datum, Event, Json, Object, ReadArea, UnreadPart};
+use types::{Data, Event, Json, Object, ReadArea, UnreadPart};
 
 use crate::sha256;
 
@@ -487,7 +487,10 @@ fn readings(of: Given) -> Answer {
         let [name, numbers, reason] = one else { return Err("no area".to_string()) };
         let numbers: Vec<_> = numbers.list().unwrap_or_default().iter().filter_map(Json::whole).collect();
         let [x, y, width, height, scale] = numbers[..] else { return Err("no numbers of an area".to_string()) };
-        kept.areas.push((name.text().unwrap_or_default(), ReadArea { x, y, width, height, reason: constant(reason.text().unwrap_or_default()), scale }));
+        kept.areas.push((
+            name.text().unwrap_or_default(),
+            ReadArea { x, y, width, height, reason: constant(reason.text().unwrap_or_default()), scale, down: 0, across: 0, browser: false, exact: false },
+        ));
     }
     for one in given.list("values").iter().filter_map(Json::list) {
         let [name, value, read_at, visible] = one else { return Err("no value".to_string()) };
@@ -509,8 +512,8 @@ fn watcher(of: Given) -> Answer {
         let step = Given(step);
         let event = |one: &Json| {
             let Some([kind, data]) = one.list() else { return None };
-            let data = data.object()?.iter().map(|(name, value)| (constant(name), Datum::from(value.text().unwrap_or_default()))).collect();
-            Some(Event { kind: constant(kind.text()?), stint: 1, time: 0.0, sequence: 1, data: Data(data), frequent: false })
+            let data = data.object()?.iter().map(|(name, value)| (constant(name), Data::Text(value.text().unwrap_or_default().to_string()))).collect();
+            Some(Event { kind: constant(kind.text()?), stint: 1, time: 0.0, sequence: 1, data, frequent: false })
         };
         let events: Vec<_> = step.list("events").iter().filter_map(event).collect();
         let areas: Vec<_> = step.list("areas").iter().filter_map(area).collect();

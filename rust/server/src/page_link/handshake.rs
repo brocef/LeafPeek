@@ -95,6 +95,11 @@ pub fn asked(sent: &[u8], address: &str, port: u16) -> Asked {
     }
 }
 
+/// Whether HTTP allows this as the name of a header or of a protocol.
+fn is_name(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|letter| letter.is_ascii_alphanumeric() || b"-!#$%&'*+.^_`|~".contains(&letter))
+}
+
 /// The browser's request, taken apart.
 struct Request<'a> {
     method: &'a str,
@@ -109,12 +114,11 @@ impl<'a> Request<'a> {
         let (first, others) = lines.split_first()?;
         let mut words = first.splitn(3, ' ');
         let (method, path, protocol) = (words.next()?, words.next()?, words.next()?);
-        let is_name = |letter: u8| letter.is_ascii_alphanumeric() || b"-!#$%&'*+.^_`|~".contains(&letter);
         let mut headers = Vec::new();
         for line in others {
             let (name, value) = line.split_once(':')?;
             let value = value.trim_matches([' ', '\t']);
-            if name.is_empty() || !name.bytes().all(is_name) || value.chars().any(|letter| letter != '\t' && letter.is_ascii_control()) {
+            if !is_name(name) || value.chars().any(|letter| letter != '\t' && letter.is_ascii_control()) {
                 return None;
             }
             headers.push((name, value));
@@ -137,6 +141,8 @@ impl<'a> Request<'a> {
         let [key] = self.all("Sec-WebSocket-Key")[..] else { return None };
         let sixteen_bytes = key.len() == 24 && key.strip_suffix("==").is_some_and(|key| key.bytes().all(|one| one.is_ascii_alphanumeric() || matches!(one, b'+' | b'/')));
         let fits = self.method == "GET" && self.protocol == "HTTP/1.1" && self.all("Sec-WebSocket-Version") == ["13"];
+        let (asked, protocols) = (self.all("Sec-WebSocket-Protocol"), words("Sec-WebSocket-Protocol"));
+        let fits = fits && protocols.iter().all(|name| is_name(name)) && (asked.is_empty() || !protocols.is_empty());
         (fits && upgrades && to_websocket && sixteen_bytes).then_some(key)
     }
 }

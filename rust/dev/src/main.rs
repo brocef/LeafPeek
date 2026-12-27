@@ -7,6 +7,7 @@ mod functions;
 mod host;
 mod pictures;
 mod reading;
+mod screens;
 mod server;
 mod sha256;
 mod time;
@@ -24,6 +25,8 @@ leafpeek-dev host <book.jsonl> [--show] [--first]
     The same for the book of the host.
 leafpeek-dev server <book.jsonl> [--show] [--first]
     The same for the book of the page's server, the overlay's connection with a page, the icons, the logs and what LeafPeek tells of its reading.
+leafpeek-dev screens <book.jsonl> --pictures <folder>
+    The same for the book of recorded pictures that tools/answers_before_play.py writes: the screens before play, the Cash Shop and the window for changing the channel.
 leafpeek-dev time <list.jsonl> --pictures <folder> [--rounds 5]
     How long the pictures of a list, or of an answer book, take, as JSON: on one thread, with and without remembered answers.
 leafpeek-dev answer
@@ -75,6 +78,7 @@ fn run() -> Result<bool, String> {
     let pictures = || given.pictures.as_deref().ok_or(format!("{command} needs --pictures, the folder below which the pictures lie"));
     match command.as_str() {
         "books" => book::compare(one_file()?, pictures()?, given.show, given.first),
+        "screens" => screens::compare(one_file()?, pictures()?),
         "functions" => functions::compare(one_file()?, given.show, given.first),
         "host" => host::compare(one_file()?, given.show, given.first),
         "server" => cases::compare(one_file()?, "server", server::answer, given.show, given.first),

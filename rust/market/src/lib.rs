@@ -2,7 +2,19 @@
 //! `leafpeek/plugins/market_analyzer/`, with a file here for each file there.
 
 // One line for each file, in the order of their names.
+pub mod checks;
 pub mod field;
+pub mod later;
 pub mod names;
 pub mod ordered;
+pub mod pictures;
+pub mod rows;
+pub mod slot_sales;
+pub mod small;
 pub mod sold;
+pub mod spot;
+pub mod stacks;
+pub mod stocking;
+pub mod visit;
+pub mod visits;
+pub mod worlds;

@@ -81,6 +81,9 @@ pub fn fits(view: &Json) -> bool {
 
 /// A message, or None for anything that is not one: every message is an object, and holds no number that is none.
 pub fn message(text: &str) -> Option<Object> {
+    if text.starts_with('\u{feff}') {
+        return None; // in bytes it would only say how they are written
+    }
     if let Ok(Json::Object(found)) = Json::parse_strictly(text.as_bytes()) { Some(found) } else { None }
 }
 

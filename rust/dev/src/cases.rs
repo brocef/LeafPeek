@@ -22,7 +22,8 @@ pub fn compare(file: &Path, book: &str, answer: impl Fn(&str, &Json) -> Result<J
         };
         let rust = answer(function, &whole(arguments));
         let cases = functions.entry(function.to_string()).or_default();
-        if rust.as_ref() == Ok(python) {
+        if rust.as_ref().is_ok_and(|rust| rust == python || rust.written() == python.written()) {
+            // the second, since NaN is not even equal to itself
             cases.0 += 1;
             continue;
         }
