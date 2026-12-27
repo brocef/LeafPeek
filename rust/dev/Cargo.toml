@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 files.workspace = true
 host.workspace = true
+mac.workspace = true
 market = { path = "../market", package = "leafpeek-market", features = ["proof"] }
 miniz_oxide.workspace = true
 picture.workspace = true
@@ -20,6 +21,7 @@ python.workspace = true
 reader.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+system.workspace = true
 types.workspace = true
 web = { path = "../web", package = "leafpeek-web", features = ["proof"] }
 yaml.workspace = true
