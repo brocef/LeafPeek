@@ -34,6 +34,8 @@ from leafpeek.engine.subscriptions import RENAMED, Subscription
 from leafpeek.host.ui_parts import FARTHEST, LONGEST_BUTTON, LONGEST_ID, LONGEST_TEXT, Count, Wrong, check_explains, check_grouped, check_panel, check_shape, items_in, with_texts  # noqa: F401  (named here too)
 from leafpeek.plugin import Area
 
+OWN = Path(leafpeek.__file__).resolve().parent / "plugins"  # the folder of the plugins that come with LeafPeek
+
 log = logging.getLogger("leafpeek")
 PROTOCOL = 1
 SHORT_TITLE = 16  # letters of a `short_title`, the dock's name for a plugin
@@ -815,7 +817,7 @@ class Running:
                 self.crashed(now, "is too slow for its events", "was too slow for its events")
                 return
             message = {k: plain(getattr(event, k)) for k in ("kind", "stint", "time", "sequence", "data")}
-            if self._hide is not None and event.kind == "problem":
+            if self._hide is not None and event.kind in ("problem", "problem_ended"):
                 message["data"]["text"] = self._hide(message["data"]["text"])  # an error of the engine, with paths of this computer
             self._process.send({"type": "event", "event": message})
         self._process.stepped(now)
@@ -891,6 +893,12 @@ class Plugins:
         on, and keeps its panels."""
         said = [plugin.manifest.reads for plugin in self.all if plugin.on]
         return None if None in said else frozenset().union(*said)
+
+    def reports(self) -> dict[str, Any]:
+        """What each of LeafPeek's own plugins that is on says for a report of development mode: the `report` in its drawing's `data`, by its name. No other plugin is asked,
+        since a report is shown to agents."""
+        found = {plugin.manifest.name: plugin.drawing.data for plugin in self.all if plugin.on and plugin.manifest.folder.resolve().parent == OWN}
+        return {name: data["report"] for name, data in found.items() if isinstance(data, Mapping) and data.get("report") is not None}
 
     def silent(self) -> list[str]:
         """The plugins that are on and do not say what they use, by their names."""

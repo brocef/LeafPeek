@@ -1,0 +1,16 @@
+# A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
+# The recording goes to tasks/minimap-moved/ in the data folder.
+# Wanted: whether the minimap can be moved from the corner, and what it looks like with the pointer or a window over its right border.
+# In every recording so far it is at the left edge of the game.
+title: Moving and covering the minimap
+work: leafpeek.work/2026-12-15-read-the-minimap-s-height-so-cards-start-below-its-map-picture
+kind: recording        # recording or capture
+platform: any          # mac, windows or any
+amount: 1              # how many results finish the task
+instructions: |
+  Open the minimap fully, then press Start Recording.
+  1. Try to drag the minimap by its white title bar to the middle of the screen. If it moves, leave it there for 3 seconds and drag it back.
+  2. Rest the pointer on the minimap's right border for 3 seconds.
+  3. Open the inventory and drag it over the minimap's lower right corner. Leave it for 3 seconds.
+  4. Walk through a portal to another map.
+  Then press Stop Recording.

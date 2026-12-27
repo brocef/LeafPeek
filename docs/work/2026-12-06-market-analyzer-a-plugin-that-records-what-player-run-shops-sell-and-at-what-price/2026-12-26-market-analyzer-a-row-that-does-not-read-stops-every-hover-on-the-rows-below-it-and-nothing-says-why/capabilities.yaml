@@ -1,0 +1,10 @@
+new: []
+changed:
+  - leafpeek.capabilities/plugins/market-analyzer
+  - leafpeek.capabilities/reading/player-shops
+  - leafpeek.capabilities/tools/development-reports
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

@@ -18,6 +18,7 @@ import pytest
 import leafpeek
 import waiting
 from leafpeek.engine.inputs import PushInput
+from leafpeek.engine.state import Event
 from leafpeek.host import logs
 from leafpeek.host.hide import Hide
 from leafpeek.host.host import Host
@@ -575,6 +576,35 @@ def test_the_engine_s_errors_are_cleaned_for_the_player_and_whole_for_the_operat
     assert "/srv/a b/c.bin" in everything and f"OpenCV({cv2.__version__}" in everything and str(Path(leafpeek.__file__).parent / "engine" / "loop.py") in everything
     own = (host.logs / "plugins" / "tells.log").read_text(encoding="utf-8")
     assert re.search(r"\| mine: <plugins>[\\/]tells[\\/]main\.py and '/opt/other/x'", own)
+
+
+TELLS_BOTH = """
+from leafpeek.plugin import Plugin
+plugin, told = Plugin(), []
+plugin.on("problem")(lambda event: told.append(["problem", event.data["text"]]))
+plugin.on("problem_ended")(lambda event: told.append(["problem_ended", event.data["text"]]))
+plugin.data(lambda: {"told": told})
+plugin.run()
+"""
+
+
+def test_the_end_of_a_problem_has_the_same_cleaned_text_as_the_problem(tmp_path):
+    """A plugin knows by the text which problem has ended, and neither may name this computer's folders."""
+    make_plugin(tmp_path / "more", "tells", TELLS_BOTH, more="events: [problem, problem_ended]\n")
+    host = Host(PushInput(), tmp_path / "player", [tmp_path / "more"], hide_computer=True)
+    host.start()
+    try:
+        def told():
+            return (next(p["data"] for p in host.view()["plugins"] if p["name"] == "tells") or {"told": []})["told"]
+
+        text = f"cannot open '{tmp_path / 'player' / 'c.bin'}'"
+        host.engine._subscriptions.publish([Event(kind, 0, 1.0, n, {"text": text}) for n, kind in enumerate(("problem", "problem_ended"), 1)])
+        waiting.until(lambda: len(told()) == 2, 20, "the plugin did not get both events; a view has no event")
+        found = told()
+    finally:
+        host.stop()
+    assert [kind for kind, _ in found] == ["problem", "problem_ended"] and found[0][1] == found[1][1]
+    assert "c.bin" in found[0][1] and str(tmp_path) not in found[0][1]
 
 
 FAILS_TO_DRAW = """

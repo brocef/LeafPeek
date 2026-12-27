@@ -1,0 +1,5 @@
+tcw-version: 4.4.1
+title: The doctor reports the display mode
+stage: request
+priority: low
+parent: leafpeek.work/2026-12-01-milestone-1-extension-and-analyzer-interfaces-and-the-status-bar

@@ -17,7 +17,7 @@ shortened name's last dot, or a price's "m", right against a cover with no outli
 letter right against any cover leaves the line unread. A price needs no more than the "m", since nothing but "mesos" stands
 after the digits: all of them are in sight then, and the commas must stand where they belong. The title (black on white) and
 the seller's name (white, centred, on a blue that darkens down the line) are read the same way: anything but their ink and
-background, or ink at the end of their box (and, for the centred name, its start, but see `LONGEST_NAME`; for the title, anywhere in its
+background, or ink at the end of their box (and, for the centred name, its start, unless it is whole, see `LONGEST_NAME`; for the title, anywhere in its
 last `TITLE_END` columns, as its white goes on past the part read), leaves them unread (None). A cover of exactly the background's
 colour cannot be seen that way, so each must also begin where the game puts it: the title's first letter at `TITLE_PEN`, the
 seller's name centred as the game centres it (see `SELLER`), and a row's two lines at `ROW_PEN`, whether or not something covers
@@ -69,10 +69,15 @@ there: the coin has a limit of its own, as the NPC shop's coin looks like it; th
 a scroll's tier is the one whose picture is clearly the nearest; and the scroll bar's lines may be near their colours. Work item
 2026-12-19-player-shops-read-them-from-a-browser-s-screen-sharing-at-double-size.
 
+The button "Open Store", in the player's own shop, says whether the shop is open: it is orange while the shop is being stocked, and grey once it is
+open (own-shop-stocking-20261226: orange in all 141 pictures with an empty list too, grey from 1.3 seconds after the press). Another player's
+shop has "BUY ITEM" at that place, in the same orange, so only the pixels that tell each look from the other two are compared (`_own_open`). The looks of a
+button that is lit under the mouse or pressed are not known by themselves; from a browser they can read as orange, since a pixel only has to be near there.
+
 The value is a `PlayerShop`; plugins receive it as the form the Market Analyzer's spec gives:
 `{"title": str | None, "seller": str | None, "rows": [{"name", "id", "category", "count", "per_bundle", "price", "sold", "place"}
 or None, ...], "first_row_visible": bool | None, "last_row_visible": bool | None, "scroll_position": int | None, "covered": [bool |
-None, ...], "price_end_covered": [bool, ...]}`. Most rows are 1 per bundle; bundles of 3 to 1,000 were seen on 2026-12-19, and are read from their "N for" the same way.
+None, ...], "price_end_covered": [bool, ...], "text_in_view": [bool, ...], "own_open": bool | None}`. Most rows are 1 per bundle; bundles of 3 to 1,000 were seen on 2026-12-19, and are read from their "N for" the same way.
 """
 
 from __future__ import annotations
@@ -91,7 +96,7 @@ from leafpeek.builtin.gain_messages import font, item_name, shop_texts, with_cap
 from leafpeek.engine import colours
 from leafpeek.engine.colours import within
 from leafpeek.engine.find import Finder
-from leafpeek.engine.glyphs import TEMPLATES
+from leafpeek.engine.glyphs import TEMPLATES, per_set
 from leafpeek.engine.kept import kept
 from leafpeek.extend import AreaSpec, Extension, PanelDefinition, PanelPlace, Reader, Reading, Reasons, Unread, ValueDefinition, _frame, from_browser
 from leafpeek.frames import pictures
@@ -133,11 +138,16 @@ SELLER = (137, 13, 85)  # its top, left and width: white text, centred, on dark 
 # allowed, as nothing shows whether a character name can hold them. A name where `with_capital_i` cannot choose between I and l
 # is read with l, as the font reads it: the Market Analyzer compares sellers exactly, and the same pixels always give the same
 # reading, so the shop is recorded under one name.
-# A name with ink in the box's first or last two columns could go on past the box, and what is in view would be another name. Only when all the
-# letters that a character's name can have are in view, and the box's last column is empty, so that the last one is whole, is nothing hidden.
-# They must be letters and digits, since a shortened name could end in "...". So a name that ends in ".." is not read anywhere in the box; none of
-# the 704 sellers read in stored pictures holds a sign. The first shop with such a wide name was seen on 2026-12-23: its name has advance 84,
-# and nothing of it is cut off.
+# The game centres a name that is wider than the box too: one of advance 87, seen on 2026-12-26, begins at column -1, and its ink fills the box from
+# the first column to the last. A wider one loses ink at its ends, and what is in view could be another name. Three rules keep that out:
+# - A name with ink in the box's first or last two columns is read only with as many letters as a character's name can have, all in view. They must be
+#   letters and digits, since a shortened name could end in "...". So a name that ends in ".." is not read anywhere in the box; none of the 704 sellers
+#   read in stored pictures holds a sign.
+# - Its first and last letter must be whole. A wider letter in the place of one of them moves the whole name to the left, so a name cut at one end alone
+#   is not where its centre says. Only one cut at both ends can pass: "d...m" looks like "l...n". `_may_be_cut` draws those (about 1 in 900 of the
+#   names whose ink ends in the last column).
+# - A name of two letters fewer, or shorter, leaves room for one more at each end. Just out of sight, they leave a name of advance 83, two less than the box.
+# That no name has more than 12 letters was found in no source; the owner's record of 65 sellers has names of 4 to 12.
 LONGEST_NAME = 12
 # Anything else in the box leaves the seller unread, and with it the shop unrecorded. The seller's own character stands above the box, and what
 # it holds or wears (a bag, a weapon, a sparkle) can hang down over the name in every picture of the shop: 4 of 64 shops on 2026-12-19. Such
@@ -182,6 +192,13 @@ COUNTS = np.s_[150:, :80]
 # more alike); the nearest of the four, at most TIER_SAME of 288 off, names it when the next has TIER_GAP more. On 263 real rows its own
 # picture was at most 25 off and the next at least 129 more; sent as Chrome does from a start that is a column off, at most 54 and 73.
 TIER_OFF, TIER_OFF_SOLD, TIER_SAME, TIER_GAP = 32, 12, 72, 40
+
+# The face of the button "Open Store", inside its black edge: x, y, width, height. So much of the pixels that tell a look must be equal to it. The hand over the
+# button leaves 86% of them or more in the cuts; the other looks and "BUY ITEM" have at most 1.4%.
+OPEN_STORE, ENOUGH_OF_BUTTON = (144, 93, 75, 14), 0.5
+# How far a browser's pixel may be from it, in each channel and in brightness. Sent as Chrome sends them, a look then has 86% or more of its own pixels, and
+# "BUY ITEM" at most 20% of the orange one's. In a real recording from Chrome on Windows (player-shops-20261219-123426) all 160 orange pictures and the grey one read right.
+NEAR_BUTTON, NEAR_BUTTON_LIGHT = 40, 8
 
 # What is said of a row that does not read (`leafpeek.extend.Unread`): whether something lies over it, as `PlayerShop.covered` says, and how far the
 # reading came. A name is not known when it reads, and the tables have no such item or more than one that it can be.
@@ -263,6 +280,12 @@ class PlayerShop:
     # One entry for each of `rows`: True for a row that was read though something certainly lies over the end of its price ("esos"). The game's
     # "To sell" dialog can lie so over a row with a short price. False for every other row, also for one that was not read
     price_end_covered: tuple[bool, ...] = ()
+    # One entry for each of `rows`, read or not: True where its two lines of text are wholly in plain view (`_text_in_view`), but for the pointer's hand, so that no window
+    # reaches over them. A row can read, and this be False: something then lies over the empty end of a line
+    text_in_view: tuple[bool, ...] = ()
+    # Whether the player's own shop is open, by its button "Open Store": True when it is open, False while it is being stocked. None when the button is not known,
+    # and in another player's shop, which has no such button
+    own_open: bool | None = None
 
 
 @cache
@@ -282,6 +305,30 @@ def _arrows() -> tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarr
     equal to the pieces cut from own captures on Windows, `tests/fixtures/windows/shop-bar-arrow-*-grey.png`)."""
     blue, grey = (pictures.read(str(TEMPLATES / name)) for name in ("player-shop-arrows.png", "player-shop-arrows-grey.png"))
     return (blue[:ARROW], blue[ARROW:]), (grey[:ARROW], grey[ARROW:])
+
+
+@cache
+def _open_store() -> tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]:
+    """The orange and the grey look of the button's face, cut from own-shop-stocking-20261226, each with the pixels that tell it: those in which it differs from the
+    other one and from "BUY ITEM" (cut from capture-20261208-123000)."""
+    orange, grey, buy = (pictures.read(str(TEMPLATES / name)) for name in ("own-shop-open-store.png", "own-shop-open-store-grey.png", "player-shop-buy-item.png"))
+    return tuple((look, (look != other).any(axis=-1) & (look != buy).any(axis=-1)) for look, other in ((orange, grey), (grey, orange)))
+
+
+def _own_open(window: np.ndarray) -> bool | None:
+    """What `PlayerShop.own_open` says."""
+    left, top, width, height = OPEN_STORE
+    face = window[top:top + height, left:left + width]
+    if face.shape != (height, width, 3):  # cut off by the screen's edge
+        return None
+    for look, tells in _open_store():
+        if from_browser():
+            same = (np.abs(face.astype(np.int16) - look).max(axis=-1) <= NEAR_BUTTON) & (colours.light_off(face, look, colours.LIGHT) <= NEAR_BUTTON_LIGHT)
+        else:
+            same = (face == look).all(axis=-1)
+        if same[tells].mean() >= ENOUGH_OF_BUTTON:
+            return look is _open_store()[1][0]
+    return None
 
 
 def _lines_like(part: np.ndarray, drawn: np.ndarray, near: int = NEAR_BAR, light: float = NEAR_BAR_LIGHT) -> np.ndarray:
@@ -417,21 +464,45 @@ def _text(ink: np.ndarray) -> tuple[str, int] | None:
     return texts[0], first - font().glyphs[texts[0][0]].before  # a reading never begins with a space
 
 
+@per_set
+def _cut_alike() -> tuple[dict[str, tuple[str, ...]], dict[str, tuple[str, ...]]]:
+    """For each letter, itself and the wider ones that look the same once their left part is cut off, and those that do once their right part is."""
+    inks = {c: g.ink[:, :int(np.flatnonzero(g.ink.any(axis=0))[-1]) + 1] for c, g in font().glyphs.items() if c != " "}  # without the f's empty last column
+    left, right = ({c: tuple(o for o, wide in inks.items() if wide.shape[1] >= ink.shape[1] and np.array_equal(part(wide, ink.shape[1]), ink))
+                    for c, ink in inks.items()}
+                   for part in (lambda wide, width: wide[:, -width:], lambda wide, width: wide[:, :width]))
+    return left, right
+
+
+def _may_be_cut(name: str, ink: np.ndarray) -> bool:
+    """Whether another name, with a wider first or last letter that the box's edge cuts off, gives the same ink (see `LONGEST_NAME`)."""
+    width, room = ink.shape[1], 50  # columns drawn left of the box
+    left, right = _cut_alike()
+    for first in left[name[0]]:
+        for last in right[name[-1]]:
+            other = first + name[1:-1] + last
+            drawn = font().draw(other, width=width + 2 * room, start=room + (width - font().advance(other)) // 2)
+            if other != name and np.array_equal(drawn[:, room:room + width], ink):
+                return True
+    return False
+
+
 def _only(ink: np.ndarray, background: np.ndarray, centred: bool = False, end: int = 2, start: int | None = None,
           as_read: bool = False) -> str | None:
     """The text with this ink, "" when there is none, or None when any pixel is neither ink nor background, or there is ink in
     the area's last `end` columns (it may go on past them), or, with `start`, its first letter's space does not begin at that
-    column (its beginning may be covered by something of the background's colour). Centred text (the seller's name) must also
-    keep its first two columns empty, or have `LONGEST_NAME` letters or digits and only the last column empty, begin where the game centres
-    it, hold no space and not end in ".." (see `SELLER`); when `with_capital_i`
+    column (its beginning may be covered by something of the background's colour). Centred text (the seller's name) may have ink in its first or
+    last two columns when it has `LONGEST_NAME` letters or digits, all of them whole; it must begin where the game centres
+    it, hold no space, not end in ".." and leave no room for a letter out of sight at each end (see `SELLER` and `LONGEST_NAME`); when `with_capital_i`
     cannot choose between I and l in it, it is returned as the font reads it, with l, where other text is None. With
     `as_read`, the text is returned as the font reads it, every capital I as l, for the caller to decide (`_row_line`)."""
     at_an_edge = bool(ink[:, -end:].any() or (centred and ink[:, :2].any()))
-    if not (ink | background).all() or (at_an_edge and (not centred or ink[:, -1].any())):
+    if not (ink | background).all() or (at_an_edge and not centred):
         return None
     if not ink.any():
         return ""
-    found = _text(ink)
+    # the f is stored with an empty last column, which can stand just past the box
+    found = _text(np.pad(ink, ((0, 0), (0, 1))) if centred else ink)
     if found is None and centred:
         _refusals.add(unmatched=True)
     if found is None or (start is not None and found[1] != start):
@@ -445,6 +516,8 @@ def _only(ink: np.ndarray, background: np.ndarray, centred: bool = False, end: i
         return raw
     if centred and (begins != (ink.shape[1] - font().advance(raw)) // 2 or " " in raw):
         _refusals.add()
+        return None
+    if centred and (_may_be_cut(raw, ink) if at_an_edge else len(raw) <= LONGEST_NAME - 2 and font().advance(raw) >= ink.shape[1] - 2):
         return None
     decided = with_capital_i(raw)
     return raw if centred and decided is None else decided
@@ -636,6 +709,18 @@ def _price_whole(texts: _Texts) -> bool:
     return texts.price == "" or (texts.price or "").endswith("mesos")
 
 
+def _text_in_view(window: np.ndarray, row: int, texts: _Texts, hand: np.ndarray | None) -> bool:
+    """Whether the row's name and price read as text, the price to its end, and both lines show over their whole width only the row's own ink and background, or the pointer's
+    `hand`, which is known. A window over any column of them would show; one that lies only over the row's picture, left of them, does not. In a browser's pictures the hand is
+    looked for only beside the counts, so elsewhere it is a cover like any other."""
+    top, look = NAME_TOP + row * PITCH, SOLD if texts.sold else FOR_SALE
+    lines = [np.s_[top + down:top + down + LINE, TEXT_X:TEXT_X + TEXT_WIDTH] for down in (0, PRICE_BELOW)]
+    # The hand may lie over the last letters of "mesos"
+    if not texts.name or not PRICE.fullmatch(texts.price or "") or not (texts.price.endswith("mesos") or (hand is not None and hand[lines[1]].any())):
+        return False
+    return all(bool((within(window[line], look[0]) | within(window[line], look[1]) | (False if hand is None else hand[line])).all()) for line in lines)
+
+
 def _lines_covered(window: np.ndarray, row: int, over: np.ndarray | None, texts: _Texts) -> bool | None:
     """Whether something lies over the row, as `shop_rows.covered` tells it from those of its lines that are not whole."""
     top, (x, y, width, height) = NAME_TOP + row * PITCH, ROW_PLACE
@@ -679,9 +764,9 @@ ROW_PART = np.s_[NAME_TOP + shop_rows.ABOVE:NAME_TOP + shop_rows.BELOW + 1, ROW_
 
 
 @kept(most=36)  # six windows' rows, 24 KB each, or 32 KB with a hand
-def _whole_row(part: np.ndarray, over: np.ndarray | None) -> tuple[PlayerShopRow | None, bool | None, bool, tuple[tuple[str, str], ...]] | None:
-    """The row in this part of the window (`ROW_PART`, moved down to it), as if it were the first, what `PlayerShop.covered` and
-    `PlayerShop.price_end_covered` say of it, and how far the reading of one that is None came (`_row`); or None past the last row. `over`: where the pointer's hand is over the part, or None."""
+def _whole_row(part: np.ndarray, over: np.ndarray | None) -> tuple[PlayerShopRow | None, bool | None, bool, bool, tuple[tuple[str, str], ...]] | None:
+    """The row in this part of the window (`ROW_PART`, moved down to it), as if it were the first, what `PlayerShop.covered`,
+    `PlayerShop.price_end_covered` and `PlayerShop.text_in_view` say of it, and how far the reading of one that is None came (`_row`); or None past the last row. `over`: where the pointer's hand is over the part, or None."""
     def in_a_window(its: np.ndarray) -> np.ndarray:  # one with nothing but this row, where the rules below look for it
         window = np.zeros((ROW_PART[0].start + its.shape[0], ROW_PART[1].start + its.shape[1], *its.shape[2:]), its.dtype)
         window[ROW_PART] = its
@@ -695,8 +780,8 @@ def _whole_row(part: np.ndarray, over: np.ndarray | None) -> tuple[PlayerShopRow
     if found == "" or (found is None and _empty_under(_restored_row(given, sold=False) if from_browser() else given, 0, hand)):
         return None
     if found is None:
-        return None, _row_covered(window, 0, hand, texts), False, tuple(came)
-    return found, None, not _price_whole(texts) and _lines_covered(window, 0, hand, texts) is True, ()
+        return None, _row_covered(window, 0, hand, texts), False, _text_in_view(window, 0, texts, hand), tuple(came)
+    return found, None, not _price_whole(texts) and _lines_covered(window, 0, hand, texts) is True, _text_in_view(window, 0, texts, hand), ()
 
 
 def read_window(window: np.ndarray, unread: list[Unread] | None = None) -> PlayerShop:
@@ -704,6 +789,7 @@ def read_window(window: np.ndarray, unread: list[Unread] | None = None) -> Playe
     rows: list[PlayerShopRow | None] = []
     covered: list[bool | None] = []
     ends: list[bool] = []
+    in_view: list[bool] = []
     over = _hand_over(window)  # once for the window; each row gets its part
     for row in range(ROWS):
         down, (x, y, width, height) = row * PITCH, ROW_PLACE
@@ -714,8 +800,10 @@ def read_window(window: np.ndarray, unread: list[Unread] | None = None) -> Playe
         rows.append(read[0] and replace(read[0], place=(x, y + down, width, height)))
         covered.append(read[1])
         ends.append(read[2])
+        in_view.append(read[3])
         if read[0] is None and unread is not None:
-            unread.append(Unread("row", ROW_CODES[read[1]], (("row", row + 1), *read[3]), (x, y + down, width, height)))
+            unread.append(Unread("row", ROW_CODES[read[1]], (("row", row + 1), *read[4]), (x, y + down, width, height)))
+    own_open = _own_open(window)
     if from_browser():
         window = _restored_title_and_seller(window)
     title, seller = _title(window), _seller(window)
@@ -725,7 +813,7 @@ def read_window(window: np.ndarray, unread: list[Unread] | None = None) -> Playe
     # An empty row shows that the list's end is visible, but not its start: a list scrolled to its end shows its last rows
     # and then empty ones (m0-p2-dell-2-2026-12-03 frame 304), so the start comes from the scroll bar alone.
     last = True if short or len(rows) < ROWS else None if at is None else at == SCROLL_END
-    return PlayerShop(title, seller, tuple(rows), first, last, at, tuple(covered), tuple(ends))
+    return PlayerShop(title, seller, tuple(rows), first, last, at, tuple(covered), tuple(ends), tuple(in_view), own_open)
 
 
 class PlayerShopReader(Reader):

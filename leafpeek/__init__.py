@@ -7,7 +7,7 @@ from __future__ import annotations
 
 # The version is written only here (CONTRIBUTING.md, "Making a version"). It stays a plain string, so that pyproject.toml can
 # take it without importing LeafPeek.
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 _PUBLIC = {"Engine": "leafpeek.engine.loop", "LocalCapture": "leafpeek.engine.inputs", "Replay": "leafpeek.engine.inputs", "PushInput": "leafpeek.engine.inputs",
            "Host": "leafpeek.host.host", "Overlay": "leafpeek.overlay"}

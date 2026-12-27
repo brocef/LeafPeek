@@ -108,8 +108,8 @@ A plugin must be `[python, <file>.py]` and use the plugin library (docs/plugins.
 
 ## The view and the messages
 
-`view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `notices`, `notice`,
-`settings` (the core's settings and their values, such as `font_set`), `reading`, `now`, `not_needed`, `silent`, `values`, `declarations`, `unsaved`, `icons`, `text_size`, `earlier`, `share`, `before_play`, and `plugins`. Each
+`view()` has `picture` (width and height), `scale`, `status_bar` (its top), `areas`, `minimap_right`, `minimap_bottom`, `notices`, `notice`,
+`settings` (the core's settings and their values, such as `font_set`), `reading`, `now`, `not_needed`, `silent`, `values`, `declarations`, `unsaved`, `icons`, `text_size`, `earlier`, `share`, `before_play`, and `plugins`. LeafPeek's own page server adds `controls` ("LeafPeek's own controls", below). Each
 plugin has `name`, `title`, `short_title` (the name for a small space such as the overlay's dock, or `null`), `on`, `problem`,
 its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what the plugin sent: `shapes`, `panel`, `web_panel`, `overview` and `data`
 (docs/plugins.md).
@@ -177,7 +177,13 @@ its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what th
   messages, the status bar's texts, the minimap and the rest. The overlay keeps its own drawing clear of them.
 - `minimap_right` is the minimap's real right edge, from its WORLD button, or `null` when the minimap is not found. The
   `minimap` area is wider than the minimap itself, so a display that keeps clear of the minimap uses this edge. It is there while an announcement runs across the top of the game, too, but for a browser's pictures.
+- `minimap_bottom` is where the open minimap ends below, its map's picture included, or `null` when the minimap is not found or its
+  lower edge was never certain. The `minimap` area ends below the title, so a display that draws under the minimap uses this edge.
+  While something covers the frame's right border, the last certain edge stays. A minimized minimap ends just below its bar.
+  Where pictures come in parts (`browser-share --less`), the edge is read from whole pictures only: after the minimap is opened it stays at
+  the bar until the next whole one, 2 to 5 seconds later.
 - `notices` are `[{"text", "tone"}]`: the core's problem as a `warning`, and each report from the settings as `warning` or `info`.
+  An interface drawn at a size that LeafPeek does not read (UI Size) is no notice, though the engine gives the events `problem` and `problem_ended` for it: `now` says it at the status bar.
   `notice` is the same texts joined, kept for older displays; a display that finds no `notices` shows `notice` as one warning.
 Places are in pixels of the picture. A view is plain JSON; ignore what you do not know, since there may be more later. A few keys must be
 known, though ("Keys that a display must know", below).
@@ -363,7 +369,8 @@ Send the file with the header `Content-Security-Policy: sandbox allow-scripts`. 
 - **For buttons of your own above every page,** such as one that stops a share, give them as `top`. They stand above the notices, and are never dimmed when the values below are old.
 - **When the library's sentence about the connection does not fit your app,** give your own as `says`: `{ text: "Checking the window", tone: "neutral", banner: false }`. It takes that sentence's place in the
   sidebar, as the heading of the pages while no game is shared, and, with `banner: true`, above every page. Without it, or with null, the library's own stands there.
-- **For a page outside `App`,** `Brand` draws LeafPeek's leaf and name, with the link to its source on GitHub.
+- **LeafPeek's version** stands in small text under its name when you give it as `version`: `version="0.2.0"`. Without one, `App` shows the version that the view's `controls` name, and where there are none it shows nothing.
+- **For a page outside `App`,** `Brand` draws LeafPeek's leaf and name, with the link to its source on GitHub. It takes `version` too.
 
 ```tsx
 <App connection={connection} look={look} route={route} go={go} href={href} foot={<a href="/about">About</a>} howToShare={<ShareButton />}>
@@ -387,6 +394,71 @@ name of its own; a message to `/send` is taken only from a page opened at the sa
 already serves at 127.0.0.1 or, with `--network`, at the computer's home-network address; `--port` picks another. `run` and
 `browser-app` both use 8770 unless told otherwise, so to run both on one computer, give one of them `--port`. In a program of your
 own, `web_page.serve` and `web_page.listen` raise `OSError` for such a port.
+
+### LeafPeek's own controls
+
+The page of `leafpeek run` and `leafpeek browser-app` can also ask the program itself for things: its **Controls** page captures the
+game's picture, opens the captures and LeafPeek's log, links to the issues page and shuts LeafPeek down, and each form under Settings
+opens that owner's settings file and log.
+
+**They belong to the program, not to the host.** `Host.send()` and `leafpeek host-process` refuse these messages, and `Host.view()` has
+no `controls`. A page whose view has none shows none of this. So a server, `examples/web_page.py` and your own program have them only
+when they ask for them:
+
+```python
+from leafpeek.host import web_page
+from leafpeek.host.own_controls import OwnControls
+from leafpeek.host.targets import LocalTargets
+
+controls = OwnControls("my_program.py")              # the command the page names when it says how to start again
+controls.attach(host, LocalTargets(host))            # and your `Clips`, to offer Capture
+server = web_page.serve(host, controls=controls)
+while not controls.stopping:
+    controls.step()                                  # does what was asked, on this thread
+    time.sleep(0.1)
+controls.stop()                                      # before the host stops: nothing more is taken
+host.stop()
+server.shutdown()                                    # last, so that until then the page can say that it is shutting down
+```
+
+**The messages** go to `/send`. Each has exactly these keys, and never a path:
+
+| Message | Does |
+|---|---|
+| `{"type": "control", "do": "capture", "delay": 5}` | saves the newest picture after 0 to 30 whole seconds |
+| `{"type": "control", "do": "cancel_capture"}` | ends that wait |
+| `{"type": "control", "do": "open", "what": "logs", "owner": "core"}` | opens a place on this computer: `logs` or `configure` of `core` or a plugin, or `screenshots` of `core` |
+| `{"type": "control", "do": "shut_down"}` | shuts LeafPeek down |
+
+`204` means that it was asked, not that it is done: the program does it a moment later, and the view says what came of it. A refusal is
+`400` with its reason:
+
+| Reason | When |
+|---|---|
+| "Only a page on the computer that runs LeafPeek can do this." | the connection comes from another computer, whatever its headers say |
+| "This LeafPeek cannot do that." | the program does not offer it, as `browser-app` offers no Capture |
+| "A capture is already under way." / "No capture is waiting." | one is counted down or written / there is none to cancel |
+| "There is no plugin 'x'." | `owner` is not one of the host's |
+| "Not a message LeafPeek understands." | any other key, name or number |
+| "LeafPeek is shutting down." | every message of any type once it is ending, since the host would not handle it |
+
+**The view's `controls`**:
+
+| Key | Holds |
+|---|---|
+| `here` | whether the page is on the computer that runs LeafPeek |
+| `can` | what is offered: `capture`, `screenshots`, `configure`, `logs`, `shut_down`; nothing elsewhere |
+| `started_with`, `version`, `report` | the command LeafPeek was started with, its version, and the issues page's address |
+| `captures_in` | the captures' folder, or null |
+| `capture` | null, `{"state": "counting", "left": 4}`, or `{"state": "saving", "text": …}`, also with `saved` or `failed`; the overlay's own captures too. Once a new one is asked for, an earlier one is not told again, so it is null after a cancel |
+| `wait` | the seconds a capture can wait, as `{"last": 5, "most": 30}`: those last asked for on a page since LeafPeek started, and the most; null without Capture. The overlay's own wait is another |
+| `told` | why a place could not be opened, as `{"text", "tone"}`, each for 10 seconds |
+| `stopping` | whether LeafPeek is ending, whoever asked |
+
+A page on another computer is given no path and none of `can`, `capture`, `wait` and `told`.
+
+**Never forward the page's connections on the computer that runs LeafPeek** (a proxy or a tunnel there, for example to give the page an
+HTTPS address): every computer that used it would count as this one.
 
 ## Choosing the game's window in a page of your own
 
@@ -910,7 +982,8 @@ address too: the share refuses a reader that names it by a name (403).
 **What they can do.** A computer named to the share can only read its pictures, as a reader does: the share's page stays
 at http://127.0.0.1:8772/ on the game's computer, and only that computer can open it or send it pictures. A computer named
 to `browser-app` gets the whole plugins' page: it can turn plugins on or off and change their settings, and it sees the
-character's name, job, level, EXP, HP and MP. There is **no password**: anyone using a named computer can do this, and so can a device that takes a named computer's address on the
+character's name, job, level, EXP, HP and MP. It cannot shut LeafPeek down or open its files: its Controls page only links to the
+issues page and says where the rest is. There is **no password**: anyone using a named computer can do this, and so can a device that takes a named computer's address on the
 network. Each command prints who it lets in.
 
 **Finding a computer's address.** On a Mac: System Settings, Wi-Fi (or Network), Details beside the connected network,

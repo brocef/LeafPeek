@@ -7,6 +7,7 @@ import type { Route } from "./routes.js";
 const PAGES: Record<Route["page"], [string, string]> = {
   overview: ["Overview", "Here you see what LeafPeek reads, and what your plugins make of it, while a game is shared."],
   settings: ["Settings", "Here you change LeafPeek's settings and your plugins', while a game is shared."],
+  controls: ["Controls", "Here you control LeafPeek itself, while a game is shared."],
   // Without the name in the address: nobody has said that there is such a plugin, and anybody can write a link.
   plugin: ["Plugins", "Here you see a plugin's own page, while a game is shared."],
 };

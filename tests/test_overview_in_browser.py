@@ -95,6 +95,7 @@ class Page:
 
         self._server = quiet_server.bound(0, Handler)
         self._server.host = Host()
+        self._server.controls = None
         self._serving = threading.Thread(target=self._server.serve_forever)
         self._serving.start()
         self._browser = chromium.start(browser_or_skip(), folder / "profile", f"http://127.0.0.1:{self._server.server_port}/measure/measure.html")

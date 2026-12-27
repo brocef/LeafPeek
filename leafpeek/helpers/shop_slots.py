@@ -9,7 +9,7 @@ A description lies over the bar, whose place is mostly read through it. Where th
 apart so. A program that keeps something for a slot must allow for that when the bar is read again (`read`, `page`).
 
 A description also covers the empty places below a short list, and one that cannot be seen to be empty looks like a row that does not read. So unread rows at a
-page's end may be none: the page is the same while its rows can be as many as before (`length`).
+page's end may be none: the page is the same while its rows can be as many as before (`length`). One whose text is in plain view is a row (`text_in_view`).
 
 The Debugger's numbers and the Market Analyzer's checks both come from here, each plugin following the same states with a `ShopSlots` of its own, so
 that the numbers on the game show what the checks go by. Work item 2026-12-22-market-analyzer-the-overlay-marks-shop-rows-whose-stats-need-a-hover."""
@@ -97,7 +97,8 @@ class ShopSlots:
         rows = [_what(row) for row in value.get("rows") or ()]
         first, last, position = (value.get(name) for name in ("first_row_visible", "last_row_visible", "scroll_position"))
         read = {k: row for k, row in enumerate(rows) if row is not None}
-        fewest, most = max(read, default=-1) + 1, len(rows)
+        text = [k for k, plain in enumerate(value.get("text_in_view") or ()) if plain]  # missing from an older LeafPeek
+        fewest, most = max([*read, *text], default=-1) + 1, len(rows)
 
         def alike(page: str | None) -> bool:
             before = self._rows.get(page, {})

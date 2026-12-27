@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { migrate } from "../../database/migrate.ts";
 import { checkNumber, NUMBER, openPool } from "../../shared/database.ts";
-import { emptyDatabase, serverDatabase } from "../database.ts";
+import { type Database, emptyDatabase, serverDatabase } from "../database.ts";
 import { runFile } from "../program.ts";
 import { BROKEN, GOOD, holdsASecret } from "../settings.ts";
 
@@ -64,8 +64,25 @@ describe("the migration step", () => {
     await migrate(database.address, folder);
     await database.ask("insert into accounts (name, email) values ('A', '1@discord.invalid')");
     await migrate(database.address);
-    expect(await database.ask(TABLES)).toEqual(["feedback", "feedback_pictures", "feedback_telling", "migrations", "players"].map((name) => ({ table_name: name })));
+    expect(await database.ask(TABLES)).toEqual(["agreements", "feedback", "feedback_pictures", "feedback_telling", "migrations", "players"].map((name) => ({ table_name: name })));
     expect(await database.ask("select proname from pg_proc where pronamespace = 'public'::regnamespace")).toEqual([]);
+  });
+
+  it("the table of agreements is new and changes no other, so the version before it goes on working", async () => {
+    const all = async (database: Database) => ({
+      columns: await database.ask("select table_name, column_name, data_type, column_default, is_nullable from information_schema.columns where table_schema = 'public' and table_name <> 'agreements' order by 1, 2"),
+      rules: await database.ask("select conrelid::regclass::text as of, conname, pg_get_constraintdef(oid) as rule from pg_constraint where connamespace = 'public'::regnamespace and conrelid::regclass::text <> 'agreements' order by 1, 2"),
+      indexes: await database.ask("select indexdef from pg_indexes where schemaname = 'public' and tablename <> 'agreements' order by 1"),
+    });
+    await using database = await emptyDatabase();
+    const folder = folderWith();
+    rmSync(join(folder, "0007-agreements.sql"));
+    await migrate(database.address, folder);
+    const before = await all(database);
+    expect(before.columns.length).toBeGreaterThan(20);
+    await migrate(database.address);
+    expect(await all(database)).toEqual(before);
+    expect(await database.ask("select relrowsecurity as closed, relacl as rights, (select count(*)::int from pg_policy where polrelid = oid) as policies from pg_class where relname = 'agreements'")).toEqual([{ closed: true, rights: null, policies: 0 }]);
   });
 
   it.each(BROKEN)("ends with code 2 and names %s, case %#", async (name, changes) => {

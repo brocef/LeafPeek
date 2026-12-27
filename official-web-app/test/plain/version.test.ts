@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as policy from "../../shared/policy.ts";
 import * as readerFiles from "../../shared/reader-files.ts";
-import { ourVersion, versionOf } from "../../shared/version.ts";
+import { leafpeekVersion, ourVersion, versionOf } from "../../shared/version.ts";
 import { makeVersion } from "../reader.ts";
 
 vi.mock(import("../../shared/policy.ts"), { spy: true });
@@ -82,4 +82,12 @@ it("is what container/start.ts said, else `development`", () => {
   expect(ourVersion()).toBe("development");
   vi.stubEnv("LEAFPEEK_VERSION", "0123456789ab");
   expect(ourVersion()).toBe("0123456789ab");
+});
+
+it.each([
+  ["0.1.0-a6256a30318b", "0.1.0"], ["0.2.0.dev1-0123456789ab", "0.2.0.dev1"], ["1.0-2-0123456789ab", "1.0-2"],
+  ["", null], [undefined, null], ["v1", null], ["-a6256a30318b", null], ["0.1.0-a6256a3", null],
+])("LeafPeek's version in the reader's %s is %s", (reader, version) => {
+  vi.stubEnv("LEAFPEEK_READER_VERSION", reader);
+  expect(leafpeekVersion()).toBe(version);
 });

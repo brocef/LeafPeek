@@ -22,5 +22,5 @@ export async function POST(request: Request): Promise<Response> {
     const outcome = await savePicture(ourDatabase(), report, account, picture);
     if (outcome === "account" || outcome === "site") return Response.json({ limit: outcome }, { status: 429 });
     return refuse(answers[outcome]);
-  });
+  }, true);
 }

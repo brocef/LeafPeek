@@ -125,6 +125,17 @@ the last 2 of that part's 16 rows. So under a count of 10 or more the tier is to
 exactly one tier's; any two tiers differ in at least 207 of those 252 pixels (measured 2026-12-18; the scroll seen had a
 count of 1). Other families shortened the same way ("Black Sack: …") are not named by their picture.
 
+## Pictures whose colours look like a digit's
+
+In a slot the count stands over the item's picture. The white cloud of the Moon and Sun Cape has, right of a "1", a colour of the digits, so its count was taken for a partly hidden one and left unread. What stands there with nothing over it is
+kept as a picture (`ART` in `leafpeek/builtin/slots.py`), and the count is read where all 88 pixels of the next digit's place are exactly those. It is asked only in the game's own pictures.
+
+To add another item, only where a report shows that its count never reads:
+
+1. Take a lossless picture of the item for sale with a count of 1 and nothing over it, never one of the game's own JPEG screenshots.
+2. Cut the digits' 11 rows of its slot (rows 20 to 30), from column 5, right of the "1", to column 31, and save it as `leafpeek/builtin/templates/count-art-<item>.png`. No player's name can be in it.
+3. Add its name to `ART`, and the item to `tests/test_cape_count.py`, which lays every form of the hand and other covers over counts drawn on it: no count may read wrongly that did not without the picture.
+
 ## Other sites
 
 **metaroad.gg: do not use it** without written permission. Its terms (section 5, read 2026-12-03) forbid copying data from the site, by hand or by program, "to build, enrich or publish a database, product or service", and there is

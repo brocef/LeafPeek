@@ -121,3 +121,16 @@ def test_a_check_made_while_a_last_page_was_only_seen_under_an_item_stays_when_t
     assert held == [("Blue Avenger", ("bottom", 0), None)]
     game.watch(values(pieces, way, thumb=last))
     assert [(check.name, check.spot, check.ended) for check in game.checks] == held
+
+
+@ways
+@pytest.mark.parametrize("held", [*OVER_A_COUNT, *OVER_A_PRICE, *OVER_EMPTY_SLOTS])
+def test_an_item_held_over_the_list_while_the_shop_is_stocked_and_opened_is_no_sale(held, way):
+    """And a bundle sold afterwards counts once."""
+    game, clean, under = Watched(), values(ROWS, way), values(ROWS, way, held)
+    fewer = values([STONE, row("Safety Charm", 122222, 22, 3), SKIN], way)
+    for value, stocking in ((clean, True), (under, True), (clean, True), (under, True), (under, False), (clean, False)):
+        game.watch({**value, "own_open": not stocking})
+    assert game.sales() == {} and game.store._db.execute("select count(*) from visits").fetchone() == (1,)
+    game.watch({**fewer, "own_open": True})
+    assert game.sales() == {"Safety Charm": [(122222 / 3, 3)]}

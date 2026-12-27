@@ -205,6 +205,7 @@ class TaskCollector:
         self._unwritten = False  # a line could not be written, and none has been since: so the warning is given once
         self.reports = folder.parent / REPORTS  # worked out once, as `folder`
         self._engine: Any = None  # the engine whose kept picture a report saves; given by the host
+        self._plugins_say: Callable[[], Mapping[str, Any]] = dict  # what the plugins say for a report, by name; given by the host
         self._saving: threading.Thread | None = None  # the report being saved, at most one
         self._closing = False  # LeafPeek is stopping: no report starts that nobody would wait for
         self._writing: set[tuple[str, str]] = set()  # (task, name) of each capture or recording started and not yet answered
@@ -215,6 +216,10 @@ class TaskCollector:
     def read_from(self, engine: Any) -> None:
         """The engine whose newest picture reports save (`Engine._kept_picture`). The host calls this once."""
         self._engine = engine
+
+    def hear(self, said: Callable[[], Mapping[str, Any]]) -> None:
+        """What gives the plugins' own words for a report (`Plugins.reports`). The host calls this once."""
+        self._plugins_say = said
 
     @property
     def pictures_from(self) -> str | None:
@@ -575,7 +580,7 @@ class TaskCollector:
                         refused = f"the report's folder is already there: {error}"
                     else:
                         try:  # started under the lock, so that a second request sees it alive
-                            self._saving = threading.Thread(target=self._write_report, args=(path, about, list(readers), kept, tell),
+                            self._saving = threading.Thread(target=self._write_report, args=(path, about, list(readers), kept, self._plugins_say(), tell),
                                                             name="leafpeek report", daemon=True)
                             self._saving.start()
                         except Exception as error:  # too many threads, say: the folder is this report's, and is removed below
@@ -592,14 +597,14 @@ class TaskCollector:
         if refused:
             tell("refused", refused)
 
-    def _write_report(self, path: Path, about: str, readers: list[str], kept: KeptPicture,
+    def _write_report(self, path: Path, about: str, readers: list[str], kept: KeptPicture, plugins: Mapping[str, Any],
                       tell: Callable[[str, str, str, Path | None], None]) -> None:
         """On the report's own thread: the recording, then `readings.json`. Any failure removes the folder, which this report made."""
         name = path.name
         try:
             with RecordingWriter(path, notes=f"report {about}", start=kept.time, made=True) as writer:
                 writer.frame(Frame(pixels=kept.pixels, time=kept.time, window=kept.window))
-            dump = readings_file(kept, about, readers)
+            dump = readings_file(kept, about, readers, plugins)
             new = path / (READINGS + ".new")
             new.write_text(json.dumps(dump, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
             for wait in (*WAITS, None):

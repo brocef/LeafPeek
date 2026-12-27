@@ -2,6 +2,7 @@
 import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { Entries } from "../../shared/agreement.ts";
 import { deploy } from "../../scripts/site/deploy.ts";
 import { BODIES } from "../../scripts/site/firewall.ts";
 import { allSet, holdsFor } from "../firewall.ts";
@@ -19,12 +20,12 @@ beforeEach(() => {
 });
 afterEach(() => place.remove());
 
-type Changes = { migrate?: () => Promise<void>; open?: string[]; stranger?: (address: string) => Response };
+type Changes = { migrate?: () => Promise<void>; open?: string[]; stranger?: (address: string) => Response; since?: string; entries?: Entries };
 /** Runs the command. What the stand-ins for the database and a stranger's requests see goes into the same list as the programs' calls. */
-function run({ migrate, open = [], stranger = () => new Response(null, { status: 401 }) }: Changes = {}): Promise<void> {
+function run({ migrate, open = [], stranger = () => new Response(null, { status: 401 }), ...agreement }: Changes = {}): Promise<void> {
   const note = (step: string, ...args: string[]) => appendFileSync(join(place.folder, "calls"), `${JSON.stringify({ step, args, settings: [] })}\n`);
   return deploy({
-    folder: place.app, environment: place.environment,
+    folder: place.app, environment: place.environment, ...agreement,
     migrate: async (address: string) => { note("migrate", new URL(address).port); await migrate?.(); },
     whatIsOpen: async (address: string) => { note("look", new URL(address).port); return open; },
     send: (async (address: string) => { note("stranger", address); return stranger(address); }) as unknown as typeof fetch,
@@ -35,16 +36,16 @@ const noFolderLeft = () => expect(readdirSync(join(place.folder, "tmp"))).toEqua
 describe.skipIf(process.platform === "win32")("bringing a version online (the command is made for a Mac)", () => {
   it("keeps the order: build, send without the domain, ask as a stranger, database, ask, move the domain, ask again", async () => {
     await run();
-    expect(place.steps().filter((step, at, all) => step !== all[at - 1])).toEqual(["--version", "whoami", "api env", "api projects", "api security", "npm", "python", "pull", "build", "deploy", "api domains", "stranger",
+    expect(place.steps().filter((step, at, all) => step !== all[at - 1])).toEqual(["--version", "whoami", "api env", "api projects", "api security", "npm", "python", "pull", "build", "curl", "deploy", "api domains", "stranger",
       "migrate", "look", "curl", "api deployments", "promote", "stranger", "curl"]);
     const of = (step: string) => place.calls.filter((call) => call.step === step).map(({ args }) => args);
     expect(of("deploy")).toEqual([["deploy", "--prebuilt", "--prod", "--skip-domain", "--yes", "--json", "--env", expect.stringMatching(/^LEAFPEEK_VERSION=[0-9a-f]{12}$/), "--env", "LEAFPEEK_READER_VERSION=v1"]]);
     expect(of("promote")).toEqual([["promote", NEW, "--yes"]]);
     expect([of("migrate"), of("look")]).toEqual([[["5432"]], [["5432"]]]);
     const asked = (at: string) => of("curl").map(([, address]) => address!).filter((address) => address.startsWith(at)).map((address) => address.slice(at.length));
-    const all = ["/health", "/news", "/sign-in", "/privacy", "/sign-out", "/reader/v1/packages.json", "/reader/v1/python.wasm", "/reader/v1/worker.js", "/reader/x%2f..%2fnews"];
+    const all = ["/health", "/news", "/sign-in", "/privacy", "/terms", "/robots.txt", "/llms.txt", "/sign-out", "/reader/v1/packages.json", "/reader/v1/python.wasm", "/reader/v1/worker.js", "/reader/x%2f..%2fnews"];
     expect(asked(NEW)).toEqual(all);
-    expect(asked(SITE)).toEqual(["/news", ...all]);
+    expect(asked(SITE)).toEqual(["/sign-in", "/news", ...all]); // the first of them before anything is sent
     const paths = ["/", "/sign-in", "/health", "/reader/v1/worker.js"];
     expect(of("stranger").flat().sort()).toEqual([NEW, NEW, OWN, OWN, SITE].flatMap((address) => paths.map((path) => address + path)).sort());
     expect(place.output).toContain(`${SITE} shows version `);
@@ -129,7 +130,15 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
     ["/health", { status: 503 }, /\/health answers 503, not 200/],
     ["/news", { status: 401, headers: { "leafpeek-news": '{"account":null,"version":"another"}' } }, /does not name the new version/],
     ["/sign-in", { status: 200 }, /without its policy/],
-    ["/privacy", { status: 200, body: "Write to whoever gave you this address" }, /does not say whom to write to/],
+    ["/privacy", { status: 200, body: '<nav data-version="0"></nav>Write to whoever gave you this address' }, /\/privacy does not say whom to write to/],
+    ["/privacy", { status: 200, body: '<nav data-version="1"></nav><a href="mailto:a@example.org" data-contact="true">a@example.org</a>' }, /\/privacy does not show the official site's Privacy Policy, number 0/],
+    ["/terms", { status: 404 }, /\/terms answers 404, not 200/],
+    ["/terms", { status: 200, body: 'This copy of LeafPeek is not run by LeafPeek\'s makers. <a href="mailto:a@example.org" data-contact="true">a@example.org</a>' }, /\/terms does not show the official site's Terms of Service, number 0/],
+    ["/terms", { status: 200, body: '<nav data-version="0"></nav>' }, /\/terms does not say whom to write to/],
+    ["/robots.txt", { status: 200, body: "User-agent: *\nDisallow:\n" }, /\/robots\.txt is not the official site's/],
+    ["/robots.txt", { status: 200, body: "User-agent: *\nDisallow: /\n" }, /\/robots\.txt is not the official site's/],
+    ["/llms.txt", { status: 404 }, /\/llms\.txt answers 404, not 200/],
+    ["/llms.txt", { status: 200, body: "# LeafPeek\n\nPrograms may read everything here.\n" }, /\/llms\.txt is not the official site's/],
     ["/sign-out", { status: 413 }, /\/sign-out answers 413, not 303/],
     ["/sign-out", { status: 303, headers: { location: "/#/profile" } }, /\/sign-out does not lead to the sign-in page/],
     ["/reader/v1/worker.js", { status: 200, body: "other" }, /worker\.js is not the file/],
@@ -139,6 +148,74 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
     place.plan({ answers: { [path]: answer } });
     expect(await place.stops(run())).toMatch(sentence);
     expect(place.steps()).not.toContain("promote");
+  });
+
+  describe("with the agreement of new accounts", () => {
+    const SINCE = "2026-01-10T18:00:00Z", LATER = "2026-01-10T18:00:01Z", EARLIER = "2026-01-10T17:59:59Z";
+    const one = (number: number) => [{ number, box: "Made up." }] as const;
+    const entries: Entries = { terms: one(1), privacy: one(1) };
+    const names = (since?: string) => ({ status: 200, body: `<p${since ? ` data-agreement-since="${since}"` : ""}>page</p>` });
+    const on = (plan: object = {}) => { place.plan({ numbers: 1, ...plan }); return run({ since: SINCE, entries }); };
+    const handedOver = () => place.calls.find(({ step }) => step === "deploy")!.args.filter((arg) => arg.startsWith("LEAFPEEK_AGREEMENT"));
+
+    it("off, as it is now: the new version is given no time", async () => {
+      await run();
+      expect(handedOver()).toEqual([]);
+    });
+
+    it.each([["for the first time", undefined], ["with the time that is online", SINCE], ["with an earlier one", LATER]])("on, %s: the new version is given the time, and nothing is to be looked at", async (_, online) => {
+      await on({ online: names(online) });
+      expect(handedOver()).toEqual([`LEAFPEEK_AGREEMENT_SINCE=${SINCE}`]);
+      expect(place.steps()).toContain("promote");
+      expect(place.output).not.toContain("NOTE");
+    });
+
+    it.each<[string, string, Entries, RegExp]>([
+      ["a time that is still to come", new Date(Date.now() + 3600_000).toISOString().replace(/\.\d+/, ""), entries, /which is still to come/],
+      ["a time that is none", "10 January 2027", entries, /SINCE in .* must be a time/],
+      ["number 0 of the terms", SINCE, { ...entries, terms: one(0) }, /The Terms of Service has number 0/],
+      ["number 0 of the Privacy Policy", SINCE, { ...entries, privacy: one(0) }, /The Privacy Policy has number 0/],
+    ])("stops before it builds, with %s", async (_, since, entries, sentence) => {
+      expect(await place.stops(run({ since, entries }))).toMatch(sentence);
+      expect(place.steps()).toEqual([]);
+    });
+
+    it("stops before anything is sent, with a later time than the site has: who came in between would not be asked", async () => {
+      const said = await place.stops(on({ online: names(EARLIER) }));
+      expect(said).toMatch(/is 2026-01-10T18:00:00Z, later than 2026-01-10T17:59:59Z/);
+      expect(said).toContain("The site is as it was.");
+      expect(place.steps()).not.toContain("deploy");
+    });
+
+    it("says so when the site asks and the new version does not, and goes on", async () => {
+      place.plan({ online: names(SINCE) });
+      await run();
+      expect(place.steps()).toContain("promote");
+      expect(notes()).toEqual([expect.stringMatching(/asks accounts since 2026-01-10T18:00:00Z to agree to the terms, and the new version asks nobody/)]);
+    });
+
+    it.each<[string, object]>([["an error", { status: 503, body: "page" }], ["a page of Vercel's own", { status: 403, body: "" }], ["a time that is none", names("soon")]])("says so when the site answers with %s, which does not mean that it asks nobody", async (_, online) => {
+      await on({ online });
+      expect(place.steps()).toContain("promote");
+      expect(notes()).toEqual([expect.stringMatching(/could not be asked since when/)]);
+    });
+
+    it.each<[string, string | undefined, object, RegExp]>([
+      ["names no time", SINCE, names(), /does not say that accounts since 2026-01-10T18:00:00Z are asked/],
+      ["names another time", SINCE, names(EARLIER), /does not say that accounts since/],
+      ["names a time that it should not", undefined, names(SINCE), /asks accounts since .* and this version should ask nobody/],
+    ])("stops when the sign-in page of the new version %s, before the domain moves", async (_, since, page, sentence) => {
+      const answer = { ...page, headers: { "content-security-policy": "frame-ancestors 'none'", "cache-control": "no-store" } };
+      place.plan({ numbers: since ? 1 : 0, answers: { "/sign-in": answer } });
+      expect(await place.stops(run(since ? { since, entries } : {}))).toMatch(sentence);
+      expect(place.steps()).not.toContain("promote");
+    });
+
+    it("stops when the site does not name the time after the domain has moved, and says that the new version is live", async () => {
+      const said = await place.stops(on({ after: { "/sign-in": { ...names(), headers: { "content-security-policy": "frame-ancestors 'none'", "cache-control": "no-store" } } } }));
+      expect(said).toMatch(/does not say that accounts since 2026-01-10T18:00:00Z are asked/);
+      expect(said).toContain("THE NEW VERSION IS LIVE");
+    });
   });
 
   it.each<[string, object, RegExp]>([

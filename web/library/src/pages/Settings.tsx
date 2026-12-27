@@ -7,8 +7,9 @@
 // "Not saved…" too when the host took it and no view holds it 5 seconds later; these two stay until the field changes.
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { Json } from "../read/basics.js";
-import type { Declaration, ReadView, ViewPlugin } from "../read/view.js";
+import type { Control, Declaration, ReadView, ViewPlugin } from "../read/view.js";
 import { allowed, check } from "./allowed.js";
+import { AskButton, openMessage } from "./Ask.js";
 import { Missing } from "./Missing.js";
 import { Link } from "./navigation.js";
 import { RunSwitch } from "./PluginPage.js";
@@ -25,7 +26,7 @@ export const CREDIT = "Item icons: the game's artwork, © Nexon.";
 /** Milliseconds after the host took a value within which a view should hold it. */
 export const HELD_WITHIN = 5000;
 /** A plugin's setting drawn as its Run switch, not a second time. */
-const RUN = "started";
+export const RUN = "started";
 
 /** "log_files_kept" as "Log files kept". */
 export function labelOf(name: string): string {
@@ -181,13 +182,25 @@ function Field({ owner, setting, value, unsaved, send }: {
   );
 }
 
-function Form({ owner, declarations, values, unsaved, plugin, send }: {
+/** The owner's settings file and log, opened on the computer that runs LeafPeek, where the program offers it. */
+function Files({ owner, can, send }: { owner: string; can: readonly Control[]; send: Sender | null }) {
+  if (!can.includes("configure") && !can.includes("logs")) return null;
+  return (
+    <div className="lp-setting lp-setting-files">
+      {can.includes("configure") && <AskButton label="Open settings file" message={openMessage("configure", owner)} send={send} />}
+      {can.includes("logs") && <AskButton label="Open log" message={openMessage("logs", owner)} send={send} />}
+    </div>
+  );
+}
+
+function Form({ owner, declarations, values, unsaved, plugin, can, send }: {
   owner: string; declarations: Declaration[]; values: Record<string, Json>; unsaved: string[]; plugin: ViewPlugin | null;
-  send: Sender | null;
+  can: readonly Control[]; send: Sender | null;
 }) {
   const shown = plugin ? declarations.filter((d) => d.name !== RUN) : declarations;
   return (
     <div className="lp-form">
+      <Files owner={owner} can={can} send={send} />
       {plugin && <div className="lp-setting lp-setting-switches"><RunSwitch plugin={plugin} send={send} /></div>}
       {shown.map((setting) => (
         <Field key={setting.name} owner={owner} setting={setting} value={values[setting.name] ?? null}
@@ -217,7 +230,8 @@ export function Settings({ owner = CORE, view, send }: { owner?: string; view: R
           <div>
             <Form key={owner} owner={owner} declarations={Object.hasOwn(view.declarations, owner) ? view.declarations[owner] : []}
               values={plugin ? plugin.settings : view.settings}
-              unsaved={Object.hasOwn(view.unsaved, owner) ? view.unsaved[owner] : []} plugin={plugin} send={send} />
+              unsaved={Object.hasOwn(view.unsaved, owner) ? view.unsaved[owner] : []} plugin={plugin}
+              can={view.controls?.can ?? []} send={send} />
             {credited && <p className="lp-credit">{CREDIT}</p>}
           </div>
         )}

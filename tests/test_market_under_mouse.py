@@ -47,7 +47,14 @@ EDGE = "The screen's edge may have moved the details, so the row is not certain.
 STILL = "Hold the mouse still for a moment."
 UNREAD = "Its stats did not read, so they are not kept."
 UNFIT = "Its stats, as read, fit no such item, so they are not kept."
-OVERLAY = {COVERED: "Move the mouse off the list to read the row", PAGE: "Leave the list, then hold the row's right end", UNSURE: "Not sure which row: move up or down within it",
+ABOVE = "A row further up does not read: another window may lie over the list. If one does, move it off the list."
+AT_ITS_END = "A row further up does not read: another window may lie over the list. Hold the mouse on the right end of the row."
+OVER_A_ROW = "Something lies over the end of a row: it may be another window. If it is one, move it off the list."
+UNREADABLE = "This row of the shop does not read, so nothing can be kept for it."
+NO_BAR = "The shop's scroll bar does not read, so the row is not certain."
+CHANGED = "The list changed under the mouse. Move the mouse off the list for a moment."
+OVERLAY = {OVER_A_ROW: "Another window may lie over the list", ABOVE: "A row further up does not read: nothing is kept", AT_ITS_END: "Hold the mouse on the right end of the row", UNREADABLE: "This row does not read, so nothing is kept",
+           NO_BAR: "The scroll bar does not read: row not certain", CHANGED: "The list changed: move the mouse off it", COVERED: "Move the mouse off the list to read the row", PAGE: "Leave the list, then hold the row's right end", UNSURE: "Not sure which row: move up or down within it",
            EDGE: "Near the screen's edge: move the shop away", STILL: "Hold the mouse still for a moment", UNREAD: "Blue Avenger: its stats did not read",
            UNFIT: "Blue Avenger: its stats fit no such item", KEPT: None, CHECKED: "This row is checked already",
            EARLIER: "Checked on an earlier visit"}
@@ -322,9 +329,9 @@ def test_a_box_at_the_edge_whose_mouse_the_hand_shows(game):
 
 
 def test_another_window_over_the_list(game):
-    """A row well above does not read, so nobody knows what lies there."""
+    """A row well above does not read, so nobody knows what lies there, and it says so."""
     for rows, hover in ((under(THREE, 0, 2), mouse(2)), (under(THREE, 0), mouse(2)), ([None, opal(), opal(), avenger(), avenger(9)], mouse(3, 34))):
-        silent(Told(game.pace).rest(rows, hover))
+        says(Told(game.pace).rest(rows, hover), ABOVE)
 
 
 CLEANED = "Blue Avenger (+6)", "DEX 6, MaxMP 5, Weapon Def. 83, 10 enhancements left"
@@ -441,9 +448,9 @@ def test_a_row_that_reads_first_while_the_bar_is_hidden(game):
 def test_a_bar_that_never_reads_is_not_said_to_read_with_the_mouse_away(game):
     for _ in range(2):
         game.see(ALIKE, bar=HIDDEN)
-    silent(game.rest([None] * 6, mouse(0), bar=HIDDEN))
-    silent(game.rest(ALIKE, mouse(0), bar=HIDDEN))
-    silent(game.see(ALIKE, mouse(0, 14), bar=HIDDEN))
+    says(game.rest([None] * 6, mouse(0), bar=HIDDEN), NO_BAR)
+    says(game.rest(ALIKE, mouse(0), bar=HIDDEN), NO_BAR)
+    says(game.see(ALIKE, mouse(0, 14), bar=HIDDEN), NO_BAR)
 
 
 def test_a_row_that_is_checked_already_while_the_bar_is_hidden(game):
@@ -1447,6 +1454,8 @@ def test_nor_when_the_bar_was_hidden_while_the_page_turned(game, between):
     says(game.see(first, pointed(0, 10), bar=TOP), CHECKED)
     for _ in range(2):
         silent(game.see(second if between != "nothing" else NOTHING, pointed(0, 10), bar=HIDDEN))
+    told = game.see(second if between != "nothing" else NOTHING, pointed(0, 10), bar=HIDDEN)
+    says(told, CHANGED) if between != "nothing" else silent(told)
     for _ in range(3):
         silent(game.see(second, pointed(0, 10), bar=END))
     for _ in range(3):  # it is still the same old description

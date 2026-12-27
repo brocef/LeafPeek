@@ -622,6 +622,8 @@ is filled everywhere (a **whole**) or only in the places of the panels that are 
 value read from an `H` is the one the full-size picture gives. An `H` has 142 KB in the median and 568 KB at the 95th percentile, against 5.4 and 5.6 MB for the
 whole PNG at 2560 × 1440; the 400 pictures of the longest share need 3.6 megabits a second in the worst minute. (Sizes of an `H` are OpenCV's times 1.27, as measured in Chromium.) Hunting and scrolling were not in them.
 
+**Known limit:** the open minimap's lower edge (6.5) comes from wholes only, since its map's picture is black in a part. After "+" it stays at the bar until the next whole.
+
 **Known limit:** after a loading screen that leads to another map, nothing is read until the next whole, up to about 5 seconds, since most of
 the picture changed.
 
@@ -742,12 +744,10 @@ The **display mode** is therefore a pair: a scale, and a drawing method. The pos
 | any other scale | `smooth_filtered` | Default, filter on |
 
 **What exists** (`leafpeek/engine/analysis.py`): for each picture afresh, the engine tries normal size, an exact double, and
-near copies of double size ("Near copies from a browser", below). It tells no drawing method. The status bar's values are
-`None` with `unsupported_display_mode` from the first picture without its badge or a label, also when the bar is only covered.
+near copies of double size ("Near copies from a browser", below). It tells no drawing method. A status bar drawn at another size
+is told from a covered one, and nothing of it is read ("As built", below).
 
-**Planned, not built** (milestone 1; for a setting that cannot be read, work item
-`2026-12-18-tell-a-covered-status-bar-from-an-unsupported-display-setting`): the display mode finder, from here to "The filter
-can be drawn".
+**Planned, not built** (milestone 1): the display mode finder, from here to "The filter can be drawn", but for what "As built" says.
 
 It is **detected, not configured**. The display mode finder takes the window's drawing size and lists the
 candidates for it: first the combinations the table above gives for that height (usually two or three), then,
@@ -779,6 +779,41 @@ than staying silent.
   some scale (above), readers return `None` with the reason `unsupported_display_mode`, and the `problem` event suggests turning
   the filter off if it is on. Detection goes on being tried. A covered status bar shows no anchor, so it only leaves the mode
   unknown.
+- **As built (2026-12-18, work item `2026-12-18-tell-a-covered-status-bar-from-an-unsupported-display-setting`).** The readers
+  read the interface at 1× and 2× only, so "visible at some scale" is checked for the LV. badge alone. When neither it, nor an
+  HP, MP or EXP label (`covered`), nor the badge above a full-screen black bar is found, the status bar looks for the badge
+  enlarged with smoothing, plain and filtered, to each scale UI Size Default can give at the picture's size (windowed at
+  height ÷ 768, and each of the game's resolutions stretched to the picture in full screen), and reads nothing there.
+  - **A browser's picture of a window** holds the title bar too, which the picture does not tell apart. The readers need no more than the picture's bottom, where the
+    game ends. The scale needs the game's height, so such a window is known by its width: that of a game size, or twice that on a Retina screen, with at most 48 rows
+    (or 96) above the game. Then only that game size's scale is tried, at the picture's bottom, and none in a window 768 tall or less, where Default reads. Until 2026-12-26
+    the scale was taken from the whole height, or the game was looked for in the middle, so a browser's share of a window never got the sentence.
+  - A score of `OTHER_SCALE` (0.79) or more gives one picture's internal reason `another_scale`. The badge at its right scale
+    scored 0.973 to 0.990 in the Mac's real Default pictures; nothing else, on either computer, scored above 0.611.
+  - Anything less gives `display_mode_unknown`: covered, or a screen that shows no bar.
+  - `analyse` keeps nothing between pictures. A `DisplayModeCount` for each stream of pictures (the engine, `leafpeek read`,
+    and one for each picture of browser-check) turns `another_scale` into `display_mode_unknown`, and into
+    `unsupported_display_mode` from the 20th such picture in a row. A picture with nothing found neither adds nor clears; the
+    bar at its normal size, a new picture size, or the window gone clears.
+  - At the 20th, the engine gives one `problem`: "LeafPeek cannot read the game at this UI Size. Try setting UI Size to Ideal
+    in the game's options." It is the one text everywhere: Ideal is untested at many sizes, and a picture cannot tell a window
+    from a full screen of the same size.
+    The log names the scales tried. The filter is not mentioned: at another scale the setting is unsupported with or without
+    it.
+  - When the count clears, the engine gives `problem_ended` with the same text. Both events are for plugins and other programs, and name
+    the panel (`panel`: `status_bar`).
+  - **The player is told by the status bar's sentence** (6.4, "The host says it in one line for each panel"; decided 2026-12-26, when this was
+    joined to it), with the same words, and the host shows no notice for a `problem` that names a panel. `locate` names the part `bar` with the
+    code `another_scale`. The sentence comes after 5 seconds of such pictures and goes with the first other one, so it never stands on a screen
+    without a status bar (before play, the Cash Shop, a map change), over a covered bar, or without a picture. A notice that stood until
+    `problem_ended` would have.
+  - A picture sent in parts in which the bar was not looked for neither adds nor clears.
+  - **Limit.** A browser that sends the picture halved, since the interface was at 2×, goes on so after a change to Default at the same window
+    size, and the badge is not looked for at the scale it then has. The sentence comes once full pictures are sent again.
+  - A moment without a picture for a brief reason (a time-out, a failure, a missing permission) keeps the count, so that an
+    occasional one cannot keep it from reaching 20. The engine compares what holds with what it last passed on, so a picture
+    whose handling fails loses neither event: they are given at the next picture.
+  - The doctor does not report the display mode yet (work item 2026-12-18-the-doctor-reports-the-display-mode).
 
 **The filter can be drawn** (**planned, not built**, milestone 1). Templates under `smooth_filtered` are drawn from 1× templates, like `smooth` ones, and then
 sharpened as the game does it: the enlarged picture plus 1.1 times its difference from a copy blurred by 0.55 × scale
@@ -823,7 +858,8 @@ the shop's coin is found by a tolerant search when no exact copy is there (and t
 white came through exactly in Chrome); pixels within 12 of the shop's and the inventory's own colours are put onto them; shop text
 is told by brightness (ink 51, backgrounds at least 149), and a row is still read only when every other pixel is near a background
 colour or beside the text; empty slots within 8 of their grey; counts by brightness, with each row's fill colour deciding whether
-part of a further digit shows; and items are named by their nearest kept picture (`leafpeek/tables/item-pictures`, docs/items.md).
+part of a further digit shows (in the game's own pictures the white cloud of one item, the Moon and Sun Cape, has such a colour beside its count, so what stands there is kept as a picture, and the count is read
+where all 88 pixels of the next digit's place are exactly those: `slots.ART`, 2026-12-26); and items are named by their nearest kept picture (`leafpeek/tables/item-pictures`, docs/items.md).
 The tolerant search lists the places its first colour fits with OpenCV's `findNonZero`, in the order NumPy's `nonzero` gives
 (row by row, left to right), which can decide between two places with the same score. It is about twice as fast on a large picture:
 with the status bar not found, a 3840 × 2160 browser picture's inventory and shop searches take 19 and 16 ms instead of 34 and 32
@@ -1003,7 +1039,7 @@ missing, and one reason. Beside it, a reader can name each part that failed: `Re
 - **How it travels:** `analyse(..., unread=[])` fills the list, `engine.state.unread()` has those of the last picture, and plugins get them as `State.unread` with the values of the same picture.
   Nothing of it is stored or logged, and it is not in a report's `readings.json`.
 
-So far the item descriptions and the rows of a player's shop name their parts (docs/plugins.md, "Parts that do not read").
+So far the item descriptions, the rows of a player's shop and the status bar (only one drawn at a size that is not read) name their parts (docs/plugins.md, "Parts that do not read").
 
 **The host says it in one line for each panel** (2026-12-24, `leafpeek/host/now.py`, the view's `now`), whichever plugins are on:
 
@@ -1087,6 +1123,20 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   dock sits beside the minimap and not beside the much wider area the reader searches (the new overlay layout, 2026-12-15).
   **While an announcement runs** across the top of the game, the game halves the brightness of the first 23 rows, rounded down, and with them the minimap's buttons (measured on 82 pictures, 2026-12-25). So where the bright button is not found, it is looked for at half its brightness. A full title stands
   below those rows and is read as always. The minimized bar lies in them and is not (`unreadable`). Until then both values were missing for as long as an announcement ran, and the overlay's dock stood at its place for a minimap that is not found. Not in a browser's pictures.
+  A third value, `minimap_bottom`, not announced, is the first row below the minimap, counted from the area's top (2026-12-22, work item
+  `2026-12-15-read-the-minimap-s-height-so-cards-start-below-its-map-picture`):
+  - **How it is found**: the minimap's frame lets nothing of the scene through. Its right border is followed down two columns until the lower right
+    corner, 8 rows by 12 columns that are always the same, one drawing for the full minimap and one for the compact one. The minimized bar always
+    ends 15 rows below the button's top.
+  - **When it is certain**: every compared pixel must be exact in LeafPeek's own capture, and within 16 in each channel from a browser at double
+    size (14 was the farthest measured). Anything over the border or the corner gives no value, never one guessed from a part.
+  - **The pointer on the "–" or "+" button** hides the minimap's state, just when the player opens or closes it. The frame then says which it is: the
+    whole border and one whole corner of either drawing, or the bar's whole right border and corner. No drawing fits another state's minimap.
+  - **While an announcement runs** the border's first rows are at half their brightness too, as the button is, and are compared at that. The corner lies below them,
+    and the whole bar in them. Not in a browser's pictures, where the button is not found then (2026-12-26).
+  - **No reason is given** when the button is found and the edge is not certain. With one, the area would count as not read although its map was.
+  - **The area stays 66 rows high**, since every display keeps clear of the areas it is given. The reader looks at the frame in the whole picture.
+  - **The view** gives it as `minimap_bottom`. In 2,007 recorded pictures every open minimap had an edge, 142 to 226 rows down for the full one.
   From a browser's pictures at double size both values are read by near colours (2026-12-19, work item `2026-12-06-read-the-map-name-from-a-browser-s-screen-sharing`).
   The title's panel and the bar let nothing of the scene through, so each pixel's brightness is the game's to a step or two:
   - **The button** is found by `Finder.near` with limits of its own: green within 12, red within 55, blue within 110, since its orange takes much colour from its neighbours.
@@ -1141,8 +1191,11 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
 - **Player shop** (`player_shop`): the shop's title, the seller's name and the visible rows. A row whose shortened name could be several items is left unread, except one kind's equipment scrolls, named by the tier their picture shows (`docs/items.md`). The names font has no capital I, so a row's name is decided by the item table, each l tried both ways, as gain messages do (`gain_messages.item_name`); the title and the seller keep the word-start rule.
   From a browser's pictures at double size the same rules read each line on a copy (`colours.restored`): a pixel near one of the line's own colours, closely in brightness (4 of 255) and less closely in colour, takes exactly that colour, and any other pixel a colour nothing has, so it counts as a cover. The coin has a limit of its own, below what the NPC shop's coin scores; a scroll's tier is the one whose picture is clearly the nearest; the scroll bar's lines may be near their colours; and the pointer's hand is looked for only over the pictures of the rows and a little right of them, for speed, so a row with the hand further along its name is "not known" instead of "covered" (2026-12-19, wider since 2026-12-26). The blue behind the seller's name has closer limits (3 in brightness, 22 in each channel), since a dark grey strip is nearly as bright as it and could turn one letter into another (2026-12-22).
   A seller's name with anything over it is left unread, and is not worked out from the letters in view. The seller's own character stands above the name, and what it holds or wears can cover it in every picture: in 4 of 64 shops, about 1 in 16, on the evening measured. The Market Analyzer does not record those shops, but shows their rows (section 12.5) (2026-12-22, work item `2026-12-21-player-shops-some-sellers-names-are-never-read-from-a-browser-s-pictures-so-those-shops-are-not-recorded`).
+  A seller's name that reaches an edge of its box is read only with 12 letters or digits, which LeafPeek takes to be the most a name can have (no source was found; the sellers recorded until 2026-12-26 have 4 to 12), and only when no wider name, centred and cut off at the box, gives the same picture. The game centres a name wider than its box too, so one cut letter moves the whole name, and only a name cut at both ends can look whole: "d...m" and "l...n". Such a pair is left unread, about 1 in 900 of the names that end in the box's last column. A name of 10 letters or fewer and advance 83 is left unread as well, since a letter could be out of sight at each end (2026-12-26, work item `2026-12-26-player-shops-a-seller-s-name-that-fills-its-box-to-the-last-column-is-read-when-all-12-letters-are-whole`).
   A row is read only when its name line and its price line begin at the game's column (`ROW_PEN`), as the title must at its own, from any kind of picture. A cover of the row's own colour cannot be seen, and what it left of a line passed as a whole one: "690 for 49 mesos" read as "90 for 49 mesos", and the price of one item came out too high. Every line read in 495 pictures from Chrome on Windows and in the Mac's recordings begins there. Two things stay open: such a cover can still make a 3 of an 8, and can hide the end of a name so that another item is read, since the game writes nothing after a name (2026-12-22, work item `2026-12-22-player-shops-from-a-browser-a-pale-strip-can-hide-the-first-digits-of-a-price-line-so-a-price-reads-too-low`).
   A row with something over it is read when each of its lines shows that nothing of it is missing: a name shortened with "...", a name with more than 7 empty columns before the cover, or a price with the whole "m" of "mesos" in sight. Nothing but "mesos" follows the digits, so they are all in sight then, and the commas must stand where they belong. Such a row is an ordinary one, without a mark. That something lies over the end of its price stands beside the rows, in `price_end_covered`: `covered` speaks only of rows that did not read, and keeps that meaning.
+  Of every row, read or not, `text_in_view` says whether both lines are over their whole width only the row's own ink and background, or the pointer's hand where it is found, with a name and a price that read as text, the price whole but for the hand: no window reaches over them then (2026-12-26).
+  In the player's own shop the button "Open Store" says whether the shop is open, in `own_open` (2026-12-26, work item `2026-12-26-the-own-shop-the-open-store-button-says-when-the-shop-is-open`): grey when it is, orange while it is being stocked, also with an empty list. Another player's shop has "BUY ITEM" there in the same orange, so only the pixels in which a look differs from the other one and from "BUY ITEM" are compared (416 for orange, 1,050 for grey), and half of them must be equal; from a browser, near. The hand over the button leaves 86% or more in the pictures seen. Lit under the mouse and pressed say nothing, since they last for moments; from a browser they can read as orange, which is right, since the shop is not open yet. It was seen in one opening, on Windows; the Mac's grey button is the same to the pixel. From Chrome on Windows one recording shows it, 160 pictures of the shop being stocked and one of it open, and all read right.
   **An item dragged over the list** (2026-12-26, work item `2026-12-26-the-own-shop-an-item-dragged-over-the-list-is-never-read-wrong`). The owner stocks their own shop so, and the game draws the carried item at half strength beside the closed hand. As in the inventory, that place counts as covered whether or not an item is there, and a count that can go on under it is left unread. Before, 23 was read as 2 and 100 as 1, and two such pictures in a row made up a sale. Names and prices need nothing new: half-strength pixels are neither ink nor background. The hand is looked for 12 rows below the window's area too, since the item reaches over the last row from there. That nothing is dragged over an NPC shop's list is an assumption.
   A row that looks sold and shows no text does not read; it is never the end of the list, since an empty slot has the colours of a row for sale. From a browser, a pale box over a row's text looked so and ended the list there (2026-12-26).
   A limit: a cover in the row's exact colours with text of its own can give a wrong price, 3 in 59,240 made-up lines, as many as before the end of a price could be covered. No such window is known.
@@ -1620,6 +1673,7 @@ number** that increases by one with each event.
 | `panel_shown`, `panel_hidden` | **planned, not built** (no work item yet): panel name |
 | `identity_check_started`, `identity_check_ended` | outcome: same character or different character |
 | `problem` | a plain explanation: missing permission, a lossy frame format, an extension or plugin that was turned off, and so on |
+| `problem_ended` | the text of a `problem` that no longer holds; so far only the interface drawn at a size LeafPeek cannot read (6.2) |
 | `value_added`, `value_removed` | a value that appeared or disappeared because an extension was added or removed while running (12.6) |
 | `helper_restarted` | a helper's process was restarted; its totals count again from now (12.6) |
 | `events_dropped`, `subscription_closed` | see section 7.6 |
@@ -1967,6 +2021,7 @@ on the second page. The Debugger shows these numbers and the Market Analyzer kee
   rows of another: then the bar moved, and not the page.
 - 186 is the last page of any list, so until a place between was seen the number is a likely one, `7?`, as for two pages. Where the page is not known at all, the
   rows are `?+1` to `?+6`.
+- **A row that does not read at the end of a short list** counts as a row, and not as an empty place under a cover, where its text is in plain view (`text_in_view`, 2026-12-26).
 - **Empty slots** (2026-12-26, from the owner's hovers that were asked for again and again). A description lies over the empty places below a short list too, and they looked like rows that do
   not read: the list then seemed longer, and shorter again when the mouse left, which ended the checks of its page. The reader now knows an empty slot by the place of its picture, all of the empty
   colour, with the shop's darker line down its left from 3 rows above it (the line of the inventory's equal slots begins at the slot), and with no letter in sight before the cover: true of every empty slot in plain sight in 5,288 stored pictures, and of no slot with an item, sold ones too. Under the hand or an item it drags, a slot is empty when all that is left of its place in sight is so, both lines show nothing but the row's colour, and the price line shows more such columns together than any gap in a price has, where even "1 for 1 mesos" has letters. Where that place is hidden in another way, `ShopSlots.length`
@@ -2159,7 +2214,8 @@ look wider.
   compared with the frame. Drawn templates are cached per display mode.
 - **The filter needs no templates of its own**: milestone 0 showed it can be imitated closely enough (section 6.2).
   A display mode that drawn templates do not match makes the affected readers return `None` with the reason
-  `unsupported_display_mode`, which the doctor tool reports.
+  `unsupported_display_mode`, and the engine's `problem` event says so (6.2, "As built"). The doctor tool does not report it
+  yet (work item 2026-12-18-the-doctor-reports-the-display-mode).
 - **Built from lossless frames** by a tool (`leafpeek build-templates`) from labelled frames. The game's own
   screenshots are JPEG files with colour stored at half resolution, which damages one- and two-pixel letters, so
   they are **never** used to build templates or in tests (section 14.1).
@@ -2626,6 +2682,22 @@ before. Counting sales by the place that changed was tried and made up more sale
 changed row under the box counts as one of the top too, and used to drop the change. Now what was last read at a place waits until that place is read again, also while two pictures confirm other rows. Each reading keeps its own time, so a sale is not dated by another row's misreading. Where the covered rows leave open whether the list moved up or a row changed,
 the change waits for them too. Work item `2026-12-25-player-shops-read-the-scroll-bar-through-an-item-description-that-lies-over-it`.
 
+**The player's own shop is recorded from its opening on** (decided 2026-12-26). The button "Open Store" (`own_open`, section 6.5) says whether the shop is open. Before, putting up fewer of an item than the last
+shop had left was recorded as a sale. Now a shop being stocked has no record, and its record begins with the opening. That empties every row read before it, since a count can be old when its row was covered or on
+the other page while it was changed. The first part after the opening counts no sale against the last shop, and is stored at once and as finished, so that a crash does not bring the comparison with the last shop back.
+One grey reading opens the shop, since the two looks share no pixel that is compared. Orange in a recorded shop is always another shop, whatever came before, and is asked for twice, since it cuts a record. The record before keeps its rows, sales and times; only its `slots` can show the new shop's rows, those read before orange was read twice, as before this change.
+**That a shop is being stocked is stored**, as its seller and world in a table of its own, `stocked`, until the first record since its opening is written. The next visit of such a shop counts as its opening, however long after, also when LeafPeek was
+started again: else the first record would be compared with the last shop. It is no visit, so no list, count or price knows it. An older LeafPeek leaves the table alone; if it records the shop meanwhile, one later record counts no sales. Storing the stocking as
+a visit was turned down, since each list and count would have had to leave it out, in an older LeafPeek too.
+While the button does not read, the pictures give no rows for up to a minute, since the shop can be another one by then. After that the shop is recorded all the same, or a covered button would leave a whole evening out.
+**The whole list is followed while the shop is stocked** (`stocking.Listed`). A new row goes to the list's end, and one taken back moves those after it up, so a row that still stands where it stood on a later page says that the pages before are as they were. While all rows are known with their counts, the first part
+lists the shop as it is, all pages, and counts itself what is seen to be sold; the next part is compared with what was left. Where the list is not known, after 2 seconds out of sight or a restart while stocking, a row seen for the first time would pass for one sold from. So for each item of which not every row was surely read, the
+part lists one more row with 0 in the column `rows`: the player's last price knows it, it is for sale nowhere, and `compare` counts no sale of the item. What is sold of such an item in sight, from a row whose page stays as it is, counts all the same (`Watched`). Counting the rows that were
+seen while stocking was tried first; a page in doubt, a gap or a restart made that number too small. Then a page was in doubt whenever a second stack of an item was put up on a later page: no false sale, but nearly half of the true sales were missed in a shop whose last page stayed in sight, and all of them with such stacks.
+**What is still wrong:** 45 of 3,604 played evenings have more sold than true, 1,758 items in all; before this change it was 1,509 of them and 71,094 items, 42 of the 45 among them. They are records of an open shop that saw different pages, of an item with several stacks at one price, and have nothing to do with stocking. 68% of the true sales are found, and
+66.5% were before, among them some that a false sale hit by chance. Work item for the rest: `2026-12-22-market-analyzer-compare-two-visits-of-a-shop-slot-by-slot-so-that-a-partly-sold-stack-counts-also-when-not`.
+A first design told by a flag whether grey was ever read and wrote over the record of a shop whose button was covered at first; it was dropped, since it could write over real sales. Work item `2026-12-26-the-own-shop-the-open-store-button-says-when-the-shop-is-open`.
+
 **The last price the player listed an item for** (decided 2026-12-19). It is worked out from the visits marked as the player's own shop,
 with nothing new stored: the price for one item in the newest record that lists it, from the rows for sale, or the sold ones when all
 are sold (`prices.own_last`). Any of the player's characters counts, it has no age limit, and a visit that is not marked never counts. Two prices
@@ -2768,7 +2840,22 @@ is kept with the shop's visit and shown on the web page. It says in which price 
     reads the same, within 3 seconds of the last description of the list. So a player can go up a list row by row. A row read only before the hover never counts.
     "At that place" is the page the scroll bar shows, mostly also through the description. Where the thumb is hidden, the page is the one before, while every row read is one that page had. Where
     the page is not known, only rows read alike in both of the hover's own pictures count.
-  - No row well above may be unread, since another window may lie over the list then.
+  - No row well above may be unread, since another window may lie over the list then. A row that never reads would so stop every hover below it. It does not count (2026-12-26, work item
+    `2026-12-26-market-analyzer-a-row-that-does-not-read-stops-every-hover-on-the-rows-below-it-and-nothing-says-why`) where neither picture reads it, the mouse is
+    on the rows' text, the row under the mouse reads in both pictures, and from the unread row down to the one under the mouse the text of every row is in plain view (`text_in_view`), but for the pointer's hand. A window is a rectangle with the
+    mouse on it, so one that begins above the hovered row would lie over one of these. The hand never covers the row above (none of 3,168 places of it).
+    The description itself begins 23 pixels below the mouse, so with the mouse in a row's top 10 pixels it lies over the end of that row's own price, and the row still reads. The hovered row is not asked then: a window begins well above its items, and shows over the row above.
+    Where the hand is found, every column from the text's first to the row's last counts as on the text; where only the box says where the mouse is, 3 columns less at each side.
+    With the mouse on the row's picture nothing is certain, since a window can hide the pictures alone: the hover is refused, and the reason says to hold the mouse on the right end of the row.
+  - No row that reads, at or above the hovered one, may have something other than the hand or the description over the end of its text (2026-12-26). The inventory's first slots lie 44 pixels below its top, so its item can be under the mouse while it covers only
+    the ends of the lowest rows; that made a wrong check before, also where every row read.
+    In 3,600 random shops with the box, the hand and the windows drawn where the game draws them, 38,780 pictures of a hover have its check instead of 35,908, and 443 checks are of a wrong piece instead of 641, none of them new. Eleven pictures lost theirs: the list had become shorter or longer by a
+    row, which is now noticed also where its last row does not read, and the checks of that page end as they do where it reads. A first build took the description for a window at the top 10 heights of every row and lost 2,852; its simulation had drawn the box 13 pixels too low.
+    Where an edge moved the box up, a line naming the maker makes it begin 24 pixels above where its name says, and that line is not read. So only rows more than that above it are asked.
+    With nearly all pieces alike, and the shop changing often, 124 of 8,566 checks were wrong instead of 123 of 8,183. The new one: a row was taken out between two pictures of one hover, below the row that never reads, and the row that moved up under the mouse looks the same.
+    **A limit that stays,** as before: a window that leaves every row well above readable is not told from the hand and the description, where it hides the hovered row or the hand is not found. Most of the wrong checks that are left are of such a window's item.
+    **In a browser's pictures** the hand is found only beside the counts, so the hovered row is not in plain view while the mouse is on its text. A hover below an unread row stays refused there, and the advice of the right end is not given.
+    **Decided against:** to take a row as harmless because it did not read without a description either. A window can stay open while the mouse is on none of its items.
   - All is forgotten with another seller or title, another number of rows on a page, a row that reads otherwise at its place, or a shop out of sight.
 - **What the player is told of a hover** (`under_mouse.py`; decided 2026-12-24). The page's section "Under the mouse" has the item's name, its stats, what is and what to do, always on four lines, so that the tables below stay where
   they are; the overlay's panel has a line while something is missing, or when the row is checked already. The sentences and the rules are in section 2 of the spec of `2026-12-23-leafpeek-says-what-it-is-reading-now-and-exactly-which-part-of-it-cannot-be-read-and-why-on-the-web-page-and`.
@@ -2776,7 +2863,12 @@ is kept with the shop's visit and shown on the web page. It says in which price 
   - **A reason is given only where a row in question can be the hovered item.** Else the item can be one of the player's own inventory, and to do as told would change nothing. An edge moves a box only up and to the left, so rows
     above or left of it are in no question.
   - **Numbers that cannot be kept come first:** stats that did not read, or that fit no such item. Whatever is done about the row, nothing would be kept.
-  - **Nor where the advice would do nothing:** the row, or the scroll bar, did not read in the last two pictures without a description either. While the page is not known, the rows of the page before count as known, until a
+  - **A hover that is refused has a reason** (2026-12-26; before, nothing was said where no advice would help): a row further up does not read, and whether the right end of the row would help; something lies over the end of a row; the row does not read although
+    nothing lies over it; the scroll bar did not read in the last two pictures without a description either; or the list changed under the open description, from its third picture on, since an old one stays for a picture or two while pages are turned.
+    The reason rests on the last two pictures, so that a cover seen in every other one is always called that. A scroll bar that begins or ceases to read is no change of the list: where it comes into view with the page it had, because the mouse went to the row's right end, the hover counts,
+    and else the reason is that the page is not known. "The list changed" goes with the mouse.
+  - **Two are left without,** as the item is then mostly one of the player's own inventory over the list, and a report alone names them: every row in question is known as another item (`no_row_can_be_it`), or none reads, also without a description, and
+    nothing proves it uncovered, before the hover and during it (`row_never_seen`). In doubt between a reason and silence, nothing is said. While the page is not known, the rows of the page before count as known, until a
     picture speaks against it.
   - **"Kept" is asked of the row and not of the tie,** and its check must have the numbers shown. With alike rows and an unknown page a check of no slot is made, and the row still asks for a hover. It goes with the check.
   - **The advice for an unknown page is the right end of the row,** after a moment off the list. The box begins 6 pixels right of the mouse, so there it lies beside the rows. In 495 pictures from Chrome the hovered row read in 33 of
@@ -2977,7 +3069,7 @@ Its panel also has a **Report** menu (decided 2026-12-13; docs/recordings.md, "R
 what was not recognized, and after a 5-second countdown the plugin sends `collect` with `kind` `report`, `about` (the kind's
 id) and `readers` (the readers it concerns), and no task. The collector saves the engine's newest picture, at most 2 seconds
 old, as a recording of one picture in `<data folder>/reports/`, with `readings.json`: everything read from that same picture,
-and other players' words withheld (14.5); it adds a `report` line to `tasks/events.jsonl` and answers `collected` with `kind`
+and other players' words withheld (14.5); since 2026-12-26 also why the Market Analyzer made no check (`report` in its `data`): only from LeafPeek's own plugins, and only fixed codes, numbers and yes or no, so that no player's name can come in by it; it adds a `report` line to `tasks/events.jsonl` and answers `collected` with `kind`
 `report`. For this the engine keeps its newest picture with what was read from it (`Engine(keep_last_picture=True)`, held
 privately for the collector and never given to plugins), and only when the host has a collector, that is in development
 mode. In the same mode the engine keeps samples of the bold name letters (`Engine(keep_samples=FOLDER)`,
@@ -3025,10 +3117,30 @@ it runs:
   `2026-12-15-the-new-settings-window-switches-per-plugin-and-on-off-and-number-settings-changed-in-the-window`);
 - the same for **extensions** (section 12.6; **planned, not built**, milestone 3).
 
-`leafpeek run` stops gracefully, as with the Shut down button of its settings window (which is there only with `--overlay`), when Ctrl+C is pressed in its console or another program asks
+**LeafPeek's own controls on the page** (decided 2026-12-21; `leafpeek/host/own_controls.py`, `docs/displays.md`, "LeafPeek's own
+controls"). The page can capture, open the captures, logs and settings files, and shut LeafPeek down.
+
+- **They belong to the program, not to the host.** `leafpeek run` and `leafpeek browser-app` give them to the page's server. A host inside
+  another program, and so the hosted server, has none of them without doing anything.
+- **Only a connection from this computer may use them**, told from the address the system gives for the connection and never from a
+  header, besides the checks of `Host` and `Origin` that every message passes. Another computer at home could not start LeafPeek again,
+  and a folder would open where nobody looks.
+- **So nothing may forward the page's connections on this computer.** A program here that passes on connections from elsewhere, such as
+  a proxy that gives a home page HTTPS, would make every computer at home count as this one. Whoever builds one must first give these
+  controls another way to tell.
+- **A message never names a path**, and its owner is compared with the host's own plugins before anything is looked up.
+- **No secret in the page's address.** It would protect only against another person's account on the same computer, and the player would
+  have to open the printed address each time. Another program of the player's own can already do all of this without the page.
+- **Ending goes in one order in both programs**: from the moment it is asked every message is refused, then the host stops, and only
+  then does the page's server close. So no message is taken and lost, and every open page learns why LeafPeek ends.
+- **A capture from the page has a note of its own** ("saved with Capture on LeafPeek's web page"), and counts for `screenshots_kept` like
+  the overlay's.
+
+`leafpeek run` stops gracefully, as with Shut down on the page's Controls or in the settings window (which is there only with `--overlay`), when Ctrl+C is pressed in its console or another program asks
 it to stop: `SIGTERM` on a Mac, `CTRL_BREAK_EVENT` on Windows (`leafpeek.platform.stop_requests()`). The first request also
 puts back the system's default handling, so a second one ends it at once: a `leafpeek run` that hangs while stopping can still
-be ended from its console. Once stopped, requests are ignored. For every `leafpeek` command except `leafpeek host-process`, NumPy's
+be ended from its console. After Shut down on the page or in the settings window, no request has been made yet: the first Ctrl+C is
+only noted, and the second ends it. `leafpeek browser-app` does the same. Once stopped, requests are ignored. For every `leafpeek` command except `leafpeek host-process`, NumPy's
 OpenBLAS starts one thread unless `OPENBLAS_NUM_THREADS` is already set: on Windows that keeps about 480 MB less memory
 committed in each, and as much again in each plugin, which inherits the setting (a plugin can raise it for itself:
 docs/plugins.md, "NumPy's threads"). None of LeafPeek's commands uses NumPy's matrix arithmetic, so none loses anything; a
@@ -3390,7 +3502,16 @@ text), and the local web app reads `/look.css` and `/look.json` each time it loa
 reach Settings and Shut down. Show opens it until play, and Hide or "Hide all drawings" there minimizes it again; neither changes what the player hid in play, which counts again once the game is in sight. The settings
 window closes when the overlay is minimized by itself, and a capture's countdown goes on. A view whose picture has no place for a moment keeps `before_play`; the overlay of a page that went silent forgets it.
 
-**Keep-out areas.** The dock, the cards and the notices are placed clear of what LeafPeek reads: the view's `areas` (the readers' own rectangles, grown by 4 interface pixels), the minimap cut at its real edge, and a band across the whole width from 24 interface pixels above the status bar. A column over the chat box (its first 500 interface pixels) also ends 150 interface pixels higher, since the chat box is not read. An area counts once it has been there for half a second and is held for 3 seconds after it goes, a card goes back to an earlier column only once it has fitted there for 3 seconds (and 3 seconds after it last changed column), and a card's size grows at once but shrinks only after 3 seconds, so that nothing jumps with a window that flickers. A card is never kept in a column past that column's end: when it no longer fits there, it moves on at once (decided 2026-12-16, the mid-column line cap item's code review). A closed card's held size never carries it past its column's end either: it is cut back to that end, so it keeps a steady height there; a card with "N more" open reaches past that end, down to the band, on purpose. Nor does a held size carry a card onto what lies below it: it is cut back to 8 interface pixels above that thing, in the same way (decided 2026-12-16, the column-hold item). A card with no free place open is folded to its title bar (decided 2026-12-15, the layout's first review), which usually finds one; it unfolds again once it has fitted open for 3 seconds, and the player can unfold it at once, when it is placed open anyway. The title bar keeps its column by the same rule as an open card, so it does not go back and forth between columns (the column-hold item); on the picture where the card folds for want of room, or opens again, it takes its natural place, so its title bar never keeps the room a later card would open in. A title bar fits in a column where its top lies before the column's end, and the cards in a column never move its end down, so at most one title bar reaches past it, by less than its height, unless no column has room before its end: a title bar then goes past a chat-box column's end, over the chat box, rather than being drawn dimmed (decided 2026-12-16, the item after the column-hold item). A title bar that lies past its column's end stays there for 3 seconds before it goes to a place before a column's end, in an earlier or a later column, as long as it still fits where it is (decided 2026-12-18, the dimmed card item). A card that went back to an earlier column, behind the card above, is held there by the same rule too. A card with no place at all is drawn dimmed in the column it is held in, or, when it has none, in the column of the card before it, and counts in that column's width; the cards after it go on from there. While it is dimmed its height is held like any other: it keeps no height from while it had a place, and a held height is cut back only by what it would newly lie on. A card shows fewer lines, never fewer than 4, to stay above a read area or another item in the middle of its column, rather than going below it (decided 2026-12-16, the mid-column line cap item): going down its column, it takes the first place where its fewest lines (4, or all it has) fit, and the room above something it meets counts as a place, ending 8 interface pixels above that thing or at the column's end, whichever comes first. The column's end follows the same rule (decided in that item's code review): where nothing is in the way, the room ends at the column's end. Whether a card fits in its room is judged by its fewest-lines height, held like its other sizes so that it does not come and go; how many lines it shows, by their heights now. So when the room shrinks, because an area opens over the middle of the column or a card above grows, the card gets shorter in place, and it is folded only when not even its fewest lines fit. When a card meets two things at once it moves past the one that ends highest, so no free place is skipped. Opening "N more" keeps a card where it is and shows the lines that fit below it, down to the band or the first thing under it; above an area that is no more lines than the card shows closed, since the card already ends just above the area. When even those are not all its lines, the card **scrolls** (decided 2026-12-16, the Development panel item): at the same height, it shows a window of whole lines from a position the host keeps per card while it runs (never saved; back to the first line when "Fewer" closes it, and never past the last full window when the card loses lines), and its foot holds "Fewer ▴", "Lines a–b of n" (left out where the card is too narrow for it) and LeafPeek's own Up and Down, which move a line and are not among the 30 buttons; a plugin's button outside the window is neither drawn nor counted. Over its body lies a `ScrollArea`, LeafPeek's own shape: it takes every click and drag that is not on a button, and the wheel where the system gives it to the overlay, a whole step a line, smaller steps added up. Only this state takes the mouse, so every other card, and every closed one, lets clicks and the wheel through as before. A plugin's `row` part may ask to be **wrapped** (`wrap`): when it does not fit on one line it is drawn on as many as it needs, broken at spaces (a word longer than a line between letters; a button never split but moved to the next line), with no "…", each line counting toward the 14, and the card is then as wide as a card may be. Rows that do not ask are cut with "…" as before, since plugins line columns up with spaces. Where even a title bar has no free place, or where the player dragged something over a read area, it is drawn at 40% until the pointer is over it; an item description, which follows the mouse, fades what it meets instead of moving it. The places the player dragged things to are kept per picture size, and the folded cards for every size, in `overlay.json`. What is not read (the chat box, the minimap's picture, game windows no reader knows) is not kept clear.
+**Keep-out areas.** The dock, the cards and the notices are placed clear of what LeafPeek reads: the view's `areas` (the readers' own rectangles, grown by 4 interface pixels), the minimap cut at its real edge, and a band across the whole width from 24 interface pixels above the status bar. A column over the chat box (its first 500 interface pixels) also ends 150 interface pixels higher, since the chat box is not read. An area counts once it has been there for half a second and is held for 3 seconds after it goes, a card goes back to an earlier column only once it has fitted there for 3 seconds (and 3 seconds after it last changed column), and a card's size grows at once but shrinks only after 3 seconds, so that nothing jumps with a window that flickers. A card is never kept in a column past that column's end: when it no longer fits there, it moves on at once (decided 2026-12-16, the mid-column line cap item's code review). A closed card's held size never carries it past its column's end either: it is cut back to that end, so it keeps a steady height there; a card with "N more" open reaches past that end, down to the band, on purpose. Nor does a held size carry a card onto what lies below it: it is cut back to 8 interface pixels above that thing, in the same way (decided 2026-12-16, the column-hold item). A card with no free place open is folded to its title bar (decided 2026-12-15, the layout's first review), which usually finds one; it unfolds again once it has fitted open for 3 seconds, and the player can unfold it at once, when it is placed open anyway. The title bar keeps its column by the same rule as an open card, so it does not go back and forth between columns (the column-hold item); on the picture where the card folds for want of room, or opens again, it takes its natural place, so its title bar never keeps the room a later card would open in. A title bar fits in a column where its top lies before the column's end, and the cards in a column never move its end down, so at most one title bar reaches past it, by less than its height, unless no column has room before its end: a title bar then goes past a chat-box column's end, over the chat box, rather than being drawn dimmed (decided 2026-12-16, the item after the column-hold item). A title bar that lies past its column's end stays there for 3 seconds before it goes to a place before a column's end, in an earlier or a later column, as long as it still fits where it is (decided 2026-12-18, the dimmed card item). A card that went back to an earlier column, behind the card above, is held there by the same rule too. A card with no place at all is drawn dimmed in the column it is held in, or, when it has none, in the column of the card before it, and counts in that column's width; the cards after it go on from there. While it is dimmed its height is held like any other: it keeps no height from while it had a place, and a held height is cut back only by what it would newly lie on. A card shows fewer lines, never fewer than 4, to stay above a read area or another item in the middle of its column, rather than going below it (decided 2026-12-16, the mid-column line cap item): going down its column, it takes the first place where its fewest lines (4, or all it has) fit, and the room above something it meets counts as a place, ending 8 interface pixels above that thing or at the column's end, whichever comes first. The column's end follows the same rule (decided in that item's code review): where nothing is in the way, the room ends at the column's end. Whether a card fits in its room is judged by its fewest-lines height, held like its other sizes so that it does not come and go; how many lines it shows, by their heights now. So when the room shrinks, because an area opens over the middle of the column or a card above grows, the card gets shorter in place, and it is folded only when not even its fewest lines fit. When a card meets two things at once it moves past the one that ends highest, so no free place is skipped. Opening "N more" keeps a card where it is and shows the lines that fit below it, down to the band or the first thing under it; above an area that is no more lines than the card shows closed, since the card already ends just above the area. When even those are not all its lines, the card **scrolls** (decided 2026-12-16, the Development panel item): at the same height, it shows a window of whole lines from a position the host keeps per card while it runs (never saved; back to the first line when "Fewer" closes it, and never past the last full window when the card loses lines), and its foot holds "Fewer ▴", "Lines a–b of n" (left out where the card is too narrow for it) and LeafPeek's own Up and Down, which move a line and are not among the 30 buttons; a plugin's button outside the window is neither drawn nor counted. Over its body lies a `ScrollArea`, LeafPeek's own shape: it takes every click and drag that is not on a button, and the wheel where the system gives it to the overlay, a whole step a line, smaller steps added up. Only this state takes the mouse, so every other card, and every closed one, lets clicks and the wheel through as before. A plugin's `row` part may ask to be **wrapped** (`wrap`): when it does not fit on one line it is drawn on as many as it needs, broken at spaces (a word longer than a line between letters; a button never split but moved to the next line), with no "…", each line counting toward the 14, and the card is then as wide as a card may be. Rows that do not ask are cut with "…" as before, since plugins line columns up with spaces. Where even a title bar has no free place, or where the player dragged something over a read area, it is drawn at 40% until the pointer is over it; an item description, which follows the mouse, fades what it meets instead of moving it. The places the player dragged things to are kept per picture size, and the folded cards for every size, in `overlay.json`. What is not read (the chat box, game windows no reader knows) is not kept clear, except the minimap's map picture.
+
+**The minimap's map picture** (decided 2026-12-22, work item `2026-12-15-read-the-minimap-s-height-so-cards-start-below-its-map-picture`). It is not read, but a card over it hides what the player looks at, so the cards keep clear of the whole open minimap:
+
+- The first column starts 12 interface pixels below the minimap (the view's `minimap_bottom`), and never above 142. A second column moves only when it crosses the minimap.
+- The cards move **down at once**, and **up only after 60 seconds** in which no minimap reached as far. Walking through several maps therefore moves them to the lowest edge met, not up and down at each portal. The minimap's width is held in the same way.
+- **After 3 seconds** of a minimized minimap, or of none, the cards go back to 142. A change of map darkens the screen for only about a second.
+- Another picture size or interface scale drops what is held at once, and so does a minimap moved up or down by more than 2 interface pixels.
+- The dock, the notices and the quiet line under the dock follow the minimap's edge as it is now, never the held one.
+- A card the player dragged onto the map picture stays fully drawn, since nothing LeafPeek reads is covered.
 
 Settings opens the **settings window**, a `Dialog` shape: a rectangle with its own boxes, lines, texts and buttons, which a canvas draws above every other shape, buttons included (its background, then its boxes, lines and texts, then its buttons), and which takes every click and drag inside it, and on a Mac every wheel turn, so none reaches the game or a button beneath it (a scrolling card's body takes them the same way, through a window of its own on the Mac ordered above the drawing and below every button, which hands the wheel to the card: see "The dock, the cards and the notices"); it never takes the keyboard. (On Windows a wheel turn goes to the window with the keyboard focus, which is the game: section 5.3a.) Only one is drawn at a time; it is LeafPeek's own and no plugin can send one. On the Mac it is one more window that takes the mouse, ordered above every button window at each drawing, on the overlay's level, so that whatever covers the game covers it too. The window can be moved by its title bar, keeps its size whatever the text size, and lists the plugins with Configure, Start or Stop, Open logs and Report issue for the one chosen; under "On this overlay" it holds the overlay's own settings (Show on game and a switch for each group of the chosen plugin's drawings, the text size, Capture with its delay, and Hide all drawings); for LeafPeek itself it holds View screenshots, Configure, Open logs, Report issue and Shut down, and, at the right end of its first line, Open web UI, which opens LeafPeek's own web page at the address `leafpeek run` prints (decided 2026-12-22; not there where the page is not on this computer). Configure, Open logs, View screenshots, Report issue and Open web UI start the player's own programs (a text editor, Finder or Explorer, the browser), on the player's click, with nothing sent to the game and none of the game's files touched (section 2); Report issue opens a fixed address and sends nothing with it. With the core on another computer, the window says where the settings and logs are instead.
 
@@ -3584,6 +3705,15 @@ display.
 Frames show other players' names and chat. The public repository holds only **cropped panel areas** that tests
 need, with other players' names blurred. Whole frames stay on the developer's own machine. The label files
 record which areas were blurred, so readers are not tested on them.
+
+**The one exception: the README's pictures** (decided by the owner on 2026-12-26). They may show the real game under LeafPeek's
+overlay, so that a reader sees what a player sees. It holds for the finished pictures in `docs/screenshots/` alone, and only so:
+
+- Every name of a player or guild, every shop title and all chat is covered with full black before the picture is saved. It is never blurred, since a blur can be undone.
+- What is covered is a list of boxes for each picture (`tools/readme_game.py`), not a search that could miss one. A person looks at each picture before it is committed.
+- The seller, the character and the market's history that LeafPeek shows in them are invented.
+- The frames they are made from stay in the data folder.
+
 When a task needs a picture that shows players' names (nameplates, chat) inside the repository's folders, for example beside
 a test, its file name must end in `.untracked.png`. `.gitignore` ignores that ending in every folder, so such a picture never
 reaches the public repository, and tests/test_untracked_pictures.py fails if one is tracked anyway (as `git add -f` would
@@ -4214,6 +4344,10 @@ word or name. The orchestrator chose a value of its own, `equipment_numbers`, ov
 **The map name from a browser (2026-12-19)**: the full title's letters are stored as ink or not, with no shades. Learning their shades anew was not taken, since the
 Windows letters would need new pictures of every title. Letting a soft edge be either, and asking for enough certain ink, reads every title measured (section 6.5).
 
+**LeafPeek's own controls on the page, spec and plan review (2026-12-21)**: decided by the orchestrator from an independent review: a plugin's
+name from a page is checked before it is part of any path, since `../../../other` reached a file outside the data folder; both programs
+stop the host before the page's server; and every message is refused once LeafPeek is ending (section 12.5).
+
 **The covered seller's name item (2026-12-22)**: reading a covered seller's name when only one name fits the part in view was specified and tried in a script. A review found
 covers that made it give another name, 31 of 1,500 made ones, and the safe form of the rule gains about 2 shops in 100. A wrong seller stays in the records and invents a shop, so
 the orchestrator chose to leave such names unread, and to close a gap the same review found in the limits for a browser's pictures (section 6).
@@ -4324,6 +4458,9 @@ The review of the code found that another world could be chosen from the charact
 
 **A partly covered shop row, spec review (2026-12-25)**: two reviews asked for less than the first draft. The price from its "m" on is proof and is read; names from their first letters, a mark on such rows, and reading through a description's box were dropped (section 6.5, "Player shop").
 The review of the code found that rows which now read were no longer counted for the "To sell" dialog, so labels could lie on it. The value says now which rows were read with the end of their price covered (sections 6.5 and 12.5).
+
+**Hovers below a row that does not read, spec review (2026-12-26)**: two reviews. The first asked that the player's own inventory over the list is not called a row that does not read, that a report takes only fixed codes from LeafPeek's own plugins, and that "the list changed" waits
+some pictures. The second, of safety, found that a window can begin below the unread row: every row down to the hovered one must now be in plain view, and a row whose end is covered stops the hover also where all rows read (sections 6.5, 12.5 and 14.5).
 
 **No data from NiaDB, the owner's decision (2026-12-26)**: LeafPeek needs no permission of theirs, because it holds nothing of theirs. The table of 106 item numbers is removed and the links go to OSMS Data Explorer.
 The two EXP figures of section 6.5 now come from OSMS's table, which is also the planned source of the EXP table; the reference project's table differs from it from level 90 on.

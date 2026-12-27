@@ -25,7 +25,8 @@ Run `tcw validate` before committing.
 - Write in plain language in code comments, commit messages and documents.
 - Never use the game's own JPEG screenshots to build templates or tests; they lose detail (design section 10).
 - Whole recorded frames show other players' names and chat. Keep them out of the repository; only cropped,
-  blurred panel areas may be committed (design section 14.5).
+  blurred panel areas may be committed (design section 14.5). The README's pictures alone may show the real game, made by
+  `tools/readme_pictures.py` with every name and all chat under full black (docs/screenshots/README.md).
 - A picture that shows players' names may sit inside the repository's folders only if its name ends in `.untracked.png`.
   Git ignores that ending and a test fails if such a file is tracked; never force one in with `git add -f`. A test that uses
   one gets it through `untracked_picture` in `tests/untracked_pictures.py`, which skips the test where the picture is absent.

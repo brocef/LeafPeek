@@ -11,7 +11,7 @@
   details (`gave_up`), nobody knows whether they are open, so they have an entry only once that is said.
 - **A picture that could not be taken** says nothing, so nothing is said then. It takes nothing back either: what held before it is said again with the second picture after it. Once LeafPeek no longer
   says that it reads, all begins anew: at once where the game is minimised, and after `FAILING` seconds of pictures that could not be taken. Until then `missed` tells a display that what it shows still holds.
-- **The status bar** has no sentences: the view's `values` say of each of its values whether it was read now, and how long ago.
+- **The status bar** has one sentence, for an interface drawn at a size that LeafPeek does not read. Of all else the view's `values` say whether it was read now, and how long ago.
 - **Who else says it:** a plugin marks the parts of its panel that tell the player what does not read (`leafpeek.plugin.Explains`). `told_by` names the plugins that tell all of a sentence in what they
   draw now, and a display that shows that part of their panel leaves the sentence out, so that the player does not read it twice. A plugin that says nothing in some case marks nothing then, so
   somebody always says it. What a sentence names, each stat and each row, must be marked by itself (`_which`), or by its code for all of them.
@@ -120,9 +120,10 @@ def sentences(panel: str, parts: Iterable[UnreadPart]) -> list[Said]:
 
 def _kind(one: UnreadPart, panel: str, entries: Sequence[Mapping[str, Any]]) -> tuple[int, int]:
     """The item that a part is of (1 for the hovered one, or for no item) and which of the words fit it, the number after the last where none do. The words are for LeafPeek's
-    own reader, which has the panel's name: by the same part and code somebody's own reader can mean something else, and its facts can be anything."""
-    facts = dict(one.facts) if one.reader == panel else {}
-    fits = next((n for n, words in enumerate(entries) if one.reader == panel and one.part == words["part"] and one.code in words["codes"] and ("with" not in words or words["with"] in facts)), len(entries))
+    own reader, which has the panel's name, or the one that the words name (`reader`): by the same part and code somebody's own reader can mean something else, and its facts can be anything."""
+    own = one.reader == _words()["panels"].get(panel, {}).get("reader", panel)
+    facts = dict(one.facts) if own else {}
+    fits = next((n for n, words in enumerate(entries) if own and one.part == words["part"] and one.code in words["codes"] and ("with" not in words or words["with"] in facts)), len(entries))
     box = facts.get("box")
     return box if type(box) is int else 1, fits
 

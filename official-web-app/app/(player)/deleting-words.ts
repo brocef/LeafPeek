@@ -20,7 +20,7 @@ const OVERLAY_TOO = "If you use the overlay on the game, you join it to this bro
 export function questionWords(what: What, bytes: number | null): string[] {
   if (what === "data") return [`This deletes what LeafPeek keeps for you in this browser${bytes === null ? "" : ` (${size(bytes)})`}: settings, shop visits and sessions. It cannot be brought back.`, OVERLAY_TOO, "Your account stays."];
   return ["This deletes your account here with all that you sent us, and what LeafPeek keeps for you in this browser: settings, shop visits and sessions. It cannot be brought back.",
-    "Your other devices are signed out. What LeafPeek keeps in browsers there stays, until you delete it there: the privacy page has a button for that.", OVERLAY_TOO];
+    "Your other devices are signed out. What LeafPeek keeps in browsers there stays, until you delete it there: our Privacy Policy has a button for that.", OVERLAY_TOO];
 }
 
 export const noAnswer = (account: string) => `LeafPeek got no answer, and does not know whether your account is deleted. Try again in a minute. What it keeps in this browser is untouched. Your account number is ${account}.`;

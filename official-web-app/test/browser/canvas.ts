@@ -12,6 +12,8 @@ export type Chooser = "canvas" | "closed" | "broken" | "waits";
 /** What stands in the page as `window.stand`, for the test alone. */
 type Stand = {
   shows: Shown;
+  /** Which of the pictures of the game it shows, by its place among them. */
+  picture: number;
   chooser: Chooser;
   /** What the browser says is shared: a window, a tab ("browser"), a whole screen, or nothing at all. */
   surface: "window" | "browser" | "monitor" | undefined;
@@ -44,6 +46,8 @@ const GAME = `data:image/png;base64,${readFileSync(new URL("game.png", import.me
 
 type Options = {
   shows?: Shown;
+  /** Other pictures of the game, as large as the usual one, as addresses that hold them. */
+  pictures?: string[];
   /** The system that the browser names. The picture holds a Mac's letters, and the reader takes those of the system. */
   platform?: string;
   /** What this browser is to lack. */
@@ -51,29 +55,28 @@ type Options = {
 };
 
 /** Puts the canvas into every page that this context opens from now on. */
-export async function standIn(context: BrowserContext, { shows = "double", platform = "MacIntel", without }: Options = {}): Promise<void> {
-  await context.addInitScript(({ game, shows, platform, without }) => {
+export async function standIn(context: BrowserContext, { shows = "double", pictures = [GAME], platform = "MacIntel", without }: Options = {}): Promise<void> {
+  await context.addInitScript(({ pictures, shows, platform, without }) => {
     Object.defineProperty(navigator, "platform", { get: () => platform });
     delete (window as { MediaDevices?: { prototype: { getDisplayMedia?: unknown } } }).MediaDevices?.prototype.getDisplayMedia;
     if (without === "MediaStreamTrackProcessor") delete (window as { MediaStreamTrackProcessor?: unknown }).MediaStreamTrackProcessor;
 
     const canvas = document.createElement("canvas");
     const pen = canvas.getContext("2d", { colorSpace: "srgb" })!;
-    const picture = new Image();
-    picture.src = game;
+    const games = pictures.map((address) => Object.assign(new Image(), { src: address }));
     const draw = () => {
       const times = stand.shows === "normal" ? 1 : 2;
       if (canvas.width !== 1280 * times) Object.assign(canvas, { width: 1280 * times, height: 720 * times });
       pen.imageSmoothingEnabled = false; // a new size sets it back
       pen.fillStyle = "#5a5a5a";
       pen.fillRect(0, 0, canvas.width, canvas.height);
-      if (stand.shows !== "plain") pen.drawImage(picture, 0, 0, canvas.width, canvas.height);
+      if (stand.shows !== "plain") pen.drawImage(games[stand.picture]!, 0, 0, canvas.width, canvas.height);
     };
 
     let tracks: MediaStreamTrack[] = [];
     let settle: Stand["choose"] | undefined;
     const stand: Stand = window.stand = {
-      shows, chooser: "canvas", surface: "window", calls: [], readers: [], loading: null, view: null, problem: null, slow: null,
+      shows, picture: 0, chooser: "canvas", surface: "window", calls: [], readers: [], loading: null, view: null, problem: null, slow: null,
       choose: (how) => settle!(how),
       endShare: () => {
         for (const track of tracks.filter(({ readyState }) => readyState === "live")) {
@@ -85,7 +88,7 @@ export async function standIn(context: BrowserContext, { shows = "double", platf
       failReader: (why) => void stand.readers.at(-1)!.dispatchEvent(new MessageEvent("message", { data: { type: "failed", why } })),
     };
     // A canvas gives a picture only when something is drawn, so it is drawn anew although nothing changed.
-    const ready = picture.decode().then(() => { draw(); setInterval(draw, 100); });
+    const ready = Promise.all(games.map((game) => game.decode())).then(() => { draw(); setInterval(draw, 100); });
 
     if (without !== "getDisplayMedia" && navigator.mediaDevices) {
       navigator.mediaDevices.getDisplayMedia = () => new Promise((give, refuse) => {
@@ -122,9 +125,9 @@ export async function standIn(context: BrowserContext, { shows = "double", platf
         });
       }
     };
-  }, { game: GAME, shows, platform, without });
+  }, { pictures, shows, platform, without });
 }
 
 /** Changes what the canvas shows, how the chooser answers, or what the reader says of its pictures. */
-export const set = (page: Page, change: Partial<Pick<Stand, "shows" | "chooser" | "surface" | "problem" | "slow">>): Promise<void> =>
+export const set = (page: Page, change: Partial<Pick<Stand, "shows" | "picture" | "chooser" | "surface" | "problem" | "slow">>): Promise<void> =>
   page.evaluate((change) => void Object.assign(window.stand, change), change);

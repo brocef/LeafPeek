@@ -14,7 +14,7 @@ export const WHO_READS: Record<Kind, string> = {
   idea: "It is saved with your account, so that you can see what becomes of it. Whoever runs LeafPeek reads it. It stays until your account is deleted.",
 };
 export const AI_READS = "An AI assistant from Anthropic may read it too, and see the picture if you add one, to help find the fault.";
-export const AI_NOTICE = "Our privacy notice says what it gets.";
+export const AI_NOTICE = "Our Privacy Policy says what it gets.";
 export const DETAILS = "What goes with it";
 export const SEND = "Send";
 
