@@ -147,8 +147,9 @@ impl Font {
                 usize::try_from(pen).unwrap_or(0).max(last + 1).min(WIDTH)
             }
         };
-        let values = ink.iter().flat_map(|row| row.iter().take(wide)).map(|&lit| [if lit { 255 } else { 0 }]).collect();
-        Mask::new(ink.len(), wide, values).ok_or(LetterError::NoRoom)
+        Ok(Mask::by_rows(ink.len(), wide, |n, into| {
+            into.iter_mut().zip(ink.get(n).into_iter().flatten()).for_each(|(pixel, lit)| *pixel = [if *lit { 255 } else { 0 }]);
+        }))
     }
 
     /// How far the pen moves for this text: for each character, its empty columns on the left, its ink and its empty columns on the right.

@@ -83,7 +83,7 @@ pub fn solve(edges: &[Edge], width: i32) -> Option<Spacing> {
             groups.insert(side.clone(), number);
         }
     }
-    let letters: BTreeSet<&String> = values.keys().map(|Side::After(letter)| Side::Before(letter) | letter).collect();
+    let letters: BTreeSet<&String> = values.keys().map(|(Side::After(letter) | Side::Before(letter))| letter).collect();
     let all = |side: fn(String) -> Side| letters.iter().map(|&letter| (letter.clone(), values.get(&side(letter.clone())).copied().unwrap_or(0))).collect();
     Some(Spacing { before: all(Side::Before), after: all(Side::After), group: groups })
 }

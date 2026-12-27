@@ -162,7 +162,7 @@ mod tests {
         let (shared, windows) = (Font::load(FontFile::Names, LetterSet::Crossover), Font::load(FontFile::Names, LetterSet::Windows));
         assert_eq!((shared.letters().count(), windows.letters().count()), (76, 81));
         assert_ne!(shared.glyph("m"), windows.glyph("m"));
-        assert_eq!(shared.glyph("A"), windows.glyph("A"));
+        assert_eq!(shared.glyph("B"), windows.glyph("B"));
         // "I" is one of the letters that Windows leaves out here.
         let bold = |set| Font::load(FontFile::Bold12, set).glyph("I").is_some();
         assert_eq!((bold(LetterSet::Crossover), bold(LetterSet::Windows)), (true, false));

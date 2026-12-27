@@ -31,9 +31,8 @@ fn distance(a: [u8; 3], b: [u8; 3]) -> u8 {
 }
 
 /// Each pixel changed by itself.
-fn each<const N: usize>(area: View<'_>, change: impl FnMut([u8; 3]) -> [u8; N]) -> Pixels<N> {
-    let values = area.rows().flatten().copied().map(change).collect();
-    Pixels::new(area.height(), area.width(), values).unwrap_or_default()
+fn each<const N: usize>(area: View<'_>, change: impl Fn([u8; 3]) -> [u8; N]) -> Pixels<N> {
+    Pixels::by_rows(area.height(), area.width(), |n, into| into.iter_mut().zip(area.row(n)).for_each(|(made, pixel)| *made = change(*pixel)))
 }
 
 fn mask(area: View<'_>, fits: impl Fn([u8; 3]) -> bool) -> Mask {
