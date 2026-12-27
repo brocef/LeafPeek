@@ -68,8 +68,35 @@ struct Form {
 
 struct Forms {
     all: Vec<Form>,
-    /// The forms' own colours together.
-    colours: Vec<[u8; 3]>,
+    /// The forms' own colours together: exactly, and as near as in a browser's picture.
+    own: Colours,
+    near_own: Colours,
+}
+
+/// A few colours, and how far a pixel may be from each. For each channel and each of its values a number says by its bits which of the colours allow it,
+/// so three look-ups tell of all the colours at once. Whole windows are asked, and going through the colours one by one takes several times as long.
+struct Colours([[u16; 256]; 3]);
+
+impl Colours {
+    /// Of at most 16 colours; the hand has ten.
+    fn new(colours: &[[u8; 3]], limit: u8) -> Self {
+        let mut allowed = [[0; 256]; 3];
+        for (number, colour) in colours.iter().enumerate().take(16) {
+            for (channel, wanted) in allowed.iter_mut().zip(colour) {
+                for (value, bits) in (0..=u8::MAX).zip(channel) {
+                    *bits |= u16::from(value.abs_diff(*wanted) <= limit) << number;
+                }
+            }
+        }
+        Self(allowed)
+    }
+
+    /// Where the area has one of the colours.
+    fn mask(&self, area: View) -> Mask {
+        let [blues, greens, reds] = &self.0;
+        let allowed = |channel: &[u16; 256], value: u8| channel.get(usize::from(value)).copied().unwrap_or(0);
+        marked(area, |[blue, green, red]| allowed(blues, *blue) & allowed(greens, *green) & allowed(reds, *red) != 0)
+    }
 }
 
 static FORMS: LazyLock<Forms> = LazyLock::new(|| {
@@ -77,7 +104,7 @@ static FORMS: LazyLock<Forms> = LazyLock::new(|| {
     let mut colours: Vec<_> = all.iter().flat_map(|form| form.solid.iter().map(|(_, _, colour)| *colour)).filter(is_own).collect();
     colours.sort_unstable();
     colours.dedup();
-    Forms { all, colours }
+    Forms { all, own: Colours::new(&colours, 0), near_own: Colours::new(&colours, NEAR_HAND_PICTURE) }
 });
 
 fn is_own(colour: &[u8; 3]) -> bool {
@@ -183,7 +210,7 @@ fn placed(form: usize, (row, column): (usize, usize)) -> Placed {
 /// come the places where all its own pixels fall on the hand's colours; those are few, and are compared in full.
 fn searched_exactly(area: View) -> Vec<Placed> {
     let forms = &*FORMS;
-    let mask = marked(area, |pixel| forms.colours.contains(pixel));
+    let mask = forms.own.mask(area);
     if count(mask.view()) < HAND_SEEN as usize {
         return Vec::new();
     }
@@ -204,7 +231,7 @@ fn searched_exactly(area: View) -> Vec<Placed> {
 fn searched_near(area: View) -> Vec<Placed> {
     let forms = &*FORMS;
     let near = |colour: [u8; 3]| marked(area, move |pixel| farthest(*pixel, colour) <= NEAR_HAND_PICTURE);
-    let own = marked(area, |pixel| forms.colours.iter().any(|colour| farthest(*pixel, *colour) <= NEAR_HAND_PICTURE));
+    let own = forms.near_own.mask(area);
     if count(own.view()) < HAND_SEEN as usize {
         return Vec::new();
     }
@@ -244,4 +271,38 @@ fn best(mut left: Vec<(f32, &'static str, Placed)>) -> Vec<Placed> {
         }
     }
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A window of one colour with this form over it, cut off at the window's edges.
+    fn window(form: &Form, top: i64, left: i64) -> Pixels {
+        let ground = [225, 223, 213];
+        let colour = |row: i64, column: i64| {
+            let its = form.solid.iter().find(|(down, right, _)| (top + *down as i64, left + *right as i64) == (row, column));
+            its.map_or(ground, |(_, _, colour)| *colour)
+        };
+        Pixels::new(60, 70, (0..60).flat_map(|row| (0..70).map(move |column| (row, column))).map(|(row, column)| colour(row, column)).collect()).unwrap_or_default()
+    }
+
+    #[test]
+    fn each_form_is_found_inside_a_window_and_over_its_edges() {
+        for (number, form) in FORMS.all.iter().enumerate() {
+            for (top, left) in [(10, 20), (-12, 20), (45, 50), (15, -10)] {
+                let (window, hand) = (window(form, top, left), Placed { form: number, top, left });
+                assert!(searched_exactly(window.view()).contains(&hand), "{} at {top}, {left}", form.name);
+                let near = searched_near(window.view());
+                assert!(near.iter().any(|found| (found.top - top).abs() <= 2 && (found.left - left).abs() <= 2), "{} at {top}, {left}: {near:?}", form.name);
+            }
+        }
+    }
+
+    #[test]
+    fn of_overlapping_places_the_one_that_fits_best_is_kept() {
+        let at = |form, top, left| Placed { form, top, left };
+        let found = best(vec![(0.8, "a", at(0, 0, 0)), (0.9, "b", at(1, 5, 5)), (0.8, "c", at(2, 40, 0)), (0.8, "b", at(1, 41, 1))]);
+        assert_eq!(found, [at(1, 5, 5), at(1, 41, 1)]);
+    }
 }
