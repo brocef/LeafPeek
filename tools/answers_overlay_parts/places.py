@@ -45,7 +45,7 @@ def _layout(steps: list[dict[str, Any]]) -> list[Any]:
         window = None if step["window"] is None else layout.Rect(*step["window"])
         placed = memory.place(picture, keep, sizes, (step["dock"][0], step["dock"][1]), pair(step["dock_dragged"]), minimap_right, pair(step["notices"]), cards, window, now)
         found.append({"keep": [[rect(one.rect), one.name, one.dims, one.dims_dragged] for one in keep], "beside": [rect(one.rect) for one in layout.beside_the_minimap(keep, minimap_right, sizes)], "dock": _placed(placed.dock),
-                      "notices": _placed(placed.notices), "cards": {name: _placed(one) for name, one in placed.cards.items()}})
+                      "notices": _placed(placed.notices), "cards": {name: _placed(one) for name, one in sorted(placed.cards.items())}})
     return found
 
 

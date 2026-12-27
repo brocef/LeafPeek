@@ -38,7 +38,7 @@ def _card(card: layout.CardBox) -> dict[str, Any]:
 
 
 def _recorded(self: layout.Layout, picture: Any, keep: Any, sizes: layout.Sizes, dock: Any, dock_dragged: Any, minimap_right: Any, notices: Any, cards: Any, window: Any, now: float) -> layout.Placement:
-    step = {"picture": _pair(picture), "keep": [[rect(one.rect), one.name, one.dims, one.dims_dragged] for one in keep], "scale": float(sizes.u), "text_size": float(sizes.text_size), "dock": _pair(dock),
+    step = {"picture": _pair(picture), "keep": [[rect(one.rect), one.name, one.dims, one.dims_dragged] for one in keep], "scale": float(sizes.u), "text_size": float(sizes.t), "dock": _pair(dock),
             "dock_dragged": _pair(dock_dragged), "minimap_right": None if minimap_right is None else float(minimap_right), "notices": _pair(notices), "cards": [_card(one) for one in cards],
             "window": None if window is None else rect(window), "now": float(now)}
     found = _place(self, picture, keep, sizes, dock, dock_dragged, minimap_right, notices, cards, window, now)
@@ -47,7 +47,7 @@ def _recorded(self: layout.Layout, picture: Any, keep: Any, sizes: layout.Sizes,
         _layouts[id(self)] = self, _cases[-1]
     _, case = _layouts[id(self)]
     case["arguments"]["steps"].append(step)
-    case["answer"].append({"dock": _placed(found.dock), "notices": _placed(found.notices), "cards": {name: _placed(one) for name, one in found.cards.items()}})
+    case["answer"].append({"dock": _placed(found.dock), "notices": _placed(found.notices), "cards": {name: _placed(one) for name, one in sorted(found.cards.items())}})
     return found
 
 

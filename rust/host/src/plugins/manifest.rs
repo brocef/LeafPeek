@@ -14,7 +14,7 @@ use crate::given::{Level, Log, say};
 use crate::settings::{self, Group, excerpt};
 
 /// Letters of a `short_title`, the dock's name for a plugin.
-const SHORT_TITLE: usize = 16;
+pub(crate) const SHORT_TITLE: usize = 16;
 /// The panels without which these events are never told. A new item is told from four of them, since a description is only looked at for one while the
 /// inventory or an NPC's shop is read too.
 const TOLD_FROM: [(&str, &[&str]); 5] = [
@@ -158,7 +158,7 @@ pub fn find(files: &dyn Files, folders: &[PathBuf], python: &Path, log: &Log) ->
         for path in inside {
             let yaml = path.join("plugin.yaml");
             let manifest = match files.read(&yaml) {
-                Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => continue,
+                Err(error) if matches!(files::meant(&error), ErrorKind::NotFound | ErrorKind::NotADirectory) => continue,
                 Err(error) => Err((files::kind(&error), files::said(&error, &yaml))),
                 Ok(content) => Manifest::of(&content, &path, python, log),
             };

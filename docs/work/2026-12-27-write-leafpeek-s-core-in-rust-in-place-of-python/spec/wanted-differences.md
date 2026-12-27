@@ -24,3 +24,9 @@ The owner sees this list before the switch. Everything that is not here is a fau
 | A file of the web app that is a link to nothing | 500 | 404 | There is no such file |
 | Item icons kept on the disk | PNG as OpenCV packs it | The same pixels, packed otherwise, so their versions change once | Another packer |
 | The first line of the log | Names Python's version | Does not | There is no Python |
+| A settings file or `plugin.yaml` with a tag other than `!!str`, `!!int`, `!!float`, `!!bool` and `!!null`: `!!set`, `!!binary`, `!!timestamp`, or a single `!` | It is read | It is a broken file, and the player is told the line | No file of LeafPeek has one, and nobody writes one into a setting. Tool `answers_host_plugins.py`, class `NotRead` |
+| The same with the name `<<` without quotes (one mapping taken into another) | It is read | It is a broken file, and the player is told the line | As above |
+| The same with a line that begins with `%TAG` | It is read | It is a broken file, and the player is told the line | As above. `%YAML 1.1` is read |
+| `!!int` before digits of another script, or before sixtieths with a sign or of ten digits (`"1:-5"`) | It is read | It is a broken file | Only Python's own `int` takes them for a number |
+| Half an emoji in a settings file (`"\ud83d"` without its other half) | It is kept, and the file cannot be written again | It becomes U+FFFD | No text in Rust holds half a letter. A whole pair becomes its emoji |
+| Lists nested 481 to about 490 deep in a settings file | They are read | It is a broken file | Python's own limit hangs on how deep it stands in its work |

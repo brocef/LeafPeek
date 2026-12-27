@@ -29,8 +29,8 @@ use crate::db::{Answer, Trouble};
 use crate::field::{Exact, Field};
 use crate::groups::{CLEAN_AVERAGE, Group, group_of};
 use crate::ordered::Ordered;
-use crate::stacks::{priced_as, whole_stack};
-use crate::store::{CheckedListing, Listing, Noticed, SoldPiece, Store};
+use crate::stacks::whole_stack;
+use crate::store::{CheckedListing, Listing, Noticed, SoldPiece, Store, each};
 
 pub const DAY: f64 = 86_400.0;
 pub const WEEK: f64 = 7.0 * DAY;
@@ -224,12 +224,14 @@ pub fn median(prices: impl IntoIterator<Item = f64>) -> Option<f64> {
     Some(if prices.len().is_multiple_of(2) { (prices.get(half.wrapping_sub(1))? + upper) / 2.0 } else { upper })
 }
 
-/// The median, with prices far too low or too high left out.
-pub fn middle(prices: impl IntoIterator<Item = f64>) -> Option<f64> {
+/// The median, with prices far too low or too high left out. A damaged record can have prices below 0, of which none is left: Python raises there.
+pub fn middle(prices: impl IntoIterator<Item = f64>) -> Answer<f64> {
     let prices: Vec<f64> = prices.into_iter().collect();
-    let first = median(prices.iter().copied())?;
-    median(prices.into_iter().filter(|price| (first / JOKE..=first * JOKE).contains(price)))
+    let first = median(prices.iter().copied()).ok_or(NO_MEDIAN)?;
+    median(prices.into_iter().filter(|price| (first / JOKE..=first * JOKE).contains(price))).ok_or(NO_MEDIAN)
 }
+
+const NO_MEDIAN: Trouble = Trouble::Broken("no median for empty data");
 
 /// As Python's `statistics.mean`: the exact sum over the number, rounded once. None of nothing.
 pub fn mean(prices: impl IntoIterator<Item = f64>) -> Option<f64> {
@@ -282,12 +284,12 @@ fn add_exactly(parts: &mut Vec<f64>, mut number: f64) {
     *parts = kept;
 }
 
-/// How many whole days, as Python's `//` rounds them down.
-pub fn whole_days(seconds: f64) -> i64 {
+/// How many whole days, as Python's `//` rounds them down. A damaged record can have more than an `i64` holds, and Python writes all their digits.
+pub fn whole_days(seconds: f64) -> f64 {
     let rest = seconds % DAY;
     let days = (seconds - rest) / DAY - if rest < 0.0 { 1.0 } else { 0.0 };
     let whole = days.floor();
-    (if days - whole > 0.5 { whole + 1.0 } else { whole }) as i64
+    if days - whole > 0.5 { whole + 1.0 } else { whole }
 }
 
 fn left_out(row: &Listing, leave_out: Option<&str>) -> bool {
@@ -348,35 +350,35 @@ fn latest(times: impl Iterator<Item = f64>) -> Option<f64> {
     times.reduce(f64::max)
 }
 
-fn value_of_paid(sold: &[Paid], leave_out: Option<&str>) -> Option<MarketValue> {
+fn value_of_paid(sold: &[Paid], leave_out: Option<&str>) -> Answer<Option<MarketValue>> {
     let shops = paid_in_shops(sold, leave_out);
     if shops.len() < ENOUGH_SHOPS {
-        return None;
+        return Ok(None);
     }
     let how = format!("sold in {} shops", shops.len());
     let seen = latest(sold.iter().filter(|one| leave_out != Some(one.seller)).map(|one| one.time));
-    Some(MarketValue { price: middle(shops)?, how, what: What::Sold, seen })
+    Ok(Some(MarketValue { price: middle(shops)?, how, what: What::Sold, seen }))
 }
 
 /// The sold value, from the sold rows among an item's `listings` and its noticed `sales` (`Store::sales`). Each shop has one price, the middle of the different
 /// prices it sold at, so that a sale seen in several visits, or both noticed and seen as a sold row, counts once. `leave_out` is a seller whose own prices must not
 /// make the value its rows are judged against.
-pub fn sold_from(listings: &[Listing], sales: &[Noticed], leave_out: Option<&str>) -> Option<MarketValue> {
+pub fn sold_from(listings: &[Listing], sales: &[Noticed], leave_out: Option<&str>) -> Answer<Option<MarketValue>> {
     let sold: Vec<Paid> = listings.iter().filter(|row| row.sold).map(Paid::row).chain(sales.iter().map(Paid::sale)).collect();
     value_of_paid(&sold, leave_out)
 }
 
-fn value_of_asked<T: OfShop>(listings: &[T], leave_out: Option<&str>) -> Option<MarketValue> {
+fn value_of_asked<T: OfShop>(listings: &[T], leave_out: Option<&str>) -> Answer<Option<MarketValue>> {
     let shops = lowest_of_shops(listings, leave_out);
     if shops.len() < ENOUGH_SHOPS {
-        return None;
+        return Ok(None);
     }
     let how = format!("listed by {} shops", shops.len());
-    Some(MarketValue { price: middle(shops)?, how, what: What::Listed, seen: None })
+    Ok(Some(MarketValue { price: middle(shops)?, how, what: What::Listed, seen: None }))
 }
 
 /// The listed value, from the rows for sale among an item's listings: the lowest price in each shop's newest visit that had the item.
-pub fn listed_from(listings: &[Listing], leave_out: Option<&str>) -> Option<MarketValue> {
+pub fn listed_from(listings: &[Listing], leave_out: Option<&str>) -> Answer<Option<MarketValue>> {
     value_of_asked(listings, leave_out)
 }
 
@@ -384,7 +386,7 @@ pub fn listed_from(listings: &[Listing], leave_out: Option<&str>) -> Option<Mark
 pub fn values(store: &Store, name: &str, now: f64, leave_out: Option<&str>, days: i64, world: Option<&str>) -> Answer<Values> {
     let since = now - days as f64 * DAY;
     let listings = store.listings_of(name, since, world)?;
-    Ok(Values { sold: sold_from(&listings, &store.sales(name, since, world)?, leave_out), listed: listed_from(&listings, leave_out) })
+    Ok(Values { sold: sold_from(&listings, &store.sales(name, since, world)?, leave_out)?, listed: listed_from(&listings, leave_out)? })
 }
 
 /// What was sold and what is for sale of an item that needs a hover, since then, for the page's tables and for every price. `listings`: the item's
@@ -417,12 +419,12 @@ pub fn by_group(name: &str, found: Pieces) -> Groups {
 }
 
 /// The two values of a price group, each with the time of its newest price, or its few prices. `found`: the group's pieces, None where it has none.
-pub fn of_group(found: Option<&Pieces>, leave_out: Option<&str>) -> GroupPrices {
-    let Some(found) = found else { return GroupPrices::default() };
+pub fn of_group(found: Option<&Pieces>, leave_out: Option<&str>) -> Answer<GroupPrices> {
+    let Some(found) = found else { return Ok(GroupPrices::default()) };
     let newest = |lines: &[Line]| latest(lines.iter().filter(|line| !left_out(&line.row, leave_out)).map(|line| line.row.time));
     let paid: Vec<Paid> = found.sold.iter().map(|line| Paid::row(&line.row)).collect();
-    let sold = value_of_paid(&paid, leave_out);
-    let listed = value_of_asked(&found.listed, leave_out).map(|value| MarketValue { seen: newest(&found.listed), ..value });
+    let sold = value_of_paid(&paid, leave_out)?;
+    let listed = value_of_asked(&found.listed, leave_out)?.map(|value| MarketValue { seen: newest(&found.listed), ..value });
     let few = |what, known: bool, mut prices: Vec<f64>, lines: &[Line]| {
         prices.sort_by(f64::total_cmp);
         (!prices.is_empty() && !known).then(|| Few { prices, what, seen: newest(lines) })
@@ -431,7 +433,7 @@ pub fn of_group(found: Option<&Pieces>, leave_out: Option<&str>) -> GroupPrices 
         sold: few(What::Sold, sold.is_some(), paid_in_shops(&paid, leave_out), &found.sold),
         listed: few(What::Listed, listed.is_some(), lowest_of_shops(&found.listed, leave_out), &found.listed),
     };
-    GroupPrices { values: Values { sold, listed }, few }
+    Ok(GroupPrices { values: Values { sold, listed }, few })
 }
 
 /// An item's records by price group, looking back as far as its prices count, from one reading. The page takes the item's line in the list, its details and all its
@@ -492,12 +494,12 @@ pub fn how_many(counted: &CountedSeen) -> i64 {
 }
 
 /// The middle price of each of the last 7 days that has one, oldest first, from an item's listings of that time.
-pub fn days<'a>(listings: impl IntoIterator<Item = &'a Listing>, now: f64) -> Vec<f64> {
+pub fn days<'a>(listings: impl IntoIterator<Item = &'a Listing>, now: f64) -> Answer<Vec<f64>> {
     let mut found: BTreeMap<i64, Vec<f64>> = BTreeMap::new();
     for row in listings.into_iter().filter(|row| !row.sold) {
-        found.entry(whole_days(now - row.time).clamp(0, 6)).or_default().push(row.each);
+        found.entry(whole_days(now - row.time).clamp(0.0, 6.0) as i64).or_default().push(row.each);
     }
-    found.into_values().rev().filter_map(middle).collect()
+    found.into_values().rev().map(middle).collect()
 }
 
 /// The lowest price for one in each shop's newest visit that had the item, or None when no shop lists it.
@@ -552,21 +554,20 @@ pub fn own_last(store: &Store, name: &str, world: Option<&str>) -> Answer<Option
     }
     let mut prices: Option<(f64, f64)> = None;
     for row in &rows {
-        let size = priced_as(row.id.whole(), row.per_bundle);
-        if size == 0 {
-            return Err(Trouble::Broken("a row of the own shop has a bundle of 0"));
-        }
-        let each = row.price as f64 / size as f64;
+        let each = each(&row.id, &row.price, &row.per_bundle)?;
         prices = Some(prices.map_or((each, each), |(low, high)| (low.min(each), high.max(each))));
     }
-    let bundle = rows.first().map(|row| (row.price, row.per_bundle)).filter(|first| rows.iter().all(|row| (row.price, row.per_bundle) == *first));
+    let bundle = rows.first().filter(|first| rows.iter().all(|row| (&row.price, &row.per_bundle) == (&first.price, &first.per_bundle)));
+    let bundle = bundle.and_then(|row| row.price.whole().zip(row.per_bundle.whole()));
     Ok(Some(OwnLast { prices, bundle, time }))
 }
 
 /// A price for one item: whole, but with up to two decimals below 100, where a bundle's price for one can be a small part.
 pub fn money(n: f64) -> String {
     if n >= 100.0 {
-        return number_text((n + 0.5).floor() as i64, 0);
+        let whole = (n + 0.5).floor();
+        // A damaged record can have more than an `i64` holds, and Python writes all its digits
+        return if whole < 9e18 { number_text(whole as i64, 0) } else { commas_in(&format!("{whole:.0}")) };
     }
     if n < 0.01 {
         return "<0.01".to_owned();
@@ -576,12 +577,36 @@ pub fn money(n: f64) -> String {
 
 /// A bundle's size and price, "700 for 299,999"; None for a single item. Of what is sold as a whole stack, only how many it holds: its price is told already. A 1
 /// there says no number, since a sold stack often stands as one.
-pub fn bundle_words(price: i64, size: i64, item: Option<i64>) -> Option<String> {
-    let said = number_text(size, 0);
+pub fn bundle_words(price: &Field, size: &Field, item: Option<i64>) -> Option<String> {
+    let (said, several) = (in_threes(size), size.number().is_some_and(|size| size > 1.0));
     if whole_stack(item) {
-        return Some(if size > 1 { format!("a stack of {said}") } else { "a whole stack".to_owned() });
+        return Some(if several { format!("a stack of {said}") } else { "a whole stack".to_owned() });
     }
-    (size > 1).then(|| format!("{said} for {}", number_text(price, 0)))
+    several.then(|| format!("{said} for {}", in_threes(price)))
+}
+
+fn commas_in(digits: &str) -> String {
+    let mut found = String::new();
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            found.push(',');
+        }
+        found.push(digit);
+    }
+    found
+}
+
+/// As Python's `f"{number:,}"`. A damaged record can have a fraction.
+fn in_threes(number: &Field) -> String {
+    let written = match number {
+        Field::Int(number) => return number_text(*number, 0),
+        Field::Real(number) => python::json::repr_number(*number),
+        Field::Text(_) | Field::Null => return String::new(),
+    };
+    match written.split_once('.') {
+        Some((whole, rest)) if !written.contains('e') => whole.parse().map_or_else(|_| written.clone(), |whole: i64| format!("{}.{rest}", number_text(whole, 0))),
+        _ => written,
+    }
 }
 
 /// A price for one item beside a row on the game: as `money` below 100,000, so that it looks the same as the price in the row, and from there in three figures
@@ -610,8 +635,8 @@ pub fn tells_market(words: &str) -> bool {
 
 /// The words with the age of the value's newest price in whole days, when that is a day old or more, and without. No `now`: the age is not told.
 fn with_age(words: String, value: &MarketValue, now: Option<f64>) -> Vec<String> {
-    let days = now.zip(value.seen).map_or(0, |(now, seen)| whole_days(now - seen));
-    if days >= 1 { vec![format!("{words}, {days}d ago"), words] } else { vec![words] }
+    let days = now.zip(value.seen).map_or(0.0, |(now, seen)| whole_days(now - seen));
+    if days >= 1.0 { vec![format!("{words}, {days:.0}d ago"), words] } else { vec![words] }
 }
 
 /// "2 shops list 320K-410K", or "1 shop sold 241K". `write`: how a price is written, and `to` stands between two.
@@ -698,7 +723,7 @@ pub fn own_price(last: &OwnLast) -> String {
 /// price is for one item, beside a row that sells several in a bundle.
 pub fn own_words(last: &OwnLast, now: f64, each: bool) -> Vec<String> {
     let (words, days) = (format!("yours {}{}", own_price(last), if each { " each" } else { "" }), whole_days(now - last.time));
-    if days >= 1 { vec![format!("{words}, {days}d ago"), words] } else { vec![words] }
+    if days >= 1.0 { vec![format!("{words}, {days:.0}d ago"), words] } else { vec![words] }
 }
 
 /// How far a price for one item is from a market value, in whole percent, halves rounded away from zero: 975 against 1000 is -3. Worked out as
@@ -797,7 +822,7 @@ pub fn item(store: &Store, name: &str, now: f64, world: Option<&str>) -> Answer<
     let current = cheapest_first(newest_by_shop(&listings, None).into_iter().cloned().map(Line::from).collect());
     let (id, category) = store.identity(name)?;
     // Never one for all pieces of a name
-    let values = if needs_hover(name) { Values::default() } else { Values { sold: sold_from(&listings, &sales, None), listed: listed_from(&listings, None) } };
+    let values = if needs_hover(name) { Values::default() } else { Values { sold: sold_from(&listings, &sales, None)?, listed: listed_from(&listings, None)? } };
     let (were_sold, were_listed) = (seen_sold(&listings, &sales), seen_listed(&listings));
     let average = |seen: &CountedSeen| mean(seen.keys().map(|(_, each)| each.0));
     let asked = listings.iter().rev().filter(|row| !row.sold).map(|row| (row.time, row.each)).collect();
@@ -835,17 +860,17 @@ pub struct Piece {
 
 /// Everything the page shows about the pieces of one price group, of an item that needs a hover: all of it from these pieces alone, but for `unchecked`. The
 /// history is of the last 7 days, all else of as many as `found` has. No `group`: of an item of which none is known.
-pub fn piece(found: &Checked, group: Option<&Group>, now: f64) -> Piece {
+pub fn piece(found: &Checked, group: Option<&Group>, now: f64) -> Answer<Piece> {
     let group = group.cloned().map(Some); // the lines without a group are never a piece's
     let own = group.as_ref().and_then(|group| found.groups.get(group)).cloned().unwrap_or_default();
-    let GroupPrices { values, few } = of_group(Some(&own), None);
+    let GroupPrices { values, few } = of_group(Some(&own), None)?;
     let since = now - WEEK;
     let nobody = found.groups.get(&None).cloned().unwrap_or_default();
     let seen = group.as_ref().and_then(|group| found.history.get(group)).map_or(&[][..], Vec::as_slice);
     let point = |line: &Line| (line.row.time >= since).then_some((line.row.time, line.row.each));
     let asked = seen.iter().rev().filter_map(point).collect();
     let paid = in_order(own.sold.iter().filter_map(point).collect());
-    Piece {
+    Ok(Piece {
         highest_listed: own.listed.iter().map(|line| line.row.each).reduce(f64::max),
         listings: listed_lines(&cheapest_first(own.listed.clone()), values.sold.as_ref()),
         unchecked: cheapest_first([nobody.sold, nobody.listed].concat()),
@@ -853,5 +878,5 @@ pub fn piece(found: &Checked, group: Option<&Group>, now: f64) -> Piece {
         values,
         few,
         pieces: own,
-    }
+    })
 }

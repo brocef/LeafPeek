@@ -234,10 +234,13 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 name = "leafpeek-dev"
 version = "0.4.0-dev"
 dependencies = [
+ "leafpeek-engine",
  "leafpeek-files",
  "leafpeek-host",
+ "leafpeek-look",
  "leafpeek-mac",
  "leafpeek-market",
+ "leafpeek-overlay",
  "leafpeek-picture",
  "leafpeek-plugin",
  "leafpeek-python",
@@ -307,7 +310,10 @@ dependencies = [
  "leafpeek-engine",
  "leafpeek-files",
  "leafpeek-frames",
+ "leafpeek-helpers",
+ "leafpeek-look",
  "leafpeek-mac",
+ "leafpeek-overlay",
  "leafpeek-picture",
  "leafpeek-plugin",
  "leafpeek-python",
@@ -348,6 +354,7 @@ version = "0.4.0-dev"
 dependencies = [
  "leafpeek-files",
  "leafpeek-helpers",
+ "leafpeek-look",
  "leafpeek-plugin",
  "leafpeek-python",
  "leafpeek-reader",
@@ -438,6 +445,13 @@ dependencies = [
 [[package]]
 name = "leafpeek-tracker"
 version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-files",
+ "leafpeek-helpers",
+ "leafpeek-plugin",
+ "leafpeek-reader",
+ "leafpeek-types",
+]
 
 [[package]]
 name = "leafpeek-types"

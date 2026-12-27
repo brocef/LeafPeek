@@ -25,7 +25,7 @@ pub trait Steps: Reads {
     fn take(&self);
 }
 
-pub type MakesSteps = Box<dyn FnOnce(&Wanted) -> Arc<dyn Steps>>;
+pub type MakesSteps = Box<dyn FnOnce(&Wanted) -> Result<Arc<dyn Steps>, String>>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Stage {
@@ -57,9 +57,9 @@ impl Driven {
         options.usual_rate = Some(if options.browser { BROWSER_RATE } else { RATE });
         options.pause = Arc::new(|_| ());
         options.engine = Box::new(move |wanted| {
-            let engine = engine(wanted);
+            let engine = engine(wanted)?;
             *locked(&kept) = Some(engine.clone());
-            engine
+            Ok(engine)
         });
         let host = Host::new(options)?;
         let engine = locked(&made).take().ok_or_else(|| Refused::Wrong("the host made no engine".to_owned()))?;

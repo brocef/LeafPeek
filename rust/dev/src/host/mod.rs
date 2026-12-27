@@ -2,6 +2,9 @@
 //! screen and the collector answer.
 
 mod collecting;
+mod evenings;
+mod page;
+mod screen;
 
 use types::{Json, Object};
 
@@ -9,6 +12,9 @@ pub fn answer(function: &str, given: &Json) -> Result<Json, String> {
     match function {
         "read_json" => read_json(given),
         "collecting" => collecting::run(given),
+        "evening" => evenings::run(given),
+        "page" => page::run(given),
+        "screen" => screen::run(given),
         _ => Err("Rust does not know this function".to_string()),
     }
 }

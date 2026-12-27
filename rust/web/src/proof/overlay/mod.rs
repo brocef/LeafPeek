@@ -5,7 +5,7 @@ mod choices;
 mod drawing;
 mod hide;
 mod looks;
-mod made;
+pub mod made;
 mod pieces;
 mod places;
 mod program;

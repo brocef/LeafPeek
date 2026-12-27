@@ -38,7 +38,7 @@ impl Shelf {
         for left in (0..tries.max(1)).rev() {
             match self.files.read(path) {
                 Ok(data) => return Ok(data),
-                Err(error) if error.kind() != ErrorKind::PermissionDenied || self.files.is_folder(path) || (self.may_not_read)(path, left == 0) => {
+                Err(error) if files::meant(&error) != ErrorKind::PermissionDenied || self.files.is_folder(path) || (self.may_not_read)(path, left == 0) => {
                     return Err(Problem::Other(error));
                 }
                 Err(_) if left > 0 => pause(pauses.next().unwrap_or(0.5)),
@@ -47,6 +47,15 @@ impl Shelf {
         }
         Err(still(path, ""))
     }
+}
+
+/// Whether the player may not read a file whose reading was just refused, in place of another program holding it. `last`: it was the last of several
+/// tries. Windows' answer counts only then, since it says the same for a moment while a file is being deleted. Follows `may_not_read` in
+/// `leafpeek/platform/__init__.py` and `denied` in `leafpeek/platform/win/files.py`: opened so that nobody is in the way, a held file opens.
+#[cfg(windows)]
+pub fn may_not_read(path: &Path, last: bool) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    last && std::fs::OpenOptions::new().read(true).share_mode(7).open(path).is_err_and(|error| error.raw_os_error() == Some(5))
 }
 
 #[derive(Debug)]
