@@ -54,6 +54,7 @@ def ringed(onto, channel, hand=None):
     return made
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @SENT
 @pytest.mark.parametrize("hand", [None, HAND], ids=["free", "hand"])
 def test_a_real_ring_under_the_real_box_is_read_beside_it(send, hand):
@@ -62,6 +63,7 @@ def test_a_real_ring_under_the_real_box_is_read_beside_it(send, hand):
         assert read(send(ringed(real(NEW, 67), channel, hand))) == Seen("channels", True, "Windia", True, True, None if channel in HIDDEN else channel)
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.parametrize("recording, without, number", [(NEW, 66, 67), (NEW, 83, 84), (NEW, 105, 106), (OLD, 5, 4)])
 def test_where_the_box_lies(recording, without, number):
     """To the pixel: each one of it is another than in the picture beside, and the first ones around it are the same."""
