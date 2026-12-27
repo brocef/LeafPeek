@@ -13,6 +13,7 @@ mod host;
 mod json_book;
 mod mac;
 mod market_store;
+mod overlay;
 mod pictures;
 mod plugins;
 mod reading;
@@ -49,6 +50,8 @@ leafpeek-dev ground <book.jsonl> [--show] [--first]
     The same for the book of what a plugin draws.
 leafpeek-dev server <book.jsonl> [--show] [--first]
     The same for the book of the page's server, the overlay's connection with a page, the icons, the logs and what LeafPeek tells of its reading.
+leafpeek-dev overlay <book.jsonl.gz> [--show] [--first]
+    The same for the book of the overlay (tools/answers_overlay.py).
 leafpeek-dev screens <book.jsonl> --pictures <folder>
     The same for the book of recorded pictures that tools/answers_before_play.py writes: the screens before play, the Cash Shop and the window for changing the channel.
 leafpeek-dev plugins <book.jsonl> [--show] [--first]
@@ -135,6 +138,7 @@ fn run() -> Result<bool, String> {
         "ground" => json_book::compare(one_file()?, "ground", web::proof::ground::answer, given.show, given.first),
         "showable" => showable::compare(one_file()?, pictures()?, given.show, given.first),
         "showable" => showable::compare(one_file()?, pictures()?, given.show, given.first),
+        "overlay" => overlay::compare(one_file()?, given.show, given.first),
         "engine" => engine::compare(one_file()?, pictures()?, given.show, given.first),
         "drive" => match given.files.as_slice() {
             [python, plugins, folder] => drive::serve(python, plugins, folder).map(|()| true),

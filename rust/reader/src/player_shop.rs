@@ -30,7 +30,7 @@ const ROWS: usize = 6;
 const PITCH: usize = 40;
 /// A row's name line begins at this row, and its price line so many below; both at this column and this wide.
 const NAME_TOP: usize = 161;
-const PRICE_BELOW: usize = 17;
+pub(crate) const PRICE_BELOW: usize = 17;
 const TEXT_X: usize = 42;
 const TEXT_WIDTH: usize = 161;
 /// The darker line down the left of the place of a row's picture, and how many rows above that place it begins.
@@ -41,7 +41,7 @@ const NEAR_EDGE: u8 = 10;
 /// The first row's picture, as the inventory's slots are cut: its column and row.
 const SLOT: (usize, usize) = (5, 159);
 /// The first row: its column, row, width and height.
-const ROW_PLACE: (usize, usize, usize, usize) = (5, 156, 199, 36);
+pub(crate) const ROW_PLACE: (usize, usize, usize, usize) = (5, 156, 199, 36);
 /// How many rows below the window's area the pointer's hand is looked for: an item that the owner drags onto the list is drawn up and left of the hand.
 const BELOW: usize = 12;
 /// The title: its top, left and width. It can go on past the part read when it has ink in so many of its last columns.
@@ -72,9 +72,9 @@ const SCROLL_END: usize = TRACK.3 - 25;
 pub(crate) const ARROWS: (usize, usize) = (154, 380);
 pub(crate) const ARROW: usize = 13;
 /// A row's ink and background.
-type Colours = ([u8; 3], [u8; 3]);
+pub(crate) type Colours = ([u8; 3], [u8; 3]);
 const FOR_SALE: Colours = ([0; 3], [227, 217, 205]);
-const SOLD: Colours = ([187; 3], [248, 245, 242]);
+pub(crate) const SOLD: Colours = ([187; 3], [248, 245, 242]);
 const BLACK: [u8; 3] = [0; 3];
 const WHITE: [u8; 3] = [255; 3];
 
@@ -340,16 +340,16 @@ fn line_like(line: &[[u8; 3]], drawn: &[[u8; 3]], (near, light): (u8, f32), brow
 }
 
 /// What the scroll bar is compared with.
-struct Bar {
+pub(crate) struct Bar {
     /// The empty track's one row, and the thumb.
-    empty: Pixels,
-    thumb: Pixels,
+    pub(crate) empty: Pixels,
+    pub(crate) thumb: Pixels,
     /// The arrows of a list that can scroll, the lower one below the upper one, and those of one that cannot.
-    blue: Pixels,
-    grey: Pixels,
+    pub(crate) blue: Pixels,
+    pub(crate) grey: Pixels,
 }
 
-static BAR: LazyLock<Bar> = LazyLock::new(|| Bar {
+pub(crate) static BAR: LazyLock<Bar> = LazyLock::new(|| Bar {
     empty: templates::PLAYER_SHOP_TRACK.colours(),
     thumb: templates::PLAYER_SHOP_THUMB.colours(),
     blue: templates::PLAYER_SHOP_ARROWS.colours(),

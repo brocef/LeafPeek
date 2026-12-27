@@ -16,6 +16,7 @@ mod line_ink;
 pub mod minimap;
 pub mod names;
 pub mod panels;
+pub mod plain_view;
 pub mod player_shop;
 pub mod pointer;
 pub mod scale;
