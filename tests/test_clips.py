@@ -189,6 +189,7 @@ def test_everything_recorded_from_now_on_goes_on_with_a_moment_s_recording(clips
     assert found == sorted(set(found)) and found[:8] == quarters(0, 1.75) and found[8:] == quarters(2.75, 22.75)
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 def test_a_replayed_login_is_not_in_an_automatic_recording(tmp_path, monkeypatch):
     """The recording of 2026-12-16 that began with 20 pictures of the characters. Its first of play is the 21st."""
     if not LOGIN.exists():

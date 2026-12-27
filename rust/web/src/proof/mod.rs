@@ -81,12 +81,14 @@ pub fn compare(line: &str) -> Result<Compared, String> {
     if let Some(found) = compare_json(line) {
         return found;
     }
+    let text = line;
     let line: Value = serde_json::from_str(line).map_err(|error| error.to_string())?;
     let (Some(function), Some(arguments), Some(python)) = (line.get("function").and_then(Value::as_str), line.get("arguments").and_then(Value::as_object), line.get("answer"))
     else {
         return Err("the line lacks function, arguments or answer".to_string());
     };
-    let (answer, python) = (answer(function, arguments), &plain(python.clone()));
+    let answer = if function.starts_with("tracker") { tracker::answer(function, text) } else { answer(function, arguments) };
+    let python = &plain(python.clone());
     let (verdict, off) = match &answer {
         Ok(rust) if rust == python => ("equal", 0.0),
         Ok(rust) => {
@@ -325,7 +327,6 @@ fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, Strin
         name if name.starts_with("player_shop") || name.starts_with("shop_bar") => player_shop::answer(name, &given),
         name if name.starts_with("helper_") || name.starts_with("table_") => helpers::answer(name, arguments),
         name if name.starts_with("engine_") => engine::answer(name, arguments),
-        name if name.starts_with("tracker") => tracker::answer(name, arguments),
         _ => descriptions::answer(function, &given)
             .or_else(|| inventory::answer(function, &given))
             .or_else(|| messages::answer(function, &given))

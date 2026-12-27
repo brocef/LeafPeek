@@ -350,7 +350,7 @@ impl Shared {
         }
         match done {
             // Windows, while another LeafPeek reads its own copy: that one does as well
-            Err(error) if error.kind() == ErrorKind::PermissionDenied && self.files.exists(path) => Ok(()),
+            Err(error) if files::meant(&error) == ErrorKind::PermissionDenied && self.files.exists(path) => Ok(()),
             done => done,
         }
     }

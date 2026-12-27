@@ -326,6 +326,8 @@ def kit_cases() -> Iterator[Case]:
             yield case(f"{one} in the panel, {two} in the card", [first], click("Go"), overview=[second])
             yield case(f"{one} in the panel, {two} on the web", [first], click("Go"), web_panel=[second])
             yield case(f"{one} on the web, {two} in the card", [make("Notice", text="x")], click("Go"), web_panel=[first], overview=[second])
+    still = make("Chips", choices=[make("Choice", id="Go", text="A")])
+    yield case("a choice without an action in both", [still], click("Go"), overview=[still])
     yield case("two of one id in the card", [go], overview=[go, go])
     yield case("the data fails", [go], click("Go"), data=make("Error", kind="LookupError", text="no data"), web_panel=[other], overview=[go])
     yield case("the data", [], data={"a": [1, 2.0, None, "é"], "b": {}})

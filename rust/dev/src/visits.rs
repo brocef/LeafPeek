@@ -116,7 +116,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
             if playing.broken {
                 continue;
             }
-            let found = playing.step(&line).map_err(|why| format!("line {number}: {why}"))?;
+            let found = playing.step(&line).unwrap_or_else(|why| vec![("the step".to_owned(), why)]);
             playing.broken = !found.is_empty();
             (format!("steps of {}", playing.of), playing.name.clone(), found)
         };

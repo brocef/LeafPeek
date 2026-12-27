@@ -3,12 +3,15 @@
 //! `Files` and does not know which of the two it is.
 //!
 //! A file that must never be there in part is written beside its place and then takes the place of the old one: `write`, then `replace`, then `remove` where that failed, as
-//! Python does it. Who reads a file that another program can hold for a moment (Windows) goes through `host::held`, which tries again.
+//! Python does it. Never write straight into a file of the player's: where another program has locked what is in it, Windows empties it before it refuses.
+//! Who reads a file that another program can hold for a moment (Windows) goes through `host::held`, which tries again.
 
+mod as_windows;
 mod disk;
 mod memory;
 mod words;
 
+pub use as_windows::{AsWindows, Refusal};
 pub use disk::Disk;
 pub use memory::{Found, Memory};
 pub use words::{as_text, decoded, kind, meant, read_text, reason, said, windows_number};
