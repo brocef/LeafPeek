@@ -52,3 +52,6 @@ web/next-check/next-env.d.ts
 *.sqlite3
 *.db
 *.log
+
+# What Rust builds
+rust/target/
