@@ -28,7 +28,11 @@ class Evening:
 
     def __init__(self, path, rows, seller=OTHER, now=1_000_000.0):
         self.path, self.rows, self.seller, self.true = path, [list(one) for one in rows], seller, Counter()
-        self.game = Game(Store(path), now=now)
+        self.start(now)
+
+    def start(self, now):
+        self.game = Game(Store(self.path), now=now)
+        self.game.store._db.execute("pragma synchronous = off")  # nothing here is about a power cut, and waiting for the disk takes most of the time on Windows
 
     def sell(self, k, items):
         name, _, left, whole = self.rows[k]
@@ -60,7 +64,7 @@ class Evening:
 
     def again(self, killed=False):
         (self.game.store if killed else self.game.analyzer).close()
-        self.game = Game(Store(self.path), now=self.game.now + 1)
+        self.start(self.game.now + 1)
 
     def counted(self):
         return Counter({name: items for name, items in self.game.store._db.execute("select name, sum(items) from sales group by name")})
@@ -180,6 +184,105 @@ def test_a_sold_stack_of_throwing_stars_counts_once_from_the_opening_on(known):
     evening.see()
     evening.away(JOIN + 1)
     assert evening.counted() == {"Star": 1}
+
+
+# Faults that a reviewer found on 2026-12-27
+
+FULL = items(*((f"Item {k}", 100 + k, 5) for k in range(6)))
+
+
+def without_bar(evening, page, times=6):
+    """A page turned to while something lies over the scroll bar."""
+    for _ in range(times):
+        value = {**shop(evening.page(page), evening.seller), "first_row_visible": None, "last_row_visible": None, "scroll_position": None}
+        evening.game.show(value, 0.25, player=ME)
+
+
+def test_a_page_turned_while_the_bar_is_covered_makes_no_sale_where_the_pages_look_alike():
+    evening = Evening(":memory:", items(*[("Opal", 800, 100)] * 6, *[("Opal", 800, 20)] * 6))
+    evening.see(0, 6)
+    evening.away(JOIN + 1)
+    for _ in range(2):
+        evening.see(0, 6)
+        without_bar(evening, 1)
+        evening.away(JOIN + 1)
+    assert evening.counted() == {}
+
+
+@pytest.mark.parametrize("seller", [ME, OTHER])
+def test_a_middle_page_that_is_looked_at_later_makes_no_sale(seller):
+    """Criterion 11: the opening too knows of no page between the first and the last one."""
+    rows = [*FULL, *items(("Opal", 800, 50), *((f"Item {k}", 100 + k, 5) for k in range(6, 11)), ("Opal", 800, 100))]
+    evening = Evening(":memory:", rows, seller)
+    if seller == ME:
+        evening.see(0, 3, button=False)
+    for page in (0, 2):
+        evening.see(page, 5)
+    evening.away(JOIN + 1)
+    evening.see(1, 5)
+    evening.away(JOIN + 1)
+    assert evening.counted() == {}
+
+
+def test_a_count_from_the_stocking_is_not_known_after_the_opening():
+    """The window was away while the stack was put up anew with fewer, and the first page is seen only at the next visit."""
+    evening = Evening(":memory:", [*items(("Opal", 800, 100)), *FULL, *items(("Ruby", 900, 2))], ME)
+    evening.see(1, 3, button=False)
+    evening.see(0, 3, button=False)
+    evening.away(20)
+    evening.rows[0][2] = 60
+    evening.see(1, 5)
+    evening.away(JOIN + 1)
+    evening.see(0, 5)
+    evening.away(JOIN + 1)
+    assert evening.counted() == {}
+
+
+@pytest.mark.parametrize("seller", [ME, OTHER])
+@pytest.mark.parametrize("cleared", ["a row before it", "its own row"])
+def test_a_sale_that_was_stored_stays_though_a_row_is_taken_out_in_the_same_visit(seller, cleared):
+    at = 7 if cleared == "a row before it" else 1
+    rows = [*FULL, *items(("Topaz", 90, 9), ("Opal", 800, 100), ("Ruby", 900, 2))] if at == 7 else items(("Topaz", 90, 9), ("Opal", 800, 100), ("Ruby", 900, 2))
+    evening = Evening(":memory:", rows, seller)
+    for page in range(-(-len(rows) // 6)):
+        evening.see(page, 45)
+    evening.away(JOIN + 1)
+    evening.sell(at, 25 if at == 7 else 100)
+    evening.see(at // 6, 45)
+    del evening.rows[0 if at == 7 else at]
+    for _ in range(2):
+        evening.see(0, 45)
+        evening.away(JOIN + 1)
+    assert evening.counted() == evening.true
+
+
+def test_a_visit_that_stored_a_sale_and_knows_no_place_at_its_end_is_not_passed_over():
+    """A row goes in its last picture. Else the next visit would find the sale against the record before it once more."""
+    evening = Evening(":memory:", items(("Topaz", 90, 9), ("Opal", 800, 100), ("Ruby", 900, 2)))
+    evening.see()
+    evening.away(JOIN + 1)
+    evening.sell(1, 25)
+    evening.see(times=45)
+    del evening.rows[0]
+    evening.see(times=1)
+    evening.away(JOIN + 1)
+    evening.see()
+    evening.away(JOIN + 1)
+    assert evening.counted() == {"Opal": 25}
+
+
+@pytest.mark.parametrize("damage", ["update places set shown = '[[1, 2'", "update places set shown = 'null'", "update places set shown = '[[1, 5]]'", "update places set pages = 'x'",
+                                    "delete from places; update slots set count = 'x'", "delete from places; update visits set pages = 'x'"])
+def test_a_damaged_record_stops_nothing(damage):
+    evening = Evening(":memory:", items(("Opal", 800, 100), ("Ruby", 900, 2)))
+    evening.see()
+    evening.away(JOIN + 1)
+    evening.game.store._db.executescript(damage)
+    for _ in range(2):
+        evening.sell(0, 10)
+        evening.see()
+        evening.away(JOIN + 1)
+    assert evening.game.store._db.execute("select count(*) from visits").fetchone() == (3,) and 10 <= evening.counted()["Opal"] <= 20
 
 
 @pytest.mark.timing

@@ -66,6 +66,8 @@ Measured pair by pair, 20,000 made-up pairs each, 1 to 18 rows, many of them ali
 - **The last row that two pictures in a row showed alike:** item, price, count and sold mark together. What one picture alone showed after it is left out, and the place keeps what it had: a sale seen once and never again is lost, and a misread one is not counted. The comparison goes from the last sight of one visit to the last sight of the next, so what sells during a visit is in the difference to the visit before, and each sale falls into exactly one difference. The request supposed that the first count of a visit is needed too. It is needed only where a visit counts sales itself (below).
 - **A row that only ever one picture showed** counts as not read, so it fits everything. Today one misread low count does no harm, since the listings keep every count that was read; by places it would be a sale. (Changed 2026-12-27: its item and price were to count, but a misread item would then make the whole shop look set up anew.)
 - **A count read before the own shop opened** is not known either (`Visit.opens`): it can be old.
+- **While the scroll bar is not read,** a picture counts for no place: the page can have been turned, and two pages can look alike.
+- **What a visit found once stays,** though the row is taken out later in it, or its page is in doubt since. The next visit is compared with the last sight, so it does not find that again. It is worked out anew where the same places show more in stock than then, and where the record it was compared with was written again.
 - **A last page whose number is not certain** (`7?`) is the last page all the same, and is compared as that.
 
 ### The own shop's parts
@@ -75,6 +77,7 @@ A part ends when two pictures show a change at the top, and the next part takes 
 - **The part that ends keeps what its places showed before that change;** the next one has it (`Checks.hold`).
 - **The first part since the opening** counts what it sees sold itself (`Watched`, `Listed`). It counts all of that, and the next part is compared with its last counts. Whole stacks are the exception: `Watched` leaves them to the next part, whose record needs the sold row beside the sale (`Store._stacks_sold`). So the first part keeps such a place as it was before it sold.
 - **A part begun by a change otherwise** (`compared` is False: a row was taken out) is compared by places all the same, since a row that moved up is one of the ways.
+- **Rows after the length that a part began with** were put up since, where that length is known, and are no rows of the part before.
 - The rows listed 0 times and `Visit.counted` stay as they are where `compare` still decides.
 
 ### Which rule applies
@@ -113,6 +116,16 @@ A place that only one of two LeafPeeks saw for certain makes no sale of the othe
 14. Where the other LeafPeek alone saw a stack's count fall, at a place that is not certain here, the sale counts once: neither this visit nor the next one finds it again.
 
 ## Risks
+
+Found by the review of 2026-12-27 and left as they are:
+
+- **An older LeafPeek that writes between new ones** can count a sale on a later page of the own shop twice: it compares with the listing, which keeps a stack's first count. New ones cannot prevent it.
+- **Two LeafPeeks of which neither saw the shop's opening,** or in another player's shop, can both keep a sale, where one began its visit before the other and ended it after. That was so before; it happens more often now, since more sales are found (20 of 200 played evenings, 6 before), with about as many items too many.
+- **The place at the end of the first page** counts no sale while the page after it was never seen: the row can have gone, and the one after it moved up.
+- **In a shop of 13 or more rows** whose last page mostly shows rows like those of the first one, the middle page is known at no visit, since `ShopSlots` takes the last page for another list. Sales there are missed. It is an item of its own.
+- **A sale that is gone again before the visit is next written** (10 seconds) is missed.
+
+From before:
 
 - **The table is of made-up shops.** How often sellers set up a shop anew, take out rows or have second stacks is a guess in it.
 - **Two or more rows taken out** between two visits can still make up a sale, mostly in shops with many alike rows and pages that were not seen.

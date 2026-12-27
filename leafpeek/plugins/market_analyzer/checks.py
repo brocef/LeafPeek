@@ -236,7 +236,7 @@ class Checks:
                     self.once.add(spot)
             key = self._seen[spot] = kind(row), row.sold
             self._rows[spot] = row, now
-            if taken:
+            if taken and page is not None:  # else it can be another page's row
                 self._firmly(spot, row)
             self._tried = {(at, tried) for at, tried in self._tried if at != spot or tried == key}
             for held in self._at(spot):
@@ -302,7 +302,8 @@ class Checks:
         gone = maybe | {length - len(rows)} if length > len(rows) else maybe | set(range(1, length))
         for other in {at for at, _ in self._seen if _order(at) > _order(page)}:
             self._maybe.setdefault(other, set()).update(gone - {0})
-        self.pages = None  # it can have one page fewer now
+        if self.pages != 1:
+            self.pages = None  # it can have one page fewer now
         kinds = Counter(key for key, _ in before.values())
         to = {}
         for k in range(length):
@@ -456,10 +457,12 @@ class Checks:
         """The own shop was stocked until now: a count read before can be old, so that only the item is known until it is read again."""
         self._last = {}
         self._firm = {spot: firm._replace(counted=False) for spot, firm in self._firm.items()}
+        self._sure = *self._sure[:5], dict(self._last), dict(self._firm)
 
     def hold(self, rows: Mapping[Spot, Row]) -> None:
         """These slots surely show these rows, as the parts of the own shop's visit have them."""
         self._firm |= {spot: Firm(row) for spot, row in rows.items()}
+        self._sure = *self._sure[:6], dict(self._firm)
 
     def before(self, listed: Iterable[Row], began: float) -> None:
         """For a part of the own shop's visit that is finished: it lists (`listed`) what sold in it as for sale, so the piece's check and its slot say so

@@ -200,8 +200,16 @@ def _shown(sight: Sight) -> str:
     return json.dumps([[number, *(() if one is None else (*one.kind, one.count, int(one.sold), int(one.whole)))] for number, one in sight.places.items()], ensure_ascii=False)
 
 
-def _sight(pages: int | None, shown: str) -> Sight:
-    return Sight({number: Place(tuple(one[:3]), one[3], bool(one[4]), bool(one[5])) if one else None for number, *one in json.loads(shown)}, pages)
+def _number(value: object) -> int | None:
+    return value if isinstance(value, int) else None
+
+
+def _sight(pages: object, shown: object) -> Sight:
+    """What a row of `places` says. One that is damaged says nothing."""
+    try:
+        return Sight({int(number): Place((str(one[0]), float(one[1]), int(one[2])), _number(one[3]), bool(one[4]), bool(one[5])) if one else None for number, *one in json.loads(shown)}, _number(pages))
+    except (ValueError, TypeError, IndexError):
+        return Sight({}, None)
 
 
 class Beside(NamedTuple):
@@ -638,7 +646,7 @@ class Store:
                 record = self._record(number)
                 new = sold_since(record, visit)
                 sold = self._since(number).sold + _counts(new)
-                if number in evening and evening[number].seen > visit.started:  # both looked at the shop at once
+                if number in evening and number not in self._mine and evening[number].seen > (visit.started if visit.first is None else visit.first):  # another LeafPeek's, which can have seen a place later than this one did
                     sold = _as_of(visit.sight(), record.sight, sold)
                 its = Since(last.opened, its.sold | sold)
                 seen |= {(sale.name, sale.each): sale for sale in new}
@@ -744,10 +752,10 @@ class Store:
         return max((one[0] for one in found if one is not None), default=None)
 
     def _compared_with(self, visit: Visit, servers: Sequence[str | None] | None = None) -> int | None:
-        """The number of the visit that this one is compared with: the shop's last one before it (`_last_before`), but not one that knows no place of the shop, as after a glimpse or a crash. Such a
+        """The number of the visit that this one is compared with: the shop's last one before it (`_last_before`), but not one that knows no place of the shop, as after a glimpse or a crash. When such a
         one has counted no sale, so what sold until then is found against the one before it. Of two openings of the own shop none is compared with the other."""
         found = self._last_before(visit, servers)
-        while found is not None and self._ask("select shown = '[]' from places where visit = ?", (found,)).fetchone() == (1,):
+        while found is not None and self._ask("select shown = '[]' and not exists (select 1 from sales where sales.visit = places.visit) from places where visit = ?", (found,)).fetchone() == (1,):
             older = self._last_finished(visit.seller, visit.server, "id < ?", found, servers)
             its, theirs = self._since(found), None if older is None else self._since(older)
             if older is None or its is not None and (theirs is None or abs(its.opened - theirs.opened) > SAME_OPENING):
@@ -782,11 +790,11 @@ class Store:
         rows = Counter({Row(n, i, c, p, b, k, bool(s)): times for n, i, c, p, b, k, s, times in listed})
         found = self._ask("select pages, shown from places where visit = ?", (number,)).fetchone()
         if found is not None:
-            return Record(rows, _sight(*found), True)
+            return Record(rows, _sight(*found), True, number)
         slots = self._ask("select slot, name, item_id, price, per_bundle, count, sold from slots where visit = ? order by slot", (number,)).fetchall()
         shown = {slot: None if name is None else Row(name, item, "", price, bundle, count, bool(sold)) for slot, name, item, price, bundle, count, sold in slots}
         pages, = self._ask("select pages from visits where id = ?", (number,)).fetchone()
-        return Record(rows, Sight({slot: row and Place(row.kind, row.count, row.sold, whole_stack(row.id)) for slot, row in shown.items()}, pages), False)
+        return Record(rows, Sight({slot: row and Place(row.kind, _number(row.count), row.sold, whole_stack(row.id)) for slot, row in shown.items()}, _number(pages)), False, number)
 
     def earlier(self, visit: Visit) -> list[Earlier]:
         """What the finished visits of the same shop before this one saw, the last one first (`same_shop`): none without a title. They go by their numbers,

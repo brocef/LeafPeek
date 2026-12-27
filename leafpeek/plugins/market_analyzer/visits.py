@@ -329,6 +329,14 @@ class Rows(Counter):
     unsure: frozenset[tuple[str, float]] = frozenset()
 
 
+class Found(NamedTuple):
+    """What a visit surely found to be sold of an item, price and bundle, and the places and the stock of it that it saw then."""
+    row: Row
+    count: int
+    places: int
+    stock: int
+
+
 @dataclass
 class Visit:
     seller: str
@@ -353,7 +361,10 @@ class Visit:
     compared: bool = True  # False for a part begun by a change otherwise, which records no sales against the part before
     checks: Checks = field(default_factory=Checks)  # the pieces of equipment read under the mouse
     began: float | None = None  # when the first picture of it was taken, on the pictures' own clock
+    first: float | None = None  # when the first of the own shop's parts that this one follows began, if there are any: it has places as they saw them
+    length: int | None = None  # how many rows the whole list had when this part of the own shop began, where that is known: the rows after these were put up since
     taken: bool = True  # whether the rows of the last picture were taken; not while the own shop's button does not read
+    found: dict[int, tuple[Sight, dict[tuple, Found]]] = field(default_factory=dict)  # what sold since each record that it was compared with, as that was then (`sold_since`)
     recorded: bool = True  # False for the own shop while it is being stocked, or while its button has not read yet: nothing of it is written
     stocking: bool = False  # the own shop, not open yet
     opened: bool = False  # the first part since the opening, which is not compared with the shop before it, and counts what is seen to be sold in it itself
@@ -444,14 +455,16 @@ class Visit:
                 known = rows[spot[1]] if spot[1] < len(rows) else None
                 if known is not None and known is not PAST_END and known.kind == row.kind and (not counted or known.left < row.left):
                     row, counted = known, True
-                if row.sold and whole_stack(row.id):
+                if row.sold and whole_stack(row.id) and not self.before:  # else it can be among what another LeafPeek saw sold before this one looked
                     row = replace(row, sold=False)
             found[number] = spot, row, counted
         return found
 
     def sight(self) -> Sight:
         """The shop as the visit surely saw it last, by which it is compared with others (`slot_sales`). No places when none is known."""
-        pages = max(1, -(-len(self.certain) // ROWS)) if self.opened and self.certain is not None else self.checks.pages
+        pages = self.checks.pages
+        if self.opened and self.certain is not None and len(self.certain) not in range(ROWS + 1, 2 * ROWS + 1):  # of two pages nobody knows that no other lies between them
+            pages = max(1, -(-len(self.certain) // ROWS))
         places = {number: row and Place(row.kind, row.count if counted else None, row.sold, whole_stack(row.id)) for number, (_, row, counted) in self._places().items()}
         return Sight(places if any(places.values()) else {}, pages)
 
@@ -754,12 +767,15 @@ class Visits:
         out.append((visit, True))
         part = Visit(visit.seller, visit.title, visit.server, visit.channel, visit.map, began, now, player=visit.player,
                      top=view, compared=found == IN_PLACE, parted=True, checks=visit.checks.copy(), began=visit.began,
-                     unread=visit.unread)
+                     unread=visit.unread, first=visit.started if visit.first is None else visit.first,
+                     length=view.index(PAST_END) if PAST_END in view else None)
         if visit.opened:
             part.checks.hold({spot: row for spot, row, counted in visit._places().values() if row is not None and counted})
         # The change is the next part's: this one ends with the view that it had, and the next begins with the new one. The checks take in this picture only later
         for checks, rows in ((visit.checks, visit.top), (part.checks, view)):
             checks.hold({(TOP, k): row for k, row in enumerate(rows) if row is not None and row is not PAST_END})
+        kinds = {row.kind for row in visit.top if row is not None and row is not PAST_END}
+        visit.found = {number: (then, {kind: one for kind, one in found.items() if kind not in kinds}) for number, (then, found) in visit.found.items()}
         self.unplaced.extend([part] if part.channel is None else [])
         if visit.certain is None:  # else what sold in it is listed as sold, and counted there
             visit.checks.before(visit.rows, began)
@@ -816,20 +832,43 @@ class Record(NamedTuple):
     rows: Counter  # as listed
     sight: Sight  # without places where the scroll bar never read
     by_places: bool  # whether its sales were found by the places. An older LeafPeek's were not
+    number: int = 0
 
 
 def sold_since(before: Record | None, visit: Visit) -> list[Sale]:
     """The sales since an earlier visit of the shop: what surely sold at the places that both saw (`slot_sales`). A record of an older LeafPeek that has no places is compared by its rows (`compare`).
-    A visit that knows no place, now or then, says nothing: the rows of a visit keep the first count of a stack, and would find once more what the places found already."""
+    A visit that knows no place, now or then, says nothing: the rows of a visit keep the first count of a stack, and would find once more what the places found already.
+
+    What the visit found once stays, though the row is taken out later in it or its page is in doubt: the next visit is compared with the last sight, and does not find it. Not where the
+    same places show more in stock now: then what was read before was wrong."""
     sight = visit.sight()
-    if before is None or visit.missed or not sight.places:
+    if before is None or visit.missed:
         return []
+    if visit.length is not None:
+        sight = sight._replace(places={number: place if number <= visit.length else None for number, place in sight.places.items()})
     if not before.by_places and not before.sight.places:
         return compare(before.rows, visit.rows)[0] if visit.compared else []
-    rows = {row.kind: row for row in (*(row for _, row, _ in visit._places().values() if row is not None), *visit.rows)}
+    rows = {row.kind: row for _, row, _ in visit._places().values() if row is not None}
+    places, stock = Counter(), Counter()
+    for place in filter(None, sight.places.values()):
+        places[place.kind] += 1
+        stock[place.kind] += 0 if place.sold else place.count or 0
+    then, kept = visit.found.get(before.number, (before.sight, {}))
+    if then != before.sight:  # another LeafPeek wrote it again, perhaps with these sales
+        kept = {}
+    visit.found[before.number] = before.sight, kept
+    for kind, count in sold_between(before.sight, sight).items() if sight.places else ():
+        if kind not in kept or count > kept[kind].count:
+            kept[kind] = Found(rows[kind], count, places[kind], stock[kind])
+    now = None
+    for kind, one in list(kept.items()):
+        if places[kind] >= one.places and stock[kind] > one.stock:
+            now = sold_between(before.sight, sight) if now is None else now
+            kept[kind] = Found(rows[kind], now[kind], places[kind], stock[kind])
     found: dict[tuple[str, float], Sale] = {}
-    for kind, count in sold_between(before.sight, sight).items():
-        row = rows[kind]
+    for kind, (row, count, *_) in kept.items():
+        if not count:
+            continue
         items = count if whole_stack(row.id) else count * row.per_bundle
         had = found.get((row.name, row.each))
         found[row.name, row.each] = Sale(row.name, row.id, row.category, row.each, items + (had.items if had else 0))

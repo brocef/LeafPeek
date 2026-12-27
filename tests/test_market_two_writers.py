@@ -313,6 +313,69 @@ def test_a_fall_that_the_other_alone_saw_counts_once_where_the_place_is_not_cert
     assert both.sold() == 20
 
 
+@pytest.mark.parametrize("killed", [False, True])
+def test_a_part_that_begins_after_the_other_one_closed_finds_no_sale_of_it_again(tmp_path, killed):
+    """The part has the other page's counts from the parts before it, which are older than those of the record that closed before it began."""
+    page = lambda opal, garnet: ([row("Garnet", 900, garnet), *EIGHT[:5]], [row("Opal", 800, opal)])
+    both = Both.__new__(Both)
+    both.path, both.bar, both.only, both.now, both.running, both.first, both.last = tmp_path / "shops.sqlite3", END, "ab", START, {}, 0, 0
+
+    def see(who, rows, bar, times=5, button=OPEN):
+        for _ in range(times):
+            for name in who:
+                both.running[name].now = both.now
+                look(both.running[name], rows, button, 1, bar=bar)
+                both.now += 0.1
+            both.now += 0.3
+
+    for name in "ab":
+        both.start(name)
+    first, last = page(100, 9)
+    see("ab", first, TOP, button=STOCKING)
+    see("ab", first, TOP)
+    see("ab", last, END)
+    see("a", first, TOP)
+    see("b", page(75, 9)[1], END)
+    both.quit("b", killed)
+    both.now += 5
+    see("a", page(75, 8)[0], TOP)
+    see("a", page(75, 7)[0], TOP)
+    see("a", page(75, 7)[1], END)
+    both.shut("a")
+    both.quit("a")
+    assert both.sold() == 25
+
+
+def test_throwing_stars_that_the_other_saw_sold_before_a_late_look_count_once(tmp_path):
+    """The late one takes over what the other knows, and hands these stacks on as sold. The first page of a longer shop."""
+    both = begun(tmp_path / "shops.sqlite3")
+    stars = lambda *sold: [{**row("Steely Throwing-Knives", 700, 0 if k in sold else 1, 800, sold=k in sold), "id": 2070005} for k in range(6)]
+
+    def see(who, *sold, times=5):
+        for _ in range(times):
+            for name in who:
+                both.running[name].now = both.now
+                look(both.running[name], stars(*sold), OPEN, 1, bar=TOP)
+                both.now += 0.1
+            both.now += 0.3
+
+    for name in "ab":
+        for _ in range(3):
+            both.running[name].now = both.now
+            look(both.running[name], stars(), STOCKING, 1, bar=TOP)
+    both.now += 1
+    see("a")
+    see("a", 0, 1, times=25)
+    both.now += 10
+    see("ab", 0, 1, times=25)
+    see("ab", 0, 1, 2, times=25)
+    both.end()
+    db = sqlite3.connect(both.path)
+    counted = db.execute("select sum(items) from sales").fetchone()
+    db.close()
+    assert counted == (3,)
+
+
 class Locked(Both):
     """Two LeafPeeks of which each can start and look while a third program holds the database locked. No try waits for the lock."""
 
