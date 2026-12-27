@@ -33,8 +33,12 @@ A description hangs at a fixed distance below the mouse. With a line that names 
 
 1. The hand and the description were at the same place in the picture before. A description can be a picture late, and a hand that moved up by 24 rows then looks like a maker's line.
 2. The slot shows, or showed before the hand came, the picture that the description has.
-3. Wherever the hand leaves that picture free, it is still there, and it is somewhere. So no other window lies over the slot.
+3. Wherever the hand leaves that picture free, it is still there, and at 12 pixels at least. So no other window lies over the slot.
 4. The picture before said the same slot and name, as for every name of the mouse.
+5. Only new pictures count for 1 and 4. One that is sent again, or is the same to the last pixel, says what the one before it said.
+6. The description is not of the time before the list changed. When a slot, the scroll bar or the tab changes, the description that shows gives no name by this rule until it has gone, says another name or hangs elsewhere. The same holds when the hand moves by the 24 rows and the description stays.
+
+Where one of these does not hold, the answer is main's.
 
 ## Acceptance criteria
 
@@ -43,8 +47,11 @@ A description hangs at a fixed distance below the mouse. With a line that names 
 3. A hand that moved up by 24 rows from a late description names nothing.
 4. The recorded pictures read as on main, but for names that the hand now gives.
 5. The time for a picture does not grow noticeably.
+6. After the list has changed under a resting mouse, this rule names nothing by the old description, however long it stays.
+7. By this rule a picture given again names nothing that the picture before it did not.
 
 ## Risks
 
 - **The line was recorded six times with the hand away from the edges.** A hand elsewhere names nothing, so a wrong measure would lose names, not give wrong ones.
-- **A list that is scrolled under a resting mouse** can show a look-alike in the slot while the description is still of the item before, for one picture. That holds for each name the mouse gives, also in 0.2.0 and on main where no slot is hidden.
+- **A list that is scrolled under a resting mouse** can show a look-alike in the slot while the description is still of the item before. This rule names nothing then. Main's own rule, where no slot is in doubt, gives the look-alike the name for as long as the old description stays, as 0.2.0 did; that is left as it is (implement round 2).
+- **A description that comes three pictures late,** first seen when the hand has already moved by exactly the 24 rows, looks like one with a maker's line. Of two look-alikes the wrong one is then named.
