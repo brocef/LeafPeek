@@ -2,6 +2,7 @@
 
 mod answers;
 mod book;
+mod evenings;
 mod functions;
 mod gzip;
 mod host;
@@ -23,6 +24,9 @@ leafpeek-dev functions <book.jsonl> [--show] [--first]
     The same for a book of single functions.
 leafpeek-dev visits <book.jsonl.gz> [--show] [--first]
     The same for the runs of the Market Analyzer's visits (tools/answers_market_visits.py). It tells of a run that differs the first step that does.
+leafpeek-dev evenings <market.jsonl.gz> [--show] [--first]
+    The same for whole evenings of the Market Analyzer (tools/answers_market.py): what it draws, and what its database then holds. It tells of an evening that
+    differs the first step that does.
 leafpeek-dev host <book.jsonl> [--show] [--first]
     The same for the book of the host.
 leafpeek-dev screens <book.jsonl> --pictures <folder>
@@ -83,6 +87,7 @@ fn run() -> Result<bool, String> {
         "screens" => screens::compare(one_file()?, pictures()?),
         "functions" => functions::compare(one_file()?, given.show, given.first),
         "visits" => visits::compare(one_file()?, given.show, given.first),
+        "evenings" => evenings::compare(one_file()?, given.show, given.first),
         "host" => host::compare(one_file()?, given.show, given.first),
         "plugins" => plugins::compare(one_file()?, given.show, given.first),
         "time" => time::list(one_file()?, pictures()?, given.rounds.unwrap_or(5)).map(|()| true),

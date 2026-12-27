@@ -190,7 +190,7 @@ pub struct Analyzer {
     list: i64,
     /// The visit whose checks took in the picture before; None once the shop was out of sight.
     followed: Option<Shared>,
-    /// The open shop's rows as the page shows them, with those that are covered now; of what is drawn on the game only the labels ask it (`from_page`).
+    /// The open shop's rows as the page shows them, with those that are covered now; of what is drawn on the game only the labels ask it (`with_the_page`).
     shown: RememberedShop,
     /// What the player is told of the item under the mouse.
     under: UnderMouse,
@@ -620,8 +620,8 @@ fn write(store: &Store, visit: &Shared, finished: bool) -> Answer<()> {
     store.write(visit, finished, sales, &was)
 }
 
-/// The state with a shop's value as LeafPeek gives it now, where it comes from an older one that did not say all of it: the helpers read only whole values. None
-/// where nothing is missing.
+/// The state with a shop's value as LeafPeek gives it now, where it comes from an older one that did not say all of it: the helpers read only whole values. The
+/// visits get it as it came, since they tell a missing button from one that does not read. None where nothing is missing.
 fn completed(state: &State) -> Option<State> {
     let value = shop_in(state).filter(|value| PlayerShop::from_json(value).is_none())?;
     let with = |mut object: Object, fields: &[(&str, Json)]| {
@@ -684,8 +684,7 @@ impl Plugin for Analyzer {
     }
 
     fn draw(&mut self, state: &State, kit: &mut Kit) -> Result<Vec<Drawn<Action>>, Failure> {
-        let whole = completed(state);
-        let found = self.rows(whole.as_ref().unwrap_or(state), &kit.settings);
+        let found = self.rows(state, &kit.settings);
         self.tell(kit);
         found
     }

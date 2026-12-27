@@ -192,8 +192,9 @@ fn entry_of(row: &RememberedRow) -> Option<ShopRow> {
 impl Analyzer {
     /// What the panel says of the open shop, and the labels beside its rows.
     pub(super) fn shop(&mut self, store: &Rc<Store>, state: &State, days: i64, limits: Limits) -> Result<Vec<Drawn<Action>>, Failure> {
-        self.slots.follow(state);
-        self.shown.follow(state);
+        let whole = super::completed(state);
+        self.slots.follow(whole.as_ref().unwrap_or(state));
+        self.shown.follow(whole.as_ref().unwrap_or(state));
         // Each is kept again below only where a shop's seller is known, a description is paired, labels are drawn, or a shop is in sight
         let (mut memory, hover, not_known) = (self.memory.take(), self.hover.take(), std::mem::take(&mut self.not_known));
         let page = std::mem::replace(&mut self.open_shop, Shop::none(NoShop::NoneInSight, days));
@@ -237,7 +238,7 @@ impl Analyzer {
         };
         // For the labels and their count of deals alone: the verdict goes by `merged`
         let some_read = picture.iter().any(|(row, _)| row.is_some());
-        let judged = if key.contains(&None) || !(some_read || description_over_all(state, area)) { merged.clone() } else { self.from_page(&merged) };
+        let judged = if key.contains(&None) || !(some_read || description_over_all(state, area)) { merged.clone() } else { self.with_the_page(&merged) };
         let mine = same_name(Some(&seller), super::player(state).as_deref()) == Some(true);
         let spots: Vec<Option<Spot>> = (0..judged.len()).map(|number| self.slots.spot(number)).collect();
         let each = || judged.iter().map(|(row, _)| row.as_ref()).zip(&spots);
@@ -307,7 +308,7 @@ impl Analyzer {
     /// The rows, and in the place of each that is not known the one that the page's memory has there. A price beside a wrong row is worse than none, so only while
     /// the scroll bar reads and names the page that the row was read on, by the bar too, and only while nothing says that this page, or the shop, was left since.
     /// Where no row reads now, an open description must explain it: the caller asks that.
-    fn from_page(&self, judged: &[Placed]) -> Vec<Placed> {
+    fn with_the_page(&self, judged: &[Placed]) -> Vec<Placed> {
         let sure = |k: usize| self.shown.rows.get(k).filter(|one| one.by_bar && !one.left).and_then(|one| one.entry.as_ref()).map(ToJson::to_json);
         let one = |(k, (row, place)): (usize, &Placed)| match sure(k).filter(|_| row.is_none()) {
             Some(entry) => (ShopRow::of(&entry), place_in_shop(&entry)),
