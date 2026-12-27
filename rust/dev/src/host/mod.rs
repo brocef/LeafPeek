@@ -1,6 +1,8 @@
 //! Compares the host with the book that Python wrote (`tools/answers_host_loop.py`): the JSON that comes in and goes out, and what the host, the overlay's
 //! screen and the collector answer.
 
+mod collecting;
+
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -52,6 +54,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
 fn answer(function: &str, given: &Json) -> Result<Json, String> {
     match function {
         "read_json" => read_json(given),
+        "collecting" => collecting::run(given),
         _ => Err("Rust does not know this function".to_string()),
     }
 }
