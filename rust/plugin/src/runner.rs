@@ -1,0 +1,179 @@
+//! Runs a plugin: passes it the host's messages and makes its drawings.
+
+use std::io::{self, BufRead, Write};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
+use types::protocol::{State, ToPlugin};
+use types::{FromJson, Json};
+
+use crate::drawing::{Drawing, Known};
+use crate::errors::Errors;
+use crate::parts::Kind;
+use crate::{Around, Failure, Given, Kit, Plugin};
+
+/// One run of a plugin.
+pub struct Runner<P: Plugin> {
+    plugin: P,
+    kit: Kit,
+    state: Option<State>,
+    actions: Vec<Known<P::Action>>,
+    errors: Errors,
+    /// Of its own, so that a draw function and a web panel that both fail are each written once, and not in turn at every drawing.
+    web_errors: Errors,
+    card_errors: Errors,
+    finished: bool,
+}
+
+/// Runs a piece of the plugin's code. On a computer a panic in it becomes an error like any other; in a browser it ends the program.
+fn safely<T>(work: impl FnOnce() -> Result<T, Failure>) -> Result<T, Failure> {
+    catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|cause| {
+        let text = cause.downcast_ref::<String>().cloned().or_else(|| cause.downcast_ref::<&str>().map(|text| (*text).to_owned()));
+        Err(Failure::new("Panic", text.unwrap_or_default()))
+    })
+}
+
+impl<P: Plugin> Runner<P> {
+    pub fn new(plugin: P, around: Around) -> Self {
+        let (errors, web_errors, card_errors) = Default::default();
+        Self { plugin, kit: Kit::new(around), state: None, actions: Vec::new(), errors, web_errors, card_errors, finished: false }
+    }
+
+    /// The plugin itself, for tests.
+    pub fn plugin(&mut self) -> &mut P {
+        &mut self.plugin
+    }
+
+    /// Passes a message on, and gives what the plugin sends for it: messages of its own, then at most one drawing. A message of a type that the kit does
+    /// not know goes to `Plugin::other`, so that a newer host can send more. An error for one of a known type that lacks something: a program then ends,
+    /// as in Python. A goodbye ends the plugin as `finish` does.
+    pub fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String> {
+        let message = ToPlugin::from_json(message).ok_or("the host sent a message that cannot be read")?;
+        let draws = match message {
+            ToPlugin::Hello(hello) => {
+                self.kit.data_folder = hello.data_folder.clone().into();
+                self.kit.settings = hello.settings.clone();
+                self.kit.leafpeek_version = hello.leafpeek.clone();
+                self.kit.hello = hello;
+                self.ask(|plugin, kit| plugin.start(kit));
+                false
+            }
+            ToPlugin::Event(event) => {
+                self.ask(|plugin, kit| plugin.event(&event, kit));
+                false
+            }
+            ToPlugin::Click(id) => {
+                match self.known(Kind::Click, &id) {
+                    Some((action, true)) => self.ask(|plugin, kit| plugin.act(action, Given::Choice(id), kit)),
+                    Some((action, false)) => self.ask(|plugin, kit| plugin.act(action, Given::Click, kit)),
+                    // The button may be gone by now, or the id is the plugin's page's own, or a table row's without an action.
+                    None => self.ask(|plugin, kit| plugin.clicked(&id, kit)),
+                }
+                true
+            }
+            ToPlugin::Input { id, text } => {
+                if let Some((action, _)) = self.known(Kind::Input, &id) {
+                    self.ask(|plugin, kit| plugin.act(action, Given::Text(text), kit));
+                }
+                true
+            }
+            ToPlugin::Page { id, offset } => {
+                if let Some((action, _)) = self.known(Kind::Page, &id) {
+                    self.ask(|plugin, kit| plugin.act(action, Given::Offset(offset), kit));
+                }
+                true
+            }
+            ToPlugin::Handed(data) => {
+                self.ask(|plugin, kit| plugin.handed(&data, kit));
+                true
+            }
+            ToPlugin::Settings(settings) => {
+                self.kit.settings = settings;
+                self.ask(|plugin, kit| plugin.settings_changed(kit));
+                false
+            }
+            ToPlugin::State(state) => {
+                self.state = Some(state);
+                true
+            }
+            ToPlugin::Goodbye => {
+                self.finish();
+                false
+            }
+            ToPlugin::Other(message) => {
+                let mut draws = false;
+                self.ask(|plugin, kit| plugin.other(&message, kit).map(|wanted| draws = wanted));
+                draws
+            }
+        };
+        let drawing = if draws { self.drawing() } else { None };
+        let mut sent = std::mem::take(&mut self.kit.sending);
+        sent.extend(drawing);
+        Ok(sent)
+    }
+
+    /// The plugin's end: its `end`, then the errors still counted. A second call does nothing.
+    pub fn finish(&mut self) {
+        if std::mem::replace(&mut self.finished, true) {
+            return;
+        }
+        self.ask(|plugin, kit| plugin.end(kit));
+        let now = self.kit.steady();
+        for errors in [&mut self.errors, &mut self.web_errors, &mut self.card_errors] {
+            errors.flush(now).iter().for_each(|line| self.kit.log(line));
+        }
+    }
+
+    /// Answers the host until it says goodbye or closes the input, as it does when it has crashed. Follows `Plugin.run`.
+    pub fn serve(&mut self, input: impl BufRead, mut output: impl Write) -> io::Result<()> {
+        for line in input.split(b'\n') {
+            let broken = |why: String| io::Error::new(io::ErrorKind::InvalidData, why);
+            let message = Json::parse(std::str::from_utf8(&line?).map_err(|error| broken(error.to_string()))?).map_err(|why| broken(why.to_string()))?;
+            for one in self.receive(&message).map_err(broken)? {
+                output.write_all((one.written() + "\n").as_bytes())?;
+                output.flush()?;
+            }
+            if self.finished {
+                break;
+            }
+        }
+        self.finish();
+        Ok(())
+    }
+
+    fn known(&self, kind: Kind, id: &str) -> Option<(P::Action, bool)> {
+        let found = self.actions.iter().find(|one| one.kind == kind && one.id == id)?;
+        Some((found.action.clone()?, found.choice))
+    }
+
+    /// Calls the plugin, and writes its error, if there is one, into its log.
+    fn ask(&mut self, work: impl FnOnce(&mut P, &mut Kit) -> Result<(), Failure>) {
+        if let Err(why) = safely(|| work(&mut self.plugin, &mut self.kit)) {
+            let lines = self.errors.met(&why, self.kit.steady());
+            lines.iter().for_each(|line| self.kit.log(line));
+        }
+    }
+
+    /// The message with everything that the plugin shows now; None before the first state.
+    fn drawing(&mut self) -> Option<Json> {
+        let state = self.state.as_ref()?;
+        let (plugin, kit) = (&mut self.plugin, &mut self.kit);
+        let log = |errors: &mut Errors, why: Option<Failure>, kit: &mut Kit| {
+            let lines = why.map(|why| errors.met(&why, kit.steady()));
+            lines.iter().flatten().for_each(|line| kit.log(line));
+        };
+        let data = safely(|| plugin.data(kit));
+        let (mut drawing, why) = Drawing::new(data, || safely(|| plugin.draw(state, kit)));
+        log(&mut self.errors, why, kit);
+        let why = drawing.web_panel(safely(|| plugin.web_panel(state, kit)));
+        log(&mut self.web_errors, why, kit);
+        if !drawing.failed() {
+            let why = drawing.overview(safely(|| plugin.overview(state, kit)));
+            log(&mut self.card_errors, why, kit);
+        } else if plugin.has_overview() {
+            drawing.failed_overview();
+        }
+        let (message, actions) = drawing.finish();
+        self.actions = actions;
+        Some(message)
+    }
+}
