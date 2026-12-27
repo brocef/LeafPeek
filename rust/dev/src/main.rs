@@ -3,7 +3,6 @@
 mod answers;
 mod book;
 mod functions;
-mod ground;
 mod gzip;
 mod host;
 mod json_book;
@@ -91,7 +90,7 @@ fn run() -> Result<bool, String> {
         "functions" => functions::compare(one_file()?, given.show, given.first),
         "visits" => visits::compare(one_file()?, given.show, given.first),
         "host" => host::compare(one_file()?, given.show, given.first),
-        "ground" => json_book::compare(one_file()?, "ground", &ground::answer, given.show, given.first),
+        "ground" => json_book::compare(one_file()?, "ground", &web::proof::ground::answer, given.show, given.first),
         "plugins" => plugins::compare(one_file()?, given.show, given.first),
         "showable" => showable::compare(one_file()?, pictures()?, given.show, given.first),
         "time" => time::list(one_file()?, pictures()?, given.rounds.unwrap_or(5)).map(|()| true),

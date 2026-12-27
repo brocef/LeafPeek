@@ -1,14 +1,19 @@
 //! What a plugin draws, for the book that Python wrote (`tools/answers_ground.py`): the host's check, the displays' reader and formats, and the kit.
+//!
+//! Here an answer is equal when it is the same text, so the order of the fields counts too, and 1 is not 1.0: it is JSON as LeafPeek sends it.
 
 mod recipes;
 
 use std::path::Path;
 
-use files::{Disk, Files, Memory};
+use files::{Files, Memory};
 use types::protocol::Fact;
 use types::ui::check::{self, At, Checked, Count, Told};
 use types::ui::{self, Number, format};
 use types::{Json, Object, ToJson};
+
+/// The functions that this book asks for.
+pub const FUNCTIONS: [&str; 10] = ["check_panel", "with_texts", "check_shape", "check_explains", "read", "numbers", "times", "plugin", "same_name", "set_aside"];
 
 pub fn answer(function: &str, given: &Json) -> Result<Json, String> {
     let get = |name: &str| given.get(name).unwrap_or(&Json::Null);
@@ -113,15 +118,29 @@ fn numbers(number: Number) -> Json {
     (0..4).map(|decimals| format::number_text(number, decimals)).chain(last).map(Json::from).collect()
 }
 
-/// On the disk and in memory, which have to do the same.
+/// On the disk, where there is one, and in memory, which have to do the same.
 fn set_aside(given: &Json) -> Result<Json, String> {
+    let memory = Memory::new(|| 0.0);
+    let folder = Path::new("/set-aside");
+    memory.make_folders(folder).map_err(|error| error.to_string())?;
+    let in_memory = set_aside_in(&memory, folder, given)?;
+    #[cfg(not(target_family = "wasm"))]
+    {
+        let on_disk = set_aside_on_disk(given);
+        if on_disk.as_ref() != Ok(&in_memory) {
+            return Err(format!("the disk has {on_disk:?} and the memory {in_memory:?}"));
+        }
+    }
+    Ok(in_memory)
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn set_aside_on_disk(given: &Json) -> Result<Json, String> {
     let folder = std::env::temp_dir().join(format!("leafpeek-set-aside-{}", std::process::id()));
     std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
-    let on_disk = set_aside_in(&Disk, &folder, given);
+    let found = set_aside_in(&files::Disk, &folder, given);
     std::fs::remove_dir_all(&folder).map_err(|error| error.to_string())?;
-    let memory = Memory::new(|| 0.0);
-    let in_memory = memory.make_folders(&folder).map_err(|error| error.to_string()).and_then(|()| set_aside_in(&memory, &folder, given))?;
-    if on_disk.as_ref() == Ok(&in_memory) { on_disk } else { Err(format!("the disk has {on_disk:?} and the memory {in_memory:?}")) }
+    found
 }
 
 fn set_aside_in(files: &dyn Files, folder: &Path, given: &Json) -> Result<Json, String> {
