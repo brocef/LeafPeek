@@ -172,7 +172,7 @@ impl<P: Plugin> Runner<P> {
         } else if plugin.has_overview() {
             drawing.failed_overview();
         }
-        let (message, actions) = drawing.finish();
+        let (message, actions) = drawing.finish(|asked| plugin.data_at_the_end(asked, kit));
         self.actions = actions;
         Some(message)
     }
