@@ -2,6 +2,7 @@
 //!
 //! Nothing here asks the system by itself for the time, for a new program or for a log: `given` names what a host is handed for that.
 
+pub mod collecting;
 pub mod core;
 pub mod data_folder;
 pub mod given;
