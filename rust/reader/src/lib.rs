@@ -13,6 +13,12 @@ pub mod slots;
 mod status_bar;
 pub mod tables;
 
+/// Steps from inside the readers, for the comparison with Python only.
+pub mod proof {
+    pub use crate::scale::spread;
+    pub use crate::status_bar::drawn_badge;
+}
+
 pub use analysis::{Asked, analyse, analyse_in_steps};
 pub use exp_need::{Relation, Told, may_be_same, need, relation};
 pub use kept::Kept;

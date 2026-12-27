@@ -140,14 +140,14 @@ def books(book: Path, pictures: Path, python_too: bool) -> bool:
                     differ[f"{who}, {what}"].append(number)
     print(f"{len(lines)} pictures compared, {values} values that Python read on the desktop")
     for what, numbers in sorted(differ.items()):
-        print(f"different, {what}: {len(numbers)} ({', '.join(map(str, numbers))})")
+        print(f"different, {what}: {len(numbers)} ({', '.join(map(str, numbers[:10]))}{', …' if len(numbers) > 10 else ''})")
     print("no difference" if not differ and values else "nothing was compared" if not values else "")
     return not differ and values > 0
 
 
 def functions_there(book: Path) -> bool:
     """Whether the single functions give in a browser what the book says, as near as the spec asks. The checksum is that of `leafpeek-dev functions`."""
-    counts: dict[str, dict[str, float]] = defaultdict(lambda: {"equal": 0, "allowed": 0, "different": 0, "off": 0.0})
+    counts: dict[str, dict[str, float]] = defaultdict(lambda: {"equal": 0, "allowed": 0, "different": 0, "not asked": 0, "off": 0.0})
     answers = hashlib.sha256()
     with in_a_browser("--features", "proof") as read:
         for number, line in enumerate(book.read_bytes().splitlines()[1:], 1):
@@ -161,9 +161,9 @@ def functions_there(book: Path) -> bool:
             if told["why"]:
                 print(f"case {number}, {told['function']}: {told['why']}")
     for name, of in sorted(counts.items()):
-        print(f"{name}: {of['equal']} equal, {of['allowed']} allowed, {of['different']} different; by {of['off']:.1e} at most")
+        print(f"{name}: {of['equal']} equal, {of['allowed']} allowed, {of['different']} different, {of['not asked']} not asked; by {of['off']:.1e} at most")
     print(f"checksum of Rust's answers: {answers.hexdigest()}")
-    return bool(counts) and not any(of["different"] for of in counts.values())
+    return bool(counts) and not any(of["different"] or of["not asked"] for of in counts.values())
 
 
 def times(lines: list[dict[str, Any]], pictures: Path, where: str, rounds: int) -> dict[str, Any]:

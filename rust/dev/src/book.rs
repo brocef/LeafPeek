@@ -70,7 +70,7 @@ pub fn compare(file: &Path, root: &Path, show: bool) -> Result<bool, String> {
     }
     println!("{compared} of {} pictures compared, {values} values that Python read", lines.len());
     for (what, numbers) in &differences.0 {
-        println!("different, {what}: {} ({})", numbers.len(), numbers.iter().map(ToString::to_string).collect::<Vec<_>>().join(", "));
+        println!("different, {what}: {}", first_ten(numbers.iter()));
     }
     if values == 0 {
         println!("Python read nothing from these pictures, so nothing was compared.");
@@ -78,6 +78,12 @@ pub fn compare(file: &Path, root: &Path, show: bool) -> Result<bool, String> {
         println!("no difference");
     }
     Ok(differences.0.is_empty() && values > 0)
+}
+
+/// How many there are, and the first ten of them.
+pub fn first_ten<'a>(numbers: impl ExactSizeIterator<Item = &'a usize>) -> String {
+    let (count, first) = (numbers.len(), numbers.take(10).map(ToString::to_string).collect::<Vec<_>>());
+    format!("{count} ({}{})", first.join(", "), if count > 10 { ", …" } else { "" })
 }
 
 /// What went wrong and where, without the words of the line, which may be a player's.

@@ -6,6 +6,8 @@
 mod arrays;
 
 use picture::{Area, Bits, Grid, Pixels, Shape, colours};
+use reader::panels::PanelPlace;
+use reader::proof;
 use serde_json::{Map, Value, json};
 
 use arrays::{Array, fraction, number};
@@ -38,7 +40,7 @@ fn rule(function: &str) -> Rule {
 /// What became of one line of the book.
 pub struct Compared {
     pub function: String,
-    /// "equal" to the last bit, "allowed" by the rule for this function, or "different".
+    /// "equal" to the last bit, "allowed" by the rule for this function, "different", or "not asked" when Rust knows no such function or argument.
     pub verdict: &'static str,
     /// How far the farthest number is away; endless when something else than a number differs.
     pub off: f64,
@@ -77,7 +79,7 @@ pub fn compare(line: &str) -> Result<Compared, String> {
             };
             (if fits { "allowed" } else { "different" }, off)
         }
-        Err(_) => ("different", f64::INFINITY),
+        Err(_) => ("not asked", 0.0),
     };
     Ok(Compared { function: function.to_string(), verdict, off, answer })
 }
@@ -170,6 +172,14 @@ fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, Strin
             let from = Area { top, left, height: pixels.height(), width: pixels.width() };
             array(Array::from_pixels(&picture::halved(pixels.view().cut(from))))
         }
+        "spread" => {
+            let place = PanelPlace { x: given.whole::<i64>("left")?, y: given.whole::<i64>("top")? };
+            Ok(fraction(proof::spread(given.pixels("pixels")?.view(), place, (given.whole("down")?, given.whole("across")?))))
+        }
+        "drawn_badge" => {
+            let filtered = given.get("filtered", Value::as_bool)?;
+            array(Array::from_pixels(&proof::drawn_badge(given.number("scale")?, filtered)))
+        }
         "every_other" => array(Array::from_pixels(&picture::every_other(given.pixels::<3>("pixels")?.view()))),
         "dilated" => {
             let (mask, kernel) = (given.pixels::<1>("mask")?, given.pixels::<1>("kernel")?);
@@ -253,7 +263,7 @@ mod tests {
             json!({"function": "resized", "arguments": {"pixels": one("Bw=="), "height": 1, "width": 1}, "answer": one(value)})
         };
         assert_eq!([resized("Bw=="), resized("CA=="), resized("CQ==")].map(verdict), [Ok("equal"), Ok("allowed"), Ok("different")]);
-        assert_eq!(verdict(json!({"function": "unknown", "arguments": {}, "answer": 1})), Ok("different"));
+        assert_eq!(verdict(json!({"function": "unknown", "arguments": {}, "answer": 1})), Ok("not asked"));
         assert!(verdict(json!({"function": "median"})).is_err());
     }
 }

@@ -142,7 +142,7 @@ fn default_scales(width: i64, height: i64) -> Vec<DefaultScale> {
 
 /// The badge enlarged with smoothing, as UI Size Default draws it; with `filtered` also sharpened: the picture plus 1.1 times its difference from
 /// a blurred copy. Follows `drawn_badge`.
-fn drawn_badge(scale: f64, filtered: bool) -> Pixels {
+pub fn drawn_badge(scale: f64, filtered: bool) -> Pixels {
     let badge = LV.picture.view();
     let size = |length: usize| rounded(length as f64 * scale).max(1) as usize;
     let drawn = resized(badge, size(badge.height()), size(badge.width()));

@@ -12,8 +12,10 @@ struct Cases {
     equal: usize,
     /// Not equal to the last bit, but as near as the spec asks.
     allowed: usize,
-    /// The numbers of the lines after the first that differ, or could not be worked out.
+    /// The numbers of the lines after the first that differ.
     different: Vec<usize>,
+    /// How many could not be asked, since Rust does not know the function or an argument.
+    not_asked: usize,
     /// The largest difference of a number.
     furthest: f64,
 }
@@ -29,6 +31,7 @@ pub fn compare(file: &Path, show: bool) -> Result<bool, String> {
         match found.verdict {
             "equal" => cases.equal += 1,
             "allowed" => cases.allowed += 1,
+            "not asked" => cases.not_asked += 1,
             _ => cases.different.push(line),
         }
         cases.furthest = cases.furthest.max(found.off);
@@ -45,15 +48,17 @@ pub fn compare(file: &Path, show: bool) -> Result<bool, String> {
         answers.push('\n');
     }
     for (name, cases) in &functions {
-        let count = cases.equal + cases.allowed + cases.different.len();
-        println!("{name}: {count} cases, {} equal, {} allowed, {} different; by {:.1e} at most", cases.equal, cases.allowed, cases.different.len(), cases.furthest);
+        println!("{name}: {} equal, {} allowed; by {:.1e} at most", cases.equal, cases.allowed, cases.furthest);
         if !cases.different.is_empty() {
-            println!("  different: {}", cases.different.iter().map(ToString::to_string).collect::<Vec<_>>().join(", "));
+            println!("  DIFFERENT: {}", book::first_ten(cases.different.iter()));
+        }
+        if cases.not_asked > 0 {
+            println!("  NOT ASKED: {}", cases.not_asked);
         }
     }
     println!("checksum of Rust's answers: {}", sha256::of(answers.as_bytes()));
     if functions.is_empty() {
         println!("The book has no case, so nothing was compared.");
     }
-    Ok(!functions.is_empty() && functions.values().all(|cases| cases.different.is_empty()))
+    Ok(!functions.is_empty() && functions.values().all(|cases| cases.different.is_empty() && cases.not_asked == 0))
 }
