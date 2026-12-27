@@ -1,7 +1,7 @@
 //! From a picture's bytes to the answer as text.
 
 use picture::{LetterSet, Pixels};
-use reader::analysis::PANELS;
+use reader::analysis::{ALL, PANELS};
 use reader::panels::Panel;
 use reader::{Asked, Kept, analyse_in_steps};
 use serde_json::{Map, Value, json};
@@ -27,7 +27,7 @@ pub struct How {
 /// The panels of these names, in their order; without names those of a book that names none: the status bar and the NPC shop.
 pub fn panels_named(names: Option<&[String]>) -> Result<Vec<&'static dyn Panel>, String> {
     let Some(names) = names else { return Ok(PANELS.to_vec()) };
-    names.iter().map(|name| PANELS.iter().copied().find(|panel| panel.name() == name).ok_or_else(|| format!("Rust has no panel {name:?}"))).collect()
+    names.iter().map(|name| ALL.iter().copied().find(|panel| panel.name() == name).ok_or_else(|| format!("Rust has no panel {name:?}"))).collect()
 }
 
 /// Reads pictures that follow each other, and remembers answers if it is told to.

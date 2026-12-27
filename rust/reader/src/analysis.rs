@@ -10,6 +10,7 @@ use types::{Analysis, Place, ReadArea, Reading, Unread, UnreadPart};
 use crate::inventory::InventoryWindow;
 use crate::kept::Kept;
 use crate::panels::{AreaSpec, Context, FAILED, NotFound, Panel, PanelPlace, Reader};
+use crate::player_shop::PlayerShopWindow;
 use crate::scale::decided_start;
 use crate::shop::ShopWindow;
 use crate::status_bar::{self, StatusBar};
@@ -18,7 +19,7 @@ use crate::status_bar::{self, StatusBar};
 pub static PANELS: &[&dyn Panel] = &[&StatusBar, &ShopWindow];
 
 /// Every panel, in the order in which Python has their extensions. The order counts: readers of one picture share what they found out.
-pub static ALL: &[&dyn Panel] = &[&StatusBar, &ShopWindow, &InventoryWindow];
+pub static ALL: &[&dyn Panel] = &[&StatusBar, &ShopWindow, &PlayerShopWindow, &InventoryWindow];
 
 /// How a picture that was sent as differences was made: what its sender said of the interface's size, and which places of it were sent. Follows
 /// `Parts` in `leafpeek/frames/parts.py`.
