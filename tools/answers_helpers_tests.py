@@ -169,7 +169,7 @@ class Watch:
 
 
 def from_tests(most: int | None) -> Iterator[Case]:
-    """Each different sequence once. `most`: of one test function's cases no more than so many, spread over all of them."""
+    """Each different sequence once. `most`: of one test function's cases no more than so many for each helper, spread over all of them."""
     watch, before = Watch(), Path.cwd()
     os.chdir(TESTS.parent)
     try:
@@ -187,7 +187,7 @@ def from_tests(most: int | None) -> Iterator[Case]:
             continue  # the engine runs all helpers, and this test shows no message
         if arguments.get("steps") != [] and (function, text) not in seen:
             seen.add((function, text))
-            groups.setdefault((function, *test.split(" ")[:2]), []).append((function, test, arguments))
+            groups.setdefault((function, arguments.get("helper", ""), *test.split(" ")[:2]), []).append((function, test, arguments))
     for group in groups.values():
         step = 1 if most is None else -(-len(group) // most)
         yield from group[::step]
