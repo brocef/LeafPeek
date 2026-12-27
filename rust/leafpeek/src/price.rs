@@ -193,8 +193,11 @@ fn why_closed(closed: &Closed, path: &Path) -> String {
     }
 }
 
-/// What can be told from the words alone: the item and its wanted stats.
-fn asked(given: &Given) -> Named<(&'static Equipment, Vec<(&'static str, i64)>, i64, Limits)> {
+/// The item, its wanted stats, the slots left, and from when a price is a good or a bad deal.
+type Asked = (&'static Equipment, Vec<(&'static str, i64)>, i64, Limits);
+
+/// What can be told from the words alone.
+fn asked(given: &Given) -> Named<Asked> {
     let stats = stats(&given.texts("stats").unwrap_or_default())?;
     let limits = Limits { good: number(given.whole("good"), -10), bad: number(given.whole("bad"), 10) };
     if limits.good >= limits.bad {

@@ -14,6 +14,7 @@ use engine::{Data, Event, GameWindow, Look, Observation, Picture, Snapshot, Valu
 use picture::Pixels;
 use reader::analysis::{ALL, Parts};
 use reader::display_mode::DisplayModeCount;
+use reader::exp_need::{self, Relation};
 use reader::level_and_exp::LevelAndExp;
 use reader::panels::{GroupCheck, Panel};
 use reader::status_bar::StatusBar;
@@ -32,6 +33,7 @@ pub fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, S
     let found = match function {
         "engine_state" => steps().and_then(|steps| state(arguments.get("panels")?.as_str()?, steps)),
         "engine_group" => group(arguments),
+        "engine_need" => need(arguments),
         "engine_whereabouts" => steps().and_then(|steps| whereabouts(arguments.get("twice")?.as_bool()?, steps)),
         "engine_before_play" => steps().and_then(before_play),
         "engine_asking" => steps().and_then(asking),
@@ -278,6 +280,24 @@ fn group(arguments: &Map<String, Value>) -> Option<Value> {
     let found = Values(later.0.iter().map(|(name, value)| (*name, value.clone().filter(|_| !missing.contains(name)))).collect());
     let completed = group.complete((!arguments.get("first")?.as_bool()?).then_some(&old), &found);
     Some(json!([group.is_unusual(&old, &later), resolved, completed.map(|all| values(&all)), group.identity_signal(&old, &later), group.continuity(&old, &later)]))
+}
+
+fn need(arguments: &Map<String, Value>) -> Option<Value> {
+    let read = |name: &str| {
+        let told = arguments.get(name)?;
+        Some(exp_need::Told { level: maybe(told.get("level")?, Value::as_i64)?, exp: maybe(told.get("exp")?, Value::as_i64)?, percent: maybe(told.get("exp_percent")?, number)? })
+    };
+    let (old, new) = (read("old")?, read("new")?);
+    let relation = match exp_need::relation(old, new) {
+        Relation::Same => "same",
+        Relation::Next => "next",
+        Relation::Lower => "lower",
+        Relation::Jump => "jump",
+        Relation::NotTold => "not_told",
+        Relation::NeedFell => "need_fell",
+        Relation::Unexplained => "unexplained",
+    };
+    Some(json!([exp_need::need(old).map(fraction), exp_need::need(new).map(fraction), exp_need::may_be_same(old, new), relation]))
 }
 
 fn screen(told: &Value) -> Option<world_channel::Seen> {

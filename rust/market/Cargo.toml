@@ -12,6 +12,10 @@ workspace = true
 [features]
 proof = []
 
+[[test]]
+name = "reading"
+required-features = ["proof"]
+
 [dependencies]
 files.workspace = true
 helpers.workspace = true

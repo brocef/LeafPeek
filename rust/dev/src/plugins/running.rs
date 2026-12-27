@@ -2,7 +2,7 @@
 //! what the case says, and writes down what it is told, as `Made` in `tools/answers_host_running.py` does.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use files::{Files, Memory};
@@ -12,11 +12,7 @@ use host::settings::{self, Group, Value};
 use types::{Json, Object};
 
 use super::settings::{of_content, texts, truth};
-use super::text;
-
-fn locked<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
-    what.lock().unwrap_or_else(PoisonError::into_inner)
-}
+use super::{locked, text};
 
 /// A place where things are written down in their order.
 type Told = Arc<Mutex<Vec<Json>>>;
@@ -264,7 +260,7 @@ impl Collector for Case {
     }
 }
 
-fn value(given: &Json) -> Option<Value> {
+pub(super) fn value(given: &Json) -> Option<Value> {
     Some(match given {
         Json::Bool(value) => Value::Bool(*value),
         Json::Whole(value) => Value::Whole((*value).into()),

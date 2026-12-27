@@ -79,10 +79,7 @@ impl Compared {
 
 /// Works out a line of the book and compares. The error says what is wrong with the line itself.
 pub fn compare(line: &str) -> Result<Compared, String> {
-    if let Some(found) = compare_json(line) {
-        return found;
-    }
-    if let Some(found) = market::compare(line) {
+    if let Some(found) = compare_json(line).or_else(|| market::compare(line)) {
         return found;
     }
     let text = line;

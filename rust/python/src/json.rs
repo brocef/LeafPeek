@@ -202,13 +202,20 @@ fn fraction(number: f64, nan: &str, endless: &str) -> String {
 fn shortest(number: f64) -> String {
     let short = format!("{number:e}");
     let after_point = short.split_once('e').and_then(|(digits, _)| digits.split_once('.')).map_or(0, |(_, rest)| rest.len());
-    format!("{number:.after_point$e}")
+    same(format!("{number:.after_point$e}"), number).unwrap_or(short)
 }
 
 /// The same digits without an exponent, and without a point for a whole number.
 pub fn plain_digits(number: f64) -> String {
-    let after_point = number.to_string().split_once('.').map_or(0, |(_, rest)| rest.len());
-    format!("{number:.after_point$}")
+    let plain = number.to_string();
+    let after_point = plain.split_once('.').map_or(0, |(_, rest)| rest.len());
+    same(format!("{number:.after_point$}"), number).unwrap_or(plain)
+}
+
+/// The text, if it still gives this number. The numbers just below a power of two lie closer to it than those above, so the nearest text of so many
+/// digits can belong to the number below: for 2 to the power of -24, 5.960464477539062e-08 does, and 5.960464477539063e-08 is right.
+fn same(text: String, number: f64) -> Option<String> {
+    (text.parse() == Ok(number)).then_some(text)
 }
 
 /// A text as Python's `repr` writes it: between single quotes, or double ones when it holds only a single one.
@@ -316,6 +323,7 @@ mod tests {
             (878_248_504_348_782.0 + 0.25, "878248504348782.2"),
             (586_520_885_879_612.0 + 0.25, "586520885879612.2"),
             (1_595_255_511_993_949.0 + 0.25, "1595255511993949.2"),
+            (2.0_f64.powi(-24), "5.960464477539063e-08"),
         ] {
             assert_eq!(repr_number(number), text);
         }

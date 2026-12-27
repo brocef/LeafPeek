@@ -121,6 +121,7 @@ impl Run {
             };
             let mine: HashSet<i64> = list(wrote, "mine")?.iter().filter_map(Json::whole).collect();
             self.store.pretend(number(wrote, "changes")? as u64, sellers, list(wrote, "last")?.iter().filter_map(last).collect(), mine);
+            self.store.pretend_until(field(wrote, "until")?.text().unwrap_or_default());
             return Ok(Json::Null);
         }
         if let Some(name) = step.get("ask").and_then(Json::text) {
