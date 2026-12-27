@@ -89,8 +89,11 @@ Written against main; to be built once `store-two-writers` is merged.
 
 1. **`previous`** gives the earlier visit's places too: slot, certain, item, price, bundle, count, sold, and its number of pages. All are stored.
 2. **`count` in `slots` is null** where it is not known. The column allows it, and no question of `store.py` reads it.
-3. **A mark on each new record** that its sales go by places, for the rule above.
-4. **`_shared`** of that branch compares with `compare(rows, visit.rows)` and corrects with `_as_of` by the stock in the listings. Both have to go by the places as well, or an evening's sums are made by two rules. How is to be settled with that branch's author. A place that only one of two LeafPeeks saw for certain must not make a sale of the other's record.
+3. **A mark on each new record** that its sales go by places, for the rule above: a column on `visits`, added when a database is opened, as earlier ones were. It is empty in what an older LeafPeek writes, also in a record that one writes later.
+4. **`_shared`** of that branch compares with `compare(rows, visit.rows)`. One function takes its place, which gets both records and chooses by "Which rule applies". The rest can stay: each record's sum since the opening is then one of least amounts, and the largest of several such sums is still certain.
+5. **`_as_of`** of that branch takes away what another record saw sold after this visit read its rows. Taking away too little lets the next visit find the rest once more, so here the least is the wrong side. The most that can have sold is worked out over the same ways. Where the least and the most are equal, that is taken away; where they differ, the item is unsure and says nothing, as one listed 0 times does today.
+
+A place that only one of two LeafPeeks saw for certain makes no sale of the other's record. Points 3 to 5 are agreed with the session on the Mac, whose branch it is (2026-12-27).
 
 ## Acceptance criteria
 
@@ -107,6 +110,7 @@ Written against main; to be built once `store-two-writers` is merged.
 11. A row taken out of a middle page that nobody saw makes no sale of a stack that comes in sight with it.
 12. A sold stack of throwing stars counts once, also in the first part since the opening; another number of them counts nothing.
 13. Two LeafPeeks on one database store a sale by places once, in every order of writing that `tests/test_market_two_writers.py` plays.
+14. Where the other LeafPeek alone saw a stack's count fall, at a place that is not certain here, the sale counts once: neither this visit nor the next one finds it again.
 
 ## Risks
 
