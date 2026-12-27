@@ -10,7 +10,6 @@ mod shop;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
-use std::path::Path;
 use std::rc::Rc;
 
 use helpers::covered::Memory;
@@ -525,7 +524,7 @@ impl Analyzer {
                 place.insert(prices::by_group(&group.name, found))
             }
         };
-        let found = prices::of_group(pieces.get(&Some(group.clone())), seller);
+        let found = prices::of_group(pieces.get(&Some(group.clone())), seller)?;
         kept.prices.insert(key, found.clone());
         Ok(found)
     }
@@ -651,9 +650,7 @@ impl Plugin for Analyzer {
     type Action = Action;
 
     fn start(&mut self, kit: &mut Kit) -> Result<(), Failure> {
-        let outside = Outside::new(Rc::clone(&self.clock), kit.files.clone(), |files, path: &Path, companions| {
-            plugin::set_aside(files, path, companions).map_err(|error| files::said(&error, path))
-        });
+        let outside = Outside::new(Rc::clone(&self.clock), kit.files.clone());
         let (store, notice) = Store::opened(&kit.data_folder.join("scans.sqlite3"), WAIT, outside).map_err(|error| match error {
             crate::store::OpenError::Refused(trouble) => failure(&trouble),
             crate::store::OpenError::Damaged(why) => Failure::new("DatabaseError", why),

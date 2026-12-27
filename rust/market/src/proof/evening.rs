@@ -82,7 +82,7 @@ impl Evening {
             let clock = Rc::clone(&clock);
             Rc::new(move || clock.get())
         };
-        let outside = Outside::new(Rc::clone(&now), Arc::new(files::Memory::new(|| 0.0)), |_, _, _| Err("nothing is moved here".to_owned()));
+        let outside = Outside::new(Rc::clone(&now), Arc::new(files::Memory::new(|| 0.0)));
         let database = line.get("database").filter(|database| **database != Json::Null);
         let store = match database {
             None => Store::in_memory(outside),
