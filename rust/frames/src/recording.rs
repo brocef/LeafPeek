@@ -230,16 +230,18 @@ impl Iterator for Entries {
     }
 }
 
-/// What was said about a recording later; nothing when nothing was.
+/// What was said about a recording later; nothing when nothing was. Python stops with an error of its own when the file is broken; here the recording is
+/// a damaged one, as with any other of its files.
 pub fn read_about(files: &dyn Files, path: &Path) -> Result<Object, Problem> {
     let file = path.join(ABOUT_FILE);
     if !files.exists(&file) {
         return Ok(Object::new());
     }
-    let text = read_text(&files.read(&file).map_err(Problem::with(&file))?).map_err(Problem::Value)?;
-    match Json::parse(&text).map_err(Problem::Value)? {
+    let broken = |why: String| Problem::Recording(format!("{} is not a recording: its {ABOUT_FILE} cannot be read ({why})", path.display()));
+    let text = read_text(&files.read(&file).map_err(Problem::with(&file))?).map_err(broken)?;
+    match Json::parse(&text).map_err(broken)? {
         Json::Object(about) => Ok(about),
-        other => Err(Problem::Fault(format!("{} holds {}, and no object", file.display(), other.repr()))),
+        _ => Err(broken("it is not an object".to_owned())),
     }
 }
 

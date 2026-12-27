@@ -24,7 +24,8 @@ pub fn new(frame: &str, display: &Object, drafted_by: &str) -> Object {
     label.with("covered", nothing()).with("uncertain", nothing()).with("blurred", nothing()).with("drafted_by", drafted_by).with("checked_by", Json::Null)
 }
 
-/// Every label by its picture's file, in the order of the lines. A later line for the same picture counts.
+/// Every label by its picture's file, in the order of the lines. A later line for the same picture counts. Python also ends a line at signs such as
+/// U+2028, which it writes into a label as they are, and then cannot read the file again.
 pub fn read(files: &dyn Files, recording: &Path) -> Result<Object, Problem> {
     let path = recording.join(FILE);
     let mut found = Object::new();
@@ -32,7 +33,7 @@ pub fn read(files: &dyn Files, recording: &Path) -> Result<Object, Problem> {
         return Ok(found);
     }
     let text_of_all = read_text(&files.read(&path).map_err(Problem::with(&path))?).map_err(Problem::Value)?;
-    for line in python::lines(&text_of_all).into_iter().filter(|line| !line.chars().all(python::is_space)) {
+    for line in text_of_all.split('\n').filter(|line| !line.chars().all(python::is_space)) {
         let label = Json::parse(line).map_err(Problem::Value)?;
         found.set(text(&label, "frame")?.to_owned(), label);
     }

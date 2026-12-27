@@ -17,6 +17,7 @@ pub mod problem;
 pub mod recording;
 pub mod replay;
 pub mod sampling;
+mod waiting;
 
 pub use given::{Local, Program, Tools};
 pub use problem::Problem;

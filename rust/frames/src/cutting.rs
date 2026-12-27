@@ -128,30 +128,45 @@ pub struct Listed {
     pub notes: String,
 }
 
-/// Every recording in this folder, by category and name. What is no recording, or a damaged one, is left out.
-pub fn listing(files: &dyn Files, recordings: &Path) -> Result<Vec<Listed>, Problem> {
-    let mut found = Vec::new();
+/// The recordings of a folder.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Listing {
+    /// By category and name.
+    pub found: Vec<Listed>,
+    /// By name: those with something in them that no LeafPeek writes, and what it is. Python stops at the first of them.
+    pub odd: Vec<(String, String)>,
+}
+
+/// Every recording in this folder. What is no recording, or has a line that cannot be read, is left out.
+pub fn listing(files: &dyn Files, recordings: &Path) -> Result<Listing, Problem> {
+    let mut all = Listing::default();
     for path in files.list(recordings).map_err(Problem::with(recordings))? {
         let name = name_of(&path);
         if name.starts_with('.') {
             continue; // a part that is not finished
         }
-        let entries = match read_entries(files, &path).collect::<Result<Vec<_>, _>>() {
-            Ok(entries) => entries,
-            Err(Problem::Recording(_) | Problem::Value(_)) => continue,
+        match listed(files, &path, &name) {
+            Ok(one) => all.found.extend(one),
+            Err(Problem::Recording(_) | Problem::Value(_)) => {}
+            Err(Problem::Fault(why)) => all.odd.push((name, why)),
             Err(why) => return Err(why),
-        };
-        let Some((header, body)) = entries.split_first() else { continue };
-        let said = |field: &str| header.get(field).map_or(Ok(""), |_| text(header, field)).map(str::to_owned);
-        let mut frames = 0;
-        for entry in body {
-            frames += usize::from(text(entry, "type")? == "frame");
         }
-        let seconds = body.last().map_or(Ok(0.0), |last| number(last, "t"))?;
-        found.push(Listed { category: said("category")?, name, seconds, frames, bytes: alone(files, &path)?, notes: said("notes")? });
     }
-    found.sort_by(|one, other| (&one.category, &one.name).cmp(&(&other.category, &other.name)));
-    Ok(found)
+    all.found.sort_by(|one, other| (&one.category, &one.name).cmp(&(&other.category, &other.name)));
+    Ok(all)
+}
+
+/// None for a recording with nothing in it, not even a header.
+fn listed(files: &dyn Files, path: &Path, name: &str) -> Result<Option<Listed>, Problem> {
+    let entries = read_entries(files, path).collect::<Result<Vec<_>, _>>()?;
+    let Some((header, body)) = entries.split_first() else { return Ok(None) };
+    let said = |field: &str| header.get(field).map_or(Ok(""), |_| text(header, field)).map(str::to_owned);
+    let mut frames = 0;
+    for entry in body {
+        frames += usize::from(text(entry, "type")? == "frame");
+    }
+    let seconds = body.last().map_or(Ok(0.0), |last| number(last, "t"))?;
+    Ok(Some(Listed { category: said("category")?, name: name.to_owned(), seconds, frames, bytes: alone(files, path)?, notes: said("notes")? }))
 }
 
 /// The bytes of the files at any depth in the folder that have no other name.

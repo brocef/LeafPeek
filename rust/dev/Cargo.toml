@@ -9,7 +9,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+engine.workspace = true
 files.workspace = true
+frames.workspace = true
 market = { path = "../market", package = "leafpeek-market", features = ["proof"] }
 miniz_oxide.workspace = true
 plugin.workspace = true

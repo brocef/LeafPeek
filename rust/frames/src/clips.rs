@@ -1,8 +1,7 @@
 //! Keeping the last seconds of pictures, so that a recording can start before the moment that caused it. Follows `leafpeek/frames/clips.py`.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
@@ -12,6 +11,7 @@ use system::System;
 
 use crate::keeping::{CAPTURE_NOTE, Keeper};
 use crate::recording::{Folder, Writer};
+use crate::waiting::Waiting;
 use crate::{Problem, Tools};
 
 /// Seconds before and after a moment that its recording holds.
@@ -70,8 +70,10 @@ struct Inner {
     /// The newest picture, while nobody has asked whether it shows play: the engine is reading it.
     unread: Option<Arc<Observation>>,
     writing: Option<Writing>,
-    /// The thread that wrote last, or still writes.
-    writer: Option<Arc<Stopped>>,
+    /// The thread that wrote last, or still writes, and what waits for it.
+    writer: Option<(Arc<Stopped>, Arc<Waiting>)>,
+    /// The names of the moments' recordings that were begun: one can have its name before its folder is there.
+    named: HashSet<String>,
     capturing: Vec<Arc<Stopped>>,
     failed: String,
     captured: Captured,
@@ -84,7 +86,7 @@ struct Writing {
     number: u64,
     name: String,
     /// It takes observations until None.
-    waiting: Sender<Option<Arc<Observation>>>,
+    waiting: Arc<Waiting>,
     /// The time at which it ends.
     until: f64,
     /// It takes every picture as it comes: the player asked for it.
@@ -123,7 +125,7 @@ impl Inner {
     fn record(&mut self, seen: Option<&Arc<Observation>>, time: f64) {
         let Some(writing) = &self.writing else { return };
         if let Some(seen) = seen {
-            _ = writing.waiting.send(Some(seen.clone()));
+            writing.waiting.put(Some(seen.clone()));
         }
         if time >= writing.until {
             self.finish();
@@ -132,7 +134,7 @@ impl Inner {
 
     fn finish(&mut self) {
         if let Some(writing) = self.writing.take() {
-            _ = writing.waiting.send(None);
+            writing.waiting.put(None);
         }
     }
 }
@@ -173,8 +175,13 @@ impl Clips {
     pub fn new(source: Arc<dyn FrameInput>, tools: Tools, places: Places) -> Self {
         let captured = Captured { number: 0, text: String::new(), at: f64::NEG_INFINITY };
         let (kept, capturing) = (VecDeque::new(), Vec::new());
-        let inner = Inner { in_play: None, kept, unread: None, writing: None, writer: None, capturing, failed: String::new(), captured, begun: 0 };
+        let inner = Inner { in_play: None, kept, unread: None, writing: None, writer: None, named: HashSet::new(), capturing, failed: String::new(), captured, begun: 0 };
         Self { source, before: BEFORE, after: AFTER, tools, places, inner: Arc::new(Mutex::new(inner)) }
+    }
+
+    /// With other lengths than `BEFORE` and `AFTER`.
+    pub fn lasting(self, before: f64, after: f64) -> Self {
+        Self { before, after, ..self }
     }
 
     /// A recording that LeafPeek makes by itself holds only pictures of which this says that they show play, and the times without a picture, so that
@@ -245,29 +252,49 @@ impl Clips {
             writing.until = writing.until.max(until);
             if until_closed && !writing.whole {
                 writing.whole = true;
+                writing.waiting.ask_for();
                 if let Some(unread) = &inner.unread {
-                    _ = writing.waiting.send(Some(unread.clone())); // it would only have come once it was read
+                    writing.waiting.put(Some(unread.clone())); // it would only have come once it was read
                 }
             }
             return;
         }
-        let name = format!("auto-{what}-{}", (self.tools.local)().stamp);
         // Worked out here, and not on the thread that writes, so that a change of the data folder meanwhile cannot move it
-        let path = (self.places.recordings)().join(&name);
-        let (waiting, to_write) = channel();
+        let (folder, stem) = ((self.places.recordings)(), format!("auto-{what}-{}", (self.tools.local)().stamp));
+        let name = self.free_name(&folder, &stem, &inner.named);
+        inner.named.insert(name.clone());
+        let (path, waiting) = (folder.join(&name), Arc::new(Waiting::default()));
         for kept in inner.kept.iter().filter(|kept| until_closed || !kept.left_out) {
-            _ = waiting.send(Some(kept.seen.clone()));
+            waiting.put(Some(kept.seen.clone()));
+        }
+        if until_closed {
+            waiting.ask_for();
         }
         let number = inner.begin();
-        inner.writing = Some(Writing { number, name, waiting, until: until.max(0.0), whole: until_closed, task: false });
-        self.write(inner, number, Recording { path, notes: format!("saved by itself: {what}"), task: None }, to_write);
+        inner.writing = Some(Writing { number, name, waiting: waiting.clone(), until: until.max(0.0), whole: until_closed, task: false });
+        self.write(inner, number, Recording { path, notes: format!("saved by itself: {what}"), task: None }, waiting);
+    }
+
+    /// The first name of these that nothing has: the stem, then with -2, -3 and so on. Python gives such names to captures alone, and does not save the
+    /// second of two moments with one name.
+    fn free_name(&self, folder: &Path, stem: &str, named: &HashSet<String>) -> String {
+        let numbered = (2..).map(|number: u64| format!("{stem}-{number}"));
+        let mut names = std::iter::once(stem.to_owned()).chain(numbered);
+        names.find(|name| !named.contains(name) && !self.tools.files.exists(&folder.join(name))).unwrap_or_default()
     }
 
     /// Starts the thread that writes a recording.
-    fn write(&self, inner: &mut Inner, number: u64, recording: Recording, waiting: Receiver<Option<Arc<Observation>>>) {
+    fn write(&self, inner: &mut Inner, number: u64, recording: Recording, waiting: Arc<Waiting>) {
         let (tools, shared) = (self.tools.clone(), self.inner.clone());
-        match in_background("leafpeek clip", move || recording.written(&tools, &shared, number, &waiting)) {
-            Ok(ended) => inner.writer = Some(ended),
+        let to_write = waiting.clone();
+        let name = name_of(&recording.path);
+        let write = move || {
+            recording.written(&tools, &shared, number, &to_write);
+            locked(&shared).named.remove(&name); // its folder is there now, or the name is free again
+            to_write.end();
+        };
+        match in_background("leafpeek clip", write) {
+            Ok(ended) => inner.writer = Some((ended, waiting)),
             Err(why) => {
                 inner.writing = None;
                 inner.failed = format!("no recording could be started: {why}");
@@ -292,12 +319,7 @@ impl Clips {
             return;
         };
         let (folder, stem) = ((self.places.recordings)(), format!("capture-{}", (self.tools.local)().stamp));
-        let mut name = stem.clone();
-        let mut taken = 1;
-        while self.tools.files.exists(&folder.join(&name)) {
-            taken += 1;
-            name = format!("{stem}-{taken}");
-        }
+        let name = self.free_name(&folder, &stem, &HashSet::new());
         let writer = match self.writer_at(&folder.join(&name), note, seen.time) {
             Ok(writer) => writer,
             Err(text) => {
@@ -376,11 +398,11 @@ impl Clips {
             Ok(writer) => writer,
             Err(why) => return why,
         };
-        let (waiting, to_write) = channel();
+        let waiting = Arc::new(Waiting::default());
         let (number, until) = (inner.begin(), first.time + longest);
-        _ = waiting.send(Some(first));
-        inner.writing = Some(Writing { number, name: name_of(path), waiting, until, whole: true, task: true });
-        self.write(inner, number, Recording { path: path.to_path_buf(), notes: notes.to_owned(), task: Some((told, writer)) }, to_write);
+        waiting.put(Some(first));
+        inner.writing = Some(Writing { number, name: name_of(path), waiting: waiting.clone(), until, whole: true, task: true });
+        self.write(inner, number, Recording { path: path.to_path_buf(), notes: notes.to_owned(), task: Some((told, writer)) }, waiting);
         String::new()
     }
 
@@ -394,6 +416,18 @@ impl Clips {
                 true
             }
             _ => false,
+        }
+    }
+
+    /// Waits until everything that is to be written so far is written: for tests, which then look at the files.
+    pub fn settle(&self) {
+        let (writer, capturing) = {
+            let inner = locked(&self.inner);
+            (inner.writer.clone(), inner.capturing.clone())
+        };
+        capturing.iter().for_each(|thread| while !thread.wait(PATIENCE) {});
+        if let Some((_, waiting)) = writer {
+            waiting.settle();
         }
     }
 
@@ -440,18 +474,18 @@ struct Recording {
 impl Recording {
     /// Writes what waits until None. Who asked for a task's recording is told `started` first, from this thread, so that no `failed` can reach them
     /// before it. Its `failed` does not change what the overlay shows.
-    fn written(self, tools: &Tools, shared: &Mutex<Inner>, number: u64, waiting: &Receiver<Option<Arc<Observation>>>) {
+    fn written(self, tools: &Tools, shared: &Mutex<Inner>, number: u64, waiting: &Waiting) {
         let Self { path, notes, task } = self;
         let name = name_of(&path);
         let (told, writer) = task.map_or((None, None), |(told, writer)| (Some(told), Some(writer)));
         let tell = |status: &str, text: String| told.iter().for_each(|told| told(status, &text));
         tell("started", format!("recording {name}"));
-        let next = || waiting.recv().ok().flatten();
-        let Some(first) = next() else {
+        let Some(first) = waiting.take() else {
             tools.log.info(&format!("the recording {name} was not made: it would have held no picture of play"));
             return;
         };
         let writer = writer.map_or_else(|| Writer::new(tools, &path, &notes, Some(first.time), Folder::New), Ok);
+        let ours = !writer.as_ref().is_err_and(Problem::is_exists);
         let fill = |writer: &mut Writer| {
             let mut going = Some(first);
             while let Some(seen) = going {
@@ -459,7 +493,7 @@ impl Recording {
                     Look::Picture(picture) => picture_into(writer, picture, seen.time)?,
                     Look::Nothing { reason, .. } => writer.capture_failure(*reason, "", Some(seen.time))?,
                 }
-                going = next();
+                going = waiting.take();
             }
             Ok(())
         };
@@ -471,17 +505,20 @@ impl Recording {
             Err(why) => {
                 tools.log.error(&format!("the recording {name} could not be written: {why}"));
                 let text = format!("{name} could not be written: {why}");
+                if ours && told.is_none() && !waiting.is_asked_for() {
+                    // As a capture does it. Python leaves the half-made folder. What the player or a task asked for is kept, as far as it goes
+                    _ = tools.files.remove_all(&path);
+                }
                 {
                     let mut inner = locked(shared);
                     if told.is_none() {
                         inner.failed.clone_from(&text);
                     }
-                    if inner.writing.as_ref().is_some_and(|writing| writing.number == number) {
-                        inner.writing = None; // else its pictures would pile up in memory, and no moment could be recorded again
-                    }
+                    // Else its pictures would pile up in memory, and no moment could be recorded again
+                    _ = inner.writing.take_if(|writing| writing.number == number);
                 }
                 if told.is_some() {
-                    // What was written before is kept, as a moment's is, so its folder is named for whoever looks at the task's results
+                    // What was written before is kept, so its folder is named for whoever looks at the task's results
                     let place = path.display();
                     tools.log.warning(&format!("the task recording {name} failed part way; what was written before is kept in {place}"));
                 }
@@ -548,7 +585,7 @@ impl FrameInput for Clips {
         let threads = {
             let mut inner = locked(&self.inner);
             inner.finish();
-            inner.writer.iter().chain(&inner.capturing).cloned().collect::<Vec<_>>()
+            inner.writer.iter().map(|(thread, _)| thread).chain(&inner.capturing).cloned().collect::<Vec<_>>()
         };
         self.source.close();
         for thread in threads {

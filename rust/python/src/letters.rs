@@ -64,21 +64,6 @@ pub fn words(text: &str) -> impl Iterator<Item = &str> {
     text.split(is_space).filter(|word| !word.is_empty())
 }
 
-/// `text.splitlines()`: Python ends a line at more signs than a file does, such as U+2028.
-pub fn lines(text: &str) -> Vec<&str> {
-    let ends = ['\n', '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}'];
-    let (mut found, mut rest) = (Vec::new(), text);
-    while let Some(end) = rest.find(ends) {
-        let (line, after) = rest.split_at(end);
-        found.push(line);
-        rest = after.strip_prefix("\r\n").or_else(|| after.strip_prefix(ends)).unwrap_or_default();
-    }
-    if !rest.is_empty() {
-        found.push(rest);
-    }
-    found
-}
-
 /// `len`: how many letters a text has.
 pub fn count(text: &str) -> usize {
     text.chars().count()

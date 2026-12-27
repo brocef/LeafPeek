@@ -92,10 +92,10 @@ fn dotted(name: &str) -> Option<&str> {
 }
 
 /// Captures by the time in their name, and of one second by their number: by how many digits it has first, since it can be longer than any number of Rust.
-type CaptureKey = (u64, usize, String);
+pub type CaptureKey = (u64, usize, String);
 
 /// None for a name that LeafPeek gives no capture: the numbers begin with 2, and have no zero in front.
-fn capture_key(name: &str) -> Option<CaptureKey> {
+pub fn capture_key(name: &str) -> Option<CaptureKey> {
     let (day, time, number) = capture_parts(name)?;
     let number = match number {
         None => "1",

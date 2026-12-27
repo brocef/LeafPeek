@@ -23,7 +23,8 @@ use crate::{Problem, pictures};
 /// A side or a place in a picture.
 fn pixels(entry: &Json, name: &str) -> Result<usize, Problem> {
     let found = field(entry, name)?;
-    found.whole().and_then(|found| usize::try_from(found).ok()).ok_or_else(|| Problem::Fault(format!("'{name}' is {}, and no whole number from 0", found.repr())))
+    let whole = found.whole().ok_or_else(|| Problem::Fault(format!("'{name}' is {}, and no whole number", found.repr())))?;
+    usize::try_from(whole).map_err(|_| Problem::Value(format!("'{name}' is {whole}, which is less than 0")))
 }
 
 fn drawing_of(entry: &Json) -> Result<Size, Problem> {
@@ -126,6 +127,7 @@ struct Going {
     window: Option<GameWindow>,
     lost: bool,
     started: Option<f64>,
+    broken: Option<Arc<Problem>>,
 }
 
 impl Replay {
@@ -138,6 +140,11 @@ impl Replay {
         Ok(Self { files, path: path.to_path_buf(), pace, entries, going: Mutex::default() })
     }
 
+    /// Why the last picture asked for could not be read, when the recording itself is broken there and it is not a failure that was recorded.
+    pub fn broken(&self) -> Option<Arc<Problem>> {
+        self.going.lock().unwrap_or_else(PoisonError::into_inner).broken.clone()
+    }
+
     /// Takes in what the recording says of the window before its next picture or failure.
     fn advanced(&self) -> io::Result<MutexGuard<'_, Going>> {
         let mut going = self.going.lock().unwrap_or_else(PoisonError::into_inner);
@@ -145,8 +152,8 @@ impl Replay {
             match kind(entry) {
                 "window_found" => (going.window, going.lost) = (Some(window_of(entry, "", "").map_err(io::Error::other)?), false),
                 "window_lost" => going.lost = true,
-                "note" | "step" | "step_end" => {}
-                _ => break,
+                "frame" | "capture_failure" => break,
+                _ => {} // a note, a step, or a kind that a later version wrote, at which Python stops with an error
             }
             going.next += 1;
         }
@@ -155,13 +162,22 @@ impl Replay {
 
     fn taken(&self, window: &GameWindow) -> Result<Frame, CaptureFailure> {
         let failed = |why: String| CaptureFailure::new(CaptureReason::Failed, why);
-        let broken = |why: Problem| failed(why.to_string());
         let mut going = self.advanced().map_err(|error| failed(error.to_string()))?;
+        going.broken = None;
         let Some(entry) = self.entries.get(going.next).filter(|_| !going.lost) else {
             return Err(CaptureFailure::new(CaptureReason::WindowGone, if going.lost { "" } else { "end of the recording" }));
         };
         going.next += 1;
-        let time = number(entry, "t").map_err(broken)?;
+        self.given(entry, &mut going, window).unwrap_or_else(|why| {
+            let told = failed(why.to_string());
+            going.broken = Some(Arc::new(why));
+            Err(told)
+        })
+    }
+
+    /// What this entry gives: a picture, or the failure that was recorded. The outer error is a recording that is broken there.
+    fn given(&self, entry: &Json, going: &mut Going, window: &GameWindow) -> Result<Result<Frame, CaptureFailure>, Problem> {
+        let time = number(entry, "t")?;
         if let Some(pace) = &self.pace {
             let now = (pace.clock)();
             let wait = *going.started.get_or_insert(now - time) + time - now;
@@ -170,10 +186,10 @@ impl Replay {
             }
         }
         if kind(entry) == "capture_failure" {
-            return Err(CaptureFailure::new(reason_of(entry).map_err(broken)?, entry.get("detail").and_then(Json::text).unwrap_or_default()));
+            return Ok(Err(CaptureFailure::new(reason_of(entry)?, entry.get("detail").and_then(Json::text).unwrap_or_default())));
         }
-        let window = window_of(entry, &window.owner, &window.title).map_err(broken)?;
-        Frame::new(load_pixels(&*self.files, &self.path, entry).map_err(broken)?, time, window).map_err(|why| failed(why.to_string()))
+        let window = window_of(entry, &window.owner, &window.title)?;
+        Frame::new(load_pixels(&*self.files, &self.path, entry)?, time, window).map(Ok).map_err(|why| Problem::Value(why.to_string()))
     }
 }
 
