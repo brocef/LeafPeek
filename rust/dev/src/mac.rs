@@ -247,6 +247,21 @@ fn shape(value: &Value) -> Option<Shape> {
     })
 }
 
+/// A shape at the same place, with everything else as it is when nothing is given.
+fn with_defaults(shape: &Shape) -> Shape {
+    match shape {
+        Shape::Outline(one) => Outline::new(one.x, one.y, one.width, one.height).into(),
+        Shape::Line(one) => Line::new(one.x1, one.y1, one.x2, one.y2).into(),
+        Shape::Text(one) => Text::new(one.x, one.y, one.text.clone()).into(),
+        Shape::RoundedBox(one) => RoundedBox::new(one.x, one.y, one.width, one.height).into(),
+        Shape::Dot(one) => Dot::new(one.x, one.y, one.diameter).into(),
+        Shape::Picture(one) => Picture::new(one.x, one.y, one.width, one.height, one.pixels.clone()).into(),
+        Shape::Button(one) => Button::new(one.x, one.y, one.width, one.height, one.text.clone(), one.action.clone()).into(),
+        Shape::Dialog(one) => Dialog::new(one.x, one.y, one.width, one.height, Vec::new()).into(),
+        Shape::ScrollArea(_) => shape.clone(),
+    }
+}
+
 /// Whether letters are drawn.
 fn has_text(value: &Value) -> bool {
     match value {
@@ -371,6 +386,10 @@ fn answer(function: &str, given: &Value) -> Option<Value> {
             Array::from_pixels(&picture.at(whole(given, "columns")?, whole(given, "rows")?)).written()
         }
         "colour" => json!(text_of(given, "text")?.parse::<Colour>().is_ok()),
+        "defaults" => {
+            let shape = shape(given.get("shape")?)?;
+            json!(with_defaults(&shape) == shape)
+        }
         "check" => json!(shape(given.get("shape")?)?.check().is_ok()),
         "drawn" => return drawn(given),
         "text_widths" => return text_widths(given),

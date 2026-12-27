@@ -74,8 +74,8 @@ def windows_cases() -> Iterator[Case]:
     game = entry(5, 0, 0, onscreen=True, pid=50)
     changes = [{}, {"pid": 7}, {"pid": 50}, {"pid": None}, {"alpha": 0.0}, {"alpha": 0.01}, {"alpha": None}, {"layer": 1000}, {"layer": 1001}, {"layer": 2147483630}, {"layer": -5}]
     changes += [{"layer": layer, "x": 0, "y": 0, "width": 1366, "height": height} for layer in (23, 24, 25, 26) for height in (30, 40, 40.5, 41)]
-    changes += [{"x": x, "y": 0, "width": 900, "height": 800} for x in (1357, 1358, 1358.5, 1359, 1366, -892, -892.5, -893)]
-    changes += [{"x": 0, "y": y, "width": 900, "height": 100} for y in (787, 788, 788.5, 789, -91, -92, -92.5)]
+    changes += [{"x": x, "y": 0, "width": 900, "height": 800} for x in (1357, 1358, 1358.1, 1358.5, 1359, 1366, -892, -892.5, -893)]
+    changes += [{"x": 0, "y": y, "width": 900, "height": 100} for y in (787, 788, 788.1, 788.5, 789, -91, -92, -92.5)]
     changes += [{"x": 5, "y": 5, "width": 1, "height": 1}, {"x": 5, "y": 5, "width": 8, "height": 8}, {"x": 5, "y": 5, "width": 8, "height": 7.5}, {"bounds": False}]
     above = [entry(9, **{"x": 300, "y": 200, "width": 900, "height": 800, "owner": "Finder", "pid": 60, "alpha": 1.0, "layer": 0, **change}) for change in changes]
     for others in ([], *([one] for one in above), [above[1], above[2], above[4]], [above[1], above[0]]):
@@ -84,7 +84,7 @@ def windows_cases() -> Iterator[Case]:
     yield "is_covered", {"game": nameless, "above": [above[3]], "own": 7}, windows.is_covered(nameless, [above[3]], own=7)
 
     for screens in ([(0, 0, 1800, 1169, 2)], [(0, 0, 1800, 1169, 2), (1920, 1169, 1920, 1080, 1), (-1920, 89, 1920, 1080, 1)], []):
-        for x, y in ((0, 0), (1116, 0), (1117, 0), (1118, 0), (-684, 0), (-683, 0), (0, 784), (0, 785), (0, 786), (2000, -900), (9000, 0)):
+        for x, y in ((0, 0), (1116, 0), (1117, 0), (1118, 0), (-684, 0), (-683, 0), (0, 784), (0, 785), (0, 786), (0, -383), (0, -384), (0, -385), (2000, -900), (9000, 0)):
             window = GameWindow(1, OWNER, "", Rect(x, y, 1366, 768), Size(1366, 768))
             yield "backing_scale", {"window": window, "screens": screens}, _backing_scale(window, screens)
     for across, drawing in ((1366.0, 1366), (1000.0, 1366), (10.0, 0), (2732.0, 1366)):
@@ -141,6 +141,13 @@ def captured(game: np.ndarray, across: int, down: int) -> np.ndarray:
     return shifted
 
 
+def _only_sampled_lines() -> np.ndarray:
+    """Only each sixteenth row and column is asked where the blocks start. In this picture these say something else than all others."""
+    one, other = captured(noise(24, 24), 1, 1), captured(noise(24, 24), 0, 0)
+    one[::16], one[:, ::16] = other[::16], other[:, ::16]
+    return one
+
+
 def image(raw: bytes, height: int, width: int, per_row: int, bits: int, info: int) -> Any:
     """A picture of Core Graphics, in memory."""
     import Quartz
@@ -166,6 +173,7 @@ def capture_cases() -> Iterator[Case]:
             yield "scale_at", {"bounds": bounds, "screens": screens}, capture.scale_at(bounds, screens)
 
     pictures = [captured(noise(18, 21), *late) for late in ((0, 0), (1, 1), (1, 0), (0, 1))] + [np.zeros((12, 16, 3), np.uint8), noise(7, 5), noise(1, 1), noise(2, 1), noise(1, 2), noise(33, 34)]
+    pictures.append(_only_sampled_lines())
     pictures.append(np.arange(4 * 5 * 3, dtype=np.uint8).reshape(4, 5, 3))  # no neighbours are equal
     for pixels, scale in itertools.product(pictures, (1, 2, 3)):
         yield "game_pixels", {"pixels": pixels, "scale": scale}, np.ascontiguousarray(capture.game_pixels(pixels, scale))
@@ -270,6 +278,10 @@ def words_cases() -> Iterator[Case]:
             yield "picture_at", {"pixels": picture, "columns": columns, "rows": rows}, Picture(0, 0, 1, 1, picture).at(columns, rows)
     for text in ("#00ff00", "#ABCDEF", "#abcde", "#abcdeff", "abcdef0", "#abcdeg", "", "#", "#+12345", "#ａbcdef", " #abcdef", "#abcdef\n"):
         yield "colour", {"text": text}, _accepted(lambda: Text(0, 0, "", text))  # noqa: B023 - called at once
+    for kind, given in ((Box, dict(x=1, y=2, width=3, height=4)), (Line, dict(x1=1, y1=2, x2=3, y2=4)), (Text, dict(x=1, y=2, text="a")), (RoundedBox, dict(x=1, y=2, width=3, height=4)),
+                        (Dot, dict(x=1, y=2, diameter=3)), (Picture, dict(x=1, y=2, width=3, height=4, pixels=odd)), (Button, dict(x=1, y=2, width=3, height=4, text="a", action=None)),
+                        (Dialog, dict(x=1, y=2, width=3, height=4))):
+        yield "defaults", {"shape": shape_of((kind, given))}, True  # what a shape has when nothing else is given
     for make in refused():
         yield "check", {"shape": shape_of(make)}, _accepted(lambda: make[0](**make[1]))  # noqa: B023 - called at once
 
@@ -299,7 +311,7 @@ def refused() -> list[tuple[type, dict[str, Any]]]:
     box, across, dot = {"x": 0, "y": 0, "width": 5, "height": 5}, {"x1": 0, "y1": 0, "x2": 5, "y2": 5}, {"x": 0, "y": 0, "diameter": 5}
     words, icon = {"x": 0, "y": 0, "text": "a"}, {**box, "pixels": np.zeros((2, 2, 4), np.uint8)}
     found = [(Box, box | {"width": below}), (Box, box | {"thickness": 0}), (Box, box | {"thickness": below}), (Box, box | {"dash": below}), (Box, box | {"opacity": 1.001}),
-             (Box, box | {"opacity": below}), (Box, box | {"opacity": nan}), (Box, box | {"dash": nan}), (Line, across), (Line, across | {"dash": below}), (Line, across | {"thickness": below}),
+             (Box, box | {"opacity": below}), (Box, box | {"opacity": nan}), (Box, box | {"opacity": 0}), (Box, box | {"opacity": 0.02}), (Box, box | {"dash": nan}), (Line, across), (Line, across | {"dash": below}), (Line, across | {"thickness": below}),
              (Line, across | {"opacity": 2}), (Text, words), (Text, words | {"weight": 99}), (Text, words | {"weight": 100}), (Text, words | {"weight": 900}), (Text, words | {"weight": 901}),
              (Text, words | {"line": below}), (Text, words | {"size": below}), (Text, words | {"opacity": 1.5}), (RoundedBox, box), (RoundedBox, box | {"border_opacity": 1.1}), (Dot, dot),
              (Dot, dot | {"diameter": below}), (Dot, dot | {"ring_width": below}), (Dot, dot | {"opacity": below}), (Picture, icon), (Picture, icon | {"width": below}),
@@ -362,18 +374,20 @@ def drawings() -> Iterator[tuple[str, Any, int, int, float, int]]:
     red, blue = "#c03020", "#2050f0"
     alone: list[Any] = [
         Box(5, 6, 30, 20), Box(5.25, 6.5, 30.3, 20.7, red, opacity=0.4), Box(5, 6, 0, 0), Box(-5, -5, 100, 20),
-        *(Box(5, 6, 30, 20, blue, thickness, dash) for thickness, dash in ((1, 0), (2, 0), (1.5, 0), (3, 0), (0, 0), (0.4, 0), (None, 3), (2, 4), (1.5, 2.5))),
+        *(Box(5, 6, 30, 20, blue, thickness, dash) for thickness, dash in ((1, 0), (2, 0), (1.5, 0), (3, 0), (0, 0), (0.4, 0), (1.49, 0), (2.49, 0), (0.98, 0), (None, 3), (2, 4), (1.5, 2.5))),
         Line(3, 4, 40, 4), Line(3, 4, 40, 30, red, opacity=0.5), *(Line(3, 10, 45, 10, red, thickness, dash) for thickness, dash in ((1, 0), (2, 0), (2.5, 0), (None, 3), (3, 2), (0, 3))),
         Line(3, 4, 40, 30, blue, 2, 5, 0.7), Line(9, 9, 9, 9, blue, 2),
         RoundedBox(4, 5, 40, 20, red), RoundedBox(4, 5, 40, 20, red, 0.4, 10, 2), RoundedBox(4, 5, 40, 20, red, 1, 10, 2, "#ffffff", 1), RoundedBox(4, 5, 40, 20, None, 1, 10, 2, "#ffffff", 1.5, 0.6),
         RoundedBox(4, 5, 40, 20, red, 1, 100, 100, blue, 2), RoundedBox(4, 5, 40, 20, red, 1, 6, 0, blue, 50), RoundedBox(4, 5, 40, 20, red, 0, 6, 0, blue, 0), RoundedBox(4, 5, 40, 20, red, 1, 1, 1, blue, 4),
-        RoundedBox(4, 5, 0, 20, red), RoundedBox(4, 5, 40, 0, red), RoundedBox(4.3, 5.7, 20.2, 11.1, red, 0.9, 3.3, 1.1, blue, 0.7, 0.9), RoundedBox(4, 5, 40, 20, red, 1, 3, 3, blue, 1, 0),
+        RoundedBox(4, 5, 0, 20, red), RoundedBox(4, 5, 40, 0, red), *(RoundedBox(4, 5, 40, 20, **{"fill": red, "border": blue, "large": 4, "small": 2, **few}) for few in ({"opacity": 0.02}, {"border_width": 0.02}, {"border_opacity": 0.02}, {"large": 0.02}, {"small": 0.52})),
+        RoundedBox(4, 5, 0.03, 20, red), RoundedBox(4, 5, 40, 0.03, red), RoundedBox(4.3, 5.7, 20.2, 11.1, red, 0.9, 3.3, 1.1, blue, 0.7, 0.9), RoundedBox(4, 5, 40, 20, red, 1, 3, 3, blue, 1, 0),
         Dot(20, 20, 7, red), Dot(20, 20, 7, None, 1, "#ffffff", 1.5), Dot(20.5, 20.25, 7.5, "#000000", 0.6, "#ffffff", 1.5), Dot(20, 20, 0, red), Dot(20, 20, 7, red, 0), Dot(20, 20, 7), Dot(20, 20, 6, red, 1, blue, 9),
         Dot(20, 20, 6, red, 1, blue, 0),
+        Dot(20, 20, 7, red, 0.02), Dot(20, 20, 0.06, red), Dot(20, 20, 6, red, 1, blue, 0.02), Picture(4, 5, 32, 32, icon, 0.02), Picture(4.49, 5.49, 20, 20, icon), Picture(4.33, 5.33, 20.16, 20.16, icon),
         Picture(4, 5, 32, 32, icon), Picture(4, 5, 20, 20, icon), Picture(4.4, 5.6, 20, 20, icon, 0.4), Picture(5, 5, 0.2, 10, icon), Picture(5, 5, 0, 10, icon), Picture(5, 5, 9, 9, icon, 0), Picture(40, 30, 32, 32, icon),
         Text(4, 4, "0%", "#000000", 20, background="#ffffff"), Text(4, 4, "0%", "#000000", 20), Text(4, 4, "Ag 12,345"), Text(50, 4, "right", red, 12, True), Text(4, 4, ""),
         Text(4, 4, "ab", red, 14, opacity=0.5), Text(4, 4, "ab", red, 14, opacity=0.5, background="#ffffff"), Text(4, 4, "ab", red, 14, line=20), Text(4, 4, "ab", red, 14, line=20, background="#ffffff", opacity=0.8),
-        Text(50, 4, "ab", red, 14, True, line=9), Text(4, 4, "ab", red, 14, backed=False), Text(4, 4, "메이플 枫 ✓▲", red, 13, face="system"), Text(4, 4, "a\nb", red, 10), Text(4, 4, "👍 é", red, 13),
+        Text(50, 4, "ab", red, 14, True, line=9), Text(4, 4, "ab", red, 10, line=40), Text(4, 4, "ab", red, 10, line=36, backed=False), Text(4, 4, "ab", red, 14, line=0.02), Text(4, 4, "ab", red, 14, backed=False), Text(4, 4, "메이플 枫 ✓▲", red, 13, face="system"), Text(4, 4, "a\nb", red, 10), Text(4, 4, "👍 é", red, 13),
         *(Text(4.5, 4.25, "Wx 1,0", red, 13, face=face, weight=weight, backed=False, line=18) for face in ("system", "mono") for weight in (100, 499, 500, 599, 600, 650, 699, 700, 900)),
         Text(4, 4, "medium", red, 13, face="mono", weight=500, line=0, opacity=0.999), Text(4, 4, "tiny", red, 0.5),
     ]
@@ -393,6 +407,9 @@ def drawings() -> Iterator[tuple[str, Any, int, int, float, int]]:
                Button(**given, text="Ab", face="mono", weight=700), Button(**given, text="Stop", drawn=drawn), Button(**given, text="", drawn=(RoundedBox(300, 200, 60, 20),)), None]
     for button, (scale, per_point) in itertools.product(buttons, ((1.0, 1), (1.5, 1), (1.0, 2))):
         yield "button", button, round(60 * scale), round(20 * scale), scale, per_point
+    tall = {**given, "height": 60}
+    for button in (Button(**tall, text="Stop"), Button(**tall, text="Stop", detail="on")):
+        yield "button", button, 60, 60, 1.0, 1
     contents = (Button(**given, text="not drawn here"), Text(305, 230, "Plugins", "#ffffff", 12), Dot(350, 230, 9, "#40ff80"), Box(310, 210, 30, 10), Line(300, 200, 400, 260))
     for framed, (scale, per_point) in itertools.product((True, False), ((1.0, 1), (1.5, 1), (1.0, 2))):
         yield "dialog", Dialog(300, 200, 100, 60, contents, framed), round(100 * scale), round(60 * scale), scale, per_point
