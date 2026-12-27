@@ -30,6 +30,13 @@ pub struct Around {
     pub log: Log,
 }
 
+impl Around {
+    /// The same for another part of LeafPeek, by whose name the log tells its lines.
+    pub fn of(self, part: &'static str) -> Self {
+        Self { log: self.log.of(part), ..self }
+    }
+}
+
 /// The fingerprint that a picture's key in the list stands for. The list allows keys of any length; one of another than LeafPeek's stands for none.
 fn fingerprint_of(key: &str) -> Option<Fingerprint> {
     u64::from_str_radix(key, 16).ok().filter(|_| key.len() == 16).map(Fingerprint)
@@ -158,7 +165,7 @@ impl SeenItems {
     pub fn new(folder: &Path, around: Around) -> io::Result<Self> {
         let mut found = Self {
             folder: folder.to_owned(),
-            around,
+            around: around.of("tables.seen"),
             names: Object::new(),
             pictures: Vec::new(),
             place: HashMap::new(),
@@ -432,7 +439,7 @@ pub struct LearnedPictures {
 
 impl LearnedPictures {
     pub fn new(folder: &Path, around: Around) -> Self {
-        Self { folder: folder.to_owned(), around, read: None, art: HashMap::new(), told: false, held: Vec::new(), doubted: BTreeSet::new() }
+        Self { folder: folder.to_owned(), around: around.of("tables.seen"), read: None, art: HashMap::new(), told: false, held: Vec::new(), doubted: BTreeSet::new() }
     }
 
     /// The name of a picture held, or None when it has none (nobody named it yet, or two items share it).
