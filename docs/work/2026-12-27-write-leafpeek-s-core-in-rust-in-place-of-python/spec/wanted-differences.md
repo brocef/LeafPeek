@@ -15,3 +15,9 @@ The owner sees this list before the switch. Everything that is not here is a fau
 | A broken `about.json`, or a byte in it that is not UTF-8 | Python's own error | "not a recording", as for other broken ones | A fault in Python. Book `recordings` |
 | Two moments of the same name in one second | The second is not saved | Both are saved, the second under a name of its own | A fault in Python. Book `recordings` |
 | A moment's recording that fails on a full disk | Its half-made folder stays | It is cleaned away, as captures do | A fault in Python. Book `recordings` |
+| A settings file or `plugin.yaml` with a tag other than `!!str`, `!!int`, `!!float`, `!!bool` and `!!null`: `!!set`, `!!binary`, `!!timestamp`, or a single `!` | It is read | It is a broken file, and the player is told the line | No file of LeafPeek has one, and nobody writes one into a setting. Tool `answers_host_plugins.py`, class `NotRead` |
+| The same with the name `<<` without quotes (one mapping taken into another) | It is read | It is a broken file, and the player is told the line | As above |
+| The same with a line that begins with `%TAG` | It is read | It is a broken file, and the player is told the line | As above. `%YAML 1.1` is read |
+| `!!int` before digits of another script, or before sixtieths with a sign or of ten digits (`"1:-5"`) | It is read | It is a broken file | Only Python's own `int` takes them for a number |
+| Half an emoji in a settings file (`"\ud83d"` without its other half) | It is kept, and the file cannot be written again | It becomes U+FFFD | No text in Rust holds half a letter. A whole pair becomes its emoji |
+| Lists nested 481 to about 490 deep in a settings file | They are read | It is a broken file | Python's own limit hangs on how deep it stands in its work |
