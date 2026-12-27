@@ -8,6 +8,8 @@ pub mod later;
 pub mod names;
 pub mod ordered;
 pub mod pictures;
+#[cfg(feature = "proof")]
+pub mod proof;
 pub mod rows;
 pub mod slot_sales;
 pub mod small;
