@@ -10,7 +10,7 @@ pub struct Area {
 }
 
 /// A picture of `N` values for each pixel, row by row. Colours are blue, green, red, as OpenCV has them.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Pixels<const N: usize = 3> {
     height: usize,
     width: usize,
@@ -31,6 +31,15 @@ impl<const N: usize> Pixels<N> {
     /// None when the number of values does not fit the size.
     pub fn new(height: usize, width: usize, values: Vec<[u8; N]>) -> Option<Self> {
         (height.checked_mul(width)? == values.len()).then_some(Self { height, width, values })
+    }
+
+    /// A picture whose rows are written one after the other: `write` gets the number of a row and the row, all 0. So it always has its size, and nothing can fail.
+    pub fn by_rows(height: usize, width: usize, mut write: impl FnMut(usize, &mut [[u8; N]])) -> Self {
+        let mut values = vec![[0; N]; height * width];
+        if width > 0 {
+            values.chunks_exact_mut(width).enumerate().for_each(|(row, into)| write(row, into));
+        }
+        Self { height, width, values }
     }
 
     pub fn height(&self) -> usize {
@@ -105,5 +114,8 @@ mod tests {
         assert_eq!((cut.pixel(0, 2), cut.row(1).len()), (None, 0));
         assert_eq!(cut.copied(), Pixels { height: 1, width: 2, values: vec![[12], [13]] });
         assert_eq!(Pixels::<3>::new(2, 2, vec![[0; 3]; 3]), None);
+        let written = Pixels::<1>::by_rows(2, 2, |row, into| into.iter_mut().enumerate().for_each(|(column, value)| *value = [(10 * row + column) as u8]));
+        assert_eq!(Some(written), Pixels::<1>::new(2, 2, vec![[0], [1], [10], [11]]));
+        assert_eq!(Pixels::<1>::by_rows(3, 0, |_, _| ()).height(), 3);
     }
 }
