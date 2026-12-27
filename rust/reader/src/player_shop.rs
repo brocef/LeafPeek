@@ -656,6 +656,21 @@ fn covered_price(before: View<1>, last: usize, context: &Context) -> Result<Opti
     Ok(None)
 }
 
+/// The name that this row of the window shows, with its capital I's put back, or None where there is none or it does not read. `window`: the shop's own part of the
+/// game's own picture. For learning letters. Follows `_row_line`, and what `_row_text` of `descriptions.py` gives it.
+pub(crate) fn name_in_row(window: View, row: usize, context: &Context) -> Result<Option<String>, Fault> {
+    let line = window.cut(Area { top: NAME_TOP + row * PITCH, left: TEXT_X, height: LINE, width: TEXT_WIDTH });
+    let look = if any(within(line, SOLD.1, 0).view()) { SOLD } else { FOR_SALE };
+    Ok(row_text(line, look, false, context)?.filter(|name| !name.is_empty()).and_then(|name| item_name(&name, None)))
+}
+
+/// Which of the window's rows holds this point, counted from the window's corner.
+pub(crate) fn row_at((x, y): (i64, i64)) -> Option<usize> {
+    let (left, top, width, height) = ROW_PLACE;
+    let (across, down) = (usize::try_from(x).ok()?.checked_sub(left)?, usize::try_from(y).ok()?.checked_sub(top)?);
+    (across < width && down % PITCH < height && down / PITCH < ROWS).then_some(down / PITCH)
+}
+
 /// A row's two lines as `row_text` gives them, a price without its covered end, and whether it is drawn as sold. Follows `_Texts`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Texts {
