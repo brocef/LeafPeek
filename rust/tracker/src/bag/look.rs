@@ -121,7 +121,8 @@ impl Bag {
     /// What is remembered of a covered place ends when a stack may have been moved, and for an item whose count changed. Follows `_forget_covered`.
     fn forget_covered(&mut self, time: f64, changes: &[(Place, Place)]) {
         let moved = changes.iter().any(|(old, new)| !(same(old, new) && fewer(old, new) <= 0));
-        let touched: BTreeSet<&Name> = changes.iter().flat_map(|(old, new)| [old, new]).filter_map(|place| if let Place::Thing(thing) = place { Some(&thing.name) } else { None }).collect();
+        let touched: BTreeSet<&Name> =
+            changes.iter().flat_map(|(old, new)| [old, new]).filter_map(|place| if let Place::Thing(thing) = place { Some(&thing.name) } else { None }).collect();
         for held in &mut self.places {
             let covered = held.as_ref().is_some_and(|placed| placed.at != time && (moved || matches!(&placed.what, Place::Thing(thing) if touched.contains(&thing.name))));
             if covered {

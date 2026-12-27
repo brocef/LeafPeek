@@ -48,7 +48,8 @@ impl Bag {
                 sight.before = stretch.sights.iter().filter(|(one, _)| *one != part).map(|(_, other)| other.looks.clone()).collect();
             }
         }
-        let (left, others) = std::mem::take(&mut self.left).into_iter().partition(|left| left.part == part && places.get(left.place).is_some_and(|placed| placed.at >= left.gone.at));
+        let (left, others) =
+            std::mem::take(&mut self.left).into_iter().partition(|left| left.part == part && places.get(left.place).is_some_and(|placed| placed.at >= left.gone.at));
         self.left = others;
         let left: Vec<(Name, Gone)> = Vec::into_iter(left).map(|left| (left.name, left.gone)).collect();
         let had_unnamed = sight.places.iter().any(|placed| placed.what == Place::Unnamed);
@@ -68,7 +69,8 @@ impl Bag {
         // A thing without a name that left its place can be any that came. A piece of equipment was taken off when the tab was in sight all the time
         // and nobody told of it, and swapped when another one went.
         let count_now = |name: &Name| now.get(name).copied().unwrap_or_default();
-        let unsure = changed.iter().any(|(old, _)| *old == Place::Unnamed) && changed.iter().any(|(old, new)| *new == Place::Empty || matches!(old, Place::Thing(_)) && *new != Place::Unnamed)
+        let unsure = changed.iter().any(|(old, _)| *old == Place::Unnamed)
+            && changed.iter().any(|(old, new)| *new == Place::Empty || matches!(old, Place::Thing(_)) && *new != Place::Unnamed)
             || self.tab == "equip" && (sight.opening == self.openings || sight.looks.newest.iter().any(|(name, look)| count_now(name) < look.count));
         let mut every: BTreeSet<Name> = now.keys().chain(sight.looks.newest.keys()).cloned().collect();
         if !sight.settled {

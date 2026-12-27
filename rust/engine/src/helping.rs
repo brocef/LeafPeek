@@ -3,6 +3,8 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+use picture::LetterSet;
+
 use crate::event::{Data, Event, Snapshot};
 use crate::log::Log;
 use crate::state::GameState;
@@ -10,11 +12,24 @@ use crate::state::GameState;
 /// Takes an event that a helper makes: its kind, which must be among those the helper produces, and what it tells.
 pub type Emit<'a> = dyn FnMut(&'static str, Data) + 'a;
 
+/// One observation, as a helper sees it. Python hides the last two in variables of the running thread (`font_set()`, `from_browser()`).
+#[derive(Clone, Copy)]
+pub struct Now<'a> {
+    /// Its events, and after them those of the required helpers.
+    pub events: &'a [Event],
+    /// The current values.
+    pub state: &'a Snapshot,
+    /// Whose letters the picture was read with.
+    pub letters: LetterSet,
+    /// The picture came through a browser's screen sharing.
+    pub browser: bool,
+}
+
 /// One helper at work for one stream of pictures.
 pub trait Helper: Send {
-    /// Called for every observation, with its events (those of the required helpers included, after them) and the current values. Must be quick.
+    /// Called for every observation. Must be quick.
     /// The error is told once, and the other helpers go on.
-    fn on_observation(&mut self, events: &[Event], state: &Snapshot, emit: &mut Emit) -> Result<(), String>;
+    fn on_observation(&mut self, now: &Now, emit: &mut Emit) -> Result<(), String>;
 }
 
 /// What a helper is, before it runs.
@@ -44,7 +59,7 @@ impl Running {
     }
 
     /// The helpers' events for an observation with these events.
-    pub fn run(&mut self, game: &mut GameState, time: f64, events: &[Event]) -> Vec<Event> {
+    pub fn run(&mut self, game: &mut GameState, time: f64, events: &[Event], letters: LetterSet, browser: bool) -> Vec<Event> {
         let state = game.snapshot();
         let mut made: Vec<(&'static str, Vec<Event>)> = Vec::new();
         for (kind, helper) in &mut self.helpers {
@@ -58,7 +73,8 @@ impl Running {
                 Some((_, frequent)) => own.push(game.make(its, time, *frequent, data)),
                 None => unknown = Some(its),
             };
-            let done = catch_unwind(AssertUnwindSafe(|| helper.on_observation(&seen, &state, &mut emit))).unwrap_or_else(|_| Err("it broke off".to_owned()));
+            let done = catch_unwind(AssertUnwindSafe(|| helper.on_observation(&Now { events: &seen, state: &state, letters, browser }, &mut emit)))
+                .unwrap_or_else(|_| Err("it broke off".to_owned()));
             let done = done.and_then(|()| unknown.map_or(Ok(()), |its| Err(format!("it does not say that it makes events of the kind {its}"))));
             if let Err(why) = done
                 && !self.failed.contains(&kind.name)
