@@ -12,9 +12,10 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use engine::view::Looked;
 use types::{Data, Json, Object, ToJson};
 
-pub use needs::{Icons, Logs, Looked, Reading, Reads, Reporting, Reports, Saying, Subscribed, Wanted};
+pub use needs::{Icons, Logs, Reads, Reporting, Reports, Saying, Subscribed, Wanted};
 pub use sent::{Sent, as_json, check, font_set_of};
 pub use signal::{Signal, locked};
 pub use view::Page;
@@ -530,9 +531,7 @@ impl Host {
         }
         self.need(); // before the state is taken: from the next picture on, a plugin that was just turned on has what it uses
         self.take_news();
-        // Before the values, as `status_bar_values` says
-        let (picture_time, new_picture_time) = (self.engine.picture_time(), self.engine.new_picture_time());
-        let (values, looked) = self.engine.of_one_picture();
+        let engine::view::Shown { values, looked, picture_time, new_picture_time, .. } = self.engine.now();
         self.saying.see(&looked, &values);
         let (scale, text_size) = self.take_scale(&looked);
         let text_size = text_size.filter(|size| *size != 0.0).unwrap_or(1.0);
@@ -548,7 +547,7 @@ impl Host {
         let mut moving = locked(&self.moving);
         moving.scale = looked.areas.iter().map(|(_, area)| area.scale).max().unwrap_or(moving.scale);
         let (scale, text_size) = (moving.scale, moving.text_size);
-        let new = self.engine.looked().picture.filter(|picture| moving.seen != Some((*picture, scale)));
+        let new = looked.picture.filter(|picture| moving.seen != Some((*picture, scale)));
         if let Some((width, height)) = new {
             moving.seen = Some(((width, height), scale));
             self.say(Level::Info, format!("the game's picture is {width}×{height}, at scale {scale}"));
