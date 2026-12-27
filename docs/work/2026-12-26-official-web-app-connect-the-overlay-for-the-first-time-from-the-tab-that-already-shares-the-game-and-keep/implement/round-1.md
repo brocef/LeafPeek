@@ -38,3 +38,9 @@ The Privacy Policy and `docs/privacy.md` were read against the change and stay t
 
 Pictures at 1200, 700 and 380 pixels; the site has one look, a dark one. At 380 the side bar takes more than a third of the window, and a refused key's or code's older warning makes the page 37 pixels too wide. The library's styles name 700 pixels as the
 narrowest window the pages are meant for, so this was left.
+
+## After the review
+
+- **The sentence on an overlay that runs already** could make a player close the very overlay whose address they had come to paste. It now speaks only of one that printed no address.
+- **Edge's help with writing** is off for the field too (`writingsuggestions`), since it can send away what is typed. Not tried in Edge.
+- **Left as they are:** a browser with an old key, into which a used address is pasted, says that the two know each other until it reads the game; and an overlay that closes in the middle of the greeting makes the line show `--join` until the next connection. Neither keeps anybody from joining.

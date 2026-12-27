@@ -484,7 +484,7 @@ it("the player has this browser forget the overlay: the key and the connection g
   overlay.forget();
   expect([kept, overlay.current()]).toEqual([null, { known: false, refused: false, link: null, fresh: null }]);
   await program.until((heard) => heard.at(-1)!.type === "nothing"); // the drawings go at once
-  expect(says()).toMatchObject({ says: [expect.stringMatching(/^This browser and the overlay are not joined\. Start the overlay with the line above\./), expect.stringMatching(/^If the overlay runs already, close it first/)], joins: true });
+  expect(says()).toMatchObject({ says: [expect.stringMatching(/^This browser and the overlay are not joined\. Start the overlay with the line above\./), expect.stringMatching(/^Does an overlay run already that printed no address\? Close it first/)], joins: true });
   expect(drawn()).not.toContain(FORGET);
   reader.looks();
   await pass(30);
@@ -539,6 +539,7 @@ describe("the field on the page", () => {
     expect(field()).toMatch(/<label[^>]*>Address from the overlay<\/label>/);
     const input = /<input[^>]*>/.exec(field()!)![0];
     expect(input).toContain('spellCheck="false"');
+    expect(input).toContain('writingsuggestions="false"');
     expect(input).toContain('autoComplete="off"');
     expect(input).not.toMatch(/ (name|value)=/);
     expect(field()).toContain("To copy it, mark it and press the right mouse button. Ctrl+C can close the overlay.");

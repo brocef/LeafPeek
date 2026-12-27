@@ -40,7 +40,8 @@ export const updateLines = (onMac: boolean): string[] => ["git pull", onMac ? ".
 const ASKS = "LeafPeek's overlay on this computer wants to draw what this page reads. Go on only if you have just started it yourself.";
 const ALLOW = "If your browser asks whether this site may access other apps on this device, choose Allow.";
 const NOT_JOINED = "This browser and the overlay are not joined. Start the overlay with the line above. It opens this site in a new tab: press Connect the overlay there. If you share the game in this tab, this tab then connects by itself.";
-const RUNS_ALREADY = "If the overlay runs already, close it first: press Ctrl+C where you started it.";
+/** Whoever has an address to paste must not read this as "close it": the address works only while that overlay runs. */
+const RUNS_ALREADY = "Does an overlay run already that printed no address? Close it first: press Ctrl+C where you started it.";
 const WAITS = "This browser and the overlay know each other. They connect by themselves while the overlay runs and this page reads the game.";
 const TAKE_IT_BACK = "To have it here, share the game here again.";
 /** The usual end of a joining: the tab that reads the game has got the key and the overlay. */

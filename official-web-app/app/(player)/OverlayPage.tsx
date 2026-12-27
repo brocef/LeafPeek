@@ -9,6 +9,9 @@ import { CANNOT } from "./sharing-words.ts";
 /** What the player types. Only between two words does it go on in the next line, so that nobody types `-- join`. */
 const Typed = ({ text }: { text: string }) => <pre className="site-line"><code>{text.split(/(\s+)/).map((word, index) => (word.trim() ? <span key={index}>{word}</span> : word))}</code></pre>;
 
+/** Edge can send what is typed to a program of its maker that suggests words. React has no name for this attribute. */
+const NO_HELP = { writingsuggestions: "false" };
+
 /** For the address that the overlay printed. The browser alone holds what stands in the field: React would write it into the page's HTML. Without a name the field is no part of what a form sends. */
 function Address({ overlay, onMac, pressed }: { overlay: Overlay; onMac: boolean; pressed: () => void }) {
   const [refused, setRefused] = useState<{ why: Refusal; time: number } | null>(null);
@@ -27,7 +30,7 @@ function Address({ overlay, onMac, pressed }: { overlay: Overlay; onMac: boolean
       <p className="site-promise">{PASTE_IT}</p>
       {!onMac && <p className="site-promise">{HOW_TO_COPY}</p>}
       <label htmlFor={id}>{ADDRESS}</label>
-      <input id={id} ref={field} className="lp-field" type="text" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+      <input id={id} ref={field} className="lp-field" type="text" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} {...NO_HELP} />
       <button className="lp-button">{CONNECT_WITH}</button>
       {refused && <Alert key={refused.time} text={REFUSED[refused.why](location.origin)} />}
     </form>
