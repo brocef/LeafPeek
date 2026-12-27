@@ -9,3 +9,9 @@ The owner sees this list before the switch. Everything that is not here is a fau
 | `leafpeek recording moments` of a recording with a reason for no picture that this version does not know | An error of the program (ValueError) | One line says what is wrong; an error's exit code | A fault in Python. Book `commands`, marked `fails` |
 | `leafpeek check-rules` of a folder that does not exist | "No forbidden names found.", exit code 0 | It is refused | A wrong path must not look clean. Book `commands` |
 | The overview picture of `leafpeek recording moments` | Times in OpenCV's letters | Times in LeafPeek's own letters | OpenCV is gone; the list of moments is the same |
+| One odd recording among many (an entry without a time, a header or last line that is not an object, a category that is not text) | `recording list` stops at it | It is listed as one that cannot be read, and the others are listed | A fault in Python. Book `recordings` |
+| A label with U+2028 in it | It is saved, and then the whole `labels.jsonl` cannot be read | Lines end only at line ends, so it reads | A fault in Python. Book `recordings` |
+| Replaying a recording with a kind of entry that this version does not know | It ends with a KeyError | The entry is passed over, as reading the entries does | A fault in Python. Book `recordings` |
+| A broken `about.json`, or a byte in it that is not UTF-8 | Python's own error | "not a recording", as for other broken ones | A fault in Python. Book `recordings` |
+| Two moments of the same name in one second | The second is not saved | Both are saved, the second under a name of its own | A fault in Python. Book `recordings` |
+| A moment's recording that fails on a full disk | Its half-made folder stays | It is cleaned away, as captures do | A fault in Python. Book `recordings` |
