@@ -9,7 +9,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+engine.workspace = true
 files.workspace = true
+helpers.workspace = true
 host.workspace = true
 mac.workspace = true
 market = { path = "../market", package = "leafpeek-market", features = ["proof"] }

@@ -12,6 +12,7 @@ mod json_book;
 mod mac;
 mod pictures;
 mod plugins;
+mod process;
 mod reading;
 mod screens;
 mod server;
@@ -46,6 +47,8 @@ leafpeek-dev drive <python> <folder of plugins> <folder for their data>
     Runs the plugins as programs, one line of standard input at a time: for tests/test_answers_host_plugins.py, which runs them under Python's host too.
 leafpeek-dev showable <book.jsonl> --pictures <folder> [--show] [--first]
     The same for what of a picture may be shown to somebody else. With --show it prints the pictures' names and places in them, nothing that is read.
+leafpeek-dev host-process <folder> [the words of `leafpeek host-process`] [--steps]
+    One player's host, for tools/answers_host_process.py, which runs Python's tests with it. With --steps, message by message.
 leafpeek-dev time <list.jsonl> --pictures <folder> [--rounds 5]
     How long the pictures of a list, or of an answer book, take, as JSON: on one thread, with and without remembered answers.
 leafpeek-dev answer
@@ -89,6 +92,9 @@ fn given(words: impl Iterator<Item = String>) -> Result<Given, String> {
 fn run() -> Result<bool, String> {
     let mut words = std::env::args().skip(1);
     let command = words.next().unwrap_or_default();
+    if command == "host-process" {
+        return process::run(&words.collect::<Vec<_>>());
+    }
     let given = given(words)?;
     let one_file = || match given.files.as_slice() {
         [file] => Ok(file.as_path()),
