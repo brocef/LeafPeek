@@ -2,6 +2,7 @@
 
     python tools/rust_faults.py                          the packages reader and picture, whole (2,500 faults, 3 minutes on a Mac with 18 cores and --jobs 10)
     python tools/rust_faults.py status_bar scale:95      only these files, or this line of a file
+    python tools/rust_faults.py inventory --book inventory      reads the cases of rust/books/inventory.jsonl too, a book of single functions
     python tools/rust_faults.py --jobs 10                so many faults tried side by side (6 without it)
 
 What is planted, each alone:
@@ -820,7 +821,7 @@ def _env(number: int) -> dict[str, str]:
 class Books:
     """What the program is asked. For each fault only the pictures that ask for its place are read, since the others cannot tell of it."""
 
-    def __init__(self, program: Path, telling: Path, folder: Path, jobs: int) -> None:
+    def __init__(self, program: Path, telling: Path, folder: Path, jobs: int, more: Iterable[str] = ()) -> None:
         self._program, self._telling, self._folder = program, telling, folder
         books = ROOT / "rust" / "books"
         # Unpacking the pictures is most of a run's work, so it is done once. Another file of the same pixels has another checksum, which is left out.
@@ -828,6 +829,8 @@ class Books:
         if (done := subprocess.run(unpacked, env=_env(0), capture_output=True, text=True, encoding="utf-8")).returncode:
             raise Failed(f"the pictures cannot be unpacked: {done.stderr}")
         first, *cases = (books / "functions.jsonl").read_text(encoding="utf-8").splitlines()
+        for book in more:
+            cases += (books / f"{book}.jsonl").read_text(encoding="utf-8").splitlines()[1:]
         self._functions = self._written("functions", [first, *(case for case in cases if json.loads(case)["function"] != "constant")])
         self._first, *pictures = (books / "made.jsonl").read_text(encoding="utf-8").splitlines()
         # In an order spread over their kinds, so that most faults are noticed soon.
@@ -898,7 +901,7 @@ class Books:
         return "not noticed"
 
 
-def run(places: list[str], jobs: int) -> None:
+def run(places: list[str], jobs: int, more: Iterable[str] = ()) -> None:
     start = time.monotonic()
     names = [path for package in PACKAGES for path in sorted((ROOT / "rust" / package / "src").rglob("*.rs"))]
     plan = Plan({path.relative_to(ROOT / "rust").as_posix(): _read(path) for path in names}, places)
@@ -917,7 +920,7 @@ def run(places: list[str], jobs: int) -> None:
             reasons.setdefault(why, []).append(f"{fault.file}:{fault.line}:{fault.column} {fault.shown} -> {fault.to}")
         for why, where in reasons.items():
             print(f"dropped, the compiler says \"{why}\": {len(where)} ({'; '.join(where)})")
-        books = Books(program, telling, folder, jobs)
+        books = Books(program, telling, folder, jobs, more)
         print(f"built and prepared; {time.monotonic() - start:.0f} s so far", flush=True)
         counts: Counter[tuple[str, str]] = Counter((plan.faults[number].kind, "dropped") for number in dropped)
         left = [fault for number, fault in plan.faults.items() if number not in dropped]
@@ -945,9 +948,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("places", nargs="*", help="a file's name without .rs, and a line after a colon if wanted")
     parser.add_argument("--jobs", type=int, default=6)
+    parser.add_argument("--book", action="append", default=[], help="a further book of single functions, by its name without .jsonl")
     given = parser.parse_args()
     try:
-        run(given.places, given.jobs)
+        run(given.places, given.jobs, given.book)
     except (Failed, OSError, ValueError) as error:
         print(f"failed: {error}", file=sys.stderr)
         return 1
