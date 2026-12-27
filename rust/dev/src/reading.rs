@@ -1,15 +1,20 @@
-//! The one place where this program asks the reader. A stand-in until the reader's analysis is there: it reads nothing.
+//! The one place where this program asks the reader.
 
-use picture::Pixels;
+use picture::{LetterSet, Pixels};
+use reader::{Asked, Kept, analyse_in_steps};
 use types::Analysis;
 
-#[derive(Default)]
-pub struct Memory;
-
-pub fn read(_pixels: &Pixels, _browser: bool, letters: &str, _kept: Option<&Memory>, done: &mut dyn FnMut(&'static str)) -> Result<Analysis, String> {
-    if !matches!(letters, "crossover" | "windows") {
-        return Err(format!("unknown letters {letters:?}"));
+/// What a book calls the letters of a system. None for any other name.
+fn letters_of(name: &str) -> Option<LetterSet> {
+    match name {
+        "crossover" => Some(LetterSet::Crossover),
+        "windows" => Some(LetterSet::Windows),
+        _ => None,
     }
-    done("size");
-    Ok(Analysis { scale: 1, readings: Default::default(), areas: Default::default(), unread: Vec::new() })
+}
+
+/// Reads a picture. `done` is called after each step with its name.
+pub fn read(pixels: &Pixels, browser: bool, letters: &str, kept: Option<&Kept>, done: &mut dyn FnMut(&'static str)) -> Result<Analysis, String> {
+    let letters = letters_of(letters).ok_or_else(|| format!("unknown letters {letters:?}"))?;
+    Ok(analyse_in_steps(pixels, &Asked { browser, letters, kept, panels: reader::analysis::PANELS }, done))
 }
