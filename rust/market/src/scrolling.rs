@@ -195,7 +195,7 @@ impl Plan {
             ways = (0..self.needs).map(next).collect();
         }
         let way = at(&ways, self.start, NEVER);
-        way.spent.is_finite().then(|| (self.clean + way.spent) / way.chance)
+        way.spent.is_finite().then_some((self.clean + way.spent) / way.chance)
     }
 
     /// For a guess of C: the start's a and q under the choices that are best at that guess, and these choices. Follows `_evaluate`.

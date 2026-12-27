@@ -193,7 +193,7 @@ pub struct Pieces {
 }
 
 impl Pieces {
-    pub fn every(&self) -> impl Iterator<Item = &Line> {
+    pub fn every(&self) -> impl Iterator<Item = &Line> + Clone {
         self.sold.iter().chain(&self.listed)
     }
 }
