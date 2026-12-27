@@ -5,6 +5,10 @@
   a picture of that quest.
 - Glowing Dust is known by its picture.
 
+## Fixed
+
+- With the mouse on an item in your inventory, `leafpeek run` could give its name to an item right above it that looks exactly the same; now neither gets a name while it is not sure.
+
 ## For plugin authors
 
 - An item in the inventory that looks exactly like others now has its `count`, and in `could_be` the names it can have. Its `name` stays empty until the mouse is on it, which now works from a browser too.

@@ -76,15 +76,20 @@ class Learner:
                      before: tuple[tuple[int, int], str] | None) -> tuple[tuple[int, int], str] | None:
         """The place of the slot under the mouse and the name that its description gives it, when both are certain: the description shows that
         slot's picture, it could belong to no other slot, and the picture before said the same (`before`), since a description can be
-        one picture behind the mouse. Nothing is certain while the hand hides another slot under one of the two points that was not seen
-        without a description before: it can be the item, and the one that fits only look like it. A name that this contradicts is taken from the
-        slot's picture."""
+        one picture behind the mouse. Nothing is certain while the hand hides another slot under one of the two points, whatever that one showed
+        before: the item can have come to it under the hand, and the one that fits only look like it. A name that this contradicts is taken from
+        the slot's picture."""
         item: Description = open_["descriptions"][0]  # the item under the mouse comes first
         value: inventory.Inventory = open_["inventory"]
         found = []
         if item.place is None or item.at_edge or (large := _large(pixels, corner["descriptions"], item)) is None:
             return None
         points = [tuple(corner["descriptions"][n] + point[n] - corner["inventory"][n] for n in (0, 1)) for point in hovered_points(item)]
+        window = _window(pixels, corner["inventory"])
+
+        def hand() -> np.ndarray | None:
+            return pointer.hand_dragging(pixels, corner["inventory"][1], corner["inventory"][0], *window.shape[:2])
+
         for slot in _under(points, value):
             x, y = slot.place[:2]
             if slot.empty:
@@ -95,7 +100,7 @@ class Learner:
                     found.append(((x, y), shown))
                     break
             else:
-                if (value.tab, x, y) not in self._plain and _names_beside_the_hand(slot, _window(pixels, corner["inventory"])) is None:
+                if _names_beside_the_hand(slot, window, hand) is None:
                     return None
         if len(found) != 1:
             return None
@@ -169,13 +174,14 @@ class Learner:
             return None if over is None else over[max(y - 1, 0):y + slots.SIZE + 1, max(x - 1, 0):x + slots.SIZE + 1]
 
         doubted = self.seen.doubted
-        if free:
-            self._plain = {}
+        if free:  # what the hand hides now keeps the picture from before: the hand is often there before the description comes
+            hidden = {(value.tab, *slot.place[:2]) for slot in value.slots if _names_beside_the_hand(slot, _window(pixels, corner)) is None}
+            self._plain = {at: shown for at, shown in self._plain.items() if at in hidden}
         for slot in value.slots:
             x, y = corner[0] + slot.place[0], corner[1] + slot.place[1]
             picture = pixels[y:y + slots.SIZE, x:x + slots.SIZE]
             if free and not slot.empty:
-                self._plain[value.tab, *slot.place[:2]] = picture.copy()
+                self._plain.setdefault((value.tab, *slot.place[:2]), picture.copy())
             if pointed is not None and slot.place[:2] == pointed[0]:
                 if slot.name != pointed[1]:
                     band = slots.count_covered(slots.cooldown_top(picture))
@@ -308,12 +314,22 @@ def _inside(slot: inventory.Slot) -> tuple[slice, slice]:
     return np.s_[y:y + slots.SIZE, x:x + slots.SIZE]
 
 
-def _names_beside_the_hand(slot: inventory.Slot, window: np.ndarray) -> frozenset[str] | None:
+# The part of a slot by which items are told apart (`items.FINGERPRINT`), and 2 pixels round it, into which a browser blurs the hand's outline
+TOLD_APART = np.s_[0:20, 10:32]
+
+
+def _names_beside_the_hand(slot: inventory.Slot, window: np.ndarray, hand: Callable[[], np.ndarray | None] | None = None) -> frozenset[str] | None:
     """As `_names`, where nothing but the pointer's hand can cover the slot: so one that is not known, and shows no hand, is another item than those
     LeafPeek knows. Many of the game's items reach to their slot's frame, which a browser blurs, and `Slot.covered` says of none of them that
-    it is in plain view."""
+    it is in plain view. `hand`: gives the hand's mask over the window. With it, a slot of which the hand leaves `TOLD_APART` free counts as
+    in plain view too: the hand reaches some rows above the place it points at, over the foot of the slot above."""
     names = _names(slot)
-    return frozenset() if names is None and slot.covered is None and not slots.hand_hides(window[_inside(slot)]) else names
+    if names is not None:
+        return names
+    if slot.covered is None:
+        return None if slots.hand_hides(window[_inside(slot)]) else frozenset()
+    over = hand() if hand is not None else None
+    return None if over is None or over[_inside(slot)][TOLD_APART].any() else frozenset()
 
 
 class Pointing:
@@ -352,7 +368,7 @@ class Pointing:
         with extend._reading_as(True, font_set):  # the colours and letters the readers read it with
             window, hand = _sent_window(pixels, area)
             self._keep(value, window)
-            found = self._slot(value, window, corner_of(area))
+            found = self._slot(value, window, corner_of(area), hand)
             if not again:
                 self._sure, self._last = found is not None and found == self._last, found
             if not self._sure or found != self._last:
@@ -375,17 +391,21 @@ class Pointing:
         shown = reading is not None and reading.value and "descriptions" in areas
         self._described = (reading.value[0], corner_of(areas["descriptions"])) if shown else None  # the item under the mouse comes first
 
-    def _slot(self, value: inventory.Inventory, window: np.ndarray, corner: tuple[int, int]) -> tuple[tuple[int, int], str] | None:
-        """The place of the one slot that the description can be of, and the name it says. None while a slot under one of the mouse's two points
-        is under the hand and never read: it can be the item, and the one that fits only look like it. The description's own box lies below both."""
+    def _slot(self, value: inventory.Inventory, window: np.ndarray, corner: tuple[int, int],
+              hand: Callable[[], np.ndarray | None]) -> tuple[tuple[int, int], str] | None:
+        """The place of the one slot that the description can be of, and the name it says. None while the hand hides a slot under one of the mouse's
+        two points that did not show the item before: it can have come there under the hand, and the one that fits only look like it. What a slot
+        showed before says only that it can be the item, never that it is not. The description's own box lies below both points."""
         if self._described is None or self._described[0].place is None or self._described[0].at_edge:
             return None
         item, its = self._described
         under = _under([(its[0] + x - corner[0], its[1] + y - corner[1]) for x, y in hovered_points(item)], value)
-        names = [self._read.get(slot.place[:2], _names_beside_the_hand(slot, window)) for slot in under]
-        if None in names:
-            return None
-        fits = [slot for slot, known in zip(under, names) if straight(item.name) in known]
+        fits = []
+        for slot in under:
+            if straight(item.name) in self._read.get(slot.place[:2], ()):
+                fits.append(slot)
+            elif _names_beside_the_hand(slot, window, hand) is None:
+                return None
         return (fits[0].place[:2], item.name) if len(fits) == 1 else None
 
     @staticmethod

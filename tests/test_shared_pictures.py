@@ -327,8 +327,14 @@ def test_no_slot_is_named_while_the_hand_hides_another_that_the_mouse_can_be_on(
     pixels = picture(art(3), art(4), hidden, described=art(3))
     learner = Learner(SeenItems(tmp_path))
     assert names(learner, pixels, described=PIECES[0], place=both, times=3) == [None] * 3
-    names(learner, picture(art(3), art(4), art(6)))  # the lower one is seen, and is another item
-    assert names(learner, pixels, described=PIECES[0], place=both, times=3)[0] == PIECES[0]
+    names(learner, picture(art(3), art(4), hidden))  # the hand alone, before the description comes
+    assert names(learner, pixels, described=PIECES[0], place=both, times=3) == [None] * 3
+    names(learner, picture(art(3), art(4), art(6)))  # another item lay there, which the hand may have changed for this one since
+    assert names(learner, pixels, described=PIECES[0], place=both, times=3) == [None] * 3
+    names(learner, picture(art(3), art(4), art(3)))  # the same picture in both
+    assert names(learner, pixels, described=PIECES[0], place=both, times=3) == [None] * 3
+    names(learner, picture(art(3), art(4), art(6)))
+    assert names(learner, picture(art(3), art(4), art(6), described=art(3)), described=PIECES[0], place=both, times=3)[0] == PIECES[0]  # in sight
 
 
 def test_what_a_slot_showed_is_forgotten_when_it_is_empty_or_another_tab_is_open(tmp_path):

@@ -19,9 +19,10 @@ from leafpeek import extend
 from leafpeek.builtin import descriptions, inventory, slots
 from leafpeek.builtin.descriptions import Description
 from leafpeek.engine.analysis import ReadArea, analyse
-from leafpeek.engine.learning import Pointing, name_learned
+from leafpeek.engine.learning import Learner, Pointing, name_learned
 from leafpeek.extend import Reading
 from leafpeek.tables import icons, items
+from leafpeek.tables.seen import SeenItems
 
 
 def read(pixels, start=None, system="mac"):
@@ -169,6 +170,39 @@ def test_a_picture_that_another_item_was_seen_to_have_says_no_more_what_it_can_b
     assert said(name_learned(pixels, readings, areas, learned)["inventory"].value.slots[12]) == (None, None, ())
 
 
+def test_a_picture_in_doubt_says_no_more_what_it_can_be_in_the_game_s_own_pictures_either(tmp_path):
+    seen = SeenItems(tmp_path)
+    seen.picture(slots.fingerprint(shown(DUST)), None, "Iron Ore")
+    areas, pixels = {}, put(bare(), 12, dust())
+    readings = analyse(pixels, [inventory.EXTENSION], areas)
+    assert readings["inventory"].value.slots[12].could_be == DUST_LIKE
+    slot = Learner(seen).complete(pixels, readings, areas)[0]["inventory"].value.slots[12]
+    assert said(slot) == (None, None, ()) and not slot.empty
+
+
+def nearly(picture, pixels):
+    """The picture with so many pixels changed in the part by which items are told apart."""
+    out, part = picture.copy(), np.argwhere((picture[4:18, 12:28] != slots.EMPTY).any(-1))[:pixels]
+    for row, column in part:
+        out[4 + row, 12 + column] = (out[4 + row, 12 + column].astype(int) + 128) % 256
+    return out
+
+
+def test_a_learned_picture_as_near_as_the_shipped_one_leaves_a_browser_s_slot_in_doubt(tmp_path):
+    learned = taught(tmp_path, (nearly(shown(DUST), 8), "Odd Leaf"))
+    pixels, readings, areas = analysed(through_browser(put(bare(), 12, dust())), [inventory.EXTENSION], STARTS[0])
+    assert readings["inventory"].value.slots[12].could_be == DUST_LIKE
+    assert said(name_learned(pixels, readings, areas, learned)["inventory"].value.slots[12]) == (None, None, ())
+
+
+def test_two_pictures_that_nobody_has_a_name_for_are_not_one_item():
+    """Learned pictures have no name in the shipped table: two of them that are near each other are two items."""
+    one, two = made(21), nearly(made(21), 8)
+    for pictures, found in (((one, two), None), ((one, made(22)), "a")):
+        sets = [(("a", "b"), np.array(pictures), np.array(pictures))]
+        nearest = items._clearly_nearest([items._off(sets[0][1], one)], items.SAME, sets)
+        assert (nearest and nearest[0]) == found
+
 
 # ------------------------------------------------------------------------------------------------- the mouse on it, from a browser
 
@@ -263,6 +297,73 @@ def test_with_the_tab_opened_under_the_hand_no_slot_is_named():
         assert found[LAST].name is found[LAST - 5].name is None and found[LAST - 5].could_be == DUST_LIKE
 
 
+EMPTIED = np.full((slots.SIZE, slots.SIZE, 3), slots.EMPTY, np.uint8)
+
+
+@systems
+@pytest.mark.parametrize("before", [EMPTIED, cleared(shown("Iron Ore"))], ids=["empty", "another item"])
+@pytest.mark.parametrize("hand_first", [False, True])
+def test_dust_that_came_to_a_slot_under_the_hand_does_not_name_the_one_above(before, hand_first, system):
+    """The Pollen above it would be the only one that fits, were the slot still taken for what it showed before."""
+    share, mouse = Share(system=system), on(LAST, 20, 12)
+    share.look(put(put(captured("174140"), LAST - 5, dust()), LAST, before))
+    pixels = put(captured("174125"), LAST - 5, dust())
+    if hand_first:
+        share.look(pixels)
+    for _ in range(4):
+        found = share.slots(pixels, mouse)
+        assert found[LAST].name is found[LAST - 5].name is None
+
+
+def own_looks(tmp_path, *looks):
+    """The slots of the last of these pictures of the game itself, each three times. A look: the picture, and where the mouse is, or None without a
+    description."""
+    learner = Learner(SeenItems(tmp_path))
+    for pixels, mouse in looks:
+        areas, pixels = {}, np.pad(pixels, ((0, 100), (0, 300), (0, 0)))
+        if mouse is not None:
+            x, y = described_at(mouse)
+            pixels[y + 20:y + 84, x + 4:x + 68] = shown(DUST).repeat(2, 0).repeat(2, 1)
+        readings = analyse(pixels, [inventory.EXTENSION], areas)
+        readings["descriptions"] = Reading.none("not_open")
+        if mouse is not None:
+            readings["descriptions"] = Reading.of((Description(DUST, place=(0, 0, 90, 14)),))
+            areas["descriptions"] = ReadArea(x, y, 480, 380, "")
+        for _ in range(3):
+            done, _ = learner.complete(pixels, readings, areas)
+    return done["inventory"].value.slots
+
+
+@pytest.mark.parametrize("before", [{}, {"s12": ("Iron Ore", "5")}])
+@pytest.mark.parametrize("form", ["open", "pointing", "closed"])
+def test_in_the_game_s_own_pictures_the_one_above_is_not_named_either(tmp_path, form, before):
+    mouse = on(12)
+    hidden = with_hand(bag(s7=(DUST, "3"), s12=(DUST, "12")), mouse, form)
+    found = own_looks(tmp_path, (bag(s7=(DUST, "3"), **before), None), (hidden, None), (hidden, mouse))
+    assert found[7].name is found[12].name is None
+
+
+def test_in_the_game_s_own_pictures_the_hand_that_comes_before_the_description_loses_no_name(tmp_path):
+    pixels = bag(s12=(DUST, "12"))
+    hidden = with_hand(pixels, on(12))
+    assert own_looks(tmp_path, (pixels, None), (hidden, None), (hidden, on(12)))[12].name == DUST
+
+
+@pytest.mark.parametrize("down", [0, 2, 4, 6, 12])
+@pytest.mark.parametrize("seen_before", [True, False])
+def test_the_edge_of_the_hand_over_an_unknown_item_above_leaves_no_doubt(tmp_path, down, seen_before):
+    """The hand reaches some rows above the place it points at. It leaves the part of the slot above free by which items are told apart."""
+    mouse, pixels = on(12, 16, down), put(bag(s12=(DUST, "12")), 7, made(3))
+    hidden = with_hand(pixels, mouse)
+    assert own_looks(tmp_path, (pixels, None), (hidden, mouse))[12].name == DUST
+    share = Share()
+    share.look(pixels)
+    if not seen_before:  # what lies above came there with the hand near it
+        share = Share()
+        share.look(bag(s12=(DUST, "12")))
+    assert [share.slots(hidden, mouse)[12].name for _ in range(2)] == [None, DUST]
+
+
 def test_an_unknown_item_in_plain_view_above_it_is_in_no_doubt():
     """LeafPeek knows few of the Etc tab's pictures, so there is one above it more often than not. In plain view it cannot be the dust."""
     share, pixels = Share(), put(bag(s12=(DUST, "12")), 7, made(3))
@@ -323,6 +424,14 @@ def test_what_was_seen_before_the_window_showed_something_else_is_forgotten(betw
         for number, name in ((10, "Gold Ore"), (11, "Opal Ore")):
             hidden = put(hidden, number, cleared(shown(name)))
     assert [share.slots(hidden, mouse)[LAST].name for _ in range(3)] == [None] * 3
+
+
+def test_one_other_slot_that_changes_makes_nothing_forgotten():
+    """Such as an item picked up while the hand is on the dust. Scrolling changes several."""
+    share, mouse = Share(), on(LAST, 20, 20)
+    share.look(captured("174140"))
+    hidden = put(captured("174125"), 10, cleared(shown("Gold Ore")))
+    assert [share.slots(hidden, mouse)[LAST].name for _ in range(2)] == [None, DUST]
 
 
 def test_a_description_that_a_part_of_a_picture_left_out_is_still_there():

@@ -40,8 +40,9 @@ name that a picture gives counts in the open tab only when **no other item that 
   the log says it in one line, and `leafpeek browser-app` follows it. The name comes back when a later LeafPeek's tables settle it, for example because the picture then belongs to the other item.
 - **The slot still says what it can be:** `could_be` has every name of that picture in the open tab, and `count` its number. A picture that a description contradicted has neither.
 - **From a browser** the mouse names such an item too, and nothing else. A description takes no name away there, and nothing is learned.
-- **The hand hides the item it points at.** So what the slot could be is remembered from before the hand came, until the window closes, another tab opens or the slots change. A slot that the hand hides and that was never seen without it can be anything:
-  while one lies under the mouse, no slot gets a name, since a description does not say which of two slots, one above the other, the mouse is on.
+- **The hand hides the item it points at.** So what the slot could be is remembered from before the hand came, until the window closes, another tab opens or the slots change. That says only that a slot can be the item, never
+  that it is not: an item can come to a slot under the hand. So while the hand hides a slot under the mouse that did not show the item before, no slot gets a name, since a description does not say which of two slots, one above the other,
+  the mouse is on. In the game's own pictures the same holds for a slot whose picture before was not the description's. A slot of which the hand leaves the part free by which items are told apart is not hidden.
 
 `leafpeek browser-app` learns nothing from a browser's pictures, whose colours are never exact, but it uses what `leafpeek run`
 learned on the same computer (below). It only reads that folder: nothing there is written, moved or renamed, also when a file is
