@@ -219,6 +219,7 @@ dependencies = [
  "leafpeek-host",
  "leafpeek-market",
  "leafpeek-picture",
+ "leafpeek-plugin",
  "leafpeek-python",
  "leafpeek-reader",
  "leafpeek-types",
