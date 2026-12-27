@@ -1,19 +1,18 @@
 //! The reader of descriptions, for the book `rust/books/descriptions.jsonl` that `tools/answers_descriptions.py` writes.
 //!
-//! A picture stands there as `{"png": <base64 of the file>, "sent": null}`. With `"sent": [<system>, <down>, <across>]` it is the game's own picture, and what is
+//! A picture stands there as `{"own": <a packed array>, "sent": null}`. With `"sent": [<system>, <down>, <across>]` it is the game's own picture, and what is
 //! read is what a browser on that system would send of it (`sent`). So the book needs no pictures with a browser's many colours, which would be large.
 
 use std::cell::Cell;
 
 use picture::{Area, LetterSet, Pixels, colours};
-use png::{ColorType, Decoder, Transformations};
 use reader::descriptions::{DescriptionPanel, proof};
 use reader::panels::{Context, NotFound, Panel, PanelPlace};
 use serde_json::{Value, json};
 use types::{Reading, Unread};
 
 use super::Arguments;
-use super::arrays::{Array, from_base64};
+use super::arrays::Array;
 
 /// What the function of this name gives in Rust, or None when it is not one of this file's.
 pub fn answer(function: &str, given: &Arguments) -> Option<Result<Value, String>> {
@@ -26,7 +25,7 @@ pub fn answer(function: &str, given: &Arguments) -> Option<Result<Value, String>
 
 /// Asks about the picture of a case, as if nothing was remembered.
 fn asked(given: &Arguments, ask: impl FnOnce(&Context) -> Result<Value, String>) -> Result<Value, String> {
-    let (pixels, sent) = given.get("picture", |value| Some((decoded(value.get("png")?.as_str()?)?, value.get("sent")?.clone())))?;
+    let (pixels, sent) = given.get("picture", |value| Some((Array::of(value.get("own")?)?.pixels()?, value.get("sent")?.clone())))?;
     let start = given.get("start", |value| Some(serde_json::from_value::<Option<(usize, usize)>>(value.clone()).ok()))?.ok_or("a start of another form")?;
     let pixels = match serde_json::from_value::<Option<(String, usize, usize)>>(sent).map_err(|error| error.to_string())? {
         None => pixels,
@@ -64,22 +63,6 @@ fn read(reader: &dyn reader::panels::Reader, (x, y): (i64, i64), context: &Conte
 
 fn told(unread: &[Unread]) -> Vec<Value> {
     unread.iter().map(|one| json!([one.part, one.code, one.facts, one.place])).collect()
-}
-
-fn decoded(text: &str) -> Option<Pixels> {
-    let bytes = from_base64(text)?;
-    let mut decoder = Decoder::new(std::io::Cursor::new(bytes));
-    decoder.set_transformations(Transformations::EXPAND | Transformations::STRIP_16);
-    let mut reader = decoder.read_info().ok()?;
-    let mut bytes = vec![0; reader.output_buffer_size()?];
-    let info = reader.next_frame(&mut bytes).ok()?;
-    bytes.truncate(info.buffer_size());
-    let values = match info.color_type {
-        ColorType::Rgb => bytes.as_chunks::<3>().0.iter().map(|&[red, green, blue]| [blue, green, red]).collect(),
-        ColorType::Grayscale => bytes.iter().map(|&grey| [grey; 3]).collect(),
-        _ => return None,
-    };
-    Pixels::new(info.height as usize, info.width as usize, values)
 }
 
 /// The game's own picture as Chrome on Windows sends it in a doubled interface that begins `down` rows and `across` columns (0 or 1) into its 2 x 2 blocks of

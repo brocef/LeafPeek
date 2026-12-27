@@ -1,7 +1,7 @@
 //! The arrays and numbers of a book of single functions.
 //!
 //! An array stands there as `{"array": <base64 of its bytes, row by row>, "shape": […], "kind": "u1"}` with NumPy's names of the kinds, low bytes
-//! first, and a number with a fraction as `{"f64": <16 hexadecimal digits of its bits>}`.
+//! first, or, packed, with `"zlib": <base64 of the packed bytes>` in the place of `"array"` (`tools/answers_packed.py`); and a number with a fraction as `{"f64": <16 hexadecimal digits of its bits>}`.
 
 use picture::{Mask, Pixels};
 use serde_json::{Value, json};
@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 /// The bytes behind a text in base64.
-pub fn from_base64(text: &str) -> Option<Vec<u8>> {
+fn from_base64(text: &str) -> Option<Vec<u8>> {
     let text = text.trim_end_matches('=').as_bytes();
     let mut bytes = Vec::with_capacity(text.len() * 3 / 4);
     let (mut held, mut bits) = (0u32, 0);
@@ -48,11 +48,15 @@ pub struct Array {
 impl Array {
     /// None when it is no array, or its bytes do not fit its shape.
     pub fn of(value: &Value) -> Option<Self> {
-        let bytes = from_base64(value.get("array")?.as_str()?)?;
         let shape = value.get("shape")?.as_array()?.iter().map(|side| Some(side.as_u64()? as usize)).collect::<Option<Vec<_>>>()?;
         let kind = value.get("kind")?.as_str()?.to_string();
         let size: usize = kind.get(1..)?.parse().ok()?;
-        (shape.iter().product::<usize>() * size == bytes.len()).then_some(Self { shape, kind, bytes })
+        let length = shape.iter().product::<usize>() * size;
+        let bytes = match value.get("zlib") {
+            Some(packed) => miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&from_base64(packed.as_str()?)?, length).ok()?,
+            None => from_base64(value.get("array")?.as_str()?)?,
+        };
+        (length == bytes.len()).then_some(Self { shape, kind, bytes })
     }
 
     /// Of one value for each pixel, such as a mask or a grey picture; and of three, such as colours.
@@ -108,6 +112,20 @@ impl Array {
     }
 }
 
+/// The same value with every packed array in the plain form. How bytes are packed differs by the version of zlib, so only what is unpacked is compared. One
+/// that cannot be unpacked stays as it is.
+pub fn plain(value: Value) -> Value {
+    match value {
+        Value::Object(fields) if fields.contains_key("zlib") => {
+            let packed = Value::Object(fields);
+            Array::of(&packed).map_or(packed, |array| array.written())
+        }
+        Value::Object(fields) => fields.into_iter().map(|(name, one)| (name, plain(one))).collect(),
+        Value::Array(all) => all.into_iter().map(plain).collect(),
+        other => other,
+    }
+}
+
 /// A number with a fraction, as a book writes it.
 pub fn fraction(number: f64) -> Value {
     json!({ "f64": format!("{:016x}", number.to_bits()) })
@@ -126,7 +144,7 @@ mod tests {
     use picture::Pixels;
     use serde_json::json;
 
-    use super::{Array, fraction, from_base64, number, to_base64};
+    use super::{Array, fraction, from_base64, number, plain, to_base64};
 
     #[test]
     fn an_array_is_read_as_python_wrote_it() {
@@ -136,6 +154,16 @@ mod tests {
         assert_eq!(Array::of(&json!({"array": "AQAAAP7///8sAQAA", "shape": [1, 4], "kind": "i4"})), None);
         assert_eq!((from_base64("TQ=="), from_base64("TWE="), from_base64("T?")), (Some(b"M".to_vec()), Some(b"Ma".to_vec()), None));
         assert_eq!([&b"Man"[..], b"M", b"Ma", b""].map(to_base64), ["TWFu", "TQ==", "TWE=", ""]);
+    }
+
+    #[test]
+    fn a_packed_array_is_the_same_array() {
+        // base64.b64encode(zlib.compress(np.array([[1, -2, 300]], "<i4").tobytes()))
+        let packed = |shape: [usize; 2]| json!({"zlib": "eJxjZGBg+Pf//38dRgYGABqpBCo=", "shape": shape, "kind": "i4"});
+        assert_eq!(Array::of(&packed([1, 3])).and_then(|array| array.numbers()), Some(vec![1.0, -2.0, 300.0]));
+        assert_eq!((Array::of(&packed([1, 4])), Array::of(&packed([1, 2]))), (None, None));
+        let found = plain(json!({"a": [1, packed([1, 3])]}));
+        assert_eq!(found, json!({"a": [1, {"array": "AQAAAP7///8sAQAA", "shape": [1, 3], "kind": "i4"}]}));
     }
 
     #[test]

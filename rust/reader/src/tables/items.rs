@@ -6,8 +6,8 @@ use std::sync::LazyLock;
 use picture::{Area, Pixels, View};
 use types::Gender;
 
-use super::item_pictures::{self, EDGE, FINGERPRINT, Fingerprint, SIZE};
-use super::{straight, templates};
+use super::item_pictures::{self, Drawn, EDGE, FINGERPRINT, Fingerprint, ItemPicture, SIZE, Start};
+use super::{icons, osms_page, straight, templates};
 
 /// The kinds of items, as the inventory's tabs and the gain messages name them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -139,6 +139,31 @@ fn alone<T>(mut found: impl Iterator<Item = T>) -> Option<T> {
 /// The item with this full name in the category `among` (any, when None), or None when there is none or it is in several categories.
 pub fn named(name: &str, among: Option<Category>) -> Option<&'static Item> {
     alone(all_named(name).filter(|item| among.is_none_or(|category| item.category == category)))
+}
+
+/// Whether more than one of the game's items has this full name, in any category, so that a list that shows only names does not say which it is. Items
+/// are counted by ID. Follows `items.several`.
+pub fn several(name: &str) -> bool {
+    let mut ids: Vec<u32> = all_named(name).flat_map(|item| item.ids).copied().collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids.len() > 1
+}
+
+/// Every name of the category as the table writes it, sorted as readings have them. Follows `items.names`.
+pub fn names(category: Category) -> impl Iterator<Item = &'static str> {
+    made::of_category(category).iter().filter_map(|place| Some(at(*place)?.name))
+}
+
+/// The item's page on OSMS Data Explorer's site, or None for an ID that the table lacks. Follows `items.osms_url`.
+pub fn osms_url(id: u32) -> Option<String> {
+    let item = by_id(id)?;
+    let tab = match item.category {
+        _ if made::CASH_IDS.binary_search(&id).is_ok() => "cashshop",
+        Category::Equip => "equipment",
+        _ => "items",
+    };
+    Some(osms_page(tab, &format!("{id:08}")))
 }
 
 /// Every item of the category whose key begins with `prefix`, sorted by key. Follows `items._beginning`.
@@ -301,26 +326,31 @@ pub fn has_picture(fingerprint: Fingerprint) -> bool {
     pictured_entry(fingerprint).is_some()
 }
 
-/// A picture of an item that comes with LeafPeek.
-struct Kept {
-    fingerprint: Fingerprint,
-    art: Pixels,
-    /// The picture as a cooldown's band darkens it.
-    dark: Pixels,
+/// The kept pictures, in the order of their fingerprints. Follows `items._kept`.
+static KEPT: LazyLock<Vec<ItemPicture>> = LazyLock::new(|| {
+    let kept = |(name, picture): &(&str, templates::Picture)| Some(ItemPicture::new(Fingerprint(u64::from_str_radix(name, 16).ok()?), picture.colours()));
+    templates::ITEM_PICTURES.iter().filter_map(kept).collect()
+});
+
+/// The pictures of items that come with LeafPeek.
+pub fn kept() -> &'static [ItemPicture] {
+    &KEPT
 }
 
-/// The kept pictures, in the order of their fingerprints. Follows `items._kept` and `items._kept_cooled`.
-static KEPT: LazyLock<Vec<Kept>> = LazyLock::new(|| {
-    let all = templates::ITEM_PICTURES.iter().filter_map(|(name, picture)| {
-        let art = picture.colours();
-        Some(Kept { fingerprint: Fingerprint(u64::from_str_radix(name, 16).ok()?), dark: item_pictures::cooled_picture(&art), art })
-    });
-    all.collect()
-});
+/// Whether this item's picture itself comes with LeafPeek, not only its fingerprint (`has_picture`). Follows `items.shipped`.
+pub fn shipped(fingerprint: Fingerprint) -> bool {
+    KEPT.iter().any(|kept| kept.fingerprint() == fingerprint)
+}
+
+/// Whether a picture that comes with LeafPeek is this item's, also when other items have the same one. Follows `items.picture_known`.
+pub fn picture_known(name: &str) -> bool {
+    let key = straight(name);
+    made::PICTURED.iter().filter_map(|(_, one)| *one).any(|one| straight(one) == key || icons::same_picture(one, name))
+}
 
 /// The name of the one kept picture that this slot shows under a cooldown's band from row `top`, or None. Follows `items.cooled`.
 pub fn cooled(slot: View<'_>, top: usize) -> Option<&'static str> {
-    let mut found: Vec<_> = KEPT.iter().filter(|kept| item_pictures::cooled_alike(slot, top, kept.art.view())).map(|kept| pictured(kept.fingerprint)).collect();
+    let mut found: Vec<_> = KEPT.iter().filter(|kept| item_pictures::cooled_alike(slot, top, kept.art().view())).map(|kept| pictured(kept.fingerprint())).collect();
     found.sort_unstable();
     found.dedup();
     if let [one] = found[..] { one } else { None }
@@ -334,6 +364,9 @@ const GAP: usize = 15;
 /// The same under a cooldown's band, which halves every difference.
 const OFF_UNDER: u8 = 15;
 const SAME_UNDER: usize = 20;
+/// The same two where the picture starts a row or a column off, and a slot is compared with the pictures as sent.
+const SAME_SENT: usize = 26;
+const SAME_SENT_UNDER: usize = 17;
 
 /// How many pixels of these rows of the part compared are off by more than `limit`. Follows `items._off`.
 fn off(art: &Pixels, slot: View<'_>, rows: std::ops::Range<usize>, limit: u8) -> usize {
@@ -342,40 +375,44 @@ fn off(art: &Pixels, slot: View<'_>, rows: std::ops::Range<usize>, limit: u8) ->
     theirs.rows().flatten().zip(mine.rows().flatten()).filter(|(theirs, mine)| item_pictures::farthest(**theirs, **mine) > limit).count()
 }
 
-/// The fingerprint and picture of the kept item picture that this slot is clearly nearest to, or None. For a browser's pictures only. Follows
-/// `items.nearest` for a doubled interface that begins where a browser's blocks of colour do, and for one at normal size. Pictures that begin a row
-/// or a column off, and those learned in play, are not here yet.
-pub fn nearest(slot: View<'_>) -> Option<(Fingerprint, Pixels)> {
+/// The fingerprint and picture of the known item picture that this slot is clearly nearest to, or None. For a browser's pictures only.
+///
+/// `learned`: the pictures learned in play on this computer, which are compared together with those that come with LeafPeek, so that one of either kind can
+/// leave a slot in doubt. `start`: where the doubled interface begins, or None when it is not doubled or not known. When it is a row or a column off, the
+/// pictures are compared, and returned, as Chrome sends them there; else in the game's own colours. Follows `items.nearest`.
+pub fn nearest(slot: View<'_>, learned: &[&ItemPicture], start: Option<Start>) -> Option<(Fingerprint, Pixels)> {
     let rows = FINGERPRINT.top..FINGERPRINT.top + FINGERPRINT.height;
-    let kept = clearly_nearest(&KEPT.iter().map(|kept| off(&kept.art, slot, rows.clone(), OFF)).collect::<Vec<_>>(), SAME)?;
-    Some((kept.fingerprint, kept.art.clone()))
+    let (found, drawn) = clearly_nearest(learned, start, (SAME, SAME_SENT), |drawn| off(&drawn.plain, slot, rows.clone(), OFF))?;
+    Some((found, drawn.plain.clone()))
 }
 
 /// As `nearest`, for a slot under a cooldown's band from row `top`: each picture is compared as the band would show it, without the two rows of the
-/// band's soft edge. The picture given is as the band shows it too. Follows `items.nearest_cooled`, with the same two things left out.
-pub fn nearest_cooled(slot: View<'_>, top: usize) -> Option<(Fingerprint, Pixels)> {
+/// band's soft edge. The picture given is as the band shows it too. Follows `items.nearest_cooled`.
+pub fn nearest_cooled(slot: View<'_>, top: usize, learned: &[&ItemPicture], start: Option<Start>) -> Option<(Fingerprint, Pixels)> {
     let (first, end) = (FINGERPRINT.top, FINGERPRINT.top + FINGERPRINT.height);
     let above = first..top.saturating_sub(EDGE).clamp(first, end);
     let below = top.clamp(first, end)..end;
-    let every: Vec<_> = KEPT.iter().map(|kept| off(&kept.art, slot, above.clone(), OFF) + off(&kept.dark, slot, below.clone(), OFF_UNDER)).collect();
-    let kept = clearly_nearest(&every, SAME_UNDER)?;
-    let rows = (0..SIZE).flat_map(|row| if row < top { kept.art.view().row(row) } else { kept.dark.view().row(row) });
-    Some((kept.fingerprint, Pixels::new(SIZE, SIZE, rows.copied().collect())?))
+    let count = |drawn: &Drawn| off(&drawn.plain, slot, above.clone(), OFF) + off(&drawn.dark, slot, below.clone(), OFF_UNDER);
+    let (found, drawn) = clearly_nearest(learned, start, (SAME_UNDER, SAME_SENT_UNDER), count)?;
+    let rows = (0..SIZE).flat_map(|row| if row < top { drawn.plain.view().row(row) } else { drawn.dark.view().row(row) });
+    Some((found, Pixels::new(SIZE, SIZE, rows.copied().collect())?))
 }
 
-/// The kept picture with the fewest pixels off, at most `same`, when every other has at least GAP more. One item can have several pictures, each at
-/// another place in the slot: they leave it in no doubt. `off` is each kept picture's. Follows `items._clearly_nearest`.
-fn clearly_nearest(off: &[usize], same: usize) -> Option<&'static Kept> {
-    let mut order: Vec<(usize, &'static Kept)> = off.iter().copied().zip(KEPT.iter()).collect();
-    order.sort_by_key(|(off, _)| *off); // a stable sort, so that the first of equal ones stays the first
-    let [(fewest, first), others @ ..] = &order[..] else { return None };
+/// The picture with the fewest pixels off, as `off` counts them, when every other has at least GAP more. One item can have several pictures, each at another
+/// place in the slot: they leave it in no doubt. `same`: how many may be off at most, lined up and where the start is off. Follows
+/// `items._clearly_nearest`.
+fn clearly_nearest<'a>(learned: &[&'a ItemPicture], start: Option<Start>, same: (usize, usize), off: impl Fn(&Drawn) -> usize) -> Option<(Fingerprint, &'a Drawn)> {
+    let same = if matches!(start, None | Some((0, 0))) { same.0 } else { same.1 };
+    let known = KEPT.iter().chain(learned.iter().copied());
+    let mut order: Vec<_> = known.map(|one| (off(one.drawn(start)), one.fingerprint(), one.drawn(start))).collect();
+    order.sort_by_key(|(off, ..)| *off); // a stable sort, so that the first of equal ones stays the first
+    let [(fewest, first, drawn), others @ ..] = &order[..] else { return None };
     if others.is_empty() || *fewest > same {
         return None;
     }
-    let name = pictured(first.fingerprint);
-    let of_another = |kept: &Kept| name.is_none() || pictured(kept.fingerprint) != name;
-    let next = others.iter().find(|(_, kept)| of_another(kept));
-    if next.is_some_and(|(off, _)| off - fewest < GAP) { None } else { Some(first) }
+    let name = pictured(*first);
+    let next = others.iter().find(|(_, one, _)| name.is_none() || pictured(*one) != name);
+    if next.is_some_and(|(off, ..)| off - fewest < GAP) { None } else { Some((*first, drawn)) }
 }
 
 // For the comparison with Python only (`constants.rs`).
@@ -386,6 +423,8 @@ crate::constants::constants! {
     "items:GAP" => GAP,
     "items:OFF_UNDER" => OFF_UNDER,
     "items:SAME_UNDER" => SAME_UNDER,
+    "items:SAME_SENT" => SAME_SENT,
+    "items:SAME_SENT_UNDER" => SAME_SENT_UNDER,
 }
 
 #[cfg(test)]

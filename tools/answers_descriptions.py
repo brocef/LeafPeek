@@ -14,6 +14,7 @@ import base64
 import json
 import random
 import sys
+import zlib
 from collections.abc import Callable, Iterator
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
@@ -26,7 +27,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests"), str(Path(__file__).resolve().parent)]
 
-from answers import BOOKS, SMALLEST, WORKERS, head, line, write, written  # noqa: E402
+from answers import BOOKS, WORKERS, head, line, write, written  # noqa: E402
 from chrome_like import STARTS, through_browser  # noqa: E402
 from leafpeek import extend  # noqa: E402
 from leafpeek.builtin import descriptions as d, pointer  # noqa: E402
@@ -86,15 +87,15 @@ def answer(function: str, pixels: np.ndarray, how: list[Any] | None, browser: bo
         return written(ASKED[function](sent(pixels, how).copy(), **more))
 
 
-def png(pixels: np.ndarray) -> str:
-    return base64.b64encode(cv2.imencode(".png", pixels, SMALLEST)[1].tobytes()).decode("ascii")
+def packed(pixels: np.ndarray) -> dict[str, Any]:
+    return {"zlib": base64.b64encode(zlib.compress(pixels.tobytes(), 9)).decode("ascii"), "shape": list(pixels.shape), "kind": "u1"}
 
 
 def case_line(case: Case) -> str:
     function, name, given = case
     given = dict(given)
     pixels, how = given.pop("pixels"), given.pop("sent", None)
-    arguments = {"picture": {"png": png(pixels), "sent": how}, **given}
+    arguments = {"picture": {"own": packed(pixels), "sent": how}, **given}
     return line({"function": function, "case": name, "arguments": arguments, "answer": answer(function, pixels, how, **given)})
 
 

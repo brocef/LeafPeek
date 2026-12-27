@@ -390,7 +390,7 @@ fn description(read: &Read, at_edge: bool) -> Option<Description> {
         name: item.map_or_else(|| name.text.clone(), |item| item.name.to_owned()), // the table's spelling, which can have a curly apostrophe
         improved: name.improved,
         gender: name.gender,
-        id,
+        id: id.map(i64::from),
         equipment: whole,
         place: Some((left, top, width as i64, height)),
         at_edge,

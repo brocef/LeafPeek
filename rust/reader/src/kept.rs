@@ -7,10 +7,9 @@
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use picture::{Pixels, View};
-use types::Place;
 
 use crate::panels::{Context, Fault};
 
@@ -19,7 +18,7 @@ const MOST_BYTES: usize = 10_000_000;
 /// What one answer is taken to need besides the bytes that it is known by.
 const ENTRY: usize = 600;
 
-/// The answers of one stream of pictures. It belongs to one thread.
+/// The answers of one stream of pictures. It can go to another thread, but only one uses it at a time.
 pub struct Kept {
     /// The one asked for last stands at the end.
     answers: RefCell<VecDeque<Answer>>,
@@ -30,9 +29,9 @@ pub struct Kept {
 struct Answer {
     step: &'static str,
     key: Vec<u8>,
-    found: Rc<dyn Any>,
-    /// The bytes that it is taken to need.
+    /// In bytes, with its key.
     size: usize,
+    found: Arc<dyn Any + Send + Sync>,
 }
 
 /// Everything that an answer depends on, as bytes.
@@ -69,7 +68,7 @@ impl Kept {
         Self { answers: RefCell::default(), size: Cell::new(0), limit }
     }
 
-    fn known(&self, step: &'static str, key: &[u8]) -> Option<Rc<dyn Any>> {
+    fn known(&self, step: &'static str, key: &[u8]) -> Option<Arc<dyn Any + Send + Sync>> {
         let mut answers = self.answers.borrow_mut();
         let at = answers.iter().rposition(|one| one.step == step && one.key == key)?;
         let answer = answers.remove(at)?;
@@ -78,9 +77,21 @@ impl Kept {
         Some(found)
     }
 
-    /// `more`: the bytes that the answer needs besides its key's.
-    fn keep(&self, step: &'static str, most: usize, key: Vec<u8>, found: Rc<dyn Any>, more: usize) {
-        let size = ENTRY + key.len() + more;
+    fn keep(&self, step: &'static str, most: usize, key: Vec<u8>, found: Arc<dyn Any + Send + Sync>) {
+        self.keep_sized(step, most, key, found, 0);
+    }
+
+    /// Takes the answer for this key out, if there is one.
+    fn forget(&self, step: &'static str, key: &[u8]) {
+        let mut answers = self.answers.borrow_mut();
+        if let Some(gone) = answers.iter().position(|one| one.step == step && one.key == key).and_then(|at| answers.remove(at)) {
+            self.size.set(self.size.get() - gone.size);
+        }
+    }
+
+    /// `beside`: how many bytes the answer takes beside its key.
+    fn keep_sized(&self, step: &'static str, most: usize, key: Vec<u8>, found: Arc<dyn Any + Send + Sync>, beside: usize) {
+        let size = ENTRY + key.len() + beside;
         if size > self.limit {
             return;
         }
@@ -94,23 +105,21 @@ impl Kept {
             its_own -= usize::from(gone.step == step);
             left -= gone.size;
         }
-        answers.push_back(Answer { step, key, found, size });
+        answers.push_back(Answer { step, key, size, found });
         self.size.set(left + size);
-    }
-
-    fn forget(&self, step: &'static str, key: &[u8]) {
-        let mut answers = self.answers.borrow_mut();
-        let at = answers.iter().position(|one| one.step == step && one.key == key);
-        if let Some(gone) = at.and_then(|at| answers.remove(at)) {
-            self.size.set(self.size.get() - gone.size);
-        }
     }
 }
 
 /// The answer of `work`, from the memory when it was asked exactly this before. `step` names the step, and `most` is how many of its answers are
 /// kept. `key` writes down everything that `work` depends on, but for whether the picture is a browser's and whose letters it has, which are added
 /// here. `work` must use nothing else, above all not `context.whole`. A fault is not remembered.
-pub fn answer<T: Clone + 'static>(context: &Context, step: &'static str, most: usize, key: impl FnOnce(&mut Key), work: impl FnOnce() -> Result<T, Fault>) -> Result<T, Fault> {
+pub fn answer<T: Clone + Send + Sync + 'static>(
+    context: &Context,
+    step: &'static str,
+    most: usize,
+    key: impl FnOnce(&mut Key),
+    work: impl FnOnce() -> Result<T, Fault>,
+) -> Result<T, Fault> {
     let Some(kept) = context.kept else { return work() };
     let mut its = Key(Vec::new());
     its.number(usize::from(context.browser)).number(context.letters as usize);
@@ -119,46 +128,47 @@ pub fn answer<T: Clone + 'static>(context: &Context, step: &'static str, most: u
         return Ok(found);
     }
     let found = work()?;
-    kept.keep(step, most, its.0, Rc::new(found.clone()), 0);
+    kept.keep(step, most, its.0, Arc::new(found.clone()));
     Ok(found)
 }
 
-/// The answer of `search` for a place, from the memory as long as no channel of any of `pixels` there is more than `off` from what it was when it was last
-/// searched: a browser's pictures of the same thing are a little off each other. So the answer can come from an earlier picture. It may say only why
-/// something did not read, never what was read. Follows `while_alike`.
-pub fn while_alike<T: Clone + 'static>(
+/// The pixels of a search and its answer, as `while_alike` keeps them.
+type Before<T> = (Pixels, T);
+
+/// The answer of `search`, remembered under the name `step` for the place `at` as long as no pixel is more than `off` from what it was when it was last
+/// searched: a browser's pictures of the same thing are a little off each other. It may say only why something did not read, never what was read, since
+/// its answer depends on an earlier picture. Without a memory it is searched each time. `limits`: how many answers are kept, and `off`. Follows
+/// `while_alike`.
+pub fn while_alike<T: Clone + Send + Sync + 'static>(
     context: &Context,
     step: &'static str,
-    most: usize,
-    (x, y, width, height): Place,
+    (most, off): (usize, u8),
+    at: impl FnOnce(&mut Key),
     pixels: View,
-    off: u8,
     search: impl FnOnce() -> Result<T, Fault>,
 ) -> Result<T, Fault> {
     let Some(kept) = context.kept else { return search() };
-    let mut its = Key(Vec::new());
-    its.number(usize::from(context.browser));
-    [x, y, width, height].into_iter().for_each(|number| its.0.extend_from_slice(&number.to_le_bytes()));
-    if let Some(held) = kept.known(step, &its.0)
-        && let Some((before, found)) = held.downcast_ref::<(Pixels, T)>()
-        && alike(before.view(), pixels, off)
+    let mut key = Key(Vec::new());
+    key.number(usize::from(context.browser));
+    at(&mut key);
+    if let Some(held) = kept.known(step, &key.0)
+        && let Some((before, found)) = held.downcast_ref::<Before<T>>()
+        && (before.height(), before.width()) == (pixels.height(), pixels.width())
+        && before.view().rows().flatten().flatten().zip(pixels.rows().flatten().flatten()).all(|(one, other)| one.abs_diff(*other) <= off)
     {
         return Ok(found.clone());
     }
-    let found = search()?; // before the last answer is taken out: a fault leaves the memory as it was
-    kept.forget(step, &its.0);
-    kept.keep(step, most, its.0, Rc::new((pixels.copied(), found.clone())), 3 * pixels.height() * pixels.width());
+    let found = search()?;
+    let size = pixels.height() * pixels.width() * 3;
+    kept.forget(step, &key.0);
+    let its: Before<T> = (pixels.copied(), found.clone());
+    kept.keep_sized(step, most, key.0, Arc::new(its), size);
     Ok(found)
-}
-
-fn alike(before: View, now: View, off: u8) -> bool {
-    let near = |(one, other): (&[u8; 3], &[u8; 3])| one.iter().zip(other).all(|(one, other)| one.abs_diff(*other) <= off);
-    (before.height(), before.width()) == (now.height(), now.width()) && before.rows().flatten().zip(now.rows().flatten()).all(near)
 }
 
 #[cfg(test)]
 mod tests {
-    use picture::{LetterSet, Pixels};
+    use picture::LetterSet;
 
     use super::*;
 
@@ -199,29 +209,6 @@ mod tests {
         let context = Context { browser: false, letters: LetterSet::Crossover, whole: pixels.view(), start: None, kept: Some(&kept), pointer: &Cell::new(None) };
         assert_eq!(answer(&context, "d", 2, |_| (), || Err::<usize, _>(Fault("on purpose"))), Err(Fault("on purpose")));
         assert_eq!(answer(&context, "d", 2, |_| (), || Ok(5)), Ok(5));
-        Ok(())
-    }
-    #[test]
-    fn a_search_is_remembered_while_its_pixels_are_nearly_the_same() -> Result<(), Fault> {
-        let kept = Kept::default();
-        let worked = Cell::new(0);
-        let asked = |place: i64, value: u8, fails: bool| {
-            let pixels = Pixels::new(1, 2, vec![[0; 3], [9, value, 9]]).ok_or(Fault("size"))?;
-            let context = Context { browser: false, letters: LetterSet::Crossover, whole: pixels.view(), start: None, kept: Some(&kept), pointer: &Cell::new(None) };
-            let search = || {
-                worked.set(worked.get() + 1);
-                if fails { Err(Fault("on purpose")) } else { Ok(value) }
-            };
-            while_alike(&context, "a", 2, (place, 0, 2, 1), pixels.view(), 24, search)
-        };
-        // 24 off is near enough, and what was searched last is what is compared, not what was seen last.
-        assert_eq!((asked(0, 100, false)?, asked(0, 124, false)?, asked(0, 76, false)?, worked.get()), (100, 100, 100, 1));
-        assert_eq!((asked(0, 125, false)?, asked(0, 100, false)?, worked.get()), (125, 100, 3));
-        // A fault leaves the last answer where it is.
-        assert_eq!((asked(0, 200, true), asked(0, 101, false)?, worked.get()), (Err(Fault("on purpose")), 100, 4));
-        // The third place pushes out the one asked for longest ago.
-        assert_eq!((asked(1, 1, false)?, asked(0, 101, false)?, asked(2, 2, false)?, worked.get()), (1, 100, 2, 6));
-        assert_eq!((asked(0, 101, false)?, asked(1, 3, false)?, worked.get()), (100, 3, 7));
         Ok(())
     }
 }

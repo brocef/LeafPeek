@@ -141,7 +141,8 @@ fn hand_lies_on(places: &[Place], around: Place, find: fn(View, &Context) -> Res
         Ok(hands.iter().any(|hand| places.iter().any(|(x, y, width, height)| hand.lies_on((x - before, y - above, *width, *height)))))
     };
     let seen = cut(context.whole, (x - RIM, y - RIM), (x + width + RIM, y + height + RIM));
-    kept::while_alike(context, "hand on a description", 4, around, seen, STILL, search)
+    let at = |key: &mut kept::Key| [x, y, width, height].iter().for_each(|number| _ = key.number(*number as usize));
+    kept::while_alike(context, "hand on a description", (4, STILL), at, seen, search)
 }
 
 /// Whether the pointer's hand lies on the name's line, `width` columns wide, of the box whose dot is at (x, y) in the area. Follows `_hand_on_name`.
