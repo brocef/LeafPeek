@@ -603,3 +603,6 @@ pub fn rows_beside(rows: &[ShopRow], window: Edges, state: &State, others: &[Edg
     }
     drawn
 }
+
+#[cfg(test)]
+mod tests;

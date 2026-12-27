@@ -262,3 +262,29 @@ impl Plugin for Debugger {
         Ok(found.into_iter().map(Drawn::from).collect())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{ITEMS, KINDS, group_of};
+
+    const MANIFEST: &str = include_str!("../../../leafpeek/plugins/debugger/plugin.yaml");
+
+    #[test]
+    fn it_is_told_about_the_events_that_it_lists() {
+        let events = MANIFEST.split_once("events: [").and_then(|(_, rest)| rest.split(']').next()).unwrap_or_default();
+        let told: Vec<&str> = KINDS.into_iter().chain(["whereabouts_changed"]).collect();
+        assert_eq!(events.split(", ").collect::<Vec<_>>(), told);
+    }
+
+    #[test]
+    fn its_groups_are_declared() {
+        let groups = MANIFEST.split_once("\ngroups:").map(|(_, rest)| rest).unwrap_or_default();
+        let declared: Vec<&str> = groups.lines().filter_map(|line| line.strip_prefix("  ")?.split_once(": {")).map(|(name, _)| name).collect();
+        let used = ITEMS.into_iter().chain(["gain_lines", "hp_text"]).map(group_of).chain(["recent_events"]);
+        let mut used: Vec<&str> = used.collect();
+        let mut sorted = declared.clone();
+        used.sort_unstable();
+        sorted.sort_unstable();
+        assert_eq!(used, sorted);
+    }
+}
