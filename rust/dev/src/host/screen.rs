@@ -1,0 +1,219 @@
+//! An overlay's screen that is given one view after the other, whose buttons are pressed, dragged and scrolled in between. Follows
+//! `tools/answers_host_screen.py`, which explains the steps.
+
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+
+use files::{Files, Memory};
+use host::core::locked;
+use host::given::Clock;
+use host::screen::{Around, Opens, Screen, Tells};
+use host::targets::Answer;
+use look::Tone;
+use overlay::Ask;
+use overlay::settings::OverlaySettings;
+use system::desktop::Target;
+use system::{Button, Event, Place, ScrollArea, Shape};
+use types::{Json, Object};
+
+use super::collecting::Lines;
+use crate::overlay::made;
+
+/// The time of day when the clock shows 0.
+const DAY: f64 = 1_780_000_000.0 - 1000.0;
+
+type Made<T> = Rc<RefCell<Vec<T>>>;
+
+struct Places {
+    local: bool,
+    page: bool,
+    opened: Made<Json>,
+    tells: Made<Tells>,
+}
+
+impl Opens for Places {
+    fn local(&self) -> bool {
+        self.local
+    }
+
+    fn page(&self) -> bool {
+        self.page
+    }
+
+    fn of(&self, what: &str, owner: &str) -> Result<Answer, String> {
+        Ok(if what == "logs" { Answer::Say("The logs are elsewhere.") } else { Answer::Open(Target::new(Place::Folder, format!("/{what}/{owner}"))) })
+    }
+
+    fn open(&self, target: Target, told: Tells) {
+        self.opened.borrow_mut().push(vec![Json::from("folder"), target.at.into()].into());
+        self.tells.borrow_mut().push(told);
+    }
+}
+
+/// Every button, or every area that scrolls, also in the settings window.
+fn all_of<'a, T>(shapes: &'a [Shape], pick: &dyn Fn(&'a Shape) -> Option<&'a T>) -> Vec<&'a T> {
+    let mut found = Vec::new();
+    for shape in shapes {
+        found.extend(pick(shape));
+        if let Shape::Dialog(dialog) = shape {
+            found.extend(all_of(&dialog.contents, pick));
+        }
+    }
+    found
+}
+
+fn buttons(shapes: &[Shape]) -> Vec<&Button> {
+    all_of(shapes, &|shape| if let Shape::Button(button) = shape { Some(button) } else { None })
+}
+
+fn areas(shapes: &[Shape]) -> Vec<&ScrollArea> {
+    all_of(shapes, &|shape| if let Shape::ScrollArea(area) = shape { Some(area) } else { None })
+}
+
+/// As Python's `%`: a number below 0 counts from the end.
+fn within(which: &Json, count: usize) -> Option<usize> {
+    usize::try_from(which.whole()?.rem_euclid(i64::try_from(count).ok().filter(|count| *count > 0)?)).ok()
+}
+
+/// What was done, as the canvas would hand it on.
+fn event(shapes: &[Shape], one: &[Json]) -> Option<Event> {
+    let [what, which, rest @ ..] = one else { return None };
+    let number = |at: usize| rest.get(at).and_then(Json::number);
+    if what.text() == Some("wheel") {
+        let areas = areas(shapes);
+        let area = areas.get(within(which, areas.len())?)?;
+        return Some(Event::Turned { wheel: area.wheel.clone(), steps: number(0)? });
+    }
+    let drags = what.text() == Some("drag");
+    let found: Vec<&Button> = buttons(shapes).into_iter().filter(|button| !drags || button.drag.is_some()).collect();
+    let button = match which.text() {
+        Some(text) => found.into_iter().find(|button| button.text == text)?,
+        None => *found.get(within(which, found.len())?)?,
+    };
+    if drags {
+        return Some(Event::Dragged { drag: button.drag.clone()?, dx: number(0)?, dy: number(1)?, done: rest.get(2) == Some(&Json::Bool(true)) });
+    }
+    Some(Event::Pressed(button.action.clone()))
+}
+
+/// Without what the buttons do, which is told by pressing them, and with the fields in the order of their names.
+fn bare(json: &Json) -> Json {
+    match json {
+        Json::Object(object) => {
+            let mut fields: Vec<(&str, Json)> = object.iter().filter(|(name, _)| !matches!(*name, "action" | "drag" | "wheel")).map(|(name, value)| (name, bare(value))).collect();
+            fields.sort_by_key(|(name, _)| *name);
+            fields.into_iter().collect::<Object>().into()
+        }
+        Json::List(list) => list.iter().map(bare).collect(),
+        other => other.clone(),
+    }
+}
+
+fn is_empty(value: &Json) -> bool {
+    value == &Json::Bool(false) || value.list().is_some_and(<[Json]>::is_empty)
+}
+
+pub fn run(given: &Json) -> Result<Json, String> {
+    let option = |name: &str| given.get("options").and_then(|options| options.get(name));
+    let on = |name: &str| option(name) == Some(&Json::Bool(true));
+    let time = Arc::new(Mutex::new(1000.0));
+    let ticks = |from: f64| -> Clock {
+        let time = time.clone();
+        Arc::new(move || from + *locked(&time))
+    };
+    let files = Arc::new(Memory::new(|| 0.0));
+    let file = Path::new("/data/overlay.json");
+    let said = |error: std::io::Error| files::said(&error, file);
+    files.make_folders(Path::new("/data")).map_err(said)?;
+    if let Some(content) = option("file").and_then(Json::text) {
+        files.write(file, content.as_bytes()).map_err(said)?;
+    }
+    let (sent, captured, opened, tells) = (Made::<Json>::default(), Made::<Json>::default(), Made::<Json>::default(), Made::<Tells>::default());
+    let log = Arc::new(Lines::default());
+    let own = if on("unkept") { OverlaySettings::unkept() } else { OverlaySettings::read(files.clone(), file, "mark") };
+    let (sends, captures, clock) = (sent.clone(), captured.clone(), ticks(0.0));
+    let capture: Box<dyn Fn()> = Box::new(move || captures.borrow_mut().push(clock().into()));
+    let around = Around {
+        send: Box::new(move |message| sends.borrow_mut().push(message)),
+        capture: on("capture").then_some(capture),
+        opens: Box::new(Places { local: on("local"), page: option("page").is_some(), opened: opened.clone(), tells: tells.clone() }),
+        pixels: on("icons").then(|| Box::new(made::icon) as _),
+        log: log.clone(),
+        clock: ticks(0.0),
+        time: ticks(DAY),
+        ahead: Box::new(|_| Some(0)),
+    };
+    let mut screen = Screen::new(around, own);
+    let (mut view, mut shapes, mut kept) = (Object::new(), Vec::new(), None);
+    let pointer = Cell::new(None);
+    let at = || pointer.get();
+    let ask = Ask { measure: &made::measure, pointer: &at };
+    let mut outcome = Vec::new();
+    for step in given.get("steps").and_then(Json::list).ok_or("no steps")? {
+        *locked(&time) += step.get("later").and_then(Json::number).unwrap_or(0.25);
+        for one in step.get("do").and_then(Json::list).unwrap_or_default() {
+            let one = one.list().ok_or("what is done is a list")?;
+            match one.first().and_then(Json::text) {
+                Some("leave") => screen.leave(),
+                Some("told") => {
+                    if let (Some(told), Some(text)) = (tells.borrow().last(), one.get(1).and_then(Json::text)) {
+                        told(text.to_owned());
+                    }
+                }
+                _ => event(&shapes, one).iter().for_each(|event| screen.act(event)),
+            }
+        }
+        if let Some(changes) = step.get("view").and_then(Json::object) {
+            view.update(changes.clone());
+        }
+        for name in step.get("without").and_then(Json::list).unwrap_or_default().iter().filter_map(Json::text) {
+            view.remove(name);
+        }
+        if let Some(place) = step.get("pointer") {
+            pointer.set(match place.list() {
+                Some([x, y]) => x.number().zip(y.number()),
+                _ => None,
+            });
+        }
+        let notice = |one: &Json| {
+            let [text, tone] = one.list()? else { return None };
+            let tone = match tone.text()? {
+                "bad" => Tone::Bad,
+                "info" => Tone::Info,
+                _ => Tone::Warning,
+            };
+            Some((text.text()?.to_owned(), tone))
+        };
+        let notices: Vec<_> = step.get("notices").and_then(Json::list).unwrap_or_default().iter().filter_map(notice).collect();
+        let mut answer = Object::new();
+        match screen.shapes(&view.clone().into(), &notices, &ask) {
+            Err(mistake) => answer.set("error", format!("{}: {}", mistake.kind, mistake.text)),
+            Ok(drawn) => {
+                shapes = drawn;
+                let all = bare(&made::shapes(&shapes));
+                if on("whole") {
+                    answer.set("shapes", all);
+                } else {
+                    let sum: String = python::sha256::of(all.written().as_bytes()).chars().take(16).collect();
+                    answer.set("shapes", vec![Json::from(shapes.len() as i64), sum.into()]);
+                }
+                answer.set("buttons", buttons(&shapes).iter().map(|button| button.text.as_str()).collect::<Vec<_>>().join("|"));
+            }
+        }
+        for (name, list) in [("sent", &sent), ("opened", &opened), ("captured", &captured)] {
+            answer.set(name, std::mem::take(&mut *list.borrow_mut()));
+        }
+        answer.set("log", log.taken());
+        answer.set("shut_down", screen.shut_down());
+        let mut answer: Object = answer.iter().filter(|(_, value)| !is_empty(value)).map(|(name, value)| (name, value.clone())).collect();
+        let now = files.read(&PathBuf::from(file)).ok().map(|data| String::from_utf8_lossy(&data).into_owned());
+        if now != kept {
+            answer.set("file", now.clone());
+            kept = now;
+        }
+        outcome.push(answer.into());
+    }
+    Ok(Json::List(outcome))
+}
