@@ -245,7 +245,7 @@ def scan(folder: Path) -> list[Match]:
     for path in rust_rules.files(Path(folder)):
         found = [Match(path, *finding) for finding in rust_rules.findings(path)]
         if path.suffix == ".rs":
-            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            lines = rust_rules.code(path.read_text(encoding="utf-8", errors="replace")).splitlines()
             found += [Match(path, number, name) for number, line in enumerate(lines, start=1) for name in _found(line, python=False)]
         matches.extend(sorted(found, key=lambda match: match.line))
     return matches
