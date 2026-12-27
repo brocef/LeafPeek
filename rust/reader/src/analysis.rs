@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use picture::{Area, LetterSet, Pixels, View};
-use types::{Analysis, ReadArea, Reading, Unread, UnreadPart};
+use types::{Analysis, Place, ReadArea, Reading, Unread, UnreadPart};
 
 use crate::inventory::InventoryWindow;
 use crate::kept::Kept;
@@ -16,6 +16,18 @@ use crate::status_bar::{self, StatusBar};
 
 /// The panels, in the order in which Python has their extensions. The order counts: readers of one picture share what they found out.
 pub static PANELS: &[&dyn Panel] = &[&StatusBar, &ShopWindow, &InventoryWindow];
+
+/// How a picture that was sent as differences was made: what its sender said of the interface's size, and which places of it were sent. Follows
+/// `Parts` in `leafpeek/frames/parts.py`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Parts {
+    /// The row and the column where the 2 x 2 blocks of a doubled interface begin; None at normal size.
+    pub start: Option<(usize, usize)>,
+    /// Every other pixel was taken, and not each block's average.
+    pub exact: bool,
+    /// Where each named panel is, in pixels of the interface; the rest of the picture is black. None: all of it was sent.
+    pub places: Option<Vec<(&'static str, Place)>>,
+}
 
 /// What the analysis is told besides the picture.
 #[derive(Clone, Copy)]
