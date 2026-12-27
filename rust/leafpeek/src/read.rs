@@ -34,7 +34,7 @@ fn describe(readings: &BTreeMap<&'static str, Reading>) -> String {
     let value = |name: &str| readings.get(name).and_then(|reading| reading.value.as_ref()).map(ToJson::to_json);
     let unknown = || "unknown".to_owned();
     let show = |name: &str| value(name).map_or_else(unknown, |value| said(&value));
-    let exp = value("exp").and_then(|value| value.whole()).map_or_else(unknown, types::ui::exact_price);
+    let exp = value("exp").and_then(|value| value.whole()).map_or_else(unknown, types::ui::format::exact_price);
     let percent = value("exp_percent").and_then(|value| value.number()).map_or_else(unknown, |percent| format!("{percent:.2}%"));
     format!(
         "level {}  EXP {exp} ({percent})  HP {}/{}  MP {}/{}  name {}  job {}",

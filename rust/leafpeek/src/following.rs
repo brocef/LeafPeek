@@ -1,7 +1,5 @@
 //! What `leafpeek read` and `leafpeek events` share: following the running game or a recording in the terminal. Follows `leafpeek/tools/following.py`.
 
-use std::sync::Arc;
-
 use engine::Observation;
 use engine::engine::choose_set;
 use engine::inputs::{FrameInput, LocalCapture, Stopped};
@@ -72,8 +70,7 @@ fn said(around: &Around, why: &str) -> i32 {
 
 fn follow(source: &dyn FrameInput, around: &Around, duration: Option<f64>, font_set: &str, show: &mut dyn FnMut(&Observation, LetterSet)) -> i32 {
     let started = (around.clock)();
-    let (pause, asked) = (around.pause.clone(), around.asked);
-    let stopped = Stopped::pausing(Arc::new(move |seconds| wait(seconds, &*pause, &|| asked.load(std::sync::atomic::Ordering::SeqCst))));
+    let stopped = Stopped::pausing(around.pause.clone());
     let code = source.open().and_then(|()| {
         let letters = choose_set(font_set, source.pictures_from()); // a recording's computer is known once it is open
         while duration.is_none_or(|duration| (around.clock)() - started < duration) {
@@ -89,19 +86,4 @@ fn follow(source: &dyn FrameInput, around: &Around, duration: Option<f64>, font_
     });
     source.close();
     code.unwrap_or_else(|why: String| said(around, &why))
-}
-
-/// Seconds after which a wait looks whether LeafPeek is asked to stop.
-const LOOK: f64 = 0.1;
-
-/// Waits so many seconds, or until LeafPeek is asked to stop.
-pub fn wait(seconds: f64, pause: &(dyn Fn(f64) + Send + Sync), asked: &dyn Fn() -> bool) {
-    let mut left = seconds;
-    while left > LOOK && !asked() {
-        pause(LOOK);
-        left -= LOOK;
-    }
-    if !asked() {
-        pause(left);
-    }
 }

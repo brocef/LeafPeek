@@ -51,13 +51,7 @@ fn doctor(platform: &Platform, save: Option<&Path>, font_set: &str, around: &Aro
     };
     let screen = window.screen;
     out.line(format!("game window: {}, title {}, identifier {}", repr_text(&window.owner), repr_text(&window.title), window.id));
-    out.line(format!(
-        "screen position: ({}, {}), size {} × {} (title bar left out)",
-        short(screen.x),
-        short(screen.y),
-        short(screen.width),
-        short(screen.height)
-    ));
+    out.line(format!("screen position: ({}, {}), size {} × {} (title bar left out)", short(screen.x), short(screen.y), short(screen.width), short(screen.height)));
     let scale = platform.windows.backing_scale(&window).filter(|scale| *scale != 0.0);
     out.line(format!("screen backing scale: {}", scale.map_or_else(|| "unknown".to_owned(), short)));
     out.line(format!("drawing size: {} × {}", window.drawing.width, window.drawing.height));

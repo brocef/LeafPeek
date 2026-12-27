@@ -32,7 +32,7 @@ pub struct Around {
     pub shelf: Shelf,
     /// Seconds that only go forward.
     pub clock: Clock,
-    /// Waits so many seconds.
+    /// Waits so many seconds, or until LeafPeek is asked to stop.
     pub pause: Pause,
     /// The time of day where the player lives.
     pub now: Arc<dyn Fn() -> Moment + Send + Sync>,
