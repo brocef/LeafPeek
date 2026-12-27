@@ -207,6 +207,7 @@ WINDOWS = {"auto-new-level-digit-20261212-195503": (17, {3, 4, 5, 6, 7}, {7}, ra
            "auto-new-level-digit-20261213-201726": (18, set(), set(), ()), "character-switch-there-and-back": (18, set(), set(), ())}
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.parametrize("send", [lambda p: p, windows_like], ids=["exact", "browser on Windows"])
 @pytest.mark.parametrize("recording", WINDOWS)
 def test_the_owner_s_pictures_at_2560_by_1440(recording, send):
@@ -231,6 +232,7 @@ def test_the_pieces_show_nothing_of_a_player():
 
 # The real screens, where the owner's recordings are
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.parametrize("send", [lambda p: p, chrome_like, lambda p: chrome_like(doubled(p)), windows_like], ids=["exact", "browser", "double size", "browser on Windows"])
 @pytest.mark.parametrize("recording, number, seen", [
     (NEW, 1, Seen("login")), (NEW, 49, Seen("channels", False)), (NEW, 60, Seen("channels", True, "Windia", False, True)),
@@ -245,6 +247,7 @@ def test_the_real_screens(recording, number, seen, send):
     assert read(send(real(recording, number))) == seen
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 def test_a_blurred_capture_gives_the_world_and_no_channel():
     """Its labels are too unlike to prove the channels."""
     assert read(real(BLURRED, 536)) == Seen("channels", True, "Windia", True, False, None)

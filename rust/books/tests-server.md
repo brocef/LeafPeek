@@ -340,3 +340,10 @@ In other files: `tests/test_item_icons.py` (which picture an item has, and the c
 | `test_the_threads_end_during_a_pause` | `item_icons/tests.rs`: `closing_ends_the_threads_while_a_download_hangs`; during a pause it is not covered |
 | `test_a_port_nobody_listens_on_is_a_failure_like_another` | `item_icons/tests.rs`: `two_that_fail_together_pause_once` |
 | `test_opencv_never_sees_a_file_that_the_check_refuses` | Not needed: there is one reader of pictures, and it is the check |
+
+## Planted faults
+
+The way of `tools/rust_faults.py` over `rust/server` and `rust/telling`, asked of `server.jsonl` alone: 855 faults, 42 refused by the compiler, 527 noticed, 85 not noticed, 201 at places that the book does not come to. That was before the last 134 cases, which were written for what was not noticed; it has not been run again since.
+
+- **Not come to:** threads, sockets, time limits, the keys' file and the icons' queue. Those have the Rust tests above, over which no faults were planted.
+- **Not noticed, and nothing to notice:** the room set aside for a text, a check that another one makes as well (an icon's address is looked up among those that are here), a line's limit that is checked again behind the reading, and a date's division that differs only in years that no log will see.

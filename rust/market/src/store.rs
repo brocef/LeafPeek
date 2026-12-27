@@ -15,13 +15,14 @@ mod writing;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
 pub use crate::db::{Answer, Trouble};
 use files::Files;
 pub use opening::{Closed, OpenError};
+pub(crate) use reading::each;
 pub use reading::{CheckedListing, Item, Listing, Noticed, OwnRow, SoldPiece};
 
 use crate::db::{Db, Given, Line};
@@ -43,16 +44,13 @@ pub struct Outside {
     /// The time now, in seconds since 1970.
     pub clock: Rc<dyn Fn() -> f64>,
     pub files: Arc<dyn Files>,
-    /// Moves a damaged file out of the way, with those of these endings beside it, and says where it went, or why it could not. The plugin kit's
-    /// `set_aside`.
-    pub set_aside: fn(&dyn Files, &Path, &[&str]) -> Result<PathBuf, String>,
     /// How many of the newest visits stand by themselves in memory: `names::APART`, and fewer in a test.
     pub apart: usize,
 }
 
 impl Outside {
-    pub fn new(clock: Rc<dyn Fn() -> f64>, files: Arc<dyn Files>, set_aside: fn(&dyn Files, &Path, &[&str]) -> Result<PathBuf, String>) -> Self {
-        Self { clock, files, set_aside, apart: APART }
+    pub fn new(clock: Rc<dyn Fn() -> f64>, files: Arc<dyn Files>) -> Self {
+        Self { clock, files, apart: APART }
     }
 }
 
@@ -376,16 +374,46 @@ impl Store {
         let mut found = BTreeMap::new();
         for name in names {
             let columns = self.with_db(|db| db.columns(&name))?.len();
-            let rows = self.rows(&format!("select rowid, * from \"{name}\" order by rowid"), &[], |line| (0..=columns).map(|at| line.field(at)).collect())?;
+            let rows = self.rows(&format!("select rowid, * from \"{name}\" order by rowid"), &[], |line| (0..=columns).map(|at| line.whatever(at)).collect())?;
             found.insert(name, rows);
         }
         Ok(found)
+    }
+
+    /// The statements that made each table and index: its type, its name and the text.
+    pub fn schema(&self) -> Answer<Vec<[String; 3]>> {
+        self.rows("select type, name, sql from sqlite_master where name not like 'sqlite_%' order by name", &[], |line| Ok([line.name(0)?, line.name(1)?, line.name(2)?]))
     }
 
     /// Does statements as they are given, for a test that damages records or looks into the file.
     pub fn run(&self, statements: &str) -> Answer<()> {
         self.with_db(|db| db.run(statements))?;
         self.keep()
+    }
+}
+
+/// For the comparison with Python's answers: a store that takes part in the middle of a run.
+#[cfg(feature = "proof")]
+impl Store {
+    /// On a database that another store has opened already: nothing in it is changed.
+    pub fn as_it_is(connection: rusqlite::Connection, outside: Outside) -> Answer<Self> {
+        Ok(Self::made(outside, Some(Db::with(connection, USUAL_WAIT)?)))
+    }
+
+    /// As if this store had written what these say: how often, how often each seller, each seller's last write with all its items, and which visits.
+    pub fn pretend(&self, changes: u64, written: HashMap<String, u64>, last: Vec<(String, u64, HashSet<String>)>, mine: HashSet<i64>) {
+        self.changes.set(changes);
+        self.written.replace(written);
+        self.last.replace(last.iter().map(|(seller, number, _)| (seller.clone(), *number)).collect());
+        self.names.replace(last.into_iter().map(|(seller, _, names)| (seller, names)).collect());
+        self.mine.replace(mine);
+    }
+
+    /// Changes rows as another program would.
+    pub fn connection<T>(&self, change: impl FnOnce(&rusqlite::Connection) -> Result<T, String>) -> Result<T, String> {
+        self.every.replace(None);
+        self.worlds_kept.replace(None);
+        self.db.borrow().as_ref().map(|db| change(db.connection())).unwrap_or_else(|| Err("the store is closed".to_owned()))
     }
 }
 

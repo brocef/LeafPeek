@@ -7,11 +7,8 @@ use std::path::Path;
 
 use types::Json;
 
-/// Rust's answer to a case: from the function's name and the arguments.
-pub type Answer<'a> = &'a dyn Fn(&str, &Json) -> Result<Json, String>;
-
 /// Prints for each function how many cases are equal, and the numbers of those that differ. With `first` it stops at the first that does.
-pub fn compare(file: &Path, book: &str, answer: Answer, show: bool, first: bool) -> Result<bool, String> {
+pub fn compare(file: &Path, book: &str, answer: impl Fn(&str, &Json) -> Result<Json, String>, show: bool, first: bool) -> Result<bool, String> {
     let text = std::fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))?;
     let mut lines = text.lines();
     let head = Json::parse(lines.next().unwrap_or_default())?;

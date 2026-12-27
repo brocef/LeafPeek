@@ -82,6 +82,13 @@ def _chance(made: np.ndarray, x: int, y: int, width: int, height: int, seed: int
     _box(made, x, y, width, height)[:] = (low + chance(3 * width * height, seed) % span).astype(np.uint8).reshape(height, width, 3)
 
 
+def _placed(made: np.ndarray, width: int, height: int, x: int, y: int, colour: Any) -> np.ndarray:
+    """The picture inside a larger one of one colour."""
+    larger = np.full((height, width, 3), colour, np.uint8)
+    _paste(larger, made, x, y)
+    return larger
+
+
 CHANGES: dict[str, Callable[..., None]] = {  # those that change the picture where it is
     "fill": lambda made, x, y, width, height, colour: _box(made, x, y, width, height).__setitem__(np.s_[:], colour),
     "fills": _fills,
@@ -97,6 +104,7 @@ MAKES: dict[str, Callable[..., np.ndarray]] = {  # those that make a new one
     "enlarged": lambda made, width, height: cv2.resize(made, (width, height), interpolation=cv2.INTER_LINEAR),
     "halved": lambda made: before_play.halved(made),
     "doubled": lambda made: made.repeat(2, 0).repeat(2, 1),
+    "placed": lambda made, width, height, x, y, colour: _placed(made, width, height, x, y, colour),
     "framed": lambda made, rows, colour: np.vstack([np.full((rows, made.shape[1], 3), colour, np.uint8), made]),
     "cut": lambda made, x, y, width, height: _box(made, x, y, width, height).copy(),
 }
@@ -382,7 +390,9 @@ def _screens() -> Iterator[tuple[str, Steps]]:
                        "another size": [["cut", 0, 0, 1365, 768]], "at 2560 x 1440": [LARGE], "there with a title bar": [LARGE, ["framed", 40, grey]],
                        "there doubled": [LARGE, ["doubled"]]}.items():
         yield name, book() + more
-    yield "the large book in a picture of the doubled normal size", [*book(), LARGE, ["framed", 96, [0, 0, 0]], ["cut", 0, 0, 2560, 1536]]
+    # Each size has its own places: those of the one do not find the book of the other
+    yield "the doubled book in a picture of 2560 x 1440", [*book(), ["doubled"], ["cut", 0, 96, 2560, 1440]]
+    yield "the large book in a picture of 2732 x 1536", [*book(), LARGE, ["placed", 2732, 1536, 0, 96, [0, 0, 0]]]
     for number in range(4):
         yield f"at 2560 x 1440 without mark {number}", [*book((number,)), LARGE]
         yield f"at 2560 x 1440 without marks {number} and the next", [*book((number, (number + 1) % 4)), LARGE]
@@ -393,12 +403,29 @@ def _screens() -> Iterator[tuple[str, Steps]]:
     for name, more in {"faded": [["percent", 10]], "a title bar": [["framed", 28, grey]], "doubled": [["framed", 28, grey], ["doubled"]], "8 rows lower": [["framed", 8, grey], ["cut", 0, 0, 2560, 1440]],
                        "another size": [["cut", 0, 0, 1366, 768]]}.items():
         yield f"the Cash Shop, {name}", shop() + more
+    # What is not the Cash Shop, though it has its size
+    yield "2560 x 1440, noise", [["ground", 2560, 1440, GROUND], ["chance", 0, 0, 2560, 1440, 2, 0, 256]]
+    yield "2560 x 1440, black", [["ground", 2560, 1440, [0, 0, 0]]]
+    yield "2560 x 1440, one colour", [["ground", 2560, 1440, grey]]
+    yield "the Cash Shop, 8 columns to the right", [[*step[:3], step[3] + 8, step[4]] if step[0] == "piece" else step for step in shop()]
+    yield "the Cash Shop, drawn smaller inside", [*shop(), ["enlarged", 1920, 1080], ["placed", 2560, 1440, 320, 180, [0, 0, 0]]]
     for number, (place, at) in enumerate(zip(cash_shop.PLACES, _in_file(cash_shop.PLACES))):
         yield f"the Cash Shop without mark {number}", shop((number,))
         yield f"the Cash Shop without marks {number} and the next", shop((number, (number + 1) % 4))
         if number in (0, 3):
             for how, sign in (("just", 1), ("not quite", -1)):
                 yield f"the Cash Shop, mark {number} {how} alike enough", [*shop((1,)), ["array", *place[:2], likeness(_grey("cash-shop", at), cash_shop.MATCH + sign * NEAR)]]
+
+
+def _alike_as_a_whole(label: np.ndarray) -> np.ndarray:
+    """A label that is alike enough, of which the part that its ring leaves free is not: under the ring it is the label itself, in the free part's contrast."""
+    free = world_channel._beside_ring()
+    part = likeness(label[free][None], world_channel.LABEL_MATCH - NEAR)[0]
+    slope, start = np.polyfit(label[free].astype(float), part.astype(float), 1)
+    made = np.clip(slope * label + start, 0, 255).round().astype(np.uint8)
+    made[free] = part
+    assert _score(made, label) > world_channel.LABEL_MATCH + NEAR
+    return made
 
 
 def _at_limits() -> Iterator[tuple[str, Steps]]:
@@ -422,6 +449,7 @@ def _at_limits() -> Iterator[tuple[str, Steps]]:
         last = (255 * (np.indices(free.shape).sum(0) % 2)).astype(np.uint8)  # what the ring's soft edge covers must not count
         last[free] = likeness(labels[10][free][None], w.LABEL_MATCH + sign * NEAR)[0]
         yield f"the last channel's own label {how} alike enough beside its ring", [*channels(world="Zenith"), ["array", *_label(10)[:2], last], *_ring(10)]
+    yield "the last channel's own label is alike as a whole, but not beside its ring", [*channels(world="Zenith"), *_ring(10), ["array", *_label(10)[:2], _alike_as_a_whole(labels[10])]]
     x, y, width, height = w.BESIDE
     for darker in (59, 60, 61):
         yield f"paper {darker} darker beside the name", [*channels(9), ["fill", x, y, width, height, [200] * 3], ["fill", x + 2, y, 4, height, [200 - darker] * 3]]
@@ -458,7 +486,9 @@ def _channel_screens() -> Iterator[tuple[str, Steps]]:
     yield "no sign", characters(None)
     yield "the channels without their sign", channels(27, sign=None)
     yield "the box without its heading", [*channels(12, box=True), ["fill", *world_channel.CONNECTING, BOXED]]
-    for channel in (11, 14):
+    for channel in (11, 13, 14):
+        yield f"channel {channel} under the box without its heading", [*channels(channel, box=True), ["fill", *world_channel.CONNECTING, BOXED]]
+    for channel in (11, 12, 13, 14):
         x, _ = world_channel.cell(channel)
         yield f"channel {channel} under the box, half of the rest covered", [*channels(channel, box=True), ["fill", x + 24, 455, 52, 25, PAPER]]
     yield "the channels 6 pixels beside their places", [*channels(None, sign=None), *([*step[:3], step[3] + 6, step[4]] for step in channels()[-40:]), *_ring(27)]
@@ -468,6 +498,9 @@ def _channel_screens() -> Iterator[tuple[str, Steps]]:
     for name, steps in {"a ring": channels(9), "Zenith": channels(world="Zenith"), "the box": channels(27, box=True), "the empty scroll": channels(world=None),
                         "the sign is late": characters("channels"), "the characters": characters(), "the login": characters("login"), "an unknown world": channels(world="Broa")}.items():
         yield f"at 2560 x 1440, {name}", [*steps, LARGE]
+    x, y, _, height = world_channel.BESIDE
+    for world in world_channel.WORLDS:  # the beginning of what follows the name
+        yield f"at 2560 x 1440, {world} 2", [*channels(9, world=world), ["fill", x + 2, y + 3, 5, height - 6, [40, 60, 90]], LARGE]
     yield "at 2560 x 1440, with a title bar", [*channels(27, box=True), LARGE, ["framed", 40, [200] * 3]]
 
 
@@ -562,6 +595,7 @@ def cases() -> Iterator[Case]:
     # The drawing itself, with every step but the smooth one, in which the computers differ
     for name, steps in {"the book, doubled with a title bar": [*book(), ["framed", 28, [200] * 3], ["doubled"]], "the channels": channels(13, box=True), "a part of a ring": [*channels(), *_ring(9, 240)],
                         "the Cash Shop": [*shop(), ["percent", 40], ["shake", 4, 30], ["halved"]], "Change Channel": [*shown(clicked=3), ["cut", 5, 7, 500, 200]],
+                        "placed in a larger one": [["ground", 5, 4, GROUND], ["placed", 9, 8, 3, 2, [1, 2, 3]]],
                         "an array": [["ground", 9, 6, GROUND], ["array", 4, 3, np.arange(63, dtype=np.uint8).reshape(3, 7, 3)], ["array", 1, 1, np.uint8([[1, 2], [3, 4]])]]}.items():
         yield "drawn", name, {"picture": steps}
     for name, steps in [("the book", book()), ("the book at 2560 x 1440", [*book(), LARGE]), ("the Cash Shop", shop()), ("the Cash Shop, doubled", [*shop(), ["doubled"]]), ("by chance", book((0, 1, 2, 3)))]:

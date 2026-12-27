@@ -2,6 +2,7 @@
 //! `leafpeek/plugins/market_analyzer/`, with a file here for each file there.
 
 // One line for each file, in the order of their names.
+pub mod analyzer;
 pub mod checks;
 pub mod counts;
 pub mod dates;

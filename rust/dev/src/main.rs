@@ -6,12 +6,13 @@ mod cases;
 mod commands_book;
 mod drive;
 mod engine;
+mod evenings;
 mod functions;
-mod ground;
 mod gzip;
 mod host;
 mod json_book;
 mod mac;
+mod market_store;
 mod pictures;
 mod plugins;
 mod reading;
@@ -32,8 +33,13 @@ const HELP: &str = "leafpeek-dev books <book.jsonl> --pictures <folder> [--show]
     With --first it stops at the first picture that differs: for tools/rust_faults.py, which only asks whether any does.
 leafpeek-dev functions <book.jsonl> [--show] [--first]
     The same for a book of single functions.
+leafpeek-dev market-store <book.jsonl.gz> [--show] [--first]
+    The same for what is asked of the Market Analyzer's store, prices and page (tools/answers_market_store.py).
 leafpeek-dev visits <book.jsonl.gz> [--show] [--first]
     The same for the runs of the Market Analyzer's visits (tools/answers_market_visits.py). It tells of a run that differs the first step that does.
+leafpeek-dev evenings <market.jsonl.gz> [--show] [--first]
+    The same for whole evenings of the Market Analyzer (tools/answers_market.py): what it draws, and what its database then holds. It tells of an evening that
+    differs the first step that does.
 leafpeek-dev host <book.jsonl> [--show] [--first]
     The same for the book of the host.
 leafpeek-dev ground <book.jsonl> [--show] [--first]
@@ -52,12 +58,12 @@ leafpeek-dev words <book.jsonl> [--show] [--first]
     The same for the book of the words behind `leafpeek` (tools/answers_words.py).
 leafpeek-dev mac <book.jsonl> [--show]
     The same for the book of the Mac's part. Drawings and widths of texts are compared on a Mac alone.
-leafpeek-dev drive <python> <folder of plugins> <folder for their data>
-    Runs the plugins as programs, one line of standard input at a time: for tests/test_answers_host_plugins.py, which runs them under Python's host too.
 leafpeek-dev showable <book.jsonl> --pictures <folder> [--show] [--first]
     The same for what of a picture may be shown to somebody else. With --show it prints the pictures' names and places in them, nothing that is read.
 leafpeek-dev engine <book.jsonl> --pictures <folder> [--show] [--first]
     The same for runs of the whole engine: after each observation its events, values and all else that it says.
+leafpeek-dev drive <python> <folder of plugins> <folder for their data>
+    Runs the plugins as programs, one line of standard input at a time: for tests/test_answers_host_plugins.py, which runs them under Python's host too.
 leafpeek-dev time <list.jsonl> --pictures <folder> [--rounds 5]
     How long the pictures of a list, or of an answer book, take, as JSON: on one thread, with and without remembered answers.
 leafpeek-dev answer
@@ -120,6 +126,10 @@ fn run() -> Result<bool, String> {
         "server" => cases::compare(one_file()?, "server", server::answer, given.show, given.first),
         "host" => json_book::compare(one_file()?, "host-loop", &host::answer, given.show, given.first),
         "ground" => json_book::compare(one_file()?, "ground", &ground::answer, given.show, given.first),
+        "evenings" => evenings::compare(one_file()?, given.show, given.first),
+        "market-store" => market_store::compare(one_file()?, given.show, given.first),
+        "ground" => json_book::compare(one_file()?, "ground", web::proof::ground::answer, given.show, given.first),
+        "showable" => showable::compare(one_file()?, pictures()?, given.show, given.first),
         "showable" => showable::compare(one_file()?, pictures()?, given.show, given.first),
         "engine" => engine::compare(one_file()?, pictures()?, given.show, given.first),
         "drive" => match given.files.as_slice() {
