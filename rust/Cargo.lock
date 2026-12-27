@@ -179,6 +179,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "leafpeek-plugin"
+version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-files",
+ "leafpeek-python",
+ "leafpeek-types",
+]
+
+[[package]]
 name = "leafpeek-python"
 version = "0.4.0-dev"
 dependencies = [
