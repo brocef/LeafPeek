@@ -9,6 +9,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+market = { path = "../market", package = "leafpeek-market", features = ["proof"] }
+miniz_oxide.workspace = true
 types.workspace = true
 picture.workspace = true
 reader.workspace = true

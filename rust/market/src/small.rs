@@ -6,17 +6,17 @@
 
 /// An entry that is given a new value keeps its place; one that was taken out and comes back stands at the end.
 #[derive(Debug, Clone)]
-pub struct Ordered<K, V> {
+pub struct Small<K, V> {
     entries: Vec<(K, V)>,
 }
 
-impl<K, V> Default for Ordered<K, V> {
+impl<K, V> Default for Small<K, V> {
     fn default() -> Self {
         Self { entries: Vec::new() }
     }
 }
 
-impl<K: PartialEq, V> Ordered<K, V> {
+impl<K: PartialEq, V> Small<K, V> {
     pub fn get(&self, key: &K) -> Option<&V> {
         self.entries.iter().find(|(one, _)| one == key).map(|(_, value)| value)
     }
@@ -75,13 +75,13 @@ impl<K: PartialEq, V> Ordered<K, V> {
 }
 
 /// Two are equal when they hold the same, in whatever order.
-impl<K: PartialEq, V: PartialEq> PartialEq for Ordered<K, V> {
+impl<K: PartialEq, V: PartialEq> PartialEq for Small<K, V> {
     fn eq(&self, other: &Self) -> bool {
         self.len() == other.len() && self.iter().all(|(key, value)| other.get(key) == Some(value))
     }
 }
 
-impl<K: PartialEq, V> FromIterator<(K, V)> for Ordered<K, V> {
+impl<K: PartialEq, V> FromIterator<(K, V)> for Small<K, V> {
     fn from_iter<I: IntoIterator<Item = (K, V)>>(entries: I) -> Self {
         let mut found = Self::default();
         for (key, value) in entries {
@@ -93,11 +93,11 @@ impl<K: PartialEq, V> FromIterator<(K, V)> for Ordered<K, V> {
 
 /// How many there are of each, as Python's `Counter`: also a count of 0 is an entry.
 #[derive(Debug, Clone)]
-pub struct Counted<K>(Ordered<K, i64>);
+pub struct Counted<K>(Small<K, i64>);
 
 impl<K> Default for Counted<K> {
     fn default() -> Self {
-        Self(Ordered::default())
+        Self(Small::default())
     }
 }
 

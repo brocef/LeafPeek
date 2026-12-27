@@ -111,10 +111,12 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 name = "leafpeek-dev"
 version = "0.4.0-dev"
 dependencies = [
+ "leafpeek-market",
  "leafpeek-picture",
  "leafpeek-reader",
  "leafpeek-types",
  "leafpeek-web",
+ "miniz_oxide 0.9.1",
  "png",
  "serde",
  "serde_json",
@@ -138,6 +140,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "leafpeek-helpers"
+version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-engine",
+ "leafpeek-picture",
+ "leafpeek-python",
+ "leafpeek-reader",
+ "leafpeek-types",
+]
+
+[[package]]
 name = "leafpeek-host"
 version = "0.4.0-dev"
 dependencies = [
@@ -157,8 +170,10 @@ name = "leafpeek-market"
 version = "0.4.0-dev"
 dependencies = [
  "leafpeek-files",
+ "leafpeek-helpers",
  "leafpeek-python",
  "leafpeek-reader",
+ "leafpeek-types",
  "rusqlite",
 ]
 
