@@ -1,6 +1,8 @@
 //! Compares the host's settings, plugins and their processes with the book that Python wrote (`tools/answers_host_plugins.py`, which says what its lines
 //! hold).
 
+mod settings;
+
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
@@ -49,6 +51,11 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
 fn answer(function: &str, given: &Json) -> Result<Json, String> {
     match function {
         "yaml" => yaml_round(given),
+        "declarations" => settings::declarations(given),
+        "groups" => settings::groups(given),
+        "excerpt" => settings::excerpt(given),
+        "parse" => settings::parse(given),
+        "file" => settings::file(given),
         _ => Err("Rust does not know this function".to_string()),
     }
 }
