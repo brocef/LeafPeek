@@ -340,6 +340,8 @@ EVENINGS: dict[str, tuple[dict[str, str | None], dict[str, Any], list[dict[str, 
     "development with a plugin found first": ({**ECHO, **{name.replace("plugins/", "dev/"): text for name, text in ECHO.items()}}, {"development": "dev", "collects": True}, [{}, {"do": [hand(say=[{"type": "collect", "kind": "capture"}])]}, STOP]),
     "development without a plugin": ({**ECHO, "dev/note.txt": ""}, {"development": "dev", "collects": True}, [{}, STOP]),
     "development without a folder": (ECHO, {"development": "dev"}, [{}, STOP]),
+    "settings that cannot be written": ({**ECHO, "host/settings/plugins": "a file where the folder should be"}, {"local": True}, [{}, {"do": [setting("count", 7, "echo"), setting("screenshots_kept", 15)]}, {"do": [send(type="turn", plugin="echo", on=False)]}, {"later": 2, "files": {"host/settings/plugins": None}},
+                                                                                                                                {"later": 2, "do": [setting("word", "b", "echo")]}, STOP]),
     "local": (ECHO, {"local": True}, [{}, {"do": [setting("data_folder", "~/x"), setting("data_folder", "relative")]}, {"later": 11}, STOP]),
 }
 

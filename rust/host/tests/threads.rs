@@ -175,6 +175,20 @@ fn what_was_sent_just_before_the_stop_is_kept() -> Tried {
 }
 
 #[test]
+fn a_flood_of_clicks_does_not_keep_a_plugin_from_its_goodbye() -> Tried {
+    let running = started()?;
+    running.next("hello")?;
+    for _ in 0..3000 {
+        running.host.send(&click("nothing"))?;
+    }
+    let begun = Instant::now();
+    running.host.stop();
+    assert!(begun.elapsed() < Duration::from_secs_f64(leafpeek_host::core::STOP_WAIT), "the stop does not wait until all are handled");
+    running.next("goodbye")?;
+    Ok(())
+}
+
+#[test]
 fn clicks_from_several_threads_all_arrive_each_thread_s_in_order() -> Tried {
     const EACH: usize = 200;
     let running = started()?;
