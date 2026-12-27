@@ -10,9 +10,12 @@ use picture::{Area, LetterSet, Pixels, View, every_other};
 use types::{Analysis, Place, ReadArea, Reading, Unread, UnreadPart, Values};
 
 use crate::change_channel::ChannelPanel;
+use crate::gain_messages::GainMessages;
 use crate::inventory::InventoryWindow;
 use crate::kept::Kept;
+use crate::minimap::Minimap;
 use crate::panels::{AreaSpec, Context, FAILED, Fault, NotFound, Panel, PanelPlace, Reader};
+use crate::player_shop::{PlayerShopWindow, Refused};
 use crate::scale::{Decided, decided_start};
 use crate::shop::ShopWindow;
 use crate::status_bar::{self, StatusBar};
@@ -22,7 +25,7 @@ pub static PANELS: &[&dyn Panel] = &[&StatusBar, &ShopWindow];
 
 /// Every panel, in the order in which Python has their extensions (`BUILT_IN_EXTENSIONS`). The order counts: readers of one picture share what they
 /// found out.
-pub static ALL: &[&dyn Panel] = &[&StatusBar, &ShopWindow, &InventoryWindow, &ChannelPanel];
+pub static ALL: &[&dyn Panel] = &[&StatusBar, &GainMessages, &ShopWindow, &PlayerShopWindow, &InventoryWindow, &Minimap, &ChannelPanel];
 
 /// How a picture that was sent as differences was made: what its sender said of the interface's size, and which places of it were sent. Follows
 /// `Parts` in `leafpeek/frames/parts.py`.
@@ -68,6 +71,8 @@ pub struct Found {
     pub lost: BTreeSet<&'static str>,
     /// The readers that had a fault in LeafPeek itself, and what it was: for a log. Their values have the reason `failed`.
     pub faults: Vec<(&'static str, Fault)>,
+    /// Why the seller's name of an open player shop was left unread, for the log alone.
+    pub refused: Option<Refused>,
 }
 
 /// The reason of a panel that was found and not read, since nobody needs what stands in it.
@@ -95,8 +100,8 @@ pub fn analyse_wanted(pixels: &Pixels, asked: &Asked, wanted: Wanted, done: &mut
     done("size");
     let size = Size::of(decided.start);
     let whole = decided.pixels.view();
-    let pointer = Cell::new(None);
-    let context = Context { browser: asked.browser, letters: asked.letters, whole, start: decided.start, kept: asked.kept, pointer: &pointer };
+    let (pointer, refused) = (Cell::new(None), Cell::new(None));
+    let context = Context { browser: asked.browser, letters: asked.letters, whole, start: decided.start, kept: asked.kept, pointer: &pointer, refused: &refused };
     let named = wanted.parts.and_then(|parts| parts.places.as_deref());
     let unnamed = |panel: &dyn Panel| named.is_some_and(|places| !places.iter().any(|(name, _)| *name == panel.name()));
     let unneeded = |panel: &dyn Panel| wanted.needed.is_some_and(|needed| !needed.contains(panel.name()));
@@ -190,7 +195,7 @@ pub fn analyse_wanted(pixels: &Pixels, asked: &Asked, wanted: Wanted, done: &mut
             found.areas.insert(reader.name(), read);
         }
     }
-    Found { analysis: found, unseen, lost, faults }
+    Found { analysis: found, unseen, lost, faults, refused: refused.get() }
 }
 
 /// What the readers are given of a picture that was sent in parts. Whoever put it together repeated each pixel of the interface, so every other one is

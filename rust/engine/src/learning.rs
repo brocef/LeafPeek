@@ -100,14 +100,9 @@ impl<'a> Window<'a> {
     }
 }
 
-/// What a search for the hand is given besides the picture.
-fn context<'a>(whole: View<'a>, browser: bool, letters: LetterSet, start: Option<(usize, usize)>, pointer: &'a Cell<Option<pointer::Placed>>) -> Context<'a> {
-    Context { browser, letters, whole, start, kept: None, pointer }
-}
-
 fn hand_in(whole: View, window: Area, browser: bool, letters: LetterSet) -> Result<Option<Mask>, Fault> {
-    let pointer = Cell::new(None);
-    pointer::hand_dragging_alone(whole, window, pointer::BESIDE, 0, &context(whole, browser, letters, None, &pointer))
+    let context = Context { browser, letters, whole, start: None, kept: None, pointer: &Cell::new(None), refused: &Cell::new(None) };
+    pointer::hand_dragging_alone(whole, window, pointer::BESIDE, 0, &context)
 }
 
 /// The size of the inventory's window, as its reader is given it.

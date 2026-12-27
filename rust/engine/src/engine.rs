@@ -16,6 +16,7 @@ use reader::analysis::{Asked, Found, NOT_NEEDED, Wanted, analyse_wanted};
 use reader::display_mode::{self, Counted, DisplayModeCount};
 use reader::kept::Kept;
 use reader::panels::{Fault, Panel};
+use reader::player_shop::{self, Refusals};
 use reader::{before_play, cash_shop, status_bar, world_channel};
 use system::System;
 use types::{Accepted, Event, Reading, Snapshot, UnreadPart, Value};
@@ -367,6 +368,8 @@ struct Core {
     learned: Option<LearnedPictures>,
     pointing: Option<Pointing>,
     told: Told,
+    /// Sellers' names left unread, for the log.
+    refusals: Refusals,
     /// When the newest observation was made, for the event about an error.
     last_time: f64,
     /// Since when pictures fail to come.
@@ -413,6 +416,7 @@ impl Core {
             learner,
             pointing: browser.then(Pointing::default),
             told: Told::default(),
+            refusals: Refusals::default(),
             last_time: 0.0,
             failing: None,
             explained: false,
@@ -512,8 +516,14 @@ impl Core {
         let needed = locked(&self.shared.needed).clone(); // once: the host can replace it while this picture is read
         let (left_out, unneeded) = self.left_out(needed.as_deref());
         let asked = Asked { browser: self.browser, letters, kept: Some(&self.steps), panels: self.panels };
-        let Found { analysis, unseen, lost, faults } = analyse_wanted(pixels, &asked, Wanted { parts, needed: needed.as_deref() }, &mut |_| ());
+        let Found { analysis, unseen, lost, faults, refused } = analyse_wanted(pixels, &asked, Wanted { parts, needed: needed.as_deref() }, &mut |_| ());
         self.tell_faults(&faults);
+        if analysis.areas.contains_key(player_shop::NAME) && !left_out.contains(player_shop::NAME) {
+            // Python counts by the computer's clock, for the whole program.
+            if let Some(line) = self.refusals.count(refused, time) {
+                self.shared.log.info(&line);
+            }
+        }
         let (mut readings, areas, unread) = (analysis.readings, analysis.areas, analysis.unread);
         let counted = self.display.seen(&mut readings, (pixels.height(), pixels.width()));
         let mut handled = Handled { picture, letters, readings, inventory: None, areas };
