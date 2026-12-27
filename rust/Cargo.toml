@@ -21,6 +21,7 @@ python = { path = "python", package = "leafpeek-python" }
 reader = { path = "reader", package = "leafpeek-reader" }
 helpers = { path = "helpers", package = "leafpeek-helpers" }
 tracker = { path = "tracker", package = "leafpeek-tracker" }
+server = { path = "server", package = "leafpeek-server" }
 system = { path = "system", package = "leafpeek-system" }
 files = { path = "files", package = "leafpeek-files" }
 engine = { path = "engine", package = "leafpeek-engine" }
@@ -30,6 +31,8 @@ yaml = { path = "yaml", package = "leafpeek-yaml" }
 telling = { path = "telling", package = "leafpeek-telling" }
 # From outside: only what the owner approved (docs/work, the Rust epic). Each new one is asked for first.
 block2 = { version = "0.6", default-features = false, features = ["std"] }
+# What the clocks on the wall say. Only the parts that find the computer's own time zone
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 libc = "0.2"
 miniz_oxide = "0.9"
 objc2 = "0.6"

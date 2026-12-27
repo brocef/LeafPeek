@@ -5,6 +5,7 @@
 # Approved by name
 png = "Reads and writes PNG files: the templates while building, pictures that a program hands over, learned items, samples, and the answer books"
 block2 = "On a Mac alone: hands macOS a function to call when a picture is ready. Of the objc2 family"
+jiff = "What the clocks show where the player lives, with summer time. The files' names and the logs need it, and Rust's library lacks it"
 libc = "On macOS and Linux: names of the system's own calls for programs, groups of them and signals, which Rust's library lacks"
 objc2 = "On a Mac alone: calls to macOS' own libraries. The package's own family follows"
 objc2-app-kit = "On a Mac alone: the overlay's windows and what is drawn in them"
@@ -16,6 +17,14 @@ rusqlite = "Reads and writes the Market Analyzer's database, with SQLite itself 
 serde = "Turns values into JSON and back"
 serde_json = "Reads and writes JSON"
 tungstenite = "The overlay's connection with a page in the browser: reads and writes WebSocket's frames"
+# Brought by jiff
+jiff-core = "Brought by jiff: its dates and its reading of time zones"
+jiff-static = "Brought by jiff: named by it, and not used by LeafPeek"
+jiff-tzdb = "Brought by jiff: the list of time zones, for Windows, which has none in this form"
+jiff-tzdb-platform = "Brought by jiff: chooses whether that list is needed"
+portable-atomic = "Brought by jiff: for processors without shared numbers of their own; none of LeafPeek's"
+portable-atomic-util = "Brought by jiff: for processors without shared numbers of their own; none of LeafPeek's"
+windows-link = "Brought by jiff: asks Windows for its time zone"
 # Brought by png
 adler2 = "Brought by png: the checksum in a PNG's data"
 bitflags = "Brought by png: sets of flags"

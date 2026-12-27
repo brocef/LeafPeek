@@ -12,4 +12,21 @@ name = "commands"
 workspace = true
 
 [dependencies]
+engine.workspace = true
+files.workspace = true
+helpers.workspace = true
+host.workspace = true
+jiff.workspace = true
+picture.workspace = true
+python.workspace = true
+reader.workspace = true
+server.workspace = true
+system.workspace = true
+telling.workspace = true
+types.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+mac.workspace = true
+
+[build-dependencies]
 python.workspace = true
