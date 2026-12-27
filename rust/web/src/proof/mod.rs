@@ -297,7 +297,10 @@ fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, Strin
         "snapped" => array(Array::from_pixels(&colours::snapped(given.pixels("pixels")?.view(), &given.colours()?, given.whole("limit")?))),
         name if name.starts_with("player_shop") || name.starts_with("shop_bar") => player_shop::answer(name, &given),
         name if name.starts_with("tracker") => tracker::answer(name, arguments),
-        _ => descriptions::answer(function, &given).or_else(|| inventory::answer(function, &given)).or_else(|| screens::answer(function, &given)).unwrap_or_else(|| Err(format!("Rust has no function {function} for the book"))),
+        _ => descriptions::answer(function, &given)
+            .or_else(|| inventory::answer(function, &given))
+            .or_else(|| screens::answer(function, &given))
+            .unwrap_or_else(|| Err(format!("Rust has no function {function} for the book"))),
     }
 }
 
