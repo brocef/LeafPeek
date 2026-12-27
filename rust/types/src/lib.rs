@@ -5,8 +5,10 @@
 //! so that "equal" in a book means equal to the last bit.
 
 mod bits;
+mod player_shop;
 mod readings;
 mod shop;
 
+pub use player_shop::{PlayerShop, PlayerShopRow};
 pub use readings::{Analysis, Fact, Place, ReadArea, Reading, Unread, UnreadPart, Value};
 pub use shop::{Shop, ShopItem};
