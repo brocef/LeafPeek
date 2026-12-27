@@ -80,7 +80,10 @@ A part ends when two pictures show a change at the top, and the next part takes 
 - **The first part since the opening** counts what it sees sold itself (`Watched`, `Listed`). It counts all of that, and the next part is compared with its last counts. Whole stacks are the exception: `Watched` leaves them to the next part, whose record needs the sold row beside the sale (`Store._stacks_sold`). So the first part keeps such a place as it was before it sold.
 - **A part begun by a change otherwise** (`compared` is False: a row was taken out) is compared by places all the same, since a row that moved up is one of the ways.
 - **The price of that:** where stacks are alike, or the page right after is not surely known, a true sale near the end of a page puts the later pages in doubt too, though no row was taken out. What sold on them counts once they are looked at again, and is lost if they are not.
-- **A risk that stays:** when the first page is surely read only after the second, and a row went in between, the visit has nothing to compare the first page with, and a stack that moved up passes for sold from.
+- **The other way round:** a full page that can be the one it was with every row moved up tells that a row went from a page before it. The pages before are then not known until they are seen again.
+- **A page surely read only after a later one** has nothing in its own visit to be compared with. It is compared with the visit before in the same way, and the later pages are not known where a row can have gone in between.
+- **13 rows are 12 once one is taken out,** and the second page is the last. Where a full last page can be one that was seen between the others until then, only its rows count, as the last page of a list whose length nobody knows.
+- **A risk that stays, as before this change:** a visit that ends with an old first page and a second one first seen after a row went keeps both, and the next visit can take the stack that moved up for sold from.
 - **After a row was taken out** a place that did not read is not known in the next part: what stood there can have moved. And a part that ends says nothing of the number of pages when the list has become one page since.
 - **Where a LeafPeek takes over another's sum** since the opening, a place that it saw only while the shop was stocked says nothing: what is gone from it can be in that sum.
 - **Rows after the length that a part began with** were put up since, where that length is known, and are no rows of the part before.
@@ -126,7 +129,7 @@ A place that only one of two LeafPeeks saw for certain makes no sale of the othe
 Found by the review of 2026-12-27 and left as they are:
 
 - **An older LeafPeek that writes between new ones** can count a sale on a later page of the own shop twice: it compares with the listing, which keeps a stack's first count. New ones cannot prevent it.
-- **Two LeafPeeks of which neither saw the shop's opening,** or in another player's shop, can both keep a sale, where one began its visit before the other and ended it after. That was so before; it happens more often now, since more sales are found (20 of 200 played evenings in another player's shop, 6 of 150 before), with about as many items too many.
+- **Two LeafPeeks of which neither saw the shop's opening,** or in another player's shop, are compared with one earlier record and find the same sales. So a visit leaves out what the other has counted in a visit at the same time (`Store._without_others`). In 800 played evenings 3 count too much (27 before this change). It costs true sales that only one of the two saw. What the record has stored already is not kept for that reason alone: with that rule 27 of the 800 counted too much, since a false sale then stayed.
 - **The place at the end of the first page** counts no sale while the page after it was never seen: the row can have gone, and the one after it moved up.
 - **In a shop of 13 or more rows** whose last page mostly shows rows like those of the first one, the middle page is known at no visit, since `ShopSlots` takes the last page for another list. Sales there are missed. It is an item of its own.
 

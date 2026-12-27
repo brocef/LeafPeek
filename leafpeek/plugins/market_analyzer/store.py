@@ -636,7 +636,7 @@ class Store:
             before = self._compared_with(visit, servers)
             last = None if before is None else self._since(before)
             if last is None:  # nobody saw the opening
-                return sales
+                return self._without_others(visit, before, sales)
             evening = self._evening(visit, last.opened)
             openings = [number for number, one in evening.items() if one.since is not None and one.since.opened == one.started]
             its, known, seen = Since(last.opened, Counter()), Counter(), {}  # what any record knows of; the sales against a record that this visit can be compared with
@@ -656,6 +656,17 @@ class Store:
         self._db.execute("insert or replace into counted values (?, ?, ?)",
                          (visit.number, its.opened, json.dumps([[*one, items] for one, items in its.sold.items()], ensure_ascii=False)))
         return sales
+
+    def _without_others(self, visit: Visit, before: int | None, sales: list[Sale]) -> list[Sale]:
+        """The sales of a visit of a shop whose opening nobody saw, less what another LeafPeek has counted in a visit of its own at the same time: both can be compared with one earlier record,
+        and find the same sales. A sale that only one of them can have seen is left out at times too, since nothing tells the two apart."""
+        beside = {number for number, in self._db.execute("""select id from visits where seller = ? and (server is ? or server is null or ? is null) and id is not ? and id is not ?
+                                                                and seen > ? and started <= ?""", (visit.seller, visit.server, visit.server, visit.number, before, visit.started, visit.seen))} - self._mine
+        if not beside:
+            return sales
+        left = _counts(sales)
+        left.subtract(self._stored(beside))  # and nothing is kept only because the record has it already: a sale that was none would then stay for good
+        return _amount(left, sales, ())
 
     def _since(self, number: int) -> Since | None:
         """What a record keeps of the time since the opening, None where nobody saw it, or an older LeafPeek wrote the record."""

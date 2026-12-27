@@ -313,6 +313,119 @@ def test_a_stack_that_moved_up_in_a_shop_of_three_pages_is_no_sale(length, looks
     assert evening.counted() == {}
 
 
+@pytest.mark.parametrize("seller", [ME, OTHER])
+@pytest.mark.parametrize("out", [12, 9, 2])
+@pytest.mark.parametrize("looks", [(1,), (0, 1), (1, 0)])
+@pytest.mark.parametrize("before", [(0, 1), (0, 2, 1)])
+@pytest.mark.parametrize("middle", ["Opal", "Opal and Ruby"])
+def test_a_middle_page_that_became_the_last_is_not_two_pages(middle, before, looks, out, seller):
+    """13 rows become 12: what stood in the middle is the last page now, and shows places 7 to 12 still. No row there is the only one of its kind, by which `ShopSlots` would know the page again."""
+    alike = [("Opal", 800, count) for count in (5, 9, 9, 9, 9, 9)] if middle == "Opal" else [("Opal", 800, 9)] * 3 + [("Ruby", 900, 9)] * 3
+    evening = Evening(":memory:", [*FULL, *items(*alike, ("Opal", 800, 100))], seller)
+    for page in (0, 1, 2):
+        evening.see(page, 6)
+    evening.away(JOIN + 1)
+    for page in before:
+        evening.see(page, 6)
+    del evening.rows[out]
+    for page in looks:
+        evening.see(page, 45)
+    evening.away(JOIN + 1)
+    assert evening.counted() == {}
+    for page in (0, 1):
+        evening.see(page, 6)
+    evening.away(JOIN + 1)
+    assert evening.counted() == {}
+
+
+@pytest.mark.parametrize("seller", [ME, OTHER])
+@pytest.mark.parametrize("apart", [0, JOIN + 1])
+@pytest.mark.parametrize("length", [8, 12, 13, 14, 18])
+def test_a_row_gone_from_a_page_before_the_one_in_sight_makes_up_no_sale(length, apart, seller):
+    """The later page is seen first, and shows each stack one place higher. The first page still counts as it was until then, with the row that is gone."""
+    counts = [100, 60, 50, 40, 30, 20, 10, 9, 8, 7, 6, 5, 4]
+    evening = Evening(":memory:", [*FULL[:5], *items(*(("Opal", 800, count) for count in counts[:length - 5]))], seller)
+    for page in range(-(-length // 6)):
+        evening.see(page, 6)
+    if apart:
+        evening.away(apart)
+    else:
+        evening.see(1, 6)
+    del evening.rows[5]
+    evening.see(1, 45)
+    evening.away(JOIN + 1)
+    evening.see(0, 45)
+    evening.away(JOIN + 1)
+    assert evening.counted() == {}
+
+
+@pytest.mark.parametrize("length", [8, 12, 13, 18])
+def test_a_row_gone_from_a_page_out_of_sight_in_one_visit_makes_up_no_sale(length):
+    counts = [100, 60, 50, 40, 30, 20, 10, 9, 8, 7, 6, 5, 4]
+    evening = Evening(":memory:", [*FULL[:5], *items(*(("Opal", 800, count) for count in counts[:length - 5]))], ME)
+    for page in (*range(-(-length // 6)), 1):
+        evening.see(page, 6)
+    del evening.rows[5]
+    for page in (1, 0, 1):
+        evening.see(page, 45)
+    evening.away(JOIN + 1)
+    assert evening.counted() == {}
+
+
+@pytest.mark.parametrize("seller", [ME, OTHER])
+@pytest.mark.parametrize("apart", [0, 30])
+@pytest.mark.parametrize("glimpse", [0, 1])
+@pytest.mark.parametrize("length", [8, 10, 14])
+def test_a_first_page_read_only_after_the_second_makes_up_no_sale(length, glimpse, apart, seller):
+    """A row goes between the two, and only the visit before knows what the first page showed."""
+    counts = [100, 60, 50, 40, 30, 20, 10, 9, 8]
+    evening = Evening(":memory:", [*FULL[:5], *items(*(("Opal", 800, count) for count in counts[:length - 5]))], seller)
+    for page in range(-(-length // 6)):
+        evening.see(page, 6)
+    evening.away(JOIN + 1)
+    evening.see(0, glimpse)
+    evening.see(1, 6)
+    if apart:
+        evening.away(apart)
+    del evening.rows[5]
+    evening.see(0, 45)
+    evening.away(JOIN + 1)
+    assert evening.counted() == {}
+    for page in (0, 1):
+        evening.see(page, 6)
+    evening.away(JOIN + 1)
+    assert evening.counted() == {}
+
+
+@pytest.mark.parametrize("seller", [ME, OTHER])
+@pytest.mark.parametrize("first", ["a", "b"])
+def test_two_leafpeeks_that_did_not_see_the_opening_count_a_sale_once(tmp_path, first, seller):
+    """"b" stops, 28 sell, and it starts again while the visit of "a" goes on. Both are compared with the record that "b" left."""
+    rows = [*FULL[:4], *items(("Opal", 800, 100))]
+    a, b = (Evening(tmp_path / "shops.sqlite3", rows, seller) for _ in range(2))
+    b.rows = a.rows
+
+    def both(times, order="ab"):
+        for _ in range(times):
+            for one in ((a, b) if order == "ab" else (b, a)):
+                one.game.now = max(a.game.now, b.game.now)
+                one.see(0, 1)
+
+    both(12)
+    b.away(1)
+    b.game.analyzer.close()
+    a.sell(4, 28)
+    a.game.now = b.game.now
+    a.see(0, 45)
+    b.start(a.game.now)
+    both(45, "ab" if first == "a" else "ba")
+    for one in (a, b):
+        one.away(JOIN + 1)
+        one.game.analyzer.close()
+    a.start(max(a.game.now, b.game.now) + 1)
+    assert a.counted() == {"Opal": 28}
+
+
 def test_a_misread_row_below_does_not_hide_that_a_row_was_taken_out():
     evening = Evening(":memory:", [*FULL[:4], *items(("Opal", 800, 100), ("Opal", 800, 1), ("Opal", 800, 1), ("Ruby", 900, 2))])
     for pages in ((0, 1), (1, 0)):

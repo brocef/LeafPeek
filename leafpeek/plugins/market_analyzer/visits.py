@@ -40,7 +40,7 @@ from typing import Any, NamedTuple
 from leafpeek.builtin.player_shop import ROWS, SCROLL_END
 from leafpeek.helpers.shop_slots import BOTTOM, TOP
 from leafpeek.plugin import same_name
-from leafpeek.plugins.market_analyzer.checks import Checks, Spot
+from leafpeek.plugins.market_analyzer.checks import Checks, Spot, same_page
 from leafpeek.plugins.market_analyzer.slot_sales import Place, Sight, sold_between
 from leafpeek.plugins.market_analyzer.stacks import priced_as, whole_stack
 from leafpeek.plugins.market_analyzer.stocking import Listed, Page, page_of
@@ -458,13 +458,33 @@ class Visit:
         pages = self.checks.pages
         if self.opened and self.certain is not None and len(self.certain) not in range(ROWS + 1, 2 * ROWS + 1):  # of two pages nobody knows that no other lies between them
             pages = max(1, -(-len(self.certain) // ROWS))
-        places = {number: row and Place(row.kind, row.count if counted else None, row.sold, whole_stack(row.id)) for number, (_, row, counted) in self._places().items()}
+        found = self._places()
+        if (first := self._last_twice(found, pages)) is not None:
+            found, pages = {number if number <= ROWS else number - first + ROWS: one for number, one in found.items() if number <= ROWS or number > first}, None
+        places = {number: row and Place(row.kind, row.count if counted else None, row.sold, whole_stack(row.id)) for number, (_, row, counted) in found.items()}
         last = [number for number in places if number > ROWS * ((pages or 2) - 1)]
         if last and not any(places[number] for number in last):  # nothing is known of the last page since a row may have gone: not how many rows it has, and not that it is still there
             places = {number: place for number, place in places.items() if number not in last}
             if not any(place for number, place in places.items() if number > ROWS):  # a page between that was seen since would say that it is
                 pages = None
         return Sight(places if any(places.values()) else {}, pages)
+
+    def _last_twice(self, found: Mapping[int, tuple[Spot, Row | None, bool]], pages: int | None) -> int | None:
+        """Where the last page begins, when it can be one that was seen between the others until then: 13 rows are 12 once one is taken out, and the second page is the last. Its rows
+        then stand at the last places of a list of which nobody knows the length."""
+        if pages is None or pages < 3 or self.opened and self.certain is not None:
+            return None
+        read, first = self.checks.last_read(), ROWS * (pages - 1)
+        last = [found.get(first + k) for k in range(1, ROWS + 1)]
+        if None in last or last[0][0][0] != BOTTOM:
+            return None
+        when = [read[spot][1] for spot, _, _ in last if spot in read]
+        for page in range(1, pages - 1):
+            then = [found.get(ROWS * page + k) for k in range(1, ROWS + 1)]
+            seen = [read[one[0]][1] for one in then if one is not None and one[0] in read]
+            if when and seen and max(seen) < max(when) and same_page([one[1] for one in last], [one and one[1] for one in then]):
+                return first
+        return None
 
     def list_stocked(self) -> None:
         """In the first part since the opening, lists the whole shop as it is now, where that is known. Else it lists each item of which the part did not surely
@@ -770,7 +790,7 @@ class Visits:
         if visit.opened:
             part.checks.hold({spot: row for spot, row, counted in visit._places().values() if row is not None and counted})
         # The change is the next part's: this one ends with the view that it had, and the next begins with the new one. The checks take in this picture only later
-        for checks in (visit.checks, part.checks):
+        for checks in (visit.checks, part.checks) if not visit.checks.top_gone else ():  # else the pages after it are newer than the view, and the two do not go together
             checks.hold({(TOP, k): row for k, row in enumerate(visit.top) if row is not None and row is not PAST_END})
         part.checks.top_now([row for row in view if row is not PAST_END], found == IN_PLACE)
         if visit.checks.many and visit.checks.pages == 1:
@@ -836,6 +856,8 @@ class Record(NamedTuple):
 def sold_since(before: Record | None, visit: Visit) -> list[Sale]:
     """The sales since an earlier visit of the shop: what surely sold at the places that both saw (`slot_sales`). A record of an older LeafPeek that has no places is compared by its rows (`compare`).
     A visit that knows no place, now or then, says nothing: the rows of a visit keep the first count of a stack, and would find once more what the places found already."""
+    if before is not None and before.by_places:
+        visit.checks.doubt_against(before.sight)
     sight = visit.sight()
     if before is None or visit.missed or not sight.places:
         return []
