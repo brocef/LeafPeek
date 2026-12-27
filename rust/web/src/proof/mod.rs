@@ -7,6 +7,7 @@ pub mod arrays;
 mod descriptions;
 mod helpers;
 mod inventory;
+mod market;
 mod player_shop;
 pub mod screens;
 mod tracker;
@@ -73,6 +74,9 @@ impl Compared {
 
 /// Works out a line of the book and compares. The error says what is wrong with the line itself.
 pub fn compare(line: &str) -> Result<Compared, String> {
+    if let Some(found) = market::compare(line) {
+        return found;
+    }
     let line: Value = serde_json::from_str(line).map_err(|error| error.to_string())?;
     let (Some(function), Some(arguments), Some(python)) = (line.get("function").and_then(Value::as_str), line.get("arguments").and_then(Value::as_object), line.get("answer"))
     else {
