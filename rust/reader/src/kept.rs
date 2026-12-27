@@ -68,6 +68,11 @@ impl Kept {
         Self { answers: RefCell::default(), size: Cell::new(0), limit }
     }
 
+    /// Whether nothing is remembered.
+    pub fn is_empty(&self) -> bool {
+        self.answers.borrow().is_empty()
+    }
+
     fn known(&self, step: &'static str, key: &[u8]) -> Option<Arc<dyn Any + Send + Sync>> {
         let mut answers = self.answers.borrow_mut();
         let at = answers.iter().rposition(|one| one.step == step && one.key == key)?;
