@@ -76,6 +76,7 @@ dependencies = [
  "leafpeek-reader",
  "leafpeek-system",
  "leafpeek-types",
+ "png",
 ]
 
 [[package]]
