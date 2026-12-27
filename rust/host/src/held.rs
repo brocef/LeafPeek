@@ -29,3 +29,9 @@ pub enum Problem {
     StillHeld(PathBuf, String),
     Other(std::io::Error),
 }
+
+/// Another program still has the file open. `wanted` says what LeafPeek cannot read, "it" when empty. Follows `StillHeld.__init__`.
+pub fn still(path: &Path, wanted: &str) -> Problem {
+    let wanted = if wanted.is_empty() { "it" } else { wanted };
+    Problem::StillHeld(path.to_path_buf(), format!("{} is open in another program, so LeafPeek cannot read {wanted}. Try again in a moment.", path.display()))
+}
