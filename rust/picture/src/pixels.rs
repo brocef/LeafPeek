@@ -10,7 +10,7 @@ pub struct Area {
 }
 
 /// A picture of `N` values for each pixel, row by row. Colours are blue, green, red, as OpenCV has them.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Pixels<const N: usize = 3> {
     height: usize,
     width: usize,
