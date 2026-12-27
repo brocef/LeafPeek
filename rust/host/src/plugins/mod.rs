@@ -24,7 +24,7 @@ pub const LONGEST: usize = 1_000_000;
 /// What a plugin's `reads` may name: the panels of LeafPeek's own readers.
 pub const PANELS: [&str; 8] = ["status_bar", "gain_messages", "shop", "player_shop", "inventory", "descriptions", "minimap", "change_channel"];
 /// LeafPeek's version, as plugins and the player are told it.
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The part of LeafPeek that these lines of the core's log come from.
 const PART: &str = "host.plugins";
 

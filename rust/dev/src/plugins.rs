@@ -1,10 +1,12 @@
 //! Compares the host's settings, plugins and their processes with the book that Python wrote (`tools/answers_host_plugins.py`, which says what its lines
 //! hold).
 
+pub mod books;
 mod running;
 mod settings;
 
 use std::collections::HashMap;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use types::{Json, Object};
 use yaml::{Data, Id, Item, Kind};
@@ -22,6 +24,10 @@ pub fn answer(function: &str, given: &Json) -> Result<Json, String> {
         "plugins" => running::plugins(given),
         _ => Err("Rust does not know this function".to_string()),
     }
+}
+
+fn locked<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
+    what.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn text<'a>(given: &'a Json, name: &str) -> Result<&'a str, String> {

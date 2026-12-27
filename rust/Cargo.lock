@@ -247,6 +247,7 @@ dependencies = [
  "leafpeek-debugger",
  "leafpeek-engine",
  "leafpeek-files",
+ "leafpeek-helpers",
  "leafpeek-host",
  "leafpeek-look",
  "leafpeek-mac",
