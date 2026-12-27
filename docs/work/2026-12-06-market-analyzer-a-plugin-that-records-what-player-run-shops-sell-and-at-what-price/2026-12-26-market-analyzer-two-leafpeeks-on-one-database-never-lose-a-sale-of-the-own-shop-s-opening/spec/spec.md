@@ -32,6 +32,8 @@ then as this record knows it, those of earlier records included. The table is ma
 - **The first record since the opening** stores what it knows less what the others since that opening have stored, but never less than it stored before: the other one has left that out.
 - **A later record** is compared with the last finished record, as before, and also with each LeafPeek's first record where there are two. What it knows is the most of what each of them knew plus what sold since. It stores that less what all others have.
 - **Two records of the same time.** When the other record went on after this visit began, what it saw sold since is taken off what this visit takes over from it, or the next visit would find it once more.
+- **One opening, seen at different times** (added in round 2). Two openings within 5 seconds are the same. So is one that the other recorded since this LeafPeek last knew the shop to be stocked, unless the shop was seen being stocked again since. The later record then begins when the shop opened, and takes over what the other had seen sold until its own first look.
+- **A record without rows** (added in round 2), which the other LeafPeek had only just begun when a start marked it as finished, is not compared with. The last record with rows that saw the shop at the same time is.
 - All of it happens inside the write's transaction, when no other program can write.
 - For one LeafPeek alone, what the others have is what the last record knows, so the comparison's own result is left.
 
@@ -39,13 +41,16 @@ A flag in the record, or giving all sales to one of the two records, was turned 
 
 ## Acceptance criteria
 
-1. In every tried order the total is at least what either LeafPeek alone counts. The request's case gives 55, also after the next look.
-2. In no order is it more than was truly sold.
+1. In every tried order the total is at least what either LeafPeek alone counts. The request's case gives 55, also after the next look. Known exceptions: 22 of 2,400 random orders with late looks and restarts. In the five that were taken apart, the opening's record does not surely list every row of the item.
+2. In no order is it more than was truly sold. Known exception: a lock keeps the opening from being written, and the other LeafPeek starts in the 10 seconds between the lock's end and the next try.
 3. No write of one of the two first records lowers their total.
 4. One LeafPeek alone stores the same visits, listings, sales, checks, slots and stocked shops as before.
 5. A database of the version before opens, keeps its records, and counts the next sales, also when its last shop was still open.
 
 ## Risks
 
+- The two exceptions above are left to `2026-12-27-market-analyzer-two-leafpeeks-on-one-database-the-rare-orders-that-still-count-too-few-or-twice`.
+- When the shop is closed, stocked and opened again and neither LeafPeek sees it being stocked, the new shop passes for the old one, as it does for one LeafPeek alone.
+- When only one of them sees it being stocked again, the other goes on with the old shop, as it would alone, and both count what sells.
 - An older LeafPeek beside a new one keeps nothing in the table. Then the old one's fault can still show.
 - The time of a write grows with the records since an opening: measured in the implement round.

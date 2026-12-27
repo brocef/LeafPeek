@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: 'Market Analyzer: two LeafPeeks on one database, the rare orders that still
+  count too few or twice'
+stage: request
+priority: low
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
