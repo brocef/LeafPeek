@@ -3,6 +3,7 @@
 
 use std::sync::LazyLock;
 
+use picture::colours::{self, brightness_between};
 use picture::{
     Area, Best, DigitFile, Font, FontFile, Grid, LetterSet, Mask, PerSet, Pixels, View, best_match_from, blurred, columns, digits, dilated, dilated_cross, marked, mean, median,
     resized,
@@ -187,13 +188,8 @@ const DIGIT: f64 = 215.0;
 /// How much the bar behind a job or name may vary within one row before it counts as covered.
 const STEADY: f64 = 4.0;
 
-/// How bright a pixel is, from 0 to 255 (BT.709). The order of adding is Python's (`brightness`).
-fn brightness([blue, green, red]: [f64; 3]) -> f64 {
-    0.0722 * blue + 0.7152 * green + 0.2126 * red
-}
-
 fn bright(pixel: &[u8; 3]) -> f64 {
-    brightness(pixel.map(f64::from))
+    colours::brightness(*pixel)
 }
 
 fn lowest(pixel: &[u8; 3]) -> u8 {
@@ -314,7 +310,7 @@ fn off_the_bar(area: View, behind: &Behind, ink: &Mask, near: &Mask) -> Result<(
     for (row, (pixels, its)) in area.rows().zip(&behind.rows).enumerate() {
         for (_, pixel) in pixels.iter().enumerate().filter(|(column, _)| !lit(near, row, *column)) {
             seen.push(bright(pixel));
-            plain.push(brightness(*its));
+            plain.push(brightness_between(*its));
         }
     }
     // How much darker the picture is as a whole.
@@ -325,7 +321,7 @@ fn off_the_bar(area: View, behind: &Behind, ink: &Mask, near: &Mask) -> Result<(
     for (row, (pixels, its)) in area.rows().zip(&behind.rows).enumerate() {
         for (column, pixel) in pixels.iter().enumerate() {
             if !lit(ink, row, column) {
-                let wanted = brightness(if lit(&beside, row, column) { EDGE } else { *its });
+                let wanted = brightness_between(if lit(&beside, row, column) { EDGE } else { *its });
                 edge = edge.max((bright(pixel) - wanted * darker).abs());
             }
             // The tint is blended between pixels, so it counts only away from the letters and from the area's left end.
@@ -362,7 +358,7 @@ fn text_ink(area: View, behind: &Behind, browser: bool) -> Result<Option<Mask>, 
             // A browser may give the first column part of the colour of the dark column beside the bar, though never its brightness. Text starts at
             // column 4, so nothing that covers this column alone hides a letter.
             let off = if browser && column == 0 {
-                (bright(pixel) - brightness(*its)).abs()
+                (bright(pixel) - brightness_between(*its)).abs()
             } else {
                 pixel.iter().zip(its).map(|(value, its)| (f64::from(*value) - its).abs()).fold(0.0, f64::max)
             };
