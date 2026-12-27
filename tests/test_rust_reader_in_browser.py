@@ -8,12 +8,15 @@ from __future__ import annotations
 import base64
 import functools
 import json
+import os
 import re
 import shutil
 import sqlite3
+import subprocess
 import sys
 from pathlib import Path
 
+import page_answers
 import pytest
 from chrome_like import SENDERS, moved
 from page_answers import given_out
@@ -71,19 +74,20 @@ def share(browser, surface="window"):
 
 
 HANDLE = {"call": "handle"}
+SHOWABLE = {"call": "showable"}  # what of the last picture somebody else may see
 CLICK = functools.partial(send, type="click", plugin="progression_tracker")
 
 FIRST = [
-    {"call": "step"}, {"call": "showable", "given": []}, share(MAC),
-    *[picture("shop")] * 3, {"call": "again"}, picture("npc"), picture("npc"), picture("channels"), picture("channels"),
-    CLICK(id="Start session"), HANDLE, picture("shop"), picture("shop"), picture("more"), picture("more"), picture("description"), picture("description"),
+    {"call": "step"}, SHOWABLE, share(MAC),
+    *[picture("shop")] * 3, SHOWABLE, {"call": "again"}, SHOWABLE, picture("npc"), picture("npc"), SHOWABLE, picture("channels"), picture("channels"), SHOWABLE,
+    CLICK(id="Start session"), HANDLE, picture("shop"), picture("shop"), picture("more"), picture("more"), picture("description"), picture("description"), SHOWABLE,
     send(type="setting", owner="market_analyzer", name="lookback_days", value=14), HANDLE,
     send(type="setting", owner="core", name="pictures_per_second", value=9), send(type="setting", owner="core", name="pictures_per_second", value=5), HANDLE,
     send(type="turn", plugin="debugger", on=True), HANDLE, picture("more"), send(type="turn", plugin="market_analyzer", on=False), HANDLE, picture("shop"),
     send(type="turn", plugin="market_analyzer", on=True), HANDLE, *[picture("shop")] * 2, send(type="no such"), {"call": "send", "given": ["{"]},
     {"call": "hand", "given": ["market_analyzer", "[1]"]}, {"call": "hand", "given": ["nobody", "[1]"]}, {"call": "hand", "given": ["market_analyzer", "[" * 5000]}, HANDLE,
-    picture("small"), picture("nothing"), picture("nothing"), {"call": "step", "later": 7000}, {"call": "share_over"}, {"call": "again"}, {"call": "step", "later": 60_000},
-    share(WINDOWS, "monitor"), *[picture("windows")] * 3, picture("shop", later=1), {"call": "again", "later": 30_000}, CLICK(id="End"), HANDLE,
+    picture("small"), SHOWABLE, picture("nothing"), picture("nothing"), SHOWABLE, {"call": "step", "later": 7000}, {"call": "share_over"}, SHOWABLE, {"call": "again"}, {"call": "step", "later": 60_000},
+    share(WINDOWS, "monitor"), *[picture("windows")] * 3, SHOWABLE, picture("shop", later=1), {"call": "again", "later": 30_000}, CLICK(id="End"), HANDLE,
     {"call": "step", "later": 11_000}, {"call": "close", "withBytes": True},
 ]
 SECOND = [{"call": "step"}, share(MAC), *[picture("shop")] * 2, picture("more"), CLICK(id="Start session"), HANDLE, {"call": "step", "later": 2000}, {"call": "close", "withBytes": True}]
@@ -121,6 +125,18 @@ def plain(step):
     return {"answer": answer, "lines": step["lines"], "files": {path: file["size"] if not path.endswith((".log", ".sqlite3")) else 0 for path, file in step["files"].items()}}
 
 
+def is_number(value):
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def told_shortly(wrong):
+    """The differences, those at the same kind of place together: how many, and the first one."""
+    kinds = {}
+    for one in wrong:
+        kinds.setdefault(re.sub(r"\d+", "#", re.sub(r"^step \d+, \S+?(?=\.)|: Python .*", "", one, flags=re.DOTALL)), []).append(one)
+    return f"{len(wrong)} differences:\n" + "\n".join(f"{len(found)} times: {found[0]}" for found in kinds.values())
+
+
 def different(one, other, at=""):
     """The places in which two answers differ, each with both values."""
     if isinstance(one, dict) and isinstance(other, dict):
@@ -129,6 +145,10 @@ def different(one, other, at=""):
     elif isinstance(one, list) and isinstance(other, list) and len(one) == len(other):
         for number, (mine, its) in enumerate(zip(one, other)):
             yield from different(mine, its, f"{at}[{number}]")
+    elif is_number(one) and is_number(other):
+        # A page has only one kind of number, so 5 and 5.0 are the same to it. And Python for the browser gives a time of day with a wrong seventh decimal.
+        if abs(one - other) > 1e-6:
+            yield f"{at}: Python {one}, Rust {other}"
     elif one != other or type(one) is not type(other):
         yield f"{at}: Python {json.dumps(one)[:300]}, Rust {json.dumps(other)[:300]}"
 
@@ -160,12 +180,33 @@ def the_same(python, rust, steps, folder):
     return wrong
 
 
-def test_both_say_and_keep_the_same(tmp_path):
-    program = chromium_or_skip()
+def firefox_or_skip():
+    """Playwright's Firefox. The person's own is never started."""
+    usual = {"darwin": Path.home() / "Library" / "Caches", "win32": Path(os.environ.get("LOCALAPPDATA") or Path.home())}.get(sys.platform, Path.home() / ".cache")
+    folder = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or usual / "ms-playwright")
+    found = [path for version in sorted(folder.glob("firefox-*"), reverse=True) for path in (version / "firefox/firefox", version / "firefox/firefox.exe", *version.glob("firefox/*.app/Contents/MacOS/firefox"))]
+    program = next((path for path in found if path.is_file()), None)
+    return program or pytest.skip("Playwright keeps no Firefox on this computer")
+
+
+def start_firefox(program, profile, address, log=None, more=()):
+    """As `chromium.start`: without a window, with a new and empty profile. It reaches this computer alone."""
+    profile.mkdir(parents=True)
+    only_here = {"network.proxy.type": 1, "network.proxy.http": "127.0.0.1", "network.proxy.http_port": 9, "network.proxy.ssl": "127.0.0.1", "network.proxy.ssl_port": 9, "network.proxy.no_proxies_on": "127.0.0.1"}
+    quiet = {"app.update.enabled": False, "browser.shell.checkDefaultBrowser": False, "datareporting.policy.dataSubmissionEnabled": False, "toolkit.telemetry.enabled": False}
+    (profile / "user.js").write_text("".join(f"user_pref({json.dumps(name)}, {json.dumps(value)});\n" for name, value in (only_here | quiet).items()), encoding="utf-8")
+    return subprocess.Popen([str(program), "-headless", "-no-remote", "-profile", str(profile), address], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=log or subprocess.DEVNULL)
+
+
+@pytest.mark.parametrize("kind", ["Chromium", "Firefox"])
+def test_both_say_and_keep_the_same(tmp_path, monkeypatch, kind):
+    program = chromium_or_skip() if kind == "Chromium" else firefox_or_skip()
+    if kind == "Firefox":
+        monkeypatch.setattr(page_answers.chromium, "start", start_firefox)
     python, rust = played(program, [({"who": who}, FIRST) for who in ("python", "rust")], tmp_path)
     assert python["start"]["format"] == rust["start"]["format"]
     wrong = the_same(python, rust, FIRST, tmp_path)
-    assert not wrong, f"{len(wrong)} differences:\n" + "\n".join(wrong[:60])
+    assert not wrong, told_shortly(wrong)
 
 
 def test_what_one_kept_the_other_opens(tmp_path):
@@ -177,7 +218,7 @@ def test_what_one_kept_the_other_opens(tmp_path):
     runs = [({"who": who, "kept": bytes_of(before), **later, **more}, steps) for before in (python, rust) for steps, more in ((SECOND, {}), (CHECKING, {"checking": True})) for who in ("python", "rust")]
     told = played(program, runs, tmp_path / "second")
     wrong = [place for at in range(0, len(runs), 2) for place in the_same(told[at], told[at + 1], runs[at][1], tmp_path)]
-    assert not wrong, f"{len(wrong)} differences:\n" + "\n".join(wrong[:60])
+    assert not wrong, told_shortly(wrong)
 
 
 @pytest.fixture
@@ -193,6 +234,12 @@ def test_the_small_page_reads_a_canvas(tmp_path, in_rust):
     import test_reader_page_in_browser as page
 
     in_rust(page).test_the_small_page_reads_a_canvas_and_shows_what_it_read(tmp_path)
+
+
+def test_a_picture_for_somebody_else_holds_no_known_name(tmp_path, in_rust):
+    import test_reader_in_browser as whole
+
+    in_rust(whole).test_a_picture_for_somebody_else_holds_no_known_name(tmp_path)
 
 
 def test_a_player_s_files_stay_after_the_browser_was_killed(tmp_path, in_rust):

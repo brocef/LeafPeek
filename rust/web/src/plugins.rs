@@ -83,16 +83,24 @@ fn kept(plugin: Box<dyn Answers>) -> Box<dyn Speaks> {
     })))
 }
 
-/// Starts the plugin of this manifest. `date` is the time now with its zone, to the second. None for one that is not in this program.
-pub fn made(name: &str, around: Around, date: &Arc<dyn Fn() -> String + Send + Sync>, clock: &Arc<dyn Fn() -> f64 + Send + Sync>) -> Option<Box<dyn Speaks>> {
+/// The clocks that some plugins are given when they are made.
+pub struct Clocks {
+    /// The date and time now with its zone, to the second.
+    pub date: Arc<dyn Fn() -> String + Send + Sync>,
+    /// Seconds since 1970.
+    pub seconds: Arc<dyn Fn() -> f64 + Send + Sync>,
+}
+
+/// Starts the plugin of this name. None for one that is not in this program.
+pub fn made(name: &str, around: Around, clocks: &Clocks) -> Option<Box<dyn Speaks>> {
     Some(match name {
         "debugger" => kept(Box::new(Runner::new(debugger::Debugger::default(), around))),
         "market_analyzer" => {
-            let clock = clock.clone();
+            let clock = clocks.seconds.clone();
             kept(Box::new(Runner::new(market::analyzer::Analyzer::new(Rc::new(move || clock())), around)))
         }
         "party_quester" => kept(Box::new(Runner::new(quester::PartyQuester::new(true), around))),
-        "progression_tracker" => kept(Box::new(Runner::new(tracker::Progression::new(tracker::Outside { date: date.clone(), web_page: true }), around))),
+        "progression_tracker" => kept(Box::new(Runner::new(tracker::Progression::new(tracker::Outside { date: clocks.date.clone(), web_page: true }), around))),
         _ => return None,
     })
 }
