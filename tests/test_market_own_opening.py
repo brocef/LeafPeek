@@ -229,6 +229,24 @@ def test_a_sale_while_the_program_was_down_is_found_against_the_opening_s_record
     again.analyzer.close()
 
 
+def test_a_clock_set_back_and_a_new_start_before_a_row_was_read_make_up_no_sale(tmp_path):
+    """The new shop's first record has no rows then, and by the clock the shop before was open at the same time. That one is not what a sale is counted against."""
+    path = tmp_path / "shops.sqlite"
+    game = Game(Store(path), now=1e6)
+    look(game, [GARNET, opal(100)], STOCKING)
+    look(game, [GARNET, opal(100)], OPEN, 1200)
+    close(game)
+    game.now -= 240
+    look(game, [None, None], STOCKING, 20)
+    look(game, [None, None], OPEN, 1)
+    game.store._db.close()
+    again = Game(Store(path), now=game.now + 5)
+    look(again, [GARNET, opal(40)], OPEN, 30)
+    close(again)
+    assert sold(again) == []
+    again.analyzer.close()
+
+
 EIGHT = [row(name, 100 + n, 5) for n, name in enumerate("ABCDEFGH")]
 
 
