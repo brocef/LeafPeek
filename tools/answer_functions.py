@@ -37,7 +37,7 @@ ASKED: dict[str, Callable[..., Any]] = {
 }
 # OpenCV calculates these with other instructions on each kind of processor. How far the Mac and the PC were apart on 2026-12-27, for the same
 # input (the trial's spec, "Where OpenCV differs from itself"). All others are equal to the last bit.
-APART = {"resized": 1, "drawn_badge": 3, "matched": 0.00006, "correlated": 0.00003, "blurred": 0.00002}
+APART = {"resized": 1, "drawn_badge": 3, "matched": 0.00006, "correlated": 0.00004, "blurred": 0.00002}
 
 
 def same(function: str, one: Any, other: Any) -> bool:
