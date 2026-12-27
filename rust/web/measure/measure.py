@@ -141,11 +141,11 @@ def books(book: Path, pictures: Path, python_too: bool) -> bool:
     return not differ and values > 0
 
 
-def times(file: Path, pictures: Path, where: str, rounds: int) -> dict[str, Any]:
+def times(lines: list[dict[str, Any]], pictures: Path, where: str, rounds: int) -> dict[str, Any]:
     """For each way and each of the two: the milliseconds of a picture, as a mean over the list, and of that the median of the rounds. In every
-    round and picture the other one begins, so that neither always finds the processor's memory as the other left it."""
-    lines, told = listed(file), {"where": where, "pictures": 0, "rounds": rounds}
-    told["pictures"] = len(lines)
+    round and picture the other one begins, so that neither always finds the processor's memory as the other left it. Where a line says `new`, another
+    recording begins, and what was remembered is forgotten."""
+    told: dict[str, Any] = {"where": where, "pictures": len(lines), "rounds": rounds}
     with (in_a_browser if where == "browser" else on_the_desktop)() as read:
         for way, remember in WAYS.items():
             sums: dict[str, list[dict[str, float]]] = {"python": [], "rust": []}
@@ -156,7 +156,7 @@ def times(file: Path, pictures: Path, where: str, rounds: int) -> dict[str, Any]
                     sums[who].append(defaultdict(float))
                 for number, line in enumerate(lines):
                     order = ["python", "rust"] if (turn + number) % 2 else ["rust", "python"]
-                    how = {"order": order, "browser": line["browser"], "letters": line["letters"], "remember": remember, "new": number == 0, "answer": turn == 0}
+                    how = {"order": order, "browser": line["browser"], "letters": line["letters"], "remember": remember, "new": number == 0 or line.get("new", False), "answer": turn == 0}
                     found = read(pictures / line["picture"], how)
                     if turn == 0 and differences(found["python"]["answer"], found["rust"]["answer"]):
                         different.add(number + 1)
@@ -284,7 +284,7 @@ def main() -> int:
         elif given.command == "books":
             return 0 if books(given.file, given.pictures, given.python) else 1
         else:
-            print(json.dumps(times(given.file, given.pictures, given.where, given.rounds), indent=1))
+            print(json.dumps(times(listed(given.file), given.pictures, given.where, given.rounds), indent=1))
     except (build_reader.Stop, chromium.Failed) as error:
         print(error, file=sys.stderr)
         return 1

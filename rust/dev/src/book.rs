@@ -16,6 +16,9 @@ pub struct Asked {
     pub sha256: Option<String>,
     pub browser: bool,
     pub letters: String,
+    /// Whether another recording begins here, so that what was remembered is to be forgotten. Only a list for the timing says so.
+    #[serde(default)]
+    pub new: bool,
 }
 
 /// One picture of an answer book.
@@ -161,9 +164,9 @@ mod tests {
 
     #[test]
     fn a_line_is_taken_apart_into_what_is_asked_and_what_is_answered() -> Result<(), serde_json::Error> {
-        let line: Line = serde_json::from_str(r#"{"picture": "a.png", "sha256": "00", "browser": true, "letters": "windows", "scale": 1, "readings": {}, "new": 3}"#)?;
+        let line: Line = serde_json::from_str(r#"{"picture": "a.png", "sha256": "00", "browser": true, "letters": "windows", "scale": 1, "readings": {}, "more": 3}"#)?;
         assert_eq!((line.asked.picture.as_str(), line.asked.browser, line.asked.letters.as_str()), ("a.png", true, "windows"));
-        assert_eq!(line.answer.keys().collect::<Vec<_>>(), ["new", "readings", "scale"]);
+        assert_eq!(line.answer.keys().collect::<Vec<_>>(), ["more", "readings", "scale"]);
         Ok(())
     }
 }

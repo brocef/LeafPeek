@@ -30,9 +30,12 @@ pub fn list(file: &Path, root: &Path, rounds: usize) -> Result<(), String> {
     let mut ways: [Rounds; 2] = Default::default();
     for _ in 0..rounds {
         for (way, found) in ways.iter_mut().enumerate() {
-            let memory = Kept::default();
+            let mut memory = Kept::default();
             found.begin();
             for (number, asked) in (1..).zip(&asked) {
+                if asked.new {
+                    memory = Kept::default();
+                }
                 // Decoded anew each time: all pictures of a list together would take some gigabytes.
                 let pixels = pixels(asked, root).map_err(|why| format!("picture {number}: {why}"))?;
                 let (taken, _) = timed(&pixels, asked.browser, &asked.letters, (way == 1).then_some(&memory)).map_err(|why| format!("picture {number}: {why}"))?;
