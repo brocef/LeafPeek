@@ -219,6 +219,7 @@ dependencies = [
  "leafpeek-reader",
  "leafpeek-types",
  "leafpeek-web",
+ "leafpeek-yaml",
  "png",
  "serde",
  "serde_json",
