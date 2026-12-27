@@ -1,4 +1,7 @@
 """The measurement of 2026-12-27 as it was run: how the time splits between compiled libraries and Python. It ran from a folder outside the repository, beside copies of tools/browser_reading/page.html and worker.js."""
+
+from __future__ import annotations
+
 import sys, json, tempfile, statistics
 from pathlib import Path
 R=Path(sys.argv[1])  # the root of LeafPeek
