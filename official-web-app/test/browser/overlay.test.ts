@@ -189,7 +189,7 @@ it("joins at the player's press, and from then on connects by itself when the pa
   await program.until((heard) => heard.some(({ type }) => type === "nothing"));
 
   expect(new Set(elsewhere)).toEqual(new Set(["ws://127.0.0.1:8773/"]));
-  const allowed = new RegExp(`^(GET /(\\?.*)?|GET /favicon\\.ico|GET /_next/static/\\S+|GET /reader/${version.replaceAll(".", "\\.")}/\\S+|POST /news|POST /session/renew|\\S+ /sign-in\\S*|GET /auth/v1/callback\\S+)$`);
+  const allowed = new RegExp(`^(GET /(\\?.*)?|GET /favicon\\.ico|GET /_next/static/\\S+|GET /reader/${version.replaceAll(".", "\\.")}/\\S+|POST /news|POST /session/renew|POST /party|\\S+ /sign-in\\S*|GET /auth/v1/callback\\S+)$`);
   expect(front.asked.map(({ what }) => what).filter((what) => !allowed.test(what))).toEqual([]);
 }, 120_000);
 

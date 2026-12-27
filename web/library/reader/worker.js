@@ -5,13 +5,13 @@
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
-// 455f75317f1b0fea500f7fbce83fce538ab7b3ed81bec253a3ac7fad6c90edd3 web/library/src/reader/reading.ts
+// 9d7db35fcf4eff7082c62420807eb96cdc9d87df5f8a89228250bb3e7a96dd73 web/library/src/reader/reading.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // 578173de0ddff791f875e103f51e7033d3dadb74ae354cbe3075dd65a07d1a5b web/library/src/reader/store.ts
-// 575065fe4e820ff2fa27686b95358a401317e132c86556832c1485ad25b63ff5 web/library/src/reader/worker.ts
+// 2773aba3843b307d336e72021bfc3e48f29da415f901b5d9b066cf2f9ef4642b web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// 53623853bd593d464f639f065a21b58a13914ed76618a5344de58193e0fa439c the rest of this file
+// f6924d3cedef633d28f7ce79b70b7bd964e865127d973ffe939ec50172158943 the rest of this file
 // ../library/src/reader/covering.ts
 /** Makes both pictures. `pixels` becomes the nearly whole one. */
 function cover(pixels, width, height, { shown, hidden, cover: colour }) {
@@ -978,6 +978,13 @@ var Reading = class {
 			if (reason === null) this.pass(this.core.handle());
 		});
 	}
+	/** Something for a plugin to show, which is drawn at once. */
+	hand(plugin, data) {
+		if (!this.core || this.failed) return;
+		this.try(() => {
+			if (this.core.hand(plugin, data)) this.pass(this.core.handle());
+		});
+	}
 	/** Lets the plugins of a reader that checks start: now, or as soon as Python is there. */
 	begin() {
 		if (this.failed) return;
@@ -1408,6 +1415,7 @@ function coreOf(python, checking) {
 		},
 		begin: () => steps(reader.begin()),
 		send: (message) => JSON.parse(reader.send(JSON.stringify(message))),
+		hand: (plugin, data) => reader.hand(plugin, data),
 		close: () => reader.close()
 	};
 }
@@ -1420,6 +1428,7 @@ page.onmessage = ({ data }) => {
 	else if (data.type === "take") take();
 	else if (data.type === "finish") finish();
 	else if (data.type === "send") reading.send(data.ask, data.message);
+	else if (data.type === "hand") reading.hand(data.plugin, data.data);
 	else if (data.type === "picture") reading.picture(data.ask, data.seconds);
 	else if (data.type === "no_picture") reading.noPicture(data.ask);
 	else reading.setHidden(data.hidden);

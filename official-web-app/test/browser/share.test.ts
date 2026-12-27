@@ -21,7 +21,7 @@ const SIGN_IN = "https://play.example/sign-in";
 const LIMIT = 20_000;
 
 const NO_PICTURE_LEAVES = "Your browser reads the game itself, on this computer. No picture of the game is sent to the site, unless you add one to a problem report.";
-const WHAT_IS_KEPT = "The site gets nothing of what is read, unless you report a problem. Settings, shop visits and sessions are kept in this browser, for this account. A private window forgets them when it is closed.";
+const WHAT_IS_KEPT = "The site gets nothing of what is read, unless you report a problem or join a party. Settings, shop visits and sessions are kept in this browser, for this account. A private window forgets them when it is closed.";
 const CANNOT_SEE = "LeafPeek cannot see the game. Choose the game's own window, not a tab or the whole screen. It must not be minimised, and your character must be in the game.";
 const NORMAL_SIZE = "The game draws its interface at normal size. From a browser, LeafPeek then reads only the status bar: no map, inventory, shops or descriptions. "
   + "For double size, choose UI Size \"Ideal\" and a game window of 2560 × 1440. On a Mac's Retina screen the size is double already.";
@@ -38,7 +38,7 @@ const NOT_SAVED = /^LeafPeek could not save what is new: /;
 const NO_ANSWER = "The other tab does not answer. It may not be able to save; look there first. Close it, and LeafPeek goes on here by itself.";
 const THE_CHECK = "What LeafPeek sees in this window";
 const ENDED = "Sharing has ended. The last values stay.";
-const PLUGINS = ["Debugger", "Market Analyzer", "Progression Tracker"];
+const PLUGINS = ["Debugger", "Market Analyzer", "Party Quester", "Progression Tracker"];
 
 const skipped = whySkipped();
 let folder: string;
@@ -147,8 +147,8 @@ async function toReading(page: Page): Promise<void> {
 
 /** Which plugins the reader says are running, whatever the page draws. */
 const pluginsRun = (page: Page) => page.evaluate(() => window.stand.view!.plugins.map(({ on }) => on));
-/** They start one after another, a moment after Start. The Debugger, the first, and Party Quester, the third, are off until the player turns them on. */
-const pluginsStarted = (page: Page) => expect.poll(() => pluginsRun(page), { timeout: LIMIT, message: "whether each plugin runs that is on at first" }).toEqual([false, true, false, true]);
+/** They start one after another, a moment after Start. The Debugger, the first, is off until the player turns it on. */
+const pluginsStarted = (page: Page) => expect.poll(() => pluginsRun(page), { timeout: LIMIT, message: "whether each plugin runs that is on at first" }).toEqual([false, true, true, true]);
 
 /** A setting of the Market Analyzer, which every LeafPeek has. */
 const daysOf = (page: Page) => page.getByLabel("Lookback days");
@@ -213,7 +213,7 @@ it("a player shares the game, sees that it is read, starts, and uses every page,
   }
   await goTo(page, "#/plugin/debugger");
   await page.getByRole("switch", { name: "Run", exact: true }).click();
-  await expect.poll(() => pluginsRun(page), { timeout: LIMIT }).toEqual([true, true, false, true]);
+  await expect.poll(() => pluginsRun(page), { timeout: LIMIT }).toEqual([true, true, true, true]);
   await there(page, page.getByRole("main").getByText("Moon Rock").first()); // from the shop in the picture
   await setDays(page, "14");
   await goTo(page, "#/profile");
@@ -223,9 +223,10 @@ it("a player shares the game, sees that it is read, starts, and uses every page,
   await expect.poll(() => daysOf(page).inputValue()).toBe("14");
 
   expect(elsewhere).toEqual([]);
-  const allowed = new RegExp(`^(GET /(\\?.*)?|GET /favicon\\.ico|GET /_next/static/\\S+|GET /reader/${version.replaceAll(".", "\\.")}/\\S+|POST /news|POST /session/renew)$`);
+  const allowed = new RegExp(`^(GET /(\\?.*)?|GET /favicon\\.ico|GET /_next/static/\\S+|GET /reader/${version.replaceAll(".", "\\.")}/\\S+|POST /news|POST /session/renew|POST /party)$`);
   expect(front.asked.map(({ what }) => what).filter((what) => !allowed.test(what))).toEqual([]);
-  expect(front.asked.filter(({ body }) => body !== "")).toEqual([]);
+  // At Start the page asks once whether the player is in a party. That names the account that the cookie names too, and nothing that was read.
+  expect(front.asked.filter(({ body }) => body !== "").map(({ what, body }) => [what, body])).toEqual([["POST /party", expect.stringMatching(/^account=[0-9a-f-]{36}$/)]]);
   expect(askedReader().length).toBeGreaterThan(5);
 }, 120_000);
 
@@ -855,7 +856,7 @@ describe("a plugin that never returns", () => {
     await expect.poll(() => run.getAttribute("aria-checked"), { timeout: LIMIT }).toBe("false");
     await press(page, "Start the plugins");
     await expect.poll(() => page.evaluate(() => window.stand.view!.plugins.map(({ name, on }) => `${name} ${on}`)), { timeout: LIMIT })
-      .toEqual(["debugger false", "market_analyzer true", "party_quester false", "progression_tracker true"]);
+      .toEqual(["debugger false", "market_analyzer true", "party_quester true", "progression_tracker true"]);
     await saysNoMore(page, /^LeafPeek runs without plugins/);
   }, 180_000);
 });
@@ -1245,6 +1246,6 @@ it("the saved log holds how long the start took and what the reader wrote, and i
   const lines = readFileSync(await file.path(), "utf8").split("\n");
   expect(lines[0]).toBe(await page.evaluate(() => navigator.userAgent));
   expect(lines[1]).toMatch(/^First values \d+\.\d s after the press; window chosen after \d+\.\d s, LeafPeek loaded after \d+\.\d s\.$/);
-  expect(lines.filter((line) => /the plugin \w+ started|the game's picture is 2560×1440/.test(line))).toHaveLength(3); // the Debugger is off at first
+  expect(lines.filter((line) => /the plugin \w+ started|the game's picture is 2560×1440/.test(line))).toHaveLength(4); // the Debugger is off at first
   expect(front.asked).toEqual([]);
 }, 120_000);

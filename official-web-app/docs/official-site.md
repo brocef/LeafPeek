@@ -213,11 +213,27 @@ New accounts can be asked to agree to the Terms of Service, and to tick that the
 - **Going back to a version from before the agreement** asks nobody, and works with the database. Go forward again soon: the Privacy Policy of that version does not name what was kept meanwhile. Accounts made meanwhile are asked then.
 - **An account without an answer stays** and can use nothing. Nobody deletes it but its owner, or you when they ask.
 
+## Parties, before they open and afterwards
+
+**Measure before the first version with parties opens to everybody.** The budget in `shared/party.ts` rests on guesses of what one request costs. A party's request is probably two runs at Vercel, since `proxy.ts` counts too.
+
+1. Look at Vercel > the project > Usage for the last 30 days: runs, computing and memory.
+2. Bring the version up, make 1,000 requests of parties with accounts of your own, and look at the same three once more. Vercel's figures can come an hour late.
+3. Take the cost of one request times 150,000, and add what the site used without parties. **If that is more than half of any allowance, lower `site` and `noNew` in `shared/party.ts`** and the numbers in `docs/design.md`, "Parties".
+
+**How much is used** stands in the database, which holds only numbers of it: `select day, requests from party_requests order by day desc;`
+
+**To close the feature at once,** without a new version: `insert into party_requests (day, requests) values ((now() at time zone 'utc')::date, 150000) on conflict (day) do update set requests = 150000;`. Everything but "Leave" then says that the budget is used up, for 30 days. To open it again, set that day's number back.
+
+**Going back a version** (`vercel rollback`) to one before parties: its `/health` does not delete them. Run `delete from parties; delete from party_requests_of_accounts;` in the SQL Editor then, since the Privacy Policy promises that they go within about an hour.
+
 ## When a player asks what is kept
 
 `/privacy` says it. For what stands about them alone they give their account number, which stands in their profile, and on the page that asks them to agree: a Discord name proves nothing, since everybody can see it. Supabase > Authentication > Users shows the rest, and `npm run site -- feedback --all` what players sent.
 
 A player deletes their own account: the profile has a button for that.
+
+**An account's party,** while there is one: `select name, maker, counts, joined_at, asked_at from party_members where account = '<account number>';`, and how often its page asked today: `select day, requests from party_requests_of_accounts where account = '<account number>';`.
 
 **To show what an account agreed to,** Supabase > SQL Editor, with the account number in its place. The Editor's user may read every table. Should it answer "permission denied", put this line first: `grant leafpeek_app to postgres with inherit true;`.
 
@@ -249,7 +265,7 @@ select account, terms, privacy, agreed_at from agreements where account = '<acco
 
 ## Limits of the free plans
 
-- **Vercel:** 100 GB of traffic, 1 million requests and 4 hours of computing a month. Past one of them the site can be paused, and does not come back by itself.
+- **Vercel:** 100 GB of traffic, 1 million requests and 4 hours of computing a month. Parties may use 150,000 requests of our counting in 30 days ("Parties", above). Past one of them the site can be paused, and does not come back by itself.
 - **Supabase:** 500 MB of data. After a week with little use it sends a mail, and about a week later it pauses the project until the owner presses "Resume project".
 - **One version sent up** may have 100 MB. The command stops at 90.
 

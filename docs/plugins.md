@@ -14,7 +14,7 @@ game until "Fewer" closes it), and anything with no free place even so, or dragg
 | Debugger | **off until you turn it on,** with Run on its page of the web page or Start in the overlay's settings window; everything that is read and where, with each item outlined and described, and what was noticed last; and what was read before, in violet with its age, where the mouse covers it now; and each part that does not read, with the reason; each kind of drawing can be hidden on the overlay ("Groups of drawings", below) |
 | Progression Tracker | EXP, mesos and items in sessions that you start, pause and end, the items from the game's messages and from the inventory when you show it, for which it asks at the start, after a shop or a pause, and at the end; in a panel of its own and nothing else on the game; Show on game in the overlay's settings window hides the panel, and it keeps tracking and saving the session while hidden; it counts EXP even while the level is not read, and says when EXP waits because the level is not read |
 | Market Analyzer | what player shops offer and sell, and at what price; beside each row of another player's shop, on the game, how far it is from what the item sold for, green for good deals and red for bad ones, or `-` where too few were seen sold, the price read there and that sold value, and the last price you listed that item for in your own shop; beside the rows of your own shop the same with both market values, sold and listed, without that last price, and with a black percent; beside a sold row only its price and market values, light on dark; beside equipment that can be scrolled, that a hover has still to read its stats, which are then kept with its price, and for later visits of the shop, and once they are read the market value of pieces with the same main stats and enhancements left, or the few prices there are, and what a clean, average one goes for; while the mouse is on such a piece, what is missing to keep its stats and what to do; a web page that says what was read of the item under the mouse, shows the same for the shop open now, with the stats read, lists every recorded item with its icon, what it sold for, what it is listed for and how its price went over 7 days, for equipment that can be scrolled those of a clean, average piece, opens an item under its row or by a search (both market values, your last price, history and who lists it now, and for equipment that can be scrolled the same for pieces with other stats, picked by buttons, with each piece's stats and what was sold in the last 30 days), and shows the newest listings. Below a hovered scrolled item's description, what it would cost on average to make from a clean one, and how far the asking price is from that (`leafpeek price` gives the same by hand) |
-| Party Quester | **off until you turn it on;** in the stages of a party quest that ask for items, how many of them you hold and how old that number is, once you have pointed at the item; everywhere else nothing. Its `data` has the numbers for a program that wants them |
+| Party Quester | in the stages of a party quest that ask for items, how many of them you hold and how old that number is, once you have pointed at the item; everywhere else nothing. Its `data` has the numbers for a program that wants them, and a page can hand it a party, whose numbers it then draws too |
 
 `leafpeek price` takes the equipment's name and what its description shows as added, for example
 `leafpeek price "Blue Avenger" --stats LUK+10 DEX+3 --asking 3999999`; `leafpeek price --help` lists the rest. Its prices are of the world of the last recorded shop whose world is known, which it names once both worlds are recorded.
@@ -686,6 +686,20 @@ def data():
 
 `report` in it is for LeafPeek's own plugins: what a developer's report keeps of them, such as why the Market Analyzer did not count a hover. Only fixed codes, numbers and yes or no are taken (docs/recordings.md, "Reports"), and another plugin's `report` is not asked for.
 
+**What a page hands a plugin.** A web page that runs LeafPeek's reader (docs/displays.md) can hand a plugin something to show that it has from elsewhere, such as what other players hold:
+
+```python
+@plugin.on_handed
+def handed(data):                # any value that JSON can hold, of at most 4,000 bytes
+    shown["others"] = data if isinstance(data, dict) else {}
+```
+
+The plugin is drawn at once afterwards. **Believe nothing in it:** it comes from the page, and perhaps from strangers. Keep it in memory alone, and let no error quote it, since an error stands in your plugin's log; LeafPeek itself writes it nowhere. A plugin
+that was off or has just started has nothing until the page hands it over again. Nothing hands over anything in `leafpeek run`.
+
+Party Quester takes `{"party": {"members": [{"name": "Ann", "you": true, "counts": [{"item": 4001024, "count": 12, "age": 3, "how": "read", "at_least": false}]}], "ends_in": 3600}, "note": null}`: at most 4 members, `age` and `ends_in` in whole seconds, `how` as `read` or `typed`. `note` is a sentence of the page's for the
+card, or null. Without a party, `party` is null. The numbers grow old by themselves, and once `ends_in` has passed nothing of the party is shown.
+
 `web/index.html` in the plugin's folder is shown on the plugin's page in a card, "Plugin's own page", below its UI parts. It gets `data`, `panel` and the rest with `postMessage`, and sends clicks back (docs/displays.md has the messages). A page can send clicks of its own, such as `search Opal`; `@plugin.on_click` gets the ids that are not buttons (a button always wins). The page runs without an address of its own, so its
 scripts and styles belong in the file itself, and it cannot use `fetch`. `leafpeek run` shows the plugins on a web page at http://127.0.0.1:8770.
 
@@ -810,6 +824,7 @@ at a time with the time before each (see "Logs" above); write it as UTF-8.
 | `click` | `id` of a button, a value's button, a table row or a chip |
 | `input` | `id` of an `input` part, and `text`: what the player typed (at most 200 letters) |
 | `page` | `id` of a paged table, and `offset`: the row the player asked to start from |
+| `handed` | `data`: what a page hands the plugin to show ("What a page hands a plugin", above). Only in a host that runs in a web page or without threads |
 | `goodbye` | nothing; save and end within 2 seconds |
 
 Any shape, and any part at the top of `panel`, may have `when`: the groups that must be shown (`true`) or hidden (`false`) for it to be drawn, such as

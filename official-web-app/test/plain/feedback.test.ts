@@ -77,6 +77,15 @@ describe("the details of a problem", () => {
     expect(details.name_read).toBe(true);
   });
 
+  it("hold nothing of a party, whose names and numbers stand in Party Quester's parts, its data and its settings", () => {
+    const party = { members: [{ name: MARKER, you: false, counts: [{ item: 4001024, count: 7654321, age: 3, how: "read", at_least: false }] }], ends_in: 3600 };
+    const table = [{ type: "table", heads: ["Member", "Glowing Dust"], rows: [[MARKER, "7654321, 3 s ago"]] }];
+    const plugin = { name: "party_quester", title: "Party Quester", on: true, problem: null, settings: { started: true }, panel: table, web_panel: table, overview: table, data: { party_quest: { asked: [4001024], counts: [] }, party }, party };
+    const details = detailsOf({ ...SOURCE, view: { ...(SOURCE.view as object), plugins: [plugin] } });
+    expect(json(details).plugins).toEqual([{ name: "party_quester", on: true, problem: false }]);
+    expect(JSON.stringify(details)).not.toMatch(new RegExp(`${MARKER}|7654321|4001024`, "i"));
+  });
+
   it("hold a value of more than a billion, and that a name was read by either of its two readers", () => {
     const values = { exp: { value: 1_500_000_000, age: null }, character_name_folded: { value: MARKER, age: null } };
     expect(json(detailsOf({ ...SOURCE, view: { values } }))).toMatchObject({ name_read: true, values: { exp: { value: 1_500_000_000 } } });

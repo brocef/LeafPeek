@@ -21,7 +21,7 @@ Decided by the owner on 2026-12-22.
 
 - LeafPeek's rules about the game (section 2 of LeafPeek's design) hold here unchanged.
 - It talks to Supabase, to Discord and to players' browsers, and to nothing else. A player's page also talks to LeafPeek's overlay on the player's own computer ("The overlay on the game").
-- **It receives no picture of the game, and nothing of what is read,** but the details that a player sends along with a problem, and one picture if they add it ("Feedback"). The player's own browser reads the window that the player chose.
+- **It receives no picture of the game, and nothing of what is read,** but the details that a player sends along with a problem, one picture if they add it ("Feedback"), and in a party a name and how many of the quest's items a player holds ("Parties"). The player's own browser reads the window that the player chose.
 
 ## The server
 
@@ -30,7 +30,7 @@ Decided by the owner on 2026-12-22.
   app can also run where no standing connection is possible.
 - **What Next.js handles badly never reaches it** (`app/only-ours.ts`): requests that would fill the log or keep a connection for ever.
 - **A request may bring 100,000 bytes at most, and must say how many it brings.** Any other is answered 404. Since there is a `proxy.ts`, Next.js reads the whole of a body into its memory before
-  a route is asked, and writes to the log about one of more than 10 MB. The largest form of ours, that of feedback, has 60,000 bytes; every other one 1,000. One address takes 2,600,000: the picture of a problem.
+  a route is asked, and writes to the log about one of more than 10 MB. The largest form of ours, that of feedback, has 60,000 bytes, those of a party 2,000; every other one 1,000. One address takes 2,600,000: the picture of a problem.
   On Vercel a body may come without its length, since nothing says whether Vercel hands the length on. `app/form.ts` reads a form only up to its own limit, whatever its length is said to be.
 
 ## The pages
@@ -333,6 +333,30 @@ What a player reports or suggests. The page is `app/(player)/Feedback.tsx` with 
   - **`/health` looks for old ones.** Docker asks it all the time, and Vercel once an hour (`vercel.json`). Anybody may ask it, and it can delete nothing before its day.
   - **Limits:** 3 pictures of an account and 100 MB for the site, kept at a time, counted behind the same lock as the reports.
   - **A picture goes by its report's mark** `ai_may_read`: the operator's command gives no path of any other unless a person says that they look themselves.
+
+## Parties
+
+Up to 4 players see how many of a party quest's items each of them holds. The page's state is `app/(player)/party.ts`, with `Party.tsx` and `party-words.ts`; the addresses are in `app/party/`, the rules for both sides in `shared/party.ts`, and the tables' questions in `shared/party-store.ts`.
+
+- **Nothing that was read is sent before a press.** The page asks once at Start whether the account is in a party, with the account's number alone. "Make a party" and "Join" send the name in the field and the three numbers, and both say so above them.
+- **The server takes each field by name** and refuses a form with anything else in its numbers. It looks at everything before the database is asked, which would write a row that it refuses into its log.
+- **The site draws no member itself.** It hands the party to Party Quester (`reader.hand`), which draws it on its page and on the game. The name is cleaned on the server, and once more in the plugin.
+- **The code opens the party, so it is told once:** to whoever makes it. Whoever joins has typed it. No other answer holds it, so a page that is loaded anew does not know it. It stands in a form and never in an address, which would go into the logs.
+- **A wrong code, a party that is over and a closed one are answered alike,** so guessing teaches nothing.
+- **What has ended counts as gone at once,** since each question looks at the times itself. The rows go at the next making or joining, and by `/health`. That one deletes pictures and parties each by itself, so that one that fails leaves the other done.
+- **A party goes with its last member,** by a trigger in Postgres. At Supabase the sign-in program deletes accounts, and no code of ours runs then. The trigger locks the party first, so two who leave at the same moment do not leave it behind.
+- **Joining locks the party before it counts the members,** and both parties of whoever changes, always in the same order.
+- **Two tabs of one player are kept apart by a lock on the account's number** and not by one on the row in `players`, which the app's user may not lock at Supabase.
+- **Signing out leaves on the server,** and "Stop sharing" by the page. A share that ends by itself does not leave: the page is silent then, and after 15 minutes the player is out. "Choose another window", and LeafPeek going on in another tab, do not leave either.
+- **The looks at the game are the page's clock,** since browsers slow the timers of a page behind the game.
+
+**The budget** is 150,000 requests in 30 days for all, 1,000 a day for an account. Vercel's free plan pauses the whole site past a limit, so this feature must stop before it does.
+
+- **One statement checks and counts,** for the account and for the site. Of many at the same moment it lets no more through than are left. The count stays when the request is then refused.
+- **What an account sends beyond its day is not counted,** else one account could close the feature for all. When the site has none left, the account's own count still goes up by one.
+- **From 135,000 on no party is made,** so that those going on can end. "Leave" is never refused. No other address looks at the budget.
+- **A request gives up after 1.5 seconds,** the renewal of the sign-in in `proxy.ts` included, since a run costs memory for as long as it waits. A renewal that is cut off is made up for by the next request.
+- **After a 429 the page asks nothing until a press.** After a failure it waits 15, 30, then 60 seconds.
 
 ## The Privacy Policy
 
