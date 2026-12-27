@@ -1,4 +1,4 @@
-"""LeafPeek's three plugins show and keep the same as programs and in the host's own Python (criterion 2 of "host and shipped plugins
+"""LeafPeek's four plugins show and keep the same as programs and in the host's own Python (criterion 2 of "host and shipped plugins
 without threads or programs"), over one made-up sequence: every seller and title in it is invented."""
 
 from __future__ import annotations

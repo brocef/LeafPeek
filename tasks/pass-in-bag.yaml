@@ -1,6 +1,6 @@
 # A collection task for the Development plugin (docs/recordings.md, "Collection tasks").
 # The capture goes to tasks/pass-in-bag/ in the data folder. Nothing waits for it (the owner, 2026-12-26: no pictures of the party quests for a while).
-# Wanted: the Pass in its slot, whose picture LeafPeek has only from OSMS's icon.
+# Wanted: the Pass in its slot. LeafPeek has no picture of it.
 title: "A Pass in the Etc tab"
 work: leafpeek.work/2026-12-13-party-quester-a-plugin-that-shows-every-party-member-s-count-of-a-party-quest-s-items/2026-12-26-party-quester-the-player-s-own-count
 kind: capture          # recording or capture

@@ -9,7 +9,11 @@ Gaps: Off until turned on, since the party's counts are still to come. Never tri
   are typed. Two stacks that are never in sight together are not added. Sorting among
   items that LeafPeek does not know is not noticed. A look-alike that was never in
   sight and comes to lie at the item's place while the inventory is closed is counted
-  as the item, and two that change places with the same number are not noticed.
+  as the item, and two that change places with the same number are not noticed, nor
+  is a look-alike that the hand brings to a place and on to the item's own with no
+  picture in between. One picture in which the inventory's title is covered, as it
+  may be while the window is dragged, counts as closing it, so with a look-alike in
+  the tab the player has to point again.
 Feature: leafpeek.taxonomy/party-quest-count
 Subject:
 - leafpeek.taxonomy/party-quest

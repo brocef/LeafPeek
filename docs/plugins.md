@@ -765,7 +765,7 @@ the kind of value (`panel 2, notice: text is a list, not text`), never the value
 ## In the host's own Python
 
 In a browser, Python can start no programs, so a program there can run plugins inside its own Python (docs/displays.md, "Without threads").
-LeafPeek's three plugins run both ways, and the same `main.py` works for both when its command is `[python, main.py]` and it calls
+LeafPeek's four plugins run both ways, and the same `main.py` works for both when its command is `[python, main.py]` and it calls
 `plugin.run()`. `leafpeek run` always starts programs, and nothing below concerns it.
 
 **What is different there:**

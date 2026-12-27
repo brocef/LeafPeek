@@ -1,6 +1,6 @@
 # Spec: Party Quester, the player's own count
 
-Revised on 2026-12-26 after three reviews. It rests on the cuts of the three captures (`tests/fixtures/windows/party-quest/`). Paths of code are from the repository's top. **Players get this only together with part B.**
+Revised on 2026-12-26 after three reviews, and again after the review of the code (`implement/round-2.md`). It rests on the cuts of the three captures (`tests/fixtures/windows/party-quest/`). Paths of code are from the repository's top. **Players get this only together with part B.**
 
 ## Capability changes
 
@@ -72,14 +72,18 @@ OSMS's icon, drawn over an empty slot, was compared with the picture in the game
 
 **The mouse on it gives it its name,** as today in LeafPeek's own pictures (`leafpeek/engine/learning.py`, `_under_mouse`). New is the same for a browser's: the slot under the mouse, by the description's place, gets the description's name when
 
-- the description's name is one of the names it can have, now or in the last look in which nothing covered it,
+- the description's name is one of the names it can have, now or in the last look in which the hand did not hide it,
 - no other slot fits, and the description was not moved from the picture's edge,
-- **no slot under either of the two points is unread:** hidden by the hand, and not seen without it since the tab was opened,
+- **the hand hides no other slot under either of the two points,** whatever that slot showed before,
 - and two new pictures in a row say so. So the mouse has to rest for about a second.
 
 **Why the last uncovered look:** the pointing hand hides the item that it should confirm. In the cut `-174125` 36 of its pixels are off, where 30 is the limit, so it has no `could_be`.
 
-**Why no unread slot:** a description does not say whether the mouse is at one point or 24 rows higher (`hovered_points`). With the Dust hidden by the hand, a Glowing Pollen in the slot above would be the only one that fits, and be called Dust. The same rule goes into LeafPeek's own pictures.
+**Why no hidden slot:** a description does not say whether the mouse is at one point or 24 rows higher (`hovered_points`). With the Dust hidden by the hand, a Glowing Pollen in the slot above would be the only one that fits, and be called Dust. The same rule goes into LeafPeek's own pictures.
+
+**What a slot showed before never proves that it is not the item.** The first rule here was "hidden, and not seen without the hand since the tab was opened". It was too weak: dust dropped under the hand into a slot that was seen empty gave its name to the Pollen above.
+
+**A slot is not hidden** when the hand leaves the part of it free by which items are told apart. The hand reaches up to 9 rows above the place it points at, over the foot of the slot above.
 
 **What was seen uncovered is forgotten** when the window closes or another tab opens, and for the covered slots when several slots show another item than before, as after scrolling.
 
@@ -95,6 +99,8 @@ OSMS's icon, drawn over an empty slot, was compared with the picture in the game
 - **Confirmed** is a place whose slot had the item's name. The player points at the item once.
 - **It stays confirmed** while its slot can be that item, or does not read. Closing the window does not end it.
 - **The number** is the sum over the item's confirmed places. Its age is that of the place that was read longest ago.
+- **Only a number read since the mouse named the item counts.** One read before can be of an item that lay there earlier.
+- **A changed number counts once every place that looks the same has read since the change.** Until then the one from before stays, with its age: the change can be half of a swap whose other half the hand hides.
 - **Another place that could be the item** is never added.
 
 **Places count in one part of the tab only,** the one in which the player pointed last (`inventory_part`). Else one stack would count twice after scrolling by a row.
@@ -108,7 +114,9 @@ OSMS's icon, drawn over an empty slot, was compared with the picture in the game
 - when the place is empty or shows something else;
 - **when its number and another place that can be the item have both changed** since the last look in which both read. That is what swapping or sorting dust and Pollen looks like;
 - **when several places show another item at once,** which is what sorting looks like. In a tab that scrolls it can bring a look-alike from out of sight onto the confirmed place. Two changes count as at once when they can have happened between the same two looks. What changed while the window was closed does not count, since nothing can be sorted then;
-- **when the part comes back into sight,** after closing, scrolling or another tab, and another place that can be the item is there, or was there before.
+- **when the part comes back into sight,** after closing, scrolling or another tab, and another place that can be the item is there, or was there before. This holds until every place has read once, since the hand can hide such a place in the first look. What the mouse named since then stays.
+
+**One picture without the inventory counts as closing it.** Its title can be covered for a moment, perhaps while the window is dragged (never seen). A short wait before it counts was turned down: a real closing would then count as none, and a look-alike that took the item's place meanwhile would be counted.
 
 **Everything ends, numbers too,** when the player leaves the quest's maps (80000000 to 80000600 and 80004000 to 80004900), with another character, and with the run.
 
@@ -134,7 +142,8 @@ This is the way for whoever's game is not read, such as from a browser with the 
 |---|---|
 | Nothing confirmed, read or typed | `Open the Etc tab, point at your Glowing Dust and hold the mouse still` |
 | The description was moved from the game's right or bottom edge, so it does not say which slot is meant (`learning.py:82`; the box is 282 wide) | `Move the inventory away from the edge, then point again` |
-| The number reads now | `Glowing Dust: 12` |
+| The mouse named the item, and its number has not read since | `Glowing Dust: move the mouse off it, so that its number can be read` |
+| The number reads in the newest picture, however far apart pictures come (up to 3 seconds) | `Glowing Dust: 12` |
 | Covered, or not in sight | `Glowing Dust: 12`, in the tone for what is remembered, and `seen 40 s ago` |
 | The same for more than 60 seconds | also `Open the Etc tab to renew` |
 | Typed | `Glowing Dust: 12`, and `typed 40 s ago` |
@@ -195,23 +204,25 @@ Tests use the cuts, OSMS's IDs, and pictures that they make.
 11. **Scrolling:** dust of 12 is confirmed, the tab scrolls by a row, and the stack stands a row higher. The card says 12 and asks for nothing. After pointing there it says 12, never 24.
 12. **The covered bar:** pointed at while the bar does not read, the place counts from the look in which it reads, if the slots are the same. If they changed meanwhile, it does not count.
 13. **Swapping:** with 12 confirmed and a look-alike of 3, the next look has 3 and 12. The card has no number and asks again, also when one of the slots was covered in between. When only the 12 becomes 13, it says 13.
-14. **Coming back:** after closing, scrolling away or another tab, a look-alike that is or was in sight makes the card ask again. Without one, the number is read on.
+14. **Coming back:** after closing, scrolling away or another tab, a look-alike that is or was in sight makes the card ask again, also when the hand hid it in the first looks. Without one, the number is read on.
 15. **The 0:** in a whole tab where the last dust is gone, the card says 0. With one slot covered, one that can be dust, one without name and `could_be`, or a tab that scrolls, it has no number. When a slot that can be dust appears, the 0 goes.
 16. A description at the edge that names the item, or a look-alike, gives the sentence about the edge.
 17. A typed 7 shows as typed with its age, until a number is read. Anything but a whole number from 0 to 9,999 is refused with a line that says so.
 18. On each map of the table without a card the panel has no parts. After leaving the quest's maps, with another character, and in a new run, no number is there, read or typed.
 19. Without Coupon's and Pass's pictures, their slots give no name, no 0 and no wrong number, and typing works.
 20. Drawn titles of 80000000 read as that map with both sets of letters.
-21. **The hand drawn over the item:** in pictures of the game and of a browser, with the mouse on Dust that was seen uncovered before, that slot gets the name. With the tab opened under the hand, and a Pollen under the higher point, neither slot gets a name.
+21. **The hand drawn over the item:** in pictures of the game and of a browser, with the mouse on Dust that was seen uncovered before, that slot gets the name. With a Pollen under the higher point, neither slot gets a name when the tab was opened under the hand, nor when the Dust came under the hand to a slot that was seen empty or with another item.
 22. **Sorting in a tab that scrolls:** when two or more places show another item at once, the card asks again, also when the confirmed place still can be the item.
 23. `data` holds what "What part B gets" says, in each state, and `at_least` is true exactly while the card says that another item looks the same.
 24. "I have none" gives a typed 0.
+25. **Half of a swap:** with 12 confirmed and a look-alike of 3, a look with 3 in the first place and the other covered leaves the 12, with its age. A number read before the mouse named the item never counts.
+26. At 1 picture a second, a number that reads has no age.
 
 Run against the code of today: 20 holds. 4 and 5 guard what holds. The others fail, or have no plugin to test.
 
 ## Risks
 
-- **Two wrong numbers stay possible.** With the window closed, all dust goes, and Pollen that was never in sight comes to lie at the same place. Or dust and Pollen are swapped while both have the same number. Only pointing afresh each time would prevent it, and make the card useless.
+- **Three wrong numbers stay possible.** With the window closed, all dust goes, and Pollen that was never in sight comes to lie at the same place. Or dust and Pollen are swapped while both have the same number. Or the hand brings Pollen to a place and on to the dust's own, with no picture in between. Only pointing afresh each time would prevent it, and make the card useless.
 - **Two stacks that are never in sight together are not added.** The card then shows the one pointed at last.
 - **Whoever carries a look-alike points often:** after each opening of the inventory.
 - **Two new kinds of items picked up between two looks** count as several changes at once, so the card asks again.
