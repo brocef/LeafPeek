@@ -14,6 +14,7 @@ use crate::groups::{self, CLEAN_AVERAGE, Group};
 use crate::prices::{self, DAY, Few, GroupPrices, Line, MarketValue, Pieces, What};
 use crate::stacks::whole_stack;
 use crate::store::Listing;
+use crate::under_mouse::stats_text;
 
 /// Letters shown of each text; the longest name of the item table has 54.
 pub const NAME: usize = 60;
@@ -154,11 +155,7 @@ fn percent_text(p: i64) -> String {
 
 /// What a hover read of a piece: `DEX 9 (+3), LUK 10 (+10), 0 enhancements left`, the part that scrolls added in brackets.
 pub fn stats_words(check: Option<&Check>) -> String {
-    let Some(check) = check else { return NOT_CHECKED.to_owned() };
-    let stat = |(name, total, added): &(String, i64, i64)| if *added == 0 { format!("{name} {total}") } else { format!("{name} {total} ({added:+})") };
-    let said = check.stats.iter().map(stat).collect::<Vec<_>>().join(", ");
-    let left = check.slots;
-    format!("{}{}{left} enhancement{} left", words(&said, STATS), if said.is_empty() { "" } else { ", " }, s(left))
+    check.map_or_else(|| NOT_CHECKED.to_owned(), |check| stats_text(&check.stats, check.slots))
 }
 
 pub fn ago(time: f64, now: f64) -> String {
