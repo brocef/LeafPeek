@@ -1,16 +1,41 @@
 // The page about the overlay on the game: how it is started, how it stands with it, and the press that joins the two (overlay.ts).
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Alert } from "../Problem.tsx";
-import type { Overlay, OverlayNow } from "./overlay.ts";
-import { CONNECT, FORGET, HOW_TO_INSTALL, INSTALL, NOT_HERE, NOT_NOW, overlaySays, startIt, startLine, TITLE, UPDATE_IT, updateLines, WHAT_IT_IS, WHERE_IT_GOES } from "./overlay-words.ts";
+import type { Overlay, OverlayNow, Refusal } from "./overlay.ts";
+import { ADDRESS, CONNECT, CONNECT_WITH, FORGET, HOW_TO_COPY, HOW_TO_INSTALL, INSTALL, NOT_HERE, NOT_NOW, overlaySays, PASTE_IT, REFUSED, startIt, startLine, TITLE, UPDATE_IT, updateLines, WHAT_IT_IS, WHERE_IT_GOES } from "./overlay-words.ts";
 import type { SharingState } from "./sharing.ts";
 import { CANNOT } from "./sharing-words.ts";
 
 /** What the player types. Only between two words does it go on in the next line, so that nobody types `-- join`. */
 const Typed = ({ text }: { text: string }) => <pre className="site-line"><code>{text.split(/(\s+)/).map((word, index) => (word.trim() ? <span key={index}>{word}</span> : word))}</code></pre>;
 
+/** For the address that the overlay printed. The browser alone holds what stands in the field: React would write it into the page's HTML. Without a name the field is no part of what a form sends. */
+function Address({ overlay, onMac, pressed }: { overlay: Overlay; onMac: boolean; pressed: () => void }) {
+  const [refused, setRefused] = useState<{ why: Refusal; time: number } | null>(null);
+  const id = useId(), field = useRef<HTMLInputElement>(null);
+  const connect = (event: FormEvent) => {
+    event.preventDefault();
+    const pasted = field.current!.value;
+    field.current!.value = "";
+    const why = overlay.connectWith(pasted);
+    if (why === null) return pressed(); // the field goes
+    setRefused({ why, time: (refused?.time ?? 0) + 1 }); // it is said again each time
+    field.current!.focus();
+  };
+  return (
+    <form className="site-address" onSubmit={connect}>
+      <p className="site-promise">{PASTE_IT}</p>
+      {!onMac && <p className="site-promise">{HOW_TO_COPY}</p>}
+      <label htmlFor={id}>{ADDRESS}</label>
+      <input id={id} ref={field} className="lp-field" type="text" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+      <button className="lp-button">{CONNECT_WITH}</button>
+      {refused && <Alert key={refused.time} text={REFUSED[refused.why](location.origin)} />}
+    </form>
+  );
+}
+
 function State({ overlay, now, reading }: { overlay: Overlay; now: OverlayNow; reading: boolean }) {
-  const { says, warns, press, busy, drops, joins, updates } = overlaySays(now, reading);
+  const { says, warns, press, busy, drops, field, joins, updates } = overlaySays(now, reading);
   const onMac = navigator.platform.startsWith("Mac");
   const title = useRef<HTMLHeadingElement>(null), pressed = useRef(false);
   // A button that was pressed can go with what it did. The keyboard's place is then at the part's title, and not at the page's beginning.
@@ -46,6 +71,7 @@ function State({ overlay, now, reading }: { overlay: Overlay; now: OverlayNow; r
             {now.known && <button key="forget" type="button" className="lp-button" onClick={does(() => overlay.forget())}>{FORGET}</button>}
           </div>
         )}
+        {field && <Address overlay={overlay} onMac={onMac} pressed={() => { pressed.current = true; }} />}
       </section>
     </>
   );

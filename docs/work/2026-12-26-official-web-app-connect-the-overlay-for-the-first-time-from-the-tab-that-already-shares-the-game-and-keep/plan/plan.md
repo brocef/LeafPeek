@@ -4,9 +4,9 @@ Paths without a folder are in `official-web-app/app/`. The numbers in brackets a
 
 ## Steps
 
-1. **What was pasted** (2, 3). New in `(player)/overlay-words.ts`: `pastedCode`, which gives the code, or says whether the text is another site's address or none at all, with the two sentences.
-   Tests: `test/plain/overlay.test.ts`.
-2. **From the field to the connection** (6, 7). `overlay-code.ts` gets `put`, and `Overlay` in `(player)/overlay.ts` gets `connectWith(code)`: it puts the code into the page's memory and connects in the same press.
+1. **What was pasted** (2, 3). `Overlay` in `(player)/overlay.ts` gets `connectWith(pasted)`. It leaves out spaces and line breaks, and refuses what is another site's address or none at all.
+   The two sentences stand in `(player)/overlay-words.ts`. Tests: `test/plain/overlay.test.ts`.
+2. **From the field to the connection** (6, 7). `overlay-code.ts` gets `put`, and `connectWith` puts the code into the page's memory and connects in the same press.
    `Overlay` also remembers that the overlay has refused this browser's key (`refused`), until the key joins or is another one. The connection's own word on it is lost as soon as the overlay is closed, which is
    what the page asks for. Tests: `test/plain/overlay.test.ts`, with the made-up overlay. One that is too old answers as one that does not know the code: `stranger`.
 3. **When field and button show, and the sentences** (4, 7, 10). `overlaySays` in `(player)/overlay-words.ts` gives `field` too, and the new sentences. Tests: one for each row of the table in Design 3.
