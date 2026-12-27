@@ -1,0 +1,9 @@
+# Declared by the spec of 2026-12-26.
+new: []
+changed:
+- leafpeek.capabilities/official-web-app/overlay
+removed: []
+taxonomy:
+  new: []
+  changed: []
+  removed: []

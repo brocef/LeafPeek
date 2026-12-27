@@ -213,6 +213,71 @@ def test_a_title_reads_beside_an_icon_with_white_on_its_dark_edge(street, name):
     assert found is not None and (found.street, found.name) == (street, name)
 
 
+def no_icon():
+    """The own capture of Hidden Street, Marr's Forest, a map without an icon, cut from the panel's white left border on; here over scenery."""
+    cut = cv2.imread(str(Path(__file__).parent / "fixtures/minimap-frame/no-icon-marrs-forest.png"))
+    pixels = np.random.default_rng(4).integers(0, 255, (120, cut.shape[1] + 160, 3), np.uint8)
+    pixels[3:3 + cut.shape[0], 100:100 + cut.shape[1]] = cut
+    return pixels
+
+
+def without_icon(street, name):
+    """`full`'s picture of a map that has no icon: the panel's border stands 11 columns left of the ink, and nothing between them."""
+    pixels = full(street, name)
+    top, bottom = 7 + minimap.ICON[0] - 1, 7 + minimap.ICON[1]
+    pixels[top:bottom, :51 - 11] = 30  # dark scenery, as dark as an icon's frame
+    pixels[top:bottom, 40:51] = 153
+    pixels[top:bottom, 40], pixels[top:bottom, 41] = 255, (153, 119, 85)
+    return pixels
+
+
+def test_the_title_of_a_map_without_an_icon_reads():
+    found = read(no_icon()).value
+    assert found is not None and (found.street, found.name) == ("Hidden Street", "Marr's Forest")
+
+
+def test_every_title_reads_without_an_icon_too():
+    letters = minimap.title_font().letters
+    titles = {(m.street, m.name) for m in maps.table() if drawable(letters, m.street + m.name)}
+    for street, name in titles:
+        found = read(without_icon(street, name)).value
+        assert found is not None and (found.street, found.name) == (street, name), (street, name)
+
+
+@pytest.mark.parametrize("cover", [0, 40, 153, 255])
+def test_a_box_over_the_beginning_of_a_title_without_an_icon_gives_no_map(cover):
+    """"Deep Ant Tunnel I" must not read as "Ant Tunnel I", wherever the box begins and however high it is."""
+    whole = without_icon("Dungeon", "Deep Ant Tunnel I")
+    end = 51 + line("Deep Ant Tunnel I").shape[1] - line("Ant Tunnel I").shape[1] - 2
+    for left in (20, 38, 40, 41, 42, 46, 49, 51):
+        for top in range(7 + minimap.ICON[0], 7 + minimap.LINES[1] + 1, 3):
+            for bottom in range(7 + minimap.LINES[1] + minimap.LINE_ROWS, 7 + minimap.ICON[1] + 1, 2):
+                for right in range(end - 6, end + 1):
+                    covered = whole.copy()
+                    covered[top:bottom, left:right] = cover
+                    assert read(covered).value is None, (left, right, top, bottom)
+
+
+@pytest.mark.parametrize("cover", [(153, 153, 153), (60, 60, 60), (255, 255, 255)])
+@pytest.mark.parametrize("covered", [44, 51])
+def test_a_covered_icon_is_not_a_map_without_one(cover, covered):
+    """The border stands where it does beside an icon, 7 columns before it."""
+    pixels = full("Dungeon", "Ant Tunnel IV")
+    rows = slice(7 + minimap.ICON[0] - 1, 7 + minimap.ICON[1])
+    pixels[rows, 1:8] = 153
+    pixels[rows, 1], pixels[rows, 2] = 255, (153, 119, 85)
+    assert read(pixels).value.name == "Ant Tunnel IV"
+    pixels[rows, 8:covered] = cover
+    assert read(pixels).value is None
+
+
+@pytest.mark.parametrize("spoil", [lambda p: p[40:44, 100:102].fill(90), lambda p: p[30:33, 105:108].fill(90), lambda p: p[24:60, 101].fill(120)], ids=["border", "between", "dark column"])
+def test_a_title_without_an_icon_needs_the_whole_border_and_a_bare_panel_after_it(spoil):
+    pixels = no_icon()
+    spoil(pixels)
+    assert read(pixels).reason == "unreadable"
+
+
 @pytest.mark.parametrize("stage, id, letters", [("1st Stage", 80000000, "crossover"), ("1st Stage", 80000000, "windows"), ("Last Stage", 80000400, "crossover")])
 def test_the_titles_of_kerning_city_s_party_quest_read(stage, id, letters):
     """No picture of them exists. Party Quester has a card in these two stages."""

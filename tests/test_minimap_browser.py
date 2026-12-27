@@ -123,6 +123,32 @@ def test_a_covered_title_beside_that_icon_is_whole_or_not_given(system, start):
             assert title(readings(covered, (system, start), "windows", n)) in (None, ("Hidden Street", "The Dimlit Path")), (form, left)
 
 
+def without_an_icon():
+    """The title of a map that has no icon, with scenery round its panel."""
+    cut = pictures.read(str(WINDOWS.parent / "minimap-frame" / "no-icon-marrs-forest.png"))
+    pixels = np.random.default_rng(4).integers(0, 255, (90, cut.shape[1] + 80, 3), np.uint8)
+    pixels[4:4 + cut.shape[0], 60:60 + cut.shape[1]] = cut
+    return pixels
+
+
+@ways
+def test_the_title_of_a_map_without_an_icon_reads(system, start):
+    for seed in range(5):
+        assert title(readings(without_an_icon(), (system, start), seed=seed)) == ("Hidden Street", "Marr's Forest"), seed
+
+
+@ways
+def test_a_covered_title_without_an_icon_is_whole_or_not_given(system, start):
+    for colour in (PANEL, *COVERS):
+        for left in (58, 62, 70):
+            for right in (76, 84, 95):
+                for top in (m.LINES[0] - 2, m.LINES[1] - 1):
+                    pixels = without_an_icon()
+                    y = button(pixels)[1]
+                    pixels[y + top:y + m.ICON[1] - 4, left:right] = colour
+                    assert title(readings(pixels, (system, start))) is None, (colour, left, right, top)
+
+
 def test_every_title_on_the_bar_reads_as_itself():
     letters = set(font().glyphs) | {"I"}
     titles = sorted({(one.street, one.name) for one in maps.table() if drawable(letters, one.street + ": " + one.name)})

@@ -2083,13 +2083,13 @@ from artwork alone, so it never depends on the font set.
   Arial on Windows, so its letters are learned from pictures in their own item
   (2026-12-12-learn-the-bold-description-letters-from-windows-pictures).
 - **The windows overlays so far** (2026-12-13): `names` (the d's shape and 13 letters' spacing, and five signs the Mac's letters lack), `mesos` (only the comma,
-  whose next digit starts a column further on) and `minimap`, learned from Windows titles alone (57 entries on 2026-12-24, enough for at most 227 of the 378 titles;
+  whose next digit starts a column further on) and `minimap`, learned from Windows titles alone (58 entries on 2026-12-27, enough for at most 228 of the 378 titles;
   `tasks/win-minimap-letters.yaml` asks for more). Counts and the other
   files read as shared. Windows draws some minimap title letter pairs touching, with no empty column between them (the W
   and a of Warning, the V and i of Victoria). A title letter may therefore be an entry of two characters (decided
   2026-12-13): it is matched over whole pieces like any letter, the gap inside it fits only where the title has no space, and
   `leafpeek minimap-font` learns one when no grouping of single letters fits a word, taking exactly one adjacent pair as one
-  piece that is unlike every known letter and wider than its known letters. The windows overlay holds "Vi", "VI", "Wa", "va", "vi" and "ys". Other
+  piece that is unlike every known letter and wider than its known letters. The windows overlay holds "Vi", "VI", "Wa", "Wi", "va", "vi" and "ys". Other
   pairs read as no map until a picture shows them; the Mac's letters hold no pair, so its reading is unchanged.
   The overlay also names its own measured gaps (`pair_gaps` and `word_pair_gaps`, below): a key it does not name would be the Mac's.
   In `names`, the "j" keeps one empty column on its left, not none, and `~ $ ] ^ }` were added (2026-12-19). "~" is in five shop
@@ -2182,6 +2182,10 @@ icon's rows are near black (25 until 2026-12-26). Most icons have 33 there, but 
 pixels on its edge and only 23, so the edge was taken a column too far left, and three white pixels of the wreath for a cover before
 the title. Both lines must begin 5 to 8 columns after that place, with only the panel before them. A dark box over the icon and the
 title's beginning can pass for the edge, but then the street must still be whole after it, since no street ends with another.
+A map without an icon, such as Marr's Forest, is known by the panel's left border (2026-12-26): a white column, a darker one, and then
+the bare panel for 8 columns in every row an icon would take, where beside an icon only 4 are bare. The ink begins 11 columns right of
+the white one, and the same rules hold after it. In a browser's picture the white column counts by its brightness, since the scene's
+colour mixes into it.
 
 **Gaps in the full title** (2026-12-19). Two letters of a word are never read when they are further apart than expected. Otherwise
 something that is not ink could hide a narrow letter and leave another map's name: "VII" read as "VI", since V and I are 1
