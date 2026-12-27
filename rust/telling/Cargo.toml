@@ -1,0 +1,17 @@
+[package]
+name = "leafpeek-telling"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+files.workspace = true
+python.workspace = true
+types.workspace = true
+
+[build-dependencies]
+yaml.workspace = true

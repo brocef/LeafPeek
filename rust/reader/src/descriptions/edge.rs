@@ -31,7 +31,7 @@ const EDGE: usize = 8;
 const FOOT: usize = 4;
 /// The width of a description's box: for equipment, and for another item.
 pub(super) const NARROWEST: usize = 230;
-pub(super) const WIDEST: usize = 282;
+pub(crate) const WIDEST: usize = 282;
 
 /// The two points the mouse can be on while a description with this place shows, in the reader's area's pixels of the interface: the lower one from the
 /// name alone, and the higher one for a box with a line above the name naming the player who made or first owned the item, which begins the box that much

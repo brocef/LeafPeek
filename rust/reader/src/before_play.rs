@@ -79,7 +79,7 @@ impl Mark {
         piece.view().rows().zip(self.picture.view().rows()).for_each(|(row, own)| sums.add(row, own));
         let varies = varying(sums.number, sums.sum, sums.squares);
         // The size of all differences from the mean together must be 1 at least
-        if varies < sums.number || self.varies == 0 {
+        if varies < sums.number {
             return 0.0;
         }
         (sums.number * sums.products - sums.sum * self.sum) as f64 / ((varies as f64).sqrt() * (self.varies as f64).sqrt())
@@ -153,17 +153,6 @@ pub fn grid_known(pixels: &Pixels) -> bool {
     measured(pixels.width(), pixels.height()).is_some_and(|(size, _)| size == NORMAL)
 }
 
-/// The game's part of a picture that `book_at` gave, at 1366 x 768; None when its size is not known. The game enlarges these screens smoothly at a larger
-/// size, and smooth shrinking gives them back. Follows `at_normal`.
-pub fn at_normal(book: &Pixels) -> Option<Cow<'_, Pixels>> {
-    let (size, _) = measured(book.width(), book.height())?;
-    if size == NORMAL && book.height() == NORMAL.1 {
-        return Some(Cow::Borrowed(book));
-    }
-    let game = book.view().cut(Area { top: book.height() - size.1, left: 0, height: size.1, width: book.width() });
-    Some(Cow::Owned(if size == NORMAL { game.copied() } else { resized(game, NORMAL.1, NORMAL.0) }))
-}
-
 /// How alike each mark is to its place in a picture of the game, which begins `above` rows below the picture's top. Only the pieces are halved, which is
 /// quicker than the whole picture.
 pub(crate) fn scores(pixels: &Pixels, places: &[Place; 4], marks: &[Mark; 4], scale: usize, above: usize) -> [f64; 4] {
@@ -175,7 +164,7 @@ pub(crate) fn scores(pixels: &Pixels, places: &[Place; 4], marks: &[Mark; 4], sc
 }
 
 /// How alike each of the four marks is to its place; None when the picture has no known size. For `book_at` and the comparison with Python.
-pub(crate) fn book_scores(pixels: &Pixels) -> Option<[f64; 4]> {
+pub fn book_scores(pixels: &Pixels) -> Option<[f64; 4]> {
     let (size, scale) = measured(pixels.width(), pixels.height())?;
     let ((_, places), marks) = PLACES.iter().zip(MARKS.iter()).find(|((one, _), _)| *one == size)?;
     Some(scores(pixels, places, marks, scale, pixels.height() / scale - size.1))

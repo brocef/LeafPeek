@@ -86,7 +86,7 @@ fn asked(given: &Arguments, ask: impl FnOnce(&Context) -> Result<Value, String>)
         Some((system, down, across)) if system == "mac" => colours::as_sent(pixels.view(), down, across),
         Some((_, down, across)) => sent_from_windows(&pixels, down, across),
     };
-    ask(&Context { browser: given.truth("browser")?, letters: letters(given)?, whole: pixels.view(), start, kept: None, pointer: &Cell::new(None) })
+    ask(&Context { browser: given.truth("browser")?, letters: letters(given)?, whole: pixels.view(), start, kept: None, pointer: &Cell::new(None), refused: &Cell::new(None) })
 }
 
 /// The place of the panel, or why there is none, and what its reader gives.

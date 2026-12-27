@@ -13,7 +13,7 @@ use types::{Fact, PlayerShop, PlayerShopRow, Reading, Unread, Value};
 
 use crate::kept;
 use crate::names::{FONT, item_name, shop_texts, with_capital_i};
-use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader};
+use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
 use crate::pointer;
 use crate::shop_bar;
 use crate::shop_rows::{self, Layout, Line, TextBox};
@@ -24,7 +24,7 @@ use crate::tables::templates;
 
 // Everything here is counted from the window's corner.
 /// The coin beside the mesos: its column and row.
-const COIN: (usize, usize) = (110, 132);
+pub(crate) const COIN: (usize, usize) = (110, 132);
 /// How many rows are visible, and how far apart they are.
 const ROWS: usize = 6;
 const PITCH: usize = 40;
@@ -66,11 +66,11 @@ const TEXT_GAP: usize = 7;
 /// A price line has letters up to this column at least.
 const PRICE_LEAST: usize = 76;
 /// The scroll bar between its arrows: its column, row, width and height; and the thumb's place at the bottom of the track.
-const TRACK: (usize, usize, usize, usize) = (204, 168, 25, 211);
+pub(crate) const TRACK: (usize, usize, usize, usize) = (204, 168, 25, 211);
 const SCROLL_END: usize = TRACK.3 - 25;
 /// The tops of its upper and its lower arrow, and their height.
-const ARROWS: (usize, usize) = (154, 380);
-const ARROW: usize = 13;
+pub(crate) const ARROWS: (usize, usize) = (154, 380);
+pub(crate) const ARROW: usize = 13;
 /// A row's ink and background.
 type Colours = ([u8; 3], [u8; 3]);
 const FOR_SALE: Colours = ([0; 3], [227, 217, 205]);
@@ -153,6 +153,10 @@ impl Panel for PlayerShopWindow {
     fn readers(&self) -> &'static [&'static dyn Reader] {
         &[&PlayerShopReader]
     }
+
+    fn values(&self) -> &'static [ValueDefinition] {
+        const { &[ValueDefinition::quiet(NAME)] }
+    }
 }
 
 struct PlayerShopReader;
@@ -170,9 +174,9 @@ impl Reader for PlayerShopReader {
         &[NAME]
     }
 
-    /// `Seen::refused` ends here: a reader has no way yet to pass on what is for the log alone.
     fn read(&self, area: View, context: &Context) -> Result<Vec<Reading>, Fault> {
         let seen = read_window(area, context)?;
+        context.refused.set(seen.refused);
         Ok(vec![Reading::of(Value::PlayerShop(seen.shop)).with_unread(seen.unread)])
     }
 }
