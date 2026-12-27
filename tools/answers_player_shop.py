@@ -50,6 +50,7 @@ CONSTANTS = {
     "shop_bar": ("HEIGHT WIDTH ARROW THUMB TRACK BEGINS PLACES SIDES PLAIN GROUND PANEL NEAR_THROUGH NEAR_SHARED NEAR_SHARED_THROUGH ALIKE LEAST AGAINST AHEAD WORSE BESIDE "
                  "COLUMN ALIKE_IN_A_ROW ARROW_SEEN ARROW_DOUBT GREY_SEEN"),
 }
+FOUND = "found by a planted fault"
 Case = tuple[str, str, dict[str, Any]]  # the function, the case's name, and its arguments
 
 
@@ -621,7 +622,7 @@ def _whole_windows() -> Iterator[Case]:
         full = drawn(*mixed, *mixed[:2], thumb=93)
     for number, (item, carry) in enumerate(product(dragged.ITEMS[:2], pointer.CARRIES)):
         x, y = AT[0] + 40 + 50 * (number % 3), AT[1] + 170 + 45 * (number % 4)
-        yield one(f"an item dragged over the rows, {number}", dragged.dragged(full, item, carry, y, x), ("windows", (0, 0)) if number == 1 else None)  # a sent window takes much room
+        yield one(f"an item dragged over the rows, {number}", dragged.dragged(full, item, carry, y, x))
     for form, top, left in (("open", 200, 100), ("pointing", 250, 20), ("closed", 160, 200)):
         yield one(f"the hand {form} over the rows", fakes.pasted(full, *fakes.hand(form), AT[1] + top, AT[0] + left))
     yield _case("player_shop", "nothing", np.zeros((400, 512, 3), np.uint8), top=0, left=0)
@@ -635,8 +636,17 @@ def cases() -> Iterator[Case]:
         yield from part()
 
 
+def found_cases(lines: list[str]) -> Iterator[Case]:
+    """The cases that nothing here draws. They were picked out of many thousand random pictures, made of the same parts as those above, since each notices a
+    fault planted in the Rust reader (`tools/rust_faults.py`) that no other case did. Their pictures stand in the book alone, and are taken over from it."""
+    for one in map(json.loads, lines):
+        if one["case"] == FOUND:
+            yield one["function"], FOUND, answers_packed.read_back(one["arguments"])
+
+
 def write() -> None:
-    lines = [answers.head("functions"), *map(line_of, cases())]
+    before = answers.lines_of(BOOK.name) if BOOK.exists() else []
+    lines = [answers.head("functions"), *map(line_of, cases()), *map(line_of, found_cases(before))]
     BOOK.write_text("".join(lines), encoding="utf-8", newline="\n")
     print(f"{len(lines) - 1} answers, {BOOK.stat().st_size / 1e6:.2f} MB")
 
