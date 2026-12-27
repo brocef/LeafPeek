@@ -166,3 +166,58 @@ def test_both_say_and_keep_the_same(tmp_path):
     assert python["start"]["format"] == rust["start"]["format"]
     wrong = the_same(python, rust, FIRST, tmp_path)
     assert not wrong, f"{len(wrong)} differences:\n" + "\n".join(wrong[:60])
+
+
+def test_what_one_kept_the_other_opens(tmp_path):
+    """A visitor of version 0.3 has files that Python wrote. Both go on with them alike, also while a page checks first; and Python opens what Rust wrote."""
+    program = chromium_or_skip()
+    later = {"start": 5_000_000}
+    python, rust = played(program, [({"who": who}, FIRST) for who in ("python", "rust")], tmp_path / "first")
+    bytes_of = lambda run: {path: file["bytes"] for path, file in run["steps"][-1]["files"].items() if not path.startswith("logs/")}  # noqa: E731  # keeping.ts keeps no logs
+    runs = [({"who": who, "kept": bytes_of(before), **later, **more}, steps) for before in (python, rust) for steps, more in ((SECOND, {}), (CHECKING, {"checking": True})) for who in ("python", "rust")]
+    told = played(program, runs, tmp_path / "second")
+    wrong = [place for at in range(0, len(runs), 2) for place in the_same(told[at], told[at + 1], runs[at][1], tmp_path)]
+    assert not wrong, f"{len(wrong)} differences:\n" + "\n".join(wrong[:60])
+
+
+@pytest.fixture
+def in_rust(monkeypatch):
+    """The browser tests of Python's reader, given the files of the one in Rust."""
+    def given(module):
+        monkeypatch.setattr(module, "files_or_skip", rust_or_skip)
+        return module
+    return given
+
+
+def test_the_small_page_reads_a_canvas(tmp_path, in_rust):
+    import test_reader_page_in_browser as page
+
+    in_rust(page).test_the_small_page_reads_a_canvas_and_shows_what_it_read(tmp_path)
+
+
+def test_a_player_s_files_stay_after_the_browser_was_killed(tmp_path, in_rust):
+    import test_kept_in_browser as kept_in_browser
+
+    in_rust(kept_in_browser).test_settings_a_session_and_a_shop_are_there_after_the_browser_was_killed_and_with_another_version(tmp_path)
+
+
+def test_a_player_s_files_from_python_are_there_with_rust(tmp_path, monkeypatch):
+    """The first visit has Python's reader and the second one Rust's, at another address, as after an update of a site."""
+    import test_kept_in_browser as kept_in_browser
+
+    (version, _), (_, ours) = files_or_skip(), rust_or_skip()
+    another = f"reader/{version}-another/"
+
+    def updated(files):
+        for name in [name for name in files if name.startswith(another) and not name.endswith("/refusing-worker.js")]:
+            del files[name]
+        return given_out(files | {another + name: data for name, data in ours.items()})
+
+    monkeypatch.setattr(kept_in_browser, "given_out", updated)
+    kept_in_browser.test_settings_a_session_and_a_shop_are_there_after_the_browser_was_killed_and_with_another_version(tmp_path)
+
+
+def test_one_reader_takes_the_data_over_from_another(tmp_path, in_rust):
+    import test_kept_in_browser as kept_in_browser
+
+    in_rust(kept_in_browser).test_one_reader_takes_the_data_over_from_another_and_no_two_have_them_at_once(tmp_path)
