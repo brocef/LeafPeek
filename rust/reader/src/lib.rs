@@ -16,7 +16,7 @@ pub mod tables;
 /// Steps from inside the readers, for the comparison with Python only.
 pub mod proof {
     pub use crate::scale::spread;
-    pub use crate::status_bar::drawn_badge;
+    pub use crate::status_bar::{default_scales, drawn_badge};
 }
 
 pub use analysis::{Asked, analyse, analyse_in_steps};

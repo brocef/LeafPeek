@@ -94,10 +94,10 @@ const FRAME: i64 = 2;
 
 /// A scale at which UI Size Default can draw the interface in a picture, and where the badge then is.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct DefaultScale {
-    scale: f64,
-    x: f64,
-    y: f64,
+pub struct DefaultScale {
+    pub scale: f64,
+    pub x: f64,
+    pub y: f64,
 }
 
 /// Python's `round(value, 4)` for a scale. Python rounds the number's exact decimal digits, as writing it with four of them does.
@@ -112,7 +112,7 @@ fn rounded(value: f64) -> i64 {
 
 /// Each scale at which UI Size Default can draw the badge in a picture of this size, but for 1 and 2, which LeafPeek reads. Follows
 /// `titled_windows` and `default_scales`.
-fn default_scales(width: i64, height: i64) -> Vec<DefaultScale> {
+pub fn default_scales(width: i64, height: i64) -> Vec<DefaultScale> {
     // Each game size, as its height and how many pixels of the picture one of its pixels takes, whose window with a title bar gives this size.
     let windows: Vec<(i64, i64)> = GAME_SIZES
         .iter()

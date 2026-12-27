@@ -176,6 +176,10 @@ fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, Strin
             let place = PanelPlace { x: given.whole::<i64>("left")?, y: given.whole::<i64>("top")? };
             Ok(fraction(proof::spread(given.pixels("pixels")?.view(), place, (given.whole("down")?, given.whole("across")?))))
         }
+        "default_scales" => {
+            let found = proof::default_scales(given.whole("width")?, given.whole("height")?);
+            Ok(found.into_iter().map(|at| json!([fraction(at.scale), fraction(at.x), fraction(at.y)])).collect())
+        }
         "drawn_badge" => {
             let filtered = given.get("filtered", Value::as_bool)?;
             array(Array::from_pixels(&proof::drawn_badge(given.number("scale")?, filtered)))
