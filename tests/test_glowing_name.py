@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from chrome_like import LINED_UP, SENDERS, analysed, through_browser
+from chrome_like import LINED_UP, SENDERS, STARTS, analysed, through_browser
 from leafpeek import extend
 from leafpeek.builtin import descriptions as d
 from leafpeek.engine.analysis import analyse
@@ -513,4 +513,91 @@ def test_no_item_s_name_is_taken_for_a_longer_one_that_is_cut(letters):
             read = [d._name(pixels) for pixels in (whole, covered, whole[:, :end + 2])]
             if not read[0] or read[1:] != [None, None]:
                 wrong.append((long, read))
+    assert seen > 800 and wrong == []
+
+
+# A browser's picture shares its colours between neighbours, so a bright item that shows through the box takes the box's own colour beside it out of
+# its limits. There a name is asked for what follows it only where a longer name can begin with it.
+WAYS = pytest.mark.parametrize("system, start", [(s, w) for s in SENDERS for w in STARTS])
+
+
+def beside_a_bright_item(name):
+    """A description over a blue item with pale spots just after the name, in the colours of the recording's: all are the box's own."""
+    pixels = picture((name, d.WHITE))
+    item = pixels[196:212, end_of(name) + 3:end_of(name) + 20]
+    item[:] = (132, 11, 9)
+    item[::4, ::4] = item[1::4, 1::4] = (132, 80, 73)
+    return pixels
+
+
+def sent_reading(pixels, system, start, letters="crossover"):
+    sent = through_browser(pixels[100:440, 200:700], *start, seed=3, noise=1.0, system=system)
+    return analysed(sent, [d.EXTENSION], start, letters)[1]["descriptions"]
+
+
+@WAYS
+@pytest.mark.parametrize("name", ["Blue Potion", "Fall Store Permit"])
+def test_a_bright_item_behind_the_box_loses_no_name_in_a_browser_s_picture(name, system, start):
+    """As in frames 407 and 578 of the recording auto-session-20261204-105026."""
+    pixels = beside_a_bright_item(name)
+    assert read(pixels) == ([(name, 0, None)], [])
+    found = sent_reading(pixels, system, start)
+    assert found.value and found.value[0].name == name
+
+
+@WAYS
+def test_a_browser_s_name_that_no_longer_one_begins_with_is_taken_beside_a_window(system, start):
+    """In the game's own pictures it is not: the question costs no right name there, and a new item can be missing in the tables."""
+    pixels = picture(("Iron Ore", d.WHITE))
+    window(pixels, end_of("Iron Ore") + 3)
+    assert read(pixels) == ([], [("name", "end_hidden")])
+    found = sent_reading(pixels, system, start)
+    assert found.value and found.value[0].name == "Iron Ore"
+
+
+@WAYS
+@pytest.mark.parametrize("name", ["Orange", "Dark Avenger", "Iron Oro"])
+def test_a_browser_s_name_that_may_be_longer_is_not(name, system, start):
+    """A longer name begins with the first, the game writes a gender after the second, and the tables do not have the third."""
+    pixels = picture((name, d.WHITE))
+    assert sent_reading(pixels, system, start).value[0].name == name
+    window(pixels, end_of(name) + 3)
+    assert sent_reading(pixels, system, start).value is None
+
+
+@pytest.mark.parametrize("letters", ["crossover", "windows"])
+def test_no_name_that_is_not_asked_is_the_beginning_of_another(letters):
+    """Not of its letters, and not of its ink either, wherever a cover cuts that."""
+    with extend._reading_as(False, letters):
+        font, inks = d._bold(14), {}
+        for name in {items.straight(one.name) for one in items.table()} | {long for _, long in cut_names()}:
+            if set(name) <= {*font.glyphs, " "}:
+                inks[name] = font.draw(name, start=0).T.tobytes()  # column after column
+    lines = sorted((ink, name) for name, ink in inks.items())
+    asked = {short for (ink, short), (after, _) in zip(lines, lines[1:]) if after.startswith(ink)}
+    assert len(asked) > 400 and not asked & d._never_longer()
+
+
+@pytest.mark.parametrize("letters", ["crossover", "windows"])
+def test_no_item_s_name_is_taken_for_a_longer_one_that_is_cut_in_a_browser_s_picture(letters):
+    """Each name in one of the eight ways, in turn."""
+    ways, wrong, seen = [(s, w) for s in SENDERS for w in STARTS], [], 0
+    with extend._reading_as(True, letters):
+        font = d._bold(14)
+        for short, long in cut_names():
+            if not set(long) <= {*font.glyphs, " "}:
+                continue
+            system, start = ways[seen % len(ways)]
+            seen += 1
+            ink, end = font.draw(long, start=0), d.NAME + font.draw(short, start=0).shape[1]
+            whole = np.full((30, 480, 3), (90, 40, 40), np.uint8)
+            whole[:len(ink), d.NAME:d.NAME + ink.shape[1]][ink] = 255
+            covered = whole.copy()
+            covered[:, end + 2:] = (170, 150, 140)
+            read = []
+            for pixels in (whole, covered, whole[:, :end + 2]):
+                sent = through_browser(pixels, *start, seed=seen, noise=1.0, system=system)
+                read.append(d._name(d._in_exact_colours(sent, sum(start)), sent=sent))
+            if not read[0] or read[1:] != [None, None]:
+                wrong.append((long, system, start, read))
     assert seen > 800 and wrong == []

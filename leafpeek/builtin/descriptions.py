@@ -247,7 +247,7 @@ def _name(area: np.ndarray, told: list[tuple[int, str]] | None = None, sent: np.
     """The name, its +N, the gender, and where the name ends. `told` gets, for each colour with ink, how wide that is and why it is no name.
     `sent`: a browser's own picture of the box, where `area` is its copy in exact colours. `box_end`: as for `_goes_on`.
 
-    A white name is taken only where nothing can hide a next word (`_goes_on`), since the first words of one item's name can be another item's
+    A white name is taken only where nothing can hide a next word (`_may_be_cut`), since the first words of one item's name can be another item's
     whole name. An orange one always has its end, the "(+N)".
 
     The item's own picture can reach over the name's lower rows. Its glow takes the letters a little off their colour, and its tip can stand
@@ -263,9 +263,9 @@ def _name(area: np.ndarray, told: list[tuple[int, str]] | None = None, sent: np.
     if not known or _more_ink(area, seen, name[3] + GAP + 1):
         for picture in _looks(_without_glow(seen)):
             again = _name_in(picture, known_only=True)
-            if again is not None and (again[1] or not _goes_on(seen, again[3], box_end)):
+            if again is not None and not _may_be_cut(seen, again, box_end):
                 return again
-    if name is not None and not name[1] and _goes_on(seen, name[3], box_end):
+    if name is not None and _may_be_cut(seen, name, box_end):
         _gave_up(told, name[3] - NAME, "end_hidden")
         return None
     return name
@@ -303,6 +303,26 @@ def _without_tip(near: np.ndarray, fewest: int) -> np.ndarray:
             loose = (stats[:, cv2.CC_STAT_TOP] >= BELOW_LETTERS) & (stats[:, cv2.CC_STAT_AREA] >= fewest)
             out[loose[piece] & ink] = colours.NO_COLOUR
     return out
+
+
+def _may_be_cut(seen: np.ndarray, name: tuple[str, int, str | None, int], box_end: int | None) -> bool:
+    """Whether a name that `_name_in` gives may be the beginning of a longer one, whose rest something hides (`_goes_on`).
+
+    In a browser's picture this is asked only of a name that a longer one can begin with: a bright item that shows through the box takes the colours
+    beside it out of the box's own there, and of 997 recorded names up to 11 were lost so, by where the picture starts. In the game's own pictures no name was, so every name is
+    asked, since a new item can be missing in the tables."""
+    shown, improved, gender, end = name
+    if improved or extend.from_browser() and (gender or straight(shown) in _never_longer()):
+        return False
+    return _goes_on(seen, end, box_end)
+
+
+@cache
+def _never_longer() -> frozenset[str]:
+    """The names of the tables that no longer name begins with, and after which the game writes no gender."""
+    names = sorted({straight(item.name) for item in items.table()})
+    longer = {name for name, after in zip(names, names[1:]) if after.startswith(name)}
+    return frozenset(names) - longer - {straight(item.name) for item in items.table() if any(map(items.gender, item.ids))}
 
 
 def _goes_on(area: np.ndarray, end: int, box_end: int | None = None) -> bool:
@@ -725,8 +745,9 @@ MOST_COLOURED = 6000  # of every ninth pixel, how many may be the dot's before t
 AROUND_DOT, FEWEST_AROUND = 12, 9  # of the 12 pixels beside the dot in its 5 x 5, how many are at least that far from it in brightness
 DOT_MARGIN, DOT_TINT = (6, 90), 0.3  # the rows below the dot in which the box's left margin must have its tint, and the least part of them
 NEAR_TINT = 6  # how much wider `TINTED` is for a browser's picture, where the box's margin and its edge are looked for
-# The same for the place after a name (`_goes_on`), where one pixel off counts. With nothing there the box's colours were at most 11 too dark in 620
-# pictures of the owner's, made as Chrome sends them from both systems, and never too bright; in the game's own pictures they are never off (2026-12-27).
+# The same for the place after a name (`_goes_on`), where one pixel off counts. In the game's own pictures the box's colours are never off. In 997
+# recorded names, made as Chrome sends them from both systems, they were at most 14 off where the picture is lined up with the browser's blocks, 22 a
+# row off, 26 a column off and 29 both, beside a bright item behind the box. A limit of 30 would let through two to four times as many covers (2026-12-27).
 AFTER_TINT = 16
 
 
