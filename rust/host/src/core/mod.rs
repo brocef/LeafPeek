@@ -65,7 +65,7 @@ pub struct Hidden {
 }
 
 pub type PluginLogs = Box<dyn Fn(&str, (i64, i64)) -> Option<Arc<dyn PluginLog>> + Send + Sync>;
-pub type MakesEngine = Box<dyn FnOnce(&Wanted) -> Arc<dyn Reads>>;
+pub type MakesEngine = Box<dyn FnOnce(&Wanted) -> Result<Arc<dyn Reads>, String>>;
 
 /// What a host is made with. Follows the arguments of `Host.__init__`, where each is explained. All folders are whole paths.
 pub struct Options {
@@ -255,7 +255,8 @@ impl Host {
             font_set: options.font_set.unwrap_or(chosen),
             learn: folder.join("items"),
             samples: options.collector.is_some().then(|| folder.join("samples")),
-        });
+        })
+        .map_err(Refused::Wrong)?;
         if let Some(Json::Whole(rate)) = core.value(RATE_SETTING).map(as_json) {
             engine.set_rate(rate);
         }
