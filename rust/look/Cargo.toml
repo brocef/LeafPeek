@@ -9,10 +9,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-serde.workspace = true
-serde_json.workspace = true
+python.workspace = true
 
 # For build.rs alone, which turns look.json into the values that the program holds.
 [build-dependencies]
-serde.workspace = true
-serde_json.workspace = true
+python.workspace = true

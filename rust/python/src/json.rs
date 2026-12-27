@@ -8,6 +8,8 @@ use std::fmt;
 use serde::Deserialize;
 use serde::de::{Deserializer, Error, MapAccess, SeqAccess, Visitor};
 
+use crate::is_shown;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Json {
     Null,
@@ -200,7 +202,7 @@ pub fn repr_text(text: &str) -> String {
             '\r' => found.push_str("\\r"),
             '\t' => found.push_str("\\t"),
             _ if letter == quote => found.extend(['\\', letter]),
-            _ if shows(letter) => found.push(letter),
+            _ if is_shown(letter) => found.push(letter),
             _ => found.push_str(&code(letter)),
         }
     }
@@ -215,12 +217,6 @@ pub fn code(letter: char) -> String {
         number @ ..=0xffff => format!("\\u{number:04x}"),
         number => format!("\\U{number:08x}"),
     }
-}
-
-/// Whether the letter has a picture of its own (`str.isprintable`). Rust's own list, by which it writes texts for developers, is made by the
-/// same rule. A letter that only joins the one before it is written there as a code when it is alone, so it is asked for after an `a`.
-fn shows(letter: char) -> bool {
-    letter == '"' || letter == '\'' || format!("a{letter}").escape_debug().eq(['a', letter])
 }
 
 impl<'de> Deserialize<'de> for Json {

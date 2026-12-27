@@ -3,7 +3,7 @@
 //! Follows `check`, `resolve`, `css_declarations` and what belongs to them in `leafpeek/look/__init__.py`, and the texts of
 //! `leafpeek/look/build.py`. The package's build.rs uses this file too, so a look with a mistake in it never becomes a program.
 
-use crate::json::{Json, Object, quoted, repr_number, repr_text};
+use python::json::{Json, Object, quoted, repr_number, repr_text};
 
 /// The only theme for now.
 pub const THEME: &str = "dark";
