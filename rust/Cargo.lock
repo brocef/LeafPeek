@@ -217,12 +217,14 @@ version = "0.4.0-dev"
 dependencies = [
  "leafpeek-files",
  "leafpeek-host",
+ "leafpeek-market",
  "leafpeek-picture",
  "leafpeek-python",
  "leafpeek-reader",
  "leafpeek-types",
  "leafpeek-web",
  "leafpeek-yaml",
+ "miniz_oxide 0.9.1",
  "png",
  "serde",
  "serde_json",
@@ -245,6 +247,17 @@ name = "leafpeek-files"
 version = "0.4.0-dev"
 dependencies = [
  "leafpeek-python",
+]
+
+[[package]]
+name = "leafpeek-helpers"
+version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-engine",
+ "leafpeek-picture",
+ "leafpeek-python",
+ "leafpeek-reader",
+ "leafpeek-types",
 ]
 
 [[package]]
@@ -273,9 +286,12 @@ dependencies = [
 name = "leafpeek-market"
 version = "0.4.0-dev"
 dependencies = [
+ "leafpeek-files",
+ "leafpeek-helpers",
+ "leafpeek-python",
  "leafpeek-reader",
+ "leafpeek-types",
  "rusqlite",
- "serde_json",
 ]
 
 [[package]]

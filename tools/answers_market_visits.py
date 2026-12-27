@@ -1,0 +1,455 @@
+"""Writes what the inside of the Market Analyzer answers, step by step: visits, their checks and what sold. The Rust code then has to answer the same.
+
+    python tools/answers_market_visits.py write            rust/books/market-visits.jsonl.gz: the runs of the tests, only as few as take every branch
+    python tools/answers_market_visits.py check            says whether Python still answers as that book says, and writes nothing
+    python tools/answers_market_visits.py all <file> [--most 20] [<pytest's words>]
+                                                           the runs of these tests (without words, of all the plugin's tests), so many of each test
+
+The book of whole evenings (tools/answers_market.py) shows what the player sees and what is stored. This one shows what lies between: every field of a visit after
+every picture, so that a difference is found where it begins. It is gzip, UTF-8, an object in each line. The first line is the head. Then come runs and functions:
+
+- `{"run": name, "of": "visits" | "checks" | "listed"}`, followed by a line for each step: `{"do": what is called, ..., "then": what it gives and what changed}`.
+  Visits are numbered from 0 as they turn up. `then.visits` has the fields that are others than after the step before, by the visit's number.
+- `{"function": name, "arguments": {...}, "answer": ...}` for a function that takes plain values.
+
+A row is a list: name, id, category, price, how many it is for, count, whether sold. A slot is a list: page and row. Numbers are compared as numbers, since Python
+has whole numbers for some times. Nothing here is a player's: `write` stops at a seller that the tests did not make up (`NAMES`), and leaves out the tests that read the
+owner's recordings."""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import gzip
+import itertools
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from collections.abc import Iterable, Iterator, Mapping
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / "tests"), str(Path(__file__).resolve().parent)]
+
+from leafpeek.plugins.market_analyzer import checks as checks_module  # noqa: E402
+from leafpeek.plugins.market_analyzer import later, slot_sales, stocking, visits  # noqa: E402
+
+BOOK = ROOT / "rust/books/market-visits.jsonl.gz"
+FORMAT = 1
+RECORDING, MOST = "LEAFPEEK_VISITS", "LEAFPEEK_VISITS_MOST"  # the folder where the tests' processes leave what they recorded, and how many runs of a test
+NAMES = re.compile(r"(Seller|Hero|Player|Shop|Name) ?[A-Z0-9a-z]{0,2}|Me|Other|Somebody|SeIIer|HeroI|Herol")
+Line = dict[str, Any]
+
+
+# --- Plain forms ---
+
+def row(one: Any) -> Any:
+    return None if one is None else [one.name, one.id, one.category, one.price, one.per_bundle, one.count, one.sold]
+
+
+def rows(them: Iterable[Any] | None) -> Any:
+    return None if them is None else [row(one) for one in them]
+
+
+def counted(them: Mapping[Any, int], form: Any = row) -> list:
+    return [[form(one), times] for one, times in them.items()]
+
+
+def number(one: float | None) -> float | None:
+    return None if one is None or math.isinf(one) else one
+
+
+def spot(one: Any) -> Any:
+    return None if one is None else list(one)
+
+
+def check(one: Any) -> Any:
+    return None if one is None else [one.name, one.id, one.price, one.per_bundle, [list(stat) for stat in one.stats], one.slots, one.improved, one.gender, one.type, one.read, one.sold,
+                                     one.ended, spot(one.spot), one.sold_here]
+
+
+def shown(one: Any) -> list:
+    return [one.what and [*one.what[0], one.what[1]], one.certain, check(one.check)]
+
+
+def names(them: Iterable[Any]) -> list:
+    return sorted(([*name[:4], [list(stat) for stat in name[4]], name[5]] for name in them), key=json.dumps)
+
+
+def earlier(one: Any) -> dict[str, Any]:
+    return {"slots": [[slot, *shown(its)] for slot, its in sorted(one.slots.items())], "loose": [check(its) for its in one.loose],
+            "listings": sorted([*kind, times] for kind, times in one.listings.items()), "ended": names(one.ended), "sold": names(one.sold), "pages": one.pages, "gives": one.gives}
+
+
+def place(one: Any) -> Any:
+    return None if one is None else [*one.kind, one.count, one.sold, one.whole]
+
+
+def sight(one: Any) -> dict[str, Any]:
+    return {"places": [[at, place(its)] for at, its in sorted(one.places.items())], "pages": one.pages}
+
+
+def waiting(one: Any) -> Any:
+    return None if one is None else {"rows": rows(one.rows), "since": list(one.since)}
+
+
+def sales(them: Iterable[Any]) -> list:
+    return [[one.name, one.id, one.category, one.each, one.items, one.time] for one in them]
+
+
+def by_spot(them: Mapping[Any, Any], form: Any) -> list:
+    return [[spot(at), form(its)] for at, its in them.items()]
+
+
+def known(held: Any, tried: Any, seen: Any, its_rows: Any, gone: Any, last: Any, firm: Any) -> dict[str, Any]:
+    return {"held": [check(one) for one in held], "tried": sorted(([spot(at), *what, sold] for at, (what, sold) in tried), key=json.dumps),
+            "seen": by_spot(seen, lambda key: [*key[0], key[1]]), "rows": by_spot(its_rows, lambda one: [row(one[0]), one[1]]),
+            "gone": sorted((check(one) for one in gone), key=json.dumps), "last": by_spot(last, row), "firm": by_spot(firm, lambda one: [row(one.row), one.counted])}
+
+
+def page(one: str) -> tuple:
+    return checks_module._order(one), one
+
+
+def checks(its: Any) -> dict[str, Any]:
+    """Without `_together`: in a finished part it is one and the same dictionary as `_firm`, which `hold` still changes, but nobody asks for it any more. In a part that goes on, its
+    effect shows when the next one begins."""
+    slots = [[slot, certain, row(one), when, check(held)] for slot, certain, one, when, held in its.slots()]
+    return {**known(*its._now()), "sure": known(*its._sure), "first": [[at, when] for at, when in sorted(its._first.items(), key=lambda one: page(one[0]))],
+            "sold_at": sorted(([*at, when] for at, when in its._sold_at.items()), key=json.dumps), "once": sorted(map(spot, its.once), key=json.dumps), "page": its._page,
+            "lengths": [[at, length] for at, length in sorted(its._lengths.items(), key=lambda one: page(one[0]))],
+            "maybe": [[at, sorted(gone)] for at, gone in sorted(its._maybe.items(), key=lambda one: page(one[0]))], "pages": its.pages, "top_gone": its.top_gone, "many": its.many,
+            "count": its._count, "number": its._number, "apart": its._apart, "bar": its._bar,
+            "over": by_spot(its.over, check), "sights": [[by_spot(at, shown), earlier(one)] for at, one in its.sights], "others": its._others,
+            "last_sight": its.last and [by_spot(its.last[0], shown), earlier(its.last[1])], "slots": slots, "last_slot": its.last_slot(),
+            "surely": [[slot, spot(at), its_firm and [row(its_firm.row), its_firm.counted]] for slot, (at, its_firm) in its.firm().items()],
+            "states": [[one[2], its.state(at_row, at), check(its.held(at_row, at)), check(its.held(at_row, None))]
+                       for one in slots if one[2] is not None for at_row in [visits.Row(*one[2])] for at in [next(at for at, slot, *_ in its.spots() if slot == one[0])]]}
+
+
+def visit(its: Any) -> dict[str, Any]:
+    listed, watched = its.listed, its.watched
+    return {"seller": its.seller, "title": its.title, "server": its.server, "channel": its.channel, "map": its.map, "started": its.started, "seen": its.seen, "rows": counted(its.rows),
+            "unsure": sorted(map(list, getattr(its.rows, "unsure", ()))), "written": number(its.written), "player": its.player, "top": rows(its.top), "held": waiting(its.held),
+            "earlier": waiting(its.earlier), "last": counted(its.last), "stacks": [[row(one.first), row(one.newest)] for one in its.stacks], "order": rows(its.order),
+            "together": counted(its.together, list), "parted": its.parted, "compared": its.compared, "began": its.began, "first": its.first, "length": its.length, "taken": its.taken,
+            "recorded": its.recorded, "stocking": its.stocking, "opened": its.opened, "orange": its.orange, "missed": its.missed, "shut": its.shut, "unread": its.unread,
+            "stocked": by_spot(its.stocked, row), "listed": whole_list(listed), "certain": rows(its.certain), "sold": sales(its.seen_sold()),
+            "watched": [[at, rows(one), rows(other)] for at, (one, other) in sorted(watched._pages.items())],
+            "places": [[slot, spot(at), row(one), firm] for slot, (at, one, firm) in sorted(its._places().items())], "sight": sight(its.sight()), "checks": checks(its.checks)}
+
+
+def whole_list(its: Any) -> dict[str, Any]:
+    def places(them: Any) -> Any:
+        return None if them is None else [None if one is None else [row(one.row), one.twice] for one in them]
+    return {"rows": places(its.rows), "pages": [[at, places(one)] for at, one in sorted(its._pages.items())], "page": its._page and list(its._page), "ends": its._ends, "between": its._between,
+            "known": rows(its.known()), "certain": its.certain()}
+
+
+def record(one: Any) -> dict[str, Any]:
+    return {"rows": counted(one.rows), "sight": sight(one.sight), "by_places": one.by_places}
+
+
+# --- What the tests do ---
+
+FUNCTIONS: dict[str, tuple[Any, dict[str, Any], Any]] = {  # where it is, the form of each argument, and of the answer
+    "sold_between": (slot_sales, {"then": sight, "now": sight}, lambda found: sorted([*kind, times] for kind, times in found.items())),
+    "most_sold": (slot_sales, {"then": sight, "beside": sight}, lambda found: None if found is None else sorted([*kind, times] for kind, times in found.items())),
+    "change": (visits, {"before": rows, "now": rows}, str),
+    "news": (visits, {"top": rows, "now": rows}, bool),
+    "confirmed": (visits, {"top": rows, "held": rows, "now": rows}, rows),
+    "rows_moved_up": (visits, {"before": rows, "now": rows, "several": lambda them: sorted(map(list, them))}, bool),
+    "moves": (checks_module, {"before": lambda them: sorted([k, *what, sold] for k, (what, sold) in them.items()), "length": int, "rows": rows, "maybe": sorted},
+              lambda ways: sorted(sorted(map(list, way.items())) for way in ways)),
+    "same_page": (checks_module, {"now": rows, "then": rows}, bool),
+    "compare": (visits, {"previous": lambda them: None if them is None else counted(them), "now": counted},
+                lambda found: [sales(found[0]), [[*one, each] for one, each in found[1].items()]]),
+}
+ARGUMENTS_LEFT_OUT = {"several": (), "maybe": frozenset()}
+
+
+class Heard:
+    """One object of a test, with what it was asked."""
+
+    def __init__(self, its: Any, of: str) -> None:
+        self.its, self.of, self.steps, self.last = its, of, [], {}  # `last`: each visit's fields after the last step
+        self.visits: list[Any] = []
+        self.told: dict[int, Any] = {}  # what the earlier visits were, as last written
+        self.broken = False
+
+    def number(self, one: Any) -> int:
+        at = next((k for k, known in enumerate(self.visits) if known is one), None)
+        if at is None:
+            self.visits.append(one)
+        return len(self.visits) - 1 if at is None else at
+
+    def checks_of(self, number: int) -> Any:
+        return self.its if self.of == "checks" else self.visits[number].checks
+
+    def fields(self, number: int) -> dict[str, Any]:
+        form = {"visits": lambda: visit(self.visits[number]), "checks": lambda: checks(self.its), "listed": lambda: whole_list(self.its)}[self.of]
+        return json.loads(json.dumps(form()))
+
+    def before(self, number: int) -> None:
+        """What the test or the store changed since the last step."""
+        if self.of != "listed" and (number in self.last or self.of == "checks"):
+            its, was = self.checks_of(number), self.told.get(number, [])
+            if its.earlier is not was and list(its.earlier) != list(was):
+                self.steps.append({"do": "earlier", "visit": number, "earlier": [earlier(one) for one in its.earlier], "asked": its.asked is not None})
+            elif its.asked is None and self.told.get((number, "asked")) is not None:
+                self.steps.append({"do": "ask again", "visit": number})
+            self.told[number] = its.earlier
+        if number not in self.last:
+            return
+        now = self.fields(number)
+        changed = {name: value for name, value in now.items() if value != self.last[number][name]}
+        self.last[number] = now
+        if self.of == "visits":
+            if (counts := [[list(one) if isinstance(one, tuple) else one, times] for one, times in self.visits[number].before.items()]) != self.told.get((number, "before"), []):
+                self.told[number, "before"] = counts
+                self.steps.append({"do": "seen before", "visit": number, "any": bool(counts)})
+                changed.pop("places", None), changed.pop("sight", None)
+            if set_ := {name: changed.pop(name) for name in ("started", "shut", "seen") if name in changed}:
+                self.steps.append({"do": "set", "visit": number, **set_})
+        if changed:  # the test reaches in with its own hands
+            self.broken = True
+
+    def after(self, step: Line, numbers: Iterable[int], given: Mapping[str, Any]) -> None:
+        then = {}
+        for number in dict.fromkeys(numbers):
+            now, was = self.fields(number), self.last.get(number, {})
+            if number not in self.last:
+                self.told.setdefault(number, [])
+            if changed := {name: value for name, value in now.items() if name not in was or value != was[name]}:
+                then[str(number)] = changed
+            self.last[number] = now
+            if self.of != "listed":
+                self.told[number, "asked"] = self.checks_of(number).asked
+        self.steps.append({**step, "then": {**given, "visits": then}})
+
+
+class Listener:
+    def __init__(self) -> None:
+        self.heard: list[Heard] = []
+        self.functions: dict[str, Line] = {}
+        self.deep = 0
+
+    def of(self, its: Any) -> tuple[Heard, int] | None:
+        """The run that has these checks or visits, and the number of the visit."""
+        for one in reversed(self.heard):
+            if one.its is its:
+                return one, 0
+            if one.of == "visits":
+                for number, its_visit in enumerate(one.visits):
+                    if its_visit.checks is its:
+                        return one, number
+        return None
+
+    def run(self, its: Any, of: str) -> Heard:
+        found = next((one for one in self.heard if one.its is its), None)
+        if found is None:
+            self.heard.append(found := Heard(its, of))
+        return found
+
+
+LISTENER = Listener()
+
+
+@contextlib.contextmanager
+def inside() -> Iterator[None]:
+    LISTENER.deep += 1
+    try:
+        yield
+    finally:
+        LISTENER.deep -= 1
+
+
+def _wrap(where: Any, name: str, hear: Any) -> None:
+    old = getattr(where, name)
+
+    def new(*given: Any, **named: Any) -> Any:
+        if LISTENER.deep:
+            return old(*given, **named)
+        with inside():
+            return hear(old, *given, **named)
+
+    setattr(where, name, new)
+    for module in [one for one in sys.modules.values() if getattr(one, "__name__", "").startswith(("leafpeek.plugins.market_analyzer", "test_market", "test_picture_rate"))]:
+        for its, value in list(vars(module).items()):
+            if value is old:
+                setattr(module, its, new)
+
+
+def _seen(old: Any, its: Any, value: Any, context: Any, now: float, picture: float | None = None) -> Any:
+    run = LISTENER.run(its, "visits")
+    if its.open is not None:
+        run.before(run.number(its.open))
+    for number, one in enumerate(run.visits):
+        if one is not its.open and any(one is ended for ended in its.ended.values()):
+            run.before(number)
+    run.broken = run.broken or isinstance(context.get("channel"), str)  # a test's stand-in, which no reader gives
+    said: list[bool] = []
+    parted, its.parted = its.parted, lambda one: said.append(bool(parted(one))) or said[-1]
+    seller = value and value.get("seller")
+    worlds = sorted(its.known(seller)) if seller else []
+    try:
+        out = old(its, value, context, now, picture)
+    finally:
+        its.parted = parted
+    numbers = [run.number(one) for one, _ in out]
+    is_open = None if its.open is None else run.number(its.open)
+    run.after({"do": "see", "value": value, "context": {name: context.get(name) for name in ("server", "channel", "map", "character")}, "now": now, "picture": picture, "known": worlds,
+               "parted": said[0] if said else None}, numbers + ([] if is_open is None else [is_open]), {"out": [[number, ended] for number, (_, ended) in zip(numbers, out)], "open": is_open})
+    return out
+
+
+def _on_visits(step: Any) -> Any:
+    def hear(old: Any, its: Any, *given: Any, **named: Any) -> Any:
+        run = LISTENER.run(its, "visits")
+        if its.open is not None:
+            run.before(run.number(its.open))
+        made = step(run, *given, **named)
+        found = old(its, *given, **named)
+        them = [run.number(one) for one in found] if isinstance(found, list) else []
+        run.after(made, them + ([] if its.open is None else [run.number(its.open)]), {"found": them, "stocked": sorted(map(list, its.stocked), key=json.dumps)})
+        return found
+    return hear
+
+
+def _on_checks(step: Any) -> Any:
+    def hear(old: Any, its: Any, *given: Any, **named: Any) -> Any:
+        run, number = LISTENER.of(its) or (LISTENER.run(its, "checks"), 0)
+        run.before(number)
+        made = step(*given, **named)
+        found = old(its, *given, **named)
+        run.after({**made, "visit": number}, [number], {})
+        return found
+    return hear
+
+
+def _seen_then(old: Any, its: Any, at: Any, fits: Any) -> Any:
+    """Whether the check fits what the description says is another part's to tell, so the book has the answer beside the question."""
+    said: list[bool] = []
+    run, number = LISTENER.of(its) or (LISTENER.run(its, "checks"), 0)
+    run.before(number)
+    found = old(its, at, lambda one: said.append(bool(fits(one))) or said[-1])
+    run.after({"do": "seen_then", "spot": spot(at), "fits": said[0] if said else None, "visit": number}, [number], {"found": check(found)})
+    return found
+
+
+def _checks_see(rows_: Any, whole: bool, spots: Any, now: float, page: Any = None, pages: Any = None, number: Any = None, followed: bool = True, taken: bool = True) -> Line:
+    return {"do": "look", "rows": rows(rows_), "whole": whole, "spots": [spot(one) for one in spots], "now": now, "page": page, "pages": pages, "number": number, "followed": followed, "taken": taken}
+
+
+def _listed(old: Any, its: Any, picture: Any, page: Any, stocking_: bool) -> None:
+    run = LISTENER.run(its, "listed")
+    run.before(0)
+    old(its, picture, page, stocking_)
+    run.after({"do": "take", "rows": rows(picture), "page": page and list(page), "stocking": stocking_}, [0], {})
+
+
+def _forgotten(old: Any, its: Any) -> None:
+    run = LISTENER.run(its, "listed")
+    run.before(0)
+    old(its)
+    run.after({"do": "forget"}, [0], {})
+
+
+def _function(name: str) -> Any:
+    _, forms, answer = FUNCTIONS[name]
+
+    def hear(old: Any, *given: Any, **named: Any) -> Any:
+        found = old(*given, **named)
+        its = {**ARGUMENTS_LEFT_OUT, **dict(zip(forms, given)), **named}
+        line = {"function": name, "arguments": {one: form(its[one]) for one, form in forms.items()}, "answer": answer(found)}
+        if name == "compare":
+            line["arguments"]["unsure"] = sorted(map(list, getattr(its["now"], "unsure", ())))
+        LISTENER.functions.setdefault(json.dumps(line), line)
+        return found
+    return hear
+
+
+def listen() -> None:
+    """Writes down what is asked from now on, but not what the asked ask each other."""
+    _wrap(visits.Visits, "see", _seen)
+    _wrap(visits.Visits, "still", _on_visits(lambda run, now, picture=None: {"do": "still", "now": now, "picture": picture}))
+    _wrap(visits.Visits, "told", _on_visits(lambda run, stocked, now: {"do": "told", "stocked": sorted(map(list, stocked), key=json.dumps), "now": now}))
+    _wrap(visits.Visits, "told_late", _on_visits(lambda run, stocked, waiting_, now: {"do": "told_late", "stocked": sorted(map(list, stocked), key=json.dumps),
+                                                                                    "waiting": [run.number(one) for one in waiting_], "now": now}))
+    _wrap(visits.Visits, "place", _on_visits(lambda run, server, channel, since: {"do": "place", "server": server, "channel": channel, "since": since}))
+    _wrap(checks_module.Checks, "see", _on_checks(_checks_see))
+    _wrap(checks_module.Checks, "add", _on_checks(lambda one: {"do": "add", "check": check(one)}))
+    _wrap(checks_module.Checks, "tried", _on_checks(lambda one, at: {"do": "tried", "row": row(one), "spot": spot(at)}))
+    _wrap(later, "follow", _on_checks(lambda now: {"do": "follow", "now": now}))
+    _wrap(later, "seen_then", _seen_then)
+    _wrap(stocking.Listed, "take", _listed)
+    _wrap(stocking.Listed, "forget", _forgotten)
+    for name, (where, _, _) in FUNCTIONS.items():
+        _wrap(where, name, _function(name))
+
+
+# This file is also a plugin of pytest, which `all` and `write` start
+
+def pytest_collection_finish() -> None:
+    if RECORDING in os.environ:
+        listen()
+
+
+def pytest_runtest_setup() -> None:
+    LISTENER.heard.clear()
+    LISTENER.functions.clear()
+
+
+def pytest_runtest_teardown(item: Any) -> None:
+    if RECORDING not in os.environ:
+        return
+    most, name = int(os.environ[MOST]), f"{item.path.name}::{item.name}"
+    counts: Counter = Counter()
+    with open(Path(os.environ[RECORDING]) / f"{os.getpid()}.jsonl", "a", encoding="utf-8") as file:
+        for run in LISTENER.heard:
+            if not run.steps or run.broken or counts[run.of] >= most:
+                continue
+            counts[run.of] += 1
+            for line in ({"run": f"{name} ({counts[run.of]})", "of": run.of}, *run.steps):
+                file.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")
+        for line in LISTENER.functions.values():
+            counts[line["function"]] += 1
+            if counts[line["function"]] <= most * 5:
+                file.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")
+    LISTENER.heard.clear()
+    LISTENER.functions.clear()
+
+
+def record_tests(words: list[str], most: int, file: Path) -> None:
+    """The runs of these tests, in one file."""
+    given = words or ["tests/test_picture_rate.py", *map(str, sorted((ROOT / "tests").glob("test_market_*.py")))]
+    with tempfile.TemporaryDirectory(dir=os.environ.get("LEAFPEEK_TEST_TEMP")) as folder:
+        path = os.pathsep.join([str(ROOT / "tools"), str(ROOT)])
+        subprocess.run([sys.executable, "-m", "pytest", "-q", "-m", "not owner_data", "-p", "answers_market_visits", *given], cwd=ROOT,
+                       env=os.environ | {RECORDING: folder, MOST: str(most), "PYTHONPATH": path}, check=False)
+        with file.open("w", encoding="utf-8") as out:
+            out.write(json.dumps({"book": "market-visits", "format": FORMAT}) + "\n")
+            for one in sorted(Path(folder).glob("*.jsonl")):
+                with one.open(encoding="utf-8") as lines:
+                    out.writelines(lines)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("do", choices=("write", "check", "all"))
+    parser.add_argument("--most", type=int, default=20)
+    given, words = parser.parse_known_args()
+    if given.do == "all":
+        record_tests(words[1:], given.most, Path(words[0]))
+        return 0
+    raise SystemExit("not written yet")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
