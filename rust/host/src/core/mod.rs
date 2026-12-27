@@ -474,7 +474,12 @@ impl Host {
         };
         for (owner, file) in files.iter_mut().filter(|(_, file)| file.waits()) {
             let problems = file.finish(Some(&pause), Some(&|| (self.opening_pause)(settle)));
+            // The view goes on with the values of before, as in Python, which passes nothing on any more
+            let values = self.values(owner);
             self.take_over(owner, file);
+            if let Some(owned) = locked(&self.owned).get_mut(owner) {
+                owned.values = values;
+            }
             self.report(problems, Level::Warning);
         }
     }
