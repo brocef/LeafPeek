@@ -313,12 +313,12 @@ fn write_text(out: &mut String, letters: impl Iterator<Item = Result<char, u32>>
             Ok('\u{8}') => out.push_str("\\b"),
             Ok('\u{c}') => out.push_str("\\f"),
             Ok(control @ '\0'..='\u{1f}') => _ = write!(out, "\\u{:04x}", u32::from(control)),
-            Ok(far @ '\u{80}'..) if ascii => {
+            Ok(far @ '\u{7f}'..) if ascii => {
                 for unit in far.encode_utf16(&mut [0; 2]) {
                     _ = write!(out, "\\u{unit:04x}");
                 }
             }
-            Ok(plain) => out.push(plain), // also 127, as Python does
+            Ok(plain) => out.push(plain),
         }
     }
     out.push('"');
