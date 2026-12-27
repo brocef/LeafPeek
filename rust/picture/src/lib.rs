@@ -23,7 +23,7 @@ pub use grey::grey;
 pub use grid::Grid;
 pub use letters::{DigitFile, FontFile, LetterSet, PerSet, TitleLetters, digits, title};
 pub use masks::{Components, Neighbours, Piece, any, both, components, count, dilated, dilated_cross, either, eroded, in_range, marked, opposite};
-pub use matching::{Best, best_match, matched};
+pub use matching::{Best, best_match, best_match_from, matched};
 pub use numbers::{first_largest, mean, median, order, percentile};
 pub use pixels::{Area, Mask, Pixels, View};
 pub use resize::{every_other, halved, resized, resized_doubles};

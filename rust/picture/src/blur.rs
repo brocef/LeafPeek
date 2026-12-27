@@ -36,6 +36,9 @@ fn together<const N: usize>(mut one: [f32; N], other: [f32; N]) -> [f32; N] {
 ///
 /// First along the rows, then along the columns, each sum in the order in which OpenCV adds: along a row from left to right, but from the middle
 /// outwards for 5 pixels or fewer, and along a column always from the middle outwards.
+///
+/// These are the bits that OpenCV gives in a browser. On a computer it multiplies and adds in one step, with one rounding in place of two, so the
+/// last digits differ there, and between a Mac and a PC too.
 pub fn blurred<const N: usize>(picture: &Grid<[f32; N]>, sigma: f64) -> Grid<[f32; N]> {
     let shares = shares(sigma);
     let reach = shares.len().saturating_sub(1);
