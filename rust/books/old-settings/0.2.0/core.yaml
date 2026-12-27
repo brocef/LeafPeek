@@ -1,0 +1,25 @@
+# Settings of LeafPeek's core. LeafPeek made this file with the defaults.
+# Change a value and save; LeafPeek notices within 3 seconds. A value it cannot use is replaced by its default,
+# and LeafPeek says so. LeafPeek writes this file again when a setting is changed from the overlay or the web
+# page, so comments of your own are not kept. Delete the file to go back to the defaults.
+
+# Folder for recordings and other collected data; empty means the LeafPeek folder. Nothing already there moves. On Windows, write it with / between folders. (text; default: empty; applies when LeafPeek next starts)
+data_folder: ''
+# The most pictures read each second (up to 8 while you pick a channel, except in a browser). Without a choice: 4, or 2 when a browser reads the game. More shows changes sooner; fewer misses messages. (a whole number from 1 to 5, or auto; default: auto)
+pictures_per_second: auto
+# Letters for names, prices and gain messages: auto (those of the computer the pictures come from, a Mac's when not known), crossover (a Mac's) or windows. (text; default: "auto"; applies when LeafPeek next starts)
+font_set: auto
+# Whether level-ups, deaths and unreadable levels are recorded by themselves. They show other players' names and chat. (true or false; default: true)
+record_moments: true
+# Whether pictures are saved when reading fails, and of the message area. They show other players' names and chat. (true or false; default: true)
+debug_pictures: true
+# When a log would grow past this many kilobytes, its lines so far become its .1 file and a new one is begun. (a whole number from 10 to 102400; default: 1024; applies when LeafPeek next starts)
+log_file_kb: 1024
+# Older parts kept for each log; the oldest beyond this is deleted. (a whole number from 0 to 20; default: 3; applies when LeafPeek next starts)
+log_files_kept: 3
+# Capture-button pictures without a category to keep; past that, the oldest are deleted, at most 10 at a time. Give one a category to keep it. In a synced data folder, deletions reach every copy. (a whole number from 1 to 100000; default: 1000)
+screenshots_kept: 1000
+# Debug pictures to keep; past that, the oldest are deleted, at most 10 at a time. Move one into a folder inside debug to keep it. In a synced data folder, deletions reach every copy. (a whole number from 1 to 10000; default: 100)
+debug_pictures_kept: 100
+# Whether tables show item icons. Each is downloaded from osmsdataexplorer.com when first shown; that site then sees your internet address and which icons were asked for. Off: names alone, no downloads. (true or false; default: true)
+item_icons: true
