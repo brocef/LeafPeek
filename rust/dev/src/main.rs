@@ -3,6 +3,7 @@
 mod answers;
 mod book;
 mod functions;
+mod mac;
 mod pictures;
 mod reading;
 mod sha256;
@@ -16,6 +17,8 @@ const HELP: &str = "leafpeek-dev books <book.jsonl> --pictures <folder> [--show]
     the book, from 1). The values themselves are printed with --show only: a book of recorded pictures holds the names of players.
 leafpeek-dev functions <book.jsonl> [--show]
     The same for a book of single functions.
+leafpeek-dev mac <book.jsonl> [--show]
+    The same for the book of the Mac's part. Drawings and widths of texts are compared on a Mac alone.
 leafpeek-dev time <list.jsonl> --pictures <folder> [--rounds 5]
     How long the pictures of a list, or of an answer book, take, as JSON: on one thread, with and without remembered answers.
 leafpeek-dev answer
@@ -62,6 +65,7 @@ fn run() -> Result<bool, String> {
     match command.as_str() {
         "books" => book::compare(one_file()?, pictures()?, given.show),
         "functions" => functions::compare(one_file()?, given.show),
+        "mac" => mac::compare(one_file()?, given.show),
         "time" => time::list(one_file()?, pictures()?, given.rounds.unwrap_or(5)).map(|()| true),
         "answer" => answers::serve(std::io::stdin().lock(), std::io::stdout().lock()).map(|()| true),
         "pixels" => pictures::tell(&given.files).map(|()| true),

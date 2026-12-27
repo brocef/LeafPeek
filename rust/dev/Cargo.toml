@@ -9,6 +9,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+mac.workspace = true
+system.workspace = true
 types.workspace = true
 picture.workspace = true
 reader.workspace = true

@@ -3,7 +3,7 @@
 //!
 //! A line of the book is `{"function": <name>, "arguments": {…}, "answer": …}`.
 
-mod arrays;
+pub mod arrays;
 
 use std::cell::Cell;
 
