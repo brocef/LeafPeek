@@ -17,7 +17,7 @@ What is tried, each alone:
 - a comparison in a function, with its limit on the other side: `>` for `>=`, `<` for `<=`, and the other way round.
 
 Each change is made in a process of its own that loads the changed source, so that whatever is worked out from it while loading changes too. That process
-reads the book's pictures until one answer differs, and then the cases of functions.jsonl.
+asks the cases of functions.jsonl, and then reads the book's pictures until one answer differs.
 
 It prints what is not noticed, and ends with 0 however much that is. It writes nothing but the list of `--search`."""
 
@@ -209,6 +209,9 @@ def _child(number: Number, to: float, folder: Path, most: int) -> None:
     try:
         answers = _loaded(number.module)
 
+        if folder.joinpath("functions").exists() and (apart := answers.functions_apart({"constant"})):  # first, since all of them take a second
+            print(json.dumps([f"functions.jsonl: {case}" for case in apart[:most]]))
+            return
         finding = number.module == "leafpeek.builtin.shop" and "COIN" in number.name and "PLACE" not in number.name  # what finds the shop is asked of every picture
         book = [Asked(*one) for one in json.loads((folder / "asked.json").read_text(encoding="utf-8"))]
         for one in _matters("" if finding else number.module, book):
@@ -216,8 +219,6 @@ def _child(number: Number, to: float, folder: Path, most: int) -> None:
                 found.append(one.name)
                 if len(found) == most:
                     break
-        if not found and folder.joinpath("functions").exists():  # what no picture shows, a function's own cases may
-            found += [f"functions.jsonl: {case}" for case in answers.functions_apart({"constant"})[:1]]
     except Exception as error:  # a change that breaks the program is noticed; `judge` counts them, since a defect here would look the same
         print(f"{number.place()} -> {to}: {error!r}", file=sys.stderr)
         found.append("crashed")
@@ -337,12 +338,12 @@ def noticed(number: Number, to: float, folder: str, most: int = 1) -> list[str]:
     return ["crashed"] if done.returncode else json.loads(done.stdout.strip().splitlines()[-1])
 
 
-def judge(number: Number, folder: str, by_steps: bool) -> tuple[Number, list[float | str], bool, list[float | str]]:
+def judge(number: Number, folder: str, by_steps: bool, greatly_too: bool = True) -> tuple[Number, list[float | str], bool, list[float | str]]:
     """The steps that nobody notices, whether a big change is noticed, and the changes that broke the program. A named number is changed by a step only
-    when that is asked for."""
+    when that is asked for. Without `greatly_too` no big change is tried."""
     by_step = {to: noticed(number, to, folder) for to in steps(number.value)} if by_steps or not number.named() else {}
     missed = [to for to, names in by_step.items() if not names]
-    if len(missed) < len(by_step) or isinstance(number.value, str):
+    if len(missed) < len(by_step) or isinstance(number.value, str) or not greatly_too:
         return number, missed, True, [to for to, names in by_step.items() if names == ["crashed"]]
     greatly: dict[float, list[str]] = {}
     for to in big(number.value):
@@ -410,20 +411,20 @@ def main() -> int:
     unnoticed: list[tuple[Number, float]] = []
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as unpacked, ThreadPoolExecutor(WORKERS) as workers:
         _unpack(Path(unpacked))
-        for number, missed, asked_for, broke in workers.map(judge, chosen, repeat(unpacked), repeat(given.steps)):
+        for number, missed, asked_for, broke in workers.map(judge, chosen, repeat(unpacked), repeat(given.steps), repeat(not given.inside)):
             if broke:
-                print(f"broke the program: {number.place()} (line {number.line}) {number.value} -> {', '.join(map(shown, broke))}", flush=True)
+                print(f"broke the program: {number.place()} (column {number.column}) {number.value} -> {', '.join(map(shown, broke))}", flush=True)
             if not asked_for:
                 never.append(number)
             elif missed:
                 unnoticed += [(number, to) for to in missed]
-                print(f"not noticed: {number.place()} (line {number.line}) {number.value} -> {', '.join(map(shown, missed))}", flush=True)
+                print(f"not noticed: {number.place()} (column {number.column}) {number.value} -> {', '.join(map(shown, missed))}", flush=True)
     print(f"{len(unnoticed)} steps are not noticed; {len(never)} numbers are never asked for:")
     for number in never:
         print(f"never: {number.place()} (line {number.line}) {number.value}")
     if given.search:
         for number, to in search([*unnoticed, *((number, to) for number in never for to in big(number.value))], given.tries, given.first, given.kinds):
-            print(f"still not noticed: {number.place()} (line {number.line}) {number.value} -> {shown(to)}")
+            print(f"still not noticed: {number.place()} (column {number.column}) {number.value} -> {shown(to)}")
     print(f"{time.monotonic() - start:.0f} s")
     return 0
 

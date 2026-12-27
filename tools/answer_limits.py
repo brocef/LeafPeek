@@ -18,6 +18,7 @@ import numpy as np
 import answer_pictures as made
 from leafpeek import extend
 from leafpeek.builtin import pointer, shop, slots, status_bar
+from leafpeek.builtin.gain_messages import font
 from leafpeek.engine import analysis
 from leafpeek.tables import items
 
@@ -977,6 +978,122 @@ def one_row_less(draw: random.Random, system: str) -> np.ndarray:
     return made.doubled(small)[1:]
 
 
+def shop_button(draw: random.Random, system: str) -> np.ndarray:
+    """The button for recharging with one pixel of another colour in or beside its left edge."""
+    pixels, side = made.window(draw, most=0), draw.choice((shop.STOCK, shop.OWN))
+    made._row(pixels, side, 0, "Kumbi Throwing Stars", "500", draw, recharge=" 420")
+    pixels[shop.FIRST + draw.choice((-1, 0, 1, 2, 7, 8, 9, 10)), side + shop.BUTTON + draw.randrange(4)] = (200, 40, 90)
+    return pixels
+
+
+def shop_name_end(draw: random.Random, system: str) -> np.ndarray:
+    """A name whose last letter ends in one of the last columns that a name has, or just before them; with the button for recharging, those before it."""
+    recharge = draw.choice((None, " 420"))
+    width = shop.WIDTH if recharge is None else shop.BUTTON - 1
+    aim, text = width - draw.randrange(1, 5), "Qwerty "
+    while True:
+        text = text + draw.choice("abcdefhikmnortuvwx") if font_width(text) < width - 8 else "Qwerty "
+        filled = np.flatnonzero(font().draw(text, width=width + 40, start=shop.ROW_PEN).any(0))
+        if len(filled) and filled[-1] == aim:
+            break
+    pixels, side = made.window(draw, most=0), draw.choice((shop.STOCK, shop.OWN))
+    made._row(pixels, side, 0, text, "50", draw, "plain" if recharge else draw.choice(("plain", "plain", "white", "dark")), recharge=recharge)
+    return pixels
+
+
+def _plain_row(draw: random.Random, look: str = "plain") -> tuple[np.ndarray, int]:
+    """A row that does not read, with nothing over it and a small item, so that it is certainly in plain view."""
+    pixels, side, _ = _one_row(draw, look=look)
+    _break_name(pixels, side, draw)
+    slot = shop.slot(pixels, side, 0)
+    slot[1:35, 1:35] = slots.EMPTY
+    slot[12:20, 14:22] = (60, 140, 60)
+    return pixels, side
+
+
+def shop_halo(draw: random.Random, system: str) -> np.ndarray:
+    """One pixel of another colour, not dark, beside a letter or one pixel further, in a row that reads or does not."""
+    pixels, side = _plain_row(draw) if draw.random() < 0.5 else _one_row(draw)[:2]
+    line = pixels[shop.FIRST + draw.choice((0, 18)):, side:side + shop.WIDTH][:11]
+    ink = (line == shop.INK).all(-1)
+    ys, xs = np.nonzero(cv2.dilate(ink.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool) & ~ink)
+    n = draw.randrange(len(ys))
+    line[ys[n], xs[n]] = (120, 220, 60)
+    return pixels
+
+
+def shop_odd(draw: random.Random, system: str) -> np.ndarray:
+    """One pixel of another colour at an edge of a row's lines, coin or gap, in a row that does not read but is else in plain view."""
+    pixels, side = _plain_row(draw)
+    down = draw.choice((-8, -7, -6, -4, -3, -1, 0, 10, 11, 12, 13, 14, 15, 17, 18, 27, 28, 29, 30, 31, 32))
+    across = draw.choice((-5, -4, -1, 0, 1, 12, 13, 14, 15, 16, *range(shop.WIDTH - 3, shop.WIDTH + 7)))
+    pixels[shop.FIRST + down, side + across] = (200, 40, 90)
+    return pixels
+
+
+def shop_cut_digit(draw: random.Random, system: str) -> np.ndarray:
+    """A count that leaves three to six columns of its slot free, with the left side of a further digit in them."""
+    free = draw.randrange(3, 7)
+    wide = {digit: inside.shape[1] for digit, (inside, _) in slots._digits().items()}
+    while True:
+        count = draw.choice("123456789") + "".join(draw.choice("0123456789") for _ in range(draw.randrange(3, 7)))
+        pen = sum(wide[digit] for digit in count)
+        if pen == 36 - free:
+            break
+    pixels, side, _ = _one_row(draw, count=count)
+    slot = shop.slot(pixels, side, 0)
+    inside, outline = slots._digits()[draw.choice("0245789")]
+    drawn = np.zeros((*inside.shape, 3), np.uint8)
+    drawn[1:-1][inside[1:-1]] = slots._colours(inside)
+    place = slot[slots.DIGITS_TOP - 1:slots.DIGITS_TOP + 10, pen:]
+    seen = (inside | outline)[:, :place.shape[1]]
+    place[:, :inside.shape[1]][seen] = drawn[:, :place.shape[1]][seen]
+    return pixels
+
+
+def shop_white_reach(draw: random.Random, system: str) -> np.ndarray:
+    """A selected row in white, with one white pixel in the row of pixels above or below one of its texts, or a row further."""
+    pixels, _, _ = _one_row(draw, look="white")
+    top = shop.FIRST + draw.choice((0, 18))
+    for side in (shop.STOCK, shop.OWN):
+        pixels[top + draw.choice((-2, -1, 11, 12)), side + draw.randrange(100, 125)] = shop.WHITE
+    return pixels
+
+
+def shop_button_edge(draw: random.Random, system: str) -> np.ndarray:
+    """The button for recharging with one bright pixel in its black edge, in the first or last row that is looked at, or just beside those."""
+    pixels, side = made.window(draw, most=0), draw.choice((shop.STOCK, shop.OWN))
+    made._row(pixels, side, 0, "Kumbi Throwing Stars", "500", draw, recharge=" 420")
+    pixels[shop.FIRST + draw.choice((0, 1, 8, 9)), side + shop.BUTTON] = (120, 220, 60)
+    return pixels
+
+
+def hand_above(draw: random.Random, system: str) -> np.ndarray:
+    """The hand over a slot, so that its lowest or highest row lies at the first or last row of the place of a further digit after the count, or just beside it."""
+    pixels, side, pen = _one_row(draw, count=draw.choice(("1", "7")))
+    form = draw.choice(made.FORMS)
+    solid = _form(form)[1]
+    x, y = shop.PICTURE[side]
+    rows = np.flatnonzero(solid.any(1))
+    top = slots.DIGITS_TOP + draw.choice((-3, -2, -1, 0)) - rows[-1] if draw.random() < 0.5 else slots.DIGITS_TOP + draw.choice((8, 9, 10, 11)) - rows[0]
+    made._hand(pixels, x + pen + draw.randrange(-12, 6), int(y + top), form)
+    return pixels
+
+
+def coin_many(draw: random.Random, system: str) -> np.ndarray:
+    """A shop beside so many coins, each nearly like the picture, that the search gives up, or beside not quite as many."""
+    window, coin = made.window(draw, most=1), shop._coin()._bgr.astype(np.int16)
+    x, y = shop.COIN
+    high, wide = coin.shape[:2]
+    window[y:y + high, x:x + wide] = np.where(coin > 128, coin - 1, coin + 1)  # not exact, and the nearest of all
+    down, across = 50, draw.choice((20, 42))
+    tile = np.where(coin > 128, coin - 6, coin + 6).astype(np.uint8)
+    pixels = np.full((max(376, down * high), 461 + across * wide, 3), 90, np.uint8)
+    pixels[:376, :461] = window
+    pixels[:down * high, 461:] = np.tile(tile, (down, across, 1))
+    return pixels
+
+
 KINDS: dict[str, tuple[int, Callable[[random.Random, str], np.ndarray]]] = {  # and how often each is tried
     "bar": (8, bar), "whole_bar": (2, whole_bar), "badge": (2, badge), "other_scale": (1, other_scale), "doubles": (1, doubles), "shop_text": (10, shop_text), "shop_look": (6, shop_look),
     "shop_hand": (9, shop_hand), "shop_count": (9, shop_count),
@@ -989,16 +1106,18 @@ KINDS: dict[str, tuple[int, Callable[[random.Random, str], np.ndarray]]] = {  # 
     "tuned_coin": (1, tuned_coin), "tuned_badge": (4, tuned_badge), "near_two": (1, near_two), "tuned_spread": (4, tuned_spread), "another_size": (10, another_size), "shop_outline": (2, shop_outline), "shop_first_column": (1, shop_first_column), "shop_blue_outline": (1, shop_blue_outline),
     "hand_shares": (12, hand_shares), "hand_edge": (3, hand_edge), "hand_two": (4, hand_two), "shop_shift": (4, shop_shift), "one_level": (8, one_level),
     "bar_threes": (6, bar_threes), "coin_far": (1, coin_far), "total_end": (1, total_end), "shop_fill": (1, shop_fill), "shop_cut": (1, shop_cut),
-    "one_row_less": (1, one_row_less), "shop_edge": (1, shop_edge)}
+    "one_row_less": (1, one_row_less), "shop_edge": (1, shop_edge),
+    "shop_button": (3, shop_button), "shop_name_end": (2, shop_name_end), "shop_halo": (4, shop_halo), "shop_odd": (8, shop_odd), "shop_cut_digit": (2, shop_cut_digit), "coin_many": (0, coin_many),
+    "shop_white_reach": (1, shop_white_reach), "shop_button_edge": (1, shop_button_edge), "hand_above": (1, hand_above)}
 
 
 def picture(kind: str, number: int) -> tuple[np.ndarray, bool, str]:
     """The picture, whether it is read as a browser's, and whose letters it shows."""
     draw = random.Random(f"{kind} {number}")
-    system, browser = draw.choice(("mac", "mac", "windows")), draw.random() < 0.6 or kind in ("shop_coin", "tuned_coin", "shop_outline", "shop_blue_outline", "hand_shares", "hand_two", "coin_far", "shop_fill", "shop_edge")
+    system, browser = draw.choice(("mac", "mac", "windows")), draw.random() < 0.6 or kind in ("shop_coin", "tuned_coin", "shop_outline", "shop_blue_outline", "hand_shares", "hand_two", "coin_far", "shop_fill", "shop_edge", "shop_halo", "coin_many")
     with extend._reading_as(False, made.SYSTEMS[system]):
         pixels = np.ascontiguousarray(KINDS[kind][1](draw, system))
-    if browser and draw.random() < 0.2 and kind not in ("other_scale", "doubles", "any_scale", "dark_double", "bar_spread", "near_scale", "sized_badge", "tuned_badge", "near_two", "tuned_spread", "another_size"):
+    if browser and draw.random() < 0.2 and kind not in ("other_scale", "doubles", "any_scale", "dark_double", "bar_spread", "near_scale", "sized_badge", "tuned_badge", "near_two", "tuned_spread", "another_size", "coin_many"):
         pixels = made.SENDERS[system](pixels, draw.randrange(2), draw.randrange(2))
     return pixels, browser, made.SYSTEMS[system]
 
