@@ -261,13 +261,13 @@ impl Page {
 
     /// A row was clicked, to open it or to fold it: which of the two only the browser knows, so its item is made ready either way.
     fn unfold(&mut self, key: String) {
-        self.to_front(&key);
+        self.put_first(&key);
         self.opened.truncate(OPENED);
         self.last.clone_from(&key);
         self.clicked.insert(key);
     }
 
-    fn to_front(&mut self, key: &str) {
+    fn put_first(&mut self, key: &str) {
         self.opened.retain(|one| one != key);
         self.opened.insert(0, key.to_owned());
     }
@@ -279,7 +279,7 @@ impl Page {
             Some(group) => self.chosen.insert(place, group),
         };
         if self.opened.contains(&key) {
-            self.to_front(&key);
+            self.put_first(&key);
         }
         self.last = key;
     }
