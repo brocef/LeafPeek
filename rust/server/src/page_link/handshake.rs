@@ -73,7 +73,8 @@ pub fn asked(sent: &[u8], address: &str, port: u16) -> Asked {
     loop {
         let end = rest.iter().take(LONGEST_LINE).position(|&byte| byte == b'\n');
         let Some((line, after)) = end.and_then(|end| rest.split_at_checked(end + 1)) else {
-            return if rest.len() > LONGEST_LINE { Asked::Silent } else { Asked::More };
+            let wrong = !lines.is_empty() && Request::of(&lines).is_none(); // no need to wait for the others
+            return if wrong || rest.len() > LONGEST_LINE { Asked::Silent } else { Asked::More };
         };
         let Some(line) = line.strip_suffix(b"\r\n") else { return Asked::Silent };
         rest = after;
@@ -85,7 +86,7 @@ pub fn asked(sent: &[u8], address: &str, port: u16) -> Asked {
         }
         lines.push(line.iter().map(|&byte| char::from(byte)).collect::<String>());
     }
-    let Some(request) = Request::of(&lines) else { return Asked::Silent };
+    let Some(request) = Request::of(&lines).filter(Request::is_bodiless) else { return Asked::Silent };
     if request.all("Host") != [format!("127.0.0.1:{port}")] || request.all("Origin") != [address] || request.path != "/" {
         return Asked::NotAllowed;
     }
@@ -109,7 +110,7 @@ struct Request<'a> {
 }
 
 impl<'a> Request<'a> {
-    /// None for lines that are no request, and for one with a body.
+    /// None for lines that begin no request.
     fn of(lines: &'a [String]) -> Option<Self> {
         let (first, others) = lines.split_first()?;
         let mut words = first.splitn(3, ' ');
@@ -123,9 +124,12 @@ impl<'a> Request<'a> {
             }
             headers.push((name, value));
         }
-        let found = Self { method, path, protocol, headers };
-        let bodiless = found.all("Transfer-Encoding").is_empty() && found.all("Content-Length").iter().all(|length| *length == "0");
-        (bodiless && matches!(protocol, "HTTP/1.1" | "HTTP/1.0") && method.is_ascii() && path.is_ascii()).then_some(found)
+        let fits = matches!(protocol, "HTTP/1.1" | "HTTP/1.0") && method.is_ascii() && path.is_ascii();
+        fits.then_some(Self { method, path, protocol, headers })
+    }
+
+    fn is_bodiless(&self) -> bool {
+        self.all("Transfer-Encoding").is_empty() && self.all("Content-Length").iter().all(|length| *length == "0")
     }
 
     /// Every header with this name, so that a second `Origin` cannot hide behind the first.

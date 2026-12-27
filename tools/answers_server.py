@@ -363,6 +363,9 @@ def link_cases() -> Iterator[Case]:
         yield case(f"{name} twice", asks(more=f"{name}: {dict(Connection='x', Upgrade='websocket').get(name, '13' if name.endswith('n') else '0' if name.endswith('h') else SAMPLE)}\r\n"))
     for extra in ["bad line\r\n", ": x\r\n", "a b: x\r\n", "X : y\r\n", " folded\r\n", "X\xe9: y\r\n", "X:y\r\n", "X:\r\n", "(X): y\r\n", "X: y\n", "\n"]:
         yield case(f"a line {extra!r}", asks(more=extra))
+    yield case("a wrong first line, and the headers not at their end", "GET / HTTP/1.x\r\nHost: x\r\n")
+    yield case("a wrong header, and the headers not at their end", usual[:-2].replace("Upgrade: w", "Upgrade w"))
+    yield case("a body told of, and the headers not at their end", asks(Content_Length="5")[:-2])
     yield case("line feeds alone", usual.replace("\r\n", "\n"))
     yield case("an empty line first", "\r\n" + usual)
     for count in (121, 122, 123, 124):

@@ -300,6 +300,12 @@ impl PageLink {
     }
 }
 
+impl Drop for PageLink {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
 impl Link {
     /// Takes connections until `close`. It stops for good at the first error of the port, so that is told.
     fn serve(self: Arc<Self>, listener: TcpListener) {
