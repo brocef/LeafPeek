@@ -7,7 +7,7 @@
 use std::cell::LazyCell;
 use std::sync::LazyLock;
 
-use picture::{Area, Bits, Counted, Grid, Mask, Pixels, Shape, Test, View, count, dilated, marked, places_holding};
+use picture::{Area, Bits, Counted, Grid, Mask, Pixels, Shape, Test, View, any, count, dilated, marked, places_holding};
 
 use crate::kept;
 use crate::panels::{Context, Fault};
@@ -28,6 +28,13 @@ const HAND_SHARE: f64 = 0.75;
 const OUTLINE_SHARE: f64 = 0.25;
 /// A browser's outline pixels in the first, rough test: every channel at most this.
 const DARK_LIMIT: u8 = 2 * NEAR_HAND_PICTURE;
+/// An item being dragged is drawn beside the hand, which is closed then: so far down and across from the hand's picture. Its place is taken `AROUND`
+/// wider on every side.
+const DRAGGED: (i64, i64) = (-5, -5);
+const AROUND: i64 = 2;
+const CARRIES: [&str; 2] = ["closed", "closed-thumb-out"];
+/// How many columns left and right of the inventory's window a hand is looked for whose item reaches a slot.
+pub const BESIDE: (usize, usize) = (4, 16);
 const BLACK: [u8; 3] = [0; 3];
 const WHITE: [u8; 3] = [255; 3];
 
@@ -44,6 +51,12 @@ impl Placed {
     /// The name of the form, such as "open".
     pub fn name(&self) -> &'static str {
         POINTER_HANDS.get(self.form).map_or("", |(name, _)| name)
+    }
+
+    /// Where the form's picture is the hand and not see-through, 32 x 32. Follows `solid`.
+    pub fn solid(&self) -> Mask {
+        let within = |row: usize, column: usize| FORMS.all.get(self.form).is_some_and(|form| form.solid.iter().any(|(y, x, _)| (*y, *x) == (row, column)));
+        Mask::by_rows(SIZE, SIZE, |row, into| into.iter_mut().enumerate().for_each(|(column, pixel)| *pixel = [if within(row, column) { 255 } else { 0 }]))
     }
 
     fn moved(self, down: i64, right: i64) -> Self {
@@ -140,25 +153,57 @@ impl Form {
 }
 
 /// Where the pointer's hand is over this area, as a mask of its size, or None when it is not. In a browser's pictures it is a pixel wider all round, for
-/// the blur. Follows `hand_over`, but for its `dragging`: no item is dragged over an NPC shop.
-pub fn hand_over(area: View, context: &Context) -> Result<Option<Mask>, Fault> {
-    let found = finds(area, context)?;
+/// the blur. `dragging`: an item can be dragged here, so the place of one beside a closed hand belongs to the mask too, whether or not there is one.
+/// Follows `hand_over`.
+pub fn hand_over(area: View, dragging: bool, context: &Context) -> Result<Option<Mask>, Fault> {
+    Ok(mask_of(&finds(area, context)?, area, dragging, context.browser))
+}
+
+/// The same for a window at this place of the picture over whose sides an item can be dragged; the mask is the window's. The item reaches in from a hand
+/// that is outside the window but for a few pixels, so the hand is looked for `beside` the window too, so many columns left and right, and so many rows
+/// `below` it. `pixels` is `context.whole` or a cut-out of it. Follows `hand_dragging`, whose usual `beside` is `BESIDE`, and `below` 0.
+pub fn hand_dragging(pixels: View, window: Area, beside: (usize, usize), below: usize, context: &Context) -> Result<Option<Mask>, Fault> {
+    dragged_over(pixels, window, beside, below, |area| Ok(mask_of(&finds(area, context)?, area, true, context.browser)))
+}
+
+/// `hand_dragging` that searches this window alone, whatever hand another window showed, and tells none: as Python does it after the readers have run
+/// (`leafpeek/engine/learning.py`), where no picture is shared.
+pub fn hand_dragging_alone(pixels: View, window: Area, beside: (usize, usize), below: usize, context: &Context) -> Result<Option<Mask>, Fault> {
+    dragged_over(pixels, window, beside, below, |area| Ok(mask_of(&search(area, context)?, area, true, context.browser)))
+}
+
+fn dragged_over(pixels: View, window: Area, beside: (usize, usize), below: usize, over: impl FnOnce(View) -> Result<Option<Mask>, Fault>) -> Result<Option<Mask>, Fault> {
+    let before = beside.0.min(window.left);
+    let wider = Area { top: window.top, left: window.left - before, height: window.height + below, width: before + window.width + beside.1 };
+    let mask = over(pixels.cut(wider))?;
+    let its = mask.map(|mask| mask.view().cut(Area { top: 0, left: before, height: window.height, width: window.width }).copied());
+    Ok(its.filter(|mask| any(mask.view())))
+}
+
+/// The area's pixels that these hands cover; None without a hand.
+fn mask_of(found: &[Placed], area: View, dragging: bool, browser: bool) -> Option<Mask> {
     if found.is_empty() {
-        return Ok(None);
+        return None;
     }
     let mut mask = Grid::filled(area.height(), area.width(), [0]);
+    let mut cover = |row: i64, columns: std::ops::Range<i64>| {
+        let Ok(row) = usize::try_from(row) else { return };
+        let (from, to) = (columns.start.max(0) as usize, columns.end.max(0) as usize);
+        mask.row_mut(row).iter_mut().take(to).skip(from).for_each(|pixel| *pixel = [255]);
+    };
     for placed in found {
         for (row, column, _) in FORMS.all.get(placed.form).into_iter().flat_map(|form| &form.solid) {
-            let at = |start: i64, add: usize| usize::try_from(start + add as i64).ok();
-            if let (Some(row), Some(column)) = (at(placed.top, *row), at(placed.left, *column))
-                && let Some(pixel) = mask.row_mut(row).get_mut(column)
-            {
-                *pixel = [255];
-            }
+            let column = placed.left + *column as i64;
+            cover(placed.top + *row as i64, column..column + 1);
+        }
+        if dragging && CARRIES.contains(&placed.name()) {
+            let (top, left) = (placed.top + DRAGGED.0 - AROUND, placed.left + DRAGGED.1 - AROUND);
+            let side = SIZE as i64 + 2 * AROUND;
+            (top..top + side).for_each(|row| cover(row, left..left + side));
         }
     }
     let mask = Mask::new(area.height(), area.width(), mask.values().to_vec()).unwrap_or_default();
-    Ok(Some(if context.browser { dilated(mask.view(), 3, 3) } else { mask }))
+    Some(if browser { dilated(mask.view(), 3, 3) } else { mask })
 }
 
 /// Each place where a form fits this area.
@@ -282,6 +327,10 @@ crate::constants::constants! {
     "pointer:NEAR_HAND_PICTURE" => NEAR_HAND_PICTURE,
     "pointer:OUTLINE_SHARE" => OUTLINE_SHARE,
     "pointer:DARK_LIMIT" => DARK_LIMIT,
+    "pointer:DRAGGED" => DRAGGED,
+    "pointer:AROUND" => AROUND,
+    "pointer:CARRIES" => CARRIES,
+    "pointer:BESIDE" => BESIDE,
     "pointer:BLACK" => BLACK,
     "pointer:WHITE" => WHITE,
 }
