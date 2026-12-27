@@ -9,13 +9,13 @@ use std::time::{Duration, Instant};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSColor, NSEvent, NSEventMask, NSEventType, NSPanel, NSScreen, NSWindowCollectionBehavior,
-    NSWindowOrderingMode, NSWindowStyleMask,
+    NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSColor, NSEvent, NSEventMask, NSEventType, NSPanel, NSScreen, NSWindow, NSWindowCollectionBehavior,
+    NSWindowNumberListOptions, NSWindowOrderingMode, NSWindowStyleMask,
 };
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode};
 use system::{Button, Canvas, Event, Face, GameWindow, Rect, Shape, canvas_scale};
 
-use crate::choose::is_covered;
+use crate::choose::{WindowInfo, is_covered};
 use crate::draw::{self, rect};
 use crate::list;
 use crate::views::{Content, Events, View};
@@ -84,6 +84,28 @@ impl Ground {
     }
 }
 
+/// See `MacCanvas::game`. None when the window is gone.
+pub type Look = fn(u64) -> Option<(WindowInfo, bool)>;
+
+fn look(id: u64) -> Option<(WindowInfo, bool)> {
+    let info = list::window_info(id)?;
+    let covered = is_covered(&info, &list::windows_above(id), i64::from(std::process::id()));
+    Some((info, covered))
+}
+
+/// One of the overlay's windows as macOS has it, for tests.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shown {
+    /// "drawing", "scroll", "button", "dialog" or "dialog button".
+    pub kind: &'static str,
+    /// From the top left corner of the main screen, in points.
+    pub place: Rect,
+    pub visible: bool,
+    pub takes_mouse: bool,
+    /// Its place among this program's windows, 0 being the front; None when it is not among them.
+    pub from_front: Option<usize>,
+}
+
 pub struct MacCanvas {
     main: MainThreadMarker,
     app: Retained<NSApplication>,
@@ -94,6 +116,8 @@ pub struct MacCanvas {
     dialog: Option<Pane>,
     dialog_buttons: Vec<Pane>,
     scrolls: Vec<Pane>,
+    /// What macOS says of the game's window, and whether another program's window covers it. A test hands in its own.
+    game: Look,
     /// Widths in points, by text, size in points, face and weight.
     widths: HashMap<(String, u64, Face, u16), f64>,
 }
@@ -101,16 +125,38 @@ pub struct MacCanvas {
 impl MacCanvas {
     /// The error is for a call outside the program's main thread, where AppKit does not work.
     pub fn new() -> Result<Self, String> {
+        Self::over(look)
+    }
+
+    /// A canvas that asks `game` for the game's window in place of macOS.
+    pub fn over(game: Look) -> Result<Self, String> {
         let main = MainThreadMarker::new().ok_or("the overlay can only be made on the program's main thread")?;
         let app = NSApplication::sharedApplication(main);
         app.setActivationPolicy(NSApplicationActivationPolicy::Accessory); // no icon in the Dock, and never active
         let events = Rc::<Events>::default();
         let drawing = Pane::new(main, &events, false);
-        Ok(Self { main, app, events, drawing, buttons: Vec::new(), dialog: None, dialog_buttons: Vec::new(), scrolls: Vec::new(), widths: HashMap::new() })
+        Ok(Self { main, app, events, drawing, buttons: Vec::new(), dialog: None, dialog_buttons: Vec::new(), scrolls: Vec::new(), game, widths: HashMap::new() })
     }
 
     fn main_height(&self) -> Option<f64> {
         Some(NSScreen::screens(self.main).firstObject()?.frame().size.height)
+    }
+
+    /// Every window that was made so far, as macOS has it.
+    pub fn state(&self) -> Vec<Shown> {
+        let main_height = self.main_height().unwrap_or_default();
+        let order: Vec<isize> =
+            NSWindow::windowNumbersWithOptions(NSWindowNumberListOptions(0), self.main).iter().flat_map(|numbers| numbers.iter().map(|number| number.as_isize())).collect();
+        let shown = |kind: &'static str, pane: &Pane| {
+            let (window, frame) = (&pane.window, pane.window.frame());
+            let place = Rect { x: frame.origin.x, y: main_height - frame.origin.y - frame.size.height, width: frame.size.width, height: frame.size.height };
+            let from_front = order.iter().position(|&number| number == window.windowNumber());
+            Shown { kind, place, visible: window.isVisible(), takes_mouse: !window.ignoresMouseEvents(), from_front }
+        };
+        let of = |kind: &'static str, panes: &[Pane]| panes.iter().map(|pane| shown(kind, pane)).collect::<Vec<_>>();
+        let dialog = self.dialog.as_ref().map(|pane| shown("dialog", pane));
+        [vec![shown("drawing", &self.drawing)], of("scroll", &self.scrolls), of("button", &self.buttons), dialog.into_iter().collect(), of("dialog button", &self.dialog_buttons)]
+            .concat()
     }
 
     fn all(&self) -> impl Iterator<Item = &Pane> {
@@ -119,9 +165,9 @@ impl MacCanvas {
 
     /// The layer of the overlay's windows. Over an uncovered game it is above both layers on which the game was seen: a click puts the game before
     /// everything of its own layer, and can move it from 0 to 26, and the overlay would flicker.
-    fn order_drawing(&self, id: u64, info: &crate::choose::WindowInfo) {
+    fn order_drawing(&self, id: u64, info: &WindowInfo, covered: bool) {
         let (window, layer) = (&self.drawing.window, info.layer.unwrap_or(0));
-        if is_covered(info, &list::windows_above(id), i64::from(std::process::id())) {
+        if covered {
             return self.drawing.above(id as isize, layer as isize); // above the game, and below what covers it
         }
         let level = (layer.max(GAME_LAYER) + 1) as isize;
@@ -149,15 +195,15 @@ impl MacCanvas {
     }
 
     fn show_now(&mut self, window: &GameWindow, shapes: &[Shape]) {
-        let info = list::window_info(window.id).filter(|info| info.on_screen);
-        let (Some(info), Some(main_height)) = (info, self.main_height()) else {
+        let game = (self.game)(window.id).filter(|(info, _)| info.on_screen);
+        let (Some((info, covered)), Some(main_height)) = (game, self.main_height()) else {
             return self.hide(); // closed, minimised, or on another desktop
         };
         let (area, scale) = (window.screen, canvas_scale(window));
         let ground = Ground { area, scale, main_height };
         self.drawing.window.setFrame_display(rect(area.x, main_height - area.y - area.height, area.width, area.height), false);
         self.drawing.put(Content::Shapes(shapes.iter().filter(|shape| shape.draws()).cloned().collect()), scale);
-        self.order_drawing(window.id, &info);
+        self.order_drawing(window.id, &info, covered);
         self.show_scrolls(shapes, ground);
 
         let level = self.drawing.window.level();

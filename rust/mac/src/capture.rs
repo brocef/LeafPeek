@@ -180,3 +180,44 @@ impl FrameSource for MacFrameSource {
         self.closed.store(true, Ordering::SeqCst);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::thread;
+
+    use system::{Rect, Size};
+
+    use super::*;
+
+    fn source() -> MacFrameSource {
+        MacFrameSource::new(Arc::new(|| 0.0))
+    }
+
+    #[test]
+    fn waiting_ends_with_the_answer_at_the_limit_or_when_the_source_is_closed() {
+        let source = source();
+        let answered = source.wait_for(|answer| drop(thread::spawn(move || answer.send(5))), Duration::from_secs(10));
+        assert_eq!(answered, Ok(5));
+        let mut kept = None; // macOS keeps the handler, and never calls it
+        let late = source.wait_for(|answer: Sender<i32>| kept = Some(answer), Duration::from_millis(30));
+        assert_eq!(late, Err(CaptureFailure::new(CaptureReason::TimedOut, "no answer within 0.03 s")));
+        let begun = Instant::now();
+        let closed = thread::scope(|scope| {
+            let waiting = scope.spawn(|| source.wait_for(|answer: Sender<i32>| kept = Some(answer), Duration::from_secs(10)));
+            source.close();
+            waiting.join()
+        });
+        assert_eq!(closed.ok(), Some(Err(CaptureFailure::new(CaptureReason::TimedOut, "cancelled: the frame source was closed"))));
+        assert!(begun.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_closed_source_asks_macos_for_nothing() {
+        let source = source();
+        source.close();
+        let place = Rect { x: 0.0, y: 0.0, width: 1.0, height: 1.0 };
+        let window = GameWindow { id: 1, owner: String::new(), title: String::new(), screen: place, drawing: Size { width: 1, height: 1 }, frame: None };
+        assert_eq!(source.grab(&window, Duration::from_secs(1)), Err(CaptureFailure::new(CaptureReason::Failed, "the frame source is closed")));
+    }
+}

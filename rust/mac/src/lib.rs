@@ -15,7 +15,7 @@ pub mod permissions;
 pub mod posix;
 
 #[cfg(target_os = "macos")]
-mod canvas;
+pub mod canvas;
 #[cfg(target_os = "macos")]
 mod capture;
 #[cfg(target_os = "macos")]
@@ -23,7 +23,9 @@ mod draw;
 #[cfg(target_os = "macos")]
 mod list;
 #[cfg(target_os = "macos")]
-mod views;
+pub mod probe;
+#[cfg(target_os = "macos")]
+pub mod views;
 
 #[cfg(target_os = "macos")]
 pub use here::{Content, MacCanvas, MacFrameSource, MacWindowFinder, in_memory, platform, text_widths};

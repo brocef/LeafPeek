@@ -118,7 +118,7 @@ impl View {
     }
 
     /// The mouse was pressed at this place of the screen. On anything but a button that does nothing, but it does not reach the game either.
-    pub(crate) fn pressed(&self, from: NSPoint) {
+    pub fn pressed(&self, from: NSPoint) {
         let button = match &*self.ivars().content.borrow() {
             Content::Button(button) => button.clone(),
             _ => return,
@@ -128,7 +128,7 @@ impl View {
     }
 
     /// The pressed mouse is now at this place, or was let go there. Places are the screen's, since the view may move along with the mouse.
-    pub(crate) fn dragged(&self, to: NSPoint, done: bool) {
+    pub fn dragged(&self, to: NSPoint, done: bool) {
         let scale = self.ivars().scale.get();
         if let Some(Held { button: Button { drag: Some(drag), .. }, from }) = &*self.ivars().held.borrow() {
             self.tell(Event::Dragged { drag: drag.clone(), dx: (to.x - from.x) / scale, dy: (from.y - to.y) / scale, done });
@@ -138,7 +138,8 @@ impl View {
         }
     }
 
-    pub(crate) fn turned(&self, lines: f64) {
+    /// The wheel was turned over the view, by so many lines; more than 0 is towards earlier ones.
+    pub fn turned(&self, lines: f64) {
         if let Content::Scroll(wheel) = &*self.ivars().content.borrow() {
             self.tell(Event::Turned { wheel: wheel.clone(), steps: -lines });
         }

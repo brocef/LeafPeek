@@ -32,3 +32,8 @@ expect_used = "deny"
 panic = "deny"
 indexing_slicing = "deny"
 undocumented_unsafe_blocks = "deny"
+
+# AppKit works on a program's main thread alone, so these tests have a runner of their own.
+[[test]]
+name = "on_main_thread"
+harness = false

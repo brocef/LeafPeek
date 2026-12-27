@@ -136,3 +136,30 @@ impl WindowFinder for MacWindowFinder {
         })
     }
 }
+
+/// These read the real list, which macOS gives without asking the player. Nothing of it is printed, since it names other programs.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_window_of_the_real_list_has_a_number_an_owner_and_a_place() {
+        let windows = all_windows();
+        let whole = |info: &WindowInfo| info.number.is_some() && info.process.is_some() && info.layer.is_some() && info.alpha.is_some() && info.bounds.is_some();
+        assert!(windows.iter().all(whole), "a window lacks something");
+        // Without a window server, as in a session over the network, there is no list, and nothing to compare.
+        let described = windows.iter().filter(|info| info.number.and_then(|id| window_info(id as u64)).is_some_and(|again| again.number == info.number)).count();
+        assert!(windows.is_empty() || described > 0, "no window could be described by its number");
+    }
+
+    #[test]
+    fn a_window_that_does_not_exist_is_gone() {
+        assert!(window_info(u64::from(u32::MAX)).is_none() && window_info(u64::MAX).is_none());
+        assert!(windows_above(u64::MAX).is_empty());
+    }
+
+    #[test]
+    fn each_screen_has_a_size_and_a_scale() {
+        assert!(screens().iter().all(|screen| screen.place.width > 0.0 && screen.place.height > 0.0 && (1..=3).contains(&screen.scale)));
+    }
+}

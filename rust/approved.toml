@@ -3,6 +3,14 @@
 
 [packages]
 # Approved by name
+block2 = "On a Mac alone: hands macOS a function to call when a picture is ready. Of the objc2 family"
+libc = "On macOS and Linux: names of the system's own calls for programs, groups of them and signals, which Rust's library lacks"
+objc2 = "On a Mac alone: calls to macOS' own libraries. The package's own family follows"
+objc2-app-kit = "On a Mac alone: the overlay's windows and what is drawn in them"
+objc2-core-foundation = "On a Mac alone: the simple values that macOS hands out"
+objc2-core-graphics = "On a Mac alone: the list of windows, the screens and pictures in memory"
+objc2-foundation = "On a Mac alone: texts, numbers, lists and dates of macOS"
+objc2-screen-capture-kit = "On a Mac alone: takes the picture of the game's window"
 png = "Reads the templates while building, and the pictures of the answer books. Only for building and for the developers' program"
 rusqlite = "Reads and writes the Market Analyzer's database, with SQLite itself in it, so that nobody has to install SQLite"
 serde = "Turns values into JSON and back"
@@ -17,6 +25,10 @@ flate2 = "Brought by png: packs a PNG's data"
 miniz_oxide = "Brought by png: unpacks and packs data. The answer books' packed arrays use it too, for developers only"
 simd-adler32 = "Brought by png: the checksum in a PNG's data"
 zlib-rs = "Brought by png, through flate2: unpacks and packs data"
+# Brought by the objc2 family
+dispatch2 = "Brought by objc2, named in Cargo.lock but not built: macOS' queues of work"
+objc2-encode = "Brought by objc2: how macOS writes the types of a call"
+objc2-io-surface = "Brought by objc2, named in Cargo.lock but not built: memory shared with the graphics processor"
 # Brought by serde and serde_json
 itoa = "Brought by serde_json: writes whole numbers"
 memchr = "Brought by serde_json: finds a byte in a text"
