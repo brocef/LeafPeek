@@ -4,6 +4,7 @@
 mod collecting;
 mod evenings;
 mod page;
+mod report;
 mod screen;
 
 use types::{Json, Object};
@@ -15,6 +16,7 @@ pub fn answer(function: &str, given: &Json) -> Result<Json, String> {
         "evening" => evenings::run(given),
         "page" => page::run(given),
         "screen" => screen::run(given),
+        "report" => report::run(given),
         _ => Err("Rust does not know this function".to_string()),
     }
 }

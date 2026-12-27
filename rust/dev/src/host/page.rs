@@ -14,7 +14,7 @@ use types::{Json, Object};
 use super::evenings::{Echo, Heard, VERSION, put, without_the_changing, without_the_rest};
 
 /// A plain picture with a status bar where the game draws it, as the page gives it: red, green, blue and alpha.
-fn made_picture(given: &[Json]) -> Result<(Vec<u8>, usize, usize), String> {
+pub fn made_picture(given: &[Json]) -> Result<(Vec<u8>, usize, usize), String> {
     let [size, grey, bar, times] = given else { return Err("a picture has four parts".to_owned()) };
     let whole = |json: &Json| json.whole().and_then(|number| usize::try_from(number).ok()).ok_or("not a size");
     let Some([width, height]) = size.list() else { return Err("no size".to_owned()) };
