@@ -526,7 +526,7 @@ def odd_ones(count: int) -> Iterator[str]:
     from concurrent.futures import ProcessPoolExecutor
 
     yield answers.head("functions")
-    with ProcessPoolExecutor(14) as workers:
+    with ProcessPoolExecutor(4) as workers:
         yield from workers.map(_odd_line, range(count), chunksize=64)
 
 
@@ -560,7 +560,7 @@ def kept() -> None:
     folder = data.leafpeek_folder()
     jobs = dict.fromkeys((str(folder), path.relative_to(folder).as_posix(), one.browser, answers.LETTERS[computer]) for one in kept_pictures(folder) for path, computer in one.pictures)
     head = answers.line({**json.loads(answers.head("analyse")), "panels": [panel.name for one in EXTENSIONS for panel in one.panels]})
-    with ProcessPoolExecutor(answers.WORKERS) as workers:
+    with ProcessPoolExecutor(4) as workers:
         found = (one for one in workers.map(recorded, jobs, chunksize=8) if one is not None)
         count = answers.write(folder / "rust-books" / "messages-kept.jsonl", (part for lines in ([head], found) for part in lines))
     print(f"kept: {count} answers from {len(jobs)} pictures")
