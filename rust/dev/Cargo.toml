@@ -11,6 +11,8 @@ workspace = true
 [dependencies]
 files.workspace = true
 host.workspace = true
+market = { path = "../market", package = "leafpeek-market", features = ["proof"] }
+miniz_oxide.workspace = true
 types.workspace = true
 picture.workspace = true
 python.workspace = true

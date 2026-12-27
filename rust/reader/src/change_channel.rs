@@ -96,7 +96,7 @@ impl Panel for ChannelPanel {
     }
 
     fn values(&self) -> &'static [ValueDefinition] {
-        const { &[ValueDefinition { announced: false, ..ValueDefinition::new("channel_window") }] }
+        const { &[ValueDefinition::quiet(VALUE)] }
     }
 }
 

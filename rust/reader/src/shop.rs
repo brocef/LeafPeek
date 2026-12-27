@@ -289,6 +289,21 @@ fn dark_line(area: View, context: &Context) -> Result<Option<String>, Fault> {
     if any(ink.view()) { text_of(ink.view(), context) } else { Ok(Some(String::new())) }
 }
 
+/// The name that a row of this side shows at the first of its lines, or None where there is none or it does not read. `window`: the shop's own part of the game's own
+/// picture. For learning letters. Follows `_name_line`, and what `_row_text` of `descriptions.py` gives it.
+pub(crate) fn name_in_row(window: View, own: bool, row: usize, among: Option<Category>, context: &Context) -> Result<Option<String>, Fault> {
+    let left = if own { Side::Own } else { Side::Stock }.left();
+    let text = dark_line(window.cut(Area { top: FIRST + row * PITCH, left: left + TEXT.left, height: LINE_HEIGHT, width: WIDTH }), context)?;
+    Ok(text.filter(|text| !text.is_empty()).and_then(|text| item_name(&text, among)))
+}
+
+/// Which row of this side holds this point, counted from the window's corner. As `name_in_row`.
+pub(crate) fn row_at((x, y): (i64, i64), own: bool) -> Option<usize> {
+    let left = if own { Side::Own } else { Side::Stock }.left();
+    let (across, down) = (usize::try_from(x).ok()?.checked_sub(left)?, usize::try_from(y).ok()?.checked_sub(SLOT_FIRST)?);
+    (across < TEXT.left + WIDTH && down % PITCH < SLOT && down / PITCH < ROWS).then_some(down / PITCH)
+}
+
 /// The same for white text, which counts only on a selected row's colours. `area` has one more row of pixels above the text and one below it: they hold no
 /// text, so white in them is something white that reaches into the line. Follows `_white_line`.
 fn white_line(area: View, context: &Context) -> Result<Option<String>, Fault> {
