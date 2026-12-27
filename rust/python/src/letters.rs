@@ -28,6 +28,14 @@ pub fn is_digit(letter: char) -> bool {
     if letter.is_ascii() { letter.is_ascii_digit() } else { within(DIGITS, letter) }
 }
 
+/// Which digit it is, 0 to 9, in any script. The scripts have their ten side by side.
+pub fn digit(letter: char) -> Option<u32> {
+    let code = u32::from(letter);
+    let after = DIGITS.partition_point(|&(first, _)| first <= code);
+    let (first, last) = *DIGITS.get(after.checked_sub(1)?)?;
+    (code <= last).then_some((code - first) % 10)
+}
+
 /// `str.isspace`: Rust leaves out four old signs that divide records.
 pub fn is_space(letter: char) -> bool {
     letter.is_whitespace() || matches!(letter, '\u{1c}'..='\u{1f}')
@@ -54,6 +62,21 @@ pub fn case_folded(text: &str) -> String {
 /// As `text.split()`.
 pub fn words(text: &str) -> impl Iterator<Item = &str> {
     text.split(is_space).filter(|word| !word.is_empty())
+}
+
+/// `text.splitlines()`: Python ends a line at more signs than a file does, such as U+2028.
+pub fn lines(text: &str) -> Vec<&str> {
+    let ends = ['\n', '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}'];
+    let (mut found, mut rest) = (Vec::new(), text);
+    while let Some(end) = rest.find(ends) {
+        let (line, after) = rest.split_at(end);
+        found.push(line);
+        rest = after.strip_prefix("\r\n").or_else(|| after.strip_prefix(ends)).unwrap_or_default();
+    }
+    if !rest.is_empty() {
+        found.push(rest);
+    }
+    found
 }
 
 /// `len`: how many letters a text has.

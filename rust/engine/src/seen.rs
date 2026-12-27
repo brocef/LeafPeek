@@ -381,7 +381,7 @@ impl SeenItems {
 }
 
 /// As Python's `json.dumps(value, indent=1, ensure_ascii=False)` writes it.
-pub(crate) fn indented(value: &Json, depth: usize, out: &mut String) {
+pub fn indented(value: &Json, depth: usize, out: &mut String) {
     let line = |out: &mut String, depth: usize| {
         out.push('\n');
         out.extend(std::iter::repeat_n(' ', depth));
