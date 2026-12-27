@@ -5,7 +5,7 @@ Why it is needed: Apple's own `ar` leaves out every object file of WebAssembly a
 with hundreds of missing names. `llvm-ar` would do it, but neither Apple's tools nor Rust's usual ones bring it.
 
 `rust/.cargo/config.toml` names this file for the target wasm32-unknown-unknown alone, so nothing else is packed by it. Cargo's package `cc` calls it as
-`ar`: first `cq <archive> <object>...`, perhaps several times, then `s <archive>` for a list of the names inside. rustc makes that list itself, so the second
+`ar`: first `cq <archive> <object>...`, perhaps several times, then `sD <archive>` for a list of the names inside. rustc makes that list itself, so the second
 call only checks that the archive holds objects of WebAssembly and nothing else. A build stops on any failure here."""
 
 from __future__ import annotations
@@ -61,7 +61,7 @@ def main(given: list[str]) -> int:
         match given:
             case [how, archive, *objects] if how.startswith("cq") and objects:
                 add(Path(archive), [Path(one) for one in objects])
-            case ["s", archive]:
+            case ["s" | "sD", archive]:
                 check(Path(archive))
             case _:
                 raise ValueError(f"called in a way that it does not know: {given[:2]}")

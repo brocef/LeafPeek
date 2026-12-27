@@ -12,6 +12,7 @@ mod helpers;
 mod inventory;
 pub mod ground;
 mod messages;
+mod market;
 mod player_shop;
 pub mod screens;
 mod tracker;
@@ -82,6 +83,7 @@ pub fn compare(line: &str) -> Result<Compared, String> {
         return found;
     }
     let text = line;
+    if let Some(found) = market::compare(line) {
     let line: Value = serde_json::from_str(line).map_err(|error| error.to_string())?;
     let (Some(function), Some(arguments), Some(python)) = (line.get("function").and_then(Value::as_str), line.get("arguments").and_then(Value::as_object), line.get("answer"))
     else {
