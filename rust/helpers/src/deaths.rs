@@ -1,10 +1,10 @@
 //! Deaths (design section 8.3). Follows `leafpeek/helpers/deaths.py`.
 
-use engine::{Accepted, Data, Emit, Event, Helper, Now};
+use engine::{Emit, Helper, Now};
 use reader::{Relation, relation};
-use types::Value;
+use types::{Accepted, Data, Event, Value};
 
-use crate::exp::changes;
+use crate::exp::{changes, is_true};
 
 /// Looks at an HP of 0 for which a death waits for the EXP loss.
 const PATIENCE: i64 = 3;
@@ -50,7 +50,7 @@ pub struct Deaths {
 /// An HP that the last picture showed, and when it was read.
 fn shown(hp: Option<&Accepted>) -> Option<(i64, f64)> {
     match hp? {
-        Accepted { value: Value::Whole(hp), read_at, visible: true } => Some((*hp, *read_at)),
+        Accepted { value: Some(Value::Whole(hp)), read_at, visible: true } => Some((*hp, *read_at)),
         _ => None,
     }
 }
@@ -74,14 +74,14 @@ impl Deaths {
             }
             "identity_check_ended" => {
                 if let Some((began, unseen)) = self.check_began.take()
-                    && event.data.text("outcome") == Some("same_character")
+                    && event.get("outcome").and_then(Data::text) == Some("same_character")
                     && self.is_short(event.time - began, hp)
                 {
                     // A short check held HP back, but a death in it would still show HP 0 now, so its frames count for nothing.
                     self.hp_unseen = unseen;
                 }
             }
-            "value_changed" if event.data.is_true("first") && event.data.value("new", "hp") == Some(&Value::Whole(0)) => {
+            "value_changed" if is_true(event, "first") && event.get("new").and_then(Data::values).and_then(|new| new.get("hp")) == Some(&Value::Whole(0)) => {
                 self.state = Life::Dead; // it died before the stint started
             }
             _ => {}
@@ -102,7 +102,7 @@ impl Deaths {
             self.waited += i64::from(new);
         } else if hp.is_some() && self.state != Life::Alive {
             if self.announced {
-                emit("revived", Data::default());
+                emit("revived", Vec::new());
             }
             self.loss_to_come = self.announced && self.lost == 0;
             (self.state, self.announced) = (Life::Alive, false);
@@ -113,10 +113,10 @@ impl Deaths {
         if self.state == Life::Dead {
             if self.announced {
                 self.lost += loss;
-                emit("death_updated", Data::from([("exp_lost", self.lost.into())]));
+                emit("death_updated", vec![("exp_lost", self.lost.into())]);
             }
         } else if self.loss_to_come {
-            emit("death_updated", Data::from([("exp_lost", loss.into())]));
+            emit("death_updated", vec![("exp_lost", loss.into())]);
         } else if self.state == Life::PossiblyDead || self.hp_unseen {
             self.lost = loss;
             self.die(Some(loss), across_gap, emit);
@@ -126,7 +126,7 @@ impl Deaths {
 
     fn die(&mut self, exp_lost: Option<i64>, across_gap: bool, emit: &mut Emit) {
         (self.state, self.announced) = (Life::Dead, true);
-        emit("died", Data::from([("exp_lost", exp_lost.into()), ("across_gap", across_gap.into())]));
+        emit("died", vec![("exp_lost", exp_lost.into()), ("across_gap", across_gap.into())]);
     }
 }
 
@@ -153,8 +153,8 @@ impl Helper for Deaths {
         // It is no death, and leaves a death that still waits for its loss waiting.
         let undone = changes(now.events).any(|change| matches!(relation(change.old, change.new), Relation::Lower | Relation::NeedFell));
         for event in now.events.iter().filter(|event| event.kind == "exp_progress" && !undone) {
-            if let Some(amount) = event.data.whole("amount").filter(|amount| *amount < 0) {
-                self.fall(-amount, event.data.is_true("across_gap"), emit);
+            if let Some(amount) = event.get("amount").and_then(Data::whole).filter(|amount| *amount < 0) {
+                self.fall(-amount, is_true(event, "across_gap"), emit);
             }
             (self.loss_to_come, self.hp_unseen) = (false, false);
         }

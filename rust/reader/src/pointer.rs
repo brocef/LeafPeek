@@ -8,6 +8,7 @@ use std::cell::LazyCell;
 use std::sync::LazyLock;
 
 use picture::{Area, Bits, Counted, Grid, Mask, Pixels, Shape, Test, View, any, count, dilated, marked, places_holding};
+use types::Place;
 
 use crate::kept;
 use crate::panels::{Context, Fault};
@@ -51,6 +52,18 @@ impl Placed {
     /// The name of the form, such as "open".
     pub fn name(&self) -> &'static str {
         POINTER_HANDS.get(self.form).map_or("", |(name, _)| name)
+    }
+
+    /// Whether a pixel of the hand lies in this place (x, y, width, height), counted from the same corner. Follows `_lies_on` of
+    /// `leafpeek/builtin/descriptions.py`.
+    pub fn lies_on(&self, (x, y, width, height): Place) -> bool {
+        FORMS.all.get(self.form).is_some_and(|form| {
+            let inside = |(down, right, _): &(usize, usize, [u8; 3])| {
+                let (row, column) = (self.top + *down as i64, self.left + *right as i64);
+                (y..y + height).contains(&row) && (x..x + width).contains(&column)
+            };
+            form.solid.iter().any(inside)
+        })
     }
 
     /// Where the form's picture is the hand and not see-through, 32 x 32. Follows `solid`.
