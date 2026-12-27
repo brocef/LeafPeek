@@ -1,6 +1,7 @@
 //! The game's items: every one, from `items.json`, and the pictures by which the inventory and the shops name them. It follows
 //! `leafpeek/tables/items.py`; `build.rs` makes the tables, so nothing is read or worked out when the program starts.
 
+use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use picture::{Area, Pixels, View};
@@ -316,6 +317,11 @@ fn pictured_entry(fingerprint: Fingerprint) -> Option<Option<&'static str>> {
     made::PICTURED.get(place).map(|(_, name)| *name)
 }
 
+/// Every fingerprint that the table has, sorted.
+pub fn fingerprints() -> impl Iterator<Item = Fingerprint> {
+    made::PICTURED.iter().filter_map(|(name, _)| u64::from_str_radix(name, 16).ok().map(Fingerprint))
+}
+
 /// The name of the item with this picture, or None. A picture that several items share is in the table without a name. Follows `items.pictured`.
 pub fn pictured(fingerprint: Fingerprint) -> Option<&'static str> {
     pictured_entry(fingerprint).flatten()
@@ -344,8 +350,13 @@ pub fn shipped(fingerprint: Fingerprint) -> bool {
 
 /// Whether a picture that comes with LeafPeek is this item's, also when other items have the same one. Follows `items.picture_known`.
 pub fn picture_known(name: &str) -> bool {
-    let key = straight(name);
-    made::PICTURED.iter().filter_map(|(_, one)| *one).any(|one| straight(one) == key || icons::same_picture(one, name))
+    /// The keys of all such items, made once, since plugins ask at each drawing. A name in the table of pictures counts even if no item has it.
+    static KNOWN: LazyLock<HashSet<String>> = LazyLock::new(|| {
+        let named = || made::PICTURED.iter().filter_map(|(_, one)| *one);
+        let alike = named().flat_map(icons::others).filter_map(by_id).map(|item| item.key.to_owned());
+        named().map(straight).chain(alike).collect()
+    });
+    KNOWN.contains(&straight(name))
 }
 
 /// The name of the one kept picture that this slot shows under a cooldown's band from row `top`, or None. Follows `items.cooled`.
