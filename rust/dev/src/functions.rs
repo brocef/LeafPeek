@@ -5,10 +5,11 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use picture::{Grid, Pixels, colours};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use crate::arrays::{Array, number};
+use crate::arrays::{Array, fraction, number};
 use crate::book;
 
 #[derive(Deserialize)]
@@ -80,9 +81,83 @@ fn distance(python: &Value, rust: &Value) -> Option<f64> {
     }
 }
 
+/// The arguments of a case, by name. What is missing or has another form is told by its name.
+struct Arguments<'a>(&'a Map<String, Value>);
+
+impl Arguments<'_> {
+    fn get<T>(&self, name: &str, read: impl FnOnce(&Value) -> Option<T>) -> Result<T, String> {
+        self.0.get(name).and_then(read).ok_or_else(|| format!("the argument {name} is missing or has another form"))
+    }
+
+    fn pixels<const N: usize>(&self, name: &str) -> Result<Pixels<N>, String> {
+        self.get(name, |value| Array::of(value)?.pixels())
+    }
+
+    fn whole<T: TryFrom<u64>>(&self, name: &str) -> Result<T, String> {
+        self.get(name, |value| value.as_u64()?.try_into().ok())
+    }
+
+    fn number(&self, name: &str) -> Result<f64, String> {
+        self.get(name, number)
+    }
+
+    fn numbers(&self, name: &str) -> Result<Vec<f64>, String> {
+        self.get(name, |value| Array::of(value)?.numbers())
+    }
+
+    fn colours(&self) -> Result<Vec<[u8; 3]>, String> {
+        self.get("colours", |value| serde_json::from_value(value.clone()).ok())
+    }
+
+    /// Whether a picture has one value for each pixel, and not three.
+    fn is_single(&self, name: &str) -> Result<bool, String> {
+        self.get(name, |value| Some(Array::of(value)?.shape.len() == 2))
+    }
+}
+
 /// What the function of this name gives in Rust, in the book's form.
-fn answer(function: &str, _arguments: &Map<String, Value>) -> Result<Value, String> {
-    Err(format!("Rust has no function {function} yet"))
+fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, String> {
+    let given = Arguments(arguments);
+    let single = |found: Option<f64>| found.map(fraction).ok_or("no answer from no values".to_string());
+    let array = |found: Array| Ok(found.written());
+    match function {
+        "grey" => array(Array::from_pixels(&picture::grey(given.pixels("pixels")?.view()))),
+        "halved" if given.is_single("pixels")? => array(Array::from_pixels(&picture::halved(given.pixels::<1>("pixels")?.view()))),
+        "halved" => array(Array::from_pixels(&picture::halved(given.pixels::<3>("pixels")?.view()))),
+        "resized" => {
+            let (height, width) = (given.whole("height")?, given.whole("width")?);
+            array(match given.is_single("pixels")? {
+                true => Array::from_pixels(&picture::resized(given.pixels::<1>("pixels")?.view(), height, width)),
+                false => Array::from_pixels(&picture::resized(given.pixels::<3>("pixels")?.view(), height, width)),
+            })
+        }
+        "blurred" => {
+            let picture = given.get("pixels", |value| {
+                let array = Array::of(value)?;
+                let &[height, width, 3] = array.shape.as_slice() else { return None };
+                let values: Vec<f32> = array.numbers()?.into_iter().map(|number| number as f32).collect();
+                Grid::new(height, width, values.as_chunks::<3>().0.to_vec())
+            })?;
+            let found = picture::blurred(&picture, given.number("sigma")?);
+            array(Array::from_f32(vec![found.height(), found.width(), 3], found.values().as_flattened()))
+        }
+        "matched" => {
+            let found = picture::matched(given.pixels("large")?.view(), given.pixels("small")?.view());
+            array(Array::from_f32(vec![found.height(), found.width()], found.values()))
+        }
+        "mean" => single(picture::mean(&given.numbers("values")?)),
+        "median" => single(picture::median(&given.numbers("values")?)),
+        "percentile" => single(picture::percentile(&given.numbers("values")?, given.number("percent")?)),
+        "brightness" => {
+            let pixels = given.pixels::<3>("pixels")?;
+            let found: Vec<f64> = pixels.view().rows().flatten().map(|&pixel| colours::brightness(pixel)).collect();
+            array(Array::from_f64(vec![pixels.height(), pixels.width()], &found))
+        }
+        // Rust marks a pixel with 255, and NumPy says True, which is 1.
+        "near" => array(Array::from_marks(&colours::near(given.pixels("pixels")?.view(), &given.colours()?, given.whole("limit")?))),
+        "snapped" => array(Array::from_pixels(&colours::snapped(given.pixels("pixels")?.view(), &given.colours()?, given.whole("limit")?))),
+        _ => Err(format!("Rust has no function {function} for the book")),
+    }
 }
 
 #[cfg(test)]

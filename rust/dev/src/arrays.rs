@@ -3,7 +3,7 @@
 //! An array stands there as `{"array": <base64 of its bytes, row by row>, "shape": […], "kind": "u1"}` with NumPy's names of the kinds, low bytes
 //! first, and a number with a fraction as `{"f64": <16 hexadecimal digits of its bits>}`.
 
-use picture::Pixels;
+use picture::{Mask, Pixels};
 use serde_json::{Value, json};
 
 const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -23,6 +23,18 @@ fn from_base64(text: &str) -> Option<Vec<u8>> {
         }
     }
     Some(bytes)
+}
+
+fn to_base64(bytes: &[u8]) -> String {
+    let mut text = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for three in bytes.chunks(3) {
+        let held = three.iter().fold(0, |held, &byte| held << 8 | u32::from(byte)) << (8 * (3 - three.len()));
+        for at in 0..4 {
+            let digit = DIGITS.get((held >> (18 - 6 * at) & 63) as usize).copied().unwrap_or_default();
+            text.push(if at <= three.len() { char::from(digit) } else { '=' });
+        }
+    }
+    text
 }
 
 /// An array of a book.
@@ -54,6 +66,21 @@ impl Array {
 
     pub fn from_f32(shape: Vec<usize>, numbers: &[f32]) -> Self {
         Self { shape, kind: "f4".to_string(), bytes: numbers.iter().flat_map(|number| number.to_le_bytes()).collect() }
+    }
+
+    pub fn from_f64(shape: Vec<usize>, numbers: &[f64]) -> Self {
+        Self { shape, kind: "f8".to_string(), bytes: numbers.iter().flat_map(|number| number.to_le_bytes()).collect() }
+    }
+
+    /// Of a mask, as NumPy's true and false.
+    pub fn from_marks(mask: &Mask) -> Self {
+        let marks = Self::from_pixels(mask);
+        Self { kind: "b1".to_string(), bytes: marks.bytes.iter().map(|&value| u8::from(value != 0)).collect(), ..marks }
+    }
+
+    /// In the book's form.
+    pub fn written(&self) -> Value {
+        json!({"array": to_base64(&self.bytes), "shape": self.shape, "kind": self.kind})
     }
 
     pub fn pixels<const N: usize>(&self) -> Option<Pixels<N>> {
@@ -99,7 +126,7 @@ mod tests {
     use picture::Pixels;
     use serde_json::json;
 
-    use super::{Array, fraction, from_base64, number};
+    use super::{Array, fraction, from_base64, number, to_base64};
 
     #[test]
     fn an_array_is_read_as_python_wrote_it() {
@@ -108,6 +135,7 @@ mod tests {
         assert_eq!(array.and_then(|array| array.numbers()), Some(vec![1.0, -2.0, 300.0]));
         assert_eq!(Array::of(&json!({"array": "AQAAAP7///8sAQAA", "shape": [1, 4], "kind": "i4"})), None);
         assert_eq!((from_base64("TQ=="), from_base64("TWE="), from_base64("T?")), (Some(b"M".to_vec()), Some(b"Ma".to_vec()), None));
+        assert_eq!([&b"Man"[..], b"M", b"Ma", b""].map(to_base64), ["TWFu", "TQ==", "TWE=", ""]);
     }
 
     #[test]
