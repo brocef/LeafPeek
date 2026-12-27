@@ -106,9 +106,6 @@ dependencies = [
 [[package]]
 name = "leafpeek-tracker"
 version = "0.4.0-dev"
-dependencies = [
- "serde_json",
-]
 
 [[package]]
 name = "leafpeek-types"
@@ -123,6 +120,7 @@ version = "0.4.0-dev"
 dependencies = [
  "leafpeek-picture",
  "leafpeek-reader",
+ "leafpeek-tracker",
  "leafpeek-types",
  "serde_json",
 ]
