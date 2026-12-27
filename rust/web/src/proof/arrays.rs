@@ -1,8 +1,9 @@
 //! The arrays and numbers of a book of single functions.
 //!
 //! An array stands there as `{"array": <base64 of its bytes, row by row>, "shape": […], "kind": "u1"}` with NumPy's names of the kinds, low bytes
-//! first, and a number with a fraction as `{"f64": <16 hexadecimal digits of its bits>}`.
+//! first. `"packed"` in place of `"array"` has the same bytes packed by zlib. A number with a fraction stands as `{"f64": <16 hexadecimal digits of its bits>}`.
 
+use miniz_oxide::inflate::decompress_to_vec_zlib;
 use picture::{Mask, Pixels};
 use serde_json::{Value, json};
 
@@ -48,7 +49,10 @@ pub struct Array {
 impl Array {
     /// None when it is no array, or its bytes do not fit its shape.
     pub fn of(value: &Value) -> Option<Self> {
-        let bytes = from_base64(value.get("array")?.as_str()?)?;
+        let bytes = match value.get("array") {
+            Some(array) => from_base64(array.as_str()?)?,
+            None => decompress_to_vec_zlib(&from_base64(value.get("packed")?.as_str()?)?).ok()?,
+        };
         let shape = value.get("shape")?.as_array()?.iter().map(|side| Some(side.as_u64()? as usize)).collect::<Option<Vec<_>>>()?;
         let kind = value.get("kind")?.as_str()?.to_string();
         let size: usize = kind.get(1..)?.parse().ok()?;

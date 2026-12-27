@@ -13,10 +13,12 @@ types.workspace = true
 picture.workspace = true
 reader.workspace = true
 serde_json.workspace = true
+# Unpacks the pictures of the answer books, for the feature `proof` alone
+miniz_oxide = { version = "0.8", optional = true, default-features = false, features = ["with-alloc"] }
 
 [features]
 # The single functions, for the comparison with Python's books. Never in what is given out.
-proof = []
+proof = ["dep:miniz_oxide"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]

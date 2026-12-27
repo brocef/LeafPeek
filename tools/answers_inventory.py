@@ -1,5 +1,5 @@
 """The answer book of the inventory for the Rust version: the inventory's reader, slots on cooldown and beside the pointer's hand, an item being dragged, the hand
-given from one window to the next, pictures learned in play, and the tables of items and of shared pictures. The form is that of tools/answers.py.
+given from one window to the next, pictures learned in play, and the tables of items and of shared pictures. The form is that of tools/answers.py, with packed pictures.
 
     python tools/answers_inventory.py write          writes rust/books/inventory.jsonl
     python tools/answers_inventory.py check          says whether Python still gives its answers, and writes nothing
@@ -11,10 +11,12 @@ The data folder's pictures show other players' names, so that book stays there a
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import random
 import sys
 import time
+import zlib
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -608,10 +610,33 @@ def by_chance(count: int, seed: int) -> Iterator[Case]:
                                     "browser": way[0], "alone": draw.random() < 0.5}
 
 
+def packed(what: Any) -> Any:
+    """What `answers.written` wrote, its arrays packed by zlib: a twelfth of the room."""
+    if isinstance(what, list):
+        return [packed(one) for one in what]
+    if not isinstance(what, dict):
+        return what
+    if "array" in what:
+        return {"packed": base64.b64encode(zlib.compress(base64.b64decode(what["array"]), 9)).decode("ascii"), "shape": what["shape"], "kind": what["kind"]}
+    return {name: packed(one) for name, one in what.items()}
+
+
+def unpacked(what: Any) -> Any:
+    """The form of tools/answers.py again."""
+    if isinstance(what, list):
+        return [unpacked(one) for one in what]
+    if not isinstance(what, dict):
+        return what
+    if "packed" in what:
+        return {"array": base64.b64encode(zlib.decompress(base64.b64decode(what["packed"]))).decode("ascii"), "shape": what["shape"], "kind": what["kind"]}
+    return {name: unpacked(one) for name, one in what.items()}
+
+
 def lines(found: Iterator[Case]) -> Iterator[str]:
     yield answers.head("functions")
     for function, name, arguments in found:
-        yield answers.line({"function": function, "case": name, "arguments": answers.written(arguments), "answer": answers.written(ASKED[function](**arguments))})
+        yield answers.line({"function": function, "case": name, "arguments": packed(answers.written(arguments)),
+                            "answer": answers.written(ASKED[function](**arguments))})
 
 
 def recorded() -> Iterator[Case]:
@@ -652,7 +677,7 @@ def apart() -> list[str]:
     """The cases of the book to which this computer's Python gives another answer."""
     found = []
     for one in map(json.loads, answers.lines_of(BOOK.name)):
-        if answers.written(ASKED[one["function"]](**answers.read_back(one["arguments"]))) != one["answer"]:
+        if answers.written(ASKED[one["function"]](**answers.read_back(unpacked(one["arguments"])))) != one["answer"]:
             found.append(f"{one['function']}: {one['case']}")
     return found
 

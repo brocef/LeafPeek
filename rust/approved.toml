@@ -13,7 +13,7 @@ cfg-if = "Brought by png, through crc32fast: chooses code by system"
 crc32fast = "Brought by png: the checksum of a PNG's parts"
 fdeflate = "Brought by png: unpacks and packs a PNG's data"
 flate2 = "Brought by png: packs a PNG's data"
-miniz_oxide = "Brought by png: unpacks and packs data"
+miniz_oxide = "Brought by png: unpacks and packs data. The comparison with Python's books also unpacks their pictures with it"
 simd-adler32 = "Brought by png: the checksum in a PNG's data"
 zlib-rs = "Brought by png, through flate2: unpacks and packs data"
 # Brought by serde and serde_json
