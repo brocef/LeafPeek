@@ -2,6 +2,7 @@
 
 mod answers;
 mod book;
+mod cases;
 mod functions;
 mod ground;
 mod gzip;
@@ -12,6 +13,7 @@ mod pictures;
 mod plugins;
 mod reading;
 mod screens;
+mod server;
 mod time;
 mod visits;
 
@@ -30,6 +32,8 @@ leafpeek-dev host <book.jsonl> [--show] [--first]
     The same for the book of the host.
 leafpeek-dev ground <book.jsonl> [--show] [--first]
     The same for the book of what a plugin draws.
+leafpeek-dev server <book.jsonl> [--show] [--first]
+    The same for the book of the page's server, the overlay's connection with a page, the icons, the logs and what LeafPeek tells of its reading.
 leafpeek-dev screens <book.jsonl> --pictures <folder>
     The same for the book of recorded pictures that tools/answers_before_play.py writes: the screens before play, the Cash Shop and the window for changing the channel.
 leafpeek-dev plugins <book.jsonl> [--show] [--first]
@@ -90,6 +94,8 @@ fn run() -> Result<bool, String> {
         "screens" => screens::compare(one_file()?, pictures()?),
         "functions" => functions::compare(one_file()?, given.show, given.first),
         "visits" => visits::compare(one_file()?, given.show, given.first),
+        "host" => host::compare(one_file()?, given.show, given.first),
+        "server" => cases::compare(one_file()?, "server", server::answer, given.show, given.first),
         "plugins" => plugins::compare(one_file()?, given.show, given.first),
         "ground" => json_book::compare(one_file()?, "ground", ground::answer, given.show, given.first),
         "mac" => mac::compare(one_file()?, given.show),
