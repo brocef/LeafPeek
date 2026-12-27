@@ -145,3 +145,66 @@ pub fn file_back(files: &Memory, given: &[u8], length: usize) -> Result<(), Stri
     let (path, bytes) = given.split_at_checked(length).ok_or("the path is longer than what was given")?;
     put_back(files, Path::new(FOLDER), std::str::from_utf8(path).map_err(|error| error.to_string())?, bytes)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex, PoisonError};
+
+    use files::Memory;
+    use types::Json;
+
+    use super::{Page, Surroundings, file_back, read_file, walk};
+
+    type Heard = Arc<Mutex<Vec<String>>>;
+
+    fn page() -> (Page, Heard) {
+        let heard = Heard::default();
+        let lines = heard.clone();
+        let around = Surroundings {
+            steady: Arc::new(|| 5.0),
+            date: Arc::new(|| 1.8e12),
+            ahead: Arc::new(|_| -300),
+            console: Arc::new(move |how, line| lines.lock().unwrap_or_else(PoisonError::into_inner).push(format!("{how}: {line}"))),
+        };
+        (Page::new(Arc::new(Memory::new(|| 1.8e12)), around), heard)
+    }
+
+    fn asked(page: &mut Page, call: &str) -> Result<String, String> {
+        page.call(call.as_bytes())
+    }
+
+    #[test]
+    fn every_plugin_yaml_is_understood_and_the_plugins_start() -> Result<(), String> {
+        let (mut page, heard) = page();
+        asked(&mut page, r#"["start", "a test", false]"#)?;
+        let step = Json::parse(&asked(&mut page, r#"["step"]"#)?)?;
+        let view = Json::parse(step.get("view").and_then(Json::text).ok_or("no view")?)?;
+        let names: Vec<_> = view.get("plugins").and_then(Json::list).ok_or("no plugins")?.iter().filter_map(|one| one.get("name").and_then(Json::text)).collect();
+        assert_eq!(names, ["debugger", "market_analyzer", "party_quester", "progression_tracker"]);
+        let heard = heard.lock().unwrap_or_else(PoisonError::into_inner).join("\n");
+        assert!(!heard.contains("error:"), "{heard}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_call_at_the_wrong_time_or_an_unknown_one_says_why() {
+        let (mut page, _) = page();
+        assert_eq!(asked(&mut page, r#"["step"]"#), Err("LeafPeek has not been started".to_owned()));
+        assert_eq!(page.picture(&[0; 4], 1, 1), Err("LeafPeek has not been started".to_owned()));
+        assert!(asked(&mut page, "[").is_err() && asked(&mut page, "[]").is_err() && asked(&mut page, r#"["start"]"#).is_err());
+        assert_eq!(asked(&mut page, r#"["start", "a test", true]"#), Ok(String::new()));
+        assert_eq!(asked(&mut page, r#"["start", "a test", true]"#), Err("LeafPeek was started before".to_owned()));
+        assert_eq!(asked(&mut page, r#"["fly"]"#), Err("LeafPeek knows no call \"fly\"".to_owned()));
+        assert_eq!(asked(&mut page, r#"["hand", "nobody", "1"]"#), Ok("false".to_owned()));
+        assert_eq!(asked(&mut page, r#"["showable"]"#), Ok("null".to_owned()));
+    }
+
+    #[test]
+    fn a_file_comes_back_as_it_was() {
+        let files = Memory::new(|| 7.0);
+        assert_eq!(file_back(&files, b"settings/core.yamla: 1", "settings/core.yaml".len()), Ok(()));
+        assert_eq!(walk(&files), r#"[{"path": "settings/core.yaml", "size": 4, "changed": 7.0}]"#);
+        assert_eq!(read_file(&files, "settings/core.yaml"), Ok(b"a: 1".to_vec()));
+        assert!(read_file(&files, "none").is_err() && file_back(&files, b"ab", 3).is_err());
+    }
+}
