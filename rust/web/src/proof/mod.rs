@@ -4,10 +4,10 @@
 //! A line of the book is `{"function": <name>, "arguments": {…}, "answer": …}`.
 
 mod arrays;
+pub mod arrays;
 mod descriptions;
 mod inventory;
 mod player_shop;
-pub mod arrays;
 pub mod screens;
 mod tracker;
 
