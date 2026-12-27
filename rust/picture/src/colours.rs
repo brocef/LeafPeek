@@ -164,8 +164,13 @@ pub fn in_inks(area: View<'_>, inks: &[Ink], sender: Option<Weights>) -> Pixels 
 }
 
 /// How bright a pixel is, from 0 to 255, by the weights that a browser's video uses (BT.709), in 64 bits. Python: `brightness`, for one pixel.
-pub fn brightness([blue, green, red]: [u8; 3]) -> f64 {
-    0.0722 * f64::from(blue) + 0.7152 * f64::from(green) + 0.2126 * f64::from(red)
+pub fn brightness(pixel: [u8; 3]) -> f64 {
+    brightness_between(pixel.map(f64::from))
+}
+
+/// `brightness` of a colour that can lie between two of a pixel's, such as the middle of several.
+pub fn brightness_between([blue, green, red]: [f64; 3]) -> f64 {
+    0.0722 * blue + 0.7152 * green + 0.2126 * red
 }
 
 /// Brightness and the two values of colour that video has, from blue, green and red (BT.709).

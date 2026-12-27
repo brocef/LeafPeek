@@ -8,6 +8,7 @@ mod arrays;
 use std::cell::Cell;
 
 use picture::{Area, Bits, Grid, LetterSet, Pixels, Shape, colours};
+use reader::analysis::PANELS;
 use reader::panels::{Context, PanelPlace};
 use reader::tables::item_pictures::{EMPTY, Fingerprint};
 use reader::tables::items::{self, Category};
@@ -199,6 +200,12 @@ fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, Strin
                     proof::Part::Text(text) => json!(text),
                 })
                 .collect())
+        }
+        "read_area" => {
+            let (name, pixels) = (given.get("reader", |value| value.as_str().map(str::to_owned))?, given.pixels::<3>("pixels")?);
+            let reader = PANELS.iter().flat_map(|panel| panel.readers()).find(|reader| reader.name() == name).ok_or("Rust has no such reader")?;
+            let found = with_context(&pixels, given.truth("browser")?, |context| reader.read(pixels.view(), context)).map_err(|fault| format!("{fault:?}"))?;
+            Ok(Value::Object(reader.produces().iter().zip(found).map(|(name, reading)| ((*name).to_owned(), json!(reading))).collect()))
         }
         "hands" => {
             let pixels = given.pixels::<3>("pixels")?;

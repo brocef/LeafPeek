@@ -63,6 +63,12 @@ def _parts(value: Any) -> Iterator[float | str]:
             yield from _parts(one)
 
 
+def read_area(reader: str, pixels: np.ndarray, browser: bool) -> dict[str, Any]:
+    """What one reader of the status bar or the shop gives for a cut-out of its area."""
+    its = next(one for one in (*status_bar.EXTENSION.readers, *shop.EXTENSION.readers) if one.name == reader)
+    return {name: {"value": reading.value, "reason": reading.reason} for name, reading in _read(its.read, browser, pixels).items()}
+
+
 def _read(function: Callable[..., Any], browser: bool, *given: Any) -> Any:
     """What a reader's own function gives for a part of the game's own picture, or of a browser's."""
     with extend._reading_as(browser, "crossover"):
@@ -80,6 +86,7 @@ ASKED: dict[str, Callable[..., Any]] = {
     "spread": analysis._spread,
     "drawn_badge": status_bar.drawn_badge,
     "constant": constant,
+    "read_area": read_area,
     "hands": lambda pixels, browser: [list(one) for one in _read(pointer.search, browser, pixels)],
     "count": lambda slot, browser: _read(slots.count, browser, slot),
     "shadow": lambda pixels, colour, within: slots.shadow(pixels, tuple(colour), within),
@@ -148,6 +155,9 @@ def _doubles() -> Iterator[Case]:
         for down, across in analysis.STARTS:
             for top, left in ((0, 0), (12, 9), (40, 70)):
                 yield "spread", f"{name} {top} {left} {down} {across}", {"pixels": pixels, "top": top, "left": left, "down": down, "across": across}
+    tall, wide = _random(9, 70, 24, 3), _random(10, 2, 1128, 3)  # taller and wider than the place that is measured
+    for name, pixels in (("tall", tall), ("wide", wide)):
+        yield "spread", name, {"pixels": pixels, "top": 0, "left": 0, "down": 0, "across": 0}
 
 
 def scales() -> list[float]:
@@ -408,6 +418,66 @@ def _slots() -> Iterator[Case]:
                 yield "in_plain_view", f"{part.shape[0]} {part.shape[1]} {x} {y} {browser} {left}", {"pixels": part, "browser": browser, "x": x, "y": y, "left": left}
 
 
+def _bar_texts() -> Iterator[Case]:
+    """Single areas of the status bar: their text a column or two beside its place, begun late as when something with the bar's colour covers its first
+    letters, and with ink, tiles or a background exactly at the limits."""
+    import answer_pictures as made  # it needs the tests' folder
+
+    def area(name: str, text: str) -> np.ndarray:
+        with extend._reading_as(False, "crossover"):
+            strip = np.full((40, 1024, 3), 90, np.uint8)
+            made.bar(strip, "level-41", **({} if name == "level" else {name: text}))
+        spec, (left, top) = status_bar.StatusBar.areas[name], status_bar.expected_place(strip.shape)
+        return strip[top + spec.y:top + spec.y + spec.height, left + spec.x:left + spec.x + spec.width].copy()
+
+    for name, reader, text in (("exp", "exp_text", "1,234[12.34%]"), ("hp", "hp_text", "[1234/5678]"), ("mp", "mp_text", "[56/789]"), ("name", "name_text", "Snow12"), ("job", "job_text", "Bandit")):
+        own, plain = area(name, text), area(name, "[1]" if name in ("hp", "mp") else "1" if name == "exp" else "a")
+        ground = np.repeat(plain[:, 60:61], own.shape[1], 1)  # the bar with nothing on it
+        for beside in range(-3, 4):
+            moved = ground.copy()
+            its = slice(max(0, beside), own.shape[1] + min(0, beside))
+            moved[:, its] = own[:, slice(its.start - beside, its.stop - beside)]
+            for browser in (False, True):
+                yield "read_area", f"{name} {beside} columns beside its place {browser}", {"reader": reader, "pixels": moved, "browser": browser}
+        for covered in range(2, 34, 1 if name == "exp" else 3):
+            pixels = own.copy()
+            pixels[:, :covered] = ground[:, :covered]
+            yield "read_area", f"{name} covered to column {covered}", {"reader": reader, "pixels": pixels, "browser": False}
+        for grey in (139, 140, 141, 170, 171, 172):
+            pixels = own.copy()
+            pixels[(own == 255).all(-1)] = grey
+            yield "read_area", f"{name} with ink of {grey}", {"reader": reader, "pixels": pixels, "browser": False}
+    for name, text in (("name", "Snow12"), ("job", "Bandit")):
+        own = area(name, text)
+        for by in (3, 4, 5):
+            for where in ((5, 0), (5, 100), (0, 127)):
+                pixels = own.copy()
+                pixels[where] = pixels[where].astype(np.int16) + by
+                for browser in (False, True):
+                    yield "read_area", f"{name} {by} brighter at {where[0]} {where[1]} {browser}", {"reader": f"{name}_text", "pixels": pixels, "browser": browser}
+        ink = (own == 255).all(-1)
+        last = int(np.flatnonzero(ink.any(0))[-1])
+        for column in (0, 1, 2, *range(last + 1, last + 6)):  # a tint of a brightness that is the bar's, nearer to and farther from the letters
+            for tint in (2, 3, 4):
+                pixels = own.copy()
+                pixels[5, column] = pixels[5, column].astype(np.int16) + (-tint, 0, 0)
+                yield "read_area", f"{name} {tint} less blue at {column}", {"reader": f"{name}_text", "pixels": pixels, "browser": True}
+        for share in (0.78, 0.8, 0.82, 1.08, 1.1, 1.12):
+            pixels = np.where(ink[..., None], own, np.rint(own * share)).astype(np.uint8)
+            yield "read_area", f"{name} {share} as bright", {"reader": f"{name}_text", "pixels": pixels, "browser": False}
+    own = area("level", "")
+    white = own.min(-1) > status_bar.WHITE
+    for grey in (170, 171, 214, 215, 216):
+        for red in (0, grey):  # white by its lowest colour, or by its brightness alone
+            pixels = own.copy()
+            pixels[white] = (red, grey, grey)
+            yield "read_area", f"level with digits of {red} {grey}", {"reader": "level_badge", "pixels": pixels, "browser": False}
+    for grey in (89, 90, 91):
+        pixels = own.copy()
+        pixels[~white & (brightness(own) > status_bar.TILE)] = grey
+        yield "read_area", f"level with tiles of {grey}", {"reader": "level_badge", "pixels": pixels, "browser": False}
+
+
 def _constants() -> Iterator[Case]:
     for module, names in CONSTANTS.items():
         for name in names.split():
@@ -415,5 +485,5 @@ def _constants() -> Iterator[Case]:
 
 
 def cases() -> Iterator[Case]:
-    for some in (_hands, _slots, _constants, _names, _exactly_doubled, _grey, _halving, _doubles, _sizes, _smooth, _matching, _numbers, _colours):
+    for some in (_hands, _slots, _bar_texts, _constants, _names, _exactly_doubled, _grey, _halving, _doubles, _sizes, _smooth, _matching, _numbers, _colours):
         yield from some()
