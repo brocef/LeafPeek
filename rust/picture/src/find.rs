@@ -81,6 +81,9 @@ impl Finder {
     }
 
     /// Every place where the picture appears exactly, from top to bottom and in a row from left to right. Python: `Finder.places`.
+    ///
+    /// Python misses places where there are exactly four to try, one below the other: OpenCV then takes the number that it compares with for four
+    /// numbers, one for each place. No picture of the game is so little larger than what is looked for, and that fault is not repeated here.
     pub fn places(&self, pixels: View<'_>) -> Vec<Place> {
         let mut places = self.candidates(pixels, [0; 3], usize::MAX).unwrap_or_default();
         places.retain(|&place| self.off(pixels, place).all(|off| off == 0));

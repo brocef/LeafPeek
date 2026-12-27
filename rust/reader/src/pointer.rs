@@ -244,7 +244,7 @@ fn searched_near(area: View) -> Vec<Placed> {
     for (number, form) in forms.all.iter().enumerate().filter(|(_, form)| !form.covered) {
         let outline = Test { mask: &black, held: &black_held, shape: &form.outline, share: OUTLINE_SHARE, least: 0 };
         let its_own = Test { mask: &own, held: &own_held, shape: &form.own, share: HAND_SHARE, least: HAND_SEEN };
-        for Counted { row, column, counts: [_, its_own] } in places_holding([outline, its_own]) {
+        for Counted { row, column, counts: [its_own, _] } in places_holding([its_own, outline]) {
             let every = form.every.inside(size, row, column);
             let enough = HAND_SHARE * f64::from(every) - 0.5;
             let roughly = its_own + rough.0.count(&form.outline, row, column) + rough.1.count(&form.white, row, column);
