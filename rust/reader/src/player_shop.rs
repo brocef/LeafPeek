@@ -24,7 +24,7 @@ use crate::tables::templates;
 
 // Everything here is counted from the window's corner.
 /// The coin beside the mesos: its column and row.
-const COIN: (usize, usize) = (110, 132);
+pub(crate) const COIN: (usize, usize) = (110, 132);
 /// How many rows are visible, and how far apart they are.
 const ROWS: usize = 6;
 const PITCH: usize = 40;
@@ -66,11 +66,11 @@ const TEXT_GAP: usize = 7;
 /// A price line has letters up to this column at least.
 const PRICE_LEAST: usize = 76;
 /// The scroll bar between its arrows: its column, row, width and height; and the thumb's place at the bottom of the track.
-const TRACK: (usize, usize, usize, usize) = (204, 168, 25, 211);
+pub(crate) const TRACK: (usize, usize, usize, usize) = (204, 168, 25, 211);
 const SCROLL_END: usize = TRACK.3 - 25;
 /// The tops of its upper and its lower arrow, and their height.
-const ARROWS: (usize, usize) = (154, 380);
-const ARROW: usize = 13;
+pub(crate) const ARROWS: (usize, usize) = (154, 380);
+pub(crate) const ARROW: usize = 13;
 /// A row's ink and background.
 type Colours = ([u8; 3], [u8; 3]);
 const FOR_SALE: Colours = ([0; 3], [227, 217, 205]);
