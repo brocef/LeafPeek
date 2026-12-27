@@ -247,6 +247,7 @@ name = "leafpeek-host"
 version = "0.4.0-dev"
 dependencies = [
  "leafpeek-files",
+ "leafpeek-plugin",
  "leafpeek-python",
  "leafpeek-system",
  "leafpeek-types",

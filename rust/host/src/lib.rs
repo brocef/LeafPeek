@@ -5,6 +5,7 @@
 pub mod collecting;
 pub mod core;
 pub mod data_folder;
+pub mod driven;
 pub mod given;
 pub mod held;
 pub mod plugins;
