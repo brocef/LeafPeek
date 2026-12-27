@@ -77,7 +77,12 @@ pub struct Code {
 
 impl Code {
     pub fn new(now: f64) -> io::Result<Self> {
-        Ok(Self { secret: random()?, used: AtomicBool::new(false), ends: now + CODE_LASTS })
+        random().map(|secret| Self::of(secret, now))
+    }
+
+    /// With bytes that are known already, for the comparison with Python.
+    pub fn of(secret: Secret, now: f64) -> Self {
+        Self { secret, used: AtomicBool::new(false), ends: now + CODE_LASTS }
     }
 
     pub fn over(&self, now: f64) -> bool {

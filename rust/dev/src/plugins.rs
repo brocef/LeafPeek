@@ -1,6 +1,7 @@
 //! Compares the host's settings, plugins and their processes with the book that Python wrote (`tools/answers_host_plugins.py`, which says what its lines
 //! hold).
 
+mod running;
 mod settings;
 
 use std::collections::{BTreeMap, HashMap};
@@ -56,6 +57,9 @@ fn answer(function: &str, given: &Json) -> Result<Json, String> {
         "excerpt" => settings::excerpt(given),
         "parse" => settings::parse(given),
         "file" => settings::file(given),
+        "manifests" => running::manifests(given),
+        "drawing" => running::drawing(given),
+        "plugins" => running::plugins(given),
         _ => Err("Rust does not know this function".to_string()),
     }
 }

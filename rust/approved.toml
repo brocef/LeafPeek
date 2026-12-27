@@ -20,10 +20,10 @@ tungstenite = "The overlay's connection with a page in the browser: reads and wr
 adler2 = "Brought by png: the checksum in a PNG's data"
 bitflags = "Brought by png: sets of flags"
 cfg-if = "Brought by png, through crc32fast: chooses code by system"
-crc32fast = "Brought by png: the checksum of a PNG's parts"
+crc32fast = "Brought by png: the checksum of a PNG's parts. LeafPeek's own code asks for it too where a browser sends pictures as differences"
 fdeflate = "Brought by png: unpacks and packs a PNG's data"
 flate2 = "Brought by png: packs a PNG's data"
-miniz_oxide = "Brought by png: unpacks and packs data. The answer books' packed arrays use it too, for developers only"
+miniz_oxide = "Brought by png: unpacks and packs data. The answer books' packed arrays use it too, and what checks a browser's picture before it is read"
 simd-adler32 = "Brought by png: the checksum in a PNG's data"
 zlib-rs = "Brought by png, through flate2: unpacks and packs data"
 # Brought by tungstenite
@@ -78,6 +78,7 @@ thiserror-impl = "Brought by thiserror: the part that writes the code"
 vcpkg = "Brought by rusqlite: finds an installed SQLite on Windows while building, which LeafPeek does not use"
 
 [network]
+"dev/src/server.rs" = "The comparison with Python: names the kind of address in a case, and opens no connection"
 "server/Cargo.toml" = "Names tungstenite for the overlay's connection with a page"
 "server/src/page_link.rs" = "The overlay's connection with a page in the browser on this computer: listens on 127.0.0.1 alone"
 "server/src/page_link/handshake.rs" = "Reads what a browser asks for before that connection stands"
@@ -85,3 +86,5 @@ vcpkg = "Brought by rusqlite: finds an installed SQLite on Windows while buildin
 "server/src/quiet_server.rs" = "The local page's server: listens on 127.0.0.1, or in the home network once the player turns that on"
 "server/src/sending.rs" = "Writes to those two within a time limit"
 "server/src/web_page.rs" = "Names the kinds of address that a request can come from; its connections are quiet_server.rs's"
+"server/tests/link.rs" = "The tests of the overlay's connection: a page of their own at 127.0.0.1"
+"server/tests/pages.rs" = "The tests of the page's server: requests of their own at 127.0.0.1"

@@ -32,6 +32,7 @@ sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent)]  # this tree's 
 
 import yaml  # noqa: E402
 
+import answers_host_running as plugins  # noqa: E402
 import leafpeek  # noqa: E402
 from leafpeek import platform  # noqa: E402
 from leafpeek.host import settings  # noqa: E402
@@ -159,16 +160,6 @@ class At(datetime.datetime):
         return datetime.datetime(2026, 12, 27, 17, 45, 0)
 
 
-@contextlib.contextmanager
-def put_in(where: Any, name: str, value: Any) -> Iterator[None]:
-    before = getattr(where, name)
-    setattr(where, name, value)
-    try:
-        yield
-    finally:
-        setattr(where, name, before)
-
-
 def file_steps(arguments: dict[str, Any]) -> Any:
     """What a settings file does, step by step, while other programs change it, hold it and refuse it. The steps are in `random_steps`."""
     declared = settings.declarations(yaml.safe_load(arguments["settings"]), "tester", core=True)[0]
@@ -218,8 +209,8 @@ def file_steps(arguments: dict[str, Any]) -> Any:
                 put(state["at_pause"].pop(0))
 
         moved = settings._move
-        with put_in(Path, "read_bytes", read), put_in(Path, "write_bytes", write), put_in(settings, "_move", move), put_in(settings, "datetime", At), put_in(settings.time, "sleep", pause), \
-                put_in(platform, "may_not_read", lambda path, last: state["refused"]):
+        with plugins.put_in(Path, "read_bytes", read), plugins.put_in(Path, "write_bytes", write), plugins.put_in(settings, "_move", move), plugins.put_in(settings, "datetime", At), plugins.put_in(settings.time, "sleep", pause), \
+                plugins.put_in(platform, "may_not_read", lambda path, last: state["refused"]):
             file = settings.File(path, "settings/one.yaml", "one", declared, replace, pause, turned_off_once=arguments["turned_off_once"])
             for step in arguments["steps"]:
                 what, given = step[0], step[1:]
@@ -249,7 +240,8 @@ def file_steps(arguments: dict[str, Any]) -> Any:
     return answers
 
 
-FUNCTIONS = {"yaml": yaml_round, "declarations": declared, "groups": grouped, "excerpt": excerpted, "parse": parsed, "file": file_steps}
+FUNCTIONS = {"yaml": yaml_round, "declarations": declared, "groups": grouped, "excerpt": excerpted, "parse": parsed, "file": file_steps,
+             "manifests": lambda arguments: plugins.manifests(arguments, of_content), "drawing": plugins.drawing, "plugins": plugins.running}
 
 
 # Made-up cases
@@ -402,7 +394,8 @@ def random_excerpt(chance: random.Random) -> Case:
 def random_cases(count: int, seed: int, kinds: list[str]) -> Iterator[Case]:
     chance = random.Random(seed)
     files = [path.read_text("utf-8") for path in [ROOT / "leafpeek" / "host" / "settings.yaml", ROOT / "leafpeek" / "reasons.yaml", *sorted((ROOT / "leafpeek" / "plugins").glob("*/plugin.yaml"))]]
-    ways = {"yaml": lambda: random_yaml(chance, files), "declared": lambda: random_declared(chance), "excerpt": lambda: random_excerpt(chance), "file": lambda: random_steps(chance)}
+    ways = {"yaml": lambda: random_yaml(chance, files), "declared": lambda: random_declared(chance), "excerpt": lambda: random_excerpt(chance), "file": lambda: random_steps(chance),
+            "manifests": lambda: plugins.random_manifests(chance), "drawing": lambda: plugins.random_drawing(chance), "plugins": lambda: plugins.random_running(chance)}
     for _ in range(count):
         yield ways[chance.choice(kinds)]()
 
@@ -414,7 +407,11 @@ def cases() -> Iterator[Case]:
 def lines(found: Iterable[Case]) -> Iterator[str]:
     yield json.dumps({"book": "host-plugins", "format": FORMAT, "leafpeek": leafpeek.__version__, "pyyaml": yaml.__version__}) + "\n"
     for function, case, arguments in found:
-        yield json.dumps({"function": function, "case": case, "arguments": arguments, "answer": FUNCTIONS[function](arguments)}, ensure_ascii=False, separators=(",", ":")) + "\n"
+        whole = {"function": function, "case": case, "arguments": arguments, "answer": FUNCTIONS[function](arguments)}
+        line = json.dumps(whole, ensure_ascii=False, separators=(",", ":"))
+        if any("\ud800" <= letter <= "\udfff" for letter in line):  # half letters cannot be written as they are
+            line = json.dumps(whole, separators=(",", ":"))
+        yield line + "\n"
 
 
 def main() -> int:
@@ -423,7 +420,7 @@ def main() -> int:
     parser.add_argument("count", type=int, nargs="?", default=10_000)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--to", type=Path)
-    parser.add_argument("--kinds", default="yaml,declared,excerpt,file")
+    parser.add_argument("--kinds", default="yaml,declared,excerpt,file,manifests,drawing,plugins")
     given = parser.parse_args()
     if given.what == "random":
         if given.to is None:

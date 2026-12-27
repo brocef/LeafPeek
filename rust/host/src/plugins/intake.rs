@@ -107,7 +107,7 @@ impl Intake {
 
     /// The host has stepped, at `now` on its clock: renews the limits, unless the work since the last renewal took more than `MOST_SHARE` of the time
     /// since then; a later step renews them then. It never waits.
-    pub(super) fn stepped(&self, now: f64) {
+    pub fn stepped(&self, now: f64) {
         self.change(|shared| {
             if shared.renewed_at.is_none_or(|before| shared.work <= MOST_SHARE * (now - before)) {
                 (shared.checks_left, shared.lines_left, shared.bytes_left) = (MOST_CHECKS, MOST_LINES, LONGEST as i64);
