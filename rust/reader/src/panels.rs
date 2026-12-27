@@ -96,10 +96,102 @@ pub trait Panel: Sync {
     fn checks(&self) -> &'static [Check] {
         &[]
     }
+
+    /// The values that are accepted together, with the rules that compare pictures with each other. A value of `checks` stands here too.
+    fn groups(&self) -> &'static [&'static dyn Group] {
+        &[]
+    }
+
+    /// What is special about some of its values. One that is not named here is announced with an event at each change.
+    fn values(&self) -> &'static [ValueDefinition] {
+        &[]
+    }
+
+    /// Where the panel can be in a picture that is black where nothing was sent, when `locate` found it at `found`. Only for a panel whose place
+    /// `locate` tells by black parts of the picture. Follows `PanelDefinition._in_a_part`.
+    fn in_a_part(&self, _context: &Context, found: PanelPlace) -> Vec<PanelPlace> {
+        vec![found]
+    }
+}
+
+/// How changes of one value are accepted. Follows `ValueDefinition` in `leafpeek/extend.py`, but for its two rules on held changes: no value of
+/// LeafPeek's own has them, so a value that stands alone is accepted as soon as it is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ValueDefinition {
+    pub name: &'static str,
+    /// It tells characters apart. Only the first value marked so counts.
+    pub identity: bool,
+    /// It changes many times a minute.
+    pub frequent: bool,
+    /// Its changes are events; otherwise only helpers and snapshots see it.
+    pub announced: bool,
+}
+
+impl ValueDefinition {
+    pub const fn usual(name: &'static str) -> Self {
+        Self { name, identity: false, frequent: false, announced: true }
+    }
+
+    /// One whose changes are no events.
+    pub const fn quiet(name: &'static str) -> Self {
+        Self { announced: false, ..Self::usual(name) }
+    }
+}
+
+/// What a later reading says of a change that waits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Resolved {
+    Confirm,
+    /// The old values were read again.
+    Back,
+    Undecided,
+}
+
+/// Values of one picture that are accepted together, and how they are compared with those accepted before. All values are given in the order of
+/// `values`; None is one that is not known. Follows `GroupCheck` in `leafpeek/extend.py`, but for `agrees`, which is a `Check`.
+pub trait Group: Sync {
+    fn values(&self) -> &'static [&'static str];
+
+    /// They change many times a minute.
+    fn frequent(&self) -> bool {
+        false
+    }
+
+    /// Whether a change must wait for a later reading.
+    fn is_unusual(&self, _old: &[Option<Value>], _new: &[Option<Value>]) -> bool {
+        false
+    }
+
+    /// Confirms a held change that is read again, and drops it when the old values are.
+    fn resolve(&self, old: &[Option<Value>], held: &[Option<Value>], later: &[Option<Value>]) -> Resolved {
+        if later == held {
+            Resolved::Confirm
+        } else if later == old {
+            Resolved::Back
+        } else {
+            Resolved::Undecided
+        }
+    }
+
+    /// All the values, worked out from the accepted ones and those that were read, when some were not. None when that is not certain enough. `old` is
+    /// None when nothing of the group is accepted yet. A value in the answer may be None when it is not known; it is then left out of what programs see.
+    fn complete(&self, _old: Option<&[Option<Value>]>, _read: &[Option<Value>]) -> Option<Vec<Option<Value>>> {
+        None
+    }
+
+    /// Whether this may be a different character.
+    fn identity_signal(&self, _old: &[Option<Value>], _new: &[Option<Value>]) -> bool {
+        false
+    }
+
+    /// Whether this looks like the same character, or None when the values do not tell.
+    fn continuity(&self, _old: &[Option<Value>], _new: &[Option<Value>]) -> Option<bool> {
+        None
+    }
 }
 
 /// Values of one picture that must agree. When they do not, all of them get the reason `disagree`. It is asked only when all of them were read.
-/// Follows `GroupCheck.agrees` in `leafpeek/extend.py`; the rest of that class compares pictures with each other, which is no part of the analysis.
+/// Follows `GroupCheck.agrees` in `leafpeek/extend.py`; the rest of that class compares pictures with each other, which is `Group`.
 pub struct Check {
     pub values: &'static [&'static str],
     /// The values come in the order of `values`.
