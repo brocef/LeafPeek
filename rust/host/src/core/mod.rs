@@ -23,7 +23,7 @@ use crate::data_folder;
 use crate::given::{Clock, Hide, Level, Log, Pause, PluginLog, say};
 use crate::held::{self, Problem, Shelf};
 use crate::plugins::{self, Events, Manifest, News, PANELS, Plugins, Running, Starts};
-use crate::settings::{self, Changed, File, SETTLED, Setting, TURNED_OFF_ONCE, Value};
+use crate::settings::{self, Changed, File, Group, SETTLED, Setting, TURNED_OFF_ONCE, Value};
 
 pub use crate::plugins::CORE;
 
@@ -258,8 +258,8 @@ impl Host {
         if let Some(Json::Whole(rate)) = core.value(RATE_SETTING).map(as_json) {
             engine.set_rate(rate);
         }
-        let groups = |owner: &str| manifests.iter().find(|one| one.name == owner).map(|one| one.groups.iter().map(|group| group.name.clone()).collect()).unwrap_or_default();
-        let owned: BTreeMap<String, Owned> = files.iter().map(|(owner, file)| (owner.clone(), Owned::of(owner, file, &groups(owner)))).collect();
+        let groups = |owner: &str| manifests.iter().find(|one| one.name == owner).map(|one| one.groups.as_slice()).unwrap_or_default();
+        let owned: BTreeMap<String, Owned> = files.iter().map(|(owner, file)| (owner.clone(), Owned::of(owner, file, groups(owner)))).collect();
         let owned = Arc::new(Mutex::new(owned));
         let (values, subscribed, logs, plugin_log) = (owned.clone(), engine.clone(), options.logs.clone(), options.plugin_log);
         let given = plugins::Given {
@@ -632,8 +632,8 @@ impl Host {
 
     /// Holds the present values of a file for every thread.
     fn take_over(&self, owner: &str, file: &File) {
-        let groups = self.plugin(owner).map(|plugin| plugin.manifest().groups.iter().map(|group| group.name.clone()).collect()).unwrap_or_default();
-        let found = Owned::of(owner, file, &groups);
+        let groups = self.plugin(owner).map(|plugin| plugin.manifest().groups.as_slice()).unwrap_or_default();
+        let found = Owned::of(owner, file, groups);
         locked(&self.owned).insert(owner.to_owned(), found);
     }
 
@@ -688,11 +688,11 @@ fn data_folder_problem(value: Option<&Value>, settings_folder: &Path, home: &Pat
 }
 
 impl Owned {
-    fn of(owner: &str, file: &File, groups: &[String]) -> Self {
+    fn of(owner: &str, file: &File, groups: &[Group]) -> Self {
         let names = if owner == CORE {
             vec!["text_size".to_owned(), "capture_delay".to_owned()]
         } else {
-            std::iter::once("shown".to_owned()).chain(groups.iter().map(|group| format!("show_{group}"))).collect()
+            std::iter::once("shown".to_owned()).chain(groups.iter().map(|group| format!("show_{}", group.name))).collect()
         };
         let mut earlier = Object::new();
         for name in names.into_iter().filter(|name| file.setting(name).is_none()) {
