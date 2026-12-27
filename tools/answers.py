@@ -32,6 +32,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent)]  # this tree's LeafPeek, and the tools beside this file
 
+import answer_functions  # noqa: E402
 import leafpeek  # noqa: E402
 from leafpeek.builtin import shop, status_bar  # noqa: E402
 from leafpeek.engine.analysis import ReadArea, UnreadPart, analyse, decided_start  # noqa: E402
@@ -72,6 +73,19 @@ def written(what: Any) -> Any:
     if isinstance(what, Set):
         return sorted((written(one) for one in what), key=json.dumps)
     raise TypeError(f"the books have no form for {type(what).__name__}")
+
+
+def read_back(what: Any) -> Any:
+    """What `written` wrote: numbers, texts, lists and arrays. An object stays one."""
+    if isinstance(what, list):
+        return [read_back(one) for one in what]
+    if not isinstance(what, dict):
+        return what
+    if what.keys() == {"f64"}:
+        return struct.unpack(">d", bytes.fromhex(what["f64"]))[0]
+    if what.keys() == {"array", "shape", "kind"}:
+        return np.frombuffer(base64.b64decode(what["array"]), f"<{what['kind']}").reshape(what["shape"]).copy()
+    return {key: read_back(value) for key, value in what.items()}
 
 
 def line(what: Mapping[str, Any]) -> str:
@@ -138,13 +152,11 @@ def made_lines() -> Iterator[str]:
 
 
 def functions_lines() -> Iterator[str]:
-    from answer_functions import cases  # beside this file
-
     yield head("functions")
     numbers: dict[str, int] = {}
-    for function, name, arguments, result in cases():
+    for function, name, arguments in answer_functions.cases():
         numbers[function] = numbers.get(function, 0) + 1
-        yield line({"function": function, "case": name or numbers[function], "arguments": written(arguments), "answer": written(result)})
+        yield line({"function": function, "case": name or numbers[function], "arguments": written(arguments), "answer": written(answer_functions.ASKED[function](**arguments))})
 
 
 def write(path: Path, lines: Iterable[str]) -> int:
@@ -193,13 +205,34 @@ def kept() -> None:
     print(f"kept: {count} answers from {len(jobs)} pictures")
 
 
-def check(name: str, lines: Iterable[str]) -> bool:
-    """Whether Python gives the book's answers now. The first line, which says the versions, is left out."""
-    old = (BOOKS / name).read_text(encoding="utf-8").splitlines(keepends=True)[1:]
-    new = list(lines)[1:]
-    differ = abs(len(old) - len(new)) + sum(one != other for one, other in zip(old, new))
-    print(f"{name}: {len(old)} answers, {differ} differ")
+def told(name: str, count: int, differ: int) -> bool:
+    print(f"{name}: {count} answers, {differ} differ")
     return not differ
+
+
+def lines_of(name: str) -> list[str]:
+    """The book's answers. Its first line, which says the versions, is left out."""
+    return (BOOKS / name).read_text(encoding="utf-8").splitlines(keepends=True)[1:]
+
+
+def functions_apart() -> list[str]:
+    """The cases of functions.jsonl to which this computer's Python gives another answer, each from the book's own arguments."""
+    found = []
+    for one in map(json.loads, lines_of("functions.jsonl")):
+        now = answer_functions.ASKED[one["function"]](**read_back(one["arguments"]))
+        if not answer_functions.same(one["function"], now, read_back(one["answer"])):
+            found.append(f"{one['function']} {one['case']}")
+    return found
+
+
+def check() -> bool:
+    """Whether Python gives the books' answers here."""
+    old, new = lines_of("made.jsonl"), list(made_lines())[1:]
+    made = told("made.jsonl", len(old), abs(len(old) - len(new)) + sum(one != other for one, other in zip(old, new)))
+    apart = functions_apart()
+    if apart:
+        print(*apart, sep="\n")
+    return told("functions.jsonl", len(lines_of("functions.jsonl")), len(apart)) and made
 
 
 def main() -> int:
@@ -216,7 +249,7 @@ def main() -> int:
     elif what == "kept":
         kept()
     else:
-        fine = check("made.jsonl", made_lines()) & check("functions.jsonl", functions_lines())
+        fine = check()
     print(f"{time.monotonic() - start:.0f} s")
     return 0 if fine else 1
 

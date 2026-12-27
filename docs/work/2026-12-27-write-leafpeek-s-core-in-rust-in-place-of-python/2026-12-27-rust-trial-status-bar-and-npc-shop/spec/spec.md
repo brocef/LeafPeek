@@ -57,7 +57,7 @@ The books are written on the PC. On 2026-12-27 the Mac's Python repeated them: a
 | `resized` | 1 of 255 |
 | `drawn_badge` | 3 of 255 |
 | `matched` | 0.00006 |
-| `correlated` | 0.00003 |
+| `correlated` | 0.000031 |
 | `blurred` | 0.00002 |
 
 - **`correlated`: the book's number, rounded, must be Rust's.** It counts fitting pixels, so the true answer is a whole number.
