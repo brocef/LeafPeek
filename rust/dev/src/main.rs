@@ -4,7 +4,6 @@ mod answers;
 mod book;
 mod cases;
 mod functions;
-mod ground;
 mod gzip;
 mod host;
 mod json_book;
@@ -98,6 +97,8 @@ fn run() -> Result<bool, String> {
         "functions" => functions::compare(one_file()?, given.show, given.first),
         "visits" => visits::compare(one_file()?, given.show, given.first),
         "server" => cases::compare(one_file()?, "server", server::answer, given.show, given.first),
+        "host" => host::compare(one_file()?, given.show, given.first),
+        "ground" => json_book::compare(one_file()?, "ground", &web::proof::ground::answer, given.show, given.first),
         "plugins" => plugins::compare(one_file()?, given.show, given.first),
         "mac" => mac::compare(one_file()?, given.show),
         "host" => json_book::compare(one_file()?, "host-loop", &host::answer, given.show, given.first),

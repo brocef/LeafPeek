@@ -5,6 +5,7 @@
 
 pub mod arrays;
 mod descriptions;
+pub mod ground;
 mod helpers;
 mod inventory;
 mod player_shop;
@@ -73,6 +74,9 @@ impl Compared {
 
 /// Works out a line of the book and compares. The error says what is wrong with the line itself.
 pub fn compare(line: &str) -> Result<Compared, String> {
+    if let Some(found) = compare_json(line) {
+        return found;
+    }
     let line: Value = serde_json::from_str(line).map_err(|error| error.to_string())?;
     let (Some(function), Some(arguments), Some(python)) = (line.get("function").and_then(Value::as_str), line.get("arguments").and_then(Value::as_object), line.get("answer"))
     else {
@@ -93,6 +97,24 @@ pub fn compare(line: &str) -> Result<Compared, String> {
         Err(_) => ("not asked", 0.0),
     };
     Ok(Compared { function: function.to_string(), verdict, off, answer })
+}
+
+/// A line of the book of what a plugin draws, whose answers are compared as text. None for a line of another book.
+fn compare_json(line: &str) -> Option<Result<Compared, String>> {
+    let quick = ground::FUNCTIONS.iter().find(|name| line.starts_with(&format!("{{\"function\":\"{name}\",\"case\"")))?;
+    let line = match types::Json::parse(line) {
+        Ok(line) => line,
+        Err(why) => return Some(Err(why)),
+    };
+    let (arguments, python) = (line.get("arguments")?, line.get("answer")?.written());
+    let answer = ground::answer(quick, arguments).map(|answer| answer.written());
+    let verdict = match &answer {
+        Ok(rust) if *rust == python => "equal",
+        Ok(_) => "different",
+        Err(_) => "not asked",
+    };
+    let off = if verdict == "different" { f64::INFINITY } else { 0.0 };
+    Some(Ok(Compared { function: (*quick).to_owned(), verdict, off, answer: answer.map(Value::String) }))
 }
 
 /// Whether each number of the book's array, rounded, is Rust's.

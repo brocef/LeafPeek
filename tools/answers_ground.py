@@ -29,8 +29,10 @@ import answers_ground_cases as made  # noqa: E402
 import leafpeek  # noqa: E402
 from leafpeek import overlay  # noqa: E402
 from leafpeek import plugin as kit  # noqa: E402
+from leafpeek.builtin import change_channel, descriptions, gain_messages, inventory, minimap, player_shop, shop  # noqa: E402
+from leafpeek.host import plugins as host_plugins  # noqa: E402
 from leafpeek.host import ui_parts  # noqa: E402
-from leafpeek.tables import icons  # noqa: E402
+from leafpeek.tables import icons, maps  # noqa: E402
 
 BOOK = ROOT / "rust" / "books" / "ground.jsonl"
 FORMAT = 1
@@ -202,12 +204,34 @@ def set_aside(files: dict[str, str], path: str, companions: list[str]) -> dict[s
         return found | {"files": {one.name: one.read_text(encoding="utf-8") if one.is_file() else None for one in sorted(Path(folder).iterdir())}}
 
 
-ASKED = {one.__name__: one for one in (check_panel, with_texts, check_shape, check_explains, read, numbers, times, plugin, same_name, set_aside)}
+VALUES = (inventory, player_shop, shop, descriptions, gain_messages, minimap, maps, change_channel)  # where the readers' values are
+
+
+def value(kind: str, given: Any) -> Any:
+    """A reader's value as a plugin gets it (`leafpeek.host.plugins.plain`). It is made anew from `{"make": <its class>, <field>: …}`; Rust makes its own from Python's JSON, and must write
+    the same again: every field by its name, and in its place."""
+    def of(recipe: Any) -> Any:
+        if isinstance(recipe, list):
+            return tuple(map(of, recipe))
+        if not isinstance(recipe, dict):
+            return recipe
+        fields = {name: of(one) for name, one in recipe.items() if name != "make"}
+        return next(getattr(where, recipe["make"]) for where in VALUES if hasattr(where, recipe["make"]))(**fields)
+
+    return host_plugins.plain(of(given))
+
+
+ASKED = {one.__name__: one for one in (check_panel, with_texts, check_shape, check_explains, read, numbers, times, plugin, same_name, set_aside)} | {"value": lambda kind, json: json}  # its cases have Python's JSON already (`with_values`)
+
+
+def with_values(given: Iterator[Case]) -> Iterator[Case]:
+    for function, name, arguments in given:
+        yield function, name, {"kind": arguments["kind"], "json": value(**arguments)} if function == "value" else arguments
 
 
 def lines(given: Iterator[Case]) -> Iterator[str]:
     yield line({"book": "ground", "format": FORMAT, "leafpeek": leafpeek.__version__})
-    for function, name, arguments in given:
+    for function, name, arguments in with_values(given):
         yield line({"function": function, "case": name, "arguments": arguments, "answer": ASKED[function](**copy.deepcopy(arguments))})
 
 

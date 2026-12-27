@@ -345,6 +345,35 @@ def kit_cases() -> Iterator[Case]:
                 yield "set_aside", f"{path} {list(there)} {companions}", {"files": files | there, "path": path, "companions": companions}
 
 
+def values() -> Iterator[Case]:
+    """Each kind of value that a reader gives, with something in every field and with as little as it can have."""
+    stat = [make("Stat", name="Weapon Attack", total=5, added=-2), make("Stat", name="STR", total=1)]
+    equipment = make("Equipment", type="One-Handed Sword", attack_speed="Fast", requirements=[["level", 10], ["str", 0]], jobs=["warrior", "thief"], stats=stat, enhancements=7)
+    place = [1, -2, 3, 4]
+    row = make("PlayerShopRow", name="Red Potion", id=2000000, category="use", count=3, per_bundle=100, price=5, sold=False, place=place)
+    item = make("ShopItem", name="Leaf", price=5, count=2, id=4000011, place=place)
+    of = {
+        "Inventory": [make("Inventory", tab="use", slots=[make("Slot"), make("Slot", name="Leaf", count=3, id=4000011, place=place), make("Slot", empty=True), make("Slot", covered=True, could_be=["Blue Potion", "Red Potion"]),
+                                                         make("Slot", covered=False)], mesos=5678), make("Inventory", tab=None, slots=[], mesos=None)],
+        "PlayerShop": [make("PlayerShop", title="t é", seller="s", rows=[row, None, row | {"id": None, "category": None, "place": None, "sold": True}], first_row_visible=True, last_row_visible=False, scroll_position=9,
+                            covered=[None, True, False], price_end_covered=[True, False, False], text_in_view=[False, True, True], own_open=True), make("PlayerShop", title=None, seller=None, rows=[])],
+        "Shop": [make("Shop", stock=[item, None], own=[make("ShopItem", name="Apple", price=1)], own_tab="etc", buy_back=False, mesos=7, covered=[None, True, False]),
+                 make("Shop", stock=[], own=[], own_tab=None, buy_back=None, mesos=None)],
+        "Descriptions": [[make("Description", name="Sword", improved=3, gender="M", id=1302000, equipment=equipment, place=place, at_edge=True), make("Description", name="Leaf", gender="F",
+                          equipment=equipment | {"attack_speed": None, "requirements": [], "jobs": [], "stats": []}), make("Description", name="x")], []],
+        "EquipmentNumbers": [[make("EquipmentNumbers", stats=stat, enhancements=7, type="Cape", name="Cape", improved=1, gender="F", place=place, at_edge=True, mouse=[-5, 6]),
+                              make("EquipmentNumbers", stats=None, enhancements=None, type=None, name=None, improved=None, gender=None, place=place, at_edge=False)]],
+        "Gains": [[make("GainLine", kind="exp", amount=5), None, make("GainLine", kind="party_exp", amount=0, strength=0.25), make("GainLine", kind="mesos", amount=7, strength=0.1),
+                   make("GainLine", kind="item", amount=2, item="Leaf", category="Etc", strength=0.0, drawn=True)]],
+        "Map": [make("Map", id=100000000, name="Henesys", street="Victoria Road", region="Victoria Island", town=True)],
+        "MapTitle": [make("MapTitle", street="a", name="b", ids=[1, 2])],
+        "ChannelWindow": [make("ChannelWindow", server="Windia", channel=20)],
+    }
+    for kind, all_of in of.items():
+        for number, one in enumerate(all_of):
+            yield "value", f"{kind} {number}", {"kind": kind, "given": one}
+
+
 def cases() -> Iterator[Case]:
     yield from of_messages()
     for case in shared("display")["cases"]:
@@ -353,6 +382,7 @@ def cases() -> Iterator[Case]:
     yield from with_odd()
     yield from formats()
     yield from kit_cases()
+    yield from values()
 
 
 # -------------------------------------------------------------------------------------------------------------------------------------- the random ones
