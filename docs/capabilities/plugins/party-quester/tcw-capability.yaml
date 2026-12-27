@@ -1,0 +1,23 @@
+tcw-version: 4.4.2
+name: See how many of a party quest's items I hold
+Status: Partial
+Gaps: Off until turned on, since the party's counts are still to come. Never tried
+  in play; no picture of Kerning City's quest exists, so its maps' titles, the tab
+  and the look of its items rest on the game's data. Coupon and Pass do not come with
+  a picture, so they are named only where leafpeek run has learned them, and are typed
+  elsewhere. From a browser only with the interface at double size; else the numbers
+  are typed. Two stacks that are never in sight together are not added. Sorting among
+  items that LeafPeek does not know is not noticed. A look-alike that was never in
+  sight and comes to lie at the item's place while the inventory is closed is counted
+  as the item. Two that change places are not noticed when they have the same number,
+  when they change back before the number read at the item's new place, when the item
+  is dragged on from a slot that has not read since the tab was opened, or when the
+  look-alike does not read though the mouse does not hide it. While the mouse hides
+  any slot of the tab a new number is not shown, and while a look-alike stays covered,
+  as by another window, the card asks to move the mouse away though that does not
+  help; typing works. One picture in which the inventory's title is covered, as it
+  may be while the window is dragged, counts as closing it, so with a look-alike in
+  the tab the player has to point again.
+Feature: leafpeek.taxonomy/party-quest-count
+Subject:
+- leafpeek.taxonomy/party-quest

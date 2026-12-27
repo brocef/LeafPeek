@@ -41,7 +41,7 @@ VALUES = {
                                  "sold": OWN, "place": OWN}},
         "first_row_visible": OWN, "last_row_visible": OWN, "scroll_position": OWN, "covered": OWN, "price_end_covered": OWN, "text_in_view": OWN,
         "own_open": OWN}},
-    "inventory": {Inventory: {"tab": OWN, "mesos": OWN, "slots": {Slot: {"name": OWN, "count": OWN, "id": OWN, "empty": OWN,
+    "inventory": {Inventory: {"tab": OWN, "mesos": OWN, "slots": {Slot: {"name": OWN, "count": OWN, "id": OWN, "empty": OWN, "could_be": OWN,
                                                                           "place": OWN, "covered": OWN}}}},
     "inventory_part": OWN,
     "descriptions": {Description: {

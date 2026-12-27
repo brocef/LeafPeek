@@ -72,6 +72,7 @@ def test_what_a_picture_of_the_game_covers_is_full_black_and_the_rest_is_kept(na
 
 def test_a_picture_of_the_game_says_which_recording_is_missing(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("LEAFPEEK_DATA", str(tmp_path))
+    monkeypatch.setenv("TZ", "UTC")  # as the tool sets it, so that it is taken back after the test
     monkeypatch.setattr(sys, "argv", ["readme_pictures.py", "overlay", "--to", str(tmp_path / "to")])
     with pytest.raises(SystemExit) as end:
         made.main()

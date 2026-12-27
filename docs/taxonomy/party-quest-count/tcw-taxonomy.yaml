@@ -1,0 +1,7 @@
+tcw-version: 4.4.2
+name: Party quest count
+kind: Feature
+relatesTo: []
+vocabulary:
+- leafpeek.taxonomy/party-quest
+- leafpeek.taxonomy/panel

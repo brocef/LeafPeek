@@ -1,4 +1,4 @@
-"""LeafPeek's three plugins as programs or in the host's own Python, given one step at a time, so that the two can be compared.
+"""LeafPeek's four plugins as programs or in the host's own Python, given one step at a time, so that the two can be compared.
 
 Used by tests/test_same_drawings.py with a made-up sequence, and by hand with the states read from kept pictures. The caller moves the
 wall clock (tests/moved_clock) before each step, and both ways see the same."""
@@ -21,7 +21,7 @@ class Way:
     def __init__(self, folder: Path, run: type[bridge._Process] | None) -> None:
         self.folder, self._now = Path(folder), 0.0
         manifests = bridge.find([Path(leafpeek.__file__).parent / "plugins"])
-        self.settings = {m.name: {"started": True, **{s.name: s.default for s in declared.declarations(m.settings, m.name)[0]}} for m in manifests}  # all three, also the one that is off at first
+        self.settings = {m.name: {"started": True, **{s.name: s.default for s in declared.declarations(m.settings, m.name)[0]}} for m in manifests}  # all four, also those that are off at first
         self._events = Subscriptions()
         self.plugins = bridge.Plugins(manifests, self.folder, self._events.subscribe, self.settings.__getitem__, logs=self.folder / "logs" / "plugins", run=run)
         self.by_name = {p.manifest.name: p for p in self.plugins.all}

@@ -283,6 +283,13 @@ def has_picture(fingerprint: str) -> bool:
     return fingerprint in _pictures()
 
 
+@cache
+def picture_known(name: str) -> bool:
+    """Whether a picture that comes with LeafPeek is this item's, also when other items have the same one."""
+    from leafpeek.tables import icons  # it imports this table
+    return any(n is not None and (straight(n) == straight(name) or icons.same_picture(n, name)) for n in _pictures().values())
+
+
 # Naming an item in a browser's picture, whose colours are near the game's, never exact (docs/items.md). Measured on Chrome's
 # pictures of a doubled interface, halved, where each doubled pixel of the game fills one of the picture's 2 x 2 blocks of colour: an
 # item's own picture differs in at most 13 pixels by more than 32 (a thin dagger's in 20), any other in at least 21 more. In a share that
@@ -396,9 +403,15 @@ def _clearly_nearest(off: list[np.ndarray], same: int, sets: list[Compared]) -> 
     every = np.concatenate(off)
     if len(every) < 2:
         return None
-    first, second = np.argsort(every, kind="stable")[:2]
-    if every[first] > same or every[second] - every[first] < GAP:
+    order = np.argsort(every, kind="stable")
+    first, second = order[:2]
+    if every[first] > same:
         return None
+    if every[second] - every[first] < GAP:  # one item can have several pictures, each at another place in the slot: they leave it in no doubt
+        known = [pictured(f) for fingerprints, _, _ in sets for f in fingerprints]
+        others = [n for n in order[1:] if known[first] is None or known[n] != known[first]]
+        if others and every[others[0]] - every[first] < GAP:
+            return None
     for fingerprints, pictures, _ in sets:
         if first < len(fingerprints):
             return fingerprints[first], pictures[first]

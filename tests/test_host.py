@@ -862,7 +862,7 @@ def test_the_view_holds_areas_the_minimap_s_right_edge_and_notices_with_tones(tm
                                {"text": "settings/core.yaml: font_set applies when LeafPeek next starts", "tone": "info"}]
     assert "the game's window is covered" in view["notice"] and "a problem" in view["notice"] and "next starts" in view["notice"]
     assert {p["name"]: p["short_title"] for p in view["plugins"]} == {"progression_tracker": "Tracker", "market_analyzer": "Market",
-                                                                        "debugger": "Debugger"}
+                                                                        "debugger": "Debugger", "party_quester": "Party"}
 
 
 def test_the_view_says_where_the_minimap_ends_below(tmp_path):
@@ -1023,7 +1023,7 @@ def test_the_view_says_which_plugins_have_a_page_of_their_own(tmp_path):
             (tmp_path / f"more/{name}/web/index.html").write_text("hello", encoding="utf-8")
     host = leafpeek.Host(PushInput(), tmp_path / "player", [tmp_path / "more"])
     pages = {p["name"]: p["own_page"] for p in host.view()["plugins"]}
-    assert pages == {"debugger": False, "progression_tracker": False, "market_analyzer": False, "charts": True, "plain": False}
+    assert pages == {"debugger": False, "progression_tracker": False, "market_analyzer": False, "party_quester": False, "charts": True, "plain": False}
 
 
 def _with_two_pages(folder):
@@ -1038,7 +1038,7 @@ def _with_two_pages(folder):
 def _shown_without_its_page_and_told_once(host, web, caplog):
     for _ in range(3):
         pages = {p["name"]: p["own_page"] for p in host.view()["plugins"]}
-        assert pages == {"debugger": False, "progression_tracker": False, "market_analyzer": False, "charts": False, "maps": True}
+        assert pages == {"debugger": False, "progression_tracker": False, "market_analyzer": False, "party_quester": False, "charts": False, "maps": True}
     (told,) = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
     assert "the plugin charts" in told and "PermissionError: " in told and names(told, web / "index.html")
 

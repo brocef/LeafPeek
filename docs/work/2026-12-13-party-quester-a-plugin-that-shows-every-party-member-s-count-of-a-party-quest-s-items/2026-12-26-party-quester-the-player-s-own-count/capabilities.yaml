@@ -1,0 +1,11 @@
+new:
+  - leafpeek.capabilities/plugins/party-quester
+changed:
+  - leafpeek.capabilities/reading/inventory
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/party-quest
+    - leafpeek.taxonomy/party-quest-count
+  changed: []
+  removed: []

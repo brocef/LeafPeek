@@ -38,7 +38,11 @@ name that a picture gives counts in the open tab only when **no other item that 
 - **When a description or an NPC shop's row shows another name** for a picture that comes with LeafPeek, the picture gives no name any more on that
   computer. Only a whole name that the tables have can do this, not a misread or shortened one. `seen.json` then has the picture's fingerprint with `"shared": true` and the other name as `other`,
   the log says it in one line, and `leafpeek browser-app` follows it. The name comes back when a later LeafPeek's tables settle it, for example because the picture then belongs to the other item.
-- From a browser alone, a description names no slot and takes no name away: nothing is learned there.
+- **The slot still says what it can be:** `could_be` has every name of that picture in the open tab, and `count` its number. A picture that a description contradicted has neither.
+- **From a browser** the mouse names such an item too, and nothing else. A description takes no name away there, and nothing is learned.
+- **The hand hides the item it points at.** So what the slot could be is remembered from before the hand came, until the window closes, another tab opens or the slots change. That says only that a slot can be the item, never
+  that it is not: an item can come to a slot under the hand. So while the hand hides a slot under the mouse that did not show the item before, no slot gets a name, since a description does not say which of two slots, one above the other,
+  the mouse is on. In the game's own pictures the same holds for a slot whose picture before was not the description's. A slot of which the hand leaves the part free by which items are told apart is not hidden.
 
 `leafpeek browser-app` learns nothing from a browser's pictures, whose colours are never exact, but it uses what `leafpeek run`
 learned on the same computer (below). It only reads that folder: nothing there is written, moved or renamed, also when a file is
@@ -56,7 +60,7 @@ item's picture (32 × 32, named by its fingerprint), which the owner chose on 20
 colours are near the game's, never exact, so no fingerprint matches them, and a slot is named by the kept picture it is clearly nearest
 to instead. The pictures are cropped slots and show no players. Many still show the count that was on screen (at the inventory's
 height, or two rows higher when cut from a shop); tests that draw a count over one clear it first with `tests/kept_pictures.py`.
-100 of the 105 known items have one; the other five (Meba, Bronze Aroa Boots, Bazlud, Black Sneak Pants, Steel Fingerless Gloves)
+101 of the 106 known items have one; the other five (Meba, Bronze Aroa Boots, Bazlud, Black Sneak Pants, Steel Fingerless Gloves)
 are named in a browser's pictures only where `leafpeek run` has learned them on the same computer, until a recording shows them.
 
 **Shipped and learned pictures together.** `leafpeek browser-app` compares a slot with the shipped pictures and with those in

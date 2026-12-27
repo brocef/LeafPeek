@@ -1,0 +1,13 @@
+new:
+  - leafpeek.capabilities/official-web-app/party
+changed:
+  - leafpeek.capabilities/plugins/party-quester
+  - leafpeek.capabilities/apps/reader-in-browser
+  - leafpeek.capabilities/official-web-app/privacy-notice
+  - leafpeek.capabilities/official-web-app/delete-my-data
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/quest-party
+  changed: []
+  removed: []

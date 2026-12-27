@@ -2438,7 +2438,7 @@ recordings and debug pictures by itself, and `font_set`, which chooses the lette
 (section 9). The core's `data_folder` setting can put the data folder (what is collected) somewhere
 other than the LeafPeek folder (`LEAFPEEK_DATA` or `~/LeafPeekData`), which keeps the settings, `overlay.json` and the player's own
 plugins. The settings window on the overlay (12.8) opens them: its Configure opens the owner's settings file in a text editor.
-The plugins that come with LeafPeek are the Debugger, the Progression Tracker and the Market Analyzer.
+The plugins that come with LeafPeek are the Debugger, the Progression Tracker, the Market Analyzer and Party Quester, which is off at first until it shows the whole party's counts.
 
 **The Debugger is off until the player turns it on** (asked by the owner, 2026-12-24): most players do not need it, and it uses everything that is read. Its `plugin.yaml` says `on: false`.
 
@@ -2581,6 +2581,23 @@ checking since the last renewal took at most a fifth of the time since then, on 
 that writes without end to about a fifth of a core, as the pause did, however fast the host steps and however slow the
 machine. The pause it replaces (four times as long as each line took, at least 20 ms) also held back plugins that were not
 flooding at all, so replies piled up in the pipe behind stale ones.
+
+**Party Quester counts only what is surely the item** (2026-12-26). In the stages of two party quests it shows how many of the stage's items the player holds. All three items look exactly like others, so their picture gives no name (docs/items.md).
+
+- **The player points at the item once.** The description names the slot, and its place counts from then on. An item that only looks the same is never added; the card asks to point at it too.
+- **A number is never shown without its age,** except while it reads. A wrong number is worse than none, so the plugin asks again whenever two such items may have changed places: after a sorting, when both changed, and when the tab comes back into sight
+  with another one that looks the same, also when the hand hid that one at first.
+- **A number counts only when it was read after the mouse named the item,** and a new one only from a picture in which every place that can be the item reads and the mouse hides no slot. Until then the card keeps the number from before with its age, since the change can be half of a swap.
+  A slot that never reads though nothing hides it is not waited for. The first number of a place counts as a change, so whoever opened the tab with the mouse on the item and a look-alike hidden points once more.
+- **Places count in one part of a tab that scrolls,** or a stack would count twice after scrolling by a row.
+- **0 is read** only with the whole tab in sight and every item in it known. Else the player presses "I have none".
+- **Five wrong numbers stay possible,** as the work item's spec explains: a look-alike that was never in sight comes to lie at the item's place while the window is closed; or the two change places while both have the same number, or there and back before the number read at the item's new place,
+  or the item is dragged on from a slot that has not read since the tab was opened, or the look-alike does not read though the mouse does not hide it.
+- **One picture without the inventory counts as closing it** (kept on 2026-12-26). A short wait would treat a real closing as none, and then a look-alike that took the item's place would be counted.
+- **The places and what ends them** are `leafpeek/plugins/party_quester/stacks.py`, which knows no card and no map. `data` hands the numbers on with their age, whether they were read or typed, and whether there can be more.
+- **From a browser** the mouse names such an item too (`Pointing` in `leafpeek/engine/learning.py`), after two new pictures in a row.
+
+Work item `2026-12-26-party-quester-the-player-s-own-count`.
 
 **The Progression Tracker counts items from the messages and from the inventory** (decided by the owner, 2026-12-24). The messages miss many gains, most of all in a party; the bag misses none but does not say how
 they came. While the inventory is closed each message counts at once. A tab in sight sets its items right, up or down.
@@ -3314,7 +3331,7 @@ turned off by a click is waited for when LeafPeek stops (for about 8 seconds at 
 
 - **The same code** reads, checks and refuses a drawing in both ways, and every message goes through JSON in both, so a plugin can never change the host's
   values. `SamePython` is a subclass of `_Process`. Turned down: a common base class, which would have changed tests of the bridge that had to pass as they were.
-- **One set of tests** holds the two together: the tests of the bridge run both ways, unless a mark says why one needs a program, and the three plugins are compared
+- **One set of tests** holds the two together: the tests of the bridge run both ways, unless a mark says why one needs a program, and the four plugins are compared
   over a made-up sequence (`tests/test_same_drawings.py`).
 - **Kept apart in one Python:** the main files' names, standard input, output and error, the level and handlers of Python's root logger, and the counts of repeated errors. What
   an ended run leaves behind is freed at once, or its database would stay locked. Not kept apart: time, memory and an endless loop. So only trusted plugins run this way.
@@ -3749,7 +3766,7 @@ LeafPeek/
                            # driven.py: a host without threads or programs; in_browser.py: that host in a web page; showable.py and plain_view.py: what of a picture may be shown to somebody else (12.5)
       web/app/             # the built web app
     look/                  # the shared look: look.json and what is made from it (12.8)
-    plugins/               # debugger, market_analyzer, progression_tracker
+    plugins/               # debugger, market_analyzer, party_quester, progression_tracker
     devtools/              # development aids, left out of a release: the Development plugin (12.5)
   web/                     # library/ (@leafpeek/web), local-app/, next-check/ (12.5)
   official-web-app/        # LeafPeek's own site, no part of the library (section 1)

@@ -21,7 +21,7 @@ from leafpeek.engine.glyphs import choose_set
 from leafpeek.engine.helping import Running
 from leafpeek.engine.inputs import CHANNEL_RATE, FrameInput, LocalCapture, Observation
 from leafpeek.engine.kept import Kept
-from leafpeek.engine.learning import Learner, name_learned
+from leafpeek.engine.learning import Learner, Pointing, name_learned
 from leafpeek.engine.reading_status import WAITING, PictureRate, ReadingStatus
 from leafpeek.engine.samples import Samples, ValueSamples
 from leafpeek.engine.state import Accepted, Event, GameState
@@ -158,6 +158,8 @@ class Engine:
                 log.exception("new items cannot be learned, since those learned before cannot be read")
         self._learned = LearnedPictures(Path(learned)) if learned is not None and browser else None
         self._naming_failed = False
+        self._pointing = Pointing() if browser else None
+        self._pointing_failed = False
         self._subscriptions = Subscriptions()
         self._stopped = threading.Event()
         self._thread = threading.Thread(target=self._run_to_its_end, name="leafpeek engine", daemon=True)
@@ -287,6 +289,7 @@ class Engine:
             readings_seen = counted.readings
             readings, new = self._learn(lambda learner: learner.complete(seen.pixels, readings_seen, areas)) or (readings_seen, [])
             readings = self._name(seen.pixels, readings, areas, used)
+            readings = self._point(seen, readings, areas, used)
             self._keep_sample(seen.pixels, readings_seen, areas, used)
             events = self._game.observe(seen.time, seen.window, readings, again=seen.again, unseen=frozenset(unseen), unneeded=unneeded)
             events += self._display_mode(seen.time, counted)
@@ -460,6 +463,19 @@ class Engine:
             if not self._naming_failed:
                 log.exception("the learned items could not be used")
             self._naming_failed = True
+            return readings
+
+    def _point(self, seen: Observation, readings: Mapping[str, Reading], areas: Mapping[str, ReadArea], used: str) -> Mapping[str, Reading]:
+        """The readings with the name of the inventory's slot under the mouse, where a browser's picture does not say which of several items it is
+        (`Pointing`). An error must not stop the reading: the readings then stay as they are."""
+        if self._pointing is None:
+            return readings
+        try:
+            return self._pointing.name(seen.pixels, readings, areas, seen.again, used)
+        except Exception:
+            if not self._pointing_failed:
+                log.exception("the item under the mouse could not be named")
+            self._pointing_failed = True
             return readings
 
     def _reading_after(self, seen: Observation) -> ReadingStatus:

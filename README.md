@@ -48,8 +48,8 @@ LeafPeek what is read, what is kept, where, and who can see it.
 ## Features
 
 - **Shows what it reads** on a web page, and with `--overlay` on top of the game.
-- **Three plugins:** the Progression Tracker counts EXP, mesos and items, the Market Analyzer records prices in player shops, and
-  the Debugger, once you turn it on, shows everything that is read.
+- **Four plugins:** the Progression Tracker counts EXP, mesos and items, the Market Analyzer records prices in player shops, and
+  two more are off until you turn them on: the Debugger shows everything that is read, and Party Quester counts a party quest's items.
 - **Recordings** without loss, of which you keep only the parts you need.
 
 <p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/overlay.png" alt="LeafPeek's overlay on the game, with a player's shop open. Beside each of the shop's six rows a label says how far the price is from what the item sold for, such as -20% in green or +25% in red, with the price and the market value; the last one has a dash, since nothing is known of that item. At the left are the cards of the Market Analyzer and the Progression Tracker, and at the top the buttons of the overlay. Players' names, shop titles and chat are covered with black." width="800"></p>
@@ -115,7 +115,7 @@ flowchart TB
     end
 
     Program["Your own program"]
-    Plugins["The host's plugins: Debugger, Progression Tracker, Market Analyzer, your own"]
+    Plugins["The host's plugins: Debugger, Progression Tracker, Market Analyzer, Party Quester, your own"]
 
     subgraph Displays["Displays"]
         Overlay["The overlay: drawings on top of the game"]
@@ -321,7 +321,7 @@ on your computer, and not over the internet.
 
 ## Plugins
 
-Three plugins come with LeafPeek.
+Four plugins come with LeafPeek.
 
 - **Debugger:** shows everything that is read and where, outlined on the game, and each part that does not read, with the reason.
   Most players do not need it, so it is off until you turn it on: with **Run** on its page, or **Start** in the overlay's settings window.
@@ -329,8 +329,10 @@ Three plugins come with LeafPeek.
   and from your inventory when you show it.
 - **Market Analyzer:** records what player shops sell and for how much. Beside a row of another player's shop it shows how far
   the price is from what the item sold for, green for a good deal and red for a bad one.
+- **Party Quester:** in the stages of a party quest that ask for items, shows how many of them you hold and how old that number is.
+  It is not finished, so it is off until you turn it on.
 
-[docs/bundled-plugins.md](docs/bundled-plugins.md) explains what the last two show, and what to do for it.
+[docs/bundled-plugins.md](docs/bundled-plugins.md) explains what the last three show, and what to do for it.
 
 <table>
 <tr>
@@ -527,7 +529,7 @@ The events ([design, section 7.5](docs/design.md#75-events)) include:
 
 - [docs/privacy.md](docs/privacy.md): what is read, what is kept, where, and who can see it.
 - [docs/for-developers.md](docs/for-developers.md): what LeafPeek does for a tool of yours, and the ways to use it.
-- [docs/bundled-plugins.md](docs/bundled-plugins.md): what the Progression Tracker and the Market Analyzer show.
+- [docs/bundled-plugins.md](docs/bundled-plugins.md): what the Progression Tracker, the Market Analyzer and Party Quester show.
 - [docs/design.md](docs/design.md): the design, the rules, and every interface in full.
 - [docs/compatibility.md](docs/compatibility.md): what LeafPeek is known to work with — systems, browsers, window sizes and
   UI Size — and what is untested.

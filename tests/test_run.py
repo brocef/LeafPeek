@@ -271,7 +271,7 @@ def test_the_development_plugin_is_there_only_with_leafpeek_development_1(leafpe
     else:
         assert made.get("development") is None and made.get("collector") is None
     on = {p["name"]: p["on"] for p in host.view()["plugins"]}
-    assert on == {"debugger": False, "market_analyzer": True, "progression_tracker": True} | ({"development": True} if value == "1" else {})
+    assert on == {"debugger": False, "market_analyzer": True, "party_quester": False, "progression_tracker": True} | ({"development": True} if value == "1" else {})
 
 
 def test_another_value_of_leafpeek_development_is_warned_about(leafpeek, monkeypatch, caplog):
@@ -387,7 +387,7 @@ def test_play_without_the_overlay_makes_none_and_starts_every_plugin(without_ove
     assert run.play(started=lambda host: seen.append([p["name"] for p in host.view()["plugins"] if p["on"]]), overlay=False) == 0
     assert seen and "progression_tracker" in seen[0]
     first = capsys.readouterr().out.splitlines()[0]
-    assert first.startswith("Running with Market Analyzer, Progression Tracker. Turned off: Debugger. ") and "Ctrl+C" in first and "Settings" not in first and "Shut down" not in first
+    assert first.startswith("Running with Market Analyzer, Progression Tracker. Turned off: Debugger, Party Quester. ") and "Ctrl+C" in first and "Settings" not in first and "Shut down" not in first
 
 
 def test_play_without_the_overlay_steps_the_watcher_until_asked_to_stop(without_overlay, monkeypatch):
