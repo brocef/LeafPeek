@@ -149,6 +149,7 @@ class Checks:
         self._number: int | None = None  # `ShopSlots.number`
         self._apart = False  # whether the shop was out of sight since some page past the first was seen
         self._bar = False  # whether it was read in the last picture
+        self._together: tuple[dict[Spot, Row], dict[Spot, Firm], int | None] = {}, {}, None  # `together`
         self._sure = self._now()
         self.earlier: Sequence[Earlier] = ()  # what the shop's earlier visits saw, the newest first
         self.earlier_of: tuple[str, str | None, str | None] | None = None  # the title, map and world they were asked for with
@@ -546,6 +547,21 @@ class Checks:
         """These slots surely show these rows, as the parts of the own shop's visit have them."""
         self._firm |= {spot: Firm(row) for spot, row in rows.items()}
         self._sure = *self._sure[:6], dict(self._firm)
+
+    def together(self) -> None:
+        """The first page is in sight whole, and as this part of the own shop's visit has it: what is known of the other pages now goes together with it."""
+        self._together = dict(self._last), dict(self._firm), self.pages
+
+    def part_from(self, visit: Checks, began: float, counts: bool) -> None:
+        """Rows moved on the first page of the own shop, as was first read when this part `began`, and nobody saw what moved on the other pages. So the part before it (`visit`) stands as it was
+        when its first page was last in sight, and this one knows of the other pages only what was read since: pages of before and after never stand as one list. Where the part before counts what it sees to be sold itself (`counts`), it did so on
+        the pages as they are now, and stands as they are: what it counted would else be counted again."""
+        if not counts:
+            visit._last, visit._firm, visit.pages = visit._together
+        now = {spot for spot, (_, when) in self._rows.items() if when >= began}
+        self._last, self._firm = ({spot: one for spot, one in of.items() if spot[0] == TOP or spot in now} for of in (self._last, self._firm))
+        if counts:
+            visit._last, visit._firm = ({spot: one for spot, one in of.items() if spot[0] != TOP} for of in (self._last, self._firm))
 
     def top_now(self, rows: Sequence[Row | None], in_place: bool) -> None:
         """For the next part of the own shop's visit: its first page surely shows these rows, as two pictures had them. `in_place`: each row stands where it stood. Else what was seen before at

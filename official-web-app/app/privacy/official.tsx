@@ -9,7 +9,7 @@ import { InYourBrowser, NOTHING_SENT, PARTY_ASKED, PARTY_ASKED_GOES, PARTY_GOES,
 // no words of it, only two marks (scripts/site/ask.ts).
 //
 // It says nothing of agreeing to the terms, since nobody is asked (scripts/site/agreement.ts, SINCE). What number 1 must say of that stands in docs/official-site.md, "Asking players to agree".
-const DAY = "26 December 2026";
+const DAY = "27 December 2026";
 
 export const privacy = ({ contact, dataHere }: Given): Text => ({
   above: <p>LeafPeek is a small hobby project. This page says what this site knows about you, and how you get rid of it. Its makers wrote it, not a lawyer. Last changed: {DAY}.</p>,

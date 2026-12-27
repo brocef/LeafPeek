@@ -1,5 +1,6 @@
 // The site beside LeafPeek's overlay on the same computer, on a build, in a real browser that asks before a page of the internet reaches this computer. The overlay is a made-up one (overlay-program.ts), and a
-// canvas stands in for the game's window. The numbers of the criteria are those of the spec of "The overlay beside the web app on the same computer". What the browser's question looks like, no test shows.
+// canvas stands in for the game's window. The numbers of the criteria are those of the spec of "The overlay beside the web app on the same computer", and with
+// "first joining" those of "Connect the overlay for the first time from the tab that already shares the game". What the browser's question looks like, no test shows.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,8 +24,13 @@ const ASKS = "LeafPeek's overlay on this computer wants to draw what this page r
 const JOINED = "Joined. The overlay is connected, LeafPeek 9.8.7.";
 const BLOCKED = /^Your browser does not let this site reach the overlay\. Open the site's settings beside the address, /;
 const CLOSED = "The overlay was not reached. Check that it runs, press Connect the overlay again, and choose Allow if your browser asks.";
-const SIGN_IN_FIRST = "LeafPeek's overlay wants to join this site. Sign in first. Then open once more the address that the overlay printed.";
-const WHEN_BACK = "LeafPeek's overlay wants to join this site. When the site works again, open once more the address that the overlay printed. After more than 10 minutes, close the overlay and start it again instead.";
+const WANTS = "LeafPeek's overlay wants to join this site. Do you share the game in another browser? Paste the address there that the overlay printed, under Overlay on the game.";
+const SIGN_IN_FIRST = `${WANTS} Otherwise sign in here, then paste it here, under Overlay on the game.`;
+const WHEN_BACK = `${WANTS} Otherwise wait until this site works again, then paste it here, under Overlay on the game. After more than 10 minutes, close the overlay and start it again instead.`;
+const STRANGER = "What answers on this computer does not know this page. Close the overlay and start it with --join. If that does not help, another program uses its port.";
+const NO_ADDRESS = "This is not the address that the overlay printed. It begins with https://play.example/#/overlay/ and is followed by 43 letters, digits and signs.";
+const DO_NOT_PRESS = "If you share the game in another browser, do not press here. Paste the address there, under Overlay on the game.";
+const NOTHING_TO_DO = "If the overlay works with another browser already, you need nothing here.";
 const JOINED_ELSEWHERE = "Joined. Another tab or browser has the overlay now, so you can close this one.";
 const NOT_JOINED = /^This browser and the overlay are not joined\. /;
 const NOT_CONNECTED = "The overlay on the game is not connected.";
@@ -41,6 +47,10 @@ let browser: Browser;
 let devtools: CDPSession;
 let context: BrowserContext;
 let page: Page;
+/** Every browser of the test: each context is one, with a memory of its own. */
+let contexts: BrowserContext[] = [];
+/** All that the pages wrote into the browser's console. */
+let written: string[];
 /** Each rule of the pages' policy that a page of the test broke. */
 let broken: string[];
 /** Every address but the site's own that a page of the test asked. */
@@ -72,20 +82,29 @@ afterAll(async () => {
 beforeEach(async (test) => {
   test.skip(skipped !== null, skipped ?? "");
   server.discord.player = newPlayer();
-  [program.secret, program.heard, broken, elsewhere] = [newSecret(), [], [], []];
+  [program.secret, program.heard, broken, elsewhere, written] = [newSecret(), [], [], [], []];
   program.met.length = 0;
   front.asked.length = 0;
   await opens();
 });
 afterEach(async () => {
   program?.hangUp();
-  await context?.close();
+  await closes();
   expect(broken ?? []).toEqual([]);
 });
 
+async function closes(): Promise<void> {
+  for (const one of contexts.splice(0)) await one.close();
+}
 async function opens(options?: Parameters<typeof standIn>[1]): Promise<void> {
-  await context?.close();
+  await closes();
+  await opensAnother(options);
+}
+/** Another browser of the player's. `context` and `page` are its from now on. */
+async function opensAnother(options?: Parameters<typeof standIn>[1]): Promise<void> {
   context = await browser.newContext();
+  contexts.push(context);
+  context.on("console", (message) => written.push(message.text()));
   context.setDefaultTimeout(LIMIT);
   await context.exposeFunction("noteBroken", (rule: string) => { broken.push(rule); });
   await context.addInitScript(() => addEventListener("securitypolicyviolation", ({ effectiveDirective, blockedURI }) =>
@@ -125,6 +144,18 @@ async function shares(): Promise<void> {
   await press("Share the game");
   await expect.poll(() => button("Start").isEnabled(), { timeout: LIMIT }).toBe(true);
   await press("Start");
+}
+const toOverlay = () => page.getByRole("link", { name: "Overlay on the game", exact: true }).click();
+const field = () => page.getByLabel("Address from the overlay", { exact: true });
+/** Puts the address into the field and presses the button beside it. */
+async function pastes(address: string): Promise<void> {
+  await field().fill(address);
+  await press("Connect with this address");
+}
+/** The code is in nothing that the browser keeps or that the page wrote into its console, and the site's server neither got it nor wrote it down. */
+async function keepsNothingOf(code: string): Promise<void> {
+  const kept = JSON.stringify([await context.storageState({ indexedDB: true }), await page.evaluate(() => ({ ...sessionStorage }))]);
+  expect([kept, written.join("\n"), server.next.output, front.asked.map(({ whole }) => whole).join("\n")].map((one) => one.includes(code))).toEqual([false, false, false, false]);
 }
 /** Nothing of the code is in the address, in what the page remembers of it, or in anything that the site was asked. */
 async function hidesTheCode(code: string, at = `${HOME}#/overlay`): Promise<void> {
@@ -215,34 +246,142 @@ it("what only looks like a code is taken out too, and nothing waits for a press"
   expect([page.url(), await button("Connect the overlay").count()]).toEqual([`${HOME}#/overlay`, 0]);
 });
 
-it("whoever is not signed in is told to sign in first and to open the address once more", async () => {
+it("a tab that reads the game joins for the first time with the address that is pasted there, and goes on sharing (first joining 1 and 11)", async () => {
+  await signIn();
+  await answers("granted");
+  await shares();
+  await toOverlay();
+  await says(NOT_JOINED);
+  expect(await text(DO_NOT_PRESS).count()).toBe(0);
+  expect(await field().evaluate((one) => ["spellcheck", "autocomplete", "name", "value"].map((name) => one.getAttribute(name)))).toEqual(["false", "off", null, null]);
+  const { address, secret: code } = program, before = await page.evaluate(() => history.length);
+  await field().fill(address);
+  expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain(code); // as long as it stands in the field, too
+  await press("Connect with this address");
+  await says(JOINED);
+  expect(await field().count()).toBe(0);
+  expect(await page.evaluate(() => document.activeElement!.textContent)).toBe("This browser");
+  await program.until((heard) => heard.some(({ type }) => type === "view") && heard.at(-1)!.type === "same");
+  expect(program.heard.filter(({ type }) => type === "hello")).toMatchObject([{ by: "code" }]);
+  expect(await page.evaluate(() => [window.stand.running(), window.stand.calls.length])).toEqual([1, 1]);
+  await hidesTheCode(code);
+  expect(await page.evaluate(() => history.length)).toBe(before);
+  // The key took the code's place. The site gets neither.
+  await keepsNothingOf(code);
+  expect(front.asked.filter(({ whole }) => whole.includes(program.secret))).toEqual([]);
+  expect(new Set(elsewhere)).toEqual(new Set(["ws://127.0.0.1:8773/"]));
+}, 60_000);
+
+it("Enter does the same as the button, and nothing of the code stays when it fails (first joining 11)", async () => {
+  await signIn();
+  await answers("granted");
+  await toOverlay();
+  const wrong = newSecret();
+  await field().fill(`${HOME}#/overlay/${wrong}`);
+  await field().press("Enter");
+  await says(STRANGER);
+  expect(await field().inputValue()).toBe("");
+  await hidesTheCode(wrong);
+  await keepsNothingOf(wrong);
+  const { address, secret: code } = program;
+  await field().fill(address);
+  await field().press("Enter");
+  await says(JOINED);
+  await hidesTheCode(code);
+  await keepsNothingOf(code);
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await heading("Overview");
+  await page.goBack();
+  await says(JOINED);
+  expect(page.url()).toBe(`${HOME}#/overlay`);
+});
+
+it("something else in the field is refused in the page, which leaves the overlay alone, and the keyboard is at the field again", async () => {
+  await signIn();
+  await answers("granted");
+  await toOverlay();
+  await pastes("something else");
+  await says(NO_ADDRESS);
+  expect([await field().inputValue(), await field().evaluate((one) => one === document.activeElement), program.met]).toEqual(["", true, []]);
+});
+
+it("after a wrong code the share goes on, and the right address joins (first joining 5)", async () => {
+  await signIn();
+  await answers("granted");
+  await shares();
+  await toOverlay();
+  await pastes(`${HOME}#/overlay/${newSecret()}`);
+  await says(STRANGER);
+  expect(await page.evaluate(() => window.stand.running())).toBe(1);
+  await pastes(program.address);
+  await says(JOINED);
+  await program.until((heard) => heard.some(({ type }) => type === "view"));
+  expect(await page.evaluate(() => window.stand.running())).toBe(1);
+}, 60_000);
+
+it("where the overlay opened another browser, the one that shares joins, and a press in the other does not disturb it (first joining 8)", async () => {
+  await signIn();
+  await answers("granted");
+  await page.goto("about:blank");
+  const { address } = program;
+  await page.goto(address);
+  await says(ASKS);
+  await says(DO_NOT_PRESS);
+  const other = page;
+  await opensAnother();
+  await signIn();
+  await answers("granted");
+  await shares();
+  await toOverlay();
+  await pastes(address);
+  await says(JOINED);
+  const shared = page;
+  page = other;
+  await press("Connect the overlay");
+  await says(STRANGER);
+  await says(NOTHING_TO_DO);
+  page = shared;
+  program.heard = [];
+  await program.until((heard) => heard.at(-1)?.type === "same"); // it still hears of each look
+  await says(JOINED);
+}, 90_000);
+
+it("whoever is not signed in is told where to paste the address, and joins with it after signing in (first joining 12)", async () => {
   const code = program.secret;
   await answers("granted");
   await page.goto(program.address);
   await says(SIGN_IN_FIRST);
+  expect(await button("Connect the overlay").count()).toBe(0);
   await hidesTheCode(code, `${SITE}/sign-in#/overlay`);
   await allowsDiscord();
   expect(page.url()).toBe(HOME);
-  expect([program.met, await page.evaluate((code) => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes(code), code)]).toEqual([[], false]);
-  await page.goto(program.address);
-  await press("Connect the overlay");
+  expect(program.met).toEqual([]);
+  await keepsNothingOf(code);
+  await toOverlay();
+  await pastes(program.address);
   await says(JOINED);
 });
 
-it("whoever opens the overlay's address while the site cannot say who is signed in is told when to open it once more", async () => {
+it("whoever opens the overlay's address while the site cannot say who is signed in is told where and when to paste it (first joining 12)", async () => {
   await signIn();
   await page.goto("about:blank");
   between.instead = () => ({ status: 503, body: "{}" });
   try {
     await page.goto(program.address);
     await says(WHEN_BACK);
+    expect([await button("Connect the overlay").count(), program.met]).toEqual([0, []]);
     await hidesTheCode(program.secret);
   } finally {
     between.instead = () => undefined;
   }
+  await answers("granted");
+  await page.goto(HOME);
+  await toOverlay();
+  await pastes(program.address);
+  await says(JOINED);
 });
 
-it("beside a tab that reads the game, the one in which the player joins hands the overlay over, and says that it is done", async () => {
+it("beside a tab that reads the game, the one in which the player joins hands the overlay over, and says that it is done (first joining 9)", async () => {
   await signIn();
   await answers("granted");
   await shares();
@@ -253,13 +392,14 @@ it("beside a tab that reads the game, the one in which the player joins hands th
   await says(JOINED_ELSEWHERE);
   expect(await button("Connect the overlay").count()).toBe(0);
   await program.until((heard) => heard.at(-1)!.type === "same"); // of the tab that reads
+  await reads.getByRole("link", { name: "Overlay on the game", exact: true }).click();
+  await reads.getByText(JOINED, { exact: true }).waitFor();
   // The player wants no overlay any more: the other tab lets go of it too.
   await press("Forget the overlay");
   await says(NOT_JOINED);
   await says(`${LINE} --join`);
   await program.until((heard) => heard.at(-1)!.type === "nothing");
   expect(await page.evaluate(() => localStorage.getItem("leafpeek-overlay"))).toBeNull();
-  await reads.getByRole("link", { name: "Overlay on the game", exact: true }).click();
   await reads.getByText(NOT_JOINED).waitFor();
 }, 60_000);
 

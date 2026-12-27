@@ -10,6 +10,6 @@ Gaps: It was tried in Chromium only, with made-up pictures and made-up accounts,
   yet at the real site, with a real party or in the game. A number is seen by the
   others after up to 30 seconds. LeafPeek seldom reads a 0, so after handing the items
   over I press "I have none". With the interface at normal size nothing is drawn on
-  the game. The site has room for about 7 parties a day, until its use is measured.
+  the game. The site has room for about 4 parties a day, until its use is measured.
   After the page is loaded anew it does not know the party's code any more. Nobody
   can check a number that another player's LeafPeek says.

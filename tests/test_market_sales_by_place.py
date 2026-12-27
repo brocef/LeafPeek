@@ -7,6 +7,7 @@ import random
 import time
 from collections import Counter
 from dataclasses import asdict
+from itertools import product
 
 import cv2
 import pytest
@@ -605,8 +606,10 @@ def played(path, seed, own, out=False):
         if out and len(evening.rows) > 1 and pick.random() < 0.08:
             del evening.rows[pick.randrange(len(evening.rows))]
         count = -(-len(evening.rows) // 6)
-        for page in pick.choice([[0], [pick.randrange(count)], range(count), range(count), [count - 1, 0]]):
-            evening.see(page, pick.choice([1, 2, 3, 5, 45]), change=spoiled)
+        glance = pick.random() < 0.3  # one picture of a page, then the others in any order, and back
+        around = [pick.randrange(count), *pick.sample(range(count), count), pick.choice([0, pick.randrange(count)])] if glance else []
+        for k, page in enumerate(around or pick.choice([[0], [pick.randrange(count)], range(count), range(count), [count - 1, 0]])):
+            evening.see(page, 1 if glance and k == 0 else pick.choice([1, 2, 3, 5, 45]), change=spoiled)
         what = pick.random()
         if what < 0.45:
             evening.away(pick.choice([4, 30, JOIN + 5, 900]))
@@ -616,6 +619,56 @@ def played(path, seed, own, out=False):
     found = evening.counted()
     evening.game.analyzer.close()
     return found, evening.true
+
+
+def unread(place):
+    """A look in which this row does not read in the first picture."""
+    pictures = iter([place])
+    return lambda shown: [None if k == at else row for k, row in enumerate(shown)] if (at := next(pictures, None)) is not None else shown
+
+
+@pytest.mark.parametrize("last", ["like the first", "like no other"])
+@pytest.mark.parametrize("count", range(13, 20))
+def test_pages_from_before_and_after_a_row_was_taken_out_never_stand_as_one_list(tmp_path, count, last):
+    """2026-12-27: the first page, looked at for one picture, was held as news, and the pages after it were taken in as they were by then. The finished part of the visit had the old first page beside
+    them, and of two alike rows one that moved up looked sold from: 15, where nothing sold."""
+    rows = [(f"Item {k}", 100 + k, 20, False) for k in range(count)]
+    rows[6], rows[7] = ("Pair", 500, 5, False), ("Pair", 500, 20, False)
+    if last == "like the first":
+        rows[-1] = (*rows[0][:2], 7, False)
+    looks = product([0, 4], [1, 2], [None, 0, 3], [[1, 2, 3], [3, 2, 1], [1]], [0, 30], [True, False])
+    for n, (gone, first, hidden, then, pause, top_only) in enumerate(looks):
+        if (n + count) % 3:  # a third of them for each number of rows, and each of them for some
+            continue
+        evening = Evening(tmp_path / f"{n}.sqlite3", rows, ME)
+        for page in range(-(-count // 6)):
+            evening.see(page, 3)
+        if pause:
+            evening.away(pause)
+        del evening.rows[gone]
+        pages = -(-len(evening.rows) // 6)
+        evening.see(0, first, change=unread(hidden))
+        for page in then:
+            if page < pages:
+                evening.see(page, 3)
+        for page in range(1 if top_only else pages):
+            evening.see(page, 5)
+        evening.away(JOIN + 5)
+        counted = evening.counted()
+        evening.game.analyzer.close()
+        assert not counted, (gone, first, hidden, then, pause, top_only)
+
+
+@pytest.mark.parametrize("first", [1, 3])
+def test_a_row_taken_out_before_the_opening_is_no_sale_where_the_one_that_moved_up_does_not_read_at_first(tmp_path, first):
+    """2026-12-27: the list was shorter then, and the row that did not read kept what had stood in its place."""
+    evening = Evening(tmp_path / "shop.sqlite3", [("Opal", 800, 100, False), ("Pair", 500, 100, False), ("Pair", 500, 20, False)], ME)
+    evening.see(0, 3, button=False)
+    del evening.rows[1]
+    evening.see(0, first, change=unread(1))
+    evening.see(0, 5)
+    evening.away(JOIN + 5)
+    assert not evening.counted()
 
 
 @pytest.mark.parametrize("own", [False, True], ids=["another player's", "the player's own"])

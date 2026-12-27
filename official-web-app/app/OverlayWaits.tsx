@@ -3,10 +3,12 @@ import { useEffect, useState } from "react";
 import { codes } from "./overlay-code.ts";
 import { Good } from "./Problem.tsx";
 
+/** The tabs of one browser share the sign-in. So whoever sees this most likely shares the game in another one, and it stands first. */
+const ANOTHER_BROWSER = "LeafPeek's overlay wants to join this site. Do you share the game in another browser? Paste the address there that the overlay printed, under Overlay on the game.";
 const SAYS = {
-  "signed out": "LeafPeek's overlay wants to join this site. Sign in first. Then open once more the address that the overlay printed.",
-  "to agree": "LeafPeek's overlay wants to join this site. Answer here first. Then open once more the address that the overlay printed.",
-  away: "LeafPeek's overlay wants to join this site. When the site works again, open once more the address that the overlay printed. After more than 10 minutes, close the overlay and start it again instead.",
+  "signed out": `${ANOTHER_BROWSER} Otherwise sign in here, then paste it here, under Overlay on the game.`,
+  "to agree": `${ANOTHER_BROWSER} Otherwise answer here first, then paste it here, under Overlay on the game.`,
+  away: `${ANOTHER_BROWSER} Otherwise wait until this site works again, then paste it here, under Overlay on the game. After more than 10 minutes, close the overlay and start it again instead.`,
 };
 
 /** For whom the overlay has opened the site while the two cannot be joined. The code is dropped, since the player leaves this page. The overlay's own is not used up by that.

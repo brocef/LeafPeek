@@ -215,11 +215,14 @@ New accounts can be asked to agree to the Terms of Service, and to tick that the
 
 ## Parties, before they open and afterwards
 
-**Measure before the first version with parties opens to everybody.** The budget in `shared/party.ts` rests on guesses of what one request costs. A party's request is probably two runs at Vercel, since `proxy.ts` counts too.
+**Measured on 2026-12-27, on a Mac and not at Vercel:** a party's request is two runs, since `proxy.ts` counts too, and takes about 14 ms of the processor and 24 ms in all. If Vercel's processor is 2 to 3 times slower, 100,000 requests are 20% of the free plan's runs, 19 to 29% of its
+computing, and at most 23% of its memory. So the budget was set to 100,000 at first, and not to 150,000 as was planned. How fast Vercel really is, and what starting a new instance costs, is not known.
+
+**Look again once parties are online,** and before the budget is raised:
 
 1. Look at Vercel > the project > Usage for the last 30 days: runs, computing and memory.
-2. Bring the version up, make 1,000 requests of parties with accounts of your own, and look at the same three once more. Vercel's figures can come an hour late.
-3. Take the cost of one request times 150,000, and add what the site used without parties. **If that is more than half of any allowance, lower `site` and `noNew` in `shared/party.ts`** and the numbers in `docs/design.md`, "Parties".
+2. Look at the same three once more after parties have made at least 1,000 requests, as the database counts them (below). Vercel's figures can come an hour late.
+3. Take the cost of one request times 100,000, and add what the site used without parties. **If that is more than half of any allowance, lower `site` and `noNew` in `shared/party.ts`** and the numbers in `docs/design.md`, "Parties".
 
 **How much is used** stands in the database, which holds only numbers of it: `select day, requests from party_requests order by day desc;`
 
@@ -229,8 +232,8 @@ New accounts can be asked to agree to the Terms of Service, and to tick that the
 
 ```sql
 grant leafpeek_app to postgres with inherit true;
-insert into party_requests (day, requests) values ((now() at time zone 'utc')::date, 150000)
-  on conflict (day) do update set requests = party_requests.requests + 150000 where party_requests.requests < 150000;
+insert into party_requests (day, requests) values ((now() at time zone 'utc')::date, 100000)
+  on conflict (day) do update set requests = party_requests.requests + 100000 where party_requests.requests < 100000;
 revoke leafpeek_app from postgres;
 ```
 
@@ -238,7 +241,7 @@ revoke leafpeek_app from postgres;
 
 ```sql
 grant leafpeek_app to postgres with inherit true;
-update party_requests set requests = requests - 150000 where requests >= 150000;
+update party_requests set requests = requests - 100000 where requests >= 100000;
 revoke leafpeek_app from postgres;
 ```
 
@@ -289,7 +292,7 @@ select account, terms, privacy, agreed_at from agreements where account = '<acco
 
 ## Limits of the free plans
 
-- **Vercel:** 100 GB of traffic, 1 million requests and 4 hours of computing a month. Parties may use 150,000 requests of our counting in 30 days ("Parties", above). Past one of them the site can be paused, and does not come back by itself.
+- **Vercel:** 100 GB of traffic, 1 million requests and 4 hours of computing a month. Parties may use 100,000 requests of our counting in 30 days ("Parties", above). Past one of them the site can be paused, and does not come back by itself.
 - **Supabase:** 500 MB of data. After a week with little use it sends a mail, and about a week later it pauses the project until the owner presses "Resume project".
 - **One version sent up** may have 100 MB. The command stops at 90.
 

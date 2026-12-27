@@ -59,7 +59,7 @@ LeafPeek what is read, what is kept, where, and who can see it.
 
 ## Status and limitations
 
-LeafPeek is early: this is version 0.2.0 ([release notes](docs/release-notes/v0.2.0.md)). While the number starts with 0,
+LeafPeek is early: this is version 0.3.0 ([release notes](docs/release-notes/v0.3.0.md)). While the number starts with 0,
 the interfaces for plugins, displays and Python programs may change between versions. `leafpeek --version` prints the version
 you have. Each feature's known gaps are listed under [docs/capabilities/](docs/capabilities/).
 
@@ -277,7 +277,7 @@ Each plugin can be turned on and off there, and its buttons work.
 Its **Controls** page saves the picture of the game (**Capture**, at once or after a wait), opens the captures' folder and LeafPeek's
 log, links to the issues page, and shuts LeafPeek down. Each settings file and log can be opened under Settings. All of this but the link works only on the computer that runs LeafPeek. `--port` picks another port. LeafPeek does not start on a port that another program, or another LeafPeek, already serves; it says so in one line.
 
-<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/overview.png" alt="The Overview of LeafPeek's web page. The Market Analyzer's card lists the six items of the open shop, each with its deal in percent, green for a good one and red for a bad one, and its price. The Progression Tracker's card shows the EXP and mesos gained in a running session, and both per hour. Below stand the character's values and what LeafPeek reads." width="800"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/overview.png" alt="The Overview of LeafPeek's web page. The Market Analyzer's card lists the six items of the open shop, each with its deal in percent, green for a good one and red for a bad one, and its price. The Progression Tracker's card shows the EXP and mesos gained in a running session, and both per hour. Party Quester's card names the stages in which it counts. Below stand the character's values." width="800"></p>
 
 *The Overview, with a shop open and a session running. The data is invented.*
 
@@ -289,7 +289,7 @@ settings window starts, stops, shows and hides each plugin, saves the picture on
 <details>
 <summary>Pictures: the settings window, and what the overlay says when it cannot read something</summary>
 
-<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/overlay-settings.png" alt="The overlay's settings window on the game. It lists the three plugins, each on or off, with buttons to configure, stop and report the one that is chosen, what that plugin draws on the game, the text size, Capture, Open web UI and Shut down." width="800"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/overlay-settings.png" alt="The overlay's settings window on the game. It lists the four plugins, each on or off, with buttons to configure, stop and report the one that is chosen, what that plugin draws on the game, the text size, Capture, Open web UI and Shut down." width="800"></p>
 
 *The settings window, with the Market Analyzer chosen.*
 
@@ -305,8 +305,8 @@ You can play with https://leafpeek.app in your browser and still see LeafPeek on
 
 1. Sign in on the site.
 2. Open PowerShell in the folder where you installed LeafPeek, and run `.venv\Scripts\leafpeek overlay --page https://leafpeek.app`. On a Mac open Terminal there, and run `.venv/bin/leafpeek overlay --page https://leafpeek.app`.
-   Your browser opens the site. If it is not Chrome or Edge, open the address that the command prints in one of them.
-3. Press **Connect the overlay**, and choose **Allow** when the browser asks. This is needed once.
+   Your browser opens the site. If you use the site in another browser, or signed in only afterwards, copy the address that the command prints. Paste it in the browser where you share the game, into the field **Address from the overlay** under **Overlay on the game**, and press **Connect with this address**.
+3. If you did not paste the address, press **Connect the overlay**. Choose **Allow** when the browser asks. This is needed once.
 4. Share the game on the site and press **Start**. The overlay appears on the game.
 
 After that, sharing the game and running the command are enough, in any order. **Overlay on the game**, at the foot of the site's side bar, shows the command and what is wrong when something is. **Forget the overlay** there ends it for this browser. What is read goes from your browser to the overlay

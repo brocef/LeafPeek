@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Shop slots: a last page whose few rows look like those of the first page is
   taken for another list, so the middle page has no number'
-stage: request
+stage: completed
 priority: medium
 parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price
