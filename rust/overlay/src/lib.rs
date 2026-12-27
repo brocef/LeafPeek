@@ -1,1 +1,23 @@
-//! Where everything on the overlay stands, and the list of what is drawn, without a call to the system.
+//! Where everything on the overlay stands, and the list of what is drawn, without a call to the system. Follows `leafpeek/host/overlay_layout.py` and
+//! the files round it.
+//!
+//! Sizes are pixels of the game's picture. How wide a text is, the canvas says (`Measure`); the time is handed in. So every rule can be tested without
+//! a canvas, with a clock that the test moves.
+
+mod buttons;
+mod dock;
+mod ink;
+mod keep_out;
+mod mark;
+mod notices;
+mod placement;
+mod rect;
+mod sizes;
+
+pub use dock::{DockDot, DockItem, chip_label, dock_shapes, dock_size};
+pub use keep_out::{KeepOut, MinimapPicture, Steady, beside_the_minimap, keep_out};
+pub use mark::mark_shapes;
+pub use notices::{Notice, NoticeBlock, NowLine, notice_block, notice_shapes, now_line, now_place, now_shapes, ordered};
+pub use placement::{CardBox, DOCK_FALLBACK_X, DOCK_Y, Height, Layout, MOST_LINES, Placed, Placement, ToPlace};
+pub use rect::{Rect, Size};
+pub use sizes::{Font, Measure, Sizes, cut, width, wrap};

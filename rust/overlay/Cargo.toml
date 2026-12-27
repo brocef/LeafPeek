@@ -11,4 +11,5 @@ workspace = true
 [dependencies]
 look.workspace = true
 picture.workspace = true
+python.workspace = true
 system.workspace = true
