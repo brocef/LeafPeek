@@ -325,7 +325,8 @@ def table_cases() -> Iterator[Case]:
     curly = [title for title in sorted(titles) if "\N{RIGHT SINGLE QUOTATION MARK}" in "".join(title)]
     several = [title for title in sorted(titles) if len(maps.titled(*title)) > 1]
     for street, name in [*curly, *((s.replace("\N{RIGHT SINGLE QUOTATION MARK}", "'"), n.replace("\N{RIGHT SINGLE QUOTATION MARK}", "'")) for s, n in curly),
-                         *several, min(titles), max(titles), ("", ""), ("Maple Road", "mushroom town"), ("Maple Road", "")]:
+                         *several, min(titles), max(titles), ("", ""), ("Maple Road", "mushroom town"), ("Maple Road", ""),
+                         ("Hidden Street", "Zelya.s Home"), ("Hidden Street", "Zelyas Home"), ("Hidden Street", "Zelya`s Home")]:
         yield "table_titled", f"{street} / {name}", {"street": street, "name": name}
     for one in (0, every[0].id, every[-1].id, every[0].id - 1, max(e.id for e in every) + 1, 2_040_000):
         yield "table_equipment_by_id", f"ID {one}", {"id": one}

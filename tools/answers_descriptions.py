@@ -30,9 +30,10 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests"), str(Path(__file__).resolve().par
 from answers import BOOKS, WORKERS, head, line, write, written  # noqa: E402
 from chrome_like import STARTS, through_browser  # noqa: E402
 from leafpeek import extend  # noqa: E402
-from leafpeek.builtin import descriptions as d, pointer  # noqa: E402
+from leafpeek.builtin import descriptions as d, gain_messages, inventory, player_shop, pointer, shop  # noqa: E402
 from leafpeek.engine import colours  # noqa: E402
-from leafpeek.engine.glyphs import Font  # noqa: E402
+from leafpeek.engine.analysis import analyse  # noqa: E402
+from leafpeek.engine.glyphs import TEMPLATES, Font  # noqa: E402
 from leafpeek.extend import PanelPlace, Reading  # noqa: E402
 from leafpeek.frames import pictures  # noqa: E402
 from leafpeek.tables import items  # noqa: E402
@@ -74,13 +75,38 @@ def described(pixels: np.ndarray) -> dict[str, Any]:
 
 _start: tuple[int, int] | None = None  # where a doubled interface begins, for `described`
 
+def analysed(pixels: np.ndarray) -> tuple[dict[str, Reading], dict[str, Any], str]:
+    """What is read in the game's own picture with the descriptions, both shops and the inventory, and its letters."""
+    areas: dict[str, Any] = {}
+    return analyse(pixels, PAIRED, areas=areas, font_set=extend.font_set()), areas, extend.font_set()
+
+
+def why_no_line(pixels: np.ndarray) -> Any:
+    return d.why_no_line(pixels, *analysed(pixels))
+
+
+def value_boxes(pixels: np.ndarray) -> list[Any]:
+    _, areas, letters = analysed(pixels)
+    return [[box.at, box.name, box.read, [_labelled(one) for one in box.lines], box.skipped] for box in d.value_boxes(pixels, areas, letters)]
+
+
+def _labelled(one: d.LabelledLine) -> list[Any]:
+    line = one.line
+    return [[line.label, line.ink, line.changed, line.base, line.change, line.at, line.total], one.texts, one.table, one.item, one.why]
+
+
+PAIRED = (d.EXTENSION, player_shop.EXTENSION, shop.EXTENSION, inventory.EXTENSION)
 ASKED: dict[str, Callable[..., Any]] = {
     "described": described,
     "in_exact_colours": d._in_exact_colours,
+    "why_no_line": why_no_line,
+    "value_boxes": value_boxes,
+    "shown_forms": d.shown_forms,
+    "candidates": d.candidates,
 }
 
 
-def answer(function: str, pixels: np.ndarray, how: list[Any] | None, browser: bool, letters: str, start: list[int] | None, **more: Any) -> Any:
+def answer(function: str, pixels: np.ndarray, how: list[Any] | None, browser: bool, letters: str, start: list[int] | None = None, **more: Any) -> Any:
     global _start
     _start = None if start is None else (start[0], start[1])
     with extend._reading_as(browser, letters):
@@ -94,6 +120,8 @@ def packed(pixels: np.ndarray) -> dict[str, Any]:
 def case_line(case: Case) -> str:
     function, name, given = case
     given = dict(given)
+    if "pixels" not in given:
+        return line({"function": function, "case": name, "arguments": given, "answer": written(ASKED[function](**given))})
     pixels, how = given.pop("pixels"), given.pop("sent", None)
     arguments = {"picture": {"own": packed(pixels), "sent": how}, **given}
     return line({"function": function, "case": name, "arguments": arguments, "answer": answer(function, pixels, how, **given)})
@@ -144,9 +172,9 @@ def _text(font: Font, text: str) -> np.ndarray:
     return font.draw(text, 700, start=2)[:, :2 + font.advance(text)] if text.strip() else np.zeros((1, 0), bool)
 
 
-def drawn(name: str, colour: tuple[int, int, int] = d.WHITE, kit: Kit | None = None, width: int | None = None) -> np.ndarray:
+def drawn(name: str, colour: tuple[int, int, int] = d.WHITE, kit: Kit | None = None, width: int | None = None, rows: int = 30) -> np.ndarray:
     """The ink of a description in the current letters, from its name's top and its white line's left, black elsewhere."""
-    rows = 30 if kit is None else kit.line_at + d.STATS + d.PITCH * len(kit.lines) + 4
+    rows = rows if kit is None else kit.line_at + d.STATS + d.PITCH * len(kit.lines) + 4
     ink = np.zeros((rows, width or (d.NARROWEST - 5 if kit else d.WIDEST - 5), 3), np.uint8)
     ink[d.DOT_AT[1]:d.DOT_AT[1] + 5, d.DOT_AT[0]:d.DOT_AT[0] + 5][d.DOT_SHAPE] = d.DOT
     _over(ink, _text(d._bold(14), name), d.NAME, 0, colour)
@@ -258,7 +286,7 @@ def _ink(draw: random.Random, letters: str) -> np.ndarray:
     orange = "(+" in name or draw.random() < 0.05
     if not orange and draw.random() < 0.2:
         name, orange = f"{name} (+{draw.randint(1, 15)})", True
-    return drawn(name, d.ORANGE if orange else d.WHITE, _kit(draw) if draw.random() < 0.7 else None, draw.choice((None, None, None, 225, 320)))
+    return drawn(name, d.ORANGE if orange else d.WHITE, _kit(draw) if draw.random() < 0.7 else None, draw.choice((None, None, None, 225, 320)), draw.choice((30, 60, 75)))
 
 
 def _spoiled(pixels: np.ndarray, draw: random.Random, rng: np.random.Generator, at: tuple[int, int]) -> np.ndarray:
@@ -287,7 +315,53 @@ def _spoiled(pixels: np.ndarray, draw: random.Random, rng: np.random.Generator, 
     return pixels
 
 
+def window_rows(pixels: np.ndarray, at: tuple[int, int], rows: list[str], side: int | None = None) -> None:
+    """A shop's window with its corner there, as far as its rows' names: a player's shop, or, with `side`, the names of that side of an NPC's."""
+    wx, wy = at
+    own = player_shop if side is None else shop
+    coin = pictures.read(str(TEMPLATES / ("player-shop.png" if side is None else "shop.png")))
+    x, y = wx + own.COIN[0], wy + own.COIN[1]
+    pixels[y:y + coin.shape[0], x:x + coin.shape[1]] = coin
+    first, left, width, pitch = (player_shop.NAME_TOP, player_shop.TEXT_X, player_shop.TEXT_WIDTH, player_shop.PITCH) if side is None else (shop.FIRST, side, shop.WIDTH, shop.PITCH)
+    ink, ground = player_shop.FOR_SALE if side is None else (shop.INK, shop.PLAIN)
+    for n, text in enumerate(rows):
+        part = pixels[wy + first + n * pitch:wy + first + n * pitch + 11, wx + left:wx + left + width]
+        part[:] = ground
+        if part.shape[1] < width or not text:  # off the picture's right edge, or an empty row
+            continue
+        part[gain_messages.font().draw("".join(c for c in text.replace("I", "l") if c == " " or c in gain_messages.font().glyphs), 500, start=own.ROW_PEN)[:, :width]] = ink
+
+
+def paired(n: int) -> Case:
+    """A description beside the mouse, over a shop whose rows show names."""
+    draw, rng = random.Random(n), np.random.default_rng(n)
+    letters = draw.choice(("crossover", "windows"))
+    pixels = np.full((620, 900, 3), 90, np.uint8) if draw.random() < 0.5 else rng.integers(0, 120, (620, 900, 3), np.uint8)
+    names = [draw.choice(NAMES[4:]) if draw.random() < 0.4 else draw.choice(items.table()).name.replace("\u2019", "'") for _ in range(6)]
+    rows = [name if len(name) < 26 else name[:draw.randint(14, 24)] + "..." for name in names[:draw.randint(1, 6)]]
+    row, (wx, wy) = draw.randrange(len(rows)), (draw.randint(20, 200), draw.randint(20, 60))
+    side = draw.choice((None, None, shop.STOCK, shop.OWN))
+    with extend._reading_as(False, letters):
+        window_rows(pixels, (wx, wy), rows, side)
+        if draw.random() < 0.3:
+            rows[row] = draw.choice((*rows, ""))
+            window_rows(pixels, (wx, wy), rows, side)
+        first = player_shop.NAME_TOP if side is None else shop.FIRST
+        # Where the mouse points, and the name's top left as the game puts it there
+        x, y = wx + (side or 5) + draw.choice((-1, 0, 100, 150, 156, 157, 198, 199)), wy + first + 40 * row + draw.randint(-8, 34)
+        name = names[row] if draw.random() < 0.9 else draw.choice(NAMES)
+        ink = drawn(name, d.WHITE if draw.random() < 0.9 else d.ORANGE, _kit(draw) if draw.random() < 0.3 else None, rows=draw.choice((30, 75, 75, 75)))
+        put(pixels, ink, x - d.HOVERED[0] - d.DOT_AT[0], y - d.HOVERED[1] - d.DOT_AT[1], draw.random() < 0.8)
+        if draw.random() < 0.15:
+            put(pixels, drawn("Leaf", d.WHITE, _kit(draw)), x - d.HOVERED[0] - d.DOT_AT[0] + draw.choice((-1, 1)) * d.BESIDE, y - d.HOVERED[1] + draw.randint(-20, 20))
+    if draw.random() < 0.3:
+        pixels = under_hand(pixels, x - 8, y - 6, draw.choice(sorted(HANDS)))
+    return "why_no_line", str(n), {"pixels": pixels, "letters": letters, "browser": False}
+
+
 def by_chance(n: int) -> Case:
+    if n % 5 == 0:
+        return paired(n)
     draw, rng = random.Random(n), np.random.default_rng(n)
     letters = draw.choice(("crossover", "windows"))
     with extend._reading_as(False, letters):
@@ -310,6 +384,8 @@ def by_chance(n: int) -> Case:
             how["start"] = None
     if draw.random() < 0.1:
         letters = "windows" if letters == "crossover" else "crossover"
+    if not how["browser"] and draw.random() < 0.4:
+        return "value_boxes", str(n), {"pixels": pixels, "letters": letters, "browser": False}
     return "described", str(n), {"pixels": pixels, "letters": letters, **how}
 
 

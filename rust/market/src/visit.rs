@@ -4,10 +4,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::checks::{Checks, same_page};
+use crate::counts::Counts;
 use crate::pictures::{Picture, Waiting, filled, is_past_end, past_end, rows_moved_up};
 use crate::rows::{Look, Row, Sale};
 use crate::slot_sales::{Kind, Place, Sight};
-use crate::small::{Counted, Ordered};
+use crate::small::{Counted, Small};
 use crate::spot::{Page, ROWS, SCROLL_END, Spot};
 use crate::stocking::{self, Listed};
 
@@ -35,9 +36,9 @@ fn sold_from(row: &Row, was: &Row) -> bool {
 #[derive(Debug, Clone, Default)]
 pub struct Watched {
     /// By item, price and bundle.
-    sales: Ordered<Kind, Sale>,
+    pub(crate) sales: Small<Kind, Sale>,
     /// By where the scroll bar stood: the rows taken so far, and those read last.
-    pages: BTreeMap<i64, (Picture, Picture)>,
+    pub(crate) pages: BTreeMap<i64, (Picture, Picture)>,
 }
 
 impl Watched {
@@ -150,11 +151,11 @@ pub struct Visit {
     /// When the own shop was last known to be stocked still: it opened after that.
     pub shut: Option<f64>,
     /// What another LeafPeek had seen sold since the opening, when this one first saw the shop open (`Store::shared`).
-    pub before: Counted<Kind>,
+    pub before: Counts,
     /// Since when the button does not read.
     pub unread: Option<f64>,
     /// The rows that the list had at the opening, each until its place reads as another item.
-    pub stocked: Ordered<Spot, Row>,
+    pub stocked: Small<Spot, Row>,
     /// The whole list, while it is stocked and in the first part since the opening.
     pub listed: Listed,
     /// In that part: the rows of the whole list, while all are known with their counts.
@@ -198,9 +199,9 @@ impl Visit {
             orange: false,
             missed: false,
             shut: None,
-            before: Counted::default(),
+            before: Counts::default(),
             unread: None,
-            stocked: Ordered::default(),
+            stocked: Small::default(),
             listed: Listed::default(),
             certain: None,
             watched: Watched::default(),
@@ -420,7 +421,7 @@ impl Visit {
         }
         let (there, shows) = (self.listed.known(), self.checks.last_read());
         self.stocked.retain(|spot, row| shows.get(spot).is_some_and(|(shown, _)| shown.same_kind(row)));
-        let mut rows: Ordered<Kind, Row> = self.stocked.values().map(|row| (row.kind(), row.clone())).collect();
+        let mut rows: Small<Kind, Row> = self.stocked.values().map(|row| (row.kind(), row.clone())).collect();
         let mut read = Counted::default();
         for (row, times) in self.rows.iter() {
             read.add(row.kind(), times);

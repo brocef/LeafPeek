@@ -17,7 +17,7 @@ pub fn answer(function: &str, given: &Arguments) -> Result<Value, String> {
         "player_shop" => asked(given, |pixels, context| {
             let (top, left) = (given.whole("top")?, given.whole("left")?);
             let window = pixels.view().cut(Area { top, left, height: 400, width: 512 });
-            let seen = told(player_shop::read_window(window, context))?;
+            let Ok(seen) = player_shop::read_window(window, context) else { return Ok(json!("failed")) };
             let unread: Vec<Value> = seen.unread.iter().map(|one| json!([one.part, one.code, one.facts, one.place])).collect();
             Ok(json!([seen.shop, unread]))
         }),
@@ -44,10 +44,9 @@ pub fn answer(function: &str, given: &Arguments) -> Result<Value, String> {
         "player_shop_button" => asked(given, |pixels, context| Ok(json!(proof::own_open(pixels.view(), context.browser)))),
         "player_shop_scrolled" => asked(given, |pixels, context| Ok(json!(told(proof::scrolled(pixels.view(), context))?))),
         "player_shop_price" => given.get("text", |text| Some(json!(proof::price_of(text.as_str()?)))),
-        "shop_bar_place" => asked(given, |pixels, context| Ok(json!(told(shop_bar::place(pixels.view(), context))?))),
-        "shop_bar_steps" => asked(given, |pixels, context| {
-            let (arrow, numbers, share) = shop_bar::steps(pixels.view(), context.browser).ok_or("no place at all")?;
-            Ok(json!([arrow, numbers, fraction(share)]))
+        "shop_bar" => asked(given, |pixels, context| {
+            let steps = shop_bar::steps(pixels.view(), context.browser).map(|(arrow, numbers, share)| json!([arrow, numbers, fraction(share)]));
+            Ok(json!([told(shop_bar::place(pixels.view(), context))?, steps]))
         }),
         "shop_bar_limits" => asked(given, |pixels, context| {
             let values = if context.browser { 4 } else { 3 };
@@ -72,5 +71,5 @@ fn told<T>(found: Result<T, Fault>) -> Result<T, String> {
 fn asked(given: &Arguments, ask: impl FnOnce(&Pixels, &Context) -> Result<Value, String>) -> Result<Value, String> {
     let pixels = given.pixels::<3>("pixels")?;
     let letters = if given.truth("windows")? { LetterSet::Windows } else { LetterSet::Crossover };
-    ask(&pixels, &Context { browser: given.truth("browser")?, letters, whole: pixels.view(), start: None, kept: None, pointer: &Cell::new(None) })
+    ask(&pixels, &Context { browser: given.truth("browser")?, letters, whole: pixels.view(), start: None, kept: None, pointer: &Cell::new(None), refused: &Cell::new(None) })
 }

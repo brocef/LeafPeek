@@ -32,7 +32,7 @@ use std::rc::Rc;
 use crate::pictures::{Change, Picture, Waiting, change, confirmed, filled, is_past_end, news, places_of, rows_moved_up};
 pub use crate::rows::{Button, Look, Row, Sale};
 use crate::slot_sales::{Kind, Sight, sold_between};
-use crate::small::{Counted, Ordered};
+use crate::small::{Counted, Small};
 use crate::spot::{Page, Spot};
 use crate::stacks::whole_stack;
 pub use crate::visit::{Stack, Visit, own};
@@ -104,13 +104,13 @@ pub type ToWrite = Vec<(Shared, bool)>;
 /// A visit takes the world, its `server`, when it begins or when that becomes known, and keeps it. Neither learning nor losing it ends the visit; only another
 /// world does. It takes the channel in the same way, but a shop that was out of sight takes what is known when it is seen again, also nothing: the player can have
 /// changed the channel meanwhile. A channel that is read later goes to the visits before it with `place`.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Visits {
-    /// Says which visits are cut into parts while open: `own_shop`, but in tests.
-    pub parted: fn(&Visit) -> bool,
+    /// Whether every visit is cut into parts while open, or none, as a test wants it. None: `own_shop` says it.
+    pub parted: Option<bool>,
     pub open: Option<Shared>,
     /// Each shop's last ended visit, as it had its server at its end.
-    ended: Ordered<Shop, Shared>,
+    ended: Small<Shop, Shared>,
     /// The shops that were seen being stocked and not seen open since, however long ago.
     pub stocked: BTreeSet<Shop>,
     /// And when each was last known to be.
@@ -123,22 +123,6 @@ pub struct Visits {
     unseen: Option<f64>,
     /// When the first picture without it was taken.
     missing: Option<f64>,
-}
-
-impl Default for Visits {
-    fn default() -> Self {
-        Self {
-            parted: own_shop,
-            open: None,
-            ended: Ordered::default(),
-            stocked: BTreeSet::new(),
-            shut: BTreeMap::new(),
-            unplaced: VecDeque::new(),
-            shown: None,
-            unseen: None,
-            missing: None,
-        }
-    }
 }
 
 impl Visits {
@@ -421,7 +405,7 @@ impl Visits {
             }
             return;
         }
-        if !(self.parted)(visit) {
+        if !self.parted.unwrap_or_else(|| own_shop(visit)) {
             visit.add(&read);
             visit.match_stacks(&twice);
             drop(guard);
@@ -677,7 +661,7 @@ pub fn sold_since(before: Option<&Record>, visit: &Visit) -> Vec<Sale> {
         return if visit.compared { compare(Some(&before.rows), &visit.rows, &visit.unsure).0 } else { Vec::new() };
     }
     let rows: BTreeMap<Kind, Row> = visit.places().into_values().filter_map(|(_, row, _)| Some((row.as_ref()?.kind(), row?))).collect();
-    let mut found: Ordered<Priced, Sale> = Ordered::default();
+    let mut found: Small<Priced, Sale> = Small::default();
     for (kind, count) in sold_between(&before.sight, &sight) {
         let Some(row) = rows.get(&kind) else { continue };
         let items = if whole_stack(row.id) { count } else { count * row.per_bundle };
@@ -699,10 +683,10 @@ pub fn sold_since(before: Option<&Record>, visit: &Visit) -> Vec<Sale> {
 /// counted that did not happen. An item is not compared either where the previous visit is the own shop's first part since its opening and did not see all its
 /// rows, which it then lists 0 times (`Visit::list_stocked`). An item at a new price is not compared, so a drop hidden by a price change is missed. Nor is an item
 /// of which a part of the own shop's visit is `unsure` how many rows it has.
-pub fn compare(previous: Option<&Counted<Row>>, now: &Counted<Row>, unsure: &[Priced]) -> (Vec<Sale>, Ordered<Priced, f64>) {
+pub fn compare(previous: Option<&Counted<Row>>, now: &Counted<Row>, unsure: &[Priced]) -> (Vec<Sale>, Small<Priced, f64>) {
     let none = Counted::default();
     let previous = previous.unwrap_or(&none);
-    let (mut sales, mut was) = (Vec::new(), Ordered::default());
+    let (mut sales, mut was) = (Vec::new(), Small::default());
     let mut priced: Vec<Priced> = Vec::new();
     for row in now.keys().map(|row| (row.name.clone(), row.each())) {
         if !priced.contains(&row) {

@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use crate::checks::{Check, Checks, Key, Kind, PAGE, Sight, kind, needs_hover};
-use crate::small::Ordered;
+use crate::small::Small;
 use crate::spot::{Page, Spot};
 
 /// Where a row can come from when it is no slot of then: put up since, or a slot that was not in sight.
@@ -46,6 +46,10 @@ impl Names {
         if !self.contains(&name) {
             self.0.push(name);
         }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &Name> {
+        self.0.iter()
     }
 
     pub fn contains(&self, name: &Name) -> bool {
@@ -423,8 +427,8 @@ fn says<'a>(earlier: &'a Earlier, now: &Slots, total: Option<i64>, pages: Option
 /// The checks of the earlier visits, the newest first, by the slot now in which their piece stands, each `sold` as it is now. `total`: the last slot now, or None
 /// while the list's end was not seen. `pages`: how many the shop has now, None while not known. `own`: this visit's own checks, those that ended too, which are
 /// never taken over. One that a visit has as sold is given to no row for sale, however old it is and wherever the visits say that it stood.
-pub fn taken_over(earlier: &[Earlier], now: &Slots, total: Option<i64>, own: &Names, pages: Option<i64>) -> Ordered<i64, Check> {
-    let mut given: Ordered<i64, Check> = Ordered::default();
+pub fn taken_over(earlier: &[Earlier], now: &Slots, total: Option<i64>, own: &Names, pages: Option<i64>) -> Small<i64, Check> {
+    let mut given: Small<i64, Check> = Small::default();
     let has_check = |visit: &Earlier| visit.slots.values().any(|shown| shown.check.is_some());
     // Those older than the oldest check have nothing to look for, and nothing to speak against
     let asked = earlier.iter().rposition(|visit| !visit.loose.is_empty() || has_check(visit)).map_or(0, |last| last + 1);
@@ -520,7 +524,7 @@ fn keep_sight(checks: &mut Checks, shown: Slots, spots: &BTreeMap<i64, Spot>) {
     if shown.is_empty() && !checks.is_empty() {
         return; // nothing is known now, which is no empty shop
     }
-    let at: Ordered<Spot, Shown> = shown.iter().filter_map(|(slot, one)| Some((*spots.get(slot)?, one.clone()))).collect();
+    let at: Small<Spot, Shown> = shown.iter().filter_map(|(slot, one)| Some((*spots.get(slot)?, one.clone()))).collect();
     let earlier = Earlier { slots: shown, pages: checks.pages, gives: false, ..Earlier::default() };
     let before = checks.last.replace(Sight { at: at.clone(), earlier });
     let Some(before) = before else { return };

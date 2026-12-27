@@ -1,172 +1,118 @@
-//! Compares the small plugins with the books that Python wrote (`tools/answers_small_plugins.py`): each run's messages are sent to a new plugin, and what
-//! it draws after each is compared with what Python drew.
+//! Compares the host's settings, plugins and their processes with the book that Python wrote (`tools/answers_host_plugins.py`, which says what its lines
+//! hold).
 
+mod running;
+mod settings;
+
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
-use plugin::{Around, Plugin, Runner};
 use types::{Json, Object};
+use yaml::{Data, Id, Item, Kind};
 
-use crate::sha256;
-
-/// Sends a message, and gives the answers.
-type Send = Box<dyn FnMut(&Json) -> Result<Vec<Json>, String>>;
-
-fn running(plugin: impl Plugin + 'static) -> Send {
-    let mut runner = Runner::new(plugin, Around::for_tests());
-    Box::new(move |message| runner.receive(message))
-}
-
-/// A new plugin of this book. `web`: as it is inside a web page.
-fn begun(book: &str, web: bool) -> Result<Send, String> {
-    let mut send = match book {
-        "plugin debugger" => running(debugger::Debugger::default()),
-        "plugin quester" => running(quester::PartyQuester::new(web)),
-        _ => return Err(format!("Rust does not know the book \"{book}\"")),
-    };
-    send(&Object::new().with("type", "hello").with("data_folder", ".").into())?;
-    Ok(send)
-}
-
-/// The value that a change makes of the one before.
-fn changed(before: &Json, change: &Json) -> Result<Json, String> {
-    let Some(changes) = change.get("~").and_then(Json::object) else { return Ok(change.clone()) };
-    let gone = change.get("-").and_then(Json::list).unwrap_or_default();
-    match before {
-        Json::Object(fields) => {
-            let mut found: Object = fields.iter().filter(|(name, _)| !gone.iter().any(|gone| gone.text() == Some(name))).map(|(name, value)| (name, value.clone())).collect();
-            for (name, change) in changes.iter() {
-                found.set(name, changed(fields.get(name).unwrap_or(&Json::Null), change)?);
-            }
-            Ok(found.into())
-        }
-        Json::List(values) => {
-            let mut found = values.clone();
-            for (place, change) in changes.iter() {
-                let one = place.parse::<usize>().ok().and_then(|place| found.get_mut(place)).ok_or(format!("a change of place {place}, which is not there"))?;
-                *one = changed(one, change)?;
-            }
-            Ok(found.into())
-        }
-        _ => Err("a change of what is neither an object nor a list".to_owned()),
-    }
-}
-
-/// With numbers as the book has them: a fraction that is whole is a whole number, and one with more than 15 digits stands by its bits. `bits`: every
-/// fraction stands by its bits, as in what a checksum is made of.
-fn plain(value: &Json, bits: bool) -> Json {
-    match value {
-        Json::Fraction(number) if number.fract() == 0.0 && number.abs() < 1e15 => Json::Whole(*number as i64),
-        Json::Fraction(number) if bits => Object::new().with("f64", format!("{:016x}", number.to_bits())).into(),
-        Json::List(values) => values.iter().map(|value| plain(value, bits)).collect(),
-        Json::Object(fields) => {
-            let mut fields: Vec<(&str, Json)> = fields.iter().map(|(name, value)| (name, plain(value, bits))).collect();
-            if bits {
-                fields.sort_by_key(|(name, _)| *name);
-            }
-            Json::Object(fields.into_iter().collect())
-        }
-        other => other.clone(),
-    }
-}
-
-/// The book's numbers by their bits as numbers again.
-fn unpacked(value: &Json) -> Json {
-    let bits = value.object().filter(|fields| fields.len() == 1).and_then(|fields| fields.get("f64")?.text()).and_then(|bits| u64::from_str_radix(bits, 16).ok());
-    match value {
-        _ if bits.is_some() => Json::Fraction(bits.map(f64::from_bits).unwrap_or_default()),
-        Json::List(values) => values.iter().map(unpacked).collect(),
-        Json::Object(fields) => Json::Object(fields.iter().map(|(name, value)| (name, unpacked(value))).collect()),
-        other => other.clone(),
-    }
-}
-
-/// As Python's `json.dumps(value, separators=(",", ":"))`.
-fn closely(value: &Json) -> String {
-    match value {
-        Json::List(values) => format!("[{}]", values.iter().map(closely).collect::<Vec<_>>().join(",")),
-        Json::Object(fields) => format!("{{{}}}", fields.iter().map(|(name, value)| format!("{}:{}", Json::from(name).written(), closely(value))).collect::<Vec<_>>().join(",")),
-        other => other.written(),
-    }
-}
-
-/// The checksum by which a book has a long answer: of its JSON, with the fields of each object in the order of their names.
-fn checksum(answer: &Json) -> String {
-    sha256::of(closely(&plain(answer, true)).as_bytes()).chars().take(16).collect()
-}
-
-/// The first place where two answers differ, in words.
-fn difference(python: &Json, rust: &Json, at: &str) -> Option<String> {
-    match (python, rust) {
-        (Json::Object(one), Json::Object(other)) => {
-            let missing = other.names().find(|name| !one.has(name)).map(|name| format!("{at}/{name}: only Rust has it"));
-            let inside = |(name, value): (&str, &Json)| match other.get(name) {
-                Some(there) => difference(value, there, &format!("{at}/{name}")),
-                None => Some(format!("{at}/{name}: only Python has it")),
-            };
-            one.iter().find_map(inside).or(missing)
-        }
-        (Json::List(one), Json::List(other)) => {
-            let inside = one.iter().zip(other).enumerate().find_map(|(place, (one, other))| difference(one, other, &format!("{at}/{place}")));
-            inside.or_else(|| (one.len() != other.len()).then(|| format!("{at}: Python has {}, Rust {}", one.len(), other.len())))
-        }
-        _ if python == rust => None,
-        _ => Some(format!("{at}:\n    Python {}\n    Rust   {}", python.written(), rust.written())),
-    }
-}
-
-/// Prints how many steps are equal, and the runs that differ. With `first` it stops at the first that does.
+/// Prints for each function how many cases are equal, and the numbers of those that differ. With `first` it stops at the first that does.
 pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     let text = std::fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))?;
-    let mut lines = text.lines();
+    let mut lines = text.split_terminator('\n');
     let head = Json::parse(lines.next().unwrap_or_default())?;
-    let book = head.get("book").and_then(Json::text).unwrap_or_default().to_owned();
-    if head.get("format").and_then(Json::whole) != Some(1) {
-        return Err("this is no book of format 1".to_owned());
+    if (head.get("book").and_then(Json::text), head.get("format").and_then(Json::whole)) != (Some("host-plugins"), Some(1)) {
+        return Err("this is no book \"host-plugins\" of format 1".to_string());
     }
-    let (mut run, mut send) = (String::new(), begun(&book, false)?);
-    let (mut state, mut answer) = (Json::Null, Json::Null);
-    let (mut equal, mut step, mut different) = (0, 0, Vec::<String>::new());
-    for (number, line) in (2..).zip(lines) {
-        let line = Json::parse(line).map_err(|why| format!("line {number}: {why}"))?;
-        let (Some(name), Some(given), Some(python)) = (line.get("run").and_then(Json::text), line.get("given"), line.get("answer")) else {
-            return Err(format!("line {number} lacks run, given or answer"));
+    let mut functions: BTreeMap<String, (usize, Vec<usize>)> = BTreeMap::new();
+    for (number, line) in (1..).zip(lines) {
+        let line = Json::parse(line).map_err(|why| format!("case {number}: {why}"))?;
+        let (Some(function), Some(arguments), Some(python)) = (line.get("function").and_then(Json::text), line.get("arguments"), line.get("answer")) else {
+            return Err(format!("case {number} lacks function, arguments or answer"));
         };
-        if name != run {
-            (run, step) = (name.to_owned(), 0);
-            send = begun(&book, line.get("web").and_then(Json::truth) == Some(true))?;
-        }
-        step += 1;
-        let mut given = changed(&state, given)?;
-        if given.get("type").and_then(Json::text) == Some("state") {
-            state = given.clone();
-        }
-        given = unpacked(&given);
-        let rust = send(&given).map(|sent| sent.last().map_or(Json::Null, |rust| plain(rust, false)));
-        let why = if let Some(python) = python.get("sha256").and_then(Json::text) {
-            rust.map(|rust| (checksum(&rust) != python).then(|| format!("the checksums differ; Rust {}", rust.written())))
-        } else {
-            if !python.is_null() {
-                answer = changed(&answer, python)?;
-            }
-            let python = if python.is_null() { Json::Null } else { plain(&unpacked(&answer), false) };
-            rust.map(|rust| difference(&python, &rust, ""))
-        };
-        let why = why.unwrap_or_else(|why| Some(format!("could not be asked: {why}")));
-        let Some(why) = why else {
-            equal += 1;
+        let rust = answer(function, arguments);
+        let cases = functions.entry(function.to_string()).or_default();
+        if rust.as_ref() == Ok(python) {
+            cases.0 += 1;
             continue;
-        };
-        if show {
-            println!("line {number}, {run}, step {step}: {why}");
         }
-        if different.last() != Some(&run) {
-            different.push(run.clone());
+        cases.1.push(number);
+        if show {
+            let rust = rust.map_or_else(|why| format!("could not be asked: {why}"), |rust| rust.written());
+            let about = line.get("case").map(Json::written).unwrap_or_default();
+            println!("case {number}, {function}, {about}\n  given  {}\n  Python {}\n  Rust   {rust}", arguments.written(), python.written());
         }
         if first {
             break;
         }
     }
-    println!("{book}: {equal} steps equal, {} runs differ", different.len());
-    different.iter().take(20).for_each(|run| println!("  DIFFERENT: {run}"));
-    Ok(equal > 0 && different.is_empty())
+    for (function, (equal, different)) in &functions {
+        println!("{function}: {equal} equal");
+        if !different.is_empty() {
+            println!("  DIFFERENT: {} of them, {}", different.len(), crate::book::first_ten(different.iter()));
+        }
+    }
+    Ok(!functions.is_empty() && functions.values().all(|(_, different)| different.is_empty()))
+}
+
+fn answer(function: &str, given: &Json) -> Result<Json, String> {
+    match function {
+        "yaml" => yaml_round(given),
+        "declarations" => settings::declarations(given),
+        "groups" => settings::groups(given),
+        "excerpt" => settings::excerpt(given),
+        "parse" => settings::parse(given),
+        "file" => settings::file(given),
+        "manifests" => running::manifests(given),
+        "drawing" => running::drawing(given),
+        "plugins" => running::plugins(given),
+        _ => Err("Rust does not know this function".to_string()),
+    }
+}
+
+fn text<'a>(given: &'a Json, name: &str) -> Result<&'a str, String> {
+    given.get(name).and_then(Json::text).ok_or_else(|| format!("no text {name}"))
+}
+
+fn yaml_round(given: &Json) -> Result<Json, String> {
+    let text = text(given, "text")?;
+    let width = given.get("width").and_then(Json::whole).and_then(|width| usize::try_from(width).ok()).ok_or("no width")?;
+    Ok(match yaml::load(text) {
+        Ok(data) => {
+            let answer = Object::new().with("holds", held(&data, data.root, &mut HashMap::new()));
+            let half_letters = text.contains("\\u") || text.contains("\\U");
+            // Python cannot write a whole number of too many digits
+            let too_long = data.items.iter().any(|item| matches!(item, Item::Whole(whole) if whole.too_long()));
+            let written = || if too_long { Object::new().with("error", "ValueError").into() } else { Json::from(yaml::dump(&data, data.root, width)) };
+            if half_letters { answer } else { answer.with("written", written()) }.into()
+        }
+        Err(error) if matches!(error.kind, Kind::NotRead | Kind::Deep) => Object::new().with("error", error.name).into(),
+        Err(error) => Object::new()
+            .with("error", error.name)
+            .with("text", error.text)
+            .with("problem", error.problem.map_or(Json::Null, Json::from))
+            .with("line", error.line.and_then(|line| i64::try_from(line).ok()).map_or(Json::Null, Json::from))
+            .into(),
+    })
+}
+
+/// A value from YAML as the book holds it.
+fn held(data: &Data, id: Id, seen: &mut HashMap<Id, i64>) -> Json {
+    let one = |name: &str, value: String| Object::new().with(name, value).into();
+    match data.get(id) {
+        Item::Null => Json::Null,
+        Item::Bool(value) => Json::Bool(*value),
+        Item::Text(value) => value.as_str().into(),
+        Item::Whole(value) => one("whole", if value.too_long() { "too long".to_string() } else { value.to_string() }),
+        Item::Float(value) => one("f64", if value.is_nan() { "nan".to_string() } else { format!("{:016x}", value.to_bits()) }),
+        Item::Date(value) => one("date", value.to_string()),
+        Item::DateTime(value) => one("time", value.to_string()),
+        holds => {
+            if let Some(&number) = seen.get(&id) {
+                return Object::new().with("again", number).into();
+            }
+            let number = i64::try_from(seen.len()).unwrap_or(i64::MAX);
+            seen.insert(id, number);
+            if let Item::List(items) = holds {
+                let items: Vec<Json> = items.iter().map(|&item| held(data, item, seen)).collect();
+                return Object::new().with("list", number).with("of", items).into();
+            }
+            let pairs: Vec<Json> = data.pairs(id).iter().map(|&(name, value)| Json::List(vec![held(data, name, seen), held(data, value, seen)])).collect();
+            Object::new().with("map", number).with("of", pairs).into()
+        }
+    }
 }

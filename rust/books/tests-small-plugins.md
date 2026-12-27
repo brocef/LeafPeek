@@ -1,6 +1,6 @@
 # The Python tests of the Debugger and Party Quester
 
-Where each test function of these two plugins is covered. "Book" means `debugger.jsonl` or `quester.jsonl`: `tools/answers_small_plugins.py` runs the tests, writes down every state, event and click that they give the plugin, and what Python draws after each; the runs have the tests' names. `leafpeek-dev plugin <book>` plays them again in Rust. What a test itself asserts is thereby proven for Rust too, since Rust draws the same.
+Where each test function of these two plugins is covered. "Book" means `debugger.jsonl` or `quester.jsonl`: `tools/answers_small_plugins.py` runs the tests, writes down every state, event and click that they give the plugin, and what Python draws after each; the runs have the tests' names. `leafpeek-dev small-plugins <book>` plays them again in Rust. What a test itself asserts is thereby proven for Rust too, since Rust draws the same.
 
 The books have at most 8 states of one Debugger test. All others were compared once outside the repository, with 400 to 700 more made evenings.
 

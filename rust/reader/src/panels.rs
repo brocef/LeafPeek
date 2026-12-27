@@ -8,6 +8,7 @@ pub use types::rules::{GroupCheck, ValueDefinition};
 use types::{Reading, Unread};
 
 use crate::kept::Kept;
+use crate::player_shop::Refused;
 use crate::pointer::Placed;
 
 /// What a reader may know besides its area. Python hides these in variables of the running thread (`from_browser()`, `font_set()`, `_frame()`).
@@ -25,6 +26,8 @@ pub struct Context<'a> {
     pub kept: Option<&'a Kept>,
     /// The pointer's hand, once one reader's window showed it whole; the windows read after it take it from here (`pointer::finds`).
     pub pointer: &'a Cell<Option<Placed>>,
+    /// Why the player shop's reader left the seller's name unread, for the log alone (`player_shop::Refusals`).
+    pub refused: &'a Cell<Option<Refused>>,
 }
 
 /// Where a panel's corner is in the picture. It can lie outside, when only a part of the panel is in the picture.

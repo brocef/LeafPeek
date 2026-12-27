@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use engine::Event;
+use types::{Data, Event};
 
 /// The reason of a panel that was found and not read, since nobody needs what stands in it.
 const NOT_NEEDED: &str = "not_needed";
@@ -180,9 +180,9 @@ impl Watcher {
     pub fn step(&mut self, seen: &Seen) -> Vec<Keep> {
         let (now, mut keep) = (seen.now, Vec::new());
         for event in seen.events {
-            let item = event.get("item").and_then(types::Data::text).unwrap_or_default();
+            let item = event.get("item").and_then(Data::text).unwrap_or_default();
             let failed = |what: &str| vec![(what.to_string(), item.to_string())];
-            if event.kind == "new_item" && event.get("seen_in").and_then(types::Data::text) == Some("message") && item.ends_with("...") {
+            if event.kind == "new_item" && event.get("seen_in").and_then(Data::text) == Some("message") && item.ends_with("...") {
                 self.picture(seen, failed("item"), &mut keep); // the monsters in it help to find out what dropped
             } else if event.kind == "item_not_in_table" {
                 self.messages(seen, failed("item_not_in_table"), None, &mut keep);

@@ -3,7 +3,7 @@
     python tools/rust_faults.py                          the packages reader, picture and helpers, whole (2,500 faults, 3 minutes on a Mac with 18 cores and --jobs 10)
     python tools/rust_faults.py status_bar scale:95      only these files, or this line of a file
     python tools/rust_faults.py cash_shop --book before-play    with the cases of rust/books/before-play.jsonl too, a book of single functions; more may be named
-    python tools/rust_faults.py --plugin debugger        the package of a plugin whose book `leafpeek-dev plugin` plays, instead of these three; the other options hold too
+    python tools/rust_faults.py --plugin debugger        the package of a plugin whose book `leafpeek-dev small-plugins` plays, instead of these three; the other options hold too
     python tools/rust_faults.py gains rates --book helpers     files of the package helpers, which only their own book asks for
     python tools/rust_faults.py --jobs 10                so many faults tried side by side (6 without it)
 
@@ -907,15 +907,15 @@ class PluginBook(Books):
     def __init__(self, program: Path, telling: Path, plugin: str) -> None:
         self._program, self._telling = program, telling
         self._file = ROOT / "rust" / "books" / f"{plugin}.jsonl"
-        self._limits = {"plugin": 600.0}
+        self._limits = {"small-plugins": 600.0}
         begun = time.monotonic()
-        if became := self._ask("plugin", self._file, 0):
+        if became := self._ask("small-plugins", self._file, 0):
             raise Failed(f"with no fault switched on, the changed program does not pass the plugin's book: {became}")
-        self._limits["plugin"] = 10 + 6 * (time.monotonic() - begun)
-        self._asked_for = self._told(self._command("plugin", self._file))
+        self._limits["small-plugins"] = 10 + 6 * (time.monotonic() - begun)
+        self._asked_for = self._told(self._command("small-plugins", self._file))
 
     def became(self, number: int) -> str:
-        return (self._ask("plugin", self._file, number) or "not noticed") if number in self._asked_for else "never asked for"
+        return (self._ask("small-plugins", self._file, number) or "not noticed") if number in self._asked_for else "never asked for"
 
 
 def run(places: list[str], jobs: int, more: list[str], plugin: str | None = None) -> None:
@@ -946,12 +946,12 @@ def run(places: list[str], jobs: int, more: list[str], plugin: str | None = None
             try:
                 for fault, became in zip(left, workers.map(books.became, [fault.number for fault in left]), strict=True):
                     counts[fault.kind, became] += 1
-                    if became not in ("functions", "books", "plugin"):
+                    if became not in ("functions", "books", "small-plugins"):
                         print(f"{became}: {fault.place()}, {fault.kind}, {fault.shown} -> {fault.to} | {fault.text}", flush=True)
             except BaseException:  # Ctrl+C too: the faults that wait are not tried any more
                 workers.shutdown(wait=False, cancel_futures=True)
                 raise
-    columns = (*(("plugin",) if plugin else ("functions", "books")), "broke", "no end", "too much memory", "not noticed", "never asked for", "dropped")
+    columns = (*(("small-plugins",) if plugin else ("functions", "books")), "broke", "no end", "too much memory", "not noticed", "never asked for", "dropped")
     print("\nHow many of each kind were noticed, by which book or since the program broke, and how many were not:")
     print("kind".ljust(12) + "".join(column.rjust(17) for column in columns))
     for kind in KINDS:
