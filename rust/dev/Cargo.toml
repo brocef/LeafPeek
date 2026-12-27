@@ -9,6 +9,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+overlay.workspace = true
+python.workspace = true
 types.workspace = true
 picture.workspace = true
 reader.workspace = true

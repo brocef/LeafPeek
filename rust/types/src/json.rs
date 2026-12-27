@@ -6,8 +6,6 @@
 
 use std::fmt::Write as _;
 
-use python::json::repr_number;
-
 use crate::json_reader;
 
 /// Any value that JSON can hold.

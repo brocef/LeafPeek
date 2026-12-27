@@ -6,6 +6,7 @@
 
 mod buttons;
 mod dock;
+pub mod hide;
 mod ink;
 mod keep_out;
 mod mark;

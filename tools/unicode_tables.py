@@ -7,6 +7,7 @@ Rust's own functions change with its version, and Python's with its own. With th
 
 from __future__ import annotations
 
+import re
 import sys
 import unicodedata
 from collections.abc import Callable, Iterable
@@ -69,6 +70,8 @@ def whole() -> str:
               (f"('\\u{{{ord(letter):x}}}', {found})" for letter in LETTERS if (found := unicodedata.combining(letter)))),
         table("FOLDED", "Letters that `str.casefold` turns into something else than `str.lower`.", "(char, &str)",
               (f"('\\u{{{ord(letter):x}}}', {written(parts)})" for letter, parts in folded)),
+        table("SAME_LETTERS", "Small letters that a pattern without regard to capitals takes for each other, though neither is the other's small letter.", "(char, &str)",
+              (f"('\\u{{{code:x}}}', {written(''.join(map(chr, same)))})" for code, same in sorted(re._casefix._EXTRA_CASES.items()))),
     ])
 
 
