@@ -85,3 +85,33 @@ pub fn relation(old: Told, new: Told) -> Relation {
     }
     if more < 1.0 { Relation::NeedFell } else { Relation::Unexplained }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn told(level: i64, exp: i64, percent: f64) -> Told {
+        Told { level: (level > 0).then_some(level), exp: Some(exp), percent: Some(percent) }
+    }
+
+    /// Python's answers. 200,000 random pairs were compared too (2026-12-27).
+    #[test]
+    fn two_readings_stand_to_each_other_as_in_python() {
+        let old = told(0, 100_000, 50.0);
+        for (new, its) in [
+            (told(0, 100_100, 50.05), Relation::Same),
+            (told(0, 2_200, 1.0), Relation::Next),
+            (told(0, 110_000, 50.0), Relation::Unexplained),
+            (told(0, 80_000, 50.0), Relation::NeedFell),
+            (told(0, 900, 0.49), Relation::NotTold),
+            (told(0, 0, 50.0), Relation::NotTold),
+        ] {
+            assert_eq!(relation(old, new), its, "{new:?}");
+        }
+        let levels = [40, 41, 42, 43].map(|level| relation(told(41, 1, 1.0), told(level, 1, 1.0)));
+        assert_eq!(levels, [Relation::Lower, Relation::Same, Relation::Next, Relation::Jump]);
+        // Just after a level-up the range of needs is wide.
+        assert_eq!(may_be_same(told(0, 20, 0.01), told(0, 1_500, 0.5)), Some(true));
+        assert_eq!((need(old), need(Told::default()), may_be_same(old, Told::default())), (Some(200_000.0), None, None));
+    }
+}

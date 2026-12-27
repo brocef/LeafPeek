@@ -17,3 +17,8 @@ serde.workspace = true
 [build-dependencies]
 png.workspace = true
 serde_json.workspace = true
+
+# For the tests in tests/, which open pictures that Python's tests have too, and look at the answers as an answer book has them.
+[dev-dependencies]
+png.workspace = true
+serde_json.workspace = true
