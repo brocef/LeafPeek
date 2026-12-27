@@ -9,7 +9,7 @@ use files::{About, Files, Memory};
 use host::held::Shelf;
 use host::settings::{self, Setting, Value};
 use types::{Json, Object};
-use yaml::{Data, Item};
+use yaml::Data;
 
 use super::{held, text};
 
@@ -19,11 +19,11 @@ fn plain(value: &Value) -> Json {
     held(&data, item, &mut HashMap::new())
 }
 
-fn texts(texts: Vec<String>) -> Json {
+pub(super) fn texts(texts: Vec<String>) -> Json {
     Json::List(texts.into_iter().map(Json::from).collect())
 }
 
-fn truth(given: &Json, name: &str) -> bool {
+pub(super) fn truth(given: &Json, name: &str) -> bool {
     given.get(name) == Some(&Json::Bool(true))
 }
 
@@ -61,7 +61,7 @@ pub fn excerpt(given: &Json) -> Result<Json, String> {
     Ok(settings::excerpt(&data, data.root).into())
 }
 
-fn of_content(given: Option<&Json>) -> Result<Vec<u8>, String> {
+pub(super) fn of_content(given: Option<&Json>) -> Result<Vec<u8>, String> {
     let given = given.ok_or("no content")?;
     if let Some(text) = given.text() {
         return Ok(text.as_bytes().to_vec());

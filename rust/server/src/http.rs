@@ -19,7 +19,7 @@ pub struct Request {
     pub method: String,
     /// As it was sent: nothing in it is decoded.
     pub path: String,
-    /// HTTP/0.9: a first line of two words. It has no headers, and its answer is the body alone.
+    /// HTTP/0.9, also by a first line of two words, which has no headers behind it. Its answer is the body alone.
     pub bare: bool,
     headers: Vec<(String, String)>,
 }
@@ -125,10 +125,10 @@ pub fn request(from: &mut impl BufRead) -> Result<Request, NoRequest> {
         [_] | [_, _] => return Err(NoRequest::Refused(400)),
         [_, _, .., version] if number(version).is_none() => return Err(NoRequest::Refused(400)),
         [_, _, .., version] if number(version) >= Some((2, 0)) => return Err(NoRequest::Refused(505)),
-        [method, path, _] => (*method, *path, false),
+        [method, path, version] => (*method, *path, *version == "HTTP/0.9"),
         _ => return Err(NoRequest::Refused(400)),
     };
-    let headers = if bare { Vec::new() } else { headers(&header_lines(from)?) };
+    let headers = if words.len() == 2 { Vec::new() } else { headers(&header_lines(from)?) };
     // A path that begins with two strokes would name another computer
     let path = if path.starts_with("//") { format!("/{}", path.trim_start_matches('/')) } else { path.to_string() };
     Ok(Request { method: method.to_string(), path, bare, headers })
