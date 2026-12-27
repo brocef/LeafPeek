@@ -225,7 +225,7 @@ fn icon_asked(path: &str) -> Option<(i64, &str)> {
 
 /// Whether a listed path names a file inside `app`: relative, with no `..`, `.` or empty part, no backslash and no colon (on Windows `C:` names a drive,
 /// and `name:stream` a file's hidden stream), and whose real place, links followed, is in `app`. A file that is not there is let through: reading it
-/// then fails.
+/// then fails. A link to nothing is refused, wherever it leads (Python answers 500 for one that leads into `app`).
 fn is_inside(app: &Path, path: &str) -> bool {
     if path.contains(['\\', ':']) || path.split('/').any(|part| matches!(part, "" | "." | "..")) {
         return false;
