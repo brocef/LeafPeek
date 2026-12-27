@@ -11,6 +11,13 @@ import type { Visitor } from "../visitor.ts";
 
 const CONTACT = "privacy@example.org";
 const OVERLAYS_KEY = "If you use LeafPeek's overlay on the game, a key by which this browser and the overlay on your computer know each other. We never get it.";
+/** What a party gets and what is kept of it, as both texts say it. */
+const OF_A_PARTY = [
+  "Nothing that is read from it is sent either, unless you report a problem or join a party. With a party go the name that you choose for it and how many of the quest's items you hold.",
+  "the name you chose for it, whether you made it, when you joined, when your page last asked, and for each of the quest's three items how many you hold, when that was read or typed, which of the two, and whether it can be more",
+  "you leave the party, or about an hour after it has ended, which it does after 90 minutes at the latest.",
+  "In a party that includes the other members' names and numbers.",
+];
 const TWO_CONTACTS = '<a href="https://example.org/contact" data-contact="true">https://example.org/contact</a> or <a href="mailto:support@example.org" data-contact="true">support@example.org</a>';
 const between = new Between();
 let questions = 0; // to Supabase
@@ -210,6 +217,7 @@ describe("says who runs the app", () => {
     expect(text.replace(/\s+/g, " ")).toContain(OVERLAYS_KEY);
     expect(html).toContain(`<a href="mailto:${CONTACT}" data-contact="true">${CONTACT}</a>`);
     expect(text).not.toMatch(/Oregon|Vercel|Supabase|Anthropic|hobby|leafpeek\.app/);
+    for (const sentence of [...OF_A_PARTY, "whoever has the party's code can come in until its maker closes joining."]) expect(text.replace(/\s+/g, " ")).toContain(sentence);
   });
 
   it("on a copy without an address to write to", async () => {
@@ -236,6 +244,7 @@ describe("says who runs the app", () => {
     for (const sentence of [OVERLAYS_KEY, "It takes what LeafPeek keeps of every player there, and the overlay's key.", 'Only the overlay\'s key: "Overlay on the game", at the foot of the side bar > "Forget the overlay".']) {
       expect(text.replace(/\s+/g, " ")).toContain(sentence);
     }
+    for (const sentence of [...OF_A_PARTY, "No other player can, but for your party.", "and every 15 seconds to a minute while you are in a party.", "How often your page has asked for a party today", 'What your party gets: "Leave the party"']) expect(text.replace(/\s+/g, " ")).toContain(sentence);
     // What outlives a deletion, each with where it lies (docs/official-site.md, "Before you change a plan or a switch").
     const deleting = text.replace(/\s+/g, " ").split("How to delete it").at(-1)!;
     for (const what of [/copy of a picture/, /AI assistant's record .* on our computer.* 30 days/, /sign-in that you broke off/, /logs/, /Anthropic has received/, /Supabase pauses our database, it keeps a backup/]) expect(deleting).toMatch(what);
