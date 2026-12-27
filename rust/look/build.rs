@@ -5,13 +5,10 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 #[allow(dead_code)]
-#[path = "src/json.rs"]
-mod json;
-#[allow(dead_code)]
 #[path = "src/source.rs"]
 mod source;
 
-use json::Json;
+use python::Json;
 use source::{THEME, resolve, rgb, rust_text};
 
 type Made<T = ()> = Result<T, Box<dyn Error>>;

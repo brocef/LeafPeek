@@ -6,7 +6,6 @@
 //!
 //! Sizes are as written: interface pixels, before any scale.
 
-pub mod json;
 pub mod source;
 
 include!(concat!(env!("OUT_DIR"), "/values.rs"));
