@@ -51,11 +51,11 @@ impl Files for Refusing {
     fn about(&self, path: &Path) -> io::Result<About> {
         self.files.about(path)
     }
-    fn list(&self, path: &Path) -> io::Result<Vec<PathBuf>> {
-        self.files.list(path)
-    }
     fn sync(&self, path: &Path) -> io::Result<()> {
         self.files.sync(path)
+    }
+    fn list(&self, path: &Path) -> io::Result<Vec<PathBuf>> {
+        self.files.list(path)
     }
     // The settings ask for none of these.
     fn write_new_private(&self, _: &Path, _: &[u8]) -> io::Result<()> {

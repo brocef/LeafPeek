@@ -231,11 +231,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
+name = "leafpeek-debugger"
+version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-helpers",
+ "leafpeek-plugin",
+ "leafpeek-python",
+ "leafpeek-types",
+]
+
+[[package]]
 name = "leafpeek-dev"
 version = "0.4.0-dev"
 dependencies = [
+ "leafpeek-debugger",
  "leafpeek-engine",
  "leafpeek-files",
+ "leafpeek-frames",
  "leafpeek-host",
  "leafpeek-look",
  "leafpeek-mac",
@@ -244,6 +256,7 @@ dependencies = [
  "leafpeek-picture",
  "leafpeek-plugin",
  "leafpeek-python",
+ "leafpeek-quester",
  "leafpeek-reader",
  "leafpeek-server",
  "leafpeek-system",
@@ -289,6 +302,7 @@ dependencies = [
  "leafpeek-reader",
  "leafpeek-system",
  "leafpeek-types",
+ "leafpeek-yaml",
  "miniz_oxide 0.9.1",
 ]
 
@@ -400,6 +414,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "leafpeek-quester"
+version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-plugin",
+ "leafpeek-python",
+ "leafpeek-reader",
+ "leafpeek-types",
+]
+
+[[package]]
 name = "leafpeek-reader"
 version = "0.4.0-dev"
 dependencies = [
@@ -468,6 +492,7 @@ dependencies = [
  "leafpeek-engine",
  "leafpeek-files",
  "leafpeek-helpers",
+ "leafpeek-market",
  "leafpeek-picture",
  "leafpeek-plugin",
  "leafpeek-reader",
@@ -594,6 +619,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3e0adef53c21f888deb4fa59fc59f7eb17404926ee8a6f59f5df0fd7f9f3272"
 dependencies = [
  "bitflags",
+ "block2",
  "objc2",
  "objc2-core-foundation",
 ]

@@ -626,13 +626,13 @@ fn closed(why: Closed, path: &Path) -> Json {
 }
 
 /// What becomes of a file with these bytes when it is opened for reading alone, and what `Store::opened` then says and makes of it.
-pub fn opening(data: &[u8], folder: &Path) -> Result<(Json, Json), Wrong> {
+pub fn opening(data: &[u8], folder: &Path, files: Arc<dyn Files>) -> Result<(Json, Json), Wrong> {
     let said = |error: std::io::Error| error.to_string();
-    let _ = std::fs::remove_dir_all(folder); // of the file before
-    std::fs::create_dir_all(folder).map_err(said)?;
+    let _ = files.remove_all(folder); // of the file before
+    files.make_folders(folder).map_err(said)?;
     let path: PathBuf = folder.join("scans.sqlite3");
-    std::fs::write(&path, data).map_err(said)?;
-    let outside = Outside::new(Rc::new(|| 0.0), Arc::new(files::Disk));
+    files.write(&path, data).map_err(said)?;
+    let outside = Outside::new(Rc::new(|| 0.0), files.clone());
     let only_read = match Store::read_only(&path, outside.clone()) {
         Ok(store) => answered(store.counts().map(|(visits, rows)| vec![visits, rows].into())),
         Err(why) => closed(why, &path),
@@ -653,7 +653,7 @@ pub fn opening(data: &[u8], folder: &Path) -> Result<(Json, Json), Wrong> {
         .with("stocked", super::sorted(store.stocked().into_iter().map(|(seller, server)| all([seller.into(), server.into()]))))
         .with("tables", found)
         .with("schema", store.schema().map(|made| all(made.into_iter().map(|one| all(one.into_iter().map(Json::from))))).map_err(told)?)
-        .with("files", std::fs::read_dir(folder).map_err(said)?.count() as i64);
+        .with("files", files.list(folder).map_err(said)?.len() as i64);
     store.close();
     Ok((only_read, answer.into()))
 }

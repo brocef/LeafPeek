@@ -3,7 +3,6 @@
 
 [packages]
 # Approved by name
-png = "Reads and writes PNG files: the templates while building, pictures that a program hands over, learned items, samples, and the answer books"
 block2 = "On a Mac alone: hands macOS a function to call when a picture is ready. Of the objc2 family"
 libc = "On macOS and Linux: names of the system's own calls for programs, groups of them and signals, which Rust's library lacks"
 objc2 = "On a Mac alone: calls to macOS' own libraries. The package's own family follows"
@@ -12,6 +11,7 @@ objc2-core-foundation = "On a Mac alone: the simple values that macOS hands out"
 objc2-core-graphics = "On a Mac alone: the list of windows, the screens and pictures in memory"
 objc2-foundation = "On a Mac alone: texts, numbers, lists and dates of macOS"
 objc2-screen-capture-kit = "On a Mac alone: takes the picture of the game's window"
+png = "Reads and writes PNG files: the templates while building, pictures that a program hands over, learned items, samples, and the answer books"
 rusqlite = "Reads and writes the Market Analyzer's database, with SQLite itself in it, so that nobody has to install SQLite"
 serde = "Turns values into JSON and back"
 serde_json = "Reads and writes JSON"
@@ -79,6 +79,8 @@ vcpkg = "Brought by rusqlite: finds an installed SQLite on Windows while buildin
 
 [network]
 "dev/src/server.rs" = "The comparison with Python: names the kind of address in a case, and opens no connection"
+"mac/Cargo.toml" = "Names the part of macOS that asks over https, for mac/src/web.rs"
+"mac/src/web.rs" = "Downloads the items' icons over https from the one site that docs/design.md, section 2, allows"
 "server/Cargo.toml" = "Names tungstenite for the overlay's connection with a page"
 "server/src/page_link.rs" = "The overlay's connection with a page in the browser on this computer: listens on 127.0.0.1 alone"
 "server/src/page_link/handshake.rs" = "Reads what a browser asks for before that connection stands"
