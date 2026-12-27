@@ -11,6 +11,7 @@ pub mod engine_runs;
 pub mod ground;
 mod helpers;
 mod inventory;
+mod messages;
 mod player_shop;
 pub mod screens;
 mod tracker;
@@ -327,6 +328,7 @@ fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, Strin
         name if name.starts_with("tracker") => tracker::answer(name, arguments),
         _ => descriptions::answer(function, &given)
             .or_else(|| inventory::answer(function, &given))
+            .or_else(|| messages::answer(function, &given))
             .or_else(|| screens::answer(function, &given))
             .unwrap_or_else(|| Err(format!("Rust has no function {function} for the book"))),
     }
