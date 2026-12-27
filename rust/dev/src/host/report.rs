@@ -55,7 +55,11 @@ pub fn run(given: &Json) -> Result<Json, String> {
     let local = || frames::Local { written: String::new(), stamp: "20261208-140312".to_owned(), microsecond: 0 };
     let tools = frames::Tools { files: files.clone(), log: engine::Log::default(), clock: Arc::new(move || *locked(&ticks)), local: Arc::new(local), program: Arc::new(program) };
     let recordings = top.join("recordings");
-    let clips = Clips::new(input, tools.clone(), Places { recordings: Arc::new(move || recordings.clone()), kept: Arc::new(|| 10), keeper: Arc::new(Keeper::new(files.clone(), engine::Log::default())) });
+    let clips = Clips::new(
+        input,
+        tools.clone(),
+        Places { recordings: Arc::new(move || recordings.clone()), kept: Arc::new(|| 10), keeper: Arc::new(Keeper::new(files.clone(), engine::Log::default())) },
+    );
     let collector = TaskCollector::new(
         &top.join("tasks"),
         Tools {

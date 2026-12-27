@@ -54,9 +54,10 @@ struct OfPicture {
     tools: frames::Tools,
 }
 
-/// The readers' names in the order in which they read, which is Python's in the file. The engine keeps their readings by their names.
+/// The values' names in the order in which the readers read them, which is Python's in the file. The engine keeps them in the order of the alphabet.
 fn in_reading_order(names: &mut [&'static str]) {
-    let at = |name: &str| reader::analysis::ALL.iter().flat_map(|panel| panel.readers()).position(|reader| reader.name() == name).unwrap_or(usize::MAX);
+    let at =
+        |name: &str| reader::analysis::ALL.iter().flat_map(|panel| panel.readers()).flat_map(|reader| reader.produces()).position(|value| *value == name).unwrap_or(usize::MAX);
     names.sort_by_key(|name| at(name));
 }
 
