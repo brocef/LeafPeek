@@ -23,6 +23,8 @@ pub fn run(name: &str) -> Result<(), String> {
     // The time zone is the computer's in the program `leafpeek`; here it is UTC
     let date = Arc::new(|| Moment { seconds: clock(), offset: 0 }.iso());
     let ended = match name {
+        "debugger" => Runner::new(debugger::Debugger::default(), around).serve(input, output),
+        "party_quester" => Runner::new(quester::PartyQuester::new(false), around).serve(input, output),
         "progression_tracker" => Runner::new(Progression::new(Outside { date, web_page: false }), around).serve(input, output),
         "market_analyzer" => Runner::new(Analyzer::new(std::rc::Rc::new(clock)), around).serve(input, output),
         _ => return Err(format!("there is no plugin {name} in Rust")),

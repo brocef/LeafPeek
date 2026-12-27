@@ -18,7 +18,7 @@ from test_same_drawings import MESSAGES, STEPS, WALL, clock, events_at, seeded, 
 
 ROOT = Path(__file__).parents[1]
 RUST = ROOT / "rust" / "target" / "debug" / "leafpeek-dev"
-IN_RUST = ("market_analyzer", "progression_tracker")  # those that `leafpeek-dev plugin` knows
+IN_RUST = ("debugger", "market_analyzer", "party_quester", "progression_tracker")
 
 
 def test_python_still_gives_the_book_s_answers():
@@ -94,5 +94,5 @@ def test_rust_s_plugins_show_and_keep_the_same_under_python_s_host(tmp_path, clo
     finally:
         python.plugins.close()
         rust.plugins.close()
-    assert drawings > STEPS
+    assert drawings > 2 * STEPS
     assert rust.files() == python.files()
