@@ -453,12 +453,12 @@ class Visit:
             found[number] = spot, row, counted
         return found
 
-    def sight(self) -> Sight:
-        """The shop as the visit surely saw it last, by which it is compared with others (`slot_sales`). No places when none is known."""
+    def sight(self, doubtful: Collection[str] = ()) -> Sight:
+        """The shop as the visit surely saw it last, by which it is compared with others (`slot_sales`). No places when none is known. `doubtful`: pages of which nothing is known, for this comparison."""
         pages = self.checks.pages
         if self.opened and self.certain is not None and len(self.certain) not in range(ROWS + 1, 2 * ROWS + 1):  # of two pages nobody knows that no other lies between them
             pages = max(1, -(-len(self.certain) // ROWS))
-        found = self._places()
+        found = {number: (spot, None if spot[0] in doubtful else row, counted) for number, (spot, row, counted) in self._places().items()}
         if (first := self._last_twice(found, pages)) is not None:
             found, pages = {number if number <= ROWS else number - first + ROWS: one for number, one in found.items() if number <= ROWS or number > first}, None
         places = {number: row and Place(row.kind, row.count if counted else None, row.sold, whole_stack(row.id)) for number, (_, row, counted) in found.items()}
@@ -856,9 +856,7 @@ class Record(NamedTuple):
 def sold_since(before: Record | None, visit: Visit) -> list[Sale]:
     """The sales since an earlier visit of the shop: what surely sold at the places that both saw (`slot_sales`). A record of an older LeafPeek that has no places is compared by its rows (`compare`).
     A visit that knows no place, now or then, says nothing: the rows of a visit keep the first count of a stack, and would find once more what the places found already."""
-    if before is not None and before.by_places:
-        visit.checks.doubt_against(before.sight)
-    sight = visit.sight()
+    sight = visit.sight(visit.checks.doubtful(before.sight) if before is not None and before.by_places else ())
     if before is None or visit.missed or not sight.places:
         return []
     if visit.length is not None:

@@ -772,7 +772,20 @@ class Store:
             if older is None or its is not None and (theirs is None or abs(its.opened - theirs.opened) > SAME_OPENING):
                 break
             found = older
+        if found is not None and self._since(found) is None:  # nobody saw the opening
+            return self._before_it(visit, found, servers)
         return found
+
+    def _before_it(self, visit: Visit, last: int, servers: Sequence[str | None] | None) -> int:
+        """The last of the shop's records, from this one back, that is no other LeafPeek's of the time of this visit: what such a one has counted is left out here (`_without_others`), so that it must
+        not be what this visit is compared with as well. It is, where there is none before it."""
+        found: int | None = last
+        while found is not None:
+            seen, started, empty = self._ask("select seen, started, exists (select 1 from places where visit = visits.id and shown = '[]') from visits where id = ?", (found,)).fetchone()
+            if not empty and (found in self._mine or seen <= visit.started or started > visit.seen):
+                return found if self._since(found) is None else last
+            found = self._last_finished(visit.seller, visit.server, "id < ?", found, servers)
+        return last
 
     def _last_before(self, visit: Visit, servers: Sequence[str | None] | None = None) -> int | None:
         """The number of the shop's last finished visit before this one. A LeafPeek that starts marks as finished also what another one has only begun and has no rows of

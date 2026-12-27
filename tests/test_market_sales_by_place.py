@@ -426,6 +426,69 @@ def test_two_leafpeeks_that_did_not_see_the_opening_count_a_sale_once(tmp_path, 
     assert a.counted() == {"Opal": 28}
 
 
+@pytest.mark.parametrize("seller", [ME, OTHER])
+@pytest.mark.parametrize("sold", ["between the visits", "in sight"])
+@pytest.mark.parametrize("looks", ["ab", "ba"])
+@pytest.mark.parametrize("ends", [("ab", "ab"), ("ab", "ba"), ("ba", "ab"), ("ba", "ba")])
+@pytest.mark.parametrize("after", [False, True])
+def test_a_sale_that_two_leafpeeks_see_at_the_same_time_stays(tmp_path, seller, sold, looks, ends, after):
+    """Neither saw the shop's opening. The one that closes last must not be compared with what the other has just finished, and give up the sale that the other left to it."""
+    rows = [list(one) for one in (*FULL[:4], *items(("Opal", 800, 100)))]
+    pair = {name: Evening(tmp_path / "shops.sqlite3", rows, seller) for name in "ab"}
+    for one in pair.values():
+        one.rows = rows
+    now = 1_000_000.0
+
+    def see(times):
+        nonlocal now
+        for _ in range(times):
+            for name in looks:
+                pair[name].game.now = now
+                pair[name].see(0, 1)
+                now += 0.1
+
+    def shut(order):
+        nonlocal now
+        for name in order:
+            pair[name].game.now = now
+            pair[name].away(1)
+            now = pair[name].game.now
+
+    see(12)
+    shut(ends[0])
+    now += JOIN + 1
+    if sold == "in sight":
+        see(12)
+    rows[4][2] -= 4
+    see(60)
+    shut(ends[1])
+    if after:
+        now += JOIN + 1
+        see(12)
+        shut(ends[0])
+    found = pair["a"].counted()
+    for one in pair.values():
+        one.game.analyzer.close()
+    assert found == {"Opal": 4}
+
+
+@pytest.mark.parametrize("seller", [ME, OTHER])
+@pytest.mark.parametrize("covered", [0, 1, 20, 45])
+def test_sales_on_both_pages_count_though_the_second_was_seen_first(covered, seller):
+    """All rows are different and stand where they stood, so that none has moved up. In so many pictures the sixth row is covered first."""
+    evening = Evening(":memory:", items(*((f"Ware {k}", 100 + k, 5) for k in range(12))), seller)
+    for page in (0, 1):
+        evening.see(page, 6)
+    evening.away(JOIN + 1)
+    evening.sell(5, 2)
+    evening.sell(8, 3)
+    evening.see(1, 6)
+    evening.see(0, covered, change=lambda rows: [*rows[:5], None])
+    evening.see(0, 6)
+    evening.away(JOIN + 1)
+    assert evening.counted() == evening.true
+
+
 def test_a_misread_row_below_does_not_hide_that_a_row_was_taken_out():
     evening = Evening(":memory:", [*FULL[:4], *items(("Opal", 800, 100), ("Opal", 800, 1), ("Opal", 800, 1), ("Ruby", 900, 2))])
     for pages in ((0, 1), (1, 0)):

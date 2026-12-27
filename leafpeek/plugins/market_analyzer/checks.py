@@ -504,8 +504,10 @@ class Checks:
                 self._unknown_before(was)
                 return
 
-    def doubt_against(self, then: Before) -> None:
-        """As `_doubt_after`, for a page that this visit first surely read after a later one: what it showed before is known only from the visit that this one is compared with (`then`)."""
+    def doubtful(self, then: Before) -> set[str]:
+        """As `_doubt_after`, for a page that this visit first surely read after a later one: what it showed before is known only from the visit that this one is compared with (`then`). The later pages
+        that are not known for that comparison. Where nobody knows what came right after the page, a row can only have moved up there if one of its kind is known somewhere else."""
+        found: set[str] = set()
         for page, first in self._first.items():
             at = slot_of((page, 0), self.pages)
             now = [firm and firm.row for firm in (self._firm.get((page, k)) for k in range(PAGE))]
@@ -519,9 +521,13 @@ class Checks:
                 return None in (row, place) or kind(row) == place.kind and (row.sold or not place.sold and (place.count is None or row.count <= place.count))
 
             changed = [k for k, row in enumerate(now) if row is not None and was[k] is not None and (kind(row), row.sold, row.count) != (was[k].kind, was[k].sold, was[k].count)]
-            if changed and all(can_be(now[k], was[k + 1]) for k in range(max(changed), PAGE)):
-                self._last, self._firm = ({spot: one for spot, one in of.items() if spot[0] not in older} for of in (self._last, self._firm))
-                self._sure = *self._sure[:5], *({spot: one for spot, one in of.items() if spot[0] not in older} for of in self._sure[5:])
+            if not changed or not all(can_be(now[k], was[k + 1]) for k in range(max(changed), PAGE)):
+                continue
+            last = now[-1]
+            others = {place.kind for number, place in then.places.items() if place is not None and number != at[0] + PAGE - 1} | {kind(firm.row) for spot, firm in self._firm.items() if spot[0] in later}
+            if last is None or was[PAGE] is not None or was[PAGE - 1] is None or kind(last) != was[PAGE - 1].kind or kind(last) in others:
+                found |= older
+        return found
 
     def firm(self) -> dict[int, tuple[Spot, Firm | None]]:
         """What each slot surely showed last, by its number, and where it is; None for one that was in sight without a row that two pictures had alike. The numbers of a
