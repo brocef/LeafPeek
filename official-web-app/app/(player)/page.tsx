@@ -1,7 +1,6 @@
 // The one page of a signed-in player. The server says who it is for, and the script draws what stands behind # in its address (Shell.tsx).
 import { isAsked, standingOf, type Standing } from "../../shared/agreement-store.ts";
 import { ourDatabase } from "../../shared/database.ts";
-import { inTime } from "../../shared/in-time.ts";
 import { log } from "../../shared/log.ts";
 import { PARTY } from "../../shared/party.ts";
 import { endOfParty } from "../../shared/party-store.ts";
@@ -38,7 +37,7 @@ async function isToAgree(player: Player): Promise<Standing | "away" | undefined>
 /** In how many seconds this player's party is over, so that a page that was loaded anew offers at once to leave it. The page does not wait for long for that, and is drawn without it. */
 async function partyEndsIn({ account }: Player): Promise<number | null> {
   try {
-    return await inTime(Date.now() + PARTY.time, endOfParty(ourDatabase(), account));
+    return await endOfParty(ourDatabase(), account, Date.now() + PARTY.time);
   } catch (error) {
     log("whether a player is in a party could not be read", { error });
     return null;

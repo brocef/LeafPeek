@@ -188,12 +188,13 @@ export async function leaveParty(database: Pool, account: string, until: number,
 /** The same for whoever signs out, which is no request of a party and is not counted. */
 export const dropMember = async (database: Pick<pg.Pool, "query">, account: string): Promise<void> => void await database.query("delete from party_members where account = $1", [account]);
 
-/** In how many seconds this account's party is over, or null when it is in none: for a page that is being drawn. It is no request of a party, so it is not counted, and the page's own time limit holds for it. */
-export async function endOfParty(database: Pick<pg.Pool, "query">, account: string): Promise<number | null> {
-  const { rows: [found] } = await database.query(
+/** In how many seconds this account's party is over, or null when it is in none: for a page that is being drawn. It is no request of a party, so it is not counted.
+ * @throws as `forAccount` */
+export async function endOfParty(database: Pool, account: string, until: number): Promise<number | null> {
+  const found = await forAccount<{ ends_in?: number }>(database, account, until, { counts: "nothing" }, async (client) => (await client.query(
     `select ceil(extract(epoch from parties.made_at + interval '${PARTY.minutes} minutes' - now()))::int as ends_in from party_members join parties on parties.id = party_members.party
-     where account = $1 and ${LIVES} and ${HEARD}`, [account]);
-  return found?.ends_in ?? null;
+     where account = $1 and ${LIVES} and ${HEARD}`, [account])).rows[0] ?? {});
+  return typeof found === "string" ? null : found.ends_in ?? null;
 }
 
 /** Deletes the parties that are over. What somebody else holds at this moment is left to the next time, here and in the next, so that nobody waits. */

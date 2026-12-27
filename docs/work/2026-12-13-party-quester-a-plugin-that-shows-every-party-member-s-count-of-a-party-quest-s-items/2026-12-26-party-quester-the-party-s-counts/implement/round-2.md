@@ -33,5 +33,6 @@ It answers the two code reviews of round 1. Same branch and worktree. Not merged
 
 ## Known, and left
 
-- "Stop sharing" in a tab that waits to take LeafPeek over from another one leaves the party too, though the other tab goes on.
+- **"Stop sharing" in a tab that waits to take LeafPeek over from another one** does not leave the party: the other tab goes on with LeafPeek, and with the party. The last review found this, against what stood here.
+- **After the last review,** the question of a page that is being drawn ("is this account in a party?") ends in Postgres with the page's 1.5 seconds too, by the same way as a party's requests, with a test.
 - Leaving a party in the very moment in which it is cleaned away, after its 90 minutes, could still end in a 503. Nothing is damaged by it.

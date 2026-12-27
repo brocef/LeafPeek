@@ -1,8 +1,8 @@
 // Parties in the real database: who sees whom, what ends when, the limits, and many at the same moment.
 import { randomUUID } from "node:crypto";
-import type pg from "pg";
+import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { openPool } from "../../shared/database.ts";
+import { openPool, optionsFor } from "../../shared/database.ts";
 import { ITEMS, noCount, PARTY, type Count, type Party } from "../../shared/party.ts";
 import { askParty, closeParty, dropEnded, endOfParty, joinParty, leaveParty, makeParty, type Entry } from "../../shared/party-store.ts";
 import { serverDatabase, type Database } from "../database.ts";
@@ -46,6 +46,23 @@ const requests = async (account: string) => (await database.ask("select requests
 const used = (count: number, daysAgo = 0) => database.ask("insert into party_requests (day, requests) values ((now() at time zone 'utc')::date - $2::int, $1) on conflict (day) do update set requests = excluded.requests", [count, daysAgo]);
 const ofAll = async () => Number((await database.ask("select coalesce(sum(requests), 0) as sum from party_requests"))[0].sum);
 const [ann, ben, cem, dan, eve] = Array.from({ length: 5 }, () => randomUUID()) as [string, string, string, string, string];
+
+it("a page's question about a party ends in the database too when it takes too long, and leaves the process's only connection to others", async () => {
+  await make(ann);
+  const one = new pg.Pool({ ...optionsFor(database.address, 5000), max: 1 }), other = await pool.connect();
+  try {
+    await other.query("begin; lock table party_members in access exclusive mode");
+    await expect(endOfParty(one, ann, Date.now() + 300)).rejects.toThrow();
+    const asked = Date.now();
+    await one.query("select 1"); // the table is still locked
+    expect(Date.now() - asked).toBeLessThan(2000);
+  } finally {
+    await other.query("rollback");
+    other.release();
+    await one.end();
+  }
+  expect(await endOfParty(pool, ann, soon())).toBeGreaterThan(0);
+});
 
 it("the members see each other's name and numbers, and nobody else sees them", async () => {
   const code = await make(ann, "Ann", dust(12, { age: 40, at_least: true }));
@@ -122,15 +139,15 @@ describe("who gets in", () => {
 });
 
 it("a page that is drawn learns in how many seconds the player's party is over, and that is no request", async () => {
-  expect(await endOfParty(pool, ann)).toBeNull();
+  expect(await endOfParty(pool, ann, soon())).toBeNull();
   await join(ben, await make(ann));
-  const left = (await endOfParty(pool, ben))!;
+  const left = (await endOfParty(pool, ben, soon()))!;
   expect(left > 5390 && left <= 5400).toBe(true);
   expect(await requests(ben)).toBe(1);
   await older("party_members", 15, `account = '${ben}'`);
-  expect([await endOfParty(pool, ben), typeof await endOfParty(pool, ann)]).toEqual([null, "number"]);
+  expect([await endOfParty(pool, ben, soon()), typeof await endOfParty(pool, ann, soon())]).toEqual([null, "number"]);
   await older("parties", 90);
-  expect(await endOfParty(pool, ann)).toBeNull();
+  expect(await endOfParty(pool, ann, soon())).toBeNull();
 });
 
 describe("an account is in one party at a time", () => {
