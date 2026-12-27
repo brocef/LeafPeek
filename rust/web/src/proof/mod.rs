@@ -79,6 +79,7 @@ impl Compared {
 
 /// Works out a line of the book and compares. The error says what is wrong with the line itself.
 pub fn compare(line: &str) -> Result<Compared, String> {
+    let text = line;
     if let Some(found) = compare_json(line).or_else(|| market::compare(line)) {
         return found;
     }
@@ -87,7 +88,8 @@ pub fn compare(line: &str) -> Result<Compared, String> {
     else {
         return Err("the line lacks function, arguments or answer".to_string());
     };
-    let (answer, python) = (answer(function, arguments), &plain(python.clone()));
+    let answer = if function.starts_with("tracker") { tracker::answer(function, text) } else { answer(function, arguments) };
+    let python = &plain(python.clone());
     let (verdict, off) = match &answer {
         Ok(rust) if rust == python => ("equal", 0.0),
         Ok(rust) => {
@@ -326,7 +328,6 @@ fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, Strin
         name if name.starts_with("player_shop") || name.starts_with("shop_bar") => player_shop::answer(name, &given),
         name if name.starts_with("helper_") || name.starts_with("table_") => helpers::answer(name, arguments),
         name if name.starts_with("engine_") => engine::answer(name, arguments),
-        name if name.starts_with("tracker") => tracker::answer(name, arguments),
         _ => descriptions::answer(function, &given)
             .or_else(|| inventory::answer(function, &given))
             .or_else(|| messages::answer(function, &given))
