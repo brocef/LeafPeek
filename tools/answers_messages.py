@@ -117,7 +117,7 @@ def constant(name: str) -> list[float | str]:
 
 
 ASKED: dict[str, Callable[..., Any]] = {
-    "gain_line": gain_line, "gains": gains, "minimap": minimap_in, "gains_place": gains_place, "alike": alike, "constant": constant,
+    "gain_line": gain_line, "gains": gains, "minimap": minimap_in, "gains_place": gains_place, "gain_alike": alike, "constant": constant,
     "item_name": lambda text, category: OWN_NAME(text, category),
 }
 CONSTANTS = {
@@ -176,7 +176,7 @@ def asked_by_tests() -> list[Case]:
         return OWN_ANALYSE(*given, **more)
 
     def same(one: GainLine, other: GainLine) -> bool:
-        notes.note("alike", one={"item": one.item, "category": one.category}, other={"item": other.item, "category": other.category}, letters=extend.font_set())
+        notes.note("gain_alike", one={"item": one.item, "category": one.category}, other={"item": other.item, "category": other.category}, letters=extend.font_set())
         return OWN_ALIKE(one, other)
 
     def name(text: str, category: str | None) -> str | None:
@@ -472,7 +472,7 @@ def odd_names(random: np.random.Generator) -> Arguments:
 def odd(seed: int) -> Case:
     """The odd case of this number: half of them lines, and most others minimaps."""
     random, kind = np.random.default_rng(seed), seed % 10
-    function, made = ("gain_line", odd_line) if kind < 5 else ("minimap", odd_minimap) if kind < 9 else ("alike", odd_names)
+    function, made = ("gain_line", odd_line) if kind < 5 else ("minimap", odd_minimap) if kind < 9 else ("gain_alike", odd_names)
     return f"odd {seed}", function, made(random)
 
 
