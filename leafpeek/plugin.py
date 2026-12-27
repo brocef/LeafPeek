@@ -287,6 +287,7 @@ class Plugin:
         self._actions: dict[str, dict[str, Callable | None]] = {"click": {}, "input": {}, "page": {}}
         self.leafpeek_version: str | None = None  # LeafPeek's version, from `hello`; None from an older host
         self._clicked: Callable[[str], object] = lambda id: None
+        self._handed: Callable[[Any], object] = lambda data: None
         self._out = sys.stdout
         self._errors = _Errors()
         self._web_errors = _Errors()  # of its own, so that a draw function and a web panel that both fail are each printed once, not in turn at every drawing
@@ -342,6 +343,12 @@ class Plugin:
         self._clicked = function
         return function
 
+    def on_handed(self, function: Callable[[Any], object]) -> Callable:
+        """Called with what the page that runs LeafPeek hands the plugin to show (docs/plugins.md, "What a page hands a plugin"): any value that JSON can hold, so look at everything
+        in it before using it. It comes from outside the game and may be of other people: keep it in memory alone, and let no error quote it, since errors go into the plugin's log."""
+        self._handed = function
+        return function
+
     def run(self) -> None:
         """Answers the host until it says goodbye. In a host's own Python it only hands the plugin over and returns: the host then calls
         `receive` and `finish`."""
@@ -389,6 +396,9 @@ class Plugin:
         elif kind in ("input", "page"):  # what was typed in an `Input`, or the page of a `Table` a display asked for
             if (action := self._actions[kind].get(message["id"])) is not None:
                 self._safely(action, message["text" if kind == "input" else "offset"])
+            self._send_drawing()
+        elif kind == "handed":
+            self._safely(self._handed, message["data"])
             self._send_drawing()
         elif kind == "settings":
             self.settings = MappingProxyType(dict(message["settings"]))

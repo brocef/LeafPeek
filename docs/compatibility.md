@@ -122,7 +122,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Progression Tracker sessions | Supported | Tested; the owner's saved sessions load (QA scenario 7); in the owner's use in the game. | [Progression Tracker][cap-tracker], [test_progression_tracker.py][t-tracker], [complete tables QA][q-tables], [plugins and host QA][q-host] |
 | Progression Tracker's wait while the player is away | Untested | Tested with made-up play. While the player's own display settings were tried for 153 seconds without playing, it would wait for half a minute. | [Progression Tracker][cap-tracker], [test_progression_away.py][t-away] |
 | Progression Tracker's items from the inventory | Untested | Tested with made-up evenings, and with two of the owner's recordings; it has not been tried in play. While the scroll bar of the inventory lies beyond the edge of a small window, its items do not count from it. | [Progression Tracker][cap-tracker], [test_progression_evening.py][t-evening] |
-| Party Quester's count of a party quest's items | Untested | Off until you turn it on. Tested with cuts of the game on Windows and with made pictures; it has not been tried in play, and no picture of Kerning City's quest exists. Coupon and Pass count once you have pointed at them. | [Party Quester][cap-party], [test_party_quester.py][t-party] |
+| Party Quester's count of a party quest's items | Untested | Tested with cuts of the game on Windows and with made pictures; it has not been tried in play, and no picture of Kerning City's quest exists. Coupon and Pass count once you have pointed at them. | [Party Quester][cap-party], [test_party_quester.py][t-party] |
 
 ## Windows
 
@@ -200,7 +200,7 @@ in full screen on a screen 1440 tall is at 2× ([design.md][design], 6.2; [test_
 | Progression Tracker sessions | Untested | | [Progression Tracker][cap-tracker] |
 | Progression Tracker's wait while the player is away | Untested | The wait while the player is away is tested with made-up play, and never found somebody away in 18 short recordings of play; no absence was tried yet. | [Progression Tracker][cap-tracker], [test_progression_away.py][t-away] |
 | Progression Tracker's items from the inventory | Untested | Made-up evenings only. While the scroll bar of the inventory lies beyond the edge of a small window, its items do not count from it. | [Progression Tracker][cap-tracker], [test_progression_evening.py][t-evening] |
-| Party Quester's count of a party quest's items | Untested | Off until you turn it on. Glowing Dust, its number and the title of its map read in cuts of the game on Windows; the rest is tested with made pictures. It has not been tried in play, and no picture of Kerning City's quest exists. There, the last stage's title is not known to read with the minimap fully open. | [Party Quester][cap-party], [test_party_quester.py][t-party] |
+| Party Quester's count of a party quest's items | Untested | Glowing Dust, its number and the title of its map read in cuts of the game on Windows; the rest is tested with made pictures. It has not been tried in play, and no picture of Kerning City's quest exists. There, the last stage's title is not known to read with the minimap fully open. | [Party Quester][cap-party], [test_party_quester.py][t-party] |
 
 ## Linux
 
@@ -299,7 +299,7 @@ What such a reader keeps for the player lies there twice where the browser has s
 | Progression Tracker sessions | Untested | Untested | | [Progression Tracker][cap-tracker] |
 | Progression Tracker's wait while the player is away | Untested | Untested | Tested with made-up play only. While the game's window stands still or is minimised, a share gives no new picture, and that counts as time without a sign. A page that the browser puts to sleep never makes the player away. | [Progression Tracker][cap-tracker], [test_progression_away.py][t-away] |
 | Progression Tracker's items from the inventory | Not supported | Untested | No inventory is read at 1×, so all items count from the messages there. On a web page the tracker does not ask for the inventory there. At 2× the items that have a name count from it. | [Progression Tracker][cap-tracker], [test_progression_evening.py][t-evening] |
-| Party Quester's count of a party quest's items | Not supported | Untested | At 1× no inventory and no map is read, so you type the numbers on its page. At 2× Glowing Dust is counted, in simulated pictures; Coupon and Pass only where `leafpeek run` has learned them on the same computer, so on a website you type them. | [Party Quester][cap-party], [test_party_quester.py][t-party] |
+| Party Quester's count of a party quest's items | Not supported | Untested | At 1× no inventory and no map is read, so you type the numbers on its page. At 2× Glowing Dust is counted, in simulated pictures; Coupon and Pass only where `leafpeek run` has learned them on the same computer, so on a website you type them. The numbers of a party come from LeafPeek's own website alone; at 1× they stand on its page and not on the game, since no map is read. | [Party Quester][cap-party], [test_party_quester.py][t-party] |
 
 ## Other picture sources
 

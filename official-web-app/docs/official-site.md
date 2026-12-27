@@ -213,11 +213,51 @@ New accounts can be asked to agree to the Terms of Service, and to tick that the
 - **Going back to a version from before the agreement** asks nobody, and works with the database. Go forward again soon: the Privacy Policy of that version does not name what was kept meanwhile. Accounts made meanwhile are asked then.
 - **An account without an answer stays** and can use nothing. Nobody deletes it but its owner, or you when they ask.
 
+## Parties, before they open and afterwards
+
+**Measure before the first version with parties opens to everybody.** The budget in `shared/party.ts` rests on guesses of what one request costs. A party's request is probably two runs at Vercel, since `proxy.ts` counts too.
+
+1. Look at Vercel > the project > Usage for the last 30 days: runs, computing and memory.
+2. Bring the version up, make 1,000 requests of parties with accounts of your own, and look at the same three once more. Vercel's figures can come an hour late.
+3. Take the cost of one request times 150,000, and add what the site used without parties. **If that is more than half of any allowance, lower `site` and `noNew` in `shared/party.ts`** and the numbers in `docs/design.md`, "Parties".
+
+**How much is used** stands in the database, which holds only numbers of it: `select day, requests from party_requests order by day desc;`
+
+**The next three texts** are for Supabase > SQL Editor. Its user may read our tables, but not change them. So the first line of each gives it the app's rights, and the last takes them away again. Should a text stop with an error, run its last line alone.
+
+**To close the feature at once,** without a new version. Everything but "Leave" then says that the budget is used up, for 30 days:
+
+```sql
+grant leafpeek_app to postgres with inherit true;
+insert into party_requests (day, requests) values ((now() at time zone 'utc')::date, 150000)
+  on conflict (day) do update set requests = party_requests.requests + 150000 where party_requests.requests < 150000;
+revoke leafpeek_app from postgres;
+```
+
+**To open it again,** with what was used before:
+
+```sql
+grant leafpeek_app to postgres with inherit true;
+update party_requests set requests = requests - 150000 where requests >= 150000;
+revoke leafpeek_app from postgres;
+```
+
+**Going back a version** (`vercel rollback`) to one before parties: its `/health` does not delete them. Run this then, since the Privacy Policy promises that they go within about an hour:
+
+```sql
+grant leafpeek_app to postgres with inherit true;
+delete from parties;
+delete from party_requests_of_accounts;
+revoke leafpeek_app from postgres;
+```
+
 ## When a player asks what is kept
 
 `/privacy` says it. For what stands about them alone they give their account number, which stands in their profile, and on the page that asks them to agree: a Discord name proves nothing, since everybody can see it. Supabase > Authentication > Users shows the rest, and `npm run site -- feedback --all` what players sent.
 
 A player deletes their own account: the profile has a button for that.
+
+**An account's party,** while there is one: `select name, maker, counts, joined_at, asked_at from party_members where account = '<account number>';`, and how often its page asked today: `select day, requests from party_requests_of_accounts where account = '<account number>';`.
 
 **To show what an account agreed to,** Supabase > SQL Editor, with the account number in its place. The Editor's user may read every table. Should it answer "permission denied", put this line first: `grant leafpeek_app to postgres with inherit true;`.
 
@@ -249,7 +289,7 @@ select account, terms, privacy, agreed_at from agreements where account = '<acco
 
 ## Limits of the free plans
 
-- **Vercel:** 100 GB of traffic, 1 million requests and 4 hours of computing a month. Past one of them the site can be paused, and does not come back by itself.
+- **Vercel:** 100 GB of traffic, 1 million requests and 4 hours of computing a month. Parties may use 150,000 requests of our counting in 30 days ("Parties", above). Past one of them the site can be paused, and does not come back by itself.
 - **Supabase:** 500 MB of data. After a week with little use it sends a mail, and about a week later it pauses the project until the owner presses "Resume project".
 - **One version sent up** may have 100 MB. The command stops at 90.
 

@@ -42,6 +42,8 @@ export const NOT_CHECKING = "LeafPeek is not checking.";
 export const NOT_WAITING = "LeafPeek does not wait to take over.";
 const MOST_LINES = 2000, LONGEST_LINE = 2000; // of the log that is kept; the second in characters
 
+const MOST_HANDED = 4000; // bytes, as leafpeek/host/driven.py has it too
+
 const LATE = 10_000; // milliseconds after a picture is due, in which its answer has to come
 
 /** A picture of the game for somebody else, with what LeafPeek read of the same moment. */
@@ -236,6 +238,16 @@ export class BrowserReader {
       });
       this.post({ type: "picture", ask, seconds: after });
     });
+  }
+
+  /** Hands a plugin something to show that the page has from elsewhere: any value that JSON can hold, of at most 4,000 bytes as JSON text. The plugin draws it wherever it draws, also on an overlay. It lies in
+   * memory alone: LeafPeek writes it into no log and no file, and keeps it nowhere. A plugin gets it only while it runs, so hand it over again after `begin()` and when the plugin is turned on.
+   * False when it was not handed over: it is too large, or the reader is not ready. */
+  hand(plugin: string, data: unknown): boolean {
+    const text = JSON.stringify(data) ?? "null";
+    if (this.state.stage !== "ready" || this.ending || new TextEncoder().encode(text).length > MOST_HANDED) return false;
+    this.post({ type: "hand", plugin, data: text });
+    return true;
   }
 
   /** Ends the reader at once. What it had not saved is gone. A share that it reads is stopped. */

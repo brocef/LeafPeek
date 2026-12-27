@@ -938,7 +938,7 @@ def test_what_is_bought_in_a_player_s_shop_that_is_not_read_counts_for_nothing(t
         host.step(look=False)
 
     try:
-        for name in ("market_analyzer", "progression_tracker"):
+        for name in ("market_analyzer", "party_quester", "progression_tracker"):
             do(type="turn", plugin=name, on=False)
         play("20")
         assert "inventory" not in host.engine.state.snapshot() and "inventory" in host.engine.state.areas()

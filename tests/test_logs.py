@@ -296,7 +296,7 @@ def test_with_another_data_folder_the_logs_are_in_its_logs_folder(tmp_path, monk
     host.start()
     host.stop()
     assert (tmp_path / "elsewhere" / "logs" / "core.log").exists() and not (tmp_path / "leafpeek" / "logs").exists()
-    assert sorted(p.name for p in (tmp_path / "elsewhere" / "logs" / "plugins").iterdir()) == ["debugger.log", "market_analyzer.log", "progression_tracker.log"]
+    assert sorted(p.name for p in (tmp_path / "elsewhere" / "logs" / "plugins").iterdir()) == ["debugger.log", "market_analyzer.log", "party_quester.log", "progression_tracker.log"]
     assert f"data in {tmp_path / 'elsewhere'}" in lines(tmp_path / "elsewhere" / "logs" / "core.log")[1]
 
 
@@ -374,7 +374,7 @@ def test_no_log_keeps_other_players_names_shop_titles_or_chat(tmp_path, monkeypa
     finally:
         host.stop()
     files = [p for p in (tmp_path / "player" / "logs").rglob("*") if p.is_file()]
-    assert len(files) == 1 + 3 + 5
+    assert len(files) == 1 + 4 + 5
     for path in files:
         text = path.read_text(encoding="utf-8")
         for sentinel in (SELLER, TITLE, CHAT, "Zqx"):

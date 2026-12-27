@@ -221,10 +221,11 @@ export async function currentPlayer(request: Headers): Promise<Player | "nobody"
 }
 
 /** Renews the sign-in of a request when its pass is about to run out, for proxy.ts. Gives the request's headers with the new cookies and the end of its time, for all that comes
- * after, and the cookies for the browser, which also clear the sign-ins that count no more. */
-export async function renew(request: Headers): Promise<{ headers: Headers; cookies: string[] }> {
+ * after, and the cookies for the browser, which also clear the sign-ins that count no more.
+ * @param time milliseconds that the whole request may take. A renewal that is cut off is made up for by the next: Supabase takes the renewal token before the present one too */
+export async function renew(request: Headers, time = REQUEST_LIMIT): Promise<{ headers: Headers; cookies: string[] }> {
   const headers = new Headers(request);
-  headers.delete(UNTIL); // a browser's own
+  headers.set(UNTIL, String(Date.now() + time)); // in place of a browser's own
   const { auth, until, cookies, clearLeft, header, inTime } = open(headers);
   await inTime(auth.getClaims()).catch(() => undefined); // a cookie that is none of ours, or no time left. Whoever asks who is signed in hears of it
   headers.set(UNTIL, String(until));
@@ -237,10 +238,12 @@ const stillSignedIn: Step = { to: "/?problem=still_signed_in#/profile", cookies:
 
 /** Ends the sign-in of these cookies, or all that its account has at this moment. Without one nobody can say which account was meant, so "everywhere" ends nothing then, and
  * the sign-in page says so.
- * @param asked the account whose page asks. When the cookies are of another, nothing ends, and the browser gets that one's page. */
-export async function signOut(request: Headers, asked: string | null, everywhere: boolean): Promise<Step> {
+ * @param asked the account whose page asks. When the cookies are of another, nothing ends, and the browser gets that one's page.
+ * @param first is done before, once it is sure whose sign-in ends. It must not throw, nor take long */
+export async function signOut(request: Headers, asked: string | null, everywhere: boolean, first: (account: string) => Promise<void> = async () => undefined): Promise<Step> {
   const player = await currentPlayer(request);
   if (typeof player === "object" && player.account !== asked) return { to: "/#/profile", cookies: [] };
+  if (typeof player === "object") await first(player.account);
   if (everywhere && player === "away") return stillSignedIn;
   const { auth, cookies, inTime, forget } = open(request);
   const { error } = await inTime(auth.signOut({ scope: everywhere ? "global" : "local" })).catch((error) => ({ error }));

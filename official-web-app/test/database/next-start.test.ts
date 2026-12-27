@@ -138,6 +138,17 @@ describe("/health has whoever runs the app told of something new", () => {
     expect(program.output).not.toMatch(/^\s+at /m); // no stack of an error
   });
 
+  it("also when what is left of parties could not be deleted, which it still says", async () => {
+    await using own = await withNews();
+    await own.ask("drop table party_requests");
+    await using webhook = await new Webhook().open();
+    await using program = start(own.address, { LEAFPEEK_DISCORD_WEBHOOK: webhook.address });
+    const [site] = await program.line(ADDRESS);
+    expect(await health(site)).toEqual([503, "", "no-store"]);
+    await webhook.came(1);
+    expect(webhook.said).toEqual([NUMBERS]);
+  });
+
   it("but not without the setting: nothing is noted either", async () => {
     await using own = await withNews();
     await using program = start(own.address, { LEAFPEEK_DISCORD_WEBHOOK: "" });

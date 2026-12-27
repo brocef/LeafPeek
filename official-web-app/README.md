@@ -15,7 +15,8 @@ Their browser reads the game itself, and no picture of it is sent to the site, u
 A player can sign in and out, and sees LeafPeek's web interface with a profile page.
 
 - **On the official site, and with `npm run dev`** (below, "For developers"), a player shares the game's window in Chrome or Edge, and sees on the site what LeafPeek reads. The browser reads the game itself:
-  no picture of it is sent to the site, and nothing of what is read, but the details that a player sends along with a problem, and one picture if they add it. Settings, shop visits and sessions are kept in that browser, for each account. Removing the app or its database does not remove them; clearing the site's data in the browser does.
+  no picture of it is sent to the site, and nothing of what is read, but the details that a player sends along with a problem, one picture if they add it, and what a party gets. Settings, shop visits and sessions are kept in that browser, for each account. Removing the app or its database does not remove them; clearing the site's data in the browser does.
+- **Up to 4 players of a party see how many of a party quest's items each of them holds,** on Party Quester's page and on the game. One makes the party and tells the others its code. They see the name that each one chose and the numbers, and nothing else.
 - **LeafPeek's overlay can draw on the game what the page reads,** when it runs on the same computer: `leafpeek overlay --page https://leafpeek.app`, or with the address of your own copy. The page "Overlay on the game" says how.
 - **With Docker no game can be shared yet:** the image does not hold LeafPeek's reader so far. The site says so in the place of the button.
 

@@ -133,6 +133,10 @@ class BrowserReader:
             return json.dumps(str(error))
         return "null"
 
+    def hand(self, plugin: str, data: str) -> bool:
+        """What the page hands a plugin to show (`DrivenHost.hand`). It shows after `handle()`, or the next step."""
+        return self.host.hand(plugin, data)
+
     def close(self) -> None:
         """Each plugin saves, and nothing goes to the console any more."""
         self.host.stop()

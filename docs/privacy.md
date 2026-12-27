@@ -6,8 +6,8 @@ each way to run LeafPeek.
 **In short**
 
 - **On your own computer** the game is read there, and what is kept stays there. You need no account.
-- **In the official web app** your own browser reads the game. No picture of it is sent to the site, and nothing that is read from it, except the details that go along when you report a problem, and a picture if you add one to that report. The site does
-  keep who you are at Discord, your sign-ins and your reports.
+- **In the official web app** your own browser reads the game. No picture of it is sent to the site, and nothing that is read from it, except the details that go along when you report a problem, and a picture if you add one to that report. If you join a party there, the party gets
+  the name you choose and how many of the quest's items you hold. The site does keep who you are at Discord, your sign-ins, your reports, and your party while it goes on.
 - **On a server that somebody else runs,** the pictures go to that server. Ask whoever runs it what happens to them.
 
 ## What is read, and when
@@ -29,8 +29,8 @@ always whole, and so are the recordings.
 | **Where it is read** | On your computer | In your browser, on your computer | On the server |
 | **Where the pictures go** | Nowhere. Some are saved on your computer (below) | Nowhere, but for one that you add to a problem report | To the server |
 | **What is kept of your game** | Settings, sessions, shop visits with the sellers' names, some recordings and pictures, logs: on your computer | Settings, sessions, and shop visits with the sellers' names: in your browser | What whoever runs it chooses |
-| **What is kept of you** | Nothing elsewhere | On the site: your Discord identity, your sign-ins, your reports, and requests in logs | What whoever runs it chooses |
-| **Who can see it** | Whoever can use your computer | In your browser: whoever can use that browser. On the site: whoever runs it, in part the companies that run it for them, and for problems that you report an AI assistant from Anthropic | Whoever runs it |
+| **What is kept of you** | Nothing elsewhere | On the site: your Discord identity, your sign-ins, your reports, your party while it goes on, and requests in logs | What whoever runs it chooses |
+| **Who can see it** | Whoever can use your computer | In your browser: whoever can use that browser. On the site: whoever runs it, in part the companies that run it for them, and for problems that you report an AI assistant from Anthropic. In a party: its members see the name you chose and how many of the items you hold | Whoever runs it |
 
 ## On your own computer
 
@@ -67,15 +67,26 @@ chooser, and the page reads it there.
 
 - **No picture of the game is sent to the site,** unless you add one to a problem report. LeafPeek takes it when you ask, and covers all of it but the parts that it knows to be harmless: the level, the job, HP, MP and EXP, the rows of a player's shop, the game's own shop, and the inventory.
   You see it before you send it, can add one more part, and can cover whatever you like. A name that you leave in it is sent.
-- **Nothing that is read is sent,** but the details that go along with a problem that you report. The page shows them before you send: among them your character's level, job, EXP, HP, MP and
+- **Nothing that is read is sent,** but what a party gets (below), and the details that go along with a problem that you report. The page shows them before you send: among them your character's level, job, EXP, HP, MP and
   map, and your settings, but no character's name.
 - **The browser holds the page to this in part.** The site's rules for it (its Content-Security-Policy) let its scripts contact no other site, and let the reader load its own files and nothing else. The one other place that the page may
   reach is LeafPeek's overlay on your own computer.
 
+### In a party
+
+On Party Quester's page you can make a party, or join one with its code. **Before you press the button nothing of it is sent,** and above the button stands what will be.
+
+- **Your party sees** the name in the field, which is your character's until you write another, and for each of the quest's three items how many you hold: with its age, whether it was read or typed, and whether it can be more. Nothing else: no level, no map, no other item.
+- **Whoever has the code can come in,** up to 4 players, until the one who made the party closes joining. So a code in the game's public chat is open to strangers.
+- **It ends** when you press "Leave the party", press "Stop sharing" on LeafPeek's page or sign out, and after 90 minutes at the latest. If your page is silent for 15 minutes, you are out too: so it is after the browser's own button to stop sharing, when you close the page, and when the site's database or sign-in does not answer as you stop sharing or sign out.
+- **After that** a member's page can still show your numbers until it next asks the site, as a rule within a minute, and at the latest when the party's 90 minutes are over.
+- **The page asks once at Start whether you are in a party,** also when you never made one. That names your account and nothing that was read.
+- Your browser and LeafPeek hold the party in memory alone: it is in no log, no file and no problem report.
+
 ### With the overlay on the game
 
 If you start LeafPeek's overlay on your computer and join it to the page (`leafpeek overlay --page`), the page gives it what it draws: the cards and marks, with what was read of the game. That goes from your browser to a program on the
-same computer, and not over the internet. No picture goes with it, and the site gets nothing of it.
+same computer, and not over the internet. No picture goes with it, and the site gets nothing of it. In a party the overlay also gets the members' names and numbers.
 
 - **Only the two that you joined speak with each other.** Each proves to the other that it knows a key, before anything is said.
 - **The key** lies in your browser and in the LeafPeek folder (`overlay-page.json`). The site never gets it.
@@ -89,7 +100,12 @@ same computer, and not over the internet. No picture goes with it, and the site 
 | When your account was made, and when you last signed in | you delete your account |
 | For each browser that you are signed in with: since when, when that was last renewed, and your internet address then | you sign out, or delete your account |
 | What you report or suggest: your words, whether it had a picture, and with a problem the details above | you delete your account |
+| In a party: your name for it, whether you made it, your numbers of the three items with their times, when you joined, and when your page last asked | you leave, or about an hour after the party ended |
+| The party's code, when the party was made, and whether joining is open | its last member's entry goes |
+| How often your page asked for a party today, "Leave the party" and "Stop sharing" included | about an hour after the day is over (UTC) |
 | A picture that you add to a problem report | the report is dealt with, after 28 days at the most, or you delete it in your profile |
+
+**What goes by itself goes only while the site runs.** After a standstill, a party and the day's number go as soon as it runs again.
 
 **The 28 days have three exceptions.** If the site stands still for longer, the picture goes as soon as the site runs again. A copy that we saved to look at it goes when we next look at the reports. The AI assistant's record on our computer (below) can hold it for longer.
 
@@ -113,7 +129,7 @@ Cookies keep you signed in, and serve nothing else.
 
 ### See for yourself
 
-Open your browser's developer tools and their "Network" list, and share the game. You see the page's files, those of the reader, and every few minutes the question whether you are still signed in.
+Open your browser's developer tools and their "Network" list, and share the game. You see the page's files, those of the reader, every few minutes the question whether you are still signed in, and at Start one question to `/party`. In a party there is one to that address every 15 seconds, or once a minute outside the stages that ask for items, and it shows your numbers.
 
 ## On a page or a server that somebody else runs
 

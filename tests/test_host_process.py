@@ -355,7 +355,7 @@ def test_each_player_s_logs_are_in_their_folder_within_the_sizes_given(tmp_path)
         end(running.program)
     logs = tmp_path / "player" / "logs"
     assert (logs / "core.log").exists() and "started" in (logs / "core.log").read_text(encoding="utf-8").splitlines()[0]
-    assert {p.name for p in (logs / "plugins").iterdir()} == {"debugger.log", "progression_tracker.log", "market_analyzer.log", "loud.log", "loud.log.1"}
+    assert {p.name for p in (logs / "plugins").iterdir()} == {"debugger.log", "progression_tracker.log", "market_analyzer.log", "party_quester.log", "loud.log", "loud.log.1"}
     assert all(p.stat().st_size <= 10 * 1024 + 1100 for p in [*logs.iterdir(), *(logs / "plugins").iterdir()] if p.is_file())
     assert (logs / "plugins" / "debugger.log").read_text(encoding="utf-8").splitlines()[-1].endswith("LeafPeek: ended (shut down)")
     assert not (tmp_path / "data").exists()  # nothing in the LeafPeek folder of the computer

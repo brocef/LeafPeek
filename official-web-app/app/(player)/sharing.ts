@@ -27,6 +27,8 @@ export interface Reader {
   lines(): string[];
   /** Takes a picture of the shared window, covered but for what LeafPeek knows to be harmless. */
   takePicture(wish: PictureWish): Promise<PictureAnswer>;
+  /** Hands a plugin something to show, which is written nowhere. False when it could not. */
+  hand(plugin: string, data: unknown): boolean;
   end(): void;
 }
 export type Loading = "python" | "packages" | "leafpeek";
@@ -358,6 +360,9 @@ export class Sharing {
   readonly isShared = (): boolean => this.#read !== null && this.#runs;
 
   readonly picture = async (wish: PictureWish): Promise<PictureAnswer> => (this.isShared() ? this.#run!.reader.takePicture(wish) : { taken: false, why: "share over" });
+
+  /** Hands a plugin something to draw, from Start on. */
+  readonly hand = (plugin: string, data: unknown): boolean => this.#begun?.hand(plugin, data) ?? false;
 
   /** The player's answer to what is newer or damaged. */
   goOn(answer: Answer): void {

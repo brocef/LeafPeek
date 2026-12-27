@@ -2442,7 +2442,7 @@ recordings and debug pictures by itself, and `font_set`, which chooses the lette
 (section 9). The core's `data_folder` setting can put the data folder (what is collected) somewhere
 other than the LeafPeek folder (`LEAFPEEK_DATA` or `~/LeafPeekData`), which keeps the settings, `overlay.json` and the player's own
 plugins. The settings window on the overlay (12.8) opens them: its Configure opens the owner's settings file in a text editor.
-The plugins that come with LeafPeek are the Debugger, the Progression Tracker, the Market Analyzer and Party Quester, which is off at first until it shows the whole party's counts.
+The plugins that come with LeafPeek are the Debugger, the Progression Tracker, the Market Analyzer and Party Quester.
 
 **The Debugger is off until the player turns it on** (asked by the owner, 2026-12-24): most players do not need it, and it uses everything that is read. Its `plugin.yaml` says `on: false`.
 
@@ -2597,6 +2597,11 @@ flooding at all, so replies piled up in the pipe behind stale ones.
 - **0 is read** only with the whole tab in sight and every item in it known. Else the player presses "I have none".
 - **Five wrong numbers stay possible,** as the work item's spec explains: a look-alike that was never in sight comes to lie at the item's place while the window is closed; or the two change places while both have the same number, or there and back before the number read at the item's new place,
   or the item is dragged on from a slot that has not read since the tab was opened, or the look-alike does not read though the mouse does not hide it.
+- **The party's numbers come from outside** (2026-12-26). A page hands them over ("What a page hands a plugin", 12.5), and the plugin draws a table and a total (`party.py`). It takes nothing in them for granted and raises for nothing, since an error would stand in its log with names in it.
+  It lets the numbers grow old by itself and drops them at the party's end, so that a page that has gone quiet leaves nothing current behind. The total stands alone only when every number is at most 60 seconds old and certain.
+  `leafpeek run` sends nothing, and its page says where the party's counts are.
+- **On the game each item has a table of its own,** and a name is cut after 12 letters, also in the total: with two columns of numbers the overlay would cut the numbers.
+- **On the game the party stands above what the player is asked to do** (2026-12-26). A card shows 14 lines. In Kerning City the two tables, the total and a note of the page can take all of them, so with the player's own part first the total could stand behind "N more". That dust can count twice is said on the card where there is one table.
 - **One picture without the inventory counts as closing it** (kept on 2026-12-26). A short wait would treat a real closing as none, and then a look-alike that took the item's place would be counted.
 - **The places and what ends them** are `leafpeek/plugins/party_quester/stacks.py`, which knows no card and no map. `data` hands the numbers on with their age, whether they were read or typed, and whether there can be more.
 - **From a browser** the mouse names such an item too (`Pointing` in `leafpeek/engine/learning.py`), after two new pictures in a row.
@@ -3283,6 +3288,10 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
 - **Nothing but the player ends a reader that is silent:** it may only have been put to sleep, and what it holds would be lost.
 - **`worker.js` is built and committed** (`npm run build:reader`), so that the reader's files can be made with Python alone. It begins with a checksum of each source, of its build's configuration and of itself, which a Python test compares. `npm run build:app` builds it first.
 - **An error while a picture is read** is caught and logged by the engine, as on the desktop. The reader hands it on to the page and reads on, however many come in a row: one screen of the game may cause it. Only errors of the step itself, five in a row, end the reader.
+- **What a page hands a plugin** (decided 2026-12-26, for a party's numbers): `reader.hand(plugin, data)` takes a value of at most 4,000 bytes to one plugin that runs, by `DrivenHost.hand` and the message `handed`, and the plugin is drawn at once.
+  - **It is general and names no site.** What is in it is between the page and the plugin (docs/plugins.md).
+  - **It is no message of a display,** so `Host.send` does not take it: that one quotes what it refuses, and this can hold other people's names. Nothing is logged, saved or answered with it, and what is refused is dropped without a word of its content.
+  - **Nothing is held for later.** A plugin that does not run gets nothing, and the page hands it over again. So the host never keeps other people's data for a plugin that is off.
 - **A picture for somebody else** (decided 2026-12-24, for a report of a fault): `leafpeek/host/showable.py` says which parts of the last picture may be shown. Other players' names stand in it, who agreed to nothing (14.5).
   - **It lists what may be shown, not what must be hidden.** Everything else is covered, so a name that nobody thought of is covered too. A test fails for a panel that nobody has decided about.
 
