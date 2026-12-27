@@ -32,7 +32,7 @@ pub fn page_address(given: &str) -> Option<String> {
     };
     let inside = name.strip_suffix('.').unwrap_or(name);
     let fits = !inside.is_empty() && inside.bytes().all(|letter| matches!(letter, b'a'..=b'z' | b'0'..=b'9' | b'.' | b'-'));
-    let fits = fits && !inside.starts_with(['.', '-']) && !inside.ends_with('-');
+    let fits = fits && !inside.starts_with(['.', '-']) && !inside.ends_with(['.', '-']);
     fits.then(|| if port == usual { format!("{scheme}://{name}") } else { format!("{scheme}://{name}:{port}") })
 }
 

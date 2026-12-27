@@ -9,6 +9,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+files.workspace = true
+server = { path = "../server", package = "leafpeek-server" }
+telling.workspace = true
 types.workspace = true
 picture.workspace = true
 reader.workspace = true

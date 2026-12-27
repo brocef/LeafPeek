@@ -296,7 +296,8 @@ impl LogFile {
         if let Err(error) = self.put(&mut state, &text, now) {
             state.size = None;
             state.next_try = now + RETRY;
-            state.failed = Some(self.failed("be written", &error, "its lines are dropped until it can"));
+            let text = self.failed("be written", &error, "its lines are dropped until it can");
+            state.failed.get_or_insert(text);
         }
         let failed = state.failed.take();
         drop(state); // what is said can end in this very log

@@ -109,7 +109,13 @@ impl Hello {
             _ => return None,
         };
         let n = text("n").filter(|n| is_written(n) && text("type") == Some("hello"))?.to_string();
-        Some(Self { by, n, link: message.get("link")?.whole()? })
+        let link = match message.get("link")? {
+            Json::Whole(link) => *link,
+            Json::Huge(digits) if digits.starts_with('-') => i64::MIN,
+            Json::Huge(_) => i64::MAX,
+            _ => return None,
+        };
+        Some(Self { by, n, link })
     }
 }
 
