@@ -45,11 +45,15 @@ pub fn lines(file: &Path, kind: &str) -> Result<Vec<String>, String> {
 #[derive(Default)]
 struct Differences(BTreeMap<String, BTreeSet<usize>>);
 
-/// Compares, prints what differs, and says whether nothing does. A book in which nothing was read counts as different: it shows nothing.
-pub fn compare(file: &Path, root: &Path, show: bool) -> Result<bool, String> {
+/// Compares, prints what differs, and says whether nothing does. With `first` it stops after the first picture that differs. A
+/// book in which nothing was read counts as different: it shows nothing.
+pub fn compare(file: &Path, root: &Path, show: bool, first: bool) -> Result<bool, String> {
     let lines = lines(file, "analyse")?;
     let (mut differences, mut compared, mut values) = (Differences::default(), 0, 0);
     for (number, line) in (1..).zip(&lines) {
+        if first && !differences.0.is_empty() {
+            break;
+        }
         let line: Line = serde_json::from_str(line).map_err(|error| format!("picture {number}: its line in the book has another form: {}", kind_of(&error)))?;
         let ours = match read(&line.asked, root) {
             Ok(ours) => ours,
@@ -78,6 +82,11 @@ pub fn compare(file: &Path, root: &Path, show: bool) -> Result<bool, String> {
         println!("no difference");
     }
     Ok(differences.0.is_empty() && values > 0)
+}
+
+/// The names of the pictures of a book, each once.
+pub fn names(file: &Path) -> Result<BTreeSet<String>, String> {
+    lines(file, "analyse")?.iter().map(|line| serde_json::from_str::<Asked>(line).map(|asked| asked.picture).map_err(|error| kind_of(&error))).collect()
 }
 
 /// How many there are, and the first ten of them.
@@ -143,7 +152,7 @@ fn different<'a>(python: &'a Map<String, Value>, rust: &'a Map<String, Value>) -
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{Line, different};
+    use super::{Line, compare, different};
 
     fn object(value: Value) -> serde_json::Map<String, Value> {
         value.as_object().cloned().unwrap_or_default()
@@ -166,6 +175,20 @@ mod tests {
     fn a_reading_that_only_one_has_differs() {
         let some = json!({"readings": {"job": {"value": null, "reason": "unreadable"}}});
         assert_eq!(names(some, json!({"readings": {}})), ["value job", "reason job"]);
+    }
+
+    #[test]
+    fn with_first_nothing_is_read_after_a_picture_that_differs() -> Result<(), std::io::Error> {
+        let folder = std::env::temp_dir().join(format!("leafpeek-dev-first-{}", std::process::id()));
+        std::fs::create_dir_all(&folder)?;
+        let book = folder.join("book.jsonl");
+        // The picture is not there, and the line after it is none of a book, which only a program that goes on can find out.
+        std::fs::write(&book, "{\"book\": \"analyse\", \"format\": 1}\n{\"picture\": \"a.png\", \"browser\": false, \"letters\": \"windows\"}\n{}\n")?;
+        let (first, all) = (compare(&book, &folder, false, true), compare(&book, &folder, false, false));
+        std::fs::remove_dir_all(&folder)?;
+        assert_eq!(first, Ok(false));
+        assert!(all.is_err());
+        Ok(())
     }
 
     #[test]

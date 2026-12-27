@@ -76,3 +76,22 @@ def test_the_pictures_at_limits_are_those_listed():
         kept = answers.pictures.read(folder / f"{name}.png")
         # OpenCV enlarges a badge with other instructions on the Mac than on the PC, where the pictures were written
         assert kept.shape == listed[name].shape and cv2.absdiff(kept, listed[name]).max() <= answer_functions.APART["drawn_badge"], name
+
+
+def test_a_named_number_that_nothing_asks_for_is_told(tmp_path):
+    """The `constant` cases compare every listed number with the book. That a reader uses it they do not say, so they must not count here."""
+    (tmp_path / "asked.json").write_text("[]", encoding="utf-8")
+    (tmp_path / "functions").touch()
+    assert "KEPT" in answer_functions.CONSTANTS["status_bar"].split()
+    kept = number("leafpeek.builtin.status_bar", "KEPT")
+    assert strength.judge(kept, str(tmp_path), False)[2] is False
+    hand_seen = number("leafpeek.builtin.pointer", "HAND_SEEN")  # one that a function's own cases ask for
+    assert strength.judge(hand_seen, str(tmp_path), False)[2] is True
+
+
+def test_the_other_numbers_inside_functions_are_found_once_each():
+    found = list(strength.inside("leafpeek.builtin.shop"))
+    assert len({(one.line, one.column) for one in found}) == len(found)
+    assert not {(one.line, one.column) for one in found} & {(one.line, one.column) for one in strength.numbers("leafpeek.builtin.shop")}
+    assert any(one.name.endswith("in _rechargeable") and one.value == 9 for one in found)
+    assert not any(one.value == 256 and "_text" in one.name for one in found)  # how many texts are kept changes no answer

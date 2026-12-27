@@ -11,15 +11,18 @@ mod time;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const HELP: &str = "leafpeek-dev books <book.jsonl> --pictures <folder> [--show]
+const HELP: &str = "leafpeek-dev books <book.jsonl> --pictures <folder> [--show] [--first]
     Reads every picture of an answer book and compares with what Python read. It prints how many differ and the pictures' numbers (their place in
     the book, from 1). The values themselves are printed with --show only: a book of recorded pictures holds the names of players.
-leafpeek-dev functions <book.jsonl> [--show]
+    With --first it stops at the first picture that differs: for tools/rust_faults.py, which only asks whether any does.
+leafpeek-dev functions <book.jsonl> [--show] [--first]
     The same for a book of single functions.
 leafpeek-dev time <list.jsonl> --pictures <folder> [--rounds 5]
     How long the pictures of a list, or of an answer book, take, as JSON: on one thread, with and without remembered answers.
 leafpeek-dev answer
     Reads one picture for each line on standard input and answers with a line: for the script that lets Python and Rust take turns.
+leafpeek-dev unpack <book.jsonl> --pictures <folder> --to <folder>
+    Writes the pictures of an answer book again, below another folder, as PNG files that are not packed: for who reads the book very often.
 leafpeek-dev pixels <picture.png>...
     A checksum of each picture's pixels, to see that they are those that OpenCV gives.";
 
@@ -28,8 +31,10 @@ leafpeek-dev pixels <picture.png>...
 struct Given {
     files: Vec<PathBuf>,
     pictures: Option<PathBuf>,
+    to: Option<PathBuf>,
     rounds: Option<usize>,
     show: bool,
+    first: bool,
 }
 
 fn given(words: impl Iterator<Item = String>) -> Result<Given, String> {
@@ -37,7 +42,9 @@ fn given(words: impl Iterator<Item = String>) -> Result<Given, String> {
     while let Some(word) = words.next() {
         match word.as_str() {
             "--show" => found.show = true,
+            "--first" => found.first = true,
             "--pictures" => found.pictures = Some(words.next().ok_or("--pictures needs a folder")?.into()),
+            "--to" => found.to = Some(words.next().ok_or("--to needs a folder")?.into()),
             "--rounds" => {
                 let rounds = words.next().and_then(|number| number.parse().ok()).filter(|&number| number > 0);
                 found.rounds = Some(rounds.ok_or("--rounds needs a whole number above 0")?);
@@ -60,10 +67,11 @@ fn run() -> Result<bool, String> {
     };
     let pictures = || given.pictures.as_deref().ok_or(format!("{command} needs --pictures, the folder below which the pictures lie"));
     match command.as_str() {
-        "books" => book::compare(one_file()?, pictures()?, given.show),
-        "functions" => functions::compare(one_file()?, given.show),
+        "books" => book::compare(one_file()?, pictures()?, given.show, given.first),
+        "functions" => functions::compare(one_file()?, given.show, given.first),
         "time" => time::list(one_file()?, pictures()?, given.rounds.unwrap_or(5)).map(|()| true),
         "answer" => answers::serve(std::io::stdin().lock(), std::io::stdout().lock()).map(|()| true),
+        "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),
         "pixels" => pictures::tell(&given.files).map(|()| true),
         _ => Err(HELP.to_string()),
     }
