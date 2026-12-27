@@ -50,14 +50,21 @@ pub trait Collector: Send + Sync {
     fn end(&self);
 }
 
+/// Subscribes to these kinds of events.
+pub type Subscribe = Arc<dyn Fn(&[String]) -> Arc<dyn Events> + Send + Sync>;
+/// The present settings of the plugin with this name.
+pub type SettingsOf = Arc<dyn Fn(&str) -> Vec<(String, Value)> + Send + Sync>;
+/// The log of the plugin with this name.
+pub type LogOf = Arc<dyn Fn(&str) -> Option<Arc<dyn PluginLog>> + Send + Sync>;
+
 /// What all plugins of a host are handed.
 #[derive(Clone)]
 pub struct Given {
-    pub subscribe: Arc<dyn Fn(&[String]) -> Arc<dyn Events> + Send + Sync>,
+    pub subscribe: Subscribe,
     /// A plugin's current settings, by its name, with `started`.
-    pub settings: Arc<dyn Fn(&str) -> Vec<(String, Value)> + Send + Sync>,
+    pub settings: SettingsOf,
     /// The log of the plugin of this name; None: what it writes is read and dropped.
-    pub plugin_log: Arc<dyn Fn(&str) -> Option<Arc<dyn PluginLog>> + Send + Sync>,
+    pub plugin_log: LogOf,
     pub collector: Option<Arc<dyn Collector>>,
     pub hide: Option<Hide>,
     pub starts: Arc<dyn Starts>,

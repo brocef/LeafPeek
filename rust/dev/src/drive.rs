@@ -59,6 +59,8 @@ mod unix {
         fn close(&self) {}
     }
 
+    /// The settings of each plugin, by its name.
+    type Own = Arc<Mutex<BTreeMap<String, Vec<(String, Value)>>>>;
     type Queue = Arc<Mutex<Vec<(Vec<String>, Vec<Json>)>>>;
 
     /// One plugin's subscription, by its place in the queue.
@@ -104,7 +106,7 @@ mod unix {
             let own = settings::for_plugin(true, declared).into_iter().map(|setting| (setting.name, setting.default));
             (one.name.clone(), own.collect::<Vec<_>>())
         };
-        let own: Arc<Mutex<BTreeMap<String, Vec<(String, Value)>>>> = Arc::new(Mutex::new(manifests.iter().map(own).collect()));
+        let own: Own = Arc::new(Mutex::new(manifests.iter().map(own).collect()));
         let (queue, due, begun) = (Queue::default(), Due::default(), Instant::now());
         let programs = Programs { processes: Arc::new(mac::posix::PosixProcesses), files: Arc::new(Disk), environment: std::env::vars_os().collect(), own: Arc::new(|_| None) };
         let (subscribed, settings, logs) = (queue.clone(), own.clone(), folder.join("logs").join("plugins"));
