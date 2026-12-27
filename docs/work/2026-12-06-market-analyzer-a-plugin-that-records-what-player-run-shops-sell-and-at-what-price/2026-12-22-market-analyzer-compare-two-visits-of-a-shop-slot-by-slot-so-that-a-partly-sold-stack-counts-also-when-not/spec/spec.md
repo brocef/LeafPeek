@@ -21,7 +21,7 @@ Measured with made-up evenings, on the two rules alone and not on the plugin (th
 | the same, in another order | 512,080 | 379,517 in 1,238 | 59% | 3,688 in 49 | 52% |
 | half of the rows are others | 448,853 | 254,690 in 1,142 | 52% | 16,510 in 176 | 53% |
 
-In half of the evenings the seller also took out a row now and then (a chance of 4% at each look).
+The columns "New" are of the first version of the rule; the mends below cost it less than one point of the true sales. "Made up" is summed over an evening here, so a missed sale can hide one that was made up; the pairs below are counted one by one. In half of the evenings the seller also took out a row now and then (a chance of 4% at each look).
 
 ## Goals
 
@@ -32,6 +32,7 @@ In half of the evenings the seller also took out a row now and then (a chance of
 ## Non-goals
 
 - Telling a restocked shop that shows the same rows, in the same order, none with a higher count, from one that sold. Nothing seen differs.
+- A place that two visits saw and one between them did not. Each visit is compared with the one before it, so such a sale is lost for good. Comparing with older visits too would find it, and is an item of its own if it is wanted.
 - Sales hidden by a new price: the row is taken out and put up at the end.
 - Counting old records again. Their pictures are gone.
 - The checks of equipment (`later.py`), which compare lists by a rule of their own: there the fewest changes decide, since the question is which piece a row is. Here the least that sold decides.
@@ -45,16 +46,25 @@ A shop's list changes in three ways: a row is sold from, a row is taken out and 
 - **A way** is one explanation of the later list by the earlier one: which rows were taken out, with all others in their order, each showing the same item, price and bundle with a count that is no higher; a sold row stays sold. A row that was not read, then or now, fits everything.
 - **What sold for certain** of an item at a price is the least that any way gives it. A row that disappeared counts nothing.
 - **A list's end and its pages** are often not known. Then each length and number of pages that fits what was seen is tried.
-- **No middle page is taken to exist** when the first and the last page were seen and nothing said that there is one, as `stocking.Listed` has it. When one of the two visits knew of three pages, the other can have them too.
-- **Ways with one row more taken out** than the fewest needed are tried as well, since taking out one row is ordinary. More of them only lose true sales: the limits 0, 1 and 2 made up nothing in 4,320 evenings each, and found 66%, 64% and 61%. 1 is chosen: before the number of pages was shared between the two visits, 0 made up more (325 against 285).
+- **While neither visit knows the number of pages, two and three are tried.** `stocking.Listed` takes a middle page that nobody saw not to exist. That holds for a shop followed while it is stocked; here it made up sales, when a row taken out brought a page's rows into sight that nobody had known of.
+- **Ways with one row more taken out** than the fewest needed are tried as well, since taking out one row is ordinary. With two more, only true sales are lost.
+- **Throwing stars sell whole.** Another number of them is another stack, and a sold stack is one item, as in `visits._sold_from`.
 - **When rows must have been put up,** only ways in which none was taken out count: the list grew at its end. Where rows were put up and taken out, or a count rose, the seller set the shop up anew, and nothing is counted.
 
 It is a module of its own, `slot_sales.py`, without the database and without drawing.
 
+Measured pair by pair, 20,000 made-up pairs each, 1 to 18 rows, many of them alike, 4% of the rows not read, all or some pages in sight:
+
+| Rows taken out between the two sights | Pairs with a made-up sale | True sales found | With a middle page taken not to exist |
+|---|---|---|---|
+| none | 0 | 66.6% | 0 pairs, 66.7% |
+| one | 0 | 62.6% | 30 pairs, 62.3% |
+| two | 1 | 58.1% | 34 pairs, 57.5% |
+
 ### What a visit says of a place
 
-- **The last count** that two pictures in a row showed. The comparison goes from the last sight of one visit to the last sight of the next, so what sells during a visit is in the difference to the visit before, and each sale falls into exactly one difference. The request supposed that the first count of a visit is needed too. It is needed only where a visit counts sales itself (below).
-- **A count that only one picture showed** is not known, and its row fits any count. Today one misread low count does no harm, since the listings keep every count that was read; by places it would be a sale.
+- **The last row that two pictures in a row showed alike:** item, price, count and sold mark together. What one picture alone showed after it is left out, and the place keeps what it had: a sale seen once and never again is lost, and a misread one is not counted. The comparison goes from the last sight of one visit to the last sight of the next, so what sells during a visit is in the difference to the visit before, and each sale falls into exactly one difference. The request supposed that the first count of a visit is needed too. It is needed only where a visit counts sales itself (below).
+- **A row that only ever one picture showed** has its item and price, and its count is not known. Today one misread low count does no harm, since the listings keep every count that was read; by places it would be a sale.
 - **A count read before the own shop opened** is not known either (`Visit.opens`): it can be old.
 - **A last page whose number is not certain** (`7?`) is the last page all the same, and is compared as that.
 
@@ -63,11 +73,13 @@ It is a module of its own, `slot_sales.py`, without the database and without dra
 A part ends when two pictures show a change at the top, and the next part takes over what the places showed. So the part that ends already holds the new counts, and the sale would fall between the two.
 
 - **The part that ends keeps what its places showed before that change;** the next one has it. `Checks.before` does so now for rows that sold out, not for a count that fell.
-- **The first part since the opening** counts what it sees sold itself (`Watched`, `Listed`). It counts all of that, and the next part is compared with its last counts. The rows listed 0 times and `Visit.counted` then have no work left in the comparison; the rows stay for the player's last price.
+- **The first part since the opening** counts what it sees sold itself (`Watched`, `Listed`). It counts all of that, and the next part is compared with its last counts. Whole stacks are the exception: `Watched` leaves them to the next part, whose record needs the sold row beside the sale (`Store._stacks_sold`). So the first part keeps such a place as it was before it sold.
+- **A part begun by a change otherwise** (`compared` is False: a row was taken out) is compared by places all the same, since a row that moved up is one of the ways.
+- The rows listed 0 times and `Visit.counted` stay as they are where `compare` still decides.
 
 ### Which rule applies
 
-By places where both visits have slots stored; else `compare` as today. A visit of an older LeafPeek has slots whose last counts one picture showed: they are taken as known, as they are the best there is, and only once for each shop.
+By places where both visits have them. `compare` decides only against a record that an older LeafPeek wrote without places. Where one of two new records has none, since the scroll bar never read, nothing is counted: `compare` would count from the listings, which keep a row's first count, what the places had counted already. So a new record needs a mark that says it is one. A visit of an older LeafPeek has slots whose last counts one picture showed: they are taken as known, as they are the best there is, and only once for each shop.
 
 An item's old price (`was`) comes from `compare` as before.
 
@@ -77,7 +89,8 @@ Written against main; to be built once `store-two-writers` is merged.
 
 1. **`previous`** gives the earlier visit's places too: slot, certain, item, price, bundle, count, sold, and its number of pages. All are stored.
 2. **`count` in `slots` is null** where it is not known. The column allows it, and no question of `store.py` reads it.
-3. **`_shared`** of that branch compares with `compare(rows, visit.rows)` and corrects with `_as_of` by the stock in the listings. Both have to go by the places as well, or an evening's sums are made by two rules. How is to be settled with that branch's author.
+3. **A mark on each new record** that its sales go by places, for the rule above.
+4. **`_shared`** of that branch compares with `compare(rows, visit.rows)` and corrects with `_as_of` by the stock in the listings. Both have to go by the places as well, or an evening's sums are made by two rules. How is to be settled with that branch's author. A place that only one of two LeafPeeks saw for certain must not make a sale of the other's record.
 
 ## Acceptance criteria
 
@@ -85,17 +98,22 @@ Written against main; to be built once `store-two-writers` is merged.
 2. A stack sold from 100 to 75 in its place counts 25, also when another page was not seen in one visit.
 3. With the rows above it taken out, a stack that moved up counts no sale. Where a taken-out row can be told from the rows that stayed, the sales of those count.
 4. A list that grew at its end counts its sales; one with rows put up and taken out, or with a higher count, counts none.
-5. One misread picture counts no sale, whatever it shows.
-6. Over the own shop's parts and a restart, each sale counts once: played evenings through the plugin, with a true sum for each item, never have more than true where nothing was set up anew.
-7. The evenings of the table, played through the plugin, make up no more than the table says and find no fewer.
-8. A visit without slots is compared as today, in both directions. Opening an old database changes no stored sale.
+5. One misread picture counts no sale, whether its count, its sold mark or its item is wrong, and loses none that two pictures showed.
+6. Over the own shop's parts, a visit joined again within 60 seconds, a restart, and a crash between two writes, each sale counts once: played evenings through the plugin, with a true sum for each item, never have more than true where nothing was set up anew.
+7. In made-up pairs of sights, with 1 to 18 rows and at most one taken out, no pair counts more of an item than was sold. The evenings of the table, played through the plugin, make up no more than the table says.
+8. A record of an older LeafPeek without places is compared as today. Two new records of which one has no places count nothing. Opening an old database changes no stored sale.
 9. Writing a visit takes no more than 20 ms longer with 18 rows whose pages are not known.
-10. The cut recordings `own-shop-1` to `own-shop-8` count no sale.
+10. The recordings `own-shop-1-opened-empty` to `own-shop-8-open-row-covered` count no sale. They are in the owner's data folder on the Windows computer, so the test is skipped elsewhere.
+11. A row taken out of a middle page that nobody saw makes no sale of a stack that comes in sight with it.
+12. A sold stack of throwing stars counts once, also in the first part since the opening; another number of them counts nothing.
+13. Two LeafPeeks on one database store a sale by places once, in every order of writing that `tests/test_market_two_writers.py` plays.
 
 ## Risks
 
 - **The table is of made-up shops.** How often sellers set up a shop anew, take out rows or have second stacks is a guess in it.
+- **Two or more rows taken out** between two visits can still make up a sale, mostly in shops with many alike rows and pages that were not seen.
+- **Pages seen at different times** can make a list that never was, when a row was taken out between them. In a shop of one item alone the reviewer's played evenings made up 131 items so, in 2 of 600 evenings.
 - **A restocked shop** that looks sold from still counts (row 3 of the table).
 - **Fewer true sales are found in some shops:** with only the first page ever in sight and in shops set up anew, where part of what is found now is chance.
-- **The time:** the lengths and pages that are not known multiply. The measurement compares two lists some hundred times; the plugin has to stop early.
+- **The time** is small: 0.1 ms for most pairs, 2.3 ms for the worst of 60,000.
 - **Prices change:** the sums of sold items fall where false sales were counted, in new records alone.
