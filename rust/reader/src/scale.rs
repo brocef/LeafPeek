@@ -71,9 +71,7 @@ impl<'a> Source<'a> {
         let (left, width) = along(left, right, self.width());
         match self {
             Self::Whole(view) => Piece::Cut(view.cut(Area { top, left, height, width })),
-            Self::Halved { doubled, down, across } => {
-                Piece::Made(halved(doubled.cut(Area { top: down + 2 * top, left: across + 2 * left, height: 2 * height, width: 2 * width })))
-            }
+            Self::Halved { doubled, down, across } => Piece::Made(halved(doubled.cut(Area { top: down + 2 * top, left: across + 2 * left, height: 2 * height, width: 2 * width }))),
         }
     }
 }
@@ -141,10 +139,7 @@ fn nearly_doubled(pixels: &Pixels) -> Option<Decided<'static>> {
         return None;
     }
     let whole = pixels.view();
-    let found: Vec<_> = STARTS
-        .into_iter()
-        .filter_map(|(down, across)| Some(((down, across), status_bar::locate(Source::Halved { doubled: whole, down, across }).ok()?)))
-        .collect();
+    let found: Vec<_> = STARTS.into_iter().filter_map(|(down, across)| Some(((down, across), status_bar::locate(Source::Halved { doubled: whole, down, across }).ok()?))).collect();
     // Measured in the same place for every start: where the first one found the bar. Of equal ones the first counts.
     let (_, first) = *found.first()?;
     let mut best: Option<(f64, (usize, usize), PanelPlace)> = None;

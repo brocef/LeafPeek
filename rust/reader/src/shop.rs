@@ -8,7 +8,8 @@
 
 use std::sync::LazyLock;
 
-use picture::{Area, Finder, Font, FontFile, Mask, PerSet, ROUGH, SPACE, View, brightness, columns, dilated, either, marked, near, snapped};
+use picture::colours::{brightness, near, snapped};
+use picture::{Area, Finder, Font, FontFile, Mask, PerSet, ROUGH, SPACE, View, columns, dilated, either, marked};
 use types::{Reading, Shop, ShopItem, Value};
 
 use crate::kept;
@@ -74,19 +75,7 @@ const NEAR_INK: u8 = 16;
 /// The coin's largest mean squared difference for each value.
 const NEAR_COIN: f64 = 400.0;
 /// Every colour that the readers compare exactly.
-const COLOURS: [[u8; 3]; 11] = [
-    INK,
-    PLAIN[0],
-    SELECTED[0],
-    SELECTED[1],
-    SELECTED[2],
-    BUTTON_COLOURS[0],
-    BUTTON_COLOURS[1],
-    CHOSEN,
-    NOT_CHOSEN,
-    BLACK,
-    WHITE,
-];
+const COLOURS: [[u8; 3]; 11] = [INK, PLAIN[0], SELECTED[0], SELECTED[1], SELECTED[2], BUTTON_COLOURS[0], BUTTON_COLOURS[1], CHOSEN, NOT_CHOSEN, BLACK, WHITE];
 
 /// The name of the panel, of its reader and of the value it gives.
 pub const NAME: &str = "shop";
@@ -204,7 +193,8 @@ fn read_row(given: View, side: Side, among: Option<Category>, over: Option<View<
     let exact = if browser { Some(snapped(given, &COLOURS, NEAR)) } else { None };
     let part = exact.as_ref().map_or(given, |exact| exact.view());
     // `more`: rows of pixels above and below the line
-    let line = |line: Line, more: usize| part.cut(Area { top: TEXT.top + line.down - more, left: TEXT.left + line.right, height: LINE_HEIGHT + 2 * more, width: WIDTH - line.right });
+    let line =
+        |line: Line, more: usize| part.cut(Area { top: TEXT.top + line.down - more, left: TEXT.left + line.right, height: LINE_HEIGHT + 2 * more, width: WIDTH - line.right });
     let [first, second] = LINES;
     let recharge = rechargeable(line(first, 0), browser);
     // A line of dark text has no white pixel. A browser's white was never measured.

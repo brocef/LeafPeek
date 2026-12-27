@@ -56,9 +56,8 @@ pub fn covered(window: View, text: TextBox, known: View<1>, lines: &[Line], unre
         return None;
     }
     let is = |mask: View<1>, row: usize, column: usize| mask.pixel(row, column).is_some_and(|pixel| pixel[0] != 0);
-    let in_lines = |lines: &[Line], row: usize, column: usize| {
-        lines.iter().any(|line| (line.down + ABOVE..line.down + ABOVE + LINE).contains(&row) && (line.right..width).contains(&column))
-    };
+    let in_lines =
+        |lines: &[Line], row: usize, column: usize| lines.iter().any(|line| (line.down + ABOVE..line.down + ABOVE + LINE).contains(&row) && (line.right..width).contains(&column));
     let odd = |row: usize, column: usize| in_lines(unread, row, column) && !is(known, row, column); // the gap's colour does not belong in the text either
     let gap = |row: usize, column: usize| row == 0 || row == HEIGHT - 1 || column > width;
     let is_gap = |row: usize, column: usize| seen.pixel(row, column).is_some_and(|pixel| farthest(pixel, GAP) <= if browser { NEAR_GAP } else { 0 });

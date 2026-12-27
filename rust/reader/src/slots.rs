@@ -7,7 +7,8 @@
 
 use std::sync::LazyLock;
 
-use picture::{Area, DigitFile, FontSet, Grid, Mask, Neighbours, PerSet, Pixels, View, brightness, components, digits, dilated, dilated_cross, marked};
+use picture::colours::brightness;
+use picture::{Area, DigitFile, Grid, LetterSet, Mask, Neighbours, PerSet, Pixels, View, components, digits, dilated, dilated_cross, marked};
 
 use crate::tables::item_pictures::{EDGE, EMPTY, SIZE, cooled, farthest};
 use crate::tables::templates;
@@ -233,7 +234,8 @@ fn apart_from_blue(area: View, colours: &Grid<Option<usize>>) -> usize {
     let blue = marked(area, |pixel| i16::from(pixel[0]) - i16::from(pixel[2]) > TOO_BLUE && brightness(*pixel) >= DARK);
     let beside = dilated_cross(blue.view());
     let numbers = components(like.view(), Neighbours::Sides).numbers;
-    let touching: Vec<u32> = numbers.values().iter().zip(beside.view().rows().flatten()).filter(|(number, beside)| **number > 0 && beside[0] != 0).map(|(number, _)| *number).collect();
+    let touching: Vec<u32> =
+        numbers.values().iter().zip(beside.view().rows().flatten()).filter(|(number, beside)| **number > 0 && beside[0] != 0).map(|(number, _)| *number).collect();
     numbers.values().iter().filter(|number| **number > 0 && !touching.contains(number)).count()
 }
 
@@ -264,7 +266,7 @@ pub fn in_plain_view(window: View, x: usize, y: usize, frame: [u8; 3], left: boo
 /// The number at the slot's bottom left, or None. `left` is where its outline begins. `cooldown`: under a cooldown's band. `hand`: where the pointer's
 /// hand is over the slot, as a mask of its size, or None where it was not found. A count is not read when the hand reaches into the place after its last
 /// digit. Follows `count`.
-pub fn count(slot: View, left: usize, cooldown: bool, hand: Option<View<1>>, letters: FontSet, browser: bool) -> Option<i64> {
+pub fn count(slot: View, left: usize, cooldown: bool, hand: Option<View<1>>, letters: LetterSet, browser: bool) -> Option<i64> {
     let digits = DIGITS.of(letters);
     let (mut number, mut pen) = (None, left);
     let next = |pen: usize, first: bool| {
@@ -279,7 +281,8 @@ pub fn count(slot: View, left: usize, cooldown: bool, hand: Option<View<1>>, let
     }
     let number = number?;
     let after = digit_place(slot, pen, PLACE);
-    let under_hand = || hand.is_some_and(|hand| hand.cut(Area { top: DIGITS_TOP - 1, left: pen, height: FILL.len() + 2, width: PLACE }).rows().flatten().any(|pixel| pixel[0] != 0));
+    let under_hand =
+        || hand.is_some_and(|hand| hand.cut(Area { top: DIGITS_TOP - 1, left: pen, height: FILL.len() + 2, width: PLACE }).rows().flatten().any(|pixel| pixel[0] != 0));
     let hidden = if cooldown {
         // The checks below look for the digits' own colours, which the band darkens: here any pixel of the pointer hides one
         hand_pixels(after, browser) > 0 || cut_off(slot, pen, digits, browser) || browser && over_band(after) || under_hand()

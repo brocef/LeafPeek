@@ -85,8 +85,7 @@ pub fn locate(source: Source) -> Result<PanelPlace, NotFound> {
 // The bar at a scale that LeafPeek does not read.
 
 /// Every size the game offers, in a window or as a resolution in full screen.
-const GAME_SIZES: [(i64, i64); 10] =
-    [(800, 600), (1024, 768), (1280, 720), (1366, 768), (1920, 1080), (1920, 1200), (2560, 1440), (2560, 1600), (2732, 1536), (3840, 2160)];
+const GAME_SIZES: [(i64, i64); 10] = [(800, 600), (1024, 768), (1280, 720), (1366, 768), (1920, 1080), (1920, 1200), (2560, 1440), (2560, 1600), (2732, 1536), (3840, 2160)];
 /// The badge at its right scale scores 0.973 at least, anything else 0.611 at most.
 const OTHER_SCALE: f64 = 0.79;
 const ANOTHER_SCALE: &str = "another_scale";
@@ -234,8 +233,29 @@ fn names_without(set: LetterSet, left_out: &[&str]) -> Font {
 }
 
 const JOBS: [&str; 23] = [
-    "Beginner", "Swordman", "Fighter", "Page", "Spearman", "Crusader", "White Knight", "Dragon Knight", "Magician", "Wizard", "Cleric", "Mage", "Priest", "Archer",
-    "Hunter", "Crossbowman", "Ranger", "Sniper", "Rogue", "Assassin", "Bandit", "Hermit", "Chief Bandit",
+    "Beginner",
+    "Swordman",
+    "Fighter",
+    "Page",
+    "Spearman",
+    "Crusader",
+    "White Knight",
+    "Dragon Knight",
+    "Magician",
+    "Wizard",
+    "Cleric",
+    "Mage",
+    "Priest",
+    "Archer",
+    "Hunter",
+    "Crossbowman",
+    "Ranger",
+    "Sniper",
+    "Rogue",
+    "Assassin",
+    "Bandit",
+    "Hermit",
+    "Chief Bandit",
 ];
 
 // The bar behind a job or a name.

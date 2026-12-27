@@ -1,7 +1,7 @@
 //! Names in Arial at 12 pixels, as the messages at the lower right and the shops draw them. This is the part of `leafpeek/builtin/gain_messages.py` that
 //! other readers use too.
 
-use picture::{Font, FontFile, FontSet, Glyph, LetterError, Mask, PerSet, SPACE, View};
+use picture::{Font, FontFile, Glyph, LetterError, LetterSet, Mask, PerSet, SPACE, View};
 
 use crate::tables::items::{self, Category};
 
@@ -31,7 +31,7 @@ pub fn with_curly(letters: &Font) -> Font {
 
 /// The texts of a shop's line, at most two, since one more than one already says that it cannot be told. `start` is the column at which the first letter's
 /// space begins. Where the letters read nothing, its apostrophes may be curly ones; they are given as straight ones. Follows `shop_texts`.
-pub fn shop_texts(ink: View<1>, start: Option<i32>, letters: FontSet) -> Result<Vec<String>, LetterError> {
+pub fn shop_texts(ink: View<1>, start: Option<i32>, letters: LetterSet) -> Result<Vec<String>, LetterError> {
     let found = FONT.of(letters).texts(ink, start, Some(2))?;
     if found.is_empty() { CURLY.of(letters).texts(ink, start, Some(2)) } else { Ok(found) }
 }
