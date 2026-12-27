@@ -108,7 +108,7 @@ class ShopSlots:
         bar = None not in (first, last) and bool(first or last or position is not None)
         if bar:
             page = TOP if first else BOTTOM if last else str(position)
-            if not alike(page) or self._another(page, position, read):
+            if not alike(page) or self._another(page, position, read, most - len(read)):
                 shop = self._shop
                 self.forget()
                 self._shop = shop
@@ -126,14 +126,16 @@ class ShopSlots:
         self.length = min(most, self._counts.get(page, (0, most))[1])
         self._shop = now[0] or self._shop[0], now[1] or self._shop[1]
 
-    def _another(self, page: str, position: int | None, read: Mapping[int, tuple]) -> bool:
+    def _another(self, page: str, position: int | None, read: Mapping[int, tuple], unread: int) -> bool:
         """Whether the list has another length now: the bar stands where no page of the list known stands, or a page not seen before has mostly the
         rows of another one, since the bar moved and not the page. Only rows that are the only one of their kind on their page say that: a shop can be
-        full of alike ones."""
+        full of alike ones. And most rows of that other page must be there too, or be among the `unread` ones: a last page with one row, like one of a full
+        page, is a page of its own."""
         if page not in (TOP, BOTTOM) and self.pages is not None and (self.pages < 3 or _stands(position, self.pages) is None):
             return True
         own = _alone(read)
-        return page not in self._rows and any(2 * len(own & _alone(rows)) > len(own) for rows in self._rows.values())
+        return page not in self._rows and any(2 * len(own & _alone(rows)) > len(own) and 2 * ((Counter(read.values()) & Counter(rows.values())).total() + unread) > len(rows)
+                                              for rows in self._rows.values())
 
     def _count(self) -> int | None:
         """The fewest pages that have one at every place seen between the ends."""

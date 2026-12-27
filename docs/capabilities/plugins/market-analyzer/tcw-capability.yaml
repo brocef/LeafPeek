@@ -39,8 +39,8 @@ Gaps: 'While the game is shared from a browser, shops are recorded only with the
   and that has fewer left, or is shown sold. Where a row can have been taken out and one like it have moved up, the least that explains it counts, so some real sales are missed. A row taken out of the player''s own shop between two looks at its pages counts no sale, but it can when it stood in slot 6 and slot 7 has the same item at the same price with fewer left. Missed is also a sale at
   a place that one visit did not see, even when an earlier one did, and at times one whose row, or a row before it, is taken out while the shop is still in sight, or that is on a page not looked at again after a sale near the end of the page before it.
   Seeing a shop again within a minute continues the same visit, for up to five minutes
-  from its start, so a sale made in that time counts for that visit, and only against an earlier one. In a shop of 13 or more rows whose last page shows rows like those of its first page,
-  no sale on the middle page is counted. Two LeafPeeks on one computer can count a sale twice in a shop that neither saw open, and can miss one there that only one of them saw. A row of the player''s own shop is listed once,
+  from its start, so a sale made in that time counts for that visit, and only against an earlier one. In a shop of three or more pages of which two full ones show the same wares,
+  sales on the pages between the first and the last can be missed. Two LeafPeeks on one computer can count a sale twice in a shop that neither saw open, and can miss one there that only one of them saw. A row of the player''s own shop is listed once,
   at the count first seen in that part of the visit. When the top of its list is seen, a change seen twice at the same place (every changed place read the same in two pictures in a
   row) ends the visit''s part and begins another, compared with it, so its sales are
   recorded while it stays open. In the player''s own shop a row is kept only once
