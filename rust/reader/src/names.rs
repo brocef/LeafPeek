@@ -99,6 +99,12 @@ fn known_readings(text: &str, category: Option<Category>) -> Vec<String> {
     (0..1_u32 << many).map(reading).filter(|name| items::known(name, category)).collect()
 }
 
+// For the comparison with Python only (`constants.rs`).
+crate::constants::constants! {
+    "gain_messages:ROWS" => ROWS,
+    "gain_messages:MOST_READINGS" => 2_i32.pow(MOST_L as u32),
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

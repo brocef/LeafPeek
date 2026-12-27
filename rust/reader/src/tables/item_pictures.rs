@@ -79,3 +79,14 @@ pub fn cooled_alike(slot: View<'_>, top: usize, art: View<'_>) -> bool {
     }
     compared >= SOLID_COMPARED
 }
+
+// For the comparison with Python only (`constants.rs`).
+crate::constants::constants! {
+    "slots:SIZE" => SIZE,
+    "slots:SOLID_COMPARED" => SOLID_COMPARED,
+    "slots:EMPTY" => EMPTY,
+    "slots:EDGE" => EDGE,
+    "slots:COOLDOWN_TIMES" => COOLDOWN_TIMES,
+    "slots:COOLDOWN_PLUS" => COOLDOWN_PLUS,
+    "items:FINGERPRINT" => FINGERPRINT,
+}

@@ -5,13 +5,17 @@
 
 use std::collections::BTreeMap;
 
+use crate::colours::alike;
 use crate::{Area, Mask, Pixels, View};
 
 /// How far each of the few pixels tested first may be off in blue, green and red, in the search for something near.
 pub const ROUGH: [u8; 3] = [40; 3];
 
 /// With more places than this left after those pixels, the picture is full of the colours looked for, and is taken to have nothing to find.
-const MOST: usize = 2000;
+pub const MOST: usize = 2000;
+
+/// So many pixels of a row are tested at once.
+const PIECE: usize = 32;
 
 /// Where a small picture lies in a larger one: its left column and top row. In a list of places, or of two that fit equally well, the one more to the
 /// left is the smaller, as with Python's pairs.
@@ -77,6 +81,9 @@ impl Finder {
     }
 
     /// Every place where the picture appears exactly, from top to bottom and in a row from left to right. Python: `Finder.places`.
+    ///
+    /// Python misses places where there are exactly four to try, one below the other: OpenCV then takes the number that it compares with for four
+    /// numbers, one for each place. No picture of the game is so little larger than what is looked for, and that fault is not repeated here.
     pub fn places(&self, pixels: View<'_>) -> Vec<Place> {
         let mut places = self.candidates(pixels, [0; 3], usize::MAX).unwrap_or_default();
         places.retain(|&place| self.off(pixels, place).all(|off| off == 0));
@@ -128,15 +135,21 @@ impl Finder {
             return Some(places);
         };
         let Some((first, others)) = self.points.split_first() else { return Some(places) };
-        let fits = |point: &Point, seen: &[u8; 3]| point.colour.iter().zip(seen).zip(rough).all(|((a, b), rough)| a.abs_diff(*b) <= rough);
         for top in 0..rows {
-            let row = pixels.row(top + first.row).iter().skip(first.column).take(columns);
-            for (left, _) in row.enumerate().filter(|(_, seen)| fits(first, seen)) {
-                if others.iter().all(|point| pixels.row(top + point.row).get(left + point.column).is_some_and(|seen| fits(point, seen))) {
-                    if places.len() == most {
-                        return None;
+            let row = pixels.row(top + first.row).get(first.column..first.column + columns).unwrap_or(&[]);
+            for (n, piece) in row.chunks(PIECE).enumerate() {
+                // Nearly every piece of a row has no fitting pixel, and that is told for all of its pixels at once.
+                if !piece.iter().fold(false, |any, &seen| any | alike(first.colour, seen, rough)) {
+                    continue;
+                }
+                for left in piece.iter().enumerate().filter(|&(_, &seen)| alike(first.colour, seen, rough)).map(|(column, _)| n * PIECE + column) {
+                    let fits = |point: &Point| pixels.row(top + point.row).get(left + point.column).is_some_and(|&seen| alike(point.colour, seen, rough));
+                    if others.iter().all(fits) {
+                        if places.len() == most {
+                            return None;
+                        }
+                        places.push(Place { left, top });
                     }
-                    places.push(Place { left, top });
                 }
             }
         }
@@ -151,5 +164,78 @@ impl Finder {
             let squared = |(a, b): (&u8, &u8)| u64::from(a.abs_diff(*b)).pow(2);
             own.iter().zip(seen).zip(counts).filter(|(_, counts)| **counts).map(|((own, seen), _)| own.iter().zip(seen).map(squared).sum::<u64>()).sum()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SMALL: [[u8; 3]; 6] = [[200, 10, 60], [20, 130, 240], [90, 200, 10], [250, 250, 30], [5, 60, 120], [170, 90, 180]];
+
+    fn small() -> Pixels {
+        Pixels::by_rows(2, 3, |row, into| into.iter_mut().zip(SMALL.iter().skip(3 * row)).for_each(|(made, pixel)| *made = *pixel))
+    }
+
+    /// A grey picture with the small one at these places, each of its values so much larger.
+    fn scene(places: &[(usize, usize, u8)]) -> Pixels {
+        Pixels::by_rows(30, 40, |row, into| {
+            into.fill([90; 3]);
+            for &(left, top, more) in places {
+                let inside = into.iter_mut().skip(left).take(3).enumerate().filter(|_| (top..top + 2).contains(&row));
+                inside.for_each(|(column, made)| *made = SMALL.get(3 * (row - top) + column).map_or([0; 3], |pixel| pixel.map(|value| value + more)));
+            }
+        })
+    }
+
+    fn at(places: &[(usize, usize)]) -> Vec<Place> {
+        places.iter().map(|&(left, top)| Place { left, top }).collect()
+    }
+
+    #[test]
+    fn every_exact_place_is_found_row_by_row_also_at_the_edges() {
+        let finder = Finder::new(small(), None);
+        let places = |scene: Pixels| finder.as_ref().map(|finder| finder.places(scene.view()));
+        assert_eq!(places(scene(&[(37, 28, 0), (0, 0, 0), (20, 9, 0), (4, 9, 0), (12, 12, 1)])), Some(at(&[(0, 0), (4, 9), (20, 9), (37, 28)])));
+        assert_eq!(places(Pixels::by_rows(1, 40, |_, _| ())), Some(vec![]));
+    }
+
+    #[test]
+    fn the_nearest_place_is_found_and_of_two_the_one_more_to_the_left() {
+        let finder = Finder::new(small(), None);
+        let near = |scene: Pixels, limit| finder.as_ref().and_then(|finder| finder.near(scene.view(), limit, ROUGH));
+        assert_eq!(near(scene(&[(20, 2, 3), (6, 20, 3), (30, 25, 4)]), 400.0), Some(Place { left: 6, top: 20 }));
+        // Each value is 3 off, so the mean square is 9: a limit is not reached by what equals it.
+        assert_eq!((near(scene(&[(20, 2, 3)]), 9.0), near(scene(&[(20, 2, 3)]), 9.1)), (None, Some(Place { left: 20, top: 2 })));
+    }
+
+    #[test]
+    fn exact_places_go_before_near_ones() {
+        let finder = Finder::new(small(), None);
+        let both = |scene: Pixels, limit| finder.as_ref().map(|finder| finder.places_or_near(scene.view(), limit, ROUGH));
+        assert_eq!(both(scene(&[(20, 2, 0), (6, 20, 0), (1, 1, 2)]), 400.0), Some(at(&[(20, 2), (6, 20)])));
+        assert_eq!(both(scene(&[(1, 1, 2)]), 400.0), Some(at(&[(1, 1)])));
+        assert_eq!(both(scene(&[(20, 2, 0)]), 0.0), Some(at(&[(20, 2)])));
+        assert_eq!(both(scene(&[]), 400.0), Some(vec![]));
+    }
+
+    #[test]
+    fn a_picture_full_of_the_colour_looked_for_has_nothing_near_but_every_exact_place() {
+        let plain = |height, width| Pixels::by_rows(height, width, |_, into| into.fill([90; 3]));
+        let (finder, full) = (Finder::new(plain(2, 2), None), plain(60, 60));
+        assert_eq!(finder.as_ref().and_then(|finder| finder.near(full.view(), 400.0, ROUGH)), None);
+        assert_eq!(finder.map(|finder| finder.places_or_near(full.view(), 400.0, ROUGH).len()), Some(59 * 59));
+    }
+
+    #[test]
+    fn pixels_that_do_not_count_may_be_anything() {
+        let only = |counts: [u8; 6]| Mask::by_rows(2, 3, |row, into| into.iter_mut().zip(counts.iter().skip(3 * row)).for_each(|(made, counts)| *made = [*counts]));
+        let first_hidden = Finder::new(small(), Some(&only([0, 255, 255, 255, 255, 255])));
+        let mut other = SMALL;
+        other[0] = [1, 2, 3];
+        let scene = Pixels::by_rows(2, 3, |row, into| into.iter_mut().zip(other.iter().skip(3 * row)).for_each(|(made, pixel)| *made = *pixel));
+        assert_eq!(first_hidden.map(|finder| finder.places(scene.view())), Some(at(&[(0, 0)])));
+        assert_eq!(Finder::new(small(), None).map(|finder| finder.places(scene.view())), Some(vec![]));
+        assert!(Finder::new(small(), Some(&only([0; 6]))).is_none());
     }
 }

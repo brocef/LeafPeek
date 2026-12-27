@@ -9,9 +9,58 @@ from typing import Any
 import cv2
 import numpy as np
 
-from leafpeek.builtin import status_bar
-from leafpeek.engine import analysis
+from leafpeek.builtin import gain_messages, pointer, shop, shop_rows, slots, status_bar
+from leafpeek.engine import analysis, colours, find, glyphs, spacing
 from leafpeek.engine.colours import brightness, near, snapped
+from leafpeek.tables import items
+
+MODULES = (analysis, colours, find, glyphs, spacing, status_bar, shop, shop_rows, slots, pointer, gain_messages, items)
+# The named numbers that both have, by module. A picture shows a wrong one only when something in it lies between the wrong and the right number, so
+# each is compared itself. That the readers use it, the pictures show, by a big change of it.
+CONSTANTS = {
+    "analysis": "STARTS ABOVE",
+    "colours": "LIGHT LIGHT_MAC NO_COLOUR",
+    "find": "ROUGH MOST",
+    "glyphs": "SPACE",
+    "spacing": "SPACES",
+    "status_bar": "LABELS MATCH NEAR INK TILE WHITE DIGIT STEADY JOBS GAME_SIZES OTHER_SCALE TITLE_BAR FRAME BEHIND EDGE NEAR_EDGE NEAR_TINT KEPT",
+    "shop": ("COIN TOTAL ROWS PITCH FIRST WIDTH INK WHITE ROW_PEN M_GAP PLAIN SELECTED BUTTON BUTTON_COLOURS TAB_ROW TABS NEAR INK_BELOW "
+             "NEAR_BACKGROUND NEAR_COIN ALL BUY_BACK CHOSEN NOT_CHOSEN TIER_CUT COUNT_ROWS TEXT SLOT_TOP NEAR_INK COLOURS"),
+    "shop_rows": "GAP NEAR_GAP LINE ABOVE BELOW EMPTY DIVIDER BESIDE",
+    "slots": ("SHADOW DIGITS_TOP FILL HAND_CREAMS HAND_SHADES HAND HIDES HAND_BODY NEAR_EMPTY NEAR_FRAME NEAR_BLACK NEAR_SHADOW FRAME_SHOWN "
+              "BACKGROUND_SHOWN BRIGHT DARK NEAR_HAND TOO_BLUE HAND_LEFT ART_LEFT TINTED PLACE MIN_TINTED EXACT_SHOWN SHOWN_SHARE NEAR_FILL "
+              "NEAR_BAND BAND_SHOWN BRIGHT_UNDER DARK_UNDER LEAST_UNDER MOST_UNDER SIZE SOLID_COMPARED EMPTY EDGE COOLDOWN_TIMES "
+              "COOLDOWN_PLUS"),
+    "pointer": "SIZE OUT HAND_SEEN HAND_SHARE NEAR_HAND_PICTURE OUTLINE_SHARE DARK_LIMIT BLACK WHITE",
+    "gain_messages": "ROWS MOST_READINGS",
+    "items": "SCROLL_PART OFF SAME GAP OFF_UNDER SAME_UNDER FINGERPRINT",
+}
+
+
+def constant(name: str) -> list[float | str]:
+    """The numbers and texts of a module's constant, `<module>:<name>`, one after the other."""
+    module, name = name.split(":")
+    return list(_parts(getattr(next(one for one in MODULES if one.__name__.endswith(f".{module}")), name)))
+
+
+def _shown(found: tuple[str, items.Item | None] | None) -> list[Any] | None:
+    """The name, and whether one item alone has it."""
+    return found and [found[0], found[1] is not None]
+
+
+def _parts(value: Any) -> Iterator[float | str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, (int, float, np.number)):
+        yield float(value)
+    elif isinstance(value, (slice, range)):
+        yield from (float(value.start), float(value.stop))
+    elif isinstance(value, dict):
+        yield from _parts(tuple(value.items()))
+    else:
+        for one in value:
+            yield from _parts(one)
+
 
 Case = tuple[str, str, dict[str, Any]]  # the function, the case's name, and its arguments
 
@@ -23,7 +72,10 @@ ASKED: dict[str, Callable[..., Any]] = {
     "every_other": analysis._every_other,
     "spread": analysis._spread,
     "drawn_badge": status_bar.drawn_badge,
+    "constant": constant,
     "default_scales": lambda width, height: [[at.scale, at.x, at.y] for at in status_bar.default_scales(width, height)],
+    "exactly_doubled": lambda pixels: analysis._scale(pixels) == 2,
+    "shown_anywhere": lambda shown, icon, category: _shown(items.shown_anywhere(shown, icon, None if category is None else {category})),
     "resized": lambda pixels, width, height: cv2.resize(pixels, (width, height), interpolation=cv2.INTER_LINEAR),
     "blurred": lambda pixels, sigma: cv2.GaussianBlur(pixels, (0, 0), sigma),
     "matched": lambda large, small: cv2.matchTemplate(large, small, cv2.TM_CCOEFF_NORMED),
@@ -38,7 +90,7 @@ ASKED: dict[str, Callable[..., Any]] = {
 }
 # OpenCV calculates these with other instructions on each kind of processor. How far the Mac and the PC were apart on 2026-12-27, for the same
 # input (the trial's spec, "Where OpenCV differs from itself"). All others are equal to the last bit.
-APART = {"resized": 1, "drawn_badge": 3, "matched": 0.00006, "correlated": 0.00003, "blurred": 0.00002}
+APART = {"resized": 1, "drawn_badge": 3, "matched": 0.00006, "correlated": 0.00004, "blurred": 0.00002}
 
 
 def same(function: str, one: Any, other: Any) -> bool:
@@ -192,6 +244,47 @@ def _colours() -> Iterator[Case]:
             yield "snapped", f"{name} {limit}", {"pixels": area, "colours": palette, "limit": limit}
 
 
+def _exactly_doubled() -> Iterator[Case]:
+    """Narrow pictures about the lowest height of a doubled interface, about the brightness that tells a bar from a black edge, and with some pixels
+    not doubled."""
+    for height in (1438, 1439, 1440, 1441, 1442):
+        yield "exactly_doubled", f"height {height}", {"pixels": np.full((height, 2, 3), 90, np.uint8)}
+    for bright in (39, 40, 41, 42):
+        pixels = np.zeros((1440, 4, 3), np.uint8)
+        pixels[1400:1402, 2:, 1] = bright
+        yield "exactly_doubled", f"brightness {bright}", {"pixels": pixels}
+    for others in range(4):  # of 48 blocks: 3 make more than a twentieth
+        pixels = np.full((1440, 4, 3), 90, np.uint8)
+        pixels[[1393, 1401, 1439][:others], 1] = 91
+        yield "exactly_doubled", f"{others} blocks not doubled", {"pixels": pixels}
+    yield "exactly_doubled", "width 5", {"pixels": np.full((1440, 5, 3), 90, np.uint8)}
+
+
+def _names() -> Iterator[Case]:
+    """Names of scrolls shortened at every length at which the row's picture settles which it is, or just no longer does, for some kinds; and names of
+    all categories, whole and shortened."""
+    icons = {tier: icon for icon, tier in sorted(items.tier_icons().items(), reverse=True)}
+    scrolls = [name for name in items.names("Use") if " Scroll: " in name]
+    for name in scrolls[::len(scrolls) // 12]:
+        kind = name.index(" Scroll: ")
+        for length in range(max(1, kind - 4), len(name) + 1):
+            for tier in ("Lesser", "Chaos") if length % 2 else ("Intermediate", "Greater"):
+                shown = name[:length] + "..."
+                yield "shown_anywhere", f"{shown} {tier}", {"shown": shown, "icon": icons[tier], "category": "Use"}
+    for category in ("Equip", "Use", "Setup", "Etc", "Cash"):
+        names = items.names(category)
+        for n, name in enumerate(names[::max(1, len(names) // 12)]):
+            shown = (name, name[:len(name) * 2 // 3] + "...", name[:4] + "...")[n % 3]
+            for among in (category, None, "Etc"):
+                yield "shown_anywhere", f"{shown} {among}", {"shown": shown, "icon": None, "category": among}
+
+
+def _constants() -> Iterator[Case]:
+    for module, names in CONSTANTS.items():
+        for name in names.split():
+            yield "constant", f"{module}:{name}", {"name": f"{module}:{name}"}
+
+
 def cases() -> Iterator[Case]:
-    for some in (_grey, _halving, _doubles, _sizes, _smooth, _matching, _numbers, _colours):
+    for some in (_constants, _names, _exactly_doubled, _grey, _halving, _doubles, _sizes, _smooth, _matching, _numbers, _colours):
         yield from some()

@@ -12,6 +12,7 @@ workspace = true
 types.workspace = true
 picture.workspace = true
 reader.workspace = true
+web = { path = "../web", package = "leafpeek-web", features = ["proof"] }
 png.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -357,6 +357,16 @@ fn clearly_nearest(off: &[usize], same: usize) -> Option<&'static Kept> {
     if next.is_some_and(|(off, _)| off - fewest < GAP) { None } else { Some(first) }
 }
 
+// For the comparison with Python only (`constants.rs`).
+crate::constants::constants! {
+    "items:SCROLL_PART" => SCROLL_PART,
+    "items:OFF" => OFF,
+    "items:SAME" => SAME,
+    "items:GAP" => GAP,
+    "items:OFF_UNDER" => OFF_UNDER,
+    "items:SAME_UNDER" => SAME_UNDER,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -379,3 +379,95 @@ fn partly_hidden(slot: View, pen: usize, digits: &[Digit], browser: bool) -> boo
         right(0..4) || right(rows.saturating_sub(4)..rows)
     })
 }
+
+// For the comparison with Python only (`constants.rs`).
+crate::constants::constants! {
+    "slots:SHADOW" => SHADOW,
+    "slots:DIGITS_TOP" => DIGITS_TOP,
+    "slots:FILL" => FILL,
+    "slots:HAND_CREAMS" => HAND_CREAMS,
+    "slots:HAND_SHADES" => HAND_SHADES,
+    "slots:HAND" => HAND,
+    "slots:HIDES" => HIDES,
+    "slots:HAND_BODY" => HAND_BODY,
+    "slots:NEAR_EMPTY" => NEAR_EMPTY,
+    "slots:NEAR_FRAME" => NEAR_FRAME,
+    "slots:NEAR_BLACK" => NEAR_BLACK,
+    "slots:NEAR_SHADOW" => NEAR_SHADOW,
+    "slots:FRAME_SHOWN" => FRAME_SHOWN,
+    "slots:BACKGROUND_SHOWN" => BACKGROUND_SHOWN,
+    "slots:BRIGHT" => BRIGHT,
+    "slots:DARK" => DARK,
+    "slots:NEAR_HAND" => NEAR_HAND,
+    "slots:TOO_BLUE" => TOO_BLUE,
+    "slots:HAND_LEFT" => HAND_LEFT,
+    "slots:ART_LEFT" => ART_LEFT,
+    "slots:TINTED" => TINTED,
+    "slots:PLACE" => PLACE,
+    "slots:MIN_TINTED" => MIN_TINTED,
+    "slots:EXACT_SHOWN" => EXACT_SHOWN,
+    "slots:SHOWN_SHARE" => SHOWN_SHARE,
+    "slots:NEAR_FILL" => NEAR_FILL,
+    "slots:NEAR_BAND" => NEAR_BAND,
+    "slots:BAND_SHOWN" => BAND_SHOWN,
+    "slots:BRIGHT_UNDER" => BRIGHT_UNDER,
+    "slots:DARK_UNDER" => DARK_UNDER,
+    "slots:LEAST_UNDER" => LEAST_UNDER,
+    "slots:MOST_UNDER" => MOST_UNDER,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An empty slot with this count, drawn as the game draws it, and then changed by `change`.
+    fn slot(count: &[i64], change: impl Fn(usize, usize) -> Option<[u8; 3]>) -> Pixels {
+        let mut drawn = Grid::filled(SIZE, SIZE, EMPTY);
+        let mut pen = 0;
+        for digit in count.iter().filter_map(|value| DIGITS.of(LetterSet::Crossover).iter().find(|digit| digit.value == *value)) {
+            for (row, its) in digit.pixels.rows().enumerate() {
+                for (pixel, is) in drawn.row_mut(DIGITS_TOP - 1 + row).iter_mut().skip(pen).zip(its) {
+                    match is {
+                        Is::Inside => *pixel = fill(row),
+                        Is::Outline => *pixel = [0; 3],
+                        Is::Free => (),
+                    }
+                }
+            }
+            pen += digit.width();
+        }
+        let changed = (0..SIZE).flat_map(|row| (0..SIZE).map(move |column| (row, column))).zip(drawn.values()).map(|((row, column), pixel)| change(row, column).unwrap_or(*pixel));
+        Pixels::new(SIZE, SIZE, changed.collect()).unwrap_or_default()
+    }
+
+    #[test]
+    fn a_count_is_read_whole_or_not_at_all() {
+        let read = |slot: &Pixels, browser| count(slot.view(), 0, false, None, LetterSet::Crossover, browser);
+        for browser in [false, true] {
+            assert_eq!(read(&slot(&[], |_, _| None), browser), None);
+            assert_eq!(read(&slot(&[1, 4, 5], |_, _| None), browser), Some(145));
+            // The lower half of the last digit is covered, or all of it by the hand's cream: 14 would be wrong
+            assert_eq!(read(&slot(&[1, 4, 5], |row, column| (row > 25 && column > 12).then_some([90; 3])), browser), None);
+            assert_eq!(read(&slot(&[1, 4, 5], |row, column| (row > 19 && column > 12).then_some(HAND[0])), browser), None);
+        }
+    }
+
+    #[test]
+    fn a_count_beside_the_hand_that_was_found_is_not_read() -> Result<(), String> {
+        let (slot, wide) = (slot(&[7], |_, _| None), 8);
+        let hand = |from: usize| Mask::new(SIZE, SIZE, (0..SIZE * SIZE).map(|at| [u8::from(at % SIZE == from)]).collect()).ok_or("the size");
+        let read = |hand: Mask| count(slot.view(), 0, false, Some(hand.view()), LetterSet::Crossover, false);
+        assert_eq!((read(hand(wide)?), read(hand(wide + PLACE)?)), (None, Some(7)));
+        Ok(())
+    }
+
+    #[test]
+    fn a_cooldown_s_band_is_seen_where_it_begins() {
+        let under = |row: usize, _: usize| (row >= 12).then_some(cooled(EMPTY));
+        for browser in [false, true] {
+            assert_eq!(cooldown_top(slot(&[], under).view(), browser), Some(12));
+            assert_eq!(cooldown_top(slot(&[], |_, _| None).view(), browser), None);
+        }
+        assert!(count_covered(Some(18)) && !count_covered(Some(19)) && !count_covered(None));
+    }
+}

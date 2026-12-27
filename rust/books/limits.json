@@ -137,5 +137,6 @@
 {"kind": "tuned_coin", "number": 0, "notices": ["shop:NEAR_COIN (line 48, column 12) 400 -> 416"]},
 {"kind": "another_size", "number": 1240, "notices": ["status_bar:GAME_SIZES (line 82, column 35) 2160 -> 2074"]},
 {"kind": "another_size", "number": 1450, "notices": ["status_bar:GAME_SIZES (line 82, column 29) 3840 -> 3686"]},
-{"kind": "shop_blue_outline", "number": 1000, "notices": ["slots:(BRIGHT, DARK) (line 67, column 20) 60 -> 62"]}
+{"kind": "shop_blue_outline", "number": 1000, "notices": ["slots:(BRIGHT, DARK) (line 67, column 20) 60 -> 62"]},
+{"kind": "one_row_less", "number": 0, "notices": ["analysis:175 in decided_start (line 175, column 25) 1440 -> 1439"]}
 ]

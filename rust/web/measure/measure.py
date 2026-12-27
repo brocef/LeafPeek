@@ -1,10 +1,13 @@
 """Compares the reader in Rust with LeafPeek's Python, in a browser and on the desktop, and tells how large the WebAssembly file is.
 
     python rust/web/measure/measure.py books <book.jsonl> --pictures <folder>
+    python rust/web/measure/measure.py functions <functions.jsonl>
+    python rust/web/measure/measure.py limits <book.jsonl> --pictures <folder>
     python rust/web/measure/measure.py time <list.jsonl> --pictures <folder> --where browser --rounds 5
     python rust/web/measure/measure.py size
 
-`books` reads an answer book's pictures in a browser. `time` lets Python and Rust take turns on the same pictures, on one thread. A list has lines in
+`books` reads an answer book's pictures in a browser, and `functions` works out a book of single functions there. `limits` tells
+how near the scores of the search for the status bar come to their limits. `time` lets Python and Rust take turns on the same pictures, on one thread. A list has lines in
 the form of an answer book, of which only the picture, `browser` and `letters` are used. The pictures can show other players' names, so nothing that
 was read is ever printed: only counts, numbers of pictures (their place in the list, from 1), and times.
 
@@ -14,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -40,17 +44,17 @@ from browser_reading import chromium  # noqa: E402
 
 WASM = "wasm32-unknown-unknown"
 WAYS = {"without remembering": False, "remembering": True}
-Read = Callable[[Path, Mapping[str, Any]], dict[str, Any]]
+Read = Callable[[Path | bytes, Mapping[str, Any]], dict[str, Any]]
 
 
-def cargo(*words: str, **more: str) -> None:
+def cargo(*words: str) -> None:
     program = shutil.which("cargo") or str(Path.home() / ".cargo" / "bin" / "cargo")
-    subprocess.run([program, "build", "--release", "--quiet", *words], cwd=RUST, env={**os.environ, **more}, check=True)
+    subprocess.run([program, "build", "--release", "--quiet", *words], cwd=RUST, check=True)
 
 
-def built_for_the_web() -> bytes:
-    """With the plain vector instructions, which every browser has that LeafPeek works with. Never the relaxed ones: their results depend on the processor."""
-    cargo("-p", "leafpeek-web", "--target", WASM, CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128")
+def built_for_the_web(*more: str) -> bytes:
+    """As rust/.cargo/config.toml says."""
+    cargo("-p", "leafpeek-web", "--target", WASM, *more)
     return (target() / WASM / "release" / "leafpeek_web.wasm").read_bytes()
 
 
@@ -66,12 +70,12 @@ def listed(file: Path) -> list[dict[str, Any]]:
 
 
 @contextmanager
-def in_a_browser() -> Iterator[Read]:
-    """Reads pictures in a Chromium with an empty profile. One worker holds both readers, so both get the same canvas."""
+def in_a_browser(*more: str) -> Iterator[Read]:
+    """`more`: other words for cargo. Reads pictures in a Chromium with an empty profile. One worker holds both readers, so both get the same canvas."""
     if (program := chromium.program()) is None:
         raise SystemExit("There is no Chromium, Chrome or Edge on this computer. LEAFPEEK_CHROMIUM can name one.")
     version, files = build_reader.make(TREE, build_reader.tracked(TREE), build_reader.the_list(), build_reader.downloads_folder())
-    files = {**files, "rust.wasm": without_names(built_for_the_web()), "rust-reader.js": (HERE.parent / "reader.js").read_bytes()}
+    files = {**files, "rust.wasm": without_names(built_for_the_web(*more)), "rust-reader.js": (HERE.parent / "reader.js").read_bytes()}
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         served = Path(folder) / "served"  # the page of tools/browser_reading, with the worker and the Python file of this folder
         served.mkdir()
@@ -83,7 +87,7 @@ def in_a_browser() -> Iterator[Read]:
             print(f"browser: {browser.versions}", file=sys.stderr, flush=True)
 
             def read(path: Path, how: Mapping[str, Any]) -> dict[str, Any]:
-                browser._pictures.put((path.read_bytes(), json.dumps(how)))
+                browser._pictures.put((path if isinstance(path, bytes) else path.read_bytes(), json.dumps(how)))
                 return json.loads(browser._answer())
 
             yield read
@@ -136,16 +140,37 @@ def books(book: Path, pictures: Path, python_too: bool) -> bool:
                     differ[f"{who}, {what}"].append(number)
     print(f"{len(lines)} pictures compared, {values} values that Python read on the desktop")
     for what, numbers in sorted(differ.items()):
-        print(f"different, {what}: {len(numbers)} ({', '.join(map(str, numbers))})")
+        print(f"different, {what}: {len(numbers)} ({', '.join(map(str, numbers[:10]))}{', …' if len(numbers) > 10 else ''})")
     print("no difference" if not differ and values else "nothing was compared" if not values else "")
     return not differ and values > 0
 
 
-def times(file: Path, pictures: Path, where: str, rounds: int) -> dict[str, Any]:
+def functions_there(book: Path) -> bool:
+    """Whether the single functions give in a browser what the book says, as near as the spec asks. The checksum is that of `leafpeek-dev functions`."""
+    counts: dict[str, dict[str, float]] = defaultdict(lambda: {"equal": 0, "allowed": 0, "different": 0, "not asked": 0, "off": 0.0})
+    answers = hashlib.sha256()
+    with in_a_browser("--features", "proof") as read:
+        for number, line in enumerate(book.read_bytes().splitlines()[1:], 1):
+            told = read(line, {"compare": True})
+            if "failed" in told:
+                raise chromium.Failed(f"case {number}: {told['failed']}")
+            of = counts[told["function"]]
+            of[told["verdict"]] += 1
+            of["off"] = max(of["off"], float("inf") if told["off"] is None else told["off"])
+            answers.update(told["answer"].encode() + b"\n")
+            if told["why"]:
+                print(f"case {number}, {told['function']}: {told['why']}")
+    for name, of in sorted(counts.items()):
+        print(f"{name}: {of['equal']} equal, {of['allowed']} allowed, {of['different']} different, {of['not asked']} not asked; by {of['off']:.1e} at most")
+    print(f"checksum of Rust's answers: {answers.hexdigest()}")
+    return bool(counts) and not any(of["different"] or of["not asked"] for of in counts.values())
+
+
+def times(lines: list[dict[str, Any]], pictures: Path, where: str, rounds: int) -> dict[str, Any]:
     """For each way and each of the two: the milliseconds of a picture, as a mean over the list, and of that the median of the rounds. In every
-    round and picture the other one begins, so that neither always finds the processor's memory as the other left it."""
-    lines, told = listed(file), {"where": where, "pictures": 0, "rounds": rounds}
-    told["pictures"] = len(lines)
+    round and picture the other one begins, so that neither always finds the processor's memory as the other left it. Where a line says `new`, another
+    recording begins, and what was remembered is forgotten."""
+    told: dict[str, Any] = {"where": where, "pictures": len(lines), "rounds": rounds}
     with (in_a_browser if where == "browser" else on_the_desktop)() as read:
         for way, remember in WAYS.items():
             sums: dict[str, list[dict[str, float]]] = {"python": [], "rust": []}
@@ -156,7 +181,7 @@ def times(file: Path, pictures: Path, where: str, rounds: int) -> dict[str, Any]
                     sums[who].append(defaultdict(float))
                 for number, line in enumerate(lines):
                     order = ["python", "rust"] if (turn + number) % 2 else ["rust", "python"]
-                    how = {"order": order, "browser": line["browser"], "letters": line["letters"], "remember": remember, "new": number == 0, "answer": turn == 0}
+                    how = {"order": order, "browser": line["browser"], "letters": line["letters"], "remember": remember, "new": number == 0 or line.get("new", False), "answer": turn == 0}
                     found = read(pictures / line["picture"], how)
                     if turn == 0 and differences(found["python"]["answer"], found["rust"]["answer"]):
                         different.add(number + 1)
@@ -168,6 +193,33 @@ def times(file: Path, pictures: Path, where: str, rounds: int) -> dict[str, Any]
             told[way] = {**ours, "rust takes of python": round(ours["rust"]["whole"] / ours["python"]["whole"], 3), "pictures that differ": sorted(different),
                          "by picture": {who: [round(statistics.median(one), 3) for one in of] for who, of in each.items()}}
     return told
+
+
+def limits(lines: list[dict[str, Any]], pictures: Path) -> None:
+    """Prints how near a score of the status bar's search comes to the limit that it is compared with, on either side. OpenCV's scores are taken, for
+    Rust stops its search at the limit. Where the two differ by less than this, they decide alike."""
+    from leafpeek.builtin import shop, status_bar
+    from leafpeek.engine import analysis
+
+    seen: dict[float, list[float]] = {status_bar.MATCH: [], status_bar.OTHER_SCALE: []}
+
+    def noting(function: Callable, limit: float) -> Callable:
+        def noted(*arguments: Any) -> Any:
+            found = function(*arguments)
+            seen[limit].append(found[0])
+            return found
+
+        return noted
+
+    for name, limit in (("_find", status_bar.MATCH), ("find_above_black_bar", status_bar.MATCH), ("other_scale", status_bar.OTHER_SCALE)):
+        setattr(status_bar, name, noting(getattr(status_bar, name), limit))
+    for line in lines:
+        pixels = cv2.imdecode(np.frombuffer((pictures / line["picture"]).read_bytes(), np.uint8), cv2.IMREAD_COLOR)
+        analysis.analyse(pixels, (status_bar.EXTENSION, shop.EXTENSION), browser=line["browser"], font_set=line["letters"])
+    print(f"{len(lines)} pictures")
+    for limit, scores in seen.items():
+        below, above = max((one for one in scores if one < limit), default=None), min((one for one in scores if one >= limit), default=None)
+        print(f"limit {limit}: {len(scores)} scores; the nearest below is {below}, the nearest above {above}")
 
 
 def _number(data: bytes, at: int) -> tuple[int, int]:
@@ -267,24 +319,29 @@ def size() -> None:
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     commands = p.add_subparsers(dest="command", required=True)
-    for name in ("books", "time"):
+    for name in ("books", "limits", "time"):
         one = commands.add_parser(name)
         one.add_argument("file", type=Path)
         one.add_argument("--pictures", type=Path, required=True, help="the folder below which the pictures lie")
         if name == "books":
             one.add_argument("--python", action="store_true", help="compare what LeafPeek's Python reads in the browser too")
-        else:
+        elif name == "time":
             one.add_argument("--where", choices=("browser", "desktop"), default="browser")
             one.add_argument("--rounds", type=int, default=5)
+    commands.add_parser("functions").add_argument("file", type=Path)
     commands.add_parser("size")
     given = p.parse_args()
     try:
         if given.command == "size":
             size()
+        elif given.command == "functions":
+            return 0 if functions_there(given.file) else 1
+        elif given.command == "limits":
+            limits(listed(given.file), given.pictures)
         elif given.command == "books":
             return 0 if books(given.file, given.pictures, given.python) else 1
         else:
-            print(json.dumps(times(given.file, given.pictures, given.where, given.rounds), indent=1))
+            print(json.dumps(times(listed(given.file), given.pictures, given.where, given.rounds), indent=1))
     except (build_reader.Stop, chromium.Failed) as error:
         print(error, file=sys.stderr)
         return 1

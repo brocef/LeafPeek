@@ -16,6 +16,9 @@ pub struct Asked {
     pub sha256: Option<String>,
     pub browser: bool,
     pub letters: String,
+    /// Whether another recording begins here, so that what was remembered is to be forgotten. Only a list for the timing says so.
+    #[serde(default)]
+    pub new: bool,
 }
 
 /// One picture of an answer book.
@@ -67,7 +70,7 @@ pub fn compare(file: &Path, root: &Path, show: bool) -> Result<bool, String> {
     }
     println!("{compared} of {} pictures compared, {values} values that Python read", lines.len());
     for (what, numbers) in &differences.0 {
-        println!("different, {what}: {} ({})", numbers.len(), numbers.iter().map(ToString::to_string).collect::<Vec<_>>().join(", "));
+        println!("different, {what}: {}", first_ten(numbers.iter()));
     }
     if values == 0 {
         println!("Python read nothing from these pictures, so nothing was compared.");
@@ -75,6 +78,12 @@ pub fn compare(file: &Path, root: &Path, show: bool) -> Result<bool, String> {
         println!("no difference");
     }
     Ok(differences.0.is_empty() && values > 0)
+}
+
+/// How many there are, and the first ten of them.
+pub fn first_ten<'a>(numbers: impl ExactSizeIterator<Item = &'a usize>) -> String {
+    let (count, first) = (numbers.len(), numbers.take(10).map(ToString::to_string).collect::<Vec<_>>());
+    format!("{count} ({}{})", first.join(", "), if count > 10 { ", …" } else { "" })
 }
 
 /// What went wrong and where, without the words of the line, which may be a player's.
@@ -161,9 +170,9 @@ mod tests {
 
     #[test]
     fn a_line_is_taken_apart_into_what_is_asked_and_what_is_answered() -> Result<(), serde_json::Error> {
-        let line: Line = serde_json::from_str(r#"{"picture": "a.png", "sha256": "00", "browser": true, "letters": "windows", "scale": 1, "readings": {}, "new": 3}"#)?;
+        let line: Line = serde_json::from_str(r#"{"picture": "a.png", "sha256": "00", "browser": true, "letters": "windows", "scale": 1, "readings": {}, "more": 3}"#)?;
         assert_eq!((line.asked.picture.as_str(), line.asked.browser, line.asked.letters.as_str()), ("a.png", true, "windows"));
-        assert_eq!(line.answer.keys().collect::<Vec<_>>(), ["new", "readings", "scale"]);
+        assert_eq!(line.answer.keys().collect::<Vec<_>>(), ["more", "readings", "scale"]);
         Ok(())
     }
 }

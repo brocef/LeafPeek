@@ -86,7 +86,7 @@ fn along(start: i64, end: i64, length: usize) -> (usize, usize) {
 
 /// Whether each pixel is repeated exactly twice both ways, which the status bar's place at the bottom shows. The game draws so in tall windows
 /// under UI Size Ideal. Follows `_scale`.
-fn exactly_doubled(pixels: View) -> bool {
+pub fn exactly_doubled(pixels: View) -> bool {
     let (height, width) = (pixels.height(), pixels.width());
     if height < TALL || height % 2 == 1 || width % 2 == 1 {
         return false;
@@ -109,7 +109,7 @@ fn exactly_doubled(pixels: View) -> bool {
 
 /// How much the pixels differ inside 2 x 2 blocks that start at `start`, around the status bar found at `place` in the halved picture: the mean
 /// distance of each value from its block's mean. Follows `_spread`, whose comment tells why whole numbers give the same as NumPy's mean.
-fn spread(pixels: View, place: PanelPlace, start: (usize, usize)) -> f64 {
+pub fn spread(pixels: View, place: PanelPlace, start: (usize, usize)) -> f64 {
     let top = 2 * (place.y - ABOVE).max(0) as usize + start.0;
     let left = 2 * place.x.max(0) as usize + start.1;
     let area = pixels.cut(Area { top, left, height: 60, width: 1120 });
@@ -169,6 +169,12 @@ pub fn decided_start(pixels: &Pixels, with_bar: bool) -> Decided<'_> {
         return normal(Some(bar));
     }
     nearly_doubled(pixels).unwrap_or_else(|| normal(Some(bar)))
+}
+
+// For the comparison with Python only (`constants.rs`).
+crate::constants::constants! {
+    "analysis:STARTS" => STARTS,
+    "analysis:ABOVE" => ABOVE,
 }
 
 #[cfg(test)]
