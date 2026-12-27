@@ -6,8 +6,9 @@
 
 use std::fmt::Write as _;
 
-/// How deep lists and objects may stand in each other. Python's own limit depends on its version and its stack; nothing of LeafPeek comes near.
-const DEEPEST: usize = 900;
+use python::json::{repr_number, repr_text};
+
+use crate::json_reader;
 
 /// Any value that JSON can hold.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -28,7 +29,7 @@ pub enum Json {
 
 /// The fields of an object, in their order.
 #[derive(Debug, Clone, Default)]
-pub struct Object(Vec<(String, Json)>);
+pub struct Object(pub(crate) Vec<(String, Json)>);
 
 /// As in Python, the order of the fields does not count.
 impl PartialEq for Object {
@@ -210,13 +211,35 @@ impl Json {
         matches!(self, Self::Null)
     }
 
-    /// Reads a text as Python's `json.loads` does. The error says in short what is wrong, without the text's own words.
-    pub fn parse(text: &str) -> Result<Self, &'static str> {
-        let mut reader = Reader { bytes: text.as_bytes(), text, at: 0 };
-        reader.blank();
-        let found = reader.value(0)?;
-        reader.blank();
-        if reader.at == text.len() { Ok(found) } else { Err("something stands after the end") }
+    /// Reads a text as Python's `json.loads` does. The error is in Python's words.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        json_reader::read_text(text, false)
+    }
+
+    /// Reads bytes as Python's `json.loads` does.
+    pub fn parse_bytes(content: &[u8]) -> Result<Self, String> {
+        json_reader::read_bytes(content, false)
+    }
+
+    /// Reads bytes and refuses what a browser could not read: NaN, Infinity and a number too large. Follows `parse` in `leafpeek/host/process.py`, but
+    /// for its look at how deep lists stand in each other.
+    pub fn parse_strictly(content: &[u8]) -> Result<Self, String> {
+        json_reader::read_bytes(content, true)
+    }
+
+    /// As Python's `repr` writes the same value.
+    pub fn repr(&self) -> String {
+        match self {
+            Self::Null => "None".to_owned(),
+            Self::Bool(value) => if *value { "True" } else { "False" }.to_owned(),
+            Self::Whole(number) => number.to_string(),
+            Self::Huge(digits) => digits.clone(),
+            Self::Fraction(number) => repr_number(*number),
+            Self::Text(text) => repr_text(text),
+            Self::HalfLetter(letters) => repr_of_halves(letters),
+            Self::List(values) => format!("[{}]", values.iter().map(Self::repr).collect::<Vec<_>>().join(", ")),
+            Self::Object(fields) => format!("{{{}}}", fields.iter().map(|(name, value)| format!("{}: {}", repr_text(name), value.repr())).collect::<Vec<_>>().join(", ")),
+        }
     }
 
     /// As Python's `json.dumps(value)` writes it.
@@ -299,6 +322,23 @@ pub fn fraction_text(number: f64) -> String {
     format!("{digits}e{}{:02}", if power < 0 { '-' } else { '+' }, power.abs())
 }
 
+/// Python's `repr` of a text with half a letter in it, which is written as `\\ud83d`.
+fn repr_of_halves(letters: &[u32]) -> String {
+    let whole: String = letters.iter().filter_map(|&letter| char::from_u32(letter)).collect();
+    let double = whole.contains('\'') && !whole.contains('"');
+    let mut out = String::from(if double { '"' } else { '\'' });
+    for &letter in letters {
+        match char::from_u32(letter) {
+            None => _ = write!(out, "\\u{letter:04x}"),
+            Some('\'') if !double => out.push_str("\\'"),
+            Some(quote @ ('\'' | '"')) => out.push(quote),
+            Some(other) => out.push_str(repr_text(&other.to_string()).trim_matches('\'')),
+        }
+    }
+    out.push(if double { '"' } else { '\'' });
+    out
+}
+
 /// Writes a text in quotes. Half a letter comes as its number, and is written as `\u…` in any case.
 fn write_text(out: &mut String, letters: impl Iterator<Item = Result<char, u32>>, ascii: bool) {
     out.push('"');
@@ -322,249 +362,6 @@ fn write_text(out: &mut String, letters: impl Iterator<Item = Result<char, u32>>
         }
     }
     out.push('"');
-}
-
-struct Reader<'a> {
-    bytes: &'a [u8],
-    text: &'a str,
-    at: usize,
-}
-
-const UNENDED: &str = "a text without an end";
-
-impl Reader<'_> {
-    fn next(&self) -> Option<u8> {
-        self.bytes.get(self.at).copied()
-    }
-
-    fn blank(&mut self) {
-        while matches!(self.next(), Some(b' ' | b'\t' | b'\n' | b'\r')) {
-            self.at += 1;
-        }
-    }
-
-    /// Goes on past these words when they stand here.
-    fn took(&mut self, words: &str) -> bool {
-        let here = self.bytes.get(self.at..).is_some_and(|rest| rest.starts_with(words.as_bytes()));
-        if here {
-            self.at += words.len();
-        }
-        here
-    }
-
-    fn value(&mut self, depth: usize) -> Result<Json, &'static str> {
-        if depth > DEEPEST {
-            return Err("nested too deeply");
-        }
-        match self.next() {
-            Some(b'"') => {
-                self.at += 1;
-                Ok(self.string()?.map_or_else(Json::HalfLetter, Json::Text))
-            }
-            Some(b'[') => self.list(depth),
-            Some(b'{') => self.fields(depth),
-            _ => {
-                let words = [
-                    ("null", Json::Null),
-                    ("true", Json::Bool(true)),
-                    ("false", Json::Bool(false)),
-                    ("NaN", Json::Fraction(f64::NAN)),
-                    ("Infinity", Json::Fraction(f64::INFINITY)),
-                    ("-Infinity", Json::Fraction(f64::NEG_INFINITY)),
-                ];
-                match words.into_iter().find(|(word, _)| self.took(word)) {
-                    Some((_, value)) => Ok(value),
-                    None => self.number(),
-                }
-            }
-        }
-    }
-
-    fn list(&mut self, depth: usize) -> Result<Json, &'static str> {
-        self.at += 1;
-        let mut found = Vec::new();
-        self.blank();
-        if self.took("]") {
-            return Ok(Json::List(found));
-        }
-        loop {
-            self.blank();
-            found.push(self.value(depth + 1)?);
-            self.blank();
-            if self.took("]") {
-                return Ok(Json::List(found));
-            }
-            if !self.took(",") {
-                return Err("a comma is missing in a list");
-            }
-        }
-    }
-
-    fn fields(&mut self, depth: usize) -> Result<Json, &'static str> {
-        self.at += 1;
-        let mut found = Vec::new();
-        self.blank();
-        if self.took("}") {
-            return Ok(Json::Object(Object::new()));
-        }
-        loop {
-            self.blank();
-            if !self.took("\"") {
-                return Err("a field's name is missing");
-            }
-            let name = self.string()?;
-            self.blank();
-            if !self.took(":") {
-                return Err("a colon is missing");
-            }
-            self.blank();
-            let value = self.value(depth + 1)?;
-            found.push(match name {
-                Ok(name) => (name, value),
-                // Nothing of LeafPeek has such a name, so its field is refused wherever fields are looked at. That it cannot be sent on, its value says.
-                Err(letters) => (letters.iter().map(|&letter| char::from_u32(letter).unwrap_or('\u{fffd}')).collect(), Json::HalfLetter(letters)),
-            });
-            self.blank();
-            if self.took("}") {
-                break;
-            }
-            if !self.took(",") {
-                return Err("a comma is missing in an object");
-            }
-        }
-        Ok(Json::Object(once(found)))
-    }
-
-    /// The rest of a text whose first quote was read; or, when it has half a letter, the numbers of its letters.
-    fn string(&mut self) -> Result<Result<String, Vec<u32>>, &'static str> {
-        let mut found = String::new();
-        let mut halves: Vec<(usize, u32)> = Vec::new(); // where half a letter stands, by the bytes before it
-        loop {
-            let start = self.at;
-            while self.next().is_some_and(|byte| byte != b'"' && byte != b'\\' && byte >= 0x20) {
-                self.at += 1;
-            }
-            found.push_str(self.text.get(start..self.at).unwrap_or_default());
-            match self.next() {
-                Some(b'"') => {
-                    self.at += 1;
-                    return Ok(if halves.is_empty() { Ok(found) } else { Err(with_halves(&found, &halves)) });
-                }
-                Some(b'\\') => self.at += 1,
-                _ => return Err(UNENDED),
-            }
-            let mark = self.next().ok_or(UNENDED)?;
-            self.at += 1;
-            let letter = match mark {
-                b'"' | b'\\' | b'/' => char::from(mark),
-                b'b' => '\u{8}',
-                b'f' => '\u{c}',
-                b'n' => '\n',
-                b'r' => '\r',
-                b't' => '\t',
-                b'u' => {
-                    let code = self.code()?;
-                    match char::from_u32(code) {
-                        Some(letter) => letter,
-                        None => {
-                            halves.push((found.len(), code));
-                            continue;
-                        }
-                    }
-                }
-                _ => return Err("an unknown sign after a backslash"),
-            };
-            found.push(letter);
-        }
-    }
-
-    /// The letter whose `\u` was read: from its four digits, and from the next four where two halves make one letter.
-    fn code(&mut self) -> Result<u32, &'static str> {
-        let first = self.four()?;
-        let after = self.at;
-        if (0xd800..0xdc00).contains(&first) && self.took("\\u") {
-            let second = self.four()?;
-            if (0xdc00..0xe000).contains(&second) {
-                return Ok(0x10000 + ((first - 0xd800) << 10) + (second - 0xdc00));
-            }
-            self.at = after;
-        }
-        Ok(first)
-    }
-
-    fn four(&mut self) -> Result<u32, &'static str> {
-        let digits = self.text.get(self.at..self.at + 4).filter(|digits| digits.bytes().all(|digit| digit.is_ascii_hexdigit()));
-        let found = digits.and_then(|digits| u32::from_str_radix(digits, 16).ok()).ok_or("four digits are missing after \\u")?;
-        self.at += 4;
-        Ok(found)
-    }
-
-    fn digits(&mut self) -> usize {
-        let start = self.at;
-        while self.next().is_some_and(|byte| byte.is_ascii_digit()) {
-            self.at += 1;
-        }
-        self.at - start
-    }
-
-    fn number(&mut self) -> Result<Json, &'static str> {
-        let start = self.at;
-        self.took("-");
-        if !self.took("0") && self.digits() == 0 {
-            return Err("a value is missing");
-        }
-        let mut whole = true;
-        let end = self.at;
-        if self.took(".") {
-            if self.digits() > 0 { whole = false } else { self.at = end }
-        }
-        let end = self.at;
-        if self.took("e") || self.took("E") {
-            _ = self.took("+") || self.took("-");
-            if self.digits() > 0 { whole = false } else { self.at = end }
-        }
-        let digits = self.text.get(start..self.at).unwrap_or_default();
-        if !whole {
-            return digits.parse().map(Json::Fraction).map_err(|_| "a number that cannot be read");
-        }
-        if digits.trim_start_matches('-').len() > 4300 {
-            return Err("a whole number with too many digits"); // Python's own limit
-        }
-        Ok(digits.parse().map_or_else(|_| Json::Huge(digits.to_owned()), Json::Whole))
-    }
-}
-
-/// The numbers of a text's letters, with the halves at their places.
-fn with_halves(text: &str, halves: &[(usize, u32)]) -> Vec<u32> {
-    let mut halves = halves.iter().peekable();
-    let mut found = Vec::new();
-    for (at, letter) in text.char_indices() {
-        while let Some((_, half)) = halves.next_if(|(before, _)| *before <= at) {
-            found.push(*half);
-        }
-        found.push(u32::from(letter));
-    }
-    found.extend(halves.map(|(_, half)| *half));
-    found
-}
-
-/// An object of these fields. Of two with one name the last value counts, at the place of the first, as in Python.
-fn once(fields: Vec<(String, Json)>) -> Object {
-    if fields.len() < 16 {
-        return fields.into_iter().collect();
-    }
-    let mut places = std::collections::HashMap::new();
-    let mut found: Vec<(String, Json)> = Vec::with_capacity(fields.len());
-    for (name, value) in fields {
-        match places.get(&name).and_then(|&at: &usize| found.get_mut(at)) {
-            Some(old) => old.1 = value,
-            None => {
-                places.insert(name.clone(), found.len());
-                found.push((name, value));
-            }
-        }
-    }
-    Object(found)
 }
 
 #[cfg(test)]

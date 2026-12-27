@@ -11,6 +11,7 @@ mod events;
 mod gains;
 mod inventory;
 mod json;
+mod json_reader;
 mod maps;
 mod player_shop;
 pub mod protocol;
