@@ -9,4 +9,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+files.workspace = true
+python.workspace = true
 types.workspace = true

@@ -13,7 +13,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::protocol::Fact;
 use crate::{Json, Object};
 
-pub(super) use fields::within;
 pub use fields::{At, is_colour, is_number};
 use fields::{field, is_text, list, object, text, truth, whole};
 pub use parts::{check_part, check_value};
