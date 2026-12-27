@@ -88,3 +88,5 @@ body > .lp-app { flex: 1; min-height: 0; }
 .site-strip { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s6); align-items: center; padding: var(--s5) var(--s6); background: var(--canopy); border: var(--border) solid var(--bark);
   border-radius: var(--leaf); }
 .site-strip > [role="alert"] { flex-basis: 100%; }
+.site-strips { display: grid; gap: var(--s5); }
+.site-code { margin: 0; font-size: var(--type-display-size); line-height: var(--type-display-line); font-weight: var(--type-display-weight); letter-spacing: var(--s2); user-select: all; }
