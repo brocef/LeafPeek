@@ -56,6 +56,8 @@ The Python tests cannot check a Rust program: 269 of 291 files import `leafpeek`
 - **A picture's book in the repository holds no name of a player,** by the rules of design section 14.5.
 - **Every Python test function is accounted for** in a list, not only every file: covered by a named case of a book, written again in Rust, or not needed, with the reason. A script fails when one is missing.
 - **Books cannot hold everything.** Written again in Rust by hand: two programs on one database and locks (`test_market_two_writers.py`), a write that fails, files that Windows holds (`test_held_files.py`), crashes and process groups (`test_plugins.py`, `test_processes.py`), threads and load, the overlay's windows and the mouse (`test_mac_overlay.py`, `platform_contract/`), permissions, and the rules on source code (`test_win_act_only.py`, `test_os_boundary.py`).
+- **The Market Analyzer's evenings also hold what truly sold.** Python makes up sales in known rare cases. So a copied fault shows as one in the book, and its later mend has a measure.
+- **The generators are kept, not only their evenings:** Python writes random evenings, with glances, any order of looks and rows taken out, from a simple random generator of our own, and Rust replays them. New evenings can be made at any time.
 - **Clock and time zone are handed in** everywhere in Rust, never asked for in the middle. Python's evenings move the clock by a trick that only Python has (`tests/moved_clock/sitecustomize.py`).
 - **The books are tested too:** faults planted in the Rust code must make them fail, some in each part.
 - **A difference** is a fault of the Rust version until somebody shows that Python was wrong. Then it stands in the list of wanted differences, which the owner sees before the switch.
@@ -92,6 +94,14 @@ The Python tests cannot check a Rust program: 269 of 291 files import `leafpeek`
 - **Bundled plugins** are separate processes on a computer, as today: the program starts itself with another command. In the browser they are called directly.
 - **`unsafe` code** only in `mac`, `windows` and the smallest possible place of `picture`.
 
+### Windows and building
+
+- **A running program cannot be overwritten on Windows,** and bundled plugins are the same file started again. So an update waits until all of them have ended. The spec of `windows` says how, and what a player sees meanwhile.
+- **Console and stopping are tried in part 1:** plugins start without a console window, in a job, and end by Ctrl+Break. Whether the program is built as a console program decides whether a window flashes and whether that key arrives.
+- **Long paths:** the repository already has one of 285 characters, over Windows' old limit of 260. Build folders get a short name on another drive (`CARGO_TARGET_DIR`), and items of this epic get short names.
+- **SQLite for the browser** is C and needs Clang with a WebAssembly target. The Mac has one, the PC none. `web` is built on the Mac; the PC tests the built file in its browser.
+- **Virus scanners** may take offence at an unsigned program that looks at the screen and draws over other windows. The trial's program is put before the PC's scanner as it is, and nothing in the scanner is changed.
+
 ### Rules
 
 - **The rules check reads Rust before the first Rust code is merged:** source, `Cargo.toml` and `Cargo.lock`. Today it scans `*.py` alone and would pass without looking (`leafpeek/tools/rules.py:219`).
@@ -119,11 +129,14 @@ Both as a program and as WebAssembly, timed for whole pictures and for each step
 |---|---|
 | Descriptions and pointer | Status bar, screens before play, channel |
 | Inventory, player shop | Gain messages, minimap |
-| Market Analyzer | Tracker, Debugger, Party Quester, Development plugin |
+| Tracker, Debugger, Party Quester, Development plugin | Market Analyzer |
 | `mac` | `windows` |
-| `web` and the worker | `host`: settings, plugins, protocol |
-| Overlay layout and settings window | Web server, overlay link, `host-process` |
-| Commands | Recordings, developers' tools |
+| `web` and the worker | `host`: settings, plugins, protocol, `host-process` |
+| Overlay layout, drawing list and settings window | Recordings |
+| Web server, overlay link | Developers' tools |
+| Commands | |
+
+The Market Analyzer goes to the PC, whose session knows its rules best. `windows` is nearly three times as large as `mac`, so the web server and the overlay link went to the Mac. What draws on Windows without a call of the system (`drawing`, `controls`, `stacking`) belongs to `overlay` and has books for both computers.
 
 Each agent has a folder of its own. `types` is changed by one person alone, on request. Letters of Windows are proven on both computers, since both read the same pictures.
 
