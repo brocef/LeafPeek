@@ -252,10 +252,9 @@ dependencies = [
  "leafpeek-engine",
  "leafpeek-files",
  "leafpeek-host",
+ "leafpeek-types",
  "miniz_oxide 0.9.1",
  "png",
- "serde",
- "serde_json",
  "tungstenite",
 ]
 
@@ -274,8 +273,6 @@ dependencies = [
  "leafpeek-python",
  "leafpeek-types",
  "leafpeek-yaml",
- "serde",
- "serde_json",
 ]
 
 [[package]]

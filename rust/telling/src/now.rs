@@ -19,8 +19,7 @@ mod words;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use serde::Serialize;
-use types::{Fact, UnreadPart};
+use types::{Fact, Json, Object, UnreadPart};
 
 pub use words::title_of;
 use words::{HOLDS, OTHER_MANY, OTHER_SAY, PANELS, Words, filled};
@@ -462,7 +461,7 @@ fn told_by(one: &Said, telling: &Telling) -> Vec<Teller> {
 }
 
 /// One panel in the view's `now`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     pub panel: String,
     pub title: String,
@@ -470,20 +469,35 @@ pub struct Entry {
     pub unread: Vec<Sentence>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sentence {
     pub text: String,
     /// What the player can do.
-    #[serde(rename = "do")]
     pub todo: String,
     /// For a place with room for 48 letters.
     pub short: String,
     pub told_by: Vec<Teller>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Teller {
     pub plugin: String,
     /// For each thing that the sentence tells, the parts of the plugin's panel that tell it.
     pub at: Vec<Vec<usize>>,
+}
+
+impl From<&Entry> for Json {
+    /// As a view has it.
+    fn from(entry: &Entry) -> Self {
+        let teller = |one: &Teller| {
+            let at: Json = one.at.iter().map(|places| places.iter().map(|&place| Json::Whole(place as i64)).collect()).collect();
+            Json::from(Object::new().with("plugin", one.plugin.as_str()).with("at", at))
+        };
+        let sentence = |one: &Sentence| {
+            let words = Object::new().with("text", one.text.as_str()).with("do", one.todo.as_str()).with("short", one.short.as_str());
+            Json::from(words.with("told_by", one.told_by.iter().map(teller).collect::<Json>()))
+        };
+        let head = Object::new().with("panel", entry.panel.as_str()).with("title", entry.title.as_str()).with("reads", entry.reads.as_deref());
+        head.with("unread", entry.unread.iter().map(sentence).collect::<Json>()).into()
+    }
 }

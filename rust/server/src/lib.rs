@@ -9,7 +9,6 @@
 pub mod diagnostics;
 pub mod http;
 pub mod item_icons;
-pub mod json;
 pub mod page_link;
 pub mod quiet_server;
 mod sending;
