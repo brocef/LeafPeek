@@ -5,6 +5,7 @@ mod book;
 mod functions;
 mod gzip;
 mod host;
+mod market_store;
 mod pictures;
 mod reading;
 mod sha256;
@@ -20,6 +21,8 @@ const HELP: &str = "leafpeek-dev books <book.jsonl> --pictures <folder> [--show]
     With --first it stops at the first picture that differs: for tools/rust_faults.py, which only asks whether any does.
 leafpeek-dev functions <book.jsonl> [--show] [--first]
     The same for a book of single functions.
+leafpeek-dev market-store <book.jsonl.gz> [--show] [--first]
+    The same for what is asked of the Market Analyzer's store, prices and page (tools/answers_market_store.py).
 leafpeek-dev visits <book.jsonl.gz> [--show] [--first]
     The same for the runs of the Market Analyzer's visits (tools/answers_market_visits.py). It tells of a run that differs the first step that does.
 leafpeek-dev host <book.jsonl> [--show] [--first]
@@ -77,6 +80,7 @@ fn run() -> Result<bool, String> {
         "books" => book::compare(one_file()?, pictures()?, given.show, given.first),
         "functions" => functions::compare(one_file()?, given.show, given.first),
         "visits" => visits::compare(one_file()?, given.show, given.first),
+        "market-store" => market_store::compare(one_file()?, given.show, given.first),
         "host" => host::compare(one_file()?, given.show, given.first),
         "time" => time::list(one_file()?, pictures()?, given.rounds.unwrap_or(5)).map(|()| true),
         "answer" => answers::serve(std::io::stdin().lock(), std::io::stdout().lock()).map(|()| true),
