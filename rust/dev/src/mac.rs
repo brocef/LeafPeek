@@ -413,7 +413,7 @@ fn drawn(given: &Value) -> Option<Value> {
     };
     let found = mac::in_memory(content, (whole(given, "width")?, whole(given, "height")?), number_of(given, "scale")?, whole(given, "per_point")?)?;
     let bytes: Vec<u8> = found.view().rows().flatten().flatten().copied().collect();
-    Some(json!(crate::sha256::of(&bytes)))
+    Some(json!(python::sha256::of(&bytes)))
 }
 
 #[cfg(target_os = "macos")]
