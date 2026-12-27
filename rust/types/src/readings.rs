@@ -1,0 +1,108 @@
+//! Readings, the areas they were read from, and the parts that could not be read.
+
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+
+use crate::Shop;
+use crate::bits::f64_as_bits;
+
+/// A rectangle: x, y, width and height. Python has a tuple of four whole numbers, which JSON writes as a list.
+pub type Place = (i64, i64, i64, i64);
+
+/// Every kind of value that a reader gives. Python allows any value that cannot change; here each kind is named.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum Value {
+    Whole(i64),
+    #[serde(serialize_with = "f64_as_bits")]
+    Fraction(f64),
+    Text(String),
+    Shop(Shop),
+}
+
+/// A value read from a picture, or none and the reason why. Readers never guess. Follows `leafpeek.extend.Reading`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Reading {
+    pub value: Option<Value>,
+    /// Empty beside a value.
+    pub reason: &'static str,
+    /// Which parts did not read; there can be some beside a value too. In a book they stand in the picture's own list (`Analysis::unread`).
+    #[serde(skip)]
+    pub unread: Vec<Unread>,
+}
+
+impl Reading {
+    pub fn of(value: Value) -> Self {
+        Self { value: Some(value), reason: "", unread: Vec::new() }
+    }
+
+    pub fn none(reason: &'static str) -> Self {
+        Self { value: None, reason, unread: Vec::new() }
+    }
+
+    /// The same reading, which also says that these parts did not read.
+    pub fn with_unread(self, unread: Vec<Unread>) -> Self {
+        Self { unread, ..self }
+    }
+}
+
+/// What a fact about an unread part can be: a whole number, or a word that LeafPeek itself knows. Text read from the game has no place here, and
+/// its type says so: a `String` does not fit. Python checks that with `Reasons.allow` while it runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum Fact {
+    Whole(i64),
+    Word(&'static str),
+}
+
+/// One part that a reader could not read, and why. Follows `leafpeek.extend.Unread`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unread {
+    pub part: &'static str,
+    pub code: &'static str,
+    pub facts: Vec<(&'static str, Fact)>,
+    /// In the reader's area, or in the picture where a panel's search says it; in pixels of the interface.
+    pub place: Option<Place>,
+}
+
+/// The same as `Unread`, with the reader that said it and the place in the picture's own pixels. Follows `leafpeek.engine.analysis.UnreadPart`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct UnreadPart {
+    /// For a panel that cannot be read, the panel's first reader.
+    pub reader: &'static str,
+    pub part: &'static str,
+    pub code: &'static str,
+    pub facts: Vec<(&'static str, Fact)>,
+    pub place: Option<Place>,
+}
+
+/// Where a reader looked in a picture, and why it read nothing, if so. Follows `leafpeek.engine.analysis.ReadArea`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReadArea {
+    pub x: i64,
+    pub y: i64,
+    pub width: i64,
+    pub height: i64,
+    pub reason: &'static str,
+    /// How many pixels of the picture one pixel of the interface takes, 1 or 2.
+    pub scale: i64,
+    /// At scale 2, the row and the column where the 2 x 2 blocks start.
+    pub down: i64,
+    pub across: i64,
+    /// The picture came through a browser's screen sharing.
+    pub browser: bool,
+    /// At scale 2, whether every other pixel was read; otherwise the average of each 2 x 2 block.
+    pub exact: bool,
+}
+
+/// Everything that is read from one picture. As JSON it is the part of a book's line that tells the answers.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Analysis {
+    pub scale: i64,
+    /// By the value's name.
+    pub readings: BTreeMap<&'static str, Reading>,
+    /// By the reader's name; only of readers whose panel was found.
+    pub areas: BTreeMap<&'static str, ReadArea>,
+    pub unread: Vec<UnreadPart>,
+}
