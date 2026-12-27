@@ -83,6 +83,7 @@ version = "0.4.0-dev"
 dependencies = [
  "leafpeek-picture",
  "leafpeek-types",
+ "png",
  "serde",
  "serde_json",
 ]

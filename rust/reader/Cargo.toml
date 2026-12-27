@@ -13,3 +13,7 @@ types.workspace = true
 picture.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+# Only for the build itself: it unpacks the templates (build.rs). Nothing of it is in the program.
+[build-dependencies]
+png.workspace = true
