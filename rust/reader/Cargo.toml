@@ -14,6 +14,7 @@ picture.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
-# Only for the build itself: it unpacks the templates (build.rs). Nothing of it is in the program.
+# For build.rs alone, which turns the pictures and tables that lie beside the Python code into bytes and Rust tables.
 [build-dependencies]
 png.workspace = true
+serde_json.workspace = true

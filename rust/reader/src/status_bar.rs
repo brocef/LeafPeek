@@ -4,14 +4,14 @@
 use std::sync::LazyLock;
 
 use picture::{
-    Best, DigitFile, Font, FontFile, Grid, LetterSet, Mask, PerSet, Pixels, View, best_match, blurred, columns, digits, dilated, dilated_cross, marked, mean, median, resized,
+    Area, Best, DigitFile, Font, FontFile, Grid, LetterSet, Mask, PerSet, Pixels, View, best_match, blurred, columns, digits, dilated, dilated_cross, marked, mean, median, resized,
 };
 use types::{Reading, Unread, Value};
 
 use crate::kept;
-use crate::panels::{AreaSpec, Check, Context, FAILED, Fault, NotFound, Panel, PanelPlace, Reader};
+use crate::panels::{AreaSpec, Check, Context, Fault, NotFound, Panel, PanelPlace, Reader};
 use crate::scale::Source;
-use crate::templates::template;
+use crate::tables::templates;
 
 pub const NAME: &str = "status_bar";
 
@@ -26,21 +26,15 @@ const NEAR: i64 = 3;
 
 /// A label of the bar, and where it is, seen from the badge.
 struct Label {
-    picture: LazyLock<Result<Pixels, Fault>>,
+    picture: LazyLock<Pixels>,
     x: i64,
     y: i64,
 }
 
-static LV: Label = Label { picture: LazyLock::new(|| template!("lv")), x: 0, y: 0 };
-static HP: Label = Label { picture: LazyLock::new(|| template!("hp")), x: 207, y: -6 };
-static MP: Label = Label { picture: LazyLock::new(|| template!("mp")), x: 316, y: -6 };
-static EXP: Label = Label { picture: LazyLock::new(|| template!("exp")), x: 428, y: -6 };
-
-impl Label {
-    fn picture(&self) -> Result<&Pixels, Fault> {
-        self.picture.as_ref().map_err(Clone::clone)
-    }
-}
+static LV: Label = Label { picture: LazyLock::new(|| templates::LV.colours()), x: 0, y: 0 };
+static HP: Label = Label { picture: LazyLock::new(|| templates::HP.colours()), x: 207, y: -6 };
+static MP: Label = Label { picture: LazyLock::new(|| templates::MP.colours()), x: 316, y: -6 };
+static EXP: Label = Label { picture: LazyLock::new(|| templates::EXP.colours()), x: 428, y: -6 };
 
 /// Where the badge is in a picture whose interface is at its normal size: the interface is 1024 wide, centred at the bottom.
 fn expected_place(source: Source) -> (i64, i64) {
@@ -55,33 +49,33 @@ fn best_in(source: Source, small: &Pixels, (top, bottom): (i64, i64), (left, rig
 }
 
 /// The label's best match within `NEAR` pixels of its place, seen from where the badge should be. Follows `_find`.
-fn find(source: Source, label: &Label, (x, y): (i64, i64)) -> Result<Option<(f64, PanelPlace)>, Fault> {
-    let small = label.picture()?;
+fn find(source: Source, label: &Label, (x, y): (i64, i64)) -> Option<(f64, PanelPlace)> {
+    let small = &label.picture;
     let (x, y) = (x + label.x, y + label.y);
     let rows = ((y - NEAR).max(0), y + small.height() as i64 + NEAR);
-    Ok(best_in(source, small, rows, ((x - NEAR).max(0), x + small.width() as i64 + NEAR)))
+    best_in(source, small, rows, ((x - NEAR).max(0), x + small.width() as i64 + NEAR))
 }
 
 /// Where the badge is, or why it cannot be found. Follows `StatusBar.locate`.
 pub fn locate(source: Source) -> Result<PanelPlace, NotFound> {
     let enough = |found: Option<(f64, PanelPlace)>| found.filter(|(score, _)| *score >= MATCH).map(|(_, place)| place);
     let expected = expected_place(source);
-    if let Some(place) = enough(find(source, &LV, expected)?) {
+    if let Some(place) = enough(find(source, &LV, expected)) {
         return Ok(place);
     }
     for label in [&HP, &MP, &EXP] {
-        if enough(find(source, label, expected)?).is_some() {
+        if enough(find(source, label, expected)).is_some() {
             return Err(NotFound::because("covered"));
         }
     }
     // In full screen under UI Size Ideal, a picture with black bars above and below has the status bar at its normal size, but higher up. It is
     // still in the middle from left to right, so only its own columns are searched (`find_above_black_bar`).
-    let above = best_in(source, LV.picture()?, (0, source.height() as i64), ((expected.0 - NEAR).max(0), expected.0 + BADGE.0 + NEAR));
+    let above = best_in(source, &LV.picture, (0, source.height() as i64), ((expected.0 - NEAR).max(0), expected.0 + BADGE.0 + NEAR));
     if let Some(place) = enough(above) {
         return Ok(place);
     }
     // Nothing of the bar at its normal size: drawn at another scale, or covered, or not shown (login, loading).
-    if other_scale(source)? >= OTHER_SCALE {
+    if other_scale(source) >= OTHER_SCALE {
         let unread = Unread { part: "bar", code: ANOTHER_SCALE, facts: Vec::new(), place: None };
         return Err(NotFound { reason: ANOTHER_SCALE, unread: vec![unread] });
     }
@@ -151,42 +145,40 @@ fn default_scales(width: i64, height: i64) -> Vec<DefaultScale> {
 
 /// The badge enlarged with smoothing, as UI Size Default draws it; with `filtered` also sharpened: the picture plus 1.1 times its difference from
 /// a blurred copy. Follows `drawn_badge`.
-fn drawn_badge(scale: f64, filtered: bool) -> Result<Pixels, Fault> {
-    let badge = LV.picture()?.view();
+fn drawn_badge(scale: f64, filtered: bool) -> Pixels {
+    let badge = LV.picture.view();
     let size = |length: usize| rounded(length as f64 * scale).max(1) as usize;
     let drawn = resized(badge, size(badge.height()), size(badge.width()));
     if !filtered {
-        return Ok(drawn);
+        return drawn;
     }
-    let fault = Fault("the badge could not be drawn");
-    let plain = Grid::new(drawn.height(), drawn.width(), drawn.view().rows().flatten().map(|pixel| pixel.map(f32::from)).collect()).ok_or(fault.clone())?;
+    let plain = Grid::made(drawn.height(), drawn.width(), |row, column| drawn.view().pixel(row, column).unwrap_or_default().map(f32::from));
     let soft = blurred(&plain, 0.55 * scale);
-    // Cut down to whole numbers, as NumPy's `astype` does, after holding them between 0 and 255.
-    let sharper = |(sharp, soft): (&[f32; 3], &[f32; 3])| {
-        let mut values = *sharp;
-        for (value, soft) in values.iter_mut().zip(soft) {
-            *value += 1.1_f32 * (*value - soft);
+    Pixels::by_rows(drawn.height(), drawn.width(), |row, pixels| {
+        for ((pixel, sharp), soft) in pixels.iter_mut().zip(plain.row(row)).zip(soft.row(row)) {
+            for ((value, sharp), soft) in pixel.iter_mut().zip(sharp).zip(soft) {
+                // Held between 0 and 255, then cut down to a whole number, as NumPy's `clip` and `astype` do.
+                *value = (sharp + 1.1_f32 * (sharp - soft)).clamp(0.0, 255.0) as u8;
+            }
         }
-        values.map(|value| value.clamp(0.0, 255.0) as u8)
-    };
-    Pixels::new(drawn.height(), drawn.width(), plain.values().iter().zip(soft.values()).map(sharper).collect()).ok_or(fault)
+    })
 }
 
 /// The badge's best score at the scales that UI Size Default can give at this picture's size, 0 when none can. Follows `other_scale`.
-fn other_scale(source: Source) -> Result<f64, Fault> {
+fn other_scale(source: Source) -> f64 {
     let mut best = 0.0_f64;
     for at in default_scales(source.width() as i64, source.height() as i64) {
         let near = rounded(3.0 * at.scale).max(4);
         let (x, y) = (rounded(at.x), rounded(at.y));
         for filtered in [false, true] {
-            let drawn = drawn_badge(four_digits(at.scale), filtered)?;
+            let drawn = drawn_badge(four_digits(at.scale), filtered);
             let rows = ((y - near).max(0), y + drawn.height() as i64 + near);
             if let Some((score, _)) = best_in(source, &drawn, rows, ((x - near).max(0), x + drawn.width() as i64 + near)) {
                 best = best.max(score);
             }
         }
     }
-    Ok(best)
+    best
 }
 
 // Telling ink from the bar.
@@ -219,20 +211,11 @@ fn lowest(pixel: &[u8; 3]) -> u8 {
 fn number_ink(area: View) -> Mask {
     let ink = |pixel: &[u8; 3]| bright(pixel) > INK;
     let (first, last) = (area.row(0), area.row(area.height().saturating_sub(1)));
-    let edge: Vec<bool> = first.iter().zip(last).map(|(above, below)| ink(above) || ink(below)).collect();
-    masked(area, |_, column, pixel| ink(pixel) && !edge.get(column).copied().unwrap_or(false))
-}
-
-/// A mask from each pixel with its row and column.
-fn masked(area: View, mut is: impl FnMut(usize, usize, &[u8; 3]) -> bool) -> Mask {
-    let mut place = 0;
-    let width = area.width().max(1);
-    let values = area.rows().flatten().map(|pixel| {
-        let (row, column) = (place / width, place % width);
-        place += 1;
-        [if is(row, column, pixel) { 255 } else { 0 }]
-    });
-    Mask::new(area.height(), area.width(), values.collect()).unwrap_or_else(|| marked(area, |_| false))
+    Pixels::by_rows(area.height(), area.width(), |row, values| {
+        for ((value, pixel), (above, below)) in values.iter_mut().zip(area.row(row)).zip(first.iter().zip(last)) {
+            *value = [if ink(pixel) && !ink(above) && !ink(below) { 255 } else { 0 }];
+        }
+    })
 }
 
 // Letters.
@@ -432,6 +415,9 @@ struct OfMost {
     produces: &'static [&'static str],
 }
 
+static HP_TEXT: OfMost = OfMost { name: "hp_text", area: area(224, -7, 90, 12), produces: &["hp", "hp_max"] };
+static MP_TEXT: OfMost = OfMost { name: "mp_text", area: area(335, -7, 90, 12), produces: &["mp", "mp_max"] };
+
 impl Reader for OfMost {
     fn name(&self) -> &'static str {
         self.name
@@ -479,11 +465,11 @@ struct Level;
 /// The white ink of each of the level's two orange tiles, or None unless there are exactly two whole ones, as at levels 10 to 99. Follows
 /// `level_tiles`.
 fn level_tiles(area: View) -> Option<[Mask; 2]> {
-    if columns(marked(area, |pixel| bright(pixel) > TILE).view()) != [(0, 11), (12, 23)] {
+    if columns(marked(area, |pixel| bright(pixel) > TILE).view()) != [0..11, 12..23] {
         return None;
     }
     let white = marked(area, |pixel| lowest(pixel) > WHITE || bright(pixel) > DIGIT);
-    Some([0, 12].map(|left| white.view().cut(picture::Area { top: 0, left, height: area.height(), width: 11 }).copied()))
+    Some([0, 12].map(|left| white.view().cut(Area { top: 0, left, height: area.height(), width: 11 }).copied()))
 }
 
 impl Reader for Level {
@@ -527,7 +513,7 @@ impl Reader for Job {
             let Some(ink) = text_ink(area, &JOB, context.browser)? else { return Ok(Reading::none("covered")) };
             let letters = NAMES.of(context.letters);
             // A job that the letters cannot draw is not among those that can be read.
-            let is = |job: &&str| letters.can_draw(job) && letters.draw(job, Some(ink.width()), Some(4)).is_some_and(|drawn| drawn == ink);
+            let is = |job: &&str| letters.can_draw(job) && letters.draw(job, Some(ink.width()), Some(4)).is_ok_and(|drawn| drawn == ink);
             let found: Vec<&str> = JOBS.into_iter().filter(is).collect();
             Ok(if let [job] = found.as_slice() { Reading::of(Value::Text((*job).to_owned())) } else { Reading::none("unreadable") })
         };
@@ -560,7 +546,7 @@ impl Reader for Name {
         let work = || {
             let Some(ink) = text_ink(area, &CHARACTER, context.browser)? else { return Ok(Reading::none("covered")) };
             let letters = if self.folded { &NAMES_FOLDED } else { &NAMES }.of(context.letters);
-            Ok(match letters.texts(ink.view(), Some(4), Some(2)).as_slice() {
+            Ok(match letters.texts(ink.view(), Some(4), Some(2))?.as_slice() {
                 [] => Reading::none("unreadable"),
                 [name] => Reading::of(Value::Text(name.clone())),
                 _ => Reading::none("ambiguous"),
@@ -590,8 +576,8 @@ impl Panel for StatusBar {
         &[
             &Level,
             &Exp,
-            &OfMost { name: "hp_text", area: area(224, -7, 90, 12), produces: &["hp", "hp_max"] },
-            &OfMost { name: "mp_text", area: area(335, -7, 90, 12), produces: &["mp", "mp_max"] },
+            &HP_TEXT,
+            &MP_TEXT,
             &Name { name: "name_text", produces: &["character_name"], folded: false },
             &Name { name: "name_folded_text", produces: &["character_name_folded"], folded: true },
             &Job,

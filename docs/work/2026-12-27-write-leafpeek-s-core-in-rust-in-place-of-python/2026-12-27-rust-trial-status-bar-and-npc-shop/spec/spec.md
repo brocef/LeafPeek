@@ -30,7 +30,7 @@ One call in Rust that does what `leafpeek.engine.analysis.analyse` does with the
 | `dev` | The runner of the answer books, and the timing |
 
 - `rust/rust-toolchain.toml` names 1.101.0. `Cargo.lock` is in the repository. `rust/target` is ignored.
-- **Packages from outside:** `png` (only in `dev` and for the templates while building), `serde`, `serde_json`, `wasm-bindgen`. No other one.
+- **Packages from outside:** `png` (only in `dev` and for the templates while building), `serde`, `serde_json`. No other one. `wasm-bindgen`, though approved, is not needed: three exported functions and about 50 lines of JavaScript pass bytes and JSON (`rust/web`).
 - **Data** (letters, templates, tables) is read from where Python has it, at build time, and never copied.
 - **A plain value** carries what Python hides in context: browser or not, letters of which system, the current picture, remembered answers. No global state.
 - **No `unsafe`,** but for vector instructions if plain code is not fast enough, in one module of `picture`, with the plain form beside it and a test that both are equal.

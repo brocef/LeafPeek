@@ -1,7 +1,7 @@
 //! What a panel of the game is for the analysis: how it is found, and which readers read it. In Python these are the classes of
 //! `leafpeek/extend.py`, which anybody can add to while the program runs. Here the panels stand in a fixed list (`analysis::PANELS`).
 
-use picture::{LetterSet, View};
+use picture::{LetterError, LetterSet, View};
 use types::{Reading, Unread, Value};
 
 use crate::kept::Kept;
@@ -54,6 +54,12 @@ pub struct Fault(pub &'static str);
 impl From<Fault> for NotFound {
     fn from(_: Fault) -> Self {
         Self::because(FAILED)
+    }
+}
+
+impl From<LetterError> for Fault {
+    fn from(_: LetterError) -> Self {
+        Self("letters do not fit the picture")
     }
 }
 
