@@ -1,6 +1,9 @@
 //! An item's picture in its slot: its fingerprint, and what a cooldown's dark band makes of it. The item table and the reading of slots both need
 //! this, so it stands below both. It follows parts of `leafpeek/builtin/slots.py`.
 
+use std::sync::OnceLock;
+
+use picture::colours::as_sent;
 use picture::{Area, Pixels, View};
 
 use super::sha256;
@@ -55,6 +58,60 @@ pub fn cooled(colour: [u8; 3]) -> [u8; 3] {
 pub fn cooled_picture(art: &Pixels) -> Pixels {
     let values = art.view().rows().flatten().map(|pixel| cooled(*pixel)).collect();
     Pixels::new(art.height(), art.width(), values).unwrap_or_default()
+}
+
+/// The row and the column, 0 or 1 each, where a doubled interface begins in the 2 x 2 blocks of colour of a browser's picture.
+pub type Start = (usize, usize);
+
+/// A picture in plain view, and as a cooldown's band darkens it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Drawn {
+    pub plain: Pixels,
+    pub dark: Pixels,
+}
+
+impl Drawn {
+    fn of(plain: Pixels) -> Self {
+        Self { dark: cooled_picture(&plain), plain }
+    }
+}
+
+/// A picture of an item in its slot, that comes with LeafPeek or was learned in play, in every form in which a browser's slot is compared with it.
+#[derive(Debug)]
+pub struct ItemPicture {
+    fingerprint: Fingerprint,
+    own: Drawn,
+    /// As Chrome sends it where the interface begins a row, a column or both off. Each is made when it is asked for first.
+    sent: [OnceLock<Drawn>; 3],
+}
+
+impl ItemPicture {
+    /// `art` is the whole slot, 32 x 32, in the game's exact colours.
+    pub fn new(fingerprint: Fingerprint, art: Pixels) -> Self {
+        Self { fingerprint, own: Drawn::of(art), sent: Default::default() }
+    }
+
+    pub fn fingerprint(&self) -> Fingerprint {
+        self.fingerprint
+    }
+
+    /// In the game's exact colours.
+    pub fn art(&self) -> &Pixels {
+        &self.own.plain
+    }
+
+    /// As a browser's picture with this start shows it. Lined up, and where the start is not known, that is the game's own colours. Follows
+    /// `items._compared`, `items._kept_sent` and `LearnedPictures.sent`.
+    pub fn drawn(&self, start: Option<Start>) -> &Drawn {
+        let place = match start {
+            None | Some((0, 0)) => return &self.own,
+            Some((_, 0)) => 0,
+            Some((0, _)) => 1,
+            Some(_) => 2,
+        };
+        let (down, across) = start.unwrap_or_default();
+        self.sent.get(place).map_or(&self.own, |sent| sent.get_or_init(|| Drawn::of(as_sent(self.own.plain.view(), down, across))))
+    }
 }
 
 /// The largest difference of the two colours in one channel.

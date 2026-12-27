@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::bits::f64_as_bits;
-use crate::{ChannelWindow, Shop};
+use crate::{ChannelWindow, Description, EquipmentNumbers, GainLine, Inventory, Json, Map, MapTitle, PlayerShop, Shop, ToJson};
 
 /// A rectangle: x, y, width and height. Python has a tuple of four whole numbers, which JSON writes as a list.
 pub type Place = (i64, i64, i64, i64);
@@ -18,8 +18,39 @@ pub enum Value {
     #[serde(serialize_with = "f64_as_bits")]
     Fraction(f64),
     Text(String),
-    Shop(Shop),
+    /// Whole numbers: `gain_unread`, the places of the lines that did not read.
+    Places(Vec<i64>),
     ChannelWindow(ChannelWindow),
+    Descriptions(Vec<Description>),
+    EquipmentNumbers(Vec<EquipmentNumbers>),
+    /// `gain_lines`, where None is a line that did not read.
+    Gains(Vec<Option<GainLine>>),
+    Inventory(Inventory),
+    Map(Map),
+    MapTitle(MapTitle),
+    PlayerShop(PlayerShop),
+    Shop(Shop),
+}
+
+/// As a plugin gets it. Follows `leafpeek.host.plugins.plain`.
+impl ToJson for Value {
+    fn to_json(&self) -> Json {
+        match self {
+            Self::Whole(value) => value.to_json(),
+            Self::Fraction(value) => value.to_json(),
+            Self::Text(value) => value.to_json(),
+            Self::Places(value) => value.to_json(),
+            Self::ChannelWindow(value) => value.to_json(),
+            Self::Descriptions(value) => value.to_json(),
+            Self::EquipmentNumbers(value) => value.to_json(),
+            Self::Gains(value) => value.to_json(),
+            Self::Inventory(value) => value.to_json(),
+            Self::Map(value) => value.to_json(),
+            Self::MapTitle(value) => value.to_json(),
+            Self::PlayerShop(value) => value.to_json(),
+            Self::Shop(value) => value.to_json(),
+        }
+    }
 }
 
 /// A value read from a picture, or none and the reason why. Readers never guess. Follows `leafpeek.extend.Reading`.

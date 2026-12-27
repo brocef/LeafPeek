@@ -1,67 +1,11 @@
 //! One look at the game: a picture, or why there is none. Follows `Observation` in `leafpeek/engine/inputs.py` and the classes of
-//! `leafpeek/platform/base.py` that it holds.
+//! `leafpeek/platform/base.py` that it holds, which are in the package `system`.
 
 use std::sync::Arc;
 
 use picture::Pixels;
 use reader::analysis::Parts;
-
-/// A rectangle on the screen, in the operating system's own units; x and y can be negative on a second monitor.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct Rect {
-    pub x: f64,
-    pub y: f64,
-    pub width: f64,
-    pub height: f64,
-}
-
-/// The game's window as found at one moment.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct GameWindow {
-    pub id: i64,
-    pub owner: String,
-    pub title: String,
-    /// The drawing area, without title bar and border.
-    pub screen: Rect,
-    /// The width and height in pixels at which the game draws, which is the size of every picture.
-    pub drawing: (i64, i64),
-    /// The whole window with its title bar, which is what a browser pictures; None when the system does not say.
-    pub frame: Option<Rect>,
-}
-
-/// Why there is no picture.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CaptureReason {
-    WindowGone,
-    Minimized,
-    OffScreen,
-    PermissionMissing,
-    TimedOut,
-    Failed,
-    /// No more pictures come from a program that handed them over; the capture on this computer never gives it.
-    StreamLost,
-}
-
-impl CaptureReason {
-    pub const ALL: [Self; 7] = [Self::WindowGone, Self::Minimized, Self::OffScreen, Self::PermissionMissing, Self::TimedOut, Self::Failed, Self::StreamLost];
-
-    /// The word that events, recordings and displays have for it.
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::WindowGone => "window_gone",
-            Self::Minimized => "minimized",
-            Self::OffScreen => "off_screen",
-            Self::PermissionMissing => "permission_missing",
-            Self::TimedOut => "timed_out",
-            Self::Failed => "failed",
-            Self::StreamLost => "stream_lost",
-        }
-    }
-
-    pub fn named(word: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|reason| reason.word() == word)
-    }
-}
+pub use system::{CaptureReason, GameWindow};
 
 /// What a look at the game gave.
 #[derive(Debug, Clone, PartialEq)]
@@ -118,4 +62,9 @@ impl Observation {
     pub fn again(&self) -> bool {
         self.picture().is_some_and(|picture| picture.again)
     }
+}
+
+/// The reason that this word stands for, or None.
+pub fn reason_named(word: &str) -> Option<CaptureReason> {
+    CaptureReason::ALL.into_iter().find(|reason| reason.word() == word)
 }

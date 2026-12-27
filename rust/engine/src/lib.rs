@@ -8,6 +8,6 @@ pub mod observation;
 pub mod state;
 
 pub use event::{Accepted, Data, Datum, Event, Snapshot};
-pub use helping::{Emit, Helper, HelperKind};
+pub use helping::{Emit, Helper, HelperKind, Now};
 pub use log::{Level, Log};
-pub use observation::{CaptureReason, GameWindow, Look, Observation, Picture, Rect};
+pub use observation::{CaptureReason, GameWindow, Look, Observation, Picture};
