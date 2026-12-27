@@ -20,3 +20,6 @@ system.workspace = true
 telling.workspace = true
 types.workspace = true
 yaml.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+mac.workspace = true

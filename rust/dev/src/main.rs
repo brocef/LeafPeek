@@ -3,6 +3,7 @@
 mod answers;
 mod book;
 mod cases;
+mod drive;
 mod functions;
 mod ground;
 mod gzip;
@@ -43,6 +44,8 @@ leafpeek-dev mac <book.jsonl> [--show]
     The same for the book of the Mac's part. Drawings and widths of texts are compared on a Mac alone.
 leafpeek-dev showable <book.jsonl> --pictures <folder> [--show] [--first]
     The same for what of a picture may be shown to somebody else. With --show it prints the pictures' names and places in them, nothing that is read.
+leafpeek-dev drive <python> <folder of plugins> <folder for their data>
+    Runs the plugins as programs, one line of standard input at a time: for tests/test_answers_host_plugins.py, which runs them under Python's host too.
 leafpeek-dev time <list.jsonl> --pictures <folder> [--rounds 5]
     How long the pictures of a list, or of an answer book, take, as JSON: on one thread, with and without remembered answers.
 leafpeek-dev answer
@@ -98,11 +101,15 @@ fn run() -> Result<bool, String> {
         "functions" => functions::compare(one_file()?, given.show, given.first),
         "visits" => visits::compare(one_file()?, given.show, given.first),
         "server" => cases::compare(one_file()?, "server", server::answer, given.show, given.first),
-        "plugins" => plugins::compare(one_file()?, given.show, given.first),
-        "mac" => mac::compare(one_file()?, given.show),
+        "showable" => showable::compare(one_file()?, pictures()?, given.show, given.first),
         "host" => json_book::compare(one_file()?, "host-loop", &host::answer, given.show, given.first),
         "ground" => json_book::compare(one_file()?, "ground", &ground::answer, given.show, given.first),
-        "showable" => showable::compare(one_file()?, pictures()?, given.show, given.first),
+        "plugins" => json_book::compare(one_file()?, "host-plugins", &plugins::answer, given.show, given.first),
+        "mac" => mac::compare(one_file()?, given.show),
+        "drive" => match given.files.as_slice() {
+            [python, plugins, folder] => drive::serve(python, plugins, folder).map(|()| true),
+            _ => Err(format!("drive needs a Python, the plugins and a folder\n\n{HELP}")),
+        },
         "time" => time::list(one_file()?, pictures()?, given.rounds.unwrap_or(5)).map(|()| true),
         "answer" => answers::serve(std::io::stdin().lock(), std::io::stdout().lock()).map(|()| true),
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),
