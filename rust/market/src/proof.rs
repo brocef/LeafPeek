@@ -115,7 +115,9 @@ fn check(of: &Json) -> Option<Check> {
 }
 
 fn kind_of(name: &Json, price: &Json, bundle: &Json) -> Option<Kind> {
-    Some((text_of(name)?, price.whole()?, bundle.whole()?))
+    // The database gives a price with a fraction, 800.0
+    let whole = |of: &Json| of.number().filter(|number| number.fract() == 0.0).map(|number| number as i64);
+    Some((text_of(name)?, whole(price)?, whole(bundle)?))
 }
 
 fn key(of: &Json) -> Option<Key> {
@@ -623,7 +625,7 @@ pub fn answer(name: &str, given: &Json) -> Result<Json, Wrong> {
             let unsure = |one: &Json| if let [name, each] = one.list()? { Some((text_of(name)?, each.number()?)) } else { None };
             let unsure: Vec<(String, f64)> = list(given, "unsure")?.iter().map(unsure).collect::<Option<_>>().ok_or("no items")?;
             let (sales, was) = compare(counted(field(given, "previous")?).as_ref(), &counted(field(given, "now")?).ok_or("no rows")?, &unsure);
-            all([told_sales(&sales), all(was.iter().map(|((name, each), before)| all([all([name.clone().into(), (*each).into()]), (*before).into()])))])
+            all([told_sales(&sales), all(was.iter().map(|((name, each), before)| all([name.clone().into(), (*each).into(), (*before).into()])))])
         }
         _ => return Err(format!("the function {name} is not known")),
     })

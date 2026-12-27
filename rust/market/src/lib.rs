@@ -8,9 +8,11 @@ pub mod dates;
 pub mod db;
 pub mod field;
 pub mod groups;
+pub mod hovers;
 pub mod later;
 pub mod names;
 pub mod ordered;
+pub mod pairing;
 pub mod pictures;
 #[cfg(feature = "proof")]
 pub mod proof;
