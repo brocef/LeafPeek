@@ -212,7 +212,8 @@ fn as_on_windows_a_file_that_another_program_holds_is_refused_with_windows_numbe
     assert_eq!(numbers(Refusal::Denied), refused([5; 5]));
     files.refuse(&file, Some(Refusal::Held));
     let error = files.read(&file).err().ok_or("it was read")?;
-    assert_eq!(said(&error, &file), "[WinError 32] The process cannot access the file because it is being used by another process: '/data/core.yaml'");
+    // `/` as it stands: a path put together on Windows itself has the other sign
+    assert_eq!(said(&error, Path::new("/data/core.yaml")), "[WinError 32] The process cannot access the file because it is being used by another process: '/data/core.yaml'");
     files.refuse(&file, None);
     assert_eq!(files.read(&file)?, b"a");
     files.refuse(&file, Some(Refusal::Locked));

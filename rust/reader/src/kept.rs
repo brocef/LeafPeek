@@ -68,6 +68,11 @@ impl Kept {
         Self { answers: RefCell::default(), size: Cell::new(0), limit }
     }
 
+    /// Whether nothing is remembered.
+    pub fn is_empty(&self) -> bool {
+        self.answers.borrow().is_empty()
+    }
+
     fn known(&self, step: &'static str, key: &[u8]) -> Option<Arc<dyn Any + Send + Sync>> {
         let mut answers = self.answers.borrow_mut();
         let at = answers.iter().rposition(|one| one.step == step && one.key == key)?;
@@ -184,6 +189,32 @@ mod tests {
         let found = answer(&context, step, 2, |key| _ = key.number(about), work)?;
         assert_eq!(found, about * 2);
         Ok(worked.get())
+    }
+
+    /// Follows `test_an_answer_that_holds_while_its_pixels_are_nearly_the_same` of `tests/test_kept.py`, and the two after it.
+    #[test]
+    fn a_loose_answer_holds_while_no_pixel_is_far_from_the_ones_last_searched() -> Result<(), Fault> {
+        let (kept, whole) = (Kept::default(), Pixels::new(1, 1, vec![[0; 3]]).ok_or(Fault("size"))?);
+        let searched = |shade: u8, width: usize, at: usize, browser: bool| -> Result<bool, Fault> {
+            let pixels = Pixels::by_rows(1, width, |_, row| row.fill([100, 100, shade]));
+            let (pointer, refused, worked) = (Cell::new(None), Cell::new(None), Cell::new(false));
+            let context = Context { browser, letters: LetterSet::Crossover, whole: whole.view(), start: None, kept: Some(&kept), pointer: &pointer, refused: &refused };
+            let search = || {
+                worked.set(true);
+                Ok(shade)
+            };
+            while_alike(&context, "s", (2, 4), |key| _ = key.number(at), pixels.view(), search)?;
+            Ok(worked.get())
+        };
+        assert!(searched(100, 3, 0, false)?);
+        assert!(!searched(104, 3, 0, false)? && !searched(96, 3, 0, false)?);
+        assert!(searched(105, 3, 0, false)?); // from now on this is what others are compared with
+        assert!(!searched(109, 3, 0, false)? && searched(100, 3, 0, false)?);
+        assert!(searched(100, 2, 0, false)? && searched(100, 2, 1, false)? && !searched(100, 2, 0, false)?);
+        assert!(searched(100, 2, 0, true)?); // the third pushes out the one asked for longest ago, which is 1
+        assert!(!searched(100, 2, 0, false)? && searched(100, 2, 1, false)?);
+        assert_eq!(kept.answers.borrow().len(), 2);
+        Ok(())
     }
 
     #[test]
