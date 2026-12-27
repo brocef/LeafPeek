@@ -3,6 +3,7 @@
     python tools/answers_market.py check                       the Python in this folder still answers as the book says
     python tools/answers_market.py write                       every answer of the book anew, from its own evenings
     python tools/answers_market.py record <pytest's words>     runs these tests, and puts the evenings that they play into the book
+    python tools/answers_market.py chance 1 500 <file.gz>      a book of its own with these random evenings, by their numbers
     python tools/answers_market.py fewest <pytest's words>     the same, and then keeps only as few evenings as take every branch that all of them take
 
 The book is `rust/books/market.jsonl.gz`: gzip, UTF-8, an object in each line. The first line is the head. An evening is then a line
@@ -38,7 +39,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -240,6 +241,122 @@ def fewest(taken: list[set]) -> list[int]:
     return sorted(chosen)
 
 
+# --- Evenings by chance ---
+
+class Chance:
+    """SplitMix64: a few lines in any language, so that everybody gets the same numbers from the same start."""
+
+    def __init__(self, start: int) -> None:
+        self.state = start
+
+    def below(self, most: int) -> int:
+        self.state = (self.state + 0x9E3779B97F4A7C15) % 2**64
+        found = self.state
+        found = (found ^ found >> 30) * 0xBF58476D1CE4E5B9 % 2**64
+        found = (found ^ found >> 27) * 0x94D049BB133111EB % 2**64
+        return (found ^ found >> 31) % most
+
+    def one(self, among: Sequence[Any]) -> Any:
+        return among[self.below(len(among))]
+
+
+WARES = (("Opal", "Etc", 800), ("Garnet", "Etc", 950), ("Topaz", "Etc", 700), ("Meat", "Use", 95), ("Blue Moon", "Equip", 60_000), ("War Bow", "Equip", 25_000),
+         ("Blue Avenger", "Equip", 400_000), ("Kumbi Throwing Stars", "Use", 90_000))  # the usual price of one
+PAGE, PAGES = 6, 3
+ME = "Hero A"
+
+
+class _Shop:
+    """A shop as it truly is: its stacks as [name, category, bundles left, how many in a bundle, price of a bundle]."""
+
+    def __init__(self, seller: str, chance: Chance) -> None:
+        self.seller, self.title, self.world = seller, chance.one(("Made-up wares", "Other wares")), chance.one(("Windia", "Zenith"))
+        self.stacks: list[list[Any]] = [self.stack(chance) for _ in range(1 + chance.below(PAGE * PAGES))]
+
+    @staticmethod
+    def stack(chance: Chance) -> list[Any]:
+        name, category, usual = chance.one(WARES)
+        bundle = 1 if category == "Equip" else chance.one((1, 1, 1, 3, 10))
+        return [name, category, 1 if category == "Equip" else 1 + chance.below(9), bundle, usual * bundle * (70 + 5 * chance.below(13)) // 100]
+
+    def value(self, page: int, chance: Chance, hidden: int) -> dict[str, Any]:
+        """The window at a page, with about one of `hidden` rows covered (0: none)."""
+        last = (len(self.stacks) - 1) // PAGE
+        covered = [bool(hidden) and not chance.below(hidden) for _ in self.stacks[page * PAGE:][:PAGE]]
+        rows = [None if hides else {"name": name, "id": None, "category": category, "count": count, "per_bundle": bundle, "price": price, "sold": not count,
+                                    "place": [120, 200 + 40 * k, 200, 36]}
+                for k, (hides, (name, category, count, bundle, price)) in enumerate(zip(covered, self.stacks[page * PAGE:]))]
+        return {"title": self.title, "seller": self.seller, "rows": rows, "first_row_visible": page == 0, "last_row_visible": page == last,
+                "scroll_position": 0 if page == 0 else 186 if page == last else 93, "covered": covered, "price_end_covered": [False] * len(rows),
+                "text_in_view": [True] * len(rows), "own_open": True if self.seller == ME else None}
+
+
+def by_chance(number: int) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """An evening among a few shops: they are looked at in any order of pages, with glances and covered rows, while others buy, and sellers change prices and stock.
+    `sold` of the evening says what truly sold, as [when, seller, name, bundles, how many in a bundle, price of a bundle]: Python's answers may miss some, and
+    are known to make some up in rare cases."""
+    chance, now = Chance(number), 1_000_000.0
+    shops = [_Shop(seller, chance) for seller in ("Seller A", "Seller B", "Seller C", ME)]
+    steps: list[dict[str, Any]] = []
+    sold: list[list[Any]] = []
+
+    def show(shop: _Shop | None, page: int = 0, hidden: int = 0) -> None:
+        here = world if shop is None else shop.world
+
+        def said(value: Any) -> dict[str, Any]:
+            return {"value": value, "read_at": now, "visible": True}
+
+        values = {"map": said({"street": "Hidden Street", "name": "Free Market <1>", "id": None}), "character_name_folded": said(ME)}
+        if number % 3:  # else the world is never known
+            values["server"] = said(here)
+        if shop is not None:
+            values["player_shop"] = said(shop.value(page, chance, hidden))
+        areas = {} if shop is None else {"player_shop": {"x": 100, "y": 50, "width": 300, "height": 400, "reason": "", "scale": 1}}
+        steps.append({"at": now, "message": {"type": "state", "time": now, "values": values, "areas": areas, "scale": 1, "text_size": 1.0, "picture_time": now,
+                                             "new_picture_time": now, "unread": []}})
+
+    world = "Windia"
+    for _ in range(12 + chance.below(12)):
+        shop = chance.one(shops)
+        world, pages = shop.world, (len(shop.stacks) - 1) // PAGE + 1
+        if not chance.below(6):
+            steps.append({"at": now, "message": {"type": "settings", "settings": {"good_deal_percent": -5 * chance.below(5), "bad_deal_percent": 5 * chance.below(5),
+                                                                                "lookback_days": 1 + chance.below(9)}}})
+        if not chance.below(6):
+            steps.append({"at": now, "message": {"type": "input", "id": "search", "text": chance.one(WARES)[0]}})
+        if not chance.below(6):
+            steps.append({"at": now, "message": chance.one(({"type": "click", "id": "all items"}, {"type": "page", "id": "newest", "offset": 10 * chance.below(4)}))})
+        hidden = chance.one((0, 0, 4, 8))
+        for page in [chance.below(pages) for _ in range(chance.below(3))] + list(range(pages)) * chance.below(2):
+            for _ in range(chance.one((1, 2, 2, 3))):
+                show(shop, page, hidden)
+                now += 0.25
+            if not chance.below(8):  # somebody buys while the shop is open
+                _buy(shop, now, chance, sold)
+        for _ in range(2):  # the shop is closed again
+            show(None)
+            now += chance.one((0.25, 1.0, 4.0, 30.0))
+        now += chance.one((5.0, 60.0, 600.0, 7200.0, 90_000.0))
+        for other in shops:
+            for _ in range(chance.below(3)):
+                _buy(other, now, chance, sold)
+            if not chance.below(5):  # its seller comes by
+                stack = chance.one(other.stacks)
+                stack[4] = max(1, stack[4] * (80 + 5 * chance.below(9)) // 100)
+            if not chance.below(6):  # it is opened anew: what is sold is gone, and something new may be there
+                other.stacks = [one for one in other.stacks if one[2]][:PAGE * PAGES - 1] + [_Shop.stack(chance)]
+        show(None)
+    return {"evening": f"by chance {number}", "database": None, "notice": "", "sold": sold}, steps
+
+
+def _buy(shop: _Shop, now: float, chance: Chance, sold: list[list[Any]]) -> None:
+    stack = chance.one(shop.stacks)
+    if stack[2]:
+        bought = 1 + chance.below(stack[2])
+        stack[2] -= bought
+        sold.append([now, shop.seller, stack[0], bought, stack[3], stack[4]])
+
+
 # --- What the tests play. This file is also a plugin of pytest, which `record` starts. ---
 
 class _Heard:
@@ -340,13 +457,18 @@ def recorded(words: list[str]) -> list[tuple[dict[str, Any], list[dict[str, Any]
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("do", choices=("check", "write", "record", "fewest"))
+    parser.add_argument("do", choices=("check", "write", "record", "fewest", "chance"))
     given, words = parser.parse_known_args()
     if given.do == "check":
         evenings = read()
         found = list(differences(evenings))
         print(*found, f"{len(evenings)} evenings, {sum(len(steps) for _, steps in evenings)} steps, {len(found)} evenings differ", sep="\n")
         return bool(found)
+    if given.do == "chance":
+        first, last, path = int(words[0]), int(words[1]), Path(words[2])
+        write((by_chance(number) for number in range(first, last + 1)), path)
+        print(f"{last - first + 1} evenings, {path.stat().st_size / 1000:.0f} kB")
+        return 0
     evenings = read() if BOOK.exists() else []
     if given.do in ("record", "fewest"):
         new = recorded(words)
