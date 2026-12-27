@@ -140,7 +140,12 @@ def changes(before: dict[str, Any], now: dict[str, Any]) -> dict[str, Any]:
 
 
 def state_after(state: GameState, before: dict[str, Any]) -> tuple[Any, dict[str, Any]]:
-    now = values_of(state.snapshot())
+    return state_after_values(state.snapshot(), before)
+
+
+def state_after_values(values: Mapping[str, Any], before: dict[str, Any]) -> tuple[Any, dict[str, Any]]:
+    """What changed in the values, with the order of their names where that did; and all of them as they are now."""
+    now = values_of(values)
     order = [list(now)] if list(now) != list(before) else []
     return [changes(before, now), *order], now
 
@@ -503,6 +508,7 @@ def random_whereabouts(rng: random.Random, length: int) -> dict[str, Any]:
     from leafpeek.builtin import world_channel
 
     worlds = sorted({name for name in getattr(world_channel, "WORLDS", ("Windia",))})
+    calm = rng.random() < 0.6  # then nothing is missing or misread, so that worlds are entered
     for time in times(rng):
         if len(steps) == length:
             break
@@ -514,6 +520,8 @@ def random_whereabouts(rng: random.Random, length: int) -> dict[str, Any]:
         if rng.random() < 0.08:
             ring, world, channel, street = rng.choice([1, 3, 3, 9, 20]), rng.choice(worlds), rng.randrange(1, 21), rng.choice(["Perion", "Ellinia"])
         seen = random_seen(rng, time, window)
+        if calm and (seen["reason"] is not None or seen["parts"] is not None):
+            seen |= {"reason": None, "parts": None, "window": window}
         screen = None
         if stage in ("login", "channels", "box", "gone", "characters"):
             screen = {"screen": {"login": "login", "characters": "characters"}.get(stage, "channels"), "scroll": stage in ("channels", "box"), "world": None, "connecting": stage == "box", "grid": False, "ring": None}
@@ -529,7 +537,7 @@ def random_whereabouts(rng: random.Random, length: int) -> dict[str, Any]:
             look = [stage in ("game", "window"), None if rng.random() < 0.3 else ["Victoria Road", street], ["Windia", channel] if stage == "window" and rng.random() < 0.8 else None]
         if seen["reason"] is not None:
             screen, game, look = None, False, None
-        steps.append([seen, screen, game, rng.random() < 0.96, rng.random() < 0.8, look, stage == "shop" and rng.random() < 0.9])
+        steps.append([seen, screen, game, calm or rng.random() < 0.96, rng.random() < 0.8, look, stage == "shop" and rng.random() < 0.9])
     return {"twice": rng.random() < 0.5, "steps": steps}
 
 

@@ -2,6 +2,7 @@
 
 mod answers;
 mod book;
+mod engine;
 mod functions;
 mod pictures;
 mod reading;
@@ -16,6 +17,8 @@ const HELP: &str = "leafpeek-dev books <book.jsonl> --pictures <folder> [--show]
     With --first it stops at the first picture that differs: for tools/rust_faults.py, which only asks whether any does.
 leafpeek-dev functions <book.jsonl> [--show] [--first]
     The same for a book of single functions.
+leafpeek-dev engine <book.jsonl> --pictures <folder> [--show] [--first]
+    The same for runs of the whole engine: after each observation its events, values and all else that it says.
 leafpeek-dev time <list.jsonl> --pictures <folder> [--rounds 5]
     How long the pictures of a list, or of an answer book, take, as JSON: on one thread, with and without remembered answers.
 leafpeek-dev answer
@@ -68,6 +71,7 @@ fn run() -> Result<bool, String> {
     match command.as_str() {
         "books" => book::compare(one_file()?, pictures()?, given.show, given.first),
         "functions" => functions::compare(one_file()?, given.show, given.first),
+        "engine" => engine::compare(one_file()?, pictures()?, given.show, given.first),
         "time" => time::list(one_file()?, pictures()?, given.rounds.unwrap_or(5)).map(|()| true),
         "answer" => answers::serve(std::io::stdin().lock(), std::io::stdout().lock()).map(|()| true),
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),

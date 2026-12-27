@@ -7,6 +7,7 @@ mod arrays;
 mod descriptions;
 mod engine;
 mod engine_learning;
+pub mod engine_runs;
 mod tracker;
 
 use std::cell::Cell;

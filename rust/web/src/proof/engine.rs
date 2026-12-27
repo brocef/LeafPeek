@@ -221,7 +221,7 @@ pub fn events(all: &[Event]) -> Value {
 }
 
 /// The values as they are now, by name, and the names in their order.
-type Told = (Map<String, Value>, Vec<&'static str>);
+pub type Told = (Map<String, Value>, Vec<&'static str>);
 
 /// What changed since the last time, and the order of the names where that did.
 pub fn since(before: &mut Told, now: &Snapshot) -> Vec<Value> {
@@ -359,7 +359,7 @@ fn asking(steps: &[Value]) -> Option<Value> {
 }
 
 /// As the message to the sender has it.
-fn wanted_as(wanted: &Wanted) -> Value {
+pub fn wanted_as(wanted: &Wanted) -> Value {
     let Wanted { number, full, scale, bar, places, wish } = wanted;
     let wish = wish.map(|(number, wish)| json!({"number": number, "for": wish.word()}));
     json!({"number": number, "full": full, "scale": scale, "bar": bar, "places": places, "wish": wish, "every": EVERY, "at_most": AT_MOST, "under": fraction(UNDER), "strip_every": STRIP_EVERY})
