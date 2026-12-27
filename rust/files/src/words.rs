@@ -3,11 +3,11 @@
 use std::io::{self, ErrorKind};
 use std::path::Path;
 
-use types::repr_of;
+use python::json::repr_text;
 
 /// `str(error)` of Python's `OSError`: `[Errno 2] No such file or directory: '/a/b'`. Rust's error does not know its path, so it is given.
 pub fn said(error: &io::Error, path: &Path) -> String {
-    let path = repr_of(&path.to_string_lossy());
+    let path = repr_text(&path.to_string_lossy());
     match (error.raw_os_error(), in_memory(error)) {
         (Some(number), _) => format!("[{} {number}] {}: {path}", if cfg!(windows) { "WinError" } else { "Errno" }, reason(error)),
         (None, Some((number, words))) => format!("[Errno {number}] {words}: {path}"),
