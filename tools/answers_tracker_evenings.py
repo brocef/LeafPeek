@@ -304,7 +304,8 @@ class Play:
         self.held = max(0, self.held - 1) or (draw.between(8, 40) if self.level_unread and draw.chance(40) else 0)
         if not self.held:
             self.value("exp", self.exp, not covered)
-        self.value("exp_percent", round(self.exp % self.need / self.need * 100, 2), not covered)
+        if "exp" in self.values:  # the status bar's reader never gives the one without the other, and Python's panel fails at it
+            self.value("exp_percent", round(self.exp % self.need / self.need * 100, 2), not covered)
         self.value("hp", self.hp)
         self.value("mp", self.mp)
         if draw.chance(4):
