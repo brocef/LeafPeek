@@ -9,7 +9,7 @@ const HALF: f64 = 0.005;
 /// How much wider a range of needs is taken to be.
 const MARGIN: f64 = 1.005;
 /// Percent from which the EXP and its percentage tell well enough how much EXP the level needs.
-const EXACT: f64 = 0.5;
+pub const EXACT: f64 = 0.5;
 
 /// What one picture told. None is what was not read.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]

@@ -11,7 +11,8 @@ use picture::{
 use types::{Reading, Unread, Value};
 
 use crate::kept;
-use crate::panels::{AreaSpec, Check, Context, Fault, NotFound, Panel, PanelPlace, Reader};
+use crate::level_and_exp::{AtMost, LevelAndExp};
+use crate::panels::{AreaSpec, Check, Context, Fault, Group, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
 use crate::scale::Source;
 use crate::tables::templates;
 
@@ -601,9 +602,19 @@ impl Panel for StatusBar {
         &READERS
     }
 
-    /// Python has a check of the level and EXP too. In one picture it always agrees; its other parts compare pictures with each other.
+    /// Python has a check of the level and EXP too, which always agrees in one picture. Here it is only among the `groups`.
     fn checks(&self) -> &'static [Check] {
         &[Check { values: &["hp", "hp_max"], agrees: at_most }, Check { values: &["mp", "mp_max"], agrees: at_most }]
+    }
+
+    fn groups(&self) -> &'static [&'static dyn Group] {
+        &[&LevelAndExp, &AtMost(&["hp", "hp_max"]), &AtMost(&["mp", "mp_max"])]
+    }
+
+    /// The changes of `character_name` are the events.
+    fn values(&self) -> &'static [ValueDefinition] {
+        const FOLDED: ValueDefinition = ValueDefinition { identity: true, ..ValueDefinition::quiet("character_name_folded") };
+        &[FOLDED]
     }
 }
 
