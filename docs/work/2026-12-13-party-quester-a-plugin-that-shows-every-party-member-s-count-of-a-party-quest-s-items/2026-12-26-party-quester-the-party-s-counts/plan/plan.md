@@ -22,7 +22,7 @@ Each step writes its tests with it, and leaves the near tests passing. Numbers i
 ## 4. The library: what a page can hand a plugin
 
 - `leafpeek/plugin.py` (`on_handed`), `leafpeek/host/plugins.py`, `leafpeek/host/driven.py`, `leafpeek/host/in_browser.py`.
-- `web/library/src/reader/`: `messages.ts`, `worker.ts`, `reading.ts`, `reader.ts` (`hand`). `web/library/src/pages/App.tsx`: a place for a card of the site's own below a plugin's page.
+- `web/library/src/reader/`: `messages.ts`, `worker.ts`, `reading.ts`, `reader.ts` (`hand`). The library's `App` needed no change: the site's card stands above it (`Shell.tsx`, `top`). `npm run build:app` also writes the reader's built `worker.js`.
 - Tests: `tests/test_handed.py`, and the library's own for the reader and the app (18, 19).
 
 ## 5. The card and the plugin's page
