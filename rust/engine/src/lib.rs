@@ -3,6 +3,7 @@
 
 pub mod asking;
 pub mod before_play;
+pub mod engine;
 pub mod helping;
 pub mod inputs;
 pub mod learning;
@@ -13,8 +14,10 @@ pub mod reading_status;
 pub mod seen;
 pub mod state;
 pub mod subscriptions;
+pub mod view;
 pub mod whereabouts;
 
+pub use engine::{Engine, Options};
 pub use helping::{Emit, Helper, HelperKind, Now, Said};
 pub use log::{Level, Log};
 pub use observation::{CaptureReason, GameWindow, Look, Observation, Picture};
