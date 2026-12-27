@@ -216,6 +216,7 @@ name = "leafpeek-dev"
 version = "0.4.0-dev"
 dependencies = [
  "leafpeek-picture",
+ "leafpeek-python",
  "leafpeek-reader",
  "leafpeek-types",
  "leafpeek-web",
@@ -228,6 +229,7 @@ dependencies = [
 name = "leafpeek-engine"
 version = "0.4.0-dev"
 dependencies = [
+ "leafpeek-files",
  "leafpeek-picture",
  "leafpeek-reader",
  "leafpeek-system",
