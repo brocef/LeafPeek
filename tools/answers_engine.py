@@ -393,7 +393,9 @@ def of_the_tests() -> list[Case]:
 
     recorder = Recorder()
     with recorder.listening():
-        done = pytest.main(["-q", "-p", "no:cacheprovider", "-n", "0", "--durations=15", *[str(ROOT / "tests" / f"{name}.py") for name in (*TESTS, *learning.TESTS)]], plugins=[recorder])
+        files = [str(ROOT / "tests" / f"{name}.py") for name in (*TESTS, *learning.TESTS)]
+        # Nothing of the owner's recordings, which show the names of players, may come into a book.
+        done = pytest.main(["-q", "-p", "no:cacheprovider", "-n", "0", "-m", "not owner_data", "-k", learning.WITHOUT, *files], plugins=[recorder])
     if done not in (0, pytest.ExitCode.OK):
         raise SystemExit("a test fails, so its sequence would be of no use")
     found, known = [], set()

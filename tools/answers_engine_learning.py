@@ -33,8 +33,9 @@ from leafpeek.tables import seen as seen_module
 from leafpeek.tables.seen import LearnedPictures, SeenItems
 
 NOW = "2026-01-02T03:04:05+00:00"
-TESTS = ("test_learning", "test_items", "test_inventory", "test_shared_pictures", "test_party_quest_reading", "test_browser_cooldown", "test_curly_apostrophe", "test_held_files",
-         "test_game_tables", "test_windows_bold", "test_samples")
+TESTS = ("test_learning", "test_items", "test_inventory", "test_shared_pictures", "test_party_quest_reading", "test_browser_cooldown", "test_curly_apostrophe", "test_game_tables",
+         "test_windows_bold", "test_samples")
+WITHOUT = "not never_read_short and not read_shorter and not cleared_kept_picture"  # they are about the readers, and take minutes
 Folder = dict[str, Any]
 
 

@@ -176,3 +176,117 @@ pub(crate) fn ended_within(threads: Vec<JoinHandle<()>>, patience: Duration) -> 
     });
     waiter.is_ok() && told.recv_timeout(patience).is_ok()
 }
+
+/// Follows `tests/test_subscriptions.py`.
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::channel;
+    use std::time::Instant;
+
+    use types::{Value, Values};
+
+    use super::*;
+
+    const PATIENCE: Duration = Duration::from_secs(20);
+
+    fn event(number: i64, kind: &'static str, frequent: bool) -> Event {
+        let value = if number % 2 == 0 { "mp" } else { "hp" };
+        let new = Values(vec![(value, Some(Value::Whole(number)))]);
+        Event { kind, stint: 1, time: number as f64, sequence: number, data: vec![("new", new.into())], frequent }
+    }
+
+    fn numbers(events: &[Event]) -> Vec<i64> {
+        events.iter().map(|event| event.sequence).collect()
+    }
+
+    /// Subscriptions, and what they say in the log.
+    fn logged() -> (Subscriptions, Arc<Mutex<Vec<String>>>) {
+        let lines: Arc<Mutex<Vec<String>>> = Arc::default();
+        let said = lines.clone();
+        (Subscriptions::new(Log::to(move |_, line| locked(&said).push(line.to_owned()))), lines)
+    }
+
+    #[test]
+    fn each_gets_every_event_that_it_asked_for_in_order() {
+        let (all, _) = logged();
+        let (first, second, hp, other) =
+            (all.subscribe(["value_changed"]), all.subscribe(["value_changed"]), all.subscribe(["value_changed:hp"]), all.subscribe(["stint_started"]));
+        all.publish(&[event(1, "value_changed", true), event(2, "value_changed", true), event(3, "stint_started", false)]);
+        assert_eq!([&first, &second, &hp, &other].map(|one| numbers(&one.poll())), [vec![1, 2], vec![1, 2], vec![1], vec![3]]);
+        assert!(first.poll().is_empty());
+    }
+
+    #[test]
+    fn an_old_name_gets_a_warning() {
+        let (all, lines) = logged();
+        all.subscribe(["session_ended", "level_up"]);
+        assert_eq!(*locked(&lines), ["a subscription asks for session_ended, which is now called stint_ended"]);
+    }
+
+    #[test]
+    fn of_too_many_frequent_events_the_oldest_go_and_that_is_said() {
+        let (all, _) = logged();
+        let one = all.subscribe(["value_changed", "level_up"]);
+        all.publish(&[event(1, "level_up", false)]);
+        all.publish(&(2..1004).map(|number| event(number, "value_changed", true)).collect::<Vec<_>>());
+        let events = one.poll();
+        assert_eq!(events.first().and_then(|event| event.get("kinds")), Some(&Data::Counts(vec![("value_changed", 2)])));
+        assert_eq!(events.first().map(|event| (event.kind, event.sequence, event.frequent)), Some(("events_dropped", 3, false)));
+        assert_eq!(numbers(&events).into_iter().skip(1).collect::<Vec<_>>(), std::iter::once(1).chain(4..1004).collect::<Vec<_>>());
+        assert!(one.poll().is_empty());
+    }
+
+    #[test]
+    fn one_that_nobody_fetches_is_closed_and_told_why() {
+        let (all, lines) = logged();
+        let (stuck, fine) = (all.subscribe(["level_up"]), all.subscribe(["level_up"]));
+        for number in 0..10_001 {
+            all.publish(&[event(number, "level_up", false)]);
+            if number == 9_999 {
+                fine.poll();
+            }
+        }
+        let closed = stuck.poll();
+        assert_eq!(closed.iter().map(|event| event.kind).collect::<Vec<_>>(), ["subscription_closed"]);
+        assert_eq!(closed.first().and_then(|event| event.get("reason")).and_then(Data::text), Some("more than 10000 events were waiting"));
+        all.publish(&[event(20_000, "level_up", false)]);
+        assert!(stuck.poll().is_empty());
+        assert_eq!(numbers(&fine.poll()), [10_000, 20_000]);
+        assert_eq!(*locked(&lines), ["a subscription to level_up was closed: more than 10000 events were waiting"]);
+    }
+
+    #[test]
+    fn a_function_that_never_returns_or_breaks_off_affects_only_itself() -> Result<(), std::io::Error> {
+        let (all, lines) = logged();
+        let ((release, held), (tell, told)) = (channel::<()>(), channel());
+        all.on("value_changed", move |_| drop(held.recv_timeout(PATIENCE)))?;
+        all.on("value_changed", |_| std::panic::panic_any("a mistake in a program"))?;
+        all.on("value_changed", move |event| drop(tell.send(event.sequence)))?;
+        all.publish(&[event(1, "value_changed", true), event(2, "value_changed", true)]);
+        assert_eq!([told.recv_timeout(PATIENCE), told.recv_timeout(PATIENCE)], [Ok(1), Ok(2)]);
+        let started = Instant::now();
+        all.close(Duration::from_millis(500));
+        assert!(started.elapsed() < PATIENCE / 2);
+        assert_eq!(*locked(&lines), ["a function subscribed to value_changed failed"; 2]);
+        drop(release);
+        Ok(())
+    }
+
+    #[test]
+    fn closing_first_delivers_what_is_waiting() -> Result<(), std::io::Error> {
+        let (all, _) = logged();
+        let ((go, held), (tell, told)) = (channel::<()>(), channel());
+        all.on("value_changed", move |event| {
+            if event.sequence == 0 {
+                let _ = held.recv_timeout(PATIENCE);
+            }
+            let _ = tell.send(event.sequence);
+        })?;
+        all.publish(&(0..10).map(|number| event(number, "value_changed", true)).collect::<Vec<_>>());
+        locked(&all.all).iter().for_each(|one| one.end()); // the first thing that `close` does
+        drop(go);
+        all.close(PATIENCE);
+        assert_eq!(told.try_iter().collect::<Vec<_>>(), (0..10).collect::<Vec<_>>());
+        Ok(())
+    }
+}

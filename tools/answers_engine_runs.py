@@ -1,6 +1,7 @@
 """Writes what Python's whole engine says while it follows pictures, one observation after the other: the events, the values, where the readers looked, how
 reading goes, what it asks its sender for, how often it wants pictures, and its lines for the log.
 
+    python tools/answers_engine_runs.py pictures     draws the made screens of whole stories: rust/books/pictures/story-*.png
     python tools/answers_engine_runs.py write        over the made pictures and those of tests/fixtures: rust/books/engine_runs.jsonl
     python tools/answers_engine_runs.py check        says whether Python still gives the answers of that book, and writes nothing
     python tools/answers_engine_runs.py many <file> [--first 0] [--runs 40] [--steps 80]
@@ -59,7 +60,7 @@ class Input(FrameInput):
         return None
 
     def hurry(self, rate: float | None) -> None:
-        self.asked.append(rate)
+        self.asked.append(None if rate is None else written(float(rate)))
 
 
 class Lines(logging.Handler):
@@ -165,7 +166,14 @@ def made(case: str, rng: random.Random, scenes: list[list[str]], root: Path, bro
                 if rng.random() < 0.15:
                     scene = rng.choice(scenes)
                 again = shown is not None and rng.random() < 0.2
-                shown = shown if again else rng.choice(scene) if rng.random() < 0.5 or shown not in scene else shown
+                if again:
+                    pass
+                elif shown not in scene:
+                    shown = scene[0] if "story-" in scene[0] else rng.choice(scene)
+                elif "story-" in shown and rng.random() < 0.6:
+                    shown = scene[(scene.index(shown) + 1) % len(scene)]  # what is told goes on
+                elif rng.random() < 0.5:
+                    shown = rng.choice(scene)
                 step |= {"picture": shown, "window": window}
                 if again:
                     step["again"] = True
@@ -184,13 +192,65 @@ def made(case: str, rng: random.Random, scenes: list[list[str]], root: Path, bro
     return run | {"answer": answer}
 
 
+def on_one_colour(pixels: np.ndarray, noise: np.ndarray, grey: int = 90) -> np.ndarray:
+    """The picture without the noise that a test drew it on, which makes files of 2 MB."""
+    return np.where((pixels == noise).all(axis=2, keepdims=True), np.uint8(grey), pixels)
+
+
+def stories() -> Iterator[tuple[str, str, np.ndarray]]:
+    """Made screens that belong together, as the tests of the engine have them: the story's name, how it comes (`own` or `sent`), and the picture."""
+    sys.path.insert(0, str(ROOT / "tests"))
+    from chrome_like import chrome_like
+    from login_screens import channels, characters, login
+    from parts_pictures import INVENTORY_AT, WITH_A_DESCRIPTION, WITH_A_PLAYER_SHOP, WITH_AN_NPC_SHOP, WITH_THE_CHANNELS, paste, scene
+    from test_before_play import noise
+    from test_descriptions import shop_frame
+    from test_learning import inventory_with
+    from test_learning import made as item
+
+    base = ("status_bar", "gain_messages", "minimap")
+    one, more = "You received EXP (+100)", "You have gained mesos (+1380)"
+    story = [scene(base, exp="244,913[75.53%]", messages=()), scene(base, exp="245,013[75.56%]", messages=(one,)), scene(base, exp="245,113[75.59%]", messages=(more, one)),
+             scene(WITH_A_PLAYER_SHOP, exp="245,113[75.59%]", messages=()), scene(WITH_AN_NPC_SHOP, exp="245,113[75.59%]", messages=()),
+             scene(WITH_A_DESCRIPTION, exp="245,113[75.59%]", messages=()), scene(WITH_THE_CHANNELS, exp="245,113[75.59%]", messages=()), scene((), exp=None)]
+    unknown = scene(base, exp="245,113[75.59%]", messages=())
+    paste(unknown, inventory_with(item(1), item(2))[50:326, 100:294], INVENTORY_AT)
+    story.append(unknown)
+    for pixels in story:
+        yield "panels", "own", pixels
+    for pixels in story[:3]:
+        yield "doubled", "own", pixels.repeat(2, 0).repeat(2, 1)
+    for pixels in (story[0], story[3], story[6], unknown):
+        yield "panels", "sent", chrome_like(pixels.repeat(2, 0).repeat(2, 1))
+    for name in ("Blue Cap", "Pink Bow"):  # descriptions in a Mac's letters, which cannot be read with those of Windows: rust/engine/tests/samples.rs
+        pixels, behind = shop_frame(["Opal", name], name=name), np.random.default_rng(3).integers(0, 120, (720, 1280, 3), np.uint8)
+        yield "samples", "own", on_one_colour(pixels, behind, 0)  # grey 90 is much like a description's own colour
+    behind = noise()
+    entering = [login(), channels(), channels(27), channels(27, True), characters("channels"), characters(), scene(("status_bar", "minimap"), size=(1366, 768))]
+    entering = [on_one_colour(pixels, behind) for pixels in entering]
+    for way, some in ("own", entering), ("sent", entering[1::2] + entering[-1:]):
+        for pixels in some:
+            yield "entering", way, pixels if way == "own" else chrome_like(pixels)
+
+
+def draw() -> None:
+    from leafpeek.frames.pictures import write as write_picture
+
+    numbers: dict[tuple[str, str], int] = {}
+    for story, way, pixels in stories():
+        numbers[story, way] = number = numbers.get((story, way), -1) + 1
+        write_picture(ROOT / "rust" / "books" / "pictures" / f"story-{story}-{number:03}-{way}-{'windows' if story == 'samples' else 'mac'}.png", pixels)
+    print(sum(numbers.values()) + len(numbers), "pictures")
+
+
 def by_computer(names: Iterable[tuple[str, bool, str]]) -> dict[tuple[bool, str], list[list[str]]]:
     """The scenes of each way that pictures come: through a browser or not, and from which computer."""
     found: dict[tuple[bool, str], dict[str, list[str]]] = {}
     for name, browser, system in names:
         kind = Path(name).stem.rsplit("-", 3)[0] if "/pictures/" in name else str(Path(name).parent)
         found.setdefault((browser, system), {}).setdefault(kind, []).append(name)
-    return {way: list(scenes.values()) for way, scenes in found.items()}
+    # A story is as likely as all the other scenes of its way together: in it the most happens.
+    return {way: [*(all_ := list(scenes.values())), *[one for one in all_ if "story-" in one[0] for _ in range(max(1, len(all_) // 2))]] for way, scenes in found.items()}
 
 
 def made_scenes() -> dict[tuple[bool, str], list[list[str]]]:
@@ -236,12 +296,15 @@ def in_order(case: str, rng: random.Random, names: list[str], root: Path, browse
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=("write", "check", "many", "kept"))
+    parser.add_argument("what", choices=("pictures", "write", "check", "many", "kept"))
     parser.add_argument("file", nargs="?", type=Path)
     parser.add_argument("--first", type=int, default=0)
     parser.add_argument("--runs", type=int, default=40)
     parser.add_argument("--steps", type=int, default=80)
     given = parser.parse_args()
+    if given.what == "pictures":
+        draw()
+        return
     if given.what == "check":
         with BOOK.open(encoding="utf-8") as book:
             runs = [json.loads(text) for text in list(book)[1:]]
