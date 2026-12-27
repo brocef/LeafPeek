@@ -78,6 +78,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "leafpeek-files"
+version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-types",
+]
+
+[[package]]
 name = "leafpeek-picture"
 version = "0.4.0-dev"
 dependencies = [
