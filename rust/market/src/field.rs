@@ -81,6 +81,24 @@ impl From<&str> for Field {
     }
 }
 
+/// `one / other` of two whole numbers as Python has it: the fraction nearest to the true quotient, also where a number is too large for a fraction of its own.
+/// Nothing for a division by 0.
+pub fn divided(one: i64, other: i64) -> Option<f64> {
+    const EXACT: u64 = 1 << 53;
+    if other == 0 {
+        return None;
+    }
+    if one.unsigned_abs() <= EXACT && other.unsigned_abs() <= EXACT {
+        return Some(one as f64 / other as f64);
+    }
+    // more digits than needed, and a last one that says whether anything was left: then it is rounded once
+    let (above, below) = (u128::from(one.unsigned_abs()), u128::from(other.unsigned_abs()));
+    let room = above.leading_zeros().min(127);
+    let quotient = (above << room) / below | u128::from((above << room) % below != 0);
+    let found = quotient as f64 / 2.0_f64.powi(room.cast_signed());
+    Some(if (one < 0) == (other < 0) { found } else { -found })
+}
+
 /// A price for one item, or a moment, as part of a key: two are the same when their numbers are.
 #[derive(Debug, Clone, Copy)]
 pub struct Exact(pub f64);
@@ -120,7 +138,15 @@ impl Ord for Exact {
 
 #[cfg(test)]
 mod tests {
-    use super::{Exact, Field};
+    use super::{Exact, Field, divided};
+
+    /// The answers are Python's.
+    #[test]
+    fn a_quotient_is_rounded_once() {
+        assert_eq!(divided(9_007_199_254_740_993, 100), Some(90_071_992_547_409.94));
+        assert_eq!(divided(-9_223_372_036_854_775_807, 3), Some(-3_074_457_345_618_258_400.0));
+        assert_eq!((divided(1, 9_223_372_036_854_775_807), divided(7, 2), divided(7, 0)), (Some(1.084_202_172_485_504_4e-19), Some(3.5), None));
+    }
 
     #[test]
     fn a_text_comes_after_every_number_and_3_is_3() {

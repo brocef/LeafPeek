@@ -18,6 +18,7 @@ SIZES = {"1366 × 768": (1, 117), "1024 × 768": (118, 197), "1280 × 720": (198
          "2560 × 1440": (477, 575), "1024 × 768 full screen": (576, 655), "1280 × 720 full screen": (656, 725), "1366 × 768 full screen": (726, 819)}
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.parametrize("size", SIZES)
 def test_everything_is_read_at_every_size(size):
     first, last = SIZES[size]

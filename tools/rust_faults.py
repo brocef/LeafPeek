@@ -3,7 +3,8 @@
     python tools/rust_faults.py                          the packages reader, picture and helpers, whole (2,500 faults, 3 minutes on a Mac with 18 cores and --jobs 10)
     python tools/rust_faults.py status_bar scale:95      only these files, or this line of a file
     python tools/rust_faults.py cash_shop --book before-play    with the cases of rust/books/before-play.jsonl too, a book of single functions; more may be named
-    python tools/rust_faults.py --plugin debugger        the package of a plugin whose book `leafpeek-dev small-plugins` plays, instead of these three; the other options hold too
+    python tools/rust_faults.py --package tracker --book tracker    another package, planted alone, and asked with this book alone; no pictures are read then
+    python tools/rust_faults.py --package debugger --book debugger    the same for a plugin whose book `leafpeek-dev small-plugins` plays: its first line says "plugin ..."
     python tools/rust_faults.py gains rates --book helpers     files of the package helpers, which only their own book asks for
     python tools/rust_faults.py --jobs 10                so many faults tried side by side (6 without it)
 
@@ -729,7 +730,7 @@ def _write(path: Path, text: str) -> None:
     path.write_bytes(text.encode("latin-1"))
 
 
-def copied(folder: Path, packages: Iterable[str]) -> Path:
+def copied(folder: Path, packages: tuple[str, ...]) -> Path:
     """The Rust packages and what they are built from, in `folder`, with the lints that deny turned off."""
     shutil.copytree(ROOT / "rust", folder / "rust", ignore=lambda at, names: {"target", "books"} & set(names) if Path(at) == ROOT / "rust" else ())
     for name in NEEDED:
@@ -746,17 +747,21 @@ def copied(folder: Path, packages: Iterable[str]) -> Path:
     text = _read(main).replace("\r\n", "\n")
     if MAIN not in text:
         raise Failed(f"{main.name} of leafpeek-dev has another beginning of `main` than this tool knows")
-    _write(main, text.replace(MAIN, MAIN + SWITCH + "".join(f"    {package}::faults::switch_on(on);\n" for package in packages)) + BOUNDED)
+    switched = "".join(f"    {package}::faults::switch_on(on);\n" for package in packages)
+    _write(main, text.replace(MAIN, MAIN + SWITCH + switched) + BOUNDED)
+    dev = rust / "dev" / "Cargo.toml"
+    names = "".join(f"{package}.workspace = true\n" for package in packages if not re.search(rf"^{package}\b", _read(dev), re.MULTILINE))
+    _write(dev, _read(dev).replace("[dependencies]\n", "[dependencies]\n" + names, 1))
     return rust
 
 
-def cargo(rust: Path, packages: Iterable[str], faults: str, *, quick: bool) -> tuple[Path | None, list[dict]]:
+def cargo(rust: Path, faults: str, packages: tuple[str, ...], *, quick: bool) -> tuple[Path | None, list[dict]]:
     """Builds the program with this text as `faults.rs`: where it lies, or None and the compiler's errors. `quick`: the program is, and not its building."""
     for package in packages:
         _write(rust / package / "src" / "faults.rs", faults)
     how = {} if quick else {"CARGO_PROFILE_RELEASE_LTO": "off", "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "16"}
     env = {**os.environ, "CARGO_TARGET_DIR": str(rust / "target"), **how}
-    command = ["cargo", "build", "--release", "--locked", "-p", "leafpeek-dev", "--message-format=json"]
+    command = ["cargo", "build", "--release", "--locked" if packages == PACKAGES else "--offline", "-p", "leafpeek-dev", "--message-format=json"]
     done = subprocess.run(command, cwd=rust, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
     said = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
     if done.returncode == 0:
@@ -793,17 +798,17 @@ def blamed(error: dict, texts: dict[str, Rewritten]) -> set[int]:
     return set()
 
 
-def built(plan: Plan, rust: Path, packages: Iterable[str]) -> tuple[Path, Path, dict[int, str]]:
+def built(plan: Plan, rust: Path, packages: tuple[str, ...]) -> tuple[Path, Path, dict[int, str]]:
     """The program with all faults that can be planted, the one that tells which places are asked for, and the other faults, each with what the compiler says."""
     dropped: dict[int, str] = {}
     while True:
         texts = plan.rewritten(set(dropped))
         for name, text in texts.items():
             _write(rust / name, text.text + (MODULE if name.endswith("src/lib.rs") else ""))
-        telling, errors = cargo(rust, packages, TELLING, quick=False)
+        telling, errors = cargo(rust, TELLING, packages, quick=False)
         if telling:
             kept = Path(shutil.copy2(telling, rust / f"telling{telling.suffix}"))
-            program, errors = cargo(rust, packages, FAULTS, quick=True)
+            program, errors = cargo(rust, FAULTS, packages, quick=True)
             if program:
                 return program, kept, dropped
         before = len(dropped)
@@ -825,9 +830,22 @@ def _env(number: int) -> dict[str, str]:
 class Books:
     """What the program is asked. For each fault only the pictures that ask for its place are read, since the others cannot tell of it."""
 
-    def __init__(self, program: Path, telling: Path, folder: Path, jobs: int, more: list[str]) -> None:
+    def __init__(self, program: Path, telling: Path, folder: Path, jobs: int, more: list[str], *, alone: bool) -> None:
         self._program, self._telling, self._folder = program, telling, folder
         books = ROOT / "rust" / "books"
+        self._by_pictures: dict[int, list[str]] = {}
+        self._plays = "functions"  # the program's command for a book without pictures
+        if alone:
+            first, *_ = (books / f"{more[0]}.jsonl").read_text(encoding="utf-8").splitlines()
+            if json.loads(first)["book"].startswith("plugin "):
+                if len(more) > 1:
+                    raise Failed("a plugin's book is asked alone, since each of its lines is a change of the one before")
+                self._plays = "small-plugins"
+            self._functions = self._written("functions", [first, *(line for name in more for line in (books / f"{name}.jsonl").read_text(encoding="utf-8").splitlines()[1:])])
+            self._limits = {"functions": 600.0}
+            self._pass("functions", self._functions)
+            self._by_functions = self._told(self._command("functions", self._functions))
+            return
         # Unpacking the pictures is most of a run's work, so it is done once. Another file of the same pixels has another checksum, which is left out.
         unpacked = [str(program), "unpack", str(books / "made.jsonl"), "--pictures", str(ROOT), "--to", str(folder / "unpacked")]
         if (done := subprocess.run(unpacked, env=_env(0), capture_output=True, text=True, encoding="utf-8")).returncode:
@@ -845,17 +863,19 @@ class Books:
         self._limits = {"functions": 600.0, "books": 600.0}
         whole = self._written("whole", [self._first, *self._pictures])
         for book, file in (("functions", self._functions), ("books", whole)):
-            begun = time.monotonic()
-            if became := self._ask(book, file, 0):
-                raise Failed(f"with no fault switched on, the changed program does not pass the book \"{book}\": {became}")
-            self._limits[book] = 10 + 6 * (took := time.monotonic() - begun)
-            print(f"without a fault the book \"{book}\" passes, in {took:.2f} s", flush=True)
+            self._pass(book, file)
         self._by_functions = self._told(["functions", str(self._functions)])
-        self._by_pictures: dict[int, list[str]] = {}
         with ThreadPoolExecutor(jobs) as workers:
             for line, numbers in zip(self._pictures, workers.map(self._picture_told, range(len(self._pictures))), strict=True):
                 for number in numbers:
                     self._by_pictures.setdefault(number, []).append(line)
+
+    def _pass(self, book: str, file: Path) -> None:
+        begun = time.monotonic()
+        if became := self._ask(book, file, 0):
+            raise Failed(f"with no fault switched on, the changed program does not pass the book \"{book}\": {became}")
+        self._limits[book] = 10 + 6 * (took := time.monotonic() - begun)
+        print(f"without a fault the book \"{book}\" passes, in {took:.2f} s", flush=True)
 
     def _written(self, name: str, lines: list[str]) -> Path:
         file = self._folder / f"{name}.jsonl"
@@ -863,7 +883,7 @@ class Books:
         return file
 
     def _command(self, book: str, file: Path) -> list[str]:
-        return [book, str(file), "--first", *(["--pictures", str(self._folder / "unpacked")] if book == "books" else [])]
+        return [self._plays if book == "functions" else book, str(file), "--first", *(["--pictures", str(self._folder / "unpacked")] if book == "books" else [])]
 
     def _picture_told(self, number: int) -> set[int]:
         # A program of its own for each picture: what is worked out once and kept would else be put down to the first picture alone.
@@ -905,27 +925,9 @@ class Books:
         return "not noticed"
 
 
-class PluginBook(Books):
-    """The book of one plugin, which is played whole for each fault up to the first difference."""
-
-    def __init__(self, program: Path, telling: Path, plugin: str) -> None:
-        self._program, self._telling = program, telling
-        self._file = ROOT / "rust" / "books" / f"{plugin}.jsonl"
-        self._limits = {"small-plugins": 600.0}
-        begun = time.monotonic()
-        if became := self._ask("small-plugins", self._file, 0):
-            raise Failed(f"with no fault switched on, the changed program does not pass the plugin's book: {became}")
-        self._limits["small-plugins"] = 10 + 6 * (time.monotonic() - begun)
-        self._asked_for = self._told(self._command("small-plugins", self._file))
-
-    def became(self, number: int) -> str:
-        return (self._ask("small-plugins", self._file, number) or "not noticed") if number in self._asked_for else "never asked for"
-
-
-def run(places: list[str], jobs: int, more: list[str], plugin: str | None = None) -> None:
+def run(places: list[str], jobs: int, more: list[str], packages: tuple[str, ...]) -> None:
     start = time.monotonic()
-    packages = (plugin,) if plugin else PACKAGES
-    names = [path for package in packages for path in sorted((ROOT / "rust" / package / "src").rglob("*.rs")) if path.name != "tests.rs"]
+    names = [path for package in packages for path in sorted((ROOT / "rust" / package / "src").rglob("*.rs")) if path.name != "tests.rs"]  # no book runs what stands there
     plan = Plan({path.relative_to(ROOT / "rust").as_posix(): _read(path) for path in names}, places)
     for place in places:
         if not any(_wanted(fault.file, fault.line, [place]) for fault in plan.faults.values()):
@@ -942,7 +944,7 @@ def run(places: list[str], jobs: int, more: list[str], plugin: str | None = None
             reasons.setdefault(why, []).append(f"{fault.file}:{fault.line}:{fault.column} {fault.shown} -> {fault.to}")
         for why, where in reasons.items():
             print(f"dropped, the compiler says \"{why}\": {len(where)} ({'; '.join(where)})")
-        books = PluginBook(program, telling, plugin) if plugin else Books(program, telling, folder, jobs, more)
+        books = Books(program, telling, folder, jobs, more, alone=packages != PACKAGES)
         print(f"built and prepared; {time.monotonic() - start:.0f} s so far", flush=True)
         counts: Counter[tuple[str, str]] = Counter((plan.faults[number].kind, "dropped") for number in dropped)
         left = [fault for number, fault in plan.faults.items() if number not in dropped]
@@ -950,12 +952,12 @@ def run(places: list[str], jobs: int, more: list[str], plugin: str | None = None
             try:
                 for fault, became in zip(left, workers.map(books.became, [fault.number for fault in left]), strict=True):
                     counts[fault.kind, became] += 1
-                    if became not in ("functions", "books", "small-plugins"):
+                    if became not in ("functions", "books"):
                         print(f"{became}: {fault.place()}, {fault.kind}, {fault.shown} -> {fault.to} | {fault.text}", flush=True)
             except BaseException:  # Ctrl+C too: the faults that wait are not tried any more
                 workers.shutdown(wait=False, cancel_futures=True)
                 raise
-    columns = (*(("small-plugins",) if plugin else ("functions", "books")), "broke", "no end", "too much memory", "not noticed", "never asked for", "dropped")
+    columns = ("functions", "books", "broke", "no end", "too much memory", "not noticed", "never asked for", "dropped")
     print("\nHow many of each kind were noticed, by which book or since the program broke, and how many were not:")
     print("kind".ljust(12) + "".join(column.rjust(17) for column in columns))
     for kind in KINDS:
@@ -971,10 +973,12 @@ def main() -> int:
     parser.add_argument("places", nargs="*", help="a file's name without .rs, and a line after a colon if wanted")
     parser.add_argument("--jobs", type=int, default=6)
     parser.add_argument("--book", action="append", default=[], help="the name of another book of single functions, without .jsonl")
-    parser.add_argument("--plugin", help="a plugin's package, with the book of its name")
+    parser.add_argument("--package", action="append", default=[], help="plant in this package alone, in place of reader and picture; more may be named")
     given = parser.parse_args()
+    if given.package and not given.book:
+        parser.error("--package needs --book, the book that asks for that package")
     try:
-        run(given.places, given.jobs, given.book, given.plugin)
+        run(given.places, given.jobs, given.book, tuple(given.package) or PACKAGES)
     except (Failed, OSError, ValueError) as error:
         print(f"failed: {error}", file=sys.stderr)
         return 1

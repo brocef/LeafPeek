@@ -48,6 +48,33 @@ pub fn scalar(text: &str, tag: Tag) -> Done<Result<Item, &'static str>> {
     }))
 }
 
+/// Python refuses to read a longer number: `int` of so many digits.
+pub fn too_many_digits(digits: usize) -> Done<()> {
+    if digits <= MOST_DIGITS {
+        return Ok(());
+    }
+    let text = "Exceeds the limit (4300 digits) for integer string conversion: value has";
+    Err(Error::value(format!("{text} {digits} digits; use sys.set_int_max_str_digits() to increase the limit")))
+}
+
+/// The value of a text whose kind a word such as `!!int` names, so that it can be any text. A text for which Python stops with an error of its own
+/// (`!!bool maybe`, `!!int ""`) is refused like the others.
+pub fn named(text: &str, tag: Tag) -> Done<Item> {
+    let bare = || text.replace('_', "");
+    Ok(match tag {
+        Tag::Null => Item::Null,
+        Tag::Bool => match text.to_lowercase().as_str() {
+            "yes" | "true" | "on" => Item::Bool(true),
+            "no" | "false" | "off" => Item::Bool(false),
+            _ => return Err(Error::value(format!("{} is neither true nor false", repr_text(text)))),
+        },
+        Tag::Whole | Tag::Float if unsigned(&bare()).is_empty() => return Err(Error::value(format!("{} is no number", repr_text(text)))),
+        Tag::Whole => Item::Whole(whole(&bare())?),
+        Tag::Float => Item::Float(fraction(&bare().to_lowercase())?),
+        _ => Item::Text(text.to_string()),
+    })
+}
+
 fn unsigned(text: &str) -> &str {
     text.strip_prefix(['-', '+']).unwrap_or(text)
 }
@@ -100,35 +127,64 @@ fn is_whole(text: &str) -> bool {
 /// `construct_yaml_int`, of a text without `_`.
 fn whole(text: &str) -> Done<Whole> {
     let (negative, number) = (text.starts_with('-'), unsigned(text));
-    let (digits, radix) = if let Some(rest) = number.strip_prefix("0b") {
-        (rest, 2)
-    } else if let Some(rest) = number.strip_prefix("0x") {
-        (rest, 16)
-    } else if number.starts_with('0') {
-        (number, 8)
-    } else {
-        let first = number.split(':').next().unwrap_or_default();
-        if first.len() > MOST_DIGITS {
-            let text = "Exceeds the limit (4300 digits) for integer string conversion: value has";
-            return Err(Error::value(format!("{text} {} digits; use sys.set_int_max_str_digits() to increase the limit", first.len())));
+    if let Some(rest) = number.strip_prefix("0b") {
+        return digits_of(rest, 2, negative);
+    }
+    if let Some(rest) = number.strip_prefix("0x") {
+        return digits_of(rest, 16, negative);
+    }
+    if number.starts_with('0') && number != "0" {
+        return digits_of(number, 8, negative);
+    }
+    let mut parts = number.split(':');
+    let first = parts.next().unwrap_or_default();
+    if first.len() == number.len() {
+        return digits_of(number, 10, negative);
+    }
+    let (below, first) = plain_digits(first, 10)?;
+    let mut found = Large::of(first);
+    for part in parts {
+        let (below, digits) = plain_digits(part, 10)?;
+        if below || digits.len() > 9 {
+            return Err(Error::value(format!("{} is no number of sixtieths", repr_text(part)))); // Python adds such ones up as well
         }
-        if first.len() == number.len() {
-            return Ok(Whole::new(negative, number));
-        }
-        let mut found = Large::of(first);
-        for part in number.split(':').skip(1) {
-            found.add_digit(60, part.parse().unwrap_or_default());
-        }
-        return Ok(found.whole(negative));
-    };
-    if digits.is_empty() {
-        return Err(Error::value(format!("invalid literal for int() with base {radix}: ''")));
+        found.add_digit(60, digits.parse().unwrap_or_default());
+    }
+    Ok(found.whole(negative != below))
+}
+
+/// The number that Python's `int(text, radix)` gives, with the other sign when `negative`.
+fn digits_of(text: &str, radix: u32, negative: bool) -> Done<Whole> {
+    let (below, digits) = plain_digits(text, radix)?;
+    let negative = negative != below;
+    if radix == 10 {
+        return Ok(Whole::new(negative, digits));
     }
     let mut found = Large(Vec::new());
     for digit in digits.trim_start_matches('0').chars() {
         found.add_digit(u64::from(radix), digit.to_digit(radix).map(u64::from).unwrap_or_default());
     }
     Ok(found.whole(negative))
+}
+
+/// Whether the number is below zero, and its digits, as `int(text, radix)` reads them: with blanks around, a sign, and the radix's own mark in front.
+fn plain_digits(text: &str, radix: u32) -> Done<(bool, &str)> {
+    let number = text.trim_matches(python::is_space);
+    let (below, number) = (number.starts_with('-'), unsigned(number));
+    let marks = match radix {
+        2 => ["0b", "0B"],
+        8 => ["0o", "0O"],
+        16 => ["0x", "0X"],
+        _ => ["", ""],
+    };
+    let digits = marks.iter().find_map(|mark| number.strip_prefix(mark)).unwrap_or(number);
+    if digits.is_empty() || !all(digits, |letter| letter.is_digit(radix)) {
+        return Err(Error::value(format!("invalid literal for int() with base {radix}: {}", repr_text(text))));
+    }
+    if radix == 10 {
+        too_many_digits(digits.len())?;
+    }
+    Ok((below, digits))
 }
 
 /// A whole number in pieces of nine digits, the lowest first. Once it has more digits than Python writes out, it grows no more: only that is asked of
@@ -170,9 +226,10 @@ fn fraction(text: &str) -> Done<f64> {
         ".inf" => f64::INFINITY,
         ".nan" => return Ok(f64::NAN),
         _ => {
+            let part = |part: &str| part.trim_matches(python::is_space).parse().map_err(|_| Error::value(format!("could not convert string to float: {}", repr_text(part))));
+            let parts: Vec<f64> = number.split(':').map(part).collect::<Done<_>>()?;
             let (mut sum, mut base) = (0.0, 1.0);
-            for part in number.rsplit(':') {
-                let part: f64 = part.parse().map_err(|_| Error::value(format!("could not convert string to float: {}", repr_text(part))))?;
+            for part in parts.iter().rev() {
                 if base > f64::MAX {
                     return Err(Error::value("int too large to convert to float"));
                 }

@@ -177,6 +177,7 @@ def real(recording, number):
     return pictures.read(file)
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.parametrize("recording, number, is_book", [
     ("login-channel-2026-12-25", 1, True), ("login-channel-2026-12-25", 60, True), ("login-channel-2026-12-25", 117, True), ("login-channel-2026-12-25", 123, False),
     ("auto-new-level-digit-20261216-130102", 1, True), ("auto-new-level-digit-20261216-130102", 21, False),
@@ -189,6 +190,7 @@ def test_the_real_screens(recording, number, is_book):
         assert (before_play.book_at(sent) is not None) is is_book
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 def test_the_real_screens_enlarged_to_2560_by_1440():
     """No picture of the book at that size is on the Mac; the 69 that the places were measured in are on the owner's Windows PC."""
     assert before_play.book_at(large(real("login-channel-2026-12-25", 60))) is not None

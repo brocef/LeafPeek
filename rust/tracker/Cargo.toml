@@ -8,3 +8,9 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[dependencies]
+files.workspace = true
+helpers.workspace = true
+plugin.workspace = true
+reader.workspace = true
+types.workspace = true

@@ -76,6 +76,9 @@ impl Files for Refusing {
     fn about(&self, path: &Path) -> io::Result<About> {
         self.files.about(path)
     }
+    fn sync(&self, path: &Path) -> io::Result<()> {
+        self.files.sync(path)
+    }
 }
 
 #[test]

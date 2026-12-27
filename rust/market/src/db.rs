@@ -125,6 +125,14 @@ impl Line<'_> {
         })
     }
 
+    /// The same, where a text that is no valid one is given with signs in place of what cannot be read.
+    pub fn whatever(&self, at: usize) -> Answer<Field> {
+        Ok(match self.raw(at)? {
+            ValueRef::Text(bytes) => Field::Text(String::from_utf8_lossy(bytes).into_owned()),
+            _ => self.field(at)?,
+        })
+    }
+
     pub fn text(&self, at: usize) -> Answer<Option<String>> {
         match self.field(at)? {
             Field::Null => Ok(None),
@@ -215,6 +223,11 @@ impl Db {
         // The SQLite that rusqlite builds checks references between tables, which Python's does not.
         db.run("pragma foreign_keys = off")?;
         Ok(db)
+    }
+
+    #[cfg(feature = "proof")]
+    pub fn connection(&self) -> &Connection {
+        &self.0
     }
 
     /// The bytes of the whole database, as its file would have them.
