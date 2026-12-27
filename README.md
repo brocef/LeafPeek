@@ -16,8 +16,9 @@ It is an unofficial fan project, not made or endorsed by Nexon ([Disclaimer](#di
 - **Or in your own browser.** At https://leafpeek.app, [the official web app](official-web-app/README.md), there is nothing to
   install. It is in an early state, and asks you to sign in with Discord. LeafPeek itself runs inside the page, compiled to
   WebAssembly, a form of program that browsers can run. No picture of the game is sent to the site, and nothing that is read
-  from it, except the details that go along when you report a problem, and a picture if you add one to that report.
-- **What that site does keep:** who you are at Discord, your sign-ins and your reports. The companies that run it for
+  from it, except the details that go along when you report a problem, and a picture if you add one to that report. If you join
+  a party there, the party gets the name you choose and how many of the quest's items you hold.
+- **What that site does keep:** who you are at Discord, your sign-ins, your reports, and your party while it goes on. The companies that run it for
   LeafPeek log the requests that reach them. An AI assistant from Anthropic may read the problems that you report.
 
 <details>
@@ -48,8 +49,8 @@ LeafPeek what is read, what is kept, where, and who can see it.
 ## Features
 
 - **Shows what it reads** on a web page, and with `--overlay` on top of the game.
-- **Four plugins:** the Progression Tracker counts EXP, mesos and items, the Market Analyzer records prices in player shops, and
-  two more are off until you turn them on: the Debugger shows everything that is read, and Party Quester counts a party quest's items.
+- **Four plugins:** the Progression Tracker counts EXP, mesos and items, the Market Analyzer records prices in player shops,
+  and Party Quester counts a party quest's items. The Debugger shows everything that is read, and is off until you turn it on.
 - **Recordings** without loss, of which you keep only the parts you need.
 
 <p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/docs/screenshots/overlay.png" alt="LeafPeek's overlay on the game, with a player's shop open. Beside each of the shop's six rows a label says how far the price is from what the item sold for, such as -20% in green or +25% in red, with the price and the market value; the last one has a dash, since nothing is known of that item. At the left are the cards of the Market Analyzer and the Progression Tracker, and at the top the buttons of the overlay. Players' names, shop titles and chat are covered with black." width="800"></p>
@@ -330,7 +331,7 @@ Four plugins come with LeafPeek.
 - **Market Analyzer:** records what player shops sell and for how much. Beside a row of another player's shop it shows how far
   the price is from what the item sold for, green for a good deal and red for a bad one.
 - **Party Quester:** in the stages of a party quest that ask for items, shows how many of them you hold and how old that number is.
-  It is not finished, so it is off until you turn it on.
+  At https://leafpeek.app up to 4 players of a party see each other's numbers. It has not been tried in play yet.
 
 [docs/bundled-plugins.md](docs/bundled-plugins.md) explains what the last three show, and what to do for it.
 

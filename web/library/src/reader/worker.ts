@@ -37,6 +37,7 @@ interface InPython {
   showable(): string;
   begin(): string;
   send(message: string): string;
+  hand(plugin: string, data: string): boolean;
   close(): void;
 }
 
@@ -213,6 +214,7 @@ function coreOf(python: Python, checking: boolean): Core {
     },
     begin: () => steps(reader.begin()),
     send: (message) => JSON.parse(reader.send(JSON.stringify(message))),
+    hand: (plugin, data) => reader.hand(plugin, data),
     close: () => reader.close(),
   };
 }
@@ -226,6 +228,7 @@ page.onmessage = ({ data }) => {
   else if (data.type === "take") take();
   else if (data.type === "finish") void finish();
   else if (data.type === "send") reading.send(data.ask, data.message);
+  else if (data.type === "hand") reading.hand(data.plugin, data.data);
   else if (data.type === "picture") reading.picture(data.ask, data.seconds);
   else if (data.type === "no_picture") reading.noPicture(data.ask);
   else reading.setHidden(data.hidden);

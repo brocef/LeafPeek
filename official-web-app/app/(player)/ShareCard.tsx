@@ -52,7 +52,8 @@ export function LeaveCard({ sharing, leaving, handsOver }: { sharing: Sharing; l
   );
 }
 
-export function ShareCard({ sharing, state }: { sharing: Sharing; state: SharingState }) {
+/** @param stop ends the share at the player's press, in the check and while LeafPeek waits for another tab */
+export function ShareCard({ sharing, state, stop }: { sharing: Sharing; state: SharingState; stop: () => void }) {
   const { stage, cannot, elsewhere, choosing, trouble } = state;
   const share = () => void sharing.share();
   if (state.leaving) return null;
@@ -73,7 +74,7 @@ export function ShareCard({ sharing, state }: { sharing: Sharing; state: Sharing
     return (
       <div className="site-share">
         {state.waitsFor === "the player" ? <Alert text={NO_ANSWER} /> : <p className="lp-card-text" role="status">{WAITS_FOR_THE_SAVE}</p>}
-        <div className="site-buttons"><button type="button" className="lp-button" onClick={() => sharing.stop()}>{STOP}</button></div>
+        <div className="site-buttons"><button type="button" className="lp-button" onClick={stop}>{STOP}</button></div>
       </div>
     );
   }
@@ -91,7 +92,7 @@ export function ShareCard({ sharing, state }: { sharing: Sharing; state: Sharing
         <div className="site-buttons">
           <button type="button" className="lp-button" disabled={!state.canBegin} onClick={() => sharing.begin()}>{START}</button>
           <button type="button" className="lp-button" disabled={choosing} onClick={share}>{ANOTHER_WINDOW}</button>
-          <button type="button" className="lp-button" onClick={() => sharing.stop()}>{STOP}</button>
+          <button type="button" className="lp-button" onClick={stop}>{STOP}</button>
         </div>
       </div>
     );

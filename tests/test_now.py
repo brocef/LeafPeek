@@ -596,7 +596,7 @@ def test_the_host_refuses_a_mark_that_is_wrong_and_never_quotes_it(wrong):
 def test_the_view_has_it_while_pictures_come_and_names_only_plugins_that_run(monkeypatch, tmp_path):
     host, view = with_quests(monkeypatch, tmp_path)
     first, second, *others = [one for one in host._plugins.all if one.on]
-    assert [one.manifest.name for one in host._plugins.all if not one.on] == ["party_quester"]  # off until it is turned on
+    assert all(one.on for one in host._plugins.all)
     second.on = False
     host._now.entries, asked = lambda telling: asked.append(telling) or [], []
     assert host.view()["now"] == [] and asked[0].keys() == {one.manifest.name for one in (first, *others)}

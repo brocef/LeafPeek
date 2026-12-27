@@ -1,5 +1,5 @@
 import { Table, type Given, type Text } from "../Agreement.tsx";
-import { InYourBrowser, NOTHING_SENT } from "./shared.tsx";
+import { InYourBrowser, NOTHING_SENT, PARTY_ASKED, PARTY_ASKED_GOES, PARTY_GOES, PARTY_ITSELF, PARTY_TAKES } from "./shared.tsx";
 
 // The Privacy Policy of the official site: the whole text, so that another wording goes in here alone. What is said must be true for the code that goes online with it, and for what
 // Vercel and Supabase keep (docs/design.md, "The Privacy Policy"). The tests kept.test.ts fail when something more is kept; whoever changes this text for that sets the day too.
@@ -54,6 +54,16 @@ export const privacy = ({ contact, dataHere }: Given): Text => ({
             <>the report is dealt with, after 28 days at the most, or you delete it or your account. If the site stands still for longer, it goes as soon as the site runs again. A copy that we saved to look at it goes
               when we next look at the reports. The AI assistant&apos;s record on our computer can hold it for longer: see &quot;How to delete it&quot;</>,
           ],
+          [
+            <>If you make or join a party on Party Quester&apos;s page: {PARTY_TAKES}. With them we keep {PARTY_ITSELF}</>,
+            <>To show them to your party</>,
+            <>{PARTY_GOES}</>,
+          ],
+          [
+            <>How often {PARTY_ASKED}</>,
+            <>To share out what this free site can do. For that we also count the requests of all players together, by the day, with nothing of you</>,
+            <>{PARTY_ASKED_GOES}</>,
+          ],
         ]} />
         <ul>
           <li><b>If you only delete the cookies,</b> or sign out while the sign-in is not answering, our entry for that browser stays. &quot;Sign out everywhere&quot; in your profile removes all of them.</li>
@@ -68,7 +78,9 @@ export const privacy = ({ contact, dataHere }: Given): Text => ({
         <ul>
           <li><b>Mostly in the USA.</b> Two companies run the site for us. <a href="https://supabase.com">Supabase</a> keeps the accounts and what you send us, in Oregon. Our program runs at <a href="https://vercel.com">Vercel</a>,
             in Oregon too. Your requests reach it through one of Vercel&apos;s computers near you, which can be in another country.</li>
-          <li><b>Whoever runs LeafPeek</b> can see all of the above. No other player can.</li>
+          <li><b>Whoever runs LeafPeek</b> can see all of the above. No other player can, but for your party.</li>
+          <li><b>Your party,</b> if you make or join one, sees the name you chose for it and how many of the quest&apos;s items you hold, with how old each number is, whether you typed it, and whether it can be more, until you leave, your page
+            is silent for 15 minutes, or the party ends. After that a member&apos;s page can still show them until it asks us again, as a rule within a minute, and at the latest when the party&apos;s 90 minutes are over. Whoever has the party&apos;s code can come in, up to 4 players, until its maker closes joining.</li>
           <li><b>Discord</b> learns that you sign in to LeafPeek, and when. A message there can also tell us that something new was sent to us: how many problems and ideas, and nothing of who sent them or what they
             say.</li>
           <li><b>An AI assistant from Anthropic</b> may read the problems that you report, to help us find the fault. It gets your words, the details that went with them, the picture if you added one, when you sent them, and the
@@ -86,7 +98,7 @@ export const privacy = ({ contact, dataHere }: Given): Text => ({
           <li>Both companies write down the requests that reach them: the time, the page, the internet address and the kind of browser. Vercel also works out your country and your internet provider from the
             address.</li>
           <li>When you sign in or out, and about once an hour while you use LeafPeek, Supabase writes down your account&apos;s number and your Discord username.</li>
-          <li>An open page asks our site every few minutes whether you are still signed in. So the logs also show when you had LeafPeek open, and Supabase can write
+          <li>An open page asks our site every few minutes whether you are still signed in, and every 15 seconds to a minute while you are in a party. So the logs also show when you had LeafPeek open, and Supabase can write
             down your account&apos;s number each time.</li>
           <li>We can look at these logs for about a day. We use them only to find faults and to stop attacks.</li>
           <li>Vercel and Supabase may keep some of it longer for themselves. We do not know how long. <a href="https://vercel.com/legal/privacy-policy">Vercel&apos;s own notice</a> says a little about it.</li>
@@ -107,6 +119,10 @@ export const privacy = ({ contact, dataHere }: Given): Text => ({
           <li><b>Only what is in this browser:</b> the button above, under &quot;In your browser&quot;, also without signing in. It takes what LeafPeek keeps of every player there, and the overlay&apos;s key. For yours alone, and the key: Profile &gt; &quot;Delete my data in
             this browser, and sign out&quot;. The cookies go when you sign out, but for one with a random number that names nobody, and those of a sign-in that you
             cancelled at Discord.</li>
+          <li><b>What your party gets:</b> press &quot;Leave the party&quot;, and it goes from the site at once. The button stands at the top of every page that has LeafPeek&apos;s side bar, in the tab where you read the game, and in each other tab that you load
+            while you are in a party, unless our database does not answer just then. &quot;Stop sharing&quot; on LeafPeek&apos;s page, signing out and deleting your account do the same.</li>
+          <li><b>These do not leave the party:</b> the browser&apos;s own button to stop sharing, and closing the page. The same holds for &quot;Leave the party&quot;, &quot;Stop sharing&quot; and signing out when our database or the sign-in does not answer. Then you are out
+            once your page has been silent for 15 minutes, and what your party got goes about an hour after that.</li>
           <li><b>Only the overlay&apos;s key:</b> &quot;Overlay on the game&quot;, at the foot of the side bar &gt; &quot;Forget the overlay&quot;. LeafPeek on your computer keeps its own.</li>
           <li><b>At Discord:</b> User Settings &gt; Authorized Apps, and take LeafPeek away. We cannot do that for you.</li>
           <li><b>Copies:</b> we make no backups ourselves. If Supabase pauses our database, it keeps a backup. If a backup is ever put back, an account that you had deleted can be there again. Then sign in and delete it once more, or write

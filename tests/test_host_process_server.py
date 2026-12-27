@@ -548,7 +548,7 @@ def test_letters_chosen_by_hand_win_over_the_browser(tmp_path):
 
 # Checking, and Start (`S`), with a real process.
 
-OWN = ("debugger", "market_analyzer", "progression_tracker")
+OWN = ("debugger", "market_analyzer", "party_quester", "progression_tracker")
 RECORDS = """
 from leafpeek.plugin import Button, Plugin, Row
 plugin, seen, levels = Plugin(), [], []

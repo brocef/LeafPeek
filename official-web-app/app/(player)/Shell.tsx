@@ -7,6 +7,7 @@ import { OverlayLink } from "@leafpeek/web/overlay";
 import { BrowserReader, heldElsewhere, keptParts, onTaken, whenFree } from "@leafpeek/web/reader";
 import { chooseWindow, missing } from "@leafpeek/web/share";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { PLUGIN } from "../../shared/party.ts";
 import { codes } from "../overlay-code.ts";
 import { tellTabs } from "../tabs.ts";
 import { deletePart } from "./delete-part.ts";
@@ -20,6 +21,8 @@ import { forgetKey, keepKey, keptKey, onKeyChanged } from "./overlay-key.ts";
 import { stripSays, TO_THE_OVERLAY } from "./overlay-words.ts";
 import { OverlayPage } from "./OverlayPage.tsx";
 import { FEEDBACK, OVERLAY, pageAt, PROFILE } from "./pages.ts";
+import { hasParty, PartyCard, PartyStrip } from "./Party.tsx";
+import { PartySharing } from "./party.ts";
 import { tellTaken } from "./picture-sound.ts";
 import { Profile, type Account } from "./Profile.tsx";
 import { ReportPicture } from "./report-picture.ts";
@@ -55,9 +58,11 @@ type ShellProps = Account & {
   reader: string | null;
   /** LeafPeek's version in it, for the logo. */
   leafpeek: string | null;
+  /** In how many seconds the player's party is over; null for none, or when the database did not say. */
+  partyEndsIn: number | null;
 };
 
-export function Shell({ name, signedInWith, account, part, signOutFailed, official, version, reader, leafpeek }: ShellProps) {
+export function Shell({ name, signedInWith, account, part, signOutFailed, official, version, reader, leafpeek, partyEndsIn }: ShellProps) {
   const hash = useSyncExternalStore(onHashChange, () => location.hash, () => null); // null on the server, which never learns it
   const page = hash === null ? null : pageAt(hash);
   const [sites, setSites] = useState(version); // the site's version, as the last news named it
@@ -67,6 +72,8 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, offici
   }));
   const [overlay] = useState(() => new Overlay({ sharing, codes, key: { kept: keptKey, keep: keepKey, forget: forgetKey, onChanged: onKeyChanged }, make: (options) => new OverlayLink(options) }));
   const overlayNow = useSyncExternalStore(overlay.subscribe, overlay.current, overlay.current);
+  const [party] = useState(() => new PartySharing({ sharing, account, endsIn: partyEndsIn }));
+  const partyNow = useSyncExternalStore(party.subscribe, party.current, party.current);
   const [feedback] = useState(() => new Feedback(account, new ReportPicture({ sharing: sharing.isShared, takePicture: sharing.picture, tellTaken })));
   const feedbackState = useSyncExternalStore(feedback.subscribe, feedback.current, feedback.current);
   const [goTo] = useState(() => leavingFor(() => sharing.leave(), (to) => sendTo(to, account)));
@@ -82,6 +89,7 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, offici
 
   useEffect(() => sharing.watch(), [sharing]);
   useEffect(() => overlay.watch(), [overlay]);
+  useEffect(() => party.watch(), [party]);
   // The sign-in page leads on to `/` when somebody is signed in, so the page of another account is reached that way too.
   // While an account is being deleted nobody follows them: the news that nobody is signed in would send the page away in the middle.
   useEffect(() => (deletes ? undefined : followNews({ account, leave: () => deleting.leave(), versionIs: setSites, cover: (is) => { if (is) feedback.drop(); cover(is); }, asks: () => mustBeSeen(sharing.current()) })), [account, deleting, deletes, feedback, sharing]);
@@ -113,10 +121,20 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, offici
       <a href={OVERLAY} className="site-foot-link" aria-current={page === "overlay" ? "page" : undefined}>{TO_THE_OVERLAY}</a>
     </>
   );
+  const reads = stage === "reading" || stage === "ended";
+  const stop = () => { void party.leave(); sharing.stop(); }; // each "Stop sharing" of ours leaves the party. The browser's own button only ends the share
+  const top = deletes && elsewhere ? <section className="site-strip" aria-label="Deleting"><Doing deleting={deleting} state={deletingState} account={account} /></section>
+    : leaving ? <LeaveCard sharing={sharing} leaving={leaving} handsOver={state.handsOver} /> : reads || (!deletes && hasParty(partyNow)) ? (
+      <div className="site-strips">
+        {reads && <ShareStrip sharing={sharing} state={state} overlay={page === "overlay" || stage !== "reading" ? null : stripSays(overlayNow)} stop={stop} />}
+        {!deletes && hasParty(partyNow) && <PartyStrip sharing={party} state={partyNow} />}
+        {stage === "reading" && page !== null && typeof page === "object" && page.page === "plugin" && page.name === PLUGIN && <PartyCard sharing={party} state={partyNow} />}
+      </div>
+    ) : undefined;
   return (
     <App connection={sharing.connection} look={LOOK} route={typeof page === "string" ? null : page} go={(route) => { location.hash = hashFromRoute(route); }} foot={foot} version={leafpeek}
-      notices={sites === version ? undefined : NEW_VERSION} says={sideBarSays(state)} howToShare={deletes ? undefined : <ShareCard sharing={sharing} state={state} />}
-      top={deletes && elsewhere ? <section className="site-strip" aria-label="Deleting"><Doing deleting={deleting} state={deletingState} account={account} /></section> : leaving ? <LeaveCard sharing={sharing} leaving={leaving} handsOver={state.handsOver} /> : stage === "reading" || stage === "ended" ? <ShareStrip sharing={sharing} state={state} overlay={page === "overlay" || stage !== "reading" ? null : stripSays(overlayNow)} /> : undefined}>
+      notices={sites === version ? undefined : NEW_VERSION} says={sideBarSays(state)} howToShare={deletes ? undefined : <ShareCard sharing={sharing} state={state} stop={stop} />}
+      top={top}>
       {writes && <FeedbackPage feedback={feedback} state={feedbackState} part={part} />}
       {page === "overlay" && <OverlayPage overlay={overlay} now={overlayNow} sharing={state} />}
       {page === "profile" && <Profile name={name} signedInWith={signedInWith} account={account} failed={failed} endsReading={leaving !== null || (stage !== "before" && stage !== "loading")} signOut={(to) => deleting.signOut(to)}

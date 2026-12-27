@@ -18,7 +18,7 @@ from leafpeek.host.driven import DrivenHost
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import Row, Visit
 
-NAMES = ["debugger", "market_analyzer", "progression_tracker"]  # the plugins that are on
+NAMES = ["debugger", "market_analyzer", "party_quester", "progression_tracker"]  # the plugins that are on
 
 
 def plugin(host, name):

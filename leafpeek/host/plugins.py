@@ -760,6 +760,11 @@ class Running:
         """A display asks for the page of a paged table that starts at `offset`."""
         self._pass({"type": "page", "id": id, "offset": offset})
 
+    def hand(self, data: Any) -> bool:
+        """What a page hands the plugin to show. Says whether it runs; one that does not never gets it."""
+        self._pass({"type": "handed", "data": data})
+        return self._process is not None
+
     def _pass(self, message: dict[str, Any]) -> None:
         process = self._process  # another thread may end it meanwhile
         if process and process.waiting < MOST_CLICKS:  # otherwise the goodbye would come too late

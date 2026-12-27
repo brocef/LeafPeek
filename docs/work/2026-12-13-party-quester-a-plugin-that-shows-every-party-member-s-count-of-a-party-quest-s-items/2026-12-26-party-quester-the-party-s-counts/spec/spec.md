@@ -1,6 +1,6 @@
 # Spec: Party Quester, the party's counts
 
-Revised on 2026-12-26 after three reviews. Paths beginning with `app/`, `shared/` or `docs/design.md` "of the site" are in `official-web-app/`. It rests on part A, and players get both together.
+Revised on 2026-12-26 after three reviews, and corrected while building ("What building changed"). Paths beginning with `app/`, `shared/` or `docs/design.md` "of the site" are in `official-web-app/`. It rests on part A, and players get both together.
 
 ## Capability changes
 
@@ -10,7 +10,7 @@ Revised on 2026-12-26 after three reviews. Paths beginning with `app/`, `shared/
 
 ## Problem
 
-Each member knows only their own count. The site has no way from one player to another: nothing that is read reaches the server but with a problem report (`docs/design.md` of the site, "What it may do"), and no player sees anything of another (`app/privacy/Notice.tsx:96`).
+Each member knows only their own count. The site has no way from one player to another: nothing that is read reaches the server but with a problem report (`docs/design.md` of the site, "What it may do"), and no player sees anything of another (`app/privacy/official.tsx`, "Where, and who can see it").
 
 ## Goals
 
@@ -24,7 +24,7 @@ Each member knows only their own count. The site has no way from one player to a
 
 - Anything of a member but name, count, the count's age, and whether it can be more.
 - **A total of the Coupons, and how many are needed.** Each member needs a different number of Coupons, so a total says nothing.
-- Taking part from `leafpeek run`. It shows the player's own count, and says: `The party's counts are on leafpeek.app, which passes them between players.`
+- Taking part from `leafpeek run`. It shows the player's own count, and says on its page: `The party's counts are on leafpeek.app, which passes them between players.`
 - Removing a member, or opening a closed party again. The others make a new one.
 - A count of wrong codes, a limit on parties at a time, and a shortest time between requests: "Requests and cost" has limits that do their work.
 - From browser to browser, or one member's LeafPeek that the others open: both show members' internet addresses to each other.
@@ -65,15 +65,15 @@ While the player is in a party and the page reads the game, the page asks every 
 - **The answer** holds each member's name, those same numbers with their age and mark, whether joining is open, and when the party ends.
 - **The code** goes to the server at joining alone, in the request's body.
 - **Not sent:** level, HP, map, the world, the inventory's other items, how many are needed, any picture.
-- **Leave,** a button always in sight, deletes the member's row at once. Signing out and "Stop sharing" leave too.
+- **Leave,** a button always in sight, deletes the member's row at once. Signing out and "Stop sharing" leave too: the first on the server, since the page is gone by then, the second by a request of the page.
 - **A share that ends by itself,** as when the game is closed, does not leave. The page asks no more, and after 15 minutes the member is out.
 - **The time for asking** comes from the reader's looks at the game, since a browser slows the clock of a tab behind the game. To be tried in Chrome.
-- **It lies in the page's memory alone.** A page loaded anew asks once, at Start, whether the account is in a party.
+- **It lies in the page's memory alone.** A page loaded anew asks once, at Start, whether the account is in a party, and sends no number with that. It gets the party but not its code, and says so. Before that it knows from the site, which drew it, whether there is a party, and offers to leave it.
 
 ### From the page to the card and back
 
 - **From the plugin to the page:** Party Quester's `data`, which the page already gets with each view, as part A's section "What part B gets" says: for each item the number, its age in seconds, `read` or `typed`, and `at_least`.
-- **From the page to the plugin:** the library gets one general thing. A page that runs LeafPeek's reader can hand a plugin a small piece of data to show (at most 4,000 bytes). The page hands over the party, with ages in seconds, and the plugin draws the card, also on the overlay. Nothing in the library names the site.
+- **From the page to the plugin:** the library gets one general thing, `reader.hand(plugin, data)`, which the plugin gets with `@plugin.on_handed`. A page that runs LeafPeek's reader can hand a plugin a small piece of data to show (at most 4,000 bytes). The page hands over the party, with ages in seconds, and the plugin draws the card, also on the overlay. Nothing in the library names the site.
 - **What is handed over lies in memory alone.** Neither the library nor the plugin writes it into a log, a setting, a session or a file, and it goes with no problem report.
 
 ### What the site keeps
@@ -99,7 +99,7 @@ Tables like the others: closed to Supabase's web access, and a deleted account t
 
 ### What the player sees
 
-On the card, in the stage's maps:
+On the page stands one table with a column for each item. On the card, in the stage's maps, each item that the stage asks for has a table of its own, with the total below it and names cut after 12 letters:
 
 | Member | Glowing Dust |
 |---|---|
@@ -111,7 +111,8 @@ On the card, in the stage's maps:
 
 - **The total stands plain** only when each member has a number that is at most 60 seconds old and none has the mark `at_least`. Else it says `not all of it new`, `at least`, or who has no number.
 - **Dust that is handed over can count twice** until both have looked at their inventory again.
-- **Kerning City:** the same, with a column each for Coupon and Pass. Only the Passes have a total.
+- **Kerning City:** the same for Coupon and for Pass. Only the Passes have a total.
+- **Party Quester is on at first** from this part on. Nothing more is read for it, since the Progression Tracker needs the same windows.
 - **Whoever plays with the game at its normal size** gets no card from a browser: neither map nor inventory reads there (`docs/compatibility.md:244`). The status bar does, so they can share and join. They see the party on the page, and type their numbers for all three items. The page says why, in the words that are there (`NORMAL_SIZE`, `sharing-words.ts:122`).
 
 | When | The page says, and the card in short |
@@ -119,6 +120,7 @@ On the card, in the stage's maps:
 | Wrong code, party ended or closed | `No party can be joined with this code. Check it, or ask for a new one` |
 | Full | `This party is full: it has 4 players` |
 | The party is over | `This party is over. Make a new one for the next run` |
+| Left, or joined another party, on another page | `You are not in this party any more: you left it, or joined another one, on another page` |
 | Out after 15 minutes | `You were taken out, since your page was silent for 15 minutes. Join again with the code, or ask for a new party` |
 | The share ended by itself | `Your party gets no new numbers. Share again within 15 minutes, or you are taken out` |
 | Requests stay without an answer for 45 seconds | `The party does not answer`, and the numbers go on getting older |
@@ -131,7 +133,7 @@ After a 429 the page asks no more until the player presses a button.
 
 ### Who may take part
 
-An account that is asked to agree to the terms and has not done so gets 403 from each of these addresses but "Leave", by the same check as the reports (`app/feedback/answer.ts`, on the branch `site-terms`). The page then says why.
+An account that is asked to agree to the terms and has not done so gets 403 from each of these addresses but "Leave", by the same check as the reports (`app/feedback/answer.ts`). The page then says why.
 
 **Privacy Mode** is planned and not built: nothing that plugins read will go to the server. With it on, Make and Join will be off, with that reason. Whichever is built second adds this.
 
@@ -151,9 +153,9 @@ An account that is asked to agree to the terms and has not done so gets 403 from
 | The same when each request takes 1.5 seconds | 21 GB-hours (6 %) | 125 GB-hours (35 %) | 41 % |
 
 - **The rest of the site** is guessed from 20 players with a page open for 3 hours a day, which asks every 5 minutes.
-- **A request of a party gives up after 1.5 seconds** and answers 503, since the 10 seconds that other pages wait would use up the memory when the database is slow. Only the renewal of a sign-in, once an hour, may take longer.
-- **Requests are counted, not parties:** each one of a signed-in account to these addresses, refused ones too, by the day. The sum of 30 days counts.
-- **Many at the same moment:** one statement of the database both checks the limit and adds one, for the account and for the site, and what it added stays when the request is then refused. Reading first and adding later would let all of them through.
+- **A request of a party gives up after 1.5 seconds** and answers 503, since the 10 seconds that other pages wait would use up the memory when the database is slow. The renewal of a sign-in in `proxy.ts`, once an hour, has the same limit there.
+- **Requests are counted, not parties:** each one of a signed-in account to these addresses, refused ones too, by the day. Only the 403 of an account that has to agree first is not counted, and leaves no row. The sum of 30 days counts.
+- **Many at the same moment:** one statement of the database both checks the limit and adds one, for the account and for the site, and what it added stays when the request is then refused. When the site has none left, the account's own count still goes up. Reading first and adding later would let all of them through.
 - **Joining locks the party's row first,** and only then counts its members. Else two who join at the same moment could both become the 4th.
 - **From 135,000 on no new party is made,** so that those going on can end. At 150,000 every address of the feature but "Leave" answers 429. No other address of the site looks at the budget.
 - **An account has 1,000 requests a day,** which is 4 hours in a party. So one account can use at most 20 % of the budget, also by making and leaving. What it sends beyond that is refused and not counted, else it could close the feature for all.
@@ -169,18 +171,36 @@ Sources, read on 2026-12-26: [Vercel's Hobby plan](https://vercel.com/docs/plans
 
 | Where | Today | Becomes |
 |---|---|---|
-| `app/privacy/Notice.tsx:16`, `NOTHING_SENT` (on `site-terms`: `app/privacy/shared.tsx`) | "Nothing that is read from it is sent either, unless you report a problem." | also: unless you join a party; then the name you chose and how many of the quest's items you hold |
-| the same notice, "What we keep about your account" | – | two new rows. Name, numbers and times: to show them to your party; until you leave, or about an hour after the party ended (90 minutes at most), with the exception for a site that stands still. How often you asked today: to share the site fairly; until about an hour after the day is over |
-| the notice for copies (`Copy` there; on `site-terms`: `app/privacy/Copy.tsx`), "For your account it keeps" | | the same two |
+| `app/privacy/shared.tsx`, `NOTHING_SENT` | "Nothing that is read from it is sent either, unless you report a problem." | also: unless you join a party; then the name you chose and how many of the quest's items you hold |
+| `app/privacy/official.tsx`, "What we keep about your account" | – | two new rows. Name, numbers and times: to show them to your party; until you leave, or about an hour after the party ended (90 minutes at most), with the exception for a site that stands still. How often you asked today: to share the site fairly; until about an hour after the day is over |
+| the notice for copies (`app/privacy/Copy.tsx`), "For your account it keeps" | | the same two |
 | `app/(player)/sharing-words.ts:7`, and `test/browser/share.test.ts:24` | "The site gets nothing of what is read, unless you report a problem." | or join a party |
 | the repository's `README.md:18` and `:20`, and the site's `README.md:17` | nothing that is read is sent, but with a problem; what the site keeps | also what a party gets |
-| `Notice.tsx:96` | "No other player can." | but for your party, which sees the name and the numbers |
-| the same notice, "Logs": "every few minutes" | | every 15 seconds while you are in a party |
+| `app/privacy/official.tsx`, "Where, and who can see it" | "No other player can." | but for your party, which sees the name and the numbers |
+| `app/privacy/official.tsx`, "Logs": "every few minutes" | | every 15 seconds while you are in a party |
 | `docs/design.md:24` of the site, "It receives no picture of the game, and nothing of what is read" | | names the party beside the report |
 | the repository's `docs/privacy.md`: "In short", the table's row "Who can see it", "Nothing that is read is sent", "With the overlay on the game", "What the site keeps", "See for yourself" | | the same facts; the overlay also gets the members' names |
 | the repository's `docs/design.md`, 12.5 | – | a line on what a page can hand a plugin |
 
 What changes in the drafts for the owner's specialist is listed outside the repository.
+
+## What building changed
+
+- **The names of files** are those of today, after `site-terms` was merged.
+- **On the game each item has a table of its own,** and totals are lines below it: in a table with two columns of numbers the overlay cut the numbers.
+- **A 403 is not counted.** Counting it would leave a row of an account that has agreed to nothing (criterion 15).
+- **The renewal of a sign-in has 1.5 seconds too.** With 15 it could use up the memory that the limit is there to save. One that is cut off is made up for by the next request.
+- **The code is not told again** after the page is loaded anew. Whoever joined has typed it, and still has it.
+- **A sentence was missing** for whoever left on another page.
+- **Party Quester is on at first,** since it was off only until the party's counts came.
+
+**After the first review (round 2):**
+
+- **On the game the party stands first,** and what the player is asked to do below it: a card shows 14 lines, and in Kerning City the total could stand behind "N more". The card of the dust says that it can count twice.
+- **"Stop sharing" on LeafPeek's page always leaves,** also before Start. The browser's own button does not, and the Privacy Policy says so.
+- **That the site's budget is used up** is told after a press, or to who is in a party, and can be put away.
+- **Not counted** are also requests that are refused before they are looked at (409, 413, 415), and "Leave" of an account that has still to agree.
+- **A page that has not reached the site for 15 minutes says itself that the player is out.**
 
 ## Acceptance criteria
 

@@ -1,0 +1,1 @@
+Up to 4 players who see each other's numbers of a party quest's items through the official LeafPeek web app, from its making until everybody has left or 90 minutes are over. Players join it with a code. The game's own party is another thing: LeafPeek reads nothing of it.

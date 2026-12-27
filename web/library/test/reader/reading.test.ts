@@ -32,6 +32,7 @@ function made({ every = 100, reads = 60 } = {}) {
       return set.nothing ? null : { ...PIXELS };
     }),
     send: vi.fn((_message: unknown): string | null => null),
+    hand: vi.fn((_plugin: string, _data: string) => true),
   };
   const stepped = vi.fn();
   const reading = new Reading((message) => told.push(message), stepped);
@@ -225,6 +226,19 @@ describe("what the page is told", () => {
     expect(game.of("view")).toEqual([{ type: "view", view: '{"plugins": []}' }]);
     expect(game.core.send.mock.calls).toEqual([[{ type: "click" }], [{ type: "click" }]]);
     expect([game.core.handle.mock.calls.length, game.core.step.mock.calls.length]).toEqual([1, 1]); // a click is handled without looking for a picture
+  });
+
+  it("hands a plugin what the page has for it, and draws at once; nothing is drawn or told when it did not get it", async () => {
+    const game = made();
+    game.reading.hand("x", "1"); // Python is not there yet
+    game.reading.start(game.core);
+    const told = game.told.length;
+    game.set.view = '{"plugins": []}';
+    game.reading.hand("x", "2");
+    game.core.hand.mockReturnValueOnce(false);
+    game.reading.hand("x", "3");
+    expect(game.core.hand.mock.calls).toEqual([["x", "2"], ["x", "3"]]);
+    expect([game.core.handle.mock.calls.length, game.told.slice(told)]).toEqual([1, [{ type: "view", view: '{"plugins": []}' }]]);
   });
 
   it("answers a message also when Python broke over it", async () => {

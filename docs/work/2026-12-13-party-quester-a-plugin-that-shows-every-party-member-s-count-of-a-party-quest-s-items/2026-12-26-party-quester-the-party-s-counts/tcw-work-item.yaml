@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Party Quester: the party''s counts'
-stage: spec
+stage: qa
 priority: medium
 parent: leafpeek.work/2026-12-13-party-quester-a-plugin-that-shows-every-party-member-s-count-of-a-party-quest-s-items
 blocked-by:
