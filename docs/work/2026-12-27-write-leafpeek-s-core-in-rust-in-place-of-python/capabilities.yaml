@@ -1,0 +1,5 @@
+changed:
+- leafpeek.capabilities/apps/embed
+- leafpeek.capabilities/apps/reader-in-browser
+- leafpeek.capabilities/extensions/readers
+- leafpeek.capabilities/extensions/helpers
