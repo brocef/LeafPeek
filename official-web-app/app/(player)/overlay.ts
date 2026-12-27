@@ -1,14 +1,25 @@
 // This page and LeafPeek's overlay on the same computer, as a state without React. The connection itself is the library's (`@leafpeek/web/overlay`). Here stands when it is made: at the player's press, and by itself
 // while this page reads the game. What the overlay draws goes to 127.0.0.1 alone, and never to the site.
-import type { OverlayLink, OverlayOptions, OverlayState } from "@leafpeek/web/overlay";
+import type { OverlayLink, OverlayOptions, OverlayState, Why } from "@leafpeek/web/overlay";
 import type { Kept } from "./overlay-key.ts";
 import type { Sharing } from "./sharing.ts";
 
 export type Link = Pick<OverlayLink, "current" | "subscribe" | "connect" | "look" | "nothing" | "end">;
 
+/** After these only a new code brings the two together. */
+export const JOINS_ANEW: readonly Why[] = ["stranger", "not taken"];
+
+/** Why nothing was done with a text that the player pasted. */
+export type Refusal = "no address" | "another site";
+
+/** An address as the overlay prints it: a site's, and the code. */
+const PRINTED = /^(https?:\/\/[^/]+)\/#\/overlay\/([A-Za-z0-9_-]{43})$/;
+
 export type OverlayNow = {
   /** Whether this browser and an overlay know each other; null until it was looked for, and where no game can be shared. */
   known: boolean | null;
+  /** Whether the overlay has refused this browser's key since it last took it. It stays when the overlay is closed, which `link` then says in its place. */
+  refused: boolean;
   /** The connection by the key; null without one. */
   link: OverlayState | null;
   /** The one by a code, which waits for the player's press. Until the overlay has taken it, `link` works on. */
@@ -17,7 +28,7 @@ export type OverlayNow = {
 
 type Given = {
   sharing: Pick<Sharing, "connection" | "current" | "subscribe" | "lastLook">;
-  codes: { current(): string | null; drop(): void; subscribe(listener: () => void): () => void };
+  codes: { current(): string | null; put(code: string): void; drop(): void; subscribe(listener: () => void): () => void };
   key: { kept(): Kept | null; keep(kept: Kept): void; forget(): void; onChanged(listener: () => void): () => void };
   make: (options: OverlayOptions) => Link;
 };
@@ -25,10 +36,11 @@ type Given = {
 export class Overlay {
   readonly #given: Given;
   readonly #listeners = new Set<() => void>();
-  #now: OverlayNow = { known: null, link: null, fresh: null };
+  #now: OverlayNow = { known: null, refused: false, link: null, fresh: null };
   #kept: Kept | null = null; // also when the browser refuses to keep it
   #link: Link | null = null;
   #fresh: Link | null = null;
+  #refused = false;
   #look: object | null = null;
   #reading = false;
 
@@ -71,6 +83,16 @@ export class Overlay {
     else if (this.#reading) this.#link?.connect();
   }
 
+  /** Connects with the address that the overlay printed and the player pasted, in their press. Spaces and line breaks are left out, since a narrow window can break the line. Gives back why nothing was done, or null. */
+  connectWith(pasted: string): Refusal | null {
+    const [, site, code] = PRINTED.exec(pasted.replace(/\s/g, "")) ?? [];
+    if (code === undefined) return "no address";
+    if (site !== location.origin) return "another site";
+    this.#given.codes.put(code); // `#byCode` hears of it at once
+    this.connect();
+    return null;
+  }
+
   /** Puts the code away, used or not. What the key says stands there again. */
   dropCode(): void {
     this.#fresh?.end();
@@ -89,6 +111,7 @@ export class Overlay {
   #byKey(kept: Kept | null): void {
     const before = this.#link;
     this.#kept = kept;
+    this.#refused = false;
     this.#link = kept && this.#follow(this.#given.make({ connection: this.#given.sharing.connection, by: "key", secret: kept.key, reached: !kept.asks }));
     before?.end();
     this.#update();
@@ -101,7 +124,7 @@ export class Overlay {
     const made: Link = this.#follow(this.#given.make({ connection: this.#given.sharing.connection, by: "code", secret: code, reached: this.#kept?.asks === false, keep: (key) => {
       // The overlay knows only this key from now on, so this link takes the place of the one before.
       const before = this.#link;
-      [this.#link, this.#fresh] = [made, null];
+      [this.#link, this.#fresh, this.#refused] = [made, null, false];
       this.#keep({ key, asks: !made.current().reached });
       before?.end();
       this.#given.codes.drop();
@@ -113,7 +136,10 @@ export class Overlay {
 
   #follow(link: Link): Link {
     link.subscribe(() => {
-      if (link === this.#link && this.#kept && this.#kept.asks === link.current().reached) this.#keep({ key: this.#kept.key, asks: !link.current().reached });
+      const { stage, why, reached } = link.current();
+      if (link === this.#link && this.#kept && this.#kept.asks === reached) this.#keep({ key: this.#kept.key, asks: !reached });
+      if (link === this.#link && stage === "joined") this.#refused = false;
+      else if (link === this.#link && why !== null && JOINS_ANEW.includes(why)) this.#refused = true;
       this.#update();
     });
     return link;
@@ -138,8 +164,8 @@ export class Overlay {
   }
 
   #update(): void {
-    const next: OverlayNow = { known: this.#kept !== null, link: this.#link?.current() ?? null, fresh: this.#fresh?.current() ?? null };
-    if (next.known === this.#now.known && next.link === this.#now.link && next.fresh === this.#now.fresh) return;
+    const next: OverlayNow = { known: this.#kept !== null, refused: this.#refused, link: this.#link?.current() ?? null, fresh: this.#fresh?.current() ?? null };
+    if (next.known === this.#now.known && next.refused === this.#now.refused && next.link === this.#now.link && next.fresh === this.#now.fresh) return;
     this.#now = next;
     for (const listener of [...this.#listeners]) listener();
   }

@@ -305,8 +305,8 @@ You can play with https://leafpeek.app in your browser and still see LeafPeek on
 
 1. Sign in on the site.
 2. Open PowerShell in the folder where you installed LeafPeek, and run `.venv\Scripts\leafpeek overlay --page https://leafpeek.app`. On a Mac open Terminal there, and run `.venv/bin/leafpeek overlay --page https://leafpeek.app`.
-   Your browser opens the site. If it is not Chrome or Edge, open the address that the command prints in one of them.
-3. Press **Connect the overlay**, and choose **Allow** when the browser asks. This is needed once.
+   Your browser opens the site. If you use the site in another browser, or signed in only afterwards, copy the address that the command prints. Paste it in the browser where you share the game, into the field **Address from the overlay** under **Overlay on the game**, and press **Connect with this address**.
+3. If you did not paste the address, press **Connect the overlay**. Choose **Allow** when the browser asks. This is needed once.
 4. Share the game on the site and press **Start**. The overlay appears on the game.
 
 After that, sharing the game and running the command are enough, in any order. **Overlay on the game**, at the foot of the site's side bar, shows the command and what is wrong when something is. **Forget the overlay** there ends it for this browser. What is read goes from your browser to the overlay

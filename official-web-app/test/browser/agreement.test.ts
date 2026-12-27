@@ -162,10 +162,11 @@ it.each([320, 390, 1280])("nothing is cut off or scrolls sideways at a width of 
   }
 });
 
-it("the overlay's code that opened the page is dropped, and the player is told to answer first", async () => {
+it("the overlay's code that opened the page is dropped, and the player is told where to paste its address", async () => {
   await open();
   await page.goto(`${SITE}/#/overlay/${"a".repeat(43)}`);
-  await page.getByText("Answer here first. Then open once more the address that the overlay printed.").waitFor();
+  await page.getByText("LeafPeek's overlay wants to join this site. Do you share the game in another browser? Paste the address there that the overlay printed, under Overlay on the game. Otherwise answer here first, then paste it here, under Overlay on the game.", { exact: true }).waitFor();
+  expect(await page.getByRole("button", { name: /overlay|address/i }).count()).toBe(0);
   expect(page.url()).toBe(`${SITE}/#/overlay`);
 });
 
