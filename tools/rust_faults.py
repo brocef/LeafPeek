@@ -1,8 +1,9 @@
 """How sharp the answer books are for the Rust reader: which small faults, planted in its source one at a time, they would not notice.
 
-    python tools/rust_faults.py                          the packages reader and picture, whole (2,500 faults, 3 minutes on a Mac with 18 cores and --jobs 10)
+    python tools/rust_faults.py                          the packages reader, picture and helpers, whole (2,500 faults, 3 minutes on a Mac with 18 cores and --jobs 10)
     python tools/rust_faults.py status_bar scale:95      only these files, or this line of a file
     python tools/rust_faults.py cash_shop --book before-play    with the cases of rust/books/before-play.jsonl too, a book of single functions; more may be named
+    python tools/rust_faults.py gains rates --book helpers     files of the package helpers, which only their own book asks for
     python tools/rust_faults.py --jobs 10                so many faults tried side by side (6 without it)
 
 What is planted, each alone:
@@ -48,7 +49,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from answers_strength import steps  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGES = ("reader", "picture")
+PACKAGES = ("reader", "picture", "helpers")
 NEEDED = ("leafpeek/builtin/templates", "leafpeek/tables")  # what the packages' build.rs read beside rust/
 KINDS = ("number", "constant", "comparison", "None", "condition")
 MEMORY = 2_000_000_000  # bytes that the program may hold; it needs far less
