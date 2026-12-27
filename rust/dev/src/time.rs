@@ -30,7 +30,7 @@ pub fn list(file: &Path, root: &Path, rounds: usize) -> Result<(), String> {
     let mut ways: [Rounds; 2] = Default::default();
     for _ in 0..rounds {
         for (way, found) in ways.iter_mut().enumerate() {
-            let memory = Memory::default();
+            let memory = Kept::default();
             found.begin();
             for (number, asked) in (1..).zip(&asked) {
                 // Decoded anew each time: all pictures of a list together would take some gigabytes.
