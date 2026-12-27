@@ -5,12 +5,20 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use picture::{Grid, Pixels, colours};
+use picture::{Area, Bits, Grid, Pixels, Shape, colours};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use crate::arrays::{Array, fraction, number};
 use crate::book;
+
+/// How far a number may be from the book's, for the functions in which OpenCV itself gives other numbers on the PC, where the book was written, than on
+/// the Mac: as far as the two are apart (the trial's spec, "Where OpenCV differs from itself"). Every other function must be equal to the last bit.
+const ALLOWED: [(&str, f64); 5] = [("resized", 1.0), ("drawn_badge", 3.0), ("matched", 0.00006), ("correlated", 0.00003), ("blurred", 0.00002)];
+
+fn allowed(function: &str) -> f64 {
+    ALLOWED.iter().find(|(name, _)| *name == function).map_or(0.0, |&(_, limit)| limit)
+}
 
 #[derive(Deserialize)]
 struct Case {
@@ -23,40 +31,51 @@ struct Case {
 #[derive(Default)]
 struct Cases {
     compared: usize,
-    /// The numbers of the lines that differ or could not be worked out.
+    /// How many are not equal to the last bit, but within what is allowed.
+    near: usize,
+    /// The numbers of the lines after the first that differ by more, or could not be worked out.
     different: Vec<usize>,
-    /// The largest difference of a number, where the answers differ in numbers alone.
+    /// The largest difference of a number; endless when something else than a number differs.
     furthest: f64,
 }
 
-/// Compares, prints for each function how many cases differ and by how much at most, and says whether nothing differs.
+/// Compares, prints for each function how many cases differ and by how much at most, and says whether nothing differs by more than is allowed.
 pub fn compare(file: &Path, show: bool) -> Result<bool, String> {
     let mut functions: BTreeMap<String, Cases> = BTreeMap::new();
     for (line, text) in (1..).zip(&book::lines(file, "functions")?) {
         let case: Case = serde_json::from_str(text).map_err(|error| format!("case {line}: {error}"))?;
         let cases = functions.entry(case.function.clone()).or_default();
         cases.compared += 1;
-        let ours = answer(&case.function, &case.arguments);
-        if ours.as_ref() == Ok(&case.answer) {
+        let ours = match answer(&case.function, &case.arguments) {
+            Ok(ours) => ours,
+            Err(why) => {
+                println!("case {line}, {}: {why}", case.function);
+                cases.different.push(line);
+                continue;
+            }
+        };
+        if ours == case.answer {
+            continue;
+        }
+        let off = distance(&case.answer, &ours).unwrap_or(f64::INFINITY);
+        cases.furthest = cases.furthest.max(off);
+        // Two numbers that are equal and yet written with other bits (0 and -0) are only near.
+        if off <= allowed(&case.function) && allowed(&case.function) > 0.0 {
+            cases.near += 1;
             continue;
         }
         cases.different.push(line);
-        match &ours {
-            Ok(ours) => {
-                cases.furthest = cases.furthest.max(distance(&case.answer, ours).unwrap_or(f64::INFINITY));
-                if show {
-                    println!("case {line}, {}:\n  Python {}\n  Rust   {ours}", case.function, case.answer);
-                }
-            }
-            Err(why) => println!("case {line}, {}: {why}", case.function),
+        if show {
+            println!("case {line}, {}:\n  Python {}\n  Rust   {ours}", case.function, case.answer);
         }
     }
     for (name, cases) in &functions {
+        let equal = cases.compared - cases.near - cases.different.len();
+        let near = if cases.near > 0 { format!(", {} within what is allowed ({:e})", cases.near, allowed(name)) } else { String::new() };
         let numbers = cases.different.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ");
-        match cases.different.len() {
-            0 => println!("{name}: {} cases, no difference", cases.compared),
-            some => println!("{name}: {} cases, {some} different, by at most {:e} ({numbers})", cases.compared, cases.furthest),
-        }
+        let different = if cases.different.is_empty() { String::new() } else { format!(", {} DIFFERENT ({numbers})", cases.different.len()) };
+        let furthest = if cases.furthest > 0.0 { format!("; by {:.1e} at most", cases.furthest) } else { String::new() };
+        println!("{name}: {} cases, {equal} equal{near}{different}{furthest}", cases.compared);
     }
     if functions.is_empty() {
         println!("The book has no case, so nothing was compared.");
@@ -64,14 +83,23 @@ pub fn compare(file: &Path, show: bool) -> Result<bool, String> {
     Ok(!functions.is_empty() && functions.values().all(|cases| cases.different.is_empty()))
 }
 
+/// How far two numbers are apart. What is no number is endlessly far from one, and not at all from another such.
+fn apart(one: f64, other: f64) -> f64 {
+    match (one.is_nan(), other.is_nan()) {
+        (false, false) => (one - other).abs(),
+        (true, true) => 0.0,
+        _ => f64::INFINITY,
+    }
+}
+
 /// How far the numbers of two answers of the same shape are from each other at most. None when they differ in something else.
 fn distance(python: &Value, rust: &Value) -> Option<f64> {
     if let (Some(one), Some(other)) = (Array::of(python), Array::of(rust)) {
         let same = one.shape == other.shape && one.kind == other.kind;
-        return same.then(|| Some(one.numbers()?.iter().zip(other.numbers()?).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max)))?;
+        return same.then(|| Some(one.numbers()?.iter().zip(other.numbers()?).map(|(a, b)| apart(*a, b)).fold(0.0, f64::max)))?;
     }
     if let (Some(one), Some(other)) = (number(python), number(rust)) {
-        return Some((one - other).abs());
+        return Some(apart(one, other));
     }
     match (python, rust) {
         (Value::Array(one), Value::Array(other)) if one.len() == other.len() => {
@@ -131,6 +159,36 @@ fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, Strin
                 false => Array::from_pixels(&picture::resized(given.pixels::<3>("pixels")?.view(), height, width)),
             })
         }
+        // Rust halves a cut-out of the picture that begins there.
+        "halved_from" => {
+            let (pixels, top, left) = (given.pixels::<3>("pixels")?, given.whole("down")?, given.whole("across")?);
+            let from = Area { top, left, height: pixels.height(), width: pixels.width() };
+            array(Array::from_pixels(&picture::halved(pixels.view().cut(from))))
+        }
+        "every_other" => array(Array::from_pixels(&picture::every_other(given.pixels::<3>("pixels")?.view()))),
+        "dilated" => {
+            let (mask, kernel) = (given.pixels::<1>("mask")?, given.pixels::<1>("kernel")?);
+            let set = picture::count(kernel.view());
+            let found = match (kernel.height(), kernel.width()) {
+                (tall, wide) if set == tall * wide => picture::dilated(mask.view(), tall, wide),
+                (3, 3) if set == 5 && kernel.view().pixel(0, 0) == Some([0]) => picture::dilated_cross(mask.view()),
+                _ => return Err("Rust has no dilation by such a shape".to_string()),
+            };
+            // The book's masks have 1 where Rust's have 255.
+            array(Array { kind: "u1".to_string(), ..Array::from_marks(&found) })
+        }
+        // Python correlates masks of 0 and 1, which counts the pixels that both have. Rust counts them, also where the shape lies partly outside:
+        // its place (0, 0) is one side less a pixel above and left of the mask's corner.
+        "correlated" => {
+            let (mask, part) = (given.pixels::<1>("mask")?, given.pixels::<1>("part")?);
+            let (Some(rows), Some(columns), 32, 32) = ((mask.height() + 1).checked_sub(part.height()), (mask.width() + 1).checked_sub(part.width()), part.height(), part.width())
+            else {
+                return Err("Rust counts shapes of 32 x 32 inside a larger mask only".to_string());
+            };
+            let (bits, shape) = (Bits::new(mask.view()), Shape::new(part.view()));
+            let counts = Grid::made(rows, columns, |row, column| bits.count(&shape, row + 31, column + 31) as f32);
+            array(Array::from_f32(vec![rows, columns], counts.values()))
+        }
         "blurred" => {
             let picture = given.get("pixels", |value| {
                 let array = Array::of(value)?;
@@ -171,6 +229,7 @@ mod tests {
     fn the_distance_is_that_of_the_numbers() {
         assert_eq!(distance(&json!([1, fraction(0.5)]), &json!([1, fraction(0.75)])), Some(0.25));
         assert_eq!(distance(&json!([1, 2]), &json!([1])), None);
+        assert_eq!(distance(&fraction(f64::NAN), &fraction(0.5)), Some(f64::INFINITY));
         let array = |text| json!({"array": text, "shape": [1, 3], "kind": "u1"});
         assert_eq!(distance(&array("AQID"), &array("AQIF")), Some(2.0));
     }

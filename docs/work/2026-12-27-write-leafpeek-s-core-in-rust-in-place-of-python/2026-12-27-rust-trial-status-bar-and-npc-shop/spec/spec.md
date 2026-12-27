@@ -60,7 +60,9 @@ The books are written on the PC. On 2026-12-27 the Mac's Python repeated them: a
 | `correlated` | 0.00003 |
 | `blurred` | 0.00002 |
 
-- **For these five** Rust may differ from the book by as much as the two computers do, and no more. The runner has the limits in one table.
+- **For three of the five** Rust may differ from the book by as much as the two computers do, and no more. The runner has the limits in one table.
+- **`matched`: up to 0.00012.** Checked on 2026-12-27 against a calculation in 64 bits: over a nearly flat picture OpenCV itself is 0.00011 from the true value, on both computers, since it goes by way of a Fourier transform in 32 bits. Rust adds whole numbers. Where a badge is found (scores over 0.9), OpenCV was at most 0.0000003 from the true value.
+- **`blurred`: up to 0.00005 of 255,** about three of the smallest steps of a 32-bit number there. Rust equals the browser's OpenCV 4.11.0 in 96 of 100 cases; the two computers' 5.1.0 differ from it by this much.
 - **All others** must be equal to the last bit, and every whole answer too.
 - **How near a limit is:** for `matched`, the runner gives the smallest distance of a score from the limit that it is compared with, over all pictures.
 

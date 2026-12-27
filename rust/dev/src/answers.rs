@@ -8,8 +8,8 @@ use picture::Pixels;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::reading::Memory;
 use crate::{pictures, reading};
+use reader::Kept;
 
 #[derive(Deserialize)]
 struct Line {
@@ -35,7 +35,7 @@ pub struct Taken {
 }
 
 /// Reads a picture against the clock.
-pub fn timed(pixels: &Pixels, browser: bool, letters: &str, memory: Option<&Memory>) -> Result<(Taken, types::Analysis), String> {
+pub fn timed(pixels: &Pixels, browser: bool, letters: &str, memory: Option<&Kept>) -> Result<(Taken, types::Analysis), String> {
     let mut steps = Vec::new();
     let start = Instant::now();
     let mut last = start;
@@ -49,7 +49,7 @@ pub fn timed(pixels: &Pixels, browser: bool, letters: &str, memory: Option<&Memo
 
 /// Answers each line with one line: `{"seconds": …, "steps": {…}}` and, if asked for, `"answer"` as a book has it; or `{"failed": why}`.
 pub fn serve(asked: impl BufRead, mut told: impl Write) -> Result<(), String> {
-    let mut memory = Memory::default();
+    let mut memory = Kept::default();
     for line in asked.lines() {
         let line = line.map_err(|error| error.to_string())?;
         let answer = answer(&line, &mut memory).unwrap_or_else(|why| json!({ "failed": why }));
@@ -58,10 +58,10 @@ pub fn serve(asked: impl BufRead, mut told: impl Write) -> Result<(), String> {
     Ok(())
 }
 
-fn answer(line: &str, memory: &mut Memory) -> Result<Value, String> {
+fn answer(line: &str, memory: &mut Kept) -> Result<Value, String> {
     let asked: Line = serde_json::from_str(line).map_err(|error| error.to_string())?;
     if asked.new {
-        *memory = Memory::default();
+        *memory = Kept::default();
     }
     let pixels = pictures::decoded(&pictures::bytes(Path::new(&asked.picture))?)?;
     let (taken, analysis) = timed(&pixels, asked.browser, &asked.letters, asked.remember.then_some(&*memory))?;

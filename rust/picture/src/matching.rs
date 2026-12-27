@@ -14,7 +14,8 @@ pub struct Best {
 /// but for how bright it is as a whole and how strong its contrasts are; 0 means nothing in common. Empty when it does not fit in.
 ///
 /// OpenCV multiplies the pictures by way of a Fourier transform in 32 bits, which leaves small errors; here every sum is a whole number, and
-/// only the last steps round. So the scores can differ in the last digits.
+/// only the last steps round. Where the score is high, the two differ by less than a millionth; over a place of nearly one colour, where the score is
+/// near 0, by up to 0.0014.
 pub fn matched(large: View<'_>, small: View<'_>) -> Grid<f32> {
     let (tall, wide) = (small.height(), small.width());
     if tall == 0 || wide == 0 || large.height() < tall || large.width() < wide {
