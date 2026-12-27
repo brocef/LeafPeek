@@ -63,9 +63,12 @@ def crossover():
 
 
 def frame(crop: dict) -> np.ndarray:
-    """The crop pasted where it was, into a black frame of its frame's size."""
+    """The crop pasted where it was, into a black frame of its frame's size. The crops are black round their ink. Round the name the box's own
+    colour stands instead, as in the game, since a name counts only where nothing hides what may come after it."""
     pixels = np.zeros((crop["frame_height"], crop["frame_width"], 3), np.uint8)
-    part = pictures.read(str(BOXES / crop["file"]))
+    part = pictures.read(str(BOXES / crop["file"])).copy()
+    line = part[:d.DOT_AT[1] + d.NAME_HEIGHT + 4]
+    line[(line == 0).all(axis=-1)] = (90, 40, 40)
     pixels[crop["y"]:crop["y"] + part.shape[0], crop["x"]:crop["x"] + part.shape[1]] = part
     return pixels
 
@@ -172,7 +175,7 @@ def test_a_scrolled_piece_whose_name_is_not_read_gives_its_stats_but_is_not_told
     assert (got.type, got.enhancements) == ("Gloves", 0)
     assert [[s.name, s.total, s.added] for s in got.stats] == arbion["expected"]["stats"]
     name = picture[y - d.DOT_AT[1]:, x - d.DOT_AT[0] + d.NAME:][:d.NAME_HEIGHT, :d.WIDTH - d.NAME]
-    end = int(np.flatnonzero(name.any(axis=(0, 2)))[-1]) + 1
+    end = int(np.flatnonzero(d._is(name, d.WHITE, d.ORANGE).any(axis=0))[-1]) + 1
     name[:, end - 8:end] = 0
     covered = analyse(picture, [d.EXTENSION], font_set="windows")["descriptions"]
     assert covered.value is None and covered.reason == "unreadable"
@@ -544,7 +547,7 @@ def test_an_unread_description_keeps_its_labelled_value_lines_once(tmp_path, win
     shoes = frame(next(c for c in CROPS if c["shows"] == "Black Red-Lined Shoes"))
     (x, y), = d._dot().places(shoes)
     name = shoes[y - d.DOT_AT[1]:y - d.DOT_AT[1] + d.NAME_HEIGHT, x - d.DOT_AT[0] + d.NAME:x - d.DOT_AT[0] + d.WIDTH]
-    end = int(np.flatnonzero(name.any(axis=(0, 2)))[-1]) + 1
+    end = int(np.flatnonzero(d._is(name, d.WHITE, d.ORANGE).any(axis=0))[-1]) + 1
     name[:, end - 8:end] = 0
     box = shoes[y - d.DOT_AT[1]:, x - d.DOT_AT[0]:]
     left, top = next(line.at for line in d.value_lines(box) if line.label == "Type")

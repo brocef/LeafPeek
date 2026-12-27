@@ -523,14 +523,14 @@ def test_an_older_database_gives_both_values_and_gets_no_table_or_column_for_the
         store.close()
     if opening == Store.read_only:
         assert tables(path) == before
-    elif schema is SCHEMA_BEFORE:  # an index is neither, and the number of pages and the table of the shops being stocked are of later items
-        assert [(kind, name, sql and sql.replace(", pages integer", "")) for kind, name, sql in tables(path) if kind != "index" and name != "stocked"] == [one for one in before if one[0] != "index"]
+    elif schema is SCHEMA_BEFORE:  # an index is neither, and the number of pages and the tables of the shops being stocked and of what sold since an opening are of later items
+        assert [(kind, name, sql and sql.replace(", pages integer", "")) for kind, name, sql in tables(path) if kind != "index" and name not in ("stocked", "counted")] == [one for one in before if one[0] != "index"]
     else:  # only what earlier items add
         db = sqlite3.connect(path)
         added = {table: [column[1] for column in db.execute(f"pragma table_info({table})")][count:] for table, count in (("visits", 9), ("listings", 10), ("sales", 7))}
         db.close()
         assert added == {"visits": ["own", "pages"], "listings": [], "sales": []}
-        assert {name for kind, name, _ in tables(path) if kind == "table"} == {"visits", "listings", "sales", "checks", "slots", "stocked"}
+        assert {name for kind, name, _ in tables(path) if kind == "table"} == {"visits", "listings", "sales", "checks", "slots", "stocked", "counted"}
 
 
 def test_a_settings_file_from_before_keeps_every_value(tmp_path):
