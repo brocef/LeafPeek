@@ -18,6 +18,7 @@ mod pictures;
 mod plugins;
 mod process;
 mod reading;
+mod recorded;
 mod screens;
 mod server;
 mod showable;
@@ -145,6 +146,7 @@ fn run() -> Result<bool, String> {
         "server" => cases::compare(one_file()?, "server", server::answer, given.show, given.first),
         "host" => json_book::compare(one_file()?, "host-loop", &host::answer, given.show, given.first),
         "guides" => json_book::compare(one_file()?, "guides", guides::answer, given.show, given.first),
+        "recordings" => recorded::compare(one_file()?, given.show, given.first),
         "ground" => json_book::compare(one_file()?, "ground", web::proof::ground::answer, given.show, given.first),
         "plugins" => json_book::compare(one_file()?, "host-plugins", &plugins::answer, given.show, given.first),
         "mac" => mac::compare(one_file()?, given.show),
