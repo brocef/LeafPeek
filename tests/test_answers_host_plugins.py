@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import subprocess
@@ -12,10 +13,12 @@ import pytest
 
 import leafpeek
 from both_ways import Way
+from leafpeek.host import plugins as bridge
 from test_same_drawings import MESSAGES, STEPS, WALL, clock, events_at, seeded, state_at  # noqa: F401  (`clock` is a fixture)
 
 ROOT = Path(__file__).parents[1]
 RUST = ROOT / "rust" / "target" / "debug" / "leafpeek-dev"
+IN_RUST = ("market_analyzer", "progression_tracker")  # those that `leafpeek-dev plugin` knows
 
 
 def test_python_still_gives_the_book_s_answers():
@@ -68,3 +71,28 @@ def test_python_s_plugins_show_and_keep_the_same_under_the_rust_host(tmp_path, c
     assert drawings > 2 * STEPS
     kept = [json.loads(json.dumps(way.files()).replace(f"LeafPeek {version}", "LeafPeek")) for way, version in ((python, leafpeek.__version__), (rust, "0.4.0-dev"))]
     assert kept[1] == kept[0]
+
+
+@pytest.mark.skipif(not RUST.exists(), reason="the Rust program is not built: cargo build -p leafpeek-dev")
+def test_rust_s_plugins_show_and_keep_the_same_under_python_s_host(tmp_path, clock, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("TZ", "UTC")  # for the programs: the Rust plugins write their dates in it here
+    python = Way(seeded(tmp_path / "python"), None)
+    find = bridge.find
+    monkeypatch.setattr(bridge, "find", lambda folders: [dataclasses.replace(one, command=(str(RUST), "plugin", one.name)) if one.name in IN_RUST else one for one in find(folders)])
+    rust = Way(seeded(tmp_path / "rust"), None)
+    assert sorted(name for name, one in rust.by_name.items() if one.manifest.command[0] == str(RUST)) == sorted(IN_RUST)
+    drawings = 0
+    try:
+        for step in range(STEPS):
+            clock(WALL + step)
+            for way in (python, rust):
+                if step in MESSAGES:
+                    way.send(MESSAGES[step])
+            wanted, found = (way.step(state_at(step), events_at(step)) for way in (python, rust))
+            assert found == wanted, f"at step {step}"
+            drawings += sum(bool(drawing["panel"]) for name, _, _, drawing in found if name in IN_RUST)
+    finally:
+        python.plugins.close()
+        rust.plugins.close()
+    assert drawings > STEPS
+    assert rust.files() == python.files()
