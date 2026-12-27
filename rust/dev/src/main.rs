@@ -96,6 +96,7 @@ fn run() -> Result<bool, String> {
         "plugins" => plugins::compare(one_file()?, given.show, given.first),
         "ground" => json_book::compare(one_file()?, "ground", ground::answer, given.show, given.first),
         "mac" => mac::compare(one_file()?, given.show),
+        "host" => json_book::compare(one_file()?, "host-loop", host::answer, given.show, given.first),
         "ground" => json_book::compare(one_file()?, "ground", ground::answer, given.show, given.first),
         "plugins" => plugins::compare(one_file()?, given.show, given.first),
         "time" => time::list(one_file()?, pictures()?, given.rounds.unwrap_or(5)).map(|()| true),
