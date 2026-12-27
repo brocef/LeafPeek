@@ -1,21 +1,27 @@
-"""What the Python tests themselves give to the layout (`Layout.place`), one case for each layout that a test makes. It is a plug-in for pytest:
+"""What the Python tests themselves give to the layout (`Layout.place`), one case for each layout that a test makes, and to `plain_view.pieces`. It is a plug-in for pytest:
 
     LEAFPEEK_PLACEMENTS=<file> PYTHONPATH=.:tools pytest -n 0 -p answers_overlay_parts.recorded tests/test_overlay_layout.py …
+    LEAFPEEK_PLACEMENTS=<file> LEAFPEEK_PIECES=<file> PYTHONPATH=.:tools pytest -n 0 -p answers_overlay_parts.recorded tests/test_plain_view.py
     leafpeek-dev overlay <file>
 
-The file is not kept."""
+The files are not kept."""
 
 from __future__ import annotations
 
+import base64
 import json
 import os
+import zlib
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 import leafpeek
+from leafpeek import extend
 from leafpeek.host import overlay_layout as layout
+from leafpeek.host import plain_view
 
 from .made import rect
 from .places import _placed
@@ -24,6 +30,8 @@ _place = layout.Layout.place
 _layouts: dict[int, tuple[layout.Layout, dict[str, Any]]] = {}  # by their ids, which stay their own while they are held here
 _cases: list[dict[str, Any]] = []
 _test = ""
+_pieces = plain_view.pieces
+_pictures: Any = None  # the file of the pieces, which are too many to hold
 
 
 def _pair(given: Any) -> Any:
@@ -51,17 +59,40 @@ def _recorded(self: layout.Layout, picture: Any, keep: Any, sizes: layout.Sizes,
     return found
 
 
+def _line(what: Any) -> str:
+    return json.dumps(what, separators=(",", ":")) + "\n"
+
+
+def _recorded_pieces(whole: np.ndarray, name: str, place: extend.PanelPlace) -> list[plain_view.Rect]:
+    found = _pieces(whole, name, place)
+    picture = {"zlib": base64.b64encode(zlib.compress(np.ascontiguousarray(whole).tobytes(), 1)).decode(), "shape": list(whole.shape), "kind": "u1"}
+    if extend.from_browser():  # the only pictures that it is made for
+        arguments = {"picture": picture, "panel": name, "x": int(place.x), "y": int(place.y), "letters": extend.font_set(), "changes": [[]]}
+        _pictures.write(_line({"function": "pieces", "case": _test, "arguments": arguments, "answer": [[[int(value) for value in part] for part in found]]}))
+    return found
+
+
 @pytest.hookimpl(tryfirst=True)
 def pytest_runtest_setup(item: pytest.Item) -> None:
     global _test
     _test = item.nodeid
 
 
+HEAD = {"book": "overlay", "format": 1, "leafpeek": leafpeek.__version__}
+
+
 def pytest_configure() -> None:
+    global _pictures
+    if at := os.environ.get("LEAFPEEK_PIECES"):
+        _pictures = open(at, "w", encoding="ascii", newline="\n")
+        _pictures.write(_line(HEAD))
+        plain_view.pieces = _recorded_pieces
     layout.Layout.place = _recorded  # type: ignore[method-assign]
 
 
 def pytest_unconfigure() -> None:
     layout.Layout.place = _place  # type: ignore[method-assign]
-    lines = [{"book": "overlay", "format": 1, "leafpeek": leafpeek.__version__}, *_cases]
-    Path(os.environ["LEAFPEEK_PLACEMENTS"]).write_text("".join(json.dumps(line, separators=(",", ":")) + "\n" for line in lines), encoding="ascii")
+    Path(os.environ["LEAFPEEK_PLACEMENTS"]).write_text("".join(map(_line, [HEAD, *_cases])), encoding="ascii", newline="\n")
+    if _pictures is not None:
+        plain_view.pieces = _pieces
+        _pictures.close()
