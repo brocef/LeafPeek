@@ -7,6 +7,7 @@ mod drive;
 mod engine;
 mod evenings;
 mod functions;
+mod guides;
 mod gzip;
 mod host;
 mod json_book;
@@ -17,6 +18,7 @@ mod pictures;
 mod plugins;
 mod process;
 mod reading;
+mod recordings;
 mod screens;
 mod server;
 mod showable;
@@ -47,6 +49,10 @@ leafpeek-dev evenings <market.jsonl.gz> [--show] [--first]
     differs the first step that does.
 leafpeek-dev host <book.jsonl> [--show] [--first]
     The same for the book of the host.
+leafpeek-dev guides <book.jsonl> [--show] [--first]
+    The same for how collection guides are read (tools/answers_guides.py).
+leafpeek-dev recordings <book.jsonl.gz> [--show] [--first]
+    The same for the book of recordings, clips, labels and pictures sent as differences (tools/answers_recordings.py).
 leafpeek-dev small-plugins <book.jsonl> [--show] [--first]
     The same for the book of the Debugger or of Party Quester: each of its runs is played again.
 leafpeek-dev ground <book.jsonl> [--show] [--first]
@@ -139,8 +145,9 @@ fn run() -> Result<bool, String> {
         "market-store" => market_store::compare(one_file()?, given.show, given.first),
         "server" => cases::compare(one_file()?, "server", server::answer, given.show, given.first),
         "host" => json_book::compare(one_file()?, "host-loop", &host::answer, given.show, given.first),
+        "guides" => json_book::compare(one_file()?, "guides", guides::answer, given.show, given.first),
+        "recordings" => recordings::compare(one_file()?, given.show, given.first),
         "ground" => json_book::compare(one_file()?, "ground", web::proof::ground::answer, given.show, given.first),
-        "showable" => showable::compare(one_file()?, pictures()?, given.show, given.first),
         "plugins" => json_book::compare(one_file()?, "host-plugins", &plugins::answer, given.show, given.first),
         "mac" => mac::compare(one_file()?, given.show),
         "overlay" => overlay::compare(one_file()?, given.show, given.first),

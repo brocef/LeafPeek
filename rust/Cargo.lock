@@ -247,6 +247,7 @@ dependencies = [
  "leafpeek-debugger",
  "leafpeek-engine",
  "leafpeek-files",
+ "leafpeek-frames",
  "leafpeek-helpers",
  "leafpeek-host",
  "leafpeek-look",
@@ -302,6 +303,7 @@ dependencies = [
  "leafpeek-reader",
  "leafpeek-system",
  "leafpeek-types",
+ "leafpeek-yaml",
  "miniz_oxide 0.9.1",
 ]
 

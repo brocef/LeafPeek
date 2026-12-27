@@ -28,6 +28,14 @@ pub fn is_digit(letter: char) -> bool {
     if letter.is_ascii() { letter.is_ascii_digit() } else { within(DIGITS, letter) }
 }
 
+/// Which digit it is, 0 to 9, in any script. The scripts have their ten side by side.
+pub fn digit(letter: char) -> Option<u32> {
+    let code = u32::from(letter);
+    let after = DIGITS.partition_point(|&(first, _)| first <= code);
+    let (first, last) = *DIGITS.get(after.checked_sub(1)?)?;
+    (code <= last).then_some((code - first) % 10)
+}
+
 /// `str.isspace`: Rust leaves out four old signs that divide records.
 pub fn is_space(letter: char) -> bool {
     letter.is_whitespace() || matches!(letter, '\u{1c}'..='\u{1f}')
