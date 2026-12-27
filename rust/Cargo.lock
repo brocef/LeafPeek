@@ -262,6 +262,7 @@ dependencies = [
  "leafpeek-server",
  "leafpeek-system",
  "leafpeek-telling",
+ "leafpeek-tracker",
  "leafpeek-types",
  "leafpeek-web",
  "leafpeek-yaml",
