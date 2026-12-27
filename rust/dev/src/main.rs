@@ -18,6 +18,7 @@ mod reading;
 mod screens;
 mod server;
 mod showable;
+mod small_plugins;
 mod time;
 mod visits;
 
@@ -39,6 +40,8 @@ leafpeek-dev evenings <market.jsonl.gz> [--show] [--first]
     differs the first step that does.
 leafpeek-dev host <book.jsonl> [--show] [--first]
     The same for the book of the host.
+leafpeek-dev small-plugins <book.jsonl> [--show] [--first]
+    The same for the book of the Debugger or of Party Quester: each of its runs is played again.
 leafpeek-dev ground <book.jsonl> [--show] [--first]
     The same for the book of what a plugin draws.
 leafpeek-dev server <book.jsonl> [--show] [--first]
@@ -108,6 +111,7 @@ fn run() -> Result<bool, String> {
         "books" => book::compare(one_file()?, pictures()?, given.show, given.first),
         "screens" => screens::compare(one_file()?, pictures()?),
         "functions" => functions::compare(one_file()?, given.show, given.first),
+        "small-plugins" => small_plugins::compare(one_file()?, given.show, given.first),
         "visits" => visits::compare(one_file()?, given.show, given.first),
         "evenings" => evenings::compare(one_file()?, given.show, given.first),
         "market-store" => market_store::compare(one_file()?, given.show, given.first),
