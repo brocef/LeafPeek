@@ -102,7 +102,7 @@ From `test_at_first_nothing_is_known` to `test_in_play_the_book_is_not_looked_fo
 
 `python tools/rust_faults.py before_play world_channel change_channel cash_shop --book before-play` planted 257 faults on 27 December 2026; 223 were noticed. The other 34:
 
-- **`>=` for `>` beside a likeness (9):** no likeness is exactly 0.9, 0.8, 0.97 or 0.4. The cases stand 0.0003 on either side.
+- **`>` for `>=` beside a likeness (9):** no likeness is exactly 0.9, 0.8, 0.97 or 0.4, and no two are exactly 0.15 apart. The cases stand 0.0003 on either side.
 - **The ring's shares (5):** 0.85 and 0.4 of the ring's 602 pixels, or of what the box leaves of it, are no whole number of pixels. Of each channel's ring the box leaves two thirds or more, or a twelfth or less, so half, 0.48 and 0.52 say the same.
 - **More channels than 40, and other room for a list (7):** a 41st cell has no label, no button and no ring.
 - **Whole numbers divided (2):** 41 / 8 and 40 / 7 are 5, as 40 / 8 is.
