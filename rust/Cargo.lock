@@ -69,6 +69,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "leafpeek-host"
+version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-yaml",
+ "serde_json",
+]
+
+[[package]]
 name = "leafpeek-picture"
 version = "0.4.0-dev"
 dependencies = [
@@ -103,6 +111,10 @@ dependencies = [
  "leafpeek-types",
  "serde_json",
 ]
+
+[[package]]
+name = "leafpeek-yaml"
+version = "0.4.0-dev"
 
 [[package]]
 name = "memchr"
