@@ -1,0 +1,6 @@
+tcw-version: 4.4.2
+title: 'Market Analyzer: pages of the own shop from before and after a row was taken
+  out never stand as one list'
+stage: request
+priority: medium
+parent: leafpeek.work/2026-12-06-market-analyzer-a-plugin-that-records-what-player-run-shops-sell-and-at-what-price

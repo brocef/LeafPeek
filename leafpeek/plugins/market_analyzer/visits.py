@@ -775,6 +775,7 @@ class Visits:
         visit.held = visit.earlier = None
         if found == SAME:  # only places never read before are taken
             visit.top, visit.earlier = view, together.over(earlier).without(both, view)
+            visit.checks.together()
             return visit, self._rows([row for row, read in zip(view, both) if read is not None])
         began = held.began(visit.top, both)
         if found == OTHERWISE:  # the list itself changed: what the old view held at an unread place is not kept
@@ -787,12 +788,15 @@ class Visits:
                      top=view, compared=found == IN_PLACE, parted=True, checks=visit.checks.copy(), began=visit.began,
                      unread=visit.unread, first=visit.started if visit.first is None else visit.first,
                      length=view.index(PAST_END) if PAST_END in view else None)
+        if found == OTHERWISE:
+            part.checks.part_from(visit.checks, began, visit.opened)
         if visit.opened:
             part.checks.hold({spot: row for spot, row, counted in visit._places().values() if row is not None and counted})
         # The change is the next part's: this one ends with the view that it had, and the next begins with the new one. The checks take in this picture only later
         for checks in (visit.checks, part.checks) if not visit.checks.top_gone else ():  # else the pages after it are newer than the view, and the two do not go together
-            checks.hold({(TOP, k): row for k, row in enumerate(visit.top) if row is not None and row is not PAST_END})
+            checks.hold({(TOP, k): row for k, row in enumerate(view if visit.opened and found == OTHERWISE else visit.top) if row is not None and row is not PAST_END})
         part.checks.top_now([row for row in view if row is not PAST_END], found == IN_PLACE)
+        part.checks.together()
         if visit.checks.many and visit.checks.pages == 1:
             visit.checks.pages = None  # the one page is the next part's; this one had more rows, and nobody may take its six for the whole list
         self.unplaced.extend([part] if part.channel is None else [])
@@ -811,6 +815,8 @@ class Visits:
         if news(visit.top, picture):
             visit.held, visit.earlier = read, waiting and waiting.without(picture, visit.top)
             return self._rows(None)
+        if None not in picture:
+            visit.checks.together()
         together = read.over(waiting)
         visit.held, visit.earlier = together if news(visit.top, together.rows) else None, None
         return self._rows([row for row, new in zip(visit.top, picture) if new is not None])
