@@ -68,26 +68,9 @@ fn complete(now: &Json, then: &Json) -> Option<Json> {
     (filled != *now).then_some(filled)
 }
 
-/// The state with a player's shop from an older LeafPeek, whose value lacks what came later, as one that says nothing of it; None when nothing lacks.
-fn completed(state: &State) -> Option<State> {
-    let shop = state.value("player_shop")?.object()?;
-    let lists = ["covered", "price_end_covered", "text_in_view"];
-    let singles = ["first_row_visible", "last_row_visible", "scroll_position", "own_open"];
-    if lists.iter().chain(&singles).all(|name| shop.has(name)) {
-        return None;
-    }
-    let nothing = lists.map(|name| (name, Json::List(Vec::new()))).into_iter().chain(singles.map(|name| (name, Json::Null)));
-    let shop = nothing.filter(|(name, _)| !shop.has(name)).fold(shop.clone(), |shop, (name, nothing)| shop.with(name, nothing));
-    let mut whole = state.clone();
-    whole.values.0.iter_mut().filter(|(name, _)| name == "player_shop").for_each(|(_, current)| current.value = Json::Object(shop.clone()));
-    Some(whole)
-}
-
 impl Remembered {
     /// Every state, also those without a shop.
     pub fn follow(&mut self, state: &State) {
-        let whole = completed(state);
-        let state = whole.as_ref().unwrap_or(state);
         self.player_shop.follow(state);
         self.slots.follow(state);
     }
