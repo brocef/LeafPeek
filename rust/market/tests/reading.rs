@@ -1,6 +1,6 @@
 //! How much is read: the store keeps the sums of the older visits in memory, the questions go by the database's lists, and the page is built again only for a
 //! change. Follows tests/test_market_names.py and the tests of tests/test_market_page.py that count the questions.
-#![allow(clippy::unwrap_used, clippy::panic)]
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
 mod folder;
 

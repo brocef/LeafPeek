@@ -1,7 +1,7 @@
 //! The Market Analyzer's database when its file is damaged, held, or another program's. The files of old versions are in the book `market-store`
 //! (tools/answers_market_store.py); here is what needs a real disk that refuses something, or two programs at once. Follows tests/test_market_analyzer.py and
 //! tests/test_market_two_writers.py.
-#![allow(clippy::unwrap_used, clippy::panic)]
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
 mod folder;
 
