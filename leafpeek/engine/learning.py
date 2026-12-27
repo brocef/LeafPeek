@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections import Counter, deque
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import replace
+from functools import cache
 
 import numpy as np
 
@@ -46,6 +47,7 @@ class Learner:
         self._whole: Counter[str] = Counter()  # how often each picture was seen with its slot's whole frame (`_framed`)
         self._plain: dict[tuple[str | None, int, int], np.ndarray] = {}  # what each slot of the open tab showed when nothing covered it, by tab and place
         self._pointed: tuple[tuple[int, int], str] | None = None  # the slot under the mouse in the last picture, and its description's name
+        self._mouse: tuple[int, int] | None = None  # where the mouse was in the last picture, when the hand and the description agreed on it
 
     def complete(self, pixels: np.ndarray, readings: Mapping[str, Reading], areas: Mapping[str, ReadArea]) -> tuple[dict[str, Reading], list[dict]]:
         """The readings, with the names that were learned, and what is new. Pictures from a browser's screen sharing are left alone: their
@@ -53,6 +55,7 @@ class Learner:
         the Mac's pictures could be given to the wrong one (docs/items.md)."""
         readings, new = dict(readings), []
         before, self._pointed = self._pointed, None  # so a picture without a description ends what the one before said
+        rested, self._mouse = self._mouse, None
         if any(area.browser for area in areas.values()):
             return readings, new
         open_ = {name: readings[name].value for name in ("inventory", "shop", "descriptions") if name in areas and name in readings and readings[name].value is not None}
@@ -68,25 +71,30 @@ class Learner:
         if "shop" in open_:
             new += self._shop(pixels, corner["shop"], open_["shop"], free)
         if "inventory" in open_:
-            pointed = self._under_mouse(pixels, corner, open_, before) if "descriptions" in open_ else None
+            mouse = None
+            if "descriptions" in open_:
+                self._mouse = _by_the_hand(readings.get("equipment_numbers"), corner)
+                mouse = self._mouse if self._mouse == rested else None
+            pointed = self._under_mouse(pixels, corner, open_, before, mouse) if "descriptions" in open_ else None
             readings["inventory"] = Reading.of(self._inventory(pixels, corner["inventory"], open_["inventory"], free, pointed))
         return readings, new
 
     def _under_mouse(self, pixels: np.ndarray, corner: Mapping[str, tuple[int, int]], open_: Mapping[str, object],
-                     before: tuple[tuple[int, int], str] | None) -> tuple[tuple[int, int], str] | None:
+                     before: tuple[tuple[int, int], str] | None, mouse: tuple[int, int] | None) -> tuple[tuple[int, int], str] | None:
         """The place of the slot under the mouse and the name that its description gives it, when both are certain: the description shows that
         slot's picture, it could belong to no other slot, and the picture before said the same (`before`), since a description can be
-        one picture behind the mouse. Nothing is certain while the hand hides another slot under one of the two points, whatever that one showed
-        before: the item can have come to it under the hand, and the one that fits only look like it. A name that this contradicts is taken from
-        the slot's picture."""
+        one picture behind the mouse. While the hand hides another slot under one of the two points, whatever that one showed before, the item can
+        have come to it under the hand, and the one that fits only look like it. Then, and where both fit, only the hand says which one it is: `mouse`,
+        the place in the window that it has pointed at since the picture before, or None. A name that this contradicts is taken from the slot's picture."""
         item: Description = open_["descriptions"][0]  # the item under the mouse comes first
         value: inventory.Inventory = open_["inventory"]
-        found = []
+        found, doubt = [], False
         if item.place is None or item.at_edge or (large := _large(pixels, corner["descriptions"], item)) is None:
             return None
         points = [tuple(corner["descriptions"][n] + point[n] - corner["inventory"][n] for n in (0, 1)) for point in hovered_points(item)]
         window = _window(pixels, corner["inventory"])
 
+        @cache
         def hand() -> np.ndarray | None:
             return pointer.hand_dragging(pixels, corner["inventory"][1], corner["inventory"][0], *window.shape[:2])
 
@@ -100,8 +108,10 @@ class Learner:
                     found.append(((x, y), shown))
                     break
             else:
-                if _names_beside_the_hand(slot, window, hand) is None:
-                    return None
+                doubt = doubt or _names_beside_the_hand(slot, window, hand) is None
+        if doubt or len(found) > 1:
+            under = [slot.place[:2] for slot in _under([mouse], value)] if mouse is not None else []
+            found = [(place, shown) for place, shown in found if place in under and _only_the_hand_over(window, place, shown, hand())]
         if len(found) != 1:
             return None
         place, shown = found[0]
@@ -215,6 +225,21 @@ class Learner:
                     slot = inventory.called(slot, name, value.tab, slots.count(picture, hand=hand(slot)))
             done.append(slot)
         return replace(value, slots=tuple(done))
+
+
+def _by_the_hand(numbers: Reading | None, corner: Mapping[str, tuple[int, int]]) -> tuple[int, int] | None:
+    """Where the mouse points, from the inventory's corner, when the hand stands at one of the two places from which the first description can
+    hang (`descriptions._mouse`): 24 rows apart, so it is never in doubt which. None from a browser and without the hand."""
+    mouse = numbers.value[0].mouse if numbers is not None and numbers.value else None
+    return None if mouse is None else tuple(corner["descriptions"][n] + mouse[n] - corner["inventory"][n] for n in (0, 1))
+
+
+def _only_the_hand_over(window: np.ndarray, place: tuple[int, int], shown: np.ndarray, hand: np.ndarray | None) -> bool:
+    """Whether the slot still shows this item wherever the hand leaves it free, and at some place at all. Another window can lie over the slot, and
+    the description belong to an item in that one."""
+    inside = np.s_[place[1]:place[1] + slots.SIZE, place[0]:place[0] + slots.SIZE]
+    free = _solid(shown) if hand is None else _solid(shown) & ~hand[inside]
+    return bool(free.any() and (window[inside][free] == shown[free]).all())
 
 
 def _pointed_at(slot: inventory.Slot, name: str, tab: str | None, count: int | None) -> inventory.Slot:

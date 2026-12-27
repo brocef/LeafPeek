@@ -43,6 +43,8 @@ name that a picture gives counts in the open tab only when **no other item that 
 - **The hand hides the item it points at.** So what the slot could be is remembered from before the hand came, until the window closes, another tab opens or the slots change. That says only that a slot can be the item, never
   that it is not: an item can come to a slot under the hand. So while the hand hides a slot under the mouse that did not show the item before, no slot gets a name, since a description does not say which of two slots, one above the other,
   the mouse is on. In the game's own pictures the same holds for a slot whose picture before was not the description's. A slot of which the hand leaves the part free by which items are told apart is not hidden.
+- **In the game's own pictures the hand settles it.** A description hangs 24 rows lower on the mouse when it has a line with the item's maker, which is not read, so there are two places for the mouse. The hand stands at one of them (`mouse` in
+  `equipment_numbers`), and the slot there gets the name from the third picture on in which the mouse rests, also where both slots look the same. What the hand leaves free of the slot must still show the item, since another window can lie over it.
 
 `leafpeek browser-app` learns nothing from a browser's pictures, whose colours are never exact, but it uses what `leafpeek run`
 learned on the same computer (below). It only reads that folder: nothing there is written, moved or renamed, also when a file is
