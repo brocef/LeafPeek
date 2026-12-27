@@ -30,7 +30,7 @@ One call in Rust that does what `leafpeek.engine.analysis.analyse` does with the
 | `dev` | The runner of the answer books, and the timing |
 
 - `rust/rust-toolchain.toml` names 1.101.0. `Cargo.lock` is in the repository. `rust/target` is ignored.
-- **Packages from outside:** `png` (only in `dev` and for the templates while building), `serde`, `serde_json`, `wasm-bindgen`. No other one.
+- **Packages from outside:** `png` (only in `dev` and for the templates while building), `serde`, `serde_json`. No other one. `wasm-bindgen`, though approved, is not needed: three exported functions and about 50 lines of JavaScript pass bytes and JSON (`rust/web`).
 - **Data** (letters, templates, tables) is read from where Python has it, at build time, and never copied.
 - **A plain value** carries what Python hides in context: browser or not, letters of which system, the current picture, remembered answers. No global state.
 - **No `unsafe`,** but for vector instructions if plain code is not fast enough, in one module of `picture`, with the plain form beside it and a test that both are equal.
@@ -48,6 +48,22 @@ One call in Rust that does what `leafpeek.engine.analysis.analyse` does with the
 
 The runner says for each picture what differs, by reader. For pictures of the data folder it prints counts and picture numbers only, never a value.
 
+### Where OpenCV differs from itself
+
+The books are written on the PC. On 2026-12-27 the Mac's Python repeated them: all 566 whole answers were equal, and so were 256 of the 357 single ones. The other 101 differ although both have OpenCV 5.1.0, since it calculates with other instructions on each processor. So nobody can equal both.
+
+| Function | Largest difference between the two computers, for the same input |
+|---|---|
+| `resized` | 1 of 255 |
+| `drawn_badge` | 3 of 255 |
+| `matched` | 0.00006 |
+| `correlated` | 0.00003 |
+| `blurred` | 0.00002 |
+
+- **For these five** Rust may differ from the book by as much as the two computers do, and no more. The runner has the limits in one table.
+- **All others** must be equal to the last bit, and every whole answer too.
+- **How near a limit is:** for `matched`, the runner gives the smallest distance of a score from the limit that it is compared with, over all pictures.
+
 ### Remembered answers
 
 Python's rule counts Python's object sizes. The trial does not repeat it: it compares answers without remembering, and times both ways, with a simple rule of its own (by the pixels' bytes, up to a number of bytes).
@@ -61,7 +77,7 @@ Python's rule counts Python's object sizes. The trial does not repeat it: it com
 
 ## Acceptance criteria
 
-1. `made.jsonl` and `functions.jsonl` pass on the Mac, on the PC and in the browser, with no difference. For smooth resize and matching a difference in the score is allowed if the spec's list names it, with the margin to the nearest limit over all pictures.
+1. `made.jsonl` passes on the Mac, on the PC and in the browser, with no difference. `functions.jsonl` passes there too: with no difference, but for the five functions under "Where OpenCV differs from itself". Rust itself gives the same answers in all three places.
 2. `kept.jsonl` passes with no difference on both computers. Each computer has its own pictures.
 3. Without remembered answers a whole picture takes in the browser at most half of Python's time, on both computers.
 4. Without remembered answers a whole picture takes on the desktop no more than Python's time, on both computers.
