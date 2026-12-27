@@ -120,7 +120,6 @@ fn run() -> Result<bool, String> {
         "showable" => showable::compare(one_file()?, pictures()?, given.show, given.first),
         "plugins" => json_book::compare(one_file()?, "host-plugins", &plugins::answer, given.show, given.first),
         "mac" => mac::compare(one_file()?, given.show),
-        "showable" => showable::compare(one_file()?, pictures()?, given.show, given.first),
         "overlay" => overlay::compare(one_file()?, given.show, given.first),
         "engine" => engine::compare(one_file()?, pictures()?, given.show, given.first),
         "drive" => match given.files.as_slice() {
