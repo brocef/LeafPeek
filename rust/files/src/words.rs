@@ -30,6 +30,20 @@ impl fmt::Display for OfWindows {
 
 impl Error for OfWindows {}
 
+impl OfWindows {
+    /// The kind of error that Python makes of it, for those of its numbers that LeafPeek tells apart: `winerror_to_errno` in Python's `PC/errmap.h`.
+    pub fn meant(self) -> Option<ErrorKind> {
+        Some(match self.0 {
+            2 | 3 | 15 | 18 | 53 | 67 | 161 | 206 => ErrorKind::NotFound,
+            5 | 16 | 19..=36 | 65 | 82 | 83 | 108 | 132 | 158 | 167 => ErrorKind::PermissionDenied,
+            80 | 183 => ErrorKind::AlreadyExists,
+            145 => ErrorKind::DirectoryNotEmpty,
+            267 => ErrorKind::NotADirectory,
+            _ => return None,
+        })
+    }
+}
+
 /// The number that Windows gave the error; None on every other system.
 pub fn windows_number(error: &io::Error) -> Option<i32> {
     let stands_in = error.get_ref().and_then(|inner| inner.downcast_ref::<OfWindows>()).map(|error| error.0);
@@ -38,16 +52,8 @@ pub fn windows_number(error: &io::Error) -> Option<i32> {
 
 /// What kind of error Python takes it for. Ask this in place of `error.kind()`: for a file that another program holds (32) or has locked (33), Rust has no
 /// kind on Windows, where Python has `PermissionError`, as for one that the player may not open (5). `windows_number` tells these apart.
-/// The numbers are those of `winerror_to_errno` in Python's `PC/errmap.h`.
 pub fn meant(error: &io::Error) -> ErrorKind {
-    match windows_number(error) {
-        Some(2 | 3 | 15 | 18 | 53 | 67 | 161 | 206) => ErrorKind::NotFound,
-        Some(5 | 16 | 19..=36 | 65 | 82 | 83 | 108 | 132 | 158 | 167) => ErrorKind::PermissionDenied,
-        Some(80 | 183) => ErrorKind::AlreadyExists,
-        Some(145) => ErrorKind::DirectoryNotEmpty,
-        Some(267) => ErrorKind::NotADirectory,
-        _ => error.kind(),
-    }
+    windows_number(error).and_then(|number| OfWindows(number).meant()).unwrap_or_else(|| error.kind())
 }
 
 /// `str(error)` of Python's `OSError`: `[Errno 2] No such file or directory: '/a/b'`. Rust's error does not know its path, so it is given.

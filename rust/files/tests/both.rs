@@ -1,13 +1,13 @@
-//! The same cases for the files on the disk and for those in memory.
+//! The same cases for the files on the disk, for those in memory, and for those that stand in for Windows' disk.
 
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use leafpeek_files::{Disk, Files, Memory, kind, reason, said};
+use leafpeek_files::{AsWindows, Disk, Files, Memory, Refusal, kind, meant, reason, said, windows_number};
 
 type Tried = Result<(), Box<dyn std::error::Error>>;
 
-/// Runs a case in an empty folder on the disk, and in one in memory.
+/// Runs a case in an empty folder on the disk, in one in memory, and in one of a stand-in for Windows.
 fn both(name: &str, case: impl Fn(&dyn Files, &Path) -> Tried) -> Tried {
     let folder = std::env::temp_dir().join(format!("leafpeek-files-{}-{name}", std::process::id()));
     Disk.make_folders(&folder)?;
@@ -16,12 +16,15 @@ fn both(name: &str, case: impl Fn(&dyn Files, &Path) -> Tried) -> Tried {
     on_disk.map_err(|error| format!("on the disk: {error}"))?;
     let (memory, folder) = (Memory::new(|| 1000.0), PathBuf::from("/leafpeek-data"));
     memory.make_folders(&folder)?;
-    case(&memory, &folder).map_err(|error| format!("in memory: {error}").into())
+    case(&memory, &folder).map_err(|error| format!("in memory: {error}"))?;
+    let windows = AsWindows::new(|| 1000.0);
+    windows.make_folders(&folder)?;
+    case(&windows, &folder).map_err(|error| format!("as on Windows: {error}").into())
 }
 
 fn is<T: std::fmt::Debug>(found: io::Result<T>, wanted: ErrorKind) -> Tried {
     match found {
-        Err(error) if error.kind() == wanted => Ok(()),
+        Err(error) if meant(&error) == wanted => Ok(()),
         other => Err(format!("{other:?} in place of {wanted:?}").into()),
     }
 }
@@ -147,15 +150,15 @@ fn a_file_is_no_folder() -> Tried {
         let file = folder.join("file");
         files.write(&file, b"")?;
         is(files.make_folders(&file), ErrorKind::AlreadyExists)?;
+        is(files.list(&file), ErrorKind::NotADirectory)?;
+        is(files.remove_folder(&file), ErrorKind::NotADirectory)?;
         // Windows has other errors for these
-        if cfg!(unix) {
-            is(files.list(&file), ErrorKind::NotADirectory)?;
-            is(files.remove_folder(&file), ErrorKind::NotADirectory)?;
-            is(files.make_folders(&file.join("a")), ErrorKind::NotADirectory)?;
-            is(files.write(&file.join("a"), b""), ErrorKind::NotADirectory)?;
-            is(files.write(folder, b""), ErrorKind::IsADirectory)?;
-            is(files.read(folder), ErrorKind::IsADirectory)?;
-        }
+        let windows = files.read(folder).is_err_and(|error| windows_number(&error).is_some());
+        let one_of = |unix, on_windows| if windows { on_windows } else { unix };
+        is(files.make_folders(&file.join("a")), one_of(ErrorKind::NotADirectory, ErrorKind::AlreadyExists))?;
+        is(files.write(&file.join("a"), b""), one_of(ErrorKind::NotADirectory, ErrorKind::NotFound))?;
+        is(files.write(folder, b""), one_of(ErrorKind::IsADirectory, ErrorKind::PermissionDenied))?;
+        is(files.read(folder), one_of(ErrorKind::IsADirectory, ErrorKind::PermissionDenied))?;
         Ok(())
     })
 }
@@ -188,4 +191,49 @@ fn an_error_reads_as_in_python() {
             (r#"[Errno 44] No such file or directory: "/no such/it's""#.to_string(), words, "FileNotFoundError"),
         ]
     );
+}
+
+#[test]
+fn as_on_windows_a_file_that_another_program_holds_is_refused_with_windows_numbers() -> Tried {
+    let (files, folder) = (AsWindows::new(|| 0.0), PathBuf::from("/data"));
+    let (file, new) = (folder.join("core.yaml"), folder.join("core.yaml.new"));
+    files.make_folders(&folder)?;
+    files.write(&file, b"a")?;
+    files.write(&new, b"b")?;
+    let numbers = |why| {
+        files.refuse(&file, Some(why));
+        let tried = [files.read(&file).map(drop), files.append(&file, b"b"), files.replace(&new, &file), files.remove(&file), files.replace(&folder, Path::new("/other"))];
+        assert!(files.is_file(&file), "it is still there");
+        tried.map(|done| done.err().map(|error| (windows_number(&error), kind(&error))))
+    };
+    let refused = |numbers: [i32; 5]| numbers.map(|number| Some((Some(number), "PermissionError")));
+    assert_eq!(numbers(Refusal::Held), refused([32, 32, 32, 32, 5]));
+    assert_eq!(numbers(Refusal::Locked), refused([33, 33, 32, 32, 5]));
+    assert_eq!(numbers(Refusal::Denied), refused([5; 5]));
+    files.refuse(&file, Some(Refusal::Held));
+    let error = files.read(&file).err().ok_or("it was read")?;
+    assert_eq!(said(&error, &file), "[WinError 32] The process cannot access the file because it is being used by another process: '/data/core.yaml'");
+    files.refuse(&file, None);
+    assert_eq!(files.read(&file)?, b"a");
+    files.refuse(&file, Some(Refusal::Locked));
+    assert!(files.write(&file, b"new").is_err());
+    files.refuse(&file, None);
+    assert_eq!(files.read(&file)?, b"", "Windows had emptied it");
+    Ok(())
+}
+
+#[test]
+fn as_on_windows_capital_and_small_letters_are_one_name() -> Tried {
+    let (files, folder) = (AsWindows::new(|| 0.0), PathBuf::from("/data"));
+    files.make_folders(&folder.join("Plugins"))?;
+    for name in ["b", "C", "a", "Z"] {
+        files.write(&folder.join("plugins").join(name), name.as_bytes())?;
+    }
+    assert_eq!(names(&files, &folder.join("PLUGINS"))?, ["a", "b", "C", "Z"], "sorted without regard to the letters' size");
+    files.write(&folder.join("plugins/A"), b"new")?;
+    assert_eq!((files.read(&folder.join("Plugins/a"))?, names(&files, &folder)?), (b"new".to_vec(), vec!["Plugins".to_string()]));
+    is(files.make_folder(&folder.join("PLUGINS")), ErrorKind::AlreadyExists)?;
+    files.replace(&folder.join("plugins/a"), &folder.join("plugins/A"))?;
+    assert_eq!(names(&files, &folder.join("plugins"))?, ["A", "b", "C", "Z"], "only the spelling changed");
+    Ok(())
 }

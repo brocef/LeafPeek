@@ -12,6 +12,7 @@ workspace = true
 engine.workspace = true
 files.workspace = true
 helpers.workspace = true
+frames.workspace = true
 picture.workspace = true
 plugin.workspace = true
 python.workspace = true

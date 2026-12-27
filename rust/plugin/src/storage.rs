@@ -40,7 +40,7 @@ pub fn set_aside(files: &dyn Files, path: &Path, companions: &[&str]) -> io::Res
         }
         match files.move_new(path, &new) {
             Ok(()) => break new,
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) if files::meant(&error) == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
         }
     };

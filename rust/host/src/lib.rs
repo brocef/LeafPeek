@@ -11,4 +11,6 @@ pub mod held;
 pub mod in_browser;
 pub mod joining;
 pub mod plugins;
+pub mod process;
 pub mod settings;
+pub mod targets;
