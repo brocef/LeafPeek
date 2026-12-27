@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import inspect
 import json
 import sys
 import time
@@ -154,10 +155,13 @@ def asked_by_tests() -> list[Case]:
                 notes.note("gain_line", pixels=area[top:top + ROWS].copy(), browser=extend.from_browser(), letters=extend.font_set())
         return OWN_READ(reader, area)
 
-    def analyse(pixels: np.ndarray, extensions: Any, *rest: Any, browser: bool = False, font_set: str | None = None, **more: Any) -> Any:
-        if minimap.EXTENSION in extensions and max(pixels.shape) <= 1000:
-            notes.note("minimap", pixels=pixels.copy(), browser=bool(browser), letters=font_set or extend.font_set())
-        return OWN_ANALYSE(pixels, extensions, *rest, browser=browser, **({} if font_set is None else {"font_set": font_set}), **more)
+    def analyse(*given: Any, **more: Any) -> Any:
+        bound = inspect.signature(OWN_ANALYSE).bind(*given, **more)
+        bound.apply_defaults()
+        said = bound.arguments
+        if minimap.EXTENSION in said["extensions"] and max(said["pixels"].shape) <= 1000:
+            notes.note("minimap", pixels=said["pixels"].copy(), browser=bool(said["browser"]), letters=said["font_set"] or extend.font_set())
+        return OWN_ANALYSE(*given, **more)
 
     def same(one: GainLine, other: GainLine) -> bool:
         notes.note("alike", one={"item": one.item, "category": one.category}, other={"item": other.item, "category": other.category}, letters=extend.font_set())
