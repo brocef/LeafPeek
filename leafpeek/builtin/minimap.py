@@ -105,7 +105,8 @@ N_BAR = (Ink((BAR,) * 3, 3, 24), Ink((136,) * 3, 3, 110), Ink((255,) * 3, 6, 40)
 N_PANEL, N_PANEL_EDGE = Ink((204, 187, 153), 3, 5), Ink((204, 187, 153), 3, 24)
 EMPTY_BAR = 1  # how far an empty pixel of the bar may be off, in every channel
 # The panel's left border on a map without an icon: a browser mixes the scene's colour into the white column, but leaves both columns' brightness
-# (the white one's at least 239, the darker one's within 3 of its own, its colours at most 21 off, in 96 pictures as Chrome sends them).
+# (as Chrome sends them the white one's is at least 239 beside mixed scenery and 228 beside the strongest colours, and the darker one's within
+# 3 of its own, with its colours at most 21 off).
 N_DARKER = Ink((153, 119, 85), 5, 28)
 N_DARK = 24  # the icon's frame is darker than this
 N_INK = (215.2, 219.8)  # brighter is ink, darker is not; between them are soft edges that can be either
@@ -380,16 +381,17 @@ def _title_left(area: np.ndarray, x: int, y: int, dark: np.ndarray) -> int | Non
     icon; None when neither place is certain."""
     if y + ICON[1] > area.shape[0]:
         return None
-    edges, border = np.flatnonzero(dark.sum(axis=0) >= ICON_EDGE), _bare_border(area, x, y)
-    if border is not None and not (len(edges) and edges[-1] > border):  # what is dark left of the panel is the scene
+    edges = np.flatnonzero(dark.sum(axis=0) >= ICON_EDGE)
+    border = _bare_border(area, int(edges[-1]) + 1 if len(edges) else 0, x, y)  # what is dark left of a border is the scene
+    if border is not None:
         return border + NO_ICON
     return int(edges[-1]) + 2 if len(edges) else None
 
 
-def _bare_border(area: np.ndarray, x: int, y: int) -> int | None:
-    """The column of the panel's white left border on a map without an icon: the border, a darker column, and then the bare panel up to where the
+def _bare_border(area: np.ndarray, first: int, x: int, y: int) -> int | None:
+    """The column, from `first` on, of the panel's white left border on a map without an icon: the border, a darker column, and then the bare panel up to where the
     title begins, whole in every row an icon would take. None where that is not so: beside an icon only 4 columns are bare."""
-    part = area[y + ICON[0]:y + ICON[1] - 1, :x]  # the last row has the light line under the title
+    part = area[y + ICON[0]:y + ICON[1] - 1, first:x]  # the last row has the light line under the title
     if from_browser():
         white, darker = (brightness(part) > N_INK[1]).all(axis=0), (in_inks(part, (N_DARKER,)) == N_DARKER.colour).all(axis=(0, 2))
     else:
@@ -403,7 +405,7 @@ def _bare_border(area: np.ndarray, x: int, y: int) -> int | None:
         else:
             one = (bare == bare[0, 0]).all()
         if one:
-            return int(border)
+            return first + int(border)
     return None
 
 

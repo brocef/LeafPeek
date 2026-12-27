@@ -25,7 +25,7 @@ Measured on the owner's two captures of Marr's Forest: the panel's white left bo
 
 - **`_bare_border`** looks, from the button to the left, for that border: white, then the darker column, then 8 bare columns, each whole in the 36 rows 19 to 54 below the button's top.
 - **`_title_left`** then gives the border's column + 5, which leaves 6 columns to the ink, as beside an icon. The rules after it stay: where a line may begin, and that the street is whole. A dark edge right of the border, an icon's, goes before the border; one left of it is scenery.
-- **In a browser's picture** the scene's colour mixes into the white column, so its brightness counts, and the darker column's colour has a limit of its own (`N_DARKER`). Measured in 96 pictures made as Chrome sends them from both systems, at all four starts.
+- **In a browser's picture** the scene's colour mixes into the white column, so its brightness counts, and the darker column's colour has a limit of its own (`N_DARKER`). Measured in pictures made as Chrome sends them from both systems, at all four starts, over mixed and over strongly coloured scenery.
 
 ## Acceptance criteria
 
