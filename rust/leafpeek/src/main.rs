@@ -11,6 +11,8 @@ use commands::program;
 use files::Disk;
 use host::data_folder::from_home;
 use host::held::Shelf;
+use server::item_icons::{Answer, Web};
+use server::quiet_server::Shared;
 use telling::logs::Moment;
 
 static ASKED: AtomicBool = AtomicBool::new(false);
@@ -48,6 +50,15 @@ fn width() -> usize {
     std::env::var("COLUMNS").ok().and_then(|columns| columns.parse().ok()).filter(|columns| *columns > 0).unwrap_or(80)
 }
 
+/// Asks no web site: each question fails, and the displays show the items without icons. The systems' own https takes its place once it is written.
+struct NoWeb;
+
+impl Web for NoWeb {
+    fn get(&self, _: &str) -> Result<Answer, String> {
+        Err("this version of LeafPeek cannot fetch icons yet".to_owned())
+    }
+}
+
 fn main() {
     let begun = Instant::now();
     let clock: host::given::Clock = Arc::new(move || begun.elapsed().as_secs_f64());
@@ -75,6 +86,13 @@ fn main() {
         now: Arc::new(now),
         system: system::System::HERE,
         platform: Box::new(move || here::platform(platform.clone())),
+        details: here::details(),
+        processes: here::processes(),
+        opener: here::opener(),
+        ports: Arc::new(Shared),
+        web: Arc::new(NoWeb),
+        program: std::env::current_exe().unwrap_or_else(|_| PathBuf::from("leafpeek")),
+        environment: std::env::vars_os().collect(),
         stops: here::stops(),
         asked: &ASKED,
     };
@@ -88,7 +106,7 @@ mod here {
     use std::sync::Arc;
 
     use host::held::Shelf;
-    use system::{Clock, Platform, StopRequests};
+    use system::{Clock, Opener, Platform, Processes, StopRequests};
 
     #[cfg(target_os = "macos")]
     pub fn platform(clock: Clock) -> Result<Platform, String> {
@@ -102,6 +120,18 @@ mod here {
 
     pub fn stops() -> Arc<dyn StopRequests> {
         Arc::new(mac::posix::PosixStopRequests)
+    }
+
+    pub fn details() -> String {
+        mac::posix::system_details()
+    }
+
+    pub fn processes() -> Arc<dyn Processes> {
+        Arc::new(mac::posix::PosixProcesses)
+    }
+
+    pub fn opener() -> Option<Arc<dyn Opener>> {
+        cfg!(target_os = "macos").then(|| Arc::new(mac::opener::MacOpener) as Arc<dyn Opener>)
     }
 
     pub fn shelf(shelf: Shelf) -> Shelf {

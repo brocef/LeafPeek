@@ -1,6 +1,7 @@
 //! What a command is handed in place of asking for it: where it prints, the folders, the files, the clocks and the computer it runs on. A test hands in
 //! others.
 
+use std::ffi::OsString;
 use std::fmt::Display;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -10,7 +11,9 @@ use host::data_folder::{chosen, from_home};
 use host::given::{Clock, Pause};
 use host::held::{Problem, Shelf};
 use host::settings::{self, Value};
-use system::{Platform, StopRequests, System};
+use server::item_icons::Web;
+use server::quiet_server::Ports;
+use system::{Opener, Platform, Processes, StopRequests, System};
 use telling::logs::Moment;
 
 /// Where a command prints. Each text goes out at once.
@@ -39,6 +42,20 @@ pub struct Around {
     pub system: System,
     /// The game's window and its pictures on this computer; the error says why this system has none.
     pub platform: Box<dyn Fn() -> Result<Platform, String>>,
+    /// The system as `leafpeek.platform.system_details` describes it, for the log.
+    pub details: String,
+    /// How other programs are started: the plugins, and what opens a file for the player.
+    pub processes: Arc<dyn Processes>,
+    /// None where LeafPeek does not know how a file is opened for the player.
+    pub opener: Option<Arc<dyn Opener>>,
+    /// How this system gives a port.
+    pub ports: Arc<dyn Ports>,
+    /// Asks a web site over https, for the items' icons.
+    pub web: Arc<dyn Web>,
+    /// This program itself, which is also each plugin that comes with it.
+    pub program: PathBuf,
+    /// The environment that LeafPeek was started with.
+    pub environment: Vec<(OsString, OsString)>,
     pub stops: Arc<dyn StopRequests>,
     /// Set when the player asks LeafPeek to stop. It lives as long as the program, since the system sets it in the middle of anything.
     pub asked: &'static AtomicBool,
@@ -86,6 +103,11 @@ impl Around {
             return Ok(given);
         }
         Ok(self.data_folder(true)?.join("recordings").join(given))
+    }
+
+    /// What a variable of the environment holds; empty when it is not there.
+    pub fn variable(&self, name: &str) -> String {
+        self.environment.iter().find(|(own, _)| own == name).map(|(_, value)| value.to_string_lossy().into_owned()).unwrap_or_default()
     }
 
     /// Whether the player asked LeafPeek to stop.

@@ -1,13 +1,19 @@
 //! From the words behind `leafpeek` to the command that they name. Follows `main` in `leafpeek/cli.py`.
 
 use crate::around::{Around, Ended};
-use crate::{doctor, events, items, pages, read, rules, words};
+use crate::{doctor, events, items, own_plugins, pages, price, read, rules, words};
 
 /// The version that is printed and written into recordings.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Does what the words ask for, and gives the exit code. `width`: how many letters fit into a line of the terminal, for help.
 pub fn main(given: &[String], width: usize, around: &Around) -> i32 {
+    // How LeafPeek starts the plugins that come with it. Nobody else needs these words, so no help names them
+    if let [first, plugin] = given
+        && first == own_plugins::WORD
+    {
+        return own_plugins::serve(plugin, around);
+    }
     let program = words::program(VERSION);
     let given = match program.parse(given, width) {
         Ok(given) => given,
@@ -26,9 +32,11 @@ pub fn main(given: &[String], width: usize, around: &Around) -> i32 {
         Some("overlay") => pages::overlay(&given, around),
         Some("browser-share") => pages::browser_share(&given, around),
         Some("browser-app") => pages::browser_app(&given, around),
+        Some("browser-check") => pages::browser_check(&given, around),
         Some("doctor") => doctor::run(&given, around),
         Some("items") => items::run(&given, around),
         Some("check-rules") => rules::run(&given, around),
+        Some("price") => price::run(&given, around),
         Some("read") => read::run(&given, around),
         Some("events") => events::run(&given, around),
         Some(other) => Err(Ended(format!("leafpeek {other}: this version of LeafPeek cannot do this yet"))),

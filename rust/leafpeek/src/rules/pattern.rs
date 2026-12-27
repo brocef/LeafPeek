@@ -56,10 +56,19 @@ enum Part {
     Start,
     Edge,
     /// Whether the letter before (`behind`) or after is one of these, or is none of them.
-    Look { behind: bool, wanted: bool, letters: Letters },
+    Look {
+        behind: bool,
+        wanted: bool,
+        letters: Letters,
+    },
     Group(Option<usize>, Vec<Vec<Part>>),
     Again(usize),
-    Repeat { least: usize, most: Option<usize>, greedy: bool, what: Box<Part> },
+    Repeat {
+        least: usize,
+        most: Option<usize>,
+        greedy: bool,
+        what: Box<Part>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -68,7 +77,11 @@ enum Step {
     One(Letters),
     Start,
     Edge,
-    Look { behind: bool, wanted: bool, letters: Letters },
+    Look {
+        behind: bool,
+        wanted: bool,
+        letters: Letters,
+    },
     Mark(usize),
     Again(usize),
     /// First on at the one, and if that fails at the other.
@@ -430,11 +443,12 @@ impl Pattern {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::Pattern;
 
     fn found(pattern: &str, text: &str) -> Vec<Vec<Option<String>>> {
-        let pattern = Pattern::new(pattern, false, false).unwrap_or_else(|why| panic!("{why}"));
+        let pattern = Pattern::new(pattern, false, false).unwrap();
         let letters: Vec<char> = text.chars().collect();
         let cut = |(first, last): (usize, usize)| letters.get(first..last).unwrap_or_default().iter().collect();
         pattern.all(&letters).iter().map(|fit| (0..=pattern.groups()).map(|group| fit.group(group).map(cut)).collect()).collect()

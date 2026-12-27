@@ -3,14 +3,8 @@
     python tools/rust_faults.py                          the packages reader, picture and helpers, whole (2,500 faults, 3 minutes on a Mac with 18 cores and --jobs 10)
     python tools/rust_faults.py status_bar scale:95      only these files, or this line of a file
     python tools/rust_faults.py cash_shop --book before-play    with the cases of rust/books/before-play.jsonl too, a book of single functions; more may be named
-<<<<<<< HEAD
-    python tools/rust_faults.py --plugin debugger        the package of a plugin whose book `leafpeek-dev small-plugins` plays, instead of these three; the other options hold too
     python tools/rust_faults.py gains rates --book helpers     files of the package helpers, which only their own book asks for
     python tools/rust_faults.py --package tracker --book tracker    another package, planted alone, and asked with this book alone; no pictures are read then
-=======
-    python tools/rust_faults.py --package tracker --book tracker    another package, planted alone, and asked with this book alone; no pictures are read then
-    python tools/rust_faults.py gains rates --book helpers     files of the package helpers, which only their own book asks for
->>>>>>> origin/rust-next-tracker
     python tools/rust_faults.py --jobs 10                so many faults tried side by side (6 without it)
 
 What is planted, each alone:
@@ -735,25 +729,13 @@ def _write(path: Path, text: str) -> None:
     path.write_bytes(text.encode("latin-1"))
 
 
-<<<<<<< HEAD
 def copied(folder: Path, packages: tuple[str, ...]) -> Path:
-=======
-def copied(folder: Path, packages: Iterable[str]) -> Path:
->>>>>>> origin/rust-next-small-plugins
     """The Rust packages and what they are built from, in `folder`, with the lints that deny turned off."""
     shutil.copytree(ROOT / "rust", folder / "rust", ignore=lambda at, names: {"target", "books"} & set(names) if Path(at) == ROOT / "rust" else ())
     for name in NEEDED:
         if (ROOT / name).is_dir():
             shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
         else:
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
-            (folder / name).parent.mkdir(parents=True, exist_ok=True)
->>>>>>> origin/rust-next-small-plugins
-=======
-            (folder / name).parent.mkdir(parents=True, exist_ok=True)
->>>>>>> origin/rust-next-tracker
             shutil.copy2(ROOT / name, folder / name)
     rust = folder / "rust"
     head, mark, lints = _read(rust / "Cargo.toml").partition("[workspace.lints")
@@ -763,7 +745,6 @@ def copied(folder: Path, packages: Iterable[str]) -> Path:
     text = _read(main).replace("\r\n", "\n")
     if MAIN not in text:
         raise Failed(f"{main.name} of leafpeek-dev has another beginning of `main` than this tool knows")
-<<<<<<< HEAD
     switched = "".join(f"    {package}::faults::switch_on(on);\n" for package in packages)
     _write(main, text.replace(MAIN, MAIN + SWITCH + switched) + BOUNDED)
     dev = rust / "dev" / "Cargo.toml"
@@ -773,13 +754,6 @@ def copied(folder: Path, packages: Iterable[str]) -> Path:
 
 
 def cargo(rust: Path, faults: str, packages: tuple[str, ...], *, quick: bool) -> tuple[Path | None, list[dict]]:
-=======
-    _write(main, text.replace(MAIN, MAIN + SWITCH + "".join(f"    {package}::faults::switch_on(on);\n" for package in packages)) + BOUNDED)
-    return rust
-
-
-def cargo(rust: Path, packages: Iterable[str], faults: str, *, quick: bool) -> tuple[Path | None, list[dict]]:
->>>>>>> origin/rust-next-small-plugins
     """Builds the program with this text as `faults.rs`: where it lies, or None and the compiler's errors. `quick`: the program is, and not its building."""
     for package in packages:
         _write(rust / package / "src" / "faults.rs", faults)
@@ -822,28 +796,17 @@ def blamed(error: dict, texts: dict[str, Rewritten]) -> set[int]:
     return set()
 
 
-<<<<<<< HEAD
 def built(plan: Plan, rust: Path, packages: tuple[str, ...]) -> tuple[Path, Path, dict[int, str]]:
-=======
-def built(plan: Plan, rust: Path, packages: Iterable[str]) -> tuple[Path, Path, dict[int, str]]:
->>>>>>> origin/rust-next-small-plugins
     """The program with all faults that can be planted, the one that tells which places are asked for, and the other faults, each with what the compiler says."""
     dropped: dict[int, str] = {}
     while True:
         texts = plan.rewritten(set(dropped))
         for name, text in texts.items():
             _write(rust / name, text.text + (MODULE if name.endswith("src/lib.rs") else ""))
-<<<<<<< HEAD
         telling, errors = cargo(rust, TELLING, packages, quick=False)
         if telling:
             kept = Path(shutil.copy2(telling, rust / f"telling{telling.suffix}"))
             program, errors = cargo(rust, FAULTS, packages, quick=True)
-=======
-        telling, errors = cargo(rust, packages, TELLING, quick=False)
-        if telling:
-            kept = Path(shutil.copy2(telling, rust / f"telling{telling.suffix}"))
-            program, errors = cargo(rust, packages, FAULTS, quick=True)
->>>>>>> origin/rust-next-small-plugins
             if program:
                 return program, kept, dropped
         before = len(dropped)
@@ -955,33 +918,9 @@ class Books:
         return "not noticed"
 
 
-<<<<<<< HEAD
 def run(places: list[str], jobs: int, more: list[str], packages: tuple[str, ...]) -> None:
     start = time.monotonic()
     names = [path for package in packages for path in sorted((ROOT / "rust" / package / "src").rglob("*.rs"))]
-=======
-class PluginBook(Books):
-    """The book of one plugin, which is played whole for each fault up to the first difference."""
-
-    def __init__(self, program: Path, telling: Path, plugin: str) -> None:
-        self._program, self._telling = program, telling
-        self._file = ROOT / "rust" / "books" / f"{plugin}.jsonl"
-        self._limits = {"small-plugins": 600.0}
-        begun = time.monotonic()
-        if became := self._ask("small-plugins", self._file, 0):
-            raise Failed(f"with no fault switched on, the changed program does not pass the plugin's book: {became}")
-        self._limits["small-plugins"] = 10 + 6 * (time.monotonic() - begun)
-        self._asked_for = self._told(self._command("small-plugins", self._file))
-
-    def became(self, number: int) -> str:
-        return (self._ask("small-plugins", self._file, number) or "not noticed") if number in self._asked_for else "never asked for"
-
-
-def run(places: list[str], jobs: int, more: list[str], plugin: str | None = None) -> None:
-    start = time.monotonic()
-    packages = (plugin,) if plugin else PACKAGES
-    names = [path for package in packages for path in sorted((ROOT / "rust" / package / "src").rglob("*.rs")) if path.name != "tests.rs"]
->>>>>>> origin/rust-next-small-plugins
     plan = Plan({path.relative_to(ROOT / "rust").as_posix(): _read(path) for path in names}, places)
     for place in places:
         if not any(_wanted(fault.file, fault.line, [place]) for fault in plan.faults.values()):
@@ -998,11 +937,7 @@ def run(places: list[str], jobs: int, more: list[str], plugin: str | None = None
             reasons.setdefault(why, []).append(f"{fault.file}:{fault.line}:{fault.column} {fault.shown} -> {fault.to}")
         for why, where in reasons.items():
             print(f"dropped, the compiler says \"{why}\": {len(where)} ({'; '.join(where)})")
-<<<<<<< HEAD
         books = Books(program, telling, folder, jobs, more, alone=packages != PACKAGES)
-=======
-        books = PluginBook(program, telling, plugin) if plugin else Books(program, telling, folder, jobs, more)
->>>>>>> origin/rust-next-small-plugins
         print(f"built and prepared; {time.monotonic() - start:.0f} s so far", flush=True)
         counts: Counter[tuple[str, str]] = Counter((plan.faults[number].kind, "dropped") for number in dropped)
         left = [fault for number, fault in plan.faults.items() if number not in dropped]
@@ -1010,12 +945,12 @@ def run(places: list[str], jobs: int, more: list[str], plugin: str | None = None
             try:
                 for fault, became in zip(left, workers.map(books.became, [fault.number for fault in left]), strict=True):
                     counts[fault.kind, became] += 1
-                    if became not in ("functions", "books", "small-plugins"):
+                    if became not in ("functions", "books"):
                         print(f"{became}: {fault.place()}, {fault.kind}, {fault.shown} -> {fault.to} | {fault.text}", flush=True)
             except BaseException:  # Ctrl+C too: the faults that wait are not tried any more
                 workers.shutdown(wait=False, cancel_futures=True)
                 raise
-    columns = (*(("small-plugins",) if plugin else ("functions", "books")), "broke", "no end", "too much memory", "not noticed", "never asked for", "dropped")
+    columns = ("functions", "books", "broke", "no end", "too much memory", "not noticed", "never asked for", "dropped")
     print("\nHow many of each kind were noticed, by which book or since the program broke, and how many were not:")
     print("kind".ljust(12) + "".join(column.rjust(17) for column in columns))
     for kind in KINDS:
@@ -1031,20 +966,12 @@ def main() -> int:
     parser.add_argument("places", nargs="*", help="a file's name without .rs, and a line after a colon if wanted")
     parser.add_argument("--jobs", type=int, default=6)
     parser.add_argument("--book", action="append", default=[], help="the name of another book of single functions, without .jsonl")
-<<<<<<< HEAD
     parser.add_argument("--package", action="append", default=[], help="plant in this package alone, in place of reader and picture; more may be named")
-=======
-    parser.add_argument("--plugin", help="a plugin's package, with the book of its name")
->>>>>>> origin/rust-next-small-plugins
     given = parser.parse_args()
     if given.package and not given.book:
         parser.error("--package needs --book, the book that asks for that package")
     try:
-<<<<<<< HEAD
         run(given.places, given.jobs, given.book, tuple(given.package) or PACKAGES)
-=======
-        run(given.places, given.jobs, given.book, given.plugin)
->>>>>>> origin/rust-next-small-plugins
     except (Failed, OSError, ValueError) as error:
         print(f"failed: {error}", file=sys.stderr)
         return 1

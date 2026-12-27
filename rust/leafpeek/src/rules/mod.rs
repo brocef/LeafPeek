@@ -101,10 +101,6 @@ pub fn run(given: &Given, around: &Around) -> Done {
     for (path, Finding { line, name, wrong }) in &matches {
         around.out.line(format!("{}:{line}: names {name}, {wrong}", path.display()));
     }
-    around.out.line(if matches.is_empty() {
-        "No forbidden names found.".to_owned()
-    } else {
-        format!("{} forbidden thing(s) found; see docs/design.md section 2.", matches.len())
-    });
+    around.out.line(if matches.is_empty() { "No forbidden names found.".to_owned() } else { format!("{} forbidden thing(s) found; see docs/design.md section 2.", matches.len()) });
     Ok(i32::from(!matches.is_empty()))
 }

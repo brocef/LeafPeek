@@ -1,5 +1,6 @@
 //! Takes from the tables of the game's items and maps what they say of themselves: where they come from, of which day, and what was left out. `leafpeek
-//! items` prints it. The tables themselves are in the package `reader`.
+//! items` prints it. The tables themselves are in the package `reader`. It also lists the files of the built web app, which go into the program, so that
+//! LeafPeek is one file.
 
 use std::error::Error;
 use std::path::{Path, PathBuf};
@@ -27,6 +28,29 @@ fn day(file: &Json) -> Made<String> {
     Ok(text(file, "updated_at")?.chars().take(10).collect())
 }
 
+/// Every file below a folder, by its path in it with `/` between the parts.
+fn below(folder: &Path, before: &str, found: &mut Vec<(String, PathBuf)>) -> Made<()> {
+    println!("cargo::rerun-if-changed={}", folder.display());
+    for entry in std::fs::read_dir(folder)? {
+        let entry = entry?;
+        let name = format!("{before}{}", entry.file_name().to_string_lossy());
+        if entry.file_type()?.is_dir() {
+            below(&entry.path(), &format!("{name}/"), found)?;
+        } else {
+            found.push((name, entry.path()));
+        }
+    }
+    Ok(())
+}
+
+fn web_app() -> Made<String> {
+    let mut files = Vec::new();
+    below(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../leafpeek/host/web/app"), "", &mut files)?;
+    files.sort();
+    let lines: String = files.iter().map(|(name, path)| format!("    ({name:?}, include_bytes!({path:?})),\n")).collect();
+    Ok(format!("pub static FILES: &[(&str, &[u8])] = &[\n{lines}];\n"))
+}
+
 fn main() -> Made<()> {
     let (items, maps, equipment) = (table("items.json")?, table("maps.json")?, table("equipment.json")?);
     let about = get(&items, "about")?;
@@ -51,6 +75,8 @@ fn main() -> Made<()> {
         many("scrolls")?
     );
     let made = format!("pub const SOURCE: [&str; {}] = {lines:?};\npub const EQUIPMENT: &str = {kept:?};\n", lines.len());
-    std::fs::write(PathBuf::from(std::env::var("OUT_DIR")?).join("about.rs"), made)?;
+    let out = PathBuf::from(std::env::var("OUT_DIR")?);
+    std::fs::write(out.join("about.rs"), made)?;
+    std::fs::write(out.join("web_app.rs"), web_app()?)?;
     Ok(())
 }

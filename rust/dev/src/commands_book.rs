@@ -14,7 +14,8 @@ use commands::program;
 use files::Disk;
 use host::held::Shelf;
 use picture::Pixels;
-use system::{CaptureFailure, CaptureReason, Frame, FrameSource, GameWindow, Permissions, Platform, Rect, Size, StopRequests, System, WindowFinder};
+use server::item_icons::{Answer, Web};
+use system::{CaptureFailure, CaptureReason, Child, Frame, FrameSource, GameWindow, Permissions, Platform, Processes, Program, Rect, Size, StopRequests, System, WindowFinder};
 use telling::logs::Moment;
 use types::{Json, Object};
 
@@ -125,6 +126,18 @@ impl StopRequests for Nobody {
     }
 }
 
+impl Processes for Nobody {
+    fn start(&self, _: Program) -> io::Result<Box<dyn Child>> {
+        Err(io::Error::other("no program is started here"))
+    }
+}
+
+impl Web for Nobody {
+    fn get(&self, _: &str) -> Result<Answer, String> {
+        Err("no web site is asked here".to_owned())
+    }
+}
+
 /// A folder of its own that is gone afterwards.
 struct Folder(PathBuf);
 
@@ -134,8 +147,8 @@ impl Drop for Folder {
     }
 }
 
-/// Writes the files that a case begins with. False: it wants a database, which is not made here yet.
-fn put(folder: &Path, root: &Path, files: &Object) -> Result<bool, String> {
+/// Writes the files that a case begins with.
+fn put(folder: &Path, root: &Path, files: &Object) -> Result<(), String> {
     for (name, what) in files.iter() {
         let path = folder.join(name);
         std::fs::create_dir_all(path.parent().unwrap_or(folder)).map_err(|error| said(&error))?;
@@ -146,12 +159,15 @@ fn put(folder: &Path, root: &Path, files: &Object) -> Result<bool, String> {
             std::fs::write(&path, text.replace("{folder}", &folder.to_string_lossy()))
         } else if let Some(picture) = text("picture") {
             std::fs::copy(root.join(picture), &path).map(drop)
+        } else if let Some(database) = what.get("database") {
+            market::proof::store::make(&path, database)?;
+            Ok(())
         } else {
-            return Ok(false);
+            return Err(format!("{name}: this kind of file is not known"));
         };
         written.map_err(|error| format!("{name}: {error}"))?;
     }
-    Ok(true)
+    Ok(())
 }
 
 type Below = BTreeMap<String, Option<Vec<u8>>>;
@@ -181,7 +197,7 @@ fn written(name: &str, content: Option<&[u8]>, given: &BTreeMap<String, Pixels>)
     if name.ends_with(".png") {
         let Some(pixels) = decoded(content) else { return "no picture".into() };
         let size: Json = [pixels.width() as i64, pixels.height() as i64].into_iter().map(Json::from).collect();
-        let same = given.iter().filter(|(_, one)| **one == pixels).next_back();
+        let same = given.iter().rfind(|(_, one)| **one == pixels);
         let said = Object::new().with("size", size);
         return if let Some((same, _)) = same { said.with("same as", same.as_str()) } else { said }.into();
     }
@@ -199,8 +215,8 @@ fn written(name: &str, content: Option<&[u8]>, given: &BTreeMap<String, Pixels>)
     Object::new().with("text", format!("{head}\n{rest}")).into()
 }
 
-/// Rust's answer in the book's form, or None for a case that this program cannot make yet.
-fn answered(case: &Json, root: &Path, number: usize) -> Result<Option<Json>, String> {
+/// Rust's answer in the book's form.
+fn answered(case: &Json, root: &Path, number: usize) -> Result<Json, String> {
     let folder = std::env::temp_dir().canonicalize().map_err(|error| said(&error))?.join(format!("leafpeek-commands-{}-{number}", std::process::id()));
     let folder = Folder(folder);
     let folder = folder.0.as_path();
@@ -209,9 +225,7 @@ fn answered(case: &Json, root: &Path, number: usize) -> Result<Option<Json>, Str
     }
     let none = Object::new();
     let files = case.get("files").and_then(Json::object).unwrap_or(&none);
-    if !put(folder, root, files)? {
-        return Ok(None);
-    }
+    put(folder, root, files)?;
     let mut before = Below::new();
     state(folder, folder, &mut before)?;
     let game = case.get("game").cloned().unwrap_or(Json::Null);
@@ -246,6 +260,13 @@ fn answered(case: &Json, root: &Path, number: usize) -> Result<Option<Json>, Str
         now: Arc::new(move || Moment { seconds: now, offset: 0 }),
         system: System::Windows, // the book's computer
         platform: Box::new(platform),
+        details: "a book".to_owned(),
+        processes: Arc::new(Nobody),
+        opener: None,
+        ports: Arc::new(server::quiet_server::Shared),
+        web: Arc::new(Nobody),
+        program: PathBuf::new(),
+        environment: Vec::new(),
         stops: Arc::new(Nobody),
         asked,
     };
@@ -277,11 +298,17 @@ fn answered(case: &Json, root: &Path, number: usize) -> Result<Option<Json>, Str
             (_, None) => changed = changed.with(name.as_str(), Json::Null),
         }
     }
-    Ok(Some(if changed.iter().next().is_some() { answer.with("files", changed) } else { answer }.into()))
+    Ok(if changed.iter().next().is_some() { answer.with("files", changed) } else { answer }.into())
 }
 
+/// Python calls a folder that is not there clean (the epic's `spec/wanted-differences.md`).
+const REFUSED_NOW: &str = "check-rules of a folder that is not there";
+
 /// Whether the answers are equal. Where Python ends with a traceback, Rust says in one line what is wrong.
-fn equal(python: &Json, rust: &Json) -> bool {
+fn equal(name: &str, python: &Json, rust: &Json) -> bool {
+    if name == REFUSED_NOW {
+        return rust.get("exit").and_then(Json::whole) == Some(1) && rust.get("err").is_some();
+    }
     if python.get("fails").is_none() {
         return python == rust;
     }
@@ -296,19 +323,13 @@ pub fn compare(file: &Path, root: &Path, show: bool, first: bool) -> Result<bool
     if (head.get("book").and_then(Json::text), head.get("format").and_then(Json::whole)) != (Some("commands"), Some(1)) {
         return Err("this is no book \"commands\" of format 1".to_owned());
     }
-    let (mut same, mut different, mut left) = (0, Vec::new(), 0);
+    let (mut same, mut different) = (0, Vec::new());
     for (number, line) in (1..).zip(lines) {
         let case = Json::parse(line).map_err(|why| format!("case {number}: {why}"))?;
         let name = case.get("case").and_then(Json::text).unwrap_or_default();
         let python = case.get("answer").ok_or("a case has no answer")?;
-        let rust = match answered(&case, root, number)? {
-            None => {
-                left += 1;
-                continue;
-            }
-            Some(rust) => rust,
-        };
-        if equal(python, &rust) {
+        let rust = answered(&case, root, number)?;
+        if equal(name, python, &rust) {
             same += 1;
             continue;
         }
@@ -322,6 +343,6 @@ pub fn compare(file: &Path, root: &Path, show: bool, first: bool) -> Result<bool
             break;
         }
     }
-    println!("commands: {same} equal, {} different, {left} not asked, since their database is not made here yet", different.len());
-    Ok(different.is_empty() && left == 0)
+    println!("commands: {same} equal, {} different", different.len());
+    Ok(different.is_empty())
 }

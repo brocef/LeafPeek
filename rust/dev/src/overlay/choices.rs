@@ -37,6 +37,9 @@ impl Files for Refusing {
         self.unless("replace")?;
         self.files.replace(from, to)
     }
+    fn sync(&self, path: &Path) -> io::Result<()> {
+        self.files.sync(path)
+    }
     fn move_new(&self, from: &Path, to: &Path) -> io::Result<()> {
         self.unless("move")?;
         self.files.move_new(from, to)

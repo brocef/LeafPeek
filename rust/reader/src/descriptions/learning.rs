@@ -163,11 +163,7 @@ pub struct ValueBox {
 }
 
 /// What the functions here read a picture with: the game's own colours, and nothing remembered.
-<<<<<<< HEAD
-fn reading<'a>(whole: View<'a>, letters: LetterSet, (pointer, refused): (&'a Cell<Option<Placed>>, &'a Cell<Option<Refused>>)) -> Context<'a> {
-=======
 fn reading<'a>(whole: View<'a>, letters: LetterSet, pointer: &'a Cell<Option<Placed>>, refused: &'a Cell<Option<Refused>>) -> Context<'a> {
->>>>>>> origin/rust-next
     Context { browser: false, letters, whole, start: None, kept: None, pointer, refused }
 }
 
@@ -199,11 +195,7 @@ pub fn value_boxes(pixels: &Pixels, areas: &BTreeMap<&'static str, ReadArea>, le
     let Some(area) = areas.get(super::NAME) else { return Ok(Vec::new()) };
     let picture = interface(pixels, area);
     let (picture, pointer, refused) = (picture.view(), Cell::new(None), Cell::new(None));
-<<<<<<< HEAD
-    let context = reading(picture, letters, (&pointer, &refused));
-=======
     let context = reading(picture, letters, &pointer, &refused);
->>>>>>> origin/rust-next
     let seen = window(picture, area);
     let mut found = Vec::new();
     for (x, y) in dots(seen, false) {
@@ -308,11 +300,7 @@ pub fn why_no_line(
     let Some(area) = areas.get(super::NAME) else { return Ok(Err(NO_DESCRIPTION)) };
     let picture = interface(pixels, area);
     let (picture, pointer, refused) = (picture.view(), Cell::new(None), Cell::new(None));
-<<<<<<< HEAD
-    let context = reading(picture, letters, (&pointer, &refused));
-=======
     let context = reading(picture, letters, &pointer, &refused);
->>>>>>> origin/rust-next
     let seen = window(picture, area);
     let dots: Vec<(usize, usize)> = dots(seen, false).into_iter().map(|(x, y)| (seen.area().left + x, seen.area().top + y)).collect();
     let Some((&(x, y), others)) = dots.split_first() else { return Ok(Err(NO_DESCRIPTION)) };

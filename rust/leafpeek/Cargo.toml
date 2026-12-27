@@ -12,17 +12,23 @@ name = "commands"
 workspace = true
 
 [dependencies]
+debugger.workspace = true
 engine.workspace = true
 files.workspace = true
 helpers.workspace = true
 host.workspace = true
 jiff.workspace = true
+market.workspace = true
+overlay.workspace = true
 picture.workspace = true
+plugin.workspace = true
 python.workspace = true
+quester.workspace = true
 reader.workspace = true
 server.workspace = true
 system.workspace = true
 telling.workspace = true
+tracker.workspace = true
 types.workspace = true
 
 [target.'cfg(unix)'.dependencies]
