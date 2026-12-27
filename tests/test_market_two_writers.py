@@ -362,7 +362,7 @@ def test_two_programs_that_write_at_once(tmp_path):
     path = tmp_path / "shops.sqlite3"
     Store(path).close()
     program = [sys.executable, "-c", textwrap.dedent(PROGRAM), str(path), str(Path(__file__).parent)]
-    both = [subprocess.Popen(program, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) for _ in range(2)]
+    both = [subprocess.Popen(program, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8") for _ in range(2)]
 
     def told(answer, line=None):
         for one in both if line else ():
