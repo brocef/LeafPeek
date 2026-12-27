@@ -159,3 +159,19 @@ other names are files of tests in Rust. "By hand" are tests marked `#[ignore]` (
 | `test_windows_fixed_width_text_is_within_a_tenth_of_the_mac_s` | Windows only |
 | `test_windows_system_face_text_is_as_much_narrower_than_the_mac_s_as_segoe_ui_is` | Windows only |
 | `test_the_sample_sheet_is_drawn_over_a_dark_and_a_light_ground` | book, `drawn`: the whole sheet at three scales |
+
+## tests/test_item_icons_fetching.py, what macOS does of it
+
+The rest is in `rust/server`. These are in `mac/src/web.rs`, and ask a server on this computer alone.
+
+| Python | Rust |
+|---|---|
+| `test_the_address_is_osms_s_and_no_other` | `no_other_address_is_asked` |
+| `test_the_request_holds_nothing_of_the_player` | the same name. macOS adds an empty `Accept-Language` and says `Connection: keep-alive` |
+| `test_a_redirect_is_not_followed` | `a_redirect_is_the_answer_and_is_not_followed` |
+| `test_the_size_is_limited_also_when_the_server_does_not_say_it`, `test_a_file_that_is_too_large_is_left_without_waiting_for_the_rest` | `what_is_too_large_is_left_without_waiting_for_the_rest` |
+| `test_a_server_that_never_answers_is_given_up`, `test_an_answer_that_goes_on_past_the_time_limit_is_given_up` | `silence_and_a_slow_answer_are_given_up` |
+| `test_a_connection_that_ends_early_is_tried_again` | `a_connection_that_ends_early_says_so`; trying again is the server's part |
+| `test_the_log_holds_nothing_the_server_sent`, `test_the_log_names_the_kind_of_error_alone` | `an_error_s_words_hold_nothing_that_was_sent` |
+| `test_certificates_are_checked`, `test_the_log_says_why_a_certificate_is_not_accepted` | `a_certificate_that_nobody_vouches_for_is_not_accepted` |
+| `test_a_proxy_s_text_does_not_reach_the_log` | not tested: the proxy is macOS' own setting, which a test must not change |

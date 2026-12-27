@@ -1,9 +1,11 @@
 //! The game's items: every one, from `items.json`, and the pictures by which the inventory and the shops name them. It follows
 //! `leafpeek/tables/items.py`; `build.rs` makes the tables, so nothing is read or worked out when the program starts.
 
+use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use picture::{Area, Pixels, View};
+use types::Gender;
 
 use super::item_pictures::{self, Drawn, EDGE, FINGERPRINT, Fingerprint, ItemPicture, SIZE, Start};
 use super::{icons, osms_page, straight, templates};
@@ -63,39 +65,18 @@ impl Item {
         if let [id] = self.ids { Some(*id) } else { None }
     }
 
-    /// The one ID of the version for this gender, which a description's "(M)" or "(F)" names, or None when none or several have it. Follows
-    /// `Item.of_gender`.
+    /// The one ID of the version that a description's "(M)" or "(F)" names, or None when none or several have that gender. Follows `Item.of_gender`.
     pub fn of_gender(&self, shown: Gender) -> Option<u32> {
         alone(self.ids.iter().copied().filter(|id| gender(*id) == Some(shown)))
     }
 }
 
-/// Who can wear a piece of equipment that only men or only women can wear.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Gender {
-    Male,
-    Female,
-}
-
-impl Gender {
-    /// The letter in the game's descriptions.
-    pub fn letter(self) -> &'static str {
-        match self {
-            Self::Male => "M",
-            Self::Female => "F",
-        }
-    }
-}
-
-/// The gender that an equipment's ID says: its digit for thousands is 0 for the male version and 1 for the female one. None for every other item.
-/// Follows `items.gender`.
+/// Who can wear equipment that only men or only women can, as its ID says: the digit for thousands is 0 for the male version and 1 for the female one.
+/// None for every other item. Follows `items.gender`.
 pub fn gender(id: u32) -> Option<Gender> {
-    if !(1_000_000..2_000_000).contains(&id) {
-        return None;
-    }
-    match id / 1000 % 10 {
-        0 => Some(Gender::Male),
-        1 => Some(Gender::Female),
+    match (id / 1_000_000, id / 1000 % 10) {
+        (1, 0) => Some(Gender::M),
+        (1, 1) => Some(Gender::F),
         _ => None,
     }
 }
@@ -336,6 +317,11 @@ fn pictured_entry(fingerprint: Fingerprint) -> Option<Option<&'static str>> {
     made::PICTURED.get(place).map(|(_, name)| *name)
 }
 
+/// Every fingerprint that the table has, sorted.
+pub fn fingerprints() -> impl Iterator<Item = Fingerprint> {
+    made::PICTURED.iter().filter_map(|(name, _)| u64::from_str_radix(name, 16).ok().map(Fingerprint))
+}
+
 /// The name of the item with this picture, or None. A picture that several items share is in the table without a name. Follows `items.pictured`.
 pub fn pictured(fingerprint: Fingerprint) -> Option<&'static str> {
     pictured_entry(fingerprint).flatten()
@@ -364,8 +350,13 @@ pub fn shipped(fingerprint: Fingerprint) -> bool {
 
 /// Whether a picture that comes with LeafPeek is this item's, also when other items have the same one. Follows `items.picture_known`.
 pub fn picture_known(name: &str) -> bool {
-    let key = straight(name);
-    made::PICTURED.iter().filter_map(|(_, one)| *one).any(|one| straight(one) == key || icons::same_picture(one, name))
+    /// The keys of all such items, made once, since plugins ask at each drawing. A name in the table of pictures counts even if no item has it.
+    static KNOWN: LazyLock<HashSet<String>> = LazyLock::new(|| {
+        let named = || made::PICTURED.iter().filter_map(|(_, one)| *one);
+        let alike = named().flat_map(icons::others).filter_map(by_id).map(|item| item.key.to_owned());
+        named().map(straight).chain(alike).collect()
+    });
+    KNOWN.contains(&straight(name))
 }
 
 /// The name of the one kept picture that this slot shows under a cooldown's band from row `top`, or None. Follows `items.cooled`.

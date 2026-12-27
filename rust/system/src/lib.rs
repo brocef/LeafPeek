@@ -11,6 +11,7 @@ pub mod desktop;
 mod drawing;
 mod names;
 mod programs;
+pub mod web;
 mod windows;
 
 pub use actions::{Action, Drag, Dragged, Target, Wheel, WindowAction};

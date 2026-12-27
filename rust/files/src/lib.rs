@@ -11,7 +11,7 @@ mod words;
 
 pub use disk::Disk;
 pub use memory::{Found, Memory};
-pub use words::{as_text, kind, reason, said};
+pub use words::{as_text, decoded, kind, read_text, reason, said};
 
 use std::fmt::Debug;
 use std::io;
