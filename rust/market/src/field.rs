@@ -94,7 +94,7 @@ pub fn divided(one: i64, other: i64) -> Option<f64> {
     // more digits than needed, and a last one that says whether anything was left: then it is rounded once
     let (above, below) = (u128::from(one.unsigned_abs()), u128::from(other.unsigned_abs()));
     let room = above.leading_zeros().min(127);
-    let quotient = (above << room) / below | u128::from((above << room) % below != 0);
+    let quotient = ((above << room) / below) | u128::from((above << room) % below != 0);
     let found = quotient as f64 / 2.0_f64.powi(room.cast_signed());
     Some(if (one < 0) == (other < 0) { found } else { -found })
 }

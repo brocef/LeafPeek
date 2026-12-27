@@ -21,6 +21,7 @@ mod server;
 mod showable;
 mod small_plugins;
 mod time;
+mod together;
 mod visits;
 
 use std::path::PathBuf;
@@ -32,6 +33,8 @@ const HELP: &str = "leafpeek-dev books <book.jsonl> --pictures <folder> [--show]
     With --first it stops at the first picture that differs: for tools/rust_faults.py, which only asks whether any does.
 leafpeek-dev functions <book.jsonl> [--show] [--first]
     The same for a book of single functions.
+leafpeek-dev together <book.jsonl.gz> [--show] [--first]
+    The same for several LeafPeeks on one database (tools/answers_market_together.py). `together-one <folder>` plays some of them beside Python's.
 leafpeek-dev market-store <book.jsonl.gz> [--show] [--first]
     The same for what is asked of the Market Analyzer's store, prices and page (tools/answers_market_store.py).
 leafpeek-dev engine <book.jsonl> --pictures <folder> [--show] [--first]
@@ -120,6 +123,8 @@ fn run() -> Result<bool, String> {
         "engine" => engine::compare(one_file()?, pictures()?, given.show, given.first),
         "visits" => visits::compare(one_file()?, given.show, given.first),
         "evenings" => evenings::compare(one_file()?, given.show, given.first),
+        "together" => together::compare(one_file()?, given.show, given.first),
+        "together-one" => together::beside(one_file()?),
         "market-store" => market_store::compare(one_file()?, given.show, given.first),
         "server" => cases::compare(one_file()?, "server", server::answer, given.show, given.first),
         "host" => json_book::compare(one_file()?, "host-loop", &host::answer, given.show, given.first),
