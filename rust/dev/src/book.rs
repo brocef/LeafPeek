@@ -8,7 +8,9 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use web::panels_named;
 
-use crate::{pictures, reading, sha256};
+use python::sha256;
+
+use crate::{pictures, reading};
 
 /// How a picture is to be read, and where it lies. A list for the timing has no more than this; an answer book has the answers beside it.
 #[derive(Deserialize)]

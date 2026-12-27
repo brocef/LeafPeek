@@ -5,10 +5,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use reader::panels::{Group, Panel, Resolved, ValueDefinition};
-use types::{Reading, Value};
+use reader::panels::Panel;
+use types::rules::{GroupCheck, Resolved, ValueDefinition};
+use types::{Accepted, Data, Event, Reading, Snapshot, Value, Values};
 
-use crate::event::{Accepted, Data, Datum, Event, Snapshot};
+use crate::helping::Said;
 use crate::observation::{CaptureReason, GameWindow};
 
 /// Seconds without a reading after which a change counts as crossing a gap.
@@ -22,8 +23,6 @@ const NAME_WAIT: f64 = 30.0;
 /// Observations after which a held change is thrown away.
 const UNDECIDED: u32 = 3;
 
-/// The values of a unit, in the order of its names. None is one that is not known.
-type Values = Vec<Option<Value>>;
 /// What one picture told, by the value's name.
 type Read<'a> = BTreeMap<&'static str, &'a Value>;
 
@@ -37,7 +36,7 @@ struct Held {
 
 #[derive(Clone, Copy)]
 enum Rules {
-    Group(&'static dyn Group),
+    Group(&'static dyn GroupCheck),
     Single(ValueDefinition),
 }
 
@@ -64,41 +63,50 @@ impl Unit {
         Self { names, rules, accepted: None, read_at: 0.0, seen_at: None, gap: false, held: None, before: None, undoing: None }
     }
 
-    fn group(&self) -> Option<&'static dyn Group> {
+    fn group(&self) -> Option<&'static dyn GroupCheck> {
         if let Rules::Group(group) = self.rules { Some(group) } else { None }
     }
 
     fn is_unusual(&self, old: &Values, new: &Values) -> bool {
-        self.group().is_some_and(|group| group.is_unusual(old, new))
+        match self.rules {
+            Rules::Group(group) => group.is_unusual(old, new),
+            Rules::Single(one) => old.get(one.name).zip(new.get(one.name)).is_none_or(|(old, new)| (one.is_unusual)(old, new)),
+        }
     }
 
     fn resolve(&self, old: &Values, held: &Values, later: &Values) -> Resolved {
-        self.group().map_or(Resolved::Undecided, |group| group.resolve(old, held, later))
+        match self.rules {
+            Rules::Group(group) => group.resolve(old, held, later),
+            Rules::Single(one) => match (old.get(one.name), held.get(one.name), later.get(one.name)) {
+                (Some(old), Some(held), Some(later)) => (one.resolve)(old, held, later),
+                _ => Resolved::Undecided,
+            },
+        }
     }
 
     /// Those of this unit's values that were read.
     fn read(&self, read: &Read) -> Values {
-        self.names.iter().map(|name| read.get(name).map(|value| (*value).clone())).collect()
+        Values(self.names.iter().map(|name| (*name, read.get(name).map(|value| (*value).clone()))).collect())
     }
 
     /// This unit's values in a picture, or None when they are not known.
     fn complete(&self, read: &Read) -> Option<Values> {
         let found = self.read(read);
-        if found.iter().all(Option::is_some) {
+        if found.0.iter().all(|(_, value)| value.is_some()) {
             return Some(found);
         }
-        if found.iter().all(Option::is_none) {
+        if found.0.iter().all(|(_, value)| value.is_none()) {
             return None;
         }
-        self.group()?.complete(self.accepted.as_deref(), &found).filter(|all| all.len() == self.names.len())
+        // In the order of the names, so that two that are equal compare as equal. One with another name counts for nothing.
+        let mut all = self.group()?.complete(self.accepted.as_ref(), &found)?;
+        let whole = all.0.len() == self.names.len() && self.names.iter().all(|name| all.has(name));
+        all.0.sort_by_key(|(name, _)| self.names.iter().position(|its| its == name));
+        whole.then_some(all)
     }
 
     fn forget(&mut self) {
         *self = Self { read_at: self.read_at, ..Self::new(std::mem::take(&mut self.names), self.rules) };
-    }
-
-    fn named(&self, values: Values) -> Datum {
-        Datum::Values(self.names.iter().copied().zip(values).collect())
     }
 }
 
@@ -161,13 +169,13 @@ impl GameState {
     pub fn new(panels: &[&dyn Panel]) -> Self {
         let mut units: Vec<Unit> = Vec::new();
         let definitions: Vec<ValueDefinition> = panels.iter().flat_map(|panel| panel.values()).copied().collect();
-        let mut taken: BTreeSet<&str> = panels.iter().flat_map(|panel| panel.groups()).flat_map(|group| group.values()).copied().collect();
+        let mut taken: BTreeSet<&str> = panels.iter().flat_map(|panel| panel.checks()).flat_map(|group| group.values()).copied().collect();
         for panel in panels {
-            units.extend(panel.groups().iter().map(|group| Unit::new(group.values().to_vec(), Rules::Group(*group))));
+            units.extend(panel.checks().iter().map(|group| Unit::new(group.values().to_vec(), Rules::Group(*group))));
             for name in panel.readers().iter().flat_map(|reader| reader.produces()) {
                 if taken.insert(name) {
                     let its = definitions.iter().rev().find(|one| one.name == *name).copied();
-                    units.push(Unit::new(vec![name], Rules::Single(its.unwrap_or(ValueDefinition::usual(name)))));
+                    units.push(Unit::new(vec![name], Rules::Single(its.unwrap_or(ValueDefinition::new(name)))));
                 }
             }
         }
@@ -194,13 +202,11 @@ impl GameState {
     pub fn snapshot(&self) -> Snapshot {
         let mut all = Vec::new();
         for unit in &self.units {
-            for (name, value) in unit.names.iter().zip(unit.accepted.iter().flatten()) {
-                if let Some(value) = value {
-                    all.push((*name, Accepted { value: value.clone(), read_at: unit.read_at, visible: self.visible.contains(name) }));
-                }
+            for (name, value) in unit.accepted.iter().flat_map(|values| &values.0).filter(|(_, value)| value.is_some()) {
+                all.push((*name, Accepted { value: value.clone(), read_at: unit.read_at, visible: self.visible.contains(name) }));
             }
         }
-        Snapshot::of(all)
+        Snapshot(all)
     }
 
     /// Takes what was read from a picture, and gives the events.
@@ -272,7 +278,7 @@ impl GameState {
     }
 
     /// An event of another part of the engine, with the next number.
-    pub fn make(&mut self, kind: &'static str, time: f64, frequent: bool, data: impl Into<Data>) -> Event {
+    pub fn make(&mut self, kind: &'static str, time: f64, frequent: bool, data: impl Into<Said>) -> Event {
         self.sequence += 1;
         Event { frequent, sequence: self.sequence, ..self.event(kind, time, data) }
     }
@@ -292,7 +298,7 @@ impl GameState {
     }
 
     fn end(&self, out: &mut Events, time: f64, reason: &str) {
-        let name = if let Some(Value::Text(name)) = self.accepted("character_name") { Some(name.as_str()) } else { None };
+        let name = self.accepted("character_name").cloned();
         out.stint.push(self.event("stint_ended", time, [("reason", reason.into()), ("character_name", name.into())]));
     }
 
@@ -304,8 +310,7 @@ impl GameState {
 
     fn accepted(&self, name: &str) -> Option<&Value> {
         let unit = self.units.iter().find(|unit| unit.names.contains(&name))?;
-        let at = unit.names.iter().position(|its| *its == name)?;
-        unit.accepted.as_ref()?.get(at)?.as_ref()
+        unit.accepted.as_ref()?.get(name)
     }
 
     /// Whether this picture's values may be judged, which an identity check prevents. `bar`: something of the identifying panel was read.
@@ -362,12 +367,12 @@ impl GameState {
     }
 
     /// The answers of the groups' identity rules: of those with accepted values and at least one value read.
-    fn asked<T>(&self, read: &Read, ask: impl Fn(&dyn Group, &Values, &Values) -> T) -> Vec<T> {
+    fn asked<T>(&self, read: &Read, ask: impl Fn(&dyn GroupCheck, &Values, &Values) -> T) -> Vec<T> {
         let mut answers = Vec::new();
         for unit in &self.units {
             if let (Some(group), Some(old)) = (unit.group(), &unit.accepted) {
                 let new = unit.read(read);
-                if new.iter().any(Option::is_some) {
+                if new.0.iter().any(|(_, value)| value.is_some()) {
                     answers.push(ask(group, old, &new));
                 }
             }
@@ -456,8 +461,7 @@ impl GameState {
             Rules::Single(one) => one.frequent,
         };
         let first = old.is_none();
-        let old = old.map_or(Datum::Nothing, |old| unit.named(old));
-        let data = [("old", old), ("new", unit.named(new)), ("first", first.into()), ("across_gap", across_gap.into())];
+        let data = [("old", old.into()), ("new", new.into()), ("first", first.into()), ("across_gap", across_gap.into())];
         let event = self.event("value_changed", time, data);
         out.values.push(Event { frequent, ..event });
     }
@@ -465,7 +469,7 @@ impl GameState {
     // Events
 
     /// An event that still needs its number.
-    fn event(&self, kind: &'static str, time: f64, data: impl Into<Data>) -> Event {
+    fn event(&self, kind: &'static str, time: f64, data: impl Into<Said>) -> Event {
         Event { kind, stint: self.stint, time, sequence: 0, data: data.into(), frequent: false }
     }
 
@@ -479,6 +483,6 @@ impl GameState {
     }
 }
 
-fn size(window: &GameWindow) -> Datum {
-    Datum::Size(window.drawing.width.into(), window.drawing.height.into())
+fn size(window: &GameWindow) -> Data {
+    Data::Numbers(vec![window.drawing.width.into(), window.drawing.height.into()])
 }

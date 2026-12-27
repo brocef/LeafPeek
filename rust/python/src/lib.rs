@@ -3,6 +3,7 @@
 
 pub mod json;
 mod letters;
+pub mod sha256;
 mod sums;
 mod unicode;
 
