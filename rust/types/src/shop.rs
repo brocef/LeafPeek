@@ -3,6 +3,7 @@
 use serde::Serialize;
 
 use crate::Place;
+use crate::record::record;
 
 /// One row of the shop. Two are equal wherever they stand (`place` does not count), as in Python; a book has the place all the same.
 #[derive(Debug, Clone, Serialize)]
@@ -16,6 +17,8 @@ pub struct ShopItem {
     /// In the window, in pixels of the interface.
     pub place: Option<Place>,
 }
+
+record!(ShopItem { name, price, count, id, place });
 
 impl PartialEq for ShopItem {
     fn eq(&self, other: &Self) -> bool {
@@ -40,3 +43,5 @@ pub struct Shop {
     /// is certainly in plain view, None when neither is certain. None for every row that was read.
     pub covered: Vec<Option<bool>>,
 }
+
+record!(Shop { stock, own, own_tab, buy_back, mesos, covered });
