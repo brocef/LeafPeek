@@ -37,7 +37,7 @@ leafpeek-dev market-store <book.jsonl.gz> [--show] [--first]
 leafpeek-dev visits <book.jsonl.gz> [--show] [--first]
     The same for the runs of the Market Analyzer's visits (tools/answers_market_visits.py). It tells of a run that differs the first step that does.
 leafpeek-dev evenings <market.jsonl.gz> [--show] [--first]
-    The same for whole evenings of the Market Analyzer (tools/answers_market.py): what it draws, and what its database then holds. It tells of an evening that
+    The same for whole evenings of the Market Analyzer (tools/answers_market.py, tools/answers_market_held.py): what it draws, and what its database then holds. It tells of an evening that
     differs the first step that does.
 leafpeek-dev host <book.jsonl> [--show] [--first]
     The same for the book of the host.
