@@ -63,10 +63,22 @@ def target() -> Path:
 
 
 def listed(file: Path) -> list[dict[str, Any]]:
+    """The lines with a picture, each with the panels that the first line of the file names, if it names any."""
     lines = [json.loads(line) for line in file.read_text(encoding="utf-8").splitlines() if line.strip()]
-    if not (found := [line for line in lines if "picture" in line]):
+    panels = {"panels": lines[0]["panels"]} if lines and "panels" in lines[0] else {}
+    if not (found := [{**line, **panels} for line in lines if "picture" in line]):
         raise SystemExit("the list names no picture")
     return found
+
+
+def how_of(line: Mapping[str, Any]) -> dict[str, Any]:
+    """How the picture of a line is to be read."""
+    return {name: line[name] for name in ("browser", "letters", "panels") if name in line}
+
+
+def words_for(lines: list[dict[str, Any]]) -> tuple[str, ...]:
+    """What cargo is told besides: only the program with the feature `proof` can be told which panels to read."""
+    return ("--features", "proof") if "panels" in lines[0] else ()
 
 
 @contextmanager
@@ -131,9 +143,9 @@ def books(book: Path, pictures: Path, python_too: bool) -> bool:
     """Whether the browser reads what the book says. `python_too`: also with LeafPeek's Python there."""
     lines, differ, values = listed(book), defaultdict(list), 0
     order = ["rust", *(["python"] if python_too else [])]
-    with in_a_browser() as read:
+    with in_a_browser(*words_for(lines)) as read:
         for number, line in enumerate(lines, 1):
-            told = read(pictures / line["picture"], {"order": order, "browser": line["browser"], "letters": line["letters"], "remember": False, "answer": True})
+            told = read(pictures / line["picture"], {**how_of(line), "order": order, "remember": False, "answer": True})
             values += sum(one["value"] is not None for one in line["readings"].values())
             for who in order:
                 for what in differences(line, told[who]["answer"]):
@@ -171,7 +183,7 @@ def times(lines: list[dict[str, Any]], pictures: Path, where: str, rounds: int) 
     round and picture the other one begins, so that neither always finds the processor's memory as the other left it. Where a line says `new`, another
     recording begins, and what was remembered is forgotten."""
     told: dict[str, Any] = {"where": where, "pictures": len(lines), "rounds": rounds}
-    with (in_a_browser if where == "browser" else on_the_desktop)() as read:
+    with in_a_browser(*words_for(lines)) if where == "browser" else on_the_desktop() as read:
         for way, remember in WAYS.items():
             sums: dict[str, list[dict[str, float]]] = {"python": [], "rust": []}
             each: dict[str, list[list[float]]] = {who: [[] for _ in lines] for who in sums}
@@ -181,7 +193,7 @@ def times(lines: list[dict[str, Any]], pictures: Path, where: str, rounds: int) 
                     sums[who].append(defaultdict(float))
                 for number, line in enumerate(lines):
                     order = ["python", "rust"] if (turn + number) % 2 else ["rust", "python"]
-                    how = {"order": order, "browser": line["browser"], "letters": line["letters"], "remember": remember, "new": number == 0 or line.get("new", False), "answer": turn == 0}
+                    how = {**how_of(line), "order": order, "remember": remember, "new": number == 0 or line.get("new", False), "answer": turn == 0}
                     found = read(pictures / line["picture"], how)
                     if turn == 0 and differences(found["python"]["answer"], found["rust"]["answer"]):
                         different.add(number + 1)

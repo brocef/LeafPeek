@@ -5,6 +5,7 @@
 
 mod arrays;
 mod inventory;
+mod tracker;
 
 use std::cell::Cell;
 
@@ -16,7 +17,7 @@ use reader::tables::items::{self, Category};
 use reader::{pointer, proof, slots};
 use serde_json::{Map, Value, json};
 
-use arrays::{Array, fraction, number};
+use arrays::{Array, fraction, number, plain};
 
 /// How near an answer must come to the book's.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -73,7 +74,7 @@ pub fn compare(line: &str) -> Result<Compared, String> {
     else {
         return Err("the line lacks function, arguments or answer".to_string());
     };
-    let answer = answer(function, arguments);
+    let (answer, python) = (answer(function, arguments), &plain(python.clone()));
     let (verdict, off) = match &answer {
         Ok(rust) if rust == python => ("equal", 0.0),
         Ok(rust) => {
@@ -291,6 +292,7 @@ fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, Strin
         // Rust marks a pixel with 255, and NumPy says True, which is 1.
         "near" => array(Array::from_marks(&colours::near(given.pixels("pixels")?.view(), &given.colours()?, given.whole("limit")?))),
         "snapped" => array(Array::from_pixels(&colours::snapped(given.pixels("pixels")?.view(), &given.colours()?, given.whole("limit")?))),
+        name if name.starts_with("tracker") => tracker::answer(name, arguments),
         _ => inventory::answer(function, &given).unwrap_or_else(|| Err(format!("Rust has no function {function} for the book"))),
     }
 }

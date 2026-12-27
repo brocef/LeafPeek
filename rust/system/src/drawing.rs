@@ -5,6 +5,7 @@
 use std::fmt;
 use std::sync::Arc;
 
+use look::Face;
 use picture::Pixels;
 
 use crate::{Action, Drag, Wheel};
@@ -58,30 +59,6 @@ impl fmt::Display for Wrong {
 }
 
 impl std::error::Error for Wrong {}
-
-/// The system's font, whose digits are equally wide, or its font in which every letter is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Face {
-    System,
-    Mono,
-}
-
-impl Face {
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::System => "system",
-            Self::Mono => "mono",
-        }
-    }
-}
-
-impl std::str::FromStr for Face {
-    type Err = Wrong;
-
-    fn from_str(text: &str) -> Result<Self, Wrong> {
-        [Self::System, Self::Mono].into_iter().find(|face| face.word() == text).ok_or_else(|| Wrong(format!("a face is one of system, mono, not {text:?}")))
-    }
-}
 
 /// The outline of a rectangle (Python's `Box`, a name that Rust uses for something else).
 #[derive(Debug, Clone, PartialEq)]

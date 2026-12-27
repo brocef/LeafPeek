@@ -1,0 +1,102 @@
+//! The files of this computer.
+
+use std::fs;
+use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+use crate::words::reason;
+use crate::{About, Files};
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Disk;
+
+impl Files for Disk {
+    fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
+        fs::read(path)
+    }
+
+    fn write(&self, path: &Path, data: &[u8]) -> io::Result<()> {
+        fs::write(path, data)
+    }
+
+    fn write_new_private(&self, path: &Path, data: &[u8]) -> io::Result<()> {
+        let mut how = fs::OpenOptions::new();
+        how.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
+        how.open(path)?.write_all(data)
+    }
+
+    fn append(&self, path: &Path, data: &[u8]) -> io::Result<()> {
+        let written = fs::OpenOptions::new().append(true).create(true).open(path)?.write(data)?;
+        if written == data.len() { Ok(()) } else { Err(io::Error::other(format!("only {written} of {} bytes were written", data.len()))) }
+    }
+
+    fn append_line(&self, path: &Path, line: &[u8]) -> io::Result<()> {
+        // Written at the end that was just looked at, and not in the system's way of adding: on Windows a file opened for that cannot be cut again
+        let mut file = fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path)?;
+        let before = file.seek(SeekFrom::End(0))?;
+        let mut last = *b"\n";
+        if before > 0 {
+            file.seek(SeekFrom::End(-1))?;
+            file.read_exact(&mut last)?;
+        }
+        let whole = if last == *b"\n" { line.to_vec() } else { [b"\n", line].concat() };
+        if file.write(&whole)? < whole.len() {
+            file.set_len(before)?;
+            return Err(io::Error::other("the disk is full"));
+        }
+        Ok(())
+    }
+
+    fn replace(&self, from: &Path, to: &Path) -> io::Result<()> {
+        fs::rename(from, to)
+    }
+
+    /// The file gets a second name, which the system refuses where one is there, and then loses the first. Where it cannot lose the first, it
+    /// loses the second again. A disk that cannot give a file two names refuses.
+    fn move_new(&self, from: &Path, to: &Path) -> io::Result<()> {
+        fs::hard_link(from, to)?;
+        let Err(first) = fs::remove_file(from) else { return Ok(()) };
+        match fs::remove_file(to) {
+            Ok(()) => Err(first),
+            Err(second) => {
+                let name = to.file_name().unwrap_or_default().to_string_lossy();
+                Err(io::Error::new(first.kind(), format!("{}; {name} could not be removed again ({}), so the file is also there", reason(&first), reason(&second))))
+            }
+        }
+    }
+
+    fn remove(&self, path: &Path) -> io::Result<()> {
+        fs::remove_file(path)
+    }
+
+    fn make_folders(&self, path: &Path) -> io::Result<()> {
+        fs::create_dir_all(path)
+    }
+
+    fn make_folder(&self, path: &Path) -> io::Result<()> {
+        fs::create_dir(path)
+    }
+
+    fn remove_folder(&self, path: &Path) -> io::Result<()> {
+        fs::remove_dir(path)
+    }
+
+    fn remove_all(&self, path: &Path) -> io::Result<()> {
+        fs::remove_dir_all(path)
+    }
+
+    fn list(&self, path: &Path) -> io::Result<Vec<PathBuf>> {
+        let mut found = fs::read_dir(path)?.map(|entry| Ok(entry?.path())).collect::<io::Result<Vec<_>>>()?;
+        found.sort();
+        Ok(found)
+    }
+
+    fn about(&self, path: &Path) -> io::Result<About> {
+        let found = fs::metadata(path)?;
+        let changed = found.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map_or(0.0, |since| since.as_secs_f64() * 1000.0);
+        Ok(About { folder: found.is_dir(), size: found.len(), changed })
+    }
+}

@@ -62,9 +62,21 @@ function compared(line) {
   return new TextDecoder().decode(new Uint8Array(memory.buffer, answer() >>> 0, length));
 }
 
+/** Tells the reader which panels to look for, by their names. Only a program built with the feature `proof` can be told. */
+function lookFor(panels) {
+  const names = new TextEncoder().encode(JSON.stringify(panels));
+  const { memory, leafpeek_room: room, leafpeek_panels: look, leafpeek_answer: answer } = rust.exports;
+  const at = room(names.length) >>> 0;
+  new Uint8Array(memory.buffer, at, names.length).set(names);
+  const length = look() >>> 0;
+  const { failed } = JSON.parse(new TextDecoder().decode(new Uint8Array(memory.buffer, answer() >>> 0, length)));
+  if (failed !== undefined) throw new Error(failed);
+}
+
 async function read(png, told) {
   const how = JSON.parse(told);
   if (how.compare) return compared(new Uint8Array(png));
+  if (how.panels) lookFor(how.panels); // each time, since a program that broke is started anew
   const pixels = await pixelsOf(png);
   const found = {};
   for (const who of how.order) {
