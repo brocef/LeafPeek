@@ -8,8 +8,11 @@ use types::{Json, Object};
 mod choices;
 mod drawing;
 mod hide;
+mod looks;
 mod made;
+mod pieces;
 mod places;
+mod program;
 
 /// What is made once and asked for many cases.
 #[derive(Default)]
@@ -20,7 +23,7 @@ struct Made {
 
 /// Prints for each function how many cases are equal, and the numbers of those that differ. With `first` it stops at the first that does.
 pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
-    let text = std::fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))?;
+    let text = crate::gzip::text(file)?;
     let mut lines = text.lines();
     let head = Json::parse(lines.next().unwrap_or_default())?;
     if (head.get("book").and_then(Json::text), head.get("format").and_then(Json::whole)) != (Some("overlay"), Some(1)) {
@@ -74,6 +77,14 @@ fn answer(function: &str, given: &Json, made: &mut Made) -> Result<Json, String>
         "layout" => places::layout(given),
         "shared_place" => places::shared_place(given),
         "overlay_settings" => choices::overlay_settings(given),
+        "look_file" => looks::file(given),
+        "look_tables" => looks::tables(given),
+        "look_values" => Ok(looks::values()),
+        "letters" => looks::letters(given),
+        "text" => looks::of_a_text(given),
+        "pieces" => pieces::pieces(given),
+        "own_controls" => program::own_controls(given),
+        "over_the_game" => program::over_the_game(given),
         "pattern" => hide::pattern(given, made),
         _ => Err("Rust does not know this function".to_string()),
     }

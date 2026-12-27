@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde_json::Value as Json;
+use types::Json;
 
 use super::{Drawing, Manifest, Starts};
 use crate::given::{Clock, Hide, Log, PluginLog};
@@ -43,6 +43,7 @@ pub struct Given {
     pub collector: Option<Arc<dyn Collector>>,
     pub hide: Option<Hide>,
     pub starts: Arc<dyn Starts>,
+    pub files: Arc<dyn files::Files>,
     pub log: Log,
     pub clock: Clock,
     /// The home folder is written as ~ in the core's log: `leafpeek.host.logs.shown`.
@@ -110,7 +111,7 @@ impl Plugins {
         todo!()
     }
     /// Passes on what is new. `state` is the message without its `type`.
-    pub fn step(&self, now: f64, state: Json) {
+    pub fn step(&self, now: f64, state: types::Object) {
         todo!()
     }
     pub fn close(&self) {

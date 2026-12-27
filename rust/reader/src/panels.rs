@@ -4,9 +4,11 @@
 use std::cell::Cell;
 
 use picture::{LetterError, LetterSet, View};
-use types::{Reading, Unread, Value};
+pub use types::rules::{GroupCheck, ValueDefinition};
+use types::{Reading, Unread};
 
 use crate::kept::Kept;
+use crate::player_shop::Refused;
 use crate::pointer::Placed;
 
 /// What a reader may know besides its area. Python hides these in variables of the running thread (`from_browser()`, `font_set()`, `_frame()`).
@@ -24,6 +26,8 @@ pub struct Context<'a> {
     pub kept: Option<&'a Kept>,
     /// The pointer's hand, once one reader's window showed it whole; the windows read after it take it from here (`pointer::finds`).
     pub pointer: &'a Cell<Option<Placed>>,
+    /// Why the player shop's reader left the seller's name unread, for the log alone (`player_shop::Refusals`).
+    pub refused: &'a Cell<Option<Refused>>,
 }
 
 /// Where a panel's corner is in the picture. It can lie outside, when only a part of the panel is in the picture.
@@ -92,13 +96,8 @@ pub trait Panel: Sync {
     /// The panel's readers, in the order in which they run.
     fn readers(&self) -> &'static [&'static dyn Reader];
 
-    /// Which of its values must agree with each other.
-    fn checks(&self) -> &'static [Check] {
-        &[]
-    }
-
-    /// The values that are accepted together, with the rules that compare pictures with each other. A value of `checks` stands here too.
-    fn groups(&self) -> &'static [&'static dyn Group] {
+    /// Its values that must agree with each other and are accepted together.
+    fn checks(&self) -> &'static [&'static dyn GroupCheck] {
         &[]
     }
 
@@ -112,90 +111,6 @@ pub trait Panel: Sync {
     fn in_a_part(&self, _context: &Context, found: PanelPlace) -> Vec<PanelPlace> {
         vec![found]
     }
-}
-
-/// How changes of one value are accepted. Follows `ValueDefinition` in `leafpeek/extend.py`, but for its two rules on held changes: no value of
-/// LeafPeek's own has them, so a value that stands alone is accepted as soon as it is read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ValueDefinition {
-    pub name: &'static str,
-    /// It tells characters apart. Only the first value marked so counts.
-    pub identity: bool,
-    /// It changes many times a minute.
-    pub frequent: bool,
-    /// Its changes are events; otherwise only helpers and snapshots see it.
-    pub announced: bool,
-}
-
-impl ValueDefinition {
-    pub const fn usual(name: &'static str) -> Self {
-        Self { name, identity: false, frequent: false, announced: true }
-    }
-
-    /// One whose changes are no events.
-    pub const fn quiet(name: &'static str) -> Self {
-        Self { announced: false, ..Self::usual(name) }
-    }
-}
-
-/// What a later reading says of a change that waits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Resolved {
-    Confirm,
-    /// The old values were read again.
-    Back,
-    Undecided,
-}
-
-/// Values of one picture that are accepted together, and how they are compared with those accepted before. All values are given in the order of
-/// `values`; None is one that is not known. Follows `GroupCheck` in `leafpeek/extend.py`, but for `agrees`, which is a `Check`.
-pub trait Group: Sync {
-    fn values(&self) -> &'static [&'static str];
-
-    /// They change many times a minute.
-    fn frequent(&self) -> bool {
-        false
-    }
-
-    /// Whether a change must wait for a later reading.
-    fn is_unusual(&self, _old: &[Option<Value>], _new: &[Option<Value>]) -> bool {
-        false
-    }
-
-    /// Confirms a held change that is read again, and drops it when the old values are.
-    fn resolve(&self, old: &[Option<Value>], held: &[Option<Value>], later: &[Option<Value>]) -> Resolved {
-        if later == held {
-            Resolved::Confirm
-        } else if later == old {
-            Resolved::Back
-        } else {
-            Resolved::Undecided
-        }
-    }
-
-    /// All the values, worked out from the accepted ones and those that were read, when some were not. None when that is not certain enough. `old` is
-    /// None when nothing of the group is accepted yet. A value in the answer may be None when it is not known; it is then left out of what programs see.
-    fn complete(&self, _old: Option<&[Option<Value>]>, _read: &[Option<Value>]) -> Option<Vec<Option<Value>>> {
-        None
-    }
-
-    /// Whether this may be a different character.
-    fn identity_signal(&self, _old: &[Option<Value>], _new: &[Option<Value>]) -> bool {
-        false
-    }
-
-    /// Whether this looks like the same character, or None when the values do not tell.
-    fn continuity(&self, _old: &[Option<Value>], _new: &[Option<Value>]) -> Option<bool> {
-        None
-    }
-}
-
-/// Values of one picture that must agree. When they do not, all of them get the reason `disagree`. It is asked only when all of them were read.
-/// Follows `GroupCheck.agrees` in `leafpeek/extend.py`; the rest of that class compares pictures with each other, which is `Group`.
-pub struct Check {
-    pub values: &'static [&'static str],
-    /// The values come in the order of `values`.
-    pub agrees: fn(&[&Value]) -> bool,
 }
 
 /// Reads one area of a panel.

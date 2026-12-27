@@ -13,7 +13,7 @@ use types::{Fact, PlayerShop, PlayerShopRow, Reading, Unread, Value};
 
 use crate::kept;
 use crate::names::{FONT, item_name, shop_texts, with_capital_i};
-use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader};
+use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
 use crate::pointer;
 use crate::shop_bar;
 use crate::shop_rows::{self, Layout, Line, TextBox};
@@ -24,13 +24,13 @@ use crate::tables::templates;
 
 // Everything here is counted from the window's corner.
 /// The coin beside the mesos: its column and row.
-const COIN: (usize, usize) = (110, 132);
+pub(crate) const COIN: (usize, usize) = (110, 132);
 /// How many rows are visible, and how far apart they are.
 const ROWS: usize = 6;
 const PITCH: usize = 40;
 /// A row's name line begins at this row, and its price line so many below; both at this column and this wide.
 const NAME_TOP: usize = 161;
-const PRICE_BELOW: usize = 17;
+pub(crate) const PRICE_BELOW: usize = 17;
 const TEXT_X: usize = 42;
 const TEXT_WIDTH: usize = 161;
 /// The darker line down the left of the place of a row's picture, and how many rows above that place it begins.
@@ -41,7 +41,7 @@ const NEAR_EDGE: u8 = 10;
 /// The first row's picture, as the inventory's slots are cut: its column and row.
 const SLOT: (usize, usize) = (5, 159);
 /// The first row: its column, row, width and height.
-const ROW_PLACE: (usize, usize, usize, usize) = (5, 156, 199, 36);
+pub(crate) const ROW_PLACE: (usize, usize, usize, usize) = (5, 156, 199, 36);
 /// How many rows below the window's area the pointer's hand is looked for: an item that the owner drags onto the list is drawn up and left of the hand.
 const BELOW: usize = 12;
 /// The title: its top, left and width. It can go on past the part read when it has ink in so many of its last columns.
@@ -66,15 +66,15 @@ const TEXT_GAP: usize = 7;
 /// A price line has letters up to this column at least.
 const PRICE_LEAST: usize = 76;
 /// The scroll bar between its arrows: its column, row, width and height; and the thumb's place at the bottom of the track.
-const TRACK: (usize, usize, usize, usize) = (204, 168, 25, 211);
+pub(crate) const TRACK: (usize, usize, usize, usize) = (204, 168, 25, 211);
 const SCROLL_END: usize = TRACK.3 - 25;
 /// The tops of its upper and its lower arrow, and their height.
-const ARROWS: (usize, usize) = (154, 380);
-const ARROW: usize = 13;
+pub(crate) const ARROWS: (usize, usize) = (154, 380);
+pub(crate) const ARROW: usize = 13;
 /// A row's ink and background.
-type Colours = ([u8; 3], [u8; 3]);
+pub(crate) type Colours = ([u8; 3], [u8; 3]);
 const FOR_SALE: Colours = ([0; 3], [227, 217, 205]);
-const SOLD: Colours = ([187; 3], [248, 245, 242]);
+pub(crate) const SOLD: Colours = ([187; 3], [248, 245, 242]);
 const BLACK: [u8; 3] = [0; 3];
 const WHITE: [u8; 3] = [255; 3];
 
@@ -153,6 +153,10 @@ impl Panel for PlayerShopWindow {
     fn readers(&self) -> &'static [&'static dyn Reader] {
         &[&PlayerShopReader]
     }
+
+    fn values(&self) -> &'static [ValueDefinition] {
+        const { &[ValueDefinition::quiet(NAME)] }
+    }
 }
 
 struct PlayerShopReader;
@@ -170,9 +174,9 @@ impl Reader for PlayerShopReader {
         &[NAME]
     }
 
-    /// `Seen::refused` ends here: a reader has no way yet to pass on what is for the log alone.
     fn read(&self, area: View, context: &Context) -> Result<Vec<Reading>, Fault> {
         let seen = read_window(area, context)?;
+        context.refused.set(seen.refused);
         Ok(vec![Reading::of(Value::PlayerShop(seen.shop)).with_unread(seen.unread)])
     }
 }
@@ -336,16 +340,16 @@ fn line_like(line: &[[u8; 3]], drawn: &[[u8; 3]], (near, light): (u8, f32), brow
 }
 
 /// What the scroll bar is compared with.
-struct Bar {
+pub(crate) struct Bar {
     /// The empty track's one row, and the thumb.
-    empty: Pixels,
-    thumb: Pixels,
+    pub(crate) empty: Pixels,
+    pub(crate) thumb: Pixels,
     /// The arrows of a list that can scroll, the lower one below the upper one, and those of one that cannot.
-    blue: Pixels,
-    grey: Pixels,
+    pub(crate) blue: Pixels,
+    pub(crate) grey: Pixels,
 }
 
-static BAR: LazyLock<Bar> = LazyLock::new(|| Bar {
+pub(crate) static BAR: LazyLock<Bar> = LazyLock::new(|| Bar {
     empty: templates::PLAYER_SHOP_TRACK.colours(),
     thumb: templates::PLAYER_SHOP_THUMB.colours(),
     blue: templates::PLAYER_SHOP_ARROWS.colours(),
@@ -654,6 +658,21 @@ fn covered_price(before: View<1>, last: usize, context: &Context) -> Result<Opti
         }
     }
     Ok(None)
+}
+
+/// The name that this row of the window shows, with its capital I's put back, or None where there is none or it does not read. `window`: the shop's own part of the
+/// game's own picture. For learning letters. Follows `_row_line`, and what `_row_text` of `descriptions.py` gives it.
+pub(crate) fn name_in_row(window: View, row: usize, context: &Context) -> Result<Option<String>, Fault> {
+    let line = window.cut(Area { top: NAME_TOP + row * PITCH, left: TEXT_X, height: LINE, width: TEXT_WIDTH });
+    let look = if any(within(line, SOLD.1, 0).view()) { SOLD } else { FOR_SALE };
+    Ok(row_text(line, look, false, context)?.filter(|name| !name.is_empty()).and_then(|name| item_name(&name, None)))
+}
+
+/// Which of the window's rows holds this point, counted from the window's corner.
+pub(crate) fn row_at((x, y): (i64, i64)) -> Option<usize> {
+    let (left, top, width, height) = ROW_PLACE;
+    let (across, down) = (usize::try_from(x).ok()?.checked_sub(left)?, usize::try_from(y).ok()?.checked_sub(top)?);
+    (across < width && down % PITCH < height && down / PITCH < ROWS).then_some(down / PITCH)
 }
 
 /// A row's two lines as `row_text` gives them, a price without its covered end, and whether it is drawn as sold. Follows `_Texts`.

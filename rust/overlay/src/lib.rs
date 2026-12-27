@@ -15,6 +15,8 @@ mod keep_out;
 mod mark;
 mod notices;
 mod ordered;
+mod over_the_game;
+pub mod own_controls;
 mod pieces;
 mod placement;
 pub mod placing;
@@ -33,6 +35,7 @@ pub use keep_out::{KeepOut, MinimapPicture, Steady, beside_the_minimap, finite, 
 pub use mark::mark_shapes;
 pub use notices::{Notice, NoticeBlock, NowLine, notice_block, notice_shapes, now_line, now_place, now_shapes, ordered};
 pub use ordered::Ordered;
+pub use over_the_game::{Ask, Draw, Mistake, Overlay, Place, Program};
 pub use placement::{CardBox, DOCK_FALLBACK_X, DOCK_Y, Height, Layout, MOST_LINES, Placed, Placement, ToPlace};
 pub use rect::{Rect, Size};
 pub use sizes::{Font, Measure, Sizes, cut, width, wrap};

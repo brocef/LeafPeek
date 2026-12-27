@@ -7,7 +7,7 @@ use yaml::Data;
 
 use super::{Changed, Setting, Value};
 use crate::given::Pause;
-use crate::held::Held;
+use crate::held::Shelf;
 
 /// One owner's settings file. `value` always gives a valid value for every setting, and `unsaved` names those that could not be written.
 /// Every change is answered with the values that changed and the problems to report.
@@ -21,7 +21,7 @@ pub type Wait<'a> = Option<&'a dyn Fn(f64)>;
 
 impl File {
     /// `label` names the file to the player (`settings/core.yaml`). `turned_off_once` is for a plugin of `TURNED_OFF_ONCE`.
-    pub fn new(path: &Path, label: &str, title: &str, settings: Vec<Setting>, system: Held, pause: Pause, turned_off_once: bool) -> Self {
+    pub fn new(path: &Path, label: &str, title: &str, settings: Vec<Setting>, shelf: Shelf, pause: Pause, turned_off_once: bool) -> Self {
         todo!()
     }
     pub fn path(&self) -> &Path {
@@ -83,6 +83,6 @@ pub fn parse(data: &[u8]) -> Result<Data, String> {
 }
 
 /// A file's names and values without checks or reports, or nothing when it is missing or damaged. An error when another program keeps it open.
-pub fn read_values(path: &Path, system: &Held, pause: &Pause) -> Result<Vec<(String, Value)>, crate::held::Problem> {
+pub fn read_values(path: &Path, shelf: &Shelf, pause: &Pause) -> Result<Vec<(String, Value)>, crate::held::Problem> {
     todo!()
 }

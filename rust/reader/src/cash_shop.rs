@@ -23,7 +23,7 @@ const ENOUGH: usize = 3;
 static MARKS: LazyLock<[Mark; 4]> = LazyLock::new(|| side_by_side(&templates::CASH_SHOP, &PLACES).map(Mark::new));
 
 /// How alike each mark's place is to the mark; None for a picture of another size. Follows `scores`.
-pub(crate) fn shop_scores(pixels: &Pixels) -> Option<[f64; 4]> {
+pub fn shop_scores(pixels: &Pixels) -> Option<[f64; 4]> {
     let (size, scale) = measured(pixels.width(), pixels.height())?;
     (size == SIZE).then(|| scores(pixels, &PLACES, &MARKS, scale, pixels.height() / scale - SIZE.1))
 }

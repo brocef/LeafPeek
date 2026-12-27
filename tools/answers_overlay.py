@@ -1,7 +1,7 @@
 """Writes Python's answers for the overlay's layout, its settings and what a player's logs hide. Rust has to give the same
 (`leafpeek-dev overlay rust/books/overlay.jsonl`).
 
-    python tools/answers_overlay.py write            the book: rust/books/overlay.jsonl
+    python tools/answers_overlay.py write            the book: rust/books/overlay.jsonl.gz, gzip in UTF-8
     python tools/answers_overlay.py check            whether Python still gives the answers of the book; writes nothing
     python tools/answers_overlay.py random PART N FILE [SEED]   N more cases of one part from a random generator, into a file that is not kept
 
@@ -10,6 +10,7 @@ The parts lie in tools/answers_overlay_parts/, each with `ASKED` (its functions 
 from __future__ import annotations
 
 import argparse
+import gzip
 import importlib
 import json
 import random
@@ -19,13 +20,13 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent), str(ROOT / "tests")]  # this tree's LeafPeek, the tools beside this file, and the tests' texts
+sys.path[:0] = [str(ROOT / "tests"), str(ROOT), str(Path(__file__).resolve().parent)]  # the tests' texts, before the root: both have a conftest.py; this tree's LeafPeek; the tools beside this file
 
 import leafpeek  # noqa: E402
 
-BOOK = ROOT / "rust" / "books" / "overlay.jsonl"
+BOOK = ROOT / "rust" / "books" / "overlay.jsonl.gz"
 FORMAT = 1
-PARTS = {name: importlib.import_module(f"answers_overlay_parts.{name}") for name in ("hiding", "drawing", "places", "choices")}
+PARTS = {name: importlib.import_module(f"answers_overlay_parts.{name}") for name in ("hiding", "drawing", "places", "choices", "program", "pieces", "looks")}
 ASKED = {function: asked for part in PARTS.values() for function, asked in part.ASKED.items()}
 
 
@@ -59,10 +60,10 @@ def main() -> int:
         return 0
     now = book()
     if given.what == "write":
-        BOOK.write_text(now, encoding="ascii", newline="\n")
-        print(f"{now.count(chr(10)) - 1} cases, {len(now) / 1e6:.2f} MB")
+        BOOK.write_bytes(packed := gzip.compress(now.encode(), 9, mtime=0))  # without the time, so that the same cases give the same file
+        print(f"{now.count(chr(10)) - 1} cases, {len(packed) / 1e6:.2f} MB")
         return 0
-    kept = BOOK.read_text(encoding="ascii").splitlines()[1:]
+    kept = gzip.decompress(BOOK.read_bytes()).decode().splitlines()[1:]
     fresh = now.splitlines()[1:]
     different = [number for number, (one, other) in enumerate(zip(fresh, kept, strict=False), 1) if one != other]
     print(f"{len(fresh)} cases now, {len(kept)} in the book; {len(different)} differ{': ' + ', '.join(map(str, different[:10])) if different else ''}")
