@@ -5,22 +5,31 @@
 //! a canvas, with a clock that the test moves.
 
 mod buttons;
+mod card;
+mod cards;
 mod dock;
+mod game;
 pub mod hide;
 mod ink;
 mod keep_out;
 mod mark;
 mod notices;
 mod ordered;
+mod pieces;
 mod placement;
 pub mod placing;
 mod rect;
 pub mod settings;
 pub mod settings_window;
 mod sizes;
+mod table;
+mod tone;
 
+pub use card::{Card, CardView};
+pub use cards::{CardLine, Cards, Icons};
 pub use dock::{DockDot, DockItem, chip_label, dock_shapes, dock_size};
-pub use keep_out::{KeepOut, MinimapPicture, Steady, beside_the_minimap, keep_out};
+pub use game::{dimmed, game_shapes};
+pub use keep_out::{KeepOut, MinimapPicture, Steady, beside_the_minimap, finite, keep_out, view_areas};
 pub use mark::mark_shapes;
 pub use notices::{Notice, NoticeBlock, NowLine, notice_block, notice_shapes, now_line, now_place, now_shapes, ordered};
 pub use ordered::Ordered;

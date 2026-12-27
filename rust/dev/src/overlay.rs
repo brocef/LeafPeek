@@ -5,7 +5,9 @@ use std::path::Path;
 
 use types::{Json, Object};
 
+mod drawing;
 mod hide;
+mod made;
 
 /// What is made once and asked for many cases.
 #[derive(Default)]
@@ -59,6 +61,14 @@ fn answer(function: &str, given: &Json, made: &mut Made) -> Result<Json, String>
         "hide" => hide::hide(given, made),
         "hide_patterns" => hide::patterns(given, made),
         "hide_for_host" => hide::for_host(given),
+        "card" => drawing::card(given),
+        "game_shapes" => drawing::game_shapes(given),
+        "dock" => drawing::dock(given),
+        "notices" => drawing::notices(given),
+        "now_line" => drawing::now_line(given),
+        "texts" => drawing::texts(given),
+        "mark" => drawing::mark(given),
+        "settings_window" => drawing::settings_window(given),
         "pattern" => hide::pattern(given, made),
         _ => Err("Rust does not know this function".to_string()),
     }
@@ -70,6 +80,20 @@ fn text<'a>(given: &'a Json, name: &str) -> Result<&'a str, String> {
 
 fn truth(given: &Json, name: &str) -> Result<bool, String> {
     given.get(name).and_then(Json::truth).ok_or_else(|| format!("no truth {name}"))
+}
+
+fn number(given: &Json, name: &str) -> Result<f64, String> {
+    given.get(name).and_then(Json::number).ok_or_else(|| format!("no number {name}"))
+}
+
+/// A list; an empty one when there is none.
+fn list<'a>(given: &'a Json, name: &str) -> &'a [Json] {
+    given.get(name).and_then(Json::list).unwrap_or_default()
+}
+
+/// These numbers in their order; None when it is no list of so many.
+fn numbers<const N: usize>(given: Option<&Json>) -> Option<[f64; N]> {
+    given?.list()?.iter().filter_map(Json::number).collect::<Vec<_>>().try_into().ok()
 }
 
 fn count(given: &Json, name: &str) -> Result<usize, String> {

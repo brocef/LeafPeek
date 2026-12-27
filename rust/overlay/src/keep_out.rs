@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use types::Json;
+
 use crate::{Rect, Size, Sizes};
 
 /// Times, in seconds. An area moves things only once it has been in the view this long.
@@ -41,6 +43,21 @@ impl KeepOut {
     pub fn new(rect: Rect, name: &str) -> Self {
         Self { rect, name: name.to_string(), dims: false, dims_dragged: true }
     }
+}
+
+/// The view's `areas`, read leniently: an older host sends none, and a wrong entry is left out.
+pub fn view_areas(view: &Json) -> BTreeMap<String, Rect> {
+    let area = |entry: &Json| {
+        let [x, y, width, height] = entry.list()? else { return None };
+        Some(Rect::new(finite(x)?, finite(y)?, finite(width)?, finite(height)?))
+    };
+    let areas = view.get("areas").and_then(Json::object);
+    areas.into_iter().flat_map(|areas| areas.iter()).filter_map(|(name, entry)| Some((name.to_string(), area(entry)?))).collect()
+}
+
+/// A number of the view, when it is one. Follows `_number`.
+pub fn finite(value: &Json) -> Option<f64> {
+    value.number().filter(|number| number.is_finite())
 }
 
 /// Everything that the overlay keeps clear: the status bar's band across the whole width, and every area (as steadied) with its margin, the minimap's

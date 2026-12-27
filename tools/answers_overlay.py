@@ -25,7 +25,7 @@ import leafpeek  # noqa: E402
 
 BOOK = ROOT / "rust" / "books" / "overlay.jsonl"
 FORMAT = 1
-PARTS = {name: importlib.import_module(f"answers_overlay_parts.{name}") for name in ("hiding",)}
+PARTS = {name: importlib.import_module(f"answers_overlay_parts.{name}") for name in ("hiding", "drawing")}
 ASKED = {function: asked for part in PARTS.values() for function, asked in part.ASKED.items()}
 
 

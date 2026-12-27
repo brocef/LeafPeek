@@ -181,14 +181,17 @@ fn fraction(number: f64, nan: &str, endless: &str) -> String {
     if number.is_infinite() {
         return format!("{}{endless}", if number < 0.0 { "-" } else { "" });
     }
-    let short = format!("{number:e}"); // the fewest digits that say this number and no other, as Python's
+    // The fewest digits that say this number and no other. Where two such texts are equally near, Rust takes the larger digit and Python the even one, as
+    // Rust also does when it is told how many digits to write.
+    let count = format!("{number:e}").split('e').next().unwrap_or_default().chars().filter(char::is_ascii_digit).count() - 1;
+    let short = format!("{number:.count$e}");
     let (digits, power) = short.split_once('e').unwrap_or((&short, "0"));
     let power: i32 = power.parse().unwrap_or(0);
     if number != 0.0 && !(-4..16).contains(&power) {
         return format!("{digits}e{}{:02}", if power < 0 { '-' } else { '+' }, power.abs());
     }
-    let plain = number.to_string();
-    if plain.contains('.') { plain } else { plain + ".0" }
+    let decimals = usize::try_from(i32::try_from(count).unwrap_or(0) - power).unwrap_or(0).max(1);
+    format!("{number:.decimals$}")
 }
 
 /// A text as Python's `repr` writes it: between single quotes, or double ones when it holds only a single one.
@@ -284,9 +287,17 @@ mod tests {
 
     #[test]
     fn numbers_are_written_as_python_writes_them() {
-        for (number, text) in
-            [(1.0, "1.0"), (0.1, "0.1"), (1e16, "1e+16"), (1e15, "1000000000000000.0"), (0.0001, "0.0001"), (0.00001, "1e-05"), (-0.0, "-0.0"), (1.5e300, "1.5e+300")]
-        {
+        for (number, text) in [
+            (1.0, "1.0"),
+            (0.1, "0.1"),
+            (1e16, "1e+16"),
+            (1e15, "1000000000000000.0"),
+            (0.0001, "0.0001"),
+            (0.00001, "1e-05"),
+            (-0.0, "-0.0"),
+            (1.5e300, "1.5e+300"),
+            (878_248_504_348_782.25, "878248504348782.2"),
+        ] {
             assert_eq!(repr_number(number), text);
         }
     }

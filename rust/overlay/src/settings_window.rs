@@ -111,8 +111,7 @@ fn wrap(text: &str, rows: usize) -> Vec<String> {
     lines
 }
 
-/// As Python's `textwrap.wrap` for a text whose words have one space between them: a word longer than a line is broken where the line ends. When the
-/// line is already full there, Python leaves its last space on it, and so does this.
+/// As Python's `textwrap.wrap` for a text whose words have one space between them: a word longer than a line is broken where the line ends.
 fn wrapped(text: &str, letters: usize) -> Vec<String> {
     let mut pieces: Vec<String> = Vec::new();
     for word in python::words(text) {
@@ -132,7 +131,7 @@ fn wrapped(text: &str, letters: usize) -> Vec<String> {
             used += python::count(&piece);
             line.push(piece);
         }
-        if let Some(word) = pieces.peek_mut().filter(|word| python::count(word) > letters) {
+        if let Some(word) = pieces.peek_mut().filter(|word| used < letters && python::count(word) > letters) {
             let (start, rest) = python::split_at(word, letters - used);
             line.push(start.to_string());
             *word = rest.to_string();
@@ -230,6 +229,14 @@ impl SettingsWindow {
             WindowAction::Show { group, .. } => self.pressed = Some(group.clone().map_or(Switch::ShowOnGame, Switch::Group)),
             _ => {}
         }
+    }
+
+    /// The group whose switch was pressed last, "" for Show on game.
+    pub fn pressed(&self) -> Option<&str> {
+        self.pressed.as_ref().map(|switch| match switch {
+            Switch::ShowOnGame => "",
+            Switch::Group(name) => name.as_str(),
+        })
     }
 
     /// The window with its top left corner at (left, top) in pixels of the picture.
