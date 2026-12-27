@@ -13,7 +13,6 @@ types.workspace = true
 picture.workspace = true
 reader.workspace = true
 serde_json.workspace = true
-wasm-bindgen.workspace = true
 
 [lib]
 crate-type = ["cdylib", "rlib"]

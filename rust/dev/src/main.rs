@@ -1,5 +1,82 @@
-//! For developers: compares the answers with the books that Python wrote, and times both.
+//! For developers: compares the answers of the Rust reader with the books that Python wrote, and times it.
 
-fn main() {
-    println!("no book is read yet");
+mod answers;
+mod arrays;
+mod book;
+mod functions;
+mod pictures;
+mod reading;
+mod sha256;
+mod time;
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+const HELP: &str = "leafpeek-dev books <book.jsonl> --pictures <folder> [--show]
+    Reads every picture of an answer book and compares with what Python read. It prints how many differ and the pictures' numbers (their place in
+    the book, from 1). The values themselves are printed with --show only: a book of recorded pictures holds the names of players.
+leafpeek-dev functions <book.jsonl> [--show]
+    The same for a book of single functions.
+leafpeek-dev time <list.jsonl> --pictures <folder> [--rounds 5]
+    How long the pictures of a list, or of an answer book, take, as JSON: on one thread, with and without remembered answers.
+leafpeek-dev answer
+    Reads one picture for each line on standard input and answers with a line: for the script that lets Python and Rust take turns.
+leafpeek-dev pixels <picture.png>...
+    A checksum of each picture's pixels, to see that they are those that OpenCV gives.";
+
+/// What stands after the command: files, and the options with their values.
+#[derive(Default)]
+struct Given {
+    files: Vec<PathBuf>,
+    pictures: Option<PathBuf>,
+    rounds: Option<usize>,
+    show: bool,
+}
+
+fn given(words: impl Iterator<Item = String>) -> Result<Given, String> {
+    let (mut found, mut words) = (Given::default(), words);
+    while let Some(word) = words.next() {
+        match word.as_str() {
+            "--show" => found.show = true,
+            "--pictures" => found.pictures = Some(words.next().ok_or("--pictures needs a folder")?.into()),
+            "--rounds" => {
+                let rounds = words.next().and_then(|number| number.parse().ok()).filter(|&number| number > 0);
+                found.rounds = Some(rounds.ok_or("--rounds needs a whole number above 0")?);
+            }
+            option if option.starts_with("--") => return Err(format!("unknown option {option}\n\n{HELP}")),
+            _ => found.files.push(word.into()),
+        }
+    }
+    Ok(found)
+}
+
+/// True when everything was equal, or done.
+fn run() -> Result<bool, String> {
+    let mut words = std::env::args().skip(1);
+    let command = words.next().unwrap_or_default();
+    let given = given(words)?;
+    let one_file = || match given.files.as_slice() {
+        [file] => Ok(file.as_path()),
+        files => Err(format!("{command} needs one file, not {}\n\n{HELP}", files.len())),
+    };
+    let pictures = || given.pictures.as_deref().ok_or(format!("{command} needs --pictures, the folder below which the pictures lie"));
+    match command.as_str() {
+        "books" => book::compare(one_file()?, pictures()?, given.show),
+        "functions" => functions::compare(one_file()?, given.show),
+        "time" => time::list(one_file()?, pictures()?, given.rounds.unwrap_or(5)).map(|()| true),
+        "answer" => answers::serve(std::io::stdin().lock(), std::io::stdout().lock()).map(|()| true),
+        "pixels" => pictures::tell(&given.files).map(|()| true),
+        _ => Err(HELP.to_string()),
+    }
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(why) => {
+            eprintln!("{why}");
+            ExitCode::FAILURE
+        }
+    }
 }
