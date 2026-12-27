@@ -354,3 +354,8 @@ pub fn candidates(text: &str) -> Vec<&'static str> {
     found.dedup();
     found
 }
+
+crate::constants::constants! {
+    "descriptions:UNLABELLED" => UNLABELLED,
+    "descriptions:ROW_DEPENDS_ON_OWNER" => ROW_DEPENDS_ON_OWNER,
+}

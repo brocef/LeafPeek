@@ -52,7 +52,7 @@ from answers_strength import steps  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ("reader", "picture", "helpers")
-NEEDED = ("leafpeek/builtin/templates", "leafpeek/tables", "leafpeek/look", "leafpeek/reasons.yaml")  # what the packages' build.rs read beside rust/
+NEEDED = ("leafpeek",)  # what the packages read beside rust/ while they are built: it is small, and lists of its parts went out of date
 KINDS = ("number", "constant", "comparison", "None", "condition")
 MEMORY = 2_000_000_000  # bytes that the program may hold; it needs far less
 
@@ -932,7 +932,7 @@ class Books:
 
 def run(places: list[str], jobs: int, more: list[str], packages: tuple[str, ...]) -> None:
     start = time.monotonic()
-    names = [path for package in packages for path in sorted((ROOT / "rust" / package / "src").rglob("*.rs"))]
+    names = [path for package in packages for path in sorted((ROOT / "rust" / package / "src").rglob("*.rs")) if path.name != "tests.rs"]
     plan = Plan({path.relative_to(ROOT / "rust").as_posix(): _read(path) for path in names}, places)
     for place in places:
         if not any(_wanted(fault.file, fault.line, [place]) for fault in plan.faults.values()):

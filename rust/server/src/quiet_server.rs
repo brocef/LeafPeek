@@ -260,15 +260,47 @@ impl Serving {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Error, ErrorKind};
+    use std::io::{self, Error, ErrorKind};
 
-    use super::{counts_as_served, home_address, network_address};
+    use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener};
+    use std::sync::Mutex;
+
+    use super::{EVERYWHERE, HERE, Ports, QuietServer, counts_as_served, home_address, network_address};
+
+    /// Notes at which address a port is asked for, and takes it at this computer's own: a Mac may ask its user about a program that listens on all.
+    struct Asked(Mutex<Vec<Ipv4Addr>>);
+
+    impl Ports for Asked {
+        #[allow(clippy::unwrap_used)]
+        fn listen(&self, address: SocketAddrV4) -> io::Result<TcpListener> {
+            self.0.lock().unwrap().push(*address.ip());
+            TcpListener::bind((HERE, address.port()))
+        }
+
+        fn can_be_shared(&self) -> bool {
+            true
+        }
+    }
 
     #[test]
     fn what_counts_as_served() {
         assert!(counts_as_served(Ok(())));
         for (kind, taken) in [(ErrorKind::ConnectionReset, true), (ErrorKind::TimedOut, true), (ErrorKind::ConnectionRefused, false), (ErrorKind::HostUnreachable, false)] {
             assert_eq!(counts_as_served(Err(Error::from(kind))), taken, "{kind}");
+        }
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn only_this_computer_and_those_listed_get_in() {
+        let listed = Ipv4Addr::new(192, 168, 1, 30);
+        let asked = Asked(Mutex::default());
+        let (alone, open) = (QuietServer::bound(&asked, 0, Vec::new()).unwrap(), QuietServer::bound(&asked, 0, vec![listed]).unwrap());
+        assert_eq!(*asked.0.lock().unwrap(), [HERE, EVERYWHERE]);
+        let lets_in = |from: &str| [&alone, &open].map(|server| server.lets_in(SocketAddr::new(from.parse().unwrap(), 50_000)));
+        assert_eq!((lets_in("127.0.0.1"), lets_in("127.0.0.2"), lets_in("192.168.1.30")), ([true, true], [true, true], [false, true]));
+        for other in ["192.168.1.31", "10.0.0.5", "8.8.8.8", "::1", "::ffff:127.0.0.1", "::ffff:192.168.1.30"] {
+            assert_eq!(lets_in(other), [false, false], "{other}");
         }
     }
 

@@ -9,20 +9,22 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+files = { workspace = true, optional = true }
+plugin = { workspace = true, optional = true }
 types.workspace = true
 picture.workspace = true
 reader.workspace = true
-tracker = { workspace = true, optional = true }
 engine = { workspace = true, optional = true }
+system = { workspace = true, optional = true }
+tracker = { workspace = true, optional = true }
 helpers = { workspace = true, optional = true }
 market = { workspace = true, optional = true, features = ["proof"] }
-files = { workspace = true, optional = true }
 serde_json.workspace = true
 miniz_oxide = { workspace = true, optional = true }
 
 [features]
 # The single functions, for the comparison with Python's books. Never in what is given out.
-proof = ["dep:miniz_oxide", "dep:tracker", "dep:engine", "dep:helpers", "dep:market", "dep:files"]
+proof = ["dep:miniz_oxide", "dep:tracker", "dep:engine", "dep:helpers", "dep:files", "dep:plugin", "dep:system", "dep:market"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]

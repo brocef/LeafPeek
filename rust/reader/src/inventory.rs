@@ -18,24 +18,24 @@ use crate::tables::{icons, templates};
 
 // Everything here is counted from the window's title.
 /// The slots: how many in a row and how many rows, the first one's corner, and how far apart they are across and down.
-const COLUMNS: usize = 5;
-const ROWS: usize = 6;
-const FIRST: (usize, usize) = (0, 44);
-const PITCH: (usize, usize) = (36, 34);
+pub(crate) const COLUMNS: usize = 5;
+pub(crate) const ROWS: usize = 6;
+pub(crate) const FIRST: (usize, usize) = (0, 44);
+pub(crate) const PITCH: (usize, usize) = (36, 34);
 /// The row of pixels by which the tabs are told, and each tab's column.
-const TAB_ROW: usize = 33;
-const TABS: [(&str, usize); 6] = [("equip", 5), ("use", 38), ("setup", 71), ("etc", 104), ("cash", 137), ("deco", 170)];
-const CHOSEN: [u8; 3] = [129, 101, 234];
+pub(crate) const TAB_ROW: usize = 33;
+pub(crate) const TABS: [(&str, usize); 6] = [("equip", 5), ("use", 38), ("setup", 71), ("etc", 104), ("cash", 137), ("deco", 170)];
+pub(crate) const CHOSEN: [u8; 3] = [129, 101, 234];
 /// The chosen tab's colours while it flashes after a new item arrives in it, in place of `CHOSEN`.
-const FLASHING: [[u8; 3]; 3] = [[154, 132, 238], [179, 163, 242], [221, 214, 249]];
+pub(crate) const FLASHING: [[u8; 3]; 3] = [[154, 132, 238], [179, 163, 242], [221, 214, 249]];
 const MARKS: [[u8; 3]; 4] = [CHOSEN, FLASHING[0], FLASHING[1], FLASHING[2]];
 /// Where the mesos are.
-const TOTAL: Area = Area { top: 265, left: 60, height: 10, width: 98 };
+pub(crate) const TOTAL: Area = Area { top: 265, left: 60, height: 10, width: 98 };
 /// The pixels round a slot that say whether it is in plain view.
 const SLOT_FRAME: usize = 1;
 /// The height of each arrow of the scroll bar, and the first row of the upper and of the lower one in the bar's area.
-const ARROW: usize = 13;
-const ARROWS: [usize; 2] = [0, 189];
+pub(crate) const ARROW: usize = 13;
+pub(crate) const ARROWS: [usize; 2] = [0, 189];
 /// The handle's outline and its light rim, above the first row of its own blue, which `inventory_part` gives.
 const HANDLE_EDGE: usize = 2;
 
@@ -46,7 +46,7 @@ const NEAR_TITLE: f64 = 400.0;
 const NEAR_BAR: u8 = 60;
 const NEAR_BAR_LIGHT: f32 = 10.0;
 /// Colours within this of the game's are taken as the game's.
-const NEAR: u8 = 12;
+pub(crate) const NEAR: u8 = 12;
 
 const BLACK: [u8; 3] = [0; 3];
 const WHITE: [u8; 3] = [255; 3];
@@ -221,13 +221,13 @@ impl Reader for InventoryReader {
 
 /// The pieces of the scroll bar: the upper arrow above the lower one, of a tab that can scroll (blue) and of one that cannot (grey), and the handle.
 /// Follows `_bar`.
-struct Bar {
-    blue: Pixels,
-    grey: Pixels,
-    handle: Pixels,
+pub(crate) struct Bar {
+    pub(crate) blue: Pixels,
+    pub(crate) grey: Pixels,
+    pub(crate) handle: Pixels,
 }
 
-static BAR: LazyLock<Bar> =
+pub(crate) static BAR: LazyLock<Bar> =
     LazyLock::new(|| Bar { blue: templates::INVENTORY_ARROWS.colours(), grey: templates::INVENTORY_ARROWS_GREY.colours(), handle: templates::INVENTORY_THUMB.colours() });
 
 /// Whether this part of the scroll bar is the drawn piece: exactly in the game's own pictures, nearly in a browser's. Follows `_like`.
@@ -239,7 +239,7 @@ fn like(part: View, drawn: View, browser: bool) -> bool {
 
 /// Which part of the tab is in sight: "whole" when all of it is, else the row of the scroll bar at which its handle's blue begins. Told by whole pieces
 /// alone, so that nothing drawn over the bar is taken for a handle.
-struct InventoryPart;
+pub(crate) struct InventoryPart;
 
 impl Reader for InventoryPart {
     fn name(&self) -> &'static str {

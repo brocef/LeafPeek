@@ -451,7 +451,7 @@ impl File {
     fn read(&self, tries: usize, sleep: Wait) -> Result<Content, Problem> {
         match self.shelf.read(&self.path, tries, &|seconds| self.rest(seconds, sleep)) {
             Ok(data) => Ok(Some(data)),
-            Err(Problem::Other(error)) if error.kind() == ErrorKind::NotFound => Ok(None),
+            Err(Problem::Other(error)) if files::meant(&error) == ErrorKind::NotFound => Ok(None),
             Err(problem) => Err(problem),
         }
     }
@@ -499,7 +499,7 @@ impl File {
             }
             match self.shelf.files.move_new(&self.path, &copy) {
                 Ok(()) => break,
-                Err(error) if error.kind() == ErrorKind::AlreadyExists => {} // another program made it meanwhile
+                Err(error) if files::meant(&error) == ErrorKind::AlreadyExists => {} // another program made it meanwhile
                 Err(error) => {
                     self.why = format!("cannot be read, and could not be kept as {name} ({})", said_of_two(&error, &self.path, &copy));
                     return vec![format!("{} {}; it was not written", self.label, self.why)];

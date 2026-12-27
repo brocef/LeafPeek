@@ -89,7 +89,7 @@ fn parsed(data: Vec<u8>) -> Result<(Object, Object), String> {
 }
 
 fn is_missing(error: &io::Error) -> bool {
-    matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
+    matches!(files::meant(error), ErrorKind::NotFound | ErrorKind::NotADirectory)
 }
 
 fn text<'a>(entry: &'a Object, name: &str) -> Option<&'a str> {
@@ -128,7 +128,7 @@ fn set_aside(files: &dyn Files, path: &Path) -> io::Result<PathBuf> {
             continue;
         }
         match files.move_new(path, &new) {
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+            Err(error) if files::meant(&error) == ErrorKind::AlreadyExists => {}
             done => return done.map(|()| new),
         }
     }
@@ -370,7 +370,7 @@ impl SeenItems {
         let pictures: Object = self.pictures.iter().map(|(key, entry)| (key.as_str(), Json::Object(entry.clone()))).collect();
         let whole = Json::from(Object::new().with("names", self.names.clone()).with("pictures", pictures));
         let mut text = String::new();
-        indented(&whole, 0, &mut text);
+        indented(&whole, Json::written_in_letters, 0, &mut text);
         text.push('\n');
         let (new, path) = (self.folder.join("seen.json.new"), self.folder.join("seen.json"));
         files.write(&new, text.as_bytes()).map_err(said(&new))?;
@@ -380,8 +380,8 @@ impl SeenItems {
     }
 }
 
-/// As Python's `json.dumps(value, indent=1, ensure_ascii=False)` writes it.
-pub(crate) fn indented(value: &Json, depth: usize, out: &mut String) {
+/// As Python's `json.dumps(value, indent=1)` writes it. `plain` writes what has no parts.
+pub(crate) fn indented(value: &Json, plain: fn(&Json) -> String, depth: usize, out: &mut String) {
     let line = |out: &mut String, depth: usize| {
         out.push('\n');
         out.extend(std::iter::repeat_n(' ', depth));
@@ -394,10 +394,10 @@ pub(crate) fn indented(value: &Json, depth: usize, out: &mut String) {
             }
             line(out, depth + 1);
             if let Some(name) = name {
-                out.push_str(&Json::from(name).written_in_letters());
+                out.push_str(&plain(&Json::from(name)));
                 out.push_str(": ");
             }
-            indented(value, depth + 1, out);
+            indented(value, plain, depth + 1, out);
         }
         line(out, depth);
         out.push(marks[1]);
@@ -405,7 +405,7 @@ pub(crate) fn indented(value: &Json, depth: usize, out: &mut String) {
     match value {
         Json::Object(fields) if !fields.is_empty() => each(['{', '}'], fields.iter().map(|(name, value)| (Some(name), value)).collect()),
         Json::List(values) if !values.is_empty() => each(['[', ']'], values.iter().map(|value| (None, value)).collect()),
-        other => out.push_str(&other.written_in_letters()),
+        other => out.push_str(&plain(other)),
     }
 }
 

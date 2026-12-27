@@ -424,3 +424,14 @@ fn closing_ends_the_threads_while_a_download_hangs() {
     test.settled();
     assert_eq!((test.web.asked().len(), test.logged().len()), (2, 0));
 }
+
+#[test]
+fn a_kept_icon_is_shown_during_a_pause() {
+    let first = Test::new();
+    first.wants([RED]);
+    let again = first.again();
+    *again.web.usual.lock().unwrap() = Some(status(500));
+    again.wants([RED + 1]);
+    again.wants([RED]);
+    assert_eq!((again.ready(), again.web.asked()), (vec![RED], vec![RED + 1]));
+}

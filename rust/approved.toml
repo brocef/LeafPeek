@@ -79,6 +79,8 @@ vcpkg = "Brought by rusqlite: finds an installed SQLite on Windows while buildin
 
 [network]
 "dev/src/server.rs" = "The comparison with Python: names the kind of address in a case, and opens no connection"
+"mac/Cargo.toml" = "Names the part of macOS that asks over https, for mac/src/web.rs"
+"mac/src/web.rs" = "Downloads the items' icons over https from the one site that docs/design.md, section 2, allows"
 "server/Cargo.toml" = "Names tungstenite for the overlay's connection with a page"
 "server/src/page_link.rs" = "The overlay's connection with a page in the browser on this computer: listens on 127.0.0.1 alone"
 "server/src/page_link/handshake.rs" = "Reads what a browser asks for before that connection stands"

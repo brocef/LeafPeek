@@ -221,6 +221,22 @@ pub(super) fn box_touches_edge(picture: View, x: usize, y: usize, after: Option<
     first.max(begins + size) + EDGE >= width || lowest + EDGE >= height
 }
 
+crate::constants::constants! {
+    "descriptions:RIM" => RIM,
+    "descriptions:STILL" => STILL,
+    "descriptions:HOVERED" => HOVERED,
+    "descriptions:TIPS" => TIPS,
+    "descriptions:HAND_OFF" => HAND_OFF,
+    "descriptions:HAND_ABOVE" => HAND_ABOVE,
+    "descriptions:HAND_LEFT" => HAND_LEFT,
+    "descriptions:HAND_BELOW" => HAND_BELOW,
+    "descriptions:TINTED" => TINTED,
+    "descriptions:EDGE" => EDGE,
+    "descriptions:FOOT" => FOOT,
+    "descriptions:NARROWEST" => NARROWEST,
+    "descriptions:WIDEST" => WIDEST,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
