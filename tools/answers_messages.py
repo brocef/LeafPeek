@@ -49,22 +49,28 @@ Case = tuple[str, str, Arguments]  # the case's name or its test, the function, 
 # Pictures in a book. Most made lines have few colours and long runs of one, so they are written as a palette and runs; the others as arrays.
 
 def packed(pixels: np.ndarray) -> dict[str, Any]:
-    colours, which = np.unique(np.ascontiguousarray(pixels).reshape(-1, 3), axis=0, return_inverse=True)
-    if len(colours) > 256 or not pixels.size:
+    """As a palette and runs when that is shorter. A run is its length and its colour's number: a byte each, or two for each with more than 256 colours."""
+    if not pixels.size:
         return answers.written(pixels)
+    colours, which = np.unique(np.ascontiguousarray(pixels).reshape(-1, 3), axis=0, return_inverse=True)
     which = which.reshape(-1)
     starts = np.flatnonzero(np.r_[True, which[1:] != which[:-1]])
-    runs = bytearray()
+    kind = "<u1" if len(colours) <= 256 else "<u2"
+    most = np.iinfo(kind).max
+    runs = []
     for start, length in zip(starts.tolist(), np.diff(np.r_[starts, len(which)]).tolist()):
-        for least in range(0, length, 255):
-            runs += bytes((min(length - least, 255), which[start]))
-    return {"palette": base64.b64encode(colours.tobytes()).decode("ascii"), "runs": base64.b64encode(bytes(runs)).decode("ascii"), "shape": list(pixels.shape)}
+        runs += [(min(length - least, most), which[start]) for least in range(0, length, most)]
+    written = np.array(runs, kind).tobytes()
+    if len(colours) > most or len(colours) * 3 + len(written) >= pixels.size:
+        return answers.written(pixels)
+    return {"palette": base64.b64encode(colours.tobytes()).decode("ascii"), "runs": base64.b64encode(written).decode("ascii"), "shape": list(pixels.shape),
+            **({"wide": True} if most > 255 else {})}
 
 
 def unpacked(what: dict[str, Any]) -> np.ndarray:
     if "array" in what:
         return answers.read_back(what)
-    colours, runs = (np.frombuffer(base64.b64decode(what[part]), np.uint8) for part in ("palette", "runs"))
+    colours, runs = np.frombuffer(base64.b64decode(what["palette"]), np.uint8), np.frombuffer(base64.b64decode(what["runs"]), "<u2" if "wide" in what else "<u1")
     return np.repeat(colours.reshape(-1, 3)[runs[1::2]], runs[::2], axis=0).reshape(what["shape"])
 
 
@@ -79,6 +85,12 @@ def gain_line(pixels: np.ndarray, browser: bool, letters: str) -> list[Any]:
     with extend._reading_as(browser, letters):
         found = OWN_READ(GainLines(), area)
     return [found["gain_lines"].value[0], 0 in found["gain_unread"].value]
+
+
+def gains(pixels: np.ndarray, browser: bool, letters: str) -> dict[str, Any]:
+    """Everything that is read of the messages in a whole picture."""
+    found = OWN_ANALYSE(pixels, [gain_messages.EXTENSION], browser=browser, font_set=letters)
+    return {name: {"value": reading.value, "reason": reading.reason} for name, reading in found.items()}
 
 
 def minimap_in(pixels: np.ndarray, browser: bool, letters: str) -> dict[str, Any]:
@@ -105,7 +117,7 @@ def constant(name: str) -> list[float | str]:
 
 
 ASKED: dict[str, Callable[..., Any]] = {
-    "gain_line": gain_line, "minimap": minimap_in, "gains_place": gains_place, "alike": alike, "constant": constant,
+    "gain_line": gain_line, "gains": gains, "minimap": minimap_in, "gains_place": gains_place, "alike": alike, "constant": constant,
     "item_name": lambda text, category: OWN_NAME(text, category),
 }
 CONSTANTS = {
@@ -254,22 +266,50 @@ def _name(random: np.random.Generator) -> tuple[str, str]:
     return gain_messages._letters(name), category
 
 
+def _ends_another(category: str) -> list[tuple[str, str]]:
+    """The category's names that a longer one ends with, each with such a longer one."""
+    if category not in _LONGER:
+        with extend._reading_as(False, "crossover"):
+            _LONGER[category] = [(name, longer) for name, more in gain_messages._names(category).longer.items() for longer in more]
+    return _LONGER[category]
+
+
+_LONGER: dict[str, list[tuple[str, str]]] = {}
+
+
+def _hide_the_beginning(random: np.random.Generator, pixels: np.ndarray, font: Any, text: str, shorter: str) -> None:
+    """Makes what a longer name has more than the shorter one so faint that the line can be read as the shorter one."""
+    split = max(0, WIDTH - font.advance(shorter) + int(random.integers(-2, 3)))
+    through, behind = float(random.uniform(0, 0.75)), float(random.choice([0, 8, 40, 90]))
+    pixels[:, :split] = pixels[:, :split] * through + behind * (1 - through)
+    if random.random() < 0.5:  # in some columns nothing at all
+        left = int(random.integers(0, split + 1))
+        pixels[:, left:min(split, left + int(random.integers(1, 40)))] = behind
+
+
 def odd_line(random: np.random.Generator) -> Arguments:
     """A line of the messages."""
     letters, browser = str(random.choice(["crossover", "windows"])), bool(random.random() < 0.45)
     with extend._reading_as(browser, letters):
         font = gain_messages.font()
+        shorter = ""
         if random.random() < 0.4:
-            digits = int(random.integers(1, 8))
-            text = str(random.choice(list(gain_messages.PHRASES.values()))) + "".join(random.choice(list("0123388956"), digits)) + ")"
+            digits = int(random.choice([0, 1, 1, 1, 2, 2, 3, 4, 5, 6, 7, 7, 8]))
+            text = str(random.choice(list(gain_messages.PHRASES.values()))) + "".join(random.choice(list("012334567889"), digits)) + ")"
         else:
             name, category = _name(random)
             count = int(random.choice([1, 1, 3, 8, 12, 99, 100, 380, 999, 1000, int(random.integers(1, 1000))]))
             text = f"{name} x{count} earned. ({category})"
+            if random.random() < 0.3 and (pairs := _ends_another(category)):
+                name, longer = (gain_messages._letters(one) for one in pairs[int(random.integers(len(pairs)))])
+                text, shorter = (f"{one} x{count} earned. ({category})" for one in (longer, name))
+            elif random.random() < 0.3:  # about as wide as the area
+                texts = [f"{gain_messages._letters(one)} x{more} earned. ({category})" for one in items.names(category)[int(random.integers(40)):][::40] for more in (count, 11, 123)]
+                text = next((one for one in texts if font.can_draw(one) and 285 <= font.advance(one) <= 303), text)
         if random.random() < 0.05:
-            text = "Your pet earned a reward. (Etc)"
+            text, shorter = str(random.choice(["Your pet earned a reward. (Etc)", "Orange Potion x earned. (Use)", "Orange Potion x3 earned. (Use.)", " x3 earned. (Use)", "Orange Potion x3 earned. (Pet)"])), ""
         if not font.can_draw(text):
-            text = "Orange Potion x3 earned. (Use)"
+            text, shorter = "Orange Potion x3 earned. (Use)", ""
         colour = np.array(random.choice([(32, 255, 255), (255, 255, 255)]))
         strength = float(random.choice([1.0, 0.95, 0.9, 0.85, 0.84, 0.75, 0.7, 0.6, 0.5, 0.46, 0.45, 0.44, random.uniform(0.4, 1)]))
         wide = max(WIDTH, font.advance(text))
@@ -282,12 +322,19 @@ def odd_line(random: np.random.Generator) -> Arguments:
         pixels[shadow] *= 1 - strength
         pixels[ink] = colour * strength + pixels[ink] * (1 - strength)
         if random.random() < 0.2:  # light behind a letter makes it another
-            places = [(at, other) for at, letter in enumerate(text) for other, _ in font.lit_from(letter)]
+            few = bool(random.random() < 0.7)
+            places = [(at, other) for at, letter in enumerate(text) for other, added in font.lit_from(letter) if added <= 4 or not few]
             if places:
                 at, smaller = places[int(random.integers(len(places)))]
                 true = drawn(text[:at] + smaller + text[at + 1:])
                 cast = shadow & ~gain_messages._shadow(true)
                 pixels[cast & ~true] = random.choice([30, 60, 100, 130, 160, 200])
+        if shorter:
+            _hide_the_beginning(random, pixels, font, text, shorter)
+        if "(+" in text and random.random() < 0.4:  # some of the digits' ink near the limits of what still looks like ink
+            digit = np.argwhere(ink[:, WIDTH - font.advance(text[text.index("(+") + 2:]):WIDTH - 5])
+            for row, column in digit[random.random(len(digit)) < random.uniform(0, 0.6)]:
+                pixels[row, WIDTH - font.advance(text[text.index("(+") + 2:]) + column] = colour * strength - random.choice([12, 13, 38, 39, 40, 41, 42, 60]) * (colour > 0)
         inside, beside = np.argwhere(ink), np.argwhere(shadow | ink)
         for _ in range(int(random.choice([0, 0, 1, 2, 3, 5, 8]))):
             row, column = (inside if random.random() < 0.6 else beside)[int(random.integers(len(inside)))]
@@ -316,10 +363,11 @@ def _frames() -> list[np.ndarray]:
     from leafpeek.frames import pictures
 
     found = []
-    for name in ("free-market-1.png", "free-market-1-compact.png", "perion-dungeon-entrance.png"):
+    for name in ("free-market-1.png", "free-market-1-compact.png", "perion-dungeon-entrance.png", "bar-henesys.png"):
         piece = pictures.read(str(ROOT / "tests" / "fixtures" / "minimap-frame" / name)).copy()
         (x, y), = minimap._world().places(piece)
-        piece[y + 14:-11, :x + 36] = 90
+        if len(piece) > 40:
+            piece[y + 14:-11, :x + 36] = 90
         piece[:y + 14, :x - 27] = 90
         found.append(piece)
     return found
@@ -336,7 +384,7 @@ def odd_minimap(random: np.random.Generator) -> Arguments:
         table = maps.table()
         title_letters = minimap.title_font().letters
         short = [one for one in table if len(one.street + one.name) < 32]
-        kind = int(random.integers(0, 10))
+        kind = int(random.integers(0, 12))
         if kind < 5:
             short = [one for one in short if drawing.drawable(title_letters, one.street + one.name)]
         else:
@@ -355,6 +403,9 @@ def odd_minimap(random: np.random.Generator) -> Arguments:
             pixels = frames[int(random.integers(len(frames)))]
         found = minimap._world().places(pixels)
         x, y = found[0]
+        if kind >= 9 and random.random() < 0.4:  # the state not known, by a cover over a button beside the found one
+            across, down = random.choice([minimap.MINUS, minimap.PLUS])
+            pixels[y + down - 1:y + down + 2, x + across - 1:x + across + 2] = int(random.choice([0, 90, 255]))
         if kind < 9:
             pixels = pixels[:80, :x + 45].copy()
         if browser or random.random() < 0.3:
@@ -375,7 +426,11 @@ def odd_minimap(random: np.random.Generator) -> Arguments:
                 row, column = min(height - 1, y + int(random.integers(18, 57))), int(random.integers(0, 60))
             elif how == 3:
                 column = min(width - 1, x + int(random.integers(26, 41)))
-            if random.random() < 0.6:
+            chance = random.random()
+            if chance < 0.2:  # just at a limit of the reader
+                limits = (*minimap.N_INK, minimap.N_DARK, minimap.DARK, 130, *(int(panel + minimap.INK * (255 - panel)) for panel in (120, 153, 200, 204, 230)))
+                pixels[row, column:column + int(random.integers(1, 3))] = np.clip(int(random.choice(limits)) + int(random.integers(-1, 3)), 0, 255)
+            elif chance < 0.7:
                 pixels[row, column] = np.clip(pixels[row, column].astype(int) + (random.choice(NEAR) if random.random() < 0.6 else random.choice(NEAR, 3)), 0, 255)
             else:
                 down, across = random.integers(1, (40, 14))
@@ -391,6 +446,8 @@ def odd_minimap(random: np.random.Generator) -> Arguments:
                 pixels = pixels[:, max(0, x - int(random.choice([0, 12, 13, 24, 25, 26, 28, 29, 30, 40]))):]
             else:
                 pixels = pixels[int(random.integers(0, y + 1)):]
+        if random.random() < 0.15:  # the minimap elsewhere: beyond the reader's area on the left, and further down
+            pixels = np.pad(pixels, ((int(random.integers(0, 12)), 0), (max(0, int(random.integers(515, 560)) - pixels.shape[1] + 45), 0), (0, 0)), constant_values=90)
     return {"pixels": np.ascontiguousarray(pixels), "browser": browser, "letters": letters}
 
 
@@ -422,9 +479,36 @@ def odd(seed: int) -> Case:
 ODD: tuple[int, ...] = ()
 
 
+def whole_pictures() -> Iterator[Case]:
+    """Windows with nothing but the level's badge, from which the messages are found, and six lines of messages; some with black bars left and right."""
+    from leafpeek.frames import pictures
+
+    bar = pictures.read(str(ROOT / "tests" / "fixtures" / "status_bar" / "level-41.png"))[:, :60]
+    texts = ("You received EXP (+45)", "Orange Potion x3 earned. (Use)", "You have gained mesos (+1380)", "", "Your pet earned a reward. (Etc)", "Bonus EXP for PARTY (+7)")
+    for number, ((width, height), (wide, high), lines) in enumerate((
+        ((1366, 768), (1366, 768), 6), ((1024, 768), (1024, 768), 6), ((1280, 720), (960, 720), 2), ((1280, 720), (1152, 720), 2), ((1366, 768), (1366, 768), 0),
+        ((1382, 768), (1366, 768), 1), ((1386, 768), (1366, 768), 1), ((800, 600), (800, 600), 1),
+    )):
+        game = np.full((high, wide, 3), 90, np.uint8)
+        x, y = (wide - 1024) // 2 + 119, high - 34  # where the game draws its status bar
+        game[y:y + len(bar), max(x, 0):x + 60] = bar[:, max(-x, 0):]
+        area = game[high - 24 - 208:high - 24 - 208 + NEWEST + ROWS + 1, wide - 6 - WIDTH:wide - 6]
+        font = gain_messages.font()
+        for slot, text in ((slot, text) for slot, text in enumerate(texts[:lines]) if text):
+            ink = font.draw(text, width=WIDTH, start=WIDTH - font.advance(text))
+            row = area[NEWEST - PITCH * slot:][:ROWS]
+            row[gain_messages._shadow(ink)] = 5
+            row[ink] = (30, 250, 250)
+        pixels = np.zeros((height, width, 3), np.uint8)
+        left = (width - wide) // 2
+        pixels[:, left:left + wide] = game
+        yield f"whole {number}: {wide} x {high} in {width} x {height}, {lines} lines", "gains", {"pixels": pixels, "browser": False, "letters": "crossover"}
+
+
 def book() -> Iterator[str]:
     yield answers.head("functions")
     yield from (line(*one) for one in more())
+    yield from (line(*one) for one in whole_pictures())
     yield from (line(*one) for one in chosen(asked_by_tests()))
     yield from (line(*odd(seed)) for seed in ODD)
 

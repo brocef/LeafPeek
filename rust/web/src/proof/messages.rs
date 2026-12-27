@@ -23,25 +23,30 @@ pub fn answer(function: &str, given: &Arguments) -> Option<Result<Value, String>
     Some(match function {
         "alike" => is_alike(given),
         "gain_line" => gain_line(given),
+        "gains" => all_of(&GainMessages, given),
         "gains_place" => gains_place(given),
         "item_name" => item_name(given),
-        "minimap" => minimap(given),
+        "minimap" => all_of(&Minimap, given),
         _ => return None,
     })
 }
 
-/// A picture that is written as an array, or as a palette and runs: for each run, how many pixels it has, at most 255, and which colour of the palette.
+/// A picture that is written as an array, or as a palette and runs: for each run, how many pixels it has, and which colour of the palette. Each number is a byte, or two in a `wide` one.
 fn pixels(given: &Arguments) -> Result<Pixels, String> {
     given.get("pixels", |value| {
         if value.get("array").is_some() {
             return Array::of(value)?.pixels();
         }
         let bytes = |name| from_base64(value.get(name)?.as_str()?);
-        let (palette, runs) = (bytes("palette")?, bytes("runs")?);
-        let (colours, runs) = (palette.as_chunks::<3>().0, runs.as_chunks::<2>().0);
+        let (palette, mut runs) = (bytes("palette")?, bytes("runs")?);
+        if value.get("wide").is_none() {
+            runs = runs.into_iter().flat_map(|one| [one, 0]).collect();
+        }
+        let (colours, runs) = (palette.as_chunks::<3>().0, runs.as_chunks::<4>().0);
         let mut values = Vec::new();
-        for [length, colour] in runs {
-            values.resize(values.len() + usize::from(*length), *colours.get(usize::from(*colour))?);
+        for [length, more, colour, further] in runs {
+            let (length, colour) = (u16::from_le_bytes([*length, *more]), u16::from_le_bytes([*colour, *further]));
+            values.resize(values.len() + usize::from(length), *colours.get(usize::from(colour))?);
         }
         let side = |n: usize| Some(value.get("shape")?.get(n)?.as_u64()? as usize);
         Pixels::new(side(0)?, side(1)?, values)
@@ -72,9 +77,9 @@ fn gain_line(given: &Arguments) -> Result<Value, String> {
     Ok(json!([lines.first(), unread.contains(&0)]))
 }
 
-/// Everything that is read of the minimap in a picture.
-fn minimap(given: &Arguments) -> Result<Value, String> {
-    let asked = Asked { browser: given.truth("browser")?, letters: letters(given)?, kept: None, panels: &[&Minimap] };
+/// Everything that is read of a panel in a picture.
+fn all_of(panel: &dyn Panel, given: &Arguments) -> Result<Value, String> {
+    let asked = Asked { browser: given.truth("browser")?, letters: letters(given)?, kept: None, panels: &[panel] };
     let found = analyse_in_steps(&pixels(given)?, &asked, &mut |_| ());
     Ok(json!(found.readings))
 }
