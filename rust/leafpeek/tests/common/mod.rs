@@ -2,7 +2,7 @@
 
 #![allow(dead_code)]
 
-use std::io::{Read, Write};
+use std::io::{BufRead, Read, Write};
 use std::net::{Ipv4Addr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -92,7 +92,15 @@ pub struct Run {
     pub ended: JoinHandle<i32>,
 }
 
+/// How a test makes a canvas.
+pub type MakesCanvas = fn() -> Result<Box<dyn system::Canvas>, String>;
+
 pub fn run(folder: &Path, words: &[&str]) -> Run {
+    run_with(folder, words, Box::new(std::io::empty()), || Err("no window opens in a test".to_owned()))
+}
+
+pub fn run_with(folder: &Path, words: &[&str], input: Box<dyn BufRead + Send>, overlay: MakesCanvas) -> Run {
+    let input = Mutex::new(Some(input));
     let (send, lines) = channel();
     let (errors, asked) = (Arc::new(Mutex::new(String::new())), &*Box::leak(Box::new(AtomicBool::new(false))));
     let (says, folder, begun) = (errors.clone(), folder.to_owned(), Instant::now());
@@ -108,11 +116,10 @@ pub fn run(folder: &Path, words: &[&str]) -> Run {
             clock: Arc::new(move || begun.elapsed().as_secs_f64()),
             pause: Arc::new(|seconds| std::thread::sleep(Duration::from_secs_f64(seconds))),
             now: Arc::new(now),
+            ahead: Arc::new(|_| Some(3600)),
+            input: Box::new(move || input.lock().unwrap().take().unwrap()),
             system: System::HERE,
-            platform: Box::new(|| {
-                let overlay = || Err("no window opens in a test".to_owned());
-                Ok(Platform { windows: Arc::new(Game), frames: Arc::new(Game), permissions: Arc::new(Game), overlay })
-            }),
+            platform: Box::new(move || Ok(Platform { windows: Arc::new(Game), frames: Arc::new(Game), permissions: Arc::new(Game), overlay })),
             details: "a test".to_owned(),
             processes: Arc::new(mac::posix::PosixProcesses),
             opener: None,

@@ -20,6 +20,7 @@ host.workspace = true
 jiff.workspace = true
 market.workspace = true
 overlay.workspace = true
+look.workspace = true
 picture.workspace = true
 plugin.workspace = true
 python.workspace = true

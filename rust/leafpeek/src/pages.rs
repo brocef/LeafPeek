@@ -1,17 +1,14 @@
-//! The commands that show a page or listen for one: what they refuse before anything starts. Follows the functions `_run` of `run`, `overlay`,
-//! `browser-share` and `browser-app` in `leafpeek/tools/`.
+//! The commands that show a page or listen for one: what they refuse before anything starts. Follows the functions `_run` of `run`,
+//! `browser-share`, `browser-app` and `browser-check` in `leafpeek/tools/`.
 
 use std::net::Ipv4Addr;
 
-use server::page_link::{NOT_A_PAGE, page_address};
 use server::quiet_server::{QuietServer, network_list};
 
 use crate::arguments::Given;
 use crate::around::{Around, Done, Ended};
 use crate::ports;
-use crate::words::{CHECK_PORT, LINK_PORT, PAGE_PORT, SHARE_PORT};
-
-const NOT_YET: &str = "this version of LeafPeek cannot do this yet";
+use crate::words::{CHECK_PORT, PAGE_PORT, SHARE_PORT};
 
 fn port(given: &Given, what: &str, default: u16) -> Result<u16, Ended> {
     ports::checked(given.whole("port").unwrap_or(default.into()), what, default).map_err(Ended)
@@ -33,16 +30,6 @@ fn peers(given: &Given, what: &str, share: Option<&str>) -> Result<Vec<Ipv4Addr>
 pub fn run(given: &Given, around: &Around) -> Done {
     let server = listen(given, around, "LeafPeek cannot show its page", PAGE_PORT, Vec::new())?; // first: a port in use stops LeafPeek before any plugin starts
     crate::run::run(given, around, server)
-}
-
-pub fn overlay(given: &Given, _around: &Around) -> Done {
-    if let Some(page) = given.text("page") {
-        page_address(page).ok_or(Ended(NOT_A_PAGE.to_owned()))?;
-        port(given, "leafpeek overlay cannot listen for the page", LINK_PORT)?;
-    } else if given.is("join") {
-        return Err(Ended("leafpeek overlay: --join needs --page and the page's address.".to_owned()));
-    }
-    Err(Ended(NOT_YET.to_owned()))
 }
 
 pub fn browser_share(given: &Given, around: &Around) -> Done {

@@ -14,6 +14,7 @@ use telling::logs::{Level, Record, shown};
 use types::Json;
 
 use crate::around::Around;
+use crate::making;
 use crate::program::VERSION;
 
 const PART: &str = "host.own_controls";
@@ -36,14 +37,7 @@ impl Controls {
     pub fn new(started_with: &str, page: String, host: &Arc<Host>, logs: &Arc<CoreLogs>, around: &Around) -> Arc<Self> {
         let mut noted = OwnControls::new(started_with, VERSION);
         noted.attach();
-        let warns = logs.clone();
-        let desktop = Desktop {
-            opener: around.opener.clone(),
-            processes: around.processes.clone(),
-            home: Some(around.home.clone()),
-            wait: system::desktop::WAIT,
-            warn: Arc::new(move |line| warns.write(&Record::new(Level::Warning, "desktop", line))),
-        };
+        let desktop = making::desktop(around, logs);
         Arc::new_cyclic(|own| Self {
             noted: Mutex::new(noted),
             host: host.clone(),

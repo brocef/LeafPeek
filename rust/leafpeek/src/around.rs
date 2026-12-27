@@ -3,6 +3,7 @@
 
 use std::ffi::OsString;
 use std::fmt::Display;
+use std::io::BufRead;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -39,6 +40,10 @@ pub struct Around {
     pub pause: Pause,
     /// The time of day where the player lives.
     pub now: Arc<dyn Fn() -> Moment + Send + Sync>,
+    /// How many seconds this computer's clocks are ahead of UTC at a moment (seconds since 1970); None where the system cannot tell.
+    pub ahead: Arc<dyn Fn(i64) -> Option<i64> + Send + Sync>,
+    /// Standard input.
+    pub input: Box<dyn Fn() -> Box<dyn BufRead + Send>>,
     pub system: System,
     /// The game's window and its pictures on this computer; the error says why this system has none.
     pub platform: Box<dyn Fn() -> Result<Platform, String>>,

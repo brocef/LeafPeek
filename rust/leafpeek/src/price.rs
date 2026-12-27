@@ -185,9 +185,7 @@ fn report(record: &Equipment, found: &Verdict, days: i64, world: Option<&str>, o
 fn why_closed(closed: &Closed, path: &Path) -> String {
     match closed {
         Closed::Missing(_) => format!("No database: the Market Analyzer has not recorded anything at {}", path.display()),
-        Closed::NeedsRecovery(_) => {
-            "The Market Analyzer's database needs LeafPeek to open it once after a crash; start LeafPeek, or try again while it runs".to_owned()
-        }
+        Closed::NeedsRecovery(_) => "The Market Analyzer's database needs LeafPeek to open it once after a crash; start LeafPeek, or try again while it runs".to_owned(),
         Closed::NotRollbackMode(_) => "The Market Analyzer's database is in a mode this command does not read (WAL); LeafPeek did not make it so".to_owned(),
         Closed::Damaged(_) => "The Market Analyzer's database is damaged; LeafPeek moves it aside when it next starts".to_owned(),
         Closed::Unreadable(why) => format!("The Market Analyzer's database at {} could not be read: {why}", path.display()),

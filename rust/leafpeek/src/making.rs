@@ -12,6 +12,8 @@ use host::held::{Problem, TRIES};
 use host::joining::{CoreLogs, Places, Prints, Reader, Sentences, for_engine};
 use host::plugins::{Manifest, Programs, find};
 use server::item_icons::{self, ItemIcons, Time};
+use system::desktop::Desktop;
+use telling::logs::{Level, Record};
 
 use crate::around::{Around, Ended};
 use crate::controls::Controls;
@@ -32,8 +34,7 @@ pub struct Wants<I> {
     pub font_set: Option<String>,
     /// Items that another command learned, which are only read.
     pub learned: Option<PathBuf>,
-    /// Where the items' icons are kept.
-    pub icons: PathBuf,
+    pub icons: Arc<ItemIcons>,
 }
 
 /// The core's log: it exists before the host, since making a host already has things to say.
@@ -63,7 +64,7 @@ pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, want
     let log: Log = logs.clone();
     let others = find(&*around.shelf.files, &[around.leafpeek.join("plugins")], &python(around), &log);
     let manifests = own_plugins::with(others, &around.program, &log)?;
-    let icons = icons(around, logs, wants.icons);
+    let icons = wants.icons;
     let program = around.program.clone();
     let own = move |manifest: &Manifest| -> Option<Vec<OsString>> { manifest.own.then(|| vec![program.clone().into(), WORD.into(), manifest.name.clone().into()]) };
     let starts = Programs { processes: around.processes.clone(), files: around.shelf.files.clone(), environment: around.environment.clone(), own: Arc::new(own) };
@@ -133,6 +134,18 @@ impl Drop for Running<'_> {
     }
 }
 
+/// What opens a file, a folder or an address for the player.
+pub fn desktop(around: &Around, logs: &Arc<CoreLogs>) -> Desktop {
+    let warns = logs.clone();
+    Desktop {
+        opener: around.opener.clone(),
+        processes: around.processes.clone(),
+        home: Some(around.home.clone()),
+        wait: system::desktop::WAIT,
+        warn: Arc::new(move |line| warns.write(&Record::new(Level::Warning, "desktop", line))),
+    }
+}
+
 fn seen_around(around: &Around, logs: &Arc<CoreLogs>) -> engine::seen::Around {
     let (shelf, pause, now) = (around.shelf.clone(), around.pause.clone(), around.now.clone());
     let read = move |path: &Path| {
@@ -144,7 +157,8 @@ fn seen_around(around: &Around, logs: &Arc<CoreLogs>) -> engine::seen::Around {
     engine::seen::Around { files: around.shelf.files.clone(), read: Arc::new(read), now: Arc::new(move || now().iso()), log: for_engine(logs) }
 }
 
-fn icons(around: &Around, logs: &Arc<CoreLogs>, folder: PathBuf) -> Arc<ItemIcons> {
+/// The items' icons, which are kept in this folder.
+pub fn icons(around: &Around, logs: &Arc<CoreLogs>, folder: PathBuf) -> Arc<ItemIcons> {
     let now = around.now.clone();
     Arc::new(ItemIcons::new(item_icons::Given {
         folder,

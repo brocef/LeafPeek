@@ -6,6 +6,7 @@ mod browser_app;
 mod browser_check;
 mod controls;
 mod doctor;
+mod elsewhere;
 mod events;
 mod following;
 mod items;

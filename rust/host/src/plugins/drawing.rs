@@ -21,7 +21,7 @@ const MOST_LETTERS: usize = 20_000;
 /// What can be clicked, typed in or paged.
 const MOST_IDS: usize = 200;
 /// Button pieces of rows: each is a window of its own on today's overlay.
-const MOST_BUTTONS: usize = 30;
+pub(crate) const MOST_BUTTONS: usize = 30;
 /// Bytes of a plugin's data, as JSON.
 const MOST_DATA: usize = 200_000;
 

@@ -258,6 +258,8 @@ fn answered(case: &Json, root: &Path, number: usize) -> Result<Json, String> {
         clock: Arc::new(move || *held(&reads.0)),
         pause: Arc::new(move |seconds| *held(&waits.0) += seconds.max(0.0)),
         now: Arc::new(move || Moment { seconds: now, offset: 0 }),
+        ahead: Arc::new(|_| Some(0)),
+        input: Box::new(|| Box::new(std::io::empty())),
         system: System::Windows, // the book's computer
         platform: Box::new(platform),
         details: "a book".to_owned(),

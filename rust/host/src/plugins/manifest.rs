@@ -14,7 +14,7 @@ use crate::given::{Level, Log, say};
 use crate::settings::{self, Group, excerpt};
 
 /// Letters of a `short_title`, the dock's name for a plugin.
-const SHORT_TITLE: usize = 16;
+pub(crate) const SHORT_TITLE: usize = 16;
 /// The panels without which these events are never told. A new item is told from four of them, since a description is only looked at for one while the
 /// inventory or an NPC's shop is read too.
 const TOLD_FROM: [(&str, &[&str]); 5] = [

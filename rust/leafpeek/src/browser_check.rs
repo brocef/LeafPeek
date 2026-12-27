@@ -62,8 +62,7 @@ fn read(png: &[u8]) -> Result<Object, String> {
     }
     if let Some(Value::Shop(shop)) = readings.get("shop").and_then(|reading| reading.value.as_ref()) {
         let rows: Vec<_> = shop.stock.iter().chain(&shop.own).collect();
-        let texts: Vec<String> =
-            rows.iter().map(|row| row.as_ref().map_or_else(|| "(not read)".to_owned(), |row| format!("{} {}", row.name, exact_price(row.price)))).collect();
+        let texts: Vec<String> = rows.iter().map(|row| row.as_ref().map_or_else(|| "(not read)".to_owned(), |row| format!("{} {}", row.name, exact_price(row.price)))).collect();
         let (read, tab) = (rows.iter().filter(|row| row.is_some()).count(), shop.own_tab.unwrap_or("tab not read"));
         let buy_back = said(&shop.buy_back.map_or(Json::Null, Json::from));
         found.set("shop", format!("{read} of {} rows read, {tab} tab, buy-back {buy_back}: {}", rows.len(), grouped(&texts)));

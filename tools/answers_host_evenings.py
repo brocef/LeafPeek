@@ -264,6 +264,13 @@ EVENINGS: dict[str, tuple[dict[str, str | None], dict[str, Any], list[dict[str, 
     "notices": (ECHO, {}, [{"events": [["problem", {"text": "The game's window is too small"}]]}, {"events": [["problem", {"text": "The game's window is too small"}]]}, {"events": [["problem", {"text": "p", "panel": "minimap"}]]},
                            {"events": [["capture_resumed", {"text": ""}]]}, {"events": [["game_window_lost", {"reason": "gone"}]]}, {}]),
     "wrong plugins": ({**ECHO, "plugins/no/plugin.yaml": "title: [", "plugins/bad/plugin.yaml": "title: 7\n", "plugins/empty/plugin.yaml": "", "plugins/file": "x"}, {}, [{}, STOP]),
+    "before play": (ECHO, {}, [{"shown": {**PLAYS, "looked": {**PLAYS["looked"], "before_play": True}}}, {"shown": PLAYS}, {"shown": {"looked": {"areas": [], "picture": [1024, 768], "before_play": True, "time": 1.0}, "reading": ["reading", None, None]}}]),
+    "ages": (ECHO, {}, [{"shown": {**PLAYS, "values": [["level", "plain", 41, at, visible], ["exp", "plain", 7, 1000.5, False], ["exp_percent", "plain", 1.5, 1000.4, True], ["job", "plain", "Bandit", 1200.0, True]], "picture_time": time}, "later": 7.5}
+                        for at, visible, time in ((1000.5, True, 1000.5), (1000.25, True, 1000.5), (990.0, False, None), (2000.0, True, 1000.5))]),
+    "a minimap without edges": (ECHO, {}, [{"shown": {**PLAYS, "values": values}} for values in ([], [["minimap_edge", "plain", 150, 1000.5, True]], [["minimap_edge", "plain", "x", 1000.5, True], ["minimap_bottom", "plain", 20.25, 1.0, False]])]),
+    "no plugin needs all": ({**plugin("one", reads=[]), **plugin("two", reads=["none"]), **plugin("three", reads="shop")}, {"reads": ["inventory"]}, [{}, STOP]),
+    "after the stop": (ECHO, {}, [{}, STOP, {**STOP, "do": [send(type="click", plugin="echo", id="go"), send(type="turn", plugin="echo", on=False), hand(say=[]), send(type="fly")]}]),
+    "sizes and letters given": ({**ECHO, "host/settings/core.yaml": "log_file_kb: 1\nlog_files_kept: 0\nfont_set: windows\n"}, {}, [{"do": [hand(print="y" * 600)]}, *({"do": [hand(print="y" * 600)]} for _ in range(4)), STOP]),
     "local": (ECHO, {"local": True}, [{}, {"do": [setting("data_folder", "~/x"), setting("data_folder", "relative")]}, {"later": 11}, STOP]),
 }
 
@@ -316,7 +323,8 @@ def page(files: dict[str, str | None], checking: bool, steps: list[list[Any]]) -
                         answer = f"ValueError: {error}"
                 if isinstance(answer, str) and answer.startswith("{"):
                     answer = json.loads(answer)
-                    answer["view"] = answer["view"] and json.loads(answer["view"])
+                    if "view" in answer:
+                        answer["view"] = answer["view"] and json.loads(answer["view"])
                 files_now = sorted([str(path.relative_to(top / "host")), path.stat().st_size if path.suffix == ".yaml" else 0] for path in (top / "host").rglob("*") if path.is_file())
                 outcome.append({"answer": answer, "console": list(console), "heard": list(HEARD), "files": files_now})
                 console.clear()
@@ -338,6 +346,8 @@ SEEN = ["picture", [1024, 768], 90, "level-40", 1]
 NEXT = ["picture", [1024, 768], 90, "level-41", 1]
 PAGES: dict[str, tuple[bool, list[list[Any]]]] = {
     "a share": (False, [["step"], SHARED, SEEN, ["again"], ["again"], ["step"], NEXT, ["later", 12], ["step"], ["later", 1], ["again"], ["share_over"], ["again"], ["later", 6], ["step"], ["step"], SHARED, SEEN, ["close"], ["close"]]),
+    "what may be shown": (False, [["showable"], SHARED, SEEN, ["showable"], ["picture", [1024, 768], 90, "level-40", 2], ["showable"], ["picture", [1024, 768], 90, None, 1], ["showable"], ["picture", [64, 48], 0, None, 1], ["showable"], SEEN, ["bytes", 7, 1, 2], ["showable"], ["again"], ["showable"], SEEN, ["showable"],
+                                  ["shared_from", "Edge 140 on Win32", "window"], ["showable"], SEEN, ["showable"], ["share_over"], ["showable"]]),
     "twice as large": (False, [SHARED, ["picture", [1024, 768], 90, "level-40", 2], ["again"], ["picture", [1024, 768], 90, "level-41", 1]]),
     "from Windows": (False, [["shared_from", "Edge 140 on Win32", "monitor"], SEEN, ["shared_from", "Firefox", None], ["again"], SEEN, ["shared_from", "", "a tab"], NEXT]),
     "nothing to read": (False, [SHARED, ["picture", [64, 48], 0, None, 1], ["picture", [1024, 768], 0, None, 1], ["again"]]),

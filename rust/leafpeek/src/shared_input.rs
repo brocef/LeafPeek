@@ -118,9 +118,7 @@ pub fn why(failure: &Failure, address: &str) -> String {
         Failure::NoName => "the name could not be found. Give the number address that browser-share printed.".to_owned(),
         Failure::Closed => closed.to_owned(),
         Failure::Other(error) => match error.kind() {
-            ErrorKind::ConnectionRefused if there => {
-                "nothing answers on that port. Is leafpeek browser-share running there, with --network naming this computer?".to_owned()
-            }
+            ErrorKind::ConnectionRefused if there => "nothing answers on that port. Is leafpeek browser-share running there, with --network naming this computer?".to_owned(),
             ErrorKind::ConnectionRefused => "nothing answers on that port. Is leafpeek browser-share running?".to_owned(),
             ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted | ErrorKind::BrokenPipe => closed.to_owned(),
             ErrorKind::TimedOut | ErrorKind::WouldBlock => format!(

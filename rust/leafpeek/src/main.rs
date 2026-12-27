@@ -1,6 +1,6 @@
 //! `leafpeek`, as it is started. It stays a program of the console on Windows too: what it prints, and Ctrl+C, belong to it.
 
-use std::io::Write;
+use std::io::{BufReader, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -84,6 +84,8 @@ fn main() {
         clock,
         pause: Arc::new(wait),
         now: Arc::new(now),
+        ahead: Arc::new(|time| Some(jiff::tz::TimeZone::system().to_offset(jiff::Timestamp::from_second(time).ok()?).seconds().into())),
+        input: Box::new(|| Box::new(BufReader::new(std::io::stdin()))),
         system: system::System::HERE,
         platform: Box::new(move || here::platform(platform.clone())),
         details: here::details(),

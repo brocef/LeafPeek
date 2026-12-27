@@ -29,7 +29,7 @@ pub fn run(share: &str, around: &Around, server: QuietServer) -> Done {
         local: false,
         font_set: None,
         learned: Some(folder.join("items")),
-        icons: folder.join("item-icons"), // the same for everyone, so `leafpeek run` uses them too
+        icons: making::icons(around, &logs, folder.join("item-icons")), // the same for everyone, so `leafpeek run` uses them too
         folder: folder.join("browser-app"),
     };
     let host = making::host(around, &logs, wants)?;

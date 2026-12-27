@@ -12,11 +12,11 @@ workspace = true
 commands.workspace = true
 engine.workspace = true
 debugger.workspace = true
+look.workspace = true
 files.workspace = true
 market = { path = "../market", package = "leafpeek-market", features = ["proof"] }
 miniz_oxide.workspace = true
 host.workspace = true
-look.workspace = true
 overlay.workspace = true
 plugin.workspace = true
 mac.workspace = true

@@ -63,7 +63,7 @@ fn a_picture_from_the_page_is_given_to_readers_alone() {
     assert_eq!(status(&sent(port, "POST /picture", "", b"no picture").0), 400);
     assert_eq!(status(&sent(port, "POST /other", "", &png()).0), 400);
     assert_eq!(status(&sent(port, "PUT /picture", "", &png()).0), 501);
-    assert!(asked(port, "GET /", "").1.contains("<html"));
+    assert!(asked(port, "GET /", "").1.contains("getDisplayMedia"));
     assert!(asked(port, "GET /look.css", "").1.contains("--"));
     stop(share);
     assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 0, "the share writes nothing");

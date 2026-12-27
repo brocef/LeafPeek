@@ -318,16 +318,26 @@ pub fn groups_of(plugin: &Json) -> Vec<Group> {
     found
 }
 
+/// Whether a shape or part is drawn while the plugin's groups are shown or hidden so. A group that the plugin does not declare counts as shown. Follows
+/// `_holds`.
+fn holds(entry: &Json, groups: &[Group], chosen: &dyn Fn(&str) -> Option<bool>) -> bool {
+    let shown = |name: &str| chosen(name).unwrap_or_else(|| groups.iter().find(|group| group.name == name).is_none_or(|group| group.shown));
+    let when = entry.get("when").and_then(Json::object);
+    when.is_none_or(|when| when.iter().all(|(name, wanted)| shown(name) == truth(Some(wanted), true)))
+}
+
+/// Of each part of the panel that `read` gives, its number in the view's panel, which has those of the hidden groups too.
+pub fn numbers_of(plugin: &Json, chosen: &dyn Fn(&str) -> Option<bool>) -> Vec<usize> {
+    let groups = groups_of(plugin);
+    let panel = plugin.get("panel").and_then(Json::list).unwrap_or_default();
+    panel.iter().enumerate().filter(|(_, part)| holds(part, &groups, chosen)).map(|(number, _)| number).collect()
+}
+
 /// A plugin's part of the view. What belongs to a hidden group is left out: `chosen` says what the display's player chose for a group, or None, and then
 /// the group is as the plugin declares it. Follows `read`.
 pub fn read(plugin: &Json, chosen: &dyn Fn(&str) -> Option<bool>) -> Read {
     let groups = groups_of(plugin);
-    // A group that the plugin does not declare counts as shown.
-    let shown = |name: &str| chosen(name).unwrap_or_else(|| groups.iter().find(|group| group.name == name).is_none_or(|group| group.shown));
-    let holds = |entry: &Json| {
-        let when = entry.get("when").and_then(Json::object);
-        when.is_none_or(|when| when.iter().all(|(name, wanted)| shown(name) == truth(Some(wanted), true)))
-    };
+    let holds = |entry: &Json| holds(entry, &groups, chosen);
     let all = |name| plugin.get(name).filter(|parts| parts.list().is_some()).map(|found| parts(Some(found), 1));
     Read {
         panel: each(plugin.get("panel"), |part| holds(part).then(|| Part::read(part))),
