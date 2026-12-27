@@ -7,7 +7,7 @@ use python::json::repr_text;
 
 use crate::data::{Data, Id, Item};
 use crate::error::{Error, Mark};
-use crate::plain::{Tag, scalar, tag};
+use crate::plain::{Tag, named, scalar, tag};
 use crate::scan::{Scanner, What};
 
 /// How deep lists and mappings may be nested. Python gives up a little above, at a depth that hangs on how deep in its own work it is.
@@ -17,7 +17,7 @@ type Done<T> = Result<T, Error>;
 
 /// What stands in the text, before anybody asks what kind of value it is.
 enum Node {
-    /// A text, and whether it was written without quotes.
+    /// A text, and whether it was written without quotes and without a tag.
     Scalar(String, bool),
     Sequence(Vec<usize>),
     Mapping(Vec<(usize, usize)>),
@@ -27,12 +27,14 @@ struct Loader {
     scanner: Scanner,
     nodes: Vec<(Node, Mark)>,
     anchors: HashMap<String, usize>,
+    /// What a word such as `!!int` says of a node.
+    tags: HashMap<usize, Tag>,
     depth: usize,
 }
 
 /// `yaml.safe_load(text)`.
 pub fn load(text: &str) -> Done<Data> {
-    let mut loader = Loader { scanner: Scanner::new(text)?, nodes: Vec::new(), anchors: HashMap::new(), depth: 0 };
+    let mut loader = Loader { scanner: Scanner::new(text)?, nodes: Vec::new(), anchors: HashMap::new(), tags: HashMap::new(), depth: 0 };
     match loader.single_document()? {
         Some(root) => loader.construct(root),
         None => Ok(Data { items: vec![Item::Null], root: 0 }),
@@ -91,11 +93,15 @@ impl Loader {
 
     fn single_document(&mut self) -> Done<Option<usize>> {
         self.scanner.get_token()?; // the start of the stream
-        let root = if self.next_is(&[What::DocumentStart, What::StreamEnd])? {
+        if self.next_is(&[What::StreamEnd])? {
+            return Ok(None);
+        }
+        let root = if matches!(self.next()?, What::Directive(_) | What::DocumentStart) {
+            self.directives()?;
             if !self.take(&What::DocumentStart)? {
-                return Ok(None);
+                return self.unexpected(None, "expected '<document start>', but found");
             }
-            self.node_unless(&[What::DocumentStart, What::DocumentEnd, What::StreamEnd], true, false)?
+            if matches!(self.next()?, What::Directive(_)) { self.empty()? } else { self.node_unless(&[What::DocumentStart, What::DocumentEnd, What::StreamEnd], true, false)? }
         } else {
             self.node(true, false)?
         };
@@ -103,44 +109,66 @@ impl Loader {
         if self.take(&What::StreamEnd)? {
             return Ok(Some(root));
         }
+        let second = self.mark()?;
+        self.directives()?;
         if !self.next_is(&[What::DocumentStart])? {
             return self.unexpected(None, "expected '<document start>', but found");
         }
-        let (first, second) = (self.nodes.get(root).map(|&(_, mark)| mark), self.mark()?);
+        let first = self.nodes.get(root).map(|&(_, mark)| mark);
         self.error("ComposerError", first.map(|mark| ("expected a single document in the stream".to_string(), mark)), "but found another document".to_string(), second)
+    }
+
+    /// The lines that begin with `%` before a document: `process_directives`.
+    fn directives(&mut self) -> Done<()> {
+        let mut known = false;
+        while let What::Directive(version) = self.next()? {
+            let mark = self.scanner.get_token()?.start;
+            let problem = match version {
+                None => continue,
+                Some(_) if known => "found duplicate YAML directive",
+                Some(false) => "found incompatible YAML document (version 1.* is required)",
+                Some(true) => {
+                    known = true;
+                    continue;
+                }
+            };
+            return self.error("ParserError", None, problem.to_string(), mark);
+        }
+        Ok(())
     }
 
     /// `parse_node` with the `compose_…` of what it finds. `block`: a list or mapping without brackets may stand here; `indentless`: also a list as
     /// far to the left as the name before it.
     fn node(&mut self, block: bool, indentless: bool) -> Done<usize> {
         let start = self.mark()?;
-        let mut anchor = None;
-        match self.next()? {
-            What::Alias(name) => {
-                self.scanner.get_token()?;
-                return match self.anchors.get(&name) {
-                    Some(&node) => Ok(node),
-                    None => self.error("ComposerError", None, format!("found undefined alias {}", repr_text(&name)), start),
-                };
-            }
-            What::Anchor(name) => {
-                self.scanner.get_token()?;
-                anchor = Some(name);
-            }
-            _ => {}
+        let (mut anchor, mut tag) = (None, None);
+        if let What::Alias(name) = self.next()? {
+            self.scanner.get_token()?;
+            return match self.anchors.get(&name) {
+                Some(&node) => Ok(node),
+                None => self.error("ComposerError", None, format!("found undefined alias {}", repr_text(&name)), start),
+            };
         }
-        let next = self.next()?;
+        // One of each, in any order
+        let next = loop {
+            match self.next()? {
+                What::Anchor(name) if anchor.is_none() => anchor = Some(name),
+                What::Tag(named) if tag.is_none() => tag = Some(named),
+                next => break next,
+            }
+            self.scanner.get_token()?;
+        };
         let node = match &next {
             What::BlockEntry if indentless => Node::Sequence(Vec::new()),
             What::Scalar(text, plain) => {
                 self.scanner.get_token()?;
-                Node::Scalar(text.clone(), *plain)
+                Node::Scalar(text.clone(), *plain && tag.is_none())
             }
             What::FlowSequenceStart => Node::Sequence(Vec::new()),
             What::FlowMappingStart => Node::Mapping(Vec::new()),
             What::BlockSequenceStart if block => Node::Sequence(Vec::new()),
             What::BlockMappingStart if block => Node::Mapping(Vec::new()),
-            _ if anchor.is_some() => Node::Scalar(String::new(), true),
+            _ if anchor.is_some() || tag.is_some() => Node::Scalar(String::new(), tag.is_none()),
             _ => {
                 let doing = if block { "while parsing a block node" } else { "while parsing a flow node" };
                 return self.unexpected(Some((doing, start)), "expected the node content, but found");
@@ -153,6 +181,9 @@ impl Loader {
         }
         let holds = !matches!(node, Node::Scalar(..));
         let made = self.add(node, start);
+        if let Some(tag) = tag {
+            self.tags.insert(made, tag);
+        }
         if let Some(name) = anchor {
             self.anchors.insert(name, made);
         }
@@ -299,6 +330,7 @@ impl Loader {
             return Ok(*item);
         }
         let value = match self.nodes.get(node) {
+            _ if self.tags.contains_key(&node) => named(self.text_of(node)?, self.tags.get(&node).copied().unwrap_or(Tag::Text))?,
             Some((Node::Scalar(text, true), mark)) => match scalar(text, tag(text))? {
                 Ok(value) => value,
                 Err(tag) => return self.error("ConstructorError", None, format!("could not determine a constructor for the tag {}", repr_text(tag)), *mark),
@@ -319,15 +351,39 @@ impl Loader {
         Ok(item)
     }
 
+    /// The text of a node that a tag names a text or a number. A mapping has one under the name `=`. Follows `construct_scalar`.
+    fn text_of(&self, mut node: usize) -> Done<&str> {
+        for _ in 0..DEEPEST {
+            let (kind, mark) = match self.nodes.get(node) {
+                Some((Node::Scalar(text, _), _)) => return Ok(text),
+                Some((Node::Mapping(pairs), mark)) => match pairs.iter().find(|&&(name, _)| self.special(name, Tag::Value)) {
+                    Some(&(_, value)) => {
+                        node = value;
+                        continue;
+                    }
+                    None => ("mapping", *mark),
+                },
+                Some((Node::Sequence(_), mark)) => ("sequence", *mark),
+                None => break,
+            };
+            return self.error("ConstructorError", None, format!("expected a scalar node, but found {kind}"), mark);
+        }
+        Err(Error::deep()) // it holds itself
+    }
+
+    /// `=` or `<<`, without quotes and without a tag.
+    fn special(&self, node: usize, wanted: Tag) -> bool {
+        matches!(self.nodes.get(node), Some((Node::Scalar(text, true), _)) if tag(text) == wanted)
+    }
+
     fn mapping(&self, made: &mut Made, pairs: &[(usize, usize)], start: Mark) -> Done<Item> {
-        let special = |node: usize, wanted: Tag| matches!(self.nodes.get(node), Some((Node::Scalar(text, true), _)) if tag(text) == wanted);
-        if let Some(mark) = pairs.iter().find(|&&(name, _)| special(name, Tag::Merge)).and_then(|&(name, _)| self.nodes.get(name)).map(|&(_, mark)| mark) {
+        if let Some(mark) = pairs.iter().find(|&&(name, _)| self.special(name, Tag::Merge)).and_then(|&(name, _)| self.nodes.get(name)).map(|&(_, mark)| mark) {
             return Err(Error::not_read(self.scanner.letters(), "the name << (put it in quotes)", mark));
         }
         let (mut found, mut places): (Vec<(Id, Id)>, HashMap<_, usize>) = (Vec::new(), HashMap::new());
         for &(name, value) in pairs {
             // A single = means nothing as a name but itself; anywhere else it is refused, as in PyYAML.
-            let key = if special(name, Tag::Value) { made.data.add(Item::Text("=".to_string())) } else { self.object(made, name)? };
+            let key = if self.special(name, Tag::Value) { made.data.add(Item::Text("=".to_string())) } else { self.object(made, name)? };
             let Some(known) = made.data.get(key).name() else {
                 let mark = self.nodes.get(name).map_or(start, |&(_, mark)| mark);
                 return self.error("ConstructorError", Some(("while constructing a mapping".to_string(), start)), "found unhashable key".to_string(), mark);
