@@ -87,3 +87,32 @@ pub fn solve(edges: &[Edge], width: i32) -> Option<Spacing> {
     let all = |side: fn(String) -> Side| letters.iter().map(|&letter| (letter.clone(), values.get(&side(letter.clone())).copied().unwrap_or(0))).collect();
     Some(Spacing { before: all(Side::Before), after: all(Side::After), group: groups })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn edge(pair: &str, gap: i32, space: bool) -> Edge {
+        let (left, right) = pair.split_at(1);
+        Edge { left: left.to_owned(), right: right.to_owned(), gap, space }
+    }
+
+    #[test]
+    fn gaps_seen_settle_the_sides_and_other_gaps_with_them() {
+        let edges = [edge("ab", 3, false), edge("ac", 1, false), edge("bc", 2, false), edge("bb", 7, true)];
+        let solved = solve(&edges, 3);
+        let gap = |left, right| solved.as_ref().and_then(|spacing| spacing.gap(left, right));
+        assert_eq!((gap("a", "b"), gap("b", "c"), gap("b", "b")), (Some(3), Some(2), Some(4)));
+        // Nothing was seen before an "a", nor after a "c".
+        assert_eq!((gap("b", "a"), gap("c", "b")), (None, None));
+        assert_eq!(solved.as_ref().and_then(|spacing| Some((*spacing.before.get("c")?, *spacing.before.get("b")?, *spacing.after.get("a")?))), Some((0, 2, 1)));
+        // With another width of the space the gaps contradict each other.
+        assert_eq!(solve(&edges, 4), None);
+    }
+
+    #[test]
+    fn sides_that_no_gap_links_say_nothing_about_each_other() {
+        let solved = solve(&[edge("ab", 3, false), edge("cd", 1, false)], 3);
+        assert_eq!(solved.map(|spacing| (spacing.gap("a", "b"), spacing.gap("a", "d"))), Some((Some(3), None)));
+    }
+}
