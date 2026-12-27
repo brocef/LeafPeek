@@ -24,6 +24,7 @@ pub mod spot;
 pub mod stacks;
 pub mod stocking;
 pub mod store;
+pub mod under_mouse;
 pub mod visit;
 pub mod visits;
 pub mod worlds;
