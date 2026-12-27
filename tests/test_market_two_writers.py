@@ -41,6 +41,8 @@ class Both:
     def start(self, name):
         if name in self.only and name not in self.running:
             self.running[name] = Game(Store(self.path), now=self.now)
+            # Nothing here is about a power cut, and waiting for the disk took most of the time on Windows. The test with two programs waits for it
+            self.running[name].store._db.execute("pragma synchronous = off")
 
     def see(self, who, counts, times=25, bar=None, button=OPEN):
         """In so many pictures, half a second apart, each seen by one after the other. 25 are enough for another write."""
