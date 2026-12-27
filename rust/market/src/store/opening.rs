@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 
-use super::{Lacks, Outside, SHORT_WAIT, Store, USUAL_WAIT};
+use super::{Lacks, Outside, Store, USUAL_WAIT};
 use crate::db::{Answer, Db, Trouble};
 
 // `rows` of a listing: how many such rows one picture showed. 0 for a row that the own shop opened with, of an item of which not all rows were read since
@@ -266,12 +266,13 @@ impl Store {
     /// Opens the file that was locked at the start, as `opened` would have then, or fails while it still is. Follows `_open_awaited`.
     pub(super) fn open_awaited(&self) -> Answer<()> {
         let Some(path) = self.awaited.borrow().clone() else { return Ok(()) };
+        let (usual, short) = self.outside.waits;
         // The lock first, since `opened` reads the whole file before it needs it
-        match Db::open(&path, SHORT_WAIT).and_then(|probe| probe.run("begin immediate")) {
+        match Db::open(&path, short).and_then(|probe| probe.run("begin immediate")) {
             Err(trouble) if trouble.is_lock() => return Err(trouble), // what else is wrong with the file, `opened` finds and tells
             _ => {}
         }
-        let (store, late) = Self::opened(&path, SHORT_WAIT, self.outside.clone()).map_err(|error| match error {
+        let (store, late) = Self::opened(&path, short, self.outside.clone()).map_err(|error| match error {
             OpenError::Damaged(said) => Trouble::refused(said),
             OpenError::Refused(trouble) => trouble,
         })?;
@@ -284,7 +285,7 @@ impl Store {
         self.in_files.replace(store.in_files.take());
         self.db.replace(store.db.take());
         self.awaited.replace(None);
-        self.usual_wait.set(Some(USUAL_WAIT)); // as after any refusal, until a write is taken (`unhurry`)
+        self.usual_wait.set(Some(usual)); // as after any refusal, until a write is taken (`unhurry`)
         self.changes.set(self.changes() + 1);
         Ok(())
     }
@@ -305,9 +306,12 @@ impl Store {
             Err(OpenError::Refused(trouble)) if trouble.is_lock() => return Ok((Self::locked(path.to_owned(), trouble.to_string(), outside), String::new())),
             Err(OpenError::Refused(trouble)) => return Ok((Self::for_now(outside)?, format!("{name} could not be opened ({trouble}); {again}"))),
         }
-        let kept = match (outside.set_aside)(&*outside.files, path, &COMPANIONS) {
+        let kept = match plugin::set_aside(&*outside.files, path, &COMPANIONS) {
             Ok(kept) => name_of(&kept),
-            Err(why) => return Ok((Self::for_now(outside)?, format!("{name} is damaged and could not be moved aside ({why}); it is left as it is, and {again}"))),
+            Err(error) => {
+                let why = files::said(&error, path);
+                return Ok((Self::for_now(outside)?, format!("{name} is damaged and could not be moved aside ({why}); it is left as it is, and {again}")));
+            }
         };
         Ok(match Self::open(path, wait, outside.clone()) {
             Ok(store) => (store, format!("{name} could not be read, so a new one was begun; the old one is kept as {kept}")),

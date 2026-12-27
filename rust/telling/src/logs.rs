@@ -395,7 +395,7 @@ impl LogFile {
         for number in (self.kept + 1..=MOST_KEPT).rev() {
             let beyond = self.beside(&format!(".{number}"));
             match files.remove(&beyond) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(Wrong::at(&error, &beyond)),
+                Err(error) if files::meant(&error) != io::ErrorKind::NotFound => return Err(Wrong::at(&error, &beyond)),
                 _ => {}
             }
         }

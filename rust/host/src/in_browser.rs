@@ -1,0 +1,303 @@
+//! LeafPeek's reader in a web page (docs/displays.md, "LeafPeek's reader in a page of your own"): what the worker in `web/library/src/reader/` calls.
+//! Follows `leafpeek/host/in_browser.py`. Everything goes in and out as plain values and JSON text.
+
+use std::cell::Cell;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use engine::engine::{Engine, Options as Reading};
+use engine::inputs::{Given, PushInput, system_of};
+use engine::seen::Around as Seen;
+use files::{Files, Found, Memory, said};
+use picture::{LetterSet, Pixels};
+use reader::panels::{Context, PanelPlace};
+use reader::{plain_view, showable};
+use telling::logs::Moment;
+use types::{Json, Object};
+
+use crate::core::{Options, Reads, Refused, Wanted, locked};
+use crate::driven::{Driven, InProgram, Makes, Steps};
+use crate::given::{Clock, Log};
+use crate::held::Shelf;
+use crate::joining::{Console, CoreLogs, Places, Prints, Reader, Sentences, for_engine};
+use crate::plugins::Manifest;
+
+/// The number of what lies in the folder once a browser keeps it (web/library/src/reader/keeping.ts). A LeafPeek that finds a higher one than its own
+/// changes nothing there. Raise it when an older LeafPeek could no longer read what this one writes, in the host or in a plugin that comes with it.
+/// Something added that an older one passes over does not count. Python's 0.3 has 1 as well, and either reads what the other wrote.
+pub const KEPT_FORMAT: i64 = 1;
+
+/// Which parts of a picture may be shown to somebody else, in its own pixels (x, y, width, height), and the red, green and blue of what is covered.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Showable {
+    pub shown: Vec<[i64; 4]>,
+    pub hidden: Vec<[i64; 4]>,
+    pub cover: [u8; 3],
+}
+
+/// Tells of a picture what may be shown: `leafpeek.host.showable.showable`. None when it cannot be said.
+pub type Tells = Box<dyn Fn(&Pixels, LetterSet) -> Option<Showable> + Send + Sync>;
+
+/// What of a picture may be shown to somebody else, for `Within::showable`. None, so that nobody gets the picture, also when a panel's pieces cannot be
+/// told, where Python raises an error.
+pub fn what_may_be_shown(pixels: &Pixels, letters: LetterSet) -> Option<Showable> {
+    let failed = Cell::new(false);
+    let pieces = |panel: &str, place: PanelPlace, context: &Context<'_>| match plain_view::pieces(context, panel, place) {
+        Some(Ok(found)) => found,
+        _ => {
+            failed.set(true);
+            Vec::new()
+        }
+    };
+    let found = showable::showable(pixels, letters, &pieces).filter(|_| !failed.get())?;
+    let places = |given: Vec<showable::Rect>| given.into_iter().map(|(x, y, width, height)| [x, y, width, height]).collect();
+    Some(Showable { shown: places(found.shown), hidden: places(found.hidden), cover: showable::COVER })
+}
+
+/// What the page's program gives the reader.
+pub struct Within {
+    /// Everything it writes goes in here.
+    pub folder: PathBuf,
+    pub files: Arc<Memory>,
+    /// LeafPeek's own plugins, and what makes each of them in this program.
+    pub manifests: Vec<Manifest>,
+    pub makes: Makes,
+    pub console: Console,
+    /// `Box::new(what_may_be_shown)`, but in tests.
+    pub showable: Tells,
+    /// Seconds on a clock that never goes back.
+    pub clock: Clock,
+    /// The time of day with its zone.
+    pub now: Arc<dyn Fn() -> Moment + Send + Sync>,
+    pub version: String,
+    /// The browser and the system, for the log's first line.
+    pub system: String,
+    /// No plugin starts before `begin`.
+    pub checking: bool,
+}
+
+struct State {
+    /// The share's last picture, for while its window does not change.
+    last: Option<Arc<Pixels>>,
+    /// The last step that read it ended without an error.
+    read_well: bool,
+    told: String,
+}
+
+/// The host with LeafPeek's plugins, one step at a time. Each step answers as JSON text: `view`, the new view as JSON text of its own, or null when
+/// nothing changed; `refused`, why a picture was not taken, or null; `error`, with which reading it ended, or null; and `per_second`, the most pictures
+/// a second that the player wants now.
+///
+/// An error is what Python would raise.
+pub struct BrowserReader {
+    folder: PathBuf,
+    files: Arc<Memory>,
+    reader: Arc<Reader<PushInput>>,
+    host: Driven,
+    logs: Arc<CoreLogs>,
+    showable: Tells,
+    state: Mutex<State>,
+}
+
+impl BrowserReader {
+    /// No plugin has started before the first step.
+    pub fn new(within: Within) -> Result<Self, String> {
+        let Within { folder, files, manifests, makes, console, showable, clock, now, version, system, checking } = within;
+        let shared: Arc<dyn Files> = files.clone();
+        let places = Places { files: shared.clone(), now: now.clone(), clock: clock.clone(), home: None, version: version.clone(), system, hiding: None };
+        let logs = CoreLogs::new(places, Prints::Console(console));
+        let log: Log = logs.clone();
+        // None ever waits: each picture is read by the call that brings it
+        let ticks = clock.clone();
+        let input = Arc::new(PushInput::new(Arc::new(move || ticks()), 1, None));
+        let made = Arc::new(Mutex::new(None));
+
+        let (wanted_files, wanted_now, wanted_log, wanted_input, kept) = (shared.clone(), now.clone(), for_engine(&logs), input, made.clone());
+        let engine = Box::new(move |wanted: &Wanted| -> Result<Arc<dyn Steps>, String> {
+            let read = wanted_files.clone();
+            let around = Seen { files: wanted_files, read: Arc::new(move |path| read.read(path)), now: Arc::new(move || wanted_now().iso()), log: wanted_log };
+            let options = Reading {
+                helpers: (helpers::BUILT_IN, &helpers::BUILT_IN.iter().map(|helper| helper.name).collect::<Vec<_>>()),
+                learn: Some(wanted.learn.clone()),
+                browser: true,
+                font_set: wanted.font_set.clone(),
+                ..Reading::new(around)
+            };
+            let reader = Arc::new(Reader { engine: Engine::new(wanted_input.clone(), options)?, input: wanted_input });
+            *locked(&kept) = Some(reader.clone());
+            Ok(reader)
+        });
+        let (stamped, plugin_logs, seconds, logs_folder) = (now.clone(), logs.clone(), now, folder.join("logs"));
+        let options = Options {
+            settings_folder: None,
+            home: PathBuf::from("/"),
+            manifests,
+            development: None,
+            browser: true,
+            local: false,
+            checking,
+            usual_rate: None,
+            log_file_kb: None,
+            log_files_kept: None,
+            font_set: None,
+            reads: Some(Vec::new()),
+            hide: None,
+            collector: None,
+            icons: None,
+            starts: Arc::new(InProgram { makes, version, files: shared.clone(), time: Arc::new(move || seconds().seconds) }),
+            plugin_log: Box::new(move |name, sizes| Some(plugin_logs.plugin_log(&logs_folder, name, sizes))),
+            saying: Arc::new(Sentences::new(reader::analysis::ALL)),
+            engine: Box::new(|_| Err("the driven host puts its own here".to_owned())),
+            shelf: Shelf::plain(shared, Arc::new(move || stamp(stamped()))),
+            log,
+            logs: logs.clone(),
+            clock,
+            pause: Arc::new(|_| ()),
+            opening_pause: Arc::new(|_| ()),
+            folder: folder.clone(),
+        };
+        let host = Driven::new(options, engine).map_err(|refused| match refused {
+            Refused::Wrong(why) | Refused::StillHeld(_, why) => why,
+        })?;
+        host.start()?;
+        let reader = locked(&made).take().ok_or("the host made no engine")?;
+        let state = Mutex::new(State { last: None, read_well: false, told: String::new() });
+        Ok(Self { folder, files, reader, host, logs, showable, state })
+    }
+
+    /// A share begins. `browser` is what the page says of its browser, ending with its system, whose letters the game then has. `surface` is the kind of
+    /// share in the browser's word.
+    pub fn shared_from(&self, browser: &str, surface: Option<&str>) {
+        locked(&self.state).last = None;
+        self.reader.input.set_pictures_from(system_of(Some(browser)));
+        self.reader.input.set_surface(surface);
+    }
+
+    /// A step with a new picture: its red, green, blue and alpha bytes, row by row.
+    pub fn picture(&self, bytes: &[u8], width: usize, height: usize) -> Result<String, String> {
+        locked(&self.state).last = None;
+        let values = bytes.as_chunks::<4>().0.iter().map(|[red, green, blue, _]| [*blue, *green, *red]).collect();
+        let pixels = if bytes.len().is_multiple_of(4) { Pixels::new(height, width, values) } else { None };
+        let taken = match pixels {
+            None => Err(format!("cannot reshape array of size {} into shape ({height},{width},4)", bytes.len())), // numpy's words
+            Some(pixels) => self.reader.input.submit(Given::Pixels(Arc::new(pixels)), false, None),
+        };
+        match taken {
+            Ok(pixels) => locked(&self.state).last = Some(pixels),
+            Err(why) => {
+                self.host.step(true)?;
+                return Ok(self.news(Some(format!("LeafPeek did not take a picture of {width} × {height}: {why}")), None));
+            }
+        }
+        self.read()
+    }
+
+    /// A step for a window that did not change: its last picture still holds. Without one, a step alone.
+    pub fn again(&self) -> Result<String, String> {
+        let Some(last) = locked(&self.state).last.clone() else { return self.step() };
+        self.reader.input.submit(Given::Pixels(last), true, None)?;
+        self.read()
+    }
+
+    /// The last picture is forgotten. The values stand, and grow old.
+    pub fn share_over(&self) {
+        locked(&self.state).last = None;
+    }
+
+    /// A step without a picture: messages, ages, notices. When none came for some seconds, the host now says that they stopped.
+    pub fn step(&self) -> Result<String, String> {
+        self.host.step(true)?;
+        Ok(self.news(None, None))
+    }
+
+    /// What was sent is handled at once, without looking for a picture: after a long reading that would find none, though the share goes on.
+    pub fn handle(&self) -> Result<String, String> {
+        self.host.step(false)?;
+        Ok(self.news(None, None))
+    }
+
+    /// Ends the checking: the plugins start now. An error when it is not checking, or no longer.
+    pub fn begin(&self) -> Result<String, String> {
+        self.host.host().begin()?;
+        self.handle()
+    }
+
+    /// The step that reads the picture just handed over. The engine catches an error in it and logs it, and goes on with the next picture.
+    fn read(&self) -> Result<String, String> {
+        locked(&self.state).read_well = false;
+        self.host.step(true)?;
+        let error = Some(self.reader.engine.last_error()).filter(|error| !error.is_empty());
+        locked(&self.state).read_well = error.is_none();
+        Ok(self.news(None, error))
+    }
+
+    /// Which parts of the last picture may be shown to somebody else, as JSON text: `shown` and `hidden`, lists of places in its own pixels (x, y, width,
+    /// height), and `cover`, the red, green and blue of what is covered. Null when there is no picture, when the step that read it ended with an error,
+    /// or when it cannot be said.
+    pub fn showable(&self) -> String {
+        let last = {
+            let state = locked(&self.state);
+            state.last.clone().filter(|_| state.read_well)
+        };
+        let letters = || self.reader.now().letters.unwrap_or_else(|| self.reader.engine.font_set());
+        let Some(found) = last.and_then(|last| (self.showable)(&last, letters())) else { return "null".to_owned() };
+        let places = |places: &[[i64; 4]]| -> Json { places.iter().map(|place| Json::from(place.to_vec())).collect() };
+        let cover: Vec<i64> = found.cover.iter().map(|part| i64::from(*part)).collect();
+        Json::from(Object::new().with("shown", places(&found.shown)).with("hidden", places(&found.hidden)).with("cover", cover)).written()
+    }
+
+    fn news(&self, refused: Option<String>, error: Option<String>) -> String {
+        let view = Json::Object(self.host.host().view()).written_in_letters();
+        let mut state = locked(&self.state);
+        let new = (view != state.told).then(|| view.clone());
+        state.told = view;
+        Json::from(Object::new().with("view", new).with("refused", refused).with("error", error).with("per_second", self.host.host().rate())).written()
+    }
+
+    /// What was clicked or typed on the page. The answer as JSON text: null, or why the host refused it. What it does shows after `handle`, or the next
+    /// step.
+    pub fn send(&self, message: &str) -> String {
+        match Json::parse(message).and_then(|message| self.host.host().send(&message)) {
+            Ok(()) => "null".to_owned(),
+            Err(why) => Json::from(why).written(),
+        }
+    }
+
+    /// What the page hands a plugin to show (`Driven::hand`). It shows after `handle`, or the next step.
+    pub fn hand(&self, plugin: &str, data: &str) -> bool {
+        self.host.hand(plugin, data)
+    }
+
+    /// Each plugin saves, and nothing goes to the console any more.
+    pub fn close(&self) {
+        self.host.stop();
+        self.logs.silence();
+    }
+
+    /// Every file of the folder, for the worker that keeps them in the browser. Follows `folderOf` in `web/library/src/reader/worker.ts`.
+    pub fn walk(&self) -> Vec<Found> {
+        self.files.walk(&self.folder)
+    }
+
+    /// A copy of a file's bytes, by its path below the folder.
+    pub fn read_file(&self, path: &str) -> Result<Vec<u8>, String> {
+        let path = self.folder.join(path);
+        self.files.read(&path).map_err(|error| said(&error, &path))
+    }
+}
+
+/// Puts a file that the browser kept back into the folder, with the folders that it lies in. It is no part of `BrowserReader`: what was kept must be there
+/// before the reader is made, which reads and writes there from its first moment on.
+pub fn put_back(files: &Memory, folder: &Path, path: &str, bytes: &[u8]) -> Result<(), String> {
+    let path = folder.join(path);
+    let within = path.parent().unwrap_or(folder);
+    files.make_folders(within).map_err(|error| said(&error, within))?;
+    files.write(&path, bytes).map_err(|error| said(&error, &path))
+}
+
+/// 20261227-174500, for the name of a damaged file's copy.
+fn stamp(now: Moment) -> String {
+    let digits: String = now.stamp().chars().take(19).filter(char::is_ascii_digit).collect();
+    let (day, time) = digits.split_at_checked(8).unwrap_or((&digits, ""));
+    format!("{day}-{time}")
+}

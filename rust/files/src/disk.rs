@@ -5,8 +5,8 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use crate::words::reason;
-use crate::{About, Files};
+use crate::words::{meant, reason};
+use crate::{About, Files, Kind, in_small_letters};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Disk;
@@ -63,7 +63,7 @@ impl Files for Disk {
             Ok(()) => Err(first),
             Err(second) => {
                 let name = to.file_name().unwrap_or_default().to_string_lossy();
-                Err(io::Error::new(first.kind(), format!("{}; {name} could not be removed again ({}), so the file is also there", reason(&first), reason(&second))))
+                Err(io::Error::new(meant(&first), format!("{}; {name} could not be removed again ({}), so the file is also there", reason(&first), reason(&second))))
             }
         }
     }
@@ -90,13 +90,49 @@ impl Files for Disk {
 
     fn list(&self, path: &Path) -> io::Result<Vec<PathBuf>> {
         let mut found = fs::read_dir(path)?.map(|entry| Ok(entry?.path())).collect::<io::Result<Vec<_>>>()?;
-        found.sort();
+        if cfg!(windows) {
+            found.sort_by_cached_key(|path| in_small_letters(path));
+        } else {
+            found.sort();
+        }
         Ok(found)
+    }
+
+    fn sync(&self, path: &Path) -> io::Result<()> {
+        // Windows does it only for a file that may be written
+        fs::OpenOptions::new().write(true).open(path)?.sync_all()
     }
 
     fn about(&self, path: &Path) -> io::Result<About> {
         let found = fs::metadata(path)?;
         let changed = found.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map_or(0.0, |since| since.as_secs_f64() * 1000.0);
         Ok(About { folder: found.is_dir(), size: found.len(), changed })
+    }
+
+    fn link(&self, from: &Path, to: &Path) -> io::Result<()> {
+        fs::hard_link(from, to)
+    }
+
+    fn itself(&self, path: &Path) -> io::Result<Kind> {
+        let kind = fs::symlink_metadata(path)?.file_type();
+        Ok(if kind.is_dir() {
+            Kind::Folder
+        } else if kind.is_file() {
+            Kind::File
+        } else {
+            Kind::Other
+        })
+    }
+
+    #[cfg(unix)]
+    fn names(&self, path: &Path) -> io::Result<u64> {
+        fs::metadata(path).map(|found| std::os::unix::fs::MetadataExt::nlink(&found))
+    }
+
+    fn resolved(&self, path: &Path) -> PathBuf {
+        let whole = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+        // The nearest folder that is there, and after it the names that are not
+        let there = whole.ancestors().find_map(|folder| Some((fs::canonicalize(folder).ok()?, whole.strip_prefix(folder).ok()?)));
+        there.map_or_else(|| whole.clone(), |(folder, rest)| if rest.as_os_str().is_empty() { folder } else { folder.join(rest) })
     }
 }

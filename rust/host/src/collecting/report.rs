@@ -113,7 +113,7 @@ impl Inner {
         let path = folder.join(&name);
         // Its success proves that the folder is this report's, so only then may it be removed
         match files.make_folder(&path) {
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            Err(error) if files::meant(&error) == io::ErrorKind::AlreadyExists => {
                 return refused(&format!("the report's folder is already there: {}", files::said(&error, &path)));
             }
             made => made.map_err(|error| failed(error, &path))?,
@@ -174,7 +174,7 @@ impl Inner {
         for wait in WAITS.into_iter().map(Some).chain([None]) {
             match (self.files().remove_all(path), wait) {
                 (Ok(()), _) => return,
-                (Err(error), _) if error.kind() == io::ErrorKind::NotFound => return,
+                (Err(error), _) if files::meant(&error) == io::ErrorKind::NotFound => return,
                 (Err(_), Some(wait)) => (self.tools.pause)(wait),
                 (Err(_), None) => {}
             }

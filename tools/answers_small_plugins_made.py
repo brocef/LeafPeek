@@ -345,7 +345,8 @@ def windows_evening(seed: int, steps: int) -> Run:
     for n in (3, 4, 17, 30):
         bag[n] = {"name": None}
     stock, own = goods(dice, 12, lambda _: {}), goods(dice, 9, lambda _: {})
-    wares = goods(dice, dice.of((4, 6, 9, 14, 20)), lambda n: {"category": "etc", "per_bundle": 1 + n, "sold": n == 3})
+    # A player's shop always says how many bundles there are: 0 of what is sold
+    wares = goods(dice, dice.of((4, 6, 9, 14, 20)), lambda n: {"category": "Etc", "per_bundle": 1 + n, "sold": n == 3, "count": 0 if n == 3 else 1 + n * n * 7})
     title, seller, page, first, bag_top, stock_top = "Made-up wares", dice.of(("Seller", "SeIIer", "Ann")), 0, 0, 0, 0
     is_open = {"inventory": dice.below(2) == 0, "shop": seed % 3 == 0, "player_shop": seed % 3 != 0}
     use = "use"
@@ -555,7 +556,7 @@ def odd_parts() -> Iterator[Run]:
 
 def limits() -> Iterator[Run]:
     world = World(scale=1)
-    row = {"name": "Leaf", "id": 4000000, "category": "etc", "count": 3, "per_bundle": 1, "price": 1_234_567, "sold": False, "place": [5, 156, 199, 36]}
+    row = {"name": "Leaf", "id": 4000000, "category": "Etc", "count": 3, "per_bundle": 1, "price": 1_234_567, "sold": False, "place": [5, 156, 199, 36]}
     shop = {"title": "Made-up wares", "seller": "Seller", "rows": [row, row | {"place": [5, 196, 199, 36], "name": "Topaz", "id": None}], "first_row_visible": True, "last_row_visible": True, "scroll_position": None, "covered": [None, None]}
     slots = [{"name": "Leaf", "count": 5, "id": 4000000, "empty": False, "place": [0, 44, 32, 32], "covered": None}, {"name": None, "count": None, "id": None, "empty": True, "place": [36, 44, 32, 32]}]
     world.give("player_shop", shop).area("player_shop", 0, 0, 512, 400).give("inventory", {"tab": "etc", "slots": slots, "mesos": 0}).area("inventory", 600, 0, 174, 276).give("inventory_part", "whole")

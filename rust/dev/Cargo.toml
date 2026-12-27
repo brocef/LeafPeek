@@ -9,13 +9,20 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+debugger.workspace = true
+engine.workspace = true
 files.workspace = true
+helpers.workspace = true
+host.workspace = true
+frames.workspace = true
+look.workspace = true
+mac.workspace = true
 market = { path = "../market", package = "leafpeek-market", features = ["proof"] }
 miniz_oxide.workspace = true
+overlay.workspace = true
 plugin.workspace = true
-mac.workspace = true
 system.workspace = true
-host.workspace = true
+quester.workspace = true
 types.workspace = true
 picture.workspace = true
 png.workspace = true

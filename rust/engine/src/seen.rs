@@ -89,7 +89,7 @@ fn parsed(data: Vec<u8>) -> Result<(Object, Object), String> {
 }
 
 fn is_missing(error: &io::Error) -> bool {
-    matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
+    matches!(files::meant(error), ErrorKind::NotFound | ErrorKind::NotADirectory)
 }
 
 fn text<'a>(entry: &'a Object, name: &str) -> Option<&'a str> {
@@ -128,7 +128,7 @@ fn set_aside(files: &dyn Files, path: &Path) -> io::Result<PathBuf> {
             continue;
         }
         match files.move_new(path, &new) {
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+            Err(error) if files::meant(&error) == ErrorKind::AlreadyExists => {}
             done => return done.map(|()| new),
         }
     }
@@ -381,7 +381,7 @@ impl SeenItems {
 }
 
 /// As Python's `json.dumps(value, indent=1)` writes it. `plain` writes what has no parts.
-pub(crate) fn indented(value: &Json, plain: fn(&Json) -> String, depth: usize, out: &mut String) {
+pub fn indented(value: &Json, plain: fn(&Json) -> String, depth: usize, out: &mut String) {
     let line = |out: &mut String, depth: usize| {
         out.push('\n');
         out.extend(std::iter::repeat_n(' ', depth));

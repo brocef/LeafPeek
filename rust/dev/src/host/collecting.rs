@@ -69,13 +69,23 @@ impl Files for Failing {
     fn list(&self, path: &Path) -> io::Result<Vec<PathBuf>> {
         self.files.list(path)
     }
+    fn sync(&self, path: &Path) -> io::Result<()> {
+        self.files.sync(path)
+    }
     fn about(&self, path: &Path) -> io::Result<About> {
         self.files.about(path)
     }
 }
 
 #[derive(Default)]
-struct Lines(Mutex<Vec<Json>>);
+pub struct Lines(Mutex<Vec<Json>>);
+
+impl Lines {
+    /// What was said since it was last asked.
+    pub fn taken(&self) -> Vec<Json> {
+        std::mem::take(&mut *locked(&self.0))
+    }
+}
 
 impl CoreLog for Lines {
     fn take(&self, line: Line) {
@@ -208,7 +218,7 @@ fn spread(value: &Json, depth: usize) -> String {
 }
 
 /// Every path below the folder, as Python's `rglob("*")` finds them.
-fn below(files: &dyn Files, folder: &Path) -> Vec<PathBuf> {
+pub fn below(files: &dyn Files, folder: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for path in files.list(folder).unwrap_or_default() {
         if files.is_folder(&path) {
@@ -310,7 +320,7 @@ pub fn run(given: &Json) -> Result<Json, String> {
 }
 
 /// The numbers of errors differ from system to system, and in a browser.
-fn without_numbers(outcome: &Json) -> Result<Json, String> {
+pub fn without_numbers(outcome: &Json) -> Result<Json, String> {
     let written = outcome.written();
     let mut pieces = written.split("[Errno ");
     let mut found = pieces.next().unwrap_or_default().to_owned();

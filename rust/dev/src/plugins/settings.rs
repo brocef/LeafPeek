@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use files::{About, Files, Memory};
+use files::{About, AsWindows, Files, Memory, Refusal};
 use host::held::Shelf;
 use host::settings::{self, Setting, Value};
 use types::{Json, Object};
@@ -87,30 +87,45 @@ pub fn parse(given: &Json) -> Result<Json, String> {
 
 /// How the file is refused from now on; the names and meanings are those of `file_steps` in Python.
 #[derive(Debug, Default)]
-struct State {
-    held: i64,
+pub(super) struct State {
+    pub held: i64,
     refused: bool,
     stuck: i64,
     unmovable: bool,
     unwritable: bool,
     at_pause: Vec<Json>,
     at_write: Vec<Json>,
+    /// After so many looks at the file, another program writes this into it.
+    pub after_looks: Option<(usize, Vec<u8>)>,
+    /// Each replacing fails, in the words `[Errno 13] refused`.
+    pub refuses_replacing: bool,
 }
 
 /// Files in memory, of which one is refused now and then.
 #[derive(Debug)]
-struct Shaky {
-    files: Memory,
+pub(super) struct Shaky {
+    pub files: Memory,
     path: PathBuf,
     state: Mutex<State>,
-}
-
-fn refused(why: &str) -> io::Error {
-    io::Error::new(io::ErrorKind::PermissionDenied, why)
+    /// Refuses as Windows does, with its own numbers, and not in Python's words.
+    windows: Option<Refusal>,
 }
 
 impl Shaky {
-    fn state(&self) -> MutexGuard<'_, State> {
+    pub fn new(path: &Path) -> Self {
+        Self { files: Memory::new(|| 0.0), path: path.to_path_buf(), state: Mutex::default(), windows: None }
+    }
+
+    fn refused(&self, why: &str) -> io::Error {
+        let found = self.windows.and_then(|refusal| {
+            let files = AsWindows::new(|| 0.0);
+            files.refuse(&self.path, Some(refusal));
+            files.read(&self.path).err()
+        });
+        found.unwrap_or_else(|| io::Error::new(io::ErrorKind::PermissionDenied, why))
+    }
+
+    pub fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -138,27 +153,39 @@ impl Files for Shaky {
         let mut state = self.state();
         if path == self.path && self.files.exists(path) && (state.held > 0 || state.refused) {
             state.held = (state.held - 1).max(0);
-            return Err(refused("refused"));
+            return Err(self.refused("refused"));
+        }
+        if path == self.path
+            && let Some((looks, data)) = state.after_looks.take()
+        {
+            if looks == 0 {
+                self.files.write(path, &data)?;
+            } else {
+                state.after_looks = Some((looks - 1, data));
+            }
         }
         self.files.read(path)
     }
     fn write(&self, path: &Path, data: &[u8]) -> io::Result<()> {
         if self.state().unwritable {
-            return Err(refused("the disk is full"));
+            return Err(self.refused("the disk is full"));
         }
         self.put_next(|state| &mut state.at_write);
         self.files.write(path, data)
     }
     fn replace(&self, from: &Path, to: &Path) -> io::Result<()> {
         let mut state = self.state();
+        if state.refuses_replacing {
+            return Err(self.refused("[Errno 13] refused"));
+        }
         if state.stuck > 0 {
             state.stuck -= 1;
-            return Err(refused("in use"));
+            return Err(self.refused("in use"));
         }
         self.files.replace(from, to)
     }
     fn move_new(&self, from: &Path, to: &Path) -> io::Result<()> {
-        if self.state().unmovable { Err(refused("stays")) } else { self.files.move_new(from, to) }
+        if self.state().unmovable { Err(self.refused("stays")) } else { self.files.move_new(from, to) }
     }
     fn write_new_private(&self, path: &Path, data: &[u8]) -> io::Result<()> {
         self.files.write_new_private(path, data)
@@ -187,13 +214,40 @@ impl Files for Shaky {
     fn list(&self, path: &Path) -> io::Result<Vec<PathBuf>> {
         self.files.list(path)
     }
+    fn sync(&self, path: &Path) -> io::Result<()> {
+        self.files.sync(path)
+    }
     fn about(&self, path: &Path) -> io::Result<About> {
         self.files.about(path)
     }
 }
 
-/// `file_steps`: what a settings file does, step by step.
+/// `file_steps`: what a settings file does, step by step. With the errors that Windows gives for a file that another program holds, and for one that the player
+/// may not write, it does the same in every step.
 pub fn file(given: &Json) -> Result<Json, String> {
+    let found = file_with(given, None)?;
+    for refusal in [Refusal::Denied, Refusal::Held, Refusal::Locked] {
+        let of_windows = file_with(given, Some(refusal))?;
+        if without_reasons(&of_windows) != without_reasons(&found) {
+            return Ok(Object::new().with(format!("with Windows' error {refusal:?}"), of_windows).into());
+        }
+    }
+    Ok(found)
+}
+
+/// The answer without the words that say why a file was refused. Those of Windows run from its number to the end of the path or paths.
+fn without_reasons(answer: &Json) -> String {
+    let text = answer.written();
+    let mut parts = text.split("[WinError ");
+    let mut found = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        found.push_str("why)");
+        found.push_str(part.split_once("')").map_or(part, |(_, rest)| rest));
+    }
+    ["refused", "in use", "stays", "the disk is full"].into_iter().fold(found, |text, word| text.replace(word, "why"))
+}
+
+fn file_with(given: &Json, windows: Option<Refusal>) -> Result<Json, String> {
     let data = read(given, "settings")?;
     let mut declared = settings::declarations(&data, Some(data.root), "tester", true).0;
     let automatic = given.get("automatic").and_then(Json::list).ok_or("no automatic")?;
@@ -204,7 +258,7 @@ pub fn file(given: &Json) -> Result<Json, String> {
         declared = settings::for_plugin(on, declared);
     }
     let path = Path::new("/settings/one.yaml");
-    let files = Arc::new(Shaky { files: Memory::new(|| 0.0), path: path.to_path_buf(), state: Mutex::default() });
+    let files = Arc::new(Shaky { windows, ..Shaky::new(path) });
     let pauses = Arc::new(Mutex::new(Vec::new()));
     let pause: host::given::Pause = {
         let (files, pauses) = (files.clone(), pauses.clone());

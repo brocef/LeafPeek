@@ -3,19 +3,27 @@
 //! `Files` and does not know which of the two it is.
 //!
 //! A file that must never be there in part is written beside its place and then takes the place of the old one: `write`, then `replace`, then `remove` where that failed, as
-//! Python does it. Who reads a file that another program can hold for a moment (Windows) goes through `host::held`, which tries again.
+//! Python does it. Never write straight into a file of the player's: where another program has locked what is in it, Windows empties it before it refuses.
+//! Who reads a file that another program can hold for a moment (Windows) goes through `host::held`, which tries again.
 
+mod as_windows;
 mod disk;
 mod memory;
 mod words;
 
+pub use as_windows::{AsWindows, Refusal};
 pub use disk::Disk;
 pub use memory::{Found, Memory};
-pub use words::{as_text, decoded, kind, read_text, reason, said};
+pub use words::{as_text, decoded, kind, meant, read_text, reason, said, windows_number};
 
 use std::fmt::Debug;
 use std::io;
 use std::path::{Path, PathBuf};
+
+/// The name by which Windows and Python tell two files in one folder apart.
+fn in_small_letters(path: &Path) -> String {
+    path.file_name().unwrap_or_default().to_string_lossy().to_lowercase()
+}
 
 /// What is at a path.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -27,7 +35,17 @@ pub struct About {
     pub changed: f64,
 }
 
-/// Each method does what the call of Python beside it does, and fails as that one does. `said` and `reason` give Python's words for an error.
+/// What a path itself is, without following a link.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Folder,
+    File,
+    /// A link to somewhere else, or anything that is neither.
+    Other,
+}
+
+/// Each method does what the call of Python beside it does, and fails as that one does. `said` and `reason` give Python's words for an error, and `meant` its
+/// kind.
 pub trait Files: Debug + Send + Sync {
     /// `path.read_bytes()`
     fn read(&self, path: &Path) -> io::Result<Vec<u8>>;
@@ -38,7 +56,8 @@ pub trait Files: Debug + Send + Sync {
     /// Writes at the end of the file, in one call of the system, and makes the file when there is none: `os.open(path, O_WRONLY | O_APPEND | O_CREAT)`.
     fn append(&self, path: &Path, data: &[u8]) -> io::Result<()>;
     /// Adds a line, which has its own end. Where the last one is only half there, since the computer stopped, it begins on a line of its own. When not all of it can
-    /// be written, the file gets its old length back and the error is "the disk is full". As the Progression Tracker writes `sessions.jsonl`.
+    /// be written, the file gets its old length back and the error is "the disk is full". As the Progression Tracker writes `sessions.jsonl`. Two threads that call it
+    /// for one file at once can lose lines, in Python too: it looks for the end, and then writes there.
     fn append_line(&self, path: &Path, line: &[u8]) -> io::Result<()>;
     /// `os.replace(from, to)`: in one step, and a file that was at `to` is gone.
     fn replace(&self, from: &Path, to: &Path) -> io::Result<()>;
@@ -54,10 +73,35 @@ pub trait Files: Debug + Send + Sync {
     fn remove_folder(&self, path: &Path) -> io::Result<()>;
     /// `shutil.rmtree(path)`
     fn remove_all(&self, path: &Path) -> io::Result<()>;
-    /// `sorted(path.iterdir())`
+    /// `sorted(path.iterdir())`: on Windows without regard to upper and lower case.
     fn list(&self, path: &Path) -> io::Result<Vec<PathBuf>>;
+    /// `os.fsync` of the file: it returns once what was written is on the disk itself, and outlives a computer that stops. Nothing in memory.
+    fn sync(&self, path: &Path) -> io::Result<()>;
     /// `path.stat()`
     fn about(&self, path: &Path) -> io::Result<About>;
+
+    /// `os.link(from, to)`: gives a file a second name, so that it stays when the first is deleted. In memory it is a copy.
+    fn link(&self, from: &Path, to: &Path) -> io::Result<()> {
+        if self.exists(to) {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        self.write(to, &self.read(from)?)
+    }
+
+    /// `os.lstat(path).st_mode`
+    fn itself(&self, path: &Path) -> io::Result<Kind> {
+        self.about(path).map(|about| if about.folder { Kind::Folder } else { Kind::File })
+    }
+
+    /// `path.stat().st_nlink`: how many names the file has. On Windows Rust cannot tell yet, and says 1.
+    fn names(&self, path: &Path) -> io::Result<u64> {
+        self.about(path).map(|_| 1)
+    }
+
+    /// `path.resolve()`: with every link followed, as far as there is something. In memory there are no links.
+    fn resolved(&self, path: &Path) -> PathBuf {
+        path.to_path_buf()
+    }
 
     /// `path.exists()`. What cannot be found out counts as not there.
     fn exists(&self, path: &Path) -> bool {

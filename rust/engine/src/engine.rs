@@ -837,3 +837,50 @@ fn in_play(seen: &Observation, readings: &Readings) -> Option<InPlay> {
     let window = if let Some(Value::ChannelWindow(window)) = value("channel_window") { Some(*window) } else { None };
     Some(InPlay { bright: light, map, window })
 }
+
+#[cfg(test)]
+mod tests {
+    use files::Memory;
+
+    use super::*;
+    use crate::inputs::{Given, PushInput};
+
+    /// A made picture in which a shop's rows and a status bar are read, which remembers steps.
+    fn pixels() -> Result<Arc<picture::Pixels>, String> {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../books/pictures/story-panels-004-own-mac.png");
+        let data = std::fs::read(path).map_err(|error| error.to_string())?;
+        crate::png_files::decoded(&data).map(Arc::new).ok_or_else(|| "it is no picture".to_owned())
+    }
+
+    fn engine(frames: Arc<PushInput>) -> Result<Engine, String> {
+        let files = Arc::new(Memory::new(|| 0.0));
+        let read = files.clone();
+        let around = Around { files, read: Arc::new(move |path| files::Files::read(&*read, path)), now: Arc::new(String::new), log: Log::default() };
+        Engine::new(frames, Options::new(around))
+    }
+
+    /// Follows `test_a_stopped_engine_holds_no_answers_once_its_last_picture_is_read` of `tests/test_kept.py`.
+    #[test]
+    fn a_stopped_engine_remembers_no_steps() -> Result<(), String> {
+        for started in [false, true] {
+            let frames = Arc::new(PushInput::new(Arc::new(|| 0.0), 4, None));
+            let engine = engine(frames.clone())?;
+            frames.submit(Given::Pixels(pixels()?), false, None)?;
+            engine.take(|| Ok(frames.poll()));
+            assert!(!locked(&engine.core).steps.is_empty());
+            if started {
+                engine.start()?;
+            }
+            engine.stop();
+            assert!(engine.wait(Some(20.0)) && locked(&engine.core).steps.is_empty());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn the_letters_are_those_of_the_setting_or_of_the_computer() {
+        let all = ["auto", "crossover", "windows"].map(|setting| [None, Some(System::Mac), Some(System::Windows), Some(System::Other)].map(|from| choose_set(setting, from)));
+        let (mac, windows) = (LetterSet::Crossover, LetterSet::Windows);
+        assert_eq!(all, [[mac, mac, windows, mac], [mac; 4], [windows; 4]]);
+    }
+}

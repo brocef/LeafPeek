@@ -87,7 +87,7 @@ impl File {
             shelf,
             pause,
         };
-        file.to_defaults();
+        file.take_defaults();
         file
     }
 
@@ -161,7 +161,7 @@ impl File {
     /// try, and until then nothing may look saved.
     fn use_first(&mut self, found: Result<Content, Problem>) -> Vec<String> {
         self.held_back = false;
-        self.to_defaults();
+        self.take_defaults();
         let data = match found {
             Err(problem) => return vec![format!("{} cannot be read ({}); using the defaults", self.label, self.told(&problem))],
             Ok(None) => return if self.waits() { Vec::new() } else { self.save(3, None) },
@@ -271,7 +271,7 @@ impl File {
         } else {
             // Deleted: back to the defaults, but a plugin stays started or not as the player chose
             let started = self.value(ADDED).cloned();
-            self.to_defaults();
+            self.take_defaults();
             if let Some(started) = started {
                 self.put_value(ADDED, started);
             }
@@ -399,7 +399,7 @@ impl File {
         }
     }
 
-    fn to_defaults(&mut self) {
+    fn take_defaults(&mut self) {
         self.values = self.settings.iter().map(|one| (one.name.clone(), one.default.clone())).collect();
         self.automatic = self.every_automatic();
         self.worked_out.clear();
@@ -451,7 +451,7 @@ impl File {
     fn read(&self, tries: usize, sleep: Wait) -> Result<Content, Problem> {
         match self.shelf.read(&self.path, tries, &|seconds| self.rest(seconds, sleep)) {
             Ok(data) => Ok(Some(data)),
-            Err(Problem::Other(error)) if error.kind() == ErrorKind::NotFound => Ok(None),
+            Err(Problem::Other(error)) if files::meant(&error) == ErrorKind::NotFound => Ok(None),
             Err(problem) => Err(problem),
         }
     }
@@ -499,7 +499,7 @@ impl File {
             }
             match self.shelf.files.move_new(&self.path, &copy) {
                 Ok(()) => break,
-                Err(error) if error.kind() == ErrorKind::AlreadyExists => {} // another program made it meanwhile
+                Err(error) if files::meant(&error) == ErrorKind::AlreadyExists => {} // another program made it meanwhile
                 Err(error) => {
                     self.why = format!("cannot be read, and could not be kept as {name} ({})", said_of_two(&error, &self.path, &copy));
                     return vec![format!("{} {}; it was not written", self.label, self.why)];
