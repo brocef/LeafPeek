@@ -86,7 +86,7 @@ fn along(start: i64, end: i64, length: usize) -> (usize, usize) {
 
 /// Whether each pixel is repeated exactly twice both ways, which the status bar's place at the bottom shows. The game draws so in tall windows
 /// under UI Size Ideal. Follows `_scale`.
-fn exactly_doubled(pixels: View) -> bool {
+pub fn exactly_doubled(pixels: View) -> bool {
     let (height, width) = (pixels.height(), pixels.width());
     if height < TALL || height % 2 == 1 || width % 2 == 1 {
         return false;
@@ -169,6 +169,12 @@ pub fn decided_start(pixels: &Pixels, with_bar: bool) -> Decided<'_> {
         return normal(Some(bar));
     }
     nearly_doubled(pixels).unwrap_or_else(|| normal(Some(bar)))
+}
+
+// For the comparison with Python only (`constants.rs`).
+crate::constants::constants! {
+    "analysis:STARTS" => STARTS,
+    "analysis:ABOVE" => ABOVE,
 }
 
 #[cfg(test)]

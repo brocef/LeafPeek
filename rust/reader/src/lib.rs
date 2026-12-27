@@ -1,6 +1,7 @@
 //! Finds the panels of the game in a picture and reads them.
 
 pub mod analysis;
+mod constants;
 mod exp_need;
 pub mod kept;
 pub mod names;
@@ -15,7 +16,8 @@ pub mod tables;
 
 /// Steps from inside the readers, for the comparison with Python only.
 pub mod proof {
-    pub use crate::scale::spread;
+    pub use crate::constants::{Part, constant};
+    pub use crate::scale::{exactly_doubled, spread};
     pub use crate::status_bar::{default_scales, drawn_badge};
 }
 

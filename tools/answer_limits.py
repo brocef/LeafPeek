@@ -962,6 +962,13 @@ def shop_first_column(draw: random.Random, system: str) -> np.ndarray:
     return pixels
 
 
+def one_row_less(draw: random.Random, system: str) -> np.ndarray:
+    """A bar at double size whose picture lost its first row, so that it is a row lower than any picture in which a doubled bar is looked for."""
+    small = np.full((720, 800, 3), 90, np.uint8)
+    made.bar(small, "level-41" if system == "mac" else "level-48")
+    return made.doubled(small)[1:]
+
+
 KINDS: dict[str, tuple[int, Callable[[random.Random, str], np.ndarray]]] = {  # and how often each is tried
     "bar": (8, bar), "whole_bar": (2, whole_bar), "badge": (2, badge), "other_scale": (1, other_scale), "doubles": (1, doubles), "shop_text": (10, shop_text), "shop_look": (6, shop_look),
     "shop_hand": (9, shop_hand), "shop_count": (9, shop_count),
@@ -973,7 +980,8 @@ KINDS: dict[str, tuple[int, Callable[[random.Random, str], np.ndarray]]] = {  # 
     "shop_last_column": (4, shop_last_column), "shop_few_right": (5, shop_few_right), "shop_slot_end": (5, shop_slot_end), "shop_cape": (1, shop_cape), "shop_blue": (4, shop_blue),
     "tuned_coin": (1, tuned_coin), "tuned_badge": (4, tuned_badge), "near_two": (1, near_two), "tuned_spread": (4, tuned_spread), "another_size": (10, another_size), "shop_outline": (2, shop_outline), "shop_first_column": (1, shop_first_column), "shop_blue_outline": (1, shop_blue_outline),
     "hand_shares": (12, hand_shares), "hand_edge": (3, hand_edge), "hand_two": (4, hand_two), "shop_shift": (4, shop_shift), "one_level": (8, one_level),
-    "bar_threes": (6, bar_threes), "coin_far": (1, coin_far), "total_end": (1, total_end), "shop_fill": (1, shop_fill), "shop_cut": (1, shop_cut)}
+    "bar_threes": (6, bar_threes), "coin_far": (1, coin_far), "total_end": (1, total_end), "shop_fill": (1, shop_fill), "shop_cut": (1, shop_cut),
+    "one_row_less": (1, one_row_less)}
 
 
 def picture(kind: str, number: int) -> tuple[np.ndarray, bool, str]:

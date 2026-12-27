@@ -380,6 +380,42 @@ fn partly_hidden(slot: View, pen: usize, digits: &[Digit], browser: bool) -> boo
     })
 }
 
+// For the comparison with Python only (`constants.rs`).
+crate::constants::constants! {
+    "slots:SHADOW" => SHADOW,
+    "slots:DIGITS_TOP" => DIGITS_TOP,
+    "slots:FILL" => FILL,
+    "slots:HAND_CREAMS" => HAND_CREAMS,
+    "slots:HAND_SHADES" => HAND_SHADES,
+    "slots:HAND" => HAND,
+    "slots:HIDES" => HIDES,
+    "slots:HAND_BODY" => HAND_BODY,
+    "slots:NEAR_EMPTY" => NEAR_EMPTY,
+    "slots:NEAR_FRAME" => NEAR_FRAME,
+    "slots:NEAR_BLACK" => NEAR_BLACK,
+    "slots:NEAR_SHADOW" => NEAR_SHADOW,
+    "slots:FRAME_SHOWN" => FRAME_SHOWN,
+    "slots:BACKGROUND_SHOWN" => BACKGROUND_SHOWN,
+    "slots:BRIGHT" => BRIGHT,
+    "slots:DARK" => DARK,
+    "slots:NEAR_HAND" => NEAR_HAND,
+    "slots:TOO_BLUE" => TOO_BLUE,
+    "slots:HAND_LEFT" => HAND_LEFT,
+    "slots:ART_LEFT" => ART_LEFT,
+    "slots:TINTED" => TINTED,
+    "slots:PLACE" => PLACE,
+    "slots:MIN_TINTED" => MIN_TINTED,
+    "slots:EXACT_SHOWN" => EXACT_SHOWN,
+    "slots:SHOWN_SHARE" => SHOWN_SHARE,
+    "slots:NEAR_FILL" => NEAR_FILL,
+    "slots:NEAR_BAND" => NEAR_BAND,
+    "slots:BAND_SHOWN" => BAND_SHOWN,
+    "slots:BRIGHT_UNDER" => BRIGHT_UNDER,
+    "slots:DARK_UNDER" => DARK_UNDER,
+    "slots:LEAST_UNDER" => LEAST_UNDER,
+    "slots:MOST_UNDER" => MOST_UNDER,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -8,6 +8,8 @@ mod arrays;
 use picture::{Area, Bits, Grid, Pixels, Shape, colours};
 use reader::panels::PanelPlace;
 use reader::proof;
+use reader::tables::item_pictures::Fingerprint;
+use reader::tables::items::{self, Category};
 use serde_json::{Map, Value, json};
 
 use arrays::{Array, fraction, number};
@@ -175,6 +177,29 @@ fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, Strin
         "spread" => {
             let place = PanelPlace { x: given.whole::<i64>("left")?, y: given.whole::<i64>("top")? };
             Ok(fraction(proof::spread(given.pixels("pixels")?.view(), place, (given.whole("down")?, given.whole("across")?))))
+        }
+        "constant" => {
+            let name = given.get("name", |value| value.as_str().map(str::to_owned))?;
+            let parts = proof::constant(&name).ok_or_else(|| format!("Rust has no constant {name} for the book"))?;
+            Ok(parts
+                .into_iter()
+                .map(|part| match part {
+                    proof::Part::Number(number) => fraction(number),
+                    proof::Part::Text(text) => json!(text),
+                })
+                .collect())
+        }
+        "exactly_doubled" => Ok(json!(proof::exactly_doubled(given.pixels("pixels")?.view()))),
+        "shown_anywhere" => {
+            let text = |name| given.get(name, |value| Some(value.as_str().map(str::to_owned)));
+            let shown = text("shown")?.ok_or("no name")?;
+            let icon = text("icon")?.map(|icon| u64::from_str_radix(&icon, 16)).transpose().map_err(|error| error.to_string())?;
+            let among = match text("category")? {
+                Some(name) => Some(Category::ALL.into_iter().find(|one| format!("{one:?}") == name).ok_or("Rust has no such category")?),
+                None => None,
+            };
+            let found = items::shown_anywhere(&shown, || icon.map(Fingerprint), among);
+            Ok(found.map_or(Value::Null, |(name, item)| json!([name, item.is_some()])))
         }
         "default_scales" => {
             let found = proof::default_scales(given.whole("width")?, given.whole("height")?);

@@ -601,3 +601,25 @@ impl Panel for StatusBar {
         &[Check { values: &["hp", "hp_max"], agrees: at_most }, Check { values: &["mp", "mp_max"], agrees: at_most }]
     }
 }
+
+// For the comparison with Python only (`constants.rs`).
+crate::constants::constants! {
+    "status_bar:LABELS" => [("lv", &LV), ("hp", &HP), ("mp", &MP), ("exp", &EXP)].map(|(name, one)| crate::constants::label(name, one.x, one.y, &one.picture)),
+    "status_bar:MATCH" => MATCH,
+    "status_bar:NEAR" => NEAR,
+    "status_bar:INK" => INK,
+    "status_bar:TILE" => TILE,
+    "status_bar:WHITE" => WHITE,
+    "status_bar:DIGIT" => DIGIT,
+    "status_bar:STEADY" => STEADY,
+    "status_bar:JOBS" => JOBS,
+    "status_bar:GAME_SIZES" => GAME_SIZES,
+    "status_bar:OTHER_SCALE" => OTHER_SCALE,
+    "status_bar:TITLE_BAR" => TITLE_BAR,
+    "status_bar:FRAME" => FRAME,
+    "status_bar:BEHIND" => (("job", JOB.rows), ("name", CHARACTER.rows)),
+    "status_bar:EDGE" => EDGE,
+    "status_bar:NEAR_EDGE" => NEAR_EDGE,
+    "status_bar:NEAR_TINT" => NEAR_TINT,
+    "status_bar:KEPT" => KEPT,
+}

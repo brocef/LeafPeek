@@ -273,6 +273,19 @@ fn best(mut left: Vec<(f32, &'static str, Placed)>) -> Vec<Placed> {
     found
 }
 
+// For the comparison with Python only (`constants.rs`).
+crate::constants::constants! {
+    "pointer:SIZE" => SIZE,
+    "pointer:OUT" => OUT,
+    "pointer:HAND_SEEN" => HAND_SEEN,
+    "pointer:HAND_SHARE" => HAND_SHARE,
+    "pointer:NEAR_HAND_PICTURE" => NEAR_HAND_PICTURE,
+    "pointer:OUTLINE_SHARE" => OUTLINE_SHARE,
+    "pointer:DARK_LIMIT" => DARK_LIMIT,
+    "pointer:BLACK" => BLACK,
+    "pointer:WHITE" => WHITE,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

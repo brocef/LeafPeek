@@ -409,6 +409,40 @@ fn mesos(window: View, context: &Context) -> Option<i64> {
     number(&DIGITS.of(context.letters).read(ink.view(), None)?)
 }
 
+// For the comparison with Python only (`constants.rs`).
+crate::constants::constants! {
+    "shop:COIN" => COIN,
+    "shop:TOTAL" => (TOTAL.left, TOTAL.top, TOTAL.width, TOTAL.height),
+    "shop:ROWS" => ROWS,
+    "shop:PITCH" => PITCH,
+    "shop:FIRST" => FIRST,
+    "shop:WIDTH" => WIDTH,
+    "shop:INK" => INK[0],
+    "shop:WHITE" => WHITE,
+    "shop:ROW_PEN" => ROW_PEN,
+    "shop:M_GAP" => M_GAP,
+    "shop:PLAIN" => PLAIN,
+    "shop:SELECTED" => SELECTED,
+    "shop:BUTTON" => BUTTON,
+    "shop:BUTTON_COLOURS" => BUTTON_COLOURS,
+    "shop:TAB_ROW" => TAB_ROW,
+    "shop:TABS" => TABS,
+    "shop:NEAR" => NEAR,
+    "shop:INK_BELOW" => INK_BELOW,
+    "shop:NEAR_BACKGROUND" => NEAR_BACKGROUND,
+    "shop:NEAR_COIN" => NEAR_COIN,
+    "shop:ALL" => ALL,
+    "shop:BUY_BACK" => BUY_BACK,
+    "shop:CHOSEN" => CHOSEN,
+    "shop:NOT_CHOSEN" => NOT_CHOSEN,
+    "shop:TIER_CUT" => TIER_CUT,
+    "shop:COUNT_ROWS" => COUNT_ROWS,
+    "shop:TEXT" => TEXT.left,
+    "shop:SLOT_TOP" => SLOT_TOP,
+    "shop:NEAR_INK" => NEAR_INK,
+    "shop:COLOURS" => COLOURS,
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;

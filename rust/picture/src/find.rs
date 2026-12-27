@@ -12,7 +12,7 @@ use crate::{Area, Mask, Pixels, View};
 pub const ROUGH: [u8; 3] = [40; 3];
 
 /// With more places than this left after those pixels, the picture is full of the colours looked for, and is taken to have nothing to find.
-const MOST: usize = 2000;
+pub const MOST: usize = 2000;
 
 /// So many pixels of a row are tested at once.
 const PIECE: usize = 32;

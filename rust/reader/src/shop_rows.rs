@@ -103,3 +103,15 @@ pub fn covered(window: View, row: &Layout, known: View<1>, unread: &[Line], over
     // the item's picture is 2 pixels inside the row, on the colour of an empty slot, which its frame has too in a shop
     slots::in_plain_view(window, place.left + 2, place.top + 2, EMPTY, false, browser).then_some(false)
 }
+
+// For the comparison with Python only (`constants.rs`).
+crate::constants::constants! {
+    "shop_rows:GAP" => GAP,
+    "shop_rows:NEAR_GAP" => NEAR_GAP,
+    "shop_rows:LINE" => LINE,
+    "shop_rows:ABOVE" => -(ABOVE as i64),
+    "shop_rows:BELOW" => HEIGHT as i64 - 1 - ABOVE as i64,
+    "shop_rows:EMPTY" => EMPTY_LINES.map(|row| row as i64 - ABOVE as i64),
+    "shop_rows:DIVIDER" => DIVIDER as i64 - ABOVE as i64,
+    "shop_rows:BESIDE" => BESIDE,
+}
