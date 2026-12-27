@@ -461,6 +461,7 @@ dependencies = [
  "leafpeek-engine",
  "leafpeek-files",
  "leafpeek-helpers",
+ "leafpeek-market",
  "leafpeek-picture",
  "leafpeek-plugin",
  "leafpeek-reader",
