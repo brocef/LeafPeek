@@ -9,6 +9,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+telling.workspace = true
+engine.workspace = true
 files.workspace = true
 host.workspace = true
 plugin.workspace = true
