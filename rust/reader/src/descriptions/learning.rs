@@ -14,6 +14,7 @@ use super::stats::{LAST_LINE, SPEED, SPEEDS, TYPE, base_and_change, equipment_li
 use super::{BESIDE, DOT_AT, HEIGHT, Letters, NAME_HEIGHT, ORANGE, TEXT, WHITE, WIDTH, across, filled, from_corner, right_of, texts};
 use crate::analysis::{corner, interface};
 use crate::panels::{Context, Fault};
+use crate::player_shop::Refused;
 use crate::pointer::Placed;
 use crate::tables::items::{self, gender};
 use crate::tables::{equipment, straight};
@@ -162,8 +163,8 @@ pub struct ValueBox {
 }
 
 /// What the functions here read a picture with: the game's own colours, and nothing remembered.
-fn reading<'a>(whole: View<'a>, letters: LetterSet, pointer: &'a Cell<Option<Placed>>) -> Context<'a> {
-    Context { browser: false, letters, whole, start: None, kept: None, pointer }
+fn reading<'a>(whole: View<'a>, letters: LetterSet, pointer: &'a Cell<Option<Placed>>, refused: &'a Cell<Option<Refused>>) -> Context<'a> {
+    Context { browser: false, letters, whole, start: None, kept: None, pointer, refused }
 }
 
 /// The part of the interface's picture that an area covers; nothing for an area that begins off the picture, as Python's negative places give there.
@@ -193,8 +194,8 @@ fn ink_touches_edge(one: View, line: &ValueLine) -> bool {
 pub fn value_boxes(pixels: &Pixels, areas: &BTreeMap<&'static str, ReadArea>, letters: LetterSet) -> Result<Vec<ValueBox>, Fault> {
     let Some(area) = areas.get(super::NAME) else { return Ok(Vec::new()) };
     let picture = interface(pixels, area);
-    let (picture, pointer) = (picture.view(), Cell::new(None));
-    let context = reading(picture, letters, &pointer);
+    let (picture, pointer, refused) = (picture.view(), Cell::new(None), Cell::new(None));
+    let context = reading(picture, letters, &pointer, &refused);
     let seen = window(picture, area);
     let mut found = Vec::new();
     for (x, y) in dots(seen, false) {
@@ -298,8 +299,8 @@ pub fn why_no_line(
     const NO_DESCRIPTION: &str = "no description"; // its dot may be under the mouse
     let Some(area) = areas.get(super::NAME) else { return Ok(Err(NO_DESCRIPTION)) };
     let picture = interface(pixels, area);
-    let (picture, pointer) = (picture.view(), Cell::new(None));
-    let context = reading(picture, letters, &pointer);
+    let (picture, pointer, refused) = (picture.view(), Cell::new(None), Cell::new(None));
+    let context = reading(picture, letters, &pointer, &refused);
     let seen = window(picture, area);
     let dots: Vec<(usize, usize)> = dots(seen, false).into_iter().map(|(x, y)| (seen.area().left + x, seen.area().top + y)).collect();
     let Some((&(x, y), others)) = dots.split_first() else { return Ok(Err(NO_DESCRIPTION)) };
