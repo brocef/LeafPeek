@@ -193,8 +193,8 @@ fn product(rows: &[[f64; 3]; 3], [x, y, z]: [f64; 3]) -> [f64; 3] {
 /// Chrome sends brightness for every pixel, in 219 steps, and one colour for each block: that of its left column, the two rows averaged. Each pixel then
 /// gets a colour blended between the blocks around it.
 ///
-/// For three colours, [44, 112, 208], [139, 136, 95] and [201, 21, 61], the brightness lies exactly between two steps, and Python itself rounds it up or down by where in the
-/// row the pixel is. Here it is always rounded the same way.
+/// For 38 colours the brightness lies exactly between two steps, so the last bit decides. NumPy on a Mac multiplies and adds in one step, rounded once, and
+/// so does this (`mul_add`). NumPy on another computer may round some of them the other way. No picture that comes with LeafPeek has one of them.
 pub fn as_sent(picture: View<'_>, down: usize, across: usize) -> Pixels {
     let (height, width) = (picture.height(), picture.width());
     if height == 0 || width == 0 {
@@ -205,7 +205,9 @@ pub fn as_sent(picture: View<'_>, down: usize, across: usize) -> Pixels {
     let source = |n: usize, start: usize, size: usize| (n.saturating_sub(start) / 2).saturating_sub(AROUND).min(size - 1);
     let video = Grid::made(tall + 2, wide + 2, |row, column| {
         let pixel = picture.pixel(source(row, down, height), source(column, across, width)).unwrap_or_default();
-        product(&TO_VIDEO, pixel.map(|value| f64::from(value) / 255.0))
+        let ([x, y, z], [[a, b, c], ..]) = (pixel.map(|value| f64::from(value) / 255.0), TO_VIDEO);
+        let [_, one, two] = product(&TO_VIDEO, [x, y, z]);
+        [z.mul_add(c, y.mul_add(b, x * a)), one, two]
     });
     let blended = [1, 2].map(|n| {
         let left = |row: usize, column: usize| 224.0 * video.at(row, column).and_then(|values| values.get(n).copied()).unwrap_or(0.0);
