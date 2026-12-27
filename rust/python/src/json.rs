@@ -174,6 +174,11 @@ pub fn repr_number(number: f64) -> String {
     fraction(number, "nan", "inf")
 }
 
+/// A number with a fraction as `json.dumps` writes it.
+pub fn fraction_text(number: f64) -> String {
+    fraction(number, "NaN", "Infinity")
+}
+
 fn fraction(number: f64, nan: &str, endless: &str) -> String {
     if number.is_nan() {
         return nan.to_string();
@@ -181,14 +186,29 @@ fn fraction(number: f64, nan: &str, endless: &str) -> String {
     if number.is_infinite() {
         return format!("{}{endless}", if number < 0.0 { "-" } else { "" });
     }
-    let short = format!("{number:e}"); // the fewest digits that say this number and no other, as Python's
+    let short = shortest(number);
     let (digits, power) = short.split_once('e').unwrap_or((&short, "0"));
     let power: i32 = power.parse().unwrap_or(0);
-    if number != 0.0 && !(-4..16).contains(&power) {
-        return format!("{digits}e{}{:02}", if power < 0 { '-' } else { '+' }, power.abs());
+    if (-4..16).contains(&power) {
+        let plain = plain_digits(number);
+        return if plain.contains('.') { plain } else { plain + ".0" };
     }
-    let plain = number.to_string();
-    if plain.contains('.') { plain } else { plain + ".0" }
+    format!("{digits}e{}{:02}", if power < 0 { '-' } else { '+' }, power.abs())
+}
+
+/// The fewest digits that give the same number, with an exponent: 1.5e3. Where the number lies exactly in the middle of two such texts, as
+/// 878248504348782.25 does between ….2 and ….3, Python takes the one with the even digit and Rust's own `{:e}` the upper one. Rust rounds to a given
+/// count of digits as Python does, so the count alone is taken from `{:e}`.
+fn shortest(number: f64) -> String {
+    let short = format!("{number:e}");
+    let after_point = short.split_once('e').and_then(|(digits, _)| digits.split_once('.')).map_or(0, |(_, rest)| rest.len());
+    format!("{number:.after_point$e}")
+}
+
+/// The same digits without an exponent, and without a point for a whole number.
+pub fn plain_digits(number: f64) -> String {
+    let after_point = number.to_string().split_once('.').map_or(0, |(_, rest)| rest.len());
+    format!("{number:.after_point$}")
 }
 
 /// A text as Python's `repr` writes it: between single quotes, or double ones when it holds only a single one.
@@ -284,9 +304,19 @@ mod tests {
 
     #[test]
     fn numbers_are_written_as_python_writes_them() {
-        for (number, text) in
-            [(1.0, "1.0"), (0.1, "0.1"), (1e16, "1e+16"), (1e15, "1000000000000000.0"), (0.0001, "0.0001"), (0.00001, "1e-05"), (-0.0, "-0.0"), (1.5e300, "1.5e+300")]
-        {
+        for (number, text) in [
+            (1.0, "1.0"),
+            (0.1, "0.1"),
+            (1e16, "1e+16"),
+            (1e15, "1000000000000000.0"),
+            (0.0001, "0.0001"),
+            (0.00001, "1e-05"),
+            (-0.0, "-0.0"),
+            (1.5e300, "1.5e+300"),
+            (878_248_504_348_782.0 + 0.25, "878248504348782.2"),
+            (586_520_885_879_612.0 + 0.25, "586520885879612.2"),
+            (1_595_255_511_993_949.0 + 0.25, "1595255511993949.2"),
+        ] {
             assert_eq!(repr_number(number), text);
         }
     }

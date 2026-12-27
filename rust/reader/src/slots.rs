@@ -38,7 +38,7 @@ pub const NEAR_EMPTY: u8 = 8;
 /// When a picture is in plain view: of the frame, of black, and of a shadow.
 const NEAR_FRAME: u8 = 5;
 const NEAR_BLACK: u8 = 40;
-const NEAR_SHADOW: f64 = 8.0;
+pub(crate) const NEAR_SHADOW: f64 = 8.0;
 /// A count's digits are at least so bright, and their outline at most so dark; the same under a cooldown's band.
 const BRIGHT: f64 = 150.0;
 const DARK: f64 = 60.0;
