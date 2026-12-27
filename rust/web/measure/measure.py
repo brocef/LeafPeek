@@ -2,10 +2,12 @@
 
     python rust/web/measure/measure.py books <book.jsonl> --pictures <folder>
     python rust/web/measure/measure.py functions <functions.jsonl>
+    python rust/web/measure/measure.py limits <book.jsonl> --pictures <folder>
     python rust/web/measure/measure.py time <list.jsonl> --pictures <folder> --where browser --rounds 5
     python rust/web/measure/measure.py size
 
-`books` reads an answer book's pictures in a browser, and `functions` works out a book of single functions there. `time` lets Python and Rust take turns on the same pictures, on one thread. A list has lines in
+`books` reads an answer book's pictures in a browser, and `functions` works out a book of single functions there. `limits` tells
+how near the scores of the search for the status bar come to their limits. `time` lets Python and Rust take turns on the same pictures, on one thread. A list has lines in
 the form of an answer book, of which only the picture, `browser` and `letters` are used. The pictures can show other players' names, so nothing that
 was read is ever printed: only counts, numbers of pictures (their place in the list, from 1), and times.
 
@@ -193,6 +195,33 @@ def times(lines: list[dict[str, Any]], pictures: Path, where: str, rounds: int) 
     return told
 
 
+def limits(lines: list[dict[str, Any]], pictures: Path) -> None:
+    """Prints how near a score of the status bar's search comes to the limit that it is compared with, on either side. OpenCV's scores are taken, for
+    Rust stops its search at the limit. Where the two differ by less than this, they decide alike."""
+    from leafpeek.builtin import shop, status_bar
+    from leafpeek.engine import analysis
+
+    seen: dict[float, list[float]] = {status_bar.MATCH: [], status_bar.OTHER_SCALE: []}
+
+    def noting(function: Callable, limit: float) -> Callable:
+        def noted(*arguments: Any) -> Any:
+            found = function(*arguments)
+            seen[limit].append(found[0])
+            return found
+
+        return noted
+
+    for name, limit in (("_find", status_bar.MATCH), ("find_above_black_bar", status_bar.MATCH), ("other_scale", status_bar.OTHER_SCALE)):
+        setattr(status_bar, name, noting(getattr(status_bar, name), limit))
+    for line in lines:
+        pixels = cv2.imdecode(np.frombuffer((pictures / line["picture"]).read_bytes(), np.uint8), cv2.IMREAD_COLOR)
+        analysis.analyse(pixels, (status_bar.EXTENSION, shop.EXTENSION), browser=line["browser"], font_set=line["letters"])
+    print(f"{len(lines)} pictures")
+    for limit, scores in seen.items():
+        below, above = max((one for one in scores if one < limit), default=None), min((one for one in scores if one >= limit), default=None)
+        print(f"limit {limit}: {len(scores)} scores; the nearest below is {below}, the nearest above {above}")
+
+
 def _number(data: bytes, at: int) -> tuple[int, int]:
     """A whole number as WebAssembly writes it (LEB128), and where the next thing begins."""
     found = shift = 0
@@ -290,13 +319,13 @@ def size() -> None:
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     commands = p.add_subparsers(dest="command", required=True)
-    for name in ("books", "time"):
+    for name in ("books", "limits", "time"):
         one = commands.add_parser(name)
         one.add_argument("file", type=Path)
         one.add_argument("--pictures", type=Path, required=True, help="the folder below which the pictures lie")
         if name == "books":
             one.add_argument("--python", action="store_true", help="compare what LeafPeek's Python reads in the browser too")
-        else:
+        elif name == "time":
             one.add_argument("--where", choices=("browser", "desktop"), default="browser")
             one.add_argument("--rounds", type=int, default=5)
     commands.add_parser("functions").add_argument("file", type=Path)
@@ -307,6 +336,8 @@ def main() -> int:
             size()
         elif given.command == "functions":
             return 0 if functions_there(given.file) else 1
+        elif given.command == "limits":
+            limits(listed(given.file), given.pictures)
         elif given.command == "books":
             return 0 if books(given.file, given.pictures, given.python) else 1
         else:
