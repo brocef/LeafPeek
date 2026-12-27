@@ -34,6 +34,8 @@ leafpeek-dev functions <book.jsonl> [--show] [--first]
     The same for a book of single functions.
 leafpeek-dev market-store <book.jsonl.gz> [--show] [--first]
     The same for what is asked of the Market Analyzer's store, prices and page (tools/answers_market_store.py).
+leafpeek-dev engine <book.jsonl> --pictures <folder> [--show] [--first]
+    The same for runs of the whole engine: after each observation its events, values and all else that it says.
 leafpeek-dev visits <book.jsonl.gz> [--show] [--first]
     The same for the runs of the Market Analyzer's visits (tools/answers_market_visits.py). It tells of a run that differs the first step that does.
 leafpeek-dev evenings <market.jsonl.gz> [--show] [--first]
@@ -115,6 +117,7 @@ fn run() -> Result<bool, String> {
         "screens" => screens::compare(one_file()?, pictures()?),
         "functions" => functions::compare(one_file()?, given.show, given.first),
         "small-plugins" => small_plugins::compare(one_file()?, given.show, given.first),
+        "engine" => engine::compare(one_file()?, pictures()?, given.show, given.first),
         "visits" => visits::compare(one_file()?, given.show, given.first),
         "evenings" => evenings::compare(one_file()?, given.show, given.first),
         "market-store" => market_store::compare(one_file()?, given.show, given.first),
