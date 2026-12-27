@@ -63,8 +63,8 @@ fn a_small_picture_in_a_larger_one() -> Outcome {
     let large = made(5, 6);
     let small = large.view().cut(leafpeek_picture::Area { top: 1, left: 2, height: 3, width: 3 });
     let expected = [
-        [-0.014_265_717, 0.109_534_085, -0.252_586_19, -0.092_317_85],
-        [-0.545_161_13, -0.203_440_17, 1.0, -0.149_574_22],
+        [-0.014_265_717, 0.109_534_085, -0.252_586_2, -0.092_317_85],
+        [-0.545_161_1, -0.203_440_17, 1.0, -0.149_574_22],
         [0.656_850_1, -0.451_102_35, 0.093_499_62, -0.043_643_88_f32],
     ];
     for (row, expected) in matched(large.view(), small).rows().zip(expected) {
