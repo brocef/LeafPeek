@@ -37,7 +37,7 @@ fn asked(given: &Arguments, ask: impl FnOnce(&Context) -> Result<Value, String>)
         "windows" => LetterSet::Windows,
         other => return Err(format!("unknown letters {other}")),
     };
-    ask(&Context { browser: given.truth("browser")?, letters, whole: pixels.view(), start, kept: None, pointer: &Cell::new(None) })
+    ask(&Context { browser: given.truth("browser")?, letters, whole: pixels.view(), start, kept: None, pointer: &Cell::new(None), refused: &Cell::new(None) })
 }
 
 /// The place of the panel, or why there is none, and what its reader gives.
