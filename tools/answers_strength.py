@@ -8,8 +8,11 @@
 
     python tools/answers_strength.py --steps         changes named numbers by a single step too
 
+    python tools/answers_strength.py --inside        only the other numbers inside functions: in slices, arguments and sums
+
 What is tried, each alone:
-- a number that has a name, by a lot: that the readers use it. That it is right to the last digit is asked directly (`constant` in functions.jsonl).
+- a number that has a name, by a lot: that the readers use it. That it is right to the last digit is asked directly (`constant` in functions.jsonl), and since
+  that says nothing of its use, those cases are left out here.
 - a number written inside a function, by a step up and a step down.
 - a comparison in a function, with its limit on the other side: `>` for `>=`, `<` for `<=`, and the other way round.
 
@@ -95,6 +98,19 @@ def comparisons(module: str) -> Iterator[Number]:
                     for n, sign in enumerate(node.ops):
                         if type(sign) in TURNED:
                             yield Number(module, node.lineno, node.col_offset, f"{node.lineno} in {function.name}", f"{n} {SIGNS[type(sign)]}")
+
+
+def inside(module: str) -> Iterator[Number]:
+    """All other numbers in the module's functions: in slices, arguments and sums, 0 and 1 too. Not those of a decorator, such as how much is kept."""
+    tree = ast.parse((ROOT / (module.replace(".", "/") + ".py")).read_text(encoding="utf-8"))
+    known = {(one.line, one.column) for one in numbers(module)}
+    for function in ast.walk(tree):
+        if isinstance(function, ast.FunctionDef):
+            for part in (function.args, *function.body):
+                for node in ast.walk(part):
+                    if _is_number(node) and (node.lineno, node.col_offset) not in known:
+                        known.add((node.lineno, node.col_offset))
+                        yield Number(module, node.lineno, node.col_offset, f"{node.lineno} in {function.name}", node.value)
 
 
 def shown(value: float | str) -> str:
@@ -201,15 +217,15 @@ def _child(number: Number, to: float, folder: Path, most: int) -> None:
                 if len(found) == most:
                     break
         if not found and folder.joinpath("functions").exists():  # what no picture shows, a function's own cases may
-            found += [f"functions.jsonl: {case}" for case in answers.functions_apart()[:1]]
+            found += [f"functions.jsonl: {case}" for case in answers.functions_apart({"constant"})[:1]]
     except Exception as error:  # a change that breaks the program is noticed; `judge` counts them, since a defect here would look the same
         print(f"{number.place()} -> {to}: {error!r}", file=sys.stderr)
         found.append("crashed")
     print(json.dumps(found))
 
 
-def _run_functions() -> None:
-    """In a process of its own: prints where each function of MODULES begins that ran for the book."""
+def _run_functions(part: int) -> None:
+    """In a process of its own: prints where each function of MODULES begins that ran for this part of the books, one of `WORKERS`."""
     ran: set[tuple[str, int]] = set()
     files = {str(ROOT / (module.replace(".", "/") + ".py")).lower(): module for module in MODULES}
 
@@ -222,17 +238,21 @@ def _run_functions() -> None:
     sys.monitoring.register_callback(sys.monitoring.COVERAGE_ID, sys.monitoring.events.PY_START, started)
     sys.monitoring.set_events(sys.monitoring.COVERAGE_ID, sys.monitoring.events.PY_START)
     answers = _loaded("")
-    for line in answers.lines_of("made.jsonl")[::3]:
+    for line in answers.lines_of("made.jsonl")[part::WORKERS]:
         said = json.loads(line)
         answers.answer((str(ROOT), said["picture"], said["browser"], said["letters"]))
+    if part == 0:
+        answers.functions_apart({"constant"})
     print(json.dumps(sorted(ran)))
 
 
 def in_play() -> set[Number]:
     """The numbers that something which runs for the book can ask for: those in a function that ran, and those whose name stands in one, or in the value
     of a name that does."""
-    done = subprocess.run([sys.executable, str(Path(__file__)), "--ran"], capture_output=True, text=True, encoding="utf-8", check=True)
-    ran = {tuple(one) for one in json.loads(done.stdout)}
+    with ThreadPoolExecutor(WORKERS) as workers:
+        parts = list(workers.map(lambda part: subprocess.run([sys.executable, str(Path(__file__)), "--ran", str(part)], capture_output=True, text=True, encoding="utf-8", check=True).stdout,
+                                 range(WORKERS)))
+    ran = {tuple(one) for part in parts for one in json.loads(part)}
     names, given, functions = set(), {}, {}
     for module in MODULES:
         tree = ast.parse((ROOT / (module.replace(".", "/") + ".py")).read_text(encoding="utf-8"))
@@ -249,7 +269,7 @@ def in_play() -> set[Number]:
                     given.setdefault(target, set()).update(_names(one))
     while more := set().union(*(given.get(name, set()) for name in names)) - names:
         names |= more
-    return {number for module in MODULES for number in (*numbers(module), *comparisons(module))
+    return {number for module in MODULES for number in (*numbers(module), *comparisons(module), *inside(module))
             if (any(number.line in lines for lines in functions.get(module, [])) if not number.named() else names & _names(ast.parse(number.name)))}
 
 
@@ -366,21 +386,22 @@ def main() -> int:
     asked = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     asked.add_argument("places", nargs="*")
     asked.add_argument("--steps", action="store_true", help="change named numbers by a single step too")
+    asked.add_argument("--inside", action="store_true", help="only the other numbers inside functions")
     asked.add_argument("--search", action="store_true", help="look for pictures that notice what the book does not")
     asked.add_argument("--tries", type=int, default=60, help="how many pictures to try, times about fifty")
     asked.add_argument("--first", type=int, default=0, help="the number of the first picture to try, to try others than before")
     asked.add_argument("--kinds", nargs="*", default=[], help="the kinds of pictures to try (tools/answer_limits.py); all without it")
     asked.add_argument("--child", help=argparse.SUPPRESS)
-    asked.add_argument("--ran", action="store_true", help=argparse.SUPPRESS)
+    asked.add_argument("--ran", type=int, help=argparse.SUPPRESS)
     given = asked.parse_args()
     if given.child:
         number, to, folder, most = json.loads(given.child)
         _child(Number(*number), to, Path(folder), most)
         return 0
-    if given.ran:
-        _run_functions()
+    if given.ran is not None:
+        _run_functions(given.ran)
         return 0
-    start, found = time.monotonic(), dict.fromkeys(number for module in MODULES for number in (*numbers(module), *comparisons(module)))
+    start, found = time.monotonic(), dict.fromkeys(number for module in MODULES for number in (inside(module) if given.inside else (*numbers(module), *comparisons(module))))
     chosen = [one for one in found if not given.places or one.place().startswith(tuple(given.places))]
     played = in_play()
     chosen, idle = [one for one in chosen if one in played], [one for one in chosen if one not in played]
