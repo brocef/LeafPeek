@@ -303,7 +303,8 @@ class Analyzer:
         self._placed: list[Visit] = []  # visits whose channel was read later and is not stored yet
 
     def open(self, store: Store, notice: str = "") -> None:
-        """`notice` says what happened to the database, if anything did (`Store.opened`); it is shown on the panel."""
+        """`notice` says what happened to the database, if anything did (`Store.opened`); it is shown on the panel. One that another program holds locked is
+        waited for, at the start as later: what is seen meanwhile is written once it is free (`_take_late`)."""
         self.store, self.notice, self.page = store, notice, Page(store, self.clock)
         self.visits.stocked |= store.stocked
         self._under.until = store.until
@@ -324,6 +325,15 @@ class Analyzer:
                     print(f"{_shop_visits(lost)} could not be kept")  # to the plugin's log
                 self.store.close()
 
+    def _take_late(self) -> None:
+        """Once a database that was locked at the start is open: what `open` takes from one that is open then."""
+        if self.store.late is not None:
+            self.notice, self.store.late = self.store.late, None
+            self._under.until = self.store.until
+            self.visits.told_late(self.store.stocked, [visit for visit, _ in self._waiting])
+            if self.notice:
+                print(self.notice)  # to the plugin's log
+
     def _not_saved(self) -> int:
         return sum(visit.recorded for visit, _ in self._waiting)  # one being stocked has no record
 
@@ -342,6 +352,13 @@ class Analyzer:
         if self._refused is not None and abs(self.clock() - self._refused[0]) < WRITE_EVERY:
             return
         self._refused, taken, wrong = None, False, None
+        if self._waiting:
+            try:
+                self.store.ready()
+            except sqlite3.OperationalError as error:
+                self._refused = (self.clock(), str(error))
+                raise
+            self._take_late()  # before the first write, which goes by what the store has
         while self._waiting:
             visit, finished = self._waiting.pop(0)
             try:
@@ -375,6 +392,7 @@ class Analyzer:
         known by the shop's own `read_at`. The state's `picture_time` can still be the last picture's beside the new one's values.
         A picture that a browser's share sends again is read again, with a new `read_at`, but is no second look (`State.looked_at`):
         it only shows that the shop is still open. What waits to be written is tried again all the same."""
+        self._take_late()
         shop = state.values.get("player_shop")
         value = shop.value if shop is not None and shop.visible and isinstance(shop.value, Mapping) else None
         if value is not None and value.get("seller"):  # without one, only time passes, which ends a visit with no new picture too

@@ -10,11 +10,11 @@ import sqlite3
 import time
 import traceback
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence, Set
-from contextlib import contextmanager, suppress
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence, Set
+from contextlib import closing, contextmanager, suppress
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, NamedTuple, TypeVar
 
 from leafpeek.plugin import set_aside
 from leafpeek.plugins.market_analyzer import names
@@ -23,13 +23,15 @@ from leafpeek.plugins.market_analyzer.later import NOT_STORED, Earlier, Shown, n
 from leafpeek.plugins.market_analyzer.names import Name, Names
 from leafpeek.plugins.market_analyzer.sold import Piece, Priced, Seen, sales
 from leafpeek.plugins.market_analyzer.stacks import priced_as, whole_stack
-from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Row, Sale, Visit
+from leafpeek.plugins.market_analyzer.visits import WRITE_EVERY, Row, Sale, Visit, compare, stock_of
 from leafpeek.plugins.market_analyzer.worlds import Worlds, counts_for
 
 # `rows` of a listing: how many such rows one picture showed. 0 for a row that the own shop opened with, of an item of which not all rows were read since
 # (`Visit.list_stocked`): it is there for the player's last price (`own_listings`) and for `compare`, and is no listing for all else
 # `stocked`: the player's own shops that were seen being stocked and not seen open since. It is no visit and counts nowhere: the next visit of such a shop is its
 # opening, also when LeafPeek was started again meanwhile. An older LeafPeek leaves the table alone
+# `counted`: of each record since the own shop's opening was seen, when that was (`opened`), and all that had sold since then as this record knows it, those before it
+# included (`sold`: each item, its price for one, and how many). By it two LeafPeeks on one database count a sale once (`Store._shared`). An older LeafPeek leaves it alone
 SCHEMA = """
 create table if not exists visits (id integer primary key, seller text not null, server text, channel integer, map text,
     title text, started real not null, seen real not null, finished integer not null, own integer, pages integer);
@@ -45,6 +47,7 @@ create table if not exists slots (visit integer not null references visits(id), 
     item_id integer, price integer, per_bundle integer, count integer, sold integer, seen real not null, read real,
     primary key (visit, slot));
 create table if not exists stocked (seller text not null, server text);
+create table if not exists counted (visit integer primary key references visits(id), opened real not null, sold text not null);
 create index if not exists sales_by_name on sales(name);
 create index if not exists checks_by_name on checks(name);
 create index if not exists checks_by_visit on checks(visit);
@@ -78,6 +81,11 @@ def _one_of(column: str, servers: Sequence[str | None]) -> str:
 
 COMPANIONS = ("-journal", "-wal", "-shm")  # files SQLite keeps beside a database, which belong with it
 DAMAGED = {"SQLITE_NOTADB", "SQLITE_CORRUPT"}  # what SQLite says of a file that is not a database, or a broken one
+
+
+def _is_lock(error: Exception) -> bool:
+    """Whether another program holds the database: SQLITE_BUSY or SQLITE_LOCKED, with whatever detail SQLite adds in the higher bits."""
+    return getattr(error, "sqlite_errorcode", 0) & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
 
 
 def _text(raw: bytes) -> str | None:
@@ -145,6 +153,7 @@ def _numbered_once_kept(visit: Visit) -> Iterator[None]:
 
 
 LONGEST_GAP = 7 * 86400.0  # seconds between two visits of a seller, beyond which the shop counts as another one
+USUAL_WAIT = 5000  # milliseconds another program's lock is waited for at most
 SHORT_WAIT = 1000  # milliseconds another program's lock is waited for at most, after `Store.hurry`
 SAME_OPENING = 5.0  # seconds within which two LeafPeeks see one opening of the own shop. Nobody opens a shop, closes it, and stocks and opens another so fast
 HEADER = 100  # bytes: the database file's header, where bytes 18 and 19 say its journal mode (1 rollback, 2 WAL)
@@ -158,6 +167,54 @@ def asked(read: Callable[..., Given], *given: Any, refused: Given) -> Given:
         return read(*given)
     except sqlite3.OperationalError:
         return refused
+
+
+Counts = Counter[tuple[str, float]]  # how many of each item were sold, by its name and its price for one
+
+
+def _counts(sales: Iterable[Sale]) -> Counts:
+    found: Counts = Counter()
+    for sale in sales:
+        found[sale.name, sale.each] += sale.items
+    return found
+
+
+def _as_of(rows: Counter, theirs: Counter, sold: Counts) -> Counts:
+    """What another record says was sold, less what it saw sold after a visit read these `rows`: `theirs` have less in stock then. Else the next visit would find
+    that against these rows once more. Of an item that the other record lists 0 times nobody can tell, so it says nothing."""
+    unsure = {(row.name, row.each) for row, times in theirs.items() if not times}
+    return +Counter({one: items - max(0, stock_of(rows, *one) - stock_of(theirs, *one)) for one, items in sold.items() if one not in unsure})
+
+
+class Beside(NamedTuple):
+    """Another record of the same shop since the same opening."""
+    started: float
+    seen: float
+    since: Since | None
+
+
+def _amount(wanted: Mapping[tuple[str, float], int], sales: Iterable[Sale], stored: Iterable[Sale]) -> list[Sale]:
+    """So many sold of each item, as sales. They are those of `sales`, else those that were `stored`, the last one with fewer or more in it."""
+    found = []
+    for one, left in wanted.items():
+        of_it = [sale for sale in sales if (sale.name, sale.each) == one] or [sale for sale in stored if (sale.name, sale.each) == one]
+        for number, sale in enumerate(of_it, 1):
+            items = left if number == len(of_it) else min(left, sale.items)
+            if items > 0:
+                found.append(replace(sale, items=items))
+                left -= items
+    return found
+
+
+class Since(NamedTuple):
+    """What a record of the own shop says of the time since its opening (the table `counted`)."""
+    opened: float
+    sold: Counts
+
+
+def _since(opened: float, sold: str) -> Since:
+    """As the table `counted` has it."""
+    return Since(opened, Counter({(name, each): items for name, each, items in json.loads(sold)}))
 
 
 Visited = tuple[int, str | None, str | None, float, float]  # a visit's number, its title and map as read, when it began and when it was last seen
@@ -242,10 +299,13 @@ class Store:
     _worlds_kept: Worlds | None = None  # in which worlds each seller was seen (`_worlds`), None until that is read
     _worlds_version: int | None = None  # as `_version`, of these
 
-    def __init__(self, path: Path | str) -> None:
+    _awaited: Path | None = None  # the file, while another program has held it locked since the start (`_locked`)
+    late: str | None = None  # what `opened` had to tell of a file that was locked at first, once it is open; None again when the Market Analyzer has taken it
+
+    def __init__(self, path: Path | str, wait: float = USUAL_WAIT) -> None:
         """Raises Damaged when the file is not a database it can use, and any other sqlite3.Error when it cannot be opened.
-        The file is closed before any error leaves."""
-        self._db = sqlite3.connect(str(path), check_same_thread=False)
+        The file is closed before any error leaves. `wait`: how many milliseconds another program's lock is waited for."""
+        self._db = sqlite3.connect(str(path), check_same_thread=False, timeout=wait / 1000)
         self._db.execute(IN_MEMORY)
         try:
             self._check()
@@ -280,6 +340,9 @@ class Store:
         except BaseException:
             self._db.close()  # Store.opened then uses memory, and nothing else would close it
             raise
+        self._begin()
+
+    def _begin(self) -> None:
         self.changes = 0  # counts writes, so that what is built from the store can tell when to build it again
         self._written: Counter = Counter()  # and how many of them were of each seller
         self._mine: set[int] = set()  # the visits written in this run; the others are of runs before it, or of another LeafPeek on the same database
@@ -354,18 +417,51 @@ class Store:
         return store
 
     @classmethod
-    def opened(cls, path: Path) -> tuple[Store, str]:
+    def _locked(cls, path: Path, why: str) -> Store:
+        """In place of a file that another program holds locked: it refuses every read and write as a database does that was locked later, and with the same waits
+        between two tries (`_ask`), until the file can be opened."""
+        store = cls.__new__(cls)
+        store._begin()
+        store._db, store._awaited, store.unread, store._unread_since = None, path, why, store.clock()
+        return store
+
+    def ready(self) -> None:
+        """Raises sqlite3.OperationalError while the file has been locked since the start. Else it does nothing."""
+        if self._awaited is not None:
+            self._ask("select 1 from visits limit 1").fetchall()
+
+    def _open_awaited(self) -> None:
+        """Opens the file that was locked at the start, as `opened` would have then, or raises sqlite3.OperationalError while it still is."""
+        path = self._awaited
+        try:  # the lock first, since `opened` reads the whole file before it needs it
+            with closing(sqlite3.connect(str(path), timeout=SHORT_WAIT / 1000, isolation_level=None)) as probe:
+                probe.execute("begin immediate")
+        except sqlite3.DatabaseError as error:
+            if _is_lock(error):
+                raise  # what else is wrong with the file, `opened` finds and tells
+        store, self.late = self.opened(path, SHORT_WAIT)
+        if store._awaited is not None:
+            self.late = None
+            raise sqlite3.OperationalError(store.unread)
+        self._db, self.stocked, self.until, self._awaited = store._db, store.stocked, store.until, None
+        self._usual_wait = USUAL_WAIT  # as after any refusal, until a write is taken (`unhurry`)
+        self.changes += 1
+
+    @classmethod
+    def opened(cls, path: Path, wait: float = USUAL_WAIT) -> tuple[Store, str]:
         """The store to use, and what to tell the player ("" when all is well). A file that is not a database it can use is
         moved aside with the files SQLite keeps beside it, and a new one is begun; if it cannot be moved, it is left as it is
-        and nothing is recorded this run. One that cannot be opened for another reason (another program holds it, it may not
-        be read, a folder is in its place) is left as it is, and nothing is recorded this run. A new database is begun only once every file of the old one has moved: begun beside the old one's
+        and nothing is recorded this run. One that another program holds locked is waited for (`_locked`): the store says so itself (`unread`). One that cannot be
+        opened for another reason (it may not be read, a folder is in its place) is left as it is, and nothing is recorded this run. A new database is begun only once every file of the old one has moved: begun beside the old one's
         journal, it would have that journal played back into it."""
         path = Path(path)
         try:
-            return cls(path), ""
+            return cls(path, wait), ""
         except Damaged:
             pass
         except (sqlite3.Error, OSError) as error:
+            if _is_lock(error):
+                return cls._locked(path, str(error)), ""
             return cls._for_now(), f"{path.name} could not be opened ({error}); nothing is saved until the Market Analyzer starts again"
         try:
             kept = set_aside(path, COMPANIONS)
@@ -373,33 +469,36 @@ class Store:
             return cls._for_now(), (f"{path.name} is damaged and could not be moved aside ({error.strerror or error}); it is left as it "
                                      "is, and nothing is saved until the Market Analyzer starts again")
         try:
-            return cls(path), f"{path.name} could not be read, so a new one was begun; the old one is kept as {kept.name}"
+            return cls(path, wait), f"{path.name} could not be read, so a new one was begun; the old one is kept as {kept.name}"
         except (sqlite3.Error, OSError, Damaged) as error:
             return cls._for_now(), (f"{path.name} could not be read and is kept as {kept.name}; a new one could not be begun ({error}), "
                                      "so nothing is saved until the Market Analyzer starts again")
 
     def close(self) -> None:
-        self._db.close()
+        if self._db is not None:
+            self._db.close()
 
     def hurry(self) -> None:
-        """From now on another program's lock is waited for 1 second at most, not Python's usual 5. For the tries after a refusal, since
+        """From now on another program's lock is waited for 1 second at most, not the usual 5. For the tries after a refusal, since
         the plugin draws nothing meanwhile, and for the last writes, since the host gives a plugin 2 seconds to end."""
-        if self._usual_wait is None:
+        if self._usual_wait is None and self._db is not None:
             self._usual_wait = self._db.execute("pragma busy_timeout").fetchone()[0]
             self._db.execute(f"pragma busy_timeout = {min(SHORT_WAIT, self._usual_wait)}")
 
     def unhurry(self) -> None:
         """A lock is waited for as long as before `hurry` again."""
-        if self._usual_wait is not None:
+        if self._usual_wait is not None and self._db is not None:
             self._db.execute(f"pragma busy_timeout = {self._usual_wait}")
             self._usual_wait = None
 
     def _ask(self, query: str, given: Any = ()) -> sqlite3.Cursor:
-        """Every read but those made while the file is opened. When the database refuses one (another program holds it, say), every read fails at once
+        """Every read but those made while the file is opened, which one that was locked at the start is here. When the database refuses one (another program holds it, say), every read fails at once
         for `WRITE_EVERY` seconds, without asking: each try can wait for the lock, and the plugin draws nothing meanwhile. Then the next read asks again."""
         if self.unread is not None and self._unread_since is not None and abs(self.clock() - self._unread_since) < WRITE_EVERY:
             raise sqlite3.OperationalError(self.unread)
         try:
+            if self._awaited is not None:
+                self._open_awaited()
             found = self._db.execute(query, given)
         except sqlite3.OperationalError as error:
             self.unread, self._unread_since = str(error), self.clock()
@@ -418,22 +517,25 @@ class Store:
         if self._read_only:
             raise sqlite3.OperationalError("this store was opened read-only")
         self._ask("select 1 from visits limit 1").fetchall()  # one that cannot be read takes no write either, and is waited for once, not twice
+        servers = self._servers(visit.seller, visit.server)
         with _numbered_once_kept(visit), self._db:
             mine = None if visit.own is None else int(visit.own)
             fields = (visit.seller, visit.server, visit.channel, visit.map, visit.title, visit.started, visit.seen, int(finished), mine, visit.checks.pages)
+            stored: list[Sale] = []  # the sales that its record has until now
             if visit.number is None:
                 visit.number = self._db.execute("insert into visits (seller, server, channel, map, title, started, seen, finished, own, pages) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                                 fields).lastrowid
             else:
                 self._db.execute("update visits set seller = ?, server = ?, channel = ?, map = ?, title = ?, started = ?, seen = ?, finished = ?, own = ?, pages = ? where id = ?",
                                  (*fields, visit.number))
+                stored = [Sale(*one) for one in self._db.execute("select name, item_id, category, each, items, time from sales where visit = ? order by rowid", (visit.number,))]
                 self._db.execute("delete from listings where visit = ?", (visit.number,))
                 self._db.execute("delete from sales where visit = ?", (visit.number,))
                 self._db.execute("delete from checks where visit = ?", (visit.number,))
                 self._db.execute("delete from slots where visit = ?", (visit.number,))
-            if visit.opened:
+            if visit.opened or visit.missed:
                 self._opened(visit)
-                sales = self._not_counted_yet(visit, sales)
+            sales = self._shared(visit, servers, sales, stored)
             self._db.executemany("insert into listings values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                  [(visit.number, r.name, r.id, r.category, r.price, r.per_bundle, r.count, int(r.sold), n, was.get((r.name, r.each)))
                                   for r, n in visit.rows.items()])
@@ -467,26 +569,75 @@ class Store:
     def _opened(self, visit: Visit) -> None:
         self._db.execute("delete from stocked where seller = :seller and (server is :server or server is null or :server is null)", {"seller": visit.seller, "server": visit.server})
 
-    def _not_counted_yet(self, visit: Visit, sales: list[Sale]) -> list[Sale]:
-        """The sales that the first record since the own shop's opening counted itself, less those that another LeafPeek's record of the same opening has: both saw the same shop. So
-        the two have together what the one that saw more did, whichever writes first, and also when one was closed before the other. It is asked while the
-        visit is being written, when no other program can write."""
-        near = self._db.execute("select id from visits where seller = ? and (server is ? or server is null or ? is null) and own = 1 and abs(started - ?) <= ? order by id",
-                                (visit.seller, visit.server, visit.server, visit.started, SAME_OPENING))
-        other = next((number for number, in near if number != visit.number and number not in self._mine), None)  # its first: a later one can be of the same evening
-        if other is None:
-            return sales
-        counted = {(name, each): items for name, each, items in self._db.execute("select name, each, sum(items) from sales where visit = ? group by name, each", (other,))}
-        return [replace(sale, items=left) for sale in sales if (left := sale.items - counted.get((sale.name, sale.each), 0)) > 0]
+    def _shared(self, visit: Visit, servers: Sequence[str | None], sales: list[Sale], stored: list[Sale]) -> list[Sale]:
+        """The sales to store with a record of the own shop, where the shop's opening was seen. Two LeafPeeks on one database see the same shop, so what one of them has
+        counted, the other leaves out: all records since the opening have together what the one that knows most does, in whatever order the two write, close and look
+        again. For that each record keeps all that sold since the opening as it knows it (`Since`), also what it leaves out. `sales`: what this LeafPeek alone would store,
+        and it stores just that where no other one writes. `stored`: what the record has until now. It is asked while the visit is being written, when no other program can write.
+
+        The first record since the opening never gives up a sale that it has stored: the other LeafPeek has left it out."""
+        if visit.opened:
+            its = Since(visit.started, _counts(sales))
+            others = self._evening(visit, visit.started).keys() - self._mine
+            if others:
+                had, have = self._stored(others), _counts(stored)
+                sales = _amount({one: max(its.sold[one] - had[one], have[one]) for one in its.sold | have}, sales, stored)
+        else:
+            before = self._last_finished(visit.seller, visit.server, "id is not ?", visit.number, servers)
+            last = None if before is None else self._since(before)
+            if last is None:  # nobody saw the opening
+                return sales
+            evening = self._evening(visit, last.opened)
+            openings = [number for number, one in evening.items() if one.since is not None and one.since.opened == one.started]
+            its, known, seen = Since(last.opened, Counter()), Counter(), {}  # what any record knows of; the sales against a record that this visit can be compared with
+            for one in evening.values():
+                known |= one.since.sold if one.since is not None else Counter()
+            for number in dict.fromkeys([before, *(openings if len(openings) > 1 else ())]):  # more than one: another LeafPeek saw the opening too, and can know more
+                rows = self._listed(number)
+                new = compare(rows, visit.rows)[0] if visit.compared else []
+                sold = self._since(number).sold + _counts(new)
+                if number in evening and evening[number].seen > visit.started:  # both looked at the shop at once
+                    sold = _as_of(visit.rows, rows, sold)
+                its = Since(last.opened, its.sold | sold)
+                seen |= {(sale.name, sale.each): sale for sale in new}
+            total = known | its.sold
+            total.subtract(self._stored(evening))
+            sales = _amount(dict(sorted(total.items())), seen.values(), stored)
+        self._db.execute("insert or replace into counted values (?, ?, ?)",
+                         (visit.number, its.opened, json.dumps([[*one, items] for one, items in its.sold.items()], ensure_ascii=False)))
+        return sales
+
+    def _since(self, number: int) -> Since | None:
+        """What a record keeps of the time since the opening, None where nobody saw it, or an older LeafPeek wrote the record."""
+        found = self._db.execute("select opened, sold from counted where visit = ?", (number,)).fetchone()
+        return found and _since(*found)
+
+    def _evening(self, visit: Visit, opened: float) -> dict[int, Beside]:
+        """All other records of the shop since an opening at that time, whoever wrote them. One that began with the opening is
+        among them though it keeps nothing of it: another LeafPeek can have started just then, or be an older one."""
+        found = self._db.execute("""select v.id, v.started, v.seen, c.opened, c.sold from visits v left join counted c on c.visit = v.id where v.seller = ? and (v.server is ? or v.server is null or ? is null)
+                                       and v.id is not ? and (abs(c.opened - ?) <= ? or (v.own = 1 and abs(v.started - ?) <= ?)) order by v.id""",
+                                 (visit.seller, visit.server, visit.server, visit.number, opened, SAME_OPENING, opened, SAME_OPENING)).fetchall()
+        return {number: Beside(started, seen, None if sold is None else _since(its, sold)) for number, started, seen, its, sold in found}
+
+    def _stored(self, visits: Collection[int]) -> Counts:
+        """The sales that these records have together. The table is gone through once, however many they are."""
+        found: Counts = Counter()
+        for visit, name, each, items in self._db.execute("select visit, name, each, items from sales where visit >= ?", (min(visits, default=0),)):
+            if visit in visits:
+                found[name, each] += items
+        return found
 
     def stocks(self, visit: Visit) -> None:
         """Keeps that a shop is being stocked, until the first record since its opening is written. Nothing that is shown is built from it, so it is no change."""
+        self.ready()
         with self._db:
             self._opened(visit)
             self._db.execute("insert into stocked values (?, ?)", (visit.seller, visit.server))
 
     def place(self, visits: list[Visit]) -> None:
         """Writes the channel of visits that were stored without one."""
+        self.ready()
         with self._db:
             self._db.executemany("update visits set channel = ? where id = ? and channel is null", [(visit.channel, visit.number) for visit in visits if visit.number is not None])
         self.changes += 1
@@ -542,19 +693,21 @@ class Store:
         world = counts_for(server, known)
         return (world, None) if world is not None and len(known) == 1 else (world,)
 
-    def _last_finished(self, seller: str, server: str | None, which: str, number: int | None) -> int | None:
-        """The number of a shop's last finished visit of those that `which` allows. Each kind of server is asked for by itself, since the index then gives the last at once."""
+    def _last_finished(self, seller: str, server: str | None, which: str, number: int | None, servers: Sequence[str | None] | None = None) -> int | None:
+        """The number of a shop's last finished visit of those that `which` allows. `servers`: the shop's (`_servers`), where they are known already. Each kind of server is asked for by itself, since the index then gives the last at once."""
         found = [self._ask(f"select id from visits where seller = ? and server is ? and finished = 1 and {which} order by id desc limit 1", (seller, one, number)).fetchone()
-                 for one in self._servers(seller, server)]
+                 for one in servers or self._servers(seller, server)]
         return max((one[0] for one in found if one is not None), default=None)
 
     def previous(self, visit: Visit) -> Counter | None:
         """The rows of the same shop's last finished visit before this one, or None when there is none. The last by its number, as for `earlier`: one dated
         later than now, before the computer's clock was set back, would be compared with every visit until that date, and a sale since counted each time."""
         found = self._last_finished(visit.seller, visit.server, "id is not ?", visit.number)
-        if found is None:
-            return None
-        rows = self._ask("select name, item_id, category, price, per_bundle, count, sold, rows from listings where visit = ?", (found,))
+        return None if found is None else self._listed(found)
+
+    def _listed(self, number: int) -> Counter:
+        """The rows of a visit."""
+        rows = self._ask("select name, item_id, category, price, per_bundle, count, sold, rows from listings where visit = ?", (number,))
         return Counter({Row(n, i, c, p, b, k, bool(s)): times for n, i, c, p, b, k, s, times in rows})
 
     def earlier(self, visit: Visit) -> list[Earlier]:
