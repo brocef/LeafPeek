@@ -20,10 +20,10 @@ tungstenite = "The overlay's connection with a page in the browser: reads and wr
 adler2 = "Brought by png: the checksum in a PNG's data"
 bitflags = "Brought by png: sets of flags"
 cfg-if = "Brought by png, through crc32fast: chooses code by system"
-crc32fast = "Brought by png: the checksum of a PNG's parts"
+crc32fast = "Brought by png: the checksum of a PNG's parts. LeafPeek's own code asks for it too where a browser sends pictures as differences"
 fdeflate = "Brought by png: unpacks and packs a PNG's data"
 flate2 = "Brought by png: packs a PNG's data"
-miniz_oxide = "Brought by png: unpacks and packs data. The answer books' packed arrays use it too, for developers only"
+miniz_oxide = "Brought by png: unpacks and packs data. The answer books' packed arrays use it too, and what checks a browser's picture before it is read"
 simd-adler32 = "Brought by png: the checksum in a PNG's data"
 zlib-rs = "Brought by png, through flate2: unpacks and packs data"
 # Brought by tungstenite
