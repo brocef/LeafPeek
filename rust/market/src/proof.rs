@@ -7,6 +7,7 @@ use std::sync::Arc;
 use types::{Json, Object};
 
 use crate::checks::{Check, Checks, Firm, Key, Known, Picture as Given, Sight as Shows, moves, same_page};
+use crate::counts::Counts;
 use crate::later::{self, Earlier, Name, Names, Shown};
 use crate::pictures::{Change, Picture, Waiting, change, confirmed, news, rows_moved_up};
 use crate::rows::{Look, Row, Sale};
@@ -476,7 +477,7 @@ impl Run {
             "set" | "seen before" => {
                 let visit = &mut *self.visits.get(place(step, "visit")?).ok_or("a visit that is not known")?.borrow_mut();
                 if what == "seen before" {
-                    visit.before = Counted::of(truth(step, "any")?.then(|| (String::new(), 1, 1)));
+                    if truth(step, "any")? { visit.before.add((String::new(), crate::field::Exact(1.0)), 1) } else { visit.before = Counts::default() }
                 }
                 visit.started = step.get("started").and_then(Json::number).unwrap_or(visit.started);
                 visit.seen = step.get("seen").and_then(Json::number).unwrap_or(visit.seen);

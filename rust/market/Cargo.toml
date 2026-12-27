@@ -13,7 +13,9 @@ workspace = true
 proof = []
 
 [dependencies]
+files.workspace = true
+helpers.workspace = true
+python.workspace = true
 reader.workspace = true
 rusqlite.workspace = true
-serde_json.workspace = true
 types.workspace = true

@@ -3,7 +3,11 @@
 
 // One line for each file, in the order of their names.
 pub mod checks;
+pub mod counts;
+pub mod dates;
+pub mod db;
 pub mod field;
+pub mod groups;
 pub mod later;
 pub mod names;
 pub mod ordered;
@@ -17,6 +21,7 @@ pub mod sold;
 pub mod spot;
 pub mod stacks;
 pub mod stocking;
+pub mod store;
 pub mod visit;
 pub mod visits;
 pub mod worlds;
