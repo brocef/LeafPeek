@@ -9,7 +9,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use picture::View;
+use picture::{Pixels, View};
+use types::Place;
 
 use crate::panels::{Context, Fault};
 
@@ -30,6 +31,8 @@ struct Answer {
     step: &'static str,
     key: Vec<u8>,
     found: Rc<dyn Any>,
+    /// The bytes that it is taken to need.
+    size: usize,
 }
 
 /// Everything that an answer depends on, as bytes.
@@ -75,8 +78,9 @@ impl Kept {
         Some(found)
     }
 
-    fn keep(&self, step: &'static str, most: usize, key: Vec<u8>, found: Rc<dyn Any>) {
-        let size = ENTRY + key.len();
+    /// `more`: the bytes that the answer needs besides its key's.
+    fn keep(&self, step: &'static str, most: usize, key: Vec<u8>, found: Rc<dyn Any>, more: usize) {
+        let size = ENTRY + key.len() + more;
         if size > self.limit {
             return;
         }
@@ -88,10 +92,18 @@ impl Kept {
             let at = if its_own >= most.max(1) { answers.iter().position(|one| one.step == step) } else { Some(0) };
             let Some(gone) = at.and_then(|at| answers.remove(at)) else { break };
             its_own -= usize::from(gone.step == step);
-            left -= ENTRY + gone.key.len();
+            left -= gone.size;
         }
-        answers.push_back(Answer { step, key, found });
+        answers.push_back(Answer { step, key, found, size });
         self.size.set(left + size);
+    }
+
+    fn forget(&self, step: &'static str, key: &[u8]) {
+        let mut answers = self.answers.borrow_mut();
+        let at = answers.iter().position(|one| one.step == step && one.key == key);
+        if let Some(gone) = at.and_then(|at| answers.remove(at)) {
+            self.size.set(self.size.get() - gone.size);
+        }
     }
 }
 
@@ -107,8 +119,41 @@ pub fn answer<T: Clone + 'static>(context: &Context, step: &'static str, most: u
         return Ok(found);
     }
     let found = work()?;
-    kept.keep(step, most, its.0, Rc::new(found.clone()));
+    kept.keep(step, most, its.0, Rc::new(found.clone()), 0);
     Ok(found)
+}
+
+/// The answer of `search` for a place, from the memory as long as no channel of any of `pixels` there is more than `off` from what it was when it was last
+/// searched: a browser's pictures of the same thing are a little off each other. So the answer can come from an earlier picture. It may say only why
+/// something did not read, never what was read. Follows `while_alike`.
+pub fn while_alike<T: Clone + 'static>(
+    context: &Context,
+    step: &'static str,
+    most: usize,
+    (x, y, width, height): Place,
+    pixels: View,
+    off: u8,
+    search: impl FnOnce() -> Result<T, Fault>,
+) -> Result<T, Fault> {
+    let Some(kept) = context.kept else { return search() };
+    let mut its = Key(Vec::new());
+    its.number(usize::from(context.browser));
+    [x, y, width, height].into_iter().for_each(|number| its.0.extend_from_slice(&number.to_le_bytes()));
+    if let Some(held) = kept.known(step, &its.0)
+        && let Some((before, found)) = held.downcast_ref::<(Pixels, T)>()
+        && alike(before.view(), pixels, off)
+    {
+        return Ok(found.clone());
+    }
+    let found = search()?; // before the last answer is taken out: a fault leaves the memory as it was
+    kept.forget(step, &its.0);
+    kept.keep(step, most, its.0, Rc::new((pixels.copied(), found.clone())), 3 * pixels.height() * pixels.width());
+    Ok(found)
+}
+
+fn alike(before: View, now: View, off: u8) -> bool {
+    let near = |(one, other): (&[u8; 3], &[u8; 3])| one.iter().zip(other).all(|(one, other)| one.abs_diff(*other) <= off);
+    (before.height(), before.width()) == (now.height(), now.width()) && before.rows().flatten().zip(now.rows().flatten()).all(near)
 }
 
 #[cfg(test)]
@@ -154,6 +199,29 @@ mod tests {
         let context = Context { browser: false, letters: LetterSet::Crossover, whole: pixels.view(), start: None, kept: Some(&kept), pointer: &Cell::new(None) };
         assert_eq!(answer(&context, "d", 2, |_| (), || Err::<usize, _>(Fault("on purpose"))), Err(Fault("on purpose")));
         assert_eq!(answer(&context, "d", 2, |_| (), || Ok(5)), Ok(5));
+        Ok(())
+    }
+    #[test]
+    fn a_search_is_remembered_while_its_pixels_are_nearly_the_same() -> Result<(), Fault> {
+        let kept = Kept::default();
+        let worked = Cell::new(0);
+        let asked = |place: i64, value: u8, fails: bool| {
+            let pixels = Pixels::new(1, 2, vec![[0; 3], [9, value, 9]]).ok_or(Fault("size"))?;
+            let context = Context { browser: false, letters: LetterSet::Crossover, whole: pixels.view(), start: None, kept: Some(&kept), pointer: &Cell::new(None) };
+            let search = || {
+                worked.set(worked.get() + 1);
+                if fails { Err(Fault("on purpose")) } else { Ok(value) }
+            };
+            while_alike(&context, "a", 2, (place, 0, 2, 1), pixels.view(), 24, search)
+        };
+        // 24 off is near enough, and what was searched last is what is compared, not what was seen last.
+        assert_eq!((asked(0, 100, false)?, asked(0, 124, false)?, asked(0, 76, false)?, worked.get()), (100, 100, 100, 1));
+        assert_eq!((asked(0, 125, false)?, asked(0, 100, false)?, worked.get()), (125, 100, 3));
+        // A fault leaves the last answer where it is.
+        assert_eq!((asked(0, 200, true), asked(0, 101, false)?, worked.get()), (Err(Fault("on purpose")), 100, 4));
+        // The third place pushes out the one asked for longest ago.
+        assert_eq!((asked(1, 1, false)?, asked(0, 101, false)?, asked(2, 2, false)?, worked.get()), (1, 100, 2, 6));
+        assert_eq!((asked(0, 101, false)?, asked(1, 3, false)?, worked.get()), (100, 3, 7));
         Ok(())
     }
 }

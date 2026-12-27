@@ -2,6 +2,7 @@
 
 pub mod analysis;
 mod constants;
+pub mod descriptions;
 mod exp_need;
 pub mod kept;
 pub mod names;
