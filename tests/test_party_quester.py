@@ -20,7 +20,7 @@ ASK = "Open the Etc tab, point at your Glowing Dust and hold the mouse still"
 AGAIN = "Not sure any more which is your Glowing Dust. Point at it again and hold the mouse still"
 SAME = "Another item looks the same. Point at it too"
 EDGE = "Move the inventory away from the edge, then point again"
-MOVE_OFF = "Glowing Dust: move the mouse off it, so that its number can be read"
+MOVE_OFF = "Glowing Dust: move the mouse off the inventory, so that its number can be read"
 COVERED, UNKNOWN = Slot(covered=True), Slot(covered=False)
 
 
@@ -312,9 +312,75 @@ def test_a_swap_with_a_place_that_was_never_seen_before():
     assert game.look(s4=dust(3), s9=looks_like(D, 12)).lines()[0] == AGAIN
 
 
-def test_one_like_it_that_was_not_seen_before_takes_no_name_away():
+def never_wrong(game):
+    assert game.told()["count"] in (None, 12), game.lines()
+    return game
+
+
+@pytest.mark.parametrize("before", [dust(12), COVERED])
+@pytest.mark.parametrize("bar", [True, False])
+@pytest.mark.parametrize("part", ["whole", 15])
+def test_a_swap_after_the_mouse_named_the_dust_with_or_without_the_bar(before, bar, part):
+    """The hand drags the dust onto the Pollen and stays there. The name can come from a look before, in which the description covered the bar."""
+    pollen = looks_like(D, 3)
+    game = Game().look(part=part, s4=before, s9=pollen).look(on=(4, D), bar=bar, s4=COVERED, s9=pollen, times=3)
+    never_wrong(game.look(bar=bar, s4=COVERED, s9=COVERED))
+    never_wrong(game.look(s4=dust(3), s9=COVERED, times=4))
+    assert never_wrong(game.look(s4=dust(3), s9=looks_like(D, 12), times=4)).lines()[0] in (ASK, AGAIN)
+
+
+@pytest.mark.parametrize("hidden", [COVERED, Slot()])  # by the hand, and by the description
+@pytest.mark.parametrize("bar", [True, False])
+@pytest.mark.parametrize("before", [dust(12), COVERED])
+def test_a_swap_with_one_that_was_hidden_since_the_tab_was_opened(hidden, bar, before):
+    game = Game().look(on=(4, D), bar=bar, s4=before, s9=hidden, times=3)
+    never_wrong(game.look(s4=COVERED, s9=COVERED))
+    never_wrong(game.look(s4=dust(3), s9=COVERED, times=4))
+    assert never_wrong(game.look(s4=dust(3), s9=looks_like(D, 12), times=4)).lines()[0] in (ASK, AGAIN)
+
+
+def test_the_tab_opened_with_the_mouse_on_the_dust_and_one_like_it_hidden_the_mouse_is_asked_for_once_more():
+    """Nothing says that the two did not change places. The second time both have been seen."""
     game = Game().look(s4=COVERED, s9=COVERED).look(on=(4, D)).look(s4=dust(12), s9=looks_like(D, 3))
-    assert game.lines() == ["Glowing Dust: 12", SAME]
+    assert game.lines()[0] == AGAIN
+    assert game.look(on=(4, D), s4=COVERED, s9=COVERED, times=2).look(s4=dust(12), s9=looks_like(D, 3)).lines() == ["Glowing Dust: 12", SAME]
+
+
+def test_a_swap_before_the_bar_reads_again():
+    game = Game().look(on=(4, D), bar=False, s4=COVERED, s9=COVERED).look(bar=False, s4=COVERED, s9=COVERED)
+    assert never_wrong(game.look(s4=dust(3), s9=looks_like(D, 12), times=4)).lines()[0] == AGAIN
+
+
+def test_a_description_that_hides_a_slot_makes_a_new_number_wait():
+    game = Game().look(s4=dust(12), s9=Slot()).look(on=(4, D)).look(s4=COVERED, s9=COVERED)
+    assert game.look(s4=dust(3), s9=Slot(), named="Iron Ore").lines() == [MOVE_OFF]
+
+
+@pytest.mark.parametrize("other", [{"s9": Slot()}, {"s9": looks_like(D, None)}, {"s9": Slot("Iron Ore", 5), "s14": Slot()}])
+def test_a_new_number_waits_for_each_place_that_can_be_the_dust_also_without_the_mouse(other):
+    """One like it does not read, or its number does not; or its place now shows the ore whose own place does not read."""
+    never_wrong(Game().pointed(s9=looks_like(D, 3), s14=Slot("Iron Ore", 5)).look(s4=dust(3), **other, times=4))
+
+
+def test_one_like_it_that_the_hand_brought_to_the_dust_by_way_of_another_slot():
+    """The slot in between was last seen with ore, and the hand hides it whenever the Pollen or the dust lies there."""
+    ore, pollen = Slot("Iron Ore", 5), looks_like(D, 3)
+    game = Game().pointed(s9=pollen, s14=ore).look(s4=dust(12), s9=ore, s14=COVERED)
+    never_wrong(game.look(s4=dust(3), s9=ore, s14=COVERED, times=4))
+    assert game.look(s4=dust(3), s9=ore, s14=looks_like(D, 12)).lines()[0] == AGAIN
+
+
+@pytest.mark.parametrize("bar", [True, False])
+@pytest.mark.parametrize("never", [Slot(), UNKNOWN])
+def test_ordinary_play_with_a_slot_that_never_reads(bar, never):
+    """The number comes with the first look without the mouse. While the hand rests on another slot it stays current, and a new one waits."""
+    ore = Slot("Iron Ore", 5)
+    game = Game().look(s4=dust(12), s8=ore, s20=never).look(on=(4, D), bar=bar, s4=COVERED, s8=Slot(), s20=never, times=2)
+    assert game.look(s4=dust(12), s8=ore, s20=never).lines() == ["Glowing Dust: 12"]
+    assert game.look(s4=dust(12), s8=COVERED, s20=never, times=6).lines() == ["Glowing Dust: 12"]
+    assert game.look(s4=dust(13), s8=COVERED, s20=never, times=4).lines() == ["Glowing Dust: 12, seen 2 s ago"]
+    assert game.look(s4=dust(13), s8=ore, s20=never).lines() == ["Glowing Dust: 13"]
+    assert Game().look(on=(4, D), bar=bar, s4=COVERED, s20=never, times=2).look(s4=dust(12), s20=never).lines() == ["Glowing Dust: 12"]
 
 
 def test_one_that_grows_alone_is_read_on():
@@ -408,10 +474,14 @@ def test_one_like_it_that_the_hand_hid_when_the_window_opened_again():
 
 
 def test_what_the_mouse_named_since_the_window_opened_again_stays_named():
-    """Also while a place has not read yet, and with one like it in sight."""
-    game = Game().pointed().close(5).look(s4=dust(12), s9=looks_like(D, 3), s20=COVERED)
-    assert game.lines()[0] == AGAIN
-    assert game.look(on=(4, D)).look(times=3).lines() == ["Glowing Dust: 12", SAME]
+    """Also while a place has not read yet, and with one like it in sight. The number waits only for a place that the mouse hides."""
+    both = {"s4": dust(12), "s9": looks_like(D, 3)}
+    for hidden in (COVERED, Slot()):
+        game = Game().pointed().close(5).look(**both, s20=hidden)
+        assert game.lines()[0] == AGAIN
+        game.look(on=(4, D)).look(times=3)
+        assert game.lines() == ([MOVE_OFF] if hidden is COVERED else ["Glowing Dust: 12", SAME])
+        assert game.look(**both).lines() == ["Glowing Dust: 12", SAME]
 
 
 def test_once_every_place_has_read_again_one_like_it_that_is_picked_up_ends_nothing():
@@ -628,7 +698,7 @@ def test_the_whole_way_from_pictures_to_the_card(tmp_path, way):
     try:
         plain_view, pointed = whole((D, "12"), ("Iron Ore", "5")), whole((D, "12"), ("Iron Ore", "5"), described=True)
         assert show(plain_view)[0] == ASK
-        assert show(pointed)[0] == ASK and show(pointed)[0] == ("Glowing Dust: 12" if way == "own" else MOVE_OFF)  # a browser blurs the hand into the number
+        assert show(pointed)[0] == ASK and show(pointed)[0] == MOVE_OFF  # the description hides other slots
         assert show(plain_view) == ["Glowing Dust: 12"]
         assert show(whole((D, "13"), ("Iron Ore", "5"))) == ["Glowing Dust: 13"]
         assert show(whole((D, "13"), ("Iron Ore", "5"), (D, "3"))) == ["Glowing Dust: 13", SAME]

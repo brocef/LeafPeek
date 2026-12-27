@@ -5,9 +5,10 @@ Other items look exactly like these, so a place counts only once the mouse was o
 says that it can still be that item, and its number is read on. **What cannot be told apart from a change of places ends this,** and the player is
 asked to point again: a wrong number is worse than none.
 
-Every look at the tab that says which part of it is in sight goes through `Etc._look`. A place that did not read in some looks, since the hand
-lay on it, can have changed at any time in between. So a change is kept as the two looks between which it happened, and two changes can have
-happened at once when those times overlap."""
+Every look at the tab that says which part of it is in sight goes through `Etc._look`. **A new number counts only from a look in which every place that
+can be the item reads and the mouse hides no slot;** until then the one from before stays. A place that did not read in some looks can have changed at
+any time in between. So a change is kept as the two looks between which it happened, the first number of a place too, and two changes can have happened
+at once when those times overlap."""
 
 from __future__ import annotations
 
@@ -37,18 +38,14 @@ class Number(NamedTuple):
 @dataclass
 class Place:
     kinds: frozenset[str]  # the names its item can have
-    number: int | None
-    read_at: float  # when its number was read
+    number: int | None  # the last that read there, whether or not it counts
     seen: float  # the last look in which its item read
     counted: float  # the last look in which its number read
+    changed: tuple[float, float]  # the looks between which it last showed another item or number than before, or anything at all for the first time
+    moved: tuple[float, float] = NEVER  # the same for another item alone
     name: str | None = None  # the item's own name, once the mouse was on it
-    moved: tuple[float, float] = NEVER  # the looks between which it last showed another item than before
-    changed: tuple[float, float] = NEVER  # the same, or another number
-    replaced: tuple[float, float] = NEVER  # the looks between which it last showed another number than one that was read
-    unseen: tuple[float, float] = NEVER  # from the tab's coming into sight to the look in which it first read, when that was a later one
-    # The number before the last change and when it was read, while a place that looks the same has not read since: the two can have changed places
-    before: tuple[int, float] | None = None
-    its_own: bool = False  # its number was read since the mouse named its item: one read before can be another item's
+    count: int | None = None  # the number that counts, from a look since the mouse named the item
+    read_at: float = -math.inf  # when that one was read
     from_before: bool = False  # it was named before the tab came into sight again, and not every place has read since
     settled: bool = False  # it read in the last look before the window was closed: what changes while it is closed is no moving about
 
@@ -58,6 +55,7 @@ class Pointed(NamedTuple):
 
     names: dict[int, str]
     slots: dict[int, tuple[frozenset[str], int | None]]
+    taken: float
 
 
 @dataclass
@@ -90,9 +88,8 @@ def _together(one: tuple[float, float], other: tuple[float, float]) -> bool:
 
 
 def _swapped(one: Place, other: Place, now: float) -> bool:
-    """Whether both can have changed at the same time, as when two items change places, and one of the changes came into sight in this look. A place that
-    had not read before can have changed too; but then the first number that reads at the other one is no change."""
-    return any(now in (its[1], others[1]) and _together(its, others) for its, others in ((one.changed, other.changed), (one.replaced, other.unseen)))
+    """Whether both can have changed at the same time, as when two items change places, and one of the changes came into sight in this look."""
+    return now in (one.changed[1], other.changed[1]) and _together(one.changed, other.changed)
 
 
 class Etc:
@@ -109,7 +106,7 @@ class Etc:
         self._away = False  # whether the tab was out of sight since
         self._taken = self._read_at = -math.inf  # when the last look was taken, and its newest reading
         self._pointed: Pointed | None = None
-        self._since = -math.inf  # the first look since the part in sight came into sight
+        self._since = -math.inf  # the look in which the part in sight came into sight, or an earlier one that waits in `_pointed`
         self._unread: set[int] = set()  # its slots that have not read since
 
     # What the game shows
@@ -141,7 +138,8 @@ class Etc:
         if part is None or not part.visible or part.read_at < inventory.read_at:
             self._without_bar(slots)
         else:
-            self._look(part.value, slots)
+            described = state.values.get("descriptions")
+            self._look(part.value, slots, described is not None and described.visible and bool(described.value))
 
     def _leave(self) -> None:
         if not self._away:
@@ -155,21 +153,20 @@ class Etc:
         for item in self._items.values():
             self._end_of_none(item, slots)
         if names := self._under_mouse(slots):
-            self._pointed = Pointed(names, _shown(slots))
+            self._pointed = Pointed(names, _shown(slots), self._taken)
         elif self._pointed is not None and not self._fits(self._pointed, _shown(slots)):
             self._pointed = None
 
-    def _look(self, part: object, slots: Sequence[Mapping[str, Any]]) -> None:
+    def _look(self, part: object, slots: Sequence[Mapping[str, Any]], described: bool) -> None:
         came_back, now = self._away or part != self._part, self._taken
         self._part, self._away = part, False
         self._opened_elsewhere(part)
         places = self._parts.setdefault(part, {})
         if came_back:
-            self._since, self._unread = now, set(range(len(slots)))
+            self._since, self._unread = now if self._pointed is None else self._pointed.taken, set(range(len(slots)))
             for place in places.values():
                 place.from_before = place.name is not None
         could_be_before = {name: {n for n, place in places.items() if name in place.kinds and place.name != name} for name in self._names}
-        held = {name: [place for place in places.values() if place.name == name] for name in self._names}
         for n, slot in enumerate(slots):
             self._note(places, n, slot, now)
         moved = [place for place in places.values() if place.moved[1] == now]
@@ -177,26 +174,39 @@ class Etc:
             for place in places.values():
                 place.name = None
         for name in self._names:
-            others = [place for n, place in places.items() if n in could_be_before[name] or name in place.kinds and place.name != name]
-            if any(one.from_before or _swapped(one, other, now) for one in held[name] for other in others):
-                for place in places.values():
-                    if name in place.kinds:
-                        place.name = None
-            for one in held[name]:  # its number is believed once those that look the same have read too, and showed no swap
-                if one.counted == now and all(other.counted >= one.replaced[1] for other in others):
-                    one.before = None
-                    one.its_own = one.its_own or all(other.counted == now for other in others)
+            if any(place.name == name and place.from_before for place in places.values()) and any(
+                    n in could_be_before[name] or name in place.kinds and place.name != name for n, place in places.items()):
+                self._unname(name, places)
         self._unread -= _shown(slots).keys()
         if not self._unread:
             for place in places.values():
                 place.from_before = False
         self._name(part, places, slots)
+        # Whether the mouse hides a slot, with its hand or a description. One that does not read though nothing hides it is not waited for
+        hidden = any(kinds(slot) is None and (described or slot["covered"]) for slot in slots)
+        for name in self._names:
+            can_be = [place for n, place in places.items() if n in could_be_before[name] or name in place.kinds]
+            held = [place for place in can_be if place.name == name]
+            if any(one is not other and _swapped(one, other, now) for one in held for other in can_be):
+                self._unname(name, places)
+                continue
+            sure = not hidden and all(place.counted == now for place in can_be)
+            for place in held:
+                if place.counted == now and (sure or place.number == place.count):
+                    place.count, place.read_at = place.number, self._read_at
         for item in self._items.values():
             if item.part == part and not any(place.name == item.name for place in places.values()):
                 item.part, item.lost = None, True
             self._end_of_none(item, slots)
             if part == WHOLE and self._without(item.name, slots):
                 item.none_at, item.lost = self._read_at, False
+
+    @staticmethod
+    def _unname(name: str, places: Mapping[int, Place]) -> None:
+        """Nobody knows any more which place holds this item, nor which of those that look like it hold the others."""
+        for place in places.values():
+            if name in place.kinds:
+                place.name = None
 
     def _opened_elsewhere(self, part: object) -> None:
         """The window is open and this part is in sight, or an unknown one: the items of the others can be moved about from now on, unseen."""
@@ -211,19 +221,16 @@ class Etc:
                 place.settled = False
             return
         if place is None:
-            places[n] = Place(its, number, self._read_at, now, now, unseen=(self._since, now))
+            places[n] = Place(its, number, now, now, changed=(self._since, now))
             return
         if its != place.kinds:
             if not place.settled:
                 place.moved = place.changed = (place.seen, now)
-            place.kinds, place.name, place.number, place.read_at, place.counted, place.before = its, None, number, self._read_at, now, None
+            place.kinds, place.name, place.number, place.counted = its, None, number, now
         elif number is not None:
             if number != place.number and not place.settled:
                 place.changed = (place.counted, now)
-                if place.number is not None:
-                    place.replaced = place.changed
-                    place.before = place.before or (place.number, place.read_at)
-            place.number, place.read_at, place.counted = number, self._read_at, now
+            place.number, place.counted = number, now
         place.seen, place.settled = now, False
 
     def _name(self, part: object, places: dict[int, Place], slots: Sequence[Mapping[str, Any]]) -> None:
@@ -239,10 +246,7 @@ class Etc:
         for n, name in named.items():
             place = places[n]
             if place.name != name:
-                for other in places.values():  # one whose number changed since this one's last read: the two can have changed places
-                    if other.name == name and _together(other.replaced, (place.counted, self._taken)):
-                        other.name = None
-                place.name, place.its_own, place.before = name, place.counted == self._taken and place.number is not None, None
+                place.name, place.count = name, None
             place.from_before = False
             item = self._items.get(name)
             if item is None:
@@ -291,9 +295,8 @@ class Etc:
         """The newest of what was read and what was typed."""
         item, places = self._items[name], self._places(name)
         read = None
-        if places and all(place.number is not None and place.its_own for place in places):
-            counts = [place.before or (place.number, place.read_at) for place in places]
-            read = Number(sum(count for count, _ in counts), min(read_at for _, read_at in counts), at_least=self.looks_the_same(name))
+        if places and all(place.count is not None for place in places):
+            read = Number(sum(place.count for place in places), min(place.read_at for place in places), at_least=self.looks_the_same(name))
         elif item.none_at is not None:
             read = Number(0, item.none_at)
         if item.typed is not None and (read is None or read.read_at <= item.typed.read_at):

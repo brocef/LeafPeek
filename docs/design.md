@@ -2587,10 +2587,12 @@ flooding at all, so replies piled up in the pipe behind stale ones.
 - **The player points at the item once.** The description names the slot, and its place counts from then on. An item that only looks the same is never added; the card asks to point at it too.
 - **A number is never shown without its age,** except while it reads. A wrong number is worse than none, so the plugin asks again whenever two such items may have changed places: after a sorting, when both changed, and when the tab comes back into sight
   with another one that looks the same, also when the hand hid that one at first.
-- **A number counts only when it was read after the mouse named the item,** and a changed one only once the places that look the same have read too. Until then the card keeps the number from before with its age, since the change can be half of a swap.
+- **A number counts only when it was read after the mouse named the item,** and a new one only from a picture in which every place that can be the item reads and the mouse hides no slot. Until then the card keeps the number from before with its age, since the change can be half of a swap.
+  A slot that never reads though nothing hides it is not waited for. The first number of a place counts as a change, so whoever opened the tab with the mouse on the item and a look-alike hidden points once more.
 - **Places count in one part of a tab that scrolls,** or a stack would count twice after scrolling by a row.
 - **0 is read** only with the whole tab in sight and every item in it known. Else the player presses "I have none".
-- **Three wrong numbers stay possible:** a look-alike that was never in sight comes to lie at the item's place while the window is closed; two change places while both have the same number; and the hand brings a look-alike to a place and on to the item's own with no picture in between.
+- **Five wrong numbers stay possible,** as the work item's spec explains: a look-alike that was never in sight comes to lie at the item's place while the window is closed; or the two change places while both have the same number, or there and back before the number read at the item's new place,
+  or the item is dragged on from a slot that has not read since the tab was opened, or the look-alike does not read though the mouse does not hide it.
 - **One picture without the inventory counts as closing it** (kept on 2026-12-26). A short wait would treat a real closing as none, and then a look-alike that took the item's place would be counted.
 - **The places and what ends them** are `leafpeek/plugins/party_quester/stacks.py`, which knows no card and no map. `data` hands the numbers on with their age, whether they were read or typed, and whether there can be more.
 - **From a browser** the mouse names such an item too (`Pointing` in `leafpeek/engine/learning.py`), after two new pictures in a row.

@@ -113,7 +113,7 @@ class PartyQuester:
         name, number = NAMES[item], self.etc.number(NAMES[item])
         if number is None:
             if self.etc.pointed_at(name):
-                return [Row(f"{name}: move the mouse off it, so that its number can be read", wrap=True)]
+                return [Row(f"{name}: move the mouse off the inventory, so that its number can be read", wrap=True)]
             return [Row(self._asks(name), tone="warning", wrap=True), *([Row(Button("I have none", lambda: self.typed(item, "0"), id=button), wrap=True)] if button else [])]
         old = self._age(number)
         said = f"{name}: {number.count:,}"
