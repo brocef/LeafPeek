@@ -11,14 +11,17 @@ import argparse
 import copy
 import dataclasses
 import io
+import contextlib
 import json
 import random
 import sys
 import tempfile
+import threading
 from collections.abc import Iterator
 from contextlib import redirect_stderr
 from datetime import timedelta, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from types import SimpleNamespace
 from typing import Any
 from unittest import mock
 
@@ -30,6 +33,7 @@ import leafpeek  # noqa: E402
 from leafpeek import overlay  # noqa: E402
 from leafpeek import plugin as kit  # noqa: E402
 from leafpeek.builtin import change_channel, descriptions, gain_messages, inventory, minimap, player_shop, shop  # noqa: E402
+from leafpeek.engine import analysis, state  # noqa: E402
 from leafpeek.host import plugins as host_plugins  # noqa: E402
 from leafpeek.host import ui_parts  # noqa: E402
 from leafpeek.tables import icons, maps  # noqa: E402
@@ -221,7 +225,46 @@ def value(kind: str, given: Any) -> Any:
     return host_plugins.plain(of(given))
 
 
-ASKED = {one.__name__: one for one in (check_panel, with_texts, check_shape, check_explains, read, numbers, times, plugin, same_name, set_aside)} | {"value": lambda kind, json: json}  # its cases have Python's JSON already (`with_values`)
+def message(kind: str, **given: Any) -> Any:
+    """A message as LeafPeek's own code sends it to a plugin, whose program is only pretended here."""
+    sent: list[Any] = []
+    process = SimpleNamespace(send=sent.append, send_state=lambda state: None, stepped=lambda now: None, waiting=0, stuck=False, running=True)
+    running = SimpleNamespace(_process=process, _pass=sent.append, _hide=None, closed=False, on=True, problem="", own_settings=lambda: given["settings"])
+    if kind == "hello":
+        class Pretended(host_plugins._Process):
+            def _prepare(self, *_: Any) -> None:
+                pass
+
+            def send(self, message: Any) -> None:
+                sent.append(message)
+                raise InterruptedError  # so that nothing is started for it
+
+            def end(self, *_: Any) -> None:
+                pass
+
+        manifest = SimpleNamespace(command=[], folder=None, name="x")
+        with mock.patch.object(host_plugins.platform, "processes", lambda: SimpleNamespace(start=lambda *_, **__: None)), \
+                mock.patch.object(host_plugins.leafpeek, "__version__", given["leafpeek"]), contextlib.suppress(InterruptedError):
+            Pretended(manifest, PurePosixPath(given["data_folder"]), given["settings"], tasks_folder=given["tasks_folder"], pictures_from=given["pictures_from"])
+    elif kind == "event":
+        running._events = SimpleNamespace(poll=lambda: [state.Event(**given["event"])])
+        host_plugins.Running.step(running, 0.0, b"")
+    elif kind == "state":
+        given["areas"] = host_plugins.areas_for_plugins({name: analysis.ReadArea(*area) for name, area in given["areas"].items()})
+        given["unread"] = host_plugins.unread_for_plugins(analysis.UnreadPart(**one | {"facts": tuple(map(tuple, one["facts"]))}) for one in given["unread"])
+        given["values"] = {name: state.Accepted(*one) for name, one in given["values"].items()}
+        plugin = SimpleNamespace(step=lambda now, message: sent.append(json.loads(message)))
+        host_plugins.Plugins.step(SimpleNamespace(_closed=False, all=[plugin]), 0.0, given)
+    elif kind == "goodbye":
+        host_plugins._Process.ask_to_end(SimpleNamespace(send=sent.append, _changed=threading.Condition()))
+    elif kind == "settings":
+        host_plugins.Running.configure(running)
+    else:
+        getattr(host_plugins.Running, {"handed": "hand"}.get(kind, kind))(running, *given.values())
+    return sent[0]
+
+
+ASKED = {one.__name__: one for one in (check_panel, with_texts, check_shape, check_explains, read, numbers, times, plugin, same_name, set_aside, message)} | {"value": lambda kind, json: json}  # its cases have Python's JSON already (`with_values`)
 
 
 def with_values(given: Iterator[Case]) -> Iterator[Case]:

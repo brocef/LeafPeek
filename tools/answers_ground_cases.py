@@ -374,6 +374,33 @@ def values() -> Iterator[Case]:
             yield "value", f"{kind} {number}", {"kind": kind, "given": one}
 
 
+def messages() -> Iterator[Case]:
+    """What the host says to a plugin."""
+    def one(name: str, kind: str, **given: Any) -> Case:
+        return "message", name, {"kind": kind, **given}
+
+    settings = {"b": 1, "a": 0.5, "text": "é", "on": True, "none": None, "list": [1, "x"]}
+    hello = {"leafpeek": "0.3.0", "data_folder": "/x/y", "settings": settings, "tasks_folder": None, "pictures_from": None}
+    yield one("hello", "hello", **hello)
+    yield one("hello with tasks", "hello", **hello | {"settings": {}, "tasks_folder": "/tasks"})
+    yield one("hello with tasks of a mac", "hello", **hello | {"tasks_folder": "/tasks", "pictures_from": "mac"})
+    yield one("goodbye", "goodbye")
+    yield one("click", "click", id="é \"x\"")
+    yield one("input", "input", id="x", text="a\nb")
+    yield one("page", "page", id="x", offset=20)
+    yield one("handed", "handed", data={"b": [1, 2.0, None], "a": {}})
+    yield one("settings", "settings", settings=settings)
+    data = {"old": None, "new": "é", "truth": False, "whole": -3, "fraction": 0.1, "numbers": [1, 2], "counts": {"b": 2, "a": 1}, "values": {"exp": 5, "exp_percent": None}}
+    yield one("event", "event", event={"kind": "value_changed", "stint": 2, "time": 12.0, "sequence": 7, "data": data, "frequent": True})
+    yield one("event with nothing", "event", event={"kind": "stint_started", "stint": 1, "time": 0.25, "sequence": 0, "data": {}})
+    empty = {"time": 1.0, "picture_time": None, "new_picture_time": None, "values": {}, "areas": {}, "scale": 1, "text_size": 1.0, "unread": []}
+    yield one("state with nothing", "state", **empty)
+    unread = [{"reader": "descriptions", "part": "stat", "code": "value_unread", "facts": [["line", 4], ["stat", "STR"]], "place": [1, 2, 3, 4]}, {"reader": "shop", "part": "row", "code": "covered", "facts": [], "place": None}]
+    yield one("state", "state", **empty | {
+        "picture_time": 0.75, "new_picture_time": 0.5, "values": {"level": [30, 0.75, True], "name": ["é", 0.5, False]}, "scale": 2, "text_size": 1.25,
+        "areas": {"level_and_exp": [1, -2, 30, 40, "", 2, 1, 1], "a": [0, 0, 5, 6, "covered"]}, "unread": unread})
+
+
 def cases() -> Iterator[Case]:
     yield from of_messages()
     for case in shared("display")["cases"]:
@@ -383,6 +410,7 @@ def cases() -> Iterator[Case]:
     yield from formats()
     yield from kit_cases()
     yield from values()
+    yield from messages()
 
 
 # -------------------------------------------------------------------------------------------------------------------------------------- the random ones

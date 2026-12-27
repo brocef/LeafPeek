@@ -2,6 +2,7 @@
 //!
 //! Here an answer is equal when it is the same text, so the order of the fields counts too, and 1 is not 1.0: it is JSON as LeafPeek sends it.
 
+mod messages;
 mod recipes;
 
 use std::path::Path;
@@ -13,7 +14,8 @@ use types::ui::{self, Number, format};
 use types::{FromJson, Json, Object, ToJson, Value};
 
 /// The functions that this book asks for.
-pub const FUNCTIONS: [&str; 11] = ["check_panel", "with_texts", "check_shape", "check_explains", "read", "numbers", "times", "plugin", "same_name", "set_aside", "value"];
+pub const FUNCTIONS: [&str; 12] =
+    ["check_panel", "with_texts", "check_shape", "check_explains", "read", "numbers", "times", "plugin", "same_name", "set_aside", "value", "message"];
 
 pub fn answer(function: &str, given: &Json) -> Result<Json, String> {
     let get = |name: &str| given.get(name).unwrap_or(&Json::Null);
@@ -57,6 +59,7 @@ pub fn answer(function: &str, given: &Json) -> Result<Json, String> {
         "same_name" => plugin::same_name(get("name").text(), get("folded").text()).to_json(),
         "set_aside" => set_aside(given)?,
         "value" => value(get("kind").text().unwrap_or_default(), get("json"))?,
+        "message" => messages::message(given)?,
         _ => return Err("Rust does not know this function".to_owned()),
     })
 }
