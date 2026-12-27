@@ -6,7 +6,7 @@
 
 use std::fmt::Write as _;
 
-use python::json::{repr_number, repr_text};
+use python::json::repr_number;
 
 use crate::json_reader;
 
@@ -227,21 +227,6 @@ impl Json {
         json_reader::read_bytes(content, true)
     }
 
-    /// As Python's `repr` writes the same value.
-    pub fn repr(&self) -> String {
-        match self {
-            Self::Null => "None".to_owned(),
-            Self::Bool(value) => if *value { "True" } else { "False" }.to_owned(),
-            Self::Whole(number) => number.to_string(),
-            Self::Huge(digits) => digits.clone(),
-            Self::Fraction(number) => repr_number(*number),
-            Self::Text(text) => repr_text(text),
-            Self::HalfLetter(letters) => repr_of_halves(letters),
-            Self::List(values) => format!("[{}]", values.iter().map(Self::repr).collect::<Vec<_>>().join(", ")),
-            Self::Object(fields) => format!("{{{}}}", fields.iter().map(|(name, value)| format!("{}: {}", repr_text(name), value.repr())).collect::<Vec<_>>().join(", ")),
-        }
-    }
-
     /// As Python's `json.dumps(value)` writes it.
     pub fn written(&self) -> String {
         let mut out = String::new();
@@ -320,23 +305,6 @@ pub fn fraction_text(number: f64) -> String {
         return if plain.contains('.') { plain } else { plain + ".0" };
     }
     format!("{digits}e{}{:02}", if power < 0 { '-' } else { '+' }, power.abs())
-}
-
-/// Python's `repr` of a text with half a letter in it, which is written as `\\ud83d`.
-fn repr_of_halves(letters: &[u32]) -> String {
-    let whole: String = letters.iter().filter_map(|&letter| char::from_u32(letter)).collect();
-    let double = whole.contains('\'') && !whole.contains('"');
-    let mut out = String::from(if double { '"' } else { '\'' });
-    for &letter in letters {
-        match char::from_u32(letter) {
-            None => _ = write!(out, "\\u{letter:04x}"),
-            Some('\'') if !double => out.push_str("\\'"),
-            Some(quote @ ('\'' | '"')) => out.push(quote),
-            Some(other) => out.push_str(repr_text(&other.to_string()).trim_matches('\'')),
-        }
-    }
-    out.push(if double { '"' } else { '\'' });
-    out
 }
 
 /// Writes a text in quotes. Half a letter comes as its number, and is written as `\u…` in any case.
