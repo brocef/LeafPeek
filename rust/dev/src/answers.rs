@@ -39,7 +39,7 @@ pub fn timed(pixels: &Pixels, browser: bool, letters: &str, memory: Option<&Kept
     let mut steps = Vec::new();
     let start = Instant::now();
     let mut last = start;
-    let analysis = reading::read(pixels, browser, letters, memory, &mut |step| {
+    let analysis = reading::read(pixels, browser, letters, reader::analysis::PANELS, memory, &mut |step| {
         let now = Instant::now();
         steps.push((step, (now - last).as_secs_f64()));
         last = now;

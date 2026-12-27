@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use reader::panels::Panel;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
@@ -32,13 +33,19 @@ struct Line {
 
 /// The lines of a book of this kind after its first, which must say what it is.
 pub fn lines(file: &Path, kind: &str) -> Result<Vec<String>, String> {
+    Ok(opened(file, kind)?.1)
+}
+
+/// The first line of a book, and the others.
+fn opened(file: &Path, kind: &str) -> Result<(Value, Vec<String>), String> {
     let text = std::fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))?;
     let mut lines = text.lines().filter(|line| !line.trim().is_empty());
     let first: Value = serde_json::from_str(lines.next().unwrap_or_default()).map_err(|error| format!("the first line of the book: {error}"))?;
     if first.get("book").and_then(Value::as_str) != Some(kind) || first.get("format").and_then(Value::as_u64) != Some(1) {
         return Err(format!("this is no book \"{kind}\" of format 1"));
     }
-    Ok(lines.map(str::to_string).collect())
+    let lines = lines.map(str::to_string).collect();
+    Ok((first, lines))
 }
 
 /// What differs, by what it is ("value level", "area hp_text", "unread"), with the numbers of the pictures.
@@ -48,14 +55,17 @@ struct Differences(BTreeMap<String, BTreeSet<usize>>);
 /// Compares, prints what differs, and says whether nothing does. With `first` it stops after the first picture that differs. A
 /// book in which nothing was read counts as different: it shows nothing.
 pub fn compare(file: &Path, root: &Path, show: bool, first: bool) -> Result<bool, String> {
-    let lines = lines(file, "analyse")?;
+    let (head, lines) = opened(file, "analyse")?;
+    // A book of other panels than the trial's names them in its first line.
+    let named = head.get("panels").map(|names| serde_json::from_value::<Vec<String>>(names.clone())).transpose().map_err(|error| kind_of(&error))?;
+    let panels = reading::panels(named.as_deref())?;
     let (mut differences, mut compared, mut values) = (Differences::default(), 0, 0);
     for (number, line) in (1..).zip(&lines) {
         if first && !differences.0.is_empty() {
             break;
         }
         let line: Line = serde_json::from_str(line).map_err(|error| format!("picture {number}: its line in the book has another form: {}", kind_of(&error)))?;
-        let ours = match read(&line.asked, root) {
+        let ours = match read(&line.asked, root, &panels) {
             Ok(ours) => ours,
             Err(why) => {
                 println!("picture {number} was not read: {why}");
@@ -100,12 +110,12 @@ fn kind_of(error: &serde_json::Error) -> String {
     format!("{:?} error at column {}", error.classify(), error.column())
 }
 
-fn read(asked: &Asked, root: &Path) -> Result<Map<String, Value>, String> {
+fn read(asked: &Asked, root: &Path, panels: &[&dyn Panel]) -> Result<Map<String, Value>, String> {
     let data = pictures::bytes(&root.join(&asked.picture))?;
     if asked.sha256.as_ref().is_some_and(|expected| *expected != sha256::of(&data)) {
         return Err("it is another file than the one that Python read".to_string());
     }
-    let analysis = reading::read(&pictures::decoded(&data)?, asked.browser, &asked.letters, None, &mut |_| ())?;
+    let analysis = reading::read(&pictures::decoded(&data)?, asked.browser, &asked.letters, panels, None, &mut |_| ())?;
     match serde_json::to_value(analysis).map_err(|error| error.to_string())? {
         Value::Object(answer) => Ok(answer),
         _ => Err("the answer is no object".to_string()),

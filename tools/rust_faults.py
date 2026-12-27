@@ -827,7 +827,9 @@ class Books:
         unpacked = [str(program), "unpack", str(books / "made.jsonl"), "--pictures", str(ROOT), "--to", str(folder / "unpacked")]
         if (done := subprocess.run(unpacked, env=_env(0), capture_output=True, text=True, encoding="utf-8")).returncode:
             raise Failed(f"the pictures cannot be unpacked: {done.stderr}")
-        first, *cases = (books / "functions.jsonl").read_text(encoding="utf-8").splitlines()
+        # The cases of all books of single functions, whichever part of LeafPeek they are for.
+        single = [lines for book in sorted(books.glob("*.jsonl")) if json.loads((lines := book.read_text(encoding="utf-8").splitlines())[0])["book"] == "functions"]
+        first, cases = single[0][0], [case for lines in single for case in lines[1:]]
         self._functions = self._written("functions", [first, *(case for case in cases if json.loads(case)["function"] != "constant")])
         self._first, *pictures = (books / "made.jsonl").read_text(encoding="utf-8").splitlines()
         # In an order spread over their kinds, so that most faults are noticed soon.

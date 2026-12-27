@@ -1,0 +1,502 @@
+"""Writes Python's answers for the readers of the gain messages, the minimap and names, for Rust to give the same (the Rust epic, item
+2026-12-27-rust-small-readers). It takes its cases from Python's own tests: it runs them and notes what they ask the readers.
+
+    python tools/answers_messages.py write            chooses some cases of every test, and adds those below: rust/books/messages.jsonl
+    python tools/answers_messages.py all <file>       every case that the tests ask for, to compare once: a large book, not for the repository
+    python tools/answers_messages.py odd <file> [n]   n odd pictures made from numbers, to compare once: likewise
+    python tools/answers_messages.py kept             reads the pictures of the data folder: rust-books/messages-kept.jsonl there; only counts are printed
+    python tools/answers_messages.py check            says whether Python still gives the answers of the book, and writes nothing
+
+    cargo run --release -p leafpeek-dev -- functions books/messages.jsonl          compares, inside rust/"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import json
+import sys
+import time
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent), str(ROOT / "tests")]
+
+import answers  # noqa: E402
+from leafpeek import extend  # noqa: E402
+from leafpeek.builtin import gain_messages, minimap, status_bar  # noqa: E402
+from leafpeek.builtin.gain_messages import LINES, PITCH, ROWS, WIDTH, GainLine, GainLines  # noqa: E402
+from leafpeek.engine import analysis  # noqa: E402
+from leafpeek.tables import items  # noqa: E402
+
+BOOK = answers.BOOKS / "messages.jsonl"
+TESTS = ("test_gain_messages", "test_gain_checks", "test_gain_digits", "test_gain_lit_letters", "test_gain_second_try", "test_browser_gains", "test_gains", "test_gains_names",
+         "test_minimap", "test_minimap_bottom", "test_minimap_browser", "test_names_font")
+OF_EACH = 3  # cases taken from one test with one kind of answer
+ROOM = 5000  # the most characters that the picture of a case taken from a test may need
+NEWEST = PITCH * (LINES - 1)  # the first row of the newest line
+Arguments = dict[str, Any]
+Case = tuple[str, str, Arguments]  # the case's name or its test, the function, and its arguments
+
+
+# Pictures in a book. Most made lines have few colours and long runs of one, so they are written as a palette and runs; the others as arrays.
+
+def packed(pixels: np.ndarray) -> dict[str, Any]:
+    colours, which = np.unique(np.ascontiguousarray(pixels).reshape(-1, 3), axis=0, return_inverse=True)
+    if len(colours) > 256 or not pixels.size:
+        return answers.written(pixels)
+    which = which.reshape(-1)
+    starts = np.flatnonzero(np.r_[True, which[1:] != which[:-1]])
+    runs = bytearray()
+    for start, length in zip(starts.tolist(), np.diff(np.r_[starts, len(which)]).tolist()):
+        for least in range(0, length, 255):
+            runs += bytes((min(length - least, 255), which[start]))
+    return {"palette": base64.b64encode(colours.tobytes()).decode("ascii"), "runs": base64.b64encode(bytes(runs)).decode("ascii"), "shape": list(pixels.shape)}
+
+
+def unpacked(what: dict[str, Any]) -> np.ndarray:
+    if "array" in what:
+        return answers.read_back(what)
+    colours, runs = (np.frombuffer(base64.b64decode(what[part]), np.uint8) for part in ("palette", "runs"))
+    return np.repeat(colours.reshape(-1, 3)[runs[1::2]], runs[::2], axis=0).reshape(what["shape"])
+
+
+# What each function of the book is in Python. The tests get others in the place of these four, which note what is asked.
+OWN_READ, OWN_ANALYSE, OWN_ALIKE, OWN_NAME = GainLines.read, analysis.analyse, gain_messages.alike, gain_messages.item_name
+
+
+def gain_line(pixels: np.ndarray, browser: bool, letters: str) -> list[Any]:
+    """What the reader says of one line, as the newest of an area that is otherwise black, and whether it tells it as unread."""
+    area = np.zeros((NEWEST + ROWS + 1, WIDTH, 3), np.uint8)
+    area[NEWEST:NEWEST + ROWS] = pixels
+    with extend._reading_as(browser, letters):
+        found = OWN_READ(GainLines(), area)
+    return [found["gain_lines"].value[0], 0 in found["gain_unread"].value]
+
+
+def minimap_in(pixels: np.ndarray, browser: bool, letters: str) -> dict[str, Any]:
+    """Everything that is read of the minimap in a picture."""
+    found = OWN_ANALYSE(pixels, [minimap.EXTENSION], browser=browser, font_set=letters)
+    return {name: {"value": reading.value, "reason": reading.reason} for name, reading in found.items()}
+
+
+def gains_place(pixels: np.ndarray, x: int, y: int) -> list[list[int]]:
+    """Where the messages can be in a picture of which only parts were sent, when they were found at (x, y)."""
+    return [[int(place.x), int(place.y)] for place in gain_messages.GainMessages()._in_a_part(pixels, extend.PanelPlace(x, y))]
+
+
+def alike(one: Arguments, other: Arguments, letters: str) -> bool:
+    with extend._reading_as(False, letters):
+        return OWN_ALIKE(GainLine("item", 1, **one), GainLine("item", 1, **other))
+
+
+def constant(name: str) -> list[float | str]:
+    import answer_functions
+
+    module, name = name.split(":")
+    return list(answer_functions._parts(getattr({"gain_messages": gain_messages, "minimap": minimap}[module], name)))
+
+
+ASKED: dict[str, Callable[..., Any]] = {
+    "gain_line": gain_line, "minimap": minimap_in, "gains_place": gains_place, "alike": alike, "constant": constant,
+    "item_name": lambda text, category: OWN_NAME(text, category),
+}
+CONSTANTS = {
+    "gain_messages": ("LINES PITCH WIDTH COLOURS FAINTEST FRESH SLACK BROWSER_SLACK BLUE_GAP DARKER SHADOW FOR_ANOTHER BRIGHTER MOST_LIT NO_SHADOW SHORT MOST_THERE FAINT "
+                      "SHARP MOST_ITEMS LEAD EXTRA BEGINS CLEARLY_ABSENT PAD"),
+    "minimap": ("REACH TOP MINUS PLUS BLUE GREY BAR_TEXT BAR_END BAR_BELOW DARK BAR COLON_GAP BAR_START AFTER_COLON LINES LINE_ROWS ICON ICON_EDGE NO_ICON BARE RIGHT FIRST "
+                "SHADOW INK MOST N_WORLD WORLD_ROUGH EMPTY_BAR N_DARK N_INK SURE EDGE BORDER BORDER_TOP BAR_BOTTOM CORNER_LEFT IN_THE_CORNER N_FRAME"),
+}
+
+
+# What the tests ask.
+
+# What some tests put something else in the place of. What they ask then is left out, since Rust has only the true ones.
+PARTS = [(owner, name, getattr(owner, name)) for owner, names in (
+    (items, "known _index identify names"), (minimap, "title_font font state _titled"),
+    (gain_messages, "_in_range _doubtful _item_by_shadow _item_drawn font _phrase _item")) for name in names.split()]
+
+
+@dataclass
+class Notes:
+    """A plugin of pytest that notes each question to a reader, once, with the first test that asked it."""
+
+    test: str = ""
+    cases: dict[bytes, Case] = field(default_factory=dict)
+
+    def pytest_runtest_setup(self, item: Any) -> None:
+        self.test = f"{item.module.__name__}.{item.originalname}"
+
+    def note(self, function: str, **arguments: Any) -> None:
+        if any(getattr(owner, name) is not own for owner, name, own in PARTS):
+            return
+        known = hashlib.sha256(function.encode())
+        for value in arguments.values():
+            known.update(repr(value.shape).encode() + value.tobytes() if isinstance(value, np.ndarray) else repr(value).encode())
+        self.cases.setdefault(known.digest(), (self.test, function, arguments))
+
+
+def asked_by_tests() -> list[Case]:
+    """Every question that the tests ask the readers, in the order of the tests."""
+    import pytest
+
+    notes = Notes()
+
+    def read(reader: GainLines, area: np.ndarray) -> Any:
+        if area.dtype == np.uint8 and area.shape == (NEWEST + ROWS + 1, WIDTH, 3):
+            for top in range(NEWEST, -1, -PITCH):
+                notes.note("gain_line", pixels=area[top:top + ROWS].copy(), browser=extend.from_browser(), letters=extend.font_set())
+        return OWN_READ(reader, area)
+
+    def analyse(pixels: np.ndarray, extensions: Any, *rest: Any, browser: bool = False, font_set: str | None = None, **more: Any) -> Any:
+        if minimap.EXTENSION in extensions and max(pixels.shape) <= 1000:
+            notes.note("minimap", pixels=pixels.copy(), browser=bool(browser), letters=font_set or extend.font_set())
+        return OWN_ANALYSE(pixels, extensions, *rest, browser=browser, **({} if font_set is None else {"font_set": font_set}), **more)
+
+    def same(one: GainLine, other: GainLine) -> bool:
+        notes.note("alike", one={"item": one.item, "category": one.category}, other={"item": other.item, "category": other.category}, letters=extend.font_set())
+        return OWN_ALIKE(one, other)
+
+    def name(text: str, category: str | None) -> str | None:
+        notes.note("item_name", text=text, category=category)
+        return OWN_NAME(text, category)
+
+    def put(*functions: Any) -> None:
+        GainLines.read, analysis.analyse, gain_messages.alike, gain_messages.item_name = functions  # type: ignore[method-assign]
+
+    put(read, analyse, same, name)
+    try:
+        files = [str(ROOT / "tests" / f"{one}.py") for one in TESTS]
+        done = pytest.main(["-q", "-n", "0", "-m", "not owner_data and not timing", *files], plugins=[notes])
+    finally:
+        put(OWN_READ, OWN_ANALYSE, OWN_ALIKE, OWN_NAME)
+    if done != 0:
+        raise SystemExit("the tests did not pass, so their cases are not taken")
+    return list(notes.cases.values())
+
+
+# The book.
+
+def line(case: str, function: str, arguments: Arguments) -> str:
+    shown = {name: packed(value) if isinstance(value, np.ndarray) else answers.written(value) for name, value in arguments.items()}
+    return answers.line({"function": function, "case": case, "arguments": shown, "answer": answers.written(ASKED[function](**arguments))})
+
+
+def chosen(cases: Iterable[Case]) -> Iterator[Case]:
+    """OF_EACH cases of each test with each kind of answer, such as read and not read."""
+    taken: Counter[tuple[Any, ...]] = Counter()
+    for test, function, arguments in cases:
+        answer = ASKED[function](**arguments)
+        kind = (answer[0] is None, answer[1]) if function == "gain_line" else answer["map"]["reason"] if function == "minimap" else answer in (None, False)
+        place, pixels = (test, function, kind, arguments.get("browser")), arguments.get("pixels")
+        if taken[place] < OF_EACH and (pixels is None or len(json.dumps(packed(pixels))) <= ROOM):
+            taken[place] += 1
+            yield test, function, arguments
+
+
+def more() -> Iterator[Case]:
+    """The cases that no test has."""
+    for module, names in CONSTANTS.items():
+        for name in names.split():
+            yield f"{module} {name}", "constant", {"name": f"{module}:{name}"}
+    for height, width, left in ((90, 160, 0), (90, 160, 20), (90, 160, 8), (90, 160, 5), (100, 160, 12), (117, 180, 0), (80, 107, 0), (60, 200, 60), (60, 200, 47)):
+        for value in (12, 13):
+            pixels = np.full((height, width, 3), value, np.uint8)
+            pixels[:, left:width - left] = 90
+            yield f"{width} x {height}, bars of {left} columns, {value} bright", "gains_place", {"pixels": pixels, "x": 700, "y": 30}
+
+
+# Odd pictures: made from a number, and changed in a few places so that something lies near a limit. A larger number of them was compared once, and those that
+# notice a fault planted in Rust which no other case notices are in the book (`ODD`).
+
+NEAR = (-17, -16, -13, -12, -9, -8, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 8, 9, 12, 13, 16, 17)  # how far a colour is moved: around the limits of the readers
+
+
+def _ground(random: np.random.Generator, height: int, width: int) -> np.ndarray:
+    """What is behind a line: dark, grey or bright, of one colour, of two side by side, or of soft patches."""
+    level = lambda: int(random.choice([8, 8, 8, 30, 120, 150, 200, 222, 235, int(random.integers(0, 256))]))  # noqa: E731
+    pixels = np.full((height, width, 3), level(), np.uint8)
+    kind = random.integers(0, 10)
+    if kind < 3:
+        pixels[:, :int(random.integers(1, width))] = level()
+    elif kind == 3:
+        pixels[:] = random.integers(0, 256, 3)
+    elif kind == 4:
+        patches = random.integers(222, 247, (height // 6 + 1, width // 12 + 1)).repeat(6, 0).repeat(12, 1)[:height, :width]
+        pixels[:] = patches[..., None]
+    elif kind == 5:
+        pixels[::int(random.integers(2, 6))] = level()
+    return pixels
+
+
+def _name(random: np.random.Generator) -> tuple[str, str]:
+    """A name of the tables, whole or shortened, sometimes with a wrong letter, and its category."""
+    category = str(random.choice(["Equip", "Use", "Setup", "Etc", "Cash"]))
+    names = items.names(category) or items.names("Use")
+    name = names[int(random.integers(len(names)))]
+    if random.random() < 0.35 and len(name) > 8:
+        name = name[:int(random.integers(3, len(name)))].rstrip() + "..."
+    if random.random() < 0.12:
+        at = int(random.integers(len(name)))
+        name = name[:at] + str(random.choice(list("ailtnhC83.,"))) + name[at + 1:]
+    if random.random() < 0.08:
+        name = name.split(" ", 1)[-1]
+    return gain_messages._letters(name), category
+
+
+def odd_line(random: np.random.Generator) -> Arguments:
+    """A line of the messages."""
+    letters, browser = str(random.choice(["crossover", "windows"])), bool(random.random() < 0.45)
+    with extend._reading_as(browser, letters):
+        font = gain_messages.font()
+        if random.random() < 0.4:
+            digits = int(random.integers(1, 8))
+            text = str(random.choice(list(gain_messages.PHRASES.values()))) + "".join(random.choice(list("0123388956"), digits)) + ")"
+        else:
+            name, category = _name(random)
+            count = int(random.choice([1, 1, 3, 8, 12, 99, 100, 380, 999, 1000, int(random.integers(1, 1000))]))
+            text = f"{name} x{count} earned. ({category})"
+        if random.random() < 0.05:
+            text = "Your pet earned a reward. (Etc)"
+        if not font.can_draw(text):
+            text = "Orange Potion x3 earned. (Use)"
+        colour = np.array(random.choice([(32, 255, 255), (255, 255, 255)]))
+        strength = float(random.choice([1.0, 0.95, 0.9, 0.85, 0.84, 0.75, 0.7, 0.6, 0.5, 0.46, 0.45, 0.44, random.uniform(0.4, 1)]))
+        wide = max(WIDTH, font.advance(text))
+        drawn = lambda text: font.draw(text, width=wide, start=wide - font.advance(text))[:, wide - WIDTH:]  # noqa: E731
+        ink = drawn(text)
+        pixels = _ground(random, ROWS, WIDTH).astype(float)
+        if random.random() < 0.15:
+            pixels[:, WIDTH - int(random.integers(3, 60)):] = random.choice([150, 200, 230, 255])
+        shadow = gain_messages._shadow(ink)
+        pixels[shadow] *= 1 - strength
+        pixels[ink] = colour * strength + pixels[ink] * (1 - strength)
+        if random.random() < 0.2:  # light behind a letter makes it another
+            places = [(at, other) for at, letter in enumerate(text) for other, _ in font.lit_from(letter)]
+            if places:
+                at, smaller = places[int(random.integers(len(places)))]
+                true = drawn(text[:at] + smaller + text[at + 1:])
+                cast = shadow & ~gain_messages._shadow(true)
+                pixels[cast & ~true] = random.choice([30, 60, 100, 130, 160, 200])
+        inside, beside = np.argwhere(ink), np.argwhere(shadow | ink)
+        for _ in range(int(random.choice([0, 0, 1, 2, 3, 5, 8]))):
+            row, column = (inside if random.random() < 0.6 else beside)[int(random.integers(len(inside)))]
+            how = random.integers(0, 5)
+            if how == 0:
+                pixels[row, column] = random.choice([3, 8, 60, 120, 200, 235, 255])
+            elif how == 1:
+                pixels[row, column] += random.choice(NEAR)
+            elif how == 2:
+                pixels[row, column, int(random.integers(3))] += random.choice((-60, -20, *NEAR, 20, 60))
+            elif how == 3 and column > 0:
+                pixels[row, column - 1] = random.choice([200, 230, 255])
+            else:
+                pixels[row] = np.where(ink[row][:, None], pixels[row] + random.choice(NEAR), pixels[row])
+        if random.random() < 0.12:
+            left = int(random.integers(0, WIDTH - 10))
+            through = float(random.choice([0.0, 0.25, 0.3]))
+            end = left if random.random() < 0.5 else 0
+            part = slice(end, left + int(random.integers(1, 12)) if end else left)
+            pixels[:, part] = pixels[:, part] * through + np.array((70, 35, 25)) * (1 - through)
+    return {"pixels": np.clip(np.round(pixels), 0, 255).astype(np.uint8), "browser": browser, "letters": letters}
+
+
+def _frames() -> list[np.ndarray]:
+    """Two open minimaps' frames, of real pictures, with everything grey but the button, its neighbours and the frame's right end."""
+    from leafpeek.frames import pictures
+
+    found = []
+    for name in ("free-market-1.png", "free-market-1-compact.png", "perion-dungeon-entrance.png"):
+        piece = pictures.read(str(ROOT / "tests" / "fixtures" / "minimap-frame" / name)).copy()
+        (x, y), = minimap._world().places(piece)
+        piece[y + 14:-11, :x + 36] = 90
+        piece[:y + 14, :x - 27] = 90
+        found.append(piece)
+    return found
+
+
+def odd_minimap(random: np.random.Generator) -> Arguments:
+    """A picture with the minimap."""
+    import test_minimap as drawing
+
+    from leafpeek.tables import maps
+
+    letters, browser = str(random.choice(["crossover", "windows"])), bool(random.random() < 0.4)
+    with extend._reading_as(browser, letters):
+        table = maps.table()
+        title_letters = minimap.title_font().letters
+        short = [one for one in table if len(one.street + one.name) < 32]
+        kind = int(random.integers(0, 10))
+        if kind < 5:
+            short = [one for one in short if drawing.drawable(title_letters, one.street + one.name)]
+        else:
+            short = [one for one in short if drawing.drawable(set(gain_messages.font().glyphs) | {"I"}, one.street + ": " + one.name)]
+        one = short[int(random.integers(len(short)))]
+        street, name = drawing.straight(one.street), drawing.straight(one.name)
+        if kind < 3:
+            gaps = (int(random.choice([2, 2, 2, 1, 3, 4])), int(random.choice([5, 5, 5, 3, 4, 6, 7])))
+            pixels = drawing.full(street, name, int(random.choice([153, 153, 120, 200, 228, 229, 230, 231])), gaps)
+        elif kind < 5:
+            pixels = drawing.without_icon(street, name)
+        elif kind < 9:
+            pixels = drawing.bar(street, name, plus=random.choice([minimap.GREY, minimap.BLUE]), colon_gap=int(random.choice([0, 1, 2, 3, 4, 5, 7, 8])))
+        else:
+            frames = _frames()
+            pixels = frames[int(random.integers(len(frames)))]
+        found = minimap._world().places(pixels)
+        x, y = found[0]
+        if kind < 9:
+            pixels = pixels[:80, :x + 45].copy()
+        if browser or random.random() < 0.3:
+            pixels[(pixels == 153).all(-1)] = (204, 187, 153)
+        if random.random() < 0.15:
+            pixels[:int(random.choice([20, 23, 28]))] //= 2
+        if browser and random.random() < 0.7:  # each colour a little off, as a browser's are
+            colours, which = np.unique(pixels.reshape(-1, 3), axis=0, return_inverse=True)
+            most = int(random.choice([1, 2, 3, 4, 5]))
+            moved = colours.astype(int) + (random.integers(-most, most + 1, (len(colours), 1)) if random.random() < 0.6 else random.integers(-most, most + 1, colours.shape))
+            pixels = np.clip(moved, 0, 255).astype(np.uint8)[which.reshape(-1)].reshape(pixels.shape)
+        for _ in range(int(random.choice([0, 1, 1, 2, 3]))):
+            how, height, width = random.integers(0, 7), *pixels.shape[:2]
+            row, column = int(random.integers(height)), int(random.integers(width))
+            if how < 2:  # beside the button, where its state and the bar's end are
+                row, column = min(height - 1, y + int(random.integers(0, 16))), max(0, min(width - 1, x + int(random.integers(-40, 40))))
+            elif how == 2:
+                row, column = min(height - 1, y + int(random.integers(18, 57))), int(random.integers(0, 60))
+            elif how == 3:
+                column = min(width - 1, x + int(random.integers(26, 41)))
+            if random.random() < 0.6:
+                pixels[row, column] = np.clip(pixels[row, column].astype(int) + (random.choice(NEAR) if random.random() < 0.6 else random.choice(NEAR, 3)), 0, 255)
+            else:
+                down, across = random.integers(1, (40, 14))
+                cover = random.choice([0, 29, 30, 40, 67, 68, 120, 153, 215, 218, 220, 221, 222, 255])
+                pixels[row:row + down, column:column + across] = pixels[row, column] if random.random() < 0.3 else cover
+        if random.random() < 0.12:
+            side = random.integers(0, 4)
+            if side == 0:
+                pixels = pixels[:y + int(random.choice([10, 11, 13, 14, 15, 18, 40, 50, 55, 56, 57]))]
+            elif side == 1:
+                pixels = pixels[:, :x + int(random.choice([34, 36, 38, 39, 40, 41]))]
+            elif side == 2:
+                pixels = pixels[:, max(0, x - int(random.choice([0, 12, 13, 24, 25, 26, 28, 29, 30, 40]))):]
+            else:
+                pixels = pixels[int(random.integers(0, y + 1)):]
+    return {"pixels": np.ascontiguousarray(pixels), "browser": browser, "letters": letters}
+
+
+def odd_names(random: np.random.Generator) -> Arguments:
+    """Two lines of items that can be of one message."""
+    (one, category), letters = _name(random), str(random.choice(["crossover", "windows"]))
+    with extend._reading_as(False, letters):
+        other = one
+        at = int(random.integers(len(one)))
+        smaller = [part for part, _ in gain_messages.font().lit_from(one[at])]
+        for _ in range(int(random.integers(1, 3))):
+            how = random.integers(0, 4)
+            if how == 0 and smaller:
+                other = one[:at] + str(random.choice(smaller)) + one[at + 1:]
+            elif how == 1:
+                other = other[:int(random.integers(1, len(other) + 1))].rstrip() + "..."
+            elif how == 2:
+                other = _name(random)[0]
+    return {"one": {"item": one, "category": category}, "other": {"item": other, "category": str(random.choice([category, category, "Etc", "Equlp"]))}, "letters": letters}
+
+
+def odd(seed: int) -> Case:
+    """The odd case of this number: half of them lines, and most others minimaps."""
+    random, kind = np.random.default_rng(seed), seed % 10
+    function, made = ("gain_line", odd_line) if kind < 5 else ("minimap", odd_minimap) if kind < 9 else ("alike", odd_names)
+    return f"odd {seed}", function, made(random)
+
+
+ODD: tuple[int, ...] = ()
+
+
+def book() -> Iterator[str]:
+    yield answers.head("functions")
+    yield from (line(*one) for one in more())
+    yield from (line(*one) for one in chosen(asked_by_tests()))
+    yield from (line(*odd(seed)) for seed in ODD)
+
+
+def every() -> Iterator[str]:
+    yield answers.head("functions")
+    yield from (line(*one) for one in asked_by_tests())
+
+
+def _odd_line(seed: int) -> str:
+    return line(*odd(seed))
+
+
+def odd_ones(count: int) -> Iterator[str]:
+    from concurrent.futures import ProcessPoolExecutor
+
+    yield answers.head("functions")
+    with ProcessPoolExecutor(14) as workers:
+        yield from workers.map(_odd_line, range(count), chunksize=64)
+
+
+def check() -> bool:
+    """Whether Python gives the book's answers here."""
+    lines, differ = BOOK.read_text(encoding="utf-8").splitlines()[1:], 0
+    for one in map(json.loads, lines):
+        arguments = {name: unpacked(value) if name == "pixels" else value for name, value in one["arguments"].items()}
+        differ += answers.written(ASKED[one["function"]](**arguments)) != one["answer"]
+    return answers.told("messages.jsonl", len(lines), differ)
+
+
+# Recorded pictures.
+
+EXTENSIONS = (status_bar.EXTENSION, gain_messages.EXTENSION, minimap.EXTENSION)
+
+
+def recorded(job: answers.Job) -> str | None:
+    """`answers.answer` for the panels of this book. It sets them itself, since it runs in a process of its own."""
+    answers.EXTENSIONS = EXTENSIONS
+    return answers.answer(job)
+
+
+def kept() -> None:
+    from concurrent.futures import ProcessPoolExecutor
+
+    from compare_reader import kept_pictures
+
+    from leafpeek.frames import data
+
+    folder = data.leafpeek_folder()
+    jobs = dict.fromkeys((str(folder), path.relative_to(folder).as_posix(), one.browser, answers.LETTERS[computer]) for one in kept_pictures(folder) for path, computer in one.pictures)
+    head = answers.line({**json.loads(answers.head("analyse")), "panels": [panel.name for one in EXTENSIONS for panel in one.panels]})
+    with ProcessPoolExecutor(answers.WORKERS) as workers:
+        found = (one for one in workers.map(recorded, jobs, chunksize=8) if one is not None)
+        count = answers.write(folder / "rust-books" / "messages-kept.jsonl", (part for lines in ([head], found) for part in lines))
+    print(f"kept: {count} answers from {len(jobs)} pictures")
+
+
+def main() -> int:
+    asked = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    asked.add_argument("what", choices=("write", "all", "odd", "kept", "check"))
+    asked.add_argument("file", nargs="?", type=Path)
+    asked.add_argument("count", nargs="?", type=int, default=20_000)
+    given, start, fine = asked.parse_args(), time.monotonic(), True
+    if given.what == "write":
+        print(f"messages: {answers.write(BOOK, book())} answers, {BOOK.stat().st_size / 1e6:.1f} MB")
+    elif given.what in ("all", "odd"):
+        if given.file is None:
+            asked.error(f"{given.what} needs a file to write to")
+        print(f"{given.what}: {answers.write(given.file, every() if given.what == 'all' else odd_ones(given.count))} answers")
+    elif given.what == "kept":
+        kept()
+    else:
+        fine = check()
+    print(f"{time.monotonic() - start:.0f} s")
+    return 0 if fine else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
