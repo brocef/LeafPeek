@@ -1,0 +1,76 @@
+//! The files that LeafPeek writes and reads while it runs: settings, logs, sessions, learned items. On a computer they lie on the disk. In a page of a browser there is
+//! none, so there they lie in memory, and the page keeps them from one visit to the next (`web/library/src/reader/keeping.ts`). Whoever writes a file is handed a
+//! `Files` and does not know which of the two it is.
+//!
+//! A file that must never be there in part is written beside its place and then takes the place of the old one: `write`, then `replace`, then `remove` where that failed, as
+//! Python does it. Who reads a file that another program can hold for a moment (Windows) goes through `host::held`, which tries again.
+
+mod disk;
+mod memory;
+mod words;
+
+pub use disk::Disk;
+pub use memory::{Found, Memory};
+pub use words::{as_text, kind, reason, said};
+
+use std::fmt::Debug;
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// What is at a path.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct About {
+    pub folder: bool,
+    /// In bytes; for a folder it says nothing.
+    pub size: u64,
+    /// When it was last written, in milliseconds since 1970.
+    pub changed: f64,
+}
+
+/// Each method does what the call of Python beside it does, and fails as that one does. `said` and `reason` give Python's words for an error.
+pub trait Files: Debug + Send + Sync {
+    /// `path.read_bytes()`
+    fn read(&self, path: &Path) -> io::Result<Vec<u8>>;
+    /// `path.write_bytes(data)`: makes the file, or writes it anew. When it fails, a part can have been written.
+    fn write(&self, path: &Path, data: &[u8]) -> io::Result<()>;
+    /// Makes a file that must not be there yet, which only its owner may read and write: `os.open(path, O_WRONLY | O_CREAT | O_EXCL, 0o600)`.
+    fn write_new_private(&self, path: &Path, data: &[u8]) -> io::Result<()>;
+    /// Writes at the end of the file, in one call of the system, and makes the file when there is none: `os.open(path, O_WRONLY | O_APPEND | O_CREAT)`.
+    fn append(&self, path: &Path, data: &[u8]) -> io::Result<()>;
+    /// Adds a line, which has its own end. Where the last one is only half there, since the computer stopped, it begins on a line of its own. When not all of it can
+    /// be written, the file gets its old length back and the error is "the disk is full". As the Progression Tracker writes `sessions.jsonl`.
+    fn append_line(&self, path: &Path, line: &[u8]) -> io::Result<()>;
+    /// `os.replace(from, to)`: in one step, and a file that was at `to` is gone.
+    fn replace(&self, from: &Path, to: &Path) -> io::Result<()>;
+    /// `leafpeek.plugin._move`: gives a file another name, and never takes the place of one that is there (`AlreadyExists`).
+    fn move_new(&self, from: &Path, to: &Path) -> io::Result<()>;
+    /// `path.unlink()`
+    fn remove(&self, path: &Path) -> io::Result<()>;
+    /// `path.mkdir(parents=True, exist_ok=True)`
+    fn make_folders(&self, path: &Path) -> io::Result<()>;
+    /// `os.mkdir(path)`: it must not be there yet.
+    fn make_folder(&self, path: &Path) -> io::Result<()>;
+    /// `path.rmdir()`: only an empty one.
+    fn remove_folder(&self, path: &Path) -> io::Result<()>;
+    /// `shutil.rmtree(path)`
+    fn remove_all(&self, path: &Path) -> io::Result<()>;
+    /// `sorted(path.iterdir())`
+    fn list(&self, path: &Path) -> io::Result<Vec<PathBuf>>;
+    /// `path.stat()`
+    fn about(&self, path: &Path) -> io::Result<About>;
+
+    /// `path.exists()`. What cannot be found out counts as not there.
+    fn exists(&self, path: &Path) -> bool {
+        self.about(path).is_ok()
+    }
+
+    /// `path.is_dir()`
+    fn is_folder(&self, path: &Path) -> bool {
+        self.about(path).is_ok_and(|about| about.folder)
+    }
+
+    /// `path.is_file()`
+    fn is_file(&self, path: &Path) -> bool {
+        self.about(path).is_ok_and(|about| !about.folder)
+    }
+}
