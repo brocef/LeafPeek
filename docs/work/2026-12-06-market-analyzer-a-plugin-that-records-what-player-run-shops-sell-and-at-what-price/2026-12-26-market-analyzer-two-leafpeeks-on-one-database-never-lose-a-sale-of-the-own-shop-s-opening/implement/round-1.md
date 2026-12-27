@@ -4,7 +4,7 @@ Branch `store-two-writers`, in the worktree `.claude/worktrees/store-two-writers
 
 ## Done
 
-1. **Tests first:** `tests/test_market_two_writers.py`, 100 tests. With the code before, 36 of them fail.
+1. **The fault first,** by a script that plays all orders (below). Then the code, then `tests/test_market_two_writers.py`, 100 tests: run against the code before, 36 of them fail.
 2. **The table `counted`** in `store.py`, and `Store._shared` in place of `_not_counted_yet`, as the spec says.
 3. **Records:** `docs/design.md` (the own shop's opening), the capability `plugins/market-analyzer`, the release note.
 
