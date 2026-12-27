@@ -18,13 +18,17 @@ engine = { workspace = true, optional = true }
 system = { workspace = true, optional = true }
 tracker = { workspace = true, optional = true }
 helpers = { workspace = true, optional = true }
-market = { workspace = true, optional = true, features = ["proof"] }
+host = { workspace = true, optional = true }
+market = { workspace = true, optional = true }
+telling = { workspace = true, optional = true }
 serde_json.workspace = true
 miniz_oxide = { workspace = true, optional = true }
 
 [features]
+# What a web page gets: LeafPeek's host with its plugins, called step by step by the page's worker (src/page.rs).
+page = ["dep:files", "dep:host", "dep:market", "dep:plugin", "dep:telling", "dep:tracker"]
 # The single functions, for the comparison with Python's books. Never in what is given out.
-proof = ["dep:miniz_oxide", "dep:tracker", "dep:engine", "dep:helpers", "dep:files", "dep:plugin", "dep:system"]
+proof = ["dep:miniz_oxide", "dep:tracker", "dep:engine", "dep:helpers", "dep:market", "market/proof", "dep:files", "dep:plugin", "dep:system"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]

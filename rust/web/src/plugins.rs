@@ -3,13 +3,14 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use files::{Files, Memory};
 use host::driven::Speaks;
 use host::given::Log;
 use host::plugins::{Manifest, find};
-use plugin::Around;
+use plugin::{Around, Runner};
 use types::Json;
 
 /// Each plugin's folder with its plugin.yaml, which Python and Rust share.
@@ -35,7 +36,7 @@ trait Answers {
     fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String>;
 }
 
-impl<P: plugin::Plugin> Answers for plugin::Runner<P> {
+impl<P: plugin::Plugin> Answers for Runner<P> {
     fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String> {
         Self::receive(self, message)
     }
@@ -80,4 +81,16 @@ fn kept(plugin: Box<dyn Answers>) -> Box<dyn Speaks> {
         running.plugins.insert(running.last, plugin);
         running.last
     })))
+}
+
+/// Starts the plugin of this manifest. `date` is the time now with its zone, to the second. None for one that is not in this program.
+pub fn made(name: &str, around: Around, date: &Arc<dyn Fn() -> String + Send + Sync>, clock: &Arc<dyn Fn() -> f64 + Send + Sync>) -> Option<Box<dyn Speaks>> {
+    Some(match name {
+        "market_analyzer" => {
+            let clock = clock.clone();
+            kept(Box::new(Runner::new(market::analyzer::Analyzer::new(Rc::new(move || clock())), around)))
+        }
+        "progression_tracker" => kept(Box::new(Runner::new(tracker::Progression::new(tracker::Outside { date: date.clone(), web_page: true }), around))),
+        _ => return None,
+    })
 }
