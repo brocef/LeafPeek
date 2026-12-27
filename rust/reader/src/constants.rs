@@ -130,6 +130,8 @@ pub fn constant(name: &str) -> Option<Vec<Part>> {
         crate::shop_rows::constants(),
         crate::slots::constants(),
         crate::pointer::constants(),
+        crate::gain_messages::constants(),
+        crate::minimap::constants(),
         crate::names::constants(),
         crate::tables::item_pictures::constants(),
         crate::tables::items::constants(),

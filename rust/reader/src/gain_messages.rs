@@ -16,7 +16,7 @@ use types::{GainKind, GainLine, Reading, Value};
 
 use crate::line_ink::{self as ink, Column, FULL, Ink};
 use crate::names::{FONT, ROWS, item_name_among, known_in, known_readings_among};
-use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader};
+use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
 use crate::scale::Source;
 use crate::status_bar;
 use crate::tables::{items, straight};
@@ -27,8 +27,7 @@ use line::{COLOURS, Line, Range, WIDTH, faintest};
 const LINES: usize = 6;
 const PITCH: usize = 14;
 /// What each kind of line says before its number.
-const PHRASES: [(GainKind, &str); 3] =
-    [(GainKind::Exp, "You received EXP (+"), (GainKind::PartyExp, "Bonus EXP for PARTY (+"), (GainKind::Mesos, "You have gained mesos (+")];
+const PHRASES: [(GainKind, &str); 3] = [(GainKind::Exp, "You received EXP (+"), (GainKind::PartyExp, "Bonus EXP for PARTY (+"), (GainKind::Mesos, "You have gained mesos (+")];
 /// Weaker lines are not read.
 const FAINTEST: f64 = 0.45;
 /// A line this strong, ending in a bracket, should have been read: it is told as unread.
@@ -54,14 +53,17 @@ impl Panel for GainMessages {
     fn readers(&self) -> &'static [&'static dyn Reader] {
         &[&GainLines]
     }
-}
 
-/// Where the messages can be when only parts of the picture were sent: one place for each column where the game's picture can end, since a column can be black
-/// there because it was not sent. `found` is what `locate` said. Follows `GainMessages._in_a_part`.
-pub fn in_a_part(whole: View, found: PanelPlace) -> Vec<PanelPlace> {
-    let (width, taken) = (whole.width() as i64, right_edge(whole));
-    let ends = ends_before_bars(whole.height(), whole.width()).into_iter().chain([width]);
-    ends.map(|end| PanelPlace { x: found.x - taken + end, ..found }).collect()
+    fn values(&self) -> &'static [ValueDefinition] {
+        const { &[ValueDefinition::quiet("gain_lines"), ValueDefinition::quiet("gain_unread")] }
+    }
+
+    /// One place for each column where the game's picture can end: in a part, a column can be black because it was not sent.
+    fn in_a_part(&self, context: &Context, found: PanelPlace) -> Vec<PanelPlace> {
+        let (width, taken) = (context.whole.width() as i64, right_edge(context.whole));
+        let ends = ends_before_bars(context.whole.height(), context.whole.width()).into_iter().chain([width]);
+        ends.map(|end| PanelPlace { x: found.x - taken + end, ..found }).collect()
+    }
 }
 
 /// Where the game's picture can end when it is narrower than the screen. The game's resolutions are 4:3, 16:10 and 16:9. Follows `_ends_before_bars`.
@@ -103,8 +105,7 @@ fn whole_line(text: &str, letters: LetterSet) -> Result<Ink, Fault> {
 }
 
 /// The bracket that every line ends with; None when the letters have none.
-static BRACKET: PerSet<Result<Option<Ink>, Fault>> =
-    PerSet::new(|letters| if FONT.of(letters).can_draw(")") { whole_line(")", letters).map(Some) } else { Ok(None) });
+static BRACKET: PerSet<Result<Option<Ink>, Fault>> = PerSet::new(|letters| if FONT.of(letters).can_draw(")") { whole_line(")", letters).map(Some) } else { Ok(None) });
 
 fn bracket(letters: LetterSet) -> Result<Option<&'static Ink>, Fault> {
     made(BRACKET.of(letters)).map(Option::as_ref)
@@ -574,9 +575,7 @@ impl Reader for GainLines {
 /// For the comparison with Python only (`constants.rs`).
 pub fn constants() -> Vec<crate::constants::Constant> {
     mod own {
-        use super::super::{
-            BRIGHTER, DARKER, FAINT, FAINTEST, FOR_ANOTHER, FRESH, LINES, MOST_LIT, MOST_THERE, NO_SHADOW, PITCH, SHADOW, SHARP, SHORT,
-        };
+        use super::{BRIGHTER, DARKER, FAINT, FAINTEST, FOR_ANOTHER, FRESH, LINES, MOST_LIT, MOST_THERE, NO_SHADOW, PITCH, SHADOW, SHARP, SHORT};
         crate::constants::constants! {
             "gain_messages:LINES" => LINES,
             "gain_messages:PITCH" => PITCH,

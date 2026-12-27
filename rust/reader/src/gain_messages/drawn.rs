@@ -235,7 +235,7 @@ fn the_one(named: &[Drawing], category: Category) -> Option<&Drawing> {
 /// The columns where a name can begin: something letter-like there or in the next two columns, and nothing in the eight before.
 fn begins(lit: &Lit) -> Vec<bool> {
     let lettered = |columns: std::ops::Range<usize>| lit.letter.get(columns.start..columns.end.min(WIDTH)).is_some_and(ink::any);
-    (0..=WIDTH).map(|column| column >= FREE && column < WIDTH && !lettered(column - FREE..column) && lettered(column..column + BEGINS)).collect()
+    (0..=WIDTH).map(|column| (FREE..WIDTH).contains(&column) && !lettered(column - FREE..column) && lettered(column..column + BEGINS)).collect()
 }
 
 /// An item line in a browser's picture: the ending " earned. (Category)", then the count that differs least, then the category's names, whole or shortened,

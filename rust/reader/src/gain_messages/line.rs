@@ -58,7 +58,9 @@ impl Line {
             .0
             .iter()
             .zip(next)
-            .map(|(column, next)| column.iter().zip(next.iter().skip(1)).enumerate().fold(0, |bits, (row, (one, other))| bits | u16::from(light(*one) - light(*other) >= least) << row))
+            .map(|(column, next)| {
+                column.iter().zip(next.iter().skip(1)).enumerate().fold(0, |bits, (row, (one, other))| bits | u16::from(light(*one) - light(*other) >= least) << row)
+            })
             .collect();
         ink.resize(self.0.len(), 0);
         ink

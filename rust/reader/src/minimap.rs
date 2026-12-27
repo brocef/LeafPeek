@@ -27,7 +27,7 @@ use types::{Reading, Value};
 use crate::kept;
 use crate::line_ink::{self as ink, Column};
 use crate::names::{FONT, ROWS};
-use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader};
+use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
 use crate::tables::{maps, straight, templates};
 
 use frame::EDGE;
@@ -142,6 +142,11 @@ impl Panel for Minimap {
 
     fn readers(&self) -> &'static [&'static dyn Reader] {
         &[&MinimapReader]
+    }
+
+    /// The edges make no events: plugins find them in the state, but are not told when they change.
+    fn values(&self) -> &'static [ValueDefinition] {
+        const { &[ValueDefinition::quiet("minimap_edge"), ValueDefinition::quiet("minimap_bottom")] }
     }
 }
 

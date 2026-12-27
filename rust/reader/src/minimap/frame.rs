@@ -48,28 +48,12 @@ const fn colour(letter: u8) -> Option<[u8; 3]> {
 type Drawing = &'static [&'static [u8; 12]];
 
 const CORNERS: [(State, Drawing); 2] = [
-    (
-        State::Full,
-        &[b"eeeeeeeeeeew", b"bbbbbbbbbbew", b"ccccccccdeew", b"bbbbbbbbbeww", b"aaaaaaaeeeww", b"eeeeeeeewww.", b"wwwwwwwwwww.", b"wwwwwwwww..."],
-    ),
-    (
-        State::Compact,
-        &[b"eeeeeeeeeeew", b"bbbbbbbbbbew", b"ccccccccdeew", b"bbbbbbbbbegw", b"aaaaaaaeeeww", b"eeeeeeeeggw.", b"ggggggggwww.", b"wwwwwwwww..."],
-    ),
+    (State::Full, &[b"eeeeeeeeeeew", b"bbbbbbbbbbew", b"ccccccccdeew", b"bbbbbbbbbeww", b"aaaaaaaeeeww", b"eeeeeeeewww.", b"wwwwwwwwwww.", b"wwwwwwwww..."]),
+    (State::Compact, &[b"eeeeeeeeeeew", b"bbbbbbbbbbew", b"ccccccccdeew", b"bbbbbbbbbegw", b"aaaaaaaeeeww", b"eeeeeeeeggw.", b"ggggggggwww.", b"wwwwwwwww..."]),
 ];
 /// The bar's right border and lower right corner, from the row BORDER_TOP to its last, in the corner's columns.
-const BAR_FRAME: Drawing = &[
-    b".......hlhk.",
-    b".......hlhk.",
-    b".......hlhk.",
-    b".......hlhk.",
-    b".......hlhk.",
-    b".......hlhk.",
-    b".......lhhk.",
-    b"lllllllhhk..",
-    b"hhhhhhhhkk..",
-    b"kkkkkkkk....",
-];
+const BAR_FRAME: Drawing =
+    &[b".......hlhk.", b".......hlhk.", b".......hlhk.", b".......hlhk.", b".......hlhk.", b".......hlhk.", b".......lhhk.", b"lllllllhhk..", b"hhhhhhhhkk..", b"kkkkkkkk...."];
 
 /// Whether a pixel is so near to one of the frame's colours, or, under an announcement, to half of it.
 fn is(pixel: [u8; 3], letter: u8, off: u8, dark: bool) -> bool {
