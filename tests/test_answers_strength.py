@@ -6,12 +6,14 @@ import json
 import sys
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
+import answer_functions  # noqa: E402
 import answer_limits  # noqa: E402
 import answers  # noqa: E402
 import answers_strength as strength  # noqa: E402
@@ -71,4 +73,6 @@ def test_the_pictures_at_limits_are_those_listed():
     folder = answers.BOOKS / "pictures"
     assert len(listed) == len(LISTED) and listed.keys() == {path.stem for path in folder.glob("limit-*.png")}
     for name in list(listed)[::10]:
-        assert np.array_equal(answers.pictures.read(folder / f"{name}.png"), listed[name]), name
+        kept = answers.pictures.read(folder / f"{name}.png")
+        # OpenCV enlarges a badge with other instructions on the Mac than on the PC, where the pictures were written
+        assert kept.shape == listed[name].shape and cv2.absdiff(kept, listed[name]).max() <= answer_functions.APART["drawn_badge"], name
