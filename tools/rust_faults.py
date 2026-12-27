@@ -3,9 +3,14 @@
     python tools/rust_faults.py                          the packages reader, picture and helpers, whole (2,500 faults, 3 minutes on a Mac with 18 cores and --jobs 10)
     python tools/rust_faults.py status_bar scale:95      only these files, or this line of a file
     python tools/rust_faults.py cash_shop --book before-play    with the cases of rust/books/before-play.jsonl too, a book of single functions; more may be named
+<<<<<<< HEAD
     python tools/rust_faults.py --plugin debugger        the package of a plugin whose book `leafpeek-dev small-plugins` plays, instead of these three; the other options hold too
     python tools/rust_faults.py gains rates --book helpers     files of the package helpers, which only their own book asks for
     python tools/rust_faults.py --package tracker --book tracker    another package, planted alone, and asked with this book alone; no pictures are read then
+=======
+    python tools/rust_faults.py --package tracker --book tracker    another package, planted alone, and asked with this book alone; no pictures are read then
+    python tools/rust_faults.py gains rates --book helpers     files of the package helpers, which only their own book asks for
+>>>>>>> origin/rust-next-tracker
     python tools/rust_faults.py --jobs 10                so many faults tried side by side (6 without it)
 
 What is planted, each alone:
@@ -742,9 +747,13 @@ def copied(folder: Path, packages: Iterable[str]) -> Path:
             shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
         else:
 <<<<<<< HEAD
+<<<<<<< HEAD
 =======
             (folder / name).parent.mkdir(parents=True, exist_ok=True)
 >>>>>>> origin/rust-next-small-plugins
+=======
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+>>>>>>> origin/rust-next-tracker
             shutil.copy2(ROOT / name, folder / name)
     rust = folder / "rust"
     head, mark, lints = _read(rust / "Cargo.toml").partition("[workspace.lints")
