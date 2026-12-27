@@ -52,13 +52,13 @@ The runner says for each picture what differs, by reader. For pictures of the da
 
 The books are written on the PC. On 2026-12-27 the Mac's Python repeated them: all 566 whole answers were equal, and so were 256 of the 357 single ones. The other 101 differ although both have OpenCV 5.1.0, since it calculates with other instructions on each processor. So nobody can equal both.
 
-| Function | Largest difference between the two computers |
+| Function | Largest difference between the two computers, for the same input |
 |---|---|
 | `resized` | 1 of 255 |
 | `drawn_badge` | 3 of 255 |
-| `matched` | 0.00064 |
+| `matched` | 0.00006 |
 | `correlated` | 0.00003 |
-| `blurred` | see the runner's list; its input differs too in 6 of 10 cases |
+| `blurred` | 0.00002 |
 
 - **For these five** Rust may differ from the book by as much as the two computers do, and no more. The runner has the limits in one table.
 - **All others** must be equal to the last bit, and every whole answer too.

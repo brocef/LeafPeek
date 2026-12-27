@@ -95,6 +95,7 @@ fn median(mut numbers: Vec<f64>) -> f64 {
 }
 
 #[cfg(test)]
+#[allow(clippy::indexing_slicing)] // JSON asked for a name that it does not have gives null, and does not end the program
 mod tests {
     use super::{Rounds, median};
 
