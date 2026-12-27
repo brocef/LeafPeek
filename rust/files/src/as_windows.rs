@@ -120,6 +120,14 @@ impl AsWindows {
         if from != to {
             self.may_go(&to)?;
         }
+        if self.files.is_folder(&from) {
+            if !over {
+                return Err(error(5)); // a folder cannot have a second name, by which `move_new` moves
+            }
+            if self.files.is_file(&to) {
+                self.files.remove(&to)?; // Windows puts a folder in the place of a file too
+            }
+        }
         let done = if over { self.files.replace(&from, &to) } else { self.files.move_new(&from, &to) };
         done.map_err(|met| self.as_windows(if self.files.exists(&from) { &to } else { &from }, &met))
     }

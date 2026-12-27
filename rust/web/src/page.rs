@@ -3,13 +3,17 @@
 //!
 //! The files that LeafPeek writes are held apart from the reader. After a fault in the reader the worker can still take them and keep them.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use files::{Files, Memory};
 use host::given::{CoreLog, Line, Log};
-use host::in_browser::{BrowserReader, Within, put_back};
+use host::in_browser::{BrowserReader, Showable, Within, put_back};
 use host::joining::Console;
+use picture::{LetterSet, Pixels};
+use reader::panels::{Context, Fault, PanelPlace};
+use reader::{plain_view, showable};
 use telling::logs::Moment;
 use types::{Json, Object};
 
@@ -81,9 +85,8 @@ impl Page {
             files: self.files.clone(),
             manifests: plugins::manifests(&log)?,
             makes: Box::new(move |manifest, around| plugins::made(&manifest.name, around, &days, &clock)),
-            console,
-            // Nothing may be given out before it is known what covers what (`leafpeek.host.plain_view.pieces`, which is still to come in Rust)
-            showable: Box::new(|_, _| None),
+            console: console.clone(),
+            showable: Box::new(move |pixels, letters| may_be_shown(pixels, letters, &console)),
             clock: steady,
             now,
             version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -127,6 +130,26 @@ impl Page {
     pub fn picture(&self, bytes: &[u8], width: usize, height: usize) -> Result<String, String> {
         self.started()?.picture(bytes, width, height)
     }
+}
+
+/// Which parts of a picture may be shown to somebody else. None when that cannot be said: then nobody gets anything of it.
+fn may_be_shown(pixels: &Pixels, letters: LetterSet, console: &Console) -> Option<Showable> {
+    let fault = Cell::new(None);
+    let pieces = |name: &str, place: PanelPlace, context: &Context| match plain_view::pieces(context, name, place) {
+        Some(Ok(pieces)) => pieces,
+        None => Vec::new(),
+        Some(Err(why)) => {
+            fault.set(Some(why));
+            Vec::new()
+        }
+    };
+    let found = showable::showable(pixels, letters, &pieces);
+    if let Some(Fault(why)) = fault.take() {
+        console("error", &format!("LeafPeek could not tell which parts of the picture may be shown: {why}"));
+        return None;
+    }
+    let places = |places: Vec<showable::Rect>| places.into_iter().map(|(x, y, width, height)| [x, y, width, height]).collect();
+    found.map(|found| Showable { shown: places(found.shown), hidden: places(found.hidden), cover: showable::COVER })
 }
 
 /// Every file, as a JSON list of `{"path", "size", "changed"}`.

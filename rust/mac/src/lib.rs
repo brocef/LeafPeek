@@ -26,6 +26,8 @@ mod list;
 pub mod probe;
 #[cfg(target_os = "macos")]
 pub mod views;
+#[cfg(target_os = "macos")]
+pub mod web;
 
 #[cfg(target_os = "macos")]
 pub use here::{Content, MacCanvas, MacFrameSource, MacWindowFinder, in_memory, platform, text_widths};
