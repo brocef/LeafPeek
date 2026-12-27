@@ -44,6 +44,7 @@ pub struct Subscription {
 impl Subscription {
     /// For events of these kinds. "value_changed:hp" stands for the changes of one value.
     pub fn new<S: Into<String>>(kinds: impl IntoIterator<Item = S>, log: Log) -> Self {
+        let log = log.of("engine.subscriptions");
         let kinds: BTreeSet<String> = kinds.into_iter().map(Into::into).collect();
         for (old, new) in RENAMED.iter().filter(|(old, _)| kinds.contains(*old)) {
             log.warning(&format!("a subscription asks for {old}, which is now called {new}"));
