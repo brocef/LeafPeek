@@ -1,10 +1,13 @@
 //! What a panel of the game is for the analysis: how it is found, and which readers read it. In Python these are the classes of
 //! `leafpeek/extend.py`, which anybody can add to while the program runs. Here the panels stand in a fixed list (`analysis::PANELS`).
 
+use std::cell::Cell;
+
 use picture::{LetterError, LetterSet, View};
 use types::{Reading, Unread, Value};
 
 use crate::kept::Kept;
+use crate::pointer::Placed;
 
 /// What a reader may know besides its area. Python hides these in variables of the running thread (`from_browser()`, `font_set()`, `_frame()`).
 #[derive(Clone, Copy)]
@@ -19,6 +22,8 @@ pub struct Context<'a> {
     pub start: Option<(usize, usize)>,
     /// The answers of earlier pictures; None when every step is to be worked out.
     pub kept: Option<&'a Kept>,
+    /// The pointer's hand, once one reader's window showed it whole; the windows read after it take it from here (`pointer::finds`).
+    pub pointer: &'a Cell<Option<Placed>>,
 }
 
 /// Where a panel's corner is in the picture. It can lie outside, when only a part of the panel is in the picture.

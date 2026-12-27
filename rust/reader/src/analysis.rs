@@ -1,6 +1,7 @@
 //! Everything that can be read from one picture: the interface's size, the panels, their values, and what must agree.
 //! Follows `analyse` in `leafpeek/engine/analysis.py`, for whole pictures of which every panel is wanted.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use picture::{Area, LetterSet, Pixels, View};
@@ -9,10 +10,11 @@ use types::{Analysis, ReadArea, Reading, Unread, UnreadPart};
 use crate::kept::Kept;
 use crate::panels::{AreaSpec, Context, FAILED, NotFound, Panel, PanelPlace, Reader};
 use crate::scale::decided_start;
+use crate::shop::ShopWindow;
 use crate::status_bar::{self, StatusBar};
 
 /// The panels, in the order in which Python has their extensions. The order counts: readers of one picture share what they found out.
-pub static PANELS: &[&dyn Panel] = &[&StatusBar];
+pub static PANELS: &[&dyn Panel] = &[&StatusBar, &ShopWindow];
 
 /// What the analysis is told besides the picture.
 #[derive(Clone, Copy)]
@@ -39,7 +41,8 @@ pub fn analyse_in_steps(pixels: &Pixels, asked: &Asked, done: &mut dyn FnMut(&'s
     done("size");
     let size = Size::of(decided.start);
     let whole = decided.pixels.view();
-    let context = Context { browser: asked.browser, letters: asked.letters, whole, start: decided.start, kept: asked.kept };
+    let pointer = Cell::new(None);
+    let context = Context { browser: asked.browser, letters: asked.letters, whole, start: decided.start, kept: asked.kept, pointer: &pointer };
     let places: Vec<(&dyn Panel, Result<PanelPlace, NotFound>)> = asked
         .panels
         .iter()

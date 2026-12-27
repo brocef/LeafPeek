@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::answers::timed;
 use crate::book::Asked;
 use crate::pictures;
-use crate::reading::Memory;
+use reader::Kept;
 
 /// Prints JSON: for each way (with and without remembered answers) the milliseconds that a picture takes, as a mean over the list, of which the
 /// median of the rounds is taken; the same for each step; and each picture's own median. A picture is known by its number only.
@@ -30,7 +30,7 @@ pub fn list(file: &Path, root: &Path, rounds: usize) -> Result<(), String> {
     let mut ways: [Rounds; 2] = Default::default();
     for _ in 0..rounds {
         for (way, found) in ways.iter_mut().enumerate() {
-            let memory = Memory::default();
+            let memory = Kept::default();
             found.begin();
             for (number, asked) in (1..).zip(&asked) {
                 // Decoded anew each time: all pictures of a list together would take some gigabytes.

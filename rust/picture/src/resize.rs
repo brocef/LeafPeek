@@ -56,6 +56,9 @@ fn across(old: usize, new: usize) -> Vec<(usize, usize, f32)> {
 /// OpenCV does it in whole numbers. The shares are 2,048ths. A row is first blended from left to right without rounding; then two rows are
 /// blended, where 4 bits are dropped before the product and 16 after it, and only the last 2 are rounded. Exactly half the size is a case
 /// of its own, in OpenCV too: `halved`.
+///
+/// That is the rule of OpenCV's own code, which runs in a browser. On a Mac, OpenCV hands this work to another library, which rounds after each of
+/// the two steps, so about one value in fourteen is 1 more or less there.
 pub fn resized<const N: usize>(picture: View<'_, N>, height: usize, width: usize) -> Pixels<N> {
     if picture.height() == 0 || picture.width() == 0 || height == 0 || width == 0 {
         return Pixels::default();

@@ -5,4 +5,4 @@
 mod exports;
 mod reading;
 
-pub use reading::{Form, Reader};
+pub use reading::{Form, How, Reader};

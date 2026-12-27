@@ -3,8 +3,13 @@
 pub mod analysis;
 mod exp_need;
 pub mod kept;
+pub mod names;
 pub mod panels;
+pub mod pointer;
 mod scale;
+pub mod shop;
+pub mod shop_rows;
+pub mod slots;
 mod status_bar;
 pub mod tables;
 
