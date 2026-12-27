@@ -3,11 +3,15 @@
 //!
 //! A line of the book is `{"function": <name>, "arguments": {…}, "answer": …}`.
 
-mod arrays;
+pub mod arrays;
 mod descriptions;
 mod engine;
 mod engine_learning;
 pub mod engine_runs;
+mod helpers;
+mod inventory;
+mod player_shop;
+pub mod screens;
 mod tracker;
 
 use std::cell::Cell;
@@ -43,7 +47,7 @@ fn rule(function: &str) -> Rule {
         "blurred" => Rule::Within(0.00005),
         // It counts pixels, so the true answer is a whole number, and only OpenCV has fractions.
         "correlated" => Rule::Rounded,
-        _ => Rule::Equal,
+        _ => screens::rule(function).unwrap_or(Rule::Equal),
     }
 }
 
@@ -296,8 +300,13 @@ fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, Strin
         "near" => array(Array::from_marks(&colours::near(given.pixels("pixels")?.view(), &given.colours()?, given.whole("limit")?))),
         "snapped" => array(Array::from_pixels(&colours::snapped(given.pixels("pixels")?.view(), &given.colours()?, given.whole("limit")?))),
         name if name.starts_with("engine_") => engine::answer(name, arguments),
+        name if name.starts_with("player_shop") || name.starts_with("shop_bar") => player_shop::answer(name, &given),
+        name if name.starts_with("helper_") || name.starts_with("table_") => helpers::answer(name, arguments),
         name if name.starts_with("tracker") => tracker::answer(name, arguments),
-        _ => descriptions::answer(function, &given).unwrap_or_else(|| Err(format!("Rust has no function {function} for the book"))),
+        _ => descriptions::answer(function, &given)
+            .or_else(|| inventory::answer(function, &given))
+            .or_else(|| screens::answer(function, &given))
+            .unwrap_or_else(|| Err(format!("Rust has no function {function} for the book"))),
     }
 }
 

@@ -15,13 +15,14 @@ reader.workspace = true
 engine = { workspace = true, optional = true }
 files = { workspace = true, optional = true }
 system = { workspace = true, optional = true }
+helpers = { workspace = true, optional = true }
 tracker = { workspace = true, optional = true }
 serde_json.workspace = true
 miniz_oxide = { workspace = true, optional = true }
 
 [features]
 # The single functions, for the comparison with Python's books. Never in what is given out.
-proof = ["dep:engine", "dep:files", "dep:miniz_oxide", "dep:system", "dep:tracker"]
+proof = ["dep:engine", "dep:files", "dep:helpers", "dep:miniz_oxide", "dep:system", "dep:tracker"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]
