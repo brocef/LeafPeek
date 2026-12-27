@@ -13,3 +13,4 @@ types.workspace = true
 picture.workspace = true
 reader.workspace = true
 engine.workspace = true
+python.workspace = true

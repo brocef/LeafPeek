@@ -1,6 +1,8 @@
 //! Stretches of time that do not count, such as a pause, or the time while the game was minimised. Follows `leafpeek/helpers/stretches.py`.
 
-use crate::numbers::{least, most, sum};
+use python::sum;
+
+use crate::numbers::{least, most};
 
 /// Each second is left out once, whatever it is left out for: stretches that touch or overlap are one. Times are in seconds, as in an event's `time`.
 #[derive(Debug, Clone, PartialEq, Default)]

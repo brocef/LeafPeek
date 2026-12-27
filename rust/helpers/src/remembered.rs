@@ -11,9 +11,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use reader::tables::items;
+use types::protocol::State;
+use types::{FromJson, Json, Place, PlayerShop, PlayerShopRow};
 
-use crate::input::{PITCH, PlayerShop, ROW_PLACE, SHOP_ROWS, ShopRow, State};
 use crate::shop_slots::{Page, ShopSlots, What, counted, differ, known};
+use crate::shop_window::{PITCH, ROW_PLACE, ROWS, hovered_points, in_sight, same_row};
 
 /// Seconds without the shop, and two pictures, after which it is closed: as the Market Analyzer ends a visit.
 pub const GONE: f64 = 2.0;
@@ -24,7 +26,7 @@ pub const TRUSTED: f64 = 60.0;
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RememberedRow {
     /// The row as the reader gave it; None where nothing is known of it.
-    pub entry: Option<ShopRow>,
+    pub entry: Option<PlayerShopRow>,
     /// When it was last read.
     pub read_at: Option<f64>,
     /// When the first picture came that did not show it, after the last one that did; None: it is read now.
@@ -47,7 +49,7 @@ type Read = BTreeMap<usize, What>;
 #[derive(Debug, Clone)]
 struct Kept {
     kind: What,
-    entry: ShopRow,
+    entry: PlayerShopRow,
     read_at: f64,
     since: Option<f64>,
     left: bool,
@@ -75,7 +77,7 @@ struct Sheet {
 
 impl Sheet {
     fn new(name: Option<Page>) -> Self {
-        Self { name, rows: BTreeMap::new(), waiting: BTreeMap::new(), length: SHOP_ROWS }
+        Self { name, rows: BTreeMap::new(), waiting: BTreeMap::new(), length: ROWS }
     }
 
     /// What is known of this place: the certain row before the one that waits.
@@ -151,7 +153,7 @@ impl Sheet {
         }
         for (k, kind) in &now.read {
             let Some(entry) = now.rows.get(*k).cloned().flatten() else { continue };
-            let by_bar = now.bar.is_some() || self.rows.get(k).is_some_and(|before| before.by_bar && before.entry == entry);
+            let by_bar = now.bar.is_some() || self.rows.get(k).is_some_and(|before| before.by_bar && same_row(&before.entry, &entry));
             self.rows.insert(*k, Kept { kind: kind.clone(), entry, read_at: now.looked, since: None, left: false, batch: 0, older: false, sure, by_bar });
         }
         self.length = self.length.min(now.rows.len());
@@ -165,8 +167,8 @@ impl Sheet {
 
 /// What one picture shows of the shop.
 struct Picture {
-    /// As the reader gave them, `SHOP_ROWS` at most.
-    rows: Vec<Option<ShopRow>>,
+    /// As the reader gave them, `ROWS` at most.
+    rows: Vec<Option<PlayerShopRow>>,
     read: Read,
     seller: Option<String>,
     title: Option<String>,
@@ -298,7 +300,7 @@ impl RememberedShop {
     /// Takes in a state, each picture of the shop once. Give it every state, also those without a shop.
     pub fn follow(&mut self, state: &State) {
         let (now, picture) = (state.time, state.picture_time);
-        if let (Some(shop), Some(looked)) = (state.player_shop(), state.looked_at("player_shop")) {
+        if let (Some(shop), Some(looked)) = (in_sight(state), state.looked_at("player_shop")) {
             if self.last.is_some_and(|last| now - last > GONE) {
                 (self.stayed, self.pointed) = (false, None); // nobody told it what was in sight meanwhile
             }
@@ -352,7 +354,7 @@ impl RememberedShop {
     // One picture
 
     fn take(&mut self, value: &PlayerShop, looked: f64, state: &State) {
-        let rows: Vec<_> = value.rows.iter().take(SHOP_ROWS).cloned().collect();
+        let rows: Vec<_> = value.rows.iter().take(ROWS).cloned().collect();
         let read = rows.iter().enumerate().filter_map(|(k, row)| Some((k, What::of(row.as_ref()?)))).collect();
         let bar = Page::shown(value.first_row_visible, value.last_row_visible, value.scroll_position);
         let now = Picture { rows, read, seller: known(value.seller.as_ref()), title: known(value.title.as_ref()), bar, looked };
@@ -371,7 +373,7 @@ impl RememberedShop {
         } else if now.title.is_some() && now.title == self.title {
             page = match bar {
                 Some(bar) => self.named(bar),
-                None => self.only(&now.read, SHOP_ROWS),
+                None => self.only(&now.read, ROWS),
             };
             page = page.filter(|id| self.sheets.get(id).is_some_and(|sheet| sheet.agrees(&now.read) && !sheet.differs(&now.read, places)));
             if let Some(id) = page {
@@ -405,7 +407,7 @@ impl RememberedShop {
             };
             Some(RememberedRow { entry: Some(kept.entry.clone()), read_at: Some(kept.read_at), covered_since: kept.since, left: kept.left, by_bar: kept.by_bar })
         };
-        let row = |(k, row): (usize, &Option<ShopRow>)| match row {
+        let row = |(k, row): (usize, &Option<PlayerShopRow>)| match row {
             Some(row) => RememberedRow { entry: Some(row.clone()), read_at: Some(looked), covered_since: None, left: false, by_bar: bar.is_some() },
             None => old(k).unwrap_or_default(),
         };
@@ -422,10 +424,7 @@ impl RememberedShop {
             self.forget();
         } else if self.seller.is_some() && now.seller.is_none() {
             return false;
-        } else if self.seller.is_none()
-            && self.title.is_some()
-            && (now.title.is_none() || (now.seller.is_some() && !self.every().any(|(_, sheet)| sheet.agrees(&now.read))))
-        {
+        } else if self.seller.is_none() && self.title.is_some() && (now.title.is_none() || (now.seller.is_some() && !self.every().any(|(_, sheet)| sheet.agrees(&now.read)))) {
             if now.seller.is_none() {
                 return false;
             }
@@ -443,7 +442,7 @@ impl RememberedShop {
     fn by_bar(&mut self, bar: Page, value: &PlayerShop, now: &Picture) -> Id {
         let places = now.rows.len();
         // Covered empty places look like more rows
-        let rows = now.rows.iter().cloned().chain(std::iter::repeat(None)).take(SHOP_ROWS).collect();
+        let rows = now.rows.iter().cloned().chain(std::iter::repeat(None)).take(ROWS).collect();
         let given = PlayerShop { rows, seller: None, title: None, ..value.clone() };
         let (number, mut page, loose, mut before) = (self.slots.number, self.named(bar), self.loose, self.now);
         self.slots.take(&given);
@@ -551,7 +550,16 @@ impl RememberedShop {
         let certain = name.is_some() && at.is_some();
         let (over, times) = if name != before.item {
             // A page turned under the mouse leaves its description for a moment, so the first picture of another page says nothing yet
-            (at, if !certain { 0 } else if at == before.page { 2 } else { 1 })
+            (
+                at,
+                if !certain {
+                    0
+                } else if at == before.page {
+                    2
+                } else {
+                    1
+                },
+            )
         } else {
             let over = before.over.or(at);
             (over, if certain && at == over { before.times + 1 } else { 0 })
@@ -566,22 +574,23 @@ impl RememberedShop {
     fn hovered(&mut self, state: &State, looked: f64) -> (Option<String>, BTreeSet<usize>) {
         let before = self.pointed.take();
         let nothing = (None, BTreeSet::new());
-        let (Some(found), Some(read_at)) = (state.value("equipment_numbers"), state.looked_at("equipment_numbers")) else { return nothing };
-        let (Some(from), Some(shop)) = (state.area("descriptions"), state.area("player_shop")) else { return nothing };
-        let Some(one) = found.value.get(0).filter(|_| found.visible && read_at >= looked) else { return nothing };
-        let Some(item) = one.get("name").and_then(|name| name.as_str()).filter(|name| !name.is_empty()).map(str::to_owned) else { return nothing };
-        let numbers = |name: &str| -> Option<Vec<f64>> { one.get(name)?.as_array()?.iter().map(|number| number.as_f64()).collect() };
-        let at_edge = one.get("at_edge").is_none_or(|edge| edge.as_bool() == Some(true));
-        let points = match (numbers("mouse").as_deref(), numbers("place").as_deref()) {
-            (Some(&[across, down]), _) => vec![(across, down)],
-            (_, Some(&[x, y, ..])) if !at_edge => hovered_points(x, y).to_vec(),
+        let (Some(found), Some(read_at)) = (state.values.get("equipment_numbers"), state.looked_at("equipment_numbers")) else { return nothing };
+        let (Some(from), Some(shop)) = (state.areas.get("descriptions"), state.areas.get("player_shop")) else { return nothing };
+        let Some(one) = found.value.list().and_then(<[Json]>::first).filter(|_| found.visible && read_at >= looked) else { return nothing };
+        let Some(item) = one.get("name").and_then(Json::text).filter(|name| !name.is_empty()).map(str::to_owned) else { return nothing };
+        let at_edge = one.get("at_edge").is_none_or(|edge| edge.truth() == Some(true));
+        let mouse = one.get("mouse").and_then(<(i64, i64)>::from_json);
+        let points = match (mouse, one.get("place").and_then(Place::from_json)) {
+            (Some(mouse), _) => vec![mouse],
+            (None, Some(place)) if !at_edge => hovered_points(place).to_vec(),
             _ => return (Some(item), BTreeSet::new()),
         };
+        let (from_scale, scale) = (from.scale as f64, shop.scale as f64);
         let (x, y, width, height) = ROW_PLACE;
-        let on_row = |(across, down): (f64, f64)| {
-            let (across, down) = ((from.x + across * from.scale - shop.x) / shop.scale, (from.y + down * from.scale - shop.y) / shop.scale);
+        let on_row = |(across, down): (i64, i64)| {
+            let (across, down) = ((from.x + across as f64 * from_scale - shop.x) / scale, (from.y + down as f64 * from_scale - shop.y) / scale);
             let row = ((down - y) / PITCH).floor();
-            let on = 0.0 <= row && row < SHOP_ROWS as f64 && x <= across && across < x + width && (down - y).rem_euclid(PITCH) < height;
+            let on = 0.0 <= row && row < ROWS as f64 && x <= across && across < x + width && (down - y).rem_euclid(PITCH) < height;
             on.then_some(row as usize)
         };
         let places: BTreeSet<usize> = points.into_iter().filter_map(on_row).collect();
@@ -621,20 +630,13 @@ fn under(sheet: &Sheet, name: &str, places: &BTreeSet<usize>, now: &Picture, val
 }
 
 /// Whether a row's name, whole or shortened by the game, is this one. Follows `remembered._named`.
-fn is_named(row: &ShopRow, name: &str) -> bool {
+fn is_named(row: &PlayerShopRow, name: &str) -> bool {
     row.name == name || row.name.strip_suffix("...").is_some_and(|stem| name.starts_with(stem))
 }
 
 /// Whether a row is surely not of the item that a description names. A name that the tables do not have can be misread, and one that only begins as the
 /// other does can be read in part. Follows `remembered._another`.
-fn is_another(row: &ShopRow, name: &str) -> bool {
+fn is_another(row: &PlayerShopRow, name: &str) -> bool {
     let shown = row.name.strip_suffix("...").unwrap_or(&row.name);
     items::known(name, None) && !name.starts_with(shown) && !shown.starts_with(name)
-}
-
-/// The two points that the mouse can be on while a description whose box begins here shows. Follows `descriptions.hovered_points`; **for now** its numbers
-/// stand here, until the reader of the descriptions has them.
-fn hovered_points(x: f64, y: f64) -> [(f64, f64); 2] {
-    let (across, down) = (x + 3.0 - 9.0, y + 2.0 - 38.0);
-    [(across, down), (across, down - 24.0)]
 }

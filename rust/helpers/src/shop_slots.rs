@@ -15,7 +15,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use crate::input::{PlayerShop, SCROLL_END, SHOP_ROWS, ShopRow, State};
+use types::protocol::State;
+use types::{PlayerShop, PlayerShopRow};
+
+use crate::shop_window::{ROWS, SCROLL_END, in_sight};
 
 /// Where the list stands, as the bar shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -65,7 +68,7 @@ fn stands(position: i64, pages: i64) -> Option<i64> {
 /// The slot's number in the shop, from 1, and whether it is certain; None when the page is not known.
 pub fn slot_of(spot: Option<Spot>, pages: Option<i64>) -> Option<(i64, bool)> {
     let Spot { page, row } = spot?;
-    let (row, rows) = (row as i64 + 1, SHOP_ROWS as i64);
+    let (row, rows) = (row as i64 + 1, ROWS as i64);
     let known = pages.filter(|pages| *pages > 1);
     match page {
         Page::Top => Some((row, true)),
@@ -83,7 +86,7 @@ pub(crate) struct What {
 }
 
 impl What {
-    pub(crate) fn of(row: &ShopRow) -> Self {
+    pub(crate) fn of(row: &PlayerShopRow) -> Self {
         Self { name: row.name.clone(), price: row.price, per_bundle: row.per_bundle }
     }
 }
@@ -148,7 +151,7 @@ impl ShopSlots {
 
     /// Takes in a state, each picture of the shop once. Without the shop in sight all is forgotten.
     pub fn follow(&mut self, state: &State) {
-        let Some(shop) = state.player_shop() else {
+        let Some(shop) = in_sight(state) else {
             if self.seen.take().is_some() {
                 self.forget();
             }
@@ -239,7 +242,7 @@ impl ShopSlots {
     /// The page to show: `page 2 of 3`, `page 2? of 2?` for a last page while a longer list is possible, `page 1 of ?`, `page unknown`.
     pub fn page_text(&self) -> String {
         let Some((slot, certain)) = slot_of(self.spot(0), self.pages) else { return "page unknown".to_owned() };
-        let page = (slot - 1) / SHOP_ROWS as i64 + 1;
+        let page = (slot - 1) / ROWS as i64 + 1;
         let pages = match self.pages {
             Some(pages) => pages.to_string(),
             None if self.page == Some(Page::Bottom) => format!("{page}?"),
