@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from itertools import permutations
+
 import pytest
 
 from leafpeek.helpers.shop_slots import ShopSlots, slot_of
@@ -67,6 +69,75 @@ def test_a_list_that_changed_its_length_while_another_page_was_seen():
     shown(slots, rows(7, 12), bar(1, 3))
     shown(slots, rows(1, 6), bar(0, 3))
     assert shown(slots, rows(8, 13), bar(1, 2)) == numbers(7, 12, "?")  # one of them taken out meanwhile
+
+
+def looked(slots, items, page, **given):
+    """The page of a shop with these rows, as the game shows it."""
+    return shown(slots, items[6 * page:6 * page + 6], bar(page, -(-len(items) // 6)), **given)
+
+
+def orders(count):
+    """Every order in which a shop's pages can be looked at, and each page once more after it."""
+    return [(*order, *order) for order in permutations(range(-(-count // 6)))]
+
+
+def true_numbers(count, page):
+    return numbers(6 * page + 1, min(6 * page + 6, count))
+
+
+@pytest.mark.parametrize("like", [(0,), (5,), (7,), (0, 7), (0, 1), (8, 9)], ids=lambda like: "like row " + " and ".join(str(k + 1) for k in like))
+@pytest.mark.parametrize("count", [13, 14, 19, 20])
+def test_a_short_last_page_like_rows_of_another_is_the_same_list(count, like):
+    """The item of 2026-12-27: one row says nothing about the list. Once all pages were seen, each row has its number."""
+    items = rows(1, count)
+    for k, one in zip(range(count - (count - 1) % 6 - 1, count), like):
+        items[k] = items[one]
+    for order in orders(count):
+        slots = ShopSlots()
+        for page in order[:len(order) // 2]:
+            looked(slots, items, page)
+        assert slots.number == 0, order
+        for page in order[len(order) // 2:]:
+            assert looked(slots, items, page) == true_numbers(count, page), order
+
+
+@pytest.mark.parametrize("gone", [1, 2])
+@pytest.mark.parametrize("at", [0, 6, 9, 11])
+@pytest.mark.parametrize("unread", [(), (1,), (0, 2, 4)])
+def test_a_middle_page_that_became_the_last_is_of_another_list(unread, at, gone):
+    """13 rows are 12 or 11 once one or two are taken out while the second page was in sight: nothing of the list before stays, also when some rows of it do not read."""
+    for before in ((0, 1), (1,), (0, 2, 1), (2, 0, 1)):
+        slots, items = ShopSlots(), rows(1, 13)
+        for page in before:
+            looked(slots, items, page)
+        number = slots.number
+        del items[at:at + gone]
+        items = [None if k - 6 in unread else one for k, one in enumerate(items)]
+        assert looked(slots, items, 1) == [f"{n}?" for n in true_numbers(13 - gone, 1)], (before, at)
+        assert slots.number > number and slots.pages is None
+
+
+def test_a_last_page_that_is_followed_by_another_now_is_of_another_list():
+    """12 rows are 13: the page between the ends is the one that was the last."""
+    slots, items = ShopSlots(), rows(1, 12)
+    looked(slots, items, 0)
+    looked(slots, items, 1)
+    items += rows(13, 13)
+    assert looked(slots, items, 1) == numbers(7, 12) and slots.number == 1
+    assert looked(slots, items, 2) == ["13"]
+
+
+@pytest.mark.parametrize("count", [13, 14, 19])
+def test_another_shop_leaves_nothing_of_the_one_before(count):
+    """Also where its last page has a row like one of the shop before."""
+    for order in permutations(range(-(-count // 6))):
+        slots = ShopSlots()
+        for page in order:
+            turned(slots, count, page)
+        other = [*rows(31, 36), *rows(1, 1)]
+        number = slots.number
+        looked(slots, other, 1, seller="Another")
+        assert slots.number == number + 1 and slots.pages is None and slots.text(0) == "7?"
 
 
 def test_a_shop_of_alike_rows_forgets_nothing_at_a_page_turn():
