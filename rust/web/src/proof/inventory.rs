@@ -28,6 +28,7 @@ pub fn answer(function: &str, given: &Arguments) -> Option<Answer> {
         "read_window" => read_window(given),
         "hands_in_turn" => hands_in_turn(given),
         "dragged" => dragged(given),
+        "hand_over" => hand_over(given),
         "counted" => counted(given),
         "cooldown_top" => cooldown_top(given),
         "nearest" => nearest(given),
@@ -144,6 +145,17 @@ fn dragged(given: &Arguments) -> Answer {
     Ok(found.map_err(told)?.map_or(Value::Null, |mask| Array::from_marks(&mask).written()))
 }
 
+fn hand_over(given: &Arguments) -> Answer {
+    let picture = given.pixels::<3>("picture")?;
+    let written = |mask: &Mask| Array::from_marks(mask).written();
+    about(&picture, given.truth("browser")?, LetterSet::Crossover, None, |context| {
+        let hands = pointer::search(picture.view(), context).map_err(told)?;
+        let shapes: Vec<Value> = hands.iter().map(|hand| json!([hand.name(), written(&hand.solid())])).collect();
+        let over = pointer::hand_over(picture.view(), false, context).map_err(told)?;
+        Ok(json!([over.as_ref().map(written), shapes]))
+    })
+}
+
 fn counted(given: &Arguments) -> Answer {
     let (slot, hand) = (given.pixels::<3>("slot")?, mask(given, "hand")?);
     let found = slots::count(slot.view(), given.whole("left")?, given.truth("cooldown")?, hand.as_ref().map(Mask::view), letters(given)?, given.truth("browser")?);
@@ -167,9 +179,12 @@ fn nearest(given: &Arguments) -> Answer {
         };
         array.bytes.as_chunks::<3>().0.chunks(32 * 32).map(picture).collect()
     })?;
-    let (found, top) = inventory::nearest(slot.view(), &learned.iter().collect::<Vec<_>>(), start(given)?);
+    let start = start(given)?;
+    let (found, top) = inventory::nearest(slot.view(), &learned.iter().collect::<Vec<_>>(), start);
     let hidden = found.as_ref().map(|(_, kept)| inventory::under_hand(slot.view(), kept.view()));
-    Ok(json!([found.map(|(fingerprint, _)| fingerprint.to_string()), top, hidden]))
+    // The picture itself only in the game's own colours: OpenCV's last digits are part of the others
+    let own = found.as_ref().filter(|_| matches!(start, None | Some((0, 0)))).map(|(_, kept)| Array::from_pixels(kept).written());
+    Ok(json!([found.map(|(fingerprint, _)| fingerprint.to_string()), top, hidden, own]))
 }
 
 /// Not in the book, since OpenCV's last digits are part of it: only for a comparison on one computer.
