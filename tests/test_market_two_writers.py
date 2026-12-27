@@ -6,10 +6,16 @@ from __future__ import annotations
 
 import random
 import sqlite3
+import subprocess
+import sys
+import textwrap
+from contextlib import suppress
 from itertools import product
+from pathlib import Path
 
 import pytest
 
+from leafpeek.plugins.market_analyzer import store as storing
 from leafpeek.plugins.market_analyzer.store import Store
 from leafpeek.plugins.market_analyzer.visits import Sale, Visit
 from test_market_analyzer import Game, row
@@ -203,3 +209,183 @@ def test_a_database_of_the_version_before_goes_on(tmp_path, known):
     both.see("a", (70,))
     both.end()
     assert both.sold() == kept + 20
+
+
+def begun(path, who="ab"):
+    """The LeafPeeks of `who` have seen the shop being stocked with 60, and nobody has seen it open."""
+    both = Both.__new__(Both)
+    both.path, both.bar, both.only, both.now, both.running, both.first, both.last = path, END, "ab", START, {}, 60, 60
+    for name in who:
+        both.start(name)
+    both.see(who, (60,), 3, button=STOCKING)
+    return both
+
+
+@pytest.mark.parametrize("starts", ["both saw it stocked", "a starts while it is stocked", "a stops looking"])
+@pytest.mark.parametrize("pictures", [4, 10, 11, 60, 240])
+def test_an_opening_that_the_other_sees_later_is_the_same_one(tmp_path, starts, pictures):
+    """Criterion 2: `pictures` half seconds after the first one saw it."""
+    both = begun(tmp_path / "shops.sqlite3", "b" if starts == "a starts while it is stocked" else "ab")
+    both.start("a")
+    if starts == "a stops looking":  # and its visit ends after the opening: that it was being stocked is old news then
+        both.see("b", (60,), 2)
+        both.shut("a")
+    both.see("b", (60,), pictures)
+    both.see("ab", (50,))
+    both.see("ab", (40,))
+    both.end()
+    assert both.sold() == 20
+
+
+@pytest.mark.parametrize("late", [3, 60])
+def test_what_sold_before_the_other_saw_the_opening_counts_once(tmp_path, late):
+    """And what only the later one sees after it counts too."""
+    both = begun(tmp_path / "shops.sqlite3")
+    both.see("b", (60,), 4)
+    both.see("b", (50,), 30)
+    both.shut("b")
+    both.see("a", (50,), late)
+    both.see("a", (35,))
+    both.shut("a")
+    assert both.sold() == 25
+    both.now += 700
+    both.see("ab", (35,))
+    both.end()
+    assert both.sold() == 25
+
+
+@pytest.mark.parametrize("sees", ["a", "b", "ab"])
+@pytest.mark.parametrize("wait", [4, 30, 700])
+def test_a_second_opening_is_one_of_its_own(tmp_path, sees, wait):
+    """The shop closes, and one of the two sees it being stocked again: what it holds then is no sale, and what sells in it counts."""
+    both = begun(tmp_path / "shops.sqlite3")
+    both.see("b", (60,), 4)
+    both.see("b", (50,))
+    both.shut("b")
+    both.now += wait
+    both.see(sees, (40,), 3, button=STOCKING)
+    both.shut(sees)
+    both.see("a", (40,), 14)
+    both.see("a" if sees == "a" else "ab", (25,))  # b alone would take a new shop that it did not see being stocked for the old one
+    both.end()
+    assert both.sold() == 10 + 15
+
+
+@pytest.mark.parametrize("opened", [False, True], ids=["not seen opening", "after the opening"])
+def test_a_record_just_begun_is_not_taken_for_an_empty_shop(tmp_path, opened):
+    """The other's record has no rows yet when a start marks it as finished: the sale is told from the record before it."""
+    both = begun(tmp_path / "shops.sqlite3", "ab" if opened else "")
+    if opened:
+        both.see("ab", (60,), 5)
+        both.quit("a")
+        both.quit("b")
+    both.start("b")
+    both.start("a")
+    both.see("ab", (47,), 2)
+    both.quit("a")
+    both.start("a")
+    both.see("a", (37,), 3)
+    both.end()
+    assert both.sold() == 10
+
+
+class Locked(Both):
+    """Two LeafPeeks of which each can start and look while a third program holds the database locked. No try waits for the lock."""
+
+    def __init__(self, path):
+        Store(path).close()
+        self.path, self.bar, self.only, self.now, self.running, self.first, self.last, self.lock = path, END, "ab", START, {}, 60, 60, None
+
+    def start(self, name):
+        if name not in self.running:
+            self.running[name] = Game(Store.opened(self.path, 0)[0], now=self.now)
+
+    def see(self, who, count, times=25, button=OPEN):
+        with suppress(sqlite3.OperationalError) if self.lock else suppress():
+            super().see(who, (count,), times, button=button)
+
+    def locked(self, begin):
+        self.lock = sqlite3.connect(self.path, isolation_level=None, timeout=0)
+        self.lock.execute(begin)
+        self.lock.execute("select * from sqlite_master").fetchall()
+
+    def free(self):
+        self.lock.close()
+        self.lock = None
+        self.now += storing.WRITE_EVERY  # until the next try
+
+
+SEES_BOTH = [("see", "ab", 60, 3, STOCKING)]
+LOCKED = {
+    "the opening": [("start", "a"), ("start", "b"), *SEES_BOTH, ("locked",), ("see", "ab", 60), ("see", "ab", 50), ("free",), ("see", "ab", 40)],
+    "from the start of both": [("locked",), ("start", "a"), ("start", "b"), *SEES_BOTH, ("see", "ab", 60), ("see", "ab", 50), ("free",), ("see", "ab", 40)],
+    "the start of one while the shop is stocked": [("start", "b"), ("see", "b", 60, 3, STOCKING), ("locked",), ("start", "a"), ("see", "ab", 60), ("see", "ab", 50), ("free",),
+                                                   ("see", "ab", 40)],
+    "the start of one after the opening": [("start", "b"), ("see", "b", 60, 3, STOCKING), ("see", "b", 60), ("locked",), ("start", "a"), ("see", "ab", 50), ("free",),
+                                           ("see", "ab", 40)],
+    "an opening that one sees later": [("start", "a"), ("start", "b"), *SEES_BOTH, ("locked",), ("see", "b", 60, 14), ("see", "ab", 50), ("free",), ("see", "ab", 40)],
+}
+
+
+@pytest.mark.parametrize("begin", ["begin", "begin immediate", "begin exclusive"])
+@pytest.mark.parametrize("during", LOCKED)
+def test_two_leafpeeks_and_a_lock(tmp_path, monkeypatch, during, begin):
+    """What the two saw during the lock is written after it, and counts once."""
+    monkeypatch.setattr(storing, "SHORT_WAIT", 0)
+    monkeypatch.setattr(storing, "USUAL_WAIT", 0)
+    both = Locked(tmp_path / "shops.sqlite3")
+    for what, *how in LOCKED[during]:
+        getattr(both, what)(*(how or ([begin] if what == "locked" else [])))
+    both.end()
+    assert both.sold() == 20
+
+
+PROGRAM = """
+    import sys
+    sys.path.insert(0, sys.argv[2])
+    from test_market_two_writers import END, GARNET, OPEN, START, STOCKING, Game, Store, close, look, row
+    game = Game(Store(sys.argv[1]), now=START)
+    print("ready", flush=True)
+    for line in sys.stdin:
+        what, count, pictures = line.split()
+        if what == "close":
+            close(game)
+        else:
+            look(game, [GARNET, row("Opal", 900, int(count))], STOCKING if what == "stock" else OPEN, int(pictures), bar=END)
+        print("done", flush=True)
+    game.analyzer.close()
+"""
+
+
+def test_two_programs_that_write_at_once(tmp_path):
+    """Two real processes, each told to look at the same moment, so that they write to the file side by side."""
+    path = tmp_path / "shops.sqlite3"
+    Store(path).close()
+    program = [sys.executable, "-c", textwrap.dedent(PROGRAM), str(path), str(Path(__file__).parent)]
+    both = [subprocess.Popen(program, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) for _ in range(2)]
+
+    def told(answer, line=None):
+        for one in both if line else ():
+            one.stdin.write(line + "\n")
+            one.stdin.flush()
+        assert [one.stdout.readline().strip() for one in both] == [answer] * 2
+
+    try:
+        told("ready")
+        told("done", "stock 60 3")
+        for count in range(60, 20, -2):  # 25 pictures are enough for another write
+            told("done", f"open {count} 25")
+            if count % 10 == 0:
+                told("done", "close 0 0")
+        for one in both:
+            one.stdin.close()
+        assert [one.wait(30) for one in both] == [0, 0]
+    finally:
+        for one in both:
+            one.kill()
+            one.wait(10)
+            one.stdout.close()
+    db = sqlite3.connect(path)
+    found = db.execute("select (select sum(items) from sales where name = 'Opal'), (select count(*) from visits), (select count(*) from counted)").fetchone()
+    db.close()
+    assert found[0] == 60 - 22 and found[1] == found[2] >= 2

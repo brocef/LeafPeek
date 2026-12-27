@@ -306,7 +306,7 @@ class Analyzer:
         """`notice` says what happened to the database, if anything did (`Store.opened`); it is shown on the panel. One that another program holds locked is
         waited for, at the start as later: what is seen meanwhile is written once it is free (`_take_late`)."""
         self.store, self.notice, self.page = store, notice, Page(store, self.clock)
-        self.visits.stocked |= store.stocked
+        self.visits.told(store.stocked, self.clock())
         self._under.until = store.until
         store.clock = self.clock
         asked(store.counts, refused=None)  # reads all visits once, so that no drawing waits for that
@@ -330,7 +330,7 @@ class Analyzer:
         if self.store.late is not None:
             self.notice, self.store.late = self.store.late, None
             self._under.until = self.store.until
-            self.visits.told_late(self.store.stocked, [visit for visit, _ in self._waiting])
+            self.visits.told_late(self.store.stocked, [visit for visit, _ in self._waiting], self.clock())
             if self.notice:
                 print(self.notice)  # to the plugin's log
 

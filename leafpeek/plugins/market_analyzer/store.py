@@ -519,6 +519,9 @@ class Store:
         self._ask("select 1 from visits limit 1").fetchall()  # one that cannot be read takes no write either, and is waited for once, not twice
         servers = self._servers(visit.seller, visit.server)
         with _numbered_once_kept(visit), self._db:
+            stocked = (visit.opened or visit.missed) and self._opened(visit)
+            if visit.opened and visit.number is None and not stocked:
+                self._opened_before(visit)
             mine = None if visit.own is None else int(visit.own)
             fields = (visit.seller, visit.server, visit.channel, visit.map, visit.title, visit.started, visit.seen, int(finished), mine, visit.checks.pages)
             stored: list[Sale] = []  # the sales that its record has until now
@@ -533,8 +536,6 @@ class Store:
                 self._db.execute("delete from sales where visit = ?", (visit.number,))
                 self._db.execute("delete from checks where visit = ?", (visit.number,))
                 self._db.execute("delete from slots where visit = ?", (visit.number,))
-            if visit.opened or visit.missed:
-                self._opened(visit)
             sales = self._shared(visit, servers, sales, stored)
             self._db.executemany("insert into listings values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                  [(visit.number, r.name, r.id, r.category, r.price, r.per_bundle, r.count, int(r.sold), n, was.get((r.name, r.each)))
@@ -566,8 +567,29 @@ class Store:
         self._last[visit.seller] = self.changes
         self._names[visit.seller].update(r.name for r in (*visit.rows, *visit.checks, *(r for _, _, r, _, _ in visit.checks.slots() if r is not None)))
 
-    def _opened(self, visit: Visit) -> None:
-        self._db.execute("delete from stocked where seller = :seller and (server is :server or server is null or :server is null)", {"seller": visit.seller, "server": visit.server})
+    def _opened(self, visit: Visit) -> bool:
+        """The shop is stocked no more. Whether the database said that it was: no LeafPeek has written a record of this opening then."""
+        return self._db.execute("delete from stocked where seller = :seller and (server is :server or server is null or :server is null)", {"seller": visit.seller, "server": visit.server}).rowcount > 0
+
+    def _others_opening(self, visit: Visit, until: float) -> float | None:
+        """When the shop opened as another LeafPeek has it, if that was since this one last knew it to be stocked (`Visit.shut`), and no later than `until`."""
+        if visit.shut is None:
+            return None
+        found = self._db.execute("""select v.id, c.opened from counted c join visits v on v.id = c.visit where v.seller = ? and (v.server is ? or v.server is null or ? is null)
+                                       and c.opened = v.started and c.opened between ? and ?""", (visit.seller, visit.server, visit.server, visit.shut, until))
+        return max((opened for number, opened in found if number not in self._mine), default=None)
+
+    def _opened_before(self, visit: Visit) -> None:
+        """Before the first record of an opening is written: this LeafPeek may have looked at the open shop only long after another one did. Then the record begins when
+        the shop opened, by which all records of the opening are known (`_evening`), and what had sold until this one looked is known from the other's."""
+        opened = self._others_opening(visit, visit.seen)
+        if opened is None or abs(opened - visit.started) <= SAME_OPENING:
+            return
+        if visit.seen <= visit.started:  # else the write comes late, and the other can have counted what this one saw sold as well
+            visit.before = Counter()
+            for one in self._evening(visit, opened).values():
+                visit.before |= one.since.sold if one.since is not None else Counter()
+        visit.started = opened
 
     def _shared(self, visit: Visit, servers: Sequence[str | None], sales: list[Sale], stored: list[Sale]) -> list[Sale]:
         """The sales to store with a record of the own shop, where the shop's opening was seen. Two LeafPeeks on one database see the same shop, so what one of them has
@@ -577,13 +599,13 @@ class Store:
 
         The first record since the opening never gives up a sale that it has stored: the other LeafPeek has left it out."""
         if visit.opened:
-            its = Since(visit.started, _counts(sales))
+            its = Since(visit.started, visit.before + _counts(sales))
             others = self._evening(visit, visit.started).keys() - self._mine
             if others:
                 had, have = self._stored(others), _counts(stored)
                 sales = _amount({one: max(its.sold[one] - had[one], have[one]) for one in its.sold | have}, sales, stored)
         else:
-            before = self._last_finished(visit.seller, visit.server, "id is not ?", visit.number, servers)
+            before = self._compared_with(visit, servers)
             last = None if before is None else self._since(before)
             if last is None:  # nobody saw the opening
                 return sales
@@ -632,6 +654,8 @@ class Store:
         """Keeps that a shop is being stocked, until the first record since its opening is written. Nothing that is shown is built from it, so it is no change."""
         self.ready()
         with self._db:
+            if self._others_opening(visit, self.clock()) is not None:  # old news: another LeafPeek has seen it open since
+                return
             self._opened(visit)
             self._db.execute("insert into stocked values (?, ?)", (visit.seller, visit.server))
 
@@ -699,10 +723,20 @@ class Store:
                  for one in servers or self._servers(seller, server)]
         return max((one[0] for one in found if one is not None), default=None)
 
+    def _compared_with(self, visit: Visit, servers: Sequence[str | None] | None = None) -> int | None:
+        """The number of the shop's last finished visit before this one. A LeafPeek that starts marks as finished also what another one has only begun and has no rows of
+        yet, by which no sale could be told. Then it is the last one with rows that saw the shop at the same time as that, as two visits of one LeafPeek never do."""
+        last = self._last_finished(visit.seller, visit.server, "id is not ?", visit.number, servers)
+        if last is None or self._ask("select exists (select 1 from listings where visit = ?)", (last,)).fetchone()[0]:
+            return last
+        started, seen = self._ask("select started, seen from visits where id = ?", (last,)).fetchone()
+        beside = f"id is not ? and seen > {started!r} and started <= {seen!r} and exists (select 1 from listings where visit = visits.id)"
+        return self._last_finished(visit.seller, visit.server, beside, visit.number, servers) or last
+
     def previous(self, visit: Visit) -> Counter | None:
         """The rows of the same shop's last finished visit before this one, or None when there is none. The last by its number, as for `earlier`: one dated
         later than now, before the computer's clock was set back, would be compared with every visit until that date, and a sale since counted each time."""
-        found = self._last_finished(visit.seller, visit.server, "id is not ?", visit.number)
+        found = self._compared_with(visit)
         return None if found is None else self._listed(found)
 
     def _listed(self, number: int) -> Counter:
