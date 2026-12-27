@@ -12,14 +12,10 @@ use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect};
 use picture::Pixels;
 use system::{Button, Dialog, Event, Face, Shape, Wheel};
 
-use crate::draw::{self, Fonts, Placed};
+use crate::draw::{self, Placed};
 
-/// What all views share: the fonts, and what the player did and nobody was told yet.
-#[derive(Default)]
-pub struct Shared {
-    pub fonts: Fonts,
-    pub events: RefCell<VecDeque<Event>>,
-}
+/// What the player did and nobody was told yet, in one list for all views.
+pub type Events = RefCell<VecDeque<Event>>;
 
 /// What a view shows.
 #[derive(Default)]
@@ -42,7 +38,7 @@ struct Held {
 }
 
 pub struct State {
-    shared: Rc<Shared>,
+    events: Rc<Events>,
     content: RefCell<Content>,
     /// Units of the screen for one pixel of the game's picture.
     scale: Cell<f64>,
@@ -105,8 +101,8 @@ define_class!(
 );
 
 impl View {
-    pub fn new(main: MainThreadMarker, shared: &Rc<Shared>) -> Retained<Self> {
-        let state = State { shared: shared.clone(), content: RefCell::default(), scale: Cell::new(1.0), held: RefCell::default() };
+    pub fn new(main: MainThreadMarker, events: &Rc<Events>) -> Retained<Self> {
+        let state = State { events: events.clone(), content: RefCell::default(), scale: Cell::new(1.0), held: RefCell::default() };
         let view = Self::alloc(main).set_ivars(state);
         // SAFETY: `initWithFrame:` is what makes an NSView, and takes a rectangle.
         unsafe { msg_send![super(view), initWithFrame: draw::rect(0.0, 0.0, 1.0, 1.0)] }
@@ -118,7 +114,7 @@ impl View {
     }
 
     fn tell(&self, event: Event) {
-        self.ivars().shared.events.borrow_mut().push_back(event);
+        self.ivars().events.borrow_mut().push_back(event);
     }
 
     /// The mouse was pressed at this place of the screen. On anything but a button that does nothing, but it does not reach the game either.
@@ -149,18 +145,18 @@ impl View {
     }
 
     fn draw(&self) {
-        let State { shared, content, scale, .. } = self.ivars();
-        let (scale, fonts) = (scale.get(), &shared.fonts);
+        let State { content, scale, .. } = self.ivars();
+        let scale = scale.get();
         match &*content.borrow() {
             Content::Nothing | Content::Scroll(_) => {}
-            Content::Shapes(shapes) => shapes.iter().for_each(|shape| draw::draw(shape, Placed { scale, dx: 0.0, dy: 0.0, fonts })),
-            Content::Button(button) => draw::button(Some(button), self.bounds(), scale, fonts),
-            Content::EmptyButton => draw::button(None, self.bounds(), scale, fonts),
+            Content::Shapes(shapes) => shapes.iter().for_each(|shape| draw::draw(shape, Placed { scale, dx: 0.0, dy: 0.0 })),
+            Content::Button(button) => draw::button(Some(button), self.bounds(), scale),
+            Content::EmptyButton => draw::button(None, self.bounds(), scale),
             Content::Dialog(dialog) => {
                 if dialog.framed {
                     draw::dialog_frame(self.bounds());
                 }
-                dialog.contents.iter().for_each(|shape| draw::draw(shape, Placed { scale, dx: -dialog.x, dy: -dialog.y, fonts }));
+                dialog.contents.iter().for_each(|shape| draw::draw(shape, Placed { scale, dx: -dialog.x, dy: -dialog.y }));
             }
         }
     }
@@ -193,6 +189,5 @@ pub fn in_memory(content: Content, (width, height): (usize, usize), scale: f64, 
 
 /// How wide each text is at one point for each pixel of the game's picture. Follows `text_widths`.
 pub fn text_widths<'a>(texts: impl IntoIterator<Item = (&'a str, Face, u16, f64)>) -> Vec<f64> {
-    let fonts = Fonts::default();
-    texts.into_iter().map(|(text, face, weight, size)| fonts.width(text, face, weight, size)).collect()
+    texts.into_iter().map(|(text, face, weight, size)| draw::width(text, face, weight, size)).collect()
 }

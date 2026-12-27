@@ -37,7 +37,7 @@ struct Counts {
 pub fn compare(file: &Path, show: bool) -> Result<bool, String> {
     let text = std::fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))?;
     let head: Value = text.lines().next().and_then(|line| serde_json::from_str(line).ok()).ok_or("the book has no first line")?;
-    let same_macos = head.get("macos").and_then(Value::as_str).is_some_and(|version| here(version));
+    let same_macos = head.get("macos").and_then(Value::as_str).is_some_and(here);
     let mut functions: BTreeMap<String, Counts> = BTreeMap::new();
     for (at, line) in (1..).zip(book::lines(file, "functions")?.iter()) {
         let line: Value = serde_json::from_str(line).map_err(|error| format!("case {at}: {error}"))?;

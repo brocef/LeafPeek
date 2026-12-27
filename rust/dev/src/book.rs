@@ -3,8 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use reader::panels::Panel;
 use serde::Deserialize;
 use serde_json::{Map, Value};
+use web::panels_named;
 
 use crate::{pictures, reading, sha256};
 
@@ -30,28 +32,45 @@ struct Line {
     answer: Map<String, Value>,
 }
 
+/// The panels that a book's first line names (`"panels"`), or else the status bar and the NPC shop.
+pub fn panels(first: &Value) -> Result<Vec<&'static dyn Panel>, String> {
+    let names = first.get("panels").map(|names| serde_json::from_value::<Vec<String>>(names.clone())).transpose().map_err(|_| "the book's panels are no list of names")?;
+    panels_named(names.as_deref())
+}
+
 /// The lines of a book of this kind after its first, which must say what it is.
 pub fn lines(file: &Path, kind: &str) -> Result<Vec<String>, String> {
+    Ok(opened(file, kind)?.1)
+}
+
+/// A book's first line, which must say that it is of this kind, and the others.
+fn opened(file: &Path, kind: &str) -> Result<(Value, Vec<String>), String> {
     let text = std::fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))?;
     let mut lines = text.lines().filter(|line| !line.trim().is_empty());
     let first: Value = serde_json::from_str(lines.next().unwrap_or_default()).map_err(|error| format!("the first line of the book: {error}"))?;
     if first.get("book").and_then(Value::as_str) != Some(kind) || first.get("format").and_then(Value::as_u64) != Some(1) {
         return Err(format!("this is no book \"{kind}\" of format 1"));
     }
-    Ok(lines.map(str::to_string).collect())
+    let lines = lines.map(str::to_string).collect();
+    Ok((first, lines))
 }
 
 /// What differs, by what it is ("value level", "area hp_text", "unread"), with the numbers of the pictures.
 #[derive(Default)]
 struct Differences(BTreeMap<String, BTreeSet<usize>>);
 
-/// Compares, prints what differs, and says whether nothing does. A book in which nothing was read counts as different: it shows nothing.
-pub fn compare(file: &Path, root: &Path, show: bool) -> Result<bool, String> {
-    let lines = lines(file, "analyse")?;
+/// Compares, prints what differs, and says whether nothing does. With `first` it stops after the first picture that differs. A
+/// book in which nothing was read counts as different: it shows nothing.
+pub fn compare(file: &Path, root: &Path, show: bool, first: bool) -> Result<bool, String> {
+    let (head, lines) = opened(file, "analyse")?;
+    let panels = panels(&head)?;
     let (mut differences, mut compared, mut values) = (Differences::default(), 0, 0);
     for (number, line) in (1..).zip(&lines) {
+        if first && !differences.0.is_empty() {
+            break;
+        }
         let line: Line = serde_json::from_str(line).map_err(|error| format!("picture {number}: its line in the book has another form: {}", kind_of(&error)))?;
-        let ours = match read(&line.asked, root) {
+        let ours = match read(&line.asked, root, &panels) {
             Ok(ours) => ours,
             Err(why) => {
                 println!("picture {number} was not read: {why}");
@@ -80,6 +99,11 @@ pub fn compare(file: &Path, root: &Path, show: bool) -> Result<bool, String> {
     Ok(differences.0.is_empty() && values > 0)
 }
 
+/// The names of the pictures of a book, each once.
+pub fn names(file: &Path) -> Result<BTreeSet<String>, String> {
+    lines(file, "analyse")?.iter().map(|line| serde_json::from_str::<Asked>(line).map(|asked| asked.picture).map_err(|error| kind_of(&error))).collect()
+}
+
 /// How many there are, and the first ten of them.
 pub fn first_ten<'a>(numbers: impl ExactSizeIterator<Item = &'a usize>) -> String {
     let (count, first) = (numbers.len(), numbers.take(10).map(ToString::to_string).collect::<Vec<_>>());
@@ -91,12 +115,12 @@ fn kind_of(error: &serde_json::Error) -> String {
     format!("{:?} error at column {}", error.classify(), error.column())
 }
 
-fn read(asked: &Asked, root: &Path) -> Result<Map<String, Value>, String> {
+fn read(asked: &Asked, root: &Path, panels: &[&dyn Panel]) -> Result<Map<String, Value>, String> {
     let data = pictures::bytes(&root.join(&asked.picture))?;
     if asked.sha256.as_ref().is_some_and(|expected| *expected != sha256::of(&data)) {
         return Err("it is another file than the one that Python read".to_string());
     }
-    let analysis = reading::read(&pictures::decoded(&data)?, asked.browser, &asked.letters, None, &mut |_| ())?;
+    let analysis = reading::read(&pictures::decoded(&data)?, panels, asked.browser, &asked.letters, None, &mut |_| ())?;
     match serde_json::to_value(analysis).map_err(|error| error.to_string())? {
         Value::Object(answer) => Ok(answer),
         _ => Err("the answer is no object".to_string()),
@@ -143,7 +167,7 @@ fn different<'a>(python: &'a Map<String, Value>, rust: &'a Map<String, Value>) -
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{Line, different};
+    use super::{Line, compare, different};
 
     fn object(value: Value) -> serde_json::Map<String, Value> {
         value.as_object().cloned().unwrap_or_default()
@@ -166,6 +190,20 @@ mod tests {
     fn a_reading_that_only_one_has_differs() {
         let some = json!({"readings": {"job": {"value": null, "reason": "unreadable"}}});
         assert_eq!(names(some, json!({"readings": {}})), ["value job", "reason job"]);
+    }
+
+    #[test]
+    fn with_first_nothing_is_read_after_a_picture_that_differs() -> Result<(), std::io::Error> {
+        let folder = std::env::temp_dir().join(format!("leafpeek-dev-first-{}", std::process::id()));
+        std::fs::create_dir_all(&folder)?;
+        let book = folder.join("book.jsonl");
+        // The picture is not there, and the line after it is none of a book, which only a program that goes on can find out.
+        std::fs::write(&book, "{\"book\": \"analyse\", \"format\": 1}\n{\"picture\": \"a.png\", \"browser\": false, \"letters\": \"windows\"}\n{}\n")?;
+        let (first, all) = (compare(&book, &folder, false, true), compare(&book, &folder, false, false));
+        std::fs::remove_dir_all(&folder)?;
+        assert_eq!(first, Ok(false));
+        assert!(all.is_err());
+        Ok(())
     }
 
     #[test]

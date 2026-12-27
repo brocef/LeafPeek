@@ -16,9 +16,9 @@ use objc2_foundation::{NSDate, NSDefaultRunLoopMode};
 use system::{Button, Canvas, Event, Face, GameWindow, Rect, Shape, canvas_scale};
 
 use crate::choose::is_covered;
-use crate::draw::rect;
+use crate::draw::{self, rect};
 use crate::list;
-use crate::views::{Content, Shared, View};
+use crate::views::{Content, Events, View};
 
 /// The highest layer on which the game's window was seen.
 const GAME_LAYER: i64 = 26;
@@ -35,7 +35,7 @@ struct Pane {
 
 impl Pane {
     /// A see-through window that never becomes active and never takes the keyboard. Without `clicks` the mouse goes through it.
-    fn new(main: MainThreadMarker, shared: &Rc<Shared>, clicks: bool) -> Self {
+    fn new(main: MainThreadMarker, events: &Rc<Events>, clicks: bool) -> Self {
         let style = NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel;
         let window = NSPanel::initWithContentRect_styleMask_backing_defer(NSPanel::alloc(main), rect(0.0, 0.0, 1.0, 1.0), style, NSBackingStoreType::Buffered, false);
         window.setOpaque(false);
@@ -46,7 +46,7 @@ impl Pane {
         // SAFETY: with false, closing the window does not let go of it a second time; `Retained` does that alone.
         unsafe { window.setReleasedWhenClosed(false) };
         window.setCollectionBehavior(NSWindowCollectionBehavior::CanJoinAllSpaces | NSWindowCollectionBehavior::FullScreenAuxiliary | NSWindowCollectionBehavior::IgnoresCycle);
-        let view = View::new(main, shared);
+        let view = View::new(main, events);
         window.setContentView(Some(&view));
         Self { window, view }
     }
@@ -87,7 +87,7 @@ impl Ground {
 pub struct MacCanvas {
     main: MainThreadMarker,
     app: Retained<NSApplication>,
-    shared: Rc<Shared>,
+    events: Rc<Events>,
     drawing: Pane,
     /// Each list and the dialog's window grow when they are first needed, and are kept.
     buttons: Vec<Pane>,
@@ -104,9 +104,9 @@ impl MacCanvas {
         let main = MainThreadMarker::new().ok_or("the overlay can only be made on the program's main thread")?;
         let app = NSApplication::sharedApplication(main);
         app.setActivationPolicy(NSApplicationActivationPolicy::Accessory); // no icon in the Dock, and never active
-        let shared = Rc::<Shared>::default();
-        let drawing = Pane::new(main, &shared, false);
-        Ok(Self { main, app, shared, drawing, buttons: Vec::new(), dialog: None, dialog_buttons: Vec::new(), scrolls: Vec::new(), widths: HashMap::new() })
+        let events = Rc::<Events>::default();
+        let drawing = Pane::new(main, &events, false);
+        Ok(Self { main, app, events, drawing, buttons: Vec::new(), dialog: None, dialog_buttons: Vec::new(), scrolls: Vec::new(), widths: HashMap::new() })
     }
 
     fn main_height(&self) -> Option<f64> {
@@ -135,7 +135,7 @@ impl MacCanvas {
     fn show_scrolls(&mut self, shapes: &[Shape], ground: Ground) {
         let scrolls: Vec<_> = shapes.iter().filter_map(|shape| if let Shape::ScrollArea(area) = shape { Some(area) } else { None }).collect();
         while self.scrolls.len() < scrolls.len() {
-            self.scrolls.push(Pane::new(self.main, &self.shared, true));
+            self.scrolls.push(Pane::new(self.main, &self.events, true));
         }
         for (pane, area) in self.scrolls.iter().zip(&scrolls) {
             ground.place(pane, area.x, area.y, area.width, area.height);
@@ -164,7 +164,7 @@ impl MacCanvas {
         let number = |pane: &Pane| pane.window.windowNumber();
         let has_scrolls = shapes.iter().any(|shape| matches!(shape, Shape::ScrollArea(_)));
         let mut highest = self.scrolls.first().filter(|_| has_scrolls).map_or(number(&self.drawing), number);
-        let new = || Pane::new(self.main, &self.shared, true);
+        let new = || Pane::new(self.main, &self.events, true);
         if show_buttons(&mut self.buttons, shapes, ground, (highest, level), new) {
             highest = self.buttons.first().map_or(highest, number);
         }
@@ -219,7 +219,7 @@ impl Canvas for MacCanvas {
         };
         while let Some(kind) = step() {
             // Taken out one by one, so that nothing is borrowed while the host acts.
-            while let Some(event) = { self.shared.events.borrow_mut().pop_front() } {
+            while let Some(event) = { self.events.borrow_mut().pop_front() } {
                 act(event);
             }
             if kind == NSEventType::LeftMouseDragged && begun.elapsed() > SMOOTH {
@@ -242,7 +242,7 @@ impl Canvas for MacCanvas {
         if self.widths.len() >= KEPT {
             self.widths.clear();
         }
-        let width = self.shared.fonts.width(text, face, weight, points);
+        let width = draw::width(text, face, weight, points);
         self.widths.insert(key, width);
         width / scale
     }

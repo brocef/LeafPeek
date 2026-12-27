@@ -11,7 +11,8 @@ use picture::{
 use types::{Reading, Unread, Value};
 
 use crate::kept;
-use crate::panels::{AreaSpec, Check, Context, Fault, NotFound, Panel, PanelPlace, Reader};
+use crate::level_and_exp::{AtMost, LevelAndExp};
+use crate::panels::{AreaSpec, Check, Context, Fault, Group, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
 use crate::scale::Source;
 use crate::tables::templates;
 
@@ -38,7 +39,7 @@ static MP: Label = Label { picture: LazyLock::new(|| templates::MP.colours()), x
 static EXP: Label = Label { picture: LazyLock::new(|| templates::EXP.colours()), x: 428, y: -6 };
 
 /// Where the badge is in a picture whose interface is at its normal size: the interface is 1024 wide, centred at the bottom.
-fn expected_place(source: Source) -> (i64, i64) {
+pub fn expected_place(source: Source) -> (i64, i64) {
     ((source.width() as i64 - 1024).div_euclid(2) + 125, source.height() as i64 - 24)
 }
 
@@ -58,6 +59,18 @@ fn find(source: Source, label: &Label, (x, y): (i64, i64)) -> Option<PanelPlace>
     best_in(source, small, rows, ((x - NEAR).max(0), x + small.width() as i64 + NEAR), MATCH)
 }
 
+/// The badge in full screen under UI Size Ideal, where a picture with black bars above and below has the status bar at its normal size, but higher up. It is
+/// still in the middle from left to right, so only its own columns are searched. Follows `find_above_black_bar`.
+fn above_black_bar(source: Source) -> Option<PanelPlace> {
+    let (x, _) = expected_place(source);
+    best_in(source, &LV.picture, (0, source.height() as i64), ((x - NEAR).max(0), x + BADGE_WIDTH + NEAR), MATCH)
+}
+
+/// The badge at either of its places, for the panels that are found by it.
+pub fn badge(source: Source) -> Option<PanelPlace> {
+    find(source, &LV, expected_place(source)).or_else(|| above_black_bar(source))
+}
+
 /// Where the badge is, or why it cannot be found. Follows `StatusBar.locate`.
 pub fn locate(source: Source) -> Result<PanelPlace, NotFound> {
     let expected = expected_place(source);
@@ -67,10 +80,7 @@ pub fn locate(source: Source) -> Result<PanelPlace, NotFound> {
     if [&HP, &MP, &EXP].into_iter().any(|label| find(source, label, expected).is_some()) {
         return Err(NotFound::because("covered"));
     }
-    // In full screen under UI Size Ideal, a picture with black bars above and below has the status bar at its normal size, but higher up. It is
-    // still in the middle from left to right, so only its own columns are searched (`find_above_black_bar`).
-    let columns = ((expected.0 - NEAR).max(0), expected.0 + BADGE_WIDTH + NEAR);
-    if let Some(place) = best_in(source, &LV.picture, (0, source.height() as i64), columns, MATCH) {
+    if let Some(place) = above_black_bar(source) {
         return Ok(place);
     }
     // Nothing of the bar at its normal size: drawn at another scale, or covered, or not shown (login, loading).
@@ -592,9 +602,19 @@ impl Panel for StatusBar {
         &READERS
     }
 
-    /// Python has a check of the level and EXP too. In one picture it always agrees; its other parts compare pictures with each other.
+    /// Python has a check of the level and EXP too, which always agrees in one picture. Here it is only among the `groups`.
     fn checks(&self) -> &'static [Check] {
         &[Check { values: &["hp", "hp_max"], agrees: at_most }, Check { values: &["mp", "mp_max"], agrees: at_most }]
+    }
+
+    fn groups(&self) -> &'static [&'static dyn Group] {
+        &[&LevelAndExp, &AtMost(&["hp", "hp_max"]), &AtMost(&["mp", "mp_max"])]
+    }
+
+    /// The changes of `character_name` are the events.
+    fn values(&self) -> &'static [ValueDefinition] {
+        const FOLDED: ValueDefinition = ValueDefinition { identity: true, ..ValueDefinition::quiet("character_name_folded") };
+        &[FOLDED]
     }
 }
 

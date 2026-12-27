@@ -9,9 +9,9 @@ use std::collections::HashMap;
 use std::ptr::{self, NonNull};
 
 use look::{Named, Weight, weight_name};
-use objc2::AnyThread;
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::AnyObject;
+use objc2::{AnyThread, class, msg_send};
 use objc2_app_kit::{
     NSBackgroundColorAttributeName, NSBezierPath, NSBitmapImageRep, NSCalibratedRGBColorSpace, NSColor, NSColorSpace, NSCompositingOperation, NSFont, NSFontAttributeName,
     NSFontWeightBold, NSFontWeightMedium, NSFontWeightRegular, NSFontWeightSemibold, NSForegroundColorAttributeName, NSFrameRect, NSGraphicsContext, NSImageHintInterpolation,
@@ -23,14 +23,13 @@ use system::{Button, Colour, Dot, Face, Line, Outline, Picture, RoundedBox, Shap
 
 /// Where shapes are drawn: `scale` units of the screen for one pixel of the game's picture, after moving them by (dx, dy) such pixels.
 #[derive(Clone, Copy)]
-pub struct Placed<'a> {
+pub struct Placed {
     pub scale: f64,
     pub dx: f64,
     pub dy: f64,
-    pub fonts: &'a Fonts,
 }
 
-impl Placed<'_> {
+impl Placed {
     fn x(&self, x: f64) -> f64 {
         (x + self.dx) * self.scale
     }
@@ -40,52 +39,54 @@ impl Placed<'_> {
     }
 }
 
-/// The fonts in use. Each is made once and kept: macOS sometimes gives nothing for a font that was let go and is asked for again. There are few: one for
-/// each face, weight and size that is shown.
-#[derive(Default)]
-pub struct Fonts(RefCell<HashMap<(Face, Weight, u64), Retained<NSFont>>>);
+thread_local! {
+    /// The fonts in use, by face, weight and size in points. Each is made once and kept until the program ends, as in Python: macOS gives nothing for some
+    /// fonts that were let go and are asked for again. There are few, one for each face, weight and size that is shown. AppKit draws on the main thread
+    /// alone, so there is one such table.
+    static FONTS: RefCell<HashMap<(Face, Weight, u64), Retained<NSFont>>> = RefCell::default();
+}
 
-impl Fonts {
-    fn font(&self, face: Face, weight: u16, points: f64) -> Retained<NSFont> {
-        let named = weight_name(weight);
-        let make = || {
-            // SAFETY: these are constants of AppKit, set before the program starts and never changed.
-            let weight = unsafe {
-                match named {
-                    Weight::Regular => NSFontWeightRegular,
-                    Weight::Medium => NSFontWeightMedium,
-                    Weight::Semibold => NSFontWeightSemibold,
-                    Weight::Bold => NSFontWeightBold,
-                }
-            };
-            match face {
-                Face::System => NSFont::monospacedDigitSystemFontOfSize_weight(points, weight),
-                Face::Mono => NSFont::monospacedSystemFontOfSize_weight(points, weight),
-            }
-        };
-        self.0.borrow_mut().entry((face, named, points.to_bits())).or_insert_with(make).clone()
+/// None when macOS gives no font, all the same; AppKit then writes in its usual one.
+fn font(face: Face, weight: u16, points: f64) -> Option<Retained<NSFont>> {
+    let key = (face, weight_name(weight), points.to_bits());
+    if let Some(kept) = FONTS.with_borrow(|fonts| fonts.get(&key).cloned()) {
+        return Some(kept);
     }
+    // SAFETY: these are constants of AppKit, set before the program starts and never changed.
+    let weight = unsafe {
+        match key.1 {
+            Weight::Regular => NSFontWeightRegular,
+            Weight::Medium => NSFontWeightMedium,
+            Weight::Semibold => NSFontWeightSemibold,
+            Weight::Bold => NSFontWeightBold,
+        }
+    };
+    // SAFETY: both take two numbers and give a font. The package's own functions for them end the program when macOS gives none; asked in this way, that is
+    // None.
+    let made: Option<Retained<NSFont>> = unsafe {
+        match face {
+            Face::System => msg_send![class!(NSFont), monospacedDigitSystemFontOfSize: points, weight: weight],
+            Face::Mono => msg_send![class!(NSFont), monospacedSystemFontOfSize: points, weight: weight],
+        }
+    };
+    let made = made?;
+    FONTS.with_borrow_mut(|fonts| fonts.insert(key, made.clone()));
+    Some(made)
+}
 
-    /// How wide AppKit draws the text, in points.
-    pub fn width(&self, text: &str, face: Face, weight: u16, points: f64) -> f64 {
-        autoreleasepool(|_| size(&NSString::from_str(text), &attributes(&self.font(face, weight, points), None, None)).width)
-    }
+/// How wide AppKit draws the text, in points.
+pub fn width(text: &str, face: Face, weight: u16, points: f64) -> f64 {
+    autoreleasepool(|_| size(&NSString::from_str(text), &attributes(font(face, weight, points).as_deref(), None, None)).width)
 }
 
 type Attributes = NSDictionary<NSAttributedStringKey, AnyObject>;
 
 /// How a text is to look: its font, and the colours of its letters and behind them.
-fn attributes(font: &NSFont, letters: Option<&NSColor>, behind: Option<&NSColor>) -> Retained<Attributes> {
+fn attributes(font: Option<&NSFont>, letters: Option<&NSColor>, behind: Option<&NSColor>) -> Retained<Attributes> {
     // SAFETY: these are constants of AppKit, set before the program starts and never changed.
     let (font_name, letters_name, behind_name) = unsafe { (NSFontAttributeName, NSForegroundColorAttributeName, NSBackgroundColorAttributeName) };
-    let mut names: Vec<&NSAttributedStringKey> = vec![font_name];
-    let mut values: Vec<&AnyObject> = vec![font.as_ref()];
-    for (name, colour) in [(letters_name, letters), (behind_name, behind)] {
-        if let Some(colour) = colour {
-            names.push(name);
-            values.push(colour.as_ref());
-        }
-    }
+    let given: [(_, Option<&AnyObject>); 3] = [(font_name, font.map(AsRef::as_ref)), (letters_name, letters.map(AsRef::as_ref)), (behind_name, behind.map(AsRef::as_ref))];
+    let (names, values): (Vec<_>, Vec<_>) = given.into_iter().filter_map(|(name, value)| Some((name, value?))).unzip();
     NSDictionary::from_slices(&names, &values)
 }
 
@@ -303,10 +304,10 @@ pub fn empty_bitmap(rows: usize, columns: usize, space: &NSString, bytes_per_row
 
 fn text(shape: &Text, at: Placed) {
     let s = at.scale;
-    let font = at.fonts.font(shape.face, shape.weight, shape.size * s);
+    let font = font(shape.face, shape.weight, shape.size * s);
     let backing = shape.backed.then(|| shape.background.map_or_else(|| named(Named::Glass, shape.opacity), |background| colour(background, shape.opacity)));
     let letters = colour(shape.colour, shape.opacity);
-    let looks = attributes(&font, Some(&letters), backing.as_deref().filter(|_| shape.line <= 0.0));
+    let looks = attributes(font.as_deref(), Some(&letters), backing.as_deref().filter(|_| shape.line <= 0.0));
     let words = NSString::from_str(&shape.text);
     let width = size(&words, &looks).width;
     let (left, mut top) = (at.x(shape.x) - if shape.right { width } else { 0.0 }, at.y(shape.y));
@@ -317,7 +318,7 @@ fn text(shape: &Text, at: Placed) {
             backing.set();
             NSBezierPath::fillRect(rect(left, top, width, line));
         }
-        top += (line - (font.ascender() - font.descender())) / 2.0;
+        top += (line - font.map_or(0.0, |font| font.ascender() - font.descender())) / 2.0;
     }
     write(&words, left, top, &looks);
 }
@@ -349,16 +350,16 @@ pub fn dialog_frame(area: NSRect) {
 }
 
 /// A button, moved to the corner of its own window: its shapes, or its background, border and text.
-pub fn button(button: Option<&Button>, area: NSRect, scale: f64, fonts: &Fonts) {
+pub fn button(button: Option<&Button>, area: NSRect, scale: f64) {
     if let Some(button) = button.filter(|button| !button.drawn.is_empty()) {
-        let at = Placed { scale, dx: -button.x, dy: -button.y, fonts };
+        let at = Placed { scale, dx: -button.x, dy: -button.y };
         return button.drawn.iter().for_each(|shape| draw(shape, at));
     }
     frame(area, Named::Understory);
     let Some(button) = button else { return };
     let vellum = Named::Vellum.look();
     let letters = colour(Colour::new(vellum.red, vellum.green, vellum.blue), 1.0);
-    let looks = attributes(&fonts.font(button.face, button.weight, button.size * scale), Some(&letters), None);
+    let looks = attributes(font(button.face, button.weight, button.size * scale).as_deref(), Some(&letters), None);
     let (width, height) = (area.size.width, area.size.height);
     let words = NSString::from_str(&button.text);
     let taken = size(&words, &looks);
