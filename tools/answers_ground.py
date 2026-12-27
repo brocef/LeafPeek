@@ -11,14 +11,17 @@ import argparse
 import copy
 import dataclasses
 import io
+import contextlib
 import json
 import random
 import sys
 import tempfile
+import threading
 from collections.abc import Iterator
 from contextlib import redirect_stderr
 from datetime import timedelta, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from types import SimpleNamespace
 from typing import Any
 from unittest import mock
 
@@ -29,8 +32,11 @@ import answers_ground_cases as made  # noqa: E402
 import leafpeek  # noqa: E402
 from leafpeek import overlay  # noqa: E402
 from leafpeek import plugin as kit  # noqa: E402
+from leafpeek.builtin import change_channel, descriptions, gain_messages, inventory, minimap, player_shop, shop  # noqa: E402
+from leafpeek.engine import analysis, state  # noqa: E402
+from leafpeek.host import plugins as host_plugins  # noqa: E402
 from leafpeek.host import ui_parts  # noqa: E402
-from leafpeek.tables import icons  # noqa: E402
+from leafpeek.tables import icons, maps  # noqa: E402
 
 BOOK = ROOT / "rust" / "books" / "ground.jsonl"
 FORMAT = 1
@@ -202,12 +208,73 @@ def set_aside(files: dict[str, str], path: str, companions: list[str]) -> dict[s
         return found | {"files": {one.name: one.read_text(encoding="utf-8") if one.is_file() else None for one in sorted(Path(folder).iterdir())}}
 
 
-ASKED = {one.__name__: one for one in (check_panel, with_texts, check_shape, check_explains, read, numbers, times, plugin, same_name, set_aside)}
+VALUES = (inventory, player_shop, shop, descriptions, gain_messages, minimap, maps, change_channel)  # where the readers' values are
+
+
+def value(kind: str, given: Any) -> Any:
+    """A reader's value as a plugin gets it (`leafpeek.host.plugins.plain`). It is made anew from `{"make": <its class>, <field>: …}`; Rust makes its own from Python's JSON, and must write
+    the same again: every field by its name, and in its place."""
+    def of(recipe: Any) -> Any:
+        if isinstance(recipe, list):
+            return tuple(map(of, recipe))
+        if not isinstance(recipe, dict):
+            return recipe
+        fields = {name: of(one) for name, one in recipe.items() if name != "make"}
+        return next(getattr(where, recipe["make"]) for where in VALUES if hasattr(where, recipe["make"]))(**fields)
+
+    return host_plugins.plain(of(given))
+
+
+def message(kind: str, **given: Any) -> Any:
+    """A message as LeafPeek's own code sends it to a plugin, whose program is only pretended here."""
+    sent: list[Any] = []
+    process = SimpleNamespace(send=sent.append, send_state=lambda state: None, stepped=lambda now: None, waiting=0, stuck=False, running=True)
+    running = SimpleNamespace(_process=process, _pass=sent.append, _hide=None, closed=False, on=True, problem="", own_settings=lambda: given["settings"])
+    if kind == "hello":
+        class Pretended(host_plugins._Process):
+            def _prepare(self, *_: Any) -> None:
+                pass
+
+            def send(self, message: Any) -> None:
+                sent.append(message)
+                raise InterruptedError  # so that nothing is started for it
+
+            def end(self, *_: Any) -> None:
+                pass
+
+        manifest = SimpleNamespace(command=[], folder=None, name="x")
+        with mock.patch.object(host_plugins.platform, "processes", lambda: SimpleNamespace(start=lambda *_, **__: None)), \
+                mock.patch.object(host_plugins.leafpeek, "__version__", given["leafpeek"]), contextlib.suppress(InterruptedError):
+            Pretended(manifest, PurePosixPath(given["data_folder"]), given["settings"], tasks_folder=given["tasks_folder"], pictures_from=given["pictures_from"])
+    elif kind == "event":
+        running._events = SimpleNamespace(poll=lambda: [state.Event(**given["event"])])
+        host_plugins.Running.step(running, 0.0, b"")
+    elif kind == "state":
+        given["areas"] = host_plugins.areas_for_plugins({name: analysis.ReadArea(*area) for name, area in given["areas"].items()})
+        given["unread"] = host_plugins.unread_for_plugins(analysis.UnreadPart(**one | {"facts": tuple(map(tuple, one["facts"]))}) for one in given["unread"])
+        given["values"] = {name: state.Accepted(*one) for name, one in given["values"].items()}
+        plugin = SimpleNamespace(step=lambda now, message: sent.append(json.loads(message)))
+        host_plugins.Plugins.step(SimpleNamespace(_closed=False, all=[plugin]), 0.0, given)
+    elif kind == "goodbye":
+        host_plugins._Process.ask_to_end(SimpleNamespace(send=sent.append, _changed=threading.Condition()))
+    elif kind == "settings":
+        host_plugins.Running.configure(running)
+    else:
+        getattr(host_plugins.Running, {"handed": "hand"}.get(kind, kind))(running, *given.values())
+    return sent[0]
+
+
+ASKED = {one.__name__: one for one in (check_panel, with_texts, check_shape, check_explains, read, numbers, times, plugin, same_name, set_aside, message)} | {"value": lambda kind, json: json}  # its cases have Python's JSON already (`with_values`)
+
+
+def with_values(given: Iterator[Case]) -> Iterator[Case]:
+    for function, name, arguments in given:
+        yield function, name, {"kind": arguments["kind"], "json": value(**arguments)} if function == "value" else arguments
 
 
 def lines(given: Iterator[Case]) -> Iterator[str]:
     yield line({"book": "ground", "format": FORMAT, "leafpeek": leafpeek.__version__})
-    for function, name, arguments in given:
+    for function, name, arguments in with_values(given):
         yield line({"function": function, "case": name, "arguments": arguments, "answer": ASKED[function](**copy.deepcopy(arguments))})
 
 

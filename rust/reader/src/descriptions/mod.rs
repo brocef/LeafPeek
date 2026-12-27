@@ -46,6 +46,15 @@ pub mod proof {
     pub fn in_exact_colours(sent: View, off: usize) -> Pixels {
         super::browser::in_exact_colours(sent, off)
     }
+
+    pub fn white_line_boxes(pixels: View, browser: bool) -> Option<Vec<(usize, usize)>> {
+        if browser { super::browser::near_line_boxes(pixels) } else { super::boxes::white_line_boxes(pixels) }
+    }
+
+    /// `after`: the first column right of what was read, where the picture begins at the name's top.
+    pub fn box_touches_edge(picture: View, (x, y): (usize, usize), after: Option<usize>, known: bool, browser: bool) -> bool {
+        super::edge::box_touches_edge(picture, x, y, after, known, browser)
+    }
 }
 
 pub const NAME: &str = "descriptions";
@@ -413,4 +422,44 @@ fn unread_name(area: View, read: &Read, at_edge: bool, context: &Context) -> Unr
 /// Whether a mask has any ink.
 fn lit(ink: &Mask) -> bool {
     any(ink.view())
+}
+
+crate::constants::constants! {
+    "descriptions:DOT" => DOT,
+    "descriptions:WHITE" => WHITE,
+    "descriptions:ORANGE" => ORANGE,
+    "descriptions:CREAM" => CREAM,
+    "descriptions:MORE" => MORE,
+    "descriptions:LESS" => LESS,
+    "descriptions:MET" => MET,
+    "descriptions:NOT_NEEDED" => NOT_NEEDED,
+    "descriptions:NOT_MET" => NOT_MET,
+    "descriptions:CAN" => CAN,
+    "descriptions:CANNOT" => CANNOT,
+    "descriptions:DOT_AT" => DOT_AT,
+    "descriptions:WIDTH" => WIDTH,
+    "descriptions:GAP" => GAP,
+    "descriptions:NAME_HEIGHT" => NAME_HEIGHT,
+    "descriptions:BORDER_FROM" => BORDER_FROM,
+    "descriptions:BESIDE" => BESIDE,
+    "descriptions:OWNER" => OWNER,
+    "descriptions:ABOVE_NAME" => ABOVE_NAME,
+    "descriptions:LINE" => LINE,
+    "descriptions:REQUIREMENTS" => REQUIREMENTS,
+    "descriptions:NUMBER" => NUMBER,
+    "descriptions:JOBS" => JOBS,
+    "descriptions:STATS" => STATS,
+    "descriptions:PITCH" => PITCH,
+    "descriptions:HEIGHT" => HEIGHT,
+    "descriptions:MOST_PLACES" => MOST_PLACES,
+    "descriptions:MOST_BOXES" => MOST_BOXES,
+    "descriptions:NAME" => NAME_X,
+    "descriptions:ROW" => (-(REQUIREMENTS_ABOVE as i64), REQUIREMENT_PITCH),
+    "descriptions:JOB_ROWS" => (-(JOBS_ABOVE as i64), JOBS_HEIGHT as i64 - JOBS_ABOVE as i64),
+    "descriptions:MARK" => (MARK_ROW, MARK),
+}
+
+/// The numbers of all files here, for the comparison with Python only.
+pub(crate) fn every_constant() -> Vec<crate::constants::Constant> {
+    [constants(), browser::constants(), edge::constants(), learning::constants(), name::constants(), stats::constants()].concat()
 }

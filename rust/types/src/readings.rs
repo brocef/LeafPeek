@@ -54,7 +54,7 @@ impl ToJson for Value {
 }
 
 /// A value read from a picture, or none and the reason why. Readers never guess. Follows `leafpeek.extend.Reading`.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Reading {
     pub value: Option<Value>,
     /// Empty beside a value.
@@ -62,6 +62,13 @@ pub struct Reading {
     /// Which parts did not read; there can be some beside a value too. In a book they stand in the picture's own list (`Analysis::unread`).
     #[serde(skip)]
     pub unread: Vec<Unread>,
+}
+
+/// Equal with the same value and reason, whatever they say of unread parts.
+impl PartialEq for Reading {
+    fn eq(&self, other: &Self) -> bool {
+        (&self.value, self.reason) == (&other.value, other.reason)
+    }
 }
 
 impl Reading {
@@ -137,4 +144,18 @@ pub struct Analysis {
     /// By the reader's name; only of readers whose panel was found.
     pub areas: BTreeMap<&'static str, ReadArea>,
     pub unread: Vec<UnreadPart>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Reading, Unread, Value};
+
+    /// `test_two_readings_are_equal_whatever_they_say_of_unread_parts` in Python asks the same.
+    #[test]
+    fn two_readings_are_equal_whatever_they_say_of_unread_parts() {
+        let unread = || vec![Unread { part: "patch", code: "dark", facts: Vec::new(), place: None }];
+        assert_eq!(Reading::of(Value::Whole(1)), Reading::of(Value::Whole(1)).with_unread(unread()));
+        assert_eq!(Reading::none("torn"), Reading::none("torn").with_unread(unread()));
+        assert_ne!(Reading::none("torn"), Reading::none("covered"));
+    }
 }
