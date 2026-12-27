@@ -4,7 +4,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use files::{Disk, Files, Memory};
+#[cfg(unix)]
+use files::Disk;
+use files::{Files, Memory};
 use leafpeek_tracker::{Outside, Progression};
 use plugin::{Around, Runner};
 use types::Json;

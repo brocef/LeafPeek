@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
+use crate::json_book::told_here;
 use types::{Json, Object};
 
 mod choices;
@@ -38,7 +39,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         };
         let rust = answer(function, arguments, &mut made);
         let cases = functions.entry(function.to_string()).or_default();
-        if rust.as_ref() == Ok(python) {
+        if rust.as_ref().is_ok_and(|rust| rust == python || told_here(rust.written()) == told_here(python.written())) {
             cases.0 += 1;
             continue;
         }

@@ -3,7 +3,9 @@
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use leafpeek_files::{AsWindows, Disk, Files, Memory, Refusal, kind, meant, reason, said, windows_number};
+#[cfg(unix)]
+use leafpeek_files::reason;
+use leafpeek_files::{AsWindows, Disk, Files, Memory, Refusal, kind, meant, said, windows_number};
 
 type Tried = Result<(), Box<dyn std::error::Error>>;
 
