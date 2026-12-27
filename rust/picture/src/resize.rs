@@ -6,29 +6,23 @@ use crate::{Grid, Pixels, View};
 /// (`_halved` in `engine/analysis.py`). A last odd row or column is left out. For blocks that start elsewhere, cut the picture first.
 pub fn halved<const N: usize>(picture: View<'_, N>) -> Pixels<N> {
     let (height, width) = (picture.height() / 2, picture.width() / 2);
-    let mut values = Vec::with_capacity(height * width);
-    for row in 0..height {
+    Pixels::by_rows(height, width, |row, into| {
         let (above, below) = (picture.row(2 * row).as_chunks::<2>().0, picture.row(2 * row + 1).as_chunks::<2>().0);
-        values.extend(above.iter().zip(below).map(|([a, b], [c, d])| {
-            let mut mean = [0; N];
-            for ((((mean, &a), &b), &c), &d) in mean.iter_mut().zip(a).zip(b).zip(c).zip(d) {
+        for ((into, [a, b]), [c, d]) in into.iter_mut().zip(above).zip(below) {
+            for ((((mean, &a), &b), &c), &d) in into.iter_mut().zip(a).zip(b).zip(c).zip(d) {
                 *mean = ((u16::from(a) + u16::from(b) + u16::from(c) + u16::from(d) + 2) >> 2) as u8;
             }
-            mean
-        }));
-    }
-    Pixels::new(height, width, values).unwrap_or_default()
+        }
+    })
 }
 
 /// Every other pixel of every other row, from the first on: `pixels[::2, ::2]`, and `_every_other` in `engine/analysis.py`. An odd last row
 /// or column belongs to it.
 pub fn every_other<const N: usize>(picture: View<'_, N>) -> Pixels<N> {
     let (height, width) = (picture.height().div_ceil(2), picture.width().div_ceil(2));
-    let mut values = Vec::with_capacity(height * width);
-    for row in picture.rows().step_by(2) {
-        values.extend(row.iter().step_by(2));
-    }
-    Pixels::new(height, width, values).unwrap_or_default()
+    Pixels::by_rows(height, width, |row, into| {
+        into.iter_mut().zip(picture.row(2 * row).iter().step_by(2)).for_each(|(into, pixel)| *into = *pixel);
+    })
 }
 
 /// Where a pixel of the new size takes its value from: the first of two neighbours in the old one, and the second one's share.

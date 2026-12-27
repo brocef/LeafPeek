@@ -4,11 +4,9 @@ use crate::{Area, Grid, Mask, Pixels, View};
 
 /// Where `is` says yes of a pixel.
 pub fn marked<const N: usize>(picture: View<'_, N>, is: impl Fn(&[u8; N]) -> bool) -> Mask {
-    let mut values = Vec::with_capacity(picture.height() * picture.width());
-    for row in picture.rows() {
-        values.extend(row.iter().map(|pixel| [if is(pixel) { 255 } else { 0 }]));
-    }
-    Pixels::new(picture.height(), picture.width(), values).unwrap_or_default()
+    Pixels::by_rows(picture.height(), picture.width(), |row, into| {
+        into.iter_mut().zip(picture.row(row)).for_each(|(into, pixel)| *into = [if is(pixel) { 255 } else { 0 }]);
+    })
 }
 
 /// Where each value of a pixel lies from `low` to `high`, both included: `cv2.inRange`.
@@ -20,11 +18,9 @@ pub fn in_range<const N: usize>(picture: View<'_, N>, low: [u8; N], high: [u8; N
 /// Both masks joined pixel by pixel. They have the same size; where one ends, the other is cut off.
 fn joined(one: View<'_, 1>, other: View<'_, 1>, how: impl Fn(bool, bool) -> bool) -> Mask {
     let (height, width) = (one.height().min(other.height()), one.width().min(other.width()));
-    let mut values = Vec::with_capacity(height * width);
-    for (one, other) in one.rows().zip(other.rows()) {
-        values.extend(one.iter().zip(other).map(|(a, b)| [if how(a[0] != 0, b[0] != 0) { 255 } else { 0 }]));
-    }
-    Pixels::new(height, width, values).unwrap_or_default()
+    Pixels::by_rows(height, width, |row, into| {
+        into.iter_mut().zip(one.row(row)).zip(other.row(row)).for_each(|((into, a), b)| *into = [if how(a[0] != 0, b[0] != 0) { 255 } else { 0 }]);
+    })
 }
 
 /// Where both masks say yes.
@@ -82,16 +78,14 @@ fn spread(mask: View<'_, 1>, tall: usize, wide: usize, outside: bool) -> Mask {
         }
         wider.push(out);
     }
-    let mut values = Vec::with_capacity(height * width);
-    for row in 0..height {
-        let beyond = outside && (row < up || row + tall - up > height);
-        let mut out = vec![[if beyond { 255 } else { 0 }]; width];
+    Pixels::by_rows(height, width, |row, out| {
+        if outside && (row < up || row + tall - up > height) {
+            out.fill([255]);
+        }
         for wide in wider.iter().take((row + tall - up).min(height)).skip(row.saturating_sub(up)) {
             out.iter_mut().zip(wide).for_each(|(out, value)| out[0] |= value);
         }
-        values.append(&mut out);
-    }
-    Pixels::new(height, width, values).unwrap_or_default()
+    })
 }
 
 /// Each pixel that is a yes or has one directly above, below, left or right of it: `cv2.dilate` with a 3 x 3 cross.
