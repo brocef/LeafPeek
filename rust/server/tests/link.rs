@@ -510,3 +510,77 @@ fn what_an_overlay_that_was_stopped_while_writing_left_is_deleted() {
     let _overlay = Overlay::new(Arc::new(Disk), &folder.0, None, LIMITS, 0).unwrap();
     assert!(!folder.0.join(left).exists() && others.iter().all(|name| folder.0.join(name).exists()));
 }
+
+/// A port that fails at once: `accept` finds that nobody waits, which this listener takes for an error.
+struct Fails;
+
+impl leafpeek_server::quiet_server::Ports for Fails {
+    fn listen(&self, address: std::net::SocketAddrV4) -> std::io::Result<std::net::TcpListener> {
+        let listener = std::net::TcpListener::bind(address)?;
+        listener.set_nonblocking(true)?;
+        Ok(listener)
+    }
+
+    fn can_be_shared(&self) -> bool {
+        false
+    }
+}
+
+#[test]
+fn an_overlay_whose_port_fails_says_so() {
+    let (log, files): (_, Arc<dyn Files>) = (Arc::new(Kept::default()), Arc::new(Memory::new(|| 1.8e12)));
+    let keys = Keys::new(files, Path::new("/data"), log.clone());
+    let given = Given { address: PAGE.to_string(), keys, port: 0, code: None, clock: Arc::new(|| 0.0), limits: LIMITS, log: log.clone() };
+    let mut link = PageLink::new(&Fails, given).unwrap();
+    let (tell, told) = channel();
+    link.start(Box::new(move |what| drop(tell.send(what)))).unwrap();
+    assert_eq!(told.recv_timeout(LONG), Ok(Told::Deaf));
+    assert!(!served(HERE, link.port()));
+    assert_eq!(*log.0.lock().unwrap(), ["the overlay takes no connections any more, since its port failed: it has to be started again"]);
+}
+
+/// Pings without end, whose answers nobody reads, fill what the system keeps for them, so that a thread of the overlay hangs while it sends.
+#[test]
+fn who_never_reads_the_answers_is_out_in_time() {
+    let limits = Limits { within: Duration::from_millis(500), taking: 6 * LONG, ..LIMITS };
+    let overlay = Overlay::new(Arc::new(Memory::new(|| 1.8e12)), Path::new("/data"), Some(SECRET), limits, 0).unwrap();
+    let ping = [&b"\x89\xfd\0\0\0\0"[..], &[b'x'; 125]].concat().repeat(500);
+    let floods: Vec<_> = (0..4)
+        .map(|_| {
+            let page = overlay.page();
+            let ping = ping.clone();
+            std::thread::spawn(move || while page.0.get_ref().write_all(&ping).is_ok() {})
+        })
+        .collect();
+    for flood in floods {
+        flood.join().unwrap(); // the overlay cut it, or this waits for ever
+    }
+    let _page = overlay.joins("code", &SECRET);
+}
+
+#[test]
+fn a_key_that_another_joining_replaced_while_its_page_greeted_is_refused() {
+    let folder = Folder::new();
+    let overlay = Overlay::new(Arc::new(Disk), &folder.0, Some(SECRET), LIMITS, 0).unwrap();
+    Keys::new(Arc::clone(&overlay.files), &overlay.folder, overlay.log.clone()).put(PAGE, &written(&[4; 32])).unwrap();
+    let mut page = overlay.page();
+    let m = page.greets("key", 1).unwrap().get("m").and_then(Json::text).unwrap().to_string();
+    let _other = overlay.joins("code", &SECRET);
+    page.says(Object::new().with("type", "proof").with("proof", proof(&[4; 32], "page", PAGE, overlay.link.port(), &written(&N), &m)));
+    assert_eq!(page.hears(), None);
+    assert!(overlay.told.try_recv().is_err());
+}
+
+#[test]
+fn closing_does_not_wait_long_for_a_page_that_reads_nothing() {
+    for waits in [0, 100] {
+        let mut overlay = Overlay::with_code();
+        let _page = overlay.joins("code", &SECRET);
+        for _ in 0..waits {
+            overlay.link.send(&Json::from("x".repeat(1 << 20)));
+        }
+        let began = Instant::now();
+        overlay.link.close();
+        assert!(began.elapsed() < LONG / 2);
+    }
+}
