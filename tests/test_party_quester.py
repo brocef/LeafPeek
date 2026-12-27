@@ -20,6 +20,7 @@ ASK = "Open the Etc tab, point at your Glowing Dust and hold the mouse still"
 AGAIN = "Not sure any more which is your Glowing Dust. Point at it again and hold the mouse still"
 SAME = "Another item looks the same. Point at it too"
 EDGE = "Move the inventory away from the edge, then point again"
+MOVE_OFF = "Glowing Dust: move the mouse off it, so that its number can be read"
 COVERED, UNKNOWN = Slot(covered=True), Slot(covered=False)
 
 
@@ -143,20 +144,46 @@ def test_a_picture_sent_again_keeps_the_number_current():
     assert game.close(3).lines() == ["Glowing Dust: 12, seen 3 s ago"]
 
 
+def test_a_number_that_reads_has_no_age_when_the_pictures_are_far_apart():
+    """At 1 picture a second they come a little more than a second apart, and the card is drawn again just before the next one."""
+    game = Game().pointed()
+    for later in (0.9, 1.05, 1.3, 2.0):
+        game.quester.see(State(game.time + later, dict(game.values), {}, 2, picture_time=game.time, new_picture_time=game.new))
+        assert game.lines() == ["Glowing Dust: 12"] and game.told()["age"] == 0, later
+    game.quester.see(State(game.time + 4, dict(game.values), {}, 2, picture_time=game.time, new_picture_time=game.new))
+    assert game.lines() == ["Glowing Dust: 12, seen 4 s ago"]  # no more pictures come
+
+
+def test_a_number_that_does_not_read_in_the_newest_picture_has_an_age_after_a_second():
+    game = Game().pointed().look(s4=COVERED)
+    assert game.lines() == ["Glowing Dust: 12"]
+    assert game.look(s4=COVERED).lines() == ["Glowing Dust: 12, seen 1 s ago"]
+
+
 def test_when_no_more_pictures_come_the_number_grows_old():
     game = Game().pointed()
     game.quester.see(State(game.time + 30, dict(game.values), {}, 2, picture_time=game.time, new_picture_time=game.new))
     assert game.lines() == ["Glowing Dust: 12, seen 30 s ago"]
 
 
-def test_a_number_seen_before_the_hand_covered_it_counts_once_the_mouse_names_the_item():
-    game = Game().look(s4=dust(12)).look(on=(4, D), s4=Slot(covered=True))
-    assert game.lines() == ["Glowing Dust: 12"] or "seen" in game.lines()[0]
+def test_a_number_seen_before_the_mouse_named_the_item_does_not_count():
+    """It can be of an item that lay there before, such as a Pollen which the dust took the place of under the hand."""
+    game = Game().look(s4=looks_like(POLLEN, 3)).look(s4=COVERED).look(on=(4, D), s4=COVERED, times=3)
+    assert game.lines() == [MOVE_OFF] and game.told()["count"] is None
+    assert game.look(s4=dust(12)).lines() == ["Glowing Dust: 12"]
+
+
+def test_two_changed_places_under_the_hand_and_the_mouse_then_named_the_dust():
+    """The 3 that now lies where the dust was is never counted, alone or with the dust."""
+    game = Game().pointed(s9=looks_like(POLLEN, 3)).look(s4=dust(3), s9=COVERED).look(on=(9, D), s4=dust(3), s9=COVERED)
+    assert game.told()["count"] is None
+    assert game.look(s4=dust(3), s9=dust(12)).told()["count"] is None
+    assert game.look(on=(9, D)).look().lines() == ["Glowing Dust: 12", SAME]
 
 
 def test_an_item_whose_number_was_never_read_asks_for_the_mouse_to_go():
     game = Game().look(s4=Slot(covered=True)).look(on=(4, D))
-    assert game.lines() == ["Glowing Dust: move the mouse off it, so that its number can be read"]
+    assert game.lines() == [MOVE_OFF]
     assert game.look(s4=dust(12)).lines() == ["Glowing Dust: 12"]
 
 
@@ -229,6 +256,18 @@ def test_other_looks_without_the_bar_change_nothing():
     assert game.lines() == ["Glowing Dust: 12, seen 2 s ago"]
 
 
+def test_a_part_that_was_read_in_an_earlier_picture_does_not_say_where_the_slots_are():
+    """The tab scrolled by a row, and a description covers the bar."""
+    game = Game().look(part=15, s9=dust(12), s14=looks_like(POLLEN, 3)).look(on=(9, D)).look()
+    old = game.values["inventory_part"]
+    game.time += 0.5
+    slots = [Slot(empty=True)] * 9 + [looks_like(POLLEN, 3)] + [Slot(empty=True)] * 20
+    game.values["inventory"] = Value(plain(Inventory("etc", tuple(slots), 1000)), game.time, True)
+    game.new, game.values["inventory_part"] = game.time, Value(old.value, old.read_at, True)
+    game.draw()
+    assert game.lines() == ["Glowing Dust: 12", SAME] and game.look(part=22, times=3, s4=dust(12), s9=looks_like(POLLEN, 3)).lines()[0] == "Glowing Dust: 12, seen 2 s ago"
+
+
 # --------------------------------------------------------------------------------------------------- what cannot be told from a swap
 
 
@@ -243,6 +282,39 @@ def test_two_that_look_the_same_and_changed_places():
 def test_the_two_changes_of_a_swap_can_come_into_sight_one_after_the_other():
     game = Game().pointed(s9=looks_like(D, 3)).look(s4=COVERED, s9=COVERED).look(s4=dust(3), s9=COVERED)
     assert game.look(s4=dust(3), s9=looks_like(D, 12)).lines()[0] == AGAIN
+
+
+def test_while_the_hand_hides_the_other_half_of_a_swap_the_number_from_before_stays():
+    game = Game().pointed(s9=looks_like(D, 3)).look(s4=dust(3), s9=COVERED, times=4)
+    assert game.lines() == ["Glowing Dust: 12, seen 2 s ago", SAME]
+    assert game.look(s4=dust(3), s9=looks_like(D, 12)).lines()[0] == AGAIN
+    game = Game().pointed(s9=looks_like(D, 3)).look(s4=dust(13), s9=COVERED).look(s4=dust(14), s9=COVERED, times=3)  # dust picked up, no swap
+    assert game.lines() == ["Glowing Dust: 12, seen 2 s ago", SAME]
+    assert game.look(s4=dust(14), s9=looks_like(D, 3)).lines() == ["Glowing Dust: 14", SAME]
+
+
+def test_the_first_number_after_the_mouse_was_on_it_waits_too_while_the_hand_hides_one_like_it():
+    for before in (dust(12), COVERED):
+        game = Game().look(s4=before, s9=looks_like(D, 3)).look(on=(4, D), s4=COVERED, s9=looks_like(D, 3)).look(s4=dust(3), s9=COVERED)
+        assert game.lines()[0] == MOVE_OFF
+        assert game.look(s4=dust(3), s9=looks_like(D, 12)).lines()[0] == AGAIN
+
+
+def test_a_swap_that_was_undone_before_both_places_read():
+    game = Game().pointed(s9=looks_like(D, 3)).look(s4=dust(3), s9=COVERED).look(s4=COVERED, s9=looks_like(D, 3))
+    assert game.told()["count"] == 12
+    assert game.look(s4=dust(12), s9=looks_like(D, 3)).lines() == ["Glowing Dust: 12", SAME]
+
+
+def test_a_swap_with_a_place_that_was_never_seen_before():
+    """The tab was opened with the mouse on the dust, whose description lay over the Pollen."""
+    game = Game().look(s4=dust(12), s9=COVERED).look(on=(4, D)).look().look(s4=dust(3), s9=COVERED)
+    assert game.look(s4=dust(3), s9=looks_like(D, 12)).lines()[0] == AGAIN
+
+
+def test_one_like_it_that_was_not_seen_before_takes_no_name_away():
+    game = Game().look(s4=COVERED, s9=COVERED).look(on=(4, D)).look(s4=dust(12), s9=looks_like(D, 3))
+    assert game.lines() == ["Glowing Dust: 12", SAME]
 
 
 def test_one_that_grows_alone_is_read_on():
@@ -327,6 +399,32 @@ def test_coming_back_to_one_that_looks_the_same_the_card_asks_again(how, before,
     assert away(game, how).look(part=15, **bag(**(other if after else {}))).lines()[0] == AGAIN
 
 
+def test_one_like_it_that_the_hand_hid_when_the_window_opened_again():
+    """While it was closed the dust went, a Pollen came to its place, and new dust to another one."""
+    game = Game().pointed().close(5).look(s4=dust(3), s9=COVERED, times=3)
+    assert game.look(s4=dust(3), s9=looks_like(D, 12)).lines()[0] == AGAIN
+    game.look(on=(9, D)).look()
+    assert game.lines() == ["Glowing Dust: 12", SAME]
+
+
+def test_what_the_mouse_named_since_the_window_opened_again_stays_named():
+    """Also while a place has not read yet, and with one like it in sight."""
+    game = Game().pointed().close(5).look(s4=dust(12), s9=looks_like(D, 3), s20=COVERED)
+    assert game.lines()[0] == AGAIN
+    assert game.look(on=(4, D)).look(times=3).lines() == ["Glowing Dust: 12", SAME]
+
+
+def test_once_every_place_has_read_again_one_like_it_that_is_picked_up_ends_nothing():
+    game = Game().pointed().close(5).look(s4=dust(12), s9=COVERED).look(s4=dust(12))
+    assert game.look(s4=dust(12), s9=looks_like(D, 3)).lines() == ["Glowing Dust: 12", SAME]
+
+
+def test_what_was_sorted_before_the_window_closed():
+    """The hand lay on two of the places in the last look, so they can have been moved before the closing."""
+    game = Game().look(part=15, **BAG).look(on=(4, D)).look().look(**bag(s0=COVERED, s1=COVERED)).close(5)
+    assert game.look(**bag(s0=Slot("Gold Ore", 7), s1=Slot("Iron Ore", 5))).lines()[0] == AGAIN
+
+
 def test_items_found_while_the_window_was_closed_are_no_sorting():
     game = Game().look(part=15, **BAG).look(on=(4, D)).look().close(5)
     found = bag(s4=dust(20), s10=Slot("Opal Ore", 1), s11=Slot("Topaz Ore", 1), s12=Slot("Bronze Ore", 1))
@@ -391,6 +489,13 @@ def test_a_description_that_was_moved_from_the_edge_says_what_to_do(name):
 
 
 # --------------------------------------------------------------------------------------------------------- what the player types
+
+
+def test_a_typed_number_has_its_age_at_once():
+    game = Game().look()
+    game.quester.typed(DUST, "7")
+    game.quester.see(State(game.time + 2.1, dict(game.values), {}, 2, picture_time=game.time, new_picture_time=game.new))
+    assert game.lines() == ["Glowing Dust: 7, typed 2 s ago"] and game.told()["age"] == 2
 
 
 def test_a_typed_number_shows_as_typed_until_one_is_read():
@@ -523,7 +628,7 @@ def test_the_whole_way_from_pictures_to_the_card(tmp_path, way):
     try:
         plain_view, pointed = whole((D, "12"), ("Iron Ore", "5")), whole((D, "12"), ("Iron Ore", "5"), described=True)
         assert show(plain_view)[0] == ASK
-        assert show(pointed)[0] == ASK and show(pointed)[0].startswith("Glowing Dust: 12")
+        assert show(pointed)[0] == ASK and show(pointed)[0] == ("Glowing Dust: 12" if way == "own" else MOVE_OFF)  # a browser blurs the hand into the number
         assert show(plain_view) == ["Glowing Dust: 12"]
         assert show(whole((D, "13"), ("Iron Ore", "5"))) == ["Glowing Dust: 13"]
         assert show(whole((D, "13"), ("Iron Ore", "5"), (D, "3"))) == ["Glowing Dust: 13", SAME]

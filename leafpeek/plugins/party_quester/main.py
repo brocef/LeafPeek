@@ -20,6 +20,8 @@ WHERE = ("Forgotten Hollow's party quest: The Dimlit Path (Glowing Dust)", "Kern
 MOST = 9999
 RENEW = 60  # seconds after which the card asks to open the tab again
 CURRENT = 1.0  # seconds within which a number that has just gone out of sight shows no age yet
+# The same while it reads in the newest picture. At 1 picture a second, the fewest a player can choose, they come a little more than 1 second apart
+STILL = 3.0
 WRONG = f"Type a whole number from 0 to {MOST:,}"
 
 
@@ -36,6 +38,7 @@ class PartyQuester:
         self._character: str | None = None
         self._wrong: int | None = None  # the item for which something was typed that is no number
         self._now = 0.0
+        self._picture: float | None = None  # when the newest picture was taken
         self._at_edge = False
         self._given: dict[str, Any] = {}
 
@@ -43,7 +46,7 @@ class PartyQuester:
 
     def see(self, state: State) -> None:
         """Called with every state, before anything is drawn."""
-        self._now = state.time
+        self._now, self._picture = state.time, state.picture_time
         where, who = state.values.get("map"), state.values.get("character_name_folded")
         place = None if where is None else where.value.get("id")
         if where is not None:
@@ -138,7 +141,8 @@ class PartyQuester:
     def _age(self, number: Number) -> float:
         """How many seconds ago the number was read or typed; 0 while it reads. It grows also when no more pictures come."""
         old = max(0.0, self._now - number.read_at)
-        return old if old >= CURRENT else 0.0
+        reads = not number.typed and self._picture is not None and number.read_at >= self._picture
+        return old if old >= (STILL if reads else CURRENT) else 0.0
 
     # What programs and pages get, such as one that passes the numbers on to a party
 

@@ -2586,10 +2586,12 @@ flooding at all, so replies piled up in the pipe behind stale ones.
 
 - **The player points at the item once.** The description names the slot, and its place counts from then on. An item that only looks the same is never added; the card asks to point at it too.
 - **A number is never shown without its age,** except while it reads. A wrong number is worse than none, so the plugin asks again whenever two such items may have changed places: after a sorting, when both changed, and when the tab comes back into sight
-  with another one that looks the same.
+  with another one that looks the same, also when the hand hid that one at first.
+- **A number counts only when it was read after the mouse named the item,** and a changed one only once the places that look the same have read too. Until then the card keeps the number from before with its age, since the change can be half of a swap.
 - **Places count in one part of a tab that scrolls,** or a stack would count twice after scrolling by a row.
 - **0 is read** only with the whole tab in sight and every item in it known. Else the player presses "I have none".
-- **Two wrong numbers stay possible:** a look-alike that was never in sight comes to lie at the item's place while the window is closed; and two that change places while both have the same number.
+- **Three wrong numbers stay possible:** a look-alike that was never in sight comes to lie at the item's place while the window is closed; two change places while both have the same number; and the hand brings a look-alike to a place and on to the item's own with no picture in between.
+- **One picture without the inventory counts as closing it** (kept on 2026-12-26). A short wait would treat a real closing as none, and then a look-alike that took the item's place would be counted.
 - **The places and what ends them** are `leafpeek/plugins/party_quester/stacks.py`, which knows no card and no map. `data` hands the numbers on with their age, whether they were read or typed, and whether there can be more.
 - **From a browser** the mouse names such an item too (`Pointing` in `leafpeek/engine/learning.py`), after two new pictures in a row.
 
@@ -3327,7 +3329,7 @@ turned off by a click is waited for when LeafPeek stops (for about 8 seconds at 
 
 - **The same code** reads, checks and refuses a drawing in both ways, and every message goes through JSON in both, so a plugin can never change the host's
   values. `SamePython` is a subclass of `_Process`. Turned down: a common base class, which would have changed tests of the bridge that had to pass as they were.
-- **One set of tests** holds the two together: the tests of the bridge run both ways, unless a mark says why one needs a program, and the three plugins are compared
+- **One set of tests** holds the two together: the tests of the bridge run both ways, unless a mark says why one needs a program, and the four plugins are compared
   over a made-up sequence (`tests/test_same_drawings.py`).
 - **Kept apart in one Python:** the main files' names, standard input, output and error, the level and handlers of Python's root logger, and the counts of repeated errors. What
   an ended run leaves behind is freed at once, or its database would stay locked. Not kept apart: time, memory and an endless loop. So only trusted plugins run this way.
