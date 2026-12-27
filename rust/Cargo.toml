@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["types", "picture", "reader", "engine", "web", "dev"]
+members = ["types", "picture", "reader", "system", "engine", "web", "dev"]
 
 [workspace.package]
 version = "0.4.0-dev"
@@ -13,6 +13,7 @@ types = { path = "types", package = "leafpeek-types" }
 picture = { path = "picture", package = "leafpeek-picture" }
 reader = { path = "reader", package = "leafpeek-reader" }
 engine = { path = "engine", package = "leafpeek-engine" }
+system = { path = "system", package = "leafpeek-system" }
 # From outside: only what the owner approved (docs/work, the Rust epic). Each new one is asked for first.
 png = "0.18"
 serde = { version = "1", features = ["derive"] }
