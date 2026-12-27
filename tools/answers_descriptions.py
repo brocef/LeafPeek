@@ -3,6 +3,7 @@
     python tools/answers_descriptions.py write             the book of the repository
     python tools/answers_descriptions.py check             says whether Python still gives its answers, and writes nothing
     python tools/answers_descriptions.py many <file> <n> [first]   n pictures made by chance, for a file outside the repository
+    python tools/answers_descriptions.py names <file>      every name of the tables, for a file outside the repository
     python tools/answers_descriptions.py kept [each]       the descriptions of the data folder's pictures (every so many of them), for a file there; only counts are printed
 
 A case's picture is the game's own. Where a browser's is wanted, both sides make it from that one in the same way (`sent`), so the book stays small."""
@@ -28,7 +29,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests"), str(Path(__file__).resolve().par
 import answers  # noqa: E402
 import answers_packed  # noqa: E402
 from answer_functions import _parts  # noqa: E402
-from answers import BOOKS, WORKERS, head, line, write  # noqa: E402
+from answers import BOOKS, head, line, write  # noqa: E402
 from chrome_like import STARTS, through_browser  # noqa: E402
 from leafpeek import extend  # noqa: E402
 from leafpeek.builtin import descriptions as d, gain_messages, inventory, player_shop, pointer, shop, status_bar  # noqa: E402
@@ -39,6 +40,7 @@ from leafpeek.extend import PanelPlace, Reading  # noqa: E402
 from leafpeek.frames import data, pictures  # noqa: E402
 from leafpeek.tables import items  # noqa: E402
 
+WORKERS = 4
 BOOK = BOOKS / "descriptions.jsonl"
 Case = tuple[str, str, dict[str, Any]]  # the function, the case's name, and its arguments; the picture is an array, or that and how it is sent
 
@@ -101,6 +103,8 @@ ASKED: dict[str, Callable[..., Any]] = {
     "described": described,
     "in_exact_colours": d._in_exact_colours,
     "dots": d._dots,
+    "in_inks": lambda pixels, inks, sender: colours.in_inks(pixels, [colours.Ink(tuple(c), light, channel, redder) for c, light, channel, redder in inks],
+                                                            None if sender is None else colours.LIGHT_MAC if sender == "mac" else colours.LIGHT),
     "line_boxes": lambda pixels: d._near_line_boxes(pixels) if extend.from_browser() else d._white_line_boxes(pixels),
     "box_touches_edge": lambda pixels, at, after, known: d._box_touches_edge(pixels, at[0], at[1], after, known),
     "why_no_line": why_no_line,
@@ -404,7 +408,7 @@ def by_chance(n: int) -> Case:
 
 def wide(n: int) -> Case:
     """A case of any kind, for a comparison outside the repository."""
-    return (by_chance, by_chance, small, named, kitted, pointed, edged, dotted)[n % 8](n)
+    return (by_chance, by_chance, small, named, kitted, pointed, edged, dotted, inked)[n % 9](n)
 
 
 def small(n: int) -> Case:
@@ -587,6 +591,32 @@ def dotted(n: int) -> Case:
     return "dots", f"dotted {n}", {"pixels": pixels, "letters": "crossover", "browser": draw.random() < 0.95, "start": [0, 0]}
 
 
+INKS = ((d.N_ORANGE, d.N_WHITE), (d.N_WHITE,), (d.N_WHITE, d.N_CREAM), (d.N_CAN, d.N_CANNOT), (d.N_WHITE, d.N_GREY), (d.N_MORE, d.N_CREAM), (d.N_LINE,),
+        (d.N_ANY_CAN, d.N_ANY_CANNOT), (d.N_DOT,), (d.N_WHITE_UNDER_GLOW,), (d.N_ORANGE_UNDER_GLOW,), (colours.Ink(d.NOT_MET, 3, 105, True), d.N_GREY), (colours.Ink(d.LESS, 3, 170, True),))
+
+
+def inked(n: int) -> Case:
+    """Colours round those of inks: at the limit in brightness, at the limit in a channel, as red as blue, and any."""
+    rng, inks = np.random.default_rng(n), INKS[n % len(INKS)]
+    rows = []
+    for ink in inks:
+        own = np.array(ink.colour)
+        rows.append(own + rng.integers(-ink.channel - 1, ink.channel + 2, (60, 3)))
+        even = rng.integers(-int(ink.light) - 2, int(ink.light) + 3, (60, 1))
+        rows.append(own + even + rng.integers(-1, 2, (60, 3)))
+        # Blue against red so that the brightness stays nearly the same
+        blue = rng.integers(-ink.channel - 2, ink.channel + 3, (60, 1))
+        rows.append(own + np.hstack([blue, rng.integers(-3, 4, (60, 1)), -blue // draw_share(n)]))
+    rows.append(rng.integers(0, 256, (60, 3)))
+    pixels = np.clip(np.stack(rows), 0, 255).astype(np.uint8)
+    return "in_inks", f"inked {n}", {"pixels": pixels, "letters": "crossover", "browser": True, "sender": (None, "mac", "windows")[n // len(INKS) % 3],
+                                     "inks": [[list(ink.colour), ink.light, ink.channel, ink.redder] for ink in inks]}
+
+
+def draw_share(n: int) -> int:
+    return (3, 1, -1)[n % 3]
+
+
 def many_boxes() -> Iterator[Case]:
     """So many places that look like a box's line and mark, with and without its jobs."""
     for count, jobs in ((8, True), (9, True), (64, False), (65, False), (64, True)):
@@ -614,9 +644,21 @@ def cases() -> Iterator[Case]:
         yield from (made(n) for n in range(count))
 
 
-MADE = ((small, 50), (named, 600), (kitted, 200), (pointed, 120), (edged, 400), (dotted, 300))
+MADE = ((small, 50), (named, 460), (kitted, 200), (pointed, 120), (edged, 400), (dotted, 300), (inked, 78))
 SHOWN = ("Blue Calaf", "Red Cloth Vest", "Piece of Ice", "Dark Force Horns (M)", "Zelya\u2019s Golden Statue", "Zelya's Golden Statue", "Leaf", "No Such Item", "", "Pink Bow")
 TEXTS = ("Blue Axe", "Earring Crit. Damage Scr...", "Leaf", "Zelya\u2019s Golden Statue", "Zelya's Go...", "No Such Item", "No Such I...", "Overall Armor...", "")
+
+
+def every_name() -> Iterator[Case]:
+    """Each name of the tables as its line shows it, in both kinds of letters, in the game's own picture and as both systems send it."""
+    ways = [(letters, system, start) for letters in ("crossover", "windows") for system, start in ((None, (0, 0)), ("mac", (0, 1)), ("windows", (1, 1)))]
+    for name in sorted({form for item in items.table() for form in d.shown_forms(item.name)}):
+        for letters, system, start in ways:
+            with extend._reading_as(False, letters):
+                ink = drawn(name, rows=20)
+            pixels = np.full((40, ink.shape[1] + 12, 3), 90, np.uint8)
+            put(pixels, ink, 6, 13)
+            yield "described", name, {"pixels": pixels, "letters": letters, **way(system, start)}
 
 
 def _of(n: int) -> str:
@@ -625,7 +667,7 @@ def _of(n: int) -> str:
 
 def many(first: int, count: int) -> Iterator[str]:
     yield head("functions")
-    with ProcessPoolExecutor(initializer=cv2.setNumThreads, initargs=(1,)) as workers:
+    with ProcessPoolExecutor(WORKERS, initializer=cv2.setNumThreads, initargs=(1,)) as workers:
         yield from workers.map(_of, range(first, first + count), chunksize=8)
 
 
@@ -644,7 +686,7 @@ def kept(each: int) -> None:
     folder = data.leafpeek_folder()
     jobs = dict.fromkeys((str(folder), path.relative_to(folder).as_posix(), one.browser, answers.LETTERS[computer]) for one in kept_pictures(folder) for path, computer in one.pictures)
     first = {**json.loads(head("analyse")), "panels": [extension.name for extension in KEPT]}
-    with ProcessPoolExecutor(initializer=cv2.setNumThreads, initargs=(1,)) as workers:
+    with ProcessPoolExecutor(WORKERS, initializer=cv2.setNumThreads, initargs=(1,)) as workers:
         found = workers.map(kept_answer, list(jobs)[::each], chunksize=8)
         count = write(folder / "rust-books" / "descriptions.jsonl", (one for one in (line(first), *found) if one is not None))
     print(f"kept: {count} answers")
@@ -669,11 +711,14 @@ def check() -> bool:
 
 def main() -> int:
     asked = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    asked.add_argument("what", choices=("write", "check", "many", "kept"))
+    asked.add_argument("what", choices=("write", "check", "many", "names", "kept"))
     asked.add_argument("more", nargs="*")
     given = asked.parse_args()
     if given.what == "many":
         print(f"many: {write(Path(given.more[0]), many(int(given.more[2]) if len(given.more) > 2 else 0, int(given.more[1])))} answers")
+        return 0
+    if given.what == "names":
+        print(f"names: {write(Path(given.more[0]), lines(every_name()))} answers")
         return 0
     if given.what == "kept":
         kept(int(given.more[0]) if given.more else 1)
