@@ -78,8 +78,8 @@ work:
           description: >-
               [Screenshots] fires when something that one of these pictures shows changes its look or its content. Make
               the pictures again with `.venv/bin/python tools/readme_pictures.py`, look at each one, and see that the
-              text beside it in README.md still fits. No player's name may be readable in one, and none of the game's
-              own art may be in it.
+              text beside it in README.md still fits. No player's name and no chat may be readable in one: in a picture
+              of the real game they are under full black (docs/screenshots/README.md).
         - path: docs/design.md
           trigger: Design-Decision
           description: >-
