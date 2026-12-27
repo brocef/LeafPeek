@@ -391,7 +391,7 @@ Asked for by the owner on 2026-12-26: whoever makes an account at the official s
 | None of these | stores one row, and opens LeafPeek | deletes, and says so on the sign-in page |
 | Supabase does not answer the deletion itself | – | not known whether it is deleted |
 
-- **"No" never deletes an account that has agreed,** and one that has sent something only with a tick for that. Both are looked at inside `deleteAccount`, between learning whose account it is and deleting it.
+- **"No" does not delete an account that has agreed,** and one that has sent something only with a tick for that. Both are looked at inside `deleteAccount`, between learning whose account it is and deleting it. Two tabs can still cross: if a player presses "No" in one and "Continue" in another at the same moment, the account can be deleted although it has just agreed, with a report that it sent in between. It takes a "No" of their own, so this is accepted.
 - **It looks for an earlier deletion before it asks our database,** since "was not deleted" could else be false.
 - **"We do not know whether your account is deleted" goes along to the sign-in page,** where the player lands if it is.
 
