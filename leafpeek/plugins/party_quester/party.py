@@ -98,7 +98,11 @@ def _names(names: Sequence[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
-def _total(members: Sequence[tuple[str, Mapping[int, Count]]], item: int) -> str:
+def _short(name: str, narrow: bool) -> str:
+    return f"{name[:SHORT]}…" if narrow and len(name) > SHORT + 1 else name
+
+
+def _total(members: Sequence[tuple[str, Mapping[int, Count]]], item: int, narrow: bool) -> str:
     """The sum, and all that speaks against it: a plain number only when every member has a new and certain one."""
     known = [counts[item] for _, counts in members if item in counts]
     if not known:
@@ -107,8 +111,13 @@ def _total(members: Sequence[tuple[str, Mapping[int, Count]]], item: int) -> str
     if any(one.age > CURRENT for one in known):
         found += ", not all of it new"
     if without := [name for name, counts in members if item not in counts]:
-        found += f", no number from {_names(without)}"
+        found += f", no number from {_names([_short(name, narrow) for name in without])}"
     return found
+
+
+def can_count_twice(members: Sequence[tuple[str, Mapping[int, Count]]], item: int) -> bool:
+    """Whether some of it can stand in two members' numbers, as after handing it over: when at least two of them have some."""
+    return sum(item in counts and counts[item].count > 0 for _, counts in members) > 1
 
 
 def table(members: Sequence[tuple[str, Mapping[int, Count]]], items: Iterable[int], names: Mapping[int, str], no_total: int, narrow: bool = False) -> list[Part]:
@@ -120,6 +129,6 @@ def table(members: Sequence[tuple[str, Mapping[int, Count]]], items: Iterable[in
     found: list[Part] = []
     for columns in [[item] for item in items] if narrow else [items]:
         found.append(Table(["Member", *(names[item] for item in columns)],
-                           [[f"{name[:SHORT]}…" if narrow and len(name) > SHORT + 1 else name, *(_said(counts.get(item)) for item in columns)] for name, counts in members]))
-        found += [Row(f"Total {names[item]}: {_total(members, item)}", wrap=True) for item in columns if item != no_total]
+                           [[_short(name, narrow), *(_said(counts.get(item)) for item in columns)] for name, counts in members]))
+        found += [Row(f"Total {names[item]}: {_total(members, item, narrow)}", wrap=True) for item in columns if item != no_total]
     return found

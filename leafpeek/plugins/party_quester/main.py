@@ -8,7 +8,7 @@ from typing import Any
 
 from leafpeek.platform import in_a_web_page
 from leafpeek.plugin import Button, Event, Input, Part, Plugin, Row, Section, State
-from leafpeek.plugins.party_quester.party import Count, Handed, ago, table
+from leafpeek.plugins.party_quester.party import Count, Handed, ago, can_count_twice, table
 from leafpeek.plugins.party_quester.stacks import TAB, Etc, Number, alike
 from leafpeek.tables import items
 
@@ -24,6 +24,7 @@ CURRENT = 1.0  # seconds within which a number that has just gone out of sight s
 # The same while it reads in the newest picture. At 1 picture a second, the fewest a player can choose, they come a little more than 1 second apart
 STILL = 3.0
 ELSEWHERE = "The party's counts are on leafpeek.app, which passes them between players."  # where `leafpeek run` shows this, since it sends nothing itself
+TWICE = "Just handed over? Then it can count twice for a while"  # on the card, where it takes one line
 WRONG = f"Type a whole number from 0 to {MOST:,}"
 
 
@@ -89,11 +90,11 @@ class PartyQuester:
     # What the player sees
 
     def card(self) -> list[Part]:
-        """The panel: on the game, in the stages that ask for items alone."""
-        return [*self._own(True), *self._party(self.asked or (), narrow=True)]
+        """The panel: on the game, in the stages that ask for items alone. The party stands first: a card shows 14 lines, and what the player is asked to do takes up to 8 of them in Kerning City."""
+        return [*self._party(self.asked or (), narrow=True), *self._own(True)]
 
     def _own(self, buttons: bool) -> list[Part]:
-        """The player's own numbers of the stage. With the party's table below, only those of which there is more to say than stands in it."""
+        """The player's own numbers of the stage. With the party's table beside them, only those of which there is more to say than stands in it."""
         found: list[Part] = []
         in_a_party = bool(self._members())
         for item in self.asked or ():
@@ -106,9 +107,11 @@ class PartyQuester:
         return self._handed.counts(self._now, {one["item"]: Count(one["count"], one["age"], one["how"] == "typed", one["at_least"]) for one in map(self._told, ITEMS) if one["count"] is not None})
 
     def _party(self, of: tuple[int, ...], narrow: bool = False) -> list[Part]:
-        """The party's numbers of these items, and what the page says of the party."""
+        """The party's numbers of these items, and what the page says of the party. That dust can count twice stands on the card too, where there is one table; the two of Kerning City leave no room for it."""
+        members = self._members()
+        twice = [Row(TWICE, wrap=True)] if narrow and of == (DUST,) and can_count_twice(members, DUST) else []
         note = [Row(self._handed.note, tone="warning", wrap=True)] if of and self._handed.note else []
-        return [*(table(self._members(), of, NAMES, COUPON, narrow) if of else []), *note]
+        return [*(table(members, of, NAMES, COUPON, narrow) if of else []), *twice, *note]
 
     def overview(self) -> list[Part]:
         return self._stage() if self.asked else [Row("Its card appears in these stages:", wrap=True), *(Row(line, wrap=True) for line in WHERE)]

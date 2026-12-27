@@ -2596,7 +2596,8 @@ flooding at all, so replies piled up in the pipe behind stale ones.
 - **The party's numbers come from outside** (2026-12-26). A page hands them over ("What a page hands a plugin", 12.5), and the plugin draws a table and a total (`party.py`). It takes nothing in them for granted and raises for nothing, since an error would stand in its log with names in it.
   It lets the numbers grow old by itself and drops them at the party's end, so that a page that has gone quiet leaves nothing current behind. The total stands alone only when every number is at most 60 seconds old and certain.
   `leafpeek run` sends nothing, and its page says where the party's counts are.
-- **On the game each item has a table of its own,** and a name is cut after 12 letters: with two columns of numbers the overlay would cut the numbers.
+- **On the game each item has a table of its own,** and a name is cut after 12 letters, also in the total: with two columns of numbers the overlay would cut the numbers.
+- **On the game the party stands above what the player is asked to do** (2026-12-26). A card shows 14 lines. In Kerning City the two tables, the total and a note of the page can take all of them, so with the player's own part first the total could stand behind "N more". That dust can count twice is said on the card where there is one table.
 - **One picture without the inventory counts as closing it** (kept on 2026-12-26). A short wait would treat a real closing as none, and then a look-alike that took the item's place would be counted.
 - **The places and what ends them** are `leafpeek/plugins/party_quester/stacks.py`, which knows no card and no map. `data` hands the numbers on with their age, whether they were read or typed, and whether there can be more.
 - **From a browser** the mouse names such an item too (`Pointing` in `leafpeek/engine/learning.py`), after two new pictures in a row.

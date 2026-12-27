@@ -138,7 +138,8 @@ Then its number is read as long as the tab is open. With the inventory closed, t
 Total Glowing Dust: at least 25, not all of it new
 
 - **The total stands alone** only when each member has a number that is at most 60 seconds old. "At least" means that on some member's own card "Another item looks the same". Passes have a total too, and Coupons none, since each player needs another number of them.
-- **After you hand items over,** press **I have none**. By itself LeafPeek seldom reads a 0. Until then the others see "no number yet", and the same items can count twice.
+- **After you hand items over,** press **I have none**. By itself LeafPeek seldom reads a 0. Until then the others see "no number yet", and the same items can count twice. In The Dimlit Path the card says so while two members have some.
+- **On the game the party comes first.** In Kerning City what the card asks you to do can stand behind "N more" below it, and your numbers can be typed on Party Quester's page.
 - **A party ends** after 90 minutes, or when the last member leaves. Whoever made it can close joining. If your page is silent for 15 minutes, you are out and can join again.
 - **When the game ends or its window closes,** share it again within 15 minutes, and you are still in.
 - **A number is what each player's LeafPeek says.** Nobody can check it.
