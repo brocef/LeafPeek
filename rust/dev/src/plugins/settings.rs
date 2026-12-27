@@ -9,7 +9,7 @@ use files::{About, Files, Memory};
 use host::held::Shelf;
 use host::settings::{self, Setting, Value};
 use types::{Json, Object};
-use yaml::{Data, Item};
+use yaml::Data;
 
 use super::{held, text};
 
