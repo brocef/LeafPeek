@@ -18,6 +18,7 @@ engine = { workspace = true, optional = true }
 system = { workspace = true, optional = true }
 tracker = { workspace = true, optional = true }
 helpers = { workspace = true, optional = true }
+market = { workspace = true, optional = true, features = ["proof"] }
 serde_json.workspace = true
 miniz_oxide = { workspace = true, optional = true }
 

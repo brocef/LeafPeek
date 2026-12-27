@@ -1,0 +1,83 @@
+//! LeafPeek's own plugins, inside the page's program. What `leafpeek/plugins/` holds for Python.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use files::{Files, Memory};
+use host::driven::Speaks;
+use host::given::Log;
+use host::plugins::{Manifest, find};
+use plugin::Around;
+use types::Json;
+
+/// Each plugin's folder with its plugin.yaml, which Python and Rust share.
+const MANIFESTS: [(&str, &str); 4] = [
+    ("debugger", include_str!("../../../leafpeek/plugins/debugger/plugin.yaml")),
+    ("market_analyzer", include_str!("../../../leafpeek/plugins/market_analyzer/plugin.yaml")),
+    ("party_quester", include_str!("../../../leafpeek/plugins/party_quester/plugin.yaml")),
+    ("progression_tracker", include_str!("../../../leafpeek/plugins/progression_tracker/plugin.yaml")),
+];
+
+/// What the plugins are, as the host finds them in a folder.
+pub fn manifests(log: &Log) -> Result<Vec<Manifest>, String> {
+    let (files, folder) = (Memory::new(|| 0.0), PathBuf::from("/plugins"));
+    for (name, yaml) in MANIFESTS {
+        let its = folder.join(name);
+        files.make_folders(&its).and_then(|()| files.write(&its.join("plugin.yaml"), yaml.as_bytes())).map_err(|error| error.to_string())?;
+    }
+    Ok(find(&files, &[folder], Path::new("python"), log))
+}
+
+/// A plugin that stays on its thread: unlike `Speaks`, it need not be `Send`.
+trait Answers {
+    fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String>;
+}
+
+impl<P: plugin::Plugin> Answers for plugin::Runner<P> {
+    fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String> {
+        Self::receive(self, message)
+    }
+}
+
+#[derive(Default)]
+struct Running {
+    last: usize,
+    plugins: BTreeMap<usize, Box<dyn Answers>>,
+}
+
+thread_local! {
+    /// The plugins that run. The host is written for several threads and wants to hold only what can go from one to another, but the Market Analyzer
+    /// shares its parts in a way that cannot. A worker has one thread, so the plugins stay here and the host gets their number.
+    static RUNNING: RefCell<Running> = RefCell::default();
+}
+
+/// A plugin's number. When it is dropped, so is the plugin with all that it holds.
+struct Here(usize);
+
+impl Speaks for Here {
+    fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String> {
+        // It is taken out while it works, so that nothing is borrowed meanwhile
+        let mut plugin = RUNNING.with_borrow_mut(|running| running.plugins.remove(&self.0)).ok_or("the plugin runs on another thread")?;
+        let sent = plugin.receive(message);
+        RUNNING.with_borrow_mut(|running| running.plugins.insert(self.0, plugin));
+        sent
+    }
+}
+
+impl Drop for Here {
+    fn drop(&mut self) {
+        // The plugin itself is dropped after the borrow. Nothing is left to do once the thread itself is ending
+        let plugin = RUNNING.try_with(|running| running.try_borrow_mut().ok().and_then(|mut running| running.plugins.remove(&self.0)));
+        drop(plugin);
+    }
+}
+
+fn kept(plugin: Box<dyn Answers>) -> Box<dyn Speaks> {
+    Box::new(Here(RUNNING.with_borrow_mut(|running| {
+        running.last += 1;
+        running.plugins.insert(running.last, plugin);
+        running.last
+    })))
+}
