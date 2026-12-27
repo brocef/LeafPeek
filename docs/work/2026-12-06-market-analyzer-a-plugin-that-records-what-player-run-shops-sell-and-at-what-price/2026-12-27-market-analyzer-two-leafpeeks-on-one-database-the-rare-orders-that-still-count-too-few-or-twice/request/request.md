@@ -7,3 +7,7 @@ Shortest case: A and B see the shop being stocked with 60. A sees it open for 1 
 **Counted twice.** A program holds the database locked while B sees the opening. The lock ends, and A starts within the 10 seconds before B tries to write again. A finds in the database that the shop is still being stocked, and takes its first look for an opening of its own. 2 of 1,200 random orders with a lock.
 
 Wanted: neither, if there is a small and sound way. One LeafPeek alone must record what it does now.
+
+## Added 2026-12-27
+
+From the last review of the item that this one follows. A part of an old shop that began within 5 seconds of a new opening counts to the new evening (`store.py`, `SAME_OPENING`), so a later sale can be missed: 6 sold in 1 of 4,500 random evenings of one LeafPeek whose clock was set back. It needs a new shop within 5 seconds, or a clock set back to just there.
