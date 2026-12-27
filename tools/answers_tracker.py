@@ -8,6 +8,7 @@
 
 A line is one sequence, in the form of the book of single functions (tools/answers.py), so that `leafpeek-dev functions` reads it, and a browser too:
 - `tracker_bag`: the counting rule for one tab (`bag.py`) alone, with pictures of the tab and messages.
+- `tracker`: the whole plugin, given the messages of the plugin protocol, with its files.
 
 Two things in Python would give another answer at each run: the date, which is handed in here, and the order in which `Bag._compare` goes through a set of
 names. The second one decides only where one message with a shortened name could be of two things that rose at once. Here, as in Rust, it is that of the names.
@@ -17,8 +18,11 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import importlib.util
+import io
 import json
 import sys
+import tempfile
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
@@ -45,9 +49,10 @@ def in_order() -> None:
 
 in_order()
 
-from answers_tracker_evenings import bag_evening  # noqa: E402
+from answers_tracker_evenings import bag_evening, plugin_evening  # noqa: E402
 
 from leafpeek.plugins.progression_tracker.bag import EMPTY, SLOTS, Bag, Thing  # noqa: E402
+from leafpeek.plugins.progression_tracker.main import Tracker  # noqa: E402
 
 Case = tuple[str, str, dict[str, Any]]  # the function, the case and its arguments
 
@@ -60,7 +65,8 @@ def place_of(told: Any) -> Any:
 
 
 def changes(before: dict[str, Any], now: dict[str, Any]) -> dict[str, Any]:
-    return {key: value for key, value in now.items() if key not in before or before[key] != value}
+    """What differs from the step before; null for what is gone."""
+    return {key: value for key, value in now.items() if key not in before or before[key] != value} | {key: None for key in before if key not in now}
 
 
 def tracker_bag(tab: str, start: float, steps: list[list[Any]]) -> list[dict[str, Any]]:
@@ -83,7 +89,127 @@ def tracker_bag(tab: str, start: float, steps: list[list[Any]]) -> list[dict[str
     return answers
 
 
-ASKED = {"tracker_bag": tracker_bag}
+# The whole plugin
+
+
+def difference(before: Any, now: Any) -> Any:
+    """How a JSON value changed: None for not at all; an object with the changes by key, or by place in a list as long as before; or, in a list of one, the
+    new value. Keys that are gone stand under "-"."""
+    if type(before) is type(now) and before == now and json.dumps(before) == json.dumps(now):
+        return None
+    if isinstance(before, dict) and isinstance(now, dict):
+        found = {key: [value] if key not in before else change for key, value in now.items() if key not in before or (change := difference(before[key], value)) is not None}
+        gone = [key for key in before if key not in now]
+        return found | ({"-": gone} if gone else {})
+    if isinstance(before, list) and isinstance(now, list) and len(before) == len(now):
+        return {str(i): change for i, (old, new) in enumerate(zip(before, now)) if (change := difference(old, new)) is not None}
+    return [now]
+
+
+def changed(before: Any, change: Any) -> Any:
+    """The value after such a change."""
+    if change is None:
+        return before
+    if isinstance(change, list):
+        return change[0]
+    if isinstance(before, list):
+        return [changed(one, change.get(str(i))) for i, one in enumerate(before)]
+    now = {key: value for key, value in before.items() if key not in change.get("-", ())}
+    return now | {key: changed(now.get(key), one) for key, one in change.items() if key != "-"}
+
+
+class Program:
+    """The plugin as the host starts it: a fresh copy of main.py, which knows nothing but its files."""
+
+    def __init__(self, web: bool, date: Any) -> None:
+        spec = importlib.util.spec_from_file_location("tracker_for_the_book", ROOT / "leafpeek" / "plugins" / "progression_tracker" / "main.py")
+        self.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.module)
+        self.module._date, self.module.in_a_web_page = date, lambda: web
+        self.plugin = self.module.plugin
+        self.plugin._out = io.StringIO()
+
+    def receive(self, message: dict[str, Any]) -> dict[str, Any] | None:
+        """The drawing that it answers with, if it does."""
+        self.plugin.receive(message)
+        said = self.plugin._out.getvalue()
+        self.plugin._out = io.StringIO()
+        return json.loads(said) if said else None
+
+
+def files_of(folder: Path) -> dict[str, str | None]:
+    """The text of each file; for a folder in the place of a file, None."""
+    return {path.name: path.read_bytes().decode("utf-8", "backslashreplace") if path.is_file() else None for path in sorted(folder.iterdir())}
+
+
+def tracker(web: bool, files: dict[str, str], steps: list[list[Any]]) -> list[dict[str, Any]]:
+    """After each step the drawing, the files and the lines of the log, as far as they differ from the step before. The states are changes too."""
+    answers, state, date = [], {}, ["2026-12-27T19:58:07-05:00"]
+    drawn: dict[str, Any] = {}
+    before: dict[str, Any] = {}
+    with tempfile.TemporaryDirectory() as made:
+        folder, program = Path(made), None
+        for name, text in files.items():
+            (folder / name).write_bytes(text.encode("utf-8"))
+        for what, *given in steps:
+            message = None
+            if what == "hello":
+                program, drawn = Program(web, lambda: date[0]), {}
+                message = {"type": "hello", "data_folder": made, "settings": given[0]}
+            elif what == "state":
+                state = changed(state, given[0])
+                message = {"type": "state", **state}
+            elif what in ("event", "click", "settings"):
+                message = {"type": what, {"event": "event", "click": "id", "settings": "settings"}[what]: given[0]}
+            elif what == "date":
+                date[0] = given[0]
+            elif what == "file":
+                if (folder / given[0]).is_file():
+                    (folder / given[0]).unlink()
+                if given[1] is not None and not (folder / given[0]).exists():
+                    (folder / given[0]).write_bytes(given[1].encode("utf-8"))
+            elif what == "folder" and given[1]:
+                if (folder / given[0]).is_file():
+                    (folder / given[0]).unlink()
+                (folder / given[0]).mkdir(exist_ok=True)
+            elif what == "folder" and (folder / given[0]).is_dir():
+                (folder / given[0]).rmdir()
+            log, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(log), contextlib.redirect_stderr(errors):
+                if message is not None:
+                    drawing = program.receive(message)
+                    if drawing is not None:
+                        drawn = flat(drawing)
+                elif what == "goodbye":
+                    program.plugin.finish()
+            if errors.getvalue():
+                raise AssertionError(f"the plugin failed at {what} {given}: {errors.getvalue()}")
+            now = drawn | {f"file {name}": text if text is not None else 0 for name, text in files_of(folder).items()}
+            answers.append(changes(before, now) | ({"log": log.getvalue()} if log.getvalue() else {}))
+            before = now
+    return answers
+
+
+def flat(drawing: dict[str, Any]) -> dict[str, Any]:
+    """A drawing with each part, and each value of the data, under a key of its own."""
+    assert drawing["type"] == "draw" and drawing["shapes"] == [] and drawing.keys() == {"type", "shapes", "panel", "overview", "data"}
+    parts = {f"{place} {i}": part for place in ("panel", "overview") for i, part in enumerate(drawing[place])}
+    return parts | ({} if drawing["data"] is None else {f"data {key}": value for key, value in drawing["data"].items()})
+
+
+def as_changes(given: dict[str, Any]) -> dict[str, Any]:
+    """The same sequence with each state as the change from the one before."""
+    steps, before = [], {}
+    for what, *rest in given["steps"]:
+        if what == "state":
+            steps.append(["state", difference(before, rest[0])])
+            before = rest[0]
+        else:
+            steps.append([what, *rest])
+    return {"web": given["web"], "files": given.get("files", {}), "steps": steps}
+
+
+ASKED = {"tracker_bag": tracker_bag, "tracker": tracker}
 
 
 # The sequences
@@ -165,6 +291,7 @@ def lines(cases: Iterable[Case]) -> Iterator[str]:
 def many(first: int, seeds: int, steps: int) -> Iterator[Case]:
     for seed in range(first, first + seeds):
         yield "tracker_bag", f"evening {seed}", bag_evening(seed, steps)
+        yield "tracker", f"evening {seed}", as_changes(plugin_evening(seed, steps))
 
 
 def book() -> Iterator[Case]:
