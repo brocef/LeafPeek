@@ -9,11 +9,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from chrome_like import LINED_UP, SENDERS, analysed, through_browser
+from chrome_like import LINED_UP, SENDERS, STARTS, analysed, through_browser
 from leafpeek import extend
 from leafpeek.builtin import descriptions as d
 from leafpeek.engine.analysis import analyse
 from leafpeek.frames import pictures
+from leafpeek.tables import items
 import test_descriptions
 
 CROP = Path(__file__).parent / "fixtures" / "glowing-name" / "dark-seraphim.png"
@@ -345,3 +346,258 @@ def test_a_tail_that_a_glow_cuts_loose_makes_no_other_name():
     """A "j" without its row 10 has a loose tail, and without that the ink of an "i", which no item's name has there."""
     pixels = glowing("SF Ninja Mask", d.WHITE, 0.3, rows=slice(10, 11), across=slice(0, 100))
     assert read(pixels) == ([], [("name", "letters_unread")])
+
+
+# What stands after a name in exact white, which the first look reads (work item 2026-12-25-descriptions-a-name-cut-at-a-word-by-the-picture-s-
+# edge-or-another-window-reads-as-a-shorter-item).
+
+def wide_box(name, border=280, behind=180):
+    """A name in the box of an item that is no equipment, or in one that the game widened. The border shows what is `behind` the box, as the game after it does."""
+    pixels = picture()
+    pixels[190:420, 300:302 + border] = (90, 40, 40)
+    pixels[190:420, 300 + border] = behind
+    pixels[190:420, 302 + border:] = behind
+    dot = np.array([[abs(c - 2) + abs(r - 2) <= 2 for c in range(5)] for r in range(5)])
+    pixels[202:207, 303:308][dot] = d.DOT
+    ink = d._bold(14).draw(name, start=0)
+    pixels[200:200 + len(ink), 309:309 + ink.shape[1]][ink] = 255
+    return pixels
+
+
+def end_of(name):
+    return 309 + d._bold(14).draw(name, start=0).shape[1]
+
+
+@COVERS
+@pytest.mark.parametrize("letters", ["crossover", "windows"])
+@pytest.mark.parametrize("name, end", [("Pink Bunny Cap", "Pink Bunny"), ("Orange Striped Trainer", "Orange"), ("Dark Avenger (F)", "Dark Avenger")])
+def test_a_white_name_is_not_taken_where_something_covers_the_line_after_it(cover, name, end, letters):
+    with extend._reading_as(False, letters):
+        pixels, after = picture((name, d.WHITE)), end_of(end)
+    cover(pixels, after + 3)
+    found, ((part, code),) = read(pixels, letters)
+    # white of a cover counts as ink of the name
+    assert found == [] and part == "name" and code == ("letters_unread" if cover in (hand, pale_window) else "end_hidden")
+
+
+@COVERS
+@pytest.mark.parametrize("system", SENDERS)
+def test_nor_is_a_white_one_in_a_browser_s_picture(cover, system):
+    pixels = picture(("Orange Striped Trainer", d.WHITE))
+    cover(pixels, 362)
+    found = analysed(through_browser(pixels[100:400, 200:700], *LINED_UP, seed=3, noise=1.0, system=system), [d.EXTENSION], LINED_UP, "crossover")[1]
+    assert found["descriptions"].value is None and [one.name for one in found["equipment_numbers"].value] == [None]
+
+
+@pytest.mark.parametrize("left", [0, 5, 12])
+def test_a_white_name_is_not_taken_where_the_picture_ends_just_after_it(left):
+    pixels = picture(("Pink Bunny Cap", d.WHITE))
+    assert read(pixels[:, :end_of("Pink Bunny") + left])[0] == []
+
+
+def test_a_name_whose_next_word_alone_is_under_a_strong_glow_is_not_taken():
+    pixels = picture(("Orange Striped Trainer", d.WHITE))
+    glow(pixels, 358)
+    assert read(pixels) == ([], [("name", "end_hidden")])
+
+
+def test_a_white_name_with_the_box_s_own_colour_after_it_is_taken():
+    assert read(picture(("Pink Bunny", d.WHITE))) == ([("Pink Bunny", 0, None)], [])
+
+
+LONG = "Overall Armor LUK Scroll: Intermediate"  # it ends right at the border
+
+
+@pytest.mark.parametrize("behind", [180, 255, (60, 60, 60)])
+def test_what_stands_beyond_the_box_is_no_next_word(behind):
+    """Something dark behind the box gives a border of the box's own colours (the owner's stocking recording, picture 505), and then only the box's width says where it ends."""
+    pixels = wide_box(LONG, behind=behind)
+    pixels[190:420, 589:] = (120, 200, 240)
+    assert read(pixels) == ([(LONG, 0, None)], [])
+
+
+@pytest.mark.parametrize("behind", [180, (60, 60, 60)])
+def test_a_long_name_in_a_box_at_the_picture_s_right_edge_is_taken(behind):
+    """The game puts such a box one column from the edge."""
+    assert read(wide_box(LONG, behind=behind)[:, :583]) == ([(LONG, 0, None)], [])
+
+
+def test_a_name_in_a_box_that_the_game_widened_is_taken():
+    name = "One-Handed Axe Attack Scroll: Intermediate"
+    assert read(wide_box(name, border=end_of(name) - 300 + 9)) == ([(name, 0, None)], [])
+
+
+def scenery(kind):
+    """What can stand behind a box: a border over it has the box's own colours in some rows only."""
+    out = np.full((230, 400, 3), (90, 60, 50), np.uint8)
+    if kind == "dark above":
+        out[16:] = (200, 190, 180)
+    elif kind == "dark below":
+        out[:16] = (200, 190, 180)
+    elif kind == "tiles":
+        out = np.random.default_rng(5).integers(20, 200, (29, 50, 3), np.uint8).repeat(8, 0).repeat(8, 1)[:230]
+    elif kind == "noise":
+        out = np.random.default_rng(3).integers(0, 120, out.shape, np.uint8)
+    return out
+
+
+SCENERY = ["dark above", "dark below", "tiles", "noise"]
+LONG_NAMES = [LONG, "Staff Magic Attack Scroll: Intermediate", "The Second Piece of an Ancient Scroll", "One-Handed Axe Attack Scroll: Greater"]
+
+
+def over(kind, name, width):
+    """The name in a box `width` wide over this scenery, which shows through the box and stands bare in its border."""
+    pixels, behind = wide_box(name), scenery(kind)
+    pixels[190:420, 300:700] = behind
+    pixels[190:420, 300:300 + width] = np.round(0.3 * behind[:, :width] + (55, 8, 8)).astype(np.uint8)
+    pixels[190:420, 298 + width] = behind[:, width - 2]
+    dot, ink = wide_box(name)[202:207, 303:308], d._bold(14).draw(name, start=0)
+    pixels[202:207, 303:308][(dot == d.DOT).all(-1)] = d.DOT
+    pixels[200:200 + len(ink), 309:309 + ink.shape[1]][ink] = 255
+    return pixels
+
+
+@pytest.mark.parametrize("kind", SCENERY)
+@pytest.mark.parametrize("letters", ["crossover", "windows"])
+def test_a_border_over_mixed_scenery_is_no_next_word(kind, letters):
+    with extend._reading_as(False, letters):
+        pictures = {(name, width): over(kind, name, width) for width, names in ((d.WIDEST, LONG_NAMES), (d.NARROWEST, ["Classic Beginnings Label Ring", "Well-Loved Brown Bamboo Hat"])) for name in names}
+        assert [d._name(p[200:, 300:], box_end=width if width == d.NARROWEST else None)[0] for (_, width), p in pictures.items()] == [n for n, _ in pictures]
+    assert [(name, read(p, letters)) for (name, _), p in pictures.items() if read(p, letters) != ([(name, 0, None)], [])] == []
+
+
+@pytest.mark.parametrize("kind", SCENERY)
+@pytest.mark.parametrize("system, start", [(s, w) for s in SENDERS for w in ((0, 0), (0, 1), (1, 0), (1, 1))])
+def test_nor_is_it_one_in_a_browser_s_picture(kind, system, start):
+    for name in LONG_NAMES:
+        pixels = over(kind, name, d.WIDEST)[100:440, 200:700]
+        found = analysed(through_browser(pixels, *start, seed=3, noise=1.0, system=system), [d.EXTENSION], start, "crossover")[1]["descriptions"]
+        assert found.value and found.value[0].name == name
+
+
+def test_equipment_s_box_ends_sooner():
+    """With the stats read the box is `NARROWEST` wide, also where its border is as dark as the box."""
+    pixels, after = np.full((13, 260, 3), (90, 40, 40), np.uint8), 222
+    pixels[:, d.NARROWEST + 1:] = 255
+    assert d._goes_on(pixels, after) and not d._goes_on(pixels, after, d.NARROWEST)
+
+
+def test_no_item_s_name_that_begins_a_longer_one_ends_where_a_usual_box_does():
+    """In a widened box the next word then begins before a usual box's end (a space is 3 to 5 columns), so what is looked at there says that it comes."""
+    names, letters = {items.straight(one.name) for one in items.table()}, set(d._bold(14).glyphs) | {" "}
+    long = [n for n in names if set(n) <= letters and end_of(n) - 300 > d.WIDEST - 8]
+    assert long and not [(n, m) for n in long for m in names if m.startswith(n + " ")]
+
+
+def cut_names():
+    """Each name of the tables that begins another's or is followed by a gender, with the longer text."""
+    names = {items.straight(one.name): one for one in items.table()}
+    words = [(name[:n], name) for name in names for n, c in enumerate(name) if c == " " and name[:n] in names]
+    return words + [(items.straight(one.name), f"{items.straight(one.name)} ({g})") for one in items.table() for g in "FM" if one.category == "Equip" and one.of_gender(g)]
+
+
+@pytest.mark.parametrize("letters", ["crossover", "windows"])
+def test_no_item_s_name_is_taken_for_a_longer_one_that_is_cut(letters):
+    wrong, seen = [], 0
+    with extend._reading_as(False, letters):
+        font = d._bold(14)
+        for short, long in cut_names():
+            if not set(long) <= {*font.glyphs, " "}:
+                continue
+            seen += 1
+            ink, end = font.draw(long, start=0), d.NAME + font.draw(short, start=0).shape[1]
+            whole = np.full((30, 480, 3), (90, 40, 40), np.uint8)
+            whole[:len(ink), d.NAME:d.NAME + ink.shape[1]][ink] = 255
+            covered = whole.copy()
+            covered[:, end + 2:] = (170, 150, 140)
+            read = [d._name(pixels) for pixels in (whole, covered, whole[:, :end + 2])]
+            if not read[0] or read[1:] != [None, None]:
+                wrong.append((long, read))
+    assert seen > 800 and wrong == []
+
+
+# A browser's picture shares its colours between neighbours, so a bright item that shows through the box takes the box's own colour beside it out of
+# its limits. There a name is asked for what follows it only where a longer name can begin with it.
+WAYS = pytest.mark.parametrize("system, start", [(s, w) for s in SENDERS for w in STARTS])
+
+
+def beside_a_bright_item(name):
+    """A description over a blue item with pale spots just after the name, in the colours of the recording's: all are the box's own."""
+    pixels = picture((name, d.WHITE))
+    item = pixels[196:212, end_of(name) + 3:end_of(name) + 20]
+    item[:] = (132, 11, 9)
+    item[::4, ::4] = item[1::4, 1::4] = (132, 80, 73)
+    return pixels
+
+
+def sent_reading(pixels, system, start, letters="crossover"):
+    sent = through_browser(pixels[100:440, 200:700], *start, seed=3, noise=1.0, system=system)
+    return analysed(sent, [d.EXTENSION], start, letters)[1]["descriptions"]
+
+
+@WAYS
+@pytest.mark.parametrize("name", ["Blue Potion", "Fall Store Permit"])
+def test_a_bright_item_behind_the_box_loses_no_name_in_a_browser_s_picture(name, system, start):
+    """As in frames 407 and 578 of the recording auto-session-20261204-105026."""
+    pixels = beside_a_bright_item(name)
+    assert read(pixels) == ([(name, 0, None)], [])
+    found = sent_reading(pixels, system, start)
+    assert found.value and found.value[0].name == name
+
+
+@WAYS
+def test_a_browser_s_name_that_no_longer_one_begins_with_is_taken_beside_a_window(system, start):
+    """In the game's own pictures it is not: the question costs no right name there, and a new item can be missing in the tables."""
+    pixels = picture(("Iron Ore", d.WHITE))
+    window(pixels, end_of("Iron Ore") + 3)
+    assert read(pixels) == ([], [("name", "end_hidden")])
+    found = sent_reading(pixels, system, start)
+    assert found.value and found.value[0].name == "Iron Ore"
+
+
+@WAYS
+@pytest.mark.parametrize("name", ["Orange", "Dark Avenger", "Iron Oro"])
+def test_a_browser_s_name_that_may_be_longer_is_not(name, system, start):
+    """A longer name begins with the first, the game writes a gender after the second, and the tables do not have the third."""
+    pixels = picture((name, d.WHITE))
+    assert sent_reading(pixels, system, start).value[0].name == name
+    window(pixels, end_of(name) + 3)
+    assert sent_reading(pixels, system, start).value is None
+
+
+@pytest.mark.parametrize("letters", ["crossover", "windows"])
+def test_no_name_that_is_not_asked_is_the_beginning_of_another(letters):
+    """Not of its letters, and not of its ink either, wherever a cover cuts that."""
+    with extend._reading_as(False, letters):
+        font, inks = d._bold(14), {}
+        for name in {items.straight(one.name) for one in items.table()} | {long for _, long in cut_names()}:
+            if set(name) <= {*font.glyphs, " "}:
+                inks[name] = font.draw(name, start=0).T.tobytes()  # column after column
+    lines = sorted((ink, name) for name, ink in inks.items())
+    asked = {short for (ink, short), (after, _) in zip(lines, lines[1:]) if after.startswith(ink)}
+    assert len(asked) > 400 and not asked & d._never_longer()
+
+
+@pytest.mark.parametrize("letters", ["crossover", "windows"])
+def test_no_item_s_name_is_taken_for_a_longer_one_that_is_cut_in_a_browser_s_picture(letters):
+    """Each name in one of the eight ways, in turn."""
+    ways, wrong, seen = [(s, w) for s in SENDERS for w in STARTS], [], 0
+    with extend._reading_as(True, letters):
+        font = d._bold(14)
+        for short, long in cut_names():
+            if not set(long) <= {*font.glyphs, " "}:
+                continue
+            system, start = ways[seen % len(ways)]
+            seen += 1
+            ink, end = font.draw(long, start=0), d.NAME + font.draw(short, start=0).shape[1]
+            whole = np.full((30, 480, 3), (90, 40, 40), np.uint8)
+            whole[:len(ink), d.NAME:d.NAME + ink.shape[1]][ink] = 255
+            covered = whole.copy()
+            covered[:, end + 2:] = (170, 150, 140)
+            read = []
+            for pixels in (whole, covered, whole[:, :end + 2]):
+                sent = through_browser(pixels, *start, seed=seen, noise=1.0, system=system)
+                read.append(d._name(d._in_exact_colours(sent, sum(start)), sent=sent))
+            if not read[0] or read[1:] != [None, None]:
+                wrong.append((long, system, start, read))
+    assert seen > 800 and wrong == []

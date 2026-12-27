@@ -55,7 +55,7 @@ def nameless(crop):
     pixels = frame(crop)
     x, y = corner(crop)
     name = pixels[y:y + d.NAME_HEIGHT, x + d.NAME:x + d.WIDTH]
-    end = int(np.flatnonzero(name.any(axis=(0, 2)))[-1]) + 1
+    end = int(np.flatnonzero(d._is(name, d.WHITE, d.ORANGE).any(axis=0))[-1]) + 1
     name[:, end - 8:end] = 0
     return pixels
 

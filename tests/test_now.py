@@ -100,6 +100,7 @@ SENTENCES = [
     ([part("name", "letters_unread", box=2)], "The name of the worn item does not read.", "", ""),
     ([part("name", "several_texts", box=1)], "The name of the item does not read for certain.", "", "The item's name does not read for certain"),
     ([part("name", "wrong_colour", box=1)], "The name of the item does not read for certain.", "", "The item's name does not read for certain"),
+    ([part("name", "end_hidden", box=1)], "Something right after the name of the item may hide more of it, so the name is not taken.", "", "More of the item's name may be hidden"),
     ([part("name", "no_such_item", box=1)], "The name of the item, as read, is not in LeafPeek's list.", "", "The item's name is not in LeafPeek's list"),
     ([KNOCKBACK], "“Knockback Chance” of the item does not read.", "", "“Knockback Chance” does not read"),
     ([KNOCKBACK, part("stat", "change_unread", box=1, line=1, stat="STR")], "“Knockback Chance” and “STR” of the item do not read.", "", "2 lines of the item's stats do not read"),

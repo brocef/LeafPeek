@@ -295,7 +295,7 @@ for one in state.unread:
 | Part | Codes | Facts |
 |---|---|---|
 | `box`: nothing of a description reads | `covered`: the pointer lies on the dot where its name begins. `no_dot`: there is no dot, as with a name on two lines. `gave_up`: too many places look like a box, so it is not known whether one is open. `normal_size`: a browser's picture with the interface at its normal size | `box`, with the first two |
-| `name` | `covered`: the pointer lies on it. `no_ink`, `letters_unread`, `several_texts`, `no_such_item`, `wrong_colour` | |
+| `name` | `covered`: the pointer lies on it. `no_ink`, `letters_unread`, `several_texts`, `no_such_item`, `wrong_colour`. `end_hidden`: it reads, but something right after it may hide another word, or the picture ends there | |
 | `stat`: one line | `label_unread`, `no_value`, `value_unread`, `change_unread`, `sum_differs`. `word_unread`: the word after Type or Attack Speed, which the numbers do without | `line`, `lines`, `read` (how many lines read), `stat` (its name, where that read) |
 | `stats`: the lines together | `no_type`, `no_last_line`: every line found reads, and the first or the last that every description has is not among them. With `no_last_line` nobody knows which lines are missing, so do not name one | `lines`, `read` |
 | `requirement` | `unread` | `need`: `level`, `str`, `dex`, `int`, `luk` or `fame` |

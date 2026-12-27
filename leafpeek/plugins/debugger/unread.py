@@ -63,6 +63,7 @@ NAME = {
     "several_texts": "it reads in more than one way",
     "no_such_item": "it reads, but LeafPeek's list has no such item",
     "wrong_colour": "it reads, but is orange without a (+N), or white with one",
+    "end_hidden": "it reads, but something right after it may hide another word",
 }
 STAT = {
     "label_unread": "label not read",
