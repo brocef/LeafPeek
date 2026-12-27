@@ -3,11 +3,11 @@
 //! The same message often appears several times in a row, so what counts is how far the stack of lines moved since the last observation: that many lines
 //! are new.
 
-use engine::{Data, Datum, Emit, Helper, Now};
+use engine::{Emit, Helper, Now};
 use picture::LetterSet;
 use reader::gain_messages::alike;
 use reader::tables::items::{self, Category};
-use types::{GainKind, GainLine, Value};
+use types::{Data, GainKind, GainLine, Value};
 
 use crate::numbers::{least, median, most};
 
@@ -75,7 +75,7 @@ impl Helper for Gains {
             // Not read yet, or not any more, since nobody needs them: lines from before are not compared with later ones
             None => *self = Self::default(),
             Some(accepted) if accepted.visible => match &accepted.value {
-                Value::Gains(lines) => self.look(lines, accepted.read_at, now.letters, emit),
+                Some(Value::Gains(lines)) => self.look(lines, accepted.read_at, now.letters, emit),
                 _ => return Err("gain_lines holds something else than lines".to_owned()),
             },
             Some(_) => {}
@@ -128,7 +128,7 @@ impl Gains {
 /// Tells of a line, and gives whether it did. Follows `Gains._tell`.
 fn tell(line: &GainLine, item: &mut Option<Unknown>, emit: &mut Emit) -> bool {
     let category = Category::named(&line.category);
-    let amount = Datum::from(line.amount);
+    let amount = Data::from(line.amount);
     match line.kind {
         // One message in six is read in one picture only, so a name the table has is told at its first reading. A name the table lacks is often a
         // misreading, such as the end of a name whose beginning was not found, and is told when it is read twice.
@@ -138,22 +138,22 @@ fn tell(line: &GainLine, item: &mut Option<Unknown>, emit: &mut Emit) -> bool {
                 *item = Some(name);
                 return false;
             }
-            emit("item_not_in_table", Data::from([("item", line.item.as_str().into()), ("count", amount), ("category", line.category.as_str().into())]));
+            emit("item_not_in_table", vec![("item", line.item.as_str().into()), ("count", amount), ("category", line.category.as_str().into())]);
         }
         GainKind::Item => {
             let found = category.and_then(|category| items::identify(&line.item, category));
             let ids: Vec<i64> = found.map(|found| found.ids.iter().copied().map(i64::from).collect()).unwrap_or_default();
-            let data = [
+            let data = vec![
                 ("item", found.map_or(line.item.as_str(), |found| found.name).into()),
                 ("count", amount),
                 ("category", line.category.as_str().into()),
                 ("id", found.and_then(items::Item::id).map(i64::from).into()),
                 ("ids", ids.into()),
             ];
-            emit("item_gained", Data::from(data));
+            emit("item_gained", data);
         }
-        GainKind::Mesos => emit("mesos_gained", Data::from([("amount", amount)])),
-        GainKind::Exp | GainKind::PartyExp => emit("exp_received", Data::from([("amount", amount), ("party_bonus", (line.kind == GainKind::PartyExp).into())])),
+        GainKind::Mesos => emit("mesos_gained", vec![("amount", amount)]),
+        GainKind::Exp | GainKind::PartyExp => emit("exp_received", vec![("amount", amount), ("party_bonus", (line.kind == GainKind::PartyExp).into())]),
     }
     true
 }

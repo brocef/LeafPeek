@@ -3,7 +3,7 @@
 
 [packages]
 # Approved by name
-png = "Reads the templates while building, and the pictures of the answer books. Only for building and for the developers' program"
+png = "Reads and writes PNG files: the templates while building, pictures that a program hands over, learned items, samples, and the answer books"
 rusqlite = "Reads and writes the Market Analyzer's database, with SQLite itself in it, so that nobody has to install SQLite"
 serde = "Turns values into JSON and back"
 serde_json = "Reads and writes JSON"
