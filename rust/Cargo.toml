@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["dev", "engine", "picture", "reader", "system", "types", "web"]
+members = ["dev", "engine", "host", "look", "overlay", "picture", "python", "reader", "system", "tracker", "types", "web", "yaml"]
 
 [workspace.package]
 version = "0.4.0-dev"
@@ -9,11 +9,17 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+look = { path = "look", package = "leafpeek-look" }
+overlay = { path = "overlay", package = "leafpeek-overlay" }
 types = { path = "types", package = "leafpeek-types" }
 picture = { path = "picture", package = "leafpeek-picture" }
+python = { path = "python", package = "leafpeek-python" }
 reader = { path = "reader", package = "leafpeek-reader" }
 system = { path = "system", package = "leafpeek-system" }
 engine = { path = "engine", package = "leafpeek-engine" }
+tracker = { path = "tracker", package = "leafpeek-tracker" }
+host = { path = "host", package = "leafpeek-host" }
+yaml = { path = "yaml", package = "leafpeek-yaml" }
 # From outside: only what the owner approved (docs/work, the Rust epic). Each new one is asked for first.
 png = "0.18"
 serde = { version = "1", features = ["derive"] }

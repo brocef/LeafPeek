@@ -1,0 +1,13 @@
+//! What Python does differently from Rust, where an answer of LeafPeek depends on it: how it writes numbers, texts and JSON, how it adds up, and what
+//! it knows of letters. Nothing here is about the game.
+
+pub mod json;
+mod letters;
+mod sums;
+mod unicode;
+
+pub use json::{Json, Object};
+pub use letters::apart;
+pub use letters::{case_folded, count, is_alphanumeric, is_digit, is_shown, is_space, lower, split_at, start, together, words};
+pub use sums::sum;
+pub use unicode::VERSION as UNICODE;

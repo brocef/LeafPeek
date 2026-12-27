@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::bits::f64_as_bits;
-use crate::{ChannelWindow, Inventory, Shop};
+use crate::{ChannelWindow, Inventory, PlayerShop, Shop};
 
 /// A rectangle: x, y, width and height. Python has a tuple of four whole numbers, which JSON writes as a list.
 pub type Place = (i64, i64, i64, i64);
@@ -21,6 +21,7 @@ pub enum Value {
     Shop(Shop),
     ChannelWindow(ChannelWindow),
     Inventory(Inventory),
+    PlayerShop(PlayerShop),
 }
 
 /// A value read from a picture, or none and the reason why. Readers never guess. Follows `leafpeek.extend.Reading`.
