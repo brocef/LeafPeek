@@ -19,3 +19,4 @@ web = { path = "../web", package = "leafpeek-web", features = ["proof"] }
 png.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+yaml.workspace = true
