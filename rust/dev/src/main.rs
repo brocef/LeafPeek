@@ -9,7 +9,6 @@ mod pictures;
 mod plugins;
 mod reading;
 mod screens;
-mod sha256;
 mod time;
 mod visits;
 

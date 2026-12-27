@@ -8,7 +8,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use serde_json::Value;
 use web::proof::screens::{screen, window};
 
-use crate::{book, pictures, sha256};
+use python::sha256;
+
+use crate::{book, pictures};
 
 /// What differs for one line of the book.
 fn different(line: &str, root: &Path) -> Result<Vec<&'static str>, String> {
