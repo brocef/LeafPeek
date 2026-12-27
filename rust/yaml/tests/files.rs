@@ -1,6 +1,6 @@
 //! LeafPeek's own YAML files are read whole. That the values are PyYAML's is shown by the answer book of the settings.
 
-use yaml::{Item, load};
+use leafpeek_yaml::{Item, load};
 
 #[test]
 fn leafpeeks_own_files_are_read() {
