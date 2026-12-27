@@ -29,6 +29,21 @@ describe("chart", () => {
     expect([...container.querySelectorAll(".lp-chart-legend li")].map((li) => li.textContent)).toEqual(["✓Sold", "✕Asked", "Usual"]);
   });
 
+  it("shows a dot in the legend for a series that is drawn as plain dots, as large as in the chart, and none beside a mark or a line", () => {
+    const { container } = draw([{ type: "chart", series: [
+      { name: "Listed", style: "dots", points: [[0, 1]] },
+      { name: "Sold", style: "dots", tone: "info", mark: "up", points: [[0, 2]] },
+      { name: "Usual", points: [[0, 3]] },
+    ] }]);
+    const legend = [...container.querySelectorAll(".lp-chart-legend li")];
+    expect(legend.map((li) => [li.textContent, li.querySelectorAll("circle").length])).toEqual([["Listed", 1], ["▲Sold", 0], ["Usual", 0]]);
+    const drawn = container.querySelector(".lp-chart-point circle")!;
+    const dot = legend[0].querySelector("circle")!;
+    expect(dot.getAttribute("r")).toBe(drawn.getAttribute("r"));
+    expect(legend[0].className).toBe("lp-tone-neutral"); // its colour is the series' own, as in the chart
+    expect(dot.closest("svg")!.getAttribute("aria-hidden")).toBe("true");
+  });
+
   it("shows only the chosen range's points, and keeps the chosen range across views", () => {
     const drawn = draw(view(100 * HOUR));
     expect(pointTitles(drawn.container)).toHaveLength(3);

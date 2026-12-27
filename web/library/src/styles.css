@@ -161,6 +161,7 @@
 .lp-chart-readout { min-height: var(--type-small-line); color: var(--lichen); font-size: var(--type-small-size); }
 .lp-chart-legend { display: flex; flex-wrap: wrap; gap: var(--s5); margin: 0; padding: 0; list-style: none; font-size: var(--type-small-size); }
 .lp-chart-legend li { display: inline-flex; gap: var(--s2); align-items: baseline; }
+.lp-legend-dot { fill: currentColor; }
 .lp-legend-name { color: var(--vellum); }
 .lp-legend-band .lp-legend-name::before { content: ""; display: inline-block; width: var(--s5); height: var(--s3); margin-right: var(--s2);
   background: var(--band); }
