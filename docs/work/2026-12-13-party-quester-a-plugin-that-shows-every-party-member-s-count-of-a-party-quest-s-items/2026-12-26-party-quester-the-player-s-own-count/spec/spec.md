@@ -1,6 +1,6 @@
 # Spec: Party Quester, the player's own count
 
-Revised on 2026-12-26 after three reviews, and again after the review of the code (`implement/round-2.md`). It rests on the cuts of the three captures (`tests/fixtures/windows/party-quest/`). Paths of code are from the repository's top. **Players get this only together with part B.**
+Revised on 2026-12-26 after three reviews, and again after the two reviews of the code (`implement/round-2.md`, `implement/round-3.md`). It rests on the cuts of the three captures (`tests/fixtures/windows/party-quest/`). Paths of code are from the repository's top. **Players get this only together with part B.**
 
 ## Capability changes
 
@@ -100,7 +100,8 @@ OSMS's icon, drawn over an empty slot, was compared with the picture in the game
 - **It stays confirmed** while its slot can be that item, or does not read. Closing the window does not end it.
 - **The number** is the sum over the item's confirmed places. Its age is that of the place that was read longest ago.
 - **Only a number read since the mouse named the item counts.** One read before can be of an item that lay there earlier.
-- **A changed number counts once every place that looks the same has read since the change.** Until then the one from before stays, with its age: the change can be half of a swap whose other half the hand hides.
+- **A new number counts only from a look in which every place that can be the item reads, and the mouse hides no slot,** neither with its hand nor with a description. Until then the one from before stays, with its age: the change can be half of a swap whose other half is hidden. A number that is the same as before stays current.
+- **A slot that never reads, though the mouse does not hide it, is not waited for.** On the site most items are such.
 - **Another place that could be the item** is never added.
 
 **Places count in one part of the tab only,** the one in which the player pointed last (`inventory_part`). Else one stack would count twice after scrolling by a row.
@@ -112,7 +113,7 @@ OSMS's icon, drawn over an empty slot, was compared with the picture in the game
 **It ends, and the card asks again,**
 
 - when the place is empty or shows something else;
-- **when its number and another place that can be the item have both changed** since the last look in which both read. That is what swapping or sorting dust and Pollen looks like;
+- **when its number and another place that can be the item have both changed** since the last look in which both read. That is what swapping or sorting dust and Pollen looks like. The first number of a place counts as a change too. So whoever opens the tab with the mouse already on the dust, and a look-alike hidden, points once more;
 - **when several places show another item at once,** which is what sorting looks like. In a tab that scrolls it can bring a look-alike from out of sight onto the confirmed place. Two changes count as at once when they can have happened between the same two looks. What changed while the window was closed does not count, since nothing can be sorted then;
 - **when the part comes back into sight,** after closing, scrolling or another tab, and another place that can be the item is there, or was there before. This holds until every place has read once, since the hand can hide such a place in the first look. What the mouse named since then stays.
 
@@ -142,7 +143,7 @@ This is the way for whoever's game is not read, such as from a browser with the 
 |---|---|
 | Nothing confirmed, read or typed | `Open the Etc tab, point at your Glowing Dust and hold the mouse still` |
 | The description was moved from the game's right or bottom edge, so it does not say which slot is meant (`learning.py:82`; the box is 282 wide) | `Move the inventory away from the edge, then point again` |
-| The mouse named the item, and its number has not read since | `Glowing Dust: move the mouse off it, so that its number can be read` |
+| The mouse named the item, and its number has not read since | `Glowing Dust: move the mouse off the inventory, so that its number can be read` |
 | The number reads in the newest picture, however far apart pictures come (up to 3 seconds) | `Glowing Dust: 12` |
 | Covered, or not in sight | `Glowing Dust: 12`, in the tone for what is remembered, and `seen 40 s ago` |
 | The same for more than 60 seconds | also `Open the Etc tab to renew` |
@@ -217,14 +218,23 @@ Tests use the cuts, OSMS's IDs, and pictures that they make.
 24. "I have none" gives a typed 0.
 25. **Half of a swap:** with 12 confirmed and a look-alike of 3, a look with 3 in the first place and the other covered leaves the 12, with its age. A number read before the mouse named the item never counts.
 26. At 1 picture a second, a number that reads has no age.
+27. **A swap after the pointing,** with the hand left on the other place: the look-alike's number is never shown, whether the scroll bar read while the mouse was on the item or not, and whether either place had read before or not.
+28. **Ordinary play:** after pointing, the first look without the mouse gives the number, also with a slot that never reads. While the hand rests on another slot an unchanged number has no age, and a new one waits.
 
 Run against the code of today: 20 holds. 4 and 5 guard what holds. The others fail, or have no plugin to test.
 
 ## Risks
 
-- **Three wrong numbers stay possible.** With the window closed, all dust goes, and Pollen that was never in sight comes to lie at the same place. Or dust and Pollen are swapped while both have the same number. Or the hand brings Pollen to a place and on to the dust's own, with no picture in between. Only pointing afresh each time would prevent it, and make the card useless.
+- **Five wrong numbers stay possible.** Only pointing afresh each time would prevent them all, and make the card useless.
+  - **While the window is closed,** all dust goes, and Pollen that was never in sight comes to lie at the same place.
+  - **Dust and Pollen with the same number** are swapped.
+  - **There and back:** the dust is dragged onto the Pollen, pointed at there, and dragged back before its number read there. Pictures can come in between, if the hand hides the Pollen's old place in each. The Pollen's number then shows until the player points again.
+  - **On to a third place:** the dust is dragged onto Pollen in a slot that has not read since the tab was opened, and on from there before that slot has read. Its first reading then shows an empty slot, which says nothing of the Pollen.
+  - **Pollen that does not read though the mouse does not hide it,** as under another window, is swapped with the dust.
 - **Two stacks that are never in sight together are not added.** The card then shows the one pointed at last.
-- **Whoever carries a look-alike points often:** after each opening of the inventory.
+- **Whoever carries a look-alike points often:** after each opening of the inventory, and twice when it was opened with the mouse on the item.
+- **With the mouse left on a slot of the inventory** newly picked up dust does not show until the mouse is away. The number from before stays, with its age.
+- **A look-alike that stays covered,** as by another window, leaves "move the mouse off the inventory" standing, or the number from before. Uncovering it or typing the number helps.
 - **Two new kinds of items picked up between two looks** count as several changes at once, so the card asks again.
 - **Sorting among items that LeafPeek does not know goes unnoticed,** since one unknown item looks like the next. On the site most Etc items are unknown.
 - **With a look-alike right above or below,** the mouse has to be at the slot's lower edge, where only one slot lies under it.
