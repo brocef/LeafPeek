@@ -21,7 +21,8 @@ With 14 to 19 rows and two alike rows at the place where a page ends, 15 were co
 ## Non-goals
 
 - Other players' shops, which are not cut into parts: 0 made-up sales in the same cases.
-- A change in place (a sale) on the first page: no row moved, so the pages go together as before.
+- A change in place on the first page, which is taken for a sale: the pages go together as before. In slot 6 it can also be a row that moved up from slot 7, where the two are alike. That fault is older than
+  sales by place and has an item of its own: `2026-12-27-market-analyzer-a-row-taken-out-at-the-end-of-the-first-page-with-one-alike-on-the-next-page-counts-no-sale`.
 - The rare cases that the item on the counting by place names, which the owner decided to leave.
 
 ## Design
@@ -42,4 +43,5 @@ first page, at the counts down to which it counted, and with the pages read sinc
 
 ## Risks
 
-- Fewer true sales: what sold on a later page between the last whole look at the first page and the change is found only if that page is looked at again. Measured: 0.1 to 0.4 in 100.
+- Fewer true sales: what sold on a later page between the last whole look at the first page and the change is found only if that page is looked at again. Measured: 0.1 to 0.4 in 100 in the usual evenings and those with
+  glances, 1.0 in 100 in the reviewer's, which have far more alike rows and more rows taken out.
