@@ -190,6 +190,7 @@ ASKED: dict[str, Callable[..., Any]] = {
     "counted": counted,
     "cooldown_top": lambda slot, browser: _reading({"browser": browser}, lambda: slots.cooldown_top(slot)),
     "nearest": nearest,
+    "as_sent": lambda picture, start: items.as_sent(picture[None], *start)[0],
     "same_picture": icons.same_picture,
     "item": item,
     "by_id": lambda item_id: [items.osms_url(item_id), items.gender(item_id), icons.find(item_id)],

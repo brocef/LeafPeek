@@ -28,6 +28,7 @@ pub fn answer(function: &str, given: &Arguments) -> Option<Answer> {
         "counted" => counted(given),
         "cooldown_top" => cooldown_top(given),
         "nearest" => nearest(given),
+        "as_sent" => as_sent(given),
         "same_picture" => same_picture(given),
         "item" => item(given),
         "by_id" => by_id(given),
@@ -152,6 +153,13 @@ fn nearest(given: &Arguments) -> Answer {
     let (found, top) = inventory::nearest(slot.view(), &learned.iter().collect::<Vec<_>>(), start(given)?);
     let hidden = found.as_ref().map(|(_, kept)| inventory::under_hand(slot.view(), kept.view()));
     Ok(json!([found.map(|(fingerprint, _)| fingerprint.to_string()), top, hidden]))
+}
+
+/// Not in the book, since OpenCV's last digits are part of it: only for a comparison on one computer.
+fn as_sent(given: &Arguments) -> Answer {
+    let picture = given.pixels::<3>("picture")?;
+    let [down, across] = given.get("start", |value| serde_json::from_value(value.clone()).ok())?;
+    Ok(Array::from_pixels(&picture::colours::as_sent(picture.view(), down, across)).written())
 }
 
 fn same_picture(given: &Arguments) -> Answer {
