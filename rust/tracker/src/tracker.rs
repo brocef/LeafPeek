@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use files::{Files, as_text, reason};
-use types::protocol::{Current, Event, State};
+use plugin::protocol::{Current, Event, State};
 use types::{Json, Object};
 
 use crate::looks::{ends};
@@ -32,7 +32,6 @@ pub enum Action {
 /// What the tracker is told of the world outside, and never asks for itself.
 #[derive(Clone)]
 pub struct Outside {
-    pub files: Arc<dyn Files>,
     /// The date and time now with its zone, to the second, as in "2026-12-27T19:58:07-05:00".
     pub date: Arc<dyn Fn() -> String + Send + Sync>,
     /// Whether this runs inside a web page.
@@ -41,6 +40,7 @@ pub struct Outside {
 
 pub struct Tracker {
     outside: Outside,
+    files: Arc<dyn Files>,
     folder: PathBuf,
     pub(crate) session: Option<Session>,
     /// Counts the sessions, so that one is told from the next.
@@ -80,6 +80,7 @@ impl Tracker {
     pub fn new(outside: Outside) -> Self {
         Self {
             outside,
+            files: Arc::new(files::Memory::new(|| 0.0)),
             folder: PathBuf::new(),
             session: None,
             session_number: 0,
@@ -109,10 +110,10 @@ impl Tracker {
     }
 
     /// The folder's files are known from here on. A session that was kept goes on, paused.
-    pub fn open(&mut self, folder: PathBuf) {
-        self.folder = folder;
+    pub fn open(&mut self, files: Arc<dyn Files>, folder: PathBuf) {
+        (self.files, self.folder) = (files, folder);
         let current = self.folder.join("current.json");
-        let data = match self.outside.files.read(&current) {
+        let data = match self.files.read(&current) {
             Ok(data) => data,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return, // there is none
             Err(error) => {
@@ -131,7 +132,7 @@ impl Tracker {
             }
             return;
         }
-        self.notice = match crate::kit::set_aside(&*self.outside.files, &current) {
+        self.notice = match plugin::set_aside(&*self.files, &current, &[]) {
             Ok(moved) => format!("the kept session could not be read; it is kept as {}", moved.file_name().unwrap_or_default().to_string_lossy()),
             Err(error) => {
                 self.keeps = false;
@@ -151,7 +152,7 @@ impl Tracker {
         self.ended_date = ended.to_owned();
         self.notice.clear();
         if self.is_last(started, ended) {
-            _ = self.outside.files.remove(&self.folder.join("current.json")); // it is only tried again the next time
+            _ = self.files.remove(&self.folder.join("current.json")); // it is only tried again the next time
             self.session = None;
             return;
         }
@@ -166,7 +167,7 @@ impl Tracker {
 
     /// Whether the last line of the file is this session's. Not where there is no file, or where that line is not one of ours.
     fn is_last(&self, started: &str, ended: &str) -> bool {
-        let Ok(data) = self.outside.files.read(&self.folder.join("sessions.jsonl")) else { return false };
+        let Ok(data) = self.files.read(&self.folder.join("sessions.jsonl")) else { return false };
         let data = data.strip_suffix(b"\n").unwrap_or(&data);
         let data = data.strip_suffix(b"\r").unwrap_or(data);
         let last = data.rsplit(|byte| matches!(byte, b'\n' | b'\r')).next().unwrap_or_default();
@@ -300,16 +301,15 @@ impl Tracker {
         self.looks_on = false;
         let line = self.to_keep().written_in_letters() + "\n";
         let current = self.folder.join("current.json");
-        let written = self.outside.files.append_line(&self.folder.join("sessions.jsonl"), line.as_bytes()).and_then(|()| {
-            self.write_at = None;
-            self.notice.clear();
-            match if self.keeps { self.outside.files.remove(&current) } else { Ok(()) } {
-                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-                removed => removed,
-            }
-        });
-        if let Err(error) = written {
+        if let Err(error) = self.files.append_line(&self.folder.join("sessions.jsonl"), line.as_bytes()) {
             self.not_saved(&error);
+            return;
+        }
+        self.write_at = None;
+        self.notice.clear();
+        match if self.keeps { self.files.remove(&current) } else { Ok(()) } {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => self.not_saved(&error),
+            _ => {}
         }
     }
 
@@ -354,8 +354,7 @@ impl Tracker {
             return;
         }
         let (new, text) = (self.folder.join("current.json.new"), self.to_keep().written_in_letters());
-        let files = &self.outside.files;
-        match files.write(&new, &as_text(&text)).and_then(|()| files.replace(&new, &self.folder.join("current.json"))) {
+        match self.files.write(&new, &as_text(&text)).and_then(|()| self.files.replace(&new, &self.folder.join("current.json"))) {
             Ok(()) if self.notice.starts_with("could not save") => self.notice.clear(),
             Ok(()) => {}
             Err(error) => self.not_saved(&error),

@@ -2,16 +2,16 @@
 //!
 //! They are read with `types::Json`, which keeps the order of names in an object, as the plugin's own messages are.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use files::{Files, Memory};
+use plugin::{Around, Runner};
 use serde_json::Value;
 use tracker::bag::{Bag, Name, Part, Place, SLOTS, Thing};
 use tracker::looks::TABS;
-use tracker::tracker::{Outside, Tracker};
-use types::protocol::ToPlugin;
-use types::{FromJson, Json, Object, ToJson};
+use tracker::{Outside, Progression};
+use types::{Json, Object};
 
 /// What the function of this name gives in Rust for a line of the book, in the book's form.
 pub fn answer(function: &str, line: &str) -> Result<Value, String> {
@@ -121,65 +121,20 @@ fn changed(before: &Json, change: &Json) -> Option<Json> {
 
 const FOLDER: &str = "/data";
 
-/// The plugin as the host starts it, with files in memory.
-struct Program {
-    tracker: Tracker,
-    settings: Object,
-    state: Option<types::protocol::State>,
-    /// The ids of the buttons in the last drawing, and what they do.
-    buttons: Vec<(String, tracker::tracker::Action)>,
-}
-
-impl Program {
-    /// The drawing that it answers a message with, if it does: each part, and each value of the data, under a key of its own.
-    fn receive(&mut self, message: ToPlugin) -> Option<Object> {
-        match message {
-            ToPlugin::Hello(hello) => {
-                self.settings = hello.settings;
-                self.tracker.open(PathBuf::from(hello.data_folder));
-                None
-            }
-            ToPlugin::Event(event) => {
-                self.tracker.add(&event);
-                None
-            }
-            ToPlugin::Settings(settings) => {
-                self.settings = settings;
-                None
-            }
-            ToPlugin::Click(id) => {
-                if let Some((_, action)) = self.buttons.iter().find(|(one, _)| *one == id) {
-                    self.tracker.act(*action);
-                }
-                self.drawing()
-            }
-            ToPlugin::State(state) => {
-                self.state = Some(state);
-                self.drawing()
-            }
-            _ => None,
+/// A drawing with each part, and each value of the data, under a key of its own.
+fn flat(drawing: &Json) -> Option<Object> {
+    let mut found = Object::new();
+    for place in ["panel", "overview"] {
+        for (i, part) in drawing.get(place)?.list()?.iter().enumerate() {
+            found.set(format!("{place} {i}"), part.clone());
         }
     }
-
-    fn drawing(&mut self) -> Option<Object> {
-        let state = self.state.as_ref()?;
-        let mut found = Object::new();
-        if let Json::Object(data) = self.tracker.data() {
-            for (name, value) in data.iter() {
-                found.set(format!("data {name}"), value.clone());
-            }
+    if let Some(data) = drawing.get("data")?.object() {
+        for (name, value) in data.iter() {
+            found.set(format!("data {name}"), value.clone());
         }
-        let panel = self.tracker.rows(state, &self.settings);
-        let overview = self.tracker.overview();
-        self.buttons = tracker::kit::buttons(&panel, &overview);
-        for (i, row) in panel.iter().enumerate() {
-            found.set(format!("panel {i}"), row.message());
-        }
-        for (i, part) in overview.iter().enumerate() {
-            found.set(format!("overview {i}"), part.message());
-        }
-        Some(found)
     }
+    Some(found)
 }
 
 /// The whole plugin. The states are changes too.
@@ -190,8 +145,9 @@ fn plugin(arguments: &Json) -> Option<Json> {
         files.write(&folder.join(name), text.text()?.as_bytes()).ok()?;
     }
     let date = Arc::new(Mutex::new("2026-12-27T19:58:07-05:00".to_owned()));
+    let log = Arc::new(Mutex::new(String::new()));
     let (its, web_page) = (date.clone(), arguments.get("web")?.truth()?);
-    let outside = Outside { files: Arc::new(files.clone()), date: Arc::new(move || its.lock().unwrap_or_else(PoisonError::into_inner).clone()), web_page };
+    let outside = Outside { date: Arc::new(move || its.lock().unwrap_or_else(PoisonError::into_inner).clone()), web_page };
     let (mut program, mut state, mut drawn, mut before, mut answers) = (None, Json::from(Object::new()), Object::new(), Object::new(), Vec::new());
     for step in arguments.get("steps")?.list()? {
         let (what, given) = step.list()?.split_first()?;
@@ -199,7 +155,9 @@ fn plugin(arguments: &Json) -> Option<Json> {
         let of = |kind: &str, name: &str, value: &Json| Object::new().with("type", kind).with(name, value.clone());
         match (what.text()?, given) {
             ("hello", [settings]) => {
-                program = Some(Program { tracker: Tracker::new(outside.clone()), settings: Object::new(), state: None, buttons: Vec::new() });
+                let its = log.clone();
+                let tell = move |line: &str| *its.lock().unwrap_or_else(PoisonError::into_inner) += &format!("{line}\n");
+                program = Some(Runner::new(Progression::new(outside.clone()), Around { files: Arc::new(files.clone()), log: Box::new(tell), ..Around::for_tests() }));
                 drawn = Object::new();
                 message = Some(of("hello", "settings", settings).with("data_folder", FOLDER));
             }
@@ -210,7 +168,7 @@ fn plugin(arguments: &Json) -> Option<Json> {
             ("event", [event]) => message = Some(of("event", "event", event)),
             ("click", [id]) => message = Some(of("click", "id", id)),
             ("settings", [settings]) => message = Some(of("settings", "settings", settings)),
-            ("goodbye", []) => program.as_mut()?.tracker.close(),
+            ("goodbye", []) => program.as_mut()?.finish(),
             ("date", [text]) => text.text()?.clone_into(&mut date.lock().unwrap_or_else(PoisonError::into_inner)),
             ("file", [name, text]) => {
                 let path = folder.join(name.text()?);
@@ -233,9 +191,9 @@ fn plugin(arguments: &Json) -> Option<Json> {
             _ => return None,
         }
         if let Some(message) = message
-            && let Some(drawing) = program.as_mut()?.receive(ToPlugin::from_json(&message.to_json())?)
+            && let [drawing] = program.as_mut()?.receive(&message.into()).ok()?.as_slice()
         {
-            drawn = drawing;
+            drawn = flat(drawing)?;
         }
         let mut now = drawn.clone();
         for path in files.list(folder).ok()? {
@@ -243,9 +201,9 @@ fn plugin(arguments: &Json) -> Option<Json> {
             now.set(format!("file {}", path.file_name()?.to_string_lossy()), text);
         }
         let mut answer = changes(&before, &now);
-        let log = program.as_mut().map(|program| program.tracker.log()).unwrap_or_default();
-        if !log.is_empty() {
-            answer.set("log", log.iter().map(|line| format!("{line}\n")).collect::<String>());
+        let said = std::mem::take(&mut *log.lock().unwrap_or_else(PoisonError::into_inner));
+        if !said.is_empty() {
+            answer.set("log", said);
         }
         answers.push(answer.into());
         before = now;

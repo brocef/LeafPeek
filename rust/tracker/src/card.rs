@@ -1,11 +1,15 @@
 //! The card on the web pages' Overview. Follows `Tracker.overview`, `_card` and `_numbers`, and `_an_hour`, in `main.py`.
 
 use helpers::rates::SHORTEST;
+use plugin::Stat;
+use types::ui::format::short_price;
 
-use crate::kit::{Cell, Part, Piece, Row, short_price};
-use crate::panel::all_items;
+use crate::panel::{Piece, Row, all_items};
 use crate::texts::{duration, grouped, grouped_whole, in_minutes};
-use crate::tracker::Tracker;
+use crate::tracker::{Action, Tracker};
+
+type Cell = plugin::Cell<Action>;
+type Part = plugin::Part<Action>;
 
 /// Seconds: its numbers per hour are made anew at most so often, all at once. At every drawing they changed several times a second.
 const NEW_NUMBERS: f64 = 10.0;
@@ -44,13 +48,9 @@ struct Of {
 fn an_hour(rate: Option<f64>, average: Option<f64>) -> Cell {
     let exact = [(rate, "in the last 10 minutes"), (average, "over the session")];
     let exact: Vec<String> = exact.into_iter().filter_map(|(number, of)| Some(format!("{} {of}", grouped_whole(number?)))).collect();
-    Cell {
-        text: Some(rate.map_or("–".to_owned(), short_price)),
-        unit: Some("last 10 min"),
-        note: Some(average.map_or(NOTHING_BELOW.to_owned(), |average| format!("{} over the session", short_price(average)))),
-        hint: (!exact.is_empty()).then(|| format!("Per hour: {}", exact.join(", "))),
-        ..Cell::default()
-    }
+    let note = average.map_or(NOTHING_BELOW.to_owned(), |average| format!("{} over the session", short_price(average)));
+    let cell = Cell::text(rate.map_or("–".to_owned(), short_price)).unit("last 10 min").note(note);
+    if exact.is_empty() { cell } else { cell.hint(format!("Per hour: {}", exact.join(", "))) }
 }
 
 impl Tracker {
@@ -60,16 +60,17 @@ impl Tracker {
         let (numbers, waiting, status) = (self.numbers(), self.waiting(), self.status());
         let notice = (!self.notice.is_empty()).then(|| vec![Piece::from(self.notice.as_str())]);
         let (Some(session), Some(numbers)) = (&mut self.session, numbers) else {
-            let none = || Cell { text: Some("–".to_owned()), note: Some(NOTHING_BELOW.to_owned()), ..Cell::default() };
+            let none = || Cell::text("–").note(NOTHING_BELOW);
             let last = notice.unwrap_or_else(|| vec!["A session counts the EXP, mesos and items that you gain".into()]);
             return self.card("no session", [none(), none(), none(), none()], last);
         };
         let unread = self.found.unread;
         let lost = if session.lost != 0 { format!("lost {}", grouped(session.lost)) } else { NOTHING_BELOW.to_owned() };
+        let exp = Cell::number(session.exp()).note(unread.map_or(lost, str::to_owned));
         let figures = [
-            Cell { number: Some(session.exp()), note: Some(unread.map_or(lost, str::to_owned)), tone: unread.map(|_| "warning"), ..Cell::default() },
+            if unread.is_some() { exp.tone("warning") } else { exp },
             an_hour(numbers.exp, numbers.exp_average),
-            Cell { number: Some(session.mesos), note: Some(NOTHING_BELOW.to_owned()), ..Cell::default() },
+            Cell::number(session.mesos).note(NOTHING_BELOW),
             an_hour(numbers.mesos, numbers.mesos_average),
         ];
         let (at_least, items) = all_items(session);
@@ -86,9 +87,9 @@ impl Tracker {
         let mut first = self.buttons();
         first.push(format!("  {status}").into());
         let tone = if self.notice.is_empty() { "neutral" } else { "bad" };
-        let mut parts = vec![Part::Row(Row { pieces: first, tone: Some("neutral"), wrap: true, ..Row::default() })];
-        parts.extend(NAMES.into_iter().zip(figures).map(|(name, figure)| Part::Stat(name, figure)));
-        parts.push(Part::Row(Row { pieces: last, tone: Some(tone), mark: Some("auto"), wrap: true, colour: None }));
+        let mut parts = vec![Part::Row(Row::new(first).tone("neutral").wrap())];
+        parts.extend(NAMES.into_iter().zip(figures).map(|(name, figure)| Part::Stat(Stat::new(name, figure))));
+        parts.push(Part::Row(Row::new(last).tone(tone).mark("auto").wrap()));
         parts
     }
 

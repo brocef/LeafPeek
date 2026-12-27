@@ -138,17 +138,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "leafpeek-helpers"
-version = "0.4.0-dev"
-dependencies = [
- "leafpeek-engine",
- "leafpeek-picture",
- "leafpeek-python",
- "leafpeek-reader",
- "leafpeek-types",
-]
-
-[[package]]
 name = "leafpeek-host"
 version = "0.4.0-dev"
 dependencies = [
@@ -190,6 +179,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "leafpeek-plugin"
+version = "0.4.0-dev"
+dependencies = [
+ "leafpeek-files",
+ "leafpeek-python",
+ "leafpeek-types",
+]
+
+[[package]]
 name = "leafpeek-python"
 version = "0.4.0-dev"
 dependencies = [
@@ -219,12 +217,6 @@ dependencies = [
 [[package]]
 name = "leafpeek-tracker"
 version = "0.4.0-dev"
-dependencies = [
- "leafpeek-files",
- "leafpeek-helpers",
- "leafpeek-reader",
- "leafpeek-types",
-]
 
 [[package]]
 name = "leafpeek-types"
@@ -238,7 +230,6 @@ dependencies = [
 name = "leafpeek-web"
 version = "0.4.0-dev"
 dependencies = [
- "leafpeek-files",
  "leafpeek-picture",
  "leafpeek-reader",
  "leafpeek-tracker",

@@ -74,7 +74,8 @@ pub fn compare(line: &str) -> Result<Compared, String> {
     else {
         return Err("the line lacks function, arguments or answer".to_string());
     };
-    let (answer, python) = (answer(function, arguments), &plain(python.clone()));
+    let answer = if function.starts_with("tracker") { tracker::answer(function, text) } else { answer(function, arguments) };
+    let python = &plain(python.clone());
     let (verdict, off) = match &answer {
         Ok(rust) if rust == python => ("equal", 0.0),
         Ok(rust) => {

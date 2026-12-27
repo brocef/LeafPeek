@@ -13,13 +13,14 @@ types.workspace = true
 picture.workspace = true
 reader.workspace = true
 files = { workspace = true, optional = true }
+plugin = { workspace = true, optional = true }
 tracker = { workspace = true, optional = true }
 serde_json.workspace = true
 miniz_oxide = { workspace = true, optional = true }
 
 [features]
 # The single functions, for the comparison with Python's books. Never in what is given out.
-proof = ["dep:files", "dep:miniz_oxide", "dep:tracker"]
+proof = ["dep:files", "dep:miniz_oxide", "dep:plugin", "dep:tracker"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]

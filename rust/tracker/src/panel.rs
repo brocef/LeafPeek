@@ -3,15 +3,18 @@
 
 use std::collections::BTreeMap;
 
+use plugin::{Button, protocol::State};
 use types::Json;
-use types::protocol::State;
 
-use crate::kit::{Button, Piece, Row};
 use crate::looks::{Seen, seen};
 use crate::session::Session;
 use crate::texts::{duration, grouped, grouped_whole, in_minutes};
 use crate::things::Count;
 use crate::tracker::{Action, Tracker};
+
+/// The kit's parts, with this plugin's own actions.
+pub(crate) type Row = plugin::Row<Action>;
+pub(crate) type Piece = plugin::Piece<Action>;
 
 /// Seconds for which the panel asks for the inventory.
 const ASK_FOR: f64 = 300.0;
@@ -57,16 +60,8 @@ pub struct Unread {
     exp_read: Option<f64>,
 }
 
-fn row(text: impl Into<Piece>) -> Row {
-    Row { pieces: vec![text.into()], ..Row::default() }
-}
-
-fn red(text: &str) -> Row {
-    Row { colour: Some(RED), ..row(text) }
-}
-
 fn wrapped(text: String) -> Row {
-    Row { wrap: true, ..row(text) }
+    Row::text(text).wrap()
 }
 
 /// "equip, use and etc". Follows `_named`.
@@ -121,9 +116,9 @@ pub(crate) fn all_items(session: &mut Session) -> (&'static str, i64) {
 /// Once a tab of the inventory was seen, each count says how sure it is. Follows `_items`.
 fn items(session: &mut Session) -> Vec<Row> {
     let (at_least, total) = all_items(session);
-    let mut rows = vec![row(format!("items                   {at_least}{}", grouped(total)))];
+    let mut rows = vec![Row::text(format!("items                   {at_least}{}", grouped(total)))];
     if !session.things.looked() {
-        rows.extend(session.things.most_first().iter().map(|(name, count)| row(format!("{:>5} × {name}", grouped(*count)))));
+        rows.extend(session.things.most_first().iter().map(|(name, count)| Row::text(format!("{:>5} × {name}", grouped(*count)))));
         return rows;
     }
     let counts = session.things.counts();
@@ -148,10 +143,10 @@ impl Tracker {
     /// The panel. Follows `rows`.
     pub fn rows(&mut self, state: &State, settings: &types::Object) -> Vec<Row> {
         self.take_in(state, settings);
-        let notice = (!self.notice.is_empty()).then(|| red(&self.notice));
+        let notice = (!self.notice.is_empty()).then(|| Row::text(self.notice.as_str()).colour(RED));
         let Some(session) = &self.session else {
             self.found = Found::default();
-            return [Row { pieces: self.buttons(), ..Row::default() }].into_iter().chain(notice).collect();
+            return [Row::new(self.buttons())].into_iter().chain(notice).collect();
         };
         let running = session.running_since.is_some();
         let (exp, mesos) = session.per_hour(self.now);
@@ -160,34 +155,34 @@ impl Tracker {
         let to_level = to_level(state, exp);
         self.found = Found { unread, request, exp, mesos, to_level };
         let (status, waiting) = (self.status(), self.waiting());
-        let buttons = Row { pieces: self.buttons(), ..Row::default() };
+        let buttons = Row::new(self.buttons());
         let Some(session) = &mut self.session else { return Vec::new() };
         let per_hour = |rate: Option<f64>| rate.filter(|rate| *rate != 0.0).map_or("-".to_owned(), grouped_whole);
         let lost = if session.lost != 0 { format!("   lost {}", grouped(session.lost)) } else { String::new() };
         let mut rows = vec![buttons];
         rows.extend(asks);
         rows.extend(notice);
-        rows.push(row(format!("session {status:8}        {}", duration(session.length(self.now)))));
-        rows.extend(waiting.map(|waiting| Row { tone: Some("warning"), ..wrapped(waiting) }));
-        rows.push(row(format!("EXP gained              {}{lost}", grouped(session.exp()))));
-        rows.extend(unread.map(red));
-        rows.push(row(format!("EXP per hour            {}", per_hour(exp))));
-        rows.push(row(format!("time to level           {}", to_level.map_or("-".to_owned(), duration))));
-        rows.push(row(format!("mesos                   {}", grouped(session.mesos))));
-        rows.push(row(format!("mesos per hour          {}", per_hour(mesos))));
+        rows.push(Row::text(format!("session {status:8}        {}", duration(session.length(self.now)))));
+        rows.extend(waiting.map(|waiting| wrapped(waiting).tone("warning")));
+        rows.push(Row::text(format!("EXP gained              {}{lost}", grouped(session.exp()))));
+        rows.extend(unread.map(|unread| Row::text(unread).colour(RED)));
+        rows.push(Row::text(format!("EXP per hour            {}", per_hour(exp))));
+        rows.push(Row::text(format!("time to level           {}", to_level.map_or("-".to_owned(), duration))));
+        rows.push(Row::text(format!("mesos                   {}", grouped(session.mesos))));
+        rows.push(Row::text(format!("mesos per hour          {}", per_hour(mesos))));
         rows.extend(items(session));
         rows
     }
 
     /// Those of the session as it is now, on the panel and on the card. Follows `_buttons`.
     pub(crate) fn buttons(&self) -> Vec<Piece> {
-        let start = Button("Start session", Action::Start);
+        let start = Button::new("Start session", Action::Start);
         match &self.session {
             None => vec![start.into()],
-            Some(_) if self.ended => vec![start.into(), Button("Clear", Action::Clear).into()],
+            Some(_) if self.ended => vec![start.into(), Button::new("Clear", Action::Clear).into()],
             Some(session) => {
-                let first = if session.running_since.is_some() { Button("Pause", Action::Pause) } else { Button("Resume", Action::Resume) };
-                vec![first.into(), Button("End", Action::End).into()]
+                let first = if session.running_since.is_some() { Button::new("Pause", Action::Pause) } else { Button::new("Resume", Action::Resume) };
+                vec![first.into(), Button::new("End", Action::End).into()]
             }
         }
     }
@@ -202,8 +197,8 @@ impl Tracker {
     /// The line that asks the player to show the inventory, if any, for the panel and in the card's shorter words. Follows `_asks`.
     fn asks(&mut self, running: bool, scale: i64) -> (Vec<Row>, Vec<Piece>) {
         if let Some(tabs) = self.still_waits_for() {
-            let once_more = vec![format!("Show {} once more, or click ", named(&tabs)).into(), Button("Finish", Action::Finish).into()];
-            return (vec![Row { pieces: once_more.clone(), wrap: true, ..Row::default() }], once_more);
+            let once_more = vec![format!("Show {} once more, or click ", named(&tabs)).into(), Button::new("Finish", Action::Finish).into()];
+            return (vec![Row::new(once_more.clone()).wrap()], once_more);
         }
         let nothing = (Vec::new(), Vec::new());
         let (Some(since), Some(session)) = (self.asks_since.filter(|_| running), &self.session) else { return nothing };
@@ -224,14 +219,14 @@ impl Tracker {
             Seen::Nothing => None,
         });
         let said: Vec<String> = said.collect();
-        let not_now = Piece::from(Button("Not now", Action::NotNow));
+        let not_now = Piece::from(Button::new("Not now", Action::NotNow));
         let mut second = Vec::new();
         if !said.is_empty() {
             second.push(format!("seen: {}   ", said.join(", ")).into());
         }
         second.push(not_now.clone());
         let (long, short) = if self.asks_again { (ASKS_AGAIN, ASKS_AGAIN_SHORT) } else { (ASKS, ASKS_SHORT) };
-        (vec![wrapped(long.to_owned()), Row { pieces: second, wrap: true, ..Row::default() }], vec![short.into(), not_now])
+        (vec![wrapped(long.to_owned()), Row::new(second).wrap()], vec![short.into(), not_now])
     }
 
     /// What to say under EXP gained when the EXP waits because the level is not read, or None. That is so while the EXP reads, the level does not, and
