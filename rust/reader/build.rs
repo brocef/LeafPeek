@@ -160,6 +160,12 @@ fn items(tables: &Path) -> Made<String> {
     let places = |sorted: &[(String, usize)]| sorted.iter().map(|(_, place)| *place).collect::<Vec<_>>();
     writeln!(text, "/// The places in `ITEMS`, sorted by the items' keys.\npub static BY_NAME: &[u16] = &{:?};", places(&by_name))?;
     writeln!(text, "/// Each ID with its item's place in `ITEMS`, sorted by ID.\npub static BY_ID: &[(u32, u16)] = &{:?};", by_id.iter().collect::<Vec<_>>())?;
+    let mut cash = Vec::new();
+    for record in groups.iter().flat_map(|(_, _, records)| records).filter(|record| record.get("cash").and_then(Value::as_bool).unwrap_or(false)) {
+        cash.push(record.get("id").and_then(Value::as_u64).ok_or("a record without an id")?);
+    }
+    cash.sort_unstable();
+    writeln!(text, "/// The IDs that the Cash Shop sells, sorted.\npub static CASH_IDS: &[u32] = &{cash:?};")?;
     writeln!(text, "/// The places in `ITEMS` of one category's items, sorted by their keys.\npub fn of_category(category: Category) -> &'static [u16] {{\n    match category {{")?;
     for (category, names) in &mut by_category {
         names.sort();
