@@ -3,13 +3,11 @@
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
 use rusqlite::Connection;
 
 use super::{Lacks, Outside, SHORT_WAIT, Store, USUAL_WAIT};
 use crate::db::{Answer, Db, Trouble};
-use crate::field::Field;
 
 // `rows` of a listing: how many such rows one picture showed. 0 for a row that the own shop opened with, of an item of which not all rows were read since
 // (`Visit::list_stocked`): it is there for the player's last price (`own_listings`) and for `compare`, and is no listing for all else.
@@ -321,7 +319,7 @@ impl Store {
     /// Where there is no disk, the file's bytes go to where the browser keeps LeafPeek's folder. On a computer SQLite has written them itself.
     pub(super) fn keep(&self) -> Answer<()> {
         let Some(path) = self.in_files.borrow().clone() else { return Ok(()) };
-        let bytes = self.with_db(Db::bytes)?;
+        let bytes = self.db.borrow_mut().as_mut().map(Db::bytes).transpose()?.unwrap_or_default();
         self.outside.files.write(&path, &bytes).map_err(|error| Trouble::refused(files::said(&error, &path)))
     }
 

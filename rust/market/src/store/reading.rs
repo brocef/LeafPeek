@@ -14,7 +14,7 @@ use crate::field::{Exact, Field};
 use crate::names::{Name, Names};
 use crate::ordered::Ordered;
 use crate::sold::{Piece, Priced, Seen, Stands, sales};
-use crate::stacks::{priced_as, whole_stack};
+use crate::stacks::whole_stack;
 use crate::worlds::counts_for;
 
 /// Every recorded name.
@@ -59,12 +59,14 @@ pub struct Listing {
     pub each: f64,
 }
 
+/// A check, and its slot's number, None where that is not certain.
+pub type Slotted = (Check, Option<i64>);
+
 /// A listing with what was read of its pieces under the mouse.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedListing {
     pub listing: Listing,
-    /// Each with its slot's number, None where that is not certain.
-    pub checks: Vec<(Check, Option<i64>)>,
+    pub checks: Vec<Slotted>,
     /// How many such rows the visit saw, on all pages, where `rows` is the most that one picture showed. Of rows for sale it leaves out those that sold during
     /// the visit: 0 when none is left.
     pub alike: i64,
@@ -286,7 +288,7 @@ impl Store {
 
     /// As `listings_of`, each with what was read of its pieces and did not end. Follows `checked_listings`.
     pub fn checked_listings(&self, name: &str, since: f64, world: Option<&str>) -> Answer<Vec<CheckedListing>> {
-        let mut checks: Vec<(Alike, Vec<(Check, Option<i64>)>)> = Vec::new();
+        let mut checks: Vec<(Alike, Vec<Slotted>)> = Vec::new();
         let mut alike: Vec<(Alike, i64)> = Vec::new();
         if !self.lacks.checks {
             let query = format!(
@@ -299,7 +301,8 @@ impl Store {
                     its.push((check, slot));
                 }
             }
-            let query = "select s.visit, s.price, s.per_bundle, s.sold, count(*) from visits v cross join slots s on s.visit = v.id where v.seen >= ? and s.name = ? group by 1, 2, 3, 4";
+            let query =
+                "select s.visit, s.price, s.per_bundle, s.sold, count(*) from visits v cross join slots s on s.visit = v.id where v.seen >= ? and s.name = ? group by 1, 2, 3, 4";
             alike = self.ask(query, &[&since, &name], |line| Ok(((line.whole(0)?, line.field(1)?, line.field(2)?, line.truth(3)?), line.whole(4)?)))?;
         }
         let found = self.listings_of(name, since, world)?;
@@ -458,11 +461,8 @@ impl Store {
     /// All visits of a seller that count for one world, or for none that is known, the first one first, by their numbers as for `earlier`, those of each shop
     /// set up (`same_shop`) by themselves. Follows `_visits_of`.
     fn visits_of(&self, seller: &str, server: Option<&str>) -> Answer<Vec<OneShop>> {
-        let (sight, slots) = if self.lacks.checks {
-            ("0, 0, 1", "")
-        } else {
-            ("coalesce(max(s.slot), 0), count(s.name), coalesce(min(s.certain), 1)", "left join slots s on s.visit = v.id")
-        };
+        let (sight, slots) =
+            if self.lacks.checks { ("0, 0, 1", "") } else { ("coalesce(max(s.slot), 0), count(s.name), coalesce(min(s.certain), 1)", "left join slots s on s.visit = v.id") };
         let own = if self.lacks.own { "null" } else { "v.own" };
         let servers = self.servers(seller, server)?;
         let query = format!(
@@ -508,7 +508,8 @@ impl Store {
 
     /// An item's noticed sales since then, the first one first.
     pub fn sales(&self, name: &str, since: f64, world: Option<&str>) -> Answer<Vec<Noticed>> {
-        let query = "select s.each, s.items, s.time, v.seller, v.server, s.visit, s.item_id from sales s join visits v on v.id = s.visit where s.name = ? and s.time >= ? order by s.time";
+        let query =
+            "select s.each, s.items, s.time, v.seller, v.server, s.visit, s.item_id from sales s join visits v on v.id = s.visit where s.name = ? and s.time >= ? order by s.time";
         let rows = self.ask(query, &[&name, &since], |line| {
             let noticed = Noticed { each: line.number(0)?, items: line.field(1)?, time: line.number(2)?, seller: line.name(3)? };
             Ok((noticed, line.text(4)?, line.whole(5)?, line.field(6)?))

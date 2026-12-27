@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+files.workspace = true
 python.workspace = true
 reader.workspace = true
 rusqlite.workspace = true

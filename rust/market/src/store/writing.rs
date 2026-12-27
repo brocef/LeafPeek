@@ -13,7 +13,9 @@ use crate::field::Exact;
 use crate::ordered::Ordered;
 use crate::rows::Sale;
 use crate::slot_sales::{Place, Sight, most_sold};
-use crate::visits::{Visit, sold_since};
+use crate::small;
+use crate::visit::Visit;
+use crate::visits::{Priced, sold_since};
 
 /// Seconds within which two LeafPeeks see one opening of the own shop. Nobody opens a shop, closes it, and stocks and opens another so fast.
 const SAME_OPENING: f64 = 5.0;
@@ -98,7 +100,7 @@ impl Store {
     /// Writes a visit with its listings, sales, checks (what was read of its equipment under the mouse) and slots (what each showed last), replacing what was
     /// written of it before. A sale's time is when the visit began, the first sight of the shop since the visit it is compared with, or when it was seen
     /// (`Sale::time`). `was`: the old price of each item whose price changed, by its name and new price.
-    pub fn write(&self, visit: &mut Visit, finished: bool, sales: Vec<Sale>, was: &Ordered<Sold, f64>) -> Answer<()> {
+    pub fn write(&self, visit: &mut Visit, finished: bool, sales: Vec<Sale>, was: &small::Ordered<Priced, f64>) -> Answer<()> {
         if self.read_only {
             return Err(Trouble::refused("this store was opened read-only"));
         }
@@ -144,7 +146,7 @@ impl Store {
     }
 
     /// The statements of `write`, inside its transaction. Gives the visit its number.
-    fn write_all(&self, db: &Db, visit: &mut Visit, finished: bool, sales: Vec<Sale>, was: &Ordered<Sold, f64>, servers: &[Option<String>]) -> Answer<i64> {
+    fn write_all(&self, db: &Db, visit: &mut Visit, finished: bool, sales: Vec<Sale>, was: &small::Ordered<Priced, f64>, servers: &[Option<String>]) -> Answer<i64> {
         let stocked = (visit.opened || visit.missed) && open_now(db, visit)?;
         if visit.opened && visit.number.is_none() && !stocked {
             self.opened_before(visit)?;
@@ -359,11 +361,11 @@ fn sales_of(db: &Db, number: i64) -> Answer<Vec<Sale>> {
 }
 
 /// What stands in the other tables of a visit: its places, listings, sales, checks and slots.
-fn write_parts(db: &Db, visit: &Visit, number: i64, sales: &[Sale], was: &Ordered<Sold, f64>) -> Answer<()> {
+fn write_parts(db: &Db, visit: &Visit, number: i64, sales: &[Sale], was: &small::Ordered<Priced, f64>) -> Answer<()> {
     let sight = visit.sight(&BTreeSet::new());
     db.change("insert or replace into places values (?, ?, ?)", &[&number, &sight.pages, &shown(&sight)])?;
     for (row, times) in visit.rows.iter() {
-        let old = was.get(&(row.name.clone(), Exact(row.each()))).copied();
+        let old = was.get(&(row.name.clone(), row.each())).copied();
         let given: [&dyn ToSql; 10] = [&number, &row.name, &row.id, &row.category, &row.price, &row.per_bundle, &row.count, &row.sold, &times, &old];
         db.change("insert into listings values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", &given)?;
     }

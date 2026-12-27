@@ -10,11 +10,12 @@ use crate::counts::whole;
 use crate::dates::{Dates, Visited, same_shop};
 use crate::db::Line;
 use crate::later::{Earlier, NOT_STORED, Name, Shown};
-use crate::small::Counted;
 use crate::rows::Row;
 use crate::slot_sales::{PAGE, Place, Sight};
+use crate::small::Counted;
 use crate::stacks::whole_stack;
-use crate::visits::{Record, Visit};
+use crate::visit::Visit;
+use crate::visits::Record;
 
 /// A row's item, its price and bundle, and when it was read: by these a slot names its check.
 type At = (String, i64, i64, f64);
@@ -35,12 +36,9 @@ fn sight(pages: Option<i64>, shown: &str) -> Sight {
         let (number, its) = one.list()?.split_first()?;
         let place = match its {
             [] => None,
-            [name, price, bundle, count, sold, is_whole, ..] => Some(Place {
-                kind: (name.text()?.to_owned(), whole(price)?, whole(bundle)?),
-                count: whole(count),
-                sold: whole(sold)? != 0,
-                whole: whole(is_whole)? != 0,
-            }),
+            [name, price, bundle, count, sold, is_whole, ..] => {
+                Some(Place { kind: (name.text()?.to_owned(), whole(price)?, whole(bundle)?), count: whole(count), sold: whole(sold)? != 0, whole: whole(is_whole)? != 0 })
+            }
             _ => return None,
         };
         Some((whole(number)?, place))
@@ -120,7 +118,7 @@ impl Store {
             return Ok(Some(last));
         }
         let its = self.ask_one("select started, seen from visits where id = ?", &[&last], |line| Ok((line.number(0)?, line.number(1)?)))?;
-        let (started, seen) = its.map(|(started, seen)| (python::repr_number(started), python::repr_number(seen))).ok_or(GONE)?;
+        let (started, seen) = its.map(|(started, seen)| (python::json::repr_number(started), python::json::repr_number(seen))).ok_or(GONE)?;
         let beside = format!("id is not ? and seen > {started} and started <= {seen} and exists (select 1 from listings where visit = visits.id)");
         let Some(other) = self.last_finished(&visit.seller, &beside, visit.number, servers)? else { return Ok(Some(last)) };
         Ok(Some(if self.of_another_opening(last, other)? { last } else { other }))
@@ -201,7 +199,8 @@ impl Store {
             };
             Ok((line.whole(0)?, line.truth(1)?, kind, line.truth(5)?, line.number_or_none(6)?))
         })?;
-        let named: Vec<At> = rows.iter().filter_map(|(_, _, kind, _, read)| Some((kind.clone()?, (*read)?))).map(|((name, price, bundle), read)| (name, price, bundle, read)).collect();
+        let named: Vec<At> =
+            rows.iter().filter_map(|(_, _, kind, _, read)| Some((kind.clone()?, (*read)?))).map(|((name, price, bundle), read)| (name, price, bundle, read)).collect();
         let query = "select name, item_id, price, per_bundle, stats, slots, improved, gender, type, read, ended, sold from checks where visit = ?";
         let checks = self.ask(query, &[&number], |line| Ok((check(line, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11])?, line.number_or_none(10)?)))?;
         let mut held: Vec<(At, Check)> = Vec::new();

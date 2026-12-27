@@ -34,6 +34,11 @@ impl Trouble {
         Self::Database { code: ffi::SQLITE_ERROR, said: said.into() }
     }
 
+    /// SQLite's words for a file that it cannot open, which name no path.
+    pub fn cannot_open() -> Self {
+        Self::Database { code: ffi::SQLITE_CANTOPEN, said: "unable to open database file".to_owned() }
+    }
+
     /// Whether the database only cannot be used now, which can be over soon: what Python raises as `sqlite3.OperationalError`.
     pub fn is_refusal(&self) -> bool {
         matches!(self, Self::Database { code, .. } if matches!(
@@ -86,11 +91,9 @@ impl From<rusqlite::Error> for Trouble {
         let said = error.to_string();
         match error {
             // rusqlite adds the path here, which Python does not say
-            rusqlite::Error::SqliteFailure(code, _) if code.extended_code & 0xFF == ffi::SQLITE_CANTOPEN => {
-                Self::Database { code: code.extended_code, said: "unable to open database file".to_owned() }
-            }
-            rusqlite::Error::SqliteFailure(code, message) => Self::Database { code: code.extended_code, said: message.unwrap_or(said) },
-            rusqlite::Error::SqlInputError { error, msg, .. } => Self::Database { code: error.extended_code, said: msg },
+            rusqlite::Error::SqliteFailure(code, _) if code.extended_code.get() & 0xFF == ffi::SQLITE_CANTOPEN => Self::cannot_open(),
+            rusqlite::Error::SqliteFailure(code, message) => Self::Database { code: code.extended_code.get(), said: message.unwrap_or(said) },
+            rusqlite::Error::SqlInputError { error, msg, .. } => Self::Database { code: error.extended_code.get(), said: msg },
             _ => Self::Database { code: ffi::SQLITE_MISUSE, said },
         }
     }
@@ -127,7 +130,7 @@ impl Line<'_> {
             Field::Null => Ok(None),
             Field::Text(text) => Ok(Some(text)),
             Field::Int(number) => Ok(Some(number.to_string())),
-            Field::Real(number) => Ok(Some(python::repr_number(number))),
+            Field::Real(number) => Ok(Some(python::json::repr_number(number))),
         }
     }
 
@@ -141,6 +144,14 @@ impl Line<'_> {
         Ok(match self.raw(at)? {
             ValueRef::Text(bytes) | ValueRef::Blob(bytes) => std::str::from_utf8(bytes).ok().map(str::to_owned),
             _ => None,
+        })
+    }
+
+    /// The bytes of a text or of what was cast to a blob.
+    pub fn bytes(&self, at: usize) -> Answer<Vec<u8>> {
+        Ok(match self.raw(at)? {
+            ValueRef::Text(bytes) | ValueRef::Blob(bytes) => bytes.to_vec(),
+            _ => Vec::new(),
         })
     }
 
@@ -204,6 +215,32 @@ impl Db {
         // The SQLite that rusqlite builds checks references between tables, which Python's does not.
         db.run("pragma foreign_keys = off")?;
         Ok(db)
+    }
+
+    /// The bytes of the whole database, as its file would have them.
+    pub fn bytes(&mut self) -> Answer<Vec<u8>> {
+        Ok(self.0.serialize("main")?.to_vec())
+    }
+
+    /// A database in memory, with these bytes of a file in place of what it had. Whether they are a database shows at the first question.
+    pub fn filled(mut self, bytes: &[u8]) -> Answer<Self> {
+        self.0.deserialize_read_exact("main", bytes, bytes.len(), false)?;
+        Ok(self)
+    }
+
+    /// How many milliseconds another program's lock is waited for.
+    pub fn wait(&self) -> Answer<u32> {
+        let found = self.rows("pragma busy_timeout", &[], |line| line.whole(0))?;
+        Ok(found.first().and_then(|wait| u32::try_from(*wait).ok()).unwrap_or(0))
+    }
+
+    pub fn set_wait(&self, wait: u32) -> Answer<()> {
+        Ok(self.0.busy_timeout(Duration::from_millis(wait.into()))?)
+    }
+
+    /// The names of a table's columns; none where there is no such table.
+    pub fn columns(&self, table: &str) -> Answer<Vec<String>> {
+        self.rows(&format!("pragma table_info({table})"), &[], |line| line.name(1))
     }
 
     /// Statements without an answer, one after the other, each a transaction of its own. Follows `executescript`, and `execute` of what is no change

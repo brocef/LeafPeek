@@ -20,8 +20,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use files::Files;
-use rusqlite::ToSql;
-
 pub use crate::db::{Answer, Trouble};
 pub use opening::{Closed, OpenError};
 pub use reading::{CheckedListing, Item, Listing, Noticed, OwnRow, SoldPiece};
@@ -198,10 +196,10 @@ impl Store {
     /// holds it, say), every read fails at once for `WRITE_EVERY` seconds, without asking: each try can wait for the lock, and the plugin draws nothing
     /// meanwhile. Then the next read asks again. Follows `_ask`.
     fn ask<T>(&self, query: &str, given: Given, read: impl FnMut(&Line) -> Answer<T>) -> Answer<Vec<T>> {
-        if let (Some(why), Some(since)) = (self.unread(), self.unread_since.get()) {
-            if (self.now() - since).abs() < WRITE_EVERY {
-                return Err(Trouble::refused(why));
-            }
+        if let (Some(why), Some(since)) = (self.unread(), self.unread_since.get())
+            && (self.now() - since).abs() < WRITE_EVERY
+        {
+            return Err(Trouble::refused(why));
         }
         let opened = if self.awaited.borrow().is_some() { self.open_awaited() } else { Ok(()) };
         match opened.and_then(|()| self.with_db(|db| db.question(query, given, read))) {
@@ -251,10 +249,10 @@ impl Store {
 
     /// A lock is waited for as long as before `hurry` again.
     pub fn unhurry(&self) {
-        if self.db.borrow().is_some() {
-            if let Some(usual) = self.usual_wait.take() {
-                self.set_wait(usual);
-            }
+        if self.db.borrow().is_some()
+            && let Some(usual) = self.usual_wait.take()
+        {
+            self.set_wait(usual);
         }
     }
 
@@ -399,15 +397,6 @@ fn summed(line: &Line, at: usize) -> Answer<Name> {
 /// What finds the visits with one of these servers, of which one can be None. Follows `_one_of`.
 fn one_of(column: &str, servers: &[Option<String>]) -> String {
     format!("({})", vec![format!("{column} is ?"); servers.len()].join(" or "))
-}
-
-/// Values for the question marks, one list after the other.
-fn together<'a>(lists: impl IntoIterator<Item = Vec<&'a dyn ToSql>>) -> Vec<&'a dyn ToSql> {
-    lists.into_iter().flatten().collect()
-}
-
-fn each_of<T: ToSql>(them: &[T]) -> Vec<&dyn ToSql> {
-    them.iter().map(|one| one as &dyn ToSql).collect()
 }
 
 /// What `read` gives of the records, or `refused` while the database cannot be read (`Store::unread`). Follows `asked`.
