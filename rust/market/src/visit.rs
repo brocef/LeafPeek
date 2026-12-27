@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::checks::{Checks, same_page};
+use crate::counts::Counts;
 use crate::pictures::{Picture, Waiting, filled, is_past_end, past_end, rows_moved_up};
 use crate::rows::{Look, Row, Sale};
 use crate::slot_sales::{Kind, Place, Sight};
@@ -150,7 +151,7 @@ pub struct Visit {
     /// When the own shop was last known to be stocked still: it opened after that.
     pub shut: Option<f64>,
     /// What another LeafPeek had seen sold since the opening, when this one first saw the shop open (`Store::shared`).
-    pub before: Counted<Kind>,
+    pub before: Counts,
     /// Since when the button does not read.
     pub unread: Option<f64>,
     /// The rows that the list had at the opening, each until its place reads as another item.
@@ -198,7 +199,7 @@ impl Visit {
             orange: false,
             missed: false,
             shut: None,
-            before: Counted::default(),
+            before: Counts::default(),
             unread: None,
             stocked: Ordered::default(),
             listed: Listed::default(),
