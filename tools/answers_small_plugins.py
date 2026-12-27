@@ -191,13 +191,9 @@ def names_in(message: Message) -> set[str]:
     return {one for one in (*found, shop.get("seller")) if one}
 
 
-def plain_text(message: Message) -> bool:
-    """Whether the message can stand in a file at all: half a letter (a lone surrogate) cannot, and no Rust text can hold one."""
-    try:
-        json.dumps(message, ensure_ascii=False).encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True
+def possible(message: Message) -> bool:
+    """Whether a host can send it: a fact of a part is a whole number that fits in 64 bits, or a text (docs/plugins.md, "Parts that do not read"). Tests try others too."""
+    return all(isinstance(fact, str) or type(fact) is int and abs(fact) < 2 ** 63 for one in message.get("unread", ()) for fact in one["facts"].values())
 
 
 def seen(line: str) -> str:
@@ -275,8 +271,8 @@ def lines_of(which: str, runs: Iterable[Run], count: dict[str, int]) -> Iterator
     for name, web, messages in runs:
         player, first, drawn, lines, before = Player(which, web), True, False, [], (state, last)
         for message in messages:
-            if not plain_text(message):
-                count["half letters"] += 1
+            if not possible(message):
+                count["impossible"] += 1
                 continue
             try:
                 answer = player.answer(message)
@@ -308,7 +304,7 @@ def lines_of(which: str, runs: Iterable[Run], count: dict[str, int]) -> Iterator
 
 
 def write(which: str) -> None:
-    count = {"runs": 0, "steps": 0, "half letters": 0}
+    count = {"runs": 0, "steps": 0, "impossible": 0}
     lines = [answers.line({"book": f"plugin {which}", "format": answers.FORMAT, "leafpeek": answers.leafpeek.__version__}),
              *lines_of(which, [*from_tests(which), *made.runs(which)], count)]
     size = answers.write(answers.BOOKS / f"{which}.jsonl", lines) and (answers.BOOKS / f"{which}.jsonl").stat().st_size
