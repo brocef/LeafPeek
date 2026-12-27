@@ -11,6 +11,8 @@ workspace = true
 [dependencies]
 engine.workspace = true
 files.workspace = true
+frames.workspace = true
+picture.workspace = true
 plugin.workspace = true
 python.workspace = true
 reader.workspace = true
@@ -18,3 +20,6 @@ system.workspace = true
 telling.workspace = true
 types.workspace = true
 yaml.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+mac.workspace = true

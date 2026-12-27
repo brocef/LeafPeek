@@ -71,7 +71,7 @@ pub fn wrap(text: &str, width: usize) -> Vec<String> {
         if let Some(long) = waiting.pop_if(|piece| count(piece) > width) {
             let left = width.saturating_sub(length);
             let start = python::start(&long, left);
-            let hyphen = start.char_indices().filter(|(at, letter)| *letter == '-' && start.get(..*at).is_some_and(|before| before.contains(|one| one != '-'))).next_back();
+            let hyphen = start.char_indices().rfind(|(at, letter)| *letter == '-' && start.get(..*at).is_some_and(|before| before.contains(|one| one != '-')));
             let end = hyphen.map_or(start.len(), |(at, _)| at + 1);
             let (first, rest) = long.split_at(end);
             line.push_str(first);

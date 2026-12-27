@@ -181,7 +181,7 @@ fn written(name: &str, content: Option<&[u8]>, given: &BTreeMap<String, Pixels>)
     if name.ends_with(".png") {
         let Some(pixels) = decoded(content) else { return "no picture".into() };
         let size: Json = [pixels.width() as i64, pixels.height() as i64].into_iter().map(Json::from).collect();
-        let same = given.iter().filter(|(_, one)| **one == pixels).last();
+        let same = given.iter().filter(|(_, one)| **one == pixels).next_back();
         let said = Object::new().with("size", size);
         return if let Some((same, _)) = same { said.with("same as", same.as_str()) } else { said }.into();
     }

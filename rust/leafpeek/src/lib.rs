@@ -11,4 +11,5 @@ pub mod ports;
 pub mod program;
 mod read;
 mod recordings;
+pub mod rules;
 pub mod words;

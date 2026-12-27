@@ -512,7 +512,7 @@ impl<'a> Reading<'a> {
             argument = following;
             let rest = with.get(first.len_utf8()..).unwrap_or_default().to_owned();
             equals = rest.starts_with('=');
-            value = Some(rest.strip_prefix('=').unwrap_or(&rest).to_owned()).filter(|_| !rest.is_empty());
+            value = (!rest.is_empty()).then(|| rest.strip_prefix('=').unwrap_or(&rest).to_owned());
         };
         before.into_iter().try_for_each(|argument| self.act(argument, &[]))?;
         self.act(argument, &own)?;
