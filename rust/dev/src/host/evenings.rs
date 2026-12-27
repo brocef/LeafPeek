@@ -177,6 +177,7 @@ fn shown(given: &Json) -> Result<Shown, String> {
     };
     looked.surface = look.and_then(|look| look.get("surface")).and_then(Json::text).map(Arc::from);
     looked.time = look.and_then(|look| look.get("time")).and_then(Json::number);
+    looked.before_play = look.and_then(|look| look.get("before_play")) == Some(&Json::Bool(true));
     let mut values = Vec::new();
     for one in list(Some(given), "values") {
         let Some([name, kind, content, at, visible]) = one.list() else { return Err("a value has five parts".to_owned()) };

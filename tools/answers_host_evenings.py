@@ -264,6 +264,13 @@ EVENINGS: dict[str, tuple[dict[str, str | None], dict[str, Any], list[dict[str, 
     "notices": (ECHO, {}, [{"events": [["problem", {"text": "The game's window is too small"}]]}, {"events": [["problem", {"text": "The game's window is too small"}]]}, {"events": [["problem", {"text": "p", "panel": "minimap"}]]},
                            {"events": [["capture_resumed", {"text": ""}]]}, {"events": [["game_window_lost", {"reason": "gone"}]]}, {}]),
     "wrong plugins": ({**ECHO, "plugins/no/plugin.yaml": "title: [", "plugins/bad/plugin.yaml": "title: 7\n", "plugins/empty/plugin.yaml": "", "plugins/file": "x"}, {}, [{}, STOP]),
+    "before play": (ECHO, {}, [{"shown": {**PLAYS, "looked": {**PLAYS["looked"], "before_play": True}}}, {"shown": PLAYS}, {"shown": {"looked": {"areas": [], "picture": [1024, 768], "before_play": True, "time": 1.0}, "reading": ["reading", None, None]}}]),
+    "ages": (ECHO, {}, [{"shown": {**PLAYS, "values": [["level", "plain", 41, at, visible], ["exp", "plain", 7, 1000.5, False], ["exp_percent", "plain", 1.5, 1000.4, True], ["job", "plain", "Bandit", 1200.0, True]], "picture_time": time}, "later": 7.5}
+                        for at, visible, time in ((1000.5, True, 1000.5), (1000.25, True, 1000.5), (990.0, False, None), (2000.0, True, 1000.5))]),
+    "a minimap without edges": (ECHO, {}, [{"shown": {**PLAYS, "values": values}} for values in ([], [["minimap_edge", "plain", 150, 1000.5, True]], [["minimap_edge", "plain", "x", 1000.5, True], ["minimap_bottom", "plain", 20.25, 1.0, False]])]),
+    "no plugin needs all": ({**plugin("one", reads=[]), **plugin("two", reads=["none"]), **plugin("three", reads="shop")}, {"reads": ["inventory"]}, [{}, STOP]),
+    "after the stop": (ECHO, {}, [{}, STOP, {**STOP, "do": [send(type="click", plugin="echo", id="go"), send(type="turn", plugin="echo", on=False), hand(say=[]), send(type="fly")]}]),
+    "sizes and letters given": ({**ECHO, "host/settings/core.yaml": "log_file_kb: 1\nlog_files_kept: 0\nfont_set: windows\n"}, {}, [{"do": [hand(print="y" * 600)]}, *({"do": [hand(print="y" * 600)]} for _ in range(4)), STOP]),
     "local": (ECHO, {"local": True}, [{}, {"do": [setting("data_folder", "~/x"), setting("data_folder", "relative")]}, {"later": 11}, STOP]),
 }
 
