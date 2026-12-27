@@ -222,7 +222,7 @@ fn stopping_while_a_picture_is_taken_changes_nothing() -> Done {
 fn stop_returns_soon_while_a_capture_and_a_function_are_stuck() -> Done {
     let ((waits, waiting), (release, go), (held, function)) = (channel(), channel(), channel::<()>());
     let engine = engine(Arc::new(Held { first: Mutex::new(Some(picture(0.0, &bar(41)?))), waits, go: Mutex::new(go), close: None }))?;
-    let stuck = move |_: &Event| drop(function.recv_timeout(PATIENCE));
+    let stuck = move |_: &Event| _ = function.recv_timeout(PATIENCE);
     engine.on("value_changed", stuck).map_err(|error| error.to_string())?;
     engine.start()?;
     waiting.recv_timeout(PATIENCE).map_err(|error| error.to_string())?;
@@ -255,8 +255,10 @@ fn an_error_gives_one_event_and_the_engine_carries_on() -> Done {
     let all = [Ok(picture(1.0, &bar(40)?)), lost(), lost(), Ok(picture(2.0, &bar(41)?)), lost()];
     let engine = Engine::new(Arc::new(Listed(Mutex::new(all.into()))), Options::new(lines.around()))?;
     let events = engine.subscribe(["problem", "value_changed:job"]);
+    let started = Instant::now();
     engine.start()?;
     assert!(engine.wait(Some(PATIENCE.as_secs_f64())));
+    assert!(started.elapsed() >= Duration::from_millis(300)); // a tenth of a second after each error, so that a processor is not kept busy
     let events = events.poll();
     // Said once while it goes on, and again when it comes back after a good picture.
     assert_eq!(kinds(&events), ["value_changed", "problem", "problem"]);
@@ -406,7 +408,10 @@ impl FrameSource for Game {
         match self.shown() {
             Shows::Picture(pixels) => Frame::new((*pixels).clone(), 0.0, window.clone()).map_err(|_| CaptureFailure::new(CaptureReason::Failed, "")),
             Shows::Nothing(reason) => Err(CaptureFailure::new(reason, "")),
-            Shows::Broken => std::panic::panic_any("the picture was lost"),
+            Shows::Broken => {
+                assert_eq!(window.id, 0, "the picture was lost"); // as an error of Python in the middle of a capture
+                Err(CaptureFailure::new(CaptureReason::Failed, ""))
+            }
             Shows::Gone => Err(CaptureFailure::new(CaptureReason::WindowGone, "")),
         }
     }

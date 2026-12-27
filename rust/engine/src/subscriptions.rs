@@ -259,9 +259,9 @@ mod tests {
     fn a_function_that_never_returns_or_breaks_off_affects_only_itself() -> Result<(), std::io::Error> {
         let (all, lines) = logged();
         let ((release, held), (tell, told)) = (channel::<()>(), channel());
-        all.on("value_changed", move |_| drop(held.recv_timeout(PATIENCE)))?;
-        all.on("value_changed", |_| std::panic::panic_any("a mistake in a program"))?;
-        all.on("value_changed", move |event| drop(tell.send(event.sequence)))?;
+        all.on("value_changed", move |_| _ = held.recv_timeout(PATIENCE))?;
+        all.on("value_changed", |event| assert!(event.sequence < 0, "a mistake in a program"))?;
+        all.on("value_changed", move |event| _ = tell.send(event.sequence))?;
         all.publish(&[event(1, "value_changed", true), event(2, "value_changed", true)]);
         assert_eq!([told.recv_timeout(PATIENCE), told.recv_timeout(PATIENCE)], [Ok(1), Ok(2)]);
         let started = Instant::now();

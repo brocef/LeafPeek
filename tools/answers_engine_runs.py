@@ -22,18 +22,19 @@ import random
 import sys
 import tempfile
 from collections.abc import Iterable, Iterator
-from functools import lru_cache
+from functools import cache, lru_cache
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent)]
+sys.path[:0] = [str(ROOT), str(ROOT / "tests"), str(Path(__file__).resolve().parent)]
 
 import numpy as np  # noqa: E402
 from answers import LETTERS, head, line, write, written  # noqa: E402
 from answers_engine import changes, events_of, number, parts_from, state_after_values, times  # noqa: E402
+from answers_engine_learning import Folder, folder_of, write_folder  # noqa: E402
 
-from leafpeek.builtin import player_shop  # noqa: E402
+from leafpeek.builtin import player_shop, slots  # noqa: E402
 from leafpeek.engine import analysis  # noqa: E402
 from leafpeek.engine.asking import Asking  # noqa: E402
 from leafpeek.engine.inputs import FrameInput, Observation  # noqa: E402
@@ -41,6 +42,7 @@ from leafpeek.engine.loop import Engine  # noqa: E402
 from leafpeek.frames import data, pictures  # noqa: E402
 from leafpeek.frames.parts import Parts  # noqa: E402
 from leafpeek.platform.base import CaptureReason, GameWindow, Rect, Size  # noqa: E402
+from leafpeek.tables.seen import SeenItems  # noqa: E402
 
 BOOK = ROOT / "rust" / "books" / "engine_runs.jsonl"
 KIND = "engine_runs"
@@ -94,9 +96,11 @@ def sent(pixels: np.ndarray, parts: Parts | None) -> np.ndarray:
 class Run:
     """The engine at work, told the steps of a run one by one."""
 
-    def __init__(self, root: Path, browser: bool, system: str | None, learn: Path | None) -> None:
+    def __init__(self, root: Path, browser: bool, system: str | None, items: Path) -> None:
+        """`items`: the folder of learned items, which a browser's pictures are only named by and the others add to."""
         self.root, self.asking, self.input, self.lines = root, Asking(), Input(system), Lines()
-        self.engine = Engine(frames=self.input, browser=browser, learn=learn, asking=self.asking)
+        self.items = items
+        self.engine = Engine(frames=self.input, browser=browser, learn=None if browser else items, learned=items, asking=self.asking)
         self.values: dict[str, Any] = {}
         self.looked: dict[str, Any] = {}
         self.time = 0.0
@@ -106,6 +110,8 @@ class Run:
 
     def step(self, step: dict[str, Any]) -> dict[str, Any]:
         self.time = time = number(step["time"])
+        if "items" in step:
+            write_folder(self.items, step["items"])
         if "need" in step:
             self.engine._need(step["need"])
         parts, pixels, window = parts_from(step.get("parts")), None, None
@@ -140,17 +146,32 @@ class Run:
         return answer
 
 
+@cache
+def learned_by_another() -> list[Folder]:
+    """What a `leafpeek run` beside it writes: a name for the one item of the story that no table has, then for the other, and a damaged list."""
+    from test_learning import made as item
+
+    found: list[Folder] = []
+    with tempfile.TemporaryDirectory() as folder:
+        items = SeenItems(Path(folder))
+        for number, name in (1, "Odd Leaf"), (2, "Odd Stone"):
+            items.picture(slots.fingerprint(item(number)), item(number), name)
+            items.save()
+            found.append(folder_of(Path(folder)))
+    return [*found, {"seen.json": "[1, 2"}]
+
+
 def answers(run: dict[str, Any], root: Path) -> list[Any]:
     with tempfile.TemporaryDirectory() as folder:
-        at_work = Run(root, run["browser"], run["from"], Path(folder) / "items" if run["learn"] else None)
+        at_work = Run(root, run["browser"], run["from"], Path(folder) / "items")
         return [at_work.step(step) for step in run["steps"]]
 
 
 def made(case: str, rng: random.Random, scenes: list[list[str]], root: Path, browser: bool, system: str, length: int) -> dict[str, Any]:
     """A run through some of these scenes, each some pictures that belong together. What its engine asks for is what comes as parts."""
-    run = {"case": case, "browser": browser, "from": system, "learn": not browser, "steps": []}
+    run = {"case": case, "browser": browser, "from": system, "steps": []}
     with tempfile.TemporaryDirectory() as folder:
-        at_work, answer = Run(root, browser, system, Path(folder) / "items" if run["learn"] else None), []
+        at_work, answer = Run(root, browser, system, Path(folder) / "items"), []
         window, scene, places, shown = 7, rng.choice(scenes), {}, None
         for time in times(rng):
             if len(answer) == length:
@@ -158,6 +179,8 @@ def made(case: str, rng: random.Random, scenes: list[list[str]], root: Path, bro
             step: dict[str, Any] = {"time": written(time)}
             if rng.random() < 0.02:
                 step["need"] = rng.choice([None, ["status_bar"], ["status_bar", "minimap"], ["status_bar", "inventory", "descriptions"]])
+            if browser and rng.random() < 0.03:
+                step["items"] = rng.choice(learned_by_another())
             if rng.random() < 0.06:
                 step["reason"] = rng.choice([*REASONS, "failed", "timed_out"])
             else:
@@ -199,7 +222,6 @@ def on_one_colour(pixels: np.ndarray, noise: np.ndarray, grey: int = 90) -> np.n
 
 def stories() -> Iterator[tuple[str, str, np.ndarray]]:
     """Made screens that belong together, as the tests of the engine have them: the story's name, how it comes (`own` or `sent`), and the picture."""
-    sys.path.insert(0, str(ROOT / "tests"))
     from chrome_like import chrome_like
     from login_screens import channels, characters, login
     from parts_pictures import INVENTORY_AT, WITH_A_DESCRIPTION, WITH_A_PLAYER_SHOP, WITH_AN_NPC_SHOP, WITH_THE_CHANNELS, paste, scene
@@ -283,7 +305,7 @@ def of_the_kept(length: int) -> Iterator[dict[str, Any]]:
 
 
 def in_order(case: str, rng: random.Random, names: list[str], root: Path, browser: bool, system: str) -> dict[str, Any]:
-    run = {"case": case, "browser": browser, "from": system, "learn": not browser, "steps": []}
+    run = {"case": case, "browser": browser, "from": system, "steps": []}
     time = 0.0
     for name in names:
         time += rng.choice([0.25, 0.25, 0.25, 0.5, 1.0])
