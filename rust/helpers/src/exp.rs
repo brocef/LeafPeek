@@ -1,8 +1,8 @@
 //! Level-ups and EXP progress (design sections 8.1 and 8.2). Follows `leafpeek/helpers/exp.py`.
 
-use engine::{Data, Emit, Event, Helper, Now};
+use engine::{Emit, Helper, Now};
 use reader::{Relation, Told, need, relation};
-use types::Value;
+use types::{Data, Event, Value};
 
 /// A change of level and EXP that was accepted.
 pub(crate) struct Change {
@@ -12,16 +12,23 @@ pub(crate) struct Change {
 }
 
 fn told(event: &Event, side: &str) -> Told {
-    let whole = |name| if let Some(Value::Whole(number)) = event.data.value(side, name) { Some(*number) } else { None };
-    let percent = if let Some(Value::Fraction(number)) = event.data.value(side, "exp_percent") { Some(*number) } else { None };
+    let values = event.get(side).and_then(Data::values);
+    let value = |name| values.and_then(|values| values.get(name));
+    let whole = |name| if let Some(Value::Whole(number)) = value(name) { Some(*number) } else { None };
+    let percent = if let Some(Value::Fraction(number)) = value("exp_percent") { Some(*number) } else { None };
     Told { level: whole("level"), exp: whole("exp"), percent }
+}
+
+/// Whether the event says that this is so.
+pub(crate) fn is_true(event: &Event, name: &str) -> bool {
+    event.get(name).and_then(Data::truth) == Some(true)
 }
 
 /// The accepted changes of level and EXP. First values are not changes. Follows `_changes`.
 pub(crate) fn changes(events: &[Event]) -> impl Iterator<Item = Change> {
-    let with_level = |event: &Event| event.data.values("new").is_some_and(|values| values.iter().any(|(name, _)| *name == "level"));
-    let its = events.iter().filter(move |event| event.kind == "value_changed" && with_level(event) && !event.data.is_true("first"));
-    its.map(|event| Change { old: told(event, "old"), new: told(event, "new"), across_gap: event.data.is_true("across_gap") })
+    let with_level = |event: &Event| event.get("new").and_then(Data::values).is_some_and(|values| values.has("level"));
+    let its = events.iter().filter(move |event| event.kind == "value_changed" && with_level(event) && !is_true(event, "first"));
+    its.map(|event| Change { old: told(event, "old"), new: told(event, "new"), across_gap: is_true(event, "across_gap") })
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -37,7 +44,7 @@ impl Helper for LevelUps {
             // known, both are None.
             let before = old.level.or(new.level.map(|level| level - 1));
             let after = new.level.or(old.level.map(|level| level + 1));
-            emit("level_up", Data::from([("old", before.into()), ("new", after.into()), ("across_gap", across_gap.into())]));
+            emit("level_up", vec![("old", before.into()), ("new", after.into()), ("across_gap", across_gap.into())]);
         }
         Ok(())
     }
@@ -111,7 +118,7 @@ impl Helper for ExpProgress {
                 self.gained += exp.max(0);
                 self.lost += (-exp).max(0);
             }
-            let data = [
+            let data = vec![
                 ("amount", amount.exp.into()),
                 ("estimated", amount.estimated.into()),
                 ("reason", amount.reason.into()),
@@ -120,7 +127,7 @@ impl Helper for ExpProgress {
                 ("lost", self.lost.into()),
                 ("net", (self.gained - self.lost).into()),
             ];
-            emit("exp_progress", Data::from(data));
+            emit("exp_progress", data);
         }
         Ok(())
     }

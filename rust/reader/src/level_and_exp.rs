@@ -4,15 +4,15 @@
 //! The group does not need the level. While it is not read, how much EXP each reading's level needs (`exp_need`) tells whether two readings are of the
 //! same level, of the next one, or of neither, and the group can be accepted without a level.
 
-use types::Value;
+use types::rules::{GroupCheck, Resolved};
+use types::{Value, Values};
 
 use crate::exp_need::{EXACT, Relation, Told, may_be_same, need, relation};
-use crate::panels::{Group, Resolved};
 
 /// A value that is never above its maximum, and that maximum.
 pub struct AtMost(pub &'static [&'static str; 2]);
 
-impl Group for AtMost {
+impl GroupCheck for AtMost {
     fn values(&self) -> &'static [&'static str] {
         self.0
     }
@@ -20,19 +20,27 @@ impl Group for AtMost {
     fn frequent(&self) -> bool {
         true
     }
+
+    /// What is no whole number is not trusted.
+    fn agrees(&self, values: &Values) -> bool {
+        let [value, most] = self.0.map(|name| values.get(name));
+        matches!((value, most), (Some(Value::Whole(value)), Some(Value::Whole(most))) if value <= most)
+    }
 }
 
 pub struct LevelAndExp;
 
 /// The group's values as numbers. Its fourth value, how the game writes the EXP, plays no part in the rules.
-fn told(values: &[Option<Value>]) -> Told {
-    let whole = |at: usize| if let Some(Some(Value::Whole(number))) = values.get(at) { Some(*number) } else { None };
-    let percent = if let Some(Some(Value::Fraction(number))) = values.get(2) { Some(*number) } else { None };
-    Told { level: whole(0), exp: whole(1), percent }
+fn told(values: &Values) -> Told {
+    let whole = |name| if let Some(Value::Whole(number)) = values.get(name) { Some(*number) } else { None };
+    let percent = if let Some(Value::Fraction(number)) = values.get("exp_percent") { Some(*number) } else { None };
+    Told { level: whole("level"), exp: whole("exp"), percent }
 }
 
-fn with_level(read: &[Option<Value>], level: Option<i64>) -> Vec<Option<Value>> {
-    std::iter::once(level.map(Value::Whole)).chain(read.iter().skip(1).cloned()).collect()
+fn with_level(read: &Values, level: Option<i64>) -> Values {
+    let mut all = read.clone();
+    all.set("level", level.map(Value::Whole));
+    all
 }
 
 /// The EXP fell, or the percentage rose by more than one monster gives.
@@ -64,7 +72,7 @@ fn by_level(old: Told, held: Told, later: Told) -> Resolved {
     if later.level != old.level { Resolved::Undecided } else { by_exp(old, held, later) }
 }
 
-impl Group for LevelAndExp {
+impl GroupCheck for LevelAndExp {
     fn values(&self) -> &'static [&'static str] {
         &["level", "exp", "exp_percent", "exp_format"]
     }
@@ -73,7 +81,11 @@ impl Group for LevelAndExp {
         true
     }
 
-    fn is_unusual(&self, old: &[Option<Value>], new: &[Option<Value>]) -> bool {
+    fn agrees(&self, _values: &Values) -> bool {
+        true
+    }
+
+    fn is_unusual(&self, old: &Values, new: &Values) -> bool {
         let (old, new) = (told(old), told(new));
         match (old.level, new.level) {
             (Some(before), Some(now)) => now != before || jumps(old, new),
@@ -82,9 +94,9 @@ impl Group for LevelAndExp {
         }
     }
 
-    fn complete(&self, old: Option<&[Option<Value>]>, read: &[Option<Value>]) -> Option<Vec<Option<Value>>> {
+    fn complete(&self, old: Option<&Values>, read: &Values) -> Option<Values> {
         let new = told(read);
-        if new.level.is_some() || read.iter().flatten().count() + 1 < self.values().len() || new.percent? < EXACT {
+        if new.level.is_some() || read.0.iter().filter(|(_, value)| value.is_some()).count() + 1 < self.values().len() || new.percent? < EXACT {
             return None;
         }
         // Nothing accepted yet: the reading starts the group without a level, if its need can be told.
@@ -105,7 +117,7 @@ impl Group for LevelAndExp {
         }
     }
 
-    fn resolve(&self, old: &[Option<Value>], held: &[Option<Value>], later: &[Option<Value>]) -> Resolved {
+    fn resolve(&self, old: &Values, held: &Values, later: &Values) -> Resolved {
         let (old, held, later) = (told(old), told(held), told(later));
         if old.level.is_some() && held.level.is_some() {
             return by_level(old, held, later);
@@ -134,7 +146,7 @@ impl Group for LevelAndExp {
         if relation(old, later) == Relation::Same { Resolved::Back } else { Resolved::Undecided }
     }
 
-    fn identity_signal(&self, old: &[Option<Value>], new: &[Option<Value>]) -> bool {
+    fn identity_signal(&self, old: &Values, new: &Values) -> bool {
         let (old, new) = (told(old), told(new));
         if new.exp.is_none() || new.percent.is_none() {
             return false;
@@ -145,7 +157,7 @@ impl Group for LevelAndExp {
         }
     }
 
-    fn continuity(&self, old: &[Option<Value>], new: &[Option<Value>]) -> Option<bool> {
+    fn continuity(&self, old: &Values, new: &Values) -> Option<bool> {
         let (old, new) = (told(old), told(new));
         if new.exp.is_none() || new.percent.is_none() {
             return None;
