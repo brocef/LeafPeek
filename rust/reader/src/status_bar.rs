@@ -4,7 +4,8 @@
 use std::sync::LazyLock;
 
 use picture::{
-    Area, Best, DigitFile, Font, FontFile, Grid, LetterSet, Mask, PerSet, Pixels, View, best_match, blurred, columns, digits, dilated, dilated_cross, marked, mean, median, resized,
+    Area, Best, DigitFile, Font, FontFile, Grid, LetterSet, Mask, PerSet, Pixels, View, best_match_from, blurred, columns, digits, dilated, dilated_cross, marked, mean, median,
+    resized,
 };
 use types::{Reading, Unread, Value};
 
@@ -15,8 +16,7 @@ use crate::tables::templates;
 
 pub const NAME: &str = "status_bar";
 
-/// The badge's size.
-const BADGE: (i64, i64) = (27, 13);
+const BADGE_WIDTH: i64 = 27;
 /// 1 is a perfect match; the same artwork at another scale reaches about 0.9.
 const MATCH: f64 = 0.97;
 /// The status bar can sit a pixel or two from its usual place.
@@ -41,41 +41,39 @@ fn expected_place(source: Source) -> (i64, i64) {
     ((source.width() as i64 - 1024).div_euclid(2) + 125, source.height() as i64 - 24)
 }
 
-/// The best match of a small picture in a piece of the picture, and where that is in the whole. None when the piece is too small for it.
-fn best_in(source: Source, small: &Pixels, (top, bottom): (i64, i64), (left, right): (i64, i64)) -> Option<(f64, PanelPlace)> {
+/// The best match of a small picture in a piece of the picture, as its place in the whole, when its score is at least `least`.
+fn best_in(source: Source, small: &Pixels, (top, bottom): (i64, i64), (left, right): (i64, i64), least: f64) -> Option<PanelPlace> {
     let piece = source.piece((top, bottom), (left, right));
-    let Best { score, row, column } = best_match(piece.view(), small.view())?;
-    Some((f64::from(score), PanelPlace { x: left + column as i64, y: top + row as i64 }))
+    // The limits are Python's, in 64 bits, and the scores have 32: the search takes a limit just below, and the last word is spoken here.
+    let Best { score, row, column } = best_match_from(piece.view(), small.view(), (least as f32).next_down())?;
+    (f64::from(score) >= least).then(|| PanelPlace { x: left + column as i64, y: top + row as i64 })
 }
 
-/// The label's best match within `NEAR` pixels of its place, seen from where the badge should be. Follows `_find`.
-fn find(source: Source, label: &Label, (x, y): (i64, i64)) -> Option<(f64, PanelPlace)> {
+/// Where the label matches best within `NEAR` pixels of its place, seen from where the badge should be, if it matches at all. Follows `_find`.
+fn find(source: Source, label: &Label, (x, y): (i64, i64)) -> Option<PanelPlace> {
     let small = &label.picture;
     let (x, y) = (x + label.x, y + label.y);
     let rows = ((y - NEAR).max(0), y + small.height() as i64 + NEAR);
-    best_in(source, small, rows, ((x - NEAR).max(0), x + small.width() as i64 + NEAR))
+    best_in(source, small, rows, ((x - NEAR).max(0), x + small.width() as i64 + NEAR), MATCH)
 }
 
 /// Where the badge is, or why it cannot be found. Follows `StatusBar.locate`.
 pub fn locate(source: Source) -> Result<PanelPlace, NotFound> {
-    let enough = |found: Option<(f64, PanelPlace)>| found.filter(|(score, _)| *score >= MATCH).map(|(_, place)| place);
     let expected = expected_place(source);
-    if let Some(place) = enough(find(source, &LV, expected)) {
+    if let Some(place) = find(source, &LV, expected) {
         return Ok(place);
     }
-    for label in [&HP, &MP, &EXP] {
-        if enough(find(source, label, expected)).is_some() {
-            return Err(NotFound::because("covered"));
-        }
+    if [&HP, &MP, &EXP].into_iter().any(|label| find(source, label, expected).is_some()) {
+        return Err(NotFound::because("covered"));
     }
     // In full screen under UI Size Ideal, a picture with black bars above and below has the status bar at its normal size, but higher up. It is
     // still in the middle from left to right, so only its own columns are searched (`find_above_black_bar`).
-    let above = best_in(source, &LV.picture, (0, source.height() as i64), ((expected.0 - NEAR).max(0), expected.0 + BADGE.0 + NEAR));
-    if let Some(place) = enough(above) {
+    let columns = ((expected.0 - NEAR).max(0), expected.0 + BADGE_WIDTH + NEAR);
+    if let Some(place) = best_in(source, &LV.picture, (0, source.height() as i64), columns, MATCH) {
         return Ok(place);
     }
     // Nothing of the bar at its normal size: drawn at another scale, or covered, or not shown (login, loading).
-    if other_scale(source) >= OTHER_SCALE {
+    if at_another_scale(source) {
         let unread = Unread { part: "bar", code: ANOTHER_SCALE, facts: Vec::new(), place: None };
         return Err(NotFound { reason: ANOTHER_SCALE, unread: vec![unread] });
     }
@@ -163,21 +161,18 @@ fn drawn_badge(scale: f64, filtered: bool) -> Pixels {
     })
 }
 
-/// The badge's best score at the scales that UI Size Default can give at this picture's size, 0 when none can. Follows `other_scale`.
-fn other_scale(source: Source) -> f64 {
-    let mut best = 0.0_f64;
-    for at in default_scales(source.width() as i64, source.height() as i64) {
+/// Whether the badge is there at one of the scales that UI Size Default can give at this picture's size. Follows `other_scale`, whose best score
+/// is only compared with `OTHER_SCALE`; so the first scale that reaches it is enough.
+fn at_another_scale(source: Source) -> bool {
+    default_scales(source.width() as i64, source.height() as i64).into_iter().any(|at| {
         let near = rounded(3.0 * at.scale).max(4);
         let (x, y) = (rounded(at.x), rounded(at.y));
-        for filtered in [false, true] {
+        [false, true].into_iter().any(|filtered| {
             let drawn = drawn_badge(four_digits(at.scale), filtered);
             let rows = ((y - near).max(0), y + drawn.height() as i64 + near);
-            if let Some((score, _)) = best_in(source, &drawn, rows, ((x - near).max(0), x + drawn.width() as i64 + near)) {
-                best = best.max(score);
-            }
-        }
-    }
-    best
+            best_in(source, &drawn, rows, ((x - near).max(0), x + drawn.width() as i64 + near), OTHER_SCALE).is_some()
+        })
+    })
 }
 
 // Telling ink from the bar.
