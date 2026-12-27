@@ -5,7 +5,6 @@ mod book;
 mod functions;
 mod pictures;
 mod reading;
-mod sha256;
 mod time;
 
 use std::path::PathBuf;

@@ -183,16 +183,7 @@ pub struct Learner {
 
 impl Learner {
     pub fn new(seen: SeenItems) -> Self {
-        Self {
-            seen,
-            times: HashMap::new(),
-            described: HashMap::new(),
-            large: Vec::new(),
-            matched: HashSet::new(),
-            whole: HashMap::new(),
-            plain: HashMap::new(),
-            pointed: None,
-        }
+        Self { seen, times: HashMap::new(), described: HashMap::new(), large: Vec::new(), matched: HashSet::new(), whole: HashMap::new(), plain: HashMap::new(), pointed: None }
     }
 
     /// The inventory with the names that were learned, when it is to take the place of the one read, and what is new. Pictures from a browser's screen
