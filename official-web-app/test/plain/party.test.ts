@@ -1,7 +1,7 @@
 // The player's party on the page (app/(player)/party.ts), with made-up looks at the game, a made-up site and a clock that the test moves.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Answer, ownIn, PartySharing } from "../../app/(player)/party.ts";
-import { PARTY_NEWS, REFUSED, SHORT, WHAT_THEY_SEE } from "../../app/(player)/party-words.ts";
+import { noCode, PARTY_NEWS, REFUSED, SHORT, WHAT_THEY_SEE } from "../../app/(player)/party-words.ts";
 import { ITEMS, noCount, PLUGIN, type Count, type Party } from "../../shared/party.ts";
 
 const [DUST, COUPON, PASS] = ITEMS;
@@ -55,9 +55,9 @@ async function made(): Promise<void> {
   await page.make();
   asked.length = 0;
 }
-const make = () => {
+const make = (endsIn?: number | null) => {
   stops?.();
-  page = new PartySharing({ sharing: given, account: "an-account", post: async (path, fields) => { asked.push({ path, fields, at: Date.now() }); return site(path, fields); } });
+  page = new PartySharing({ sharing: given, account: "an-account", endsIn, post: async (path, fields) => { asked.push({ path, fields, at: Date.now() }); return site(path, fields); } });
   stops = page.watch();
 };
 
@@ -191,6 +191,11 @@ describe("a press that cannot be done says why", () => {
     expect([page.current().news, asked.length]).toEqual(["agree", 2]);
   });
 
+  it("a party of which nobody has the code is told apart from one in which the others can be asked", () => {
+    expect(noCode(1)).toBe("This page does not know the party's code, and nobody else is in the party. If you have not told the code to anybody, leave the party and make a new one.");
+    expect(noCode(2)).toBe("This page does not know the party's code. Ask the others: it stands on their pages, unless those were loaded anew too.");
+  });
+
   it("without an answer it can have been done all the same: the page finds the party", async () => {
     await start();
     site = () => undefined;
@@ -270,6 +275,41 @@ describe("when it asks", () => {
     expect([asked.length, page.current().news, page.current().party?.members]).toEqual([1, null, 2]);
   });
 
+  it("a used-up budget of the site is told to nobody who was in no party and pressed nothing; after a press it is, and can be put away", async () => {
+    site = () => ({ status: 429, body: { limit: "site" } });
+    await start();
+    await pass(100);
+    expect([page.current().news, asked.length, handed]).toEqual([null, 1, []]);
+    await page.make();
+    expect([page.current().news, asked.length]).toEqual(["site", 2]);
+    page.seen();
+    await pass(100);
+    expect([page.current().news, asked.length]).toEqual([null, 2]);
+    await page.make();
+    page.again(); // asks once more, and does not bring the same news back
+    await pass(100);
+    expect([page.current().news, asked.length]).toEqual([null, 4]);
+  });
+
+  it("who was in a party when the page was loaded hears of it", async () => {
+    make(3000);
+    site = () => ({ status: 429, body: { limit: "site" } });
+    await start();
+    expect(page.current()).toMatchObject({ news: "site", was: true });
+  });
+
+  it.each<[string, Answer, string]>([["an account that has to agree", { status: 403, body: null }, "agree"], ["a used-up day", { status: 429, body: { limit: "account" } }, "account"], ["a used-up budget", { status: 429, body: { limit: "site" } }, "site"]])(
+    "%s, in a party: it says so, and after 15 minutes without a word to the site that the player is out", async (_, answer, news) => {
+      await made();
+      site = () => answer;
+      await pass(16);
+      expect(page.current()).toMatchObject({ news, party: { members: 1 } });
+      await pass(14 * 60);
+      expect(page.current().party).not.toBeNull();
+      await pass(75);
+      expect([page.current().party, page.current().news, asked.length, newest()]).toEqual([null, "silent", 1, { party: null, note: SHORT.silent }]);
+    }, 20_000);
+
   it("the account's used-up day is said after a reload too", async () => {
     site = () => ({ status: 429, body: { limit: "account" } });
     await start();
@@ -303,6 +343,59 @@ describe("the end", () => {
     page.again();
     await pass(1);
     expect([asked.map(({ path }) => path), page.current().news]).toEqual([["/party/leave", "/party/leave"], null]);
+  });
+
+  it("a press that was not answered is over after 15 minutes, since the player is out by then", async () => {
+    await made();
+    site = () => undefined;
+    await page.leave();
+    await pass(14 * 60, false);
+    expect(page.current().news).toBe("not left");
+    await pass(70, false);
+    expect([page.current().news, asked.length]).toEqual([null, 1]);
+  });
+
+  it("\"Stop sharing\" before Start leaves too, and says nothing of a party of which the page never heard, also when it fails", async () => {
+    let answers!: (answer: Answer) => void;
+    site = () => new Promise((settle) => { answers = settle; });
+    for (const answer of [undefined, { status: 204, body: null }]) {
+      const left = page.leave();
+      expect(page.current()).toMatchObject({ doing: null, news: null });
+      answers(answer);
+      await left;
+      expect(page.current()).toMatchObject({ doing: null, news: null });
+    }
+    await page.leave(); // there is none, as it knows by now
+    expect(asked.map(({ path, fields }) => [path, Object.keys(fields)])).toEqual(Array(2).fill(["/party/leave", ["account"]]));
+  });
+
+  it("a page that is loaded in a party offers at once to leave it, until Start tells more, the party is over, or another tab goes on", async () => {
+    make(3000);
+    expect(page.current()).toMatchObject({ was: true, party: null, news: null });
+    site = () => undefined;
+    await page.leave();
+    expect(page.current()).toMatchObject({ was: false, news: "not left" });
+    make(3000);
+    site = () => inParty;
+    await start();
+    expect(page.current()).toMatchObject({ was: false, party: { members: 2 } });
+    site = () => ok({ party: null });
+    make(3000);
+    await pass(1);
+    expect(page.current()).toMatchObject({ was: false, party: null, news: null });
+    set({ stage: "before" });
+    make(60);
+    await pass(55, false);
+    expect(page.current().was).toBe(true);
+    await pass(10, false);
+    expect(page.current().was).toBe(false);
+    make(3000);
+    set({ tookOver: true });
+    expect(page.current().was).toBe(false);
+    for (const none of [null, undefined]) {
+      make(none);
+      expect(page.current().was).toBe(false);
+    }
   });
 
   it("who stops sharing while a party is being made leaves it afterwards", async () => {
@@ -339,10 +432,11 @@ describe("the end", () => {
     expect([asked.length, page.current().news, page.current().party?.members]).toEqual([1, null, 2]);
   });
 
-  it("after more than 15 silent minutes the player hears that they were taken out", async () => {
+  it("after more than 15 silent minutes the player hears that they were taken out, also before they share again", async () => {
     await made();
     set({ stage: "ended" });
     await pass(16 * 60, false);
+    expect(page.current()).toMatchObject({ party: null, was: false, news: "silent" });
     site = () => ok({ party: null });
     set({ stage: "reading" });
     await pass(1);

@@ -15,8 +15,8 @@ import { whatIsOpen } from "../../scripts/site/closed.ts";
 import { saveAgreement, standingOf } from "../../shared/agreement-store.ts";
 import { readDetails } from "../../shared/feedback.ts";
 import { feedbackOf, saveFeedback, setState } from "../../shared/feedback-store.ts";
-import { ITEMS, noCount } from "../../shared/party.ts";
-import { askParty, joinParty, makeParty } from "../../shared/party-store.ts";
+import { ITEMS, noCount, PARTY } from "../../shared/party.ts";
+import { askParty, joinParty, leaveParty, makeParty } from "../../shared/party-store.ts";
 import { picturesKept, savePicture } from "../../shared/picture-store.ts";
 import { changePassword, makePlayers, makeUser, newPassword, USER } from "../../scripts/site/user.ts";
 import { startPostgres, type Postgres } from "../postgres.ts";
@@ -38,6 +38,14 @@ beforeAll(async () => {
 afterAll(() => postgres?.stop());
 
 const as = (secret: string) => Object.assign(new URL(owner), { username: USER, password: secret }).href;
+
+const GUIDE = readFileSync(new URL("../../docs/official-site.md", import.meta.url), "utf8");
+/** The text for the SQL Editor in the operator's documents that holds this. */
+function textWith(part: string): string {
+  const found = [...GUIDE.matchAll(/^```sql\n([\s\S]*?)^```$/gm)].map(([, text]) => text!).filter((text) => text.includes(part));
+  expect(found, part).toHaveLength(1);
+  return found[0]!;
+}
 
 async function ask(address: string, question: string): Promise<any[]> {
   const client = new pg.Client({ connectionString: address });
@@ -193,6 +201,62 @@ describe("what players send hangs on their account", () => {
   });
 });
 
+describe("the operator's texts about parties, as the user of the SQL Editor", () => {
+  const admin = () => Object.assign(new URL(owner), { username: "supabase_auth_admin" }).href;
+  const entry = { name: "x", counts: ITEMS.map(noCount) };
+  const soon = () => Date.now() + 10_000;
+  let pool: pg.Pool;
+  let ann: string;
+  let bob: string;
+  beforeAll(async () => {
+    pool = openPool(ours, 5000);
+    [ann, bob] = [randomUUID(), randomUUID()];
+    await ask(admin(), `insert into auth.users (id) values ('${ann}'), ('${bob}')`);
+  });
+  afterAll(async () => {
+    await pool.end();
+    await ask(admin(), `delete from auth.users where id in ('${ann}', '${bob}')`);
+    await ask(ours, "delete from party_requests");
+  });
+  /** Afterwards the user has no more rights than before. */
+  const run = async (text: string) => {
+    await ask(owner, text);
+    expect(await ask(owner, "select pg_has_role('postgres', 'leafpeek_app', 'usage') as has")).toEqual([{ has: false }]);
+    for (const change of ["insert into party_requests values ('2020-01-01', 1)", "delete from parties"]) await expect(ask(owner, change), change).rejects.toMatchObject({ code: "42501" });
+  };
+  const used = async () => (await ask(owner, "select sum(requests)::int as used from party_requests"))[0].used;
+
+  it("close the feature at once, also twice, but for leaving, and open it again with what was used before", async () => {
+    const close = textWith("insert into party_requests"), open = textWith("update party_requests");
+    await run(close); // on a day without any request yet
+    expect(await makeParty(pool, ann, entry, soon())).toBe("site");
+    await run(open);
+    expect(await makeParty(pool, ann, entry, soon())).toMatchObject({ party: { maker: true } });
+    const before = await used();
+    for (const _ of [1, 2]) await run(close);
+    expect(await used()).toBe(before + PARTY.site);
+    expect([await askParty(pool, ann, undefined, soon()), await leaveParty(pool, ann, soon())]).toEqual(["site", "left"]);
+    await run(open);
+    expect(await used()).toBe(before);
+    expect(await askParty(pool, ann, undefined, soon())).toEqual({ party: null });
+  });
+
+  it("delete all parties and the accounts' numbers of requests", async () => {
+    const { code } = await makeParty(pool, ann, entry, soon()) as { code: string };
+    await joinParty(pool, bob, code, entry, soon());
+    await run(textWith("delete from parties"));
+    for (const table of ["parties", "party_members", "party_requests_of_accounts"]) expect(await ask(ours, `select from ${table}`), table).toEqual([]);
+  });
+
+  it("show how much is used, and what is kept of one account", async () => {
+    await makeParty(pool, ann, entry, soon());
+    const line = (part: string) => GUIDE.match(new RegExp(`\`(select [^\`]*${part}[^\`]*;)\``))![1]!.replace("<account number>", ann);
+    expect(await ask(owner, line("from party_requests order"))).toEqual([{ day: expect.any(Date), requests: expect.any(Number) }]);
+    expect(await ask(owner, line("from party_members"))).toEqual([{ name: "x", maker: true, counts: {}, joined_at: expect.any(Date), asked_at: expect.any(Date) }]);
+    expect(await ask(owner, line("from party_requests_of_accounts"))).toEqual([{ day: expect.any(Date), requests: 1 }]);
+  });
+});
+
 describe("what a player agreed to", () => {
   const admin = () => Object.assign(new URL(owner), { username: "supabase_auth_admin" }).href;
   const account = async () => {
@@ -209,12 +273,12 @@ describe("what a player agreed to", () => {
     await saveAgreement(pool, id, { terms: 1, privacy: 2 });
     // It is no superuser, and reads the table all the same: Supabase lets it read every one, and the row level security does not hold it.
     expect(await ask(owner, "select rolsuper, rolbypassrls, pg_has_role(oid, 'pg_read_all_data', 'usage') as reads_all from pg_roles where rolname = current_user")).toEqual([{ rolsuper: false, rolbypassrls: true, reads_all: true }]);
-    const query = readFileSync(new URL("../../docs/official-site.md", import.meta.url), "utf8").match(/```sql\n([\s\S]*?from agreements[\s\S]*?)```/)![1]!;
+    const query = textWith("from agreements");
     expect(query).toContain("<account number>");
     expect(await ask(owner, query.replace("<account number>", id))).toEqual([{ account: id, terms: 1, privacy: 2, agreed_at: expect.any(Date) }]);
     expect(await whatIsOpen(ours)).toEqual([]);
     // The line for an Editor whose user may not, should Supabase change that.
-    const line = readFileSync(new URL("../../docs/official-site.md", import.meta.url), "utf8").match(/`(grant [^`]+;)`/)![1]!;
+    const line = GUIDE.match(/`(grant [^`]+;)`/)![1]!;
     await ask(owner, line);
     await ask(owner, "revoke leafpeek_app from postgres");
   });

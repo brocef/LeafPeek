@@ -223,9 +223,33 @@ New accounts can be asked to agree to the Terms of Service, and to tick that the
 
 **How much is used** stands in the database, which holds only numbers of it: `select day, requests from party_requests order by day desc;`
 
-**To close the feature at once,** without a new version: `insert into party_requests (day, requests) values ((now() at time zone 'utc')::date, 150000) on conflict (day) do update set requests = 150000;`. Everything but "Leave" then says that the budget is used up, for 30 days. To open it again, set that day's number back.
+**The next three texts** are for Supabase > SQL Editor. Its user may read our tables, but not change them. So the first line of each gives it the app's rights, and the last takes them away again. Should a text stop with an error, run its last line alone.
 
-**Going back a version** (`vercel rollback`) to one before parties: its `/health` does not delete them. Run `delete from parties; delete from party_requests_of_accounts;` in the SQL Editor then, since the Privacy Policy promises that they go within about an hour.
+**To close the feature at once,** without a new version. Everything but "Leave" then says that the budget is used up, for 30 days:
+
+```sql
+grant leafpeek_app to postgres with inherit true;
+insert into party_requests (day, requests) values ((now() at time zone 'utc')::date, 150000)
+  on conflict (day) do update set requests = party_requests.requests + 150000 where party_requests.requests < 150000;
+revoke leafpeek_app from postgres;
+```
+
+**To open it again,** with what was used before:
+
+```sql
+grant leafpeek_app to postgres with inherit true;
+update party_requests set requests = requests - 150000 where requests >= 150000;
+revoke leafpeek_app from postgres;
+```
+
+**Going back a version** (`vercel rollback`) to one before parties: its `/health` does not delete them. Run this then, since the Privacy Policy promises that they go within about an hour:
+
+```sql
+grant leafpeek_app to postgres with inherit true;
+delete from parties;
+delete from party_requests_of_accounts;
+revoke leafpeek_app from postgres;
+```
 
 ## When a player asks what is kept
 

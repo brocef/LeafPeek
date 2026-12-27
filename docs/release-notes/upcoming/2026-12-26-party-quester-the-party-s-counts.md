@@ -6,7 +6,7 @@
 
 ## Changed
 
-- Party Quester is on at first. Turn it off with **Run** on its page.
+- Party Quester is on at first. Turn it off with **Run** on its page. If you turned the Progression Tracker and the Market Analyzer off, turn Party Quester off too, or LeafPeek reads your inventory again.
 
 ## For plugin authors
 

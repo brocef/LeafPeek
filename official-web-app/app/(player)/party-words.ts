@@ -13,7 +13,12 @@ export const CLOSE = "Close joining";
 export const WHAT_CLOSING_DOES = "Then the code lets nobody in any more, also nobody who was in the party before.";
 export const IS_CLOSED = "Joining is closed.";
 export const TELL_THE_CODE = "Tell this code to your party. Whoever has it can come in until joining is closed, so rather not in the public chat.";
-export const NO_CODE = "This page was loaded anew and does not know the party's code any more. The others in the party still see it.";
+/** Where the code is not known: after a reload, in another tab, or when the answer with it was lost, and then nobody has it.
+ * @param members how many are in the party */
+export const noCode = (members: number): string => `This page does not know the party's code${members === 1 ? ", and nobody else is in the party. If you have not told the code to anybody, leave the party and make a new one."
+  : ". Ask the others: it stands on their pages, unless those were loaded anew too."}`;
+/** Until Start: the page knows no more of it. */
+export const WAS_IN_A_PARTY = "You were in a party when this page was loaded. Share the game to see it, or leave it.";
 export const IS_OFF = "Party Quester is off, so your party gets no numbers of you. Turn it on below.";
 export const WAITS = "Waiting for the site";
 export const OK = "OK";

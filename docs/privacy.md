@@ -78,7 +78,8 @@ On Party Quester's page you can make a party, or join one with its code. **Befor
 
 - **Your party sees** the name in the field, which is your character's until you write another, and for each of the quest's three items how many you hold: with its age, whether it was read or typed, and whether it can be more. Nothing else: no level, no map, no other item.
 - **Whoever has the code can come in,** up to 4 players, until the one who made the party closes joining. So a code in the game's public chat is open to strangers.
-- **It ends** when you press "Leave the party", stop sharing or sign out, and after 90 minutes at the latest. If your page is silent for 15 minutes, you are out too. After that a member's page can still show your numbers until it next asks the site, as a rule within a minute.
+- **It ends** when you press "Leave the party", press "Stop sharing" on LeafPeek's page or sign out, and after 90 minutes at the latest. If your page is silent for 15 minutes, you are out too: so it is after the browser's own button to stop sharing, when you close the page, and when the site's database or sign-in does not answer as you stop sharing or sign out.
+- **After that** a member's page can still show your numbers until it next asks the site, as a rule within a minute, and at the latest when the party's 90 minutes are over.
 - **The page asks once at Start whether you are in a party,** also when you never made one. That names your account and nothing that was read.
 - Your browser and LeafPeek hold the party in memory alone: it is in no log, no file and no problem report.
 
@@ -99,8 +100,9 @@ same computer, and not over the internet. No picture goes with it, and the site 
 | When your account was made, and when you last signed in | you delete your account |
 | For each browser that you are signed in with: since when, when that was last renewed, and your internet address then | you sign out, or delete your account |
 | What you report or suggest: your words, whether it had a picture, and with a problem the details above | you delete your account |
-| In a party: your name for it, whether you made it, your numbers of the three items with their times, when you joined, and when your page last asked; and the party's code | you leave, or about an hour after the party ended |
-| How often your page asked for a party today | about an hour after the day is over (UTC) |
+| In a party: your name for it, whether you made it, your numbers of the three items with their times, when you joined, and when your page last asked | you leave, or about an hour after the party ended |
+| The party's code, when the party was made, and whether joining is open | its last member's entry goes |
+| How often your page asked for a party today, "Leave the party" and "Stop sharing" included | about an hour after the day is over (UTC) |
 | A picture that you add to a problem report | the report is dealt with, after 28 days at the most, or you delete it in your profile |
 
 **What goes by itself goes only while the site runs.** After a standstill, a party and the day's number go as soon as it runs again.

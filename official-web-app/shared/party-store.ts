@@ -19,7 +19,7 @@ const TODAY = "(now() at time zone 'utc')::date";
 const POINTERS = ["players_id_fkey", "party_members_account_fkey", "party_requests_of_accounts_account_fkey"];
 
 /** Counts one request, for the account and for the site, unless one of the two has none left. All in one statement, which locks both rows: of many at the same moment it lets no more through than are left.
- * It is no part of what follows, so it stays counted when that is refused. The limit of the site counts the last 30 days, with today. */
+ * It is committed before what follows, so it stays counted when that is refused. The limit of the site counts the last 30 days, with today. */
 const COUNT = `
   with player as (insert into players (id) values ($1) on conflict do nothing),
   mine as (
@@ -35,27 +35,39 @@ const COUNT = `
   )
   select exists (select from mine) as mine, (select site.requests + before.requests from site, before) as site`;
 
-/** Does this for an account over one connection, once its request is counted, and gives up at `until` (milliseconds since 1970): it then asks the database nothing more, and whoever waits hears of it at once. A
- * question that is under way ends in Postgres by the limit that it was given.
- * @param counts "all": without room for the request nothing is done. "leaving": it is done all the same
+/** Begins a transaction whose questions Postgres itself ends after the time that is left. Without that one could go on for longer than anybody waits for it, and hold the process's only connection meanwhile. */
+function begin(until: number): string {
+  const left = Math.max(1, until - Date.now());
+  return `begin isolation level read committed; set local lock_timeout = '${left}ms'; set local statement_timeout = '${left}ms'; set local idle_in_transaction_session_timeout = '${left}ms'`;
+}
+
+/** Does this for an account over one connection, once its request is counted, and gives up at `until` (milliseconds since 1970): it then asks the database nothing more, and whoever waits hears of it at once.
+ * @param how `counts` "all": without room for the request nothing is done. "leaving": it is done all the same. "nothing": it is done and not counted, and leaves no row.
+ * `cleans`: what has ended is deleted before, in a transaction of its own. In one with the work, the parties cleaned would stay locked, and two who each cleaned the party that the other joins would wait for
+ * each other
  * @throws when the database is away or too slow. Then nobody can say whether it was done */
-async function forAccount<T>(database: Pool, account: string, until: number, counts: "all" | "leaving", work: (client: Client, site: number) => Promise<T>): Promise<T | Refused> {
+async function forAccount<T>(database: Pool, account: string, until: number, { counts, cleans = false }: { counts: "all" | "leaving" | "nothing"; cleans?: boolean }, work: (client: Client, site: number) => Promise<T>): Promise<T | Refused> {
   const doing = async (): Promise<T | Refused> => {
     const client = await database.connect();
     const lost = () => undefined; // a connection that ends between two questions; the next one then fails
     client.on("error", lost);
     let broken: Error | undefined;
     const ask = ((question: string, values?: unknown[]) => {
-      if (Date.now() >= until) throw new Error("a party's request took too long");
-      return client.query(question, values);
+      const left = until - Date.now();
+      if (left <= 0) throw new Error("a party's request took too long");
+      return client.query({ text: question, values, query_timeout: left } as pg.QueryConfig); // for a database that is silent: then the connection is thrown away
     }) as Client["query"];
     try {
-      // A statement of its own, so that it stays counted. Postgres ends it by the limit that every question has (database.ts).
-      const { rows: [{ mine, site }] } = await ask(COUNT, [account]);
-      if (counts === "all" && !mine) return "account";
-      if (counts === "all" && site === null) return "site";
-      await ask(`begin isolation level read committed; set local lock_timeout = '${PARTY.time}ms'; set local statement_timeout = '${PARTY.time}ms'; set local idle_in_transaction_session_timeout = '${PARTY.time}ms'`);
-      const result = await work({ query: ask }, site ?? 0);
+      await ask(begin(until));
+      let used = 0;
+      if (counts !== "nothing") {
+        const { rows: [{ mine, site }] } = await ask(COUNT, [account]);
+        const refused = counts === "leaving" ? undefined : !mine ? "account" : site === null ? "site" : undefined;
+        await ask(refused ? "commit" : `commit; ${cleans ? `${begin(until)}; ${DROP_PARTIES}; ${DROP_SILENT}; commit; ` : ""}${begin(until)}`);
+        if (refused) return refused;
+        used = site ?? 0;
+      }
+      const result = await work({ query: ask }, used);
       await ask("commit");
       return result;
     } catch (error) {
@@ -72,7 +84,7 @@ async function forAccount<T>(database: Pool, account: string, until: number, cou
 }
 
 /** Counts a request that is refused for what stands in it. */
-export const countRequest = (database: Pool, account: string, until: number): Promise<"counted" | Refused> => forAccount<"counted">(database, account, until, "all", async () => "counted");
+export const countRequest = (database: Pool, account: string, until: number): Promise<"counted" | Refused> => forAccount<"counted">(database, account, until, { counts: "all" }, async () => "counted");
 
 /** A number in the table: `at` in seconds since 1970. */
 type Kept = Record<string, { count: number; at: number; how: "read" | "typed"; at_least: boolean }>;
@@ -114,9 +126,8 @@ const enter = (client: Client, account: string, party: string, maker: boolean, {
 
 /** Makes a party, and leaves the one before. None is made once the budget is nearly used up. */
 export async function makeParty(database: Pool, account: string, entry: Entry, until: number, code = () => codeFrom(randomBytes(8))): Promise<PartyAnswer | Refused> {
-  return forAccount<PartyAnswer | Refused>(database, account, until, "all", async (client, site) => {
+  return forAccount<PartyAnswer | Refused>(database, account, until, { counts: "all", cleans: true }, async (client, site) => {
     if (site > PARTY.noNew) return "site";
-    await dropParties(client);
     await holdPlayer(client, account);
     // Two parties with one code are as good as impossible. The second would then get another.
     for (;;) {
@@ -131,8 +142,7 @@ export async function makeParty(database: Pool, account: string, entry: Entry, u
 
 /** Joins the party with this code, and then leaves the one before. A code that is wrong, of a party that is over or of a closed one, is "unknown" alike. */
 export async function joinParty(database: Pool, account: string, code: string, entry: Entry, until: number): Promise<PartyAnswer | Refused> {
-  return forAccount<PartyAnswer | Refused>(database, account, until, "all", async (client) => {
-    await dropParties(client);
+  return forAccount<PartyAnswer | Refused>(database, account, until, { counts: "all", cleans: true }, async (client) => {
     await holdPlayer(client, account);
     // Both parties are locked, always in the same order, so that no two who change places wait for each other. Only then the members are counted: else two who join together could both be the fourth.
     await client.query("select from parties where code = $2 or id = (select party from party_members where account = $1) order by id for update", [account, code]);
@@ -149,7 +159,7 @@ export async function joinParty(database: Pool, account: string, code: string, e
 /** One request does both: it brings this account's numbers, which take the place of those before, and gets the party's.
  * @param counts undefined asks alone, as a page does that was just loaded */
 export async function askParty(database: Pool, account: string, counts: Count[] | undefined, until: number): Promise<PartyAnswer | Refused> {
-  return forAccount<PartyAnswer>(database, account, until, "all", async (client) => {
+  return forAccount<PartyAnswer>(database, account, until, { counts: "all" }, async (client) => {
     await client.query(`update party_members set asked_at = now()${counts ? `, counts = ${KEPT("$2")}` : ""} from parties where account = $1 and parties.id = party and ${LIVES} and ${HEARD}`,
       counts ? [account, JSON.stringify(counts)] : [account]);
     return { party: await partyOf(client, account) } as PartyAnswer;
@@ -158,15 +168,16 @@ export async function askParty(database: Pool, account: string, counts: Count[] 
 
 /** Whoever made the party closes joining. From anybody else it changes nothing. */
 export async function closeParty(database: Pool, account: string, until: number): Promise<PartyAnswer | Refused> {
-  return forAccount<PartyAnswer>(database, account, until, "all", async (client) => {
+  return forAccount<PartyAnswer>(database, account, until, { counts: "all" }, async (client) => {
     await client.query(`update parties set open = false from party_members where party_members.party = parties.id and party_members.account = $1 and party_members.maker and ${LIVES} and ${HEARD}`, [account]);
     return { party: await partyOf(client, account) } as PartyAnswer;
   });
 }
 
-/** Takes the account out of its party, whatever is left of the budget. */
-export async function leaveParty(database: Pool, account: string, until: number): Promise<"left" | "gone"> {
-  const done = await forAccount<"left">(database, account, until, "leaving", async (client) => {
+/** Takes the account out of its party, whatever is left of the budget.
+ * @param counted not for an account that has still to agree to the terms, of which no row may stay */
+export async function leaveParty(database: Pool, account: string, until: number, counted = true): Promise<"left" | "gone"> {
+  const done = await forAccount<"left">(database, account, until, { counts: counted ? "leaving" : "nothing" }, async (client) => {
     await holdPlayer(client, account);
     await client.query("delete from party_members where account = $1", [account]);
     return "left";
@@ -177,15 +188,25 @@ export async function leaveParty(database: Pool, account: string, until: number)
 /** The same for whoever signs out, which is no request of a party and is not counted. */
 export const dropMember = async (database: Pick<pg.Pool, "query">, account: string): Promise<void> => void await database.query("delete from party_members where account = $1", [account]);
 
-/** Deletes the parties that are over, and the members of whom nothing was heard. What somebody else holds at this moment is left to the next time, so that nobody waits. */
-async function dropParties(client: Client): Promise<void> {
-  await client.query(`delete from parties where id in (select id from parties where not (${LIVES}) order by id for update skip locked)`);
-  await client.query(`delete from party_members where account in (select account from party_members where not (${HEARD}) order by party, account for update skip locked)`);
+/** In how many seconds this account's party is over, or null when it is in none: for a page that is being drawn. It is no request of a party, so it is not counted, and the page's own time limit holds for it. */
+export async function endOfParty(database: Pick<pg.Pool, "query">, account: string): Promise<number | null> {
+  const { rows: [found] } = await database.query(
+    `select ceil(extract(epoch from parties.made_at + interval '${PARTY.minutes} minutes' - now()))::int as ends_in from party_members join parties on parties.id = party_members.party
+     where account = $1 and ${LIVES} and ${HEARD}`, [account]);
+  return found?.ends_in ?? null;
 }
+
+/** Deletes the parties that are over. What somebody else holds at this moment is left to the next time, here and in the next, so that nobody waits. */
+const DROP_PARTIES = `delete from parties where id in (select id from parties where not (${LIVES}) order by id for update skip locked)`;
+/** Deletes the members of whom nothing was heard. Their party is locked first, as by everybody who joins: the trigger needs it, and would else wait for somebody who waits for the member. */
+const DROP_SILENT = `
+  with free as materialized (select id from parties where exists (select from party_members where party = parties.id and not (${HEARD})) order by id for update skip locked)
+  delete from party_members where account in (select account from party_members where party in (select id from free) and not (${HEARD}) for update skip locked)`;
 
 /** Deletes all that has ended, for `/health`: the parties, the accounts' numbers of requests of days that are over, and the site's of more than 30 days ago. */
 export async function dropEnded(database: Pick<pg.Pool, "query">): Promise<void> {
-  await dropParties(database as Client);
+  await database.query(DROP_PARTIES);
+  await database.query(DROP_SILENT);
   await database.query(`delete from party_requests_of_accounts where day < ${TODAY}`);
   await database.query(`delete from party_requests where day <= ${TODAY} - ${PARTY.days}`);
 }

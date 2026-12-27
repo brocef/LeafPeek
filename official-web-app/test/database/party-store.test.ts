@@ -4,8 +4,9 @@ import type pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openPool } from "../../shared/database.ts";
 import { ITEMS, noCount, PARTY, type Count, type Party } from "../../shared/party.ts";
-import { askParty, closeParty, dropEnded, joinParty, leaveParty, makeParty, type Entry } from "../../shared/party-store.ts";
+import { askParty, closeParty, dropEnded, endOfParty, joinParty, leaveParty, makeParty, type Entry } from "../../shared/party-store.ts";
 import { serverDatabase, type Database } from "../database.ts";
+import { stepping } from "../stepping.ts";
 
 const [DUST, COUPON, PASS] = ITEMS;
 let database: Database;
@@ -118,6 +119,18 @@ describe("who gets in", () => {
     expect(await join(cem, code, "Cem")).toMatchObject({ party: { open: true, maker: false } });
     expect(await closeParty(pool, cem, soon())).toMatchObject({ party: { open: true } });
   });
+});
+
+it("a page that is drawn learns in how many seconds the player's party is over, and that is no request", async () => {
+  expect(await endOfParty(pool, ann)).toBeNull();
+  await join(ben, await make(ann));
+  const left = (await endOfParty(pool, ben))!;
+  expect(left > 5390 && left <= 5400).toBe(true);
+  expect(await requests(ben)).toBe(1);
+  await older("party_members", 15, `account = '${ben}'`);
+  expect([await endOfParty(pool, ben), typeof await endOfParty(pool, ann)]).toEqual([null, "number"]);
+  await older("parties", 90);
+  expect(await endOfParty(pool, ann)).toBeNull();
 });
 
 describe("an account is in one party at a time", () => {
@@ -307,6 +320,46 @@ describe("at the same moment", () => {
       await together(2, (at) => leaveParty(many, [ann, ben][at]!, soon()));
       expect([await parties(), await members()]).toEqual([0, []]);
     }
+  });
+
+  /** What another connection does meanwhile, in a transaction that ends with the work. */
+  async function meanwhile(question: string, work: (another: pg.PoolClient) => Promise<void>): Promise<void> {
+    const another = await many.connect();
+    try {
+      await another.query("begin");
+      await another.query(question);
+      await work(another);
+    } finally {
+      await another.query("rollback");
+      another.release();
+    }
+  }
+
+  it("who joins has let go of the parties that were cleaned before, so that two who clean each other's do not wait for each other", async () => {
+    const [first, second] = [await make(ann), await make(ben)];
+    await join(cem, second, "Cem");
+    await older("party_members", 15, `account = '${cem}'`); // is cleaned out of the second by the one who joins the first
+    let looked = 0;
+    const steps = stepping(pool, (question) => !question.startsWith("select from parties where code") ? undefined : meanwhile("select 1", async (another) => {
+      expect((await another.query(`select from parties where code = '${second}' for update nowait`)).rowCount).toBe(1);
+      looked += 1;
+    }));
+    expect(await joinParty(steps, dan, first, entry("Dan"), soon())).toMatchObject({ party: { members: { length: 2 } } });
+    expect([looked, (await members()).map(({ account }) => account).sort()]).toEqual([1, [ann, ben, dan].sort()]);
+  });
+
+  it("cleaning waits neither for a party nor for a member that somebody holds, and leaves both to the next time", async () => {
+    const code = await make(ann);
+    await join(ben, code);
+    await older("party_members", 15, `account = '${ben}'`);
+    for (const held of ["select from parties for update", `select from party_members where account = '${ben}' for update`]) {
+      await meanwhile(held, async () => {
+        await dropEnded(pool); // would else wait until its time of 5 seconds is over, and fail
+        expect((await members()).length).toBe(2);
+      });
+    }
+    await dropEnded(pool);
+    expect((await members()).map(({ account }) => account)).toEqual([ann]);
   });
 
   it("two who change places, and one who presses in two tabs, wait for nobody for ever", async () => {

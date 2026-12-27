@@ -341,21 +341,24 @@ Up to 4 players see how many of a party quest's items each of them holds. The pa
 - **Nothing that was read is sent before a press.** The page asks once at Start whether the account is in a party, with the account's number alone. "Make a party" and "Join" send the name in the field and the three numbers, and both say so above them.
 - **The server takes each field by name** and refuses a form with anything else in its numbers. It looks at everything before the database is asked, which would write a row that it refuses into its log.
 - **The site draws no member itself.** It hands the party to Party Quester (`reader.hand`), which draws it on its page and on the game. The name is cleaned on the server, and once more in the plugin.
-- **The code opens the party, so it is told once:** to whoever makes it. Whoever joins has typed it. No other answer holds it, so a page that is loaded anew does not know it. It stands in a form and never in an address, which would go into the logs.
+- **The code opens the party, so it is told once:** to whoever makes it. Whoever joins has typed it. No other answer holds it, so a page that is loaded anew does not know it, nor one to which that answer got lost. The page then says whom to ask, or, when nobody else is in the party, to make a new one. It stands in a form and never in an address, which would go into the logs.
 - **A wrong code, a party that is over and a closed one are answered alike,** so guessing teaches nothing.
-- **What has ended counts as gone at once,** since each question looks at the times itself. The rows go at the next making or joining, and by `/health`. That one deletes pictures and parties each by itself, so that one that fails leaves the other done.
+- **What has ended counts as gone at once,** since each question looks at the times itself. The rows go at the next making or joining, and by `/health`. That is done before the work and committed by itself: two who each cleaned the party that the other joins would else wait for each other. That one deletes pictures and parties each by itself, so that one that fails leaves the other done.
 - **A party goes with its last member,** by a trigger in Postgres. At Supabase the sign-in program deletes accounts, and no code of ours runs then. The trigger locks the party first, so two who leave at the same moment do not leave it behind.
 - **Joining locks the party before it counts the members,** and both parties of whoever changes, always in the same order.
 - **Two tabs of one player are kept apart by a lock on the account's number** and not by one on the row in `players`, which the app's user may not lock at Supabase.
-- **Signing out leaves on the server,** and "Stop sharing" by the page. A share that ends by itself does not leave: the page is silent then, and after 15 minutes the player is out. "Choose another window", and LeafPeek going on in another tab, do not leave either.
+- **Signing out leaves on the server,** and each "Stop sharing" on LeafPeek's page by the page, also before Start. When the database or the sign-in does not answer, the player stays in until 15 silent minutes are over. A share that ends by itself, or by the browser's own button, does not leave: the page is silent then, and after 15 minutes the player is out. "Choose another window", and LeafPeek going on in another tab, do not leave either.
+- **The player's page says when it is drawn whether there is a party** (`partyEndsIn`), so that a page that is loaded anew offers at once to leave it. That is one question to our database and no request of a party. The page waits 1.5 seconds for it at most.
+- **Whoever has never heard of a party is told of no failure of one:** neither that the site's budget is used up, nor that leaving failed when they press "Stop sharing" before Start.
+- **After 15 minutes without a word to the site the page says itself that the player is out,** also when it was refused (403, 429) and asks no more.
 - **The looks at the game are the page's clock,** since browsers slow the timers of a page behind the game.
 
 **The budget** is 150,000 requests in 30 days for all, 1,000 a day for an account. Vercel's free plan pauses the whole site past a limit, so this feature must stop before it does.
 
-- **One statement checks and counts,** for the account and for the site. Of many at the same moment it lets no more through than are left. The count stays when the request is then refused.
+- **One statement checks and counts,** for the account and for the site. Of many at the same moment it lets no more through than are left. The count stays when the request is then refused for what stands in it. Not counted is what is refused before it is looked at (403, 409, 413, 415), and "Leave" of an account that has still to agree to the terms, of which no row may stay.
 - **What an account sends beyond its day is not counted,** else one account could close the feature for all. When the site has none left, the account's own count still goes up by one.
 - **From 135,000 on no party is made,** so that those going on can end. "Leave" is never refused. No other address looks at the budget.
-- **A request gives up after 1.5 seconds,** the renewal of the sign-in in `proxy.ts` included, since a run costs memory for as long as it waits. A renewal that is cut off is made up for by the next request.
+- **A request gives up after 1.5 seconds,** the renewal of the sign-in in `proxy.ts` included, since a run costs memory for as long as it waits. Postgres gets the same limit for every question, the counting one too, so that none goes on and holds the process's only connection. A renewal that is cut off is made up for by the next request.
 - **After a 429 the page asks nothing until a press.** After a failure it waits 15, 30, then 60 seconds.
 
 ## The Privacy Policy

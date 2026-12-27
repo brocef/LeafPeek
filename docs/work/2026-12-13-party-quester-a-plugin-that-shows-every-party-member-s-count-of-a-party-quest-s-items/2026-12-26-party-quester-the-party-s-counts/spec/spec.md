@@ -68,7 +68,7 @@ While the player is in a party and the page reads the game, the page asks every 
 - **Leave,** a button always in sight, deletes the member's row at once. Signing out and "Stop sharing" leave too: the first on the server, since the page is gone by then, the second by a request of the page.
 - **A share that ends by itself,** as when the game is closed, does not leave. The page asks no more, and after 15 minutes the member is out.
 - **The time for asking** comes from the reader's looks at the game, since a browser slows the clock of a tab behind the game. To be tried in Chrome.
-- **It lies in the page's memory alone.** A page loaded anew asks once, at Start, whether the account is in a party, and sends no number with that. It gets the party but not its code, and says so.
+- **It lies in the page's memory alone.** A page loaded anew asks once, at Start, whether the account is in a party, and sends no number with that. It gets the party but not its code, and says so. Before that it knows from the site, which drew it, whether there is a party, and offers to leave it.
 
 ### From the page to the card and back
 
@@ -193,6 +193,14 @@ What changes in the drafts for the owner's specialist is listed outside the repo
 - **The code is not told again** after the page is loaded anew. Whoever joined has typed it, and still has it.
 - **A sentence was missing** for whoever left on another page.
 - **Party Quester is on at first,** since it was off only until the party's counts came.
+
+**After the first review (round 2):**
+
+- **On the game the party stands first,** and what the player is asked to do below it: a card shows 14 lines, and in Kerning City the total could stand behind "N more". The card of the dust says that it can count twice.
+- **"Stop sharing" on LeafPeek's page always leaves,** also before Start. The browser's own button does not, and the Privacy Policy says so.
+- **That the site's budget is used up** is told after a press, or to who is in a party, and can be put away.
+- **Not counted** are also requests that are refused before they are looked at (409, 413, 415), and "Leave" of an account that has still to agree.
+- **A page that has not reached the site for 15 minutes says itself that the player is out.**
 
 ## Acceptance criteria
 

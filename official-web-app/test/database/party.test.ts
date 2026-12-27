@@ -128,7 +128,14 @@ describe("nobody but the player's own page", () => {
     const player = await signedIn(site);
     for (const path of ["", "/make", "/join", "/close"]) expect((await send(player, path, { name: "x", counts: sent(), code: "AAAAAAAA" })).status, path).toBe(403);
     expect(await database.ask("select from players where id = $1", [player.account])).toEqual([]);
+    const kept = () => database.ask("select from players where id = $1 union all select from party_requests_of_accounts union all select from party_requests union all select from party_members", [player.account]);
     expect((await send(player, "/leave")).status).toBe(204);
+    expect(await kept()).toEqual([]);
+    // One who is in a party from before they were asked gets out of it, and that is not counted either.
+    await database.ask("with p as (insert into players values ($1)), made as (insert into parties (code) values ('AAAAAAAA') returning id) select from made", [player.account]);
+    await database.ask("insert into party_members (account, party, name, maker, counts) select $1, id, 'x', true, '{}' from parties", [player.account]);
+    expect((await send(player, "/leave")).status).toBe(204);
+    expect((await kept()).length).toBe(1); // the row in players, from before
   });
 });
 
@@ -180,6 +187,23 @@ describe("it answers within 1.5 seconds, and says that it cannot", () => {
     expect(read(await send(ann!, "")).party!.members[0]!.counts[0]!.count).toBe(5);
   });
 
+  it("when the request cannot be counted, and Postgres goes on with nothing afterwards that would hold the connection", async () => {
+    await make(ann!);
+    const held = new pg.Client(database.address);
+    await held.connect();
+    try {
+      await held.query("begin");
+      await held.query("select from party_requests for update");
+      await slow("");
+      const goesOn = () => database.ask("select from pg_stat_activity where datname = current_database() and state <> 'idle' and wait_event_type = 'Lock'");
+      await expect.poll(async () => (await goesOn()).length, { timeout: 1000 }).toBe(0);
+    } finally {
+      await held.query("rollback");
+      await held.end();
+    }
+    expect([(await send(ann!, "")).status, await requests(ann!)]).toEqual([200, 2]);
+  });
+
   it("when the sign-in must be renewed and does not answer: the player stays signed in", async () => {
     ann!.who.expire();
     const before = new Map(ann!.who.cookies);
@@ -211,6 +235,21 @@ describe("the player is out of the party", () => {
       silent.speak();
     }
     expect(accountOn(await ann!.who.go("/"))).toBeUndefined();
+  });
+
+  it("15 minutes after a sign-out that the database did not take in, of which the log says no more than that", async () => {
+    await join(ben!, await make(ann!, "MARKER"));
+    await database.ask("alter table party_members rename to elsewhere");
+    try {
+      expect((await ann!.who.signOut("/sign-out", ann!.account)).status).toBe(303);
+    } finally {
+      await database.ask("alter table elsewhere rename to party_members");
+    }
+    expect(accountOn(await ann!.who.go("/"))).toBeUndefined();
+    expect(server.next.output).toMatch(/whoever signed out could not be taken out of their party error=\w+ code=42P01$/m);
+    expect(await names(ben!)).toEqual(["MARKER", "Ben"]);
+    await database.ask("update party_members set asked_at = asked_at - interval '15 minutes' where account = $1", [ann!.account]);
+    expect(await names(ben!)).toEqual(["Ben"]);
   });
 
   it("when the account is deleted, and a request that comes then hears that nobody is signed in", async () => {
@@ -251,9 +290,38 @@ describe("/health", () => {
   });
 });
 
-it("neither the app nor Postgres writes anything of a player", async () => {
-  await join(ben!, await make(ann!, "MARKER Ann"), "MARKER Ben");
+it("the player's page says when it is drawn whether they are in a party, and opens also when that cannot be said", async () => {
+  const says = async ({ who }: Player) => { const { status, html } = await who.go("/"); return [status, /\\"partyEndsIn\\":(null|\d+)/.exec(html)?.[1]]; };
+  await make(ann!);
+  expect([await says(ann!), await says(ben!)]).toEqual([[200, expect.stringMatching(/^5[34]\d\d$/)], [200, "null"]]);
+  expect(await requests(ben!)).toBe(0);
+  await database.ask("alter table party_members rename to elsewhere");
+  try {
+    expect(await says(ann!)).toEqual([200, "null"]);
+  } finally {
+    await database.ask("alter table elsewhere rename to party_members");
+  }
+});
+
+it("neither the app nor Postgres writes anything of a player, also when the database fails", async () => {
+  const code = await make(ann!, "MARKER Ann");
+  await join(ben!, code, "MARKER Ben");
   await send(ann!, "", { counts: sent(dust(1)) });
+  const all = () => Promise.all([make(ann!, "MARKER Ann").then(() => 200, () => 503), join(ben!, code, "MARKER Ben").then(({ status }) => status), send(ann!, "", { counts: sent(dust(4321)) }).then(({ status }) => status)]);
+  // The questions with the name, the code and the numbers in them are refused by Postgres, and then get no answer at all.
+  await database.ask("alter table party_members rename to elsewhere");
+  try {
+    expect(await all()).toEqual([503, 503, 503]);
+  } finally {
+    await database.ask("alter table elsewhere rename to party_members");
+  }
+  silent.silence();
+  try {
+    expect(await all()).toEqual([503, 503, 503]);
+  } finally {
+    silent.speak();
+  }
+  for (const output of [server.next.output, postgres.program.output]) for (const what of [code, "4321"]) expect(output).not.toContain(what);
   expect(server.leaks()).toEqual([]);
   expect(postgres.program.output).not.toContain("MARKER");
   for (const { account } of [ann!, ben!]) expect(postgres.program.output).not.toContain(account);

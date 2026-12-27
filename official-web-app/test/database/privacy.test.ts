@@ -16,6 +16,11 @@ const OF_A_PARTY = [
   "Nothing that is read from it is sent either, unless you report a problem or join a party. With a party go the name that you choose for it and how many of the quest's items you hold.",
   "the name you chose for it, whether you made it, when you joined, when your page last asked, and for each of the quest's three items how many you hold, when that was read or typed, which of the two, and whether it can be more",
   "you leave the party, or about an hour after it has ended, which it does after 90 minutes at the latest.",
+  "What is kept of the party itself goes with its last member",
+  "the party's code, when the party was made, and whether joining is still open",
+  "with how old each number is, whether you typed it, and whether it can be more",
+  "ow often your page has asked for a party today: when you start reading the game, to see whether you are in one, for as long as you are in one, and when you make, join, close or leave one or press \"Stop sharing\"",
+  "the day is over (UTC), and about an hour more, or your account is deleted. If the site stands still for longer, it goes as soon as the site runs again",
   "In a party that includes the other members' names and numbers.",
 ];
 const TWO_CONTACTS = '<a href="https://example.org/contact" data-contact="true">https://example.org/contact</a> or <a href="mailto:support@example.org" data-contact="true">support@example.org</a>';
@@ -217,7 +222,7 @@ describe("says who runs the app", () => {
     expect(text.replace(/\s+/g, " ")).toContain(OVERLAYS_KEY);
     expect(html).toContain(`<a href="mailto:${CONTACT}" data-contact="true">${CONTACT}</a>`);
     expect(text).not.toMatch(/Oregon|Vercel|Supabase|Anthropic|hobby|leafpeek\.app/);
-    for (const sentence of [...OF_A_PARTY, "whoever has the party's code can come in until its maker closes joining."]) expect(text.replace(/\s+/g, " ")).toContain(sentence);
+    for (const sentence of [...OF_A_PARTY, "Whoever has the party's code can come in until its maker closes joining."]) expect(text.replace(/\s+/g, " ")).toContain(sentence);
   });
 
   it("on a copy without an address to write to", async () => {
@@ -244,7 +249,9 @@ describe("says who runs the app", () => {
     for (const sentence of [OVERLAYS_KEY, "It takes what LeafPeek keeps of every player there, and the overlay's key.", 'Only the overlay\'s key: "Overlay on the game", at the foot of the side bar > "Forget the overlay".']) {
       expect(text.replace(/\s+/g, " ")).toContain(sentence);
     }
-    for (const sentence of [...OF_A_PARTY, "No other player can, but for your party.", "and every 15 seconds to a minute while you are in a party.", "How often your page has asked for a party today", 'What your party gets: "Leave the party"']) expect(text.replace(/\s+/g, " ")).toContain(sentence);
+    for (const sentence of [...OF_A_PARTY, "No other player can, but for your party.", "and every 15 seconds to a minute while you are in a party.", "and at the latest when the party's 90 minutes are over.",
+      'What your party gets: press "Leave the party", and it goes from the site at once. The button stands at the top of every page that has LeafPeek\'s side bar, in the tab where you read the game, and in each other tab that you load while you are in a party, unless our database does not answer just then. "Stop sharing" on LeafPeek\'s page, signing out and deleting your account do the same.',
+      "These do not leave the party: the browser's own button to stop sharing, and closing the page. The same holds for \"Leave the party\", \"Stop sharing\" and signing out when our database or the sign-in does not answer. Then you are out once your page has been silent for 15 minutes, and what your party got goes about an hour after that."]) expect(text.replace(/\s+/g, " ")).toContain(sentence);
     // What outlives a deletion, each with where it lies (docs/official-site.md, "Before you change a plan or a switch").
     const deleting = text.replace(/\s+/g, " ").split("How to delete it").at(-1)!;
     for (const what of [/copy of a picture/, /AI assistant's record .* on our computer.* 30 days/, /sign-in that you broke off/, /logs/, /Anthropic has received/, /Supabase pauses our database, it keeps a backup/]) expect(deleting).toMatch(what);

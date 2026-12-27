@@ -4,21 +4,23 @@ import { useId, useState, type FormEvent } from "react";
 import { codeText } from "../../shared/party.ts";
 import { Alert } from "../Problem.tsx";
 import type { PartyNews, PartySharing, PartyState } from "./party.ts";
-import { CLOSE, CODE, inAParty, IS_CLOSED, IS_OFF, JOIN, LEAVE, MAKE, NAME, NO_CODE, OK, PARTY_NEWS, PARTY_TITLE, REFUSED, TELL_THE_CODE, TRY_AGAIN, WAITS, WHAT_CLOSING_DOES, WHAT_THEY_SEE } from "./party-words.ts";
+import { CLOSE, CODE, inAParty, IS_CLOSED, IS_OFF, JOIN, LEAVE, MAKE, NAME, noCode, OK, PARTY_NEWS, PARTY_TITLE, REFUSED, TELL_THE_CODE, TRY_AGAIN, WAITS, WAS_IN_A_PARTY, WHAT_CLOSING_DOES, WHAT_THEY_SEE } from "./party-words.ts";
 
 /** After these a press asks the site once more. "unshared" goes by sharing again, and the rest once it was read. */
 const CAN_TRY = new Set<PartyNews>(["account", "site", "no answer", "not left"]);
+/** These stay for as long as they are true, so nobody can put them away. */
+const STAYS = new Set<PartyNews>(["unshared", "no answer", "not left"]);
 
 /** Whether there is anything to say of a party on each page. */
-export const hasParty = ({ party, news, doing }: PartyState): boolean => party !== null || news !== null || doing === "leaves";
+export const hasParty = ({ party, was, news, doing }: PartyState): boolean => party !== null || was || news !== null || doing === "leaves";
 
 /** On every page: how to leave, and what the player should know. */
-export function PartyStrip({ sharing, state: { party, news, doing } }: { sharing: PartySharing; state: PartyState }) {
+export function PartyStrip({ sharing, state: { party, was, news, doing } }: { sharing: PartySharing; state: PartyState }) {
   return (
     <section className="site-strip" aria-label="Your party">
-      {party && (
+      {(party || was) && (
         <div className="site-buttons">
-          <span>{inAParty(party.members, party.minutes)}</span>
+          <span>{party ? inAParty(party.members, party.minutes) : WAS_IN_A_PARTY}</span>
           <button type="button" className="lp-button" disabled={doing !== null} onClick={() => void sharing.leave()}>{LEAVE}</button>
         </div>
       )}
@@ -26,8 +28,10 @@ export function PartyStrip({ sharing, state: { party, news, doing } }: { sharing
       {news && (
         <>
           <Alert text={PARTY_NEWS[news]} />
-          {CAN_TRY.has(news) ? <button type="button" className="lp-button" disabled={doing !== null} onClick={() => sharing.again()}>{TRY_AGAIN}</button>
-            : news !== "unshared" && <button type="button" className="lp-button" onClick={() => sharing.seen()}>{OK}</button>}
+          <div className="site-buttons">
+            {CAN_TRY.has(news) && <button type="button" className="lp-button" disabled={doing !== null} onClick={() => sharing.again()}>{TRY_AGAIN}</button>}
+            {!STAYS.has(news) && <button type="button" className="lp-button" onClick={() => sharing.seen()}>{OK}</button>}
+          </div>
         </>
       )}
     </section>
@@ -43,7 +47,7 @@ export function PartyCard({ sharing, state }: { sharing: PartySharing; state: Pa
       {!state.counts && <Alert text={IS_OFF} />}
       {!party ? <Forms sharing={sharing} state={state} /> : (
         <>
-          {!party.open ? <p className="lp-card-text">{IS_CLOSED}</p> : code === null ? <p className="lp-card-text">{NO_CODE}</p>
+          {!party.open ? <p className="lp-card-text">{IS_CLOSED}</p> : code === null ? <p className="lp-card-text">{noCode(party.members)}</p>
             : <><p className="site-code">{codeText(code)}</p><p className="lp-card-text">{TELL_THE_CODE}</p></>}
           {party.open && party.maker && (
             <div className="site-buttons">

@@ -7,8 +7,13 @@ export const NOTHING_SENT = <li><b>Your browser reads the game itself.</b> No pi
 /** What a party takes, in the words of both. */
 export const PARTY_TAKES = <>the name you chose for it, whether you made it, when you joined, when your page last asked, and for each of the quest&apos;s three items how many you hold, when that was read or typed, which of the two, and
   whether it can be more</>;
+/** What is kept of the party beside its members. */
+export const PARTY_ITSELF = <>the party&apos;s code, when the party was made, and whether joining is still open</>;
 export const PARTY_GOES = <>you leave the party, or about an hour after it has ended, which it does after 90 minutes at the latest. Without word of your page for 15 minutes you are out, and it goes in the same way. If the site stands still for longer, it goes as soon as the site
-  runs again</>;
+  runs again. What is kept of the party itself goes with its last member</>;
+/** What is counted, as it follows "how often". */
+export const PARTY_ASKED = <>your page has asked for a party today: when you start reading the game, to see whether you are in one, for as long as you are in one, and when you make, join, close or leave one or press &quot;Stop sharing&quot;</>;
+export const PARTY_ASKED_GOES = <>the day is over (UTC), and about an hour more, or your account is deleted. If the site stands still for longer, it goes as soon as the site runs again</>;
 
 /** What lies in the player's own browser: the same on every copy of the app. */
 export const InYourBrowser = ({ dataHere }: Pick<Given, "dataHere">) => (

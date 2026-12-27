@@ -195,14 +195,39 @@ describe("the ways out", () => {
     await strip(page).waitFor({ state: "hidden" });
   }, 90_000);
 
-  it("a page that is loaded anew finds the party at Start, without its code; the maker closes joining, and nobody gets in any more", async () => {
-    const page = await player();
-    const code = await make(page, "Ann");
+  /** Loads the page anew, which offers at once to leave, and shares the game as far as the check. */
+  async function reloaded(page: Page): Promise<void> {
     await page.reload();
+    await strip(page).getByText("You were in a party when this page was loaded. Share the game to see it, or leave it.", { exact: true }).waitFor();
+    await strip(page).getByRole("button", { name: "Leave the party", exact: true }).waitFor();
+    await press(page, "Share the game");
+    await expect.poll(() => page.getByRole("button", { name: "Start", exact: true }).isEnabled(), { timeout: LIMIT }).toBe(true);
+  }
+
+  it("after a reload one can leave at once, and \"Stop sharing\" leaves before Start too", async () => {
+    const page = await player();
+    await make(page, "Ann");
+    await reloaded(page);
+    expect(await members()).toEqual(["Ann"]);
+    await press(page, "Stop sharing");
+    await expect.poll(members, { timeout: LIMIT }).toEqual([]);
+    await strip(page).waitFor({ state: "hidden" });
     await press(page, "Share the game");
     await expect.poll(() => page.getByRole("button", { name: "Start", exact: true }).isEnabled(), { timeout: LIMIT }).toBe(true);
     await press(page, "Start");
-    await says(page, /^This page was loaded anew and does not know the party's code any more\./);
+    await make(page, "Ann");
+    await page.reload();
+    await strip(page).getByRole("button", { name: "Leave the party", exact: true }).click();
+    await expect.poll(members, { timeout: LIMIT }).toEqual([]);
+    await strip(page).waitFor({ state: "hidden" });
+  }, 120_000);
+
+  it("a page that is loaded anew finds the party at Start, without its code; the maker closes joining, and nobody gets in any more", async () => {
+    const page = await player();
+    const code = await make(page, "Ann");
+    await reloaded(page);
+    await press(page, "Start");
+    await says(page, "This page does not know the party's code, and nobody else is in the party. If you have not told the code to anybody, leave the party and make a new one.");
     await press(page, "Close joining");
     await says(page, "Joining is closed.");
     const other = await player();
@@ -212,12 +237,18 @@ describe("the ways out", () => {
   }, 120_000);
 });
 
-it("with the budget used up the page says so, and the rest of the site goes on", async () => {
+it("with the budget used up the page says so to whoever wants a party, who can put it away, and the rest of the site goes on", async () => {
   await database.ask("insert into party_requests (day, requests) values ((now() at time zone 'utc')::date, 150000)");
   const page = await player();
+  const asked = () => front.asked.filter(({ path }) => path.startsWith("/party")).length;
+  await expect.poll(asked, { timeout: LIMIT }).toBe(1); // at Start, of which nothing is told
+  await field(page, "Your name for the party").fill("Ann");
+  await press(page, "Make a party");
   await strip(page).getByText(/^Party sharing has used up what this free site can give in 30 days\. Your own count goes on\./).waitFor();
+  await press(page, "OK");
+  await strip(page).waitFor({ state: "hidden" });
   await holds(page, "Pass", "3");
-  expect(front.asked.filter(({ path }) => path.startsWith("/party")).length).toBe(1);
+  expect(asked()).toBe(2);
   await page.getByRole("link", { name: "Report a problem or suggest something", exact: true }).click();
   await press(page, "I have an idea");
   await field(page, "What should LeafPeek be able to do?").fill("more room");

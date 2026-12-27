@@ -21,10 +21,12 @@ function answered(outcome: PartyAnswer | Refused): Response {
 }
 
 /** Answers a page of the player whose cookie comes along, within 1.5 seconds: while a run waits its memory counts, and a database that is slow would else use up what the site has for everybody
- * (docs/design.md, "Parties"). Every request of a signed-in account counts, also one that is refused.
+ * (docs/design.md, "Parties"). A request of a signed-in account counts, also when it is refused for what stands in it (422) or since nobody can join (200). Not counted is what is refused before it is looked
+ * at: of another site or of an account that has still to agree (403), of another account's page (409), too long (413), or no form (415).
  * @param read gives what the form says, or undefined when it is not as our pages send it
- * @param leaves whether it is "leave", for which nobody must have agreed to the terms */
-export async function forMember<T>(request: Request, read: (form: URLSearchParams) => T | undefined, work: (sent: T, account: string, until: number) => Promise<PartyAnswer | Refused | "left">, leaves = false): Promise<Response> {
+ * @param work gets last whether the request may be counted
+ * @param leaves whether it is "leave", for which nobody must have agreed to the terms. Of an account that has not, nothing is counted, since no row of it may stay */
+export async function forMember<T>(request: Request, read: (form: URLSearchParams) => T | undefined, work: (sent: T, account: string, until: number, counts: boolean) => Promise<PartyAnswer | Refused | "left">, leaves = false): Promise<Response> {
   const until = Math.min(Date.now() + PARTY.time, Number(request.headers.get(UNTIL)) || Infinity); // proxy.ts has begun it
   if (!isOurOrigin(request.headers.get("origin"))) return refuse(403);
   const form = await readForm(request, LONGEST);
@@ -36,13 +38,14 @@ export async function forMember<T>(request: Request, read: (form: URLSearchParam
   if (player === "nobody") return refuse(401);
   if (player.account !== form.get("account")) return refuse(409);
   try {
-    if (!leaves && await inTime(until, mustAgree(player))) return refuse(403);
+    const hasToAgree = await inTime(until, mustAgree(player));
+    if (hasToAgree && !leaves) return refuse(403);
     const sent = read(form);
     if (sent === undefined) {
       const counted = await countRequest(ourDatabase(), player.account, until);
       return counted === "counted" ? refuse(422) : answered(counted);
     }
-    const outcome = await work(sent, player.account, until);
+    const outcome = await work(sent, player.account, until, !hasToAgree);
     return outcome === "left" ? refuse(204) : answered(outcome);
   } catch (error) {
     log("a party's request could not be answered", { error });

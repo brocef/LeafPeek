@@ -11,6 +11,8 @@ export type PartyRefusal = "name" | "code" | "unknown" | "full";
 
 export type PartyState = {
   party: { members: number; minutes: number; open: boolean; maker: boolean } | null;
+  /** Whether the player was in a party when this page was loaded, of which the page knows nothing more until Start. */
+  was: boolean;
   /** As far as this page knows it: it was made or joined here. */
   code: string | null;
   /** What stands in the field: the character's name, until the player writes another. */
@@ -30,6 +32,8 @@ type Path = "" | "/make" | "/join" | "/leave" | "/close";
 type Given = {
   sharing: Pick<Sharing, "subscribe" | "current" | "connection" | "lastLook" | "hand">;
   account: string;
+  /** In how many seconds the party is over in which the player was when the site drew this page; null for none, or when the site could not say. */
+  endsIn?: number | null;
   post?: (path: string, fields: Record<string, string>, signal: AbortSignal) => Promise<Answer>;
   /** Milliseconds since 1970. */
   now?: () => number;
@@ -43,6 +47,7 @@ const PATIENCE = [15 * SECOND, 30 * SECOND, MINUTE];
 const LIMIT = 10 * SECOND; // for an answer
 const NO_ANSWER = 45 * SECOND;
 const NOTE = 5 * MINUTE; // for how long the news stands on the game, where nobody can press "OK"
+const SILENT = PARTY.silent * MINUTE;
 const LOOKS = 5 * SECOND; // between two looks at the clock, for what is said while no picture comes
 
 async function postForm(path: string, fields: Record<string, string>, signal: AbortSignal): Promise<Answer> {
@@ -67,12 +72,14 @@ export function ownIn(view: unknown): Own {
 }
 
 export class PartySharing {
-  readonly #given: Required<Given>;
+  readonly #given: Required<Omit<Given, "endsIn">>;
+  #wasUntil: number;
   readonly #listeners = new Set<() => void>();
   #state: PartyState;
   #party: Party | null = null;
   #code: string | null = null;
   #answeredAt = 0; // when the party's newest answer came
+  #sentAt = 0; // when the page last sent anything of the party. The site has heard nothing later
   #endsAt = 0;
   /** Whether the page knows if there is a party. A page that was just loaded does not, and asks once at Start. */
   #known = false;
@@ -81,6 +88,7 @@ export class PartySharing {
   #stopped = false; // it asks nothing more until a press
   #question: AbortController | null = null; // the one that is under way
   #doing: PartyState["doing"] = null;
+  #quietly = false; // it leaves a party of which the player was never told, and perhaps there is none
   #leavesAfter = false; // the player stopped sharing while a party was being made or joined
   #refused: PartyRefusal | null = null;
   #news: PartyNews | null = null;
@@ -91,8 +99,9 @@ export class PartySharing {
   #own: Own = ownIn(null);
   #handed = "";
 
-  constructor(given: Given) {
+  constructor({ endsIn, ...given }: Given) {
     this.#given = { post: postForm, now: Date.now, ...given };
+    this.#wasUntil = endsIn == null ? 0 : this.#given.now() + endsIn * SECOND;
     this.#state = this.#now();
   }
 
@@ -136,16 +145,22 @@ export class PartySharing {
     this.#take(await this.#press("closes", "/close", {}));
   }
 
-  /** The player's press of "Leave", and what "Stop sharing" does too. At once nothing of the party is shown any more. */
+  /** The player's press of "Leave", and what "Stop sharing" does too, also before Start: then the page does not know whether there is a party, and says nothing of it. At once nothing of the party is shown any
+   * more. */
   async leave(): Promise<void> {
     if (this.#doing) return void (this.#leavesAfter = this.#doing !== "leaves");
     if (!this.#party && this.#known && this.#news !== "not left") return;
+    const quietly = this.#quietly = !this.#isTold && this.#news !== "not left";
     this.#forget();
     this.#known = true;
     const answer = await this.#press("leaves", "/leave", {});
+    this.#quietly = false;
     if (answer === "dropped") return;
     this.#doing = null;
-    if (answer?.status !== 204) this.#say("not left");
+    if (answer?.status !== 204) {
+      if (quietly) this.#known = false; // the next press tries again
+      else this.#say("not left");
+    }
     this.#update();
   }
 
@@ -191,6 +206,7 @@ export class PartySharing {
     const late = setTimeout(() => ours.abort(), LIMIT);
     const answer = await this.#given.post(`/party${path}`, { account: this.#given.account, ...fields }, ours.signal);
     clearTimeout(late);
+    this.#sentAt = this.#given.now();
     if (this.#question !== ours) return "dropped";
     this.#question = null;
     return answer;
@@ -205,12 +221,13 @@ export class PartySharing {
   /** @param code with which this page has just joined */
   #take(answer: Answer | "dropped", code?: string): void {
     if (answer === "dropped") return;
-    const doing = this.#doing;
+    const doing = this.#doing, told = doing !== null || this.#isTold;
     this.#doing = null;
     const { status, body } = answer ?? { status: 0, body: null };
     if (status === 200) this.#answered(body as PartyAnswer, code, doing !== null);
-    else if (status === 429) this.#stop((body as { limit?: unknown } | null)?.limit === "account" ? "account" : "site");
-    else if (status === 403) this.#stop(doing ? "agree" : null);
+    else if (status === 429 && (body as { limit?: unknown } | null)?.limit === "account") this.#stop("account"); // which only somebody reads who has used it
+    else if (status === 429) this.#stop(told ? "site" : null); // whoever was in no party and pressed nothing need not know
+    else if (status === 403) this.#stop(told ? "agree" : null);
     else if (status === 401 || status === 409) this.#stop(null); // the news say so, and the page leaves (follow-news.ts)
     else if (status === 422 && doing) this.#refused = "name";
     else {
@@ -254,7 +271,16 @@ export class PartySharing {
   }
 
   #forget(): void {
-    [this.#party, this.#code] = [null, null];
+    [this.#party, this.#code, this.#wasUntil] = [null, null, 0];
+  }
+
+  /** Whether the player was told of a party on this page. */
+  get #isTold(): boolean {
+    return this.#party !== null || this.#was;
+  }
+
+  get #was(): boolean {
+    return !this.#party && !this.#known && this.#given.now() < this.#wasUntil;
   }
 
   get #every(): number {
@@ -318,7 +344,7 @@ export class PartySharing {
     const party = this.#party;
     return {
       party: party && { members: party.members.length, open: party.open, maker: party.maker, minutes: Math.max(1, Math.ceil((this.#endsAt - this.#given.now()) / MINUTE)) },
-      code: this.#code, name: this.#name, doing: this.#doing, refused: this.#refused, news: this.#tells(), reads: this.#reads, counts: this.#own.runs,
+      was: this.#was, code: this.#code, name: this.#name, doing: this.#quietly ? null : this.#doing, refused: this.#refused, news: this.#tells(), reads: this.#reads, counts: this.#own.runs,
     };
   }
 
@@ -327,6 +353,13 @@ export class PartySharing {
       this.#forget();
       this.#say("over");
     }
+    const silence = this.#given.now() - Math.max(this.#sentAt, this.#answeredAt);
+    if (this.#party && !this.#question && (this.#stopped || !this.#reads) && silence >= SILENT) { // the site has heard nothing for so long, and has taken the player out
+      this.#forget();
+      this.#known = false; // of a party that was joined elsewhere meanwhile the page hears at the next Start
+      this.#say("silent");
+    }
+    if (this.#news === "not left" && this.#given.now() - this.#newsAt >= SILENT) this.#news = null; // out by now, whatever became of the press
     this.#hand();
     const state = this.#now();
     if (JSON.stringify(state) === JSON.stringify(this.#state)) return;

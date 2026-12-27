@@ -58,9 +58,11 @@ type ShellProps = Account & {
   reader: string | null;
   /** LeafPeek's version in it, for the logo. */
   leafpeek: string | null;
+  /** In how many seconds the player's party is over; null for none, or when the database did not say. */
+  partyEndsIn: number | null;
 };
 
-export function Shell({ name, signedInWith, account, part, signOutFailed, official, version, reader, leafpeek }: ShellProps) {
+export function Shell({ name, signedInWith, account, part, signOutFailed, official, version, reader, leafpeek, partyEndsIn }: ShellProps) {
   const hash = useSyncExternalStore(onHashChange, () => location.hash, () => null); // null on the server, which never learns it
   const page = hash === null ? null : pageAt(hash);
   const [sites, setSites] = useState(version); // the site's version, as the last news named it
@@ -70,7 +72,7 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, offici
   }));
   const [overlay] = useState(() => new Overlay({ sharing, codes, key: { kept: keptKey, keep: keepKey, forget: forgetKey, onChanged: onKeyChanged }, make: (options) => new OverlayLink(options) }));
   const overlayNow = useSyncExternalStore(overlay.subscribe, overlay.current, overlay.current);
-  const [party] = useState(() => new PartySharing({ sharing, account }));
+  const [party] = useState(() => new PartySharing({ sharing, account, endsIn: partyEndsIn }));
   const partyNow = useSyncExternalStore(party.subscribe, party.current, party.current);
   const [feedback] = useState(() => new Feedback(account, new ReportPicture({ sharing: sharing.isShared, takePicture: sharing.picture, tellTaken })));
   const feedbackState = useSyncExternalStore(feedback.subscribe, feedback.current, feedback.current);
@@ -120,17 +122,18 @@ export function Shell({ name, signedInWith, account, part, signOutFailed, offici
     </>
   );
   const reads = stage === "reading" || stage === "ended";
+  const stop = () => { void party.leave(); sharing.stop(); }; // each "Stop sharing" of ours leaves the party. The browser's own button only ends the share
   const top = deletes && elsewhere ? <section className="site-strip" aria-label="Deleting"><Doing deleting={deleting} state={deletingState} account={account} /></section>
     : leaving ? <LeaveCard sharing={sharing} leaving={leaving} handsOver={state.handsOver} /> : reads || (!deletes && hasParty(partyNow)) ? (
       <div className="site-strips">
-        {reads && <ShareStrip sharing={sharing} state={state} overlay={page === "overlay" || stage !== "reading" ? null : stripSays(overlayNow)} stop={() => { void party.leave(); sharing.stop(); }} />}
+        {reads && <ShareStrip sharing={sharing} state={state} overlay={page === "overlay" || stage !== "reading" ? null : stripSays(overlayNow)} stop={stop} />}
         {!deletes && hasParty(partyNow) && <PartyStrip sharing={party} state={partyNow} />}
         {stage === "reading" && page !== null && typeof page === "object" && page.page === "plugin" && page.name === PLUGIN && <PartyCard sharing={party} state={partyNow} />}
       </div>
     ) : undefined;
   return (
     <App connection={sharing.connection} look={LOOK} route={typeof page === "string" ? null : page} go={(route) => { location.hash = hashFromRoute(route); }} foot={foot} version={leafpeek}
-      notices={sites === version ? undefined : NEW_VERSION} says={sideBarSays(state)} howToShare={deletes ? undefined : <ShareCard sharing={sharing} state={state} />}
+      notices={sites === version ? undefined : NEW_VERSION} says={sideBarSays(state)} howToShare={deletes ? undefined : <ShareCard sharing={sharing} state={state} stop={stop} />}
       top={top}>
       {writes && <FeedbackPage feedback={feedback} state={feedbackState} part={part} />}
       {page === "overlay" && <OverlayPage overlay={overlay} now={overlayNow} sharing={state} />}

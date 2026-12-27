@@ -8,8 +8,8 @@ const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta
 describe("each place that said that nothing is sent names the party", () => {
   it.each<[string, RegExp[], RegExp[]]>([
     ["app/privacy/shared.tsx", [/unless you report a problem or join a party\. With a party go the name that you choose for it and how many of the quest's items you hold/, /In a party that includes the other members' names and numbers/], [/unless you report a problem\./]],
-    ["app/privacy/official.tsx", [/No other player can, but for your party\./, /every 15 seconds to a minute while you are in a party/, /How often your page has asked for a party today/, /\{PARTY_TAKES\}/, /\{PARTY_GOES\}/, /"Leave the party"/], [/No other player can\.</, /whether you are still signed in\. So the logs/]],
-    ["app/privacy/Copy.tsx", [/\{PARTY_TAKES\}/, /\{PARTY_GOES\}/, /counts how often your page asks/], []],
+    ["app/privacy/official.tsx", [/No other player can, but for your party\./, /every 15 seconds to a minute while you are in a party/, /How often \{PARTY_ASKED\}/, /\{PARTY_ASKED_GOES\}/, /\{PARTY_ITSELF\}/, /\{PARTY_TAKES\}/, /\{PARTY_GOES\}/, /"Leave the party"/], [/No other player can\.</, /whether you are still signed in\. So the logs/]],
+    ["app/privacy/Copy.tsx", [/\{PARTY_TAKES\}/, /\{PARTY_GOES\}/, /\{PARTY_ITSELF\}/, /counts how often<\/b> \{PARTY_ASKED\}/, /\{PARTY_ASKED_GOES\}/], []],
     ["app/(player)/sharing-words.ts", [/unless you report a problem or join a party\./], [/unless you report a problem\. /]],
     ["README.md", [/one picture if they add it, and what a party gets/], [/and one picture if they add it\. Settings/]],
     ["docs/design.md", [/in a party a name and how many of the quest's items a player holds/], [/and one picture if they add it \("Feedback"\)\. /]],
