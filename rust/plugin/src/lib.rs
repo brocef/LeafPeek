@@ -146,21 +146,27 @@ pub trait Plugin {
         Ok(Json::Null)
     }
 
+    /// What `data` gave, once all is drawn. In Python a plugin can go on filling in what it gave while it draws, and it is sent as it is at the end; one
+    /// that does so gives the newer data here.
+    fn data_at_the_end(&mut self, asked: Json, _kit: &mut Kit) -> Json {
+        asked
+    }
+
     /// A message that the kit does not know, as the host's answers to the Development plugin's `collect`. Whether the plugin is to be drawn anew.
     fn other(&mut self, _message: &Object, _kit: &mut Kit) -> Result<bool, Failure> {
         Ok(false)
     }
 }
 
-/// What a plugin runs in: the clocks, the files and the place for its log. It is handed in, so that a test can give others.
+/// What a plugin runs in: the clocks, the files and the place for its log. It is handed in, so that a test can give others. All of it can go to another thread, as the host in a browser asks.
 pub struct Around {
     /// Seconds that only go forward, from any beginning. Python's `time.monotonic()`.
-    pub steady: Box<dyn Fn() -> f64>,
+    pub steady: Box<dyn Fn() -> f64 + Send>,
     /// Seconds since 1970. Python's `time.time()`.
-    pub clock: Box<dyn Fn() -> f64>,
+    pub clock: Box<dyn Fn() -> f64 + Send>,
     pub files: Arc<dyn Files>,
     /// Takes one line for the plugin's log.
-    pub log: Box<dyn FnMut(&str)>,
+    pub log: Box<dyn FnMut(&str) + Send>,
 }
 
 impl Around {

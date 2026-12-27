@@ -13,6 +13,7 @@ files.workspace = true
 host.workspace = true
 types.workspace = true
 picture.workspace = true
+python.workspace = true
 reader.workspace = true
 web = { path = "../web", package = "leafpeek-web", features = ["proof"] }
 png.workspace = true

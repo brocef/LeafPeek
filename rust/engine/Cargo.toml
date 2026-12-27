@@ -13,3 +13,5 @@ types.workspace = true
 picture.workspace = true
 reader.workspace = true
 system.workspace = true
+png.workspace = true
+files.workspace = true

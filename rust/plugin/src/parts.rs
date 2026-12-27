@@ -15,7 +15,8 @@ use types::{Json, Object};
 
 pub use messages::{Kind, Sends};
 pub use shapes::{Frame, Label, Line, Outline, Shape, Text};
-pub use values::{Button, Cell, Item, Number, Value};
+pub use types::ui::Number;
+pub use values::{Button, Cell, Item, Value};
 
 /// Sets a field when there is something to say.
 fn put(found: &mut Object, name: &str, value: Option<impl Into<Json>>) {

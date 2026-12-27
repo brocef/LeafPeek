@@ -14,7 +14,7 @@ use types::{Reading, Shop, ShopItem, Value};
 
 use crate::kept;
 use crate::names::{FONT, item_name, shop_texts};
-use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader};
+use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
 use crate::pointer;
 use crate::shop_rows::{self, Layout, Line, TextBox};
 use crate::slots;
@@ -101,6 +101,10 @@ impl Panel for ShopWindow {
 
     fn readers(&self) -> &'static [&'static dyn Reader] {
         &[&ShopReader]
+    }
+
+    fn values(&self) -> &'static [ValueDefinition] {
+        const { &[ValueDefinition { announced: false, ..ValueDefinition::new("shop") }] }
     }
 }
 
@@ -469,7 +473,7 @@ mod tests {
         for browser in [false, true] {
             let read = |name: &str, price: &str, hidden: usize| {
                 let (row, pointer) = (row(name, price, hidden).map_err(|error| error.to_string())?, Cell::new(None));
-                let context = Context { browser, letters: LetterSet::Crossover, whole: row.view(), start: None, kept: None, pointer: &pointer };
+                let context = Context { browser, letters: LetterSet::Crossover, whole: row.view(), start: None, kept: None, pointer: &pointer, refused: &Cell::new(None) };
                 read_row(row.view(), Side::Own, Some(Category::Etc), None, &context).map_err(|fault| fault.0.to_owned())
             };
             let found = read("lron Ore", "24,500 Mesos", 0)?.and_then(|(item, _)| item).map(|item| (item.name, item.price, item.count, item.id));
