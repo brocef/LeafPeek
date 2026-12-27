@@ -23,11 +23,11 @@ It is an unofficial fan project, not made or endorsed by Nexon ([Disclaimer](#di
 <details>
 <summary>Pictures of leafpeek.app: signing in, and the page while the game is read</summary>
 
-<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/official-web-app/docs/pictures/sign-in.png" alt="The sign-in page of leafpeek.app: one button, Sign in with Discord, and a link to the privacy notice." width="480"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/official-web-app/docs/pictures/sign-in.png" alt="The sign-in page of leafpeek.app: one button, Sign in with Discord, and links to the Terms of Service and the Privacy Policy." width="480"></p>
 
 <p align="center"><img src="https://raw.githubusercontent.com/brocef/LeafPeek/main/official-web-app/docs/pictures/reading.png" alt="The Overview of leafpeek.app while the game is shared. The side bar says Reading, 2 a second. The Market Analyzer's card lists the six items of the open shop with their prices, the Progression Tracker's card shows a session that has just begun, and below stand the character's values and which parts of the game are read." width="800"></p>
 
-*The player, the shop and the numbers are invented.*
+*Made on a test copy of the site. The player, the shop and the numbers are invented.*
 
 </details>
 
