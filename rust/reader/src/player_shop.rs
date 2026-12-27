@@ -13,7 +13,7 @@ use types::{Fact, PlayerShop, PlayerShopRow, Reading, Unread, Value};
 
 use crate::kept;
 use crate::names::{FONT, item_name, shop_texts, with_capital_i};
-use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader};
+use crate::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
 use crate::pointer;
 use crate::shop_bar;
 use crate::shop_rows::{self, Layout, Line, TextBox};
@@ -152,6 +152,10 @@ impl Panel for PlayerShopWindow {
 
     fn readers(&self) -> &'static [&'static dyn Reader] {
         &[&PlayerShopReader]
+    }
+
+    fn values(&self) -> &'static [ValueDefinition] {
+        const { &[ValueDefinition::quiet(NAME)] }
     }
 }
 
