@@ -5,6 +5,7 @@ mod book;
 mod functions;
 mod gzip;
 mod host;
+mod mac;
 mod pictures;
 mod plugins;
 mod reading;
@@ -32,6 +33,8 @@ leafpeek-dev plugins <book.jsonl> [--show] [--first]
     The same for the book of the settings and the plugins (tools/answers_host_plugins.py).
 leafpeek-dev words <book.jsonl> [--show] [--first]
     The same for the book of the words behind `leafpeek` (tools/answers_words.py).
+leafpeek-dev mac <book.jsonl> [--show]
+    The same for the book of the Mac's part. Drawings and widths of texts are compared on a Mac alone.
 leafpeek-dev time <list.jsonl> --pictures <folder> [--rounds 5]
     How long the pictures of a list, or of an answer book, take, as JSON: on one thread, with and without remembered answers.
 leafpeek-dev answer
@@ -89,6 +92,7 @@ fn run() -> Result<bool, String> {
         "host" => host::compare(one_file()?, given.show, given.first),
         "plugins" => plugins::compare(one_file()?, given.show, given.first),
         "words" => words::compare(one_file()?, given.show, given.first),
+        "mac" => mac::compare(one_file()?, given.show),
         "time" => time::list(one_file()?, pictures()?, given.rounds.unwrap_or(5)).map(|()| true),
         "answer" => answers::serve(std::io::stdin().lock(), std::io::stdout().lock()).map(|()| true),
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),
