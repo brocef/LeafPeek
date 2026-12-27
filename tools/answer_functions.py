@@ -1,0 +1,148 @@
+"""The cases of the Rust trial's book `functions.jsonl`: the functions of OpenCV, NumPy and `leafpeek.engine.colours` that are hard to write again, on
+small made arrays, with cases at their limits. `tools/answers.py functions` writes the book."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Any
+
+import cv2
+import numpy as np
+
+from leafpeek.builtin import status_bar
+from leafpeek.engine import analysis
+from leafpeek.engine.colours import brightness, near, snapped
+
+Case = tuple[str, str, dict[str, Any], Any]  # the function, the case's name, its arguments, and its answer
+
+
+def _random(seed: int, *shape: int, low: int = 0, high: int = 256) -> np.ndarray:
+    return np.random.default_rng(seed).integers(low, high, shape, np.uint8)
+
+
+def _steps(height: int, width: int) -> np.ndarray:
+    """Values that go up by one from pixel to pixel, so that every rounding comes."""
+    return (np.arange(height * width * 3).reshape(height, width, 3) % 256).astype(np.uint8)
+
+
+def _grey() -> Iterator[Case]:
+    for name, pixels in (("each value of each channel", np.concatenate([np.eye(3, dtype=np.uint8)[n][None, None] * np.arange(256, dtype=np.uint8)[:, None, None] for n in range(3)], 1)),
+                         ("all equal", np.arange(256, dtype=np.uint8)[:, None, None].repeat(3, 2)), ("by chance", _random(1, 40, 53, 3)), ("one pixel", _random(2, 1, 1, 3))):
+        yield "grey", name, {"pixels": pixels}, cv2.cvtColor(pixels, cv2.COLOR_BGR2GRAY)
+
+
+def _halving() -> Iterator[Case]:
+    ties = np.array([[0, 0, 0, 1, 1, 1, 255, 255], [0, 1, 0, 1, 1, 0, 255, 254]], np.uint8)[..., None].repeat(3, 2)  # sums that end in 1, 2 and 3 quarters
+    for name, pixels in (("quarters", ties), ("steps", _steps(12, 18)), ("by chance", _random(3, 22, 38, 3)), ("wide", _random(4, 6, 134, 3)), ("one block", _random(5, 2, 2, 3)),
+                         ("odd sides", _random(6, 9, 13, 3))):
+        if not (pixels.shape[0] % 2 or pixels.shape[1] % 2):
+            yield "halved", name, {"pixels": pixels}, analysis._halved(pixels, 0, 0)
+        for down, across in analysis.STARTS:
+            if min(pixels.shape[0] - down, pixels.shape[1] - across) >= 2:
+                yield "halved_from", f"{name} {down} {across}", {"pixels": pixels, "down": down, "across": across}, analysis._halved(pixels, down, across)
+        yield "every_other", name, {"pixels": pixels}, analysis._every_other(pixels)
+
+
+def _doubles() -> Iterator[Case]:
+    twice = _random(7, 16, 21, 3).repeat(2, 0).repeat(2, 1)
+    for name, pixels in (("doubled", twice), ("by chance", _random(8, 32, 42, 3))):
+        for down, across in analysis.STARTS:
+            for top, left in ((0, 0), (12, 9), (40, 70)):
+                yield "spread", f"{name} {top} {left} {down} {across}", {"pixels": pixels, "top": top, "left": left, "down": down, "across": across}, analysis._spread(pixels, top, left, down, across)
+
+
+def scales() -> list[float]:
+    """Each scale at which UI Size Default can draw the badge in a picture of a size that the game offers."""
+    return sorted({round(at.scale, 4) for width, height in status_bar.GAME_SIZES for more in (0, 28, 31) for at in status_bar.default_scales(width, height + more)})
+
+
+def _smooth() -> Iterator[Case]:
+    badge = status_bar._label("lv")
+    for n, scale in enumerate(scales()):
+        for filtered in (False, True):
+            yield "drawn_badge", f"{scale} {filtered}", {"scale": scale, "filtered": filtered}, status_bar.drawn_badge(scale, filtered)
+        if n % 6:  # the steps apart only for some: the numbers with fractions take much room
+            continue
+        size = max(1, round(badge.shape[1] * scale)), max(1, round(badge.shape[0] * scale))
+        larger = cv2.resize(badge, size, interpolation=cv2.INTER_LINEAR)
+        yield "resized", f"badge {scale}", {"pixels": badge, "width": size[0], "height": size[1]}, larger
+        smooth = larger.astype(np.float32)
+        yield "blurred", f"badge {scale}", {"pixels": smooth, "sigma": 0.55 * scale}, cv2.GaussianBlur(smooth, (0, 0), 0.55 * scale)
+    for name, pixels, (width, height) in (("up", _random(9, 7, 11, 3), (19, 12)), ("down", _random(10, 21, 17, 3), (9, 13)), ("same", _random(11, 5, 6, 3), (6, 5)),
+                                          ("from one pixel", _random(12, 1, 1, 3), (4, 3)), ("steps", _steps(9, 9), (31, 31))):
+        yield "resized", name, {"pixels": pixels, "width": width, "height": height}, cv2.resize(pixels, (width, height), interpolation=cv2.INTER_LINEAR)
+    for sigma in (0.3, 0.55, 1.1, 2.75):  # the last is wider than the picture
+        pixels = _random(13, 6, 9, 3).astype(np.float32)
+        yield "blurred", f"small {sigma}", {"pixels": pixels, "sigma": sigma}, cv2.GaussianBlur(pixels, (0, 0), sigma)
+
+
+def _matched(name: str, pixels: np.ndarray, label: np.ndarray) -> Case:
+    return "matched", name, {"large": pixels, "small": label}, cv2.matchTemplate(pixels, label, cv2.TM_CCOEFF_NORMED)
+
+
+def _matching() -> Iterator[Case]:
+    badge = status_bar._label("lv")
+    around = _random(14, badge.shape[0] + 6, badge.shape[1] + 6, 3)
+    around[2:2 + badge.shape[0], 4:4 + badge.shape[1]] = badge
+    yield _matched("the badge", around, badge)
+    for mixed in (0.02, 0.05, 0.08, 0.3):  # scores near the limits
+        near_it = around.astype(float) * (1 - mixed) + _random(15, *around.shape) * mixed
+        yield _matched(f"the badge with {mixed} of chance", np.rint(near_it).astype(np.uint8), badge)
+    small, flat = _random(16, 5, 6, 3), np.full((5, 6, 3), 77, np.uint8)
+    yield _matched("a flat picture", np.full((9, 12, 3), 90, np.uint8), small)
+    yield _matched("a black picture", np.zeros((9, 12, 3), np.uint8), small)
+    yield _matched("a flat label", _random(17, 9, 12, 3), flat)
+    yield _matched("both flat", np.full((9, 12, 3), 90, np.uint8), flat)
+    nearly = np.full((9, 12, 3), 90, np.uint8)
+    nearly[4, 5] = 91
+    yield _matched("one pixel is not flat", nearly, small)
+    yield _matched("the same size", small, small)
+    yield _matched("the opposite", 255 - small, small)
+    yield _matched("a long strip", _random(18, 60, badge.shape[1] + 6, 3), badge)
+    for scale in (1.4063, 2.8125):
+        if (drawn := status_bar.drawn_badge(scale, True)).size:
+            wide = _random(19, drawn.shape[0] + 8, drawn.shape[1] + 8, 3)
+            wide[3:3 + drawn.shape[0], 5:5 + drawn.shape[1]] = status_bar.drawn_badge(scale, False)
+            yield _matched(f"a larger badge {scale}", wide, drawn)
+    for n in range(3):
+        mask, part = _random(20 + n, 50, 60, high=2), _random(30 + n, 32, 32, high=2)
+        yield "correlated", f"masks {n}", {"mask": mask, "part": part}, cv2.matchTemplate(mask, part, cv2.TM_CCORR)
+
+
+def _numbers() -> Iterator[Case]:
+    for size in (1, 2, 3, 20, 21, 22, 97, 200):
+        # The readers ask of whole numbers too; NumPy gives the same for them as for the same numbers with fractions, which is asked here
+        for name, values in (("whole", _random(size, size)), ("real", np.random.default_rng(size).random(size) * 255)):
+            given = values.astype(np.float64)
+            for per_cent in (0, 5, 10, 50, 99.9, 100):
+                assert (answer := float(np.percentile(given, per_cent))) == float(np.percentile(values, per_cent))
+                yield "percentile", f"{name} {size} {per_cent}", {"values": given, "percent": float(per_cent)}, answer
+            assert np.median(given) == np.median(values) and given.mean() == values.mean()
+            yield "median", f"{name} {size}", {"values": given}, float(np.median(given))
+            yield "mean", f"{name} {size}", {"values": given}, float(given.mean())  # NumPy adds in pairs of blocks, not one after the other
+    for name, pixels in (("greys", np.arange(256, dtype=np.uint8)[:, None, None].repeat(3, 2)), ("by chance", _random(40, 20, 31, 3)), ("steps", _steps(16, 16))):
+        yield "brightness", name, {"pixels": pixels}, brightness(pixels)
+    for name, kernel in (("square", np.ones((3, 3), np.uint8)), ("wide", np.ones((3, 5), np.uint8)), ("cross", status_bar.BESIDE)):
+        mask = (np.random.default_rng(41).random((14, 23)) < 0.08).astype(np.uint8)
+        mask[0, 0] = mask[-1, -1] = 1
+        yield "dilated", name, {"mask": mask, "kernel": kernel}, cv2.dilate(mask, kernel)
+
+
+def _colours() -> Iterator[Case]:
+    colours = [(51, 51, 51), (227, 217, 205), (41, 153, 231), (63, 171, 245), (51, 140, 214), (28, 154, 216), (0, 162, 242), (0, 0, 0), (255, 255, 255)]
+    draw = np.random.default_rng(42)
+    # Around each colour, by up to 14 in each channel, so that many lie at the limit of 12 and just beyond it
+    picked = np.array(colours, np.int16)[draw.integers(0, len(colours), (24, 30))]
+    around = np.clip(picked + draw.integers(-14, 15, picked.shape), 0, 255).astype(np.uint8)
+    pairs = [(100, 100, 100), (110, 100, 100), (100, 110, 100)]  # pixels equally near two of them are left as they are
+    between = np.clip(100 + draw.integers(-3, 14, (20, 20, 3)), 0, 255).astype(np.uint8)
+    for name, area, palette in (("around", around, colours), ("a small area", around[:6, :7], colours), ("between two", between, pairs), ("between two, small", between[:5, :5], pairs),
+                                ("one colour", around, colours[:1]), ("one colour, small", around[:6, :7], colours[:1]), ("one colour twice", between, [pairs[0], pairs[0]])):
+        for limit in (0, 5, 12, 16):
+            yield "near", f"{name} {limit}", {"pixels": area, "colours": palette, "limit": limit}, near(area, palette, limit)
+            yield "snapped", f"{name} {limit}", {"pixels": area, "colours": palette, "limit": limit}, snapped(area, palette, limit)
+
+
+def cases() -> Iterator[Case]:
+    for some in (_grey, _halving, _doubles, _smooth, _matching, _numbers, _colours):
+        yield from some()
