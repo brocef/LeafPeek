@@ -19,8 +19,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use files::Files;
 pub use crate::db::{Answer, Trouble};
+use files::Files;
 pub use opening::{Closed, OpenError};
 pub use reading::{CheckedListing, Item, Listing, Noticed, OwnRow, SoldPiece};
 
