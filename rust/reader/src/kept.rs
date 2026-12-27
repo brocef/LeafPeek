@@ -98,13 +98,7 @@ impl Kept {
 /// The answer of `work`, from the memory when it was asked exactly this before. `step` names the step, and `most` is how many of its answers are
 /// kept. `key` writes down everything that `work` depends on, but for whether the picture is a browser's and whose letters it has, which are added
 /// here. `work` must use nothing else, above all not `context.whole`. A fault is not remembered.
-pub fn answer<T: Clone + 'static>(
-    context: &Context,
-    step: &'static str,
-    most: usize,
-    key: impl FnOnce(&mut Key),
-    work: impl FnOnce() -> Result<T, Fault>,
-) -> Result<T, Fault> {
+pub fn answer<T: Clone + 'static>(context: &Context, step: &'static str, most: usize, key: impl FnOnce(&mut Key), work: impl FnOnce() -> Result<T, Fault>) -> Result<T, Fault> {
     let Some(kept) = context.kept else { return work() };
     let mut its = Key(Vec::new());
     its.number(usize::from(context.browser)).number(context.letters as usize);
