@@ -47,6 +47,11 @@ impl ValueDefinition {
     pub const fn new(name: &'static str) -> Self {
         Self { name, identity: false, frequent: false, announced: true, is_unusual: |_, _| false, resolve: |old, held, later| same_or_back(old, held, later) }
     }
+
+    /// One whose changes are no events: only helpers and snapshots see it.
+    pub const fn quiet(name: &'static str) -> Self {
+        Self { announced: false, ..Self::new(name) }
+    }
 }
 
 /// Values from one picture that must agree, and that are accepted together. When they do not agree, none of them is taken. Follows
