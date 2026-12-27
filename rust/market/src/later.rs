@@ -145,7 +145,7 @@ impl Question {
 
 /// Whether a row cannot be the piece it was then: another item or price, for sale after it was sold, or two hovers that read other numbers. A slot not seen or
 /// not read says nothing.
-fn changed(then: Option<&Shown>, now: Option<&Shown>) -> bool {
+pub(crate) fn changed(then: Option<&Shown>, now: Option<&Shown>) -> bool {
     let (Some(then), Some(now)) = (then, now) else { return false };
     let (Some((was, was_sold)), Some((is, is_sold))) = (&then.what, &now.what) else { return false };
     if was != is || (*was_sold && !is_sold) {
@@ -183,7 +183,7 @@ impl Table {
 }
 
 /// For each slot now the slots it can come from.
-type Origins = BTreeMap<i64, BTreeSet<i64>>;
+pub(crate) type Origins = BTreeMap<i64, BTreeSet<i64>>;
 
 fn last_of<T>(slots: &BTreeMap<i64, T>) -> i64 {
     slots.last_key_value().map_or(0, |(slot, _)| *slot)
@@ -192,7 +192,7 @@ fn last_of<T>(slots: &BTreeMap<i64, T>) -> i64 {
 /// The fewest changes between two lists, and for each slot now the slots it can come from in a way with so few (`NEW`: put up since). None when they are more
 /// than `most`. A row taken out, which moves those below it up, is a change, and so is each of `changed`; a sale and a row put up after the last one are none.
 /// `total`: the last slot now, or None while the list's end was not seen.
-fn ways(before: &BTreeMap<i64, &Shown>, now: &BTreeMap<i64, &Shown>, total: Option<i64>, most: i64) -> Option<(i64, Origins)> {
+pub(crate) fn ways(before: &BTreeMap<i64, &Shown>, now: &BTreeMap<i64, &Shown>, total: Option<i64>, most: i64) -> Option<(i64, Origins)> {
     let length = last_of(before);
     let end = total.filter(|total| *total != 0).unwrap_or_else(|| last_of(now).max(length));
     let cost = |then: i64, slot: i64| i64::from(changed(before.get(&then).copied(), now.get(&slot).copied()));
@@ -300,7 +300,7 @@ fn first_page(earlier: &Slots, now: &Slots, total: Option<i64>) -> Origins {
 ///
 /// `pages`: how many the shop has now, as far as known. The number is the fewest that fit the bar's places seen, so it can be too low, and then every number
 /// past the first page is. Where that visit counted with another one, a row past the first page can be any other (`first_page`).
-fn origins(earlier: &Earlier, now: &Slots, total: Option<i64>, pages: Option<i64>) -> Option<Origins> {
+pub(crate) fn origins(earlier: &Earlier, now: &Slots, total: Option<i64>, pages: Option<i64>) -> Option<Origins> {
     if earlier.pages.is_some_and(|counted| counted != 1 && Some(counted) != pages && (pages.is_some() || counted == NOT_STORED)) {
         return Some(first_page(&earlier.slots, now, total));
     }

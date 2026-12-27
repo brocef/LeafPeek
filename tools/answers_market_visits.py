@@ -95,6 +95,14 @@ def earlier(one: Any) -> dict[str, Any]:
             "listings": sorted([*kind, times] for kind, times in one.listings.items()), "ended": names(one.ended), "sold": names(one.sold), "pages": one.pages, "gives": one.gives}
 
 
+def slots(them: Mapping[int, Any]) -> list:
+    return [[slot, *shown(its)] for slot, its in sorted(them.items())]
+
+
+def from_(found: Mapping[int, Any] | None) -> Any:
+    return None if found is None else [[slot, sorted(then)] for slot, then in sorted(found.items())]
+
+
 def place(one: Any) -> Any:
     return None if one is None else [*one.kind, one.count, one.sold, one.whole]
 
@@ -253,7 +261,14 @@ FUNCTIONS: dict[str, tuple[Any, dict[str, Any], Any]] = {  # where it is, the fo
     "compare": (visits, {"previous": lambda them: None if them is None else counted(them), "now": counted},
                 lambda found: [sales(found[0]), [[*one, each] for one, each in found[1].items()]]),
 }
-ARGUMENTS_LEFT_OUT = {"several": (), "maybe": frozenset(), "kind": None}
+FUNCTIONS |= {
+    "changed": (later, {"then": lambda one: one and shown(one), "now": lambda one: one and shown(one)}, bool),
+    "ways": (later, {"before": slots, "now": slots, "total": as_it_is, "most": as_it_is}, lambda found: None if found is None else [found[0], from_(found[1])]),
+    "origins": (later, {"earlier": earlier, "now": slots, "total": as_it_is, "pages": as_it_is}, from_),
+    "taken_over": (later, {"earlier": lambda them: [earlier(one) for one in them], "now": slots, "total": as_it_is, "own": names, "pages": as_it_is},
+                   lambda found: [[slot, check(one)] for slot, one in sorted(found.items())]),
+}
+ARGUMENTS_LEFT_OUT = {"pages": None, "several": (), "maybe": frozenset(), "kind": None}
 
 
 class Heard:
