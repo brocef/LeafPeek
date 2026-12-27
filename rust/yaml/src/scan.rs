@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use crate::error::{Error, Kind, Mark};
-use crate::python::quoted;
+use python::json::repr_text as quoted;
 
 /// Ends of lines, as YAML 1.1 has them.
 pub const BREAKS: &str = "\r\n\u{85}\u{2028}\u{2029}";
