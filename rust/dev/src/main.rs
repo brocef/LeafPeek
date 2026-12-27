@@ -155,6 +155,7 @@ fn run() -> Result<bool, String> {
             [python, plugins, folder] => drive::serve(python, plugins, folder).map(|()| true),
             _ => Err(format!("drive needs a Python, the plugins and a folder\n\n{HELP}")),
         },
+        "showable" => showable::compare(one_file()?, pictures()?, given.show, given.first),
         "time" => time::list(one_file()?, pictures()?, given.rounds.unwrap_or(5)).map(|()| true),
         "answer" => answers::serve(std::io::stdin().lock(), std::io::stdout().lock()).map(|()| true),
         "unpack" => pictures::unpack(&book::names(one_file()?)?, pictures()?, given.to.as_deref().ok_or("unpack needs --to, the folder to write to")?).map(|()| true),
