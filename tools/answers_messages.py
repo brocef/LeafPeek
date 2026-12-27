@@ -39,8 +39,8 @@ from leafpeek.tables import items  # noqa: E402
 BOOK = answers.BOOKS / "messages.jsonl"
 TESTS = ("test_gain_messages", "test_gain_checks", "test_gain_digits", "test_gain_lit_letters", "test_gain_second_try", "test_browser_gains", "test_gains", "test_gains_names",
          "test_minimap", "test_minimap_bottom", "test_minimap_browser", "test_names_font")
-OF_EACH = 3  # cases taken from one test with one kind of answer
-ROOM = 5000  # the most characters that the picture of a case taken from a test may need
+OF_EACH = 2  # cases taken from one test with one kind of answer
+ROOM = 12_000  # the most characters that the picture of a case taken from a test may need
 NEWEST = PITCH * (LINES - 1)  # the first row of the newest line
 Arguments = dict[str, Any]
 Case = tuple[str, str, Arguments]  # the case's name or its test, the function, and its arguments
@@ -199,21 +199,33 @@ def asked_by_tests() -> list[Case]:
 
 # The book.
 
-def line(case: str, function: str, arguments: Arguments) -> str:
+def answered(one: Case) -> tuple[Case, Any]:
+    return one, ASKED[one[1]](**one[2])
+
+
+def all_answered(cases: Iterable[Case]) -> Iterator[tuple[Case, Any]]:
+    """Each case with Python's answer, in their order, worked out side by side."""
+    from concurrent.futures import ProcessPoolExecutor
+
+    with ProcessPoolExecutor(4) as workers:
+        yield from workers.map(answered, cases, chunksize=32)
+
+
+def line(case: str, function: str, arguments: Arguments, answer: Any) -> str:
     shown = {name: packed(value) if isinstance(value, np.ndarray) else answers.written(value) for name, value in arguments.items()}
-    return answers.line({"function": function, "case": case, "arguments": shown, "answer": answers.written(ASKED[function](**arguments))})
+    return answers.line({"function": function, "case": case, "arguments": shown, "answer": answers.written(answer)})
 
 
-def chosen(cases: Iterable[Case]) -> Iterator[Case]:
+def chosen(cases: Iterable[Case]) -> Iterator[tuple[Case, Any]]:
     """OF_EACH cases of each test with each kind of answer, such as read and not read."""
     taken: Counter[tuple[Any, ...]] = Counter()
-    for test, function, arguments in cases:
-        answer = ASKED[function](**arguments)
+    for one, answer in all_answered(cases):
+        test, function, arguments = one
         kind = (answer[0] is None, answer[1]) if function == "gain_line" else answer["map"]["reason"] if function == "minimap" else answer in (None, False)
         place, pixels = (test, function, kind, arguments.get("browser")), arguments.get("pixels")
         if taken[place] < OF_EACH and (pixels is None or len(json.dumps(packed(pixels))) <= ROOM):
             taken[place] += 1
-            yield test, function, arguments
+            yield one, answer
 
 
 def more() -> Iterator[Case]:
@@ -507,27 +519,13 @@ def whole_pictures() -> Iterator[Case]:
 
 def book() -> Iterator[str]:
     yield answers.head("functions")
-    yield from (line(*one) for one in more())
-    yield from (line(*one) for one in whole_pictures())
-    yield from (line(*one) for one in chosen(asked_by_tests()))
-    yield from (line(*odd(seed)) for seed in ODD)
+    for cases in (map(answered, more()), map(answered, whole_pictures()), chosen(asked_by_tests()), map(answered, map(odd, ODD))):
+        yield from (line(*one, answer) for one, answer in cases)
 
 
-def every() -> Iterator[str]:
+def every(cases: Iterable[Case]) -> Iterator[str]:
     yield answers.head("functions")
-    yield from (line(*one) for one in asked_by_tests())
-
-
-def _odd_line(seed: int) -> str:
-    return line(*odd(seed))
-
-
-def odd_ones(count: int) -> Iterator[str]:
-    from concurrent.futures import ProcessPoolExecutor
-
-    yield answers.head("functions")
-    with ProcessPoolExecutor(4) as workers:
-        yield from workers.map(_odd_line, range(count), chunksize=64)
+    yield from (line(*one, answer) for one, answer in all_answered(cases))
 
 
 def check() -> bool:
@@ -577,7 +575,7 @@ def main() -> int:
     elif given.what in ("all", "odd"):
         if given.file is None:
             asked.error(f"{given.what} needs a file to write to")
-        print(f"{given.what}: {answers.write(given.file, every() if given.what == 'all' else odd_ones(given.count))} answers")
+        print(f"{given.what}: {answers.write(given.file, every(asked_by_tests() if given.what == 'all' else map(odd, range(given.count))))} answers")
     elif given.what == "kept":
         kept()
     else:
