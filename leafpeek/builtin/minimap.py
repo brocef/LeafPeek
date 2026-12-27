@@ -56,6 +56,9 @@ ICON = (19, 56)  # rows the map's icon takes, left of the full title
 # wreath, which has white pixels there. Right of the frame no icon has any. A dark cover can pass for the frame, whatever this number is:
 # then too both lines must begin where the game puts them after it, and no street ends with another, so none of the street can be hidden.
 ICON_EDGE = 20
+# A map without an icon, such as Hidden Street's Marr's Forest: the ink begins 11 columns right of the panel's white left border, and nothing is
+# drawn before it (two of the owner's own captures, 2026-12-26). `NO_ICON` leaves it 6 columns, as an icon does.
+NO_ICON, BARE = 5, 8  # columns from the border to `left`, and the bare ones asked for after the border's darker column
 RIGHT = 38  # the title box ends this many columns right of the button's left
 FIRST = range(5, 9)  # a full title's line begins this many columns after `left`, 2 right of the icon (6 or 7 in every recording)
 SHADOW = 3  # columns right of a full title's letters that its shadow can take
@@ -101,6 +104,9 @@ N_BAR = (Ink((BAR,) * 3, 3, 24), Ink((136,) * 3, 3, 110), Ink((255,) * 3, 6, 40)
 # does the panel take some of another colour.
 N_PANEL, N_PANEL_EDGE = Ink((204, 187, 153), 3, 5), Ink((204, 187, 153), 3, 24)
 EMPTY_BAR = 1  # how far an empty pixel of the bar may be off, in every channel
+# The panel's left border on a map without an icon: a browser mixes the scene's colour into the white column, but leaves both columns' brightness
+# (the white one's at least 239, the darker one's within 3 of its own, its colours at most 21 off, in 96 pictures as Chrome sends them).
+N_DARKER = Ink((153, 119, 85), 5, 28)
 N_DARK = 24  # the icon's frame is darker than this
 N_INK = (215.2, 219.8)  # brighter is ink, darker is not; between them are soft edges that can be either
 SURE = 2 / 3  # the least part of a letter's ink that must be ink for certain (0.78 or more in every title measured)
@@ -369,15 +375,41 @@ def title_font() -> TitleFont:
     return TitleFont.parse(overlaid("minimap"))
 
 
-def _title_left(area: np.ndarray, y: int, dark: np.ndarray) -> int | None:
-    """Where the full title's lines are measured from: 2 columns right of the icon's dark frame; None when the frame is not there."""
-    edges = np.flatnonzero(dark.sum(axis=0) >= ICON_EDGE)
-    return int(edges[-1]) + 2 if y + ICON[1] <= area.shape[0] and len(edges) else None
+def _title_left(area: np.ndarray, x: int, y: int, dark: np.ndarray) -> int | None:
+    """Where the full title's lines are measured from: 2 columns right of the icon's dark frame, or as far left of the ink on a map without an
+    icon; None when neither place is certain."""
+    if y + ICON[1] > area.shape[0]:
+        return None
+    edges, border = np.flatnonzero(dark.sum(axis=0) >= ICON_EDGE), _bare_border(area, x, y)
+    if border is not None and not (len(edges) and edges[-1] > border):  # what is dark left of the panel is the scene
+        return border + NO_ICON
+    return int(edges[-1]) + 2 if len(edges) else None
+
+
+def _bare_border(area: np.ndarray, x: int, y: int) -> int | None:
+    """The column of the panel's white left border on a map without an icon: the border, a darker column, and then the bare panel up to where the
+    title begins, whole in every row an icon would take. None where that is not so: beside an icon only 4 columns are bare."""
+    part = area[y + ICON[0]:y + ICON[1] - 1, :x]  # the last row has the light line under the title
+    if from_browser():
+        white, darker = (brightness(part) > N_INK[1]).all(axis=0), (in_inks(part, (N_DARKER,)) == N_DARKER.colour).all(axis=(0, 2))
+    else:
+        white, darker = ((part == FRAME_COLOURS[c]).all(axis=(0, 2)) for c in "we")
+    for border in np.flatnonzero(white[:-1] & darker[1:])[::-1]:
+        bare = part[:, border + 2:border + 2 + BARE]
+        if bare.shape[1] < BARE:
+            continue
+        if from_browser():
+            one = (in_inks(bare, (N_PANEL_EDGE,)) == N_PANEL_EDGE.colour).all()
+        else:
+            one = (bare == bare[0, 0]).all()
+        if one:
+            return int(border)
+    return None
 
 
 def title_lines(area: np.ndarray, x: int, y: int) -> tuple[np.ndarray, np.ndarray] | None:
-    """The full title's two lines as on/off ink, or None when the map's icon is not where it should be, or something covers a line's end."""
-    left = _title_left(area, y, area[y + ICON[0]:y + ICON[1], :x].min(axis=2) < 30)
+    """The full title's two lines as on/off ink, or None when it is not certain where they begin (`_title_left`), or something covers a line's end."""
+    left = _title_left(area, x, y, area[y + ICON[0]:y + ICON[1], :x].min(axis=2) < 30)
     if left is None:
         return None
     title = area[y + LINES[0]:y + LINES[1] + LINE_ROWS, left:x + RIGHT].min(axis=2).astype(np.int16)
@@ -402,7 +434,7 @@ def title_lines(area: np.ndarray, x: int, y: int) -> tuple[np.ndarray, np.ndarra
 def near_title_lines(area: np.ndarray, x: int, y: int) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]] | None:
     """`title_lines` for a browser's picture: for each line, the pixels that are ink for certain, those that may be, and the bare panel's."""
     light = brightness(area)
-    left = _title_left(area, y, light[y + ICON[0]:y + ICON[1], :x] < N_DARK)
+    left = _title_left(area, x, y, light[y + ICON[0]:y + ICON[1], :x] < N_DARK)
     if left is None:
         return None
     lines = []

@@ -2182,6 +2182,10 @@ icon's rows are near black (25 until 2026-12-26). Most icons have 33 there, but 
 pixels on its edge and only 23, so the edge was taken a column too far left, and three white pixels of the wreath for a cover before
 the title. Both lines must begin 5 to 8 columns after that place, with only the panel before them. A dark box over the icon and the
 title's beginning can pass for the edge, but then the street must still be whole after it, since no street ends with another.
+A map without an icon, such as Marr's Forest, is known by the panel's left border (2026-12-26): a white column, a darker one, and then
+the bare panel for 8 columns in every row an icon would take, where beside an icon only 4 are bare. The ink begins 11 columns right of
+the white one, and the same rules hold after it. In a browser's picture the white column counts by its brightness, since the scene's
+colour mixes into it.
 
 **Gaps in the full title** (2026-12-19). Two letters of a word are never read when they are further apart than expected. Otherwise
 something that is not ink could hide a narrow letter and leave another map's name: "VII" read as "VI", since V and I are 1
