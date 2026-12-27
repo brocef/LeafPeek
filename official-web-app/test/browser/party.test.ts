@@ -75,7 +75,8 @@ const goTo = (page: Page, hash: string) => page.evaluate((to) => { location.hash
 const strip = (page: Page) => page.getByRole("region", { name: "Your party", exact: true });
 /** The members as Party Quester draws them on its page: each row as its cells. */
 const table = (page: Page) => page.getByRole("table").first().getByRole("row").evaluateAll((rows) => rows.map((row) => [...row.querySelectorAll("th, td")].map((cell) => (cell as HTMLElement).innerText.trim())));
-const seen = (page: Page) => expect.poll(() => table(page).catch(() => []), { timeout: LIMIT });
+/** A number comes after at most two questions, one of each page, so after up to 30 seconds and the time that both take. */
+const seen = (page: Page) => expect.poll(() => table(page).catch(() => []), { timeout: 2 * LIMIT });
 const members = async () => (await database.ask("select name from party_members order by joined_at")).map(({ name }) => name);
 
 /** Somebody new who reads the game, on Party Quester's page. */

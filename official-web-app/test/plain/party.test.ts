@@ -121,6 +121,14 @@ describe("what is sent", () => {
     expect(page.current()).toMatchObject({ code: "K7QM3XWD", party: { members: 1, open: true, maker: true, minutes: 90 }, doing: null });
   });
 
+  it("a number that was typed just before the press goes along, also before the next look at the game", async () => {
+    set({ numbers: [null, null, null] });
+    await start();
+    set({ numbers: read(7, { how: "typed" }) });
+    await page.make();
+    expect(JSON.parse(asked.at(-1)!.fields.counts!)[0]).toEqual({ item: DUST, count: 7, age: 0, how: "typed", at_least: false });
+  });
+
   it("joining sends the code beside them, in the body alone", async () => {
     await start();
     site = () => inParty;

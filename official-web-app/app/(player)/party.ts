@@ -169,6 +169,7 @@ export class PartySharing {
 
   async #enter(doing: "makes" | "joins", path: Path, fields: Record<string, string> | undefined): Promise<void> {
     if (this.#doing || !this.#reads) return;
+    this.#own = ownIn(this.#given.sharing.connection.current().view); // a number that was typed since the last look at the game goes along
     const name = readName(this.#name);
     this.#refused = fields === undefined ? "code" : name === undefined ? "name" : null;
     if (this.#refused) return this.#update();
