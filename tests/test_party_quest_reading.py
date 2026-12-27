@@ -162,7 +162,7 @@ def test_a_picture_that_another_item_was_seen_to_have_says_no_more_what_it_can_b
     seen = SeenItems(tmp_path)
     seen.picture(slots.fingerprint(shown(DUST)), None, "Iron Ore")
     seen.save()
-    assert json.loads((tmp_path / "seen.json").read_text())["pictures"][slots.fingerprint(shown(DUST))]["other"] == "Iron Ore"
+    assert json.loads((tmp_path / "seen.json").read_text(encoding="utf-8"))["pictures"][slots.fingerprint(shown(DUST))]["other"] == "Iron Ore"
     learned = LearnedPictures(tmp_path)
     learned.refresh()
     pixels, readings, areas = analysed(through_browser(put(bare(), 12, dust())), [inventory.EXTENSION], STARTS[0])

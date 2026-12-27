@@ -143,7 +143,7 @@ This is the way for whoever's game is not read, such as from a browser with the 
 |---|---|
 | Nothing confirmed, read or typed | `Open the Etc tab, point at your Glowing Dust and hold the mouse still` |
 | The description was moved from the game's right or bottom edge, so it does not say which slot is meant (`learning.py:82`; the box is 282 wide) | `Move the inventory away from the edge, then point again` |
-| The mouse named the item, and its number has not read since | `Glowing Dust: move the mouse off the inventory, so that its number can be read` |
+| The mouse named the item, and its number has not read since | `Glowing Dust: open the Etc tab with the mouse off the inventory, so that its number can be read` |
 | The number reads in the newest picture, however far apart pictures come (up to 3 seconds) | `Glowing Dust: 12` |
 | Covered, or not in sight | `Glowing Dust: 12`, in the tone for what is remembered, and `seen 40 s ago` |
 | The same for more than 60 seconds | also `Open the Etc tab to renew` |
@@ -230,11 +230,11 @@ Run against the code of today: 20 holds. 4 and 5 guard what holds. The others fa
   - **Dust and Pollen with the same number** are swapped.
   - **There and back:** the dust is dragged onto the Pollen, pointed at there, and dragged back before its number read there. Pictures can come in between, if the hand hides the Pollen's old place in each. The Pollen's number then shows until the player points again.
   - **On to a third place:** the dust is dragged onto Pollen in a slot that has not read since the tab was opened, and on from there before that slot has read. Its first reading then shows an empty slot, which says nothing of the Pollen.
-  - **Pollen that does not read though the mouse does not hide it,** as under another window, is swapped with the dust.
+  - **Pollen that does not read though the mouse does not hide it,** as under another window or under a description whose name does not read, is swapped with the dust.
 - **Two stacks that are never in sight together are not added.** The card then shows the one pointed at last.
 - **Whoever carries a look-alike points often:** after each opening of the inventory, and twice when it was opened with the mouse on the item.
 - **With the mouse left on a slot of the inventory** newly picked up dust does not show until the mouse is away. The number from before stays, with its age.
-- **A look-alike that stays covered,** as by another window, leaves "move the mouse off the inventory" standing, or the number from before. Uncovering it or typing the number helps.
+- **A look-alike that stays covered,** as by another window, leaves "open the Etc tab with the mouse off the inventory" standing, or the number from before. Uncovering it or typing the number helps.
 - **Two new kinds of items picked up between two looks** count as several changes at once, so the card asks again.
 - **Sorting among items that LeafPeek does not know goes unnoticed,** since one unknown item looks like the next. On the site most Etc items are unknown.
 - **With a look-alike right above or below,** the mouse has to be at the slot's lower edge, where only one slot lies under it.

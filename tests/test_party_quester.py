@@ -20,7 +20,7 @@ ASK = "Open the Etc tab, point at your Glowing Dust and hold the mouse still"
 AGAIN = "Not sure any more which is your Glowing Dust. Point at it again and hold the mouse still"
 SAME = "Another item looks the same. Point at it too"
 EDGE = "Move the inventory away from the edge, then point again"
-MOVE_OFF = "Glowing Dust: move the mouse off the inventory, so that its number can be read"
+MOVE_OFF = "Glowing Dust: open the Etc tab with the mouse off the inventory, so that its number can be read"
 COVERED, UNKNOWN = Slot(covered=True), Slot(covered=False)
 
 
@@ -184,6 +184,13 @@ def test_two_changed_places_under_the_hand_and_the_mouse_then_named_the_dust():
 def test_an_item_whose_number_was_never_read_asks_for_the_mouse_to_go():
     game = Game().look(s4=Slot(covered=True)).look(on=(4, D))
     assert game.lines() == [MOVE_OFF]
+    assert game.look(s4=dust(12)).lines() == ["Glowing Dust: 12"]
+
+
+def test_the_window_closed_with_the_mouse_still_on_the_item():
+    """The sentence says what helps then too: the tab has to be opened again."""
+    game = Game().look(s4=COVERED).look(on=(4, D), s4=COVERED, times=3).close(30)
+    assert game.lines() == [MOVE_OFF] and "open the Etc tab" in MOVE_OFF
     assert game.look(s4=dust(12)).lines() == ["Glowing Dust: 12"]
 
 

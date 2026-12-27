@@ -109,7 +109,7 @@ Then its number is read as long as the tab is open. With the inventory closed, t
 
 - **"Move the inventory away from the edge":** at the right or bottom edge the game moves the description, and it no longer says which item is meant.
 - **"Another item looks the same. Point at it too":** that one is not counted until you point at it.
-- **"Move the mouse off the inventory, so that its number can be read":** the number counts only while the hand and the description cover no slot, since a covered one could be the other half of a change of places. If it stays, another window covers an item that looks the same: move that window, or type the number.
+- **"Open the Etc tab with the mouse off the inventory, so that its number can be read":** the number counts only while the hand and the description cover no slot, since a covered one could be the other half of a change of places. If it stays, another window covers an item that looks the same: move that window, or type the number.
 - **The number stays as it was, with its age,** when you pick up more while the mouse is on a slot. It goes on once the mouse is away.
 - **"Not sure any more which is your …":** you sorted the tab, two such items may have changed places, or the item is gone. It also comes when you opened the tab with the mouse already on the item and another one looks the same. Point at it again.
 - **Two stacks** are added only when you have pointed at both and both are in sight together.

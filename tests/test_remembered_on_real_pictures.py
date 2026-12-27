@@ -94,6 +94,8 @@ def remembered(before: str | dict, after: str, key: str = "full key") -> tuple[l
 def test_each_crop_reads_as_on_windows(crop):
     found = reading(crop)
     expected = CROPS[crop]["reading"]
+    if "slots" in expected:  # they were read before a slot told what else it could be, and none of these items shares its picture
+        expected = {**expected, "slots": [{**slot, "could_be": []} for slot in expected["slots"]]}
     assert {n: found.get(n) for n in expected} == expected
     places = found["rows"] if "rows" in found else found["slots"]
     unread = [n for n, p in enumerate(places, 1) if p is None or ("empty" in p and not p["empty"] and not p["name"])]

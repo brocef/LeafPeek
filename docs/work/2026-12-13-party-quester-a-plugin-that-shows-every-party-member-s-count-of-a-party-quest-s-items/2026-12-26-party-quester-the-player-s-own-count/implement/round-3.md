@@ -55,3 +55,8 @@ Each finding was checked first. None was wrong.
 
 - **Coupon's and Pass's pictures** still wait for the owner.
 - **Five wrong numbers stay possible,** as the spec's risks say.
+
+## After the last review and the full run on the Mac
+
+- **The last review** found both wrong numbers gone, no protection lost, and one sentence that did not help once the inventory was closed. The card now says "open the Etc tab with the mouse off the inventory, so that its number can be read", with a test. The fifth risk now also names an item under a description whose name does not read.
+- **The full run at `dc4fac28`:** 19,493 passed, 12 failed, 259 skipped; timing 152 passed, 2 skipped. All 12 were in tests that did not know of this change: ten stored readings without the new, empty `could_be` (every other field was the same), one that expected each plugin to be on, and one file read that did not name its encoding. All are mended and pass.
