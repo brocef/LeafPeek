@@ -1,0 +1,5 @@
+tcw-version: 4.4.2
+title: 'Official web app: connect the overlay for the first time from the tab that
+  already shares the game, and keep the connection through a sign-in'
+stage: request
+priority: medium
