@@ -7,6 +7,7 @@ mod arrays;
 mod descriptions;
 mod inventory;
 mod player_shop;
+pub mod arrays;
 pub mod screens;
 mod tracker;
 
