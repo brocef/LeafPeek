@@ -22,6 +22,7 @@ pub mod scale;
 pub mod shop;
 pub mod shop_bar;
 pub mod shop_rows;
+pub mod showable;
 pub mod slots;
 pub mod status_bar;
 pub mod tables;
