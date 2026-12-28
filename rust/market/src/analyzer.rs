@@ -1,12 +1,13 @@
 //! The Market Analyzer itself: it takes in each state, records visits, and draws what stands beside a shop's rows. Follows
 //! `leafpeek/plugins/market_analyzer/main.py`, whose head tells what is drawn and why.
 //!
-//! `shop` draws the open shop, `checking` follows the hovers over it, and `labels` places the labels beside its rows.
+//! `shop` draws the open shop, `checking` follows the hovers over it, `labels` places the labels beside its rows, and `to_sell` says what stands beside the window "To sell".
 
 mod checking;
 mod known;
 mod labels;
 mod shop;
+mod to_sell;
 
 #[cfg(feature = "proof")]
 pub(crate) use labels::{deal_colour, wide};
@@ -168,6 +169,8 @@ pub struct Analyzer {
     clock: Rc<dyn Fn() -> f64>,
     store: Option<Rc<Store>>,
     visits: Visits,
+    /// The game's window "To sell", and which item it is for.
+    to_sell: to_sell::Window,
     /// The web page, once the store is open.
     page: Option<Page>,
     /// The world whose prices are shown (`know_world`), None while none is known.
@@ -238,6 +241,7 @@ impl Analyzer {
             clock,
             store: None,
             visits: Visits::default(),
+            to_sell: to_sell::Window::default(),
             page: None,
             world: None,
             waiting: Vec::new(),
@@ -597,6 +601,7 @@ impl Analyzer {
     /// The panel's rows and the labels beside a shop's rows, those that a display can hide in their groups. A setting that is missing takes its default. What is
     /// wrong is said last and stands first: the database can refuse any read of the drawing.
     fn rows(&mut self, state: &State, settings: &Object) -> Result<Vec<Drawn<Action>>, Failure> {
+        self.to_sell.take(state);
         let Some(store) = self.store.clone() else { return Ok(Vec::new()) };
         let limits = self.thresholds(settings);
         let days = setting(settings, "lookback_days", DAYS);
@@ -607,7 +612,8 @@ impl Analyzer {
         }
         let counted = asked(store.counts().map(Some), None).map_err(failed)?;
         self.know_world(&store, state).map_err(failed)?;
-        let shown = self.shop(&store, state, days, limits)?;
+        let mut shown = self.shop(&store, state, days, limits)?;
+        shown.extend(self.beside_the_window(&store, state, days).map_err(failed)?);
         let unread = store.unread();
         if unread != self.logged {
             self.log.push(match &unread {

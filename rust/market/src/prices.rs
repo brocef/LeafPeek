@@ -672,6 +672,36 @@ pub struct Beside {
     pub read: bool,
 }
 
+/// The sold and the listed value in words, each with its age, where it has one, and without.
+fn told(values: &Values, now: Option<f64>) -> ((String, String), (String, String)) {
+    let one = |what: What, value: &Option<MarketValue>| {
+        let said = format!("{} {}", what.word(), value.as_ref().map_or_else(|| UNKNOWN.to_owned(), |value| brief(value.price)));
+        let aged = value.as_ref().and_then(|value| with_age(said.clone(), value, now).into_iter().next());
+        (aged.unwrap_or_else(|| said.clone()), said)
+    };
+    (one(What::Sold, &values.sold), one(What::Listed, &values.listed))
+}
+
+/// "market sold 130, listed 150", the fullest first. `unit`: " each", or nothing.
+fn both_words(values: &Values, now: Option<f64>, unit: &str) -> Vec<String> {
+    let ((old_buyers, buyers), (old_sellers, sellers)) = told(values, now);
+    let mut both = Vec::new();
+    if (&old_buyers, &old_sellers) != (&buyers, &sellers) {
+        both.push(format!("market {old_buyers}, {old_sellers}"));
+    }
+    both.push(format!("market {buyers}, {sellers}{unit}"));
+    both
+}
+
+/// What to say of the market where the item stands in no row: both values, or the few prices there are, or that nothing is known, the fullest first.
+pub fn market_words(values: &Values, few: &FewPrices, now: Option<f64>, each: bool) -> Vec<String> {
+    if values.sold.is_some() || values.listed.is_some() {
+        return both_words(values, now, if each { " each" } else { "" });
+    }
+    let some = few.sold.as_ref().or(few.listed.as_ref()).map(|few| few_words(few, brief, "-"));
+    vec![some.unwrap_or_else(|| format!("market {UNKNOWN}"))]
+}
+
 /// What to say of a row's recorded value and the item's market values, `UNKNOWN` for one that is not known. Another player's shop has the sold one alone
 /// (`GroupPrices::beside`); in the player's own both have a line. Where only one value has room, it is the sold one, which the percent compares with, or the listed
 /// one where no sold one is known. The recorded value gives way first, since the row itself shows its price, and then the word "market". Beside a sold row that
@@ -695,17 +725,8 @@ pub fn value_words(row: Beside, values: &Values, few: &FewPrices) -> Words {
     if !row.own {
         return only([with_age(format!("{recorded}, market {said}"), value, row.now), one].concat());
     }
-    let told = |what: What, value: &Option<MarketValue>| {
-        let said = format!("{} {}", what.word(), value.as_ref().map_or_else(|| UNKNOWN.to_owned(), |value| brief(value.price)));
-        let aged = value.as_ref().and_then(|value| with_age(said.clone(), value, row.now).into_iter().next());
-        (aged.unwrap_or_else(|| said.clone()), said)
-    };
-    let ((old_buyers, buyers), (old_sellers, sellers)) = (told(What::Sold, &values.sold), told(What::Listed, &values.listed));
-    let mut both = Vec::new();
-    if (&old_buyers, &old_sellers) != (&buyers, &sellers) {
-        both.push(format!("market {old_buyers}, {old_sellers}"));
-    }
-    both.push(format!("market {buyers}, {sellers}{unit}"));
+    let ((_, buyers), (_, sellers)) = told(values, row.now);
+    let mut both = both_words(values, row.now, unit);
     if !row.sold {
         both.push(format!("{buyers}, {sellers}{unit}"));
     }

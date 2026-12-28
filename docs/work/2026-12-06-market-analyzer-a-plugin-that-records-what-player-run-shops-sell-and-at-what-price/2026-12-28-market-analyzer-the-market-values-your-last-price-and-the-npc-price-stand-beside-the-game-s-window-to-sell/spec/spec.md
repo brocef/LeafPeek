@@ -35,24 +35,24 @@ Above the window, dark on white, as beside a row:
 Lupin Doll
 market sold 130, listed 150
 yours 124, 3d ago
-NPC 60
+NPC 100
 ```
 
 - **The item's name comes first,** so that the player sees which item LeafPeek takes it for.
 - **The market values** have the words that stand beside a row of the own shop, with their age where there is room. Where neither is known: `market -`.
 - **`yours`** is the last price the player asked, in the words used beside other players' rows. It is from the shop before this one, since a shop being stocked has no record yet. Where the shop is open already, or nothing says that it is being stocked, the line is left out.
-- **`NPC`** has the words of its own item: `NPC 60`, or `NPC 1,500+` for throwing stars.
+- **`NPC`** has the words of its own item: `NPC 100`, or `NPC 1,500+` for throwing stars.
 - **What is not known has no line,** but for `market -`. With no line below the name, nothing is shown.
 - **A name that different items share,** such as Leaf, has no market values and no `yours`, as beside a row, since they can be the other item's. The NPC price stands there where all items of the name have the same.
 
-**Bundles.** With the box on, all prices say "each": `market sold 130, listed 150 each`, `yours 124 each`, `NPC 60 each`. With the box off, or where that does not read, they do not. Equipment and throwing stars never say it, though their box is always on: there one piece, or one stack, is sold.
+**Bundles.** With the box on, all prices say "each": `market sold 130, listed 150 each`, `yours 124 each`, `NPC 100 each`. With the box off, or where that does not read, they do not. Equipment and throwing stars never say it, though their box is always on: there one piece, or one stack, is sold.
 
 **Equipment that can be scrolled** has the prices of its price group, as beside a row, and no line `yours`, as there:
 
 ```
 Bazlud (+7): 71 attack, 0 left
 2 shops sold 320K-410K
-NPC 10,500
+NPC 11,500
 ```
 
 If the item is certain and its stats did not read, only the name and the NPC price stand there.
@@ -164,7 +164,7 @@ The Market Analyzer goes from picture to picture.
 1. The three recordings, played through the released reader and the rule: at every picture 6 of 6 openings are known, at every second picture at least 11 of 12, and nothing is wrong at any rate, with one picture missed, or with any one stretch missed.
 2. `dragged_item` agrees with `resources/facts.jsonl` in each of the 436 pictures.
 3. Each of the seventeen made sequences names its item, or none, as written there. So do sequences with a Red and an Orange Potion side by side, dragged with and without the hand seen on the slot.
-4. An item with NPC price 60, sold value 130, listed value 150 and a last own price of 124 three days ago gives the four lines above, in this order, above the window.
+4. An item with NPC price 100, sold value 130, listed value 150 and a last own price of 124 three days ago gives the four lines above, in this order, above the window.
 5. The same with the box on: every price says "each". A throwing star and a piece of equipment do not. Where the box does not read, nothing says it.
 6. A piece with a price group, a group with too few sales and one whose stats did not read give the lines of the spec. None has `yours`. Leaf has neither market values nor `yours`. In an open shop, and where no shop reads, nothing has `yours`.
 7. With "Values" hidden only the name and `yours` are left. With "Own prices" hidden `yours` is gone and the rest stays. With both hidden there is nothing.
