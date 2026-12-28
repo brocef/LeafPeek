@@ -109,7 +109,7 @@ Asked: all that ask `pointer.search`. `functions.jsonl`, f:hands has the limits 
 - **The cape's picture beside a count** (`known_plain`): in a browser's picture, and outside its columns, the answer is the same with it and without it.
 - **As Chrome sends a picture** (`as_sent`): rows and columns made round the picture that are cut off again.
 - **The rows below the window** in which the inventory's reader looks for the hand (0): f:dragged has them with other numbers.
-- **Asked for by other parts**: `lies_on` in `pointer.rs` is asked for by the descriptions, whose book notices every fault in it. Of the inks (`in_inks` in `colours.rs`) it notices all but one, that an ink which must be redder also fits a pixel as blue as it is red: unit `an_ink_that_must_be_redder_does_not_fit_a_pixel_as_blue_as_it_is_red`. `restored` and `restored_by_rows` are asked for by a player's shop: tests-player-shop.md.
+- **Asked for by other parts**: `lies_on` in `pointer.rs` is asked for by the descriptions, whose book notices every fault in it. Of the inks (`in_inks` in `colours.rs`) it notices all but one, that an ink which must be redder also fits a pixel as blue as it is red: unit `an_ink_that_must_be_redder_does_not_fit_a_pixel_as_blue_as_it_is_red`. `restored` and `restored_by_rows` are asked for by a player's shop, whose book notices all eight faults in their rules.
 
 `SOLID_COMPARED` (40) is held by f:cooled_alike and f:engine_learner with 39 and 40 pixels. No kept picture comes near it (under a band from any row, fewer than 34 or more than 46 of its pixels are compared), but an item learned in play can.
 
