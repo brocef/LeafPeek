@@ -8,7 +8,7 @@ type Given = { worker: Record<string, (...given: number[]) => unknown>; env: Rec
 
 let given: Given, room: string, answers: (text: string) => string | Uint8Array, well: number, buffer: ArrayBuffer;
 const ROOM = 16, ANSWER = 5000, TOP = 900;
-let stack: { value: number };
+let stack: { value: number }, freed: number;
 const put = (what: string | Uint8Array, at = ANSWER) => {
   const bytes = typeof what === "string" ? new TextEncoder().encode(what) : what;
   new Uint8Array(buffer, at, bytes.length).set(bytes);
@@ -18,7 +18,7 @@ const put = (what: string | Uint8Array, at = ANSWER) => {
 beforeEach(() => {
   buffer = new ArrayBuffer(10_000);
   stack = { value: TOP };
-  well = 1;
+  [well, freed] = [1, 0];
   answers = () => "";
   let length = 0;
   const call: Asked = () => {
@@ -36,7 +36,7 @@ beforeEach(() => {
     exports = {
       memory: { get buffer() { return buffer; } },
       __stack_pointer: stack, page_room: (bytes: number) => ((length = bytes), ROOM), page_answer: () => ANSWER, page_went_well: () => well, page_format: () => 1,
-      page_call: call, page_picture: call, page_files: call, page_file: call, page_put_back: call,
+      page_call: call, page_picture: call, page_files: call, page_file: call, page_put_back: call, page_free_spare: () => void (freed += 1),
     };
     constructor(_: unknown, imports: Given) { given = imports; }
   } });
@@ -75,9 +75,30 @@ test.each([["it says where", "a/b.rs:1:2", "LeafPeek broke at a/b.rs:1:2."], ["i
     expect(again).toThrow(Broke);
     expect(again).toThrow(reason);
   }
-  expect([asked, stack.value]).toEqual([1, TOP]);
+  expect([asked, stack.value, freed]).toEqual([1, TOP, 1]); // and what was held back for its files is there for them
   answers = () => '[{"path": "a", "size": 1, "changed": 2.0}]';
   expect(running.walk()).toEqual([{ path: "a", size: 1, changed: 2 }]);
+});
+
+test.each([["walk", (running: Running) => running.walk()], ["readFile", (running: Running) => running.readFile("a")], ["writeFile", (running: Running) => running.writeFile("a", new Uint8Array(1))]] as const)(
+  "a break in %s is one of the program, and its files can be asked for once more", (_, asks) => {
+    const running = made();
+    answers = () => { throw new Error("unreachable"); };
+    expect(() => asks(running)).toThrow(Broke);
+    answers = () => "[]";
+    expect(() => running.call("step")).toThrow("LeafPeek broke (unreachable).");
+    expect(running.walk()).toEqual([]);
+    expect(freed).toBe(1);
+  });
+
+test("a file that is not there is no break", () => {
+  const running = made();
+  answers = () => "no such file";
+  well = 0;
+  expect(() => running.readFile("a")).toThrow("no such file");
+  well = 1;
+  answers = () => "goes on";
+  expect(running.call("step")).toBe("goes on");
 });
 
 test("a file's bytes are a copy, and a written one goes with its path before it", () => {

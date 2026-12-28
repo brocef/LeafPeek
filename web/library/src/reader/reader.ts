@@ -196,7 +196,8 @@ export class BrowserReader {
   }
 
   /** Ends the share and LeafPeek, whose plugins save, then makes a last save, and ends the reader. Settled with null once everything is safe, else with the reason why not: the reader is then still
-   * there with what is not saved, and `finish()` tries once more. It has no limit of time. A page that will not wait calls `end()`. */
+   * there with what is not saved, and `finish()` tries once more.
+   * `BROKE_AT_ITS_END` is such a reason too, a sentence for the player: LeafPeek broke while it closed, all else is saved, and another tab can go on. The next `finish()` is settled with null. It has no limit of time. A page that will not wait calls `end()`. */
   finish(): Promise<string | null> {
     if (!this.runs()) return Promise.resolve(NOT_RUNNING);
     if (!this.pending) {
