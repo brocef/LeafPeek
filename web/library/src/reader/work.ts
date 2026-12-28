@@ -1,5 +1,5 @@
 // LeafPeek's reader as a worker of a page, whatever it is written in: what python.ts or rust.ts loads. It loads from the folder that the worker's file lies in, and nothing from anywhere else.
-import { Broke } from "./broke.js";
+import { Broke, BROKE_AT_ITS_END } from "./broke.js";
 import { cover } from "./covering.js";
 import { Hold } from "./hold.js";
 import { type Folder, Keeping, OPENING } from "./keeping.js";
@@ -84,6 +84,7 @@ async function load(checking: boolean, keep?: string, waits = false): Promise<[C
     keeping = new Keeping(new Pair(copiesOf(keep), { marked: isMarked }), loaded.folder, loaded.format, (told) => tell({ type: "keeping", ...told }));
     await keeping.load();
   }
+  anew = loaded.anew;
   return [coreOf(loaded.make(checking)), loaded.anew && {
     rescue() {
       loaded.anew!();
@@ -97,9 +98,16 @@ async function load(checking: boolean, keep?: string, waits = false): Promise<[C
   }];
 }
 
-/** The last save. Whoever asks for it while one is under way gets that one: two at a time would mix. */
+let anew: Program["anew"];
+
+/** The last save. Whoever asks for it while one is under way gets that one: two at a time would mix. When the program breaks over it, another one with its files takes its place, and it is tried once more. */
 function saved(keeping: Keeping): Promise<string | null> {
-  return (saving ??= keeping.last().finally(() => (saving = null)));
+  return (saving ??= keeping.last().catch((error: unknown) => {
+    if (!(error instanceof Broke) || !anew) throw error;
+    console.error(error);
+    anew();
+    return keeping.last();
+  }).finally(() => (saving = null)));
 }
 let saving: Promise<string | null> | null = null;
 
@@ -107,7 +115,7 @@ let saving: Promise<string | null> | null = null;
 async function finish(): Promise<void> {
   if (finishing) return;
   finishing = true;
-  const why = await lastSave().catch(String);
+  const why = await lastSave().catch((error: Error) => error.message);
   finishing = false;
   tell({ type: "finished", why });
   if (why === null) self.close(); // a reader that still loads holds the lock until its worker has ended, and a page that sleeps would not end it
@@ -116,16 +124,20 @@ let finishing = false;
 
 /** What is not saved yet is saved. A reader that still loads has nothing. When it fails, the lock stays, and the next call tries that again. */
 async function lastSave(): Promise<string | null> {
-  const ran = reading.finish() || ended;
-  if (!ran || !keeping) return null;
+  const end = reading.finish();
+  brokeAtItsEnd ||= end === "broke";
+  if ((end === "did not run" && !ended) || !keeping) return null;
   ended = true;
   const why = await saved(keeping);
   if (why !== null) return why;
+  const tells = brokeAtItsEnd && keeping.on;
+  brokeAtItsEnd = false;
   keeping.close();
-  hold!.free();
-  return null;
+  hold!.free(); // also then: another tab can go on with what is saved
+  return tells ? BROKE_AT_ITS_END : null;
 }
 let ended = false;
+let brokeAtItsEnd = false; // and the page has not been told
 
 function coreOf(reader: Called): Core {
   const steps = (text: string): Step => JSON.parse(text);

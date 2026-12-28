@@ -87,8 +87,11 @@ pub fn python(around: &Around) -> PathBuf {
     found.unwrap_or_else(|| PathBuf::from(name))
 }
 
+/// What `host` gives.
+pub type Made<I> = (Arc<Host>, Arc<Reader<I>>, Option<Hold>);
+
 /// The host, and the engine that it reads with. The third holds the host's folder, and is kept until nothing is written there any more.
-pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, wants: Wants<I>) -> Result<(Arc<Host>, Arc<Reader<I>>, Option<Hold>), Ended> {
+pub fn host<I: FrameInput + 'static>(around: &Around, logs: &Arc<CoreLogs>, wants: Wants<I>) -> Result<Made<I>, Ended> {
     let held = around.hold(&wants.folder)?; // before anything is written there
 
     let log: Log = logs.clone();

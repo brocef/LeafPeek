@@ -1,0 +1,112 @@
+// The browser gives the real program no more memory, for tests/test_rust_reader_after_a_fault.py: at each of many limits it works on until it breaks, and then its files are asked for.
+//     node full.mjs <what to do, as JSON> <where the answer goes>
+// Nothing in the program is made for it: only the number in the file that says how much memory it may have at most is another one.
+import { readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+const { wasm, library, picture, files, rooms, windows, steps } = JSON.parse(readFileSync(process.argv[2], "utf-8"));
+const { programOf } = await import(pathToFileURL(`${library}/reader/rust.js`));
+for (const how of ["log", "warn", "error"]) console[how] = () => undefined;
+let now;
+performance.now = () => now;
+Date.now = () => 1_798_400_000_000 + now;
+
+/** A whole number as WebAssembly writes it: what it is and where it ends, and the other way. */
+function read(bytes, at) {
+  for (let value = 0, unit = 1; ; unit *= 128) {
+    const byte = bytes[at++];
+    value += (byte & 127) * unit;
+    if (byte < 128) return [value, at];
+  }
+}
+const written = (value) => (value < 128 ? [value] : [(value & 127) | 128, ...written(Math.floor(value / 128))]);
+
+/** Gives the program with so many pages of 64 KB more than it begins with, and not one above that. */
+function limited(bytes) {
+  for (let at = 8; at < bytes.length;) {
+    const [size, inside] = read(bytes, at + 1);
+    if (bytes[at] === 5) { // the section on memory: how many there are, whether a most is named, the least, and the most
+      const [least] = read(bytes, inside + 2);
+      return (more) => {
+        const said = [1, 1, ...written(least), ...written(least + more)];
+        return WebAssembly.compile(Buffer.concat([bytes.subarray(0, at), Buffer.from([5, ...written(said.length), ...said]), bytes.subarray(inside + size)]));
+      };
+    }
+    at = inside + size;
+  }
+  throw new Error("the program has no memory");
+}
+const withPages = limited(readFileSync(wasm)), frame = new Uint8ClampedArray(readFileSync(picture.file));
+
+function begun(module) {
+  now = 1000;
+  const program = programOf(module);
+  for (const [path, size] of files) program.folder.write(path, new Uint8Array(size).fill(65));
+  const reader = program.make(false);
+  reader.step();
+  reader.shared_from("Google Chrome 159 on MacIntel", "window");
+  return { program, reader };
+}
+/** What `work` throws: "" for nothing. */
+const thrown = (work) => {
+  try {
+    work();
+  } catch (error) {
+    return `${error.constructor.name}: ${error.message}`;
+  }
+  return "";
+};
+const settings = (days) => JSON.stringify({ type: "setting", owner: "market_analyzer", name: "lookback_days", value: days });
+const STEPS = {
+  picture: (reader) => reader.picture(frame, picture.width, picture.height),
+  setting: (reader) => { reader.send(settings(21)); reader.handle(); },
+  click: (reader) => { reader.send(JSON.stringify({ type: "click", plugin: "progression_tracker", id: "Start session" })); reader.handle(); },
+  walk: (_, program) => program.folder.walk(),
+};
+/** What became of the files after a fault: all are read, and a new program goes on with them. */
+function after(program) {
+  let count = 0;
+  return { lost: thrown(() => { for (const { path } of program.folder.walk()) { program.folder.read(path); count += 1; } }), count, anew: thrown(() => { program.anew(); program.make(false).step(); }) };
+}
+
+const told = { windows: [], full: [] };
+// The window grows, and each larger picture needs more.
+for (const pages of windows) {
+  const module = await withPages(pages);
+  let made;
+  if (thrown(() => { made = begun(module); })) continue; // too little to begin with
+  const { program, reader } = made;
+  let fault = "", at = "";
+  for (const [width, height] of [[1280, 720], [1600, 900], [2560, 1440], [3840, 2160]]) {
+    at = `${width}x${height}`;
+    if ((fault = thrown(() => reader.picture(new Uint8ClampedArray(4 * width * height).fill(90), width, height)))) break;
+  }
+  told.windows.push({ pages, at, fault, ...(fault && after(program)) });
+}
+// Files fill the memory, all but a little, and then something is done. The larger ones come first, so that the holes between them are filled too.
+const FILLS = [1_000_000, 100_000, 10_000, 1000, 100];
+for (const pages of rooms) {
+  const module = await withPages(pages);
+  /** LeafPeek with so many more files of each size, or null when it broke over them. */
+  function filled(counts) {
+    const made = begun(module);
+    const broke = thrown(() => counts.forEach((count, n) => { for (let one = 0; one < count; one += 1) made.program.folder.write(`logs/${n}-${one}`, new Uint8Array(FILLS[n])); }));
+    return broke ? null : made;
+  }
+  const most = [];
+  for (const _ of FILLS) {
+    let count = 0;
+    for (let step = 64; step >= 1; step /= 2) if (filled([...most, count + step])) count += step;
+    most.push(count);
+  }
+  for (const step of steps) {
+    for (const [n, size] of FILLS.entries()) {
+      for (let fewer = n === FILLS.length - 1 ? 0 : 1; fewer <= Math.min(most[n], 12); fewer += 1) {
+        const made = filled([...most.slice(0, n), most[n] - fewer]);
+        const fault = thrown(() => { for (let time = 0; time < 3; time += 1) { now += 1000; STEPS[step](made.reader, made.program); } });
+        told.full.push({ pages, step, spare: fewer * size, fault, ...(fault && after(made.program)) });
+      }
+    }
+  }
+}
+writeFileSync(process.argv[3], JSON.stringify(told));

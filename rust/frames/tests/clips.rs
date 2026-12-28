@@ -12,8 +12,9 @@ use std::time::{Duration, Instant};
 use common::{Gate, Seconds, World, locked, seen};
 use engine::inputs::{FrameInput, Stopped};
 use engine::{Look, Observation};
-use files::Files;
+use files::{Files, Memory};
 use leafpeek_frames::clips::{Clips, Places};
+use leafpeek_frames::cutting::{Purpose, cut};
 use leafpeek_frames::keeping::Keeper;
 use leafpeek_frames::recording::read_entries;
 use leafpeek_frames::replay::observations;
@@ -456,13 +457,14 @@ fn what_a_display_shows_of_a_failure_has_no_home_folder() -> Result<(), String> 
     clips.capture_from_overlay();
     clips.save("item", false);
     clips.capture_to(Path::new("/data/tasks/t-1"), "", Arc::new(move |_, text| locked(&heard).push_str(text)));
-    clips.close();
+    clips.settle();
     let (told, captured) = (locked(&told).clone(), clips.captured().0);
     world.files.when(|_, what, _| if what == "make" { refused() } else { Ok(()) });
     let not_begun = clips.capture_to(Path::new("/data/tasks/t-2"), "", Arc::new(|_, _| ()));
     for text in [clips.failed(), captured, told, not_begun] {
         assert!(text.contains(" could not be written: ") && text.contains("'~/") && !text.contains("/data"), "{text}");
     }
+    clips.close();
     Ok(())
 }
 
@@ -493,6 +495,20 @@ fn a_disk_that_is_too_slow_costs_pictures_and_the_recording_and_the_log_say_so()
         entries(&world).iter().map(|entry| entry.get("text").and_then(Json::text).map_or_else(|| entry.get("t").map(Json::repr).unwrap_or_default(), str::to_owned)).collect();
     let gap = "3 pictures were left out from here to 9.0 seconds, because the disk was too slow; the game itself went on";
     assert_eq!(told, ["0.0", "1.0", "2.0", "3.0", "4.0", "5.0", "6.0", gap, "10.0", "11.0"]);
+    // A part has seconds of its own, and so has a part of the part
+    let part = |of: &str, name: &str, start: f64| -> Result<Vec<(f64, String)>, String> {
+        let (of, to) = (Path::new("/data/recordings").join(of), Path::new("/data/recordings").join(name));
+        cut(&*world.files, &of, &to, (start, 60.0), Purpose { category: "", notes: "" }).map_err(|why| why.to_string())?;
+        let notes = read_entries(&*world.files, &to).skip(1).filter_map(Result::ok).filter(|entry| entry.get("type").and_then(Json::text) == Some("note"));
+        Ok(notes.map(|note| (note.get("t").and_then(Json::number).unwrap_or(-1.0), note.get("text").and_then(Json::text).unwrap_or_default().to_owned())).collect())
+    };
+    let begins = |to: &str| format!("this part begins in a gap: pictures were left out up to {to} seconds, because the disk was too slow; the game itself went on");
+    assert_eq!(part("auto-item-20261201-201530", "before", 5.5)?, [(1.5, gap.replace("9.0", "3.5"))]);
+    assert_eq!(part("auto-item-20261201-201530", "within", 8.0)?, [(0.0, begins("1.0"))]);
+    assert_eq!(part("before", "again", 2.0)?, [(0.0, begins("1.5"))]);
+    assert_eq!(part("within", "same", 0.0)?, [(0.0, begins("1.0"))]);
+    assert_eq!(part("within", "later", 0.5)?, [(0.0, begins("0.5"))]);
+    assert_eq!(part("within", "behind", 1.5)?, []);
     let times: Vec<_> = observations(world.files.clone(), Path::new(FIRST)).map(|seen| seen.map(|seen| seen.time)).collect::<Result<_, _>>()?;
     assert_eq!(times, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 10.0, 11.0], "it can still be played");
     assert_eq!(world.said(), ["Info: the recording auto-item-20261201-201530 was saved"]);
@@ -526,5 +542,118 @@ fn moments_one_after_the_other_share_the_room_while_the_disk_stands_still() -> R
     // limit they are ten
     let others = pictures("two") + pictures("three");
     assert!((2..=4).contains(&others), "{others}");
+    Ok(())
+}
+
+/// The Development plugin asks for a recording just while LeafPeek ends: nobody would end it any more.
+#[test]
+fn nothing_begins_once_leafpeek_ends() -> Result<(), String> {
+    let world = World::new();
+    let clips = Arc::new(clips(&world, 1000));
+    run(&clips, 3)?;
+    clips.close();
+    let ending = "LeafPeek is ending, so nothing more is recorded";
+    assert_eq!(clips.record_to(Path::new("/data/tasks/t-1"), "", 60.0, Arc::new(|_, _| ())), ending);
+    assert_eq!(clips.capture_to(Path::new("/data/tasks/t-2"), "", Arc::new(|_, _| ())), ending);
+    clips.capture_from_overlay();
+    assert_eq!(clips.captured().0, ending);
+    clips.save("item", false);
+    clips.save("run", true);
+    assert_eq!(clips.saving(), "");
+    ends(&clips)?;
+    assert_eq!((world.names("/data/recordings"), world.names("/data/tasks")), (vec![], vec![]));
+    Ok(())
+}
+
+/// The engine that would close its input broke down, so nobody has said that the recording ends.
+#[test]
+fn whoever_waits_for_a_recording_that_nobody_ended_ends_it() -> Result<(), String> {
+    let world = World::new();
+    let clips = Arc::new(clips(&world, 1000));
+    run(&clips, 2)?;
+    clips.save("item", true);
+    ends(&clips)?;
+    assert_eq!(entries(&world).len(), 2);
+    Ok(())
+}
+
+/// `wait_until_written` comes back. The minute is no pause: a test with a fault would never end without it.
+fn ends(clips: &Arc<Clips>) -> Result<(), String> {
+    let (clips, (tell, hear)) = (clips.clone(), std::sync::mpsc::channel());
+    std::thread::spawn(move || {
+        clips.wait_until_written();
+        _ = tell.send(());
+    });
+    hear.recv_timeout(Duration::from_secs(60)).map_err(|_| "it waits for ever".to_owned())
+}
+
+/// What each entry is: its second, or the text of a note.
+fn told(world: &World) -> Vec<String> {
+    let text = |entry: &Json| entry.get("text").and_then(Json::text).map(str::to_owned);
+    entries(world).iter().map(|entry| text(entry).unwrap_or_else(|| entry.get("t").map(Json::repr).unwrap_or_default())).collect()
+}
+
+#[test]
+fn refused_pictures_are_left_out_of_what_the_player_records_and_it_goes_on() -> Result<(), String> {
+    let world = World::new();
+    let clips = clips(&world, 1000);
+    world.files.when(|files, what, path| {
+        if ![3, 4, 6].iter().any(|&number| is_picture(what, path, number)) {
+            return Ok(());
+        }
+        files.write(path, b"half a pict")?;
+        refused()
+    });
+    run(&clips, 1)?;
+    clips.save("item", true);
+    run(&clips, 6)?;
+    clips.close();
+    let gap = |pictures: &str, to: &str| format!("{pictures} left out from here to {to} seconds, because writing was refused (Permission denied); the game itself went on");
+    assert_eq!(told(&world), ["0.0", "1.0", &gap("2 pictures were", "3.0"), "4.0", &gap("1 picture was", "5.0"), "6.0"]);
+    assert_eq!(world.names(&format!("{FIRST}/frames")), ["000001.png", "000002.png", "000005.png", "000007.png"], "no half picture is left");
+    assert_eq!(clips.failed(), "");
+    let line = "Warning: a picture could not be written into the recording auto-item-20261201-201530 (Permission denied): it is left out, the recording goes on, and it says where pictures are missing";
+    assert_eq!(world.said(), [line, "Info: the recording auto-item-20261201-201530 was saved"]);
+    let times: Vec<_> = observations(world.files.clone(), Path::new(FIRST)).map(|seen| seen.map(|seen| seen.time)).collect::<Result<_, _>>()?;
+    assert_eq!(times, [0.0, 1.0, 4.0, 6.0], "it can still be played");
+    Ok(())
+}
+
+#[test]
+fn what_the_player_records_ends_when_its_folder_is_gone_the_disk_is_full_or_every_picture_is_refused() -> Result<(), String> {
+    type Refuses = fn(&Memory, usize) -> io::Result<()>;
+    let gone: Refuses = |files, picture| {
+        if picture < 3 {
+            return Ok(());
+        }
+        files.remove_all(Path::new("/data/recordings"))?;
+        Err(io::ErrorKind::NotFound.into())
+    };
+    let full: Refuses = |_, picture| if picture < 3 { Ok(()) } else { Err(io::Error::new(io::ErrorKind::StorageFull, "the disk is full")) };
+    let always: Refuses = |_, picture| if picture < 3 { Ok(()) } else { refused() };
+    for (name, refuses, tried) in [("gone", gone, 3), ("full", full, 3), ("always", always, 2 + 20)] {
+        let world = World::new();
+        let clips = clips(&world, 1000);
+        let count = AtomicUsize::new(0);
+        world.files.when(move |files, what, path| {
+            let is_picture = what == "write" && path.extension().is_some_and(|ending| ending == "png");
+            if is_picture { refuses(files, count.fetch_add(1, Ordering::SeqCst) + 1) } else { Ok(()) }
+        });
+        run(&clips, 1)?;
+        clips.save("item", true);
+        for _ in 0..40 {
+            run(&clips, 1)?;
+            clips.settle();
+        }
+        assert!(clips.failed().starts_with("auto-item-20261201-201530 could not be written: "), "{name}: {}", clips.failed());
+        assert_eq!(clips.saving(), "", "{name}");
+        let pictures = locked(&world.files.done).iter().filter(|done| done.starts_with("write ") && done.ends_with(".png")).count();
+        assert_eq!(pictures, tried, "{name}");
+        clips.close();
+        if name == "always" {
+            let gap = "20 pictures were left out from here to 21.0 seconds, because writing was refused (Permission denied); the game itself went on";
+            assert_eq!(told(&world), ["0.0", "1.0", gap]);
+        }
+    }
     Ok(())
 }

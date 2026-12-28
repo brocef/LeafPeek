@@ -87,8 +87,8 @@ fn it_records_everything_and_captures_what_the_page_asks_for() {
     assert_eq!(entries.matches(r#""type": "frame""#).count(), names(&recordings.join(&recording).join("frames")).len());
 }
 
-/// A disk that writes no picture before everything else of LeafPeek has stopped, its page last, so that they all wait to be written then. LeafPeek's engine waits
-/// ten seconds for them before that, as Python's does, and so does the test.
+/// A disk that writes no picture before everything else of LeafPeek has stopped, its page last, and Ctrl+C would end LeafPeek at once. LeafPeek's engine waits
+/// ten seconds for the pictures before that, as Python's does, and so does the test.
 #[derive(Debug, Default)]
 struct Held {
     /// The page's port.
@@ -104,8 +104,12 @@ impl StopRequests for Held {
         Ok(())
     }
 
-    /// LeafPeek asks for this once it is stopping.
     fn ignore(&self) -> io::Result<()> {
+        Ok(())
+    }
+
+    /// LeafPeek asks for this once it has waited for the disk for a moment after everything else.
+    fn leave(&self) -> io::Result<()> {
         *self.stopping.lock().unwrap() = true;
         self.told.notify_all();
         Ok(())
@@ -158,6 +162,7 @@ fn it_ends_only_when_every_recording_is_written() {
     when("no picture is recorded", || (disk.begun.load(Ordering::SeqCst) > 0).then_some(()));
     run.asked.store(true, Ordering::SeqCst);
     assert_eq!(run.ended.join().unwrap(), 0);
+    assert_eq!(*run.errors.lock().unwrap(), "LeafPeek is still writing recordings to the disk, and ends when that is done. Ctrl+C ends it now and cuts them off.\n");
     let written = disk.written.load(Ordering::SeqCst);
     assert!(written > 0 && disk.begun.load(Ordering::SeqCst) == written);
     let recordings = folder.0.join("recordings");

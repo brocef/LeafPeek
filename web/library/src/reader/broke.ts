@@ -15,3 +15,6 @@ export const RESTARTS = { most: 3, within: 300_000 };
 
 /** What the player is told for as long as a fault counts. */
 export const RESTARTED = "LeafPeek had a fault and has started again by itself: what it noted in the last seconds can be missing, and a session that was running has to be resumed.";
+
+/** What `finish()` answers once when LeafPeek broke while it closed: all that it had written is saved then. */
+export const BROKE_AT_ITS_END = "LeafPeek had a fault while it closed: what it noted in the last seconds can be missing. Everything before that is saved.";
