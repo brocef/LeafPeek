@@ -2,6 +2,7 @@
 
     python tools/answers_market_visits.py write            rust/books/market-visits.jsonl.gz: the runs of the tests, only as few as take every branch
     python tools/answers_market_visits.py write <file>     the same from a file that `all` wrote with --branches
+    python tools/answers_market_visits.py questions        only the lines of `questions`, which no test asks, are written into the book anew
     python tools/answers_market_visits.py check            plays the tests of that book again, and says whether Python still answers so; it writes nothing
     python tools/answers_market_visits.py all <file> [--most 20] [<pytest's words>]
                                                            the runs of these tests (without words, of all the plugin's tests), so many of each test
@@ -35,6 +36,7 @@ import sys
 import tempfile
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -45,7 +47,8 @@ from answers_market import MADE_UP  # noqa: E402
 
 from leafpeek.plugins.market_analyzer import checks as checks_module  # noqa: E402
 from leafpeek.plugins.market_analyzer import page as page_module  # noqa: E402
-from leafpeek.plugins.market_analyzer import groups, hovers, later, slot_sales, stocking, under_mouse, verdict, visits  # noqa: E402
+from leafpeek.plugins.market_analyzer import groups, hovers, later, slot_sales, sold, stocking, under_mouse, verdict, visits  # noqa: E402
+from leafpeek.plugins.market_analyzer import store as store_module  # noqa: E402
 from leafpeek.tables import equipment  # noqa: E402
 
 BOOK = ROOT / "rust/books/market-visits.jsonl.gz"
@@ -53,6 +56,7 @@ FORMAT = 1
 RECORDING, MOST = "LEAFPEEK_VISITS", "LEAFPEEK_VISITS_MOST"  # the folder where the tests' processes leave what they recorded, and how many runs of a test
 BRANCHES = "LEAFPEEK_VISITS_BRANCHES"  # set while the branches that each run takes are written down with it
 TIMES = 3
+PAGE_ROWS = checks_module.PAGE
 PLUGIN = str(ROOT / "leafpeek/plugins/market_analyzer")
 NAMED = ("seller", "title", "player", "character")  # the fields that hold what a person chose
 IN_THE_GAME = {piece.name for piece in equipment.every()}
@@ -236,6 +240,18 @@ def as_it_is(one: Any) -> Any:
     return one
 
 
+def seen_there(one: Any) -> dict[str, Any]:
+    """A `sold.Seen`. A piece is told by its place among the visit's checks."""
+    order = list(one.checks)
+    return {"sold": [[*priced, rows_] for priced, rows_ in one.sold.items()], "checks": [[piece_sold(piece), *stands] for piece, stands in one.checks.items()],
+            "last": one.last, "read": one.read, "certain": one.certain, "slots": [[slot, *priced, gone] for slot, (priced, gone) in sorted(one.slots.items())],
+            "places": [[order.index(piece), slot] for piece, slot in one.places.items()]}
+
+
+def piece_sold(one: Any) -> Any:
+    return one and [*one[0], *one[1:]]
+
+
 def record(one: Any) -> dict[str, Any]:
     return {"rows": counted(one.rows), "sight": sight(one.sight), "by_places": one.by_places}
 
@@ -274,6 +290,7 @@ FUNCTIONS |= {
     "taken_over": (later, {"earlier": lambda them: [earlier(one) for one in them], "now": slots, "total": as_it_is, "own": names, "pages": as_it_is},
                    lambda found: [[slot, check(one)] for slot, one in sorted(found.items())]),
 }
+MADE = ("pieces_sold", "dates")  # asked only by `questions`: what the tests ask of them stands in the store's book
 ARGUMENTS_LEFT_OUT = {"pages": None, "several": (), "maybe": frozenset(), "kind": None}
 
 
@@ -745,8 +762,120 @@ def questions() -> dict[str, list[str]]:
         same = min(len(before), len(now))  # it is asked only of two lists of one length
         given = {"before": before[:same], "now": now[:same], "several": several}
         lines.append(_line("rows_moved_up", given, visits.rows_moved_up(*given.values())))
+    lines += [*_pages(), *_pieces_sold(), *_dates(), *_loose_checks()]
     told = [json.dumps({**line, "test": "made"}, ensure_ascii=False, separators=(",", ":")) for line in lines]
     return {line: [line] for line in told}
+
+
+def _pages() -> Iterator[Line]:
+    """Two full pages, of which the later one is mostly the first as it can be some time later, with a row changed now and then."""
+    from answers_market import Chance
+
+    chance = Chance(2)
+
+    def some() -> visits.Row:
+        left = chance.below(4)
+        return visits.Row(chance.one(("Opal", "Garnet")), None, "Etc", chance.one((5, 7)), chance.one((1, 1, 10)), left, not left)
+
+    for _ in range(150):
+        then = [some() for _ in range(PAGE_ROWS + 1)]
+        gone = chance.below(PAGE_ROWS + 1)
+        now = [*then[:gone], *then[gone + 1:]][:PAGE_ROWS]
+        for _ in range(chance.below(3)):
+            at_ = chance.below(PAGE_ROWS)
+            one = now[at_] or some()
+            left = max(0, one.count + chance.one((-3, -2, -1, 1)))
+            now[at_] = chance.one((None, some(), replace(one, count=left, sold=not left), replace(one, count=left, sold=not left)))
+        given = {"now": tuple(now), "then": tuple(then[:PAGE_ROWS])}
+        yield _line("same_page", given, checks_module.same_page(*given.values()))
+
+
+def _pieces_sold() -> Iterator[Line]:
+    """An item's sold pieces in a few visits of one shop. The visits are made without a thought of what can follow what: any such list has one answer."""
+    from answers_market import Chance
+
+    chance, prices = Chance(3), ((500, 1), (700, 1))
+    pieces = [(priced, text, left, float(read)) for priced in prices for text, left in (("[]", 7), ("[]", 7), ('[["STR",1,0]]', 7), ("[]", 6)) for read in (1, 2)]
+    pieces = list(dict.fromkeys(pieces))
+
+    def seen() -> sold.Seen:
+        last = chance.one((0, 2, 4, 6, 6, 8, 12, 12, 14))
+        slots_ = {slot: (chance.one(prices), not chance.below(2)) for slot in range(1, last + 1) if not chance.below(3)}
+        rows_ = Counter(priced for priced, gone in slots_.values() if gone)
+        checks_ = {chance.one(pieces): (bool(chance.below(2)), not chance.below(6)) for _ in range(chance.below(4))}
+        places_ = {}
+        for one in checks_:
+            if last and chance.below(4):
+                places_[one] = slot = 1 + chance.below(min(last, 3))
+                slots_[slot] = one[0], checks_[one][0]
+        if not chance.below(4):
+            rows_[chance.one(prices)] += 1
+        return sold.Seen(dict(rows_), checks_, last, last - (not chance.below(5) and last > 0), bool(chance.below(4)), slots_, places_)
+
+    def lives() -> list[sold.Seen]:
+        """Alike pieces, each for sale in some visits and sold in later ones, on a page that no visit saw whole."""
+        its, visits_ = [(piece, chance.below(3), 1 + chance.below(3)) for piece in pieces[:2 + chance.below(3)]], []
+        for number in range(5):
+            checks_ = {piece: (number >= since + long, False) for piece, since, long in its if since <= number and chance.below(3)}
+            gone = sum(number >= since + long for _, since, long in its)
+            visits_.append(sold.Seen({prices[0]: gone} if gone and chance.below(3) else {}, checks_, 6, 5))
+        return visits_
+
+    for turn in range(500):
+        given = lives() if turn >= 400 else [seen() for _ in range(2 + chance.below(4))]
+        if chance.below(2):  # the same rows once more, as when nothing was moved
+            given.insert(chance.below(len(given)), chance.one(given))
+        found = [[number, *priced, piece_sold(piece), rows_] for number, priced, piece, rows_ in sold.sales(given)]
+        yield {"function": "pieces_sold", "arguments": {"visits": [seen_there(one) for one in given]}, "answer": found}
+
+
+def _dates() -> Iterator[Line]:
+    """Visits of a seller by a clock that was set now and then: when each began (`Dates.right`), and how many are of one shop."""
+    from answers_market import Chance
+
+    chance, day = Chance(4), 86400.0
+    for _ in range(150):
+        now, off, them = 100 * day, 0.0, []
+        for number in range(1, 3 + chance.below(6)):
+            now += chance.one((0.1, 0.5, 1, 7, 8)) * day
+            off = chance.one((off, off, 0.0, 30 * day, -30 * day, 3 * day))
+            began = now + off
+            now += 600
+            them.insert(0, (number, chance.one(("Made-up wares", "Made-up wares", "Made-up wares", None, "Other wares")), "Hidden Street", began, now + off))
+        now += chance.one((0.1, 1, 8)) * day
+        dates = store_module.Dates(them, now)
+        answer = [[dates.right(one[0], one[3]) for one in them], len(list(store_module.same_shop(them, "Made-up wares", None, now, dates)))]
+        yield {"function": "dates", "arguments": {"visits": them, "now": now}, "answer": answer}
+
+
+def _loose_checks() -> Iterator[Line]:
+    """Rows now, and earlier visits whose checks mostly have no slot."""
+    from answers_market import Chance
+
+    chance = Chance(5)
+    kinds = [(name, price, 1) for name in ("War Bow", "Blue Moon") for price in (5, 7)]
+
+    def held(kind: Any) -> Any:
+        strength = chance.below(3)
+        return checks_module.Check(*kind[:1], None, *kind[1:], (("STR", strength, 0),), 7, 0, None, None, float(chance.below(3)), not chance.below(3))
+
+    def sight_(most: int, hovered: bool) -> dict[int, Any]:
+        return {slot: later.Shown(what := (chance.one(kinds), not chance.below(3)), True, held(what[0]) if hovered and not chance.below(4) else None)
+                for slot in range(1, 1 + chance.below(most))}
+
+    for _ in range(150):
+        earlier_ = []
+        for _ in range(1 + chance.below(3)):
+            its = sight_(5, True)
+            loose = tuple(held(chance.one(kinds)) for _ in range(chance.below(4)))
+            if not chance.below(3):  # as before slots were stored: each row stood there once, and one was hovered twice
+                rows_ = chance.one(kinds)
+                earlier_.append(later.Earlier({}, (held(rows_), *loose[:1], held(rows_)), dict.fromkeys(kinds[:3], 1) | {rows_: 1}))
+                continue
+            earlier_.append(later.Earlier(its, loose, dict(Counter(one.what[0] for one in its.values())), pages=1, gives=bool(chance.below(6))))
+        now = sight_(4, False)
+        given = {"earlier": earlier_, "now": now, "total": chance.one((None, max(now, default=0))), "own": frozenset(), "pages": 1}
+        yield _line("taken_over", given, later.taken_over(*given.values()))
 
 
 def _line(name: str, given: Mapping[str, Any], answer: Any) -> Line:
@@ -783,6 +912,16 @@ def write(book: Path, recorded: Path | None = None) -> None:
     print(f"{len(keep)} runs and functions, {book.stat().st_size / 1000:.0f} kB")
 
 
+def add_questions() -> None:
+    """The book with the questions of `questions` as they are now, and its runs as they are."""
+    kept = {name: lines for name, lines in read().items() if json.loads(lines[0]).get("test") != "made"}
+    keep = sorted((kept | questions()).items())
+    head = json.dumps({"book": "market-visits", "format": FORMAT})
+    text = "".join(f"{line}\n" for line in [head, *(line for _, lines in keep for line in lines)])
+    BOOK.write_bytes(gzip.compress(text.encode(), 9, mtime=0))
+    print(f"{len(keep)} runs and functions, {BOOK.stat().st_size / 1000:.0f} kB")
+
+
 def read(book: Path = BOOK) -> dict[str, list[str]]:
     with gzip.open(book, "rt", encoding="utf-8") as lines:
         assert json.loads(next(lines)) == {"book": "market-visits", "format": FORMAT}
@@ -810,7 +949,7 @@ def differences(book: Mapping[str, list[str]], tests: list[str]) -> Iterator[str
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("do", choices=("write", "check", "all"))
+    parser.add_argument("do", choices=("write", "check", "all", "questions"))
     parser.add_argument("--most", type=int, default=20)
     parser.add_argument("--branches", action="store_true", help="with `all`: write down which branches each run takes, for `write`")
     given, words = parser.parse_known_args()
@@ -819,6 +958,9 @@ def main() -> int:
         return 0
     if given.do == "write":
         write(BOOK, Path(words[0]) if words else None)
+        return 0
+    if given.do == "questions":
+        add_questions()
         return 0
     book = read()
     found = list(differences(book, tests_of(book)))

@@ -14,6 +14,8 @@ use types::{FromJson, Json, Object};
 
 use crate::checks::{Check, Checks, Firm, Key, Known, Picture as Given, Sight as Shows, moves, same_page};
 use crate::counts::Counts;
+use crate::dates::{Dates, Visited, same_shop};
+use crate::field::Exact;
 use crate::groups::{self, Group};
 use crate::hovers::{self, Numbers, OnRows, Open, Places as Hovers, Sight as Box, Why};
 use crate::later::{self, Earlier, Name, Names, Shown};
@@ -22,6 +24,7 @@ use crate::pictures::{Change, Picture, Waiting, change, confirmed, news, rows_mo
 use crate::rows::{Look, Row, Sale};
 use crate::slot_sales::{Kind, Place, Sight, most_sold, sold_between};
 use crate::small::{Counted, Small};
+use crate::sold;
 use crate::spot::{Page, Spot};
 use crate::stocking::{self, Listed, Places};
 use crate::under_mouse::{self, At, Code, UnderMouse};
@@ -155,6 +158,32 @@ fn shown_in(of: &[Json]) -> Option<Shown> {
 fn slots(of: &Json) -> Option<BTreeMap<i64, Shown>> {
     let slot = |one: &Json| if let [slot, shown @ ..] = one.list()? { Some((slot.whole()?, shown_in(shown)?)) } else { None };
     of.list()?.iter().map(slot).collect()
+}
+
+/// What a visit saw of an item (`sold::Seen`). A place names its check by where it stands in the list.
+fn seen_there(of: &Json) -> Option<sold::Seen> {
+    let its = |name: &str| of.get(name)?.list();
+    let piece = |one: &Json| {
+        let [price, bundle, stats, left, read] = one.list()? else { return None };
+        Some(sold::Piece { priced: (price.whole()?, bundle.whole()?), stats: text_of(stats)?, left: left.whole()?, read: Exact(read.number()?) })
+    };
+    let sold = |one: &Json| if let [price, bundle, rows] = one.list()? { Some(((price.whole()?, bundle.whole()?), rows.whole()?)) } else { None };
+    let check = |one: &Json| {
+        let [its, sold, ended] = one.list()? else { return None };
+        Some((piece(its)?, sold::Stands { sold: sold.truth()?, ended: ended.truth()? }))
+    };
+    let slot = |one: &Json| if let [slot, price, bundle, sold] = one.list()? { Some((slot.whole()?, ((price.whole()?, bundle.whole()?), sold.truth()?))) } else { None };
+    let checks: Vec<(sold::Piece, sold::Stands)> = its("checks")?.iter().map(check).collect::<Option<_>>()?;
+    let place = |one: &Json| if let [which, slot] = one.list()? { Some((checks.get(usize::try_from(which.whole()?).ok()?)?.0.clone(), slot.whole()?)) } else { None };
+    Some(sold::Seen {
+        sold: its("sold")?.iter().map(sold).collect::<Option<_>>()?,
+        places: its("places")?.iter().map(place).collect::<Option<_>>()?,
+        slots: its("slots")?.iter().map(slot).collect::<Option<_>>()?,
+        checks: checks.into_iter().collect(),
+        last: of.get("last")?.whole()?,
+        read: of.get("read")?.whole()?,
+        certain: of.get("certain")?.truth()?,
+    })
 }
 
 fn earlier(of: &Json) -> Option<Earlier> {
@@ -960,6 +989,23 @@ pub fn answer(name: &str, given: &Json) -> Result<Json, Wrong> {
             let unsure: Vec<(String, f64)> = list(given, "unsure")?.iter().map(unsure).collect::<Option<_>>().ok_or("no items")?;
             let (sales, was) = compare(counted(field(given, "previous")?).as_ref(), &counted(field(given, "now")?).ok_or("no rows")?, &unsure);
             all([told_sales(&sales), all(was.iter().map(|((name, each), before)| all([name.clone().into(), (*each).into(), (*before).into()])))])
+        }
+        "pieces_sold" => {
+            let visits: Vec<sold::Seen> = list(given, "visits")?.iter().map(seen_there).collect::<Option<_>>().ok_or("no visits")?;
+            let told = |piece: sold::Piece| all([piece.priced.0.into(), piece.priced.1.into(), piece.stats.into(), piece.left.into(), piece.read.0.into()]);
+            let found = sold::sales(&visits).into_iter();
+            all(found.map(|one| all([whole(one.visit), one.priced.0.into(), one.priced.1.into(), one.piece.map_or(Json::Null, told), one.rows.into()])))
+        }
+        "dates" => {
+            let visit = |one: &Json| {
+                let [number, title, map, started, seen] = one.list()? else { return None };
+                Some(Visited { number: number.whole()?, title: text_of(title), map: text_of(map), started: started.number()?, seen: seen.number()? })
+            };
+            let visits: Vec<Visited> = list(given, "visits")?.iter().map(visit).collect::<Option<_>>().ok_or("no visits")?;
+            let now = number(given, "now")?;
+            let dates = Dates::new(&visits, now);
+            let right = visits.iter().map(|one| dates.right(one.number, one.started).into());
+            all([all(right), whole(same_shop(&visits, Some("Made-up wares"), None, now, &dates))])
         }
         _ => return Err(format!("the function {name} is not known")),
     })
