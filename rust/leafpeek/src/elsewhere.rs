@@ -30,6 +30,7 @@ use types::Json;
 
 use crate::arguments::Given;
 use crate::around::{Around, Done, Ended};
+use crate::events::general;
 use crate::program::VERSION;
 use crate::{making, ports};
 
@@ -182,13 +183,6 @@ impl<V: Views> Drawing<'_, V> {
     fn write(&self, level: Level, text: impl Into<String>) {
         self.logs.write(&Record::new(level, PART, text));
     }
-}
-
-/// A number as Python's `%g` writes it, for sizes and scales.
-fn general(number: f64) -> String {
-    let digits = if number == 0.0 { 0 } else { number.abs().log10().floor() as i64 };
-    let text = format!("{number:.*}", usize::try_from(5 - digits).unwrap_or(0));
-    if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_owned() } else { text }
 }
 
 impl<V: Views> Program for Drawing<'_, V> {
@@ -658,12 +652,5 @@ mod tests {
         assert!(page.ends_with("<script>location.replace(\"https://example.org/#/overlay/a\\u003c/script>\")</script>\n"), "{page}");
         join.drop();
         assert!(!files.exists(&folder.join("overlay-join.html")));
-    }
-
-    #[test]
-    fn sizes_are_written_as_python_writes_them() {
-        for (number, text) in [(2.0, "2"), (1.5, "1.5"), (1366.0, "1366"), (0.0, "0"), (1234.5678, "1234.57"), (1.25, "1.25")] {
-            assert_eq!(general(number), text);
-        }
     }
 }

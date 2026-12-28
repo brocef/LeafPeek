@@ -146,7 +146,8 @@ pub fn desktop(around: &Around, logs: &Arc<CoreLogs>) -> Desktop {
     }
 }
 
-fn seen_around(around: &Around, logs: &Arc<CoreLogs>) -> engine::seen::Around {
+/// What an engine is handed.
+pub fn seen_around(around: &Around, logs: &Arc<CoreLogs>) -> engine::seen::Around {
     let (shelf, pause, now) = (around.shelf.clone(), around.pause.clone(), around.now.clone());
     let read = move |path: &Path| {
         shelf.read(path, TRIES, &*pause).map_err(|problem| match problem {

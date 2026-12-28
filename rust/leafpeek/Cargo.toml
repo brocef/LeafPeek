@@ -15,6 +15,7 @@ workspace = true
 debugger.workspace = true
 engine.workspace = true
 files.workspace = true
+frames.workspace = true
 helpers.workspace = true
 host.workspace = true
 jiff.workspace = true
