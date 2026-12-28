@@ -13,9 +13,10 @@ use files::Memory;
 use leafpeek_engine::inputs::{FrameInput, Given, LocalCapture, MOST_WAITING, PushInput, Replay, Stopped};
 use leafpeek_engine::seen::Around;
 use leafpeek_engine::{Data, Engine, Event, GameWindow, Level, Log, Look, Observation, Options, Picture, png_files};
-use picture::{LetterSet, Pixels};
+use picture::{LetterSet, Pixels, View};
+use reader::panels::{AreaSpec, Context, Fault, NotFound, Panel, PanelPlace, Reader, Reasons};
 use system::{CaptureFailure, CaptureReason, Clock, Frame, FrameSource, Permissions, Platform, Rect, Size, WindowFinder};
-use types::Value;
+use types::{Fact, Reading, Unread, Value};
 
 type Done = Result<(), String>;
 
@@ -513,4 +514,68 @@ fn a_missing_permission_is_explained_at_the_start() -> Done {
     let frames = LocalCapture::new(platform, None, game.hands.clock());
     assert_eq!(engine(Arc::new(frames))?.start(), Err("LeafPeek may not take pictures yet".to_owned()));
     Ok(())
+}
+
+/// A panel in the corner of every picture, whose reader says more of unread parts than the panel declares.
+struct Corner;
+
+impl Panel for Corner {
+    fn name(&self) -> &'static str {
+        "corner"
+    }
+
+    fn locate(&self, _context: &Context) -> Result<PanelPlace, NotFound> {
+        Ok(PanelPlace { x: 0, y: 0 })
+    }
+
+    fn readers(&self) -> &'static [&'static dyn Reader] {
+        &[&Corner]
+    }
+
+    fn reasons(&self) -> Reasons {
+        Reasons { parts: &[("patch", &["dark"])], facts: &[("line", None)] }
+    }
+}
+
+impl Reader for Corner {
+    fn name(&self) -> &'static str {
+        "corner_reader"
+    }
+
+    fn area(&self) -> AreaSpec {
+        AreaSpec { x: 0, y: 0, width: 1, height: 1, cut: false }
+    }
+
+    fn produces(&self) -> &'static [&'static str] {
+        &["corner"]
+    }
+
+    fn read(&self, _area: View, _context: &Context) -> Result<Vec<Reading>, Fault> {
+        let said = |code, facts: &[(&'static str, Fact)]| Unread { part: "patch", code, facts: facts.to_vec(), place: None };
+        let unread = vec![said("bright", &[]), said("dark", &[("line", Fact::Word("Secretname"))]), said("dark", &[("line", Fact::Whole(1))])];
+        Ok(vec![Reading::none("unreadable").with_unread(unread)])
+    }
+}
+
+/// So a new reader cannot pass on a reason that nobody looked at. Follows `test_what_is_not_declared_is_left_out_and_loses_no_reading` of
+/// `tests/test_unread.py`.
+#[test]
+fn what_a_panel_does_not_declare_is_left_out_and_the_log_says_so_once() -> Done {
+    let lines = Lines::default();
+    let all = vec![Ok(picture(0.0, &bar(40)?)), Ok(picture(0.25, &bar(41)?))];
+    let engine = Engine::new(recorded(all), Options { panels: &[&Corner], ..Options::new(lines.around()) })?;
+    engine.start()?;
+    assert!(engine.wait(Some(PATIENCE.as_secs_f64())));
+    engine.stop();
+    let passed: Vec<_> = engine.state().now().looked.unread.iter().map(|one| (one.reader, one.code, one.facts.clone())).collect();
+    assert_eq!(passed, [("corner_reader", "dark", vec![("line", Fact::Whole(1))])]);
+    let told: Vec<_> = lines.all().into_iter().filter(|line| line.contains("does not declare")).collect();
+    assert!(matches!(told.as_slice(), [one] if one.contains("corner_reader") && !one.contains("Secretname")), "{told:?}");
+    Ok(())
+}
+
+#[test]
+fn what_each_panel_declares_are_plain_words() {
+    let faults: Vec<_> = reader::analysis::ALL.iter().filter_map(|panel| panel.reasons().fault()).collect();
+    assert!(faults.is_empty(), "{faults:?}");
 }

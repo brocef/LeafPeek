@@ -14,7 +14,7 @@ use types::{Reading, Unread, Value};
 
 use crate::kept;
 use crate::level_and_exp::{AtMost, LevelAndExp};
-use crate::panels::{AreaSpec, Context, Fault, GroupCheck, NotFound, Panel, PanelPlace, Reader, ValueDefinition};
+use crate::panels::{AreaSpec, Context, Fault, GroupCheck, NotFound, Panel, PanelPlace, Reader, Reasons, ValueDefinition};
 use crate::scale::Source;
 use crate::tables::templates;
 
@@ -608,6 +608,10 @@ impl Panel for StatusBar {
 
     fn checks(&self) -> &'static [&'static dyn GroupCheck] {
         &[&LevelAndExp, &AtMost(&["hp", "hp_max"]), &AtMost(&["mp", "mp_max"])]
+    }
+
+    fn reasons(&self) -> Reasons {
+        Reasons { parts: &[("bar", &[ANOTHER_SCALE])], facts: &[] }
     }
 
     /// The changes of `character_name` are the events.
