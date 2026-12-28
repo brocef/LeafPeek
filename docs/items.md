@@ -59,7 +59,7 @@ the picture that the count and the frame of the chosen item never cover. Beside 
 item's picture (32 × 32, named by its fingerprint), which the owner chose on 2026-12-06 so that browsers' pictures can be read: their
 colours are near the game's, never exact, so no fingerprint matches them, and a slot is named by the kept picture it is clearly nearest
 to instead. The pictures are cropped slots and show no players. Many still show the count that was on screen (at the inventory's
-height, or two rows higher when cut from a shop); tests that draw a count over one clear it first with `tests/kept_pictures.py`.
+height, or two rows higher when cut from a shop); tests that draw a count over one clear it first.
 101 of the 106 known items have one; the other five (Meba, Bronze Aroa Boots, Bazlud, Black Sneak Pants, Steel Fingerless Gloves)
 are named in a browser's pictures only where `leafpeek run` has learned them on the same computer, until a recording shows them.
 
@@ -101,8 +101,8 @@ picture, shipped or learned, but looks that much like one that has would be name
 keeps this rare.
 
 1. Record an NPC shop, with the tabs of your own side, and the inventory.
-2. `.venv/bin/python tools/learn_pictures.py RECORDING` adds every item whose name a shop row shows, keeps the picture of every item in the table that has none yet, and lists the inventory's pictures that are still unknown. A picture with the pointer's hand over it is never kept; an item seen only that way is printed as left out, and needs another recording. In a Git worktree it refuses when started this way, and prints the command to run instead (CONTRIBUTING.md, "Commands that rewrite LeafPeek's own files").
-3. Name those by eye from their descriptions in the recording (`examples/descriptions.py RECORDING`, of version 0.3, prints the names), and add them by hand. `~/LeafPeekData/items/seen.json` already has the names that were learned while playing. Leave out what is not certain, and scrolls for equipment ("Dagger Attack Scroll: …"), whose picture every scroll of the same tier shares (below). Then run the tool again, so that the pictures of the items added by hand are kept too.
+2. `cargo dev learn-pictures RECORDING` adds every item whose name a shop row shows, keeps the picture of every item in the table that has none yet, and lists the inventory's pictures that are still unknown. A picture with the pointer's hand over it is never kept; an item seen only that way is printed as left out, and needs another recording.
+3. Name those by eye from their descriptions in the recording (a description's first line is the item's name), and add them by hand. `~/LeafPeekData/items/seen.json` already has the names that were learned while playing. Leave out what is not certain, and scrolls for equipment ("Dagger Attack Scroll: …"), whose picture every scroll of the same tier shares (below). Then run the tool again, so that the pictures of the items added by hand are kept too.
 
 ## The pictures of the scroll tiers
 
