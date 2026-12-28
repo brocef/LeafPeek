@@ -4,6 +4,7 @@
 //! `shop` draws the open shop, `checking` follows the hovers over it, and `labels` places the labels beside its rows.
 
 mod checking;
+mod known;
 mod labels;
 mod shop;
 
@@ -220,6 +221,8 @@ pub struct Analyzer {
     placed: Vec<Shared>,
     /// Lines for the plugin's log.
     log: Vec<String>,
+    /// Whether the own shop shows what an NPC shop pays: always, but in the comparison with version 0.3, which did not know it.
+    npc_prices: bool,
 }
 
 impl fmt::Debug for Analyzer {
@@ -263,7 +266,15 @@ impl Analyzer {
             notice: String::new(),
             placed: Vec::new(),
             log: Vec::new(),
+            npc_prices: true,
         }
+    }
+
+    /// As version 0.3 was: nothing is said of what an NPC shop pays, nor of the market value of an item that is on no row.
+    #[cfg(feature = "proof")]
+    #[must_use]
+    pub fn without_npc_prices(self) -> Self {
+        Self { npc_prices: false, ..self }
     }
 
     fn now(&self) -> f64 {

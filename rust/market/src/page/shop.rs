@@ -9,6 +9,7 @@ use super::{CARD, Cell, OPEN_NOW, Page, Place, Row, Section, Table, TableRow, Va
 use crate::checks::Check;
 use crate::db::Answer;
 use crate::field::Field;
+use crate::npc::NpcPrice;
 use crate::prices::{self, EQUIPMENT_DAYS, Few, FewPrices, MarketValue};
 use crate::rows::Row as InShop;
 use crate::stacks::whole_stack;
@@ -81,6 +82,8 @@ pub struct ShopRow {
     pub sold: Option<MarketValue>,
     /// None in another player's shop.
     pub listed: Option<MarketValue>,
+    /// What an NPC shop pays for one, where that is told and known.
+    pub npc: Option<NpcPrice>,
     pub few: FewPrices,
     /// Why there is no value.
     pub why: Why,
@@ -102,6 +105,8 @@ pub struct Shop {
     pub seller: Option<String>,
     pub title: String,
     pub own: bool,
+    /// Whether it is told what an NPC shop pays: in the own shop.
+    pub npc_prices: bool,
     /// How far the prices look back.
     pub days: i64,
     /// None for a row of which nothing is known.
@@ -119,6 +124,11 @@ impl Shop {
     fn known(&self) -> impl Iterator<Item = &ShopRow> {
         self.rows.iter().flatten()
     }
+}
+
+/// What an NPC shop pays: a price as the others of the page, or a text for the one with a plus.
+fn npc_cell(price: NpcPrice) -> Cell {
+    if price.stack { Cell::text(price.figure()) } else { Cell::price(f64::from(price.mesos)) }
 }
 
 /// Whose the open shop is, and so many letters of its title.
@@ -197,6 +207,7 @@ impl Page {
         let unnamed = shop.seller.is_none();
         let both = shop.own; // another player's shop shows nothing of what shops ask
         let mut columns = vec!["Item", "Deal", if unnamed { "Price" } else { "Recorded" }];
+        columns.extend(shop.npc_prices.then_some("NPC"));
         columns.extend(if both { &["Market, sold", "Market, listed"][..] } else { &["Market value"] });
         let (mut rows, mut details) = (Vec::new(), Vec::new());
         for one in &shop.rows {
@@ -214,6 +225,10 @@ impl Page {
         below.extend(unnamed.then(|| NoShop::SellerNotRead.said().to_owned()));
         below.extend(verdict.filter(|verdict| !verdict.is_empty()).map(str::to_owned));
         below.push(self.below_the_shop(shop)?);
+        if shop.npc_prices {
+            let stacks = shop.known().any(|one| one.npc.is_some_and(|price| price.stack));
+            below.push(format!("NPC: what an NPC shop pays you for one.{}", if stacks { " “+”: more with each star in the stack." } else { "" }));
+        }
         let title = shop.seller.as_ref().map_or_else(|| OPEN_NOW.to_owned(), |seller| whose(shop, seller, TITLE));
         let table = Table::new(columns.into_iter().map(str::to_owned).collect(), rows).empty("No row of this shop is read.");
         let lines = below.iter().map(|line| neutral(words(line, VERDICT)).into());
@@ -267,6 +282,7 @@ impl Page {
         }
         let deal: Value = if row.sold { sold().into() } else { deals.chip(percent(row.each(), one.sold.as_ref().map(|sold| sold.price)), plain) };
         let mut cells: Vec<Value> = vec![name.into(), deal, price.into()];
+        cells.extend(shop.npc_prices.then(|| one.npc.map_or_else(|| NONE.into(), |price| npc_cell(price).into())));
         cells.extend(values.into_iter().map(Value::from));
         let none = if shop.seller.is_none() { NONE_YET } else { NONE_CHECKED }; // a hover is not kept where the seller is not known
         self.row(format!("shop {shown} {}", words(&row.name, NAME)), &row.name, cells, Opened { deals, plain, place, none })

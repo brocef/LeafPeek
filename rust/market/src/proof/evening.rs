@@ -151,7 +151,17 @@ fn on_file(database: Option<&Json>, refuses: Option<&str>, now: Rc<dyn Fn() -> f
 }
 
 impl Evening {
+    /// As version 0.3 played it, without what an NPC shop pays.
     pub fn new(line: &Json) -> Result<Self, String> {
+        Self::played(line, Analyzer::without_npc_prices)
+    }
+
+    /// As LeafPeek is now, with what an NPC shop pays.
+    pub fn with_npc_prices(line: &Json) -> Result<Self, String> {
+        Self::played(line, |analyzer| analyzer)
+    }
+
+    fn played(line: &Json, choose: fn(Analyzer) -> Analyzer) -> Result<Self, String> {
         let clock = Rc::new(Cell::new(0.0));
         let now: Rc<dyn Fn() -> f64> = {
             let clock = Rc::clone(&clock);
@@ -176,7 +186,7 @@ impl Evening {
         let known = database.and_then(|database| database.get("rows")?.object()).into_iter().flat_map(Object::iter);
         let known = known.map(|(table, rows)| (table.to_owned(), rows.list().unwrap_or_default().to_vec())).collect();
         let log = Arc::new(Mutex::new(Vec::new()));
-        let mut runner = Runner::new(Analyzer::new(now), Around { log: into(&log), ..Around::for_tests() });
+        let mut runner = Runner::new(choose(Analyzer::new(now)), Around { log: into(&log), ..Around::for_tests() });
         let notice = line.get("notice").and_then(Json::text).unwrap_or_default().to_owned();
         runner.plugin().open(Rc::clone(&store), notice).map_err(|why| why.to_string())?;
         Ok(Self { runner, store, clock, known, other, log })

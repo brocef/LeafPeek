@@ -215,6 +215,38 @@ fn ways(texts: &[String], names: &[String], look: (&str, &str)) -> Vec<Vec<Label
     [named(&telling), alone(&telling), named(&bare), alone(&every), alone(&bare)].concat()
 }
 
+/// Where the labels beside a row begin, the middle of the row, the labels' size, and whether two lines fit the row's height.
+fn measures((x, y, width, height): (f64, f64, f64, f64), area: &Area, state: &State) -> (f64, f64, f64, bool) {
+    let scale = area.scale as f64;
+    let size = 10.0 * scale * state.text_size;
+    let two = 2.0 * TALL * size <= height * scale + 1e-6; // a hair more, for the rounding of the sizes
+    (area.x + (x + width + CHAT) * scale, area.y + (y + height / 2.0) * scale, size, two)
+}
+
+/// Adds what an NPC shop pays to the labels that `beside_row` gave for a row: at the end of the first line, or, where that has no room and is the only one, on a
+/// line below it, for which it moves up. Where neither fits it is left out, so that no other label ever gives way to it.
+pub fn with_npc(place: (f64, f64, f64, f64), mut drawn: Vec<Text>, npc: &str, area: &Area, state: &State) -> Vec<Text> {
+    let (left, middle, size, two) = measures(place, area, state);
+    let Some(top) = drawn.first().map(|first| first.y) else { return drawn };
+    let on_first = drawn.iter().take_while(|text| text.y == top).count();
+    let Some(last) = drawn.get(on_first - 1) else { return drawn };
+    // The percent, and the sign in its place, have wider letters
+    let percent = last.text == prices::UNKNOWN || last.text.ends_with('%');
+    let end = last.x.value() + (wide(&last.text, percent) + GAP) * size;
+    let label = Label::new(&[npc.to_owned()], PLAIN);
+    let at = |left: f64, top: f64| Lines { area, cost: &[], left, size }.line(top, &[&label]).pop();
+    if let Some(behind) = at(end, top.value()) {
+        drawn.insert(on_first, behind);
+    } else if on_first == drawn.len()
+        && two
+        && let Some(below) = at(left, middle)
+    {
+        drawn.iter_mut().for_each(|text| text.y = (middle - TALL * size).into());
+        drawn.push(below);
+    }
+    drawn
+}
+
 /// The labels beside a row, in the chat box and level with the row, and whether the percent is among them.
 ///
 /// The percent and the row's values stand on one line and the own price on a second below it, while two lines fit the row's height; otherwise all are on one
@@ -226,10 +258,9 @@ fn ways(texts: &[String], names: &[String], look: (&str, &str)) -> Vec<Vec<Label
 ///
 /// Where room is short beside a checked piece, the row's own price gives way, then the longer name, the name, and last the group's prices; where even these have
 /// none, the name stands alone if it fits.
-pub fn beside_row((x, y, width, height): (f64, f64, f64, f64), row: &Beside<'_>, area: &Area, state: &State) -> (bool, Vec<Text>) {
-    let (values, scale) = (&row.values, area.scale as f64);
-    let size = 10.0 * scale * state.text_size;
-    let (left, middle) = (area.x + (x + width + CHAT) * scale, area.y + (y + height / 2.0) * scale);
+pub fn beside_row(place: (f64, f64, f64, f64), row: &Beside<'_>, area: &Area, state: &State) -> (bool, Vec<Text>) {
+    let values = &row.values;
+    let (left, middle, size, two) = measures(place, area, state);
     let lines = Lines { area, cost: row.cost, left, size };
     let (upper_line, one_line) = (middle - TALL * size, middle - LETTER * size);
 
@@ -244,7 +275,6 @@ pub fn beside_row((x, y, width, height): (f64, f64, f64, f64), row: &Beside<'_>,
     let market = Label { percent: true, ..Label::new(&deal, (&colour, WHITE)) };
     let look = if row.sold { SOLD } else { PLAIN };
     let said = |texts: &[String]| Label::new(texts, look);
-    let two = 2.0 * TALL * size <= height * scale + 1e-6; // a hair more, for the rounding of the sizes
 
     if !values.both.is_empty() && row.names.is_empty() {
         // Such a row has no mark: no name has both a mark and a market value
@@ -312,4 +342,112 @@ pub fn beside_row((x, y, width, height): (f64, f64, f64, f64), row: &Beside<'_>,
         }
     }
     (is_deal(&drawn), drawn)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests {
+    use super::*;
+    use crate::prices::{MarketValue, What};
+
+    const PLACE: (f64, f64, f64, f64) = (5.0, 156.0, 199.0, 36.0);
+
+    fn area() -> Area {
+        Area { x: 0.0, y: 0.0, width: 512.0, height: 400.0, reason: String::new(), scale: 1 }
+    }
+
+    fn at_size(text_size: f64) -> State {
+        State { text_size, ..State::at(0.0) }
+    }
+
+    /// The words of a row in the own shop at this price, with these market values.
+    fn words(each: f64, sold: Option<f64>, listed: Option<f64>) -> Words {
+        let value = |what, price: Option<f64>| price.map(|price| MarketValue { price, how: String::new(), what, seen: None });
+        let row = prices::Beside { each, bundled: false, own: true, sold: false, now: None, read: true };
+        prices::value_words(row, &prices::Values { sold: value(What::Sold, sold), listed: value(What::Listed, listed) }, &prices::FewPrices::default())
+    }
+
+    fn row(values: Words, percent: Option<i64>) -> Beside<'static> {
+        Beside { percent, values, good: -10, bad: 10, mine: true, ..Beside::default() }
+    }
+
+    /// The lines of the labels, from the top, each with its texts.
+    fn lines(drawn: &[Text]) -> Vec<Vec<&str>> {
+        drawn.chunk_by(|one, other| one.y == other.y).map(|line| line.iter().map(|text| text.text.as_str()).collect()).collect()
+    }
+
+    /// Without the price, and with it.
+    fn both(beside: &Beside<'_>, npc: &str, text_size: f64) -> (Vec<Text>, Vec<Text>) {
+        let state = at_size(text_size);
+        let (_, drawn) = beside_row(PLACE, beside, &area(), &state);
+        (drawn.clone(), with_npc(PLACE, drawn, npc, &area(), &state))
+    }
+
+    /// No label lies on another, and none leaves the window's area.
+    fn apart(drawn: &[Text]) {
+        let edges = |text: &Text| {
+            let (x, y, size) = (text.x.value(), text.y.value(), text.size.value());
+            (x, y, x + wide(&text.text, text.text.ends_with('%') || text.text == prices::UNKNOWN) * size, y + TALL * size)
+        };
+        for (number, one) in drawn.iter().enumerate() {
+            let (left, top, right, bottom) = edges(one);
+            assert!(right <= 512.0 && bottom <= 400.0, "{one:?}");
+            for other in drawn.iter().skip(number + 1) {
+                let (other_left, other_top, other_right, other_bottom) = edges(other);
+                assert!(right <= other_left || other_right <= left || bottom <= other_top + 1e-6 || other_bottom <= top + 1e-6, "{one:?} {other:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_npc_price_ends_the_upper_line_and_the_other_labels_stay_as_they_were() {
+        let (before, drawn) = both(&row(words(1050.0, Some(1190.0), Some(1300.0)), Some(-12)), "NPC 300", 1.0);
+        assert_eq!(lines(&drawn), [vec!["-12%", "1,050", "NPC 300"], vec!["market sold 1,190, listed 1,300"]]);
+        let price = drawn.iter().find(|text| text.text == "NPC 300").unwrap();
+        assert_eq!((price.colour.as_str(), price.background.as_deref()), (BLACK, Some(WHITE)));
+        let others: Vec<Text> = drawn.iter().filter(|text| text.text != "NPC 300").cloned().collect();
+        assert_eq!(others, before);
+        apart(&drawn);
+    }
+
+    #[test]
+    fn it_keeps_clear_of_a_percent_that_stands_alone() {
+        for percent in ["-12%", "-"] {
+            let sign = Beside { sign: if percent == "-" { "-" } else { "" }, ..row(Words::default(), (percent != "-").then_some(-12)) };
+            let (_, drawn) = both(&sign, "NPC 300", 1.0);
+            assert_eq!(lines(&drawn), [vec![percent, "NPC 300"]]);
+            apart(&drawn);
+        }
+    }
+
+    #[test]
+    fn where_the_only_line_is_full_it_moves_up_and_the_price_stands_below() {
+        let hover = Beside { mark: Some(("hover to check", MARK_UNKNOWN)), ..row(words(1_050_000.0, None, None), None) };
+        let (before, drawn) = both(&hover, "NPC 10,500", 1.0);
+        assert_eq!(lines(&before), [["hover to check", "1.05M, market -"]]);
+        assert_eq!(lines(&drawn), [vec!["hover to check", "1.05M, market -"], vec!["NPC 10,500"]]);
+        assert_eq!(drawn.iter().map(|text| text.x.value()).collect::<Vec<_>>(), [before[0].x, before[1].x, before[0].x].map(|x| x.value()));
+        assert!((drawn[2].y.value() - 174.0).abs() < 1e-9 && drawn[0].y.value() < before[0].y.value());
+        apart(&drawn);
+        // Two lines fit up to a text size of 1.32
+        let (_, drawn) = both(&hover, "NPC 10,500", 1.3);
+        assert_eq!(lines(&drawn).len(), 2);
+        apart(&drawn);
+        // Beyond it the row's own values had no room, and the price takes what they left
+        let (before, drawn) = both(&hover, "NPC 10,500", 1.4);
+        assert_eq!((lines(&before), lines(&drawn)), (vec![vec!["hover to check"]], vec![vec!["hover to check", "NPC 10,500"]]));
+        let (before, drawn) = both(&hover, "NPC 10,500", 1.7);
+        assert_eq!((lines(&before), &before), (vec![vec!["hover to check"]], &drawn));
+    }
+
+    #[test]
+    fn at_a_large_text_size_it_gives_way_to_all_other_labels() {
+        let (before, drawn) = both(&row(words(1050.0, Some(1190.0), Some(1300.0)), Some(-12)), "NPC 300", 2.0);
+        assert!(!before.is_empty());
+        assert_eq!(before, drawn);
+        // The upper of two lines is full: the lower one is another label's
+        let (before, drawn) = both(&row(words(1050.0, Some(1190.0), Some(1300.0)), Some(-12)), "NPC 999,999+ and much more of it", 1.0);
+        assert_eq!((before.len(), &before), (3, &drawn));
+        assert_eq!(with_npc(PLACE, Vec::new(), "NPC 300", &area(), &at_size(1.0)), []);
+    }
 }
