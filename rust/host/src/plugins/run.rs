@@ -63,8 +63,8 @@ pub trait Run: Send + Sync {
     /// The message `state`. It replaces one that is still waiting. The line has its end.
     fn send_state(&self, line: &Arc<Vec<u8>>);
     /// For a plugin that asked for every picture: the message `now` made of a look alone, and right after it the one of what is shown, where that is another. The
-    /// look replaces one that is still waiting, with all that was to follow that one, and nothing but a later look replaces it. Of the two drawings only the
-    /// last is to be seen, or a shape would jump back for a moment.
+    /// look replaces one that is still waiting, with what was to follow that one, and only a later look replaces it. Both are drawn: the Debugger draws a look
+    /// as what is shown right after it, so nothing jumps back.
     fn send_look(&self, look: &Arc<Vec<u8>>, showing: Option<&Arc<Vec<u8>>>) {
         self.send_state(look);
         if let Some(showing) = showing {
