@@ -16,7 +16,7 @@ import answers_engine as book  # noqa: E402
 import answers_engine_runs as runs  # noqa: E402
 
 FUNCTIONS = ("engine_state", "engine_group", "engine_need", "engine_whereabouts", "engine_before_play", "engine_asking", "engine_rate", "engine_display", "engine_learner", "engine_learned",
-             "engine_pointing", "engine_samples")
+             "engine_pointing", "engine_samples", "engine_bright")
 
 
 def cases(file: Path) -> list[dict]:
@@ -35,7 +35,7 @@ def test_python_gives_the_book_s_answers(function):
 
 def test_the_whole_engine_gives_the_book_s_answers():
     """The first run of each way in which pictures come; the tool's `check` asks for all of them."""
-    first = {(run["browser"], run["from"]): run for run in reversed(cases(runs.BOOK))}
+    first = {(run.get("browser"), run.get("from")): run for run in reversed(cases(runs.BOOK))}
     assert len(first) > 2
     for run in first.values():
         assert json.loads(json.dumps(runs.answers(run, ROOT))) == run["answer"], run["case"]

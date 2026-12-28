@@ -153,6 +153,7 @@ impl Files for Held {
         fn read(path: &Path) -> io::Result<Vec<u8>>;
         fn write_new_private(path: &Path, data: &[u8]) -> io::Result<()>;
         fn append(path: &Path, data: &[u8]) -> io::Result<()>;
+        fn open(path: &Path, anew: bool) -> io::Result<Box<dyn files::Open>>;
         fn append_line(path: &Path, line: &[u8]) -> io::Result<()>;
         fn replace(from: &Path, to: &Path) -> io::Result<()>;
         fn move_new(from: &Path, to: &Path) -> io::Result<()>;

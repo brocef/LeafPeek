@@ -81,7 +81,7 @@ def of_the_session() -> Iterator[tuple[str, dict[str, str], Steps]]:
     # EXP at 36,000 an hour, so that with 1,000,000 EXP the time to the level is 100,000 s for each part that is missing
     percents = [100 / (1 + hours * 0.036) for hours in (9.55, 9.7, 9.99, 10.0, 10.01, 10.3, 10.45, 24.0, 29.9, 31.0, 0.0)]
     sweep = [step for i, percent in enumerate(percents) for step in (*gains(200 + i * 10, 210 + i * 10, 10, 100), state(200.0 + i * 10, exp=1_000_000, exp_percent=percent))]
-    yield "the time to the level around 10 hours", {}, [ALWAYS_THERE, state(100.0), START, *gains(110, 200, 10, 100), *sweep]
+    yield "the time to the level around 10 hours", {}, [ALWAYS_THERE, state(100.0), START, ["click", "Not now"], *gains(110, 200, 10, 100), *sweep]
 
     made = [state(130.0, exp=5), event("mesos_gained", 130.0, amount=999), state(130.0, exp=5), state(139.75, exp=5), state(140.0, exp=5)]
     yield "a second drawing at the same time keeps the card's numbers", {}, [state(100.0), START, event("mesos_gained", 101.0, amount=50), *made]
@@ -102,8 +102,8 @@ def of_the_session() -> Iterator[tuple[str, dict[str, str], Steps]]:
     yield "events in the very moment of the click on Pause", {}, [state(100.0), START, state(105.0), PAUSE, *late, state(106.0)]
     yield "events in the very moment of the click on Start", {}, [state(100.0), START, *(event("mesos_gained", time, amount=amount) for time, amount in ((99.99, 1), (100.0, 20))), state(101.0)]
 
-    for first in (99.5, 100.0, 100.25):
-        there = [state(time, picture=time, hp=5) for time in (101.0, 160.0, 219.9, 220.0, 220.3, 221.1, 230.0)]
+    for first in (99.5, 100.0, 100.25):  # a picture every 2 seconds, so that no gap begins the time without a sign anew
+        there = [state(time) for time in (*(float(time) for time in range(101, 219, 2)), 219.0, 219.4, 219.6, 219.9, 220.1, 220.3, 220.6, 221.1)]
         yield f"started without a picture, and the first one is of {first}", {}, [state(100.0, picture=None), START, state(100.5, picture=first), *there]
 
     clear = {"exp_text": "", "level_badge": "unreadable"}

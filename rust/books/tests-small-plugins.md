@@ -4,6 +4,8 @@ Where each test function of these two plugins is covered. "Book" means `debugger
 
 The books have at most 8 states of one Debugger test. All others were compared once outside the repository, with 400 to 700 more made evenings.
 
+The `data` of an answer is compared as its exact text, since pages pass Party Quester's on to players who can have another LeafPeek: 5.0 is not 5 there, and the order of the fields counts. The Rust test `what_is_shared_has_exactly_the_text_that_python_sends` (`quester/src/lib.rs`) holds that text too.
+
 ## In the book under their own names
 
 - `tests/test_party_quester.py`: all but the 3 below.

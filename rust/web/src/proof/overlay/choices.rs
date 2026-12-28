@@ -64,6 +64,9 @@ impl Files for Refusing {
     fn append(&self, _: &Path, _: &[u8]) -> io::Result<()> {
         Err(ErrorKind::Unsupported.into())
     }
+    fn open(&self, _: &Path, _: bool) -> io::Result<Box<dyn files::Open>> {
+        Err(ErrorKind::Unsupported.into())
+    }
     fn append_line(&self, _: &Path, _: &[u8]) -> io::Result<()> {
         Err(ErrorKind::Unsupported.into())
     }
