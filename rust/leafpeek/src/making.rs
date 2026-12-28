@@ -184,7 +184,7 @@ pub struct Running<'a> {
 impl Drop for Running<'_> {
     fn drop(&mut self) {
         self.controls.stop();
-        self.host.stop_all_but_the_log(self.around.stops.soon());
+        self.host.stop_all_but_the_log(&|| self.around.stops.soon());
         self.around.ignore_stops();
     }
 }

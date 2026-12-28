@@ -75,9 +75,10 @@ impl Layer {
         if let Some(failed) = letters.failed() {
             return Err(failed);
         }
-        let moved = painted.is_none_or(|(before, ..)| before != area);
+        let place = (area.x as i32, area.y as i32);
+        let moved = painted.is_none_or(|(before, ..)| before != area) || self.window.stands_at().is_some_and(|stands| stands != place);
         if moved || changed.is_some() {
-            self.window.paint(picture, (area.x as i32, area.y as i32), changed.filter(|_| !moved))?;
+            self.window.paint(picture, place, changed.filter(|_| !moved))?;
         }
         self.painted = Some((area, scale, dragging));
         Ok(())
@@ -502,6 +503,17 @@ mod tests {
             canvas.told(format!("number {number}"), later + 3 * QUIET);
         }
         assert_eq!((canvas.troubles().len(), canvas.troubles().len()), (DIFFERENT, 0));
+    }
+
+    #[test]
+    fn a_window_that_windows_moved_is_put_back_at_the_next_drawing() {
+        let mut canvas = WinCanvas::new().unwrap();
+        drawn(&mut canvas, GAME).unwrap();
+        let controls = &mut canvas.windows.as_mut().unwrap().controls;
+        controls.window.paint(controls.picture.as_mut().unwrap(), (30, 40), None).unwrap();
+        assert_eq!(controls.window.stands_at(), Some((30, 40)));
+        drawn(&mut canvas, GAME).unwrap(); // the same shapes at the same place
+        assert_eq!(canvas.windows.as_ref().unwrap().controls.window.stands_at(), Some((0, 0)));
     }
 
     #[test]

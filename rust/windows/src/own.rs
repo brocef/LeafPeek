@@ -16,10 +16,10 @@ use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, S
 use windows::Win32::Graphics::Gdi::{AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION, HDC};
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessagePos, GetMessageW, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW, LoadCursorW, MA_NOACTIVATE, MSG,
-    RegisterClassExW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SetWindowPos, ShowWindow, ULW_ALPHA, UPDATELAYEREDWINDOWINFO,
-    UpdateLayeredWindowIndirect, WINDOW_EX_STYLE, WM_CLOSE, WM_DPICHANGED, WM_ENDSESSION, WM_MOUSEACTIVATE, WM_QUERYENDSESSION, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessagePos, GetMessageW, GetWindowRect, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW, LoadCursorW,
+    MA_NOACTIVATE, MSG, RegisterClassExW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SetWindowPos, ShowWindow, ULW_ALPHA,
+    UPDATELAYEREDWINDOWINFO, UpdateLayeredWindowIndirect, WINDOW_EX_STYLE, WM_CLOSE, WM_DPICHANGED, WM_ENDSESSION, WM_MOUSEACTIVATE, WM_QUERYENDSESSION, WNDCLASSEXW,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP,
 };
 use windows::core::{Error, PCWSTR, w};
 
@@ -56,6 +56,7 @@ unsafe extern "system" fn answers(window: HWND, message: u32, one: WPARAM, two: 
     match message {
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize), // the click counts all the same
         WM_DPICHANGED => LRESULT(0),                         // every drawing places the windows, in the screen's own pixels
+        WM_CLOSE => LRESULT(0),                              // it means nothing to a player, and only `Own` ends its window
         mouse::MOVED..=mouse::LAST | mouse::LOST => {
             let to_itself = message == mouse::LOST && two.0 == window.0 as isize;
             let inbox = INBOXES.try_with(|inboxes| inboxes.try_borrow().ok()?.get(&(window.0 as isize)).cloned()).ok().flatten();
@@ -161,6 +162,14 @@ impl Own {
         if done.as_bool() { Ok(()) } else { Err(format!("Windows refused the overlay's picture: {}", Error::from_thread().message())) }
     }
 
+    /// Where the window stands on the screen, which Windows itself can change, as when a screen goes away.
+    pub fn stands_at(&self) -> Option<(i32, i32)> {
+        let mut place = RECT::default();
+        // SAFETY: it writes one place, which lives until the call is over.
+        unsafe { GetWindowRect(self.0, &mut place) }.ok()?;
+        Some((place.left, place.top))
+    }
+
     /// Until it is let go, this window is told what the mouse does wherever the pointer is.
     pub fn take_mouse(&self) {
         // SAFETY: the window is ours.
@@ -242,6 +251,17 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
+
+    #[test]
+    fn an_overlay_window_that_is_told_to_close_stays() {
+        let own = Own::new(None).unwrap();
+        // SAFETY: as Windows calls it for a message to this window, which is the test's own and stays on this thread.
+        assert_eq!(unsafe { answers(own.0, WM_CLOSE, WPARAM(0), LPARAM(0)) }.0, 0);
+        assert!(own.stands_at().is_some());
+        let gone = HWND(own.number() as *mut _);
+        drop(own);
+        assert!(std::mem::ManuallyDrop::new(Own(gone)).stands_at().is_none()); // so the answer does tell whether it is there
+    }
 
     #[test]
     fn a_window_that_is_never_shown_hears_how_leafpeek_is_to_end() {
