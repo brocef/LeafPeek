@@ -18,3 +18,8 @@ rustflags = ["-C", "target-feature=+simd128"]
 [env]
 AR_wasm32_unknown_unknown = { value = "../tools/wasm_archive.py", relative = true }
 SQLITE_WASM_RS_FLAGS = "-USQLITE_ENABLE_FTS5 -USQLITE_ENABLE_RTREE -USQLITE_ENABLE_SESSION -USQLITE_ENABLE_PREUPDATE_HOOK -USQLITE_ENABLE_DBSTAT_VTAB -USQLITE_ENABLE_MATH_FUNCTIONS -USQLITE_ENABLE_COLUMN_METADATA -DSQLITE_OMIT_JSON"
+
+# The developers' commands, built quickly and yet fast: `cargo dev test`, `cargo dev look`, in rust/. They have a folder of their own (target/books), so the tests'
+# build never has to replace a program that runs, which Windows refuses.
+[alias]
+dev = "run -q --profile books -p leafpeek-dev --"
