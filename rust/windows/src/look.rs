@@ -53,12 +53,12 @@ pub(crate) fn window(handle: u64) -> HWND {
     HWND(handle as usize as *mut _)
 }
 
-fn rect(found: RECT) -> Rect {
+pub(crate) fn rect(found: RECT) -> Rect {
     Rect { x: found.left.into(), y: found.top.into(), width: (found.right - found.left).into(), height: (found.bottom - found.top).into() }
 }
 
 /// The caller measures in the screen's own pixels.
-fn look(handle: HWND) -> Option<Seen> {
+pub(crate) fn look(handle: HWND) -> Option<Seen> {
     // SAFETY: Windows takes any number for a window here, and says whether there is one.
     if !unsafe { IsWindow(Some(handle)) }.as_bool() {
         return None;
@@ -90,7 +90,7 @@ fn look(handle: HWND) -> Option<Seen> {
     }
 }
 
-fn class_of(handle: HWND) -> String {
+pub(crate) fn class_of(handle: HWND) -> String {
     // SAFETY: the call writes no more letters than there are places.
     text(|letters| unsafe { GetClassNameW(handle, letters) })
 }

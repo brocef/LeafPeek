@@ -83,6 +83,71 @@ fn ending_a_program_ends_those_that_it_started() {
     assert_eq!(child.wait(LONG).unwrap(), Some(1));
 }
 
+/// Not a test: the programs of `a_detached_program_outlives_the_one_that_started_it`. The first starts the second, which says that it is there, and then
+/// answers one letter.
+#[test]
+#[ignore = "the other test starts it"]
+fn a_program_that_starts_another() {
+    let port = std::env::var("LEAFPEEK_PORT").unwrap().parse().unwrap();
+    if let Ok(detached) = std::env::var("LEAFPEEK_DETACHED") {
+        let environment = std::env::vars_os().filter(|(name, _)| name != "LEAFPEEK_DETACHED").collect();
+        let second = Program { environment: Some(environment), detached: detached == "yes", ..own("a_program_that_starts_another") };
+        let child = start(second);
+        child.wait(LONG).unwrap();
+        return;
+    }
+    let mut asked = TcpStream::connect(SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)).unwrap();
+    asked.set_read_timeout(Some(LONG)).unwrap();
+    asked.write_all(b"here").unwrap();
+    let mut letter = [0];
+    if asked.read_exact(&mut letter).is_ok() {
+        asked.write_all(&letter).unwrap();
+    }
+}
+
+fn own(test: &str) -> Program {
+    let words = [std::env::current_exe().unwrap().into_os_string(), "--exact".into(), test.into(), "--ignored".into()];
+    Program { input: Input::Nothing, output: Output::Nothing, ..Program::new(CommandLine::words(words)) }
+}
+
+#[test]
+fn a_detached_program_outlives_the_one_that_started_it() {
+    for (detached, answers) in [("yes", true), ("no", false)] {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port().to_string();
+        let environment = std::env::vars_os().chain([("LEAFPEEK_PORT".into(), port.into()), ("LEAFPEEK_DETACHED".into(), detached.into())]).collect();
+        let first = start(Program { environment: Some(environment), ..own("a_program_that_starts_another") });
+        let (mut second, _) = listener.accept().unwrap();
+        second.set_read_timeout(Some(LONG)).unwrap();
+        second.read_exact(&mut [0; 4]).unwrap();
+        assert!(first.end_all().unwrap());
+        first.wait(LONG).unwrap();
+        let mut letter = [0];
+        let answered = second.write_all(b"x").and_then(|()| second.read_exact(&mut letter)).is_ok();
+        assert_eq!((answered, letter[0] == b'x'), (answers, answers), "detached: {detached}");
+    }
+}
+
+/// As when LeafPeek is ended in the task manager: its plugins do not stay behind.
+#[test]
+fn what_a_program_started_ends_when_that_one_is_ended_by_force() {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port().to_string();
+    // Started by Rust's own library, and so in no job of ours
+    let first = [std::env::current_exe().unwrap().into_os_string(), "--exact".into(), "a_program_that_starts_another".into(), "--ignored".into()];
+    let mut first = std::process::Command::new(&first[0]).args(&first[1..]).envs([("LEAFPEEK_PORT", port.as_str()), ("LEAFPEEK_DETACHED", "no")]).spawn().unwrap();
+    let (mut second, _) = listener.accept().unwrap();
+    second.set_read_timeout(Some(LONG)).unwrap();
+    second.read_exact(&mut [0; 4]).unwrap();
+    first.kill().unwrap();
+    first.wait().unwrap();
+    // Its end closes the connection, or breaks it
+    match second.read(&mut [0]) {
+        Ok(count) => assert_eq!(count, 0),
+        Err(error) => assert_eq!(error.kind(), ErrorKind::ConnectionReset),
+    }
+}
+
 #[test]
 fn others_can_ask_while_somebody_waits() {
     let child = start(Program { input: Input::Pipe, ..cmd("pause") });
@@ -213,6 +278,11 @@ fn a_program_that_is_asked() {
     } else {
         WinStopRequests.handle(&ASKED).unwrap();
     }
+    match std::env::var("LEAFPEEK_LEAVES").as_deref() {
+        Ok("ctrl_c") => WinStopRequests.leave_ctrl_c().unwrap(),
+        Ok(_) => WinStopRequests.leave().unwrap(),
+        Err(_) => {}
+    }
     println!("ready");
     let began = Instant::now();
     while began.elapsed() < LONG {
@@ -223,10 +293,10 @@ fn a_program_that_is_asked() {
     }
 }
 
-fn that_is_asked(ignores: bool) -> (Box<dyn Child>, impl FnMut(&str)) {
+fn that_is_asked(how: Option<(&str, &str)>) -> (Box<dyn Child>, impl FnMut(&str)) {
     let own = std::env::current_exe().unwrap().into_os_string();
     let words = [own, "--exact".into(), "a_program_that_is_asked".into(), "--ignored".into(), "--nocapture".into()];
-    let environment = std::env::vars_os().chain(ignores.then(|| ("LEAFPEEK_IGNORES".into(), "1".into()))).collect();
+    let environment = std::env::vars_os().chain(how.map(|(name, value)| (name.into(), value.into()))).collect();
     let child = start(Program { environment: Some(environment), output: Output::Pipe, stoppable: true, ..Program::new(CommandLine::words(words)) });
     let mut lines = std::io::BufRead::lines(std::io::BufReader::new(child.take_output().unwrap()));
     (child, move |line: &str| assert!(lines.by_ref().map_while(Result::ok).any(|said| said.contains(line)), "it never said {line}"))
@@ -234,7 +304,7 @@ fn that_is_asked(ignores: bool) -> (Box<dyn Child>, impl FnMut(&str)) {
 
 #[test]
 fn a_program_is_asked_to_stop_and_a_second_request_ends_it() {
-    let (child, mut says) = that_is_asked(false);
+    let (child, mut says) = that_is_asked(None);
     says("ready");
     child.ask_to_stop().unwrap();
     says("asked");
@@ -244,9 +314,27 @@ fn a_program_is_asked_to_stop_and_a_second_request_ends_it() {
     child.ask_to_stop().unwrap(); // it has ended: nobody is asked
 }
 
+/// While LeafPeek stops and that takes long, Ctrl+C ends it at once, but what else asks it still waits for its end in order. Once all is done, that ends it too. Asked
+/// by `taskkill` without `/F`, whose request goes the way of a player who logs off.
+#[test]
+fn ctrl_c_can_be_given_back_alone() {
+    let taskkill = |child: &dyn Child| assert!(std::process::Command::new("taskkill.exe").args(["/PID", &child.id().to_string()]).output().unwrap().status.success());
+    let (child, mut says) = that_is_asked(Some(("LEAFPEEK_LEAVES", "ctrl_c")));
+    says("ready");
+    taskkill(&*child);
+    says("asked");
+    assert!(child.running());
+    child.ask_to_stop().unwrap();
+    assert_eq!(child.wait(LONG).unwrap(), Some(0xC000_013A_u32 as i32));
+    let (child, mut says) = that_is_asked(Some(("LEAFPEEK_LEAVES", "all")));
+    says("ready");
+    taskkill(&*child);
+    assert_eq!(child.wait(LONG).unwrap(), Some(1));
+}
+
 #[test]
 fn a_program_that_ignores_requests_goes_on() {
-    let (child, mut says) = that_is_asked(true);
+    let (child, mut says) = that_is_asked(Some(("LEAFPEEK_IGNORES", "1")));
     says("ready");
     child.ask_to_stop().unwrap();
     assert_eq!(child.wait(Duration::from_millis(300)).unwrap(), None);

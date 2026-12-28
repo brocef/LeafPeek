@@ -38,8 +38,8 @@ pub trait Canvas {
 
     fn close(&mut self);
 
-    /// What went wrong in the canvas since this was last asked, for the log. The canvas itself says each trouble once: again only after another one came, or
-    /// after a drawing went well. One that ends at a mistake has nothing to say here.
+    /// What went wrong in the canvas since this was last asked, for the log. The canvas itself says each trouble once: again only after it had been gone for a
+    /// good while. One that ends at a mistake has nothing to say here.
     fn troubles(&mut self) -> Vec<String> {
         Vec::new()
     }

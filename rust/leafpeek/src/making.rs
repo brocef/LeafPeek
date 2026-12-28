@@ -187,7 +187,7 @@ impl Drop for Running<'_> {
     fn drop(&mut self) {
         self.ending.begin(); // first, since each of the others can wait for the log or the disk
         self.controls.stop();
-        self.host.stop_all_but_the_log(self.around.stops.soon());
+        self.host.stop_all_but_the_log(&|| self.around.stops.soon());
         self.ending.all_but_recordings();
     }
 }

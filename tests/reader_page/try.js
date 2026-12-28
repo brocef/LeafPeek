@@ -63,6 +63,7 @@ try {
   (await shown(() => onItsPage() && document.querySelector('[role=switch][aria-checked="false"]:enabled'))).click(); // Run: the Debugger is off at first
   const debuggerPage = await shown(() => onItsPage() && text().includes("Moon Rock") && text());
   const numbers = document.querySelector("#numbers").textContent;
+  const shareRead = share; // noted while it runs: the reader made anew below can send a view, of no share yet, before the page tells
   document.querySelector("#stop:enabled").click();
   await shown(() => text().includes("The share has ended."));
   const after = document.querySelector("[role=status]").textContent;
@@ -72,7 +73,7 @@ try {
   await shown(() => /^(Loading|Ready)/.test(document.querySelector("[role=status]").textContent) && !document.querySelector("#numbers"));
   const links = {};
   for (const link of document.querySelectorAll('.strip a[href*="/reader/"]')) links[link.textContent] = [link.href.split("/").at(-1), await fetch(link.href).then((answer) => answer.text())];
-  await tell("/told", { links, needed, unneeded, overview, troubles, debuggerPage, numbers, after, shares, share });
+  await tell("/told", { links, needed, unneeded, overview, troubles, debuggerPage, numbers, after, shares, share: shareRead });
 } catch (error) {
   await tell("/failed", String(error?.stack ?? error));
 }

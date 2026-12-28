@@ -1,6 +1,7 @@
 """Several LeafPeeks on one database: what each draws, and what stands in the file after every step.
 
     python tools/answers_market_together.py write                 rust/books/market-together.jsonl.gz: of the tests below as few as take every branch, without the long `every_order`
+    python tools/answers_market_together.py made                  only the evenings by chance (tools/answers_market_chance.py) are written into the book anew
     python tools/answers_market_together.py check                 the Python in this folder still answers as the book says
     python tools/answers_market_together.py all <file> [<pytest's words>]     every one of these tests
     python tools/answers_market_together.py mixed <book> <leafpeek-dev>       the book once more, where every second LeafPeek of an evening is the one in Rust
@@ -403,18 +404,26 @@ def differences(them: list[Evening], program: str | None = None) -> Iterator[str
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("do", choices=("write", "check", "all", "mixed"))
+    parser.add_argument("do", choices=("write", "made", "check", "all", "mixed"))
     given, words = parser.parse_known_args()
     if given.do in ("check", "mixed"):
         them = read(Path(words[0]) if words else BOOK)
         found = list(differences(them, words[1] if given.do == "mixed" else None))
         print(*found, f"{len(them)} evenings, {sum(len(steps) for _, steps in them)} steps, {len(found)} evenings differ", sep="\n")
         return bool(found)
+    import answers_market_chance
+
+    if given.do == "made":
+        kept = [one for one in read(BOOK) if not one[0]["together"].startswith(answers_market_chance.NAME)]
+        write([*kept, *answers_market_chance.needed_together()], BOOK)
+        print(f"{len(kept)} evenings of tests, {BOOK.stat().st_size / 1000:.0f} kB")
+        return 0
     them, path = (recorded(words[1:]), Path(words[0])) if given.do == "all" else (recorded(words or [*TESTS, "-k", "not every_order"]), BOOK)
     if given.do == "write":
         with ProcessPoolExecutor(max_workers=4) as pool:
             few = {*evenings.fewest(list(pool.map(branches, them, chunksize=4)))}
         them = [one for number, one in enumerate(them) if number in few or one[0]["together"].startswith(Path(KEPT).name)]
+        them += answers_market_chance.needed_together()
     write(them, path)
     print(f"{len(them)} evenings, {sum(len(steps) for _, steps in them)} steps, {path.stat().st_size / 1000:.0f} kB")
     return 0

@@ -97,7 +97,7 @@ pub fn run(given: &Given, around: &Around) -> Done {
     around.hear_stops(); // like closing the input: the plugins get their time to save
     host.start().map_err(Ended)?;
     let code = process.run((around.input)(), around.asked);
-    host.stop_all_but_the_log(around.stops.soon());
+    host.stop_all_but_the_log(&|| around.stops.soon());
     host.close_log();
     around.ignore_stops(); // nothing is left to save
     Ok(code)

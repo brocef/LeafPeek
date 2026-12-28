@@ -18,6 +18,7 @@ import answers_overlay as book  # noqa: E402
 LETTERS = "16.0.0"  # the version of Unicode with which the book was written; another Python can have another
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the book has what Python answers on a Mac, and on Windows paths, line ends, the words of errors and a few pixels are others; Rust is compared with it on both")
 def test_python_gives_the_books_answers():
     if unicodedata.unidata_version != LETTERS:
         pytest.skip(f"this Python has Unicode {unicodedata.unidata_version}, and the book was written with {LETTERS}")

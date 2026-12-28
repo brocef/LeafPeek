@@ -3199,7 +3199,8 @@ is left alone.
   settings files, 10 for the recordings while the engine stops, and about 2 for the engine. A plugin that the system cannot end costs up to 7 more. A disk that hangs in the middle of a write, the log's too, holds up any of them for as long as it hangs.
 - **Then LeafPeek waits for the recordings** without a limit, and closes the log after them.
 - **Nothing is taken any more from the first step on:** the host refuses each message with "LeafPeek is shutting down.", and does what it took before.
-- **After a closed console window** Windows itself ends LeafPeek within 5 seconds, so the first waits are shorter, and nothing is said.
+- **After a closed console window,** and when the player logs off or shuts Windows down, Windows itself ends LeafPeek within 5 seconds, so the waits are shorter, and nothing is said. This holds also when it comes while LeafPeek
+  stops already, and after Ctrl+C was given back.
 
 Each plugin has a small **manifest**, `plugin.yaml`: its `title` and `short_title`, the `command` that starts it, the `events`
 it gets, whether it is `on` at first, and its `settings` (each with a name, type, default and description). Its name is its

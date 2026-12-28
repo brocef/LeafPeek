@@ -6,6 +6,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
@@ -13,6 +15,7 @@ import answers  # noqa: E402
 import answers_inventory  # noqa: E402
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the book has what Python answers on a Mac, and on Windows paths, line ends, the words of errors and a few pixels are others; Rust is compared with it on both")
 def test_python_still_gives_the_book_s_answers():
     assert answers_inventory.apart() == []
 

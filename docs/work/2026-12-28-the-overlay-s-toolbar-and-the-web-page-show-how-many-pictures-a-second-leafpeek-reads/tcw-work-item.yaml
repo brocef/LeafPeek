@@ -1,0 +1,7 @@
+tcw-version: 4.4.2
+title: The overlay's toolbar and the web page show how many pictures a second LeafPeek
+  reads
+stage: request
+priority: medium
+blocked-by:
+- leafpeek.work/2026-12-27-the-switch-python-leaves-main-and-the-documents-speak-of-the-rust-version

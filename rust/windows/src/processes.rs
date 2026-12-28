@@ -22,6 +22,7 @@ use windows::core::BOOL;
 
 use crate::grab::held;
 use crate::jobs::Job;
+use crate::own;
 
 pub struct WinProcesses;
 
@@ -258,20 +259,34 @@ fn note() {
     }
 }
 
-/// Windows calls it on a thread of its own. True: Windows does nothing more. After the first request it does what it always does, so that a second one ends
-/// a LeafPeek that hangs.
-unsafe extern "system" fn asked(what: u32) -> BOOL {
-    if ![CTRL_C_EVENT, CTRL_BREAK_EVENT].contains(&what) {
-        // The console is closed or the player leaves. LeafPeek is ended when this returns, so it does not: LeafPeek stops meanwhile, and its end is this thread's
-        // too. Windows waits no longer than its 5 seconds for either. A LeafPeek that was asked before is already stopping
-        if !HEARD.load(Ordering::SeqCst) {
-            return false.into();
-        }
+/// The console is closed or the player leaves. LeafPeek is ended when the thread that Windows asks goes on, so it does not: LeafPeek stops meanwhile, and its end is
+/// this thread's too. Windows waits no longer than its 5 seconds for either. A LeafPeek that was asked before is already stopping. It returns only where nobody
+/// waits for a request.
+fn ends_soon() {
+    if HEARD.load(Ordering::SeqCst) {
         CLOSED.store(true, Ordering::SeqCst);
         note();
         loop {
             std::thread::park();
         }
+    }
+}
+
+/// What the window that is never shown is told.
+fn told(end: own::End) {
+    match end {
+        own::End::Leaving => ends_soon(),
+        own::End::Asked if HEARD.load(Ordering::SeqCst) => note(),
+        own::End::Asked => std::process::exit(1), // as `taskkill` ends a program without a window
+    }
+}
+
+/// Windows calls it on a thread of its own. True: Windows does nothing more. After the first request it does what it always does, so that a second one ends
+/// a LeafPeek that hangs.
+unsafe extern "system" fn asked(what: u32) -> BOOL {
+    if ![CTRL_C_EVENT, CTRL_BREAK_EVENT].contains(&what) {
+        ends_soon();
+        return false.into();
     }
     if ANSWER.load(Ordering::SeqCst) == NOTHING {
         return true.into();
@@ -286,20 +301,25 @@ unsafe extern "system" fn asked(what: u32) -> BOOL {
 pub struct WinStopRequests;
 
 fn answer_with(what: u8) -> io::Result<()> {
+    // Whether Windows asks `asked`. It is told so once, and never to stop: a request that came in between would end LeafPeek at once, with nothing saved
+    static THERE: Mutex<bool> = Mutex::new(false);
+    let mut there = held(&THERE);
     ANSWER.store(what, Ordering::SeqCst);
-    // SAFETY: `asked` has the form that Windows calls, and is there as long as the program. It is taken out first, so that it never stands there twice; that
-    // it was not there yet is no error.
-    unsafe {
-        let _ = SetConsoleCtrlHandler(Some(asked), false);
-        Ok(SetConsoleCtrlHandler(Some(asked), true)?)
+    if !*there {
+        // SAFETY: `asked` has the form that Windows calls, and is there as long as the program.
+        unsafe { SetConsoleCtrlHandler(Some(asked), true) }?;
+        *there = true;
     }
+    Ok(())
 }
 
 impl StopRequests for WinStopRequests {
     fn handle(&self, flag: &'static AtomicBool) -> io::Result<()> {
         ASKED.store(ptr::from_ref(flag).cast_mut(), Ordering::SeqCst);
         HEARD.store(true, Ordering::SeqCst);
-        answer_with(NOTE)
+        answer_with(NOTE)?;
+        crate::scaling::prepare_process(); // after a program's first window it is too late for that
+        own::hear_the_end(told).map_err(io::Error::other)
     }
 
     fn ignore(&self) -> io::Result<()> {
@@ -308,6 +328,10 @@ impl StopRequests for WinStopRequests {
 
     fn soon(&self) -> bool {
         CLOSED.load(Ordering::SeqCst)
+    }
+
+    fn leave_ctrl_c(&self) -> io::Result<()> {
+        answer_with(USUAL)
     }
 
     fn leave(&self) -> io::Result<()> {

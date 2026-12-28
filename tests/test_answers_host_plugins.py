@@ -21,6 +21,7 @@ RUST = ROOT / "rust" / "target" / "debug" / ("leafpeek-dev.exe" if sys.platform 
 IN_RUST = ("debugger", "market_analyzer", "party_quester", "progression_tracker")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the book has what Python answers on a Mac, and on Windows paths, line ends, the words of errors and a few pixels are others; Rust is compared with it on both")
 def test_python_still_gives_the_book_s_answers():
     done = subprocess.run([sys.executable, str(ROOT / "tools" / "answers_host_plugins.py"), "check"], capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONUTF8": "1"})
     assert done.returncode == 0, done.stdout + done.stderr

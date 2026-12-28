@@ -1,0 +1,11 @@
+# In the own shop, what an NPC shop pays for an item: beside each row, and for the item under the mouse.
+new: []
+changed:
+  - leafpeek.capabilities/plugins/market-analyzer
+  - leafpeek.capabilities/game-data/items
+removed: []
+taxonomy:
+  new:
+    - leafpeek.taxonomy/npc-price
+  changed: []
+  removed: []

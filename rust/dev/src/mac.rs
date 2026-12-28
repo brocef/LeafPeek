@@ -18,7 +18,7 @@ use web::proof::arrays::{Array, fraction, number};
 use crate::book;
 
 /// What became of a case.
-enum Found {
+pub enum Found {
     Equal,
     /// Rust's answer.
     Different(Value),
@@ -35,14 +35,22 @@ struct Counts {
 
 /// Compares the whole book, prints the counts for each function, and says whether nothing differs.
 pub fn compare(file: &Path, show: bool) -> Result<bool, String> {
-    let text = std::fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))?;
+    compare_with(file, show, |head| {
+        let same_macos = text_of(head, "macos").is_some_and(here);
+        move |function, line| case(function, line, same_macos)
+    })
+}
+
+/// The same for any book of this form. `with` is given the book's first line, and gives what answers a case; that gives None for one that it cannot read.
+pub fn compare_with<C: Fn(&str, &Value) -> Option<Found>>(file: &Path, show: bool, with: impl FnOnce(&Value) -> C) -> Result<bool, String> {
+    let text = crate::gzip::text(file)?;
     let head: Value = text.lines().next().and_then(|line| serde_json::from_str(line).ok()).ok_or("the book has no first line")?;
-    let same_macos = head.get("macos").and_then(Value::as_str).is_some_and(here);
+    let case = with(&head);
     let mut functions: BTreeMap<String, Counts> = BTreeMap::new();
     for (at, line) in (1..).zip(book::lines(file, "functions")?.iter()) {
         let line: Value = serde_json::from_str(line).map_err(|error| format!("case {at}: {error}"))?;
         let function = text_of(&line, "function").ok_or(format!("case {at} names no function"))?;
-        let found = case(function, &line, same_macos).ok_or(format!("case {at}, {function}: Rust does not know the function, or an argument is missing"))?;
+        let found = case(function, &line).ok_or(format!("case {at}, {function}: Rust does not know the function, or an argument is missing"))?;
         let counts = functions.entry(function.to_owned()).or_default();
         match found {
             Found::Equal => counts.equal += 1,
@@ -86,24 +94,24 @@ fn case(function: &str, line: &Value, same_macos: bool) -> Option<Found> {
     Some(if rust == *python { Found::Equal } else { Found::Different(rust) })
 }
 
-fn text_of<'a>(value: &'a Value, name: &str) -> Option<&'a str> {
+pub fn text_of<'a>(value: &'a Value, name: &str) -> Option<&'a str> {
     value.get(name)?.as_str()
 }
 
-fn number_of(value: &Value, name: &str) -> Option<f64> {
+pub fn number_of(value: &Value, name: &str) -> Option<f64> {
     number(value.get(name)?)
 }
 
-fn whole<T: TryFrom<u64>>(value: &Value, name: &str) -> Option<T> {
+pub fn whole<T: TryFrom<u64>>(value: &Value, name: &str) -> Option<T> {
     value.get(name)?.as_u64()?.try_into().ok()
 }
 
-fn list<T>(value: &Value, name: &str, read: impl Fn(&Value) -> Option<T>) -> Option<Vec<T>> {
+pub fn list<T>(value: &Value, name: &str, read: impl Fn(&Value) -> Option<T>) -> Option<Vec<T>> {
     value.get(name)?.as_array()?.iter().map(read).collect()
 }
 
 /// None, or what `read` makes of it.
-fn perhaps<T>(value: &Value, name: &str, read: impl Fn(&Value) -> Option<T>) -> Option<Option<T>> {
+pub fn perhaps<T>(value: &Value, name: &str, read: impl Fn(&Value) -> Option<T>) -> Option<Option<T>> {
     match value.get(name)? {
         Value::Null => Some(None),
         value => read(value).map(Some),
@@ -163,11 +171,11 @@ fn colour(value: &Value) -> Option<Colour> {
     value.as_str()?.parse().ok()
 }
 
-fn face(value: &Value) -> Option<Face> {
+pub fn face(value: &Value) -> Option<Face> {
     Face::ALL.iter().copied().find(|face| Some(face.name()) == value.as_str())
 }
 
-fn shapes(value: &Value) -> Option<Vec<Shape>> {
+pub fn shapes(value: &Value) -> Option<Vec<Shape>> {
     value.as_array()?.iter().map(shape).collect()
 }
 

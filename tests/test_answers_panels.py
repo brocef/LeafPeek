@@ -1,5 +1,7 @@
 """The answer book of the status bar and the NPC shop in the tests' own pictures: Python still gives its answers, and it holds what it says it holds."""
 
+from __future__ import annotations
+
 import json
 import sys
 from pathlib import Path
