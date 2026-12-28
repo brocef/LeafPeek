@@ -1,14 +1,15 @@
 // Sharing the game in a real browser, on a build, with LeafPeek's real reader: from the press to every page, and all that can go wrong on the way.
 // A canvas stands in for the game's window (canvas.ts), so nothing of a screen is taken. The texts stand here as the player reads them.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
 import { serverDatabase, signInDatabase, type Database } from "../database.ts";
 import { READER } from "../../shared/which-reader.ts";
 import { newPlayer } from "../discord.ts";
-import { makeHangingReader, makeRealReader, whySkipped } from "../real-reader.ts";
+import { makeBreakingReader, makeHangingReader, makeRealReader, whySkipped } from "../real-reader.ts";
 import { Server } from "../server.ts";
 import { DEVELOPMENT_KEY } from "../settings.ts";
 import { Silent } from "../silent.ts";
@@ -39,6 +40,8 @@ const NOT_SAVED = /^LeafPeek could not save what is new: /;
 const NO_ANSWER = "The other tab does not answer. It may not be able to save; look there first. Close it, and LeafPeek goes on here by itself.";
 const THE_CHECK = "What LeafPeek sees in this window";
 const ENDED = "Sharing has ended. The last values stay.";
+/** The library's own sentence after a break (web/library/src/reader/broke.ts). */
+const RESTARTED = "LeafPeek had a fault and has started again by itself: what it noted in the last seconds can be missing, and a session that was running has to be resumed.";
 const PLUGINS = ["Debugger", "Market Analyzer", "Party Quester", "Progression Tracker"];
 
 /** What differs between the two readers: `LOADS`, some of their files in the order in which they are loaded, each with what the page says until it is there; the file with LeafPeek itself; and those without which none can start. */
@@ -67,7 +70,7 @@ beforeAll(async () => {
   if (skipped) return;
   folder = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
   mkdirSync(join(folder, "empty"));
-  version = makeRealReader(join(folder, "reader"));
+  version = makeRealReader(join(folder, "reader"), READER, inject("readerInRust"));
   database = await serverDatabase();
   silent = await Silent.before(database.address);
   server = await Server.start(silent.address, { LEAFPEEK_READER_VERSION: version, SUPABASE_SECRET_KEY: DEVELOPMENT_KEY! }); // with the key, an account can be deleted
@@ -1153,6 +1156,142 @@ describe("what LeafPeek keeps in this browser", () => {
     expect(left.filter((url) => url.includes("/sign-out")).map((url) => new URL(url).pathname)).toEqual(["/sign-out/everywhere"]);
   }, 90_000);
 });
+
+/** Needs both readers, so also the downloads of the one in Python. */
+describe.skipIf(READER !== "rust" || skipped !== null || whySkipped("python") !== null)("a player who had the reader in Python", () => {
+  /** Folders with a reader of each kind under the one version that the page names, as if the site had changed from one to the other. */
+  const [ofPython, ofRust] = [() => join(folder, "of-python"), () => join(folder, "reader")];
+  beforeAll(() => {
+    const made = makeRealReader(ofPython(), "python");
+    renameSync(join(ofPython(), made), join(ofPython(), version));
+  }, 60_000);
+
+  /** The files that are kept for the one player of this browser, out of its first copy. The reader's worker must have ended. */
+  async function keptFiles(page: Page): Promise<Map<string, Buffer>> {
+    const files = await page.evaluate(async () => {
+      const settled = <T>(asked: IDBRequest<T>) => new Promise<T>((done, fail) => { asked.onsuccess = () => done(asked.result); asked.onerror = () => fail(asked.error); });
+      const name = (await indexedDB.databases()).map(({ name }) => name!).find((name) => name.startsWith("leafpeek:"))!;
+      const database = await settled(indexedDB.open(name)), files = database.transaction("files").objectStore("files");
+      const [paths, contents] = await Promise.all([settled(files.getAllKeys()), settled(files.getAll())]);
+      database.close();
+      return paths.flatMap((path, at) => (path === "/list" ? [] : [[String(path), [...contents[at] as Uint8Array]] as const]));
+    });
+    return new Map(files.map(([path, bytes]) => [path, Buffer.from(bytes)]));
+  }
+  /** The rows of each table of the Market Analyzer's records, once SQLite has found the file whole. */
+  function recordsIn(files: Map<string, Buffer>): Record<string, unknown[]> {
+    const file = join(folder, "records.sqlite3");
+    writeFileSync(file, files.get("plugin-data/market_analyzer/scans.sqlite3")!);
+    const database = new DatabaseSync(file, { readOnly: true });
+    try {
+      expect(database.prepare("pragma integrity_check").all()).toEqual([{ integrity_check: "ok" }]);
+      const names = database.prepare("select name from sqlite_master where type = 'table' order by name").all().map(({ name }) => String(name));
+      return Object.fromEntries(names.map((name) => [name, database.prepare(`select * from "${name}" order by rowid`).all().map((row) => ({ ...row }))]));
+    } finally {
+      database.close();
+      rmSync(file);
+    }
+  }
+  async function signOut(page: Page): Promise<void> {
+    await goTo(page, "#/profile");
+    await press(page, "Sign out");
+    await page.waitForURL(SIGN_IN);
+  }
+  const SESSION = "plugin-data/progression_tracker/current.json";
+  const recorded = async (page: Page, what: string) => { await goTo(page, "#/plugin/market_analyzer"); await says(page, what); };
+
+  it("finds the settings, the shop visits and the session that it kept, and after a way back it finds what the one in Rust kept", async () => {
+    front.reader = ofPython();
+    const page = await signedIn();
+    front.asked.length = 0;
+    await toReading(page);
+    await pluginsStarted(page);
+    expect(askedReader().some((what) => what.endsWith("/pyodide.asm.wasm"))).toBe(true); // it is that one
+    await setDays(page, "14");
+    await goTo(page, "#/settings/debugger");
+    await page.getByRole("switch", { name: "Run", exact: true }).click();
+    await expect.poll(() => pluginsRun(page), { timeout: LIMIT }).toEqual([true, true, true, true]);
+    await goTo(page, "#/plugin/progression_tracker");
+    await press(page, "Start session");
+    await there(page, button(page, "Pause"));
+    await recorded(page, "1 shop visit, 2 listings");
+    await signOut(page);
+    const before = await keptFiles(page), [visits, session] = [recordsIn(before), JSON.parse(before.get(SESSION)!.toString())];
+    expect(visits.listings).toMatchObject([{ name: "Moon Rock", price: 33333 }, { name: "Blue Moon", price: 1111 }]);
+
+    front.reader = ofRust();
+    await signIn(page);
+    front.asked.length = 0;
+    await toReading(page);
+    askedForAllOfIt();
+    await expect.poll(() => pluginsRun(page), { timeout: LIMIT }).toEqual([true, true, true, true]); // the Debugger stays on
+    expect(await text(page, /^This browser has deleted what LeafPeek kept here/).count()).toBe(0);
+    await hasDays(page, "14");
+    await goTo(page, "#/plugin/progression_tracker");
+    await says(page, "kept from before; click Resume to go on");
+    await press(page, "Resume");
+    await there(page, button(page, "Pause"));
+    await recorded(page, "2 shop visits, 4 listings"); // that of before, and the same shop once more
+    await setDays(page, "21");
+    await signOut(page);
+    const after = await keptFiles(page), now = recordsIn(after);
+    expect(Object.keys(now)).toEqual(Object.keys(visits));
+    for (const [table, rows] of Object.entries(visits)) expect(now[table]!.slice(0, rows.length), table).toEqual(rows);
+    expect(JSON.parse(after.get(SESSION)!.toString()).started).toBe(session.started);
+    expect([...after.keys()].sort()).toEqual([...before.keys()].sort());
+    for (const path of ["settings/core.yaml", "settings/plugins/debugger.yaml", "settings/plugins/party_quester.yaml", "settings/plugins/progression_tracker.yaml"]) expect(after.get(path)!.toString(), path).toBe(before.get(path)!.toString());
+
+    front.reader = ofPython();
+    await signIn(page);
+    await toReading(page);
+    await hasDays(page, "21");
+    await recorded(page, "3 shop visits, 6 listings");
+    await goTo(page, "#/plugin/progression_tracker");
+    await there(page, button(page, "Resume"));
+    await signOut(page);
+    const back = recordsIn(await keptFiles(page));
+    for (const [table, rows] of Object.entries(now)) expect(back[table]!.slice(0, rows.length), table).toEqual(rows);
+  }, 240_000);
+
+  it("and still has it in a tab from before the change hands LeafPeek over to a new tab, with all that it kept", async () => {
+    front.reader = ofPython();
+    const first = await signedIn();
+    await toReading(first);
+    await pluginsStarted(first);
+    await setDays(first, "14");
+    front.reader = ofRust();
+    const second = await context.newPage();
+    await second.goto(HOME);
+    await says(second, ELSEWHERE);
+    await press(second, "Use it here");
+    await canPress(second, "Start", true);
+    await says(first, ELSEWHERE_NOW);
+    expect([await running(first), await running(second)]).toEqual([0, 1]);
+    await press(second, "Start");
+    await hasDays(second, "14");
+  }, 180_000);
+});
+
+it.skipIf(READER !== "rust")("a reader in Rust that breaks starts again by itself: the player reads what happened, keeps what was saved, and a report names the place and no more", async () => {
+  makeBreakingReader(join(folder, "breaks"), join(folder, "reader"), version);
+  front.reader = join(folder, "breaks");
+  const page = await signedIn();
+  await toReading(page);
+  await pluginsStarted(page);
+  await setDays(page, "14");
+  await goTo(page, "#/");
+  expect(await text(page, RESTARTED).count()).toBe(0);
+  await page.evaluate(() => new BroadcastChannel("breaks").postMessage("break"));
+  await there(page, text(page, RESTARTED).first());
+  await sideBarSays(page, /^Reading/); // the share goes on, with no press
+  expect([await running(page), (await calls(page)).length]).toEqual([1, 1]);
+  await pluginsStarted(page);
+  await hasDays(page, "14");
+  await page.getByRole("link", { name: "Report a problem or suggest something", exact: true }).click();
+  const details = JSON.parse(await page.getByRole("region", { name: "What goes with it", exact: true }).innerText());
+  expect(details.places).toEqual([expect.stringMatching(/^web\/src\/page_exports\.rs:\d+$/)]);
+  expect(JSON.stringify(details)).not.toMatch(/quarmby7|borrow|LeafPeek broke|worker\.js/i);
+}, 120_000);
 
 describe("deleting while tabs read", () => {
   /** How many databases there are in both storages together, and how many marks. */

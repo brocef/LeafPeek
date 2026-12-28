@@ -35,9 +35,11 @@ export function whySkipped(which: Which = READER): string | null {
   return why;
 }
 
-/** Makes the files of a reader in this folder, and gives their version. */
-export function makeRealReader(folder: string, which: Which = READER): string {
-  makeReader(folder, undefined, which);
+/** Makes the files of a reader in this folder, and gives their version.
+ * @param made a folder where they are already, which is copied: `inject("readerInRust")` (build-reader.ts) */
+export function makeRealReader(folder: string, which: Which = READER, made?: string): string {
+  if (made && which === "rust") cpSync(made, folder, { recursive: true });
+  else makeReader(folder, undefined, which);
   const version = latestIn(folder);
   if (!version) throw new Error("The reader could not be made. The reason stands above.");
   return version;
@@ -69,7 +71,8 @@ const HANG_IN_RUST = `{
     constructor(module, imports) {
       const { exports } = new Instance(module, imports);
       const [path, content] = ["settings/plugins/debugger.yaml", "started: true\\n"].map((text) => new TextEncoder().encode(text));
-      new Uint8Array(exports.memory.buffer, exports.page_room(path.length + content.length) >>> 0).set([...path, ...content]);
+      const room = exports.page_room(path.length + content.length) >>> 0; // first: the memory can grow by it, and its buffer is another one then
+      new Uint8Array(exports.memory.buffer, room).set([...path, ...content]);
       exports.page_put_back(path.length);
       const looked = (call) => (...given) => {
         const length = call(...given), view = JSON.parse(new TextDecoder().decode(new Uint8Array(exports.memory.buffer, exports.page_answer() >>> 0, length)) || "null")?.view;
