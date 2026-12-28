@@ -189,6 +189,8 @@ flowchart TB
 **To use LeafPeek without installing anything,** open https://leafpeek.app in Chrome or Edge on a computer. It runs in your
 browser, is in an early state, and asks you to sign in with Discord. The rest of this section is for LeafPeek on your own computer.
 
+**Version 0.4.0 comes in the next days** (written on 28 December 2026). Until then the release page has 0.3.0, which is installed as [its own README](https://github.com/brocef/LeafPeek/blob/v0.3.0/README.md#install) says, and the links below to files of 0.4.0 do not open yet.
+
 LeafPeek is one program to download. It needs nothing else: no Python, no Git and no installer. Both files are on
 [the release page](https://github.com/brocef/LeafPeek/releases/latest). The two archives there named "Source code" are for developers.
 
@@ -319,7 +321,8 @@ on your computer, and not over the internet.
   keyboard.
 - Stop LeafPeek with Shut down on the page's Controls, by closing its console window, or with Ctrl+C or Ctrl+Break in it.
 - After you closed the console window, logged off or shut Windows down, LeafPeek has about 5 seconds to save. A long recording can
-  lose its end. A real logging off was not tried yet, so to be sure, shut LeafPeek down before.
+  lose its end. When you log off or shut down, Windows ends the plugins first, so
+  up to the last 10 seconds of a session can be missing. If they matter, shut LeafPeek down before.
 - With `--overlay`, the mouse wheel does not scroll the settings window; it goes to the game.
 
 ## Plugins

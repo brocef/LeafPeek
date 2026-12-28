@@ -337,8 +337,9 @@ pub trait StopRequests {                   // every way the system asks this pro
 - **Logging off and shutting down** (Windows, from version 0.4.0 on). Windows tells a program that has a window by a message to it, `WM_ENDSESSION`, and not on its
   console. So every command that runs until it is stopped makes one window that is never shown (`hear_the_end` in `rust/windows/src/own.rs`), with the overlay and without it.
   A closed console window is told on the console. Either way LeafPeek keeps Windows waiting while it stops in order, and Windows ends it after about 5 seconds (section 12.5).
-  If Windows refuses the window, LeafPeek says so on the console and goes on, and still hears Ctrl+C and a closed console window. **Not tried yet:** a real logging off, and whether Windows ends the
-  plugins' own programs before LeafPeek has asked them to save.
+  If Windows refuses the window, LeafPeek says so on the console and goes on, and still hears Ctrl+C and a closed console window. **A real logging off
+  was tried on 28 December 2026:** Windows ended the plugins' own programs 0.24 seconds before LeafPeek had stopped. So what they counted since their last saving, at most 10 seconds, is missing, and the log calls
+  it a crash. A work item asks for better.
 - A **detached** program (`detached=True`) is one LeafPeek starts for the player, such as the editor or file browser the
   settings window opens, and never ends: closing LeafPeek must not close an editor with unsaved changes. It is in no group
   of LeafPeek's: on POSIX a session of its own, on Windows no job, a console process group of its own and its own windows,

@@ -17,21 +17,22 @@ All commands are for PowerShell.
 2. **Copy your data twice.** Open PowerShell from the Start menu, and run:
 
    ```powershell
-   robocopy $HOME\LeafPeekData $HOME\LeafPeekData-trial /E /XD recordings debug item-icons
-   robocopy $HOME\LeafPeekData $HOME\LeafPeekData-backup /E /XD recordings debug item-icons
+   robocopy $HOME\LeafPeekData $HOME\LeafPeekData-trial /E /XD recordings debug item-icons browser-check reader-measure reader-trial tasks rust-books
+   robocopy $HOME\LeafPeekData $HOME\LeafPeekData-backup /E /XD recordings debug item-icons browser-check reader-measure reader-trial tasks rust-books
    ```
 
    *You see:* two new folders in your home folder.
    - **`LeafPeekData-trial`** is for the trial, which writes into it.
    - **`LeafPeekData-backup`** is for the case that your real data is damaged. Nobody opens it: start no LeafPeek with it, and change nothing in it.
-   - Your recordings, debug pictures and item icons are in neither.
+   - Your recordings, debug pictures and item icons are in neither, nor what development left there, which can be over 10 GB.
 
    **Open `settings\core.yaml` in `LeafPeekData-trial`.** If `data_folder` names a folder there, your records are in that folder. Copy it twice too, and write the path of the first copy in its place, with `/` between the folders, as in `D:/MyRecords-trial`. Otherwise the trial writes into your real records.
 
 ## Getting it to run
 
-3. **Download `leafpeek-0.4.0-windows-x64.zip` with your browser,** right-click it and choose **Extract All**. *You see:* one folder with `leafpeek` and `LICENCES.txt`.
+3. **Download `leafpeek-0.4.0-windows-x64.zip` with your browser,** right-click it and choose **Extract All**. *You see:* a folder, in it a folder of the same name, and in that one `leafpeek` and `LICENCES.txt`.
 4. **Double-click `leafpeek`,** before the game is open. *You see:* "Windows protected your PC". Press **More info**, then **Run anyway**. Then a window says how LeafPeek is ended.
+   - Windows warns only about a file that came with a browser. A zip that was built on the same PC most likely starts without a word.
    - Note it if Windows speaks of Smart App Control, or if your virus scanner says something.
    - **Close this window again** once LeafPeek runs. All steps below use the copy.
 
@@ -108,14 +109,14 @@ All commands are for Terminal.
 2. **Copy your data twice:**
 
    ```sh
-   rsync -a --exclude recordings --exclude debug --exclude item-icons ~/LeafPeekData/ ~/LeafPeekData-trial/
-   rsync -a --exclude recordings --exclude debug --exclude item-icons ~/LeafPeekData/ ~/LeafPeekData-backup/
+   rsync -a --exclude recordings --exclude debug --exclude item-icons --exclude browser-check ~/LeafPeekData/ ~/LeafPeekData-trial/
+   rsync -a --exclude recordings --exclude debug --exclude item-icons --exclude browser-check ~/LeafPeekData/ ~/LeafPeekData-backup/
    ```
 
    *You see:* two new folders in your home folder.
    - **`LeafPeekData-trial`** is for the trial, which writes into it.
    - **`LeafPeekData-backup`** is for the case that your real data is damaged. Nobody opens it: start no LeafPeek with it, and change nothing in it.
-   - Your recordings, debug pictures and item icons are in neither.
+   - Your recordings, debug pictures and item icons are in neither, nor what development left there, which can be over 10 GB.
 
    **Open `settings/core.yaml` in `LeafPeekData-trial`.** If `data_folder` names a folder there, your records are in that folder. Copy it twice too, and write the path of the first copy in its place. Otherwise the trial writes into your real records.
 
