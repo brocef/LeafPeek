@@ -1,0 +1,88 @@
+//! What the host is handed by the other parts: the engine, the log, the words for what does not read, the icons, and what saves reports.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use engine::view::{Looked, Shown};
+use types::{Event, Json, Snapshot};
+
+use crate::given::Hide;
+use crate::plugins::{Collector, Drawing};
+
+/// News of the engine that wait to be fetched. Follows `leafpeek.engine.subscriptions.Subscription`.
+pub trait Subscribed: Send + Sync {
+    fn poll(&self) -> Vec<Event>;
+    /// No more of them; those waiting can still be fetched.
+    fn end(&self);
+}
+
+/// The engine as the host uses it, with its state. Every function can be called from any thread.
+pub trait Reads: Send + Sync {
+    /// All that the engine shows now, of one picture: `engine.state`.
+    fn now(&self) -> Shown;
+    fn subscribe(&self, kinds: &[String]) -> Arc<dyn Subscribed>;
+    /// Only these panels are read from the next picture on; None for all.
+    fn need(&self, panels: Option<BTreeSet<String>>);
+    /// The most pictures a second: `FrameInput.set_rate`.
+    fn set_rate(&self, pictures: i64);
+    /// Reads in the background from now on. The error says what the input lacks.
+    fn start(&self) -> Result<(), String>;
+    fn stop(&self);
+}
+
+/// How the host has its engine made, once the settings are read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wanted {
+    /// "auto", "crossover" or "windows".
+    pub font_set: String,
+    /// The folder for the items that are learned.
+    pub learn: PathBuf,
+    /// Development mode's folder for samples of letters. With it, the newest picture is kept too.
+    pub samples: Option<PathBuf>,
+}
+
+/// What LeafPeek reads now, panel by panel: `leafpeek.host.now.Now`.
+pub trait Saying: Send + Sync {
+    fn see(&self, looked: &Arc<Looked>, values: &Snapshot);
+    fn missed(&self) -> bool;
+    /// The view's `now`. `telling`: the plugins that run and have no problem, with what they draw now.
+    fn entries(&self, telling: &[(&str, &Drawing)]) -> Json;
+}
+
+/// The items' icons: `leafpeek.host.item_icons.ItemIcons`.
+pub trait Icons: Send + Sync {
+    fn turn(&self, on: bool);
+    fn want(&self, ids: &[i64]);
+    /// The version of each icon that is there, by its number and in Python's order; None while icons are off.
+    fn versions(&self, ids: &BTreeSet<i64>) -> Option<Vec<(i64, String)>>;
+    fn png(&self, id: i64, version: &str) -> Option<Arc<[u8]>>;
+    fn close(&self);
+}
+
+/// The core's log file and its first lines: `leafpeek.host.logs` and `leafpeek.host.early`.
+pub trait Logs: Send + Sync {
+    /// `started_line(short=…)`
+    fn started_line(&self, short: bool) -> String;
+    /// A path with the home folder as ~.
+    fn shown(&self, path: &Path) -> String;
+    /// Opens the core's log at this path, writes these lines first, as information, then what was logged before (`early.release`), and from now on
+    /// all that is logged. `sizes`: kilobytes of one file, and how many older ones are kept.
+    fn open(&self, path: &Path, sizes: (i64, i64), hide: Option<Hide>, first: &[String]);
+    /// Takes the log off again and closes it.
+    fn close(&self);
+    /// For the operator alone, on standard error.
+    fn tell_operator(&self, lines: &[String]);
+}
+
+/// What a report of development mode says of each plugin: `Plugins.reports`.
+pub type Reports = Arc<dyn Fn() -> Vec<(String, Json)> + Send + Sync>;
+
+/// What saves reports and collection tasks, as the host itself uses it. Follows `leafpeek.host.collecting.Collecting`.
+pub trait Reporting: Collector {
+    fn hear(&self, reports: Reports);
+    /// Starts no report any more.
+    fn close(&self);
+    /// Waits at most so many seconds for a report that is being saved.
+    fn join(&self, seconds: f64);
+}

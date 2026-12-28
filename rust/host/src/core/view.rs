@@ -1,0 +1,245 @@
+//! What every display shows now, as JSON. Follows `Host.view` and what it calls, and the pages of the plugins.
+
+use std::collections::BTreeSet;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use engine::reading_status::ReadingStatus;
+use engine::view::{Looked, Shown};
+use types::{Json, Object, Snapshot, ToJson, Value};
+
+use super::{CORE, FONT_SETS, Host, Level, ODD_SURFACES, PART, SURFACES, as_json, locked, say};
+use crate::plugins::{Drawing, Running};
+use crate::settings::{self, Setting, Type};
+
+/// The status bar's values and where the character is, in the order of the view.
+const VALUES: [&str; 13] = ["level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max", "character_name", "character_name_folded", "job", "map", "server", "channel"];
+
+/// The HTML that shows a plugin.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Page {
+    /// The plugin's own file.
+    Own(PathBuf),
+    /// The one for every plugin: `leafpeek/host/web/panel.html`.
+    Panel,
+}
+
+fn object(settings: &[(String, settings::Value)]) -> Object {
+    settings.iter().map(|(name, value)| (name.as_str(), as_json(value))).collect()
+}
+
+/// A setting's declaration as a display reads it, so that it can build a form. Follows `leafpeek.host.settings.declaration`.
+fn declaration(owner: &str, setting: &Setting) -> Json {
+    let kind = match setting.kind {
+        Type::Boolean => "boolean",
+        Type::Integer => "integer",
+        Type::Number => "number",
+        Type::Text => "text",
+    };
+    let limit = |value: &Option<settings::Value>| value.as_ref().map(as_json);
+    let found = Object::new().with("name", setting.name.as_str()).with("type", kind).with("default", as_json(&setting.default));
+    let found = found.with("description", setting.description.as_str()).with("minimum", limit(&setting.minimum)).with("maximum", limit(&setting.maximum));
+    let mut found = found.with("restart", setting.restart);
+    if owner == CORE && setting.name == "font_set" {
+        found.set("choices", FONT_SETS.to_vec());
+    }
+    found.into()
+}
+
+/// Each value with how many whole seconds ago it was last accepted, or None when it was accepted from the newest picture. One that was not read
+/// since this character's play began is left out.
+fn status_bar_values(shown: &Shown, now: f64) -> Object {
+    let (newest, values): (_, &Snapshot) = (shown.picture_time, &shown.values);
+    let mut found = Object::new();
+    for (name, accepted) in VALUES.into_iter().filter_map(|name| Some((name, values.get(name)?))) {
+        let current = newest.is_some_and(|newest| accepted.read_at >= newest);
+        let value = match &accepted.value {
+            Some(Value::Map(map)) => map.name.to_json(),
+            Some(Value::MapTitle(title)) => title.name.to_json(), // several maps share it
+            other => other.to_json(),
+        };
+        let age = (!current).then(|| ((now - accepted.read_at) as i64).max(0));
+        found.set(name, Object::new().with("value", value).with("age", age));
+    }
+    found
+}
+
+/// Where the minimap ends, in pixels of the picture: where its area begins and the reader's edge times the area's scale.
+fn minimap_edge(shown: &Shown, name: &str, start: impl Fn(&types::ReadArea) -> i64) -> Json {
+    let (Some(area), Some(edge)) = (shown.looked.area("minimap"), shown.values.get(name).and_then(|edge| edge.value.as_ref())) else { return Json::Null };
+    match edge {
+        Value::Whole(edge) => (start(area) + edge * area.scale).into(),
+        Value::Fraction(edge) => (start(area) as f64 + edge * area.scale as f64).into(),
+        _ => Json::Null,
+    }
+}
+
+impl Host {
+    /// What every display shows now. Places are in pixels of the picture.
+    pub fn view(&self) -> Object {
+        let now = (self.clock)(); // before the values: in the other order, one just read would look old
+        let shown = self.engine.now();
+        let looked = &shown.looked;
+        let (notices, scale, text_size, not_needed) = {
+            let moving = locked(&self.moving);
+            let mut notices: Vec<(String, &str)> = Vec::new();
+            if !moving.notice.is_empty() {
+                notices.push((self.for_player(&moving.notice), "warning"));
+            }
+            for told in moving.told.iter().filter(|told| now < told.until) {
+                notices.push((self.for_player(&told.text), if told.level <= Level::Info { "info" } else { "warning" }));
+            }
+            (notices, moving.scale, moving.text_size, moving.not_needed.clone().unwrap_or_default())
+        };
+        // Each drawing once, so that `icons` is about the drawings given
+        let plugins: Vec<(&Arc<Running>, Arc<Drawing>)> = self.plugins.all.iter().map(|plugin| (plugin, plugin.drawing())).collect();
+        let area = |name| looked.area(name);
+        let mut view = Object::new();
+        view.set("picture", looked.picture.to_json());
+        view.set("scale", scale);
+        view.set("status_bar", area("exp_text").map(|area| area.y));
+        view.set("areas", Json::Object(looked.areas.iter().map(|(name, area)| (*name, vec![area.x, area.y, area.width, area.height].into())).collect()));
+        view.set("minimap_right", minimap_edge(&shown, "minimap_edge", |area| area.x));
+        view.set("minimap_bottom", minimap_edge(&shown, "minimap_bottom", |area| area.y));
+        view.set("notices", notices.iter().map(|(text, tone)| Object::new().with("text", text.as_str()).with("tone", *tone).into()).collect::<Json>());
+        view.set("notice", notices.iter().map(|(text, _)| text.as_str()).collect::<Vec<_>>().join("   "));
+        view.set("settings", object(&self.values(CORE)));
+        view.set("values", status_bar_values(&shown, now));
+        let reads = shown.reading.is_reading();
+        let (reason, per_second) = match shown.reading {
+            ReadingStatus::Waiting => (None, None),
+            ReadingStatus::Reading { per_second } => (None, per_second),
+            ReadingStatus::NoPicture { reason } => (Some(reason.word()), None),
+        };
+        let status = Object::new().with("state", shown.reading.state()).with("reason", reason).with("per_second", per_second);
+        view.set("reading", status.with("missed", reads && self.saying.missed()));
+        let telling: Vec<(&str, &Drawing)> = plugins
+            .iter()
+            .filter(|(plugin, _)| reads && plugin.on() && plugin.shown_problem().is_empty())
+            .map(|(plugin, drawing)| (plugin.manifest().name.as_str(), drawing.as_ref()))
+            .collect();
+        view.set("now", if reads { self.saying.entries(&telling) } else { Json::List(Vec::new()) });
+        view.set("not_needed", not_needed);
+        view.set("silent", self.plugins.silent());
+        view.set("declarations", Json::Object(self.declared.iter().map(|(owner, own)| (owner.as_str(), own.iter().map(|one| declaration(owner, one)).collect())).collect()));
+        view.set("plugins", plugins.iter().map(|(plugin, drawing)| self.plugin_view(plugin, drawing)).collect::<Json>());
+        let items: BTreeSet<i64> = plugins.iter().flat_map(|(_, drawing)| drawing.items.iter().copied()).collect();
+        let icons = self.icons.as_ref().and_then(|icons| icons.versions(&items));
+        view.set("icons", icons.map(|icons| Json::Object(icons.into_iter().map(|(id, version)| (id.to_string(), version.into())).collect())));
+        view.set("text_size", text_size);
+        let (earlier, unsaved) = self.kept();
+        view.set("earlier", earlier);
+        view.set("share", self.share(looked));
+        view.set("before_play", looked.before_play);
+        view.set("unsaved", unsaved);
+        view
+    }
+
+    /// What the player chose before the overlay kept its own settings, and the settings that could not be written, by owner. Owners without any are
+    /// left out.
+    fn kept(&self) -> (Object, Object) {
+        let owned = locked(&self.owned);
+        let (mut earlier, mut unsaved) = (Object::new(), Object::new());
+        for (owner, found) in self.declared.iter().filter_map(|(owner, _)| Some((owner.as_str(), owned.get(owner)?))) {
+            if !found.earlier.is_empty() {
+                earlier.set(owner, found.earlier.clone());
+            }
+            if !found.unsaved.is_empty() {
+                unsaved.set(owner, found.unsaved.clone());
+            }
+        }
+        (earlier, unsaved)
+    }
+
+    /// What kind of share the picture that was read comes from, or None when pictures come from no browser. What a page said of it is logged, once for
+    /// each kind that no display knows.
+    fn share(&self, looked: &Looked) -> Option<Object> {
+        if !self.browser {
+            return None;
+        }
+        let surface = |known: &str| Some(Object::new().with("surface", known));
+        let said = looked.surface.as_deref();
+        if let Some(known) = said.filter(|said| SURFACES.contains(said)) {
+            return surface(known);
+        }
+        // "unknown" is the share kit's word for a browser that did not say
+        let odd: Option<String> = said.filter(|said| *said != "unknown").map(|said| said.chars().take(40).collect());
+        // Before any picture, nobody can have said anything
+        let new = looked.picture.is_some() && {
+            let known = &mut locked(&self.moving).odd_surfaces;
+            known.len() < ODD_SURFACES && known.insert(odd.clone())
+        };
+        if new {
+            let text = match odd {
+                None => "the browser did not say whether it shares a window".to_owned(),
+                Some(odd) => format!("the browser shares something that LeafPeek does not know: {}", python::json::repr_text(&odd)),
+            };
+            self.say(Level::Info, text);
+        }
+        surface("unknown")
+    }
+
+    /// One plugin's entry. `started` and `settings` come from the same values, so they always agree.
+    fn plugin_view(&self, plugin: &Running, drawing: &Drawing) -> Json {
+        let manifest = plugin.manifest();
+        let values = self.values(&manifest.name);
+        let started = values.iter().find(|(name, _)| name == settings::ADDED).map(|(_, value)| as_json(value));
+        let groups = manifest.groups.iter().map(|group| {
+            let found = Object::new().with("name", group.name.as_str()).with("description", group.description.as_str()).with("shown", group.shown);
+            Json::Object(found)
+        });
+        let mut found = Object::new().with("name", manifest.name.as_str()).with("title", manifest.title.as_str());
+        found.set("short_title", manifest.short_title.clone());
+        found.set("on", plugin.on());
+        found.set("problem", self.for_player(&plugin.shown_problem()));
+        found.set("started", started);
+        found.set("settings", object(&values));
+        found.set("own_page", matches!(self.page(&manifest.name), Some(Ok(Page::Own(_)))));
+        found.set("groups", groups.collect::<Json>());
+        if let Json::Object(drawing) = drawing.to_json() {
+            found.update(drawing);
+        }
+        found.into()
+    }
+
+    /// The PNG file of an item's icon that the view's `icons` named with this version. It only looks in memory: asking for a file never starts a
+    /// download, since any web site open in the player's browser could ask.
+    pub fn icon(&self, id: i64, version: &str) -> Option<Arc<[u8]>> {
+        self.icons.as_ref()?.png(id, version)
+    }
+
+    /// The HTML that shows a plugin; None for a name that is none. When it cannot be found out whether the plugin has its own (its folder `web` cannot
+    /// be opened, say), the operator is told, and the error is for the caller to answer.
+    pub fn page(&self, plugin: &str) -> Option<io::Result<Page>> {
+        let own = self.plugin(plugin)?.manifest().folder.join("web").join("index.html");
+        Some(match self.shelf.files.about(&own) {
+            Ok(_) => Ok(Page::Own(own)),
+            Err(error) if matches!(files::meant(&error), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => Ok(Page::Panel),
+            Err(error) => {
+                self.unread(plugin, &error, &own, None);
+                Err(error)
+            }
+        })
+    }
+
+    /// Tells the operator why a plugin's page could not be read, once until the reason changes, since every display asks again.
+    pub fn page_unread(&self, plugin: &str, error: &io::Error, page: &Path) {
+        self.unread(plugin, error, page, Some(page));
+    }
+
+    fn unread(&self, plugin: &str, error: &io::Error, path: &Path, found: Option<&Path>) {
+        let why = format!("{}: {}", files::kind(error), files::said(error, path));
+        let before = locked(&self.moving).unread.insert(plugin.to_owned(), why.clone());
+        if before.as_ref() == Some(&why) {
+            return;
+        }
+        let found = found.map(|page| format!(", {},", page.display())).unwrap_or_default();
+        say(&self.log, Level::Warning, PART, format!("the page of the plugin {plugin}{found} cannot be read: {why}"));
+    }
+
+    /// The page was read, so the next failure is told again. Finding it is not enough: a page can be found and still not be readable.
+    pub fn page_read(&self, plugin: &str) {
+        locked(&self.moving).unread.remove(plugin);
+    }
+}

@@ -1,0 +1,18 @@
+[package]
+name = "leafpeek-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+types.workspace = true
+picture.workspace = true
+reader.workspace = true
+system.workspace = true
+png.workspace = true
+files.workspace = true
+python.workspace = true

@@ -142,7 +142,7 @@ pictures; never a window handle or any path back to the game's computer.
 
 **The overlay joined to a page in the browser** (decided 2026-12-23, in the place of an overlay joined to a sign-in on a server). The overlay can be joined to one page that is open in a browser
 on the same computer (`leafpeek overlay --page`). It listens on 127.0.0.1 alone, receives only views to draw, and sends only display messages. It reads nothing of the game but its window's place, which is
-already allowed, and it sends no pictures and no values. Its network code, `leafpeek/host/page_link.py`, and the WebSocket package that it needs are
+already allowed, and it sends no pictures and no values. Its network code (`leafpeek/host/page_link.py`; in Rust `rust/server/src/page_link.rs` and `rust/server/src/page_link/`) and the WebSocket package that it needs are
 reviewed by a person like the platform layer. How the two know each other is in `docs/displays.md`, "The overlay for a page in your browser".
 
 **How the rules are checked:**
@@ -184,7 +184,9 @@ reviewed by a person like the platform layer. How the two know each other is in 
 - **Extensions and programs** are other people's code and *could* break these rules on their own. The framework
   cannot prevent that. The rules above are the framework's own promise; the developer documentation states them
   plainly, and the same source scan is offered as a command (`leafpeek check-rules <folder>`) so authors can
-  run it on their own code.
+  run it on their own code. It reads Rust too (`rust/`): the same names and Rust's own, calls by an address looked up while running,
+  use of the network in any file that is not named for it, and every package from outside that is not in the folder's list,
+  `approved.toml`, with a reason, or does not come from crates.io.
 
 ## 3. Terms used in this document
 
@@ -1156,7 +1158,7 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
 - **Item descriptions** (when the mouse is on an item): name, +N, gender and game ID (of the version the gender names, when a male and a female one share the name; section 11), and for equipment its type, requirements, jobs, stats and remaining enhancements, as one value, `descriptions`. The worn item that the game shows beside it comes
   second. When the two do not fit, the game moves both, so the hovered one's `at_edge` (the game may have moved it away from the mouse) is also true when the worn item's box, 238 columns to its right, reaches near the picture's right or bottom edge, or stands there without its dot (2026-12-19, work item 2026-12-14-market-analyzer-a-worn-item-s-taller-description-can-push-both-boxes-up-together). For `at_edge` alone the reader looks past its own area, at the picture from the area's corner to the picture's own end
   (`leafpeek.extend._frame`, section 6.4), so the area's end is never taken for the picture's. It is worked out once for each description, and both values say the same (2026-12-19, work item
-  2026-12-19-descriptions-the-end-of-the-reader-s-own-area-is-taken-for-the-picture-s-edge-so-two-descriptions-side-by). The background is see-through, so only pixels with exactly a text's colour count. So is one column of the box's border (column 228 of equipment, 280 of another item, from the white line's left end), and a long name can end right against it: where that whole column has the name's colour, as before a white window, the name's line ends there. Equipment is read completely or not at all, because a missing line would look like a missing stat. An equipment description whose dot the pointer covers (near the screen's bottom edge the game moves the box up, under the pointer) is found by its white line, its jobs row and its first stat's mark (searched mark first, since a white area holds thousands of white rows), and nothing is read of the whole picture's descriptions, even when another one's dot shows. The reason is `covered` only where the pointer's hand lies on the dot's place, and else `no_dot`: a name on two lines has no dot at all (2026-12-24). The search is bounded on any picture: when more than 64 places look like a box's line and mark, or more than 8 boxes are found (the game draws two at most), it gives up and the reading is `gave_up`, since one of them could be the box under the pointer. A description of another item whose dot is covered is `not_open`.
+  2026-12-19-descriptions-the-end-of-the-reader-s-own-area-is-taken-for-the-picture-s-edge-so-two-descriptions-side-by). The background is see-through, so only pixels with exactly a text's colour count. So is one column of the box's border (column 228 of equipment, 280 of another item, from the white line's left end), and a long name can end right against it: where that whole column has the name's colour, as before a white window, the name's line ends there. Equipment is read completely or not at all, because a missing line would look like a missing stat. An equipment description whose dot the pointer covers (near the screen's bottom edge the game moves the box up, under the pointer) is found by its white line, its jobs row and its first stat's mark (searched mark first, since a white area holds thousands of white rows), and nothing is read of the whole picture's descriptions, even when another one's dot shows. The reason is `covered` only where the pointer's hand lies on the dot's place, and else `no_dot`: a name on two lines has no dot at all (2026-12-24). The search is bounded on any picture: when more than 64 places look like a box's line and mark, or more than 8 boxes are found (the game draws two at most; LeafPeek in Rust counts the dots in the same way), it gives up and the reading is `gave_up`, since one of them could be the box under the pointer. A description of another item whose dot is covered is `not_open`.
   An item's own picture can reach over the name (2026-12-25, work item `2026-12-22-descriptions-a-name-does-not-read-where-the-item-s-tall-picture-reaches-up-beside-it-as-with-crescent`). Its glow takes the letters a little off their colour, and its tip can stand solid under them, as with Crescent Polearm.
   So a name that gives no name of the tables in exact colours is looked at again with every pixel at most 25 off white or orange taken as that colour, and then without the pieces of that ink that lie wholly below the letters (rows 10 to 12 of the name). The first of these two looks at the pieces leaves single pixels, since a "y" has a loose one there, and so has the Mac's ")". The one glow recorded was at most 10 off, and the letters' soft edges at least 50.
   From a browser the same is asked of the browser's own pixels, in brightness: at most 25 off white, and 10 off orange, whose soft edges are nearer.
@@ -2508,8 +2510,8 @@ a plugin's web page draws it in place of `panel`.
 - **Turned down:** a "web only" mark on each part (a new field on ten parts, and rules for parts inside parts), and folded sections in the
   panel (their titles would still fill the card, and the page would start folded).
 - **The Market Analyzer's page** (`leafpeek/plugins/market_analyzer/page.py`) is made of them. A row opens its item under itself, since the
-  grid cannot place a table beside another. Its sections always stand in the same places, "Under the mouse" and "Shop open now" too while no shop is open, since a
-  page keeps typed text and open rows only while a part's place stays. In the player's own shop no deal is marked: good and bad are the buyer's view.
+  grid cannot place a table beside another. Its sections always stand in the same places, "Under the mouse" and "Shop open now" too while no shop is open, so that
+  nothing jumps under the player's mouse. In the player's own shop no deal is marked: good and bad are the buyer's view.
 - **Its page is built in the drawing's own step, and reads only what a write changed** (decided 2026-12-24). A drawing waits for it, so it may not grow with the records.
   The store keeps in memory what the page and the panel ask of all visits (`names.py`): the older visits summed up by item, and the newest 100 each by itself, since a visit is written
   again and again. SQLite's `pragma data_version` tells of other programs' writes, after which all are read again. Everything else is found by an index, and what counts by days
@@ -3180,12 +3182,22 @@ controls"). The page can capture, open the captures, logs and settings files, an
 it to stop: `SIGTERM` on a Mac, `CTRL_BREAK_EVENT` on Windows (`leafpeek.platform.stop_requests()`). The first request also
 puts back the system's default handling, so a second one ends it at once: a `leafpeek run` that hangs while stopping can still
 be ended from its console. After Shut down on the page or in the settings window, no request has been made yet: the first Ctrl+C is
-only noted, and the second ends it. `leafpeek browser-app` does the same. Once stopped, requests are ignored. For every `leafpeek` command except `leafpeek host-process`, NumPy's
+only noted, and the second ends it. `leafpeek browser-app` does the same. Once stopped, requests are ignored, unless the console has said by then that Ctrl+C ends LeafPeek (below). For every `leafpeek` command except `leafpeek host-process`, NumPy's
 OpenBLAS starts one thread unless `OPENBLAS_NUM_THREADS` is already set: on Windows that keeps about 480 MB less memory
 committed in each, and as much again in each plugin, which inherits the setting (a plugin can raise it for itself:
 docs/plugins.md, "NumPy's threads"). None of LeafPeek's commands uses NumPy's matrix arithmetic, so none loses anything; a
 developer who needs more threads sets the variable before starting the command. `leafpeek host-process` runs on a server and
 is left alone.
+
+**How long the end takes** (LeafPeek in Rust, decided 2026-12-27). It has no limit of its own: LeafPeek ends when all that it has taken is on the disk, since the program's end would cut a recording off.
+
+- **After 2 seconds the console says so,** counted from the first step of the end, and Ctrl+C then ends LeafPeek at once. This is the one limit that always holds. It is said on a thread of its own that needs neither
+  the log nor the disk, so it comes also when both hang. It names the recordings while any are written, since those would be cut off.
+- **Before the recordings** each step has a limit, so on a healthy computer all of them take about 25 seconds at the very most, and usually less than one: 5 for the host's own step, 5 for a task's report, 2 for all plugins, 1 for the
+  settings files, 10 for the recordings while the engine stops, and about 2 for the engine. A plugin that the system cannot end costs up to 7 more. A disk that hangs in the middle of a write, the log's too, holds up any of them for as long as it hangs.
+- **Then LeafPeek waits for the recordings** without a limit, and closes the log after them.
+- **Nothing is taken any more from the first step on:** the host refuses each message with "LeafPeek is shutting down.", and does what it took before.
+- **After a closed console window** Windows itself ends LeafPeek within 5 seconds, so the first waits are shorter, and nothing is said.
 
 Each plugin has a small **manifest**, `plugin.yaml`: its `title` and `short_title`, the `command` that starts it, the `events`
 it gets, whether it is `on` at first, and its `settings` (each with a name, type, default and description). Its name is its
@@ -3311,7 +3323,7 @@ How a page uses it is in [displays.md](displays.md), and its files are in [brows
   - **The format's number** (`KEPT_FORMAT` in `in_browser.py`) is raised when an older LeafPeek could no longer read what a newer one keeps, also when that is one of our plugins. An older reader then opens nothing. A plugin that only adds what an older one
     passes over does not raise it.
   - **The logs are not kept:** they are for a fault that is there now, and the page can save them as a file.
-- **Python whose WebAssembly could not be loaded is a failure** (`start` in `worker.ts`). Pyodide only writes it into the console and then waits for ever, so the page would say "loading" for ever. The worker watches `WebAssembly.instantiateStreaming` while Python starts.
+- **Python whose WebAssembly could not be loaded is a failure** (`start` in `python.ts`). Pyodide only writes it into the console and then waits for ever, so the page would say "loading" for ever. The worker watches `WebAssembly.instantiateStreaming` while Python starts.
 - **Nothing but the player ends a reader that is silent:** it may only have been put to sleep, and what it holds would be lost.
 - **`worker.js` is built and committed** (`npm run build:reader`), so that the reader's files can be made with Python alone. It begins with a checksum of each source, of its build's configuration and of itself, which a Python test compares. `npm run build:app` builds it first.
 - **An error while a picture is read** is caught and logged by the engine, as on the desktop. The reader hands it on to the page and reads on, however many come in a row: one screen of the game may cause it. Only errors of the step itself, five in a row, end the reader.
@@ -3592,7 +3604,7 @@ Settings opens the **settings window**, a `Dialog` shape: a rectangle with its o
   and refuses one that differs (if the game ever redraws its digits, remove them from `level.json` first). With `--levels-only` it only adds new level digits from labelled frames (a frame showing the status bar at its own size is used as it is; a
   tall frame of a doubled interface is halved when the badge is an exact double), keeping the stored ones (docs/recordings.md). A refusal is one line
   naming the frame and the reason, and nothing is written.
-- `leafpeek check-rules <folder>`: the rules scan from section 2, for anyone's code.
+- `leafpeek check-rules <folder>`: the rules scan from section 2, for anyone's code in Python or Rust.
 - **Planned, not built** (milestone 1):
   - `leafpeek build-tables`: builds the EXP table from labelled recordings (section 11).
   - `leafpeek compare`: runs several analyzers over labelled recordings and compares them (section 6.7).

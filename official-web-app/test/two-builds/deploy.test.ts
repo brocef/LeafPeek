@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Entries } from "../../shared/agreement.ts";
 import { deploy } from "../../scripts/site/deploy.ts";
 import { BODIES } from "../../scripts/site/firewall.ts";
+import { FACTS, READER } from "../../shared/which-reader.ts";
 import { allSet, holdsFor } from "../firewall.ts";
 import { HOST, PASSWORD, Place } from "../site/place.ts";
 
@@ -36,10 +37,11 @@ const noFolderLeft = () => expect(readdirSync(join(place.folder, "tmp"))).toEqua
 describe.skipIf(process.platform === "win32")("bringing a version online (the command is made for a Mac)", () => {
   it("keeps the order: build, send without the domain, ask as a stranger, database, ask, move the domain, ask again", async () => {
     await run();
-    expect(place.steps().filter((step, at, all) => step !== all[at - 1])).toEqual(["--version", "whoami", "api env", "api projects", "api security", "npm", "python", "pull", "build", "curl", "deploy", "api domains", "stranger",
+    expect(place.steps().filter((step, at, all) => step !== all[at - 1])).toEqual(["--version", "whoami", "api env", "api projects", "api security", "npm", "reader", "pull", "build", "curl", "deploy", "api domains", "stranger",
       "migrate", "look", "curl", "api deployments", "promote", "stranger", "curl"]);
     const of = (step: string) => place.calls.filter((call) => call.step === step).map(({ args }) => args);
     expect(of("deploy")).toEqual([["deploy", "--prebuilt", "--prod", "--skip-domain", "--yes", "--json", "--env", expect.stringMatching(/^LEAFPEEK_VERSION=[0-9a-f]{12}$/), "--env", "LEAFPEEK_READER_VERSION=v1"]]);
+    expect(of("reader")).toEqual([[expect.stringContaining(`/clone/tools/${FACTS[READER].tool}`), "--to", expect.stringMatching(/\/public\/reader$/)]]);
     expect(of("promote")).toEqual([["promote", NEW, "--yes"]]);
     expect([of("migrate"), of("look")]).toEqual([[["5432"]], [["5432"]]]);
     const asked = (at: string) => of("curl").map(([, address]) => address!).filter((address) => address.startsWith(at)).map((address) => address.slice(at.length));
@@ -85,7 +87,7 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
     expect(place.output).not.toContain("MARKER");
   });
 
-  it.each(["api env", "api projects", "npm", "python", "pull", "build", "deploy", "api domains", "curl"])("a failure of %s leaves the domain where it was", async (failAt) => {
+  it.each(["api env", "api projects", "npm", "reader", "pull", "build", "deploy", "api domains", "curl"])("a failure of %s leaves the domain where it was", async (failAt) => {
     place.plan({ failAt });
     expect(await place.stops(run())).toMatch(/STOPPED\. .*failed \(code 3\)\.\n.* is as it was\./);
     expect(place.steps()).toContain(failAt);
@@ -241,7 +243,7 @@ describe.skipIf(process.platform === "win32")("bringing a version online (the co
 
   it.each<[string, () => void]>([
     ["its tool makes no worker", () => place.plan({ noWorker: true })],
-    ["there is no tool for it", () => { place.git("rm", "--quiet", "tools/build_reader.py"); place.commit(); }],
+    ["there is no tool for it", () => { place.git("rm", "--quiet", `tools/${FACTS[READER].tool}`); place.commit(); }],
   ])("goes without the reader when %s, and says so", async (_, change) => {
     change();
     await run();

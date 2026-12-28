@@ -1,0 +1,17 @@
+[package]
+name = "leafpeek-overlay"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+files.workspace = true
+look.workspace = true
+picture.workspace = true
+python.workspace = true
+system.workspace = true
+types.workspace = true

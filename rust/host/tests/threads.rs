@@ -1,0 +1,692 @@
+//! The host and the collector on threads of their own, as `leafpeek run` uses them. The book `host-loop.jsonl` asks for everything that has one
+//! answer whatever the order; here is what only threads can do wrong.
+
+use std::collections::BTreeSet;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use engine::subscriptions::Subscriptions;
+use engine::view::Shown;
+use files::{Files, Memory};
+use leafpeek_host::collecting::{Clips, Hears, Kept, Local, Pictures, Readings, TaskCollector, Tools};
+use leafpeek_host::core::{Host, Icons, Options, Reads, Refused, Reporting, Subscribed, locked};
+use leafpeek_host::driven::{Driven, InProgram, Speaks};
+use leafpeek_host::given::{Clock, CoreLog, Line};
+use leafpeek_host::held::Shelf;
+use leafpeek_host::joining::{CoreLogs, Places, Prints, Sentences};
+use leafpeek_host::plugins::{Collector, find};
+use telling::logs::Moment;
+use types::{Json, Object};
+
+mod hooked;
+use hooked::{Hook, Hooked};
+
+type Tried = Result<(), Box<dyn std::error::Error>>;
+
+/// A test fails when what it waits for has not come by then.
+const LONGEST: Duration = Duration::from_secs(30);
+
+/// An engine that sees nothing.
+struct Nothing(Subscriptions);
+
+impl Reads for Nothing {
+    fn now(&self) -> Shown {
+        Shown::default()
+    }
+    fn subscribe(&self, kinds: &[String]) -> Arc<dyn Subscribed> {
+        self.0.subscribe(kinds.iter().cloned())
+    }
+    fn need(&self, _: Option<BTreeSet<String>>) {}
+    fn set_rate(&self, _: i64) {}
+    fn start(&self) -> Result<(), String> {
+        Ok(())
+    }
+    fn stop(&self) {}
+}
+
+/// A plugin that passes on what it is sent. A click on "wait" keeps it busy until somebody lets it go.
+struct Tells {
+    heard: Sender<Json>,
+    go: Arc<Mutex<Receiver<()>>>,
+}
+
+impl Speaks for Tells {
+    fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String> {
+        let waits = message.get("id").and_then(Json::text) == Some("wait");
+        _ = self.heard.send(message.clone());
+        if waits {
+            _ = locked(&self.go).recv_timeout(LONGEST);
+        }
+        Ok(Vec::new())
+    }
+
+    fn broke(&self) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+struct Running {
+    host: Arc<Host>,
+    files: Arc<Memory>,
+    heard: Receiver<Json>,
+    go: Sender<()>,
+}
+
+impl Running {
+    /// The next message of this kind.
+    fn next(&self, kind: &str) -> Result<Json, Box<dyn std::error::Error>> {
+        let until = Instant::now() + LONGEST;
+        loop {
+            // The host sends its state all the time, so each message alone comes soon
+            let message = self.heard.recv_timeout(until.saturating_duration_since(Instant::now())).map_err(|_| format!("no {kind} came"))?;
+            if message.get("type").and_then(Json::text) == Some(kind) {
+                return Ok(message);
+            }
+        }
+    }
+
+    fn log(&self) -> Result<String, Box<dyn std::error::Error>> {
+        Ok(String::from_utf8(self.files.read(Path::new("/data/host/logs/core.log"))?)?)
+    }
+}
+
+fn clock() -> Clock {
+    let begun = Instant::now();
+    Arc::new(move || 1000.0 + begun.elapsed().as_secs_f64())
+}
+
+fn started() -> Result<Running, Box<dyn std::error::Error>> {
+    let files = Arc::new(Memory::new(|| 1.8e12));
+    files.make_folders(Path::new("/data/plugins/tells"))?;
+    files.write(Path::new("/data/plugins/tells/plugin.yaml"), b"title: Tells\ncommand: [python, tells.py]\n")?;
+    let (options, heard, go) = options(files.clone());
+    let host = Host::new(options).map_err(|why| format!("{why:?}"))?;
+    host.start()?;
+    Ok(Running { host, files, heard, go })
+}
+
+/// What a host is made with whose plugins are those in `/data/plugins`; what they hear; and what lets go of a busy one.
+fn options(shared: Arc<dyn Files>) -> (Options, Receiver<Json>, Sender<()>) {
+    let now = Arc::new(|| Moment { seconds: 1.8e9, offset: 0 });
+    let places = Places { files: shared.clone(), now, clock: clock(), home: None, version: "0".to_owned(), system: "a test".to_owned(), hiding: None };
+    let logs = CoreLogs::new(places, Prints::OnError(Arc::new(|_| ())));
+    let (heard, hears) = channel();
+    let (go, waits) = channel();
+    let waits = Arc::new(Mutex::new(waits));
+    let (folder, plugin_logs, core) = (PathBuf::from("/data/host"), logs.clone(), logs.clone() as Arc<dyn CoreLog>);
+    let own = folder.join("logs");
+    let options = Options {
+        settings_folder: None,
+        home: PathBuf::from("/home"),
+        manifests: find(shared.as_ref(), &[PathBuf::from("/data/plugins")], Path::new("python"), &core),
+        development: None,
+        browser: false,
+        local: false,
+        checking: false,
+        usual_rate: None,
+        log_file_kb: None,
+        log_files_kept: None,
+        font_set: None,
+        reads: None,
+        hide: None,
+        collector: None,
+        icons: None,
+        starts: Arc::new(InProgram {
+            makes: Box::new(move |_, _| Some(Box::new(Tells { heard: heard.clone(), go: waits.clone() }))),
+            version: "0".to_owned(),
+            files: shared.clone(),
+            time: Arc::new(|| 1.8e9),
+        }),
+        plugin_log: Box::new(move |name, sizes| Some(plugin_logs.plugin_log(&own, name, sizes))),
+        saying: Arc::new(Sentences::new(reader::analysis::ALL)),
+        engine: Box::new(|_| Ok(Arc::new(Nothing(Subscriptions::new(engine::Log::default()))))),
+        shelf: Shelf::plain(shared, Arc::new(|| "20261208-140312".to_owned())),
+        log: core,
+        logs,
+        clock: clock(),
+        pause: Arc::new(|_| ()),
+        opening_pause: Arc::new(|_| ()),
+        folder,
+    };
+    (options, hears, go)
+}
+
+fn turn(on: bool) -> Json {
+    Object::new().with("type", "turn").with("plugin", "tells").with("on", on).into()
+}
+
+fn click(id: &str) -> Json {
+    Object::new().with("type", "click").with("plugin", "tells").with("id", id).into()
+}
+
+#[test]
+fn a_started_host_steps_by_itself_until_it_is_stopped() -> Tried {
+    let running = started()?;
+    running.next("hello")?;
+    running.next("state")?;
+    running.next("state")?; // the second one says that it goes on
+    running.host.stop();
+    running.next("goodbye")?;
+    let log = running.log()?;
+    assert!(log.trim_end().ends_with("LeafPeek shut down"), "{log}");
+    assert!(running.heard.try_recv().is_err(), "nothing comes after the goodbye");
+    Ok(())
+}
+
+#[test]
+fn what_was_sent_just_before_the_stop_is_kept() -> Tried {
+    let running = started()?;
+    running.next("state")?;
+    running.host.send(&turn(false))?;
+    running.host.stop();
+    let written = String::from_utf8(running.files.read(Path::new("/data/host/settings/plugins/tells.yaml"))?)?;
+    assert!(written.contains("started: false"), "{written}");
+    Ok(())
+}
+
+#[test]
+fn a_flood_of_clicks_does_not_keep_a_plugin_from_its_goodbye() -> Tried {
+    let running = started()?;
+    running.next("hello")?;
+    for _ in 0..3000 {
+        running.host.send(&click("nothing"))?;
+    }
+    let begun = Instant::now();
+    running.host.stop();
+    assert!(begun.elapsed() < Duration::from_secs_f64(leafpeek_host::core::STOP_WAIT), "the stop does not wait until all are handled");
+    running.next("goodbye")?;
+    Ok(())
+}
+
+#[test]
+fn clicks_from_several_threads_all_arrive_each_thread_s_in_order() -> Tried {
+    const EACH: usize = 200;
+    let running = started()?;
+    running.next("hello")?;
+    std::thread::scope(|scope| {
+        for who in 0..4 {
+            let host = running.host.clone();
+            scope.spawn(move || (0..EACH).map(|number| host.send(&click(&format!("{who}/{number}")))).collect::<Result<Vec<_>, _>>());
+        }
+    });
+    let mut next = [0; 4];
+    for _ in 0..4 * EACH {
+        let message = running.next("click")?;
+        let id = message.get("id").and_then(Json::text).unwrap_or_default();
+        let (who, number) = id.split_once('/').ok_or("another click")?;
+        let next = next.get_mut(who.parse::<usize>()?).ok_or("another thread")?;
+        assert_eq!(number.parse::<usize>()?, *next);
+        *next += 1;
+    }
+    running.host.stop();
+    Ok(())
+}
+
+#[test]
+fn the_view_can_be_asked_for_and_the_stop_waits_only_so_long_while_a_step_is_stuck() -> Tried {
+    let running = started()?;
+    running.next("hello")?; // a click for a plugin that does not run yet is lost
+    running.host.send(&click("wait"))?;
+    running.next("click")?; // from here on the host's own thread is inside the plugin
+    let begun = Instant::now();
+    assert!(running.host.view().get("plugins").is_some());
+    assert!(begun.elapsed() < Duration::from_secs(4), "the view does not wait for the step");
+    let host = running.host.clone();
+    let stopping = std::thread::spawn(move || host.stop());
+    let until = Instant::now() + LONGEST;
+    while !running.log()?.contains("still busy") {
+        assert!(Instant::now() < until, "the stop does not go on");
+        std::thread::yield_now();
+    }
+    assert!(begun.elapsed() >= Duration::from_secs_f64(leafpeek_host::core::STOP_WAIT));
+    running.go.send(())?;
+    stopping.join().map_err(|_| "the stop broke down")?;
+    let log = running.log()?;
+    assert!(log.contains("the host's own thread was still busy 5 seconds after it was asked to stop; stopping anyway"), "{log}");
+    Ok(())
+}
+
+/// Python's `test_a_web_folder_that_cannot_be_opened_does_not_stop_the_views`.
+#[test]
+fn a_web_folder_that_cannot_be_opened_does_not_stop_the_views_and_is_told_once() -> Tried {
+    let files = Arc::new(Memory::new(|| 1.8e12));
+    for name in ["charts", "maps"] {
+        let folder = Path::new("/data/plugins").join(name);
+        files.make_folders(&folder.join("web"))?;
+        files.write(&folder.join("plugin.yaml"), b"title: Pages\ncommand: [python, main.py]\n")?;
+        files.write(&folder.join("web/index.html"), b"hello")?;
+    }
+    let hook: Hook = Box::new(|_, path| if path.starts_with("/data/plugins/charts/web") { Err(io::ErrorKind::PermissionDenied.into()) } else { Ok(()) });
+    let (options, _heard, _go) = options(Arc::new(Hooked { files: files.clone(), hook }));
+    let host = Host::new(options).map_err(|why| format!("{why:?}"))?;
+    host.start()?;
+    for _ in 0..3 {
+        let view = host.view();
+        let pages = |plugin: &Json| Some((plugin.get("name")?.text()?.to_owned(), plugin.get("own_page")?.truth()?));
+        let found: Vec<_> = view.get("plugins").and_then(Json::list).unwrap_or_default().iter().filter_map(pages).collect();
+        assert_eq!(found, [("charts".to_owned(), false), ("maps".to_owned(), true)]);
+    }
+    host.stop();
+    let log = String::from_utf8(files.read(Path::new("/data/host/logs/core.log"))?)?;
+    let told: Vec<_> = log.lines().filter(|line| line.contains(" WARNING ")).collect();
+    let [told] = told.as_slice() else { return Err(format!("{told:?}").into()) };
+    assert!(told.contains("the plugin charts") && told.contains("PermissionError: ") && told.contains("index.html"), "{told}");
+    Ok(())
+}
+
+/// The host is not started, so nothing but the view itself can take the notice away: a step throws old ones out first.
+#[test]
+fn a_notice_ends_after_exactly_ten_seconds() -> Tried {
+    let files = Arc::new(Memory::new(|| 1.8e12));
+    files.make_folders(Path::new("/data/plugins/tells"))?;
+    let setting = r#"{"title": "Tells", "command": ["python", "tells.py"], "settings": {"kind": {"type": "text", "default": "x", "choices": ["x"], "description": "Which"}}}"#;
+    files.write(Path::new("/data/plugins/tells/plugin.yaml"), setting.as_bytes())?;
+    let (mut options, _heard, _go) = options(files);
+    let time = Arc::new(Mutex::new(1000.0));
+    let ticks = time.clone();
+    options.clock = Arc::new(move || *locked(&ticks));
+    let host = Host::new(options).map_err(|why| format!("{why:?}"))?;
+    for (now, shown) in [(1000.0, 1), (1009.875, 1), (1010.0, 0)] {
+        *locked(&time) = now;
+        let view = host.view();
+        let notices = view.get("notices").and_then(Json::list).ok_or("no notices")?;
+        assert_eq!(notices.len(), shown, "at {now}: {notices:?}");
+    }
+    Ok(())
+}
+
+struct NoIcons;
+
+impl Icons for NoIcons {
+    fn turn(&self, _: bool) {}
+    fn want(&self, _: &[i64]) {}
+    fn versions(&self, _: &BTreeSet<i64>) -> Option<Vec<(i64, String)>> {
+        None
+    }
+    fn png(&self, _: i64, _: &str) -> Option<Arc<[u8]>> {
+        None
+    }
+    fn close(&self) {}
+}
+
+/// Python's `test_what_needs_threads_or_waits_is_refused`.
+#[test]
+fn a_host_without_threads_refuses_what_would_start_one() -> Tried {
+    let files = Arc::new(Memory::new(|| 1.8e12));
+    for name in ["icons", "collector", "development"] {
+        let (mut options, _heard, _go) = options(files.clone());
+        match name {
+            "icons" => options.icons = Some(Arc::new(NoIcons)),
+            "collector" => options.collector = Some(Arc::new(collector().0)),
+            _ => options.development = Some(PathBuf::from("/data/development")),
+        }
+        let refused = Driven::new(options, Box::new(|_| Err("no engine is asked for".to_owned())));
+        assert!(matches!(&refused, Err(Refused::Wrong(why)) if why.contains(name)), "{name}");
+    }
+    assert!(!files.exists(Path::new("/data/host")), "nothing was made");
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------------------------- the collector
+
+struct Quiet;
+
+impl CoreLog for Quiet {
+    fn take(&self, _: Line) {}
+}
+
+/// Records at once, and leaves it to the test to say when it was saved.
+struct Recorder {
+    files: Arc<Memory>,
+    told: Mutex<Vec<Hears>>,
+}
+
+impl Clips for Recorder {
+    fn capture_to(&self, path: &Path, notes: &str, told: Hears) -> Result<String, String> {
+        self.files.make_folder(path).map_err(|error| error.to_string())?;
+        self.files.write(&path.join("recording.jsonl"), recording(notes).as_bytes()).map_err(|error| error.to_string())?;
+        locked(&self.told).push(told);
+        Ok(String::new())
+    }
+    fn record_to(&self, path: &Path, notes: &str, _: f64, told: Hears) -> Result<String, String> {
+        self.capture_to(path, notes, told)
+    }
+    fn stop_recording(&self) -> Result<bool, String> {
+        Ok(false)
+    }
+    fn pictures_from(&self) -> Option<String> {
+        None
+    }
+}
+
+fn recording(notes: &str) -> String {
+    let header = Object::new().with("type", "header").with("format", 1).with("notes", notes);
+    format!("{}\n{{\"type\": \"frame\"}}\n", Json::from(header).written())
+}
+
+/// A picture whose saving takes until the test lets it go.
+struct Slow {
+    begun: Sender<()>,
+    go: Arc<Mutex<Receiver<()>>>,
+}
+
+impl Kept for Slow {
+    fn write(&self, _: &Path, _: &str) -> Result<(), String> {
+        _ = self.begun.send(());
+        locked(&self.go).recv_timeout(LONGEST).map_err(|error| error.to_string())
+    }
+    fn readings(&self, _: &str, _: &[String], _: &[(String, Json)]) -> Readings {
+        Readings { text: "{}\n".to_owned(), counted: (1, 0) }
+    }
+}
+
+struct Keeps {
+    begun: Sender<()>,
+    go: Arc<Mutex<Receiver<()>>>,
+}
+
+impl Pictures for Keeps {
+    fn kept(&self) -> Option<Box<dyn Kept>> {
+        Some(Box::new(Slow { begun: self.begun.clone(), go: self.go.clone() }))
+    }
+    fn newest_age(&self) -> Option<f64> {
+        Some(0.1)
+    }
+}
+
+type Collects = (TaskCollector, Arc<Recorder>, Arc<Memory>);
+
+fn collector() -> Collects {
+    collector_with(Box::new(|_, _| Ok(())))
+}
+
+fn collector_with(hook: Hook) -> Collects {
+    let files = Arc::new(Memory::new(|| 0.0));
+    let clips = Arc::new(Recorder { files: files.clone(), told: Mutex::default() });
+    let local = Arc::new(|| Local { written: "2026-12-08T14:03:12-05:00".to_owned(), stamp: "20261208-140312".to_owned() });
+    let tools = Tools { clips: clips.clone(), files: Arc::new(Hooked { files: files.clone(), hook }), log: Arc::new(Quiet), clock: clock(), local, pause: Arc::new(|_| ()) };
+    (TaskCollector::new(Path::new("/data/tasks"), tools), clips, files)
+}
+
+fn ask(collector: &TaskCollector, message: Object, answers: &Sender<Json>) {
+    let answers = answers.clone();
+    collector.ask(&message.into(), Arc::new(move |answer| drop(answers.send(answer))));
+}
+
+fn capture(amount: i64) -> Object {
+    Object::new().with("type", "collect").with("kind", "capture").with("task", "shops").with("amount", amount)
+}
+
+fn status(answers: &Receiver<Json>) -> Result<(String, String), Box<dyn std::error::Error>> {
+    let answer = answers.recv_timeout(LONGEST)?;
+    let text = |name: &str| answer.get(name).and_then(Json::text).unwrap_or_default().to_owned();
+    Ok((text("status"), text("text")))
+}
+
+#[test]
+fn pictures_saved_at_the_same_moment_write_whole_lines_and_complete_once() -> Tried {
+    const PICTURES: usize = 8;
+    let (collector, clips, files) = collector();
+    let (tell, answers) = channel();
+    for _ in 0..PICTURES {
+        ask(&collector, capture(PICTURES as i64), &tell);
+    }
+    let told = std::mem::take(&mut *locked(&clips.told));
+    assert_eq!(told.len(), PICTURES);
+    std::thread::scope(|scope| {
+        for told in &told {
+            scope.spawn(move || told("saved", "a picture"));
+        }
+    });
+    for _ in 0..PICTURES {
+        assert_eq!(status(&answers)?.0, "saved");
+    }
+    let lines = String::from_utf8(files.read(Path::new("/data/tasks/events.jsonl"))?)?;
+    let events = lines.lines().map(Json::parse).collect::<Result<Vec<_>, _>>()?;
+    let of = |kind: &str| events.iter().filter(|event| event.get("event").and_then(Json::text) == Some(kind)).count();
+    assert_eq!((of("result"), of("complete"), events.len()), (PICTURES, 1, PICTURES + 1));
+    Ok(())
+}
+
+#[test]
+fn a_slow_report_holds_nobody_up_and_the_stop_waits_for_it() -> Tried {
+    let (collector, clips, files) = collector();
+    let ((begun, begins), (go, waits)) = (channel(), channel());
+    collector.read_from(Arc::new(Keeps { begun, go: Arc::new(Mutex::new(waits)) }));
+    let (tell, answers) = channel();
+    let report = || Object::new().with("type", "collect").with("kind", "report").with("about", "unread").with("readers", Vec::<Json>::new());
+    ask(&collector, report(), &tell);
+    begins.recv_timeout(LONGEST)?; // it is being saved
+    ask(&collector, report(), &tell);
+    assert_eq!(status(&answers)?, ("refused".to_owned(), "a report is still being saved".to_owned()));
+    ask(&collector, capture(1), &tell);
+    let told = std::mem::take(&mut *locked(&clips.told));
+    told.iter().for_each(|told| told("saved", "a picture"));
+    assert_eq!(status(&answers)?.0, "saved", "a picture is saved meanwhile");
+    collector.end(); // the plugin's end does not wait for it either
+    collector.close();
+    collector.join(0.01);
+    assert!(answers.try_recv().is_err(), "it is still being saved");
+    go.send(())?;
+    collector.join(LONGEST.as_secs_f64());
+    assert_eq!(status(&answers)?, ("saved".to_owned(), "saved report-unread-20261208-140312: 1 values read, 0 not read".to_owned()));
+    assert!(files.is_file(Path::new("/data/reports/report-unread-20261208-140312/readings.json")));
+    ask(&collector, report(), &tell);
+    assert_eq!(status(&answers)?, ("refused".to_owned(), "LeafPeek is shutting down, so no report can be saved".to_owned()));
+    Ok(())
+}
+
+/// A saved picture for each of these tasks, in `/data/tasks`.
+fn saved(collector: &TaskCollector, clips: &Recorder, answers: (&Sender<Json>, &Receiver<Json>), amount: i64) -> Tried {
+    for _ in 0..amount {
+        ask(collector, capture(amount), answers.0);
+        let told = std::mem::take(&mut *locked(&clips.told));
+        told.iter().for_each(|told| told("saved", "a picture"));
+        assert_eq!(status(answers.1)?.0, "saved");
+    }
+    Ok(())
+}
+
+fn discard(name: &str) -> Object {
+    Object::new().with("type", "collect").with("kind", "discard").with("task", "shops").with("name", name).with("amount", 2)
+}
+
+/// Python's `test_a_second_discard_while_one_runs_is_refused`, `test_a_capture_of_a_task_being_discarded_is_refused` and
+/// `test_a_slow_move_does_not_hold_the_lock`: the move is held until the test lets it go.
+#[test]
+fn while_a_discard_moves_its_result_only_other_tasks_go_on() -> Tried {
+    let ((begun, begins), (go, waits)) = (channel(), channel::<()>());
+    let waits = Mutex::new(waits);
+    let hook: Hook = Box::new(move |what, path| {
+        if what == "replace" && path.ends_with("shops-2") {
+            _ = begun.send(());
+            // Not let go in time, the discard fails, and with it the test
+            locked(&waits).recv_timeout(LONGEST).map_err(|_| io::ErrorKind::TimedOut)?;
+        }
+        Ok(())
+    });
+    let (collector, clips, files) = collector_with(hook);
+    let (tell, answers) = channel();
+    saved(&collector, &clips, (&tell, &answers), 2)?;
+    ask(&collector, discard("shops-2"), &tell);
+    begins.recv_timeout(LONGEST)?; // it is being moved
+    let last = |files: &Memory| -> Result<Json, Box<dyn std::error::Error>> {
+        Ok(Json::parse(String::from_utf8(files.read(Path::new("/data/tasks/events.jsonl"))?)?.lines().last().ok_or("no line")?)?)
+    };
+    let is = |line: &Json, event: &str, status: &str| {
+        let text = |name: &str| line.get(name).and_then(Json::text).unwrap_or_default().to_owned();
+        assert_eq!((text("event"), text("task"), text("status")), (event.to_owned(), "shops".to_owned(), status.to_owned()));
+    };
+    ask(&collector, discard("shops-2"), &tell);
+    assert_eq!(status(&answers)?, ("refused".to_owned(), "a discard is still being done".to_owned()));
+    is(&last(&files)?, "discard", "refused");
+    ask(&collector, capture(2), &tell);
+    assert_eq!(status(&answers)?, ("refused".to_owned(), "a discard of shops is being done; try again when it ends".to_owned()));
+    is(&last(&files)?, "result", "refused");
+    assert!(!files.exists(Path::new("/data/tasks/shops/shops-3")));
+    assert_eq!(files.read(Path::new("/data/tasks/shops/.last"))?, if cfg!(windows) { &b"2\r\n"[..] } else { b"2\n" });
+    ask(&collector, Object::new().with("type", "collect").with("kind", "capture").with("task", "other").with("amount", 1), &tell);
+    std::mem::take(&mut *locked(&clips.told)).iter().for_each(|told| told("saved", "a picture"));
+    assert_eq!(status(&answers)?.0, "saved", "another task is not held up");
+    go.send(())?;
+    assert_eq!(status(&answers)?, ("discarded".to_owned(), "discarded shops-2: 1 of 2 now".to_owned()));
+    ask(&collector, capture(2), &tell);
+    std::mem::take(&mut *locked(&clips.told)).iter().for_each(|told| told("saved", "a picture"));
+    assert_eq!(status(&answers)?.0, "saved");
+    Ok(())
+}
+
+/// Python catches every error there. Else each later picture of the task would be refused until LeafPeek is started again.
+#[test]
+#[allow(clippy::panic, reason = "the test is about a panic")]
+fn a_discard_that_breaks_down_is_answered_and_its_task_goes_on() -> Tried {
+    let broken = OnceLock::new();
+    let hook: Hook = Box::new(move |what, path| {
+        if what == "replace" && path.ends_with("shops-1") && broken.set(()).is_ok() {
+            panic!("the move broke off");
+        }
+        Ok(())
+    });
+    let (collector, clips, files) = collector_with(hook);
+    let (tell, answers) = channel();
+    saved(&collector, &clips, (&tell, &answers), 1)?;
+    ask(&collector, discard("shops-1"), &tell);
+    assert_eq!(status(&answers)?, ("failed".to_owned(), "shops-1 could not be moved: an error in LeafPeek".to_owned()));
+    let events = String::from_utf8(files.read(Path::new("/data/tasks/events.jsonl"))?)?;
+    assert!(events.lines().last().is_some_and(|line| line.contains(r#""event": "discard""#) && line.contains(r#""status": "failed""#)), "{events}");
+    collector.join(LONGEST.as_secs_f64());
+    ask(&collector, capture(2), &tell);
+    std::mem::take(&mut *locked(&clips.told)).iter().for_each(|told| told("saved", "a picture"));
+    assert_eq!(status(&answers)?.0, "saved");
+    ask(&collector, discard("shops-2"), &tell);
+    assert_eq!(status(&answers)?.0, "discarded");
+    Ok(())
+}
+
+struct Breaks;
+
+impl Kept for Breaks {
+    fn write(&self, _: &Path, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+    #[allow(clippy::panic, reason = "the test is about a panic")]
+    fn readings(&self, _: &str, _: &[String], _: &[(String, Json)]) -> Readings {
+        panic!("the readings broke off")
+    }
+}
+
+impl Pictures for Breaks {
+    fn kept(&self) -> Option<Box<dyn Kept>> {
+        Some(Box::new(Breaks))
+    }
+    fn newest_age(&self) -> Option<f64> {
+        Some(0.1)
+    }
+}
+
+#[test]
+fn a_report_that_breaks_down_is_answered_and_leaves_no_folder() -> Tried {
+    let (collector, _, files) = collector();
+    collector.read_from(Arc::new(Breaks));
+    let (tell, answers) = channel();
+    ask(&collector, Object::new().with("type", "collect").with("kind", "report").with("about", "unread").with("readers", Vec::<Json>::new()), &tell);
+    // Where it broke, and not a word of its own, which could hold what was read
+    let (how, why) = status(&answers)?;
+    assert!(how == "failed" && why.starts_with("report-unread-20261208-140312 could not be saved: it broke at host/tests/threads.rs:"), "{why}");
+    assert!(files.list(Path::new("/data/reports"))?.is_empty());
+    Ok(())
+}
+
+/// Holds the thread that writes this line until the test lets it go on, as a disk that stands still.
+struct HeldUp {
+    logs: Arc<dyn CoreLog>,
+    line: &'static str,
+    met: Sender<()>,
+    go: Mutex<Receiver<()>>,
+}
+
+impl CoreLog for HeldUp {
+    fn take(&self, line: Line) {
+        if line.text.contains(self.line) {
+            _ = self.met.send(());
+            _ = locked(&self.go).recv_timeout(LONGEST);
+        }
+        self.logs.take(line);
+    }
+}
+
+/// An engine with a picture of this size.
+struct Sees(Nothing);
+
+impl Reads for Sees {
+    fn now(&self) -> Shown {
+        let looked = engine::view::Looked { picture: Some((1366, 768)), ..Default::default() };
+        Shown { looked: Arc::new(looked), ..Shown::default() }
+    }
+    fn subscribe(&self, kinds: &[String]) -> Arc<dyn Subscribed> {
+        self.0.subscribe(kinds)
+    }
+    fn need(&self, _: Option<BTreeSet<String>>) {}
+    fn set_rate(&self, _: i64) {}
+    fn start(&self) -> Result<(), String> {
+        Ok(())
+    }
+    fn stop(&self) {}
+}
+
+/// The overlay asks for the view before each drawing, so it would stand still with the log.
+#[test]
+fn the_view_does_not_wait_while_the_log_is_told_of_a_new_size() -> Tried {
+    let files = Arc::new(Memory::new(|| 1.8e12));
+    files.make_folders(Path::new("/data/plugins"))?;
+    let (mut options, _heard, _go) = options(files);
+    let ((met, meets), (goes, go)) = (channel(), channel());
+    options.log = Arc::new(HeldUp { logs: options.log.clone(), line: "the game's picture is 1366×768", met, go: Mutex::new(go) });
+    options.engine = Box::new(|_| Ok(Arc::new(Sees(Nothing(Subscriptions::new(engine::Log::default()))))));
+    let host = Host::new(options).map_err(|why| format!("{why:?}"))?;
+    let steps = host.clone();
+    let stepping = std::thread::spawn(move || steps.one_step());
+    meets.recv_timeout(LONGEST).map_err(|_| "the size is not logged")?;
+    let (views, (tell, told)) = (host.clone(), channel());
+    std::thread::spawn(move || tell.send(views.view().get("scale").is_some()));
+    let seen = told.recv_timeout(LONGEST / 3);
+    goes.send(())?;
+    stepping.join().map_err(|_| "the step broke")?;
+    assert_eq!(seen, Ok(true), "the view waits for the log");
+    Ok(())
+}
+
+/// A page that sends without a pause. Whatever was taken is handled, and it neither keeps the end waiting nor loses a setting that it was told was taken.
+#[test]
+fn once_leafpeek_ends_nothing_more_is_taken_and_what_was_taken_is_done() -> Tried {
+    let running = started()?;
+    running.next("hello")?;
+    let (sends, (first, begun)) = (running.host.clone(), channel());
+    let page = std::thread::spawn(move || {
+        let until = Instant::now() + LONGEST;
+        for number in 0_u64.. {
+            let on = number % 2 == 0;
+            if let Err(why) = sends.send(&turn(on)) {
+                return Ok((why, !on)); // what was taken last
+            }
+            _ = first.send(());
+            if Instant::now() > until {
+                break;
+            }
+        }
+        Err("it is never refused")
+    });
+    begun.recv_timeout(LONGEST)?;
+    running.host.stop();
+    let (why, last) = page.join().map_err(|_| "the page broke")??;
+    assert_eq!(why, "LeafPeek is shutting down.");
+    let written = String::from_utf8(running.files.read(Path::new("/data/host/settings/plugins/tells.yaml"))?)?;
+    assert!(written.contains(&format!("started: {last}")), "{last}: {written}");
+    let log = running.log()?;
+    assert!(!log.contains("still busy") && log.trim_end().ends_with("LeafPeek shut down"), "{log}");
+    assert!(running.host.begin().is_err());
+    Ok(())
+}

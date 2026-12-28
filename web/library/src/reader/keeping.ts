@@ -1,4 +1,5 @@
 // What of LeafPeek's folder is kept in the browser, when it is saved, and what is done when that goes wrong. The folder, the store and the clock are given to it.
+import { Broke } from "./broke.js";
 import type { Keeping as Told } from "./messages.js";
 import { unlessSilent } from "./silent.js";
 import type { List, Store } from "./store.js";
@@ -124,7 +125,13 @@ export class Keeping {
     this.answer = null;
   }
 
-  /** Call it between two steps of LeafPeek, as often as you like. It begins a save when something changed and one is due, and does not wait for it. */
+  /** Whether the last save was made, and LeafPeek's files are kept. */
+  get on(): boolean {
+    return this.told.state === "on";
+  }
+
+  /** Call it between two steps of LeafPeek, as often as you like. It begins a save when something changed and one is due, and does not wait for it.
+   * When LeafPeek breaks over its files (`Broke`), this fails with it and nothing is saved. `soon` and `last` do the same. */
   look(): void {
     if (!this.saves) return;
     if (this.saving) {
@@ -134,6 +141,12 @@ export class Keeping {
     if (this.store!.lost()) {
       if (this.clock() >= this.searchDue) this.search();
     } else if (this.clock() >= this.due) this.save();
+  }
+
+  /** As `look`, but does not wait until a save is due. */
+  soon(): void {
+    this.due = 0;
+    this.look();
   }
 
   /** Saves whatever is not saved yet, for the last time: LeafPeek must have ended. Null when nothing is left to save, also when nothing was kept before this call, as the page has said then.
@@ -192,6 +205,7 @@ export class Keeping {
         this.say({ state: "on", why: null, empty: false, savedAt: now, ...size });
       }).catch((error: unknown) => this.failed(error)).then(() => void (this.saving = null));
     } catch (error) {
+      if (error instanceof Broke) throw error; // no save has failed: whoever runs LeafPeek takes its files out and starts it again
       this.failed(error);
     }
   }

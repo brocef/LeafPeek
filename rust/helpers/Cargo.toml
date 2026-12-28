@@ -1,0 +1,16 @@
+[package]
+name = "leafpeek-helpers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+types.workspace = true
+picture.workspace = true
+reader.workspace = true
+engine.workspace = true
+python.workspace = true

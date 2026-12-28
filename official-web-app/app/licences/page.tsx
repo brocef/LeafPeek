@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { readerVersion } from "../../shared/version.ts";
+import { READER } from "../../shared/which-reader.ts";
 import { Card, TextPage } from "../TextPage.tsx";
 import { FFMPEG, OPENCV } from "./ffmpeg.ts";
 import { Parts } from "./Parts.tsx";
@@ -16,18 +17,7 @@ export default async function Licences() {
     <TextPage title="Licences">
       <p>LeafPeek is free software under the MIT licence, and its source is <a href="https://github.com/brocef/LeafPeek">public</a>. It is made with programs and data of others, which your browser gets
         from this site. Here is what they are, and what their makers ask to be said.</p>
-      <Card title="FFmpeg">
-        <p>LeafPeek uses <a href="https://ffmpeg.org">FFmpeg</a> {FFMPEG.version}, which is under the <a href="https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html">GNU Lesser General Public License, version 2.1</a> or
-          later. FFmpeg belongs to its own makers, not to LeafPeek&apos;s. It is a part of OpenCV&apos;s one file, and its source was not changed.</p>
-        <p>You may change FFmpeg and build that file again. For that there are:</p>
-        <ul>
-          <li><a href={FFMPEG.source}>FFmpeg&apos;s source</a>, and <a href={FFMPEG.recipe}>how it was built</a></li>
-          <li><a href={OPENCV.source}>OpenCV&apos;s source</a>, and <a href={OPENCV.recipe}>how it was built</a></li>
-        </ul>
-      </Card>
-      <Card title="JPEG pictures">
-        <p>This software is based in part on the work of the Independent JPEG Group.</p>
-      </Card>
+      {READER === "python" && <OfOpenCV />}
       <Card title="Data about the game">
         <p>Data from <a href="https://osmsdataexplorer.com">OSMS Data Explorer</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. LeafPeek keeps a part of it, in another form:{" "}
           <a href="https://github.com/brocef/LeafPeek/blob/main/docs/game-data.md">what was changed</a>.</p>
@@ -46,5 +36,25 @@ export default async function Licences() {
         ))}
       </Card>
     </TextPage>
+  );
+}
+
+/** What the makers of two parts of OpenCV ask to be shown. Only the reader in Python holds it. */
+function OfOpenCV() {
+  return (
+    <>
+      <Card title="FFmpeg">
+        <p>LeafPeek uses <a href="https://ffmpeg.org">FFmpeg</a> {FFMPEG.version}, which is under the <a href="https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html">GNU Lesser General Public License, version 2.1</a> or
+          later. FFmpeg belongs to its own makers, not to LeafPeek&apos;s. It is a part of OpenCV&apos;s one file, and its source was not changed.</p>
+        <p>You may change FFmpeg and build that file again. For that there are:</p>
+        <ul>
+          <li><a href={FFMPEG.source}>FFmpeg&apos;s source</a>, and <a href={FFMPEG.recipe}>how it was built</a></li>
+          <li><a href={OPENCV.source}>OpenCV&apos;s source</a>, and <a href={OPENCV.recipe}>how it was built</a></li>
+        </ul>
+      </Card>
+      <Card title="JPEG pictures">
+        <p>This software is based in part on the work of the Independent JPEG Group.</p>
+      </Card>
+    </>
   );
 }

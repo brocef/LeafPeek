@@ -65,9 +65,25 @@ Do these in order, on this computer in `official-web-app/`, in a terminal window
 - **Before the site goes forward again after `vercel rollback`** to a version from before `shared/names-of-cookies.ts`, raise `NUMBER` in that file. Else a cookie from before could open the account of whoever was signed in then.
 - **While `vercel rollback` keeps the site at a version from before the pictures of reports,** nothing deletes old pictures. Run this version's `npm run site -- feedback` once a day until the site is forward again.
 
+**With the reader in Rust the build needs Rust:** `rustup`, and a Clang that can make WebAssembly ([browser-reader.md](../../docs/browser-reader.md#the-reader-in-rust)). It is compiled anew in the fresh clone, which takes some minutes. Without Rust the command stops in step 2.
+
 **Ctrl+C** stops it at the end of the step. A second one stops it at once, and may leave a folder `leafpeek-site-…` among the temporary files.
 
 **Before the first version with feedback goes up,** once: run `npm run site -- players`, paste the text that it prints into Supabase > SQL Editor, and press Run. Without it the command stops in step 4 and says so. The firewall's rule `Bodies` must be the one under "Limits on requests", which has a size of its own for `/feedback`. Then send one long problem yourself, in letters outside the Latin alphabet, and look that it is saved.
+
+## The switch to the reader in Rust, and the way back
+
+Players have LeafPeek's reader in Python. **Only the owner decides when they get the one in Rust.** Until then `shared/which-reader.ts` says `"python"`, also while LeafPeek in Rust is on `main` already, so a new version switches nobody.
+
+**To switch:** run `npm run test:other-reader`, then write `"rust"` there in the place of `"python"`, in a commit of its own on `main`, and run `npm run site -- deploy`.
+
+**Should the new one fail players:**
+
+1. **At once:** the line with `vercel rollback` that the last `npm run site -- deploy` printed. It brings back the whole version of before, within a minute and without a build. Mind what "Bringing a new version" says of going back.
+2. **To go on with newer versions and the old reader:** write `"python"` in `shared/which-reader.ts` again, commit it to `main`, and run `npm run site -- deploy`. It downloads 20 MB once on this computer. The page's texts and the licences change with it.
+
+**Players lose nothing by either.** What one reader kept in their browser, the other opens, in both directions. An open page goes on with the reader that it has; one that has not loaded its reader yet says that it could not be loaded, and asks for a reload.
+**This holds as long as both have the same `KEPT_FORMAT`** (`leafpeek/host/in_browser.py`, `rust/host/src/in_browser.rs`). Once the one in Rust has a higher one, the one in Python leaves the data alone and tells the player that they are from a newer LeafPeek.
 
 ## Limits on requests
 

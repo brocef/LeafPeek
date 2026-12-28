@@ -2,6 +2,7 @@
 // "LeafPeek's reader in a page of your own").
 import type { Connection, ConnectionState, SendAnswer, Snapshot } from "../connection/connection.js";
 import type { Share } from "../share/share.js";
+import { RESTARTED, RESTARTS } from "./broke.js";
 import { type Answer, OPENING } from "./keeping.js";
 import type { TakenPixels } from "./covering.js";
 import type { FromReader, Keeping, Loading, Look, NoPicture, Slow, ToReader } from "./messages.js";
@@ -20,6 +21,8 @@ export interface ReaderState {
   leaving: boolean;
   /** The last look at the shared window, also after the share; null before the first. */
   look: Look | null;
+  /** LeafPeek had a fault within the last 5 minutes and has started again by itself. The view then has a notice of it for the player, before its own. */
+  restarted: boolean;
 }
 
 export interface ReaderOptions {
@@ -94,9 +97,11 @@ export class BrowserReader {
   /** For the library's `App`. Closing it ends the reader. */
   readonly connection: Connection;
   private readonly worker: Worker;
-  private state: ReaderState = { stage: "loading", loading: "python", why: null, sharing: false, keeping: null, leaving: false, look: null };
+  private state: ReaderState = { stage: "loading", loading: "python", why: null, sharing: false, keeping: null, leaving: false, look: null, restarted: false };
   private snapshot: Snapshot = { view: null, state: "not_shared", failures: 0 };
   private newest: unknown = null; // the newest view, also while no share has begun and the pages do not get it
+  private shown: unknown = null; // the same, with what the reader itself has to tell
+  private restartedAt = 0;
   private shared = false; // whether a share was ever handed over
   private readonly changes = new Told();
   private readonly views = new Told();
@@ -191,7 +196,8 @@ export class BrowserReader {
   }
 
   /** Ends the share and LeafPeek, whose plugins save, then makes a last save, and ends the reader. Settled with null once everything is safe, else with the reason why not: the reader is then still
-   * there with what is not saved, and `finish()` tries once more. It has no limit of time. A page that will not wait calls `end()`. */
+   * there with what is not saved, and `finish()` tries once more.
+   * `BROKE_AT_ITS_END` is such a reason too, a sentence for the player: LeafPeek broke while it closed, all else is saved, and another tab can go on. The next `finish()` is settled with null. It has no limit of time. A page that will not wait calls `end()`. */
   finish(): Promise<string | null> {
     if (!this.runs()) return Promise.resolve(NOT_RUNNING);
     if (!this.pending) {
@@ -303,15 +309,22 @@ export class BrowserReader {
         break;
       case "view":
         this.newest = JSON.parse(message.view);
-        this.show();
+        this.showNewest();
+        break;
+      case "restarted":
+        this.restartedAt = this.heard;
+        this.set({ restarted: true });
+        this.showNewest();
         break;
       case "answer":
         this.asked.get(message.ask)?.(message.reason === null ? { taken: true } : { taken: false, reason: message.reason });
         this.asked.delete(message.ask);
         break;
       case "look": {
-        const { type: _, ...look } = message;
-        this.set({ look });
+        const { type: _, ...look } = message, restarted = this.state.restarted && this.heard - this.restartedAt < RESTARTS.within;
+        const over = this.state.restarted && !restarted;
+        this.set({ look, restarted });
+        if (over) this.showNewest();
         break;
       }
       case "picture": {
@@ -364,10 +377,16 @@ export class BrowserReader {
     this.set({ sharing: false });
   }
 
+  private showNewest(): void {
+    const { notices = [], ...view } = (this.newest ?? {}) as { notices?: unknown[] };
+    this.shown = this.newest !== null && this.state.restarted ? { ...view, notices: [{ text: RESTARTED, tone: "warning" }, ...notices] } : this.newest;
+    this.show();
+  }
+
   /** The pages get the view from the first share on, and keep it after its end: the values grow old in it by themselves. */
   private show(): void {
     const state: ConnectionState = !this.runs() ? "lost" : !this.shared ? "not_shared" : this.state.stage === "ready" && this.newest !== null ? "connected" : "connecting";
-    const view = this.shared ? this.newest : null;
+    const view = this.shared ? this.shown : null;
     if (state === this.snapshot.state && view === this.snapshot.view) return;
     this.snapshot = { view, state, failures: 0 };
     this.views.tell();

@@ -1,0 +1,41 @@
+[package]
+name = "leafpeek-dev"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+leafpeek-windows.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+commands.workspace = true
+engine.workspace = true
+debugger.workspace = true
+look.workspace = true
+files.workspace = true
+helpers.workspace = true
+host.workspace = true
+frames.workspace = true
+mac.workspace = true
+market = { path = "../market", package = "leafpeek-market", features = ["proof"] }
+miniz_oxide.workspace = true
+overlay.workspace = true
+plugin.workspace = true
+system.workspace = true
+tracker.workspace = true
+quester.workspace = true
+types.workspace = true
+picture.workspace = true
+png.workspace = true
+python.workspace = true
+reader.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+server = { path = "../server", package = "leafpeek-server" }
+telling.workspace = true
+web = { path = "../web", package = "leafpeek-web", features = ["page", "proof"] }
+yaml.workspace = true

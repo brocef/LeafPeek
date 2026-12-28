@@ -8,6 +8,8 @@ __pycache__/
 *.egg-info/
 .eggs/
 build/
+# But not the sources of a Rust build script
+!rust/*/build/
 dist/
 .venv/
 venv/
@@ -52,3 +54,6 @@ web/next-check/next-env.d.ts
 *.sqlite3
 *.db
 *.log
+
+# What Rust builds
+rust/target/

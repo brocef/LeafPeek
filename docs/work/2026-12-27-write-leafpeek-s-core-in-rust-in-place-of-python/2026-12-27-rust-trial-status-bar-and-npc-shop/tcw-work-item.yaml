@@ -1,6 +1,6 @@
 tcw-version: 4.4.2
 title: 'Rust trial: status bar and NPC shop'
-stage: request
+stage: implement
 priority: high
 effort: high
 parent: leafpeek.work/2026-12-27-write-leafpeek-s-core-in-rust-in-place-of-python

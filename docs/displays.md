@@ -538,7 +538,7 @@ async function share() {                                         // called in th
 | `reader.take()` | For a reader made with `waits`: takes the player's part over from another tab (below). |
 | `reader.takePicture({ after, signal })` | A picture of the shared window for somebody else, without the names that LeafPeek knows the place of ("A picture for somebody else", below). |
 | `reader.hand(plugin, data)` | Hands a plugin something to show that your page has from elsewhere: anything that JSON can hold, up to 4,000 bytes. The plugin draws it wherever it draws, also on an overlay (docs/plugins.md, "What a page hands a plugin"). It is written into no log and no file. A plugin has it only while it runs, so hand it over again after `begin()` and when the plugin is turned on. False when it was too large or the reader is not ready. |
-| `reader.finish()` | For a page that is about to go: ends the share and LeafPeek, whose plugins save, then saves for the last time and ends the reader. Settled with null once all is safe, or when somebody has deleted what was kept, else with the reason. The reader then stays, and `finish()` tries once more. |
+| `reader.finish()` | For a page that is about to go: ends the share and LeafPeek, whose plugins save, then saves for the last time and ends the reader. Settled with null once all is safe, or when somebody has deleted what was kept, else with the reason. The reader then stays, and `finish()` tries once more. One reason is `BROKE_AT_ITS_END`, a sentence for the player: LeafPeek had a fault while it closed, so what it noted in the last seconds can be missing. All else is saved and another tab can go on, so show it as it is, without "could not be saved"; the next `finish()` is settled with null. |
 | `reader.goOn(answer)` | The player's answer when what is kept is damaged or from a newer LeafPeek (below). |
 | `reader.end()` | Ends it at once, without a save. Make a new `BrowserReader` to go on. |
 
@@ -560,6 +560,7 @@ async function share() {                                         // called in th
   `current().look.slow` says so, and `SLOW` has a sentence for the player.
 - **The places in the view are places in the picture,** its window's title bar included.
 - **A picture that could not be read** is told in `look.problem`, and the next one is tried. That never ends the reader, however many come in a row. Only when Python itself breaks, five times in a row, has it failed.
+- **The reader in Rust starts again by itself** when LeafPeek breaks off, and goes on from what it had written. `current().restarted` is true for the next 5 minutes, and the view has a notice for the player meanwhile, so a page that shows the library's `App` has nothing to do. At the fourth time within 5 minutes it makes a last save and has failed ([browser-reader.md](browser-reader.md#the-reader-in-rust), "When it breaks").
 - **A reader that says nothing** for 20 seconds or more hangs, or the browser has put it to sleep. Tell the player, and let them decide: ending it loses what is not saved.
 - **A picture for somebody else,** such as whoever looks for a fault in what LeafPeek reads: `await reader.takePicture({ after: 5 })` takes it 5 seconds from now. The countdown goes on while your page is hidden behind the game.
   - **When there is one,** `taken` is true. `covered` holds one flat colour with only the parts that LeafPeek knows to be harmless: the level, the job, HP, MP and EXP; the rows of a player's shop; the game's own shop; and the inventory. `nearlyWhole` holds the whole picture without the names that LeafPeek
@@ -652,6 +653,16 @@ It opens no port. It talks only through its standard input and output, in messag
 | `E` | out | `{"problem": …, "about": …, "ask": n}`: something sent in was refused. `about` is its kind (`P`, `H`, `R`, `M`, `S` or `B`), and `ask` is there only when it had a valid one. The process goes on, unless there is no `about`: then it ends with 2 just after |
 
 When its input closes, it stops (plugins have 2 seconds to save) and exits with 0; SIGTERM does the same and exits with 130. On Windows, Ctrl+Break does what SIGTERM does, when it is sent to a host started in a new process group from the same console; a program without a console closes the input instead. A message over 64 MB, or of an unknown kind, ends it with 2, and so does its output being closed. An `M`, `S` or `B` message whose JSON is nested more than 100 levels deep is refused with `E`, a `G` with a `problem`, and the process goes on. A program that closes its input should keep reading the output until the process ends; if it stops reading, the process still ends, within a few seconds, without writing its last view. Anything else that is printed goes to standard error.
+
+### One process for each folder
+
+A player's folder belongs to one `host-process` at a time, since two would write into the same files. **LeafPeek 0.3 does not see to that,** so there your program alone has to. From 0.4.0 on a second one is refused, also while the first one is still ending, which can take a few seconds after its input was closed: the plugins save.
+The refused one writes no message. It says `LeafPeek already runs with the folder …` on standard error and exits with 1.
+
+- **When a player comes back,** wait until the old process has ended (its exit, not the end of its output), and only then start the new one with the same folder.
+- **When you do not know the old process,** as after a restart of your server, start the new one, and when it ends in this way, start it again after a second. If it is still refused after 15 seconds, the old one does not end by itself. Tell the player so, and end that process.
+- **Nothing is left over to clean up.** The system gives the folder free when the process ends, also when it was killed. The file `running.lock` stays in the folder and holds nobody up. Never delete it while a process may run: the next one would make a new file, and hold that.
+- On some disks of a network nothing can be held. There a second process is not refused, so your program alone has to see to it.
 
 ### Answers
 

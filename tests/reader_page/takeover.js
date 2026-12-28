@@ -2,6 +2,7 @@
 import { BrowserReader } from "/lib/reader/index.js";
 
 const LIMIT = 60_000; // milliseconds, in which Python loads too
+const PART = "a-made-up-part", LOCK = `leafpeek:${PART}`; // the names of the locks are those of web/library/src/reader/hold.ts
 const { version } = await (await fetch("/visit.json")).json();
 const notes = [], heard = new Set();
 const channel = new BroadcastChannel("notes");
@@ -18,7 +19,7 @@ function until(reader, found) {
     look();
   });
 }
-const made = (options) => new BrowserReader(`/reader/${version}/noting-worker.js`, { keep: "a-made-up-part", ...options });
+const made = (options) => new BrowserReader(`/reader/${version}/noting-worker.js`, { keep: PART, ...options });
 const ready = (reader) => until(reader, ({ stage }) => stage === "ready");
 const ended = (reader) => until(reader, ({ stage }) => stage === "ended");
 const loaded = (reader) => until(reader, ({ loading }) => loading === "leafpeek");
@@ -29,6 +30,24 @@ async function days(reader) {
   void reader.read({ pictures: stream, browser: "a test", ended: Promise.resolve("page"), stop() {} });
   const look = () => reader.connection.current().view?.plugins.find(({ name }) => name === "market_analyzer")?.settings.lookback_days;
   return look() ?? new Promise((done) => { const stop = reader.connection.subscribe(() => { if (look() !== undefined) { stop(); done(look()); } }); });
+}
+/** Two readers that have loaded, and wait to take over. */
+async function pair() {
+  const two = [made({ waits: true }), made({ waits: true })];
+  await Promise.all(two.map(loaded));
+  return two;
+}
+
+/** Of two that both asked, one is left with the data: gives that one, and how the other one gave way, what the setting is now, and how many hold the data.
+ * One that asks while the other one still waits for its answer stands in line, and is ended here. One that asks when the other one has the data already gets them from it, and that one ends by itself. */
+async function oneIsLeft(two) {
+  const gaveWay = ({ stage, leaving, keeping }) => stage === "ended" ? (leaving ? "gave them on" : "ended") : keeping.state === "elsewhere" && "stood in line";
+  const [loser, how] = await Promise.any(two.map(async (one) => [one, await until(one, gaveWay)]));
+  loser.end();
+  const winner = two.find((one) => one !== loser);
+  await ready(winner);
+  const setting = await days(winner), { held } = await navigator.locks.query();
+  return [winner, [how, setting, held.filter(({ name }) => name === LOCK).length]];
 }
 
 try {
@@ -44,20 +63,38 @@ try {
   await ready(second);
   seen.taken = [first.current().leaving, await days(second)];
 
+  // Two ask at once. Which of the two orders below comes of it is up to the browser, and to how fast the readers are.
+  let two = await pair(), winner;
   await set(second, 16);
-  const two = [made({ waits: true }), made({ waits: true })];
-  await Promise.all(two.map(loaded));
   two.forEach((one) => one.take());
-  const loser = await Promise.any(two.map(async (one) => { await until(one, ({ keeping }) => keeping.state === "elsewhere"); return one; }));
-  loser.end();
-  const winner = two.find((one) => one !== loser);
-  await ready(winner);
-  seen.atOnce = await days(winner);
+  [winner, seen.atOnce] = await oneIsLeft(two);
+
+  // The other one asks while the first one still waits: this page stands in line before both, and keeps the lock until the other one has said that it stands in line.
+  two = await pair();
+  await set(winner, 17);
+  let letGo;
+  const pageHasIt = new Promise((has) => void navigator.locks.request(LOCK, () => { has(); return new Promise((over) => (letGo = over)); }));
+  await navigator.locks.query(); // answered after the request was put in line
+  two[0].take();
+  await pageHasIt; // so the first one has asked, and was given what is saved
+  two[1].take();
+  await until(two[1], ({ keeping }) => keeping.state === "elsewhere");
+  letGo();
+  [winner, seen.whileTheFirstWaits] = await oneIsLeft(two);
+
+  // The other one asks as soon as the first one has the data, and has ended its asking.
+  two = await pair();
+  await set(winner, 18);
+  two[0].take();
+  await until(two[0], ({ keeping }) => ["opening", "on"].includes(keeping.state));
+  await navigator.locks.request(`leafpeek-asks:${PART}`, () => undefined);
+  two[1].take();
+  [winner, seen.onceTheFirstHasThem] = await oneIsLeft(two);
 
   // The next one stands in line, and the one that has the data is killed as soon as a save begins.
   const third = made();
   const saves = noted("saves");
-  await set(winner, 17);
+  await set(winner, 19);
   await saves;
   winner.end();
   await ready(third);

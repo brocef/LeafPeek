@@ -6,7 +6,8 @@
   import { OverlayLink, permission, takeCodes } from "/library/overlay/index.js";
 
   let telling = Promise.resolve(); // one after another, so that they arrive in this order
-  const tell = (what, more = {}) => (telling = telling.then(() => fetch("/told", { method: "POST", body: JSON.stringify({ what, ...more }) })));
+  /** `more` can be a promise: what is told keeps its place in the order all the same. */
+  const tell = (what, more = {}) => (telling = telling.then(async () => fetch("/told", { method: "POST", body: JSON.stringify({ what, ...await more }) })));
   const { port, view } = await (await fetch("/given.json")).json();
   const connection = {
     current: () => ({ view, state: "connected", failures: 0 }), subscribe: () => () => undefined, close: () => undefined,
@@ -22,7 +23,8 @@
       if (now.stage === stage) return;
       stage = now.stage;
       if (stage === "joined") link.look();
-      if (stage !== "connecting") void permission().then((permission) => tell(stage, { ...now, address: location.href, kept: localStorage.getItem("key"), permission }));
+      const { href } = location, kept = localStorage.getItem("key");
+      if (stage !== "connecting") void tell(stage, permission().then((permission) => ({ ...now, address: href, kept, permission })));
     });
     return link;
   }

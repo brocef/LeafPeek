@@ -1,0 +1,94 @@
+[workspace]
+resolver = "3"
+members = ["debugger", "dev", "engine", "files", "frames", "helpers", "host", "leafpeek", "look", "mac", "market", "overlay", "picture", "plugin", "python", "quester", "reader", "server", "system", "telling", "tracker", "types", "web", "windows", "yaml"]
+
+[workspace.package]
+version = "0.4.0-dev"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+look = { path = "look", package = "leafpeek-look" }
+mac = { path = "mac", package = "leafpeek-mac" }
+overlay = { path = "overlay", package = "leafpeek-overlay" }
+commands = { path = "leafpeek", package = "leafpeek" }
+leafpeek-windows = { path = "windows" }
+types = { path = "types", package = "leafpeek-types" }
+market = { path = "market", package = "leafpeek-market" }
+picture = { path = "picture", package = "leafpeek-picture" }
+plugin = { path = "plugin", package = "leafpeek-plugin" }
+python = { path = "python", package = "leafpeek-python" }
+quester = { path = "quester", package = "leafpeek-quester" }
+reader = { path = "reader", package = "leafpeek-reader" }
+helpers = { path = "helpers", package = "leafpeek-helpers" }
+tracker = { path = "tracker", package = "leafpeek-tracker" }
+server = { path = "server", package = "leafpeek-server" }
+system = { path = "system", package = "leafpeek-system" }
+files = { path = "files", package = "leafpeek-files" }
+debugger = { path = "debugger", package = "leafpeek-debugger" }
+engine = { path = "engine", package = "leafpeek-engine" }
+frames = { path = "frames", package = "leafpeek-frames" }
+host = { path = "host", package = "leafpeek-host" }
+yaml = { path = "yaml", package = "leafpeek-yaml" }
+telling = { path = "telling", package = "leafpeek-telling" }
+# From outside: only what the owner approved (docs/work, the Rust epic). Each new one is asked for first.
+block2 = { version = "0.6", default-features = false, features = ["std"] }
+# What the clocks on the wall say. Only the parts that find the computer's own time zone
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
+libc = "0.2"
+miniz_oxide = "0.9"
+objc2 = "0.6"
+# Only the parts that are used, so that few other packages come along.
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std", "bitflags", "objc2-core-foundation", "objc2-core-graphics", "NSApplication", "NSAttributedString", "NSBezierPath", "NSBitmapImageRep", "NSColor", "NSColorSpace",
+    "NSEvent", "NSFont", "NSFontDescriptor", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSPanel", "NSResponder", "NSRunningApplication", "NSScreen",
+    "NSStringDrawing", "NSView", "NSWindow",
+] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFArray", "CFCGTypes", "CFData", "CFDictionary", "CFString"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = [
+    "std", "objc2", "CGColorSpace", "CGContext", "CGDataProvider", "CGDirectDisplay", "CGError", "CGImage", "CGWindow",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std", "NSArray", "NSDate", "NSDictionary", "NSEnumerator", "NSError", "NSGeometry", "NSObject", "NSRunLoop", "NSString", "NSValue", "objc2-core-foundation",
+] }
+objc2-screen-capture-kit = { version = "0.3", default-features = false, features = [
+    "std", "block2", "objc2-core-foundation", "objc2-core-graphics", "SCScreenshotManager", "SCShareableContent", "SCStream",
+] }
+png = "0.18"
+rusqlite = { version = "0.44", features = ["bundled", "serialize"] }
+serde = { version = "1", features = ["derive"] }
+# Python reads every fraction in JSON exactly; without the feature the last digit is off at times
+serde_json = { version = "1", features = ["float_roundtrip"] }
+# Only the parts that are used.
+windows = { version = "0.101", features = [
+    "Foundation_Metadata", "Graphics_Capture", "Graphics_DirectX_Direct3D11", "Wdk_System_SystemServices", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi",
+    "Win32_Networking_WinHttp", "Win32_Networking_WinSock", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_JobObjects", "Win32_System_SystemInformation", "Win32_System_Threading",
+    "Win32_System_WinRT_Direct3D11", "Win32_System_WinRT_Graphics_Capture", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+
+# For comparing with the books, again and again: as quick as what is given out within a few parts in a hundred, and built in a fraction of its time.
+# The answers are the same. Times and sizes are measured with `release`.
+[profile.books]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+
+[profile.dev]
+debug = "line-tables-only"
+opt-level = 1

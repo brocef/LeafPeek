@@ -1315,6 +1315,7 @@ def played(recording, every=1, start=0):
     return told, entered
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.parametrize("recording, world, channel", [(NEW, "Windia", 27), (OLD, "Windia", 28), (BLURRED, "Windia", None)])
 def test_the_real_logins(recording, world, channel, caplog):
     """The labels of the blurred one do not prove the channels, so 36 is not given."""
@@ -1326,6 +1327,7 @@ def test_the_real_logins(recording, world, channel, caplog):
     assert said == ([SAID.format(world, channel)] if channel else ["world Windia, chosen at login; which channel could not be told"])
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.parametrize("recording, channel", [(NEW, 27), (OLD, 28), (BLURRED, 36)])
 @pytest.mark.parametrize("every, start", [(every, start) for every in (2, 4) for start in range(every)])
 def test_fewer_pictures_of_the_real_logins_never_give_another_channel(recording, channel, every, start):
@@ -1333,6 +1335,7 @@ def test_fewer_pictures_of_the_real_logins_never_give_another_channel(recording,
     assert set(told) <= {"Windia", None} and set(entered) <= {("Windia", channel), ("Windia", None)}
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.parametrize("recording, channel", [(NEW, 27), (OLD, 28)])
 @pytest.mark.parametrize("every, start", [(1, 0), (2, 1)])
 def test_the_real_logins_with_black_pictures_that_are_all_alike(recording, channel, every, start):
@@ -1355,6 +1358,7 @@ def test_the_real_logins_with_black_pictures_that_are_all_alike(recording, chann
 FULL = {"auto-new-level-digit-20261212-195503": True, "auto-new-level-digit-20261213-120948": True, "auto-new-level-digit-20261213-201726": False}
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.parametrize("recording", FULL)
 @pytest.mark.parametrize("every, start", [(every, start) for every in (1, 2, 4) for start in range(every)])
 def test_the_real_logins_at_2560_by_1440(recording, every, start):
@@ -1363,6 +1367,7 @@ def test_the_real_logins_at_2560_by_1440(recording, every, start):
     assert FULL[recording] or not told
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.parametrize("every, start", [(every, start) for every in (1, 2, 4) for start in range(every)])
 def test_the_world_stays_over_two_real_changes_of_character(every, start):
     recording = RECORDINGS / "character-switch-there-and-back"
@@ -1454,6 +1459,7 @@ def test_fewer_pictures_of_the_changes_never_leave_an_old_channel(recorded):
 PORTALS = {"auto-level-up-20261207-101840": 1, "auto-new-level-digit-20261206-003202": 1, "auto-new-level-digit-20261211-113610": 1, "gains-bright": 2, "gains-bright-2": 1}
 
 
+@pytest.mark.owner_data  # reads the owner's recordings
 @pytest.mark.parametrize("recording", PORTALS)
 def test_a_real_change_of_map_keeps_the_channel(recording):
     """At 4 pictures a second, without an event. At 2 and 1 the last bright picture before can be more than 1.5 seconds from the first one after: then it is lost."""

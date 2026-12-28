@@ -1,0 +1,25 @@
+[package]
+name = "leafpeek-reader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+types.workspace = true
+picture.workspace = true
+serde.workspace = true
+
+# For build.rs alone, which turns the pictures and tables that lie beside the Python code into bytes and Rust tables.
+[build-dependencies]
+png.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+# For the tests in tests/, which open pictures that Python's tests have too, and look at the answers as an answer book has them.
+[dev-dependencies]
+png.workspace = true
+serde_json.workspace = true

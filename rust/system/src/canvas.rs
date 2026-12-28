@@ -1,0 +1,53 @@
+//! The see-through window over the game.
+
+use std::time::Duration;
+
+use crate::{Action, Drag, Face, GameWindow, Shape, Wheel};
+
+/// What the player did with the mouse on LeafPeek's own buttons.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Event {
+    /// The mouse was pressed on a button.
+    Pressed(Action),
+    /// It moved, still pressed, or was let go (`done`). `drag` is that of the button on which it was pressed, though another may stand there by now.
+    /// `dx` and `dy` are how far it is from where it was pressed, in pixels of the game's picture.
+    Dragged { drag: Drag, dx: f64, dy: f64, done: bool },
+    /// The wheel was turned over a scroll area: so many steps, more than 0 for later lines, with fractions from a trackpad.
+    Turned { wheel: Wheel, steps: f64 },
+}
+
+/// How many units of the screen a canvas takes for one pixel of the game's picture (1 when the picture has no width). Follows `canvas_scale`.
+pub fn canvas_scale(window: &GameWindow) -> f64 {
+    if window.drawing.width == 0 { 1.0 } else { window.screen.width / f64::from(window.drawing.width) }
+}
+
+/// A see-through window over the game. It lets clicks through to the game, except those on buttons, dialogs and scroll areas, and never takes the
+/// keyboard. Only for the program's main thread. Follows `Canvas` in `leafpeek/platform/base.py`, which says more on what lies above what.
+///
+/// A dialog and its contents lie above everything else, buttons too. Of overlapping buttons the first in the list lies on top. Sizes are in pixels of
+/// the game's picture; a canvas adds nothing but the scale of its screen.
+pub trait Canvas {
+    /// Lays itself over the area where the game draws and shows these shapes. It hides when the game is not on the screen.
+    fn show(&mut self, window: &GameWindow, shapes: &[Shape]);
+
+    /// A drag that is under way ends with it: the next `wait` tells of it as `done`.
+    fn hide(&mut self);
+
+    /// Waits while the system draws. `act` is called for each thing that the player does, directly after the system told it.
+    fn wait(&mut self, time: Duration, act: &mut dyn FnMut(Event));
+
+    fn close(&mut self);
+
+    /// What went wrong in the canvas since this was last asked, for the log. The canvas itself says each trouble once: again only after another one came, or
+    /// after a drawing went well. One that ends at a mistake has nothing to say here.
+    fn troubles(&mut self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// How wide this canvas draws `text`, in pixels of the game's picture. `size` is in such pixels too, and `scale` is `canvas_scale`.
+    fn measure(&mut self, text: &str, size: f64, face: Face, weight: u16, scale: f64) -> f64;
+
+    /// Where the mouse pointer is on the screen, in the units and from the corner of `GameWindow::screen`, or None when that is not known. It is only
+    /// read: nothing is sent, and the pointer is never moved (docs/design.md, section 2).
+    fn pointer(&self) -> Option<(f64, f64)>;
+}

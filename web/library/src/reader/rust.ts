@@ -1,0 +1,187 @@
+// LeafPeek in Rust, for the reader's worker: loads leafpeek.wasm from the folder that the worker lies in. What each function of the program does is in
+// rust/web/src/page_exports.rs.
+import { Broke } from "./broke.js";
+import type { Found } from "./keeping.js";
+import type { Loading } from "./messages.js";
+import type { Called, Program } from "./work.js";
+
+/** What the program offers. An address or a length comes as a signed number, so one above 2 GB would be below zero without `>>> 0`. */
+interface Offered {
+  memory: WebAssembly.Memory;
+  page_room(bytes: number): number;
+  page_answer(): number;
+  page_went_well(): number;
+  page_call(): number;
+  page_picture(width: number, height: number): number;
+  page_format(): number;
+  page_files(): number;
+  page_file(): number;
+  page_put_back(length: number): number;
+  page_free_spare(): void;
+  /** Where its stack stands. */
+  __stack_pointer: WebAssembly.Global<"i32">;
+}
+
+const CONSOLE = ["log", "warn", "error"] as const;
+
+/** One program that runs, with a memory of its own. */
+export class Running {
+  private readonly offered: Offered;
+  /** Why the program broke, and then nothing more is asked of the reader: what stands in its memory may be half done. Its files are whole, and can still be read. */
+  private broken: Broke | null = null;
+  private place = "";
+  private readonly stack: number;
+
+  constructor(module: WebAssembly.Module) {
+    this.offered = new WebAssembly.Instance(module, {
+      worker: {
+        now: () => performance.now(),
+        date: () => Date.now(),
+        ahead: (moment: number) => -new Date(moment).getTimezoneOffset(),
+        say: (how: number, at: number, bytes: number) => console[CONSOLE[how] ?? "error"](this.text(at, bytes)),
+        broke: (at: number, bytes: number) => void (this.place ||= this.text(at, bytes)),
+      },
+      env: forSqlite(() => this.offered.memory.buffer),
+    }).exports as unknown as Offered;
+    this.stack = this.offered.__stack_pointer.value;
+  }
+
+  get format(): number {
+    return this.offered.page_format();
+  }
+
+  /** Calls a method of `BrowserReader`. */
+  call(name: string, ...given: unknown[]): string {
+    return this.asked(new TextEncoder().encode(JSON.stringify([name, ...given])), () => this.offered.page_call());
+  }
+
+  picture(pixels: Uint8ClampedArray, width: number, height: number): string {
+    return this.asked(pixels, () => this.offered.page_picture(width, height));
+  }
+
+  /** LeafPeek's files. They can also be had after the program broke. */
+  walk(): Found[] {
+    return JSON.parse(decoded(this.answer(this.unlessItBreaks(() => this.offered.page_files()))));
+  }
+
+  readFile(path: string): Uint8Array {
+    return this.answer(this.given(new TextEncoder().encode(path), () => this.offered.page_file())).slice();
+  }
+
+  writeFile(path: string, bytes: Uint8Array): void {
+    const name = new TextEncoder().encode(path), both = new Uint8Array(name.length + bytes.length);
+    both.set(name);
+    both.set(bytes, name.length);
+    this.answer(this.given(both, () => this.offered.page_put_back(name.length)));
+  }
+
+  /** The memory can grow with each call, and its buffer is another one then. So it is asked for anew each time. */
+  private at(address: number, bytes: number): Uint8Array {
+    return new Uint8Array(this.offered.memory.buffer, address >>> 0, bytes >>> 0);
+  }
+
+  private text(address: number, bytes: number): string {
+    return decoded(this.at(address, bytes));
+  }
+
+  /** Puts something into the program's room and makes a call. */
+  private given(bytes: Uint8Array | Uint8ClampedArray, call: () => number): number {
+    return this.unlessItBreaks(() => {
+      const room = this.offered.page_room(bytes.length);
+      this.at(room, bytes.length).set(bytes);
+      return call();
+    });
+  }
+
+  /** What the program answered, where it stands. It holds until the next call. */
+  private answer(length: number): Uint8Array {
+    const answer = this.at(this.offered.page_answer(), length);
+    if (!this.offered.page_went_well()) throw new Error(decoded(answer));
+    return answer;
+  }
+
+  /** Asks the reader. After a fault the reason stays the first one, and nothing is asked. */
+  private asked(given: Uint8Array | Uint8ClampedArray, call: () => number): string {
+    if (this.broken) throw this.broken;
+    return decoded(this.answer(this.given(given, call)));
+  }
+
+  /** Every call that can break goes through this, also those for the files. */
+  private unlessItBreaks(call: () => number): number {
+    try {
+      return call();
+    } catch (error) {
+      this.offered.__stack_pointer.value = this.stack; // the call left it where it was, which can be the very end of the stack
+      if (!this.broken) {
+        this.broken = new Broke(this.place, (error as Error).message);
+        this.offered.page_free_spare();
+      }
+      throw this.broken;
+    }
+  }
+}
+
+const decoded = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
+
+/** The four things that SQLite, which is written in C, asks of its surroundings: the names and the numbers are those of Rust's package `sqlite-wasm-rs`. The answer goes to an address in the
+ * program's memory. rust/web/reader.js, which is only for the comparisons, has the same four. */
+function forSqlite(memory: () => ArrayBuffer): Record<string, (...given: never[]) => unknown> {
+  return {
+    /** Milliseconds since 1970. */
+    sqlite_wasm_now_ms(to: number) {
+      new DataView(memory()).setBigInt64(to >>> 0, BigInt(Date.now()), true);
+      return 0;
+    },
+    /** SQLite waits for a lock of another program. Here the database is in this program's own memory, so nobody else holds one. */
+    sqlite_wasm_sleep() {},
+    sqlite_wasm_random(to: number, length: number) {
+      const most = 65_536, bytes = new Uint8Array(memory(), to >>> 0, length >>> 0); // the browser gives so many in one call
+      for (let from = 0; from < bytes.length; from += most) crypto.getRandomValues(bytes.subarray(from, from + most));
+      return 0;
+    },
+    /** Seconds that the clock here is ahead of UTC, at a moment in seconds since 1970. */
+    sqlite_wasm_tz_offset(moment: bigint, to: number) {
+      new DataView(memory()).setInt32(to >>> 0, -new Date(Number(moment) * 1000).getTimezoneOffset() * 60, true);
+      return 0;
+    },
+  };
+}
+
+export async function rust(loading: (part: Loading) => void): Promise<Program> {
+  loading("leafpeek"); // there is no Python and no package to load before it
+  const here = new URL(".", location.href).href;
+  const answer = await fetch(`${here}leafpeek.wasm`);
+  if (!answer.ok) throw new Error(`leafpeek.wasm could not be loaded (${answer.status}).`);
+  return programOf(await WebAssembly.compileStreaming(answer));
+}
+
+export function programOf(module: WebAssembly.Module): Program {
+  let running = new Running(module);
+  return {
+    format: running.format,
+    folder: { walk: () => running.walk(), read: (path) => running.readFile(path), write: (path, bytes) => running.writeFile(path, bytes) },
+    make: (checking) => made(running, checking),
+    anew() {
+      const next = new Running(module);
+      for (const { path } of running.walk()) next.writeFile(path, running.readFile(path));
+      running = next; // only once it has all of them
+    },
+  };
+}
+
+function made(running: Running, checking: boolean): Called {
+  running.call("start", "a web page", checking);
+  return {
+    shared_from: (browser, surface) => void running.call("shared_from", browser, surface ?? null),
+    picture: (pixels, width, height) => running.picture(pixels, width, height),
+    again: () => running.call("again"),
+    step: () => running.call("step"),
+    handle: () => running.call("handle"),
+    share_over: () => void running.call("share_over"),
+    showable: () => running.call("showable"),
+    begin: () => running.call("begin"),
+    send: (message) => running.call("send", message),
+    hand: (plugin, data) => running.call("hand", plugin, data) === "true",
+    close: () => void running.call("close"),
+  };
+}

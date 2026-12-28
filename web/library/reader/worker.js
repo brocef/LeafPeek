@@ -1,17 +1,126 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
+// 2d80ac665e04b2c13130cdd489949b56660b1241c2cd370812fdda0c1d2765e9 web/library/src/reader/broke.ts
 // 0c91d025bdbb905b9a99fea552a1f4694739c8fe245c2f64a90ff8b595f7855e web/library/src/reader/covering.ts
-// 273f40140dea99874fd3d5848cf6da43272383e5d2804dc209146d0f850aa62c web/library/src/reader/hold.ts
-// 5b5816587cf91010efdfddf9645f809e3fc4237317d44e7af99640a7b969eba1 web/library/src/reader/keeping.ts
+// 125714d5868478b6f7758d7fc90565166f53c63f8c3756811c74590148234938 web/library/src/reader/hold.ts
+// 5a659192d533a80ba424defd74ef5c7a45f939a4d641c430ad18b7c656c0419d web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
-// 9d7db35fcf4eff7082c62420807eb96cdc9d87df5f8a89228250bb3e7a96dd73 web/library/src/reader/reading.ts
+// 1551ca9593ec24fa0c1807f7078ffb8c642d00f8007ac940632422146b9d91a8 web/library/src/reader/python.ts
+// e6395e1d74e40967084f78618bb4a14c1ff775749549debff7c27cf05086ed14 web/library/src/reader/reading.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // 578173de0ddff791f875e103f51e7033d3dadb74ae354cbe3075dd65a07d1a5b web/library/src/reader/store.ts
-// 2773aba3843b307d336e72021bfc3e48f29da415f901b5d9b066cf2f9ef4642b web/library/src/reader/worker.ts
+// 25c4af0cc1aaf5ba63a20114f48998b382f88302e8866c3837f7fb1a6c880317 web/library/src/reader/work.ts
+// b13fc6b0ec6d545b27673d41eacd92e9d43f338625f43b1e49004e68cba37560 web/library/src/reader/worker.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
-// f497aa053050d0a8fbf0a47a251f01a41a43b39ae150c4f59950ec9fc5ef06de web/local-app/reader/worker.config.ts
-// f6924d3cedef633d28f7ce79b70b7bd964e865127d973ffe939ec50172158943 the rest of this file
+// a2c5ba5f64db2f3d6ba481393976aa81fdbc3e660680eba0e1696918b2ed6f8a web/local-app/reader/worker.config.ts
+// a0e7bf223f0be859c3e256323a520277a2b8b9dd7ad640724d780153ba3e218e the rest of this file
+// ../library/src/reader/python.ts
+var FOLDER = "/leafpeek-data";
+/** Pyodide's `loadPyodide`, but that it fails when the WebAssembly cannot be loaded. Pyodide itself only writes that into the console, and is then never settled. */
+function start(loadPyodide, how) {
+	const { instantiateStreaming } = WebAssembly;
+	return new Promise((got, fail) => {
+		const watched = (...given) => {
+			const made = instantiateStreaming(...given);
+			made.catch(fail);
+			return made;
+		};
+		Object.assign(WebAssembly, { instantiateStreaming: watched });
+		loadPyodide(how).then(got, fail);
+	}).finally(() => Object.assign(WebAssembly, { instantiateStreaming }));
+}
+function folderOf(files) {
+	function* below(folder) {
+		for (const name of files.readdir(`${FOLDER}${folder}`)) {
+			if (name === "." || name === "..") continue;
+			const path = `${folder}/${name}`, { mode, size, mtime } = files.stat(`${FOLDER}${path}`);
+			if (files.isDir(mode)) yield* below(path);
+			else yield {
+				path: path.slice(1),
+				size,
+				changed: mtime.getTime()
+			};
+		}
+	}
+	return {
+		walk: () => files.analyzePath(FOLDER).exists ? [...below("")] : [],
+		read: (path) => files.readFile(`${FOLDER}/${path}`),
+		write(path, bytes) {
+			files.mkdirTree(`${FOLDER}/${path}`.replace(/\/[^/]*$/, ""));
+			files.writeFile(`${FOLDER}/${path}`, bytes);
+		}
+	};
+}
+async function python(loading) {
+	const here = new URL(".", location.href).href;
+	loading("python");
+	const { loadPyodide } = await import(
+		/* @vite-ignore */
+		`${here}pyodide.mjs`
+);
+	const python = await start(loadPyodide, {
+		indexURL: here,
+		packageBaseUrl: here,
+		stdout: (line) => console.log(line),
+		stderr: (line) => console.warn(line)
+	});
+	loading("packages");
+	await python.loadPackage([
+		"numpy",
+		"opencv-python",
+		"pyyaml"
+	], {
+		messageCallback() {},
+		errorCallback(text) {
+			throw new Error(text);
+		}
+	});
+	loading("leafpeek");
+	const answer = await fetch(`${here}leafpeek.zip`);
+	if (!answer.ok) throw new Error(`leafpeek.zip could not be loaded (${answer.status}).`);
+	python.unpackArchive(await answer.arrayBuffer(), "zip", { extractDir: "/leafpeek" });
+	python.runPython("import sys; sys.path.insert(0, '/leafpeek')");
+	return {
+		format: python.runPython("from leafpeek.host.in_browser import KEPT_FORMAT; KEPT_FORMAT"),
+		folder: folderOf(python.FS),
+		make: (checking) => made(python, checking)
+	};
+}
+function made(python, checking) {
+	const make = python.runPython(`from leafpeek.host.in_browser import BrowserReader; lambda say, checking: BrowserReader('${FOLDER}', say, checking)`);
+	const read = python.runPython("lambda reader, pixels, width, height: reader.picture(pixels.to_bytes(), width, height)");
+	const reader = make((how, line) => console[how](line), checking);
+	return {
+		shared_from: (browser, surface) => reader.shared_from(browser, surface),
+		picture: (pixels, width, height) => read(reader, pixels, width, height),
+		again: () => reader.again(),
+		step: () => reader.step(),
+		handle: () => reader.handle(),
+		share_over: () => reader.share_over(),
+		showable: () => reader.showable(),
+		begin: () => reader.begin(),
+		send: (message) => reader.send(message),
+		hand: (plugin, data) => reader.hand(plugin, data),
+		close: () => reader.close()
+	};
+}
+// ../library/src/reader/broke.ts
+/** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
+var Broke = class extends Error {
+	/** @param place a file of the code, with line and column; "" when the program could not say it
+	* @param browser what the browser said, such as "unreachable" */
+	constructor(place, browser) {
+		super(place ? `LeafPeek broke at ${place}.` : `LeafPeek broke (${browser}).`);
+	}
+};
+/** So many times LeafPeek is started again within so many milliseconds. A fault after that ends it: the same thing seems to break it each time. */
+var RESTARTS = {
+	most: 3,
+	within: 3e5
+};
+/** What `finish()` answers once when LeafPeek broke while it closed: all that it had written is saved then. */
+var BROKE_AT_ITS_END = "LeafPeek had a fault while it closed: what it noted in the last seconds can be missing. Everything before that is saved.";
 // ../library/src/reader/covering.ts
 /** Makes both pictures. `pixels` becomes the nearly whole one. */
 function cover(pixels, width, height, { shown, hidden, cover: colour }) {
@@ -273,7 +382,12 @@ var Keeping = class {
 		this.answer?.(answer);
 		this.answer = null;
 	}
-	/** Call it between two steps of LeafPeek, as often as you like. It begins a save when something changed and one is due, and does not wait for it. */
+	/** Whether the last save was made, and LeafPeek's files are kept. */
+	get on() {
+		return this.told.state === "on";
+	}
+	/** Call it between two steps of LeafPeek, as often as you like. It begins a save when something changed and one is due, and does not wait for it.
+	* When LeafPeek breaks over its files (`Broke`), this fails with it and nothing is saved. `soon` and `last` do the same. */
 	look() {
 		if (!this.saves) return;
 		if (this.saving) {
@@ -286,6 +400,11 @@ var Keeping = class {
 		if (this.store.lost()) {
 			if (this.clock() >= this.searchDue) this.search();
 		} else if (this.clock() >= this.due) this.save();
+	}
+	/** As `look`, but does not wait until a save is due. */
+	soon() {
+		this.due = 0;
+		this.look();
 	}
 	/** Saves whatever is not saved yet, for the last time: LeafPeek must have ended. Null when nothing is left to save, also when nothing was kept before this call, as the page has said then.
 	* Null too when somebody has deleted what was kept: that is what was wanted. Else why it could not be. Then it can be called again. */
@@ -361,6 +480,7 @@ var Keeping = class {
 				});
 			}).catch((error) => this.failed(error)).then(() => void (this.saving = null));
 		} catch (error) {
+			if (error instanceof Broke) throw error;
 			this.failed(error);
 		}
 	}
@@ -893,6 +1013,7 @@ var LATE = 250;
 var LOADED = 250;
 var WINDOW = 1e4;
 var MINUTE = 6e4;
+var LAST = 1e4;
 var BROKEN = 5;
 var words = (error) => String(error?.message ?? error).trim().split("\n").at(-1);
 var Reading = class {
@@ -900,6 +1021,10 @@ var Reading = class {
 	stepped;
 	core = null;
 	share = null;
+	recovery;
+	checking = false;
+	restarts = [];
+	handed = /* @__PURE__ */ new Map();
 	broken = 0;
 	failed = false;
 	hidden = false;
@@ -908,14 +1033,16 @@ var Reading = class {
 	quiet;
 	/** The picture that the page asked for, and when it is due. */
 	wanted = null;
-	/** @param stepped is called after each step, when nothing of LeafPeek runs */
+	/** @param stepped is called after each step, when nothing of LeafPeek runs. It may fail with `Broke`, as a step can */
 	constructor(tell, stepped = () => void 0) {
 		this.tell = tell;
 		this.stepped = stepped;
 	}
 	/** Python is there. A share may have begun before: its older pictures were thrown away meanwhile. */
-	start(core) {
+	start(core, recovery, checking = false) {
 		this.core = core;
+		this.recovery = recovery;
+		this.checking = checking;
 		this.tell({ type: "ready" });
 		const share = this.share;
 		if (share) this.try(() => core.sharedFrom(share.browser, share.surface));
@@ -982,16 +1109,16 @@ var Reading = class {
 	hand(plugin, data) {
 		if (!this.core || this.failed) return;
 		this.try(() => {
-			if (this.core.hand(plugin, data)) this.pass(this.core.handle());
+			if (!this.core.hand(plugin, data)) return;
+			this.pass(this.core.handle());
+			if (this.recovery) this.handed.set(plugin, data);
 		});
 	}
 	/** Lets the plugins of a reader that checks start: now, or as soon as Python is there. */
 	begin() {
 		if (this.failed) return;
-		if (!this.core) {
-			this.begins = true;
-			return;
-		}
+		this.begins = true;
+		if (!this.core) return;
 		this.try(() => this.pass(this.core.begin()));
 		this.share?.pace.rest(LOADED, performance.now());
 		this.sleep(QUIET);
@@ -1055,10 +1182,10 @@ var Reading = class {
 		this.hidden = hidden;
 		if (hidden && this.share) this.share.minute.hidden = true;
 	}
-	/** Ends the share and LeafPeek, whose plugins save then. Nothing is read or handled any more. Says whether LeafPeek ran. */
+	/** Ends the share and LeafPeek, whose plugins save then. Nothing is read or handled any more. Says whether LeafPeek ran, and whether it broke over it: then what the plugins wanted to save last can be missing. */
 	finish() {
 		const { core, share } = this;
-		if (!core || this.failed) return false;
+		if (!core || this.failed) return "did not run";
 		this.halt();
 		if (share) this.tell({
 			type: "ended",
@@ -1068,8 +1195,10 @@ var Reading = class {
 			core.close();
 		} catch (error) {
 			console.error(error);
+			if (error instanceof Broke) this.rescue();
+			return "broke";
 		}
-		return true;
+		return "ended";
 	}
 	halt() {
 		this.unwanted("share over");
@@ -1084,10 +1213,46 @@ var Reading = class {
 		if (this.failed) return;
 		this.halt();
 		console.error("LeafPeek's reader has failed.", error);
-		this.tell({
+		const tell = (more = "") => this.tell({
 			type: "failed",
-			why: words(error)
+			why: words(error) + more
 		});
+		if (error instanceof Broke && this.recovery) this.last().then((why) => tell(why === null ? "" : ` The last save could not be made: ${why}.`));
+		else tell();
+	}
+	last() {
+		let late;
+		const waited = new Promise((settle) => late = setTimeout(() => settle("the browser has not finished it"), LAST));
+		return Promise.race([this.recovery.last().catch(words), waited]).finally(() => clearTimeout(late));
+	}
+	rescue() {
+		try {
+			this.recovery?.rescue();
+		} catch (error) {
+			console.error(error);
+		}
+	}
+	/** LeafPeek broke off. It goes on from what it had written, unless it broke too often. What broke it, such as a picture or a click, is not given to it again. */
+	anew(broke) {
+		for (let error = broke;;) {
+			this.rescue();
+			const now = performance.now();
+			this.restarts = this.restarts.filter((at) => at > now - RESTARTS.within);
+			if (!this.recovery || this.restarts.length >= RESTARTS.most) return this.fail(error);
+			this.restarts.push(now);
+			try {
+				const core = this.core = this.recovery.make(this.checking && !this.begins);
+				if (this.share) core.sharedFrom(this.share.browser, this.share.surface);
+				this.pass(core.step());
+				for (const [plugin, data] of this.handed) core.hand(plugin, data);
+				if (this.handed.size > 0) this.pass(core.handle());
+				return this.tell({ type: "restarted" });
+			} catch (again) {
+				if (!(again instanceof Broke)) return this.fail(again);
+				console.error(again);
+				error = again;
+			}
+		}
 	}
 	/** Called by each arriving picture, and by a timer for one that came too early. If the browser holds the timer back, the next picture is there first. */
 	wake() {
@@ -1188,8 +1353,8 @@ var Reading = class {
 		}
 	}
 	isBroken(error) {
-		this.broken += 1;
-		if (this.broken >= BROKEN) this.fail(error);
+		if (error instanceof Broke) this.anew(error);
+		else if (++this.broken >= BROKEN) this.fail(error);
 		return this.failed;
 	}
 	rate(share, now) {
@@ -1216,7 +1381,7 @@ var Reading = class {
 		};
 	}
 };
-// ../library/src/reader/worker.ts
+// ../library/src/reader/work.ts
 var page = globalThis;
 /** The pixels of a picture for the page are handed over and not copied. */
 var tell = (message) => page.postMessage(message, message.type === "picture" && message.picture ? [message.picture.covered.buffer, message.picture.nearlyWhole.buffer] : []);
@@ -1224,11 +1389,11 @@ var loading = (part) => tell({
 	type: "loading",
 	part
 });
+var program;
 var take;
 var asked = new Promise((settle) => take = settle);
 var reading = new Reading(tell, () => keeping?.look());
 tellLines(console, tell);
-var FOLDER = "/leafpeek-data";
 var hold;
 var keeping;
 /** Settled when no other reader of this browser has the part, and none can get it while this worker lives. */
@@ -1266,38 +1431,46 @@ var marked = () => void 0;
 * One that waits to take over loads first: the other one has long done so, and goes on reading until this one needs only the part.
 * The core is made only once what lies there was loaded: it reads and writes there from its first moment on. */
 async function load(checking, keep, waits = false) {
-	const early = waits ? await loadPython() : null;
+	const early = waits ? await program(loading) : null;
 	if (waits) await asked;
 	if (keep !== void 0) await taken(keep, waits);
-	const python = early ?? await loadPython();
+	const loaded = early ?? await program(loading);
 	if (keep !== void 0) {
-		const format = python.runPython("from leafpeek.host.in_browser import KEPT_FORMAT; KEPT_FORMAT");
-		keeping = new Keeping(new Pair(copiesOf(keep), { marked: isMarked }), folderOf(python.FS), format, (told) => tell({
+		keeping = new Keeping(new Pair(copiesOf(keep), { marked: isMarked }), loaded.folder, loaded.format, (told) => tell({
 			type: "keeping",
 			...told
 		}));
 		await keeping.load();
 	}
-	return coreOf(python, checking);
+	anew = loaded.anew;
+	return [coreOf(loaded.make(checking)), loaded.anew && {
+		rescue() {
+			loaded.anew();
+			keeping?.soon();
+		},
+		make: (checks) => coreOf(loaded.make(checks)),
+		async last() {
+			ended = true;
+			return keeping ? await saved(keeping) : null;
+		}
+	}];
 }
-/** Pyodide's `loadPyodide`, but that it fails when the WebAssembly cannot be loaded. Pyodide itself only writes that into the console, and is then never settled. */
-function start(loadPyodide, how) {
-	const { instantiateStreaming } = WebAssembly;
-	return new Promise((got, fail) => {
-		const watched = (...given) => {
-			const made = instantiateStreaming(...given);
-			made.catch(fail);
-			return made;
-		};
-		Object.assign(WebAssembly, { instantiateStreaming: watched });
-		loadPyodide(how).then(got, fail);
-	}).finally(() => Object.assign(WebAssembly, { instantiateStreaming }));
+var anew;
+/** The last save. Whoever asks for it while one is under way gets that one: two at a time would mix. When the program breaks over it, another one with its files takes its place, and it is tried once more. */
+function saved(keeping) {
+	return saving ??= keeping.last().catch((error) => {
+		if (!(error instanceof Broke) || !anew) throw error;
+		console.error(error);
+		anew();
+		return keeping.last();
+	}).finally(() => saving = null);
 }
+var saving = null;
 /** LeafPeek ends for its page or for another reader, and the page is told how that went. One answer is for both when they ask at once, since two last saves at a time would mix. */
 async function finish() {
 	if (finishing) return;
 	finishing = true;
-	const why = await lastSave().catch(String);
+	const why = await lastSave().catch((error) => error.message);
 	finishing = false;
 	tell({
 		type: "finished",
@@ -1308,72 +1481,21 @@ async function finish() {
 var finishing = false;
 /** What is not saved yet is saved. A reader that still loads has nothing. When it fails, the lock stays, and the next call tries that again. */
 async function lastSave() {
-	if (!(reading.finish() || ended) || !keeping) return null;
+	const end = reading.finish();
+	brokeAtItsEnd ||= end === "broke";
+	if (end === "did not run" && !ended || !keeping) return null;
 	ended = true;
-	const why = await keeping.last();
+	const why = await saved(keeping);
 	if (why !== null) return why;
+	const tells = brokeAtItsEnd && keeping.on;
+	brokeAtItsEnd = false;
 	keeping.close();
 	hold.free();
-	return null;
+	return tells ? BROKE_AT_ITS_END : null;
 }
 var ended = false;
-function folderOf(files) {
-	function* below(folder) {
-		for (const name of files.readdir(`${FOLDER}${folder}`)) {
-			if (name === "." || name === "..") continue;
-			const path = `${folder}/${name}`, { mode, size, mtime } = files.stat(`${FOLDER}${path}`);
-			if (files.isDir(mode)) yield* below(path);
-			else yield {
-				path: path.slice(1),
-				size,
-				changed: mtime.getTime()
-			};
-		}
-	}
-	return {
-		walk: () => files.analyzePath(FOLDER).exists ? [...below("")] : [],
-		read: (path) => files.readFile(`${FOLDER}/${path}`),
-		write(path, bytes) {
-			files.mkdirTree(`${FOLDER}/${path}`.replace(/\/[^/]*$/, ""));
-			files.writeFile(`${FOLDER}/${path}`, bytes);
-		}
-	};
-}
-async function loadPython() {
-	const here = new URL(".", location.href).href;
-	loading("python");
-	const { loadPyodide } = await import(
-		/* @vite-ignore */
-		`${here}pyodide.mjs`
-);
-	const python = await start(loadPyodide, {
-		indexURL: here,
-		packageBaseUrl: here,
-		stdout: (line) => console.log(line),
-		stderr: (line) => console.warn(line)
-	});
-	loading("packages");
-	await python.loadPackage([
-		"numpy",
-		"opencv-python",
-		"pyyaml"
-	], {
-		messageCallback() {},
-		errorCallback(text) {
-			throw new Error(text);
-		}
-	});
-	loading("leafpeek");
-	const answer = await fetch(`${here}leafpeek.zip`);
-	if (!answer.ok) throw new Error(`leafpeek.zip could not be loaded (${answer.status}).`);
-	python.unpackArchive(await answer.arrayBuffer(), "zip", { extractDir: "/leafpeek" });
-	python.runPython("import sys; sys.path.insert(0, '/leafpeek')");
-	return python;
-}
-function coreOf(python, checking) {
-	const make = python.runPython(`from leafpeek.host.in_browser import BrowserReader; lambda say, checking: BrowserReader('${FOLDER}', say, checking)`);
-	const read = python.runPython("lambda reader, pixels, width, height: reader.picture(pixels.to_bytes(), width, height)");
-	const reader = make((how, line) => console[how](line), checking);
+var brokeAtItsEnd = false;
+function coreOf(reader) {
 	const steps = (text) => JSON.parse(text);
 	let canvas = new OffscreenCanvas(1, 1), pen = null;
 	let same = false;
@@ -1394,7 +1516,7 @@ function coreOf(python, checking) {
 		sharedFrom: (browser, surface) => reader.shared_from(browser, surface),
 		picture(picture) {
 			same = false;
-			const { data, width, height } = pixelsOf(picture), step = steps(read(reader, data, width, height));
+			const { data, width, height } = pixelsOf(picture), step = steps(reader.picture(data, width, height));
 			same = true;
 			return step;
 		},
@@ -1419,17 +1541,23 @@ function coreOf(python, checking) {
 		close: () => reader.close()
 	};
 }
-page.onmessage = ({ data }) => {
-	if (data.type === "load") load(data.checking, data.keep, data.waits).then((core) => reading.start(core)).catch((error) => reading.fail(error));
-	else if (data.type === "share") reading.follow(data.pictures, data.browser, data.surface);
-	else if (data.type === "begin") reading.begin();
-	else if (data.type === "marked") marked(data.is);
-	else if (data.type === "go_on") keeping?.goOn(data.answer);
-	else if (data.type === "take") take();
-	else if (data.type === "finish") finish();
-	else if (data.type === "send") reading.send(data.ask, data.message);
-	else if (data.type === "hand") reading.hand(data.plugin, data.data);
-	else if (data.type === "picture") reading.picture(data.ask, data.seconds);
-	else if (data.type === "no_picture") reading.noPicture(data.ask);
-	else reading.setHidden(data.hidden);
-};
+/** Begins to listen to the page. `gets` loads LeafPeek once the page asks for it. */
+function work(gets) {
+	program = gets;
+	page.onmessage = ({ data }) => {
+		if (data.type === "load") load(data.checking, data.keep, data.waits).then(([core, recovery]) => reading.start(core, recovery, data.checking)).catch((error) => reading.fail(error));
+		else if (data.type === "share") reading.follow(data.pictures, data.browser, data.surface);
+		else if (data.type === "begin") reading.begin();
+		else if (data.type === "marked") marked(data.is);
+		else if (data.type === "go_on") keeping?.goOn(data.answer);
+		else if (data.type === "take") take();
+		else if (data.type === "finish") finish();
+		else if (data.type === "send") reading.send(data.ask, data.message);
+		else if (data.type === "hand") reading.hand(data.plugin, data.data);
+		else if (data.type === "picture") reading.picture(data.ask, data.seconds);
+		else if (data.type === "no_picture") reading.noPicture(data.ask);
+		else reading.setHidden(data.hidden);
+	};
+}
+// ../library/src/reader/worker.ts
+work(python);

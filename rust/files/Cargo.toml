@@ -1,0 +1,19 @@
+[package]
+name = "leafpeek-files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+python.workspace = true
+system.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+mac.workspace = true # asks for the ordinary flush, which Rust's library cannot
+
+[target.'cfg(windows)'.dependencies]
+leafpeek-windows.workspace = true # tells how many names a file has

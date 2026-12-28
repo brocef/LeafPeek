@@ -1,0 +1,188 @@
+//! What a plugin's `plugin.yaml` says. Follows `Manifest` and `find`.
+
+use std::collections::BTreeSet;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use files::Files;
+use types::protocol::RENAMED;
+use yaml::{Data, Id, Item};
+
+use super::{CORE, PANELS, PART};
+use crate::given::{Level, Log, say};
+use crate::settings::{self, Group, excerpt};
+
+/// Letters of a `short_title`, the dock's name for a plugin.
+pub(crate) const SHORT_TITLE: usize = 16;
+/// The panels without which these events are never told. A new item is told from four of them, since a description is only looked at for one while the
+/// inventory or an NPC's shop is read too.
+const TOLD_FROM: [(&str, &[&str]); 5] = [
+    ("exp_received", &["gain_messages"]),
+    ("mesos_gained", &["gain_messages"]),
+    ("item_gained", &["gain_messages"]),
+    ("item_not_in_table", &["gain_messages"]),
+    ("new_item", &["shop", "descriptions", "gain_messages", "inventory"]),
+];
+
+#[derive(Debug, Clone)]
+pub struct Manifest {
+    pub name: String,
+    pub title: String,
+    pub command: Vec<String>,
+    pub folder: PathBuf,
+    pub events: Vec<String>,
+    pub on: bool,
+    /// The whole plugin.yaml, and where its `settings:` stand in it, for `settings::declarations`. The host leaves out what is wrong with them and
+    /// says so, and the plugin still starts.
+    pub settings: (Arc<Data>, Option<Id>),
+    /// Whether it may ask the host to record or capture. Only the host sets it, for the Development plugin; never plugin.yaml.
+    pub collects: bool,
+    /// It comes with LeafPeek, so it may say something for a report of development mode. Only who finds the plugins sets it, never plugin.yaml.
+    pub own: bool,
+    pub short_title: Option<String>,
+    pub groups: Vec<Group>,
+    pub group_problems: Vec<String>,
+    /// The panels whose contents it uses, with those that its events are told from. None when it does not say, or not so that LeafPeek understands
+    /// it: everything is then read while it is on, so that it never misses anything without a word.
+    pub reads: Option<BTreeSet<String>>,
+    /// False: plugin.yaml has no `reads` line.
+    pub says_reads: bool,
+}
+
+/// Why a plugin.yaml cannot be used: the name of Python's error, and its text.
+type Wrong = (&'static str, String);
+
+fn wrong<T>(text: impl Into<String>) -> Result<T, Wrong> {
+    Err(("ValueError", text.into()))
+}
+
+impl Manifest {
+    /// What a plugin.yaml says. Follows `Manifest.read`. `folder` is the plugin's, whose name is the plugin's.
+    pub fn of(content: &[u8], folder: &Path, python: &Path, log: &Log) -> Result<Self, Wrong> {
+        let name = folder.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let text = files::decoded(content).map_err(|why| ("UnicodeDecodeError", why))?;
+        let text = text.replace("\r\n", "\n").replace('\r', "\n"); // as Python reads a text file
+        let data = yaml::load(&text).map_err(|error| (error.name, error.text))?;
+        let root = data.root;
+        if !matches!(data.root(), Item::Map(_)) {
+            return wrong("its plugin.yaml is not a list of names and values");
+        }
+        let entry = |name: &str| data.value(root, name);
+        let Some(title) = entry("title").and_then(|title| word(data.get(title))) else { return wrong("its title must be text") };
+        let Some(command) = entry("command").and_then(|command| words(&data, command)) else { return wrong("its command must be a list of words") };
+        let command = command.into_iter().map(|part| part.map(|part| if part == "python" { python.to_string_lossy().into_owned() } else { part }));
+        let command = command.collect::<Result<Vec<_>, _>>()?;
+        if command.is_empty() {
+            return wrong("its command is empty");
+        }
+        let Some(events) = entry("events").map_or(Some(Vec::new()), |events| words(&data, events)) else { return wrong("its events must be a list of names") };
+        // YAML 1.1 reads the key `on` as true; written in quotes it is the text "on"
+        let on = entry("on").or_else(|| data.pairs(root).iter().find(|&&(name, _)| data.get(name).same(&Item::Bool(true))).map(|&(_, on)| on));
+        let on = match on.map(|on| (on, data.get(on))) {
+            None => true,
+            Some((_, Item::Bool(on))) => *on,
+            Some((on, _)) => return wrong(format!("its `on` must be true or false, not {}", excerpt(&data, on))),
+        };
+        let warn = |text: String| say(log, Level::Warning, PART, format!("the plugin {name}'s {text}"));
+        let short_title = match entry("short_title").map(|short| data.get(short)) {
+            None | Some(Item::Null) => None,
+            Some(Item::Text(short)) if short.chars().count() <= SHORT_TITLE => Some(short.clone()),
+            Some(_) => {
+                warn(format!("short_title is left out: it must be text of at most {SHORT_TITLE} letters")); // not worth the plugin
+                None
+            }
+        };
+        let (groups, group_problems) = settings::groups(&data, entry("groups"), &name);
+        let mut reads = entry("reads").and_then(|said| match reads(&data, said) {
+            Ok(reads) => Some(reads),
+            Err(wrong) => {
+                let must = format!("`reads` must be `all` or a list of {}", PANELS.join(", "));
+                warn(format!("{must}, not {}; everything is read while it is on", excerpt(&data, wrong)));
+                None
+            }
+        });
+        let (title, events) = (title?, events.into_iter().collect::<Result<Vec<_>, _>>()?);
+        if let Some(reads) = &mut reads {
+            let told = TOLD_FROM.iter().filter(|(kind, _)| events.iter().any(|event| event == kind));
+            reads.extend(told.flat_map(|(_, panels)| panels.iter()).map(|&panel| panel.to_owned()));
+        }
+        let (says_reads, settings) = (entry("reads").is_some(), entry("settings"));
+        let settings = (Arc::new(data), settings);
+        Ok(Self { name, title, command, folder: folder.to_path_buf(), events, on, settings, collects: false, own: false, short_title, groups, group_problems, reads, says_reads })
+    }
+}
+
+/// A text, or a number, true or false, which are written as text. None for anything else. The error is for a number that Python does not write out.
+fn word(item: &Item) -> Option<Result<String, Wrong>> {
+    Some(Ok(match item {
+        Item::Text(text) => text.clone(),
+        Item::Bool(value) => if *value { "True" } else { "False" }.to_string(),
+        Item::Whole(value) if value.too_long() => {
+            return Some(wrong("Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit"));
+        }
+        Item::Whole(value) => value.to_string(),
+        Item::Float(value) => python::json::repr_number(*value),
+        _ => return None,
+    }))
+}
+
+/// `_words`: the words of a list that holds nothing else.
+fn words(data: &Data, item: Id) -> Option<Vec<Result<String, Wrong>>> {
+    let Item::List(items) = data.get(item) else { return None };
+    items.iter().map(|&one| word(data.get(one))).collect()
+}
+
+/// `_reads`: the panels that a plugin.yaml says the plugin uses, or what in it is none.
+fn reads(data: &Data, said: Id) -> Result<BTreeSet<String>, Id> {
+    let panel = |&one: &Id| match data.get(one) {
+        Item::Text(text) if PANELS.contains(&text.as_str()) => Ok(text.clone()),
+        _ => Err(one),
+    };
+    match data.get(said) {
+        Item::Text(text) if text == "all" => Ok(PANELS.map(str::to_owned).into()),
+        Item::List(items) => items.iter().map(panel).collect(),
+        _ => Err(said),
+    }
+}
+
+/// The plugins in these folders. One with a wrong plugin.yaml, or one that cannot be read, is left out, and the log says why. A folder without a
+/// plugin.yaml is no plugin. `python` stands for the word `python` in a command: the player's own Python, for plugins of others.
+pub fn find(files: &dyn Files, folders: &[PathBuf], python: &Path, log: &Log) -> Vec<Manifest> {
+    let mut found: Vec<Manifest> = Vec::new();
+    for folder in folders.iter().filter(|folder| files.is_folder(folder)) {
+        let inside = files.list(folder).unwrap_or_else(|error| {
+            say(log, Level::Error, PART, format!("the plugins in {} cannot be found: {}", folder.display(), files::said(&error, folder)));
+            Vec::new()
+        });
+        for path in inside {
+            let yaml = path.join("plugin.yaml");
+            let manifest = match files.read(&yaml) {
+                Err(error) if matches!(files::meant(&error), ErrorKind::NotFound | ErrorKind::NotADirectory) => continue,
+                Err(error) => Err((files::kind(&error), files::said(&error, &yaml))),
+                Ok(content) => Manifest::of(&content, &path, python, log),
+            };
+            let shown = path.display();
+            let manifest = match manifest {
+                Ok(manifest) => manifest,
+                Err((kind, text)) => {
+                    say(log, Level::Error, PART, format!("the plugin in {shown} cannot be used: {kind}: {text}"));
+                    continue;
+                }
+            };
+            if manifest.name == CORE {
+                say(log, Level::Error, PART, format!("the plugin in {shown} is not started: `{CORE}` names the core's settings"));
+                continue;
+            }
+            let mut renamed: Vec<_> = RENAMED.iter().filter(|(old, _)| manifest.events.iter().any(|event| event == old)).collect();
+            renamed.sort();
+            for (old, new) in renamed {
+                say(log, Level::Warning, PART, format!("the plugin in {shown} asks for {old}, which is now called {new}"));
+            }
+            if !found.iter().any(|one| one.name == manifest.name) {
+                found.push(manifest);
+            }
+        }
+    }
+    found
+}

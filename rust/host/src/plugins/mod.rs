@@ -1,0 +1,34 @@
+//! Starting plugins, talking to them, and surviving them. Follows `leafpeek/host/plugins.py`.
+
+mod drawing;
+mod flag;
+mod intake;
+mod manifest;
+mod program;
+mod run;
+mod running;
+mod threads;
+
+pub(crate) use drawing::MOST_BUTTONS;
+pub use drawing::{Drawing, Told};
+pub use intake::Intake;
+pub(crate) use manifest::SHORT_TITLE;
+pub use manifest::{Manifest, find};
+pub use program::Programs;
+pub use run::{Run, Start, Starts};
+pub use running::{Collector, Events, Given, News, Plugins, Running};
+
+/// The owner of the core's settings, so no plugin may have this name.
+pub const CORE: &str = "core";
+/// Bytes in one message from a plugin; also, roughly, how much of a plugin's output is read between two renewals.
+pub const LONGEST: usize = 1_000_000;
+/// What a plugin's `reads` may name: the panels of LeafPeek's own readers.
+pub const PANELS: [&str; 8] = ["status_bar", "gain_messages", "shop", "player_shop", "inventory", "descriptions", "minimap", "change_channel"];
+/// LeafPeek's version, as plugins and the player are told it.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The part of LeafPeek that these lines of the core's log come from.
+const PART: &str = "host.plugins";
+
+fn locked<T>(what: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    what.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
