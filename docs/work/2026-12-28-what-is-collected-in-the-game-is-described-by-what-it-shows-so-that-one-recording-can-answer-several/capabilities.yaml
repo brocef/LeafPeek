@@ -1,4 +1,4 @@
-# Declared by the spec of 2026-12-28.
+# Declared by the spec of 2026-12-28, made smaller the same day after two reviews.
 new:
 - leafpeek.capabilities/tools/find-recordings
 changed:
