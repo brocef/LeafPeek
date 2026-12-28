@@ -7,10 +7,11 @@ Setting it up is in the [README](../README.md), "For developers". Run every comm
 | Command | What it does | Needs |
 |---|---|---|
 | `npm run library` | builds the library as it is now, installs the app's packages again with a fresh copy of it, and makes missing settings files | the root's packages (`npm ci --ignore-scripts` there) |
-| `npm run dev` | starts Postgres and Supabase's sign-in program (`compose.dev.yaml`), brings the database up to date, makes the reader's files and starts the app at `http://localhost:3000`. With `LEAFPEEK_NAME_SIGN_IN=yes` one signs in there by typing a name | Docker, `.env.development.local`, and Python 3.13 or newer and Rust for the reader |
+| `npm run dev` | starts Postgres and Supabase's sign-in program (`compose.dev.yaml`), brings the database up to date, makes the reader's files and starts the app at `http://localhost:3000`. With `LEAFPEEK_NAME_SIGN_IN=yes` one signs in there by typing a name | Docker, `.env.development.local`, and Python 3.13 or newer for the reader; Rust too while `shared/which-reader.ts` says `rust` |
 | `npm run settings` | makes `.env.development.local` and `.env.production.local` where they are missing; `npm run library` does it too | Node only |
 | `npm test` | the plain tests and the type check | Node and `git` |
 | `npm run test:full` | builds the app twice, the second time as the official site with made-up reader's files, compares the two versions and asks for these files, then runs the database tests and the browser tests | see below |
+| `npm run test:other-reader` | `npm test` and `npm run test:full` with the other word in `shared/which-reader.ts`, which it puts back at the end. Run it too after a change to how the reader is made, loaded or told of, until one of the two readers goes | as `test:full`, for both readers |
 | `npm run test:container` | builds the image and runs the container's tests; some minutes | Docker, and `git` |
 | `npm run build` | builds the app's pages | Node only |
 | `npm run pictures` | makes the pictures of the site that the README shows (below) | `npm run build` before it, Docker, and what the browser tests need |
@@ -27,9 +28,8 @@ After any change here, run `npm test` and `npm run test:full`. After a change to
 - The browser has no window and is not your own, and no request leaves the computer: Discord is a made-up one, whose certificate only the sign-in program trusts.
 - **All test files share the one sign-in program,** so each makes players of its own (`test/discord.ts`). Tables of ours are in a database of each test's own.
 - One test needs the ports 54329 and 9999, and is skipped while `npm run dev` has them.
-- **For the tests of sharing** (`test/browser/share.test.ts`): Python 3.13 or newer, and Rust, which compiles the reader before the first of them (`test/build-reader.ts`). Without Rust they are skipped and say so.
-- **For the tests of a player who had the reader in Python,** in the same file: the downloads of that reader too, fetched once with `python tools/build_reader.py --download-only` at the repository's root. Without them these tests are
-  skipped. With `LEAFPEEK_READER_DOWNLOADS` set they fail in place of that.
+- **For the tests of sharing** (`test/browser/share.test.ts`): Python 3.13 or newer, and what the reader in `shared/which-reader.ts` needs. The one in Rust needs Rust, which compiles it before the first of them (`test/build-reader.ts`). The one in Python needs its downloads, and so do the tests of a player who changes from it to the one in Rust: fetched once with `python tools/build_reader.py --download-only` at the repository's root. Without what they need, tests are
+  skipped and say why. With `LEAFPEEK_READER_DOWNLOADS` set they fail in place of that.
 - **No test shares a real window.** `test/browser/canvas.ts` takes the browser's `getDisplayMedia` away before the page loads, and puts a canvas with a made picture in its place. A test that shares goes through it.
 
 - **The overlay in the tests is a made-up one** (`test/overlay-program.ts`), on a free port to which the browser is led, so a real overlay on the same computer is not touched. `test/browser/overlay.test.ts` has the pages count as those of a site on the internet,
@@ -44,14 +44,14 @@ and no `npm run dev` of your own may run in this folder meanwhile.
 (`web/library/src/reader/`), run `npm run build:reader` at the repository's root first. [The folder's page](../reader/README.md) says what belongs there. The route that gives them out is `app/reader/[...path]/route.reader.ts`. The ending
 of its name keeps it out of every build. Change its rules in `shared/reader-files.ts` and in the `Caddyfile` together, and run `npm run test:container`, which compares them. `npm run test:full` compares them with the build of the official site (`rulesFor`, `proxy.ts`).
 
-**Which reader players get** is one word in `shared/which-reader.ts`, `rust` or `python`. The tools, the page's texts, the licences and the tests follow it. `rust` is the one to keep; `python` is the way back ([official-site.md](official-site.md), "Going back to the reader in
-Python") and goes, with all that asks for it, once nobody needs that any more.
+**Which reader players get** is one word in `shared/which-reader.ts`, `rust` or `python`. The tools, the page's texts, the licences and the tests follow it. It says `python` until the owner decides the switch ([official-site.md](official-site.md), "The switch to the reader in Rust, and the way back"). Once nobody needs the way
+back any more, the word goes, with all that asks for it. The tests of a player who comes from the reader in Python, and of one that breaks, run only with `rust`.
 
 ## What a player's browser loads
 
 Measured on 2026-12-27 on a Mac, in Chromium with a profile of its own, from the press of "Share the game" until the status bar was read. Without a press nothing of the reader is loaded.
 
-| | The reader in Python (until 0.3) | The reader in Rust |
+| | The reader in Python | The reader in Rust |
 |---|---|---|
 | **First visit,** requests | 10 | 2: `worker.js` and `leafpeek.wasm` |
 | Bytes, compressed with brotli as well as it can | 22,926,665 | 1,992,971 |

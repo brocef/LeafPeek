@@ -206,11 +206,11 @@ another tab says may be old.
 
 LeafPeek's reader runs in the player's browser, as a worker. The site gives out its files under `/reader/<version>/<file>`. LeafPeek's tool `tools/build_reader.py` makes them.
 
-- **It is the reader in Rust,** since 0.4. Until then it was the one in Python. For a page the two are the same, and what one kept in a player's browser the other opens: the same database, the same files in it, the same number of their form (`KEPT_FORMAT`). `test/browser/share.test.ts` lets the one in Python keep
-  settings, shop visits and a session, opens them with the one in Rust, and goes back. `shared/which-reader.ts` holds the choice.
-- **When it breaks** it starts again by itself, up to three times within 5 minutes, and the library shows the player a sentence for 5 minutes ([browser-reader.md](../../docs/browser-reader.md#the-reader-in-rust)). A report of a problem then names the file and the line of the break (`errorsIn` in `shared/feedback.ts`): only of
+- **There are two readers,** the one in Python and the one in Rust, and `shared/which-reader.ts` says which one players get: the one in Python, until the owner decides the switch. For a page the two are the same, and what one kept in a player's browser the other opens: the same database, the same files in it, the same number of their form (`KEPT_FORMAT`). `test/browser/share.test.ts` lets the one in Python keep
+  settings, shop visits and a session, opens them with the one in Rust, and goes back.
+- **When the one in Rust breaks** it starts again by itself, up to three times within 5 minutes, and the library shows the player a sentence for 5 minutes ([browser-reader.md](../../docs/browser-reader.md#the-reader-in-rust)). A report of a problem then names the file and the line of the break (`errorsIn` in `shared/feedback.ts`): only of
   a line that has the exact form, and only for a file in `src/` of one of LeafPeek's own packages. No other word of the line is taken.
-- **Its policy is the one of before.** The browser compiles the program only with `'wasm-unsafe-eval'`, and the program is fetched from its own version's folder. No program is run out of text.
+- **Both have the same policy.** The browser compiles either program only with `'wasm-unsafe-eval'`, and the program is fetched from its own version's folder. No program is run out of text.
 - **An old reader never stands beside a new page:** the page names the version that the server gave it, each version has addresses of its own, and there is no service worker that could keep one.
 
 - **`npm run dev` runs that tool at each start** (`scripts/reader.ts`). **The Docker image holds no reader yet,** so its rules below were tried with made-up files.
