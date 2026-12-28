@@ -21,6 +21,8 @@ mod mac;
 mod making;
 mod making_book;
 mod market_store;
+#[cfg(test)]
+mod on_and_off;
 mod overlay;
 mod own;
 mod pictures;
@@ -35,6 +37,8 @@ mod server;
 mod showable;
 mod side_by_side;
 mod small_plugins;
+#[cfg(test)]
+mod strips;
 mod testing;
 mod time;
 mod together;
@@ -193,7 +197,7 @@ fn run(all: Vec<String>) -> Result<bool, String> {
         "together" => together::compare(one_file()?, given.show, given.first),
         "together-one" => together::beside(one_file()?),
         "market-store" => market_store::compare(one_file()?, given.show, given.first),
-        "server" => cases::compare(one_file()?, "server", server::answer, given.show, given.first),
+        "server" => cases::compare(one_file()?, "server", server::answer, server::OTHERWISE, given.show, given.first),
         "host" => json_book::compare(one_file()?, "host-loop", host::answer, given.show, given.first),
         "hidden" => hidden::compare(one_file()?, given.show, given.first),
         "guides" => json_book::compare(one_file()?, "guides", guides::answer, given.show, given.first),

@@ -13,10 +13,13 @@ use types::{Json, Object};
 
 use crate::small_plugins::plain;
 
+/// What a plugin answers to a message that comes at a time.
+type Answer = Box<dyn FnMut(f64, &Json) -> Result<Option<Json>, String>>;
+
 /// The last drawing that the plugin sends in this scene.
 fn drawn(scene: &Json) -> Result<Json, String> {
     let steps = scene.get("steps").and_then(Json::list).ok_or("no steps")?;
-    let mut answer: Box<dyn FnMut(f64, &Json) -> Result<Option<Json>, String>> = match scene.get("plugin").and_then(Json::text) {
+    let mut answer: Answer = match scene.get("plugin").and_then(Json::text) {
         Some("market_analyzer") => {
             let mut evening = Evening::new(scene.get("evening").ok_or("no evening")?)?;
             Box::new(move |at, message| evening.answer(at, message))

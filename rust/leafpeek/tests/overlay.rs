@@ -125,6 +125,30 @@ fn it_draws_what_comes_on_standard_input_and_says_what_is_clicked() {
     assert!(log.contains("LeafPeek's overlay") && log.trim_end().ends_with("LeafPeek's overlay ended"), "{log}");
 }
 
+/// The other program reads what the overlay writes there line by line. Follows `tests/test_settings_window_tools.py`.
+#[test]
+fn the_player_closes_the_overlay_and_its_output_holds_its_messages_alone() {
+    let _turn = turn();
+    let folder = Folder::new();
+    let (from, mut to) = std::io::pipe().unwrap();
+    let run = run_with(&folder.0, &["overlay"], Box::new(BufReader::new(from)), || Ok(Box::new(Noted)));
+    writeln!(to, "{VIEW}").unwrap();
+    press("Settings");
+    sees("Close overlay");
+    let words = words(&shown().shapes);
+    assert!(!["Capture", "View screenshots", "Shut down"].iter().any(|of_the_core| words.contains(of_the_core)), "{words}");
+    press("Report issue");
+    sees("Opening files is not supported on this system yet."); // a test opens nothing
+    press("Close overlay");
+    press("Click again to close");
+    let lines: Vec<String> = run.lines.iter().collect();
+    assert_eq!(lines, ["{\"type\": \"text_size\", \"size\": 1.0}\n", "{\"type\": \"text_size\", \"size\": null}\n"]);
+    ended(run);
+    let log = std::fs::read_to_string(folder.0.join("logs/overlay.log")).unwrap();
+    assert!(log.contains("could not open a place: Opening files is not supported"), "{log}");
+    drop(to); // it was open until now, so it was the player who ended it
+}
+
 #[test]
 fn a_view_that_cannot_be_read_ends_it() {
     let _turn = turn();

@@ -60,14 +60,71 @@ describe.each([["a plugin's page", page], ["a list of parts", (panel: unknown[])
     }
   });
 
-  it("keeps a field while the section around it changes its title, or its order", async () => {
-    const again = start([section("Shop open now", input("a")), section("Items", input("b"))]);
-    const typed = field("a");
+  it("keeps a field while the section around it changes a number in its title, or its order", async () => {
+    const again = start([section("Ann (1)", input("ann")), section("Items", input("b"))]);
+    const typed = field("ann");
     await type(typed, "123");
-    again([section("Your shop", input("a")), section("Items", input("b"))]);
-    stays(typed, "a", "123");
-    again([section("Items", input("b")), section("Your shop", input("a"))]);
-    stays(typed, "a", "123");
+    again([section("Ann (2)", input("ann")), section("Items", input("b"))]);
+    stays(typed, "ann", "123");
+    again([section("Items", input("b")), section("Ann", input("ann"))]);
+    stays(typed, "ann", "123");
+  });
+
+  it("keeps a field while the number in its section's title changes and a section above it goes or comes", async () => {
+    const again = start([section("New", row("x")), section("Ann (1)", input("ann"))]);
+    const typed = field("ann");
+    await type(typed, "123");
+    again([section("Ann (2)", input("ann"))]);
+    stays(typed, "ann", "123");
+    again([section("New", input("new")), row("r"), section("Ann (3)", input("ann"))]);
+    stays(typed, "ann", "123");
+    expect(field("new").value).toBe("");
+  });
+
+  it("finds a section by its fields before its title, where numbered titles move on to other sections", async () => {
+    const again = start([section("Shop 1", input("ann")), section("Shop 2", input("bob"))]);
+    const typed = field("ann");
+    await type(typed, "123");
+    again([section("Shop 1", input("carl")), section("Shop 2", input("ann")), section("Shop 3", input("bob"))]);
+    stays(typed, "ann", "123");
+    expect([field("carl").value, field("bob").value]).toEqual(["", ""]);
+  });
+
+  it("finds the right one of two sections with one title by their fields", async () => {
+    const again = start([section("Shop", input("ann")), section("Shop", input("bob"))]);
+    const typed = field("bob");
+    await type(typed, "123");
+    again([section("Shop", input("bob"))]);
+    stays(typed, "bob", "123");
+  });
+
+  it.each([
+    ["in its place", [section("Bob", input("price"))]],
+    ["below a new row", [row("r"), section("Bob", input("price"))]],
+    ["above a section without a field", [section("Bob", input("price")), section("More", row("x"))]],
+    ["with a number in its name", [section("Ann2", input("price"))]],
+    ["with the field deeper inside", [section("Bob", section("Offer", input("price")))]],
+  ])("rather loses a text than gives it to a section with other words in its title and the same field id: %s", async (_name, next) => {
+    const again = start([section("Ann", input("price"))]);
+    await userEvent.type(field("price"), "500");
+    again(next);
+    expect(field("price").value).toBe("");
+  });
+
+  it("gives a text typed under a table's row to no table with another title", async () => {
+    const offers = (title: string) => ({ type: "table", title, columns: ["Item"], rows: [{ cells: ["Meat"], detail: [input("price")] }] });
+    const again = start([offers("Ann")]);
+    fireEvent.click(screen.getByText("Meat"));
+    await userEvent.type(field("price"), "500");
+    again([row("r"), offers("Bob")]);
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("keeps a section without fields unfolded while its title changes", () => {
+    const again = start([{ ...section("Nothing yet", row("x")), folded: true }]);
+    fireEvent.click(screen.getByRole("button", { name: /Nothing yet/ }));
+    again([{ ...section("Found some", row("y")), folded: true }]);
+    expect(screen.getByRole("button", { name: /Found some/ }).getAttribute("aria-expanded")).toBe("true");
   });
 
   it("keeps apart two fields with one id in two sections", async () => {
