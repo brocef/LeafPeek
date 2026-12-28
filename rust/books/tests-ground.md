@@ -84,3 +84,18 @@ The messages of `types::protocol::send` are f:message: Python's own code sends e
 
 `test_a_wrong_shape_is_a_mistake_in_the_drawing`, `test_text_can_have_a_solid_backing_of_a_colour_checked_like_its_own`, `test_a_plugin_s_shapes_keep_the_protocol_s_fields_only`: f:plugin "alone", with the shapes `Box` and `Text`.
 That such a shape cannot have a field that the protocol lacks holds by Rust's types. All others are about the overlay's window and its own shapes: `rust/system/` and `rust/overlay/`.
+
+## Planted faults that nothing notices
+
+`types` and `plugin` with `ground.jsonl` (804 planted):
+
+- `types/src/json_reader.rs`: the reader of JSON, which has its cases in `host-loop.jsonl`.
+- `plugin/src/errors.rs` 70 to 80, `types/src/rules.rs`, `types/src/repr.rs`: Rust's own tests ask them. `plugin/src/errors.rs` 46: an error's text always has a space, so neither 0 is reached.
+- A default that is the same as the value left out (`ui/read.rs` 53, 106, 262), a second check behind the first (`ui/read.rs` 222, `ui/check/fields.rs` 111, `plugin/src/storage.rs` 38), and steps in the sum of a date or a price that give the same (`ui/format.rs`).
+- `State::at`, `Around::for_tests`, `Object`'s equality and `bits.rs`: for tests, or for other books. `is_number`: for the host.
+
+`reader/src/showable.rs` with 600 pictures at the limits (192 planted, 95 not noticed by them or by the book's 23): every constant was compared with Python's by eye, and is the same. Not proven by a picture:
+
+- how large the neighbourhood of a coin is, and the comparison with the coin of the game's own shop (lines 213 to 226): the two coins differ by more than the limit, so no picture came to the second question;
+- what is taken away around a description before a window is looked at for another box (lines 262 to 272);
+- a score that is exactly the limit, and a picture exactly as large as a template. A fault there covers a place too many or too few.
