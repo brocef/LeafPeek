@@ -310,7 +310,7 @@ pub fn run(words: &[String]) -> Result<bool, String> {
     if !written.is_empty() {
         println!("FAILED: a test wrote into the home folder, which is the player's outside this command: {}", written.join(", "));
     }
-    let changed = before.map(|before| Ok::<_, String>(Listed::now()?.since(&before))).transpose()?.flatten();
+    let changed = before.and_then(|before| before.again().since(&before));
     if let Some((told, _)) = &changed {
         println!("{told}");
     }
