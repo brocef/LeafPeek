@@ -245,6 +245,11 @@ pub fn run_on(folder: &Path, words: &[&str], given: Given) -> Run {
     Run { lines, errors, asked, ended: Ending(ended) }
 }
 
+/// A port that nobody has now. Another program can take it meanwhile, so it is only for a program that cannot tell its port, in a test that is run alone.
+pub fn free_port() -> u16 {
+    TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap().local_addr().unwrap().port()
+}
+
 pub fn is_served(port: u16) -> bool {
     TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok()
 }
