@@ -306,7 +306,7 @@ pub fn run(given: &Json) -> Result<Json, String> {
         let events: Vec<&str> = events.lines().collect();
         let mut paths = below(files.as_ref(), &top);
         paths.sort();
-        let named = |path: &Path| path.strip_prefix(&top).unwrap_or(path).display().to_string();
+        let named = |path: &Path| path.strip_prefix(&top).unwrap_or(path).display().to_string().replace(std::path::MAIN_SEPARATOR, "/"); // before they are sorted
         let mut names: Vec<String> = paths.iter().map(|path| named(path)).collect();
         names.sort();
         let small = paths.iter().filter(|path| (path.ends_with(".last") || path.ends_with("readings.json")) && files.is_file(path));

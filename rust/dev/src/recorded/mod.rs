@@ -15,6 +15,8 @@ use frames::sampling::Sampler;
 use picture::Pixels;
 use types::{Json, Object};
 
+use crate::json_book::same_here;
+
 /// Stands in the book for words that are Python's own or the system's.
 const ANY_WORDS: &str = "{Python's words}";
 
@@ -104,7 +106,7 @@ fn is_like(python: &str, rust: &str) -> bool {
 /// Whether the text is that of the book, in which any words can stand for Python's.
 fn says(python: &str, rust: &str) -> bool {
     match python.split_once(ANY_WORDS) {
-        None => python == rust,
+        None => python == rust || same_here(python, rust),
         Some((before, after)) => rust.strip_prefix(before).is_some_and(|rest| rest.ends_with(after)),
     }
 }
