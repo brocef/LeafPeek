@@ -24,7 +24,7 @@ The path of the result, the folder and branch to work in, and sometimes a remark
 7. **Look for what nobody asked for:** something the game shows that LeafPeek has never seen, a rare case, or an answer to a question in another work item.
 8. **Sort it.** Keep the useful part under a clear name with a category and a note that says what is seen in it, so that somebody can find it by searching (`leafpeek recording cut`). Describe what is seen, not what it was made for.
 9. **Write it down.** In each work item that it concerns, add a comment (`tcw work comment <full reference>`, the text on standard input): what was found, the recording's name and the picture numbers. A new fault or idea is not filed by you: name it in your report.
-10. **Tidy up,** in steps of their own, as `docs/recordings.md` says: first check that the kept part is complete (the same number of pictures, the same checksums), and only then delete the task's result folder.
+10. **Tidy up,** in steps of their own, as `docs/recordings.md` says: first check that the kept part is complete (the same number of pictures, the same checksums), and only then delete the task's result folder. Do that only where the task's file is gone from the owner's own copy of the repository too, the one that LeafPeek is started from. Until then leave the folder and name it in your report: without it a restarted panel would ask the owner for the same recording again.
 
 ## Closing or narrowing a task
 
