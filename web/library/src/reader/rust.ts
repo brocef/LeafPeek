@@ -1,5 +1,6 @@
 // LeafPeek in Rust, for the reader's worker: loads leafpeek.wasm from the folder that the worker lies in. What each function of the program does is in
 // rust/web/src/page_exports.rs.
+import { Broke } from "./broke.js";
 import type { Found } from "./keeping.js";
 import type { Loading } from "./messages.js";
 import type { Called, Program } from "./work.js";
@@ -16,6 +17,8 @@ interface Offered {
   page_files(): number;
   page_file(): number;
   page_put_back(length: number): number;
+  /** Where its stack stands. */
+  __stack_pointer: WebAssembly.Global<"i32">;
 }
 
 const CONSOLE = ["log", "warn", "error"] as const;
@@ -23,9 +26,10 @@ const CONSOLE = ["log", "warn", "error"] as const;
 /** One program that runs, with a memory of its own. */
 export class Running {
   private readonly offered: Offered;
-  /** Why the program broke, and then nothing more is asked of the reader: what stands in its memory may be half done. */
-  private broken: Error | null = null;
-  private why = "";
+  /** Why the program broke, and then nothing more is asked of the reader: what stands in its memory may be half done. Its files are whole, and can still be read. */
+  private broken: Broke | null = null;
+  private place = "";
+  private readonly stack: number;
 
   constructor(module: WebAssembly.Module) {
     this.offered = new WebAssembly.Instance(module, {
@@ -34,10 +38,11 @@ export class Running {
         date: () => Date.now(),
         ahead: (moment: number) => -new Date(moment).getTimezoneOffset(),
         say: (how: number, at: number, bytes: number) => console[CONSOLE[how] ?? "error"](this.text(at, bytes)),
-        broke: (at: number, bytes: number) => void (this.why = this.text(at, bytes)),
+        broke: (at: number, bytes: number) => void (this.place ||= this.text(at, bytes)),
       },
       env: forSqlite(() => this.offered.memory.buffer),
     }).exports as unknown as Offered;
+    this.stack = this.offered.__stack_pointer.value;
   }
 
   get format(): number {
@@ -46,13 +51,11 @@ export class Running {
 
   /** Calls a method of `BrowserReader`. */
   call(name: string, ...given: unknown[]): string {
-    this.give(new TextEncoder().encode(JSON.stringify([name, ...given])));
-    return this.said(() => this.offered.page_call());
+    return this.asked(new TextEncoder().encode(JSON.stringify([name, ...given])), () => this.offered.page_call());
   }
 
   picture(pixels: Uint8ClampedArray, width: number, height: number): string {
-    if (!this.broken) this.give(pixels);
-    return this.said(() => this.offered.page_picture(width, height));
+    return this.asked(pixels, () => this.offered.page_picture(width, height));
   }
 
   /** LeafPeek's files. They can also be had after the program broke. */
@@ -94,13 +97,16 @@ export class Running {
     return answer;
   }
 
-  private said(call: () => number): string {
+  /** Asks the reader. After a fault the reason stays the first one, and nothing is asked. */
+  private asked(given: Uint8Array | Uint8ClampedArray, call: () => number): string {
     if (this.broken) throw this.broken;
     let length: number;
     try {
+      this.give(given);
       length = call();
     } catch (error) {
-      this.broken = new Error(this.why || String(error)); // the browser itself says no more than "unreachable"
+      this.broken = new Broke(this.place, (error as Error).message);
+      this.offered.__stack_pointer.value = this.stack; // the call left it where it was, which can be the very end of the stack
       throw this.broken;
     }
     return decoded(this.answer(length));
@@ -138,11 +144,20 @@ export async function rust(loading: (part: Loading) => void): Promise<Program> {
   const here = new URL(".", location.href).href;
   const answer = await fetch(`${here}leafpeek.wasm`);
   if (!answer.ok) throw new Error(`leafpeek.wasm could not be loaded (${answer.status}).`);
-  const running = new Running(await WebAssembly.compileStreaming(answer));
+  return programOf(await WebAssembly.compileStreaming(answer));
+}
+
+export function programOf(module: WebAssembly.Module): Program {
+  let running = new Running(module);
   return {
     format: running.format,
     folder: { walk: () => running.walk(), read: (path) => running.readFile(path), write: (path, bytes) => running.writeFile(path, bytes) },
     make: (checking) => made(running, checking),
+    anew() {
+      const next = new Running(module);
+      for (const { path } of running.walk()) next.writeFile(path, running.readFile(path));
+      running = next; // only once it has all of them
+    },
   };
 }
 

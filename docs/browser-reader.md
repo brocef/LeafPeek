@@ -66,7 +66,7 @@ python tools/build_reader.py
 
 The clone's `.git` folder and the program `git` do as well, and need no list.
 
-**The version** is LeafPeek's own with a checksum of the files, such as `0.1.0-3f2a91c07b4e`. The same source gives the same version and the same bytes on every computer. So one address never changes what it holds.
+**The version** is LeafPeek's own with a checksum of the files, such as `0.1.0-3f2a91c07b4e`. The same source gives the same version and the same bytes on every computer. With `--rust` that holds only for computers with the same compilers, since each builds the program itself; another Clang can give another version of the same source. Either way one address never changes what it holds.
 
 **Left out of LeafPeek:** what takes pictures of the screen or draws on it, the commands, the web pages, and the Development plugin.
 
@@ -94,6 +94,17 @@ python tools/build_reader.py --rust   # the one in Rust
 - **Browsers:** Chrome and Edge from version 91, Firefox from 89 and Safari from 16.4, for the vector instructions of WebAssembly. No player is left out by it: the page needs `MediaStreamTrackProcessor` before that, which only newer versions of Chrome and Edge have.
 
 **How the parts lie:** `web/library/src/reader/work.ts` is the worker for both. `python.ts` and `rust.ts` each load one program and offer it in the same form. In Rust the program is `rust/web` with the feature `page`; `rust/web/src/page_exports.rs` says how the two talk.
+
+**When it breaks.** In Python an error in a reader or a plugin ends only what it happened in. In Rust a fault of the program (a panic) is caught in the same way on a computer, but not in a browser: there it ends the whole call at once, and what stands in the program's memory may be half done. So the worker does this:
+
+1. It asks the broken program for nothing but its files. These are whole: each one is replaced in one step, and the database's file only after a commit.
+2. It puts them into a new copy of the program, has them saved, and makes LeafPeek anew with them. What broke it, such as a picture or a click, is not given to it again. A session goes on from what was last written, at most 10 seconds before, and has to be resumed.
+3. The page shows the player one sentence of it for 5 minutes, among the notices of the view.
+4. After three new starts within 5 minutes the next fault ends the reader, once the last save is made or 10 seconds have passed.
+
+- **What is told of a fault** is its place in the code alone, as `LeafPeek broke at market/src/store.rs:184:9.`, in the console, the log and `why`. The program's own words for it never leave the program, since they can hold a piece of what was read. A stack that is full and a memory that is full have no place: `LeafPeek broke (unreachable).`
+- **`tests/test_rust_reader_after_a_fault.py`** breaks the very program that is given out, from outside: whenever it asks JavaScript for the time, JavaScript calls it a second time, which it does not allow. So nothing in it is made for a test.
+- **What can still go wrong:** when the browser's own limit for calls within calls is met at the very moment at which a file is replaced, the files cannot be read any more. The reader then ends, and the last save before it stays.
 
 **That both say the same** is tested by `tests/test_rust_reader_in_browser.py`: the same made pictures, clicks and settings in one browser, by a made-up clock, with every view, line of the console and kept file compared.
 

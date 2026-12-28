@@ -7,7 +7,8 @@
 docs/browser-reader.md says what is in them and how to give them out. What is downloaded, and every package in it with its licence, stands in
 reader-packages.json beside this file. The licences' texts go out too, in licences.txt. This needs nothing but Python's standard library and never imports `leafpeek`, so a plain Python can run it.
 
-The same source gives the same bytes on every computer, and so the same version. What is downloaded is given out byte for byte as it was published.
+The same source gives the same bytes on every computer, and so the same version; with --rust only on computers with the same compilers, since each builds the program itself and its own
+Clang compiles SQLite. What is downloaded is given out byte for byte as it was published.
 leafpeek.zip is not compressed, since each compression library gives other bytes; its line ends, the order of its files, their times and modes are fixed.
 
 What is made here is public. So of LeafPeek only files that Git tracks are packed."""
