@@ -314,7 +314,8 @@ fn screen(told: &Value) -> Option<world_channel::Seen> {
 
 fn play(told: &Value) -> Option<InPlay> {
     let text = |told: &Value| told.as_str().map(str::to_owned);
-    let map = maybe(told.get(1)?, |map| Some((text(map.get(0)?)?, text(map.get(1)?)?)))?;
+    // Some tests give a map one name alone; only whether two are the same counts.
+    let map = maybe(told.get(1)?, |map| Some((text(map.get(0)?)?, map.get(1).map_or(Some(String::new()), text)?)))?;
     Some(InPlay { bright: told.get(0)?.as_bool()?, map, window: maybe(told.get(2)?, |window| channel_window(window.get(0)?, window.get(1)?))? })
 }
 
