@@ -44,6 +44,15 @@ pub enum Kind {
     Other,
 }
 
+/// A file that is kept open to write at its end, as Python's `open(path, "a")`: a log. On Windows nobody can rename or delete it until this is dropped, and
+/// a program that would share it with nobody is refused; others can read it meanwhile.
+pub trait Open: Debug + Send {
+    /// How long the file is, as after the last call of this or of `add`.
+    fn size(&self) -> u64;
+    /// Writes all of this at the end. When it fails, a part can have been written.
+    fn add(&mut self, data: &[u8]) -> io::Result<()>;
+}
+
 /// Each method does what the call of Python beside it does, and fails as that one does. `said` and `reason` give Python's words for an error, and `meant` its
 /// kind.
 pub trait Files: Debug + Send + Sync {
@@ -62,6 +71,8 @@ pub trait Files: Debug + Send + Sync {
     fn write_new_private(&self, path: &Path, data: &[u8]) -> io::Result<()>;
     /// Writes at the end of the file, in one call of the system, and makes the file when there is none: `os.open(path, O_WRONLY | O_APPEND | O_CREAT)`.
     fn append(&self, path: &Path, data: &[u8]) -> io::Result<()>;
+    /// Opens a file for `Open`, and makes it when there is none: `open(path, "a")`, or `open(path, "w")` with `anew`, which empties it.
+    fn open(&self, path: &Path, anew: bool) -> io::Result<Box<dyn Open>>;
     /// Adds a line, which has its own end. Where the last one is only half there, since the computer stopped, it begins on a line of its own. When not all of it can
     /// be written, the file gets its old length back and the error is "the disk is full". As the Progression Tracker writes `sessions.jsonl`. Two threads that call it
     /// for one file at once can lose lines, in Python too: it looks for the end, and then writes there.
