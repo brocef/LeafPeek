@@ -24,6 +24,10 @@ FILE = "leafpeek.wasm"
 CARGO_S = "https://crates.io/crates/"
 # In the program besides cargo's packages. LeafPeek's data and the game's stand in reader-packages.json, for Python's reader too.
 SQLITE = {"name": "SQLite", "licence": "blessing", "source": "https://sqlite.org", "note": "Inside sqlite-wasm-rs."}
+# What SQLite needs of a C library, which that package brings too, without saying of which versions.
+MUSL = {"name": "musl", "version": "", "licence": "MIT", "source": "https://musl.libc.org", "note": "Small functions of this C library, inside sqlite-wasm-rs, for SQLite."}
+PRINTF = {"name": "printf by Marco Paland", "version": "", "licence": "MIT", "source": "https://github.com/mpaland/printf", "note": "Inside sqlite-wasm-rs, for SQLite."}
+MUSL_S = ("emscripten.txt", "----- system/lib/libc/musl/COPYRIGHT")  # the file in tools/reader-licences and the line in it with which musl's own text begins
 
 
 def _tool(name: str) -> str:
@@ -135,14 +139,14 @@ def make(tree: Path, listed: Mapping[str, Any]) -> tuple[str, dict[str, bytes]]:
         name = crate["name"], crate["version"]
         parts.append(({"name": name[0], "version": name[1], "licence": crate["license"], "source": crate["repository"] or CARGO_S + name[0]}, its[name]))
         if name[0] == "sqlite-wasm-rs":
-            parts.append(({**SQLITE, "version": sqlite_s(crate)}, build_reader.NO_TEXT["blessing"]))
+            parts += [({**SQLITE, "version": sqlite_s(crate)}, build_reader.NO_TEXT["blessing"]), ({**MUSL}, musl_s(tree)), ({**PRINTF}, printf_s(crate))]
     out = ["The parts of LeafPeek's reader for a browser, each with its licence. packages.json, beside this file, says in which file each part is.\n"]
     for package, text in parts:
         package.setdefault("in", [FILE])
         if not text.strip():
             raise Stop(f"There is no licence text for {package['name']}.")
         facts = [f"{what}: {package[key]}" for what, key in (("Licence", "licence"), ("Source", "source"), ("Note", "note")) if key in package]
-        out.append("\n".join([build_reader.LINE, f"{package['name']} {package['version']}", *facts, build_reader.LINE, "", f"{text}\n"]))
+        out.append("\n".join([build_reader.LINE, f"{package['name']} {package['version']}".strip(), *facts, build_reader.LINE, "", f"{text}\n"]))
     files["packages.json"], files["licences.txt"] = build_reader._json([package for package, _ in parts]), "\n".join(out).encode("utf-8")
     return build_reader.version_of(tree, files), files
 
@@ -153,3 +157,21 @@ def sqlite_s(crate: Mapping[str, Any]) -> str:
         if found := re.search(r'^#define SQLITE_VERSION\s+"([^"]+)"', header.read_text(encoding="utf-8", errors="replace"), re.MULTILINE):
             return found[1]
     raise Stop("sqlite-wasm-rs does not say which SQLite it holds.")
+
+
+def musl_s(tree: Path) -> str:
+    """musl's own text, which sqlite-wasm-rs leaves out. It stands among the licences of Python's reader, whose C library is musl too."""
+    file, begins = MUSL_S
+    _, found, after = build_reader._text((tree / build_reader.LICENCES / file).read_bytes()).partition(begins)
+    if not found:
+        raise Stop(f"{build_reader.LICENCES}/{file} does not hold musl's text any more.")
+    return re.split(r"(?m)^----- ", after.partition("\n")[2])[0].strip("\n")
+
+
+def printf_s(crate: Mapping[str, Any]) -> str:
+    """The licence of the small printf, which stands at the top of its source."""
+    file = Path(crate["manifest_path"]).parent / "shim" / "printf" / "printf.c"
+    head = re.match(r"(?:[ \t]*//[^\n]*\n)+", file.read_text(encoding="utf-8").replace("\r\n", "\n")) if file.is_file() else None
+    if head is None or "Permission is hereby granted" not in head[0]:
+        raise Stop("sqlite-wasm-rs does not hold the licence of its printf where it was.")
+    return re.sub(r"(?m)^[ \t]*// ?/*", "", head[0]).strip("\n")

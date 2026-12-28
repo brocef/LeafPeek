@@ -58,7 +58,7 @@ pub fn run(given: &Json) -> Result<Json, String> {
     let clips = Clips::new(
         input,
         tools.clone(),
-        Places { recordings: Arc::new(move || recordings.clone()), kept: Arc::new(|| 10), keeper: Arc::new(Keeper::new(files.clone(), engine::Log::default())) },
+        Places { recordings: Arc::new(move || recordings.clone()), kept: Arc::new(|| 10), keeper: Arc::new(Keeper::new(files.clone(), engine::Log::default())), home: None },
     );
     let collector = TaskCollector::new(
         &top.join("tasks"),

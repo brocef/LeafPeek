@@ -49,3 +49,27 @@ Of a test with many parameters `helpers.jsonl` has two cases at most for each he
 | `test_a_title_with_another_mark_in_the_apostrophe_s_place_finds_no_map` | f:table_titled "Zelya.s Home", "Zelyas Home", "Zelya`s Home" |
 | `test_no_equipment_has_a_curly_apostrophe` | f:table_equipment |
 | All others of the two files | They belong to the table of items, the readers, the learning or the Market Analyzer |
+
+## Small faults that the book does not notice
+
+`tools/rust_faults.py --package helpers --book helpers` plants 447 small faults, one at a time. The cases "short …", "messages beside the limits …" and those of `limits` in `tools/answers_helpers_made.py` were made for faults that no other case noticed. These are left:
+
+| Place | Fault | Why |
+|---|---|---|
+| `covered.rs`, `same_key` | the two keys may have different lengths | A caller's key always has the same fields |
+| `covered.rs`, `unmoved` | one more shift is tried | At a shift as long as the list no two places are compared |
+| `exp.rs`, `changes` | every kind of event is taken | Only `value_changed` has a level in `new` |
+| `exp.rs`, `between` | 0.0 for a need that is not known, a little more or less | It is rounded to a whole number |
+| `gains.rs`, `default` | the time before the first look | No picture has a time below 0 |
+| `gains.rs`, `same` | messages without an item are compared by name too | They have no name, so they are alike |
+| `gains.rs`, `is_kept`, `moved` (`>` for `>=` twice, `<` for `<=`) | exactly at the limit | No strength of 5 digits meets it to the last bit in 36,000 short sequences |
+| `gains.rs`, `moved` | 0.02 to 0.0208, for each place moved, and in what a line loses at most | They turn no choice in the same sequences |
+| `gains.rs`, `moved` | the answer where nothing was tried | One place is always tried |
+| `numbers.rs`, `least`, `most` | equal numbers are exchanged | They are equal |
+| `remembered.rs`, `remembered` | a place without a row | It has no time since which it is covered |
+| `remembered.rs`, `Sheet::new` | a new page has more places | A picture has 6 at most, and the first one sets it |
+| `remembered.rs`, `leave`, `take` | other numbers for the batches | They only tell batches apart, and a row gets its own when its page is left |
+| `shop_slots.rs`, `slot_of`, `another` | the limits 1 and 3 for the count of pages | A count is 1, or 3 and more. With 1 the bar stands at the top, and no other place fits |
+| `shop_slots.rs`, `count` | another end of the search | From 95 pages on every place fits, so the search ends there or, for a bar at 0, never |
+| `shop_slots.rs`, `page_text` | the second row in place of the first, and 0 for 1 before the division | The page is the same |
+| `equipment.rs`, `kind_of` | 9,999 for 10,000 | It gives the same kind for every ID in the table |

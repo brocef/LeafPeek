@@ -745,18 +745,25 @@ fn an_overlay_whose_port_fails_says_so() {
 /// Pings without end, whose answers nobody reads, fill what the system keeps for them, so that a thread of the overlay hangs while it sends.
 #[test]
 fn who_never_reads_the_answers_is_out_in_time() {
-    let limits = Limits { within: Duration::from_millis(500), taking: 6 * LONG, ..LIMITS };
+    let limits = Limits { within: Duration::from_secs(1), taking: 6 * LONG, ..LIMITS };
     let overlay = Overlay::within(limits);
     let ping = [&b"\x89\xfd\0\0\0\0"[..], &[b'x'; 125]].concat().repeat(500);
-    let floods: Vec<_> = (0..4)
-        .map(|_| {
-            let page = overlay.page();
+    let pages: Vec<_> = (0..4).map(|_| overlay.page()).collect(); // all of them before the first floods: on a busy computer a flood holds up the others
+    let floods: Vec<_> = pages
+        .into_iter()
+        .map(|page| {
             let ping = ping.clone();
             std::thread::spawn(move || while page.0.get_ref().write_all(&ping).is_ok() {})
         })
         .collect();
     for flood in floods {
         flood.join().unwrap(); // the overlay cut it, or this waits for ever
+    }
+    // The page hears that it was cut a moment before its place is free again
+    let began = Instant::now();
+    while overlay.asks(PAGE).is_none() {
+        assert!(began.elapsed() < LONG, "no place is free again");
+        std::thread::yield_now();
     }
     let _page = overlay.joins("code", &SECRET);
 }

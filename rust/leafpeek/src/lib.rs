@@ -10,7 +10,7 @@ mod controls;
 pub mod development;
 mod doctor;
 mod elsewhere;
-mod events;
+pub mod events;
 mod following;
 mod items;
 mod making;

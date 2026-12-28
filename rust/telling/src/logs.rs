@@ -79,6 +79,12 @@ pub fn shown(path: &Path, home: Option<&Path>) -> String {
     inside.map_or_else(|| path.to_path_buf(), |rest| if rest.as_os_str().is_empty() { "~".into() } else { Path::new("~").join(rest) }).display().to_string()
 }
 
+/// A text for a display, with the home folder in it as `~`, also where an error of Python's form has a path of Windows with each stroke doubled.
+pub fn without_home(text: &str, home: Option<&Path>) -> String {
+    let doubled = home.map(|home| home.display().to_string()).filter(|home| home.contains('\\')).map(|home| home.replace('\\', r"\\"));
+    home_as_tilde(&home_as_tilde(text, doubled.as_deref().map(Path::new)), home)
+}
+
 fn home_as_tilde(text: &str, home: Option<&Path>) -> String {
     let Some(home) = home.map(|home| home.display().to_string()).filter(|home| home.chars().count() > 1) else { return text.to_string() };
     let (mut made, mut rest) = (String::new(), text);

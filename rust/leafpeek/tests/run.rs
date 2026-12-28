@@ -185,6 +185,9 @@ fn it_ends_only_when_every_recording_is_written() {
     let recording = names(&recordings).into_iter().find(|name| name.starts_with("auto-run-")).unwrap();
     let entries = std::fs::read_to_string(recordings.join(&recording).join("recording.jsonl")).unwrap();
     assert_eq!((entries.matches(r#""type": "frame""#).count(), names(&recordings.join(&recording).join("frames")).len()), (written, written));
+    // What became of it was known only after everything else had stopped, and is in the log all the same
+    let log = std::fs::read_to_string(folder.0.join("logs/core.log")).unwrap();
+    assert!(log.ends_with(&format!(" INFO frames.clips: the recording {recording} was saved\n")), "{log}");
 }
 
 /// The Development plugin runs as a program of its own, and what it asks of the host is done. The tasks are the repository's.
@@ -242,4 +245,39 @@ fn a_port_in_use_stops_it_before_anything_is_written() {
     let errors = run.errors.lock().unwrap();
     assert!(errors.starts_with(&format!("LeafPeek cannot show its page on port {port}: {TAKEN}. Another program, perhaps another LeafPeek, is using it;")), "{errors}");
     assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 0);
+}
+
+#[test]
+fn collected_data_goes_to_the_data_folder_of_the_settings_and_a_setting_sent_before_shut_down_is_saved() {
+    let (folder, elsewhere) = (Folder::new(), Folder::new());
+    std::fs::create_dir(folder.0.join("settings")).unwrap();
+    std::fs::create_dir_all(folder.0.join("recordings/old")).unwrap();
+    std::fs::write(folder.0.join("settings/core.yaml"), format!("data_folder: '{}'\n", elsewhere.0.display())).unwrap();
+    let run = run(&folder.0, &["LEAFPEEK_DEVELOPMENT=yes", "run", "--port", "0"]);
+    run.lines.recv_timeout(PATIENCE).unwrap();
+    let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
+    for message in [r#"{"type": "setting", "owner": "core", "name": "screenshots_kept", "value": 900}"#, r#"{"type": "control", "do": "shut_down"}"#] {
+        assert_eq!(asked(port, "POST /send", message).0, "HTTP/1.0 204 No Content");
+    }
+    assert_eq!(run.ended.join().unwrap(), 0);
+    let settings = std::fs::read_to_string(folder.0.join("settings/core.yaml")).unwrap();
+    assert!(settings.contains("screenshots_kept: 900"), "{settings}");
+    assert!(elsewhere.0.join("plugin-data/market_analyzer").is_dir() && !elsewhere.0.join("settings").exists());
+    assert!(folder.0.join("recordings/old").is_dir() && !folder.0.join("plugin-data").exists(), "nothing that is there moves, and nothing is added");
+    let log = std::fs::read_to_string(elsewhere.0.join("logs/core.log")).unwrap();
+    assert!(log.contains("LEAFPEEK_DEVELOPMENT is 'yes'; only 1 turns development mode on"), "{log}");
+}
+
+#[test]
+fn a_port_that_is_taken_ends_the_overlay_in_one_line_and_leaves_the_first_ones_file() {
+    let folder = Folder::new();
+    let taken = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = taken.local_addr().unwrap().port();
+    std::fs::write(folder.0.join("overlay-join.html"), "the first overlay's").unwrap();
+    let words = ["overlay", "--page", "https://example.org", "--port", &port.to_string()];
+    let run = run(&folder.0, &words);
+    assert_eq!(run.ended.join().unwrap(), 1);
+    let says = format!("Port {port} is taken: LeafPeek's overlay already runs, or another program uses it.\n");
+    assert!(run.errors.lock().unwrap().ends_with(&says), "{}", run.errors.lock().unwrap());
+    assert!(folder.0.join("overlay-join.html").exists());
 }
