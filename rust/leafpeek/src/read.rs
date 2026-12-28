@@ -84,3 +84,58 @@ impl Show for Printer {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use std::path::Path;
+    use std::sync::{Arc, Mutex};
+
+    use engine::{GameWindow, Look, Picture};
+    use files::Disk;
+    use picture::Pixels;
+    use system::{Rect, Size};
+
+    use super::*;
+
+    /// What the command prints of these looks at the game.
+    fn printed(looks: impl IntoIterator<Item = (f64, Look)>) -> Vec<String> {
+        let lines = Arc::new(Mutex::new(String::new()));
+        let to = lines.clone();
+        let out = Print(Arc::new(move |text: &str| to.lock().unwrap().push_str(text)));
+        let mut printer = Printer { out, last: String::new(), count: DisplayModeCount::default() };
+        for (time, look) in looks {
+            printer.show(&Observation { time, look }, 0.0, LetterSet::Crossover);
+        }
+        let text = lines.lock().unwrap();
+        text.lines().map(str::to_owned).collect()
+    }
+
+    fn look(name: &str) -> Look {
+        let place = Path::new(env!("CARGO_MANIFEST_DIR")).join("../books/pictures").join(name);
+        let pixels = frames::pictures::read(&Disk, &place).unwrap();
+        let drawing = Size { width: pixels.width() as u32, height: pixels.height() as u32 };
+        let screen = Rect { x: 0.0, y: 0.0, width: drawing.width.into(), height: drawing.height.into() };
+        let window = GameWindow { id: 1, owner: String::new(), title: String::new(), screen, drawing, frame: None };
+        Look::Picture(Picture { window, pixels: Arc::<Pixels>::new(pixels), again: false, parts: None, surface: None })
+    }
+
+    const NOT_FOUND: &str = "no status bar found: it may be covered, or the game is not showing it";
+    const OTHER_SIZE: &str = "the status bar is drawn at a size LeafPeek cannot read: try setting UI Size to Ideal in the game's options";
+
+    #[test]
+    fn a_ui_size_that_cannot_be_read_is_told_from_the_20th_picture_and_counted_anew_when_the_window_goes() {
+        let other = look("scale-037-own-mac.png");
+        let pictures = |from: u8, many: u8| (from..from + many).map(|n| (f64::from(n), other.clone())).collect::<Vec<_>>();
+        assert_eq!(printed(pictures(0, 19)), [format!("    0.0 s  {NOT_FOUND}")]);
+        let gone = (20.0, Look::Nothing { reason: CaptureReason::WindowGone, window: None });
+        let all = printed(pictures(0, 20).into_iter().chain([gone]).chain(pictures(21, 1)));
+        assert_eq!(all, [format!("    0.0 s  {NOT_FOUND}"), format!("   19.0 s  {OTHER_SIZE}"), format!("   21.0 s  {NOT_FOUND}")]);
+    }
+
+    #[test]
+    fn a_game_without_a_status_bar_is_never_said_to_have_a_wrong_ui_size() {
+        let without = look("none-049-own-mac.png");
+        assert_eq!(printed((0..25_u8).map(|n| (f64::from(n), without.clone()))), [format!("    0.0 s  {NOT_FOUND}")]);
+    }
+}

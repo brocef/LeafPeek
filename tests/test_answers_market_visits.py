@@ -15,7 +15,7 @@ import answers_market_visits as book  # noqa: E402
 def test_the_book_has_runs_of_every_kind_and_every_function():
     lines = [json.loads(them[0]) for them in book.read().values()]
     assert {line["of"] for line in lines if "run" in line} == {"visits", "checks", "listed", "hovers", "under"}
-    assert {line["function"] for line in lines if "function" in line} == {*book.FUNCTIONS, "needing_a_hover", "deal_colours", "widths"}
+    assert {line["function"] for line in lines if "function" in line} == {*book.FUNCTIONS, *book.MADE, "needing_a_hover", "deal_colours", "widths"}
 
 
 def test_no_name_in_it_is_a_player_s():

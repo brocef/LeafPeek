@@ -15,6 +15,7 @@ mod guides;
 mod gzip;
 mod host;
 mod json_book;
+mod keeping_out;
 mod look_files;
 mod mac;
 mod making;
@@ -146,8 +147,7 @@ fn given(words: impl Iterator<Item = String>) -> Result<Given, String> {
 }
 
 /// True when everything was equal, or done.
-fn run() -> Result<bool, String> {
-    let all: Vec<String> = std::env::args().skip(1).collect();
+fn run(all: Vec<String>) -> Result<bool, String> {
     if let Some(code) = making::main(&all) {
         std::process::exit(code);
     }
@@ -216,7 +216,7 @@ fn run() -> Result<bool, String> {
 }
 
 fn main() -> ExitCode {
-    match run() {
+    match run(std::env::args().skip(1).collect()) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(why) => {

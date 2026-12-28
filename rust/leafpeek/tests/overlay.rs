@@ -5,13 +5,13 @@
 mod common;
 
 use std::io::{BufReader, Write};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, mpsc};
 use std::time::Duration;
 
 use common::{Folder, Given, PATIENCE, Run, run_on, run_with};
 use look::Face;
-use system::{Action, Button, Canvas, Child, CommandLine, Event, GameWindow, OpenError, Opener, Place, Shape, Started};
+use system::{Action, Button, Canvas, Child, CommandLine, Event, GameWindow, OpenError, Opener, Place, Rect, Shape, Size, Started, WindowFinder};
 
 /// What the only canvas shows, and the button that is to be pressed next. The tests take turns with it.
 struct Shown {
@@ -244,4 +244,79 @@ fn only_no_word_in_a_window_of_its_own_is_a_double_click() {
     for (words, alone, clicked) in [(&words[..0], true, true), (&words[..0], false, false), (&words[..], true, false), (&words[..], false, false)] {
         assert_eq!(commands::program::is_clicked(words, alone), clicked, "{words:?} {alone}");
     }
+}
+
+#[test]
+fn only_an_error_in_a_window_of_its_own_waits_for_return_and_never_what_programs_start() {
+    let waits = |words: &[&str], code, asked, alone| commands::program::waits_for_return(&words.iter().map(|word| (*word).to_owned()).collect::<Vec<_>>(), code, asked, alone);
+    for words in [&[][..], &["run"], &["items", "host-process"]] {
+        assert!(waits(words, 1, false, true) && waits(words, 2, false, true), "{words:?}");
+        assert!(!waits(words, 0, false, true) && !waits(words, 1, true, true) && !waits(words, 1, false, false), "{words:?}");
+    }
+    for words in [&["host-process", "players/17"][..], &["plugin", "debugger", "0.4.0"]] {
+        assert!(!waits(words, 1, false, true), "{words:?}");
+    }
+}
+
+/// The game's window on a screen with two pixels for each point, with its title bar: that of `RETINA` in `tests/test_placing.py`.
+struct Shared;
+
+impl WindowFinder for Shared {
+    fn find_game_window(&self) -> std::io::Result<Option<GameWindow>> {
+        let (screen, frame) = (Rect { x: 50.0, y: 128.0, width: 1366.0, height: 768.0 }, Rect { x: 50.0, y: 100.0, width: 1366.0, height: 796.0 });
+        Ok(Some(GameWindow { id: 7, owner: "wine".to_owned(), title: "MapleStory".to_owned(), screen, drawing: Size { width: 1366, height: 768 }, frame: Some(frame) }))
+    }
+
+    fn refresh(&self, window: &GameWindow) -> std::io::Result<Option<GameWindow>> {
+        Ok(Some(window.clone()))
+    }
+
+    fn backing_scale(&self, _: &GameWindow) -> Option<f64> {
+        Some(2.0)
+    }
+}
+
+/// The overlay for a page, played line by line, for `tests/test_rust_overlay_in_browser.py`, which has a real browser at the other end. It is left out unless asked for by name.
+/// In: `press <button>`, and `stop`. Out, each in a line of its own behind `|`, with what follows as JSON: `drawn` (all words, whenever they change), `opens` and `says`.
+#[test]
+#[ignore = "played by tests/test_rust_overlay_in_browser.py"]
+fn played_by_lines() {
+    let _turn = turn();
+    let named = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set: this is played by tests/test_rust_overlay_in_browser.py"));
+    let (folder, page, port) = (named("LEAFPEEK_PLAYED_FOLDER"), named("LEAFPEEK_PLAYED_PAGE"), named("LEAFPEEK_PLAYED_PORT"));
+    let tell = |what: &str, more: &str| {
+        let mut out = std::io::stdout().lock();
+        writeln!(out, "|{what} {}", python::json::quoted(more, true)).unwrap();
+        out.flush().unwrap();
+    };
+    let (send, opened) = mpsc::channel();
+    let given = Given { overlay: || Ok(Box::new(Noted)), opener: Some(Arc::new(Asked(Mutex::new(send)))), windows: Some(Arc::new(Shared)), ..Given::default() };
+    let run = run_on(std::path::Path::new(&folder), &["overlay", "--page", &page, "--port", &port], given);
+    let (Run { lines, errors, asked, ended }, over, tell) = (run, AtomicBool::new(false), &tell);
+    std::thread::scope(|scope| {
+        scope.spawn(move || opened.iter().for_each(|(_, at)| tell("opens", &at)));
+        scope.spawn(move || lines.iter().for_each(|line| tell("says", &line)));
+        scope.spawn(|| {
+            let mut last = String::new();
+            while !over.load(Ordering::SeqCst) {
+                let (now, _) = CHANGED.wait_timeout_while(shown(), Duration::from_millis(200), |shown| words(&shown.shapes) == last).unwrap();
+                let words = words(&now.shapes);
+                drop(now);
+                if words != last {
+                    tell("drawn", &words);
+                    last = words;
+                }
+            }
+        });
+        for line in std::io::stdin().lines() {
+            match line.unwrap().split_once(' ') {
+                Some(("press", text)) => press(text),
+                _ => break,
+            }
+        }
+        asked.store(true, Ordering::SeqCst);
+        let code = ended.join().unwrap();
+        over.store(true, Ordering::SeqCst);
+        assert_eq!(code, 0, "{}", errors.lock().unwrap());
+    });
 }

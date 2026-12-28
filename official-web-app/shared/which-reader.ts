@@ -1,9 +1,11 @@
-// Which of LeafPeek's two readers this app gives players: the one in Rust, or the one in Python that it had until LeafPeek 0.3. For a page the two are the same: they get and say the same messages, and each opens what the
-// other kept in the player's browser (test/browser/share.test.ts). So the way back is this one word, and then `npm run site -- deploy` (docs/official-site.md, "Going back to the reader in Python").
+// Which of LeafPeek's two readers this app gives players: the one in Rust, or the one in Python that it has had from the beginning. For a page the two are the same: they get and say the same messages, and each opens what the
+// other kept in the player's browser (test/browser/share.test.ts). So the way there and the way back are this one word, and then `npm run site -- deploy` (docs/official-site.md, "The switch to the reader in Rust, and the way back").
 
 export type Which = "rust" | "python";
 
-export const READER: Which = "rust";
+/** **Only the owner decides that this word changes.** It stays "python" while LeafPeek in Rust joins `main` before 0.4.0, so that a deployment from there switches no player. It becomes "rust" in the step of the switch that the owner
+ * approves for that (B5 of the switch's spec), in a commit of its own, right before the site is brought online with it. To go back, it becomes "python" again. `npm run test:other-reader` runs the tests with the other word. */
+export const READER: Which = "python";
 
 /** What follows from the choice. */
 type Facts = {

@@ -9,7 +9,8 @@
 use crate::{read, top, tracked};
 
 /// The file, what stands in the line, and why it has to be.
-const ALLOWED: [(&str, &str, &str); 2] = [
+const ALLOWED: [(&str, &str, &str); 3] = [
+    ("rust/leafpeek/tests/old_folder.rs", "std::thread::sleep(longest);", "a made-up canvas, which waits as long as the program's loop asks"),
     ("rust/leafpeek/tests/run.rs", "std::thread::sleep(longest);", "a made-up canvas, which waits as long as the program's loop asks"),
     ("rust/windows/tests/here.rs", "std::thread::sleep(Duration::from_millis(5));", "a program that is asked to stop, which nothing else can wake"),
 ];

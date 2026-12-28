@@ -3,6 +3,8 @@
 //!
 //! **A test of a time** has `timing_` in its name, such as `timing_a_part_is_quicker_than_a_picture`. It is left out while others run, since their load would
 //! decide it, and runs afterwards with nothing beside it. `cargo test` alone runs it among the others.
+//!
+//! All of them run where they cannot touch the player's files: see `keeping_out`.
 
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -12,11 +14,12 @@ use std::time::Instant;
 
 use types::Json;
 
+use crate::keeping_out::KeepingOut;
 use crate::making::repository::Repository;
 
 pub const HELP: &str = "leafpeek-dev test [<package>...] [--at-once <number>]
-    Runs all tests in Rust, then those that measure times, alone, and compares all answer books. With packages (overlay, market, ...) it runs their tests only,
-    and no book. --at-once: how many test programs run side by side (default: half of the processors, 5 at most). Start it in rust/ as `cargo dev test`.
+    Runs all tests in Rust, then those that measure times, alone, compares all answer books, and lets no warning of clippy pass. With packages (overlay, market, ...) it runs their tests only,
+    neither a book nor clippy. --at-once: how many test programs run side by side (default: half of the processors, 5 at most). Start it in rust/ as `cargo dev test`.
 leafpeek-dev test --books
     Compares the answer books only.";
 
@@ -50,6 +53,7 @@ const BOOKS: [(&str, &str, Option<&str>); 36] = [
     ("market.jsonl.gz", "evenings", None),
     ("messages.jsonl", "functions", None),
     ("overlay.jsonl.gz", "overlay", None),
+    ("panels.jsonl", "books", Some("")),
     ("player-shop.jsonl", "functions", None),
     ("plugin-protocol.jsonl.gz", "host-books", None),
     ("quester.jsonl", "small-plugins", None),
@@ -160,11 +164,11 @@ fn cargo(rust: &Path) -> Command {
 }
 
 /// A test program started as cargo starts it: in its package's folder, which it is told of.
-fn test((name, program, package): &(String, PathBuf, PathBuf), words: &[&str]) -> Job {
+fn test((name, program, package): &(String, PathBuf, PathBuf), words: &[&str], kept: &KeepingOut) -> Job {
     let mut command = Command::new(program);
     command.args(words).arg("-q").current_dir(package).env("CARGO_MANIFEST_DIR", package);
     let folder = package.file_name().unwrap_or_default().to_string_lossy();
-    Job { name: format!("{folder}: {name}"), command }
+    Job { name: format!("{folder}: {name}"), command: kept.around(&command, false) }
 }
 
 /// A job for each book. The error: a file in `rust/books/` that this list lacks would never be compared.
@@ -240,6 +244,7 @@ pub fn run(words: &[String]) -> Result<bool, String> {
     }
     let top = Repository::own().map_err(|refusal| format!("test: {refusal}"))?.top().to_owned();
     let (rust, begun) = (top.join("rust"), Instant::now());
+    let kept = KeepingOut::new()?;
     let (mut jobs, mut tests) = (Vec::new(), Vec::new());
     if !asked.only_books {
         let built = build(&rust, &["test", "--no-run"], &asked.packages)?;
@@ -249,9 +254,14 @@ pub fn run(words: &[String]) -> Result<bool, String> {
         if !built.libraries.is_empty() {
             let mut examples = cargo(&rust);
             examples.args(["test", "--doc", "-q"]).args(built.libraries.iter().flat_map(|name| ["-p", name.as_str()]));
-            jobs.push(Job { name: "examples in the documentation".to_owned(), command: examples });
+            jobs.push(Job { name: "examples in the documentation".to_owned(), command: kept.around(&examples, true) });
         }
-        jobs.extend(built.tests.iter().map(|program| test(program, &["--skip", TIMING])));
+        if asked.packages.is_empty() {
+            let mut warnings = cargo(&rust);
+            warnings.args(["clippy", "-q", "--workspace", "--all-targets"]).env("CARGO_BUILD_WARNINGS", "deny");
+            jobs.push(Job { name: "clippy, of which a warning counts as an error".to_owned(), command: kept.around(&warnings, true) });
+        }
+        jobs.extend(built.tests.iter().map(|program| test(program, &["--skip", TIMING], &kept)));
         tests = built.tests;
     }
     let mut compared = 0;
@@ -260,11 +270,11 @@ pub fn run(words: &[String]) -> Result<bool, String> {
         let own = build(&rust, &["build", "--profile", "books"], &[env!("CARGO_PKG_NAME").to_owned()])?.own.ok_or("cargo did not say where leafpeek-dev is")?;
         let books = books(&top, &own)?;
         compared = books.len();
-        jobs.extend(books);
+        jobs.extend(books.into_iter().map(|job| Job { command: kept.around(&job.command, false), ..job }));
     }
     println!("{} test programs and {compared} books, {} side by side", tests.len(), asked.at_once);
     let mut ran = run_all(jobs, asked.at_once);
-    let alone = run_all(tests.iter().map(|program| test(program, &[TIMING, "--test-threads=1"])).collect(), 1);
+    let alone = run_all(tests.iter().map(|program| test(program, &[TIMING, "--test-threads=1"], &kept)).collect(), 1);
     let times = count(&alone, "passed");
     ran.extend(alone);
     let failed: BTreeSet<&str> = ran.iter().filter(|ran| !ran.well).map(|ran| ran.name.as_str()).collect();
@@ -278,7 +288,16 @@ pub fn run(words: &[String]) -> Result<bool, String> {
     for name in &failed {
         println!("FAILED: {name}");
     }
-    Ok(failed.is_empty())
+    // Nothing that passed is no test that passed. The tests of times are in some packages only, so with packages named there can be none
+    let nothing = !asked.only_books && (count(&ran, "passed") == 0 || (asked.packages.is_empty() && times == 0));
+    if nothing {
+        println!("FAILED: no test ran, or none of times");
+    }
+    let written = kept.written();
+    if !written.is_empty() {
+        println!("FAILED: a test wrote into the home folder, which is the player's outside this command: {}", written.join(", "));
+    }
+    Ok(failed.is_empty() && written.is_empty() && !nothing)
 }
 
 #[cfg(test)]
@@ -300,6 +319,28 @@ mod tests {
     fn every_book_is_on_the_list() -> Result<(), String> {
         let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         assert_eq!(books(&top, Path::new("leafpeek-dev"))?.len(), BOOKS.len());
+        Ok(())
+    }
+
+    /// A comparison that is equal when it had nothing to compare would hold for ever.
+    #[test]
+    fn a_book_without_a_case_is_not_equal() -> Result<(), String> {
+        let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let folder = std::env::temp_dir().join(format!("leafpeek-dev-empty-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+        let mut equal = Vec::new();
+        for (book, how, pictures) in BOOKS {
+            let text = crate::gzip::text(&top.join("rust/books").join(book))?;
+            let empty = folder.join(book.trim_end_matches(".gz"));
+            std::fs::write(&empty, format!("{}\n", text.lines().next().unwrap_or_default())).map_err(|error| error.to_string())?;
+            let words = [how.to_owned(), empty.display().to_string()].into_iter();
+            let pictures = pictures.into_iter().flat_map(|pictures| ["--pictures".to_owned(), top.join(pictures).display().to_string()]);
+            if crate::run(words.chain(pictures).collect()) == Ok(true) {
+                equal.push(book);
+            }
+        }
+        std::fs::remove_dir_all(&folder).map_err(|error| error.to_string())?;
+        assert_eq!(equal, Vec::<&str>::new());
         Ok(())
     }
 

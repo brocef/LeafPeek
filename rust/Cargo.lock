@@ -374,6 +374,7 @@ version = "0.4.0-dev"
 dependencies = [
  "leafpeek-mac",
  "leafpeek-python",
+ "leafpeek-system",
  "leafpeek-windows",
 ]
 
@@ -460,6 +461,7 @@ dependencies = [
  "leafpeek-plugin",
  "leafpeek-python",
  "leafpeek-reader",
+ "leafpeek-system",
  "leafpeek-types",
  "rusqlite",
 ]

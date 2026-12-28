@@ -10,6 +10,9 @@ use plugin::{Around, Runner};
 use telling::logs::Moment;
 use tracker::{Outside, Progression};
 
+/// The plugins that `run` knows.
+pub const NAMES: [&str; 4] = ["debugger", "market_analyzer", "party_quester", "progression_tracker"];
+
 /// Seconds since 1970. A test can write them into the file that LEAFPEEK_TEST_CLOCK names, as for the plugins in Python (`tests/clock/sitecustomize.py`).
 fn clock() -> f64 {
     let played = std::env::var_os("LEAFPEEK_TEST_CLOCK").and_then(|file| std::fs::read_to_string(file).ok()?.trim().parse().ok());

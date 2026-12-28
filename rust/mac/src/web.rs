@@ -59,6 +59,7 @@ impl Web for SystemWeb {
         if !address.starts_with(&self.site) {
             return Err("the address is not one that LeafPeek may ask".to_owned());
         }
+        system::keep_out::ask(address)?;
         autoreleasepool(|_| {
             let url = NSURL::URLWithString(&NSString::from_str(address)).ok_or("the address cannot be read")?;
             let (sender, came) = mpsc::channel();

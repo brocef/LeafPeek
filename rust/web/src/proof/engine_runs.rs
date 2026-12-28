@@ -150,7 +150,7 @@ pub fn answers(run: &Value, load: &mut Load) -> Result<Vec<Value>, String> {
     let helpers: Vec<&str> = run.get("helpers").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
     let engine =
         Engine::new(input.clone(), Options { helpers: (helpers::BUILT_IN, &helpers), browser, learn, learned: items, asking: Some(asking.clone()), ..Options::new(around) })?;
-    let (mut values, mut looked, mut found) = (Told::default(), Map::new(), Vec::new());
+    let (mut values, mut looked, mut found, mut shown_at) = (Told::default(), Map::new(), Vec::new(), 0.0);
     for step in run.get("steps").and_then(Value::as_array).ok_or_else(wrong)? {
         let time = step.get("time").and_then(number).ok_or_else(wrong)?;
         if let Some(told) = step.get("items") {
@@ -195,8 +195,11 @@ pub fn answers(run: &Value, load: &mut Load) -> Result<Vec<Value>, String> {
         let log = std::mem::take(&mut *said.lock().unwrap_or_else(PoisonError::into_inner));
         found.push(json!({
             "events": events(&told), "values": since(&mut values, &accepted), "looked": changed, "reading": reading,
-            "times": [picture_time.map(fraction), new_picture_time.map(fraction)], "asks": asks, "in_play": engine.state().now().in_play(time), "hurry": hurry, "log": log,
+            "times": [picture_time.map(fraction), new_picture_time.map(fraction)], "asks": asks, "in_play": [engine.state().now().in_play(time), engine.state().now().in_play(shown_at)], "hurry": hurry, "log": log,
         }));
+        if step.get("picture").is_some_and(Value::is_string) {
+            shown_at = time;
+        }
     }
     Ok(found)
 }

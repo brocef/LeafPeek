@@ -51,7 +51,7 @@ fn no_colour_is_written_out_under_web() {
     assert_eq!(colours("a #17211E, #fff; #12345 #abcdefg #1234_ &#8202 #12345678"), ["17211E", "fff", "8202", "12345678"]);
     let files: Vec<String> = tracked(&top(), &["web/library", "web/local-app"]).into_iter().filter(|name| !name.starts_with("web/library/look/")).collect();
     assert!(files.len() > 50, "only {} files", files.len());
-    let text = |name: &str| String::from_utf8_lossy(&std::fs::read(top().join(name)).unwrap_or_default()).into_owned();
+    let text = |name: &str| String::from_utf8_lossy(&std::fs::read(top().join(name)).unwrap_or_else(|error| panic!("{name}: {error}"))).into_owned();
     let found: Vec<String> = files.iter().flat_map(|name| colours(&text(name)).into_iter().map(|colour| format!("{name}: #{colour}")).collect::<Vec<_>>()).collect();
     assert_eq!(found, Vec::<String>::new());
 }

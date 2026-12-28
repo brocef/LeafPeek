@@ -68,7 +68,7 @@ impl Shared {
         self.lines_left > 0 && self.bytes_left > 0
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub fn spent(&self) -> f64 {
         self.work
     }

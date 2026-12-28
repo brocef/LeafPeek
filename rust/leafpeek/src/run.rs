@@ -173,6 +173,9 @@ pub fn run(given: &Given, around: &Around, server: QuietServer, clicked: bool) -
     let logs = making::logs(around);
     let folder = around.data_folder(true)?;
     let platform = (around.platform)().map_err(Ended)?;
+    if let Some(why) = around.not_allowed(&platform) {
+        return Err(Ended(why));
+    }
     let icons = making::icons(around, &logs, folder.join("item-icons"));
     let drawn = canvas(given.is("overlay"), clicked, || elsewhere::over_the_game(&platform, true), &around.out)?;
     let recorder = Arc::new(Recorder::new(Arc::new(LocalCapture::new(platform, None, around.clock.clone())), &folder, around, &logs));
@@ -193,7 +196,8 @@ pub fn run(given: &Given, around: &Around, server: QuietServer, clicked: bool) -
         development,
         served: None,
     };
-    let (host, reader) = making::host(around, &logs, wants)?;
+    let _settings = around.hold_settings()?; // `making::host` holds the data folder, which can be another one
+    let (host, reader, _held) = making::host(around, &logs, wants)?;
     recorder.joined(&host, &reader);
     if let Some(collector) = &collector {
         collector.read_from(Arc::new(OfEngine { reader: reader.clone(), tools: recorder.tools.clone() }));

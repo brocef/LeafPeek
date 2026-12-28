@@ -87,7 +87,7 @@ impl Reading {
 }
 
 /// What a fact about an unread part can be: a whole number, or a word that LeafPeek itself knows. Text read from the game has no place here, and
-/// its type says so: a `String` does not fit. Python checks that with `Reasons.allow` while it runs.
+/// its type says so: a `String` does not fit. Which words, each panel declares (`rules::Reasons`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum Fact {
