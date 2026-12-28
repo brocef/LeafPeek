@@ -1,0 +1,239 @@
+//! What needs Windows and shows nothing: programs, ports, files, and the questions about windows. Follows `tests/test_processes.py`, and more.
+
+#![cfg(windows)]
+#![allow(clippy::unwrap_used)]
+
+use std::io::{ErrorKind, Read, Write};
+use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use leafpeek_windows::disk::names;
+use leafpeek_windows::opener::WinOpener;
+use leafpeek_windows::permissions::WinPermissions;
+use leafpeek_windows::ports::listen_alone;
+use leafpeek_windows::processes::WinProcesses;
+use leafpeek_windows::scaling::PhysicalPixels;
+use leafpeek_windows::{WinWindowFinder, frame_source};
+use system::{Child, CommandLine, FrameSource, GameWindow, Input, OpenError, Opener, Output, Permissions, Place, Processes, Program, Rect, Size, WindowFinder};
+
+const LONG: Duration = Duration::from_secs(20); // after which a wait fails its test
+
+/// A folder that goes when the test ends.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Self {
+        let folder = std::env::temp_dir().join(format!("leafpeek-windows-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        Self(folder)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn cmd(line: &str) -> Program {
+    Program { input: Input::Nothing, output: Output::Pipe, ..Program::new(CommandLine::words(["cmd.exe", "/d", "/c", line])) }
+}
+
+fn start(program: Program) -> Box<dyn Child> {
+    WinProcesses.start(program).unwrap()
+}
+
+fn said(child: &dyn Child) -> String {
+    let mut text = String::new();
+    child.take_output().unwrap().read_to_string(&mut text).unwrap();
+    text
+}
+
+#[test]
+fn a_program_s_folder_environment_pipes_and_exit_code() {
+    let folder = Folder::new("programs");
+    let environment = std::env::vars_os().chain([("SAID".into(), "hello \u{fc}".into())]).collect();
+    let line = "cd & more & echo wrong 1>&2 & exit 7";
+    let child = start(Program { folder: Some(folder.0.clone()), environment: Some(environment), input: Input::Pipe, errors: Output::WithOutput, ..cmd(line) });
+    let mut input = child.take_input().unwrap();
+    input.write_all(b"given\r\n").unwrap();
+    drop(input);
+    let text = said(&*child);
+    assert!(text.contains(folder.0.file_name().unwrap().to_str().unwrap()) && text.contains("given") && text.contains("wrong"), "{text:?}");
+    assert!(child.take_output().is_none() && child.take_errors().is_none());
+    assert_eq!((child.wait(LONG).unwrap(), child.returncode(), child.running()), (Some(7), Some(7), false));
+    assert!(child.end_all().unwrap() && child.end_all().unwrap());
+    let own = start(cmd("echo %SystemRoot%")); // LeafPeek's own environment
+    assert!(said(&*own).to_lowercase().contains("windows"));
+}
+
+#[test]
+fn ending_a_program_ends_those_that_it_started() {
+    let child = start(Program { input: Input::Pipe, ..cmd("echo begun & cmd /d /c pause") });
+    let mut output = child.take_output().unwrap();
+    let mut first = [0; 5];
+    output.read_exact(&mut first).unwrap();
+    assert_eq!((&first, child.running(), child.wait(Duration::from_millis(1)).unwrap()), (b"begun", true, None));
+    assert!(child.end_all().unwrap());
+    let began = Instant::now();
+    output.read_to_end(&mut Vec::new()).unwrap(); // it ends only when no program holds the pipe any more, the inner one included
+    assert!(began.elapsed() < LONG);
+    assert_eq!(child.wait(LONG).unwrap(), Some(1));
+}
+
+#[test]
+fn a_program_that_nobody_holds_ends() {
+    let child = start(Program { input: Input::Pipe, ..cmd("pause") });
+    let (mut output, input) = (child.take_output().unwrap(), child.take_input());
+    drop(child);
+    output.read_to_end(&mut Vec::new()).unwrap();
+    drop(input);
+}
+
+#[test]
+fn what_cannot_be_started_or_asked() {
+    let refused = |program: Program| WinProcesses.start(program).err().map(|error| error.kind());
+    assert_eq!(refused(Program::new(CommandLine::words(["leafpeek-not-there"]))), Some(ErrorKind::NotFound));
+    assert_eq!(refused(Program::new(CommandLine::Words(Vec::new()))), Some(ErrorKind::InvalidInput));
+    assert_eq!(refused(Program::new(CommandLine::Line(" ".to_owned()))), Some(ErrorKind::InvalidInput));
+    assert_eq!(refused(Program { detached: true, stoppable: true, ..cmd("exit") }), Some(ErrorKind::InvalidInput));
+    let child = start(cmd("exit"));
+    assert_eq!(child.ask_to_stop().unwrap_err().to_string(), "only a program started with stoppable=True can be asked to stop");
+    let detached = start(Program { detached: true, ..cmd("exit 3") });
+    let said = [detached.end_all().map(|_| ()), detached.ask_to_stop()].map(|told| told.unwrap_err().to_string());
+    assert_eq!(said, [system::DETACHED; 2]);
+    assert_eq!(detached.wait(LONG).unwrap(), Some(3));
+}
+
+/// As Explorer gets it: the line behind the program's name, letter by letter.
+#[test]
+fn a_whole_line_reaches_the_program_as_written() {
+    for line in [r#"cmd.exe /d /c echo "a  b",c"#, r#""cmd.exe" /d /c echo "a  b",c"#] {
+        let child = start(Program { input: Input::Nothing, output: Output::Pipe, ..Program::new(CommandLine::Line(line.to_owned())) });
+        assert_eq!(said(&*child).trim_end(), r#""a  b",c"#);
+    }
+}
+
+#[test]
+fn a_port_is_taken_by_one_program_alone() {
+    let own = |port| SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
+    let first = listen_alone(own(0)).unwrap();
+    let port = first.local_addr().unwrap().port();
+    for address in [own(port), SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port)] {
+        assert!(matches!(listen_alone(address).unwrap_err().kind(), ErrorKind::AddrInUse | ErrorKind::PermissionDenied), "{address}");
+    }
+    let mut asks = TcpStream::connect(own(port)).unwrap();
+    let (mut answers, from) = first.accept().unwrap();
+    assert_eq!(from, asks.local_addr().unwrap());
+    answers.write_all(b"x").unwrap();
+    drop((answers, first));
+    asks.read_to_end(&mut Vec::new()).unwrap();
+    listen_alone(own(port)).unwrap(); // at once, though the connection is only closing
+    let plain = TcpListener::bind(own(0)).unwrap();
+    assert_eq!(listen_alone(own(plain.local_addr().unwrap().port())).unwrap_err().kind(), ErrorKind::AddrInUse);
+}
+
+#[test]
+fn how_many_names_a_file_has() {
+    let folder = Folder::new("names");
+    let (one, two) = (folder.0.join("one"), folder.0.join("two \u{fc}"));
+    assert_eq!(names(&one).unwrap_err().kind(), ErrorKind::NotFound);
+    std::fs::write(&one, "x").unwrap();
+    assert_eq!(names(&one).unwrap(), 1);
+    std::fs::hard_link(&one, &two).unwrap();
+    let _open = std::fs::File::open(&one).unwrap(); // nobody is in the way
+    assert_eq!((names(&one).unwrap(), names(&two).unwrap(), names(&folder.0).unwrap()), (2, 2, 1));
+}
+
+#[test]
+fn a_place_is_opened_as_windows_has_it_set() {
+    let opened = |works: bool, place: Place| {
+        let mut lines = Vec::new();
+        let opens = move |_: &str| if works { Ok(()) } else { Err(std::io::Error::from_raw_os_error(2)) };
+        let told = WinOpener { opens }.open(place, r"C:\a b", &mut |line| {
+            lines.push(line);
+            Err(OpenError::CouldNotStart { name: "started".to_owned(), reason: "here".to_owned() })
+        });
+        let told = match told {
+            Ok(started) => started.map_or("Windows itself".to_owned(), |_| "a program".to_owned()),
+            Err(error) => error.to_string(),
+        };
+        (told, lines)
+    };
+    let started = "started could not be started: here".to_owned();
+    assert_eq!(opened(true, Place::Show), (started.clone(), vec![CommandLine::Line(r#"explorer /select,"C:\a b""#.to_owned())]));
+    for place in [Place::Folder, Place::Edit, Place::Web] {
+        assert_eq!(opened(true, place), ("Windows itself".to_owned(), Vec::new()));
+    }
+    assert_eq!(opened(false, Place::Edit), (started, vec![CommandLine::words(["notepad.exe", r"C:\a b"])]));
+    assert_eq!(opened(false, Place::Folder), ("The system cannot find the file specified.".to_owned(), Vec::new()));
+}
+
+#[test]
+fn windows_answers_the_questions_about_windows() {
+    let finder = WinWindowFinder { class: "LeafPeekHasNoSuchClass".to_owned() };
+    assert_eq!(finder.find_game_window().unwrap(), None);
+    let (screen, drawing) = (Rect { x: 0.0, y: 0.0, width: 800.0, height: 600.0 }, Size { width: 800, height: 600 });
+    let gone = GameWindow { id: 1, owner: finder.class.clone(), title: String::new(), screen, drawing, frame: None };
+    assert_eq!((finder.refresh(&gone).unwrap(), finder.backing_scale(&gone)), (None, Some(1.0)));
+    drop((PhysicalPixels::new().unwrap(), PhysicalPixels::new().unwrap()));
+    assert_eq!(WinPermissions.missing(), None);
+    let source = frame_source(Arc::new(|| 0.0));
+    assert_eq!(source.grab(&gone, LONG).unwrap_err().reason, system::CaptureReason::WindowGone);
+    source.close();
+}
+
+/// Not a test: the program that `a_program_is_asked_to_stop` starts. It says when it is ready and when it was asked, and then waits for a second request.
+#[test]
+#[ignore = "the other test starts it"]
+fn a_program_that_is_asked() {
+    use leafpeek_windows::processes::WinStopRequests;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use system::StopRequests;
+    static ASKED: AtomicBool = AtomicBool::new(false);
+    if std::env::var_os("LEAFPEEK_IGNORES").is_some() {
+        WinStopRequests.ignore().unwrap();
+    } else {
+        WinStopRequests.handle(&ASKED).unwrap();
+    }
+    println!("ready");
+    let began = Instant::now();
+    while began.elapsed() < LONG {
+        if ASKED.swap(false, Ordering::SeqCst) {
+            println!("asked");
+        }
+        std::thread::sleep(Duration::from_millis(5)); // as LeafPeek's own waiting loop, which nothing else can wake
+    }
+}
+
+fn that_is_asked(ignores: bool) -> (Box<dyn Child>, impl FnMut(&str)) {
+    let own = std::env::current_exe().unwrap().into_os_string();
+    let words = [own, "--exact".into(), "a_program_that_is_asked".into(), "--ignored".into(), "--nocapture".into()];
+    let environment = std::env::vars_os().chain(ignores.then(|| ("LEAFPEEK_IGNORES".into(), "1".into()))).collect();
+    let child = start(Program { environment: Some(environment), output: Output::Pipe, stoppable: true, ..Program::new(CommandLine::words(words)) });
+    let mut lines = std::io::BufRead::lines(std::io::BufReader::new(child.take_output().unwrap()));
+    (child, move |line: &str| assert!(lines.by_ref().map_while(Result::ok).any(|said| said.contains(line)), "it never said {line}"))
+}
+
+#[test]
+fn a_program_is_asked_to_stop_and_a_second_request_ends_it() {
+    let (child, mut says) = that_is_asked(false);
+    says("ready");
+    child.ask_to_stop().unwrap();
+    says("asked");
+    assert!(child.running());
+    child.ask_to_stop().unwrap();
+    assert_eq!(child.wait(LONG).unwrap(), Some(0xC000_013A_u32 as i32)); // Windows' own end for Ctrl+C and Ctrl+Break
+    child.ask_to_stop().unwrap(); // it has ended: nobody is asked
+}
+
+#[test]
+fn a_program_that_ignores_requests_goes_on() {
+    let (child, mut says) = that_is_asked(true);
+    says("ready");
+    child.ask_to_stop().unwrap();
+    assert_eq!(child.wait(Duration::from_millis(300)).unwrap(), None);
+    assert!(child.end_all().unwrap());
+}

@@ -1,0 +1,291 @@
+//! Starting programs, and being asked to stop. Follows `leafpeek/platform/win/processes.py`, whose first lines tell what was measured.
+//!
+//! Each program goes into a job of its own. It runs for a moment before it is in there, which is accepted. One that is not stoppable (a plugin) has no
+//! console, so no Ctrl+C reaches it. A stoppable one shares LeafPeek's console, in a group of its own, so that it can be sent Ctrl+Break.
+
+use std::fs::File;
+use std::io;
+use std::os::windows::io::{AsHandle, AsRawHandle, OwnedHandle};
+use std::os::windows::process::CommandExt;
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicPtr, AtomicU8, Ordering};
+use std::time::{Duration, Instant};
+use std::{ptr, sync::atomic::AtomicBool};
+
+use system::{Child, CommandLine, DETACHED, Input, Output, Processes, Program, StopRequests};
+use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, HANDLE, WAIT_OBJECT_0};
+use windows::Win32::System::Console::{CTRL_BREAK_EVENT, CTRL_C_EVENT, GenerateConsoleCtrlEvent, SetConsoleCtrlHandler};
+use windows::Win32::System::Threading::{CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, DETACHED_PROCESS, WaitForSingleObject};
+use windows::core::BOOL;
+
+use crate::grab::held;
+use crate::jobs::Job;
+
+pub struct WinProcesses;
+
+impl Processes for WinProcesses {
+    /// A detached program leaves the job that LeafPeek itself may be in. When that job does not allow it, it is started within: it then ends with that job.
+    fn start(&self, program: Program) -> io::Result<Box<dyn Child>> {
+        let Program { command, folder, environment, input, output, errors, stoppable, detached } = program;
+        if detached && stoppable {
+            return Err(wrong("a detached program cannot be stoppable"));
+        }
+        let mut command = line(command)?;
+        if let Some(folder) = folder {
+            command.current_dir(folder);
+        }
+        if let Some(environment) = environment {
+            command.env_clear().envs(environment);
+        }
+        let pipes = connect(&mut command, input, output, errors)?;
+        let (started, job) = if detached {
+            let flags = CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS;
+            let started = match command.creation_flags((flags | CREATE_BREAKAWAY_FROM_JOB).0).spawn() {
+                Err(error) if error.raw_os_error() == Some(ERROR_ACCESS_DENIED.0 as i32) => command.creation_flags(flags.0).spawn(),
+                started => started,
+            };
+            (started?, None)
+        } else {
+            let job = Job::new()?; // first, so that the moment before the program is in it is short
+            let mut started = command.creation_flags(if stoppable { CREATE_NEW_PROCESS_GROUP } else { CREATE_NO_WINDOW }.0).spawn()?;
+            if let Err(error) = job.take_in(&started) {
+                let _ = started.kill();
+                let _ = started.wait();
+                return Err(error);
+            }
+            (started, Some(job))
+        };
+        let state = Mutex::new(State { program: started, code: None });
+        let id = held(&state).program.id();
+        Ok(Box::new(WinChild { id, stoppable, detached, job: Mutex::new(job), state, pipes: Mutex::new(pipes) }))
+    }
+}
+
+fn wrong(why: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, why)
+}
+
+fn line(command: CommandLine) -> io::Result<Command> {
+    match command {
+        CommandLine::Words(words) => {
+            let (name, arguments) = words.split_first().ok_or_else(|| wrong("a command needs at least the program's name"))?;
+            let mut command = Command::new(name);
+            command.args(arguments);
+            Ok(command)
+        }
+        CommandLine::Line(line) => {
+            let line = line.trim_start();
+            let (name, rest) = match line.strip_prefix('"').and_then(|line| line.split_once('"')) {
+                Some(found) => found,
+                None => line.split_once(' ').unwrap_or((line, "")),
+            };
+            if name.is_empty() {
+                return Err(wrong("a command needs at least the program's name"));
+            }
+            let mut command = Command::new(name);
+            command.raw_arg(rest.trim_start());
+            Ok(command)
+        }
+    }
+}
+
+#[derive(Default)]
+struct Pipes {
+    input: Option<File>,
+    output: Option<File>,
+    errors: Option<File>,
+}
+
+/// Gives the program its input and outputs, and LeafPeek the other ends of the pipes.
+fn connect(command: &mut Command, input: Input, output: Output, errors: Output) -> io::Result<Pipes> {
+    let mut pipes = Pipes::default();
+    command.stdin(match input {
+        Input::Shared => Stdio::inherit(),
+        Input::Nothing => Stdio::null(),
+        Input::File(file) => file.into(),
+        Input::Pipe => {
+            let (reader, writer) = io::pipe()?;
+            pipes.input = Some(OwnedHandle::from(writer).into());
+            reader.into()
+        }
+    });
+    let (output, for_errors) = match output {
+        Output::Shared => (Stdio::inherit(), None),
+        other => {
+            let file = file_for(other, &mut pipes.output)?;
+            (file.try_clone()?.into(), Some(file))
+        }
+    };
+    command.stdout(output);
+    command.stderr(match (errors, for_errors) {
+        (Output::Shared, _) => Stdio::inherit(),
+        (Output::WithOutput, Some(file)) => file.into(),
+        (Output::WithOutput, None) => io::stdout().as_handle().try_clone_to_owned()?.into(),
+        (other, _) => file_for(other, &mut pipes.errors)?.into(),
+    });
+    Ok(pipes)
+}
+
+/// The file that a program's output goes to. LeafPeek's end of a pipe is put into `end`.
+fn file_for(output: Output, end: &mut Option<File>) -> io::Result<File> {
+    match output {
+        Output::File(file) => Ok(file),
+        Output::Nothing => File::options().write(true).open("NUL"),
+        Output::Pipe => {
+            let (reader, writer) = io::pipe()?;
+            *end = Some(OwnedHandle::from(reader).into());
+            Ok(OwnedHandle::from(writer).into())
+        }
+        Output::Shared | Output::WithOutput => Err(wrong("only a program's errors can go where its output goes")),
+    }
+}
+
+struct State {
+    program: std::process::Child,
+    /// The exit code, once collected.
+    code: Option<i32>,
+}
+
+impl State {
+    /// Waits so long for the program's end, and says whether it has ended. Its handle is Rust's own, and open as long as `program` lives.
+    fn ended(&self, wait: Duration) -> bool {
+        let milliseconds = wait.as_nanos().div_ceil(1_000_000).min(1_000_000_000) as u32;
+        // SAFETY: the handle is open, as said above.
+        unsafe { WaitForSingleObject(HANDLE(self.program.as_raw_handle()), milliseconds) == WAIT_OBJECT_0 }
+    }
+}
+
+/// Dropped, it takes its job along: every program in it ends.
+struct WinChild {
+    id: u32,
+    stoppable: bool,
+    detached: bool,
+    /// None for a detached program, and once it was ended.
+    job: Mutex<Option<Job>>,
+    state: Mutex<State>,
+    pipes: Mutex<Pipes>,
+}
+
+/// How long `wait` keeps the state to itself, so that another thread can ask meanwhile.
+const LOOK: Duration = Duration::from_millis(20);
+
+impl Child for WinChild {
+    fn id(&self) -> u32 {
+        self.id
+    }
+
+    fn take_input(&self) -> Option<File> {
+        held(&self.pipes).input.take()
+    }
+
+    fn take_output(&self) -> Option<File> {
+        held(&self.pipes).output.take()
+    }
+
+    fn take_errors(&self) -> Option<File> {
+        held(&self.pipes).errors.take()
+    }
+
+    fn returncode(&self) -> Option<i32> {
+        held(&self.state).code
+    }
+
+    fn running(&self) -> bool {
+        let state = held(&self.state);
+        state.code.is_none() && !state.ended(Duration::ZERO)
+    }
+
+    fn wait(&self, timeout: Duration) -> io::Result<Option<i32>> {
+        let began = Instant::now();
+        loop {
+            let left = timeout.saturating_sub(began.elapsed());
+            {
+                let mut state = held(&self.state);
+                if state.code.is_some() {
+                    return Ok(state.code);
+                }
+                if state.ended(left.min(LOOK)) {
+                    state.code = Some(state.program.wait()?.code().unwrap_or_default());
+                    return Ok(state.code);
+                }
+            }
+            if left.is_zero() {
+                return Ok(None);
+            }
+            std::thread::yield_now(); // to whoever waits for the state
+        }
+    }
+
+    /// False when Windows refused; the job is closed all the same, which ends its programs too.
+    fn end_all(&self) -> io::Result<bool> {
+        if self.detached {
+            return Err(wrong(DETACHED));
+        }
+        Ok(held(&self.job).take().is_none_or(|job| job.end().is_ok()))
+    }
+
+    fn ask_to_stop(&self) -> io::Result<()> {
+        if self.detached {
+            return Err(wrong(DETACHED));
+        }
+        if !self.stoppable {
+            return Err(wrong("only a program started with stoppable=True can be asked to stop"));
+        }
+        if held(&self.state).code.is_some() {
+            return Ok(());
+        }
+        // SAFETY: the call takes two numbers. The group is that of a program that LeafPeek started, whose number stays its own while its handle is open.
+        Ok(unsafe { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, self.id) }?)
+    }
+}
+
+/// What is done with Ctrl+C and Ctrl+Break: what Windows always does, a note in `ASKED` for the first one, or nothing.
+static ANSWER: AtomicU8 = AtomicU8::new(USUAL);
+const USUAL: u8 = 0;
+const NOTE: u8 = 1;
+const NOTHING: u8 = 2;
+/// Where a request is noted. Null when nobody waits for one.
+static ASKED: AtomicPtr<AtomicBool> = AtomicPtr::new(ptr::null_mut());
+
+/// Windows calls it on a thread of its own. True: Windows does nothing more. After the first request it does what it always does, so that a second one ends
+/// a LeafPeek that hangs.
+unsafe extern "system" fn asked(what: u32) -> BOOL {
+    if ![CTRL_C_EVENT, CTRL_BREAK_EVENT].contains(&what) {
+        return false.into(); // the console is closed or the player leaves: Windows ends LeafPeek as always
+    }
+    if ANSWER.load(Ordering::SeqCst) == NOTHING {
+        return true.into();
+    }
+    if ANSWER.compare_exchange(NOTE, USUAL, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+        return false.into();
+    }
+    // SAFETY: the address is null or that of an `AtomicBool` that lives as long as the program (`handle` takes no other).
+    if let Some(flag) = unsafe { ASKED.load(Ordering::SeqCst).as_ref() } {
+        flag.store(true, Ordering::SeqCst);
+    }
+    true.into()
+}
+
+pub struct WinStopRequests;
+
+fn answer_with(what: u8) -> io::Result<()> {
+    ANSWER.store(what, Ordering::SeqCst);
+    // SAFETY: `asked` has the form that Windows calls, and is there as long as the program. It is taken out first, so that it never stands there twice; that
+    // it was not there yet is no error.
+    unsafe {
+        let _ = SetConsoleCtrlHandler(Some(asked), false);
+        Ok(SetConsoleCtrlHandler(Some(asked), true)?)
+    }
+}
+
+impl StopRequests for WinStopRequests {
+    fn handle(&self, flag: &'static AtomicBool) -> io::Result<()> {
+        ASKED.store(ptr::from_ref(flag).cast_mut(), Ordering::SeqCst);
+        answer_with(NOTE)
+    }
+
+    fn ignore(&self) -> io::Result<()> {
+        answer_with(NOTHING)
+    }
+}
