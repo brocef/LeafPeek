@@ -570,7 +570,7 @@ fn while_a_discard_moves_its_result_only_other_tasks_go_on() -> Tried {
     assert_eq!(status(&answers)?, ("refused".to_owned(), "a discard of shops is being done; try again when it ends".to_owned()));
     is(&last(&files)?, "result", "refused");
     assert!(!files.exists(Path::new("/data/tasks/shops/shops-3")));
-    assert_eq!(files.read(Path::new("/data/tasks/shops/.last"))?, b"2\n");
+    assert_eq!(files.read(Path::new("/data/tasks/shops/.last"))?, if cfg!(windows) { &b"2\r\n"[..] } else { b"2\n" });
     ask(&collector, Object::new().with("type", "collect").with("kind", "capture").with("task", "other").with("amount", 1), &tell);
     std::mem::take(&mut *locked(&clips.told)).iter().for_each(|told| told("saved", "a picture"));
     assert_eq!(status(&answers)?.0, "saved", "another task is not held up");

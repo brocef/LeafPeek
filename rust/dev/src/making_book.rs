@@ -106,13 +106,38 @@ fn held(folder: &Path, within: &str, found: &mut BTreeMap<String, Vec<u8>>) -> R
     Ok(())
 }
 
+/// What a command wrote, with the folder's name left out.
+#[cfg(not(windows))]
+fn as_elsewhere(text: &str, folder: &str) -> String {
+    text.replace(folder, "{folder}")
+}
+
+/// On Windows the ends of lines, the marks between folders and the words for a missing file are its own, as with Python there; the book is a Mac's.
+#[cfg(windows)]
+fn as_elsewhere(text: &str, folder: &str) -> String {
+    let text = text.replace("\r\n", "\n").replace(&folder.replace('\\', r"\\"), "{folder}").replace(folder, "{folder}");
+    let missing = "[Errno 2] No such file or directory";
+    let text = text.replace("[WinError 2] The system cannot find the file specified", missing).replace("[WinError 3] The system cannot find the path specified", missing);
+    let mut parts = text.split("{folder}");
+    let mut plain = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        // A path goes on to the end of its line, or to a sign that no name of the book has
+        let end = part.find(['\n', '\'', '"', ';', ')']).unwrap_or(part.len());
+        let (path, rest) = part.split_at(end);
+        plain += &format!("{{folder}}{}{rest}", path.replace(r"\\", "/").replace('\\', "/"));
+    }
+    plain
+}
+
 fn answered(case: &Json, folder: &Path) -> Result<Json, String> {
     if case.get("learn").is_some() {
         return taught::answer(case).ok_or_else(|| "the case cannot be read".to_owned());
     }
     _ = std::fs::remove_dir_all(folder);
     std::fs::create_dir_all(folder).map_err(said)?;
-    let folder = &folder.canonicalize().map_err(said)?;
+    let whole = folder.canonicalize().map_err(said)?;
+    // Windows calls it `\\?\C:\...`, and below such a name it takes no `/` for a mark between folders; no player's folder is written so
+    let folder = &whole.to_str().and_then(|name| name.strip_prefix(r"\\?\")).map_or(whole.clone(), PathBuf::from);
     lay(case, folder)?;
     let (mut before, mut after) = (BTreeMap::new(), BTreeMap::new());
     held(folder, "", &mut before)?;
@@ -121,15 +146,24 @@ fn answered(case: &Json, folder: &Path) -> Result<Json, String> {
         collecting::play(case, folder).ok_or("the case cannot be read")?
     } else {
         let words = case.get("command").and_then(Json::list).unwrap_or_default().iter().filter_map(Json::text).map(|word| word.replace("{folder}", &place));
+        let mut words: Vec<String> = words.collect();
+        // The book is a Mac's, where the shared letters are meant when none are named; on Windows they must be
+        if cfg!(windows) && words.first().is_some_and(|command| command == "minimap-font" || command == "description-font") && !words.iter().any(|word| word == "--font-set") {
+            words.extend(["--font-set", "crossover"].map(str::to_owned));
+        }
         let mut program = Command::new(std::env::current_exe().map_err(said)?);
         let done = program.args(words).current_dir(folder).env("LEAFPEEK_DATA", folder.join("data")).env("COLUMNS", "80").output().map_err(said)?;
         let text = |data: &[u8]| String::from_utf8_lossy(data).into_owned();
         Object::new().with("exit", i64::from(done.status.code().unwrap_or(-1))).with("out", text(&done.stdout)).with("errors", text(&done.stderr))
     };
     held(folder, "", &mut after)?;
-    let plain = |text: &str| text.replace(&*place, "{folder}");
+    let plain = |text: &str| as_elsewhere(text, &place);
     let mut files = Object::new();
     for (name, data) in after.iter().filter(|(name, data)| before.get(*name) != Some(data)) {
+        // Written again as it was, but with the ends of lines that Windows has
+        if cfg!(windows) && before.get(name).is_some_and(|before| before.iter().eq(data.iter().filter(|&&byte| byte != b'\r'))) {
+            continue;
+        }
         // Python and Rust pack the same picture differently
         if name.ends_with(".png") && before.get(name).is_some_and(|before| pixels(before) == pixels(data)) {
             continue;
