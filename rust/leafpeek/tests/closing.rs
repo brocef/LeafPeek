@@ -47,10 +47,17 @@ fn all_is_saved(folder: &Folder) {
     assert!(log.contains("the plugin debugger ended (shut down)") && !log.contains("ended forcibly"), "{log}");
 }
 
-/// The system and the shell can both say that the terminal is gone.
+/// The system and the shell can both say that the terminal is gone, and the system can ask every program to end right after, as when the player logs off.
 #[cfg(unix)]
 #[test]
-fn a_closed_terminal_stops_leafpeek_in_order_also_when_it_is_said_twice() {
+fn a_closed_terminal_stops_leafpeek_in_order_whatever_the_system_sends_after_it() {
+    for after in ["HUP", "TERM"] {
+        closed_and_then(after);
+    }
+}
+
+#[cfg(unix)]
+fn closed_and_then(after: &str) {
     let (folder, (words, port)) = (Folder::new(), words());
     let mut command = Command::new(env!("CARGO_BIN_EXE_leafpeek"));
     let mut app = Ends(
@@ -65,10 +72,10 @@ fn a_closed_terminal_stops_leafpeek_in_order_also_when_it_is_said_twice() {
             .unwrap(),
     );
     begin(&folder, port);
-    for _ in 0..2 {
-        assert!(Command::new("/bin/kill").args(["-HUP", &app.0.id().to_string()]).status().unwrap().success());
-    }
-    assert_eq!(app.0.wait().unwrap().code(), Some(0));
+    let ask = |how: &str| assert!(Command::new("/bin/kill").args([&format!("-{how}"), &app.0.id().to_string()]).status().unwrap().success());
+    ask("HUP");
+    ask(after);
+    assert_eq!(app.0.wait().unwrap().code(), Some(0), "{after}");
     all_is_saved(&folder);
 }
 

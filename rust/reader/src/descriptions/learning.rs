@@ -114,8 +114,9 @@ fn labels(line: &ValueLine, name: Option<&str>, kinds: &BTreeSet<u32>, builds: u
         "" => Err("no label for a label that did not read".to_owned()),
         label if UNLABELLED.contains(&label) || !equipment::stat_names().contains(&label) => Err(format!("no label for {label}")),
         _ if line.changed => {
-            let (Some(base), Some(change)) = (line.base, line.change) else { return Err("the base or the change did not read".to_owned()) };
-            if let Some(total) = line.total.filter(|total| *total != base + change) {
+            let read = line.base.zip(line.change).and_then(|(base, change)| Some((base, change, base.checked_add(change)?)));
+            let Some((base, change, sum)) = read else { return Err("the base or the change did not read".to_owned()) };
+            if let Some(total) = line.total.filter(|total| *total != sum) {
                 return Err(format!("total {total} is not base + change ({base} {change:+})"));
             }
             if let Some(name) = name {
@@ -125,7 +126,7 @@ fn labels(line: &ValueLine, name: Option<&str>, kinds: &BTreeSet<u32>, builds: u
                     return Err(format!("base {base} is not the table's {}", known.map_or_else(|| "None".to_owned(), |known| known.to_string())));
                 }
             }
-            if base + change < 0 { Err("a total below 0".to_owned()) } else { Ok((vec![format!("+{}", base + change)], false)) }
+            if sum < 0 { Err("a total below 0".to_owned()) } else { Ok((vec![format!("+{sum}")], false)) }
         }
         label => {
             let Some(name) = name else { return Err("unchanged, and the name did not read".to_owned()) };

@@ -53,10 +53,11 @@ pub fn width() -> usize {
     std::env::var("COLUMNS").ok().and_then(|columns| columns.parse().ok()).filter(|columns| *columns > 0).unwrap_or(80)
 }
 
-/// Whether the window that shows what LeafPeek prints closes when LeafPeek ends.
+/// Whether the window that shows what LeafPeek prints closes when LeafPeek ends, and a player can type into it. Where standard input is a pipe or a file, another
+/// program started LeafPeek and may wait for its end.
 fn alone() -> bool {
     #[cfg(windows)]
-    return leafpeek_windows::console::ours_alone();
+    return std::io::IsTerminal::is_terminal(&std::io::stdin()) && leafpeek_windows::console::ours_alone();
     #[cfg(not(windows))]
     false // a Mac's Terminal stays open
 }

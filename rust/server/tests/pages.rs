@@ -90,6 +90,66 @@ fn a_connection_that_stops_sending_is_closed_without_an_answer() {
     server.stop();
 }
 
+/// Refuses everything, and reads no body.
+struct Refuses;
+
+impl Site for Refuses {
+    fn answer(&self, _: &Request, _: Place, _: &mut dyn FnMut(usize) -> io::Result<Vec<u8>>) -> io::Result<Option<Answer>> {
+        Ok(Some(Answer::empty(403)))
+    }
+}
+
+/// A server that refuses, and a connection to it that has its answer and has not sent its body yet.
+fn refused(lingers: Duration) -> (Serving, TcpStream) {
+    let mut server = QuietServer::bound(&Here, 0, Vec::new()).unwrap();
+    server.lingers = lingers;
+    let server = server.start(Arc::new(Refuses)).unwrap();
+    let mut stream = TcpStream::connect((HERE, server.port())).unwrap();
+    stream.set_read_timeout(Some(LONG)).unwrap();
+    stream.set_write_timeout(Some(LONG)).unwrap();
+    stream.write_all(b"POST /other HTTP/1.1\r\nContent-Length: 4194304\r\n\r\n").unwrap();
+    let (mut answer, mut byte) = (Vec::new(), [0]);
+    while !answer.ends_with(b"\r\n\r\n") {
+        stream.read_exact(&mut byte).unwrap();
+        answer.push(byte[0]);
+    }
+    assert!(answer.starts_with(b"HTTP/1.0 403 "));
+    (server, stream)
+}
+
+/// The body is more than the system keeps for a reader, so somebody has to read it.
+#[test]
+fn who_sends_a_body_that_is_refused_unread_gets_the_answer_and_no_broken_connection() {
+    let (server, mut stream) = refused(LONG);
+    stream.write_all(&vec![b'x'; 4 << 20]).unwrap();
+    assert_eq!(stream.read(&mut [0]).unwrap(), 0);
+    server.stop();
+}
+
+#[test]
+fn who_goes_on_sending_after_the_answer_is_given_up_after_a_time_and_after_an_amount() {
+    for (lingers, part, most) in [(Duration::from_millis(50), 1, usize::MAX), (Duration::from_secs(3600), 1 << 16, 128 << 20)] {
+        let (server, mut stream) = refused(lingers);
+        let (part, began, mut sent) = (vec![b'x'; part], Instant::now(), 0);
+        while let Ok(count) = stream.write(&part) {
+            sent += count;
+            assert!(sent < most && began.elapsed() < LONG, "after {sent} bytes the connection is still read");
+        }
+        server.stop();
+    }
+}
+
+#[test]
+fn a_connection_that_is_still_read_after_its_answer_does_not_keep_the_port() {
+    let (server, _stream) = refused(Duration::from_secs(3600));
+    server.stop();
+    let began = Instant::now();
+    while let Err(error) = QuietServer::bound(&Here, server.port(), Vec::new()) {
+        assert!(began.elapsed() < LONG, "the server has ended, and its port is still taken: {error}");
+        std::thread::yield_now();
+    }
+}
+
 /// Answers with more than the system keeps for a reader, and says when nobody answers for it any more.
 struct Large(Sender<()>);
 

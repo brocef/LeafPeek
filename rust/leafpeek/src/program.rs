@@ -17,6 +17,13 @@ pub fn is_clicked(words: &[String], alone: bool) -> bool {
     words.is_empty() && alone
 }
 
+/// Whether the window stays open until the player presses Return: after an error in a window that would close with LeafPeek, as after a double click, since nobody
+/// could read why it ended. Never for a plugin and for `host-process`, which other programs start: nobody would press Return there.
+pub fn waits_for_return(words: &[String], code: i32, asked: bool, alone: bool) -> bool {
+    let for_programs = matches!(words.first().map(String::as_str), Some(own_plugins::WORD | "host-process"));
+    code != 0 && !asked && alone && !for_programs
+}
+
 /// Does what the words ask for, and gives the exit code. `width`: how many letters fit into a line of the terminal, for help.
 pub fn main(given: &[String], width: usize, around: &Around) -> i32 {
     let errors = around.errors.clone();
