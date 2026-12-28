@@ -146,6 +146,26 @@ On `leafpeek run` the two pictures of these rules are about 0.1 s apart at 20 an
 | market/src/stocking.rs:14, :208 | At most 4 rows change between two pictures; the page as in the picture before | Safer when pictures come closer together | D |
 | market/src/store/writing.rs:21; page.rs:50, :52 | The same opening within 5 s | In seconds | D |
 
+### Added with the window "To sell" and the NPC prices
+
+Read on 2026-12-28 at 22aea8c90, where they were merged with the faster pace. The numbers above do not count these rows.
+
+The rules below were made and tried with recordings at 4 pictures a second. Like every plugin that counts, the Market Analyzer gets looks alone, at least 0.2 s apart, whatever number the player chose. So none of them needed a change. `rust/dev/tests/pace.rs` plays the real plugin through the host, with pictures between the looks.
+
+| Where | What it does | What it protects | With looks 0.2 s apart, and with pictures between | Class |
+|---|---|---|---|---|
+| reader/src/to_sell.rs; reader/src/dragged_item.rs | Find the window and the item at the closed hand | | Each picture is read afresh: nothing is counted or remembered from the one before | D |
+| the same, in pictures between | Read there too, since the Market Analyzer needs their panels | | Nothing that is shown uses them there but the Debugger. With the closed hand the dragged item took 8.5 ms at most in 95 of 100 pictures on Windows, so there may be fewer pictures between during a drag | A |
+| market/src/to_sell.rs, `twice` | The NPC price waits until two pictures in a row read the item's name | No price of a misread name | 0.2 s apart; 0.05 s apart it would be one disturbance | C |
+| market/src/to_sell.rs, `sure` | At the picture's edge a description counts once two pictures in a row have it, alike | The box of the item before is not taken for this one's | As above | C |
+| market/src/to_sell.rs, `seen` | The first picture after the description must show the closed hand on the slot, or no other slot may fit | An item that looks alike is not named | More looks see the hand on the slot more often. Were a picture between counted, the lagging description could still be there | C |
+| market/src/to_sell.rs, `LeftOver` | After a scroll or another tab a description counts for nothing until it is gone in one picture, or has another item | The same | One look without it is enough, as at 4 a second | C |
+| market/src/to_sell.rs, `APART` | Two pictures more than 0.6 s apart end everything | A drag that no picture shows | In seconds. Below 2 a second no item is ever known | D |
+| market/src/analyzer/to_sell.rs, `still` | The lines are drawn once the window was at one place in two pictures | They do not lie on a window that moves | They come one look, 0.2 s, after the window. They follow nothing, so when it moves or closes they stand until the next look, 0.2 s at most | B |
+| market/src/analyzer/shop.rs, `to_sell_open` | No label is drawn beside the rows while the window is open | Nothing covers the window | From the first look with the window on there is none that a picture between could bring back. Until that look the labels of the last one stand, 0.2 s at most | B |
+| market/src/analyzer/shop.rs, `with_npc` | The NPC price beside a row | It stands at its item | It follows its row as the other labels do | A |
+| market/src/under_mouse.rs, `name`; npc.rs | The line on the card for the item under the mouse | No price of the item before | It stands on the card, so it follows no description. It changes with looks | B |
+
 ## Group 3: tracker, bag, Party Quester, debugger
 
 | Where | What it does | What it protects | At 20 and at 60 a second | By time instead | Test that shows it | Class |

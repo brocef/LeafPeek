@@ -64,7 +64,7 @@ Stats and scrolls do not change it. Nothing is shown for a sold row, in other pl
 While you stock your shop, the panel says "Your shop, not open yet" and nothing of it is recorded. The record begins when you press "Open Store", and putting up fewer of an item than your last shop had left counts as no sale. Stats that you check while you stock are lost if the shop's window is closed for more than a minute before you open.
 While something covers that button, nothing of your shop is recorded for up to a minute; then LeafPeek takes the shop to be open.
 Sales on the page in sight count from the opening on, and those on other pages once you look there again. If LeafPeek was started, or the shop's window was closed, while you stocked, look at every page once after the opening: until then a sale on a page you do not look at can be missed. A stack counts as sold from when LeafPeek saw it at the same place before and now. For the last row of the first page it must have seen the next page too.
-When you drag the shop's window or scroll its list, the labels move with their rows, or go until LeafPeek is sure again which row is which. A row that just came into sight gets its label a moment later. The lines beside an item's description move and go with it in the same way.
+When you drag the shop's window or scroll its list, the labels, the NPC price among them, move with their rows, or go until LeafPeek is sure again which row is which. A row that just came into sight gets its label a moment later. The lines beside an item's description move and go with it in the same way.
 The labels stay where they are while an item's details lie over the rows, and can hide a part of those details. `?` stands beside a row that something covers and that LeafPeek has not read yet, or that may have changed since, as after you turned the page, or when the item under the mouse is no longer the one that stood there.
 While the game asks you for a price, in its window "To sell", nothing stands beside the rows, so that no label covers the window. From a browser, labels can stay beside items with a short name and a price below 10,000.
 
@@ -80,14 +80,15 @@ NPC 100
 - **The name comes first,** so that you see which item LeafPeek takes it for. Equipment that takes scrolls has its stats behind the name, and the prices of pieces like it.
 - **`yours`** is the last price you listed it for, before this shop. It is not there once your shop is open, nor for equipment that takes scrolls: that price depends on the piece's stats, and the last one may have been for another piece.
 - **All prices are for one item.** With "SELL IN A BUNDLE" ticked, or while the mouse hides that, they say `each`. Equipment and throwing stars never say it.
-- **While you move the window** the lines are gone.
+- **While you move the window** the lines are gone, and they go a moment after it closes.
 - **To hide them on the game,** turn off "Values" (market and NPC) or "Own prices" (`yours`).
 
 The game does not write which item the window is for, so LeafPeek follows your drag. Where it is not certain, it shows nothing rather than another item's prices. If no lines come:
 
 - Hold the mouse on the item for a moment before you drag it, until its description is open. The NPC price needs a little longer than the others.
 - Drag it to your shop without scrolling or changing the tab, and let go there. Take it up anew for each window.
-- LeafPeek must see the game at least twice a second, as it does by itself.
+- LeafPeek must read at least 2 pictures a second. Without a choice of yours it reads 10.
+- LeafPeek does not know every item, also when you do all this. In recordings of the game on Windows it knew 7 of 12, and named none wrongly.
 - From a browser it does not work.
 
 Equipment that can be scrolled has `hover to check` first, for sale or sold, in your own shop too: hold the mouse on the row for a moment and LeafPeek

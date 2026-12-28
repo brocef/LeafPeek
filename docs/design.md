@@ -669,6 +669,7 @@ less than 0.2 seconds apart. Milestone 4 measures how low hosted services can us
 | The pictures a second on the dock and the page | The dock, the cards and where they stand; the sentences on what does not read |
 | The Debugger's outlines and labels | Its card, and its marks for what does not read, which would flicker |
 | Where the labels beside a shop's rows and the lines beside a description stand (12.5) | What they say |
+| | The lines beside the window "To sell", also where they stand and when they go (12.5) |
 | | The Progression Tracker, Party Quester and the Market Analyzer's record; recordings, reports and captures |
 
 **The player chooses the rate** (2026-12-23) with the core's setting `pictures_per_second`, from 1 to 20, or -1 for no limit (until 2026-12-28 from 1 to 5). Without a choice it is 10 in `leafpeek run` (until then 4), 4 in `leafpeek read` and `leafpeek events`,
@@ -2917,9 +2918,10 @@ value on the game by the same rules, with these differences:
     4. The window opens in the next picture, and its box is ticked for equipment and throwing stars and for nothing else.
     5. Two pictures more than 0.6 seconds apart end everything, also the item of an open window.
   - **Where one of these fails nothing is drawn.** Another item's prices would be worse than none, since the player goes by them.
-  - **On the owner's three recordings** it knows 6 of 6 openings at 4 pictures a second and 11 of 12 at 2, and none below that. None was wrong, also with one picture, any one stretch of pictures, or up to three quarters of them missing. On Windows, in eight cuts and before the rule was made stricter for the picture's edge and for scrolling, it knew 7 of 12 and none was wrong; the other five have no picture from before the window opened.
+  - **On the owner's three recordings** it knows 6 of 6 openings at 4 pictures a second and 11 of 12 at 2, and none below that. None was wrong, also with one picture, any one stretch of pictures, or up to three quarters of them missing. On Windows, in eight cuts, it knew 7 of 12 and none was wrong; the other five have no picture from before the window opened.
   - **The NPC price waits** until two pictures in a row read the name, as for the item under the mouse. The other lines do not: in one of the six drags only one picture had the description.
-  - **The lines never lie on the window.** They stand above it or else below, and only once it was at the same place in two pictures.
+  - **The lines never lie on a window that stands still.** They are above it or else below, and only once it was at the same place in two pictures.
+  - **With pictures between the looks** (5.5) all of this goes by looks. The lines have no `follows`: when the window closes or moves they stand until the next look, 0.2 seconds later at the usual pace. The labels beside the rows, the NPC price among them, stay as long after the window opens. From the first look with the window on none is drawn, so no picture between can bring one back (`rust/dev/tests/pace.rs`).
   - **`each`** stands also where the box does not read, since every value is for one.
   - **The typed price is not compared.** The player sees both numbers, and a number is not finished while it is typed.
 - **Other windows, and pictures from a browser:** nothing is drawn while three or more rows are covered and no description is read (`DIALOG_COVERS`); the pointer covers two at most. A row with a short name and a price from 10,000 to 9,999,999 is read

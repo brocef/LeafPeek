@@ -16,7 +16,7 @@ use host::given::{Clock, CoreLog};
 use host::held::Shelf;
 use host::joining::{CoreLogs, Places, Prints, Sentences};
 use telling::logs::Moment;
-use types::{Accepted, Json, PlayerShop, PlayerShopRow, ReadArea, Snapshot, Value};
+use types::{Accepted, Description, DraggedItem, EquipmentNumbers, Fitting, Json, PlayerShop, PlayerShopRow, ReadArea, Snapshot, ToSell, Value};
 use web::plugins::{Clocks, made, manifests};
 
 const ITEMS: [&str; 6] = ["Red Potion", "Blue Potion", "Leaf", "Tree Branch", "White Potion", "Orange Potion"];
@@ -213,6 +213,220 @@ fn between_two_looks_the_labels_and_the_debugger_s_outlines_go_with_the_window_a
     }
     let lower: Vec<_> = labels.iter().filter(|(_, y, _)| *y >= (50 + FIRST + PITCH) as f64).cloned().collect();
     assert_eq!(played.texts("market_analyzer"), moved(&lower, (0.0, -PITCH as f64)));
+}
+
+/// The own shop that is being stocked: `picture` with the player's own name, and what lies over it.
+struct Own(Shown);
+
+const ME: &str = "Hero A";
+/// The window "To sell", beside the shop, so that each row still reads. The player may have dragged it there, or the shop.
+const WINDOW: (i64, i64) = (700, 300);
+
+impl Own {
+    fn at(time: f64, corner: (i64, i64)) -> Self {
+        let mut own = Self(picture(time, 0, corner));
+        for (name, accepted) in &mut Arc::make_mut(&mut own.0.values).0 {
+            if let (&mut "player_shop", Some(Value::PlayerShop(shop))) = (name, &mut accepted.value) {
+                (shop.seller, shop.own_open) = (Some(ME.to_owned()), Some(false));
+            }
+        }
+        own.with("character_name_folded", Value::Text(ME.to_owned()), None)
+    }
+
+    fn with(mut self, name: &'static str, value: Value, place: Option<(i64, i64, i64, i64)>) -> Self {
+        let read_at = self.0.picture_time.unwrap();
+        Arc::make_mut(&mut self.0.values).0.push((name, Accepted { value: Some(value), read_at, visible: true }));
+        if let Some((x, y, width, height)) = place {
+            let area = ReadArea { x, y, width, height, reason: "", scale: 1, down: 0, across: 0, browser: false, exact: true };
+            Arc::make_mut(&mut self.0.looked).areas.push((name, area));
+        }
+        self
+    }
+
+    fn inventory(self, of_it: DraggedItem) -> Self {
+        self.with("dragged_item", Value::DraggedItem(DraggedItem { tab: Some("etc".into()), part: Some("whole".to_owned()), ..of_it }), None)
+    }
+
+    /// The mouse is on this item in the inventory.
+    fn pointed_at(self, name: &str, slot: i64) -> Self {
+        let place = (600, 200, 224, 60);
+        let description = Description { name: name.to_owned(), improved: 0, gender: None, id: None, equipment: None, place: Some(place), at_edge: false };
+        let numbers = EquipmentNumbers {
+            stats: None,
+            enhancements: None,
+            kind: None,
+            name: Some(name.to_owned()),
+            improved: Some(0),
+            gender: None,
+            place,
+            at_edge: false,
+            mouse: Some((600, 180)),
+        };
+        self.with("descriptions", Value::Descriptions(vec![description]), Some((0, 0, 1366, 768)))
+            .with("equipment_numbers", Value::EquipmentNumbers(vec![numbers]), Some((0, 0, 1366, 768)))
+            .inventory(DraggedItem { hand: Some("open".into()), mouse: Some(slot), description: true, described: Some(look_of(name)), ..DraggedItem::default() })
+    }
+
+    /// The closed hand has this item, away from the inventory.
+    fn dragged(self, name: &str, slot: i64) -> Self {
+        self.inventory(DraggedItem { hand: Some("closed".into()), fits: vec![Fitting { slot, picture: look_of(name) }], ..DraggedItem::default() })
+    }
+
+    fn with_the_window(self) -> Self {
+        let (x, y) = WINDOW;
+        self.with("to_sell", Value::ToSell(ToSell { bundle: Some(false), room: (1366 - x - 232, 768 - y - 142) }), Some((x, y, 232, 142)))
+            .inventory(DraggedItem { hand: Some("open".into()), ..DraggedItem::default() })
+    }
+}
+
+/// A picture of an item, which here is one pixel.
+fn look_of(name: &str) -> String {
+    format!("{:06x}", name.len())
+}
+
+impl Played {
+    /// This is a look, with the host's usual two steps to it.
+    fn look(&self, look: &Own) {
+        let time = look.0.picture_time.unwrap();
+        for after in [0.0, 0.1] {
+            self.step(time + after, look.0.clone(), Showing::of_look(&look.0));
+        }
+    }
+
+    /// A picture came since this look.
+    fn since(&self, look: &Own, newer: &Own) {
+        self.step(newer.0.picture_time.unwrap(), look.0.clone(), between(&newer.0));
+    }
+
+    fn labels(&self) -> Vec<(f64, f64, String)> {
+        self.texts("market_analyzer")
+    }
+
+    /// All that stands on the plugin's card.
+    fn card(&self) -> String {
+        let view = self.host.view();
+        let its = view.get("plugins").and_then(Json::list).unwrap().iter().find(|one| one.get("name").and_then(Json::text) == Some("market_analyzer")).unwrap();
+        its.get("panel").unwrap().written()
+    }
+
+    /// The own shop with its labels, which stand at two looks, the last of them at this time.
+    fn stocked(&self, last: f64) -> Own {
+        let looks = [last - 0.2, last].map(|time| Own::at(time, (100, 50)));
+        looks.iter().for_each(|look| self.look(look));
+        let [_, look] = looks;
+        look
+    }
+
+    /// An item is pointed at, dragged and let go over the shop, a look each and two of the description and of the window. The last look, with the window.
+    fn drags(&self, from: f64, name: &str, slot: i64) -> Own {
+        let at = |number: i32| Own::at(from + 0.2 * f64::from(number), (100, 50));
+        for look in [at(0).pointed_at(name, slot), at(1).pointed_at(name, slot), at(2).dragged(name, slot), at(3).with_the_window()] {
+            self.look(&look);
+        }
+        let last = at(4).with_the_window();
+        self.look(&last);
+        last
+    }
+}
+
+fn texts_of(labels: &[(f64, f64, String)]) -> BTreeSet<&str> {
+    labels.iter().map(|(.., text)| text.as_str()).collect()
+}
+
+#[test]
+fn the_npc_prices_in_the_own_shop_go_with_their_rows_between_two_looks() {
+    let played = Played::new();
+    let look = played.stocked(1000.2);
+    let labels = played.labels();
+    let npc: Vec<_> = labels.iter().filter(|(.., text)| text.starts_with("NPC ")).collect();
+    assert!(npc.len() >= SHOWN, "{labels:?}");
+    assert!(texts_of(&labels).contains("NPC 35"), "the White Potion's: {labels:?}");
+
+    played.since(&look, &Own::at(1000.35, (117, 80)));
+    assert_eq!(played.labels(), moved(&labels, (17.0, 30.0)));
+    // The list goes up by a row, and so does each price but the first row's
+    for time in [1000.4, 1000.45] {
+        let mut scrolled = Own::at(time, (100, 50));
+        let lower = picture(time, 1, (100, 50));
+        for (name, accepted) in &mut Arc::make_mut(&mut scrolled.0.values).0 {
+            if let (&mut "player_shop", Some(Value::PlayerShop(shop)), Some(Value::PlayerShop(lower))) = (name, &mut accepted.value, &lower.values.0[0].1.value) {
+                *shop = PlayerShop { seller: shop.seller.take(), own_open: shop.own_open, ..lower.clone() };
+            }
+        }
+        played.since(&look, &scrolled);
+    }
+    let lower: Vec<_> = labels.iter().filter(|(_, y, _)| *y >= (50 + FIRST + PITCH) as f64).cloned().collect();
+    assert_eq!(played.labels(), moved(&lower, (0.0, -PITCH as f64)));
+}
+
+/// It stands on the card, not beside the description, so pictures between leave it alone, and it follows no row.
+#[test]
+fn the_line_for_the_item_under_the_mouse_is_the_card_s_and_goes_by_looks() {
+    let played = Played::new();
+    played.stocked(1000.2);
+    let beside = played.labels();
+    let look = Own::at(1000.6, (100, 50)).pointed_at("Lupin Doll", 3);
+    for look in [Own::at(1000.4, (100, 50)).pointed_at("Lupin Doll", 3), Own(look.0.clone())] {
+        played.look(&look);
+    }
+    assert!(played.card().contains("NPC 100"), "{}", played.card());
+    assert_eq!(played.labels(), beside, "nothing of it is drawn on the game");
+    played.since(&look, &Own::at(1000.75, (100, 50)));
+    assert!(played.card().contains("NPC 100"));
+    // Another item is under the mouse: the look that first shows it no longer says the old price
+    played.look(&Own::at(1000.8, (100, 50)).pointed_at("Red Potion", 4));
+    assert!(!played.card().contains("NPC 100"), "{}", played.card());
+}
+
+/// Every row reads as before in each picture, so only that the plugin drew none keeps the labels away.
+#[test]
+fn while_to_sell_is_open_no_label_comes_back_beside_the_rows_between_two_looks() {
+    let played = Played::new();
+    played.stocked(1000.2);
+    let beside = played.labels();
+    let rows: BTreeSet<String> = beside.iter().map(|(.., text)| text.clone()).collect();
+    let open = played.drags(1000.4, "Lupin Doll", 8);
+    let panel = played.labels();
+    assert_eq!(texts_of(&panel), ["Lupin Doll", "NPC 100", "market -"].into());
+    assert!(panel.iter().all(|(x, y, _)| *x == WINDOW.0 as f64 && *y < WINDOW.1 as f64), "all above the window: {panel:?}");
+    // With the window, with one that does not read for a moment, and with the shop moved
+    let pictures = [Own::at(1001.32, (100, 50)).with_the_window(), Own::at(1001.34, (100, 50)), Own::at(1001.36, (130, 60)).with_the_window(), Own::at(1001.38, (100, 50))];
+    for newer in &pictures {
+        played.since(&open, newer);
+        assert_eq!(played.labels(), panel, "at {:?}", newer.0.picture_time);
+    }
+    // The first look without it has the rows' labels again, and nothing of the panel
+    played.look(&Own::at(1001.4, (100, 50)));
+    let after = played.labels();
+    assert_eq!(after.iter().map(|(.., text)| text.clone()).collect::<BTreeSet<_>>(), rows);
+    assert_eq!(after, beside);
+}
+
+#[test]
+fn what_stands_beside_to_sell_goes_with_the_window_s_first_look_and_never_comes_to_another_item() {
+    let played = Played::new();
+    played.stocked(1000.2);
+    let shows = |name: &str| texts_of(&played.labels()).contains(name);
+    let open = played.drags(1000.4, "Lupin Doll", 8);
+    assert!(shows("Lupin Doll"));
+    // Closed in a picture between: the panel follows nothing, so it stands until the next look and no longer
+    played.since(&open, &Own::at(1001.35, (100, 50)));
+    assert!(shows("Lupin Doll"));
+    let closed = Own::at(1001.4, (100, 50));
+    played.step(1001.4, closed.0.clone(), Showing::of_look(&closed.0));
+    assert!(!shows("Lupin Doll") && !shows("market -"), "{:?}", played.labels());
+
+    // A window that opens without a drag that was seen has no item
+    for time in [1001.6, 1001.8] {
+        played.look(&Own::at(time, (100, 50)).with_the_window());
+        assert_eq!(played.labels(), []);
+    }
+    // Another item, and at no moment the name or the price of the one before
+    played.look(&Own::at(2000.0, (100, 50)));
+    let open = played.drags(2000.2, "White Potion", 9);
+    assert_eq!(texts_of(&played.labels()), ["White Potion", "NPC 35", "market -"].into());
+    played.since(&open, &Own::at(2001.15, (100, 50)).with_the_window());
+    assert_eq!(texts_of(&played.labels()), ["White Potion", "NPC 35", "market -"].into());
 }
 
 /// A picture of the status bar's health alone, which was read at that time. It is in plain view when that is the picture's own.

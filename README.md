@@ -341,7 +341,8 @@ Four plugins come with LeafPeek.
 - **Progression Tracker:** counts EXP, mesos and items in sessions you start, pause and end. It counts items from the game's messages,
   and from your inventory when you show it.
 - **Market Analyzer:** records what player shops sell and for how much. Beside a row of another player's shop it shows how far
-  the price is from what the item sold for, green for a good deal and red for a bad one.
+  the price is from what the item sold for, green for a good deal and red for a bad one. In your own shop it also shows what an NPC shop
+  pays you, and while you set a price, what it knows of that item beside the window "To sell".
 - **Party Quester:** in the stages of a party quest that ask for items, shows how many of them you hold and how old that number is.
   At https://leafpeek.app up to 4 players of a party see each other's numbers. It has not been tried in play yet.
 
