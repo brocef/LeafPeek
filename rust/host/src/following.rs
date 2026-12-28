@@ -51,8 +51,14 @@ pub type Moved = (i64, i64);
 enum Found {
     /// It was read, and is this far from where it was in its window.
     At(Moved),
+    /// The picture reads just as the look did, which did not read it either.
+    AsThen,
     /// It was not read, and something shows that it stands where it stood in the look.
     Still,
+    /// Something else was read at its place, by this one row alone, so it can be misread.
+    Replaced,
+    /// The same, and another row speaks for it too.
+    SurelyReplaced,
     /// Nothing shows where it is.
     Unsure,
     /// It is elsewhere, or gone.
@@ -65,6 +71,9 @@ struct Place {
     shown: bool,
     /// The last picture was unsure.
     unsure: bool,
+    /// Something else was read at its place since it was last read itself. That the list stands, or that the place does not read, takes this doubt from
+    /// nobody: only the thing itself does, read once more.
+    replaced: bool,
     /// How far it is from its old place in its window.
     within: Moved,
     /// How far the shapes are moved in all, with the window.
@@ -73,16 +82,20 @@ struct Place {
 
 impl Place {
     /// As the look has it that the shapes are made from.
-    const NEW: Self = Self { shown: true, unsure: false, within: (0, 0), by: (0, 0) };
+    const NEW: Self = Self { shown: true, unsure: false, replaced: false, within: (0, 0), by: (0, 0) };
 
     /// `window`: how far the window has moved since the look. None without one.
     fn follow(&mut self, found: Found, window: Option<Moved>) {
-        let unsure = std::mem::replace(&mut self.unsure, found == Found::Unsure);
+        let unsure = std::mem::replace(&mut self.unsure, matches!(found, Found::Unsure | Found::Replaced));
+        let replaced = self.replaced;
         match found {
-            Found::At(within) => (self.shown, self.within) = (true, within),
+            Found::At(within) => (self.shown, self.within, self.replaced) = (true, within, false),
+            Found::AsThen => (self.shown, self.within) = (!replaced, (0, 0)),
             // Where the look had it, also when it was elsewhere meanwhile. A hidden one comes back only once it is read again
-            Found::Still => self.within = (0, 0),
-            Found::Unsure => self.shown &= !unsure,
+            Found::Still => (self.shown, self.within) = (self.shown && !replaced, (0, 0)),
+            Found::Replaced => (self.shown, self.replaced) = (self.shown && !unsure && !replaced, true),
+            Found::SurelyReplaced => (self.shown, self.replaced) = (false, true),
+            Found::Unsure => self.shown &= !unsure && !replaced,
             Found::Elsewhere => self.shown = false,
         }
         if let Some((right, down)) = window {
@@ -112,6 +125,8 @@ struct Described {
     read_at: f64,
     area: ReadArea,
     description: Description,
+    /// The shop of the same look, if that showed one: its window and rows, and how far it was scrolled.
+    beside: Option<(ReadArea, Vec<Option<PlayerShopRow>>, Option<i64>)>,
     place: Place,
 }
 
@@ -154,14 +169,16 @@ impl Following {
         let Some(picture) = showing.picture_time.filter(|picture| self.compared != Some(*picture)) else { return };
         self.compared = Some(picture);
         let read = |name| read_in(&showing.values, &showing.looked, name, picture, showing.look);
+        let mut shop = None;
         if let Ok(found) = read("player_shop") {
             let now = found.and_then(shop_of).map(|(_, shop, area)| (shop, area));
+            shop = now;
             // The picture that a shape was made from says nothing new of it
             self.shops.iter_mut().filter(|was| was.read_at < picture).for_each(|was| was.follow(now));
         }
         if let Ok(found) = read("descriptions") {
             let now = found.and_then(description_of).map(|(_, description, area)| (description, area));
-            self.described.iter_mut().filter(|was| was.read_at < picture).for_each(|was| was.follow(now));
+            self.described.iter_mut().filter(|was| was.read_at < picture).for_each(|was| was.follow(now, shop));
         }
         // What the last look still has is kept however old it is: pictures can come slowly, or without a panel in them
         let current = |name: &str| look.values.get(name).filter(|accepted| accepted.visible).map(|accepted| accepted.read_at);
@@ -183,7 +200,8 @@ impl Following {
         if let Some((read_at, description, area)) = read("descriptions").and_then(description_of)
             && self.described.iter().all(|one| one.read_at < read_at)
         {
-            self.described.push(Described { read_at, area: area.clone(), description: description.clone(), place: Place::NEW });
+            let beside = self.shops.iter().find(|shop| shop.read_at == read_at).map(|shop| (shop.area.clone(), shop.known.clone(), shop.shop.scroll_position));
+            self.described.push(Described { read_at, area: area.clone(), description: description.clone(), beside, place: Place::NEW });
         }
     }
 
@@ -293,7 +311,16 @@ impl Shop {
                 *its = row(&before.known, at).filter(|_| Beside::of(at, &before.shop, &before.known, shop).still()).cloned();
             }
         }
-        Self { read_at, area: area.clone(), places: vec![Place::NEW; shop.rows.len()], known, shop: shop.clone(), left: false, later: 0 }
+        let mut places = vec![Place::NEW; shop.rows.len()];
+        if let Some(before) = before.filter(|before| !before.another(shop)) {
+            // A plugin can draw a label beside a row that this look did not read, by what it remembers of the looks. It does not know what the pictures between
+            // them read there
+            for (at, place) in places.iter_mut().enumerate().filter(|(at, _)| row(&shop.rows, *at).is_none()) {
+                let replaced = before.places.get(at).is_some_and(|was| was.replaced) && !Beside::of(at, &before.shop, &before.known, shop).moved();
+                (place.shown, place.replaced) = (!replaced, replaced);
+            }
+        }
+        Self { read_at, area: area.clone(), places, known, shop: shop.clone(), left: false, later: 0 }
     }
 
     /// Whether this is surely another shop.
@@ -336,7 +363,7 @@ impl Shop {
     /// Where the row is now that stood at this place.
     fn find(&self, at: usize, now: &PlayerShop) -> Found {
         if self.reads_as_then(now) {
-            return Found::At((0, 0));
+            return if row(&now.rows, at).is_some() { Found::At((0, 0)) } else { Found::AsThen };
         }
         let beside = Beside::of(at, &self.shop, &self.known, now);
         let there = row(&now.rows, at);
@@ -373,9 +400,10 @@ impl Shop {
             return Found::Elsewhere;
         }
         match there {
-            Some(_) if beside.others > 0 => Found::Elsewhere,
+            Some(_) if beside.others > 0 => Found::SurelyReplaced,
+            Some(_) => Found::Replaced,
             None if beside.still() => Found::Still,
-            _ => Found::Unsure,
+            None => Found::Unsure,
         }
     }
 
@@ -401,11 +429,28 @@ impl Shop {
 }
 
 impl Described {
-    fn follow(&mut self, now: Option<(&Description, &ReadArea)>) {
+    /// `shop`: the player's shop that the same picture shows.
+    fn follow(&mut self, now: Option<(&Description, &ReadArea)>, shop: Option<(&PlayerShop, &ReadArea)>) {
         let Some((now, area)) = now else { return self.place.follow(Found::Unsure, None) };
         let window = window_moved(&self.area, area);
-        let found = if window.is_some() { self.find(now) } else { Found::Elsewhere };
+        let mut found = if window.is_some() { self.find(now) } else { Found::Elsewhere };
+        if let (Found::At(within), Some(window)) = (found, window)
+            && self.can_be_of_another_row((window.0 + within.0, window.1 + within.1), shop)
+        {
+            found = Found::Elsewhere;
+        }
         self.place.follow(found, window);
+    }
+
+    /// Whether the mouse can have come to another row, whose piece reads just the same but has another price: the box, which moved so far, moved against the
+    /// shop's window, or the list moved under it, and the shop has such a row. Where the shop does not read now, its window counts as unmoved.
+    fn can_be_of_another_row(&self, moved: Moved, shop: Option<(&PlayerShop, &ReadArea)>) -> bool {
+        let Some((area, rows, scrolled)) = &self.beside else { return false };
+        let with_the_window = moved == shop.map_or((0, 0), |(_, now)| (now.x - area.x, now.y - area.y));
+        let list_moved = scrolled.zip(shop.and_then(|(shop, _)| shop.scroll_position)).is_some_and(|(was, now)| was != now);
+        let mut prices = read(rows).filter(|(_, row)| row.name == self.description.name).map(|(_, row)| (row.price, row.per_bundle));
+        let first = prices.next();
+        (!with_the_window || list_moved) && prices.any(|other| Some(other) != first)
     }
 
     fn find(&self, now: &Description) -> Found {

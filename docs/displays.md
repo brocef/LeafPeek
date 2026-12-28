@@ -135,7 +135,7 @@ its `started` setting, `settings`, `own_page`, `groups`, `explains`, and what th
   `level`, `exp`, `exp_percent`, `hp`, `hp_max`, `mp`, `mp_max`, `character_name`, `character_name_folded` (the name with
   every capital I written as l, read even where `character_name` is not), `job`, `map` (the map's name, from the minimap), `channel` (the channel, a whole number; absent whenever it could have changed, until the player opens the game's window "Change Channel"; its age says when it was last read there or at login, and does not make it old; an older host does not send it) and `server` (the world chosen at login, `Windia` or `Zenith`, whose age is always the time since then and does not make it old; an older host does not send it). `value` is a number or a text, the last
   one LeafPeek accepted. `age` is `null` when it was accepted from the newest picture, and otherwise how many whole seconds
-  ago it was last accepted, counted on the host's clock. Show a value with an age as an old one: it may even be the character's
+  ago it was last accepted, counted on the host's clock. It can change with each picture, also to `null` and back, so a display takes it from the newest view each time. Show a value with an age as an old one: it may even be the character's
   before this one. A value not read since this character's play began is left out, and before any picture `values` is
   `{}`. `level` is also left out while LeafPeek counts the EXP without knowing the level, so `exp` and `exp_percent` can be
   there without it. When pictures stop, ages stay `null` until LeafPeek knows it: up to 3 seconds when they come from a browser, and
