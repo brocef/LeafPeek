@@ -93,6 +93,7 @@ vcpkg = "Brought by rusqlite: finds an installed SQLite on Windows while buildin
 "server/Cargo.toml" = "Names tungstenite for the overlay's connection with a page"
 "server/src/page_link.rs" = "The overlay's connection with a page in the browser on this computer: listens on 127.0.0.1 alone"
 "server/src/page_link/handshake.rs" = "Reads what a browser asks for before that connection stands"
+"server/src/page_link/tests.rs" = "A test of that connection from inside: a page of its own at 127.0.0.1"
 "server/src/page_link/wire.rs" = "Reads and writes that connection"
 "leafpeek/src/pages.rs" = "Names the kind of address that --network lets in; the connections are server/src/quiet_server.rs's"
 "leafpeek/src/share.rs" = "Names the kind of address that --network lets in; the connections are server/src/quiet_server.rs's"

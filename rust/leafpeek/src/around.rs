@@ -12,8 +12,8 @@ use host::data_folder::{chosen, from_home};
 use host::given::{Clock, Pause};
 use host::held::{Problem, Shelf};
 use host::settings::{self, Value};
-use server::item_icons::Web;
 use server::quiet_server::Ports;
+use system::web::Web;
 use system::{Opener, Platform, Processes, StopRequests, System};
 use telling::logs::Moment;
 

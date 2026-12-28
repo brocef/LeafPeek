@@ -80,14 +80,14 @@ pub fn answers(run: &Value, load: &mut Load) -> Result<Vec<Value>, String> {
     let wrong = || "the run has another form than Rust knows".to_owned();
     let said: Arc<Mutex<Vec<Value>>> = Arc::default();
     let lines = said.clone();
-    let log = Log::to(move |level, line| {
+    let log = Log::with_parts(move |level, part, line| {
         let level = match level {
             Level::Debug => return,
             Level::Info => "info",
             Level::Warning => "warning",
             Level::Error => "error",
         };
-        lines.lock().unwrap_or_else(PoisonError::into_inner).push(json!([level, line]));
+        lines.lock().unwrap_or_else(PoisonError::into_inner).push(json!([level, part, line]));
     });
     let around = Around { log, ..around() };
     let files = around.files.clone();

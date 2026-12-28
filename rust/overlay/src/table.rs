@@ -19,7 +19,7 @@ const TABLE_ROWS: usize = 8;
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TableRow {
     cells: Vec<Cell>,
-    /// Whether these are the titles, which are never cut to a cell's room and have no buttons.
+    /// Whether these are the titles, which have no buttons.
     titles: bool,
     /// The id of a row that can be clicked: it is one button.
     id: Option<String>,

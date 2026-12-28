@@ -6,6 +6,7 @@ import copy
 import json
 import random
 from collections.abc import Iterator
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -403,6 +404,58 @@ def messages() -> Iterator[Case]:
         "areas": {"level_and_exp": [1, -2, 30, 40, "", 2, 1, 1], "a": [0, 0, 5, 6, "covered"]}, "unread": unread})
 
 
+def at_bounds() -> Iterator[Case]:
+    """Texts exactly as long as they may be and one letter longer, and numbers beside where they stop being taken."""
+    def panel(name: str, part: dict[str, Any]) -> Case:
+        return "check_panel", name, {"panel": [part]}
+
+    def shown(name: str, part: dict[str, Any]) -> Case:
+        return "read", name, {"plugin": {"panel": [part]}, "chosen": {}}
+
+    for length in (40, 41):
+        text = "x" * length
+        yield panel(f"a button of {length} letters", {"type": "row", "pieces": [{"button": {"id": "b", "text": text}}]})
+        yield panel(f"an input's button of {length} letters", {"type": "input", "id": "i", "button": text})
+        yield panel(f"a range of {length} letters", {"type": "chart", "series": [], "ranges": [{"text": text, "seconds": 60}]})
+    for length in (500, 501):
+        text = "x" * length
+        yield panel(f"a title of {length} letters", {"type": "table", "columns": [text], "rows": []})
+        yield "check_shape", f"a label of {length} letters", {"shape": {"shape": "label", "x": 0, "y": 0, "text": text}}
+        yield "check_shape", f"today's text of {length} letters", {"shape": {"shape": "text", "x": 0, "y": 0, "text": text, "colour": "#ffffff"}}
+        for name, of in (("word", [text, "b", "c"]), ("fact's name", ["a", "b", "c", {text: 1}]), ("fact", ["a", "b", "c", {"d": text}])):
+            yield "check_explains", f"a {name} of {length} letters", {"given": [{"at": 0, "of": [of]}], "parts": 1}
+    for number in (-0.02, 0.0, 0.02, 0.98, 1.0, 1.02):
+        for name, part in (("price", {"type": "stat", "label": "l", "value": {"price": number}}), ("low price", {"type": "stat", "label": "l", "value": {"price_range": [number, 1.0]}}),
+                           ("fraction", {"type": "progress", "label": "l", "fraction": number})):
+            yield panel(f"the {name} {number}", part)
+            yield shown(f"the {name} {number}", part)
+    for number in (-0.02, 0, 0.02):
+        yield "read", f"the size {number}", {"plugin": {"shapes": [{"shape": "label", "x": 0, "y": 0, "text": "x", "size": number}]}, "chosen": {}}
+        yield shown(f"a range of {number} seconds", {"type": "chart", "series": [], "ranges": [{"text": "x", "seconds": number}]})
+    for number in (-1, 0, 3, 4):
+        yield shown(f"{number} decimals", {"type": "stat", "label": "l", "value": {"number": 1.23456, "decimals": number}})
+        yield shown(f"the strength {number}", {"type": "stat", "label": "l", "value": {"text": "x", "strength": number}})
+    for total, offset in ((BIGGEST, 0), (BIGGEST + 1, 0), (BIGGEST, BIGGEST), (BIGGEST, BIGGEST + 1), (-1, 0), (0, -1), (0, 0), (1, 1)):
+        yield shown(f"the page at {offset} of {total}", {"type": "table", "columns": ["A"], "rows": [], "id": "t", "total": total, "offset": offset})
+    for depth in (3, 4):
+        part: dict[str, Any] = {"type": "notice", "text": "x"}
+        for _ in range(depth):
+            part = {"type": "section", "title": "s", "parts": [part]}
+        for name in ("web_panel", "overview"):
+            yield "read", f"sections {depth} deep in {name}", {"plugin": {name: [part]}, "chosen": {}}
+    yield "plugin", "a row with a mark alone", {"messages": [HELLO, STATE], "draw": [make("Row", parts=["a"], mark="up")]}
+    for number in (0.0001, 0.00012, 0.00001, 0.000099, 1e15, 1.5e15, 1e16, 1.5e16, 1e17, 1e22, -1e16):  # where Python begins to write an exponent
+        yield "message", f"the number {number}", {"kind": "handed", "data": number}
+    for month in range(1, 13):  # around the ends of the months, and of February in years of each kind
+        first = datetime(2025, month, 1, tzinfo=timezone.utc)
+        for time in (first - timedelta(seconds=1), first):
+            yield "times", str(time.date()), {"time": int(time.timestamp()), "ahead": 900}
+    for year in (1600, 1900, 2000, 2004, 2100, 2400):
+        for days in (-1, 0):
+            time = datetime(year, 3, 1, tzinfo=timezone.utc) + timedelta(days=days)
+            yield "times", str(time.date()), {"time": int((time - datetime(1970, 1, 1, tzinfo=timezone.utc)).total_seconds()), "ahead": 900}
+
+
 def cases() -> Iterator[Case]:
     yield from of_messages()
     for case in shared("display")["cases"]:
@@ -413,6 +466,7 @@ def cases() -> Iterator[Case]:
     yield from kit_cases()
     yield from values()
     yield from messages()
+    yield from at_bounds()
 
 
 # -------------------------------------------------------------------------------------------------------------------------------------- the random ones

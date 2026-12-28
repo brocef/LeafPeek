@@ -18,6 +18,7 @@ use yaml::{Data, Id, Item};
 
 use super::settings::{Shaky, texts, truth};
 use super::{locked, text};
+use crate::json_book::same_here;
 
 /// Stands in the books for what Python itself says, whose words differ between its versions.
 const PYTHONS_WORDS: &str = "{Python's words}";
@@ -31,7 +32,7 @@ fn same(python: &Json, rust: &Json) -> bool {
     match (python, rust) {
         (Json::Text(python), Json::Text(rust)) => match python.split_once(PYTHONS_WORDS) {
             Some((before, after)) => rust.strip_prefix(before).is_some_and(|rest| rest.ends_with(after)),
-            None => python == rust,
+            None => python == rust || same_here(python, rust),
         },
         (Json::List(python), Json::List(rust)) => python.len() == rust.len() && python.iter().zip(rust).all(|(python, rust)| same(python, rust)),
         (Json::Object(python), Json::Object(rust)) => {
