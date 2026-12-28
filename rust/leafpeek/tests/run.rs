@@ -103,10 +103,12 @@ fn in_development_mode_a_report_is_saved() {
     let run = run(&folder.0, &["LEAFPEEK_DEVELOPMENT=1", "run", "--port", "0"]);
     run.lines.recv_timeout(PATIENCE).unwrap();
     let port = port_of(&run.lines.recv_timeout(PATIENCE).unwrap());
+    // Empty until the plugin's program has started and sent its first panel
     let panel = |port| {
         let view = view(port);
-        let plugins = view.get("plugins").and_then(Json::list).unwrap();
-        plugins.iter().find(|plugin| plugin.get("name").and_then(Json::text) == Some("development")).and_then(|plugin| plugin.get("panel")).map(Json::written).unwrap()
+        let plugins = view.get("plugins").and_then(Json::list).unwrap_or_default();
+        let own = plugins.iter().find(|plugin| plugin.get("name").and_then(Json::text) == Some("development"));
+        own.and_then(|plugin| plugin.get("panel")).map(Json::written).unwrap_or_default()
     };
     for button in ["Report", "Hover not counted"] {
         when(button, || panel(port).contains(&format!("\"{button}\"")).then_some(()));
