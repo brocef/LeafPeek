@@ -102,8 +102,8 @@ See "Tools". `tools/reader-packages.json`, `reader-licences/` and `program-parts
 | `test.py` | **Done:** `cargo dev test` |
 | `leafpeek.look.build` | **Done:** `cargo dev look`, with `--check` |
 | `build_program.py` | `cargo dev build-program`. Belongs to `release-build` |
-| `build_reader.py`, `rust_reader.py` | `cargo dev build-reader`. Belongs to `release-build`. The site's scripts and `web/local-app` then call it |
-| `wasm_archive.py` | A Node script of about 70 lines, since web work needs Node anyway and it cannot be a program that cargo builds first. With `build-reader` |
+| `build_reader.py`, `rust_reader.py` | **Done for the reader in Rust:** `node tools/build-reader.mjs`, with the same bytes. It is Node and not `cargo dev`, since Node has checksums and regular expressions built in, and the site's scripts can call it without building `leafpeek-dev` first. Licences and the search for this computer's names are `tools/program-parts.mjs`, for the successor of `build_program.py` too. The site's scripts still call `build_reader.py` |
+| `wasm_archive.py` | **Done:** `tools/wasm-archive.mjs`, which `rust/.cargo/config.toml` names now |
 | `reader_page.py` | `cargo dev reader-page`, which gives the built page out with the server of `rust/server/` |
 | `learn_pictures.py` | `cargo dev learn-pictures`. **Before the switch, or before the next patch of the game** |
 | `cut_pointer_hand.py` | `cargo dev cut-pointer-hand`, when the game draws its pointer otherwise. Until then the tag |
