@@ -445,7 +445,7 @@ impl Host {
     /// Handles the messages that still wait, so that a setting clicked just before is kept. Then the plugins have 2 seconds to save, and changes that
     /// waited for a held file get their last try. Waits at most `STOP_WAIT` seconds for the host's own thread to finish its step.
     pub fn stop(&self) {
-        self.stop_all_but_the_log(false);
+        self.stop_all_but_the_log(&|| false);
         self.close_log();
     }
 
@@ -457,9 +457,10 @@ impl Host {
     /// `stop` for a program that still writes recordings then, which can fail and must be able to say so in the log: it calls `close_log` after them.
     ///
     /// `soon`: the system ends the program in about 5 seconds, as after its window on Windows was closed. Then nothing is waited for as long, and what the player
-    /// chose is written before the plugins save, which can take all the time that is left.
-    pub fn stop_all_but_the_log(&self, soon: bool) {
-        let (stop_wait, report_wait) = if soon { SOON } else { (STOP_WAIT, REPORT_WAIT) };
+    /// chose is written before the plugins save, which can take all the time that is left. It is asked before each step, since that can come while LeafPeek stops already.
+    pub fn stop_all_but_the_log(&self, soon: &dyn Fn() -> bool) {
+        let waits = || if soon() { SOON } else { (STOP_WAIT, REPORT_WAIT) };
+        let stop_wait = waits().0;
         if let Some(icons) = &self.icons {
             icons.close();
         }
@@ -474,18 +475,19 @@ impl Host {
             // A step is stuck, on a plugin that cannot be written to, say: the messages are left to it
             self.say(Level::Warning, format!("the host's own thread was still busy {stop_wait} seconds after it was asked to stop; stopping anyway"));
         }
-        if settled && soon {
+        if settled && soon() {
             self.finish_settings();
         }
         if let Some(collector) = &self.collector {
             collector.close();
-            collector.join(report_wait);
+            collector.join(waits().1);
         }
         self.plugins.close();
         if settled {
             self.finish_settings(); // after the plugins, which must have saved by then
         }
         let done = || self.say(Level::Info, "LeafPeek shut down");
+        let soon = soon();
         if soon {
             done(); // the engine may wait for pictures that are being written, and a program that is ended meanwhile says nothing
         }

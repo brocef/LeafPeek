@@ -235,13 +235,10 @@ fn the_app_follows_a_share_that_is_stopped_and_started_again() {
     read(page, 72);
     told.push(line(&app));
     assert!(told[0].starts_with("The shared pictures come from a browser on a Mac"), "{told:?}");
-    assert_eq!(
-        told[1..],
-        [
-            format!("Reading the share at {address}: nothing answers on that port. Is leafpeek browser-share running?\n"),
-            format!("Reading the share at {address}: it answers again.\n")
-        ]
-    );
+    // The share can stop while it holds a question of the app's, and the app then says that instead
+    let stopped = ["nothing answers on that port. Is leafpeek browser-share running?", "the share closed the connection without answering: it was stopped."];
+    assert!(stopped.iter().any(|why| told[1] == format!("Reading the share at {address}: {why}\n")), "{told:?}");
+    assert_eq!(told[2..], [format!("Reading the share at {address}: it answers again.\n")]);
     stop(share);
     stop(app);
 }

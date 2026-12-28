@@ -41,6 +41,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -732,6 +733,12 @@ def _write(path: Path, text: str) -> None:
     path.write_bytes(text.encode("latin-1"))
 
 
+def called(package: str) -> str:
+    """The name under which the workspace lists the package in this folder: `leafpeek-windows` for windows, whose own name is that of another package."""
+    listed = tomllib.loads(_read(ROOT / "rust" / "Cargo.toml"))["workspace"]["dependencies"]
+    return next(name for name, told in listed.items() if isinstance(told, dict) and told.get("path") == package)
+
+
 def copied(folder: Path, packages: tuple[str, ...]) -> Path:
     """The Rust packages and what they are built from, in `folder`, with the lints that deny turned off."""
     shutil.copytree(ROOT / "rust", folder / "rust", ignore=lambda at, names: {"target", "books"} & set(names) if Path(at) == ROOT / "rust" else ())
@@ -748,10 +755,10 @@ def copied(folder: Path, packages: tuple[str, ...]) -> Path:
     text = _read(main).replace("\r\n", "\n")
     if MAIN not in text:
         raise Failed(f"{main.name} of leafpeek-dev has another beginning of `main` than this tool knows")
-    switched = "".join(f"    ::{package}::faults::switch_on(on);\n" for package in packages)
+    switched = "".join(f"    ::{called(package).replace('-', '_')}::faults::switch_on(on);\n" for package in packages)
     _write(main, text.replace(MAIN, MAIN + SWITCH + switched) + BOUNDED)
     dev = rust / "dev" / "Cargo.toml"
-    names = "".join(f"{package}.workspace = true\n" for package in packages if not re.search(rf"^{package}\b", _read(dev), re.MULTILINE))
+    names = "".join(f"{name}.workspace = true\n" for name in map(called, packages) if not re.search(rf"^{name}\b", _read(dev), re.MULTILINE))
     _write(dev, _read(dev).replace("[dependencies]\n", "[dependencies]\n" + names, 1))
     return rust
 

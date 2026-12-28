@@ -98,4 +98,17 @@ Times in seconds, the middle one of five starts with the real rows. Other work r
 | A row of its page opens, or its table turns | 0.013 to 0.017 | 0.005 |
 | Ending | 0.59 | 0.13 |
 
-**Still open:** all of this on Windows. New checks of equipment were not made by 0.4 in either trial; those that 0.3 made stayed as they were.
+### On Windows
+
+Tried on 28 December 2026 with a copy of the folder of the owner's Windows computer, without its recordings and other large folders of pictures: 1,138 visits, 9,032 listings, 25 sales, 263 checks,
+471 slots, 4 ended sessions and one that was not ended. Both ran as `leafpeek host-process` with their plugins and got the same made-up picture. So the overlay's window, the page of `run`,
+`recording`, `items`, `price` and the folder of `browser-app` were not tried here. 0.3 was the frozen Python in this repository, which differs from v0.3.0 only in the page's bundle and in the check of the rules.
+
+| Tried | Result |
+|---|---|
+| Both open the copy | 1,061 values: all equal |
+| The Market Analyzer's page: 450 clicks, turned pages and searches | All equal (250,000 values, most of them compared many times). The right end of a chart is the time at which it was drawn, and was up to 0.4 s apart |
+| 0.4, 0.3, 0.4, 0.3 in turn on one folder, each with a session and two changed settings | After each turn no row, session or file was gone, but for `current.json` of a session that was ended. No warning in the log. New from 0.4: `running.lock`, and `party_quester.yaml`, which the folder had not had yet |
+| Both on copies of that folder after the four turns | 801 values, and 150 more actions: all equal |
+
+**Still open:** new checks of equipment on both systems. New checks of equipment were not made by 0.4 in either trial; those that 0.3 made stayed as they were.

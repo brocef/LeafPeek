@@ -2,6 +2,9 @@
 
 Where each test function of this part is covered. "Both" is `tests/test_rust_reader_in_browser.py`: Python's reader and Rust's do the same steps by the same made-up clock, in Chromium and in Firefox, and every view, answer, line of the console and file is compared. "The book" is `rust/books/host-loop.jsonl`, with its visits of a page. "With Rust's files" means that the Python test itself runs again, given the files of the reader in Rust.
 
+On Windows `tests/test_rust_reader_in_browser.py` and `tests/test_rust_reader_after_a_fault.py` are not run (28 December 2026). The reader is the same `.wasm` file on every system, both passed on the Mac, and building it would need
+clang and packages that the Windows computer has no other use for.
+
 ## tests/test_in_browser.py
 
 | Test | Where |
