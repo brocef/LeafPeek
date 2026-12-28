@@ -5,6 +5,7 @@ pub mod json;
 mod letters;
 mod numbers;
 pub mod pattern;
+pub mod random;
 pub mod sha256;
 mod sums;
 mod unicode;

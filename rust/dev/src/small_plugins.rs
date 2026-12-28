@@ -53,7 +53,7 @@ fn changed(before: &Json, change: &Json) -> Result<Json, String> {
 
 /// With numbers as the book has them: a fraction that is whole is a whole number, and one with more than 15 digits stands by its bits. `bits`: every
 /// fraction stands by its bits, as in what a checksum is made of.
-fn plain(value: &Json, bits: bool) -> Json {
+pub fn plain(value: &Json, bits: bool) -> Json {
     match value {
         Json::Fraction(number) if number.fract() == 0.0 && number.abs() < 1e15 => Json::Whole(*number as i64),
         Json::Fraction(number) if bits => Object::new().with("f64", format!("{:016x}", number.to_bits())).into(),

@@ -30,7 +30,7 @@
   "web/library/src/pages/Now.tsx": "efaaab1324b2969832cceaa0b8316329ffae859e43209900872af794c174e9b9",
   "web/library/src/pages/Overview.tsx": "1dc4586d22392539f4f46933ded3f5ca714d4eb941e76dba206dd599f54198d9",
   "web/library/src/pages/OwnPage.tsx": "71867ac5d79e95be5386309649b0981c6da1bde31f729593ad8a80fb02253188",
-  "web/library/src/pages/PluginPage.tsx": "b88e6cb519461e8fb846f02287eaa698e3ca8e0d29af9ca710dd1a7d1530f2c7",
+  "web/library/src/pages/PluginPage.tsx": "87f2655e67f425d87e05e689508e227bac064a10cd3bef7b74f3f2df6857f70a",
   "web/library/src/pages/Settings.tsx": "c584ad90b914311fc77c54f7ed83cbfa6efff9b11a17eec21a2736a4bcdaf2f2",
   "web/library/src/pages/ShutDown.tsx": "e4134bd35d27885936c6b9c5a4944a3da388de6189b1ae40e989b3ecfdc1782b",
   "web/library/src/pages/Sidebar.tsx": "53c0357efa7af5a1a31843eee75513d09c21ceb1a365c469bae4e7c15152f010",
@@ -38,7 +38,7 @@
   "web/library/src/pages/StatusBar.tsx": "1c22f1841c8e33d5a93e10fc66e2ce556496ddc98bf1c5ce1238550fd2244b65",
   "web/library/src/pages/Switch.tsx": "dbe6d20357225ca55e3d7c68e6366271c5bea2450aff4007e6f48bec777ab19b",
   "web/library/src/pages/allowed.ts": "f6a749adfe0fdf2168598d5e72c974918f7303e938353cbcd714a3ed99bb10fc",
-  "web/library/src/pages/layout.ts": "56072b79ca4c6ea04000615b9a56976704cfddbfc6677d05a0486ffa86662535",
+  "web/library/src/pages/layout.ts": "01e32c619b33ae87fe1eb4f0b8b856d94abd0864d20e584f145eb2b3f645c9a1",
   "web/library/src/pages/navigation.tsx": "7bb2fe3769a138c6272ad336cf9bcbff329ec1d7d45b64cd52be00ad81d5d2ec",
   "web/library/src/pages/routes.ts": "e619027ca1eb67b73144e95fd4f75f6db48bb473c1ce467da6c7ec607b22463f",
   "web/library/src/pages/send.ts": "5ca8368bf2a369a607f1a5303330ffdca39aa63557215157a99868a140478cef",
@@ -51,7 +51,7 @@
   "web/library/src/parts/ItemIcon.tsx": "4f19e06bea5e1f650e85ed8b096e82c1b60f406b055f1297c689f99c7908c2c6",
   "web/library/src/parts/Notice.tsx": "661fa6f38fc8884e0c94d300f344de918130e8c6d66721a099f51739aa986bf0",
   "web/library/src/parts/Pairs.tsx": "f4fb2ba842e059a64d1640d83dc5352720212999bc92bde46739e24bdd3e4f62",
-  "web/library/src/parts/Parts.tsx": "919154b6b2477dcadf5f1c5438cef1639cccfeb3a920bdec4a053892836c5b3b",
+  "web/library/src/parts/Parts.tsx": "b5b032363861f1a7a2ca7f85e84ca730896b05f31ea7a59cc91d4d02be219799",
   "web/library/src/parts/Progress.tsx": "8329e8b8d298c7fa5eb71452a5d2377ffec13caf9208f0d100fdc352793f8eae",
   "web/library/src/parts/Row.tsx": "e8f12f1ca9db6ec4c75ccabdfa66d005b164f4a62e256f44e07145b167f8a2a2",
   "web/library/src/parts/Section.tsx": "d38712047a08ecbe2801ba475a03220a36c58009f33bf73a91802f7005a8a2e4",
@@ -64,6 +64,7 @@
   "web/library/src/parts/chart-names.ts": "00ad5cfe0cc05760d8f97aab9bcd51c39627a9dfdf939bb190513987e4ebc4c6",
   "web/library/src/parts/context.tsx": "7472e1ee1c0911cd58892133fd0dc6d16b3c8fe4fe014456aad80b34755e3024",
   "web/library/src/parts/icons.tsx": "6847ca406ab85650a38f7b7060925905eec8cadc3f17e97d582a41b21db67cdc",
+  "web/library/src/parts/keys.ts": "b87c9e7caaacddf22da5a5b475747ebf7cb19a6c5d2a9322c41528f117da3add",
   "web/library/src/parts/table-order.ts": "f573e11f50dece74c7015383bd18ea3ed92ef80ca8bf4a93dda1136ee32fdff6",
   "web/library/src/parts/tone.ts": "a2177f138d9315c3db64ef4a79ef96350b572d7b05eddce7aaf007806afd8f0c",
   "web/library/src/read/basics.ts": "8cf46a824dbdca110e8164adf350d8b1acd5013b07154f2c72a64687173244e7",
@@ -118,6 +119,7 @@
   "web/library/test/pages/core-declarations.json": "1b296733e1480bf2a2c444613e612c16ebdc6a0c2c4f339ff9a1725519a90e32",
   "web/library/test/pages/every-part.json": "4ce750e7cdfed4cb84a77c5670ce38921767a1b49b531f05069a81dd6aa1d031",
   "web/library/test/pages/fake-connection.ts": "f548d9172d7b3dd8df2dd82fd33dddef85472c6062f9471e12c1cf1e791ecd75",
+  "web/library/test/pages/kept-parts.test.tsx": "6627b9fb80865b51217faf36060d8ffee6c61d129f24051c90d93dea7498736f",
   "web/library/test/pages/keyboard.test.tsx": "c3dae0b1bfe7f0215861f67bd840d7a625ec1f5c54046b95950d9323a918aac1",
   "web/library/test/pages/kill-counter.json": "b37b16ccc32fb8329c07b456e2c455cb92699198278ca12547229ff6d36946ce",
   "web/library/test/pages/layout.test.ts": "f9af81810b0de0c27eb3c9ca604647a2c582d89399ab33e5ef40dcfdc66ec789",
@@ -138,7 +140,7 @@
   "web/library/test/parts/chart.test.tsx": "5f69a8eaff987f423e839a0de5e0a71aa05633af3a322f472c7d04016f27601a",
   "web/library/test/parts/controls.test.tsx": "16e419bb13f557ccaeba7dc9cae22f78bcea138269970f122a3e66e6590d26cd",
   "web/library/test/parts/item-icons.test.tsx": "a0207e7fcc38794b19fd5a67b3f4190b80f342f461ac9559703207601858924f",
-  "web/library/test/parts/parts.test.tsx": "e074f2a03484c1a16554c27b67a19c99c39894f1179deb44223484558770fe2a",
+  "web/library/test/parts/parts.test.tsx": "bb1a22bf90190b7485a70d03d924a8846f9f3f00993535c82cd2a2a7615b26b8",
   "web/library/test/parts/row.test.tsx": "f2ea21d68b17ce54512c334dbdf6919fc2ccf0301a9d072e65a41456acb0bcb8",
   "web/library/test/parts/simple.test.tsx": "1627bd016252d57afc74b7bba19d9a1d1bfbee33fccdcecef01213aca79bea64",
   "web/library/test/parts/table-order.test.ts": "0e1ab563f7eb81b48522b010005b77ba2a9fe8d938b0ec5872e9dd2ebf279644",
@@ -191,9 +193,9 @@
   "web/local-app/vite.config.ts": "d815904651ea36889dc8f94241dd10065bf78a640d8697d6707db43f19e6958d"
  },
  "outputs": {
-  "assets/index-B_ZOlaG9.js": "168ddd54ee694dd98496983330da93ca8afae95df8a64ce8135435e2bef5f1f2",
+  "assets/index-DeZsjMqb.js": "2ccd5ae8da318beeaecf386d3de469409ac9776c820e49f4ab2a8f0e3688c598",
   "assets/index-jmpUmTyz.css": "ac83561425c32de6134f7db3427674e4067bc45b0b0d579013fd49e8d575c6d9",
   "assets/leafpeek-icon-256-qVTl9HQL.png": "36e73beaa44e0679c03b5fb4114f3222e78ef7f8a9175eecd39cfe924ccf23e5",
-  "index.html": "34593872c41b753fbb62fbdb2b518f2407f565d98ab1fe783950ab843774b0eb"
+  "index.html": "dd7ec60a4a3fc0c27b9258a2638d4a7a293872227ea5e48fe93ec489c6bcf43b"
  }
 }

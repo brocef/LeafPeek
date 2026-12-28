@@ -1,7 +1,7 @@
 """Writes Python's answers for the readers of the gain messages, the minimap and names, for Rust to give the same (the Rust epic, item
 2026-12-27-rust-small-readers). It takes its cases from Python's own tests: it runs them and notes what they ask the readers.
 
-    python tools/answers_messages.py write            chooses some cases of every test, and adds those below: rust/books/messages.jsonl
+    python tools/answers_messages.py write            chooses some cases of every test, and adds those below and those of answers_messages_limits.py: rust/books/messages.jsonl
     python tools/answers_messages.py all <file>       every case that the tests ask for, to compare once: a large book, not for the repository
     python tools/answers_messages.py odd <file> [n]   n odd pictures made from numbers, to compare once: likewise
     python tools/answers_messages.py edges <file> [n] the same with pictures on both sides of a limit, found by trying n odd ones: likewise
@@ -630,6 +630,9 @@ def book() -> Iterator[str]:
     yield answers.head("functions")
     for cases in (map(answered, more()), map(answered, whole_pictures()), chosen(asked_by_tests()), map(answered, map(odd, ODD)), map(answered, chosen_edges())):
         yield from (written for *_, written in cases)
+    from answers_messages_limits import limits  # only now: it uses the tests' own drawing, and a test that is loaded already is not listened to
+
+    yield from (answered(one)[2] for one in limits(gain_line))
 
 
 def every(cases: Iterable[Case]) -> Iterator[str]:
