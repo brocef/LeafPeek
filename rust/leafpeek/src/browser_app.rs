@@ -31,9 +31,10 @@ pub fn run(share: &str, around: &Around, server: QuietServer) -> Done {
         learned: Some(folder.join("items")),
         icons: making::icons(around, &logs, folder.join("item-icons")), // the same for everyone, so `leafpeek run` uses them too
         folder: folder.join("browser-app"),
+        development: None,
     };
-    let host = making::host(around, &logs, wants)?;
-    let controls = Controls::new("leafpeek browser-app", page, &host, &logs, around);
+    let (host, _) = making::host(around, &logs, wants)?;
+    let controls = Controls::new("leafpeek browser-app", page, &host, None, &logs, around);
     around.hear_stops(); // before the plugins start: every way of being asked to stop lets them save
     host.start().map_err(Ended)?;
     let running = Running { around, host: host.clone(), controls: controls.clone() };

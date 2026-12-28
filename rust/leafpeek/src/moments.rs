@@ -167,7 +167,7 @@ fn overview(files: &dyn Files, path: &Path, target: &Path) -> Result<(), Problem
         all.push(one);
     }
     let whole = Pixels::by_rows(HEIGHT * COUNT.div_ceil(ACROSS), WIDTH * ACROSS, |row, into| {
-        for (into, one) in into.chunks_exact_mut(WIDTH).zip(all.iter().skip(row / HEIGHT * ACROSS)) {
+        for (into, one) in into.as_chunks_mut::<WIDTH>().0.iter_mut().zip(all.iter().skip(row / HEIGHT * ACROSS)) {
             into.copy_from_slice(one.view().row(row % HEIGHT));
         }
     });

@@ -103,7 +103,7 @@ fn summarise(files: &dyn Files, path: &Path) -> Result<Vec<String>, Problem> {
             // Each attempt of a redone step has its own end, so ends are matched by step and attempt; the last one counts
             let attempt = |entry: &Json| entry.get("attempt").cloned().unwrap_or(Json::Null);
             let id = field(step, "id")?;
-            let end = of("step_end").filter(|end| end.get("id") == Some(id) && attempt(end) == attempt(step)).last();
+            let end = of("step_end").rfind(|end| end.get("id") == Some(id) && attempt(end) == attempt(step));
             let discarded = end.and_then(|end| end.get("discarded")).filter(is_something).is_some();
             lines.push(format!("  {:8.1} s  {}{}", number(step, "t")?, said(id), if discarded { " (discarded)" } else { "" }));
         }
