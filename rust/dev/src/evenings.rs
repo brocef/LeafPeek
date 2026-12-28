@@ -16,16 +16,24 @@ use crate::visits::differences;
 pub const DRAWN: [&str; 6] = ["shapes", "panel", "explains", "web_panel", "overview", "data"];
 
 /// Evenings that Rust answers otherwise, and why that is right.
-const OTHERWISE: [(&str, &str); 2] = [
-    (
-        "test_market_failed_write.py::test_a_visit_that_can_never_be_stored_holds_up_no_other",
-        "a price of 2 to the power of 70, which no reader gives and no whole number of Rust holds: the row counts as one that does not read, so the visit is stored without it",
-    ),
-    (
-        "test_market_sales_by_place.py::test_no_evening_counts_more_of_an_item_than_was_sold[another player's] (115)",
-        "a shop with 8 and 5 rows for sale of two items on its three pages, of which 0.3 says 7 and 4 on the web page (\"seen listed\"): it counts no more alike rows than one picture showed",
-    ),
-];
+const OTHERWISE: [(&str, &str); 1] = [(
+    "test_market_failed_write.py::test_a_visit_that_can_never_be_stored_holds_up_no_other",
+    "a price of 2 to the power of 70, which no reader gives and no whole number of Rust holds: the row counts as one that does not read, so the visit is stored without it",
+)];
+
+/// An evening of which only the notes "seen listed" and "seen sold" on the web page may be otherwise, and only higher: a shop with 8 and 5 rows for sale of two
+/// items on its three pages. Python counted no more alike rows than one picture showed.
+const ALL_PAGES: &str = "test_market_sales_by_place.py::test_no_evening_counts_more_of_an_item_than_was_sold[another player's] (115)";
+
+/// Whether a difference is one of those that `ALL_PAGES` may have.
+fn counts_all_pages(at: &str, why: &str) -> bool {
+    let times = |said: &str, what: &str| match said.trim_matches('"').strip_prefix("seen ")?.strip_prefix(what)?.trim() {
+        "once" => Some(1),
+        many => many.strip_suffix(" times")?.parse::<i64>().ok(),
+    };
+    let higher = |python: &str, rust: &str| ["listed", "sold"].iter().any(|what| times(python, what).zip(times(rust, what)).is_some_and(|(python, rust)| rust > python));
+    at.starts_with("web_panel") && at.ends_with(".note") && why.strip_prefix("Python ").and_then(|why| why.split_once(", Rust ")).is_some_and(|(python, rust)| higher(python, rust))
+}
 
 /// An evening while it is played.
 struct Playing {
@@ -88,7 +96,7 @@ fn with_own_shop(lines: &[String]) -> BTreeSet<usize> {
 }
 
 pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
-    let (mut evenings, mut equal, mut steps) = (0, 0, 0);
+    let (mut evenings, mut equal, mut steps, mut otherwise) = (0, 0, 0, 0);
     // By the part that differs first: how many evenings, and the first of them
     let mut parts: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     let mut playing: Option<Playing> = None;
@@ -112,7 +120,12 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
             continue;
         }
         let Some(one) = &mut playing else { continue }; // the evening differs already: what follows says nothing more
-        let found = one.step(&line, &mut seen).unwrap_or_else(|why| vec![("the step".to_owned(), why)]);
+        let mut found = one.step(&line, &mut seen).unwrap_or_else(|why| vec![("the step".to_owned(), why)]);
+        if one.name == ALL_PAGES {
+            let all = found.len();
+            found.retain(|(at, why)| !counts_all_pages(at, why));
+            otherwise += all - found.len();
+        }
         steps += 1;
         let Some((part, _)) = found.first() else { continue };
         let part = part.split(['.', '[']).next().unwrap_or(part).to_owned();
@@ -131,6 +144,10 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     equal += usize::from(playing.is_some());
     println!("{equal} of {evenings} evenings equal, {steps} steps played");
     if !held {
+        println!("{otherwise} times a figure was otherwise as it should be, in {ALL_PAGES}: \"seen listed\" and \"seen sold\" count the rows on all pages");
+        if !first && otherwise == 0 {
+            return Err("the figures that count the rows on all pages were never seen, so that nothing was compared".to_owned());
+        }
         println!(
             "{} evenings with an own shop played again with what an NPC shop pays: {} drawings with it beside a row, {} with the hovered item's line, {} lines that made room",
             seen.evenings, seen.priced, seen.hovered, seen.moved

@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use files::Disk;
 use folder::{Chance, Folder};
 use leafpeek_market::analyzer::Analyzer;
+use leafpeek_market::page::{Page, Told};
 use leafpeek_market::prices;
 use leafpeek_market::store::{Outside, Store, USUAL_WAIT};
 use plugin::{Around, Runner};
@@ -112,17 +113,35 @@ fn a_shop_seen_by_one_page_has_the_rows_of_it() {
     assert_eq!(seen_after(&[(0, "AAbBCD")]), [('A', 2, 0), ('B', 1, 1), ('C', 1, 0), ('D', 1, 0)]);
 }
 
+/// The page's list of items counts by itself, apart from the item in full that the other tests ask.
+#[test]
+fn the_list_of_items_counts_all_pages_too() {
+    let (_folder, store) = after(&twice(&[(0, "AAAAAA"), (93, "AAAAAA"), (186, "AAAAAA")]));
+    let parts = Page::new(Rc::new(store), Rc::new(|| START)).parts(&Told::default(), -10, 10).unwrap();
+    let written: String = parts.iter().map(|part| Json::from(part.message()).written()).collect();
+    assert!(written.contains("\"seen listed 18 times\""), "{written}");
+}
+
+/// A known limit (docs/design.md, "Seen sold"): what is stored of a place is only what it showed last, so a row that sells during the visit leaves the count
+/// where the places tell of more rows than one picture did.
+#[test]
+fn a_row_that_sells_during_the_visit_is_no_longer_seen_listed_in_a_shop_of_several_pages() {
+    assert_eq!(seen_after(&[(0, "AAAAAA"), (186, "AAAAAA"), (0, "aAAAAA")]), [('A', 11, 1)]);
+    assert_eq!(seen_after(&[(0, "AAAAAA"), (0, "aAAAAA")]), [('A', 6, 1)]); // one page: the picture before the sale counts
+}
+
 /// A known limit (docs/design.md, `ShopSlots`): a page full of the wares of another one, each there once, is taken for that page in a list of another length.
 #[test]
 fn full_pages_of_the_same_different_wares_count_too_few_and_never_too_many() {
-    let ways: [Way; 4] = [
-        &[(0, "ABCDEF"), (93, "ABCDEF"), (186, "ABCDEF")],
-        &[(0, "ABCDEF"), (93, "ABCDEF"), (186, "ABCDEF"), (93, "ABCDEF"), (0, "ABCDEF")],
-        &[(0, "ABCDEF"), (93, "GHIJKL"), (186, "ABCDEF")],
-        &[(0, "ABCDEF"), (93, "ABCDEG"), (186, "ABCDEH")],
+    let ways: [(Way, &str); 4] = [
+        (&[(0, "ABCDEF"), (93, "ABCDEF"), (186, "ABCDEF")], "ABCDEF"),
+        (&[(0, "ABCDEF"), (93, "ABCDEF"), (186, "ABCDEF"), (93, "ABCDEF"), (0, "ABCDEF")], "ABCDEF"),
+        (&[(0, "ABCDEF"), (93, "GHIJKL"), (186, "ABCDEF")], "ABCDEFGHIJKL"),
+        (&[(0, "ABCDEF"), (93, "ABCDEG"), (186, "ABCDEH")], "ABCDEFGH"),
     ];
-    for way in ways {
+    for (way, wares) in ways {
         let counted = seen_after(way);
+        assert_eq!(counted.iter().map(|(letter, ..)| *letter).collect::<String>(), wares, "{way:?}");
         assert!(counted.iter().all(|(_, listed, sold)| (1..=3).contains(listed) && *sold == 0), "{way:?}: {counted:?}");
     }
 }

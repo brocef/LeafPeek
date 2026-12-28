@@ -450,7 +450,8 @@ pub fn checked(store: &Store, name: &str, now: f64, world: Option<&str>) -> Answ
 /// By shop and price for one: when it was first seen, and how many.
 pub type CountedSeen = Ordered<(String, Exact), (f64, i64)>;
 
-/// The most of these rows that one visit saw on all pages of the shop, for each shop and price. Until 0.3 it was the most that one picture showed.
+/// The most of these rows that one visit saw, for each shop and price: on all pages of another player's shop, and in the player's own the most that
+/// one picture showed, as 0.3 counted in every shop.
 fn most_in_a_visit<'a>(rows: impl Iterator<Item = &'a Listing> + Clone, places: &InPlaces) -> CountedSeen {
     let key = |row: &Listing| (row.seller.clone(), Exact(row.each));
     let visits = places.rows(rows.clone(), key);
