@@ -335,8 +335,9 @@ def page(state):
 
 A plugin without one has its panel drawn everywhere. An older LeafPeek ignores the web panel and draws the panel.
 
-A web page keeps what the player typed, opened or sorted only while a part keeps its place in the list, so always give the same parts in the
-same order, and an empty one rather than none.
+A web page keeps what the player typed, opened or sorted while it finds the part again in the next drawing: a field or a table by its id, another part by its buttons' ids or its title, and one
+without any of them by its kind and order. So parts may come and go above a field. Give a field the same id each time, and leave it in its section: one that goes, or moves to another section, is made anew.
+Nothing jumps under the player's mouse if you always give the same parts in the same order, and an empty one rather than none.
 
 **The plugin's card on the Overview.** The web page's Overview has a card for each plugin, which the player looks at for a second while playing. Without more it draws the
 first stat or section of the panel, or else its first three parts. A plugin that knows better what matters gives a third list of parts:
