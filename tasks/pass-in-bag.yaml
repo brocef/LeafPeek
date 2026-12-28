@@ -7,5 +7,7 @@ kind: capture          # recording or capture
 platform: any          # mac, windows or any
 amount: 1              # how many results finish the task
 delay: 5               # seconds counted down before the picture
+shows: [inventory]     # the words of tasks/words.txt that one picture must show together
+besides: "a Pass in the Etc tab, with the mouse off the inventory"  # what the words cannot say
 instructions: |
   Capture the Etc tab with a Pass in it, with the mouse off the inventory.

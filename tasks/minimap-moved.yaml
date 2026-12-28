@@ -7,6 +7,7 @@ work: leafpeek.work/2026-12-15-read-the-minimap-s-height-so-cards-start-below-it
 kind: recording        # recording or capture
 platform: any          # mac, windows or any
 amount: 1              # how many results finish the task
+besides: "the minimap while it is dragged, and with the pointer or a window over it"  # what the words cannot say
 instructions: |
   Open the minimap fully, then press Start Recording.
   1. Try to drag the minimap by its white title bar to the middle of the screen. If it moves, leave it there for 3 seconds and drag it back.

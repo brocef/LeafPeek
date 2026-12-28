@@ -1,6 +1,7 @@
 //! The panel: one task at a time, how far each has got, and what was asked of the host and is not yet answered. Follows the class `Panel` in
 //! `leafpeek/devtools/development/tasks.py`.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -13,11 +14,13 @@ use plugin::{Button, Piece, Row};
 use types::{Json, Object};
 
 use super::menu::{Menu, whole_seconds};
-use super::tasks::{Computer, Kind, Task, read_all, steps};
+use super::tasks::{Answers, Computer, Kind, Task, read_all, steps};
 use crate::events::general;
 
 /// Seconds for which the last answer is shown.
 const SHOWN: f64 = 10.0;
+/// Seconds after which the task files are read again, on the clock of the states.
+const AGAIN: f64 = 10.0;
 /// How long each answer of the host is waited for, on the clock of the states, before the panel gives up: a capture's, a recording's `started`, at least this
 /// long after a recording's longest time its `saved`, and a discard's.
 const CAPTURE_WAIT: f64 = 30.0;
@@ -84,11 +87,13 @@ pub struct Panel {
     counts: BTreeMap<String, usize>,
     /// Each task's newest result, which Discard Last offers.
     last: BTreeMap<String, String>,
-    /// Folders of results without a task file, looked for once.
+    /// Folders of results without a task file.
     leftovers: usize,
     index: usize,
     /// The time of the newest state, on the clock that the buttons use.
     now: f64,
+    /// When the task files were last read; None before the first state.
+    read_at: Option<f64>,
     /// When the capture that is counted down is taken.
     due: Option<f64>,
     recording: Option<Recording>,
@@ -146,25 +151,20 @@ fn about_result(files: &dyn Files, path: &Path) -> String {
 
 impl Panel {
     pub fn new(files: Arc<dyn Files>, folder: &Path, results: Option<PathBuf>, pictures_from: Option<&str>) -> Self {
-        let from = pictures_from.and_then(Computer::of);
-        let missing = !files.is_folder(folder);
-        let (every, problems) = if missing { Default::default() } else { read_all(&*files, folder) };
-        let (tasks, others): (Vec<_>, Vec<_>) = every.into_iter().partition(|task| from.is_none() || task.platform.is_none() || task.platform == from);
-        let hidden = Computer::BOTH.map(|computer| (computer, others.iter().filter(|task| task.platform == Some(computer)).count()));
-        let leftovers = results.as_deref().filter(|_| !missing).and_then(|results| without_task_file(&*files, results, folder).ok());
         let mut panel = Self {
             files,
             folder: folder.to_path_buf(),
             results,
-            from,
-            missing,
-            problems,
-            hidden: hidden.into_iter().filter(|(_, count)| *count > 0).collect(),
+            from: pictures_from.and_then(Computer::of),
+            missing: false,
+            problems: Vec::new(),
+            hidden: Vec::new(),
             counts: BTreeMap::new(),
             last: BTreeMap::new(),
-            leftovers: leftovers.map_or(0, |found| found.len()),
+            leftovers: 0,
             index: 0,
             now: 0.0,
+            read_at: None,
             due: None,
             recording: None,
             given_up: HashSet::new(),
@@ -174,12 +174,53 @@ impl Panel {
             discarding: None,
             menu: Menu::new(),
             asks: Vec::new(),
-            tasks,
+            tasks: Vec::new(),
         };
-        let ids: Vec<String> = panel.tasks.iter().map(|task| task.id.clone()).collect();
-        ids.iter().for_each(|id| panel.recount(id));
-        panel.index = panel.tasks.iter().position(|task| panel.count(task) < task.amount).unwrap_or(0);
+        panel.read_tasks();
         panel
+    }
+
+    /// Reads the task files. The panel stays on its task while that is there, and else goes to the first that is not finished.
+    fn read_tasks(&mut self) {
+        let shown = self.task().map(|task| task.id.clone());
+        self.missing = !self.files.is_folder(&self.folder);
+        let (every, problems) = if self.missing { Default::default() } else { read_all(&*self.files, &self.folder) };
+        let (mut tasks, others): (Vec<_>, Vec<_>) = every.into_iter().partition(|task| self.from.is_none() || task.platform.is_none() || task.platform == self.from);
+        let hidden = Computer::BOTH.map(|computer| (computer, others.iter().filter(|task| task.platform == Some(computer)).count()));
+        // The one that does for most of the others comes first; those that do for equally many stay in the order of their names
+        let every = tasks.clone();
+        tasks.sort_by_cached_key(|task| {
+            let answers: Vec<_> = every.iter().map(|other| task.answers(other)).collect();
+            let surely = answers.iter().filter(|answer| **answer == Answers::Yes).count();
+            Reverse((surely, answers.iter().filter(|answer| matches!(answer, Answers::With(_))).count()))
+        });
+        let leftovers = self.results.as_deref().filter(|_| !self.missing).and_then(|results| without_task_file(&*self.files, results, &self.folder).ok());
+        (self.problems, self.hidden, self.tasks) = (problems, hidden.into_iter().filter(|(_, count)| *count > 0).collect(), tasks);
+        self.leftovers = leftovers.map_or(0, |found| found.len());
+        let ids: Vec<String> = self.tasks.iter().map(|task| task.id.clone()).collect();
+        // Those known are counted when an answer of the host says that something changed
+        self.counts.retain(|id, _| ids.contains(id));
+        self.last.retain(|id, _| ids.contains(id));
+        ids.iter().filter(|id| !self.counts.contains_key(*id)).cloned().collect::<Vec<_>>().iter().for_each(|id| self.recount(id));
+        let same = self.tasks.iter().position(|task| Some(&task.id) == shown.as_ref());
+        self.index = same.or_else(|| self.tasks.iter().position(|task| self.count(task) < task.amount)).unwrap_or(0);
+    }
+
+    /// What one result would do for more than one task: on a task that another one's result answers too, and on that other one where a word more is needed.
+    fn answered_together(&self, task: &Task) -> Vec<Row<Action>> {
+        let words = |word: &str| word.replace('-', " ");
+        let open = |task: &Task| self.count(task) < task.amount;
+        let by = |wanted: fn(&Answers) -> bool| self.tasks.iter().filter(|_| open(task)).map(|other| (other, other.answers(task))).find(|(_, answer)| wanted(answer));
+        let first = by(|answer| *answer == Answers::Yes).or_else(|| by(|answer| matches!(answer, Answers::With(_))));
+        let answered = first.map(|(other, answer)| {
+            let only = if let Answers::With(word) = answer { format!(", if it shows {}", words(&word)) } else { String::new() };
+            format!("A result of \"{}\" answers this too{only}", other.title)
+        });
+        let more = self.tasks.iter().filter(|other| open(other)).filter_map(|other| match task.answers(other) {
+            Answers::With(word) => Some(format!("With {} it answers \"{}\" too", words(&word), other.title)),
+            _ => None,
+        });
+        answered.into_iter().chain(more).map(said).collect()
     }
 
     fn count(&self, task: &Task) -> i64 {
@@ -254,6 +295,7 @@ impl Panel {
         rows.push(said(format!("{}: {done} of {}", task.heading(), task.amount)).tone(if done >= task.amount { "good" } else { "neutral" }));
         // The task's buttons come straight after its heading, before its instructions, so that a card cut short at its foot still shows them
         rows.extend(self.task_row(task, now));
+        rows.extend(self.answered_together(task));
         rows.extend(answer);
         rows.extend(steps(&task.instructions).into_iter().map(said));
         rows
@@ -365,6 +407,12 @@ impl Panel {
     /// red. Called with each new state.
     pub fn tick(&mut self, now: f64) {
         self.now = now;
+        // A clock that went back begins anew
+        let read_at = *self.read_at.get_or_insert(now);
+        if !(read_at..read_at + AGAIN).contains(&now) && !self.busy() && self.capturing.is_empty() {
+            self.read_tasks();
+            self.read_at = Some(now);
+        }
         let (report, report_given_up) = self.menu.tick(now);
         self.asks.extend(report);
         if self.due.is_some_and(|due| now >= due) {
@@ -469,6 +517,144 @@ impl Panel {
         };
         if ends {
             self.recording = None;
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use files::Memory;
+
+    use super::*;
+
+    /// The panel on task files in memory, which the test changes meanwhile.
+    struct Seen {
+        files: Arc<Memory>,
+        panel: Panel,
+    }
+
+    fn task(title: &str, kind: &str, more: &str) -> String {
+        format!("title: {title}\nwork: leafpeek.work/x\nkind: {kind}\n{more}\ninstructions: Do it.\n")
+    }
+
+    fn put(files: &Memory, id: &str, text: &str) {
+        files.write(&Path::new("/tasks").join(format!("{id}.yaml")), text.as_bytes()).unwrap();
+    }
+
+    /// The owner's example. By name it would come last.
+    const EXAMPLE: [(&str, &str, &str, &str); 3] = [
+        ("z-any", "Any item put up", "recording", "shows: [own-shop to-sell]"),
+        ("b-items", "Items in your shop", "capture", "shows: [own-shop]"),
+        ("c-price", "Price window with equipment", "capture", "shows: [own-shop to-sell equipment]"),
+    ];
+
+    impl Seen {
+        fn new(tasks: &[(&str, &str, &str, &str)], from: Option<&str>) -> Self {
+            let files = Arc::new(Memory::new(|| 0.0));
+            files.make_folders(Path::new("/tasks")).unwrap();
+            files.make_folders(Path::new("/results")).unwrap();
+            files.write(Path::new("/tasks/words.txt"), include_bytes!("../../../../tasks/words.txt")).unwrap();
+            for (id, title, kind, more) in tasks {
+                put(&files, id, &task(title, kind, more));
+            }
+            let panel = Panel::new(files.clone(), Path::new("/tasks"), Some("/results".into()), from);
+            Self { files, panel }
+        }
+
+        fn texts(&mut self) -> Vec<String> {
+            let now = self.panel.now;
+            let text = |piece: Piece<Action>| if let Piece::Text(text) = piece { text } else { String::new() };
+            self.panel.rows(now).into_iter().map(|row| row.parts.into_iter().map(text).collect()).collect()
+        }
+
+        /// The titles in the order of Next.
+        fn titles(&mut self) -> Vec<String> {
+            self.panel.tasks.iter().map(|task| task.title.clone()).collect()
+        }
+
+        /// The rows about other tasks on this one.
+        fn about_others(&mut self, id: &str) -> Vec<String> {
+            self.panel.index = self.panel.tasks.iter().position(|task| task.id == id).unwrap();
+            self.texts().into_iter().filter(|text| text.contains("answers")).collect()
+        }
+    }
+
+    #[test]
+    fn the_task_that_answers_most_comes_first_and_each_says_what_one_result_does() {
+        let mut seen = Seen::new(&EXAMPLE, None);
+        assert_eq!(seen.titles(), ["Any item put up", "Price window with equipment", "Items in your shop"]); // the second answers the third too
+        assert_eq!(seen.about_others("z-any"), ["With equipment it answers \"Price window with equipment\" too"]);
+        assert_eq!(seen.about_others("b-items"), ["A result of \"Any item put up\" answers this too"]);
+        assert_eq!(seen.about_others("c-price"), ["A result of \"Any item put up\" answers this too, if it shows equipment"]);
+    }
+
+    #[test]
+    fn no_task_with_more_than_its_words_or_for_another_computer_is_said_to_be_answered() {
+        let more = [
+            ("a-wide", "Wide", "recording", "platform: mac\nshows: [own-shop to-sell]"),
+            ("b-more", "More", "capture", "shows: [own-shop]\nbesides: a Pass in it"),
+            ("c-there", "There", "capture", "platform: windows\nshows: [own-shop]"),
+        ];
+        let mut seen = Seen::new(&more, None);
+        for id in ["a-wide", "b-more", "c-there"] {
+            assert_eq!(seen.about_others(id), Vec::<String>::new(), "{id}");
+        }
+    }
+
+    #[test]
+    fn a_task_that_has_its_results_is_no_longer_said_to_be_answered() {
+        let mut seen = Seen::new(&EXAMPLE, None);
+        for id in ["b-items", "c-price"] {
+            let recording = format!("{{\"type\": \"header\", \"format\": 1, \"notes\": \"task {id}\"}}\n{{\"type\": \"frame\", \"t\": 0.0}}\n");
+            seen.files.make_folders(&Path::new("/results").join(id).join(format!("{id}-1"))).unwrap();
+            seen.files.write(&Path::new("/results").join(id).join(format!("{id}-1/recording.jsonl")), recording.as_bytes()).unwrap();
+            seen.panel.recount(id);
+        }
+        assert_eq!(seen.about_others("z-any"), Vec::<String>::new());
+        assert_eq!(seen.about_others("b-items"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn task_files_that_go_and_come_are_seen_within_ten_seconds_and_the_panel_stays_on_its_task() {
+        let mut seen = Seen::new(&EXAMPLE, None);
+        seen.panel.tick(100.0);
+        seen.panel.act(Action::Next);
+        seen.files.remove(Path::new("/tasks/b-items.yaml")).unwrap();
+        put(&seen.files, "a-new", &task("New", "capture", ""));
+        seen.panel.tick(109.9);
+        assert_eq!(seen.titles().len(), 3);
+        assert!(seen.titles().contains(&"Items in your shop".to_owned()));
+        seen.panel.tick(110.0);
+        assert_eq!(seen.titles(), ["Any item put up", "New", "Price window with equipment"]); // now each of the last two answers none
+        assert_eq!(seen.panel.task().unwrap().id, "c-price");
+        // Its own file goes: the panel is on the first that is not finished. None answers another any more, so that their names order them
+        seen.files.remove(Path::new("/tasks/c-price.yaml")).unwrap();
+        seen.panel.tick(120.0);
+        assert_eq!(seen.panel.task().unwrap().id, "a-new");
+        // A clock that begins anew does not stop it
+        seen.files.remove(Path::new("/tasks/a-new.yaml")).unwrap();
+        seen.panel.tick(1.0);
+        assert_eq!(seen.titles(), ["Any item put up"]);
+    }
+
+    #[test]
+    fn nothing_changes_during_a_recording_a_countdown_or_a_discard() {
+        for busy in ["recording", "countdown", "asking about a discard", "discard"] {
+            let mut seen = Seen::new(&EXAMPLE, None);
+            seen.panel.tick(100.0);
+            match busy {
+                "recording" => seen.panel.act(Action::Start),
+                "countdown" => seen.panel.due = Some(1e9),
+                "discard" => seen.panel.discarding = Some(("z-any-1".to_owned(), 1e9)),
+                _ => seen.panel.confirming = Some(("z-any-1".to_owned(), String::new())),
+            }
+            seen.files.remove(Path::new("/tasks/b-items.yaml")).unwrap();
+            seen.panel.tick(115.0);
+            assert_eq!(seen.titles().len(), 3, "{busy}");
+            (seen.panel.recording, seen.panel.due, seen.panel.discarding, seen.panel.confirming) = (None, None, None, None);
+            seen.panel.tick(116.0);
+            assert_eq!(seen.titles().len(), 2, "after {busy}");
         }
     }
 }

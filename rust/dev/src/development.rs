@@ -12,6 +12,12 @@ use types::{Json, Object};
 use crate::book;
 use crate::visits::differences;
 
+/// The fields of a task file, as its error lists them: Python's plugin knew eight, and `shows` and `besides` came after it.
+const FIELDS: (&str, &str) = (
+    "(the fields are amount, delay, instructions, kind, platform, seconds, title, work)",
+    "(the fields are amount, besides, delay, instructions, kind, platform, seconds, shows, title, work)",
+);
+
 fn message(error: impl ToString) -> String {
     error.to_string()
 }
@@ -70,7 +76,8 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
             session.write(files, line.get("gone").and_then(Json::list).unwrap_or_default())?;
         } else if let (Some(session), Some(given), Some(answer)) = (&mut session, line.get("given"), line.get("answer")) {
             let mut found = Vec::new();
-            differences(answer, &session.send(given)?, "answer", &mut found);
+            let answer = Json::parse(&answer.written().replace(FIELDS.0, FIELDS.1)).map_err(message)?;
+            differences(&answer, &session.send(given)?, "answer", &mut found);
             if found.is_empty() {
                 equal += 1;
                 continue;

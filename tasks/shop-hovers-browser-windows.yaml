@@ -10,6 +10,7 @@ kind: recording        # recording or capture
 platform: windows      # mac, windows or any
 amount: 1              # how many results finish the task
 seconds: 180           # the longest one recording lasts
+besides: "a browser's pictures of the same minutes"  # what the words cannot say
 instructions: |
   Record yourself looking at equipment in several players' shops as you usually do, with the minimap fully open, while the game is shared with the browser.
   1. Run .venv\Scripts\leafpeek browser-share in a terminal, share the game's window on its page, and keep the page open.

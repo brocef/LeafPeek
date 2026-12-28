@@ -1,5 +1,6 @@
 //! The task files (docs/recordings.md, "Collection tasks"). Follows the first part of `leafpeek/devtools/development/tasks.py`.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use files::Files;
@@ -7,7 +8,9 @@ use host::collecting::results::is_task;
 use host::collecting::{LONGEST, MOST_AMOUNT};
 use yaml::{Data, Item};
 
-const FIELDS: [&str; 8] = ["amount", "delay", "instructions", "kind", "platform", "seconds", "title", "work"];
+use crate::sights::{WORDS, words};
+
+const FIELDS: [&str; 10] = ["amount", "besides", "delay", "instructions", "kind", "platform", "seconds", "shows", "title", "work"];
 const WORK: &str = "leafpeek.work/";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +60,21 @@ pub struct Task {
     pub instructions: String,
     /// None: for either computer's pictures.
     pub platform: Option<Computer>,
+    /// What it needs to see: each line is the words that one picture must show together.
+    pub shows: Vec<Line>,
+    /// What the words cannot say.
+    pub besides: Option<String>,
+}
+
+pub type Line = BTreeSet<String>;
+
+/// Whether a result of one task is one for another too.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answers {
+    Yes,
+    /// When it also shows this word.
+    With(String),
+    No,
 }
 
 impl Task {
@@ -64,6 +82,24 @@ impl Task {
         let kind = if self.kind == Kind::Recording { "Recording" } else { "Capture" };
         let only = self.platform.map(|platform| format!(", {} only", platform.name())).unwrap_or_default();
         format!("({kind} x{}{only}) {}", self.amount, self.title)
+    }
+
+    /// Whether what is collected for this task does for the other one too, as far as the words of both say. A task with `besides` needs more than they say.
+    pub fn answers(&self, other: &Self) -> Answers {
+        let same_place = other.platform.is_none() || other.platform == self.platform;
+        let is_enough = self.amount >= other.amount && (self.kind == Kind::Recording || other.kind == Kind::Capture);
+        if self.id == other.id || other.besides.is_some() || other.shows.is_empty() || !same_place || !is_enough {
+            return Answers::No;
+        }
+        let missing = other.shows.iter().filter(|line| !self.shows.iter().any(|own| own.is_superset(line)));
+        // For each line that is not there, the words of which any one would do. A line that shares nothing with this task is another matter
+        let mut would_do = missing.map(|line| {
+            let near = self.shows.iter().filter(|own| !own.is_disjoint(line));
+            near.map(|own| line.difference(own).collect::<Vec<_>>()).filter_map(|lacks| if let [word] = lacks[..] { Some(word.clone()) } else { None }).collect::<Line>()
+        });
+        let Some(first) = would_do.next() else { return Answers::Yes };
+        let one = would_do.fold(first, |found, line| &found & &line).pop_first();
+        one.map_or(Answers::No, Answers::With)
     }
 }
 
@@ -111,10 +147,31 @@ impl Fields<'_> {
         let fits = !text.is_empty() && text.chars().count() <= longest;
         if fits { Ok(text.to_owned()) } else { Err(format!("{name} must be text of 1 to {longest} letters")) }
     }
+
+    /// The lines of `shows`; none when it is left out.
+    fn shows(&self, known: &Result<BTreeSet<String>, String>) -> Result<Vec<Line>, String> {
+        let wrong = || "shows must be a list of lines, each of one or more words of words.txt".to_owned();
+        let lines = match self.get("shows") {
+            None => return Ok(Vec::new()),
+            Some(Item::List(lines)) if !lines.is_empty() => lines,
+            Some(_) => return Err(wrong()),
+        };
+        let known = known.as_ref().map_err(Clone::clone)?;
+        let line = |id: &yaml::Id| {
+            let Item::Text(text) = self.0.get(*id) else { return Err(wrong()) };
+            let line: Line = text.split(python::is_space).filter(|word| !word.is_empty()).map(str::to_owned).collect();
+            match line.iter().find(|word| !known.contains(*word)) {
+                Some(word) => Err(format!("{word} in shows is not a word of {WORDS}")),
+                None if line.is_empty() => Err(wrong()),
+                None => Ok(line),
+            }
+        };
+        lines.iter().map(line).collect()
+    }
 }
 
 /// One task file, or what is wrong with it and in which field.
-fn read(files: &dyn Files, path: &Path) -> Result<Task, String> {
+fn read(files: &dyn Files, path: &Path, known: &Result<BTreeSet<String>, String>) -> Result<Task, String> {
     let id = path.file_stem().unwrap_or_default().to_string_lossy();
     if !is_task(&id) {
         return Err("its name must be lowercase letters, digits and -, at most 60, then .yaml".to_owned());
@@ -152,7 +209,9 @@ fn read(files: &dyn Files, path: &Path) -> Result<Task, String> {
     let amount = fields.whole("amount", 1, 1, MOST_AMOUNT)?;
     let seconds = if kind == Kind::Recording { fields.whole("seconds", 120, 1, LONGEST as i64)? } else { 0 };
     let delay = if kind == Kind::Capture { fields.whole("delay", 0, 0, 30)? } else { 0 };
-    Ok(Task { id: id.into_owned(), title, kind, amount, seconds, delay, instructions: fields.words("instructions", 1000)?, platform })
+    let instructions = fields.words("instructions", 1000)?;
+    let besides = fields.get("besides").map(|_| fields.words("besides", 200)).transpose()?;
+    Ok(Task { id: id.into_owned(), title, kind, amount, seconds, delay, instructions, platform, shows: fields.shows(known)?, besides })
 }
 
 /// Every task file in the folder, in the order of the names, and what is wrong with the others.
@@ -161,9 +220,10 @@ pub fn read_all(files: &dyn Files, folder: &Path) -> (Vec<Task>, Vec<String>) {
     let mut found = files.list(folder).unwrap_or_default();
     found.retain(|path| name(path).ends_with(".yaml"));
     found.sort_by_key(|path| name(path));
+    let known = words(files, folder).map(|words| words.into_iter().map(|word| word.name).collect());
     let (mut tasks, mut problems) = (Vec::new(), Vec::new());
     for path in found {
-        match read(files, &path) {
+        match read(files, &path, &known) {
             Ok(task) => tasks.push(task),
             Err(why) => problems.push(format!("tasks/{}: {why}", name(&path))),
         }
@@ -210,6 +270,67 @@ mod tests {
             let work = text.lines().find_map(|line| line.strip_prefix("work: leafpeek.work/")).unwrap();
             assert!(top.join("docs/work").join(work.trim()).join("tcw-work-item.yaml").is_file(), "there is no work item {work}");
         }
+    }
+
+    const WORDS_FILE: &[u8] = include_bytes!("../../../../tasks/words.txt");
+
+    /// One task file as it is read, with the repository's words beside it.
+    fn one(id: &str, more: &str) -> Result<Task, String> {
+        let (files, folder) = (files::Memory::new(|| 0.0), Path::new("/tasks"));
+        files.make_folders(folder).unwrap();
+        files.write(&folder.join("words.txt"), WORDS_FILE).unwrap();
+        let text = format!("title: {id}\nwork: leafpeek.work/x\ninstructions: Do it.\n{more}\n");
+        files.write(&folder.join(format!("{id}.yaml")), text.as_bytes()).unwrap();
+        let (mut tasks, mut problems) = read_all(&files, folder);
+        tasks.pop().ok_or_else(|| problems.pop().unwrap())
+    }
+
+    #[test]
+    fn each_task_of_the_repository_says_what_it_needs_to_see() {
+        let (tasks, _) = read_all(&files::Disk, &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tasks"));
+        for task in tasks {
+            assert!(!task.shows.is_empty() || task.besides.is_some(), "{} needs shows, besides or both (docs/recordings.md)", task.id);
+        }
+    }
+
+    #[test]
+    fn a_line_is_a_set_of_known_words_and_a_wrong_one_is_told() {
+        let read = one("a", "kind: capture\nshows:\n- own-shop  to-sell\n- inventory\nbesides: no hand over it").unwrap();
+        assert_eq!(read.shows, [Line::from(["own-shop".to_owned(), "to-sell".to_owned()]), Line::from(["inventory".to_owned()])]);
+        assert_eq!(read.besides.as_deref(), Some("no hand over it"));
+        let wrong = |more: &str| one("a", &format!("kind: capture\n{more}")).unwrap_err();
+        assert_eq!(wrong("shows: [own-shop moon]"), "tasks/a.yaml: moon in shows is not a word of words.txt");
+        for shows in ["shows: own-shop", "shows: []", "shows: [' ']", "shows: [1]"] {
+            assert_eq!(wrong(shows), "tasks/a.yaml: shows must be a list of lines, each of one or more words of words.txt", "{shows}");
+        }
+        assert_eq!(wrong("besides: 3"), "tasks/a.yaml: besides must be text of 1 to 200 letters");
+        assert_eq!(one("a", "kind: capture").unwrap().shows, Vec::<Line>::new());
+    }
+
+    #[test]
+    fn a_task_answers_another_when_its_words_hold_the_other_s() {
+        let task = |id: &str, more: &str| one(id, more).unwrap();
+        let any = task("any", "kind: recording\nshows: [own-shop to-sell]");
+        let with = |word: &str| Answers::With(word.to_owned());
+        for (other, answer) in [
+            ("kind: capture\nshows: [own-shop]", Answers::Yes),
+            ("kind: recording\nshows: [to-sell, own-shop]", Answers::Yes),
+            ("kind: capture\nshows: [own-shop to-sell equipment]", with("equipment")),
+            ("kind: capture\nshows: [own-shop equipment, to-sell equipment]", with("equipment")),
+            ("kind: capture\nshows: [own-shop equipment, to-sell inventory]", Answers::No),
+            ("kind: capture\nshows: [own-shop equipment description]", Answers::No),
+            ("kind: capture\nshows: [inventory]", Answers::No),
+            ("kind: capture\nshows: [own-shop]\nbesides: a Pass in it", Answers::No),
+            ("kind: capture\nshows: [own-shop]\namount: 2", Answers::No),
+            ("kind: capture\nshows: [own-shop]\nplatform: mac", Answers::No),
+            ("kind: capture", Answers::No),
+        ] {
+            assert_eq!(any.answers(&task("other", other)), answer, "{other}");
+        }
+        assert_eq!(any.answers(&any), Answers::No);
+        let capture = task("one", "kind: capture\nplatform: mac\nshows: [own-shop to-sell]\nbesides: more");
+        assert_eq!(capture.answers(&any), Answers::No, "a capture for a recording");
+        assert_eq!(capture.answers(&task("other", "kind: capture\nplatform: mac\nshows: [own-shop]")), Answers::Yes);
     }
 
     #[test]

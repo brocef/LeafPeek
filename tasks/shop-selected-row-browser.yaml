@@ -11,6 +11,7 @@ kind: capture          # recording or capture
 platform: any          # mac, windows or any
 amount: 1              # how many results finish the task
 delay: 5               # seconds counted down before the picture
+besides: "a browser's pictures of the same minutes"  # what the words cannot say
 instructions: |
   1. Run leafpeek browser-share in a terminal, share the game's window on its page (UI Size Ideal, 1440 pixels tall or more), and keep the page open.
   2. For each sight below, with the mouse off the game's windows, run leafpeek browser-check --shared --seconds 10 in a second terminal. In an NPC shop press Capture too.

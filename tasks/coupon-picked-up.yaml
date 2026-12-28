@@ -7,5 +7,7 @@ kind: capture          # recording or capture
 platform: any          # mac, windows or any
 amount: 1              # how many results finish the task
 delay: 5               # seconds counted down before the picture
+shows: [inventory]     # the words of tasks/words.txt that one picture must show together
+besides: "Kerning City's first stage, right after a Coupon was picked up"  # what the words cannot say
 instructions: |
   Capture the first stage of Kerning City's party quest right after you picked up a Coupon, with the Etc tab and the minimap fully open.

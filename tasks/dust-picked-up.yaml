@@ -7,5 +7,6 @@ kind: capture          # recording or capture
 platform: any          # mac, windows or any
 amount: 1              # how many results finish the task
 delay: 5               # seconds counted down before the picture
+besides: "The Dimlit Path, right after a Glowing Dust was picked up"  # what the words cannot say
 instructions: |
   Capture The Dimlit Path right after you picked up a Glowing Dust.

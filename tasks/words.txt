@@ -1,0 +1,12 @@
+# What a picture of the game can show: the words of `shows` in a collection task and of `leafpeek recording shows` (docs/recordings.md, "What a recording shows").
+# One line for each: the word, `read` where LeafPeek finds it in a picture or `added` where an agent says it after looking, and its meaning.
+# A new word comes with the task that needs it. It is a common noun for something on the game's screen, never the name of an item, a map or a person.
+own-shop | read | the player's own shop, being set up or open, with an item in its list
+player-shop | read | another player's shop
+inventory | read | the inventory
+description | read | an item's description
+equipment | read | the item described, or being put up for sale, is equipment; read from a description only, so an agent adds it beside to-sell
+to-sell | added | the game's window To sell
+bundles | read | a shop's row with two or more bundles of several items
+long-list | read | a player's shop with more rows than fit
+before-play | read | the login, the world and channel, or the characters

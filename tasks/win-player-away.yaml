@@ -7,5 +7,6 @@ kind: recording        # recording or capture
 platform: windows      # mac, windows or any
 amount: 1              # how many results finish the task
 seconds: 180           # the longest one recording lasts
+besides: "nobody at the computer for 3 minutes"  # what the words cannot say
 instructions: |
   When you leave the computer anyway, press Start Recording with the game open and stay away for 3 minutes.

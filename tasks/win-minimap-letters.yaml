@@ -9,6 +9,7 @@ kind: capture          # recording or capture
 platform: windows      # mac, windows or any
 amount: 8              # how many results finish the task
 delay: 5               # seconds counted down before each picture
+besides: "the open minimap of each map that the instructions name"  # what the words cannot say
 instructions: |
   Go to each map, open the minimap in full (the map's name in two lines), and capture.
   - 3-Way Road-Split

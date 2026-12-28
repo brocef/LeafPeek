@@ -6,6 +6,7 @@ kind: recording        # recording or capture
 platform: windows      # mac, windows or any
 amount: 1              # how many results finish the task
 seconds: 120           # the longest one recording may last; it stops by itself then
+besides: "UI Size Default, with the filter off and on, and in full screen"  # what the words cannot say
 instructions: |
   1. In the game's options, set UI Size to Default with the filter off, and the window to 1920 x 1080.
   2. Press Start Recording and stand still for about 10 seconds.
