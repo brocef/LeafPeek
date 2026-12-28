@@ -48,7 +48,8 @@ fn it_runs_its_plugins_shows_them_on_the_page_and_shuts_down_when_the_page_asks(
     assert_eq!(asked(port, "POST /send", r#"{"type": "control", "do": "shut_down"}"#).0, "HTTP/1.0 204 No Content");
     assert_eq!(run.ended.join().unwrap(), 0);
     assert_eq!(*run.errors.lock().unwrap(), "");
-    assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err());
+    // Not at once: a plugin that another test starts in the moment when the port opens can hold it too on a Mac, until that plugin ends
+    when("the port stays open", || TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err().then_some(()));
     let log = std::fs::read_to_string(folder.0.join("logs/core.log")).unwrap();
     assert!(log.contains(" INFO host.own_controls: asked on the web page: shut down\n"), "{log}");
     assert!(folder.0.join("settings/core.yaml").is_file());
