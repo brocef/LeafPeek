@@ -7,10 +7,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use commands::around::{Around, Print};
-use commands::program;
+use commands::{program, zone};
 use files::Disk;
 use host::data_folder::from_home;
 use host::held::Shelf;
+use jiff::tz::TimeZone;
 use server::quiet_server::Shared;
 #[cfg(not(target_os = "macos"))]
 use system::web::{Answer, Web};
@@ -18,11 +19,9 @@ use telling::logs::Moment;
 
 static ASKED: AtomicBool = AtomicBool::new(false);
 
-/// The time of day here, with what this place's clocks are ahead of the world's now.
+/// The time of day here. The zone is asked anew each time, since the player's clocks change while LeafPeek runs.
 fn now() -> Moment {
-    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-    let offset = jiff::Timestamp::try_from(SystemTime::now()).map_or(0, |time| jiff::tz::TimeZone::system().to_offset(time).seconds() / 60);
-    Moment { seconds: since.as_secs_f64(), offset }
+    zone::moment(&TimeZone::system(), SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64())
 }
 
 /// Waits so many seconds, or until LeafPeek is asked to stop: what notes that may wake nobody, so it is looked for ten times a second.
@@ -87,8 +86,9 @@ fn main() {
         clock,
         pause: Arc::new(wait),
         now: Arc::new(now),
-        ahead: Arc::new(|time| Some(jiff::tz::TimeZone::system().to_offset(jiff::Timestamp::from_second(time).ok()?).seconds().into())),
+        ahead: Arc::new(|time| zone::ahead(&TimeZone::system(), time)),
         input: Box::new(|| Box::new(BufReader::new(std::io::stdin()))),
+        messages: Box::new(|| Box::new(std::io::stdout())),
         system: system::System::HERE,
         platform: Box::new(move || here::platform(platform.clone())),
         details: here::details(),
@@ -104,7 +104,12 @@ fn main() {
         stops: here::stops(),
         asked: &ASKED,
     };
-    let words: Vec<String> = std::env::args_os().skip(1).map(|word| word.to_string_lossy().into_owned()).collect();
+    // A changed name would lead to another folder, and one that is no text could not be hidden where LeafPeek hides folders from the player
+    let words: Result<Vec<String>, _> = std::env::args_os().skip(1).map(std::ffi::OsString::into_string).collect();
+    let Ok(words) = words else {
+        around.errors.line("leafpeek: error: one of the words is not valid Unicode");
+        std::process::exit(2);
+    };
     std::process::exit(program::main(&words, width(), &around));
 }
 

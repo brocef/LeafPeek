@@ -290,6 +290,7 @@ dependencies = [
  "leafpeek-debugger",
  "leafpeek-engine",
  "leafpeek-files",
+ "leafpeek-frames",
  "leafpeek-helpers",
  "leafpeek-host",
  "leafpeek-look",
@@ -306,6 +307,7 @@ dependencies = [
  "leafpeek-telling",
  "leafpeek-tracker",
  "leafpeek-types",
+ "leafpeek-yaml",
 ]
 
 [[package]]

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use ::engine::png_files::decoded;
@@ -138,6 +138,23 @@ impl Web for Nobody {
     }
 }
 
+/// What is typed on standard input. The case's clock waits until all of it was read, as in Python's cases, where it is all there at the start.
+struct Typed {
+    text: io::Cursor<Vec<u8>>,
+    read: Arc<(Mutex<bool>, Condvar)>,
+}
+
+impl io::Read for Typed {
+    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+        let count = self.text.read(into)?;
+        if count == 0 {
+            *held(&self.read.0) = true;
+            self.read.1.notify_all();
+        }
+        Ok(count)
+    }
+}
+
 /// A folder of its own that is gone afterwards.
 struct Folder(PathBuf);
 
@@ -249,17 +266,27 @@ fn answered(case: &Json, root: &Path, number: usize) -> Result<Json, String> {
     let ((out, told), (errors, wrong)) = (printed(), printed());
     let now = case.get("now").and_then(Json::number).unwrap_or(0.0);
     let (reads, waits) = (clock.clone(), clock);
+    let typed: String = case.get("typed").and_then(Json::list).unwrap_or_default().iter().filter_map(Json::text).map(|line| format!("{line}\n")).collect();
+    let all_read = Arc::new((Mutex::new(true), Condvar::new()));
+    let typing = all_read.clone();
     let around = Around {
         out,
         errors,
         leafpeek: folder.join("data"),
         home: folder.join("home"),
         shelf: Shelf::plain(Arc::new(Disk), Arc::new(|| "20270115-080000".to_owned())),
-        clock: Arc::new(move || *held(&reads.0)),
+        clock: Arc::new(move || {
+            drop(all_read.1.wait_while(held(&all_read.0), |read| !*read));
+            *held(&reads.0)
+        }),
         pause: Arc::new(move |seconds| *held(&waits.0) += seconds.max(0.0)),
         now: Arc::new(move || Moment { seconds: now, offset: 0 }),
         ahead: Arc::new(|_| Some(0)),
-        input: Box::new(|| Box::new(std::io::empty())),
+        input: Box::new(move || {
+            *held(&typing.0) = false;
+            Box::new(io::BufReader::new(Typed { text: io::Cursor::new(typed.clone().into_bytes()), read: typing.clone() }))
+        }),
+        messages: Box::new(|| Box::new(io::sink())),
         system: System::Windows, // the book's computer
         platform: Box::new(platform),
         details: "a book".to_owned(),

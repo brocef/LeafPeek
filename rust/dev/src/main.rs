@@ -4,6 +4,7 @@ mod answers;
 mod book;
 mod cases;
 mod commands_book;
+mod development;
 mod drive;
 mod engine;
 mod evenings;
@@ -57,6 +58,8 @@ leafpeek-dev guides <book.jsonl> [--show] [--first]
     The same for how collection guides are read (tools/answers_guides.py).
 leafpeek-dev recordings <book.jsonl.gz> [--show] [--first]
     The same for the book of recordings, clips, labels and pictures sent as differences (tools/answers_recordings.py).
+leafpeek-dev development <book.jsonl.gz> [--show] [--first]
+    The same for the book of the Development plugin (tools/answers_development.py).
 leafpeek-dev small-plugins <book.jsonl> [--show] [--first]
     The same for the book of the Debugger or of Party Quester: each of its runs is played again.
 leafpeek-dev ground <book.jsonl> [--show] [--first]
@@ -151,6 +154,7 @@ fn run() -> Result<bool, String> {
         "books" => book::compare(one_file()?, pictures()?, given.show, given.first),
         "screens" => screens::compare(one_file()?, pictures()?),
         "functions" => functions::compare(one_file()?, given.show, given.first),
+        "development" => development::compare(one_file()?, given.show, given.first),
         "small-plugins" => small_plugins::compare(one_file()?, given.show, given.first),
         "engine" => engine::compare(one_file()?, pictures()?, given.show, given.first),
         "visits" => visits::compare(one_file()?, given.show, given.first),
