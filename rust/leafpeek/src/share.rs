@@ -64,7 +64,7 @@ impl Share {
     }
 
     /// Keeps a picture from the page as the latest.
-    fn put(&self, png: Vec<u8>, told: &Object) {
+    pub(crate) fn put(&self, png: Vec<u8>, told: &Object) {
         let mut about = Object::new();
         for key in ABOUT {
             let Some(value) = told.get(key) else { continue };
@@ -213,6 +213,7 @@ pub fn run(around: &Around, server: QuietServer) -> Done {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -241,5 +242,36 @@ mod tests {
         let reader = std::thread::spawn(move || asked.after(0, 60.0).map(|found| found.number));
         share.put(vec![1], &Object::new());
         assert_eq!(reader.join().ok().flatten(), Some(1));
+    }
+
+    #[test]
+    fn a_listed_computer_reads_the_pictures_and_can_neither_open_the_page_nor_send() {
+        let share = Share::new(0.0, Arc::new(|| 0.0));
+        let arrived = Ipv4Addr::new(192, 168, 1, 20);
+        let there = Place { port: 8772, here: false, also: Some(arrived) };
+        let asks = |method: &str, path: &str, host: &str, reader: bool, place: Place| {
+            let reader = if reader { "X-LeafPeek: reader\r\n" } else { "" };
+            let text = format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\nContent-Length: 8\r\n{reader}\r\n");
+            let request = server::http::request(&mut text.as_bytes()).unwrap();
+            let mut body = |_| {
+                assert!(place.here, "what another computer sends is refused unread");
+                Ok(b"\x89PNG\r\n\x1a\n".to_vec())
+            };
+            share.answer(&request, place, &mut body).ok().flatten().map(|answer| answer.status)
+        };
+        let here = Place { port: 8772, here: true, also: Some(Ipv4Addr::LOCALHOST) };
+        assert_eq!(asks("POST", "/picture", "127.0.0.1:8772", false, here), Some(204));
+        assert_eq!(asks("GET", "/latest?after=0", "192.168.1.20:8772", true, there), Some(200));
+        assert_eq!(asks("GET", "/latest?after=0", "192.168.1.20:8772", false, there), Some(403));
+        for host in ["192.168.1.99:8772", "evil.example:8772", "0.0.0.0:8772"] {
+            assert_eq!(asks("GET", "/latest?after=0", host, true, there), Some(403), "{host}");
+        }
+        for host in ["192.168.1.20:8772", "127.0.0.1:8772"] {
+            for path in ["/", "/look.css", "/elsewhere"] {
+                assert_eq!(asks("GET", path, host, true, there), Some(403), "{path}");
+            }
+            assert_eq!(asks("POST", "/picture", host, true, there), Some(403));
+        }
+        assert_eq!((share.arrived(), asks("GET", "/", "127.0.0.1:8772", false, here)), (1, Some(200)));
     }
 }

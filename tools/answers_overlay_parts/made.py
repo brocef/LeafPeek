@@ -60,7 +60,9 @@ def rect(one: layout.Rect | None) -> list[float] | None:
 
 
 def icon(item: int) -> np.ndarray | None:
-    """A made picture of an item, whose size follows from its number; none for each fifth, as while an icon is not there yet."""
+    """A made picture of an item, whose size follows from its number; none for each fifth, as while an icon is not there yet. Two items have a picture that is one pixel wide or high."""
+    if item in (9001, 9002):
+        return np.full((100, 1, 4) if item == 9001 else (1, 100, 4), 7, np.uint8)
     return None if item % 5 == 0 else np.full((10 + item % 31, 12 + item % 23, 4), item % 256, np.uint8)
 
 

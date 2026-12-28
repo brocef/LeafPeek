@@ -244,10 +244,29 @@ impl Child for PosixChild {
 /// Ctrl+C in the terminal, and the signal that asks a program to end.
 const REQUESTS: [libc::c_int; 2] = [libc::SIGINT, libc::SIGTERM];
 
+/// The terminal was closed. It can be said twice, by the system and by the shell, so a second one must not end a LeafPeek that is saving: after `handle` it is never
+/// answered in the system's own way again. For a program started with `nohup` it is no request at all.
+const CLOSED: libc::c_int = libc::SIGHUP;
+
 /// Where a request is noted. Null when nobody waits for one.
 static ASKED: AtomicPtr<AtomicBool> = AtomicPtr::new(ptr::null_mut());
 
 pub struct PosixStopRequests;
+
+/// Sets what is done when the terminal was closed, unless LeafPeek was started so that it outlives its terminal.
+fn answer_closed_with(what: libc::sighandler_t) -> io::Result<()> {
+    // SAFETY: as in `answer_with`.
+    match unsafe { libc::signal(CLOSED, what) } {
+        libc::SIG_ERR => Err(io::Error::last_os_error()),
+        before => {
+            if before == libc::SIG_IGN {
+                // SAFETY: as above.
+                unsafe { libc::signal(CLOSED, libc::SIG_IGN) };
+            }
+            Ok(())
+        }
+    }
+}
 
 /// Runs in the middle of whatever the program was doing, so it only makes calls that are allowed there, and takes no lock.
 extern "C" fn asked(_: libc::c_int) {
@@ -255,6 +274,8 @@ extern "C" fn asked(_: libc::c_int) {
         // SAFETY: `signal` may be called in a signal handler. From now on the system does what it always does, so that a second request ends LeafPeek.
         unsafe { libc::signal(number, libc::SIG_DFL) };
     }
+    // SAFETY: as above.
+    unsafe { libc::signal(CLOSED, libc::SIG_IGN) };
     // SAFETY: the address is null or that of an `AtomicBool` that lives as long as the program (`handle` takes no other).
     if let Some(asked) = unsafe { ASKED.load(Ordering::SeqCst).as_ref() } {
         asked.store(true, Ordering::SeqCst);
@@ -274,11 +295,18 @@ fn answer_with(what: libc::sighandler_t) -> io::Result<()> {
 impl StopRequests for PosixStopRequests {
     fn handle(&self, flag: &'static AtomicBool) -> io::Result<()> {
         ASKED.store(ptr::from_ref(flag).cast_mut(), Ordering::SeqCst);
-        answer_with(asked as extern "C" fn(libc::c_int) as libc::sighandler_t)
+        let asked = asked as extern "C" fn(libc::c_int) as libc::sighandler_t;
+        answer_with(asked)?;
+        answer_closed_with(asked)
     }
 
     fn ignore(&self) -> io::Result<()> {
-        answer_with(libc::SIG_IGN)
+        answer_with(libc::SIG_IGN)?;
+        answer_closed_with(libc::SIG_IGN)
+    }
+
+    fn leave(&self) -> io::Result<()> {
+        answer_with(libc::SIG_DFL)
     }
 }
 

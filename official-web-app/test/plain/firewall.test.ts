@@ -9,8 +9,8 @@ import { allSet, holdsFor } from "../firewall.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
-/** The names of the reader's files, from the tool that makes them. */
-function readerFiles(): string[] {
+/** The names of the files of the reader in Python, from the tool that makes them. */
+function filesOfPython(): string[] {
   const tool = read("../tools/build_reader.py");
   const lock = tool.match(/^LOCK = "([^"]+)"/m)![1]!;
   const ofPython = [...tool.match(/^PYODIDE = \(LOCK, (.+)\)$/m)![1]!.matchAll(/"([^"]+)"/g)].map(([, name]) => name!);
@@ -19,12 +19,16 @@ function readerFiles(): string[] {
   return [lock, ...ofPython, ...packages, "leafpeek.zip", "licences.txt", "packages.json", "worker.js"];
 }
 
+/** The same of the one in Rust. */
+const filesOfRust = () => [read("../tools/rust_reader.py").match(/^FILE = "([^"]+)"/m)![1]!, "licences.txt", "packages.json", "worker.js"];
+
 describe("the rule on the reader's files", () => {
   it("counts each of them, and has room for ten first visits", () => {
-    const files = readerFiles();
-    expect(new Set(files).size).toBe(12);
-    for (const name of files) expect(holdsFor(READER_FILES, { method: "GET", path: `/reader/v1/${name}` }), name).toBe(true);
-    expect(tooManyFiles(files.length)).toBeUndefined();
+    for (const [files, count] of [[filesOfPython(), 12], [filesOfRust(), 4]] as const) {
+      expect(new Set(files).size).toBe(count);
+      for (const name of files) expect(holdsFor(READER_FILES, { method: "GET", path: `/reader/v1/${name}` }), name).toBe(true);
+      expect(tooManyFiles(files.length)).toBeUndefined();
+    }
   });
 
   it("counts no page, script or style of the app", () => {

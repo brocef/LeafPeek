@@ -1,8 +1,9 @@
 //! Runs a plugin: passes it the host's messages and makes its drawings.
 
 use std::io::{self, BufRead, Write};
-use std::panic::{AssertUnwindSafe, Location, catch_unwind};
+use std::panic::Location;
 
+use types::broke::caught;
 use types::protocol::{State, ToPlugin};
 use types::{FromJson, Json};
 
@@ -28,10 +29,7 @@ pub struct Runner<P: Plugin> {
 
 /// Runs a piece of the plugin's code. On a computer a panic in it becomes an error like any other; in a browser it ends the program.
 fn safely<T>(work: impl FnOnce() -> Result<T, Failure>) -> Result<T, Failure> {
-    catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|cause| {
-        let text = cause.downcast_ref::<String>().cloned().or_else(|| cause.downcast_ref::<&str>().map(|text| (*text).to_owned()));
-        Err(Failure::new("Panic", text.unwrap_or_default()))
-    })
+    caught(work).unwrap_or_else(|why| Err(Failure::new("Panic", why)))
 }
 
 /// Writes an error, if there is one, into the plugin's log.
