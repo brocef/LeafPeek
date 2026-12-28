@@ -284,6 +284,14 @@ mod tests {
         assert_eq!(restored_by_rows(line(&[[86, 58, 35]]).view(), &[[83, 55, 32]], 22, 3.0).view().pixel(0, 0), Some(NO_COLOUR));
     }
 
+    /// The orange of a class that can wear an item, as the descriptions' reader has it. Both answers are those of Python's `in_inks`.
+    #[test]
+    fn an_ink_that_must_be_redder_does_not_fit_a_pixel_as_blue_as_it_is_red() {
+        let orange = Ink { colour: [0, 102, 255], light: 3.0, channel: 140, redder: true };
+        let told = |pixel| in_inks(line(&[pixel]).view(), &[orange], None).view().pixel(0, 0);
+        assert_eq!((told([115, 128, 115]), told([114, 128, 115])), (Some(NO_COLOUR), Some(orange.colour)));
+    }
+
     #[test]
     fn a_picture_as_sent_is_the_one_python_makes() {
         let picture = Pixels::by_rows(2, 2, |n, into| into.copy_from_slice(&if n == 0 { [[10, 20, 200], [0, 170, 255]] } else { [[255; 3], [30, 90, 60]] }));
