@@ -326,7 +326,7 @@ fn shop(of: &Json) -> Result<Option<Shop>, Wrong> {
         },
         seller: of.get("seller").and_then(text_of),
         title: of.get("title").and_then(text_of).unwrap_or_default(),
-        own: truth(of, "own")?,
+        own: field(of, "own")?.truth().unwrap_or(false),
         days: number(of, "days")? as i64,
         rows: list(of, "rows")?.iter().map(shown).collect::<Result<_, _>>()?,
         list: number(of, "list")? as i64,
