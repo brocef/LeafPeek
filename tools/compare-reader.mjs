@@ -70,7 +70,12 @@ export function compared(program, book, pictures) {
       continue;
     }
     if (bytes.subarray(0, 11).toString() === '{"picture":') {
-      const line = JSON.parse(bytes), answer = program.picture(pixelsOf(readFileSync(join(pictures, line.picture))), line);
+      const line = JSON.parse(bytes);
+      if (!line.readings) { // a book on something else in the pictures, such as the screens before play, which only `cargo dev test` can ask for
+        note("a line that it does not know", number);
+        continue;
+      }
+      const answer = program.picture(pixelsOf(readFileSync(join(pictures, line.picture))), line);
       counts.pictures += 1;
       counts.values += Object.values(line.readings).filter(({ value }) => value !== null).length;
       for (const what of differences(line, answer)) note(what, number);

@@ -67,6 +67,7 @@ test("a book is compared line by line, with its own panels, and only counts are 
   assert.deepEqual(asked, [["shop"], [1, 1, true, "windows"], [1, 1, true, "windows"]]);
   assert.deepEqual(told, ["made up: 2 pictures, 4 values read, 3 cases of single functions", "  different, a line that it does not know: 1 (line 5)", "  different, readings name: 1 (line 3)", "  different, three, different: 1 (line 7)"]);
   assert.equal(isGood(found), false);
+  assert.deepEqual([...lines("other", compared(program, Buffer.from(line({ book: "other" }) + line({ picture: "Secretname.png", screen: "log in" })), folder))], ["other: nothing to compare", "  different, a line that it does not know: 1 (line 2)"]);
   const nothing = compared(program, Buffer.from(line({ book: "empty" })), folder);
   assert.deepEqual([isGood(nothing), [...lines("empty", nothing)]], [false, ["empty: nothing to compare"]]);
 });

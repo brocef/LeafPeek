@@ -154,7 +154,8 @@ nice python tools/compare_reader.py
 The desktop had Python 3.14.10, NumPy 2.5.5, OpenCV 5.1.0 and PyYAML 6.0.4, on a Mac. The browser was Chromium.
 
 **The reader in Rust** is one program for both, so only the compiler can make a difference. `node tools/compare-reader.mjs` builds it for WebAssembly and asks it for every picture and every case of a single function in `rust/books` that a page can answer; `--book BOOK --pictures FOLDER`
-takes another book. It prints counts alone too. On 2026-12-27 nothing differed: 803 made-up pictures with 3,565 values, and 16,546 cases.
+takes another book. It prints counts alone too. On 2026-12-27 nothing differed: 803 made-up pictures with 3,565 values, and 16,546 cases. Nor did anything in the kept books of the data folder: 10,259 readings of a picture with 74,546 values, and 277 cases.
+The kept book on the screens before play (`before-play-kept.jsonl`) is for `cargo dev test` alone, since the program for web pages has nothing that can be asked for it.
 
 ## Taking a new version
 
