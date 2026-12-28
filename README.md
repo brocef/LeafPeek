@@ -436,7 +436,7 @@ still use LeafPeek, as any other can: as a [plugin that speaks JSON](docs/plugin
 
 ## Values and events
 
-Every plugin and every program that uses LeafPeek gets these, in whatever language it is written. [docs/for-developers.md](docs/for-developers.md) says how.
+A plugin gets both, in whatever language it is written. A program that starts `leafpeek host-process`, or a web page of your own, gets the values. [docs/for-developers.md](docs/for-developers.md) says how.
 
 ### Values
 
