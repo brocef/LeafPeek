@@ -748,12 +748,32 @@ fn an_overlay_whose_port_fails_says_so() {
 
 /// Keeps a second hold on the port that it gives, by which a test lets it fail later.
 #[derive(Default)]
-struct FailsLater(Mutex<Option<std::net::TcpListener>>);
+struct FailsLater(Mutex<Option<Hold>>);
+
+/// Another hold of the same port, by which its waiting can be switched off.
+#[cfg(not(windows))]
+type Hold = std::net::TcpListener;
+/// On Windows each hold waits or not for itself, so there this is the very same one. It must not close it.
+#[cfg(windows)]
+type Hold = std::mem::ManuallyDrop<std::net::TcpListener>;
+
+#[cfg(not(windows))]
+fn held(listener: &std::net::TcpListener) -> std::io::Result<Hold> {
+    listener.try_clone()
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn held(listener: &std::net::TcpListener) -> std::io::Result<Hold> {
+    use std::os::windows::io::{AsRawSocket, FromRawSocket};
+    // SAFETY: the overlay keeps the listener open until its port fails, which is what this hold is used for, once and before that. It is never closed here.
+    Ok(std::mem::ManuallyDrop::new(unsafe { std::net::TcpListener::from_raw_socket(listener.as_raw_socket()) }))
+}
 
 impl Ports for FailsLater {
     fn listen(&self, address: std::net::SocketAddrV4) -> std::io::Result<std::net::TcpListener> {
         let listener = std::net::TcpListener::bind(address)?;
-        *self.0.lock().unwrap() = Some(listener.try_clone()?);
+        *self.0.lock().unwrap() = Some(held(&listener)?);
         Ok(listener)
     }
 
@@ -767,7 +787,7 @@ fn a_page_that_is_there_stays_when_the_port_fails() {
     let ports = FailsLater::default();
     let overlay = Overlay::on(&ports, Arc::new(Memory::new(|| 1.8e12)), Path::new("/data"), Some(SECRET), LIMITS, 0).unwrap();
     let mut page = overlay.joins("code", &SECRET);
-    // Both holds are of one port, which from now on finds that nobody waits instead of waiting, and takes that for an error; the one that waits just now takes a last one
+    // The hold is of the same port, which from now on finds that nobody waits instead of waiting, and takes that for an error; the one that waits just now takes a last one
     ports.0.lock().unwrap().take().unwrap().set_nonblocking(true).unwrap();
     drop(TcpStream::connect((HERE, overlay.link.port())));
     assert_eq!(overlay.told(), Told::Deaf);
