@@ -201,8 +201,8 @@ impl Pattern {
         Some(Match { places, names: self.names.iter().map(|(name, &number)| (name.clone(), number)).collect() })
     }
 
-    /// Every place, one after the other, as `pattern.finditer(text)`. The patterns here never find nothing at a place; one that did would go on a letter
-    /// later.
+    /// Every place, one after the other, as `pattern.finditer(text)`. A pattern that finds an empty place goes on a
+    /// letter later; none that is asked for every place does.
     pub fn all<'a>(&'a self, text: &'a [char]) -> impl Iterator<Item = Match> + 'a {
         let mut at = 0;
         std::iter::from_fn(move || {

@@ -107,9 +107,11 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
         }
         let (kind, name, found) = if let Some(function) = line.get("function").and_then(Json::text) {
             let null = Json::Null;
-            let ours = answer(function, line.get("arguments").unwrap_or(&null)).map_err(|why| format!("line {number}: {why}"))?;
             let mut found = Vec::new();
-            differences(line.get("answer").unwrap_or(&null), &ours, "answer", &mut found);
+            match answer(function, line.get("arguments").unwrap_or(&null)) {
+                Ok(ours) => differences(line.get("answer").unwrap_or(&null), &ours, "answer", &mut found),
+                Err(why) => found.push(("the question".to_owned(), why)),
+            }
             (function.to_string(), String::new(), found)
         } else {
             let playing = playing.as_mut().ok_or("a step without a run")?;
