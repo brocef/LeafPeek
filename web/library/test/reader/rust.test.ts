@@ -1,12 +1,14 @@
 // How the worker talks to LeafPeek in Rust, with a made-up program in place of the real one: what happens when it breaks, when it refuses, and when its memory grows.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { Broke } from "../../src/reader/broke.js";
 import { Running } from "../../src/reader/rust.js";
 
 type Asked = (...given: number[]) => number;
 type Given = { worker: Record<string, (...given: number[]) => unknown>; env: Record<string, (...given: never[]) => unknown> };
 
 let given: Given, room: string, answers: (text: string) => string | Uint8Array, well: number, buffer: ArrayBuffer;
-const ROOM = 16, ANSWER = 5000;
+const ROOM = 16, ANSWER = 5000, TOP = 900;
+let stack: { value: number };
 const put = (what: string | Uint8Array, at = ANSWER) => {
   const bytes = typeof what === "string" ? new TextEncoder().encode(what) : what;
   new Uint8Array(buffer, at, bytes.length).set(bytes);
@@ -15,6 +17,7 @@ const put = (what: string | Uint8Array, at = ANSWER) => {
 
 beforeEach(() => {
   buffer = new ArrayBuffer(10_000);
+  stack = { value: TOP };
   well = 1;
   answers = () => "";
   let length = 0;
@@ -32,7 +35,7 @@ beforeEach(() => {
   vi.stubGlobal("WebAssembly", { Instance: class {
     exports = {
       memory: { get buffer() { return buffer; } },
-      page_room: (bytes: number) => ((length = bytes), ROOM), page_answer: () => ANSWER, page_went_well: () => well, page_format: () => 1,
+      __stack_pointer: stack, page_room: (bytes: number) => ((length = bytes), ROOM), page_answer: () => ANSWER, page_went_well: () => well, page_format: () => 1,
       page_call: call, page_picture: call, page_files: call, page_file: call, page_put_back: call,
     };
     constructor(_: unknown, imports: Given) { given = imports; }
@@ -58,18 +61,21 @@ test("a call that is refused says why, and the next one is made", () => {
   expect(running.call("step")).toBe("it is not checking");
 });
 
-test("after it broke nothing more is asked of it, and its files can still be had", () => {
+// tests/test_rust_reader_after_a_fault.py has the same with the real program
+test.each([["it says where", "a/b.rs:1:2", "LeafPeek broke at a/b.rs:1:2."], ["it says nothing", null, "LeafPeek broke (unreachable)."]])("after it broke and %s, nothing more is asked of it, the reason stays, and its files can still be had", (_, place, reason) => {
   const running = made();
   let asked = 0;
   answers = () => {
     asked += 1;
-    given.worker.broke!(ANSWER, put("LeafPeek broke: panicked at a.rs:1:2:\nthe reason"));
+    stack.value = 3;
+    if (place) given.worker.broke!(ANSWER, put(place));
     throw new Error("unreachable");
   };
-  expect(() => running.call("step")).toThrow("the reason");
-  expect(() => running.call("step")).toThrow("the reason");
-  expect(() => running.picture(new Uint8ClampedArray(4), 1, 1)).toThrow("the reason");
-  expect(asked).toBe(1);
+  for (const again of [() => running.call("step"), () => running.call("step"), () => running.picture(new Uint8ClampedArray(4), 1, 1)]) {
+    expect(again).toThrow(Broke);
+    expect(again).toThrow(reason);
+  }
+  expect([asked, stack.value]).toEqual([1, TOP]);
   answers = () => '[{"path": "a", "size": 1, "changed": 2.0}]';
   expect(running.walk()).toEqual([{ path: "a", size: 1, changed: 2 }]);
 });

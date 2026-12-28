@@ -1,19 +1,34 @@
 // LeafPeek's reader for a web page. Built by `npm run build:reader`: never change it by hand.
+// 98b4549b95dfe461135df2104ebf8e16f5c17370b5155c9965969a0ad6f6ff90 web/library/src/reader/broke.ts
 // 0c91d025bdbb905b9a99fea552a1f4694739c8fe245c2f64a90ff8b595f7855e web/library/src/reader/covering.ts
 // 125714d5868478b6f7758d7fc90565166f53c63f8c3756811c74590148234938 web/library/src/reader/hold.ts
-// 5b5816587cf91010efdfddf9645f809e3fc4237317d44e7af99640a7b969eba1 web/library/src/reader/keeping.ts
+// 35b226128326a4dea9793ef9a73631659b1c74cd21ab2d70e50d0e127b66cf12 web/library/src/reader/keeping.ts
 // 15c8cdc07b815adf1d33d99186a6225b8fe17ba50b792b1815ac04447e57788e web/library/src/reader/lines.ts
 // d45b23bc512f31b281078299d81f3c8ef05ab1866196d00fa253e661f4d4296f web/library/src/reader/pace.ts
 // c24174e22abea638047d323be560d37b8141abf6809438101d26e77e4e32a2f8 web/library/src/reader/pair.ts
-// 9d7db35fcf4eff7082c62420807eb96cdc9d87df5f8a89228250bb3e7a96dd73 web/library/src/reader/reading.ts
+// ad24dc514c1344455ae11aa041b611cb163ffdf1985f17bf1d36479a2e28a0c5 web/library/src/reader/reading.ts
 // 7851c79a81961e7f9e29c7bdcbe305dc15ceab994a428bee0bf402a775d67859 web/library/src/reader/rust-worker.ts
-// 7ee5864e9225458e76647b25ed5eafea754df166c96a3c9220d5291a076ad93b web/library/src/reader/rust.ts
+// 50ab6630af8740af87447dae326ec0ab1f4eb012946734e646576dd59c51c160 web/library/src/reader/rust.ts
 // 88a6e805fdd2faf1a6505062861ecaa55d6f267d32ee3d8f461cb62c2aeb4cf3 web/library/src/reader/silent.ts
 // 578173de0ddff791f875e103f51e7033d3dadb74ae354cbe3075dd65a07d1a5b web/library/src/reader/store.ts
-// 17ccd2e590d9f9b9e6d59b8ff2317de8686daf41dc49edadb5b0ea2eda9e31b4 web/library/src/reader/work.ts
+// e71cb644fab472113b57b391139a1f93c0b45de2c10e507ebcc4ec1631b90c75 web/library/src/reader/work.ts
 // 1e5bec9f259805a5f4c8f21d6b999f26521e61042055a425231ec6d01af5c088 web/library/src/share/newest.ts
 // a2c5ba5f64db2f3d6ba481393976aa81fdbc3e660680eba0e1696918b2ed6f8a web/local-app/reader/worker.config.ts
-// 5b9d496c4bf7cae278da9415314e536fbe14e5b83e3f0eaacbef5f1cb51a04b6 the rest of this file
+// 2c21ec1f2fd3fae168a039416b50987359b414819dff7b94d0fda51570fdae92 the rest of this file
+// ../library/src/reader/broke.ts
+/** LeafPeek broke off. Its words name the place in the code and nothing else: what the program itself says of a fault can hold a piece of what it read, such as a player's name. */
+var Broke = class extends Error {
+	/** @param place a file of the code, with line and column; "" when the program could not say it
+	* @param browser what the browser said, such as "unreachable" */
+	constructor(place, browser) {
+		super(place ? `LeafPeek broke at ${place}.` : `LeafPeek broke (${browser}).`);
+	}
+};
+/** So many times LeafPeek is started again within so many milliseconds. A fault after that ends it: the same thing seems to break it each time. */
+var RESTARTS = {
+	most: 3,
+	within: 3e5
+};
 // ../library/src/reader/rust.ts
 var CONSOLE = [
 	"log",
@@ -23,9 +38,10 @@ var CONSOLE = [
 /** One program that runs, with a memory of its own. */
 var Running = class {
 	offered;
-	/** Why the program broke, and then nothing more is asked of the reader: what stands in its memory may be half done. */
+	/** Why the program broke, and then nothing more is asked of the reader: what stands in its memory may be half done. Its files are whole, and can still be read. */
 	broken = null;
-	why = "";
+	place = "";
+	stack;
 	constructor(module) {
 		this.offered = new WebAssembly.Instance(module, {
 			worker: {
@@ -33,22 +49,21 @@ var Running = class {
 				date: () => Date.now(),
 				ahead: (moment) => -new Date(moment).getTimezoneOffset(),
 				say: (how, at, bytes) => console[CONSOLE[how] ?? "error"](this.text(at, bytes)),
-				broke: (at, bytes) => void (this.why = this.text(at, bytes))
+				broke: (at, bytes) => void (this.place ||= this.text(at, bytes))
 			},
 			env: forSqlite(() => this.offered.memory.buffer)
 		}).exports;
+		this.stack = this.offered.__stack_pointer.value;
 	}
 	get format() {
 		return this.offered.page_format();
 	}
 	/** Calls a method of `BrowserReader`. */
 	call(name, ...given) {
-		this.give(new TextEncoder().encode(JSON.stringify([name, ...given])));
-		return this.said(() => this.offered.page_call());
+		return this.asked(new TextEncoder().encode(JSON.stringify([name, ...given])), () => this.offered.page_call());
 	}
 	picture(pixels, width, height) {
-		if (!this.broken) this.give(pixels);
-		return this.said(() => this.offered.page_picture(width, height));
+		return this.asked(pixels, () => this.offered.page_picture(width, height));
 	}
 	/** LeafPeek's files. They can also be had after the program broke. */
 	walk() {
@@ -82,13 +97,16 @@ var Running = class {
 		if (!this.offered.page_went_well()) throw new Error(decoded(answer));
 		return answer;
 	}
-	said(call) {
+	/** Asks the reader. After a fault the reason stays the first one, and nothing is asked. */
+	asked(given, call) {
 		if (this.broken) throw this.broken;
 		let length;
 		try {
+			this.give(given);
 			length = call();
 		} catch (error) {
-			this.broken = new Error(this.why || String(error));
+			this.broken = new Broke(this.place, error.message);
+			this.offered.__stack_pointer.value = this.stack;
 			throw this.broken;
 		}
 		return decoded(this.answer(length));
@@ -123,7 +141,10 @@ async function rust(loading) {
 	const here = new URL(".", location.href).href;
 	const answer = await fetch(`${here}leafpeek.wasm`);
 	if (!answer.ok) throw new Error(`leafpeek.wasm could not be loaded (${answer.status}).`);
-	const running = new Running(await WebAssembly.compileStreaming(answer));
+	return programOf(await WebAssembly.compileStreaming(answer));
+}
+function programOf(module) {
+	let running = new Running(module);
 	return {
 		format: running.format,
 		folder: {
@@ -131,7 +152,12 @@ async function rust(loading) {
 			read: (path) => running.readFile(path),
 			write: (path, bytes) => running.writeFile(path, bytes)
 		},
-		make: (checking) => made(running, checking)
+		make: (checking) => made(running, checking),
+		anew() {
+			const next = new Running(module);
+			for (const { path } of running.walk()) next.writeFile(path, running.readFile(path));
+			running = next;
+		}
 	};
 }
 function made(running, checking) {
@@ -424,6 +450,11 @@ var Keeping = class {
 		if (this.store.lost()) {
 			if (this.clock() >= this.searchDue) this.search();
 		} else if (this.clock() >= this.due) this.save();
+	}
+	/** As `look`, but does not wait until a save is due. */
+	soon() {
+		this.due = 0;
+		this.look();
 	}
 	/** Saves whatever is not saved yet, for the last time: LeafPeek must have ended. Null when nothing is left to save, also when nothing was kept before this call, as the page has said then.
 	* Null too when somebody has deleted what was kept: that is what was wanted. Else why it could not be. Then it can be called again. */
@@ -1031,6 +1062,7 @@ var LATE = 250;
 var LOADED = 250;
 var WINDOW = 1e4;
 var MINUTE = 6e4;
+var LAST = 1e4;
 var BROKEN = 5;
 var words = (error) => String(error?.message ?? error).trim().split("\n").at(-1);
 var Reading = class {
@@ -1038,6 +1070,10 @@ var Reading = class {
 	stepped;
 	core = null;
 	share = null;
+	recovery;
+	checking = false;
+	restarts = [];
+	handed = /* @__PURE__ */ new Map();
 	broken = 0;
 	failed = false;
 	hidden = false;
@@ -1052,8 +1088,10 @@ var Reading = class {
 		this.stepped = stepped;
 	}
 	/** Python is there. A share may have begun before: its older pictures were thrown away meanwhile. */
-	start(core) {
+	start(core, recovery, checking = false) {
 		this.core = core;
+		this.recovery = recovery;
+		this.checking = checking;
 		this.tell({ type: "ready" });
 		const share = this.share;
 		if (share) this.try(() => core.sharedFrom(share.browser, share.surface));
@@ -1120,16 +1158,16 @@ var Reading = class {
 	hand(plugin, data) {
 		if (!this.core || this.failed) return;
 		this.try(() => {
-			if (this.core.hand(plugin, data)) this.pass(this.core.handle());
+			if (!this.core.hand(plugin, data)) return;
+			this.pass(this.core.handle());
+			if (this.recovery) this.handed.set(plugin, data);
 		});
 	}
 	/** Lets the plugins of a reader that checks start: now, or as soon as Python is there. */
 	begin() {
 		if (this.failed) return;
-		if (!this.core) {
-			this.begins = true;
-			return;
-		}
+		this.begins = true;
+		if (!this.core) return;
 		this.try(() => this.pass(this.core.begin()));
 		this.share?.pace.rest(LOADED, performance.now());
 		this.sleep(QUIET);
@@ -1206,6 +1244,7 @@ var Reading = class {
 			core.close();
 		} catch (error) {
 			console.error(error);
+			if (error instanceof Broke) this.rescue();
 		}
 		return true;
 	}
@@ -1222,10 +1261,46 @@ var Reading = class {
 		if (this.failed) return;
 		this.halt();
 		console.error("LeafPeek's reader has failed.", error);
-		this.tell({
+		const tell = (more = "") => this.tell({
 			type: "failed",
-			why: words(error)
+			why: words(error) + more
 		});
+		if (error instanceof Broke && this.recovery) this.last().then((why) => tell(why === null ? "" : ` The last save could not be made: ${why}.`));
+		else tell();
+	}
+	last() {
+		let late;
+		const waited = new Promise((settle) => late = setTimeout(() => settle("the browser has not finished it"), LAST));
+		return Promise.race([this.recovery.last().catch(words), waited]).finally(() => clearTimeout(late));
+	}
+	rescue() {
+		try {
+			this.recovery?.rescue();
+		} catch (error) {
+			console.error(error);
+		}
+	}
+	/** LeafPeek broke off. It goes on from what it had written, unless it broke too often. What broke it, such as a picture or a click, is not given to it again. */
+	anew(broke) {
+		for (let error = broke;;) {
+			this.rescue();
+			const now = performance.now();
+			this.restarts = this.restarts.filter((at) => at > now - RESTARTS.within);
+			if (!this.recovery || this.restarts.length >= RESTARTS.most) return this.fail(error);
+			this.restarts.push(now);
+			try {
+				const core = this.core = this.recovery.make(this.checking && !this.begins);
+				if (this.share) core.sharedFrom(this.share.browser, this.share.surface);
+				this.pass(core.step());
+				for (const [plugin, data] of this.handed) core.hand(plugin, data);
+				if (this.handed.size > 0) this.pass(core.handle());
+				return this.tell({ type: "restarted" });
+			} catch (again) {
+				if (!(again instanceof Broke)) return this.fail(again);
+				console.error(again);
+				error = again;
+			}
+		}
 	}
 	/** Called by each arriving picture, and by a timer for one that came too early. If the browser holds the timer back, the next picture is there first. */
 	wake() {
@@ -1326,8 +1401,8 @@ var Reading = class {
 		}
 	}
 	isBroken(error) {
-		this.broken += 1;
-		if (this.broken >= BROKEN) this.fail(error);
+		if (error instanceof Broke) this.anew(error);
+		else if (++this.broken >= BROKEN) this.fail(error);
 		return this.failed;
 	}
 	rate(share, now) {
@@ -1415,8 +1490,23 @@ async function load(checking, keep, waits = false) {
 		}));
 		await keeping.load();
 	}
-	return coreOf(loaded.make(checking));
+	return [coreOf(loaded.make(checking)), loaded.anew && {
+		rescue() {
+			loaded.anew();
+			keeping?.soon();
+		},
+		make: (checks) => coreOf(loaded.make(checks)),
+		async last() {
+			ended = true;
+			return keeping ? await saved(keeping) : null;
+		}
+	}];
 }
+/** The last save. Whoever asks for it while one is under way gets that one: two at a time would mix. */
+function saved(keeping) {
+	return saving ??= keeping.last().finally(() => saving = null);
+}
+var saving = null;
 /** LeafPeek ends for its page or for another reader, and the page is told how that went. One answer is for both when they ask at once, since two last saves at a time would mix. */
 async function finish() {
 	if (finishing) return;
@@ -1434,7 +1524,7 @@ var finishing = false;
 async function lastSave() {
 	if (!(reading.finish() || ended) || !keeping) return null;
 	ended = true;
-	const why = await keeping.last();
+	const why = await saved(keeping);
 	if (why !== null) return why;
 	keeping.close();
 	hold.free();
@@ -1491,7 +1581,7 @@ function coreOf(reader) {
 function work(gets) {
 	program = gets;
 	page.onmessage = ({ data }) => {
-		if (data.type === "load") load(data.checking, data.keep, data.waits).then((core) => reading.start(core)).catch((error) => reading.fail(error));
+		if (data.type === "load") load(data.checking, data.keep, data.waits).then(([core, recovery]) => reading.start(core, recovery, data.checking)).catch((error) => reading.fail(error));
 		else if (data.type === "share") reading.follow(data.pictures, data.browser, data.surface);
 		else if (data.type === "begin") reading.begin();
 		else if (data.type === "marked") marked(data.is);
