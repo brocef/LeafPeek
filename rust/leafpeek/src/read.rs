@@ -86,6 +86,7 @@ impl Show for Printer {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use std::path::Path;
     use std::sync::{Arc, Mutex};
