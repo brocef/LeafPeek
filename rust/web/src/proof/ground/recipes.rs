@@ -295,24 +295,43 @@ fn part(recipe: &Json) -> Made<Part<String>> {
 fn shape(recipe: &Json) -> Made<Option<Shape>> {
     let [colour, tone, background] = ["colour", "tone", "background"].map(|name| maybe(recipe, name));
     let place = |name| number(recipe, name);
-    let thickness = || whole(recipe, "thickness").unwrap_or(1);
-    let size = maybe_number(recipe, "size").unwrap_or(Number::Whole(12));
+    // What a case leaves out is the kit's own.
+    let thickness = |own| whole(recipe, "thickness").unwrap_or(own);
+    let size = |own| maybe_number(recipe, "size").unwrap_or(own);
     Ok(Some(match text(recipe, "make")?.as_str() {
-        "Outline" => Outline { tone, colour, thickness: thickness(), ..Outline::new(place("x")?, place("y")?, place("width")?, place("height")?) }.into(),
+        "Outline" => {
+            let plain = Outline::new(place("x")?, place("y")?, place("width")?, place("height")?);
+            Outline { tone, colour, thickness: thickness(plain.thickness), ..plain }.into()
+        }
         "Label" => {
             let plain = Label::new(place("x")?, place("y")?, text(recipe, "text")?);
             let (style, anchor) = (maybe(recipe, "style").unwrap_or(plain.style), maybe(recipe, "anchor").unwrap_or(plain.anchor));
-            Label { x: plain.x, y: plain.y, text: plain.text, tone, strength: whole(recipe, "strength"), mark: maybe(recipe, "mark"), style, size, anchor, colour, background }
-                .into()
+            Label {
+                x: plain.x,
+                y: plain.y,
+                text: plain.text,
+                tone,
+                strength: whole(recipe, "strength"),
+                mark: maybe(recipe, "mark"),
+                style,
+                size: size(plain.size),
+                anchor,
+                colour,
+                background,
+            }
+            .into()
         }
-        "Line" => Line { tone, colour, thickness: thickness(), ..Line::new(place("x1")?, place("y1")?, place("x2")?, place("y2")?) }.into(),
+        "Line" => {
+            let plain = Line::new(place("x1")?, place("y1")?, place("x2")?, place("y2")?);
+            Line { tone, colour, thickness: thickness(plain.thickness), ..plain }.into()
+        }
         "Box" => {
             let plain = Frame::new(place("x")?, place("y")?, place("width")?, place("height")?);
             Frame { colour: colour.unwrap_or(plain.colour.clone()), ..plain }.into()
         }
         "Text" => {
             let plain = Text::new(place("x")?, place("y")?, text(recipe, "text")?);
-            Text { colour: colour.unwrap_or(plain.colour.clone()), size, right: truth(recipe, "right"), background, ..plain }.into()
+            Text { colour: colour.unwrap_or(plain.colour.clone()), size: size(plain.size), right: truth(recipe, "right"), background, ..plain }.into()
         }
         _ => return Ok(None),
     }))

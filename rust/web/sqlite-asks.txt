@@ -1,0 +1,4 @@
+sqlite_wasm_now_ms
+sqlite_wasm_random
+sqlite_wasm_sleep
+sqlite_wasm_tz_offset

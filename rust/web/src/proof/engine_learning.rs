@@ -22,10 +22,10 @@ use super::arrays::Array;
 use super::engine::{areas, maybe, reading, word};
 
 const NOW: &str = "2026-01-02T03:04:05+00:00";
-const FOLDER: &str = "/items";
+pub const FOLDER: &str = "/items";
 
 /// Files in memory, whose clock goes on with each look at it.
-fn around() -> Around {
+pub fn around() -> Around {
     let ticks = AtomicU64::new(0);
     let files: Arc<dyn Files> = Arc::new(Memory::new(move || ticks.fetch_add(1, Ordering::Relaxed) as f64));
     let read = files.clone();
@@ -33,7 +33,7 @@ fn around() -> Around {
 }
 
 /// Writes each file, or takes it away.
-fn write(files: &dyn Files, told: &Value) -> Option<()> {
+pub fn write(files: &dyn Files, told: &Value) -> Option<()> {
     let folder = Path::new(FOLDER);
     files.make_folders(folder).ok()?;
     for (name, told) in told.as_object()? {

@@ -12,7 +12,6 @@ use engine::reading_status::ReadingStatus;
 use engine::seen::Around;
 use engine::view::{Looked, Shown};
 use engine::{Engine, Level, Log, Look, Observation, Options, Picture};
-use files::Memory;
 use picture::Pixels;
 use reader::analysis::Parts;
 use serde_json::{Map, Value, json};
@@ -20,6 +19,7 @@ use system::System;
 
 use super::arrays::{fraction, number};
 use super::engine::{Told, events, parts, since, wanted_as, window};
+use super::engine_learning::{FOLDER, around, write};
 
 /// Gives the picture of this name.
 pub type Load<'a> = dyn FnMut(&str) -> Result<Arc<Pixels>, String> + 'a;
@@ -80,18 +80,17 @@ pub fn answers(run: &Value, load: &mut Load) -> Result<Vec<Value>, String> {
     let wrong = || "the run has another form than Rust knows".to_owned();
     let said: Arc<Mutex<Vec<Value>>> = Arc::default();
     let lines = said.clone();
-    let log = Log::to(move |level, line| {
+    let log = Log::with_parts(move |level, part, line| {
         let level = match level {
             Level::Debug => return,
             Level::Info => "info",
             Level::Warning => "warning",
             Level::Error => "error",
         };
-        lines.lock().unwrap_or_else(PoisonError::into_inner).push(json!([level, line]));
+        lines.lock().unwrap_or_else(PoisonError::into_inner).push(json!([level, part, line]));
     });
-    let files: Arc<dyn files::Files> = Arc::new(Memory::new(|| 0.0));
-    let read = files.clone();
-    let around = Around { files, read: Arc::new(move |path| read.read(path)), now: Arc::new(String::new), log };
+    let around = Around { log, ..around() };
+    let files = around.files.clone();
     let system = match run.get("from").and_then(Value::as_str) {
         Some("windows") => Some(System::Windows),
         Some("mac") => Some(System::Mac),
@@ -99,11 +98,15 @@ pub fn answers(run: &Value, load: &mut Load) -> Result<Vec<Value>, String> {
     };
     let truth = |name| run.get(name).and_then(Value::as_bool).ok_or_else(wrong);
     let (input, asking) = (Arc::new(Input { system, asked: Mutex::default() }), Arc::new(Asking::default()));
-    let learn = truth("learn")?.then(|| PathBuf::from("/items"));
-    let engine = Engine::new(input.clone(), Options { browser: truth("browser")?, learn, asking: Some(asking.clone()), ..Options::new(around) })?;
+    let (browser, items) = (truth("browser")?, Some(PathBuf::from(FOLDER)));
+    let learn = items.clone().filter(|_| !browser);
+    let engine = Engine::new(input.clone(), Options { browser, learn, learned: items, asking: Some(asking.clone()), ..Options::new(around) })?;
     let (mut values, mut looked, mut found) = (Told::default(), Map::new(), Vec::new());
     for step in run.get("steps").and_then(Value::as_array).ok_or_else(wrong)? {
         let time = step.get("time").and_then(number).ok_or_else(wrong)?;
+        if let Some(told) = step.get("items") {
+            write(&*files, told).ok_or_else(wrong)?; // another program learned something
+        }
         if let Some(need) = step.get("need") {
             let names: Option<BTreeSet<&str>> = need.as_array().map(|names| names.iter().filter_map(Value::as_str).collect());
             engine.need(names);

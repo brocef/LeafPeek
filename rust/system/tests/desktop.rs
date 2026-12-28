@@ -239,7 +239,6 @@ fn what_does_not_exist_is_told_and_nothing_is_started() -> Done {
     bench.open(&Target::new(Place::Folder, folder.at("file"))); // a file is no folder
     bench.open(&Target::new(Place::Edit, folder.at(""))); // nor the other way
     assert!(bench.started().is_empty());
-    let shown = |path: &str| Path::new(path).components().collect::<PathBuf>().to_string_lossy().into_owned();
     let expected = [
         format!("{} does not exist", gone.at),
         "LeafPeek writes it soon".to_owned(),
@@ -248,6 +247,11 @@ fn what_does_not_exist_is_told_and_nothing_is_started() -> Done {
     ];
     assert_eq!(bench.all_said(), expected);
     Ok(())
+}
+
+/// With the separators of the system.
+fn shown(path: &str) -> String {
+    Path::new(path).components().collect::<PathBuf>().to_string_lossy().into_owned()
 }
 
 #[test]
@@ -262,7 +266,7 @@ fn a_folder_of_leafpeek_s_own_is_made_first() -> Done {
     assert_eq!(bench.started().len(), 2);
     bench.open(&Target { make: true, ..Target::new(Place::Folder, &impossible) });
     let said = bench.all_said();
-    assert!(said.len() == 1 && said.iter().all(|text| text.starts_with(&format!("{impossible} could not be made: ")) && !text.contains("os error")), "{said:?}");
+    assert!(said.len() == 1 && said.iter().all(|text| text.starts_with(&format!("{} could not be made: ", shown(&impossible))) && !text.contains("os error")), "{said:?}");
     Ok(())
 }
 

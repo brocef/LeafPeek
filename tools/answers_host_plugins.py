@@ -1,6 +1,7 @@
 """Writes Python's answers for the settings, the plugins and their processes. The Rust host then has to give the same.
 
-    python tools/answers_host_plugins.py write           writes rust/books/host-plugins.jsonl
+    python tools/answers_host_plugins.py write           answers the cases of rust/books/host-plugins.jsonl.gz anew
+    python tools/answers_host_plugins.py add <file>      puts the cases of a file into that book: of answers_host_harvest.py, or made up by `random`
     python tools/answers_host_plugins.py check           says whether Python still gives the answers of that book, and writes nothing
     python tools/answers_host_plugins.py random <count> [--seed 1] [--to <file>]   made-up cases in great number, for a book outside the repository
 
@@ -18,6 +19,7 @@ import argparse
 import contextlib
 import dataclasses
 import datetime
+import gzip
 import json
 import random
 import re
@@ -38,7 +40,7 @@ import leafpeek  # noqa: E402
 from leafpeek import platform  # noqa: E402
 from leafpeek.host import settings  # noqa: E402
 
-BOOK = ROOT / "rust" / "books" / "host-plugins.jsonl"
+BOOK = ROOT / "rust" / "books" / "host-plugins.jsonl.gz"
 FORMAT = 1
 Case = tuple[str, str, dict[str, Any]]  # the function, what the case is about, the arguments
 
@@ -434,8 +436,26 @@ def random_cases(count: int, seed: int, kinds: list[str]) -> Iterator[Case]:
         yield ways[chance.choice(kinds)]()
 
 
-def cases() -> Iterator[Case]:
-    yield from ()
+def read(file: Path) -> str:
+    data = file.read_bytes()
+    return (gzip.decompress(data) if file.suffix == ".gz" else data).decode("utf-8")
+
+
+def cases(file: Path) -> Iterator[Case]:
+    """The cases of a book, or of a file that `answers_host_harvest.py` wrote: the book is its own list of what is asked."""
+    for line in filter(None, read(file).split("\n")):  # not `splitlines`, which also ends a line at U+2028
+        one = json.loads(line)
+        if "function" in one:
+            yield one["function"], one["case"], one["arguments"]
+
+
+def each_once(found: Iterable[Case]) -> Iterator[Case]:
+    seen = set()
+    for one in found:
+        text = json.dumps([one[0], one[2]])
+        if text not in seen:
+            seen.add(text)
+            yield one
 
 
 def lines(found: Iterable[Case]) -> Iterator[str]:
@@ -450,8 +470,8 @@ def lines(found: Iterable[Case]) -> Iterator[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=("write", "check", "random"))
-    parser.add_argument("count", type=int, nargs="?", default=10_000)
+    parser.add_argument("what", choices=("write", "check", "random", "add"))
+    parser.add_argument("count", nargs="?", default="10000", help="how many; for `add` the file with the cases")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--to", type=Path)
     parser.add_argument("--kinds", default="yaml,declared,excerpt,file,manifests,drawing,plugins")
@@ -460,13 +480,17 @@ def main() -> int:
         if given.to is None:
             parser.error("random needs --to")
         with given.to.open("w", encoding="utf-8", newline="\n") as file:
-            file.writelines(lines(random_cases(given.count, given.seed, given.kinds.split(","))))
+            file.writelines(lines(random_cases(int(given.count), given.seed, given.kinds.split(","))))
         return 0
-    now = "".join(lines(cases()))
-    if given.what == "write":
-        BOOK.write_text(now, "utf-8", newline="\n")
+    before = read(BOOK) if BOOK.exists() else ""
+    known = list(cases(BOOK)) if before else []
+    if given.what == "add":
+        known = list(each_once([*known, *cases(Path(given.count))]))
+    now = "".join(lines(known))
+    if given.what in ("write", "add"):
+        BOOK.write_bytes(gzip.compress(now.encode("utf-8"), 9, mtime=0))
         return 0
-    same = BOOK.read_text("utf-8") == now
+    same = before == now
     print("Python still answers so." if same else "Python answers otherwise now.")
     return 0 if same else 1
 

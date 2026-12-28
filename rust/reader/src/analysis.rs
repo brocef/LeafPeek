@@ -26,7 +26,6 @@ pub static PANELS: &[&dyn Panel] = &[&StatusBar, &ShopWindow];
 
 /// Every panel, in the order in which Python has their extensions (`BUILT_IN_EXTENSIONS`). The order counts: readers of one picture share what they
 /// found out.
-
 pub static ALL: &[&dyn Panel] = &[&StatusBar, &GainMessages, &ShopWindow, &PlayerShopWindow, &InventoryWindow, &DescriptionPanel, &Minimap, &ChannelPanel];
 
 /// How a picture that was sent as differences was made: what its sender said of the interface's size, and which places of it were sent. Follows

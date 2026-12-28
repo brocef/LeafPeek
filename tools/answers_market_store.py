@@ -26,15 +26,16 @@ import contextlib
 import gzip
 import inspect
 import json
-import math
 import os
+import pickle
 import random
+import re
 import sqlite3
 import subprocess
 import sys
 import tempfile
 from collections import Counter
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -44,13 +45,16 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests"), str(Path(__file__).resolve().par
 import answers_market as evenings  # noqa: E402
 from answers_market_visits import check, row  # noqa: E402
 
-from leafpeek.plugins.market_analyzer import groups, page, prices, scrolling, store, verdict  # noqa: E402
-from leafpeek.tables import equipment  # noqa: E402
+from leafpeek.plugins.market_analyzer import groups, names, page, prices, scrolling, store, verdict  # noqa: E402
+from leafpeek.tables import equipment, items  # noqa: E402
 
 BOOK = ROOT / "rust/books/market-store.jsonl.gz"
 FORMAT = 1
-RECORDING, MOST = "LEAFPEEK_STORE", "LEAFPEEK_STORE_MOST"
+LARGEST = 1_500_000  # letters of a run: a few tests make thousands of visits
+RECORDING, MOST, WAYS = "LEAFPEEK_STORE", "LEAFPEEK_STORE_MOST", "LEAFPEEK_STORE_WAYS"
+FOLDER = str(evenings.MAIN.parent)
 Line = dict[str, Any]
+MADE_UP = re.compile(r"Gems, cheap|Last|(New s|S)hop|S{10}\d\d")  # what these tests' shops are called, besides `evenings.MADE_UP`
 
 
 # --- Plain forms ---
@@ -111,7 +115,7 @@ def shop(one: Mapping[str, Any] | None) -> Any:
     def shown(its: Mapping[str, Any]) -> Line:
         return {"row": row(its["row"]), "covered": its.get("covered"), "sold": value(its["sold"]), "listed": value(its["listed"]), "few": [few(some) for some in its["few"]], "why": its["why"],
                 "slot": its["slot"], "page": its["page"], "place": its["place"], **({"check": check(its["check"])} if "check" in its else {})}
-    return {**{name: one.get(name) for name in ("open", "why", "seller", "title", "own", "days")}, "list": one.get("list", 0), "rows": [its and shown(its) for its in one["rows"]]}
+    return {**{name: one.get(name) for name in ("open", "why", "seller", "title", "own", "days")}, "list": one.get("list", 0), "rows": [its and shown(its) for its in one.get("rows", ())]}
 
 
 def where(one: Any) -> Any:
@@ -148,6 +152,7 @@ class Run:
         self.its, self.steps, self.pages, self.ended = its, [], [], False
         self.read_only = bool(getattr(its, "read_only_file", False))
         self.known, self.head, self.wrote, self.seen = {}, None, None, None
+        self.ways: set[tuple[str, int, int, int]] = set()  # at the branches of the plugin's files, taken by what was asked
         self.told: set[str] = set()  # the questions that every drawing asks, since the last change: once is enough
 
     def database(self) -> None:
@@ -165,14 +170,14 @@ class Run:
                 self.told.clear()
             self.known = after
         self.seen = seen
-        wrote = {"changes": self.its.changes, "sellers": dict(self.its._written), "last": [[seller, last, sorted(self.its._names[seller])] for seller, last in self.its._last.items()], "mine": sorted(self.its._mine)}
-        if wrote != (self.wrote or {"changes": 0, "sellers": {}, "last": [], "mine": []}):
+        wrote = {"changes": self.its.changes, "sellers": dict(self.its._written), "last": [[seller, last, sorted(self.its._names[seller])] for seller, last in self.its._last.items()], "mine": sorted(self.its._mine), "until": self.its.until}
+        if wrote != (self.wrote or {"changes": 0, "sellers": {}, "last": [], "mine": [], "until": ""}):
             self.steps.append({"at": self.its.clock(), "wrote": json.loads(json.dumps(wrote))})
         self.wrote = wrote
 
     def ready(self) -> bool:
         """Whether the database can be asked, and the test left everything of the store and of LeafPeek as it is."""
-        if patched() or self.its.unread is not None or self.its._awaited is not None or any(name in vars(self.its) for name in ("_ask", "ask", "listings", "sales", "sold", "counts", "items", "_db_real")):
+        if patched() or self.its.unread is not None or self.its._awaited is not None or replaced(self.its):
             self.ended = True
         if not self.ended:
             try:
@@ -181,16 +186,25 @@ class Run:
                 self.ended = True
         return not self.ended
 
-    def page(self, its: page.Page) -> int:
-        for number, (known, _) in enumerate(self.pages):
-            if known is its:
-                return number
-        self.pages.append((its, [None, False]))
-        self.steps.append({"at": its.clock(), "page": len(self.pages) - 1, "new": {name: getattr(its, name) for name in ("asked", "kind", "first", "newest", "opened", "last")}})
-        return len(self.pages) - 1
+    def page(self, its: page.Page) -> int | None:
+        """The page's number, None for one that a test set to something itself."""
+        found = next((number for number, (known, _) in enumerate(self.pages) if known is its), None)
+        if replaced(its) or state(its) != (NEW_PAGE if found is None else self.pages[found][1]):
+            return None
+        if found is None:
+            found = len(self.pages)
+            self.pages.append([its, NEW_PAGE])
+            self.steps.append({"at": its.clock(), "page": found, "new": True})
+        return found
 
 
-PARTS = store, store.Store, prices, page, page.Page, verdict, scrolling, groups
+def state(its: page.Page) -> str:
+    """What clicks and searches leave in a page."""
+    return repr([getattr(its, name) for name in ("asked", "kind", "first", "newest", "opened", "last", "clicked", "chosen")])
+
+
+NEW_PAGE = state(page.Page(store.Store(":memory:"), lambda: 0.0))
+PARTS = store, store.Store, prices, page, page.Page, verdict, scrolling, groups, names, equipment, items
 AS_IT_IS: list[dict[str, Any]] = []
 
 
@@ -204,11 +218,17 @@ def patched() -> bool:
     return any(len(now := own(part)) != len(known) or any(known.get(name) is not one for name, one in now.items()) for part, known in zip(PARTS, AS_IT_IS))
 
 
+def replaced(its: Any) -> bool:
+    """Whether a test gave this one object a function of its own."""
+    return any(inspect.isfunction(vars(type(its)).get(name)) for name in vars(its))
+
+
 class Listener:
     def __init__(self) -> None:
         self.runs: list[Run] = []
         self.functions: dict[str, Line] = {}
         self.deep = 0
+        self.watched: Run | None = None
 
     def run(self, its: store.Store) -> Run:
         found = next((one for one in self.runs if one.its is its), None)
@@ -227,6 +247,32 @@ def inside() -> Iterator[None]:
         yield
     finally:
         LISTENER.deep -= 1
+
+
+WATCH = sys.monitoring.COVERAGE_ID
+
+
+def _way(code: Any, at: int, to: int) -> Any:
+    if LISTENER.watched is not None and code.co_filename.startswith(FOLDER):
+        LISTENER.watched.ways.add((Path(code.co_filename).name, code.co_firstlineno, at, to))
+    return sys.monitoring.DISABLE  # each way is told once, until another run is watched
+
+
+@contextlib.contextmanager
+def watched(run: Run | None) -> Iterator[None]:
+    """Notes which ways are taken for this run, where the book is written."""
+    if run is None or WAYS not in os.environ:
+        yield
+        return
+    watch, events = sys.monitoring, sys.monitoring.events
+    if LISTENER.watched is not run:
+        LISTENER.watched = run
+        watch.restart_events()
+    watch.set_events(WATCH, events.BRANCH_LEFT | events.BRANCH_RIGHT)
+    try:
+        yield
+    finally:
+        watch.set_events(WATCH, 0)
 
 
 def raised(error: Exception) -> Line:
@@ -262,7 +308,8 @@ def _asked(name: str) -> Any:
         good = run is not None and run.ready()
         at = asked.clock() if good else None
         try:
-            found = old(*given, **named)
+            with watched(run if good else None):
+                found = old(*given, **named)
         except Exception as error:
             if good:
                 run.steps.append({"at": at, "ask": name, "given": plain(arguments), "answer": raised(error)})
@@ -287,8 +334,11 @@ def _on_page(name: str) -> Any:
         arguments = {name: one for name, one in arguments.arguments.items() if name != "self"}
         run = LISTENER.run(its.store)
         good = run.ready()
-        if good:
-            number, at = run.page(its), its.clock()
+        number = run.page(its) if good else None
+        if number is None:
+            run.ended = True
+        if good := number is not None:
+            at = its.clock()
             step = {"at": at, "page": number, "world": its.world, "assumed": its.assumed, "do": name}
             if name in ("parts", "card"):
                 step["given"] = {**arguments, "problems": list(arguments["problems"]), "shop": shop(arguments["shop"])}
@@ -299,12 +349,14 @@ def _on_page(name: str) -> Any:
             else:
                 step["given"] = arguments
         try:
-            found = old(its, *given, **named)
+            with watched(run if good else None):
+                found = old(its, *given, **named)
         except Exception as error:
             if good:
                 run.steps.append({**step, "answer": raised(error)})
             raise
         if good:
+            run.pages[number][1] = state(its)
             run.steps.append({**step, **({"answer": json.loads(json.dumps([one.message() for one in found]))} if name in ("parts", "card") else {})})
         return found
     return hear
@@ -583,6 +635,10 @@ def _read_only(path: Path) -> Any:
 def pytest_collection_finish() -> None:
     if RECORDING in os.environ:
         listen()
+    if WAYS in os.environ:
+        sys.monitoring.use_tool_id(WATCH, "answers_market_store")
+        for kind in (sys.monitoring.events.BRANCH_LEFT, sys.monitoring.events.BRANCH_RIGHT):
+            sys.monitoring.register_callback(WATCH, kind, _way)
 
 
 def pytest_runtest_setup() -> None:
@@ -594,6 +650,14 @@ def pytest_runtest_teardown(item: Any) -> None:
     if RECORDING not in os.environ:
         return
     most, name = int(os.environ[MOST]), f"{item.path.name}::{item.name}"
+    if WAYS in os.environ:
+        with open(Path(os.environ[RECORDING]) / f"{os.getpid()}.pickle", "ab") as file:
+            for number, run in enumerate(LISTENER.runs, 1):
+                if run.head is not None and run.ways:
+                    pickle.dump((run.ways, [{"run": f"{name} ({number})", **run.head}, *run.steps]), file)
+        LISTENER.runs.clear()
+        LISTENER.functions.clear()
+        return
     with open(Path(os.environ[RECORDING]) / f"{os.getpid()}.jsonl", "a", encoding="utf-8") as file:
         runs = [run for run in LISTENER.runs if run.head is not None and any("ask" in step or "answer" in step for step in run.steps)]
         for number, run in enumerate(runs[:most], 1):
@@ -612,34 +676,73 @@ def text(line: Any) -> str:
     return json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n"
 
 
-def record_tests(words: list[str], most: int, file: Path) -> None:
-    """The questions of these tests, in one file."""
+@contextlib.contextmanager
+def recorded(words: list[str], **more: str) -> Iterator[Path]:
+    """The folder with what each process of these tests heard."""
     given = words or ["tests/test_price_command.py", "tests/test_scroll_verdict.py", "tests/test_scrolling.py", *map(str, sorted((ROOT / "tests").glob("test_market_*.py")))]
     with tempfile.TemporaryDirectory(dir=os.environ.get("LEAFPEEK_TEST_TEMP")) as folder:
         path = os.pathsep.join([str(ROOT / "tools"), str(ROOT)])
         subprocess.run([sys.executable, "-m", "pytest", "-q", "-m", "not owner_data", "-p", "answers_market_store", *given], cwd=ROOT,
-                       env=os.environ | {RECORDING: folder, MOST: str(most), "PYTHONPATH": path}, check=False)
-        with file.open("w", encoding="utf-8") as out:
-            out.write(text({"book": "market-store", "format": FORMAT}))
-            for one in sorted(Path(folder).glob("*.jsonl")):
-                with one.open(encoding="utf-8") as lines_:
-                    out.writelines(lines_)
-            for case in cases():
-                out.write(text(answered(case)))
-            for name, data in files():
-                out.write(text(opened(name, data)))
+                       env=os.environ | {RECORDING: folder, "PYTHONPATH": path} | more, check=False)
+        yield Path(folder)
+
+
+def made_here() -> Iterator[Line]:
+    """The cases that need no test."""
+    yield from map(answered, cases())
+    for name, data in files():
+        yield opened(name, data)
+
+
+def record_tests(words: list[str], most: int, file: Path) -> None:
+    """The questions of these tests, in one file."""
+    with recorded(words, **{MOST: str(most)}) as folder, file.open("w", encoding="utf-8") as out:
+        out.write(text({"book": "market-store", "format": FORMAT}))
+        for one in sorted(folder.glob("*.jsonl")):
+            with one.open(encoding="utf-8") as lines_:
+                out.writelines(lines_)
+        out.writelines(map(text, made_here()))
+
+
+def strange_names(lines_: Iterable[Line]) -> int:
+    """How many names of sellers and shops are not among the made-up ones. The names themselves are not told, since a message may be copied elsewhere."""
+    found, schema = set(), []
+    for line in lines_:
+        if "run" in line:
+            schema, rows = line["database"]["schema"], line["database"]["rows"]
+        else:
+            rows = {table: its["new"] for table, its in line.get("rows", {}).items() if its["new"]}
+        if rows:
+            found |= set(evenings.names({"database": {"schema": schema, "rows": rows}}, []))
+    return sum(not (evenings.MADE_UP.fullmatch(name) or MADE_UP.fullmatch(name)) for name in found)
+
+
+def write(words: list[str]) -> str:
+    """The book, with only as few runs as take every way that all of them take."""
+    runs = []
+    with recorded(words, **{MOST: "0", WAYS: "1"}) as folder:
+        for one in folder.glob("*.pickle"):
+            with one.open("rb") as file, contextlib.suppress(EOFError):
+                while True:
+                    ways, steps = pickle.load(file)
+                    ways |= {(one, 0, 0, 0) for step in steps for kind in ("ask", "do") if (one := step.get(kind))}  # so that each question is in the book
+                    with contextlib.suppress(UnicodeEncodeError):
+                        whole = "".join(map(text, steps))
+                        whole.encode()
+                        runs.append((len(whole), steps[0]["run"], ways, whole))
+    runs = sorted(run for run in runs if run[0] < LARGEST)  # the shorter one of two that take as many
+    chosen = [runs[number] for number in evenings.fewest([ways for _, _, ways, _ in runs])]
+    if strange := sum(strange_names(map(json.loads, whole.splitlines())) for *_, whole in chosen):
+        raise ValueError(f"{strange} names of sellers or titles are not among the made-up ones. Nothing was written")
+    every = text({"book": "market-store", "format": FORMAT}) + "".join(run[-1] for run in sorted(chosen, key=lambda run: run[1])) + "".join(map(text, made_here()))
+    BOOK.write_bytes(gzip.compress(every.encode(), 9, mtime=0))
+    return f"{len(chosen)} of {len(runs)} runs, {every.count(chr(10))} lines, {BOOK.stat().st_size / 1000:.0f} kB"
 
 
 def read(path: Path = BOOK) -> list[Line]:
     with (gzip.open if path.suffix == ".gz" else open)(path, "rt", encoding="utf-8") as file:
         next(file)
         return [json.loads(line) for line in file]
-
-
-def alike(one: Any, other: Any) -> bool:
-    if isinstance(one, float) and isinstance(other, float) and math.isnan(one):
-        return math.isnan(other)
-    return one == other
 
 
 def main() -> int:
@@ -650,7 +753,13 @@ def main() -> int:
     if given.do == "all":
         record_tests(words[1:], given.most, Path(words[0]))
         return 0
-    raise SystemExit("not written yet")
+    if given.do == "write":
+        print(write(words))
+        return 0
+    known = [line for line in read() if "function" in line or "opening" in line]
+    other = [line.get("function", line.get("opening")) for line, now in zip(known, made_here(), strict=True) if line != now]
+    print(f"{len(known)} cases, {len(other)} have another answer: {', '.join(sorted(set(other)))}")
+    return bool(other)
 
 
 if __name__ == "__main__":
