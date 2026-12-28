@@ -1,6 +1,6 @@
 # The Python tests of the engine
 
-Where each test function of this part is covered. "Case" means a line of `engine.jsonl`; `f:` names its function, and the case has the test's name, with its parameters where it has some. "Runs" are the lines of `engine_runs.jsonl`: the whole engine over made pictures, compared after each observation in its events, values, areas, unread parts, reading status, times, wishes to the sender, pace and log. `rust/engine/tests/` and the tests inside `rust/engine/src/` are Rust's own.
+Where each test function of this part is covered. "Case" means a line of `engine.jsonl.gz`; `f:` names its function, and the case has the test's name, with its parameters where it has some. "Runs" are the lines of `engine_runs.jsonl.gz`: the whole engine over made pictures, compared after each observation in its events, values, areas, unread parts, reading status, times, wishes to the sender, pace and log. `rust/engine/tests/` and the tests inside `rust/engine/src/` are Rust's own.
 
 ## Covered by cases of their own name
 
