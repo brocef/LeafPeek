@@ -177,3 +177,14 @@ impl Drop for Own {
         let _ = INBOXES.try_with(|inboxes| inboxes.try_borrow_mut().map(|mut inboxes| inboxes.remove(&self.number())));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_game_s_window_is_never_the_other() {
+        assert!(Other::new(7, 7).is_none() && Other::new(0, 7).is_none());
+        assert!(Other::new(8, 7).is_some_and(|other| other.0.0 as isize == 8));
+    }
+}

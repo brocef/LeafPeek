@@ -83,6 +83,51 @@ fn ending_a_program_ends_those_that_it_started() {
     assert_eq!(child.wait(LONG).unwrap(), Some(1));
 }
 
+/// Not a test: the programs of `a_detached_program_outlives_the_one_that_started_it`. The first starts the second, which says that it is there, and then
+/// answers one letter.
+#[test]
+#[ignore = "the other test starts it"]
+fn a_program_that_starts_another() {
+    let port = std::env::var("LEAFPEEK_PORT").unwrap().parse().unwrap();
+    if let Ok(detached) = std::env::var("LEAFPEEK_DETACHED") {
+        let environment = std::env::vars_os().filter(|(name, _)| name != "LEAFPEEK_DETACHED").collect();
+        let second = Program { environment: Some(environment), detached: detached == "yes", ..own("a_program_that_starts_another") };
+        let child = start(second);
+        child.wait(LONG).unwrap();
+        return;
+    }
+    let mut asked = TcpStream::connect(SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)).unwrap();
+    asked.set_read_timeout(Some(LONG)).unwrap();
+    asked.write_all(b"here").unwrap();
+    let mut letter = [0];
+    if asked.read_exact(&mut letter).is_ok() {
+        asked.write_all(&letter).unwrap();
+    }
+}
+
+fn own(test: &str) -> Program {
+    let words = [std::env::current_exe().unwrap().into_os_string(), "--exact".into(), test.into(), "--ignored".into()];
+    Program { input: Input::Nothing, output: Output::Nothing, ..Program::new(CommandLine::words(words)) }
+}
+
+#[test]
+fn a_detached_program_outlives_the_one_that_started_it() {
+    for (detached, answers) in [("yes", true), ("no", false)] {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port().to_string();
+        let environment = std::env::vars_os().chain([("LEAFPEEK_PORT".into(), port.into()), ("LEAFPEEK_DETACHED".into(), detached.into())]).collect();
+        let first = start(Program { environment: Some(environment), ..own("a_program_that_starts_another") });
+        let (mut second, _) = listener.accept().unwrap();
+        second.set_read_timeout(Some(LONG)).unwrap();
+        second.read_exact(&mut [0; 4]).unwrap();
+        assert!(first.end_all().unwrap());
+        first.wait(LONG).unwrap();
+        let mut letter = [0];
+        let answered = second.write_all(b"x").and_then(|()| second.read_exact(&mut letter)).is_ok();
+        assert_eq!((answered, letter[0] == b'x'), (answers, answers), "detached: {detached}");
+    }
+}
+
 #[test]
 fn others_can_ask_while_somebody_waits() {
     let child = start(Program { input: Input::Pipe, ..cmd("pause") });

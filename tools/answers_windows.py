@@ -112,6 +112,17 @@ def with_buttons(random_: random.Random, icon: np.ndarray) -> list:
     return shapes
 
 
+def in_place(random_: random.Random, shape: Any, icon: np.ndarray) -> Any:
+    """The same shape but for one field, which it has from another one of its kind."""
+    while True:
+        others = [*some_shapes(random_, icon, 6), *with_buttons(random_, icon)]
+        for one in (one for one in others if type(one) is type(shape)):
+            name = random_.choice([field.name for field in dataclasses.fields(one)])
+            changed = dataclasses.replace(shape, **{name: getattr(one, name)})
+            if overlay._look(changed) != overlay._look(shape):
+                return changed
+
+
 SCALES = (1.0, 1.5, 2.0, 1.3177083333333333, 0.75)
 
 
@@ -154,6 +165,24 @@ def picture_cases() -> Iterator[Case]:
         after = [shape for shape in shapes if random_.random() < 0.8]
         if random_.random() < 0.7:
             after.insert(random_.randrange(len(after) + 1), (some_shapes(random_, icon, 1) if kind == "drawing" else [Button(30.5, 20, 40, 15, "New", nothing)])[0])
+        changed, rects = drawing.compare(shapes, drawing.rects(shapes, scale, measure), after, scale, measure, lambda one, other: overlay._look(one) == overlay._look(other))
+        found = painted(kind, shapes, size, scale, made)
+        if changed is not None:
+            painted(kind, after, size, scale, made, into=found, area=changed)
+        given = {"kind": kind, "before": [shape_of(one) for one in shapes], "after": [shape_of(one) for one in after], "size": list(size), "scale": scale}
+        yield "again", given, {"changed": changed, "rects": rects, "picture": checksum(found)}
+
+    other = np.random.default_rng(9).integers(0, 256, (12, 9, 4), dtype=np.uint8)
+    for seed in range(300):
+        # One shape stays in its place in the list and looks otherwise: a button's text or weight, a dialog's frame or contents, a picture's pixels
+        random_ = random.Random(f"in place {seed}")
+        scale, kind = SCALES[seed % len(SCALES)], ("drawing", "controls")[seed % 2]
+        size = (round(120 * scale), round(80 * scale))
+        shapes = some_shapes(random_, icon, 6) if kind == "drawing" else with_buttons(random_, icon)
+        if not shapes:
+            continue
+        place = random_.randrange(len(shapes))
+        after = [*shapes[:place], in_place(random_, shapes[place], other), *shapes[place + 1:]]
         changed, rects = drawing.compare(shapes, drawing.rects(shapes, scale, measure), after, scale, measure, lambda one, other: overlay._look(one) == overlay._look(other))
         found = painted(kind, shapes, size, scale, made)
         if changed is not None:

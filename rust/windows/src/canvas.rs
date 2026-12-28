@@ -102,8 +102,8 @@ pub struct WinCanvas {
     waiting: VecDeque<Event>,
     /// In pixels of the screen, by text, size in such pixels, face and weight, so that a width serves every scale with the same size of the font.
     widths: HashMap<(String, i32, Face, u16), i32>,
-    /// What went wrong in the last drawing.
-    trouble: String,
+    /// What went wrong lately, and when it last did.
+    trouble: HashMap<String, Instant>,
     /// What is still to be said in the log.
     troubles: Vec<String>,
     /// Whether it was said that the windows above the game could not all be read. Once is enough, since it can come and go.
@@ -112,6 +112,10 @@ pub struct WinCanvas {
 
 /// How many widths of texts are kept.
 const KEPT: usize = 2000;
+/// How long a trouble must have been gone before it is told again.
+const QUIET: Duration = Duration::from_secs(600);
+/// How many different troubles are told within that time. Their words can hold numbers, so that there is no end to them.
+const DIFFERENT: usize = 20;
 
 impl WinCanvas {
     pub fn new() -> Result<Self, String> {
@@ -127,7 +131,7 @@ impl WinCanvas {
             dragged: false,
             waiting: VecDeque::new(),
             widths: HashMap::new(),
-            trouble: String::new(),
+            trouble: HashMap::new(),
             troubles: Vec::new(),
             unread: false,
         })
@@ -138,21 +142,24 @@ impl WinCanvas {
         self.windows.as_ref().map(|windows| (windows.drawing.window.number(), windows.controls.window.number()))
     }
 
-    /// Says what went wrong, once for as long as it stays the same.
-    fn told(&mut self, done: Result<(), String>) {
-        let said = done.err().unwrap_or_default();
-        if !said.is_empty() && said != self.trouble {
-            self.troubles.push(said.clone());
+    /// Says what went wrong at this time: once, and again only after it had been gone for `QUIET`, since it can come with every drawing.
+    fn told(&mut self, wrong: String, now: Instant) {
+        self.trouble.retain(|_, last| now.duration_since(*last) < QUIET);
+        let many = self.trouble.len() >= DIFFERENT;
+        if let Some(last) = self.trouble.get_mut(&wrong) {
+            *last = now;
+        } else if !many {
+            self.trouble.insert(wrong.clone(), now);
+            self.troubles.push(wrong);
         }
-        self.trouble = said;
     }
 
     /// The same for a drawing of the controls between two of the host's. When it fails, both windows go until the next one: an old picture would still take
     /// clicks where it no longer should.
     fn painted(&mut self, done: Result<(), String>) {
-        if done.is_err() {
+        if let Err(wrong) = done {
             self.conceal();
-            self.told(done);
+            self.told(wrong, Instant::now());
         }
     }
 
@@ -349,8 +356,9 @@ fn stack(game: HWND, area: &Rect, drawing: &Own, controls: &Own) -> Result<(), S
 
 impl Canvas for WinCanvas {
     fn show(&mut self, window: &GameWindow, shapes: &[Shape]) {
-        let done = self.show_now(window, shapes);
-        self.told(done);
+        if let Err(wrong) = self.show_now(window, shapes) {
+            self.told(wrong, Instant::now());
+        }
     }
 
     fn hide(&mut self) {
@@ -410,7 +418,7 @@ impl Canvas for WinCanvas {
         let (width, _) = self.letters.measure(text, Font::of(face, weight), pixels);
         match self.letters.failed() {
             None => drop(self.widths.insert(key, width)),
-            failed => self.told(failed.map_or(Ok(()), Err)), // measured again at the next drawing
+            Some(wrong) => self.told(wrong, Instant::now()), // measured again at the next drawing
         }
         f64::from(width) / scale
     }
@@ -479,10 +487,61 @@ mod tests {
 
     #[test]
     fn what_went_wrong_is_said_once_for_as_long_as_it_stays_the_same() {
-        let mut canvas = WinCanvas::new().unwrap();
-        for wrong in ["one", "one", "two", "", "two"] {
-            canvas.told(if wrong.is_empty() { Ok(()) } else { Err(wrong.to_owned()) });
+        let (mut canvas, begun) = (WinCanvas::new().unwrap(), Instant::now());
+        // Each tenth of a second for half an hour, with good drawings between, which say nothing
+        for tenth in 0..18_000 {
+            canvas.told("one".to_owned(), begun + Duration::from_millis(100 * tenth));
         }
-        assert_eq!((canvas.troubles(), canvas.troubles()), (["one", "two", "two"].map(str::to_owned).to_vec(), vec![]));
+        assert_eq!(canvas.troubles(), ["one"]);
+        let later = begun + Duration::from_secs(1800);
+        canvas.told("two".to_owned(), later);
+        canvas.told("one".to_owned(), later + QUIET / 2);
+        canvas.told("two".to_owned(), later + QUIET);
+        assert_eq!(canvas.troubles(), ["two", "two"]);
+        for number in 0..1000 {
+            canvas.told(format!("number {number}"), later + 3 * QUIET);
+        }
+        assert_eq!((canvas.troubles().len(), canvas.troubles().len()), (DIFFERENT, 0));
+    }
+
+    /// Every drag of the drawing at `scale`, heard message by message.
+    fn dragged(scale: f64, messages: &[(u32, u32, (i32, i32))]) -> Vec<(f64, f64, bool)> {
+        let mut canvas = WinCanvas::new().unwrap();
+        canvas.windows.as_mut().unwrap().controls.draw(&mut canvas.letters, vec![handle()], (GAME, scale, false), true).unwrap();
+        for &(message, keys, place) in messages {
+            // The pointer is counted on the screen, where the window can stand anywhere
+            let as_one = |(x, y): (i32, i32)| ((y as u32 & 0xFFFF) << 16) | (x as u32 & 0xFFFF);
+            canvas.inbox.borrow_mut().push_back(Told { message, keys, place: as_one(place), pointer: as_one((place.0 - 300, place.1 + 700)) });
+        }
+        let found = events(&mut canvas);
+        assert!(!canvas.held.is_held());
+        found.into_iter().filter_map(|event| if let Event::Dragged { dx, dy, done, .. } = event { Some((dx, dy, done)) } else { None }).collect()
+    }
+
+    #[test]
+    fn a_drag_is_told_from_where_it_began_in_the_interface_s_pixels() {
+        let (down, moved) = ((WM_LBUTTONDOWN, 1, (40, 30)), |x, y| (WM_MOUSEMOVE, 1, (x, y)));
+        let told = [(5.0, -3.0, false), (-10.0, 20.5, false)];
+        // Let go elsewhere than at the last move, or lost there
+        for (last, end) in [((WM_LBUTTONUP, 0, (44, 30)), (2.0, 0.0)), ((WM_CAPTURECHANGED, 0, (0, 0)), (-10.0, 20.5)), ((WM_MOUSEMOVE, 0, (90, 90)), (-10.0, 20.5))] {
+            assert_eq!(dragged(2.0, &[down, moved(50, 24), moved(20, 71), last]), [told[0], told[1], (end.0, end.1, true)], "{}", last.0);
+        }
+        assert_eq!(dragged(1.0, &[(WM_LBUTTONDOWN, 1, (15, 15)), moved(18, 11), (WM_LBUTTONUP, 0, (18, 11))]), [(3.0, -4.0, false), (3.0, -4.0, true)]);
+        // A second press, where the end of the first was not heard, ends that one first
+        assert_eq!(
+            dragged(1.0, &[(WM_LBUTTONDOWN, 1, (15, 15)), moved(18, 11), (WM_LBUTTONDOWN, 1, (20, 20)), (WM_LBUTTONUP, 0, (20, 21))]),
+            [(3.0, -4.0, false), (3.0, -4.0, true), (0.0, 1.0, true)]
+        );
+    }
+
+    #[test]
+    fn a_button_that_cannot_be_dragged_is_only_pressed() {
+        let mut canvas = WinCanvas::new().unwrap();
+        let plain = Button::new(10.0, 10.0, 50.0, 20.0, "", Action::Capture).into();
+        canvas.windows.as_mut().unwrap().controls.draw(&mut canvas.letters, vec![plain], (GAME, 1.0, false), true).unwrap();
+        for (message, keys) in [(WM_LBUTTONDOWN, 1), (WM_MOUSEMOVE, 1), (WM_LBUTTONUP, 0)] {
+            canvas.hears(message, keys, (20, 15));
+        }
+        assert_eq!(events(&mut canvas), [Event::Pressed(Action::Capture)]);
     }
 }

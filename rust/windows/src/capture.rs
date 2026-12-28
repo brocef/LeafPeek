@@ -303,3 +303,17 @@ impl Drop for WgcSession {
         self.stop();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::Foundation::E_FAIL;
+
+    use super::*;
+
+    #[test]
+    fn only_a_refused_access_is_a_missing_permission() {
+        let [refused, failed] = [E_ACCESSDENIED, E_FAIL].map(|code| Trouble::from(windows::core::Error::from_hresult(code)));
+        assert!(refused.refused && refused.text.ends_with("(0x80070005)"), "{}", refused.text);
+        assert!(!failed.refused && failed.text.ends_with("(0x80004005)"), "{}", failed.text);
+    }
+}

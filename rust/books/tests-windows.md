@@ -5,7 +5,7 @@ book. What GDI, Windows' library for drawing, measures and draws is compared onl
 `text_widths`, and the cases of `drawn` with GDI's letters. The other cases of `drawn` have letters that are worked out, and run on every computer.
 
 The other names are tests in Rust: `here.rs`, `choose.rs`, `grab.rs`, `own_only.rs`, `own_overlay.rs` and `own_window.rs` in `rust/windows/tests/`,
-`canvas.rs` and `details.rs` in `rust/windows/src/`, `kinds.rs` in `rust/system/tests/`. Every other file is named with its folder in `rust/`.
+`canvas.rs`, `capture.rs`, `own.rs` and `details.rs` in `rust/windows/src/`, `kinds.rs` in `rust/system/tests/`. Every other file is named with its folder in `rust/`.
 
 - **live**: a test that shows real windows, started only by a person with `LEAFPEEK_LIVE=1`: most of `own_overlay.rs`, all of `own_window.rs`, and
   `tests/platform_contract/test_win_overlay_rust.py`, which runs Python's own live tests with Rust's canvas (`leafpeek-dev canvas`). **None of them has been
@@ -19,7 +19,7 @@ The other names are tests in Rust: `here.rs`, `choose.rs`, `grab.rs`, `own_only.
 
 The tests of `test_mac_overlay.py` that compare the Mac's drawing with Windows' are in `tests-mac.md`, and those of `test_look.py` that read the files of Windows' part in `tests-overlay.md`.
 
-Of the 302 tests listed, 166 are covered, 22 only live, 45 partly, 38 are MISSING, 25 are not needed, and 6 are not for Windows or not for here.
+Of the 302 tests listed, 180 are covered, 22 only live, 38 partly, 31 are MISSING, 25 are not needed, and 6 are not for Windows or not for here.
 
 ## tests/test_win_act_only.py
 
@@ -58,7 +58,7 @@ Of the 302 tests listed, 166 are covered, 22 only live, 45 partly, 38 are MISSIN
 | `test_after_a_minimize_and_restore_the_picture_from_before_is_not_returned` | `grab.rs`, `a_picture_from_before_a_minimize_does_not_come_back` |
 | `test_a_session_whose_window_is_gone_is_stopped` | `grab.rs`, `no_picture_in_time_or_the_window_gone_meanwhile` |
 | `test_a_window_that_cannot_be_measured_fails_the_grab_without_raising` | `grab.rs`, `a_reason_is_told_before_a_session_starts` |
-| `test_access_denied_is_recognised_in_every_form_windows_gives_it` | **MISSING**: nobody checks that Windows' own error "access denied" is taken for a refusal (`From<Error> for Trouble` in `capture.rs`); the tests of `grab.rs` make up the finished answer |
+| `test_access_denied_is_recognised_in_every_form_windows_gives_it` | `capture.rs`, `only_a_refused_access_is_a_missing_permission` |
 | `test_an_access_denied_copy_gives_permission_missing` | **Partly**: `grab.rs`, `a_session_in_trouble_is_given_up_and_the_next_grab_starts_another` has a copy that failed for another reason. A refused copy is not tried |
 
 ## tests/test_win_controls.py
@@ -71,12 +71,12 @@ Of the 302 tests listed, 166 are covered, 22 only live, 45 partly, 38 are MISSIN
 | `test_of_two_overlapping_buttons_the_click_goes_to_the_first_as_painted_on_top` | book, `buttons_at` |
 | `test_the_hit_test_follows_the_scale` | book, `buttons_at`, at five scales |
 | `test_what_each_mouse_message_does` | **Partly**: book, `meaning`. That every other message goes on to Windows' own handling is not checked (`answers` in `own.rs`) |
-| `test_a_press_two_moves_and_a_release_press_once_and_drag_in_the_game_s_pixels` | **Partly**: `canvas.rs`, `a_held_button_is_let_go_also_after_a_drawing_that_failed`: one press, one end. The movement (`dx`, `dy`), its division by the scale, and the moves between are checked nowhere (`Held` in `mouse.rs`) |
-| `test_a_lost_capture_hide_or_close_ends_a_drag_once_at_its_last_position` | **Partly**: the same test: one end after a lost capture. That it is told at the last place is not checked |
-| `test_a_move_without_the_left_button_ends_the_drag_with_done` | **Partly**: the same test. The last place is not checked |
-| `test_a_new_press_first_ends_a_drag_still_under_way` | **MISSING**: a press while a button is still held (`handle` in `canvas.rs`) |
+| `test_a_press_two_moves_and_a_release_press_once_and_drag_in_the_game_s_pixels` | `canvas.rs`, `a_drag_is_told_from_where_it_began_in_the_interface_s_pixels` |
+| `test_a_lost_capture_hide_or_close_ends_a_drag_once_at_its_last_position` | **Partly**: `canvas.rs`, `a_drag_is_told_from_where_it_began_in_the_interface_s_pixels`, for a lost capture. `hide` and `close` during a drag are not tried |
+| `test_a_move_without_the_left_button_ends_the_drag_with_done` | `canvas.rs`, `a_drag_is_told_from_where_it_began_in_the_interface_s_pixels` |
+| `test_a_new_press_first_ends_a_drag_still_under_way` | `canvas.rs`, `a_drag_is_told_from_where_it_began_in_the_interface_s_pixels` |
 | `test_the_drag_floor_is_on_from_the_press_until_the_drag_ends` | the same test, for how long the button counts as held; book, `drawn` with "dragging", for the picture |
-| `test_a_button_without_a_drag_is_only_pressed` | **MISSING**: a button that cannot be dragged, moved and let go (`told` in `mouse.rs`) |
+| `test_a_button_without_a_drag_is_only_pressed` | `canvas.rs`, `a_button_that_cannot_be_dragged_is_only_pressed` |
 | `test_a_press_in_a_scroll_area_is_taken_on_its_buttons_it_presses_them_and_outside_it_is_the_game_s` | book, `buttons_at` and `scrolls_at`; `drawn` for the area that takes the mouse |
 | `test_a_dialog_over_a_scroll_area_takes_the_press_and_the_wheel` | book, `buttons_at` and `scrolls_at` |
 | `test_the_wheel_goes_to_the_scroll_area_under_the_pointer_and_nowhere_else` | book, `scrolls_at` |
@@ -142,7 +142,7 @@ Of the 302 tests listed, 166 are covered, 22 only live, 45 partly, 38 are MISSIN
 | `test_a_picture_fills_its_rectangle_and_nothing_else` | book, `drawn` |
 | `test_a_picture_is_laid_over_what_is_beneath_by_its_opacity` | book, `drawn` |
 | `test_a_picture_in_a_button_is_cut_to_it_and_leaves_no_pixel_without_the_mouse` | book, `drawn` |
-| `test_only_the_place_of_a_picture_that_arrived_or_changed_is_drawn_again` | **Partly**: book, `again`, for a picture that came or went; `kinds.rs`, `shapes_have_python_s_defaults_and_are_compared_by_what_they_hold`: equal pixels are equal. A picture that changes at its place is not drawn a second time in any test |
+| `test_only_the_place_of_a_picture_that_arrived_or_changed_is_drawn_again` | book, `again`: 300 of its cases change one shape at its place in the list, any field of any kind |
 | `test_a_picture_too_small_to_see_draws_nothing` | book, `drawn` |
 
 ## tests/test_win_overlay_logic.py
@@ -173,12 +173,12 @@ Of the 302 tests listed, 166 are covered, 22 only live, 45 partly, 38 are MISSIN
 | `test_already_in_place_above_the_covered_game_nothing_moves` | book, `moved` |
 | `test_a_minimized_game_hides_both_windows` | live: `own_overlay.rs`, `it_lies_over_the_game_and_takes_only_its_own_clicks` |
 | `test_the_game_s_handle_reaches_only_questions_and_every_change_only_our_own_windows` | `own_only.rs`, `only_one_file_changes_windows`; the calls there take only the types `Own` and `Other` |
-| `test_act_refuses_a_window_not_ours_the_game_anywhere_and_an_insert_after_outside_its_list` | **Partly**: the types `Own`, `Other` and `After` say so. `Other::new` with the game's number, which has to give nothing, is called by no test (`own.rs`) |
+| `test_act_refuses_a_window_not_ours_the_game_anywhere_and_an_insert_after_outside_its_list` | the types `Own`, `Other` and `After` say so; `own.rs`, `the_game_s_window_is_never_the_other` |
 | `test_the_game_s_handle_stays_refused_after_the_drawing_that_gave_it` | not needed: nothing is kept: each move is given the game's number of that drawing |
 | `test_windows_are_made_only_through_act_with_no_parent` | **Partly**: `own_only.rs`: windows are made in one file alone. That they have no parent is checked nowhere (`Own::new`) |
 | `test_unchanged_shapes_are_not_handed_to_windows_again_even_with_new_actions` | **Partly**: book, `again`: nothing changed gives no area. Other actions with the same look, and that Windows is then not called, are not checked (`alike` in `paint.rs`, `Layer::draw` in `canvas.rs`); live only the time that it takes |
 | `test_the_window_procedure_never_activates_and_drops_the_wheel` | **Partly**: never activated: live, `own_overlay.rs`, `the_mouse_on_its_buttons`; what is dropped: book, `meaning`. Other messages: not checked |
-| `test_a_press_two_moves_and_a_release_drag_a_button_with_the_drag_floor_on_until_the_release` | **Partly**: as in `test_win_controls.py`: the movement and the moves between are not checked |
+| `test_a_press_two_moves_and_a_release_drag_a_button_with_the_drag_floor_on_until_the_release` | `canvas.rs`, `a_drag_is_told_from_where_it_began_in_the_interface_s_pixels` |
 | `test_a_move_without_the_left_button_ends_the_drag` | `canvas.rs`, `a_held_button_is_let_go_also_after_a_drawing_that_failed` |
 | `test_a_click_on_the_dialog_s_background_does_nothing_and_outside_any_button_nothing` | book, `buttons_at` |
 | `test_hiding_or_closing_during_a_drag_ends_it` | **Partly**: hiding: live, `the_mouse_on_its_buttons`. Closing during a drag: not checked |
@@ -199,9 +199,9 @@ Of the 302 tests listed, 166 are covered, 22 only live, 45 partly, 38 are MISSIN
 | `test_a_letter_neither_font_has_stays_with_the_main_font_where_font_linking_draws_it` | book, `text_widths` with GDI: Korean, Chinese and a pictograph |
 | `test_close_deletes_every_font_of_every_weight_segoe_ui_symbol_s_included` | **MISSING**: every font is given back (`Drop` of `GdiLetters` in `letters.rs`) |
 | `test_the_measure_is_in_pixels_of_the_game_s_picture_and_kept_in_screen_pixels` | **Partly**: `own_overlay.rs`, `without_a_game_it_measures_and_shows_nothing`: divided by the scale. That a width is kept in the screen's pixels, and that the store is emptied when full, are not checked (`measure` in `canvas.rs`) |
-| `test_a_change_to_a_button_s_drawn_shape_or_a_dialog_s_frame_is_drawn_again` | **MISSING**: the book has no second drawing in which one shape stays at its place and only its look changes, neither a button's text, face, weight or drawing nor a dialog's frame or contents (`alike` in `paint.rs`) |
+| `test_a_change_to_a_button_s_drawn_shape_or_a_dialog_s_frame_is_drawn_again` | book, `again`: 300 of its cases change one shape at its place in the list, any field of any kind |
 | `test_surfaces_and_dots_go_to_the_drawing_window_and_a_drawn_button_takes_its_whole_rectangle` | live: book, `drawn`, for the pixels; which window they go to: live, `it_lies_over_the_game_and_takes_only_its_own_clicks` |
-| `test_a_picture_goes_to_the_drawing_window_or_its_button_and_is_drawn_again_only_when_it_changed` | **Partly**: book, `drawn`, for the pixels. That it is drawn again when it changed at its place, alone or in a button, is not checked |
+| `test_a_picture_goes_to_the_drawing_window_or_its_button_and_is_drawn_again_only_when_it_changed` | book, `drawn`, and book, `again`: 300 of its cases change one shape at its place in the list, any field of any kind |
 | `test_a_gdi_error_on_the_fallback_s_check_leaves_the_letters_with_the_main_font` | **MISSING**: Windows cannot say which letters a font has (`has` in `letters.rs`) |
 | `test_the_pointer_is_read_with_getcursorpos_in_physical_pixels` | **MISSING**: `pointer` in `canvas.rs` is called by no test; the overlay's tests have a made-up one |
 | `test_a_scroll_area_changes_only_the_controls_window_and_only_inside_it` | book, `drawn`, for the controls' window; the drawing's gets no such shape: `kinds.rs` for a button, live for the area |
@@ -231,7 +231,7 @@ Of the 302 tests listed, 166 are covered, 22 only live, 45 partly, 38 are MISSIN
 | `test_not_covered_is_topmost_and_covered_is_beneath_the_reference` | book, `moved` |
 | `test_covered_with_a_topmost_reference_is_beneath_it_then_not_topmost` | book, `moved` |
 | `test_over_a_topmost_game_they_lie_beneath_the_reference_topmost_too` | book, `moved` |
-| `test_the_reference_is_never_the_game_in_any_placement` | **Partly**: book, `walk`, as above. The second guard, `Other::new` in `own.rs`, is called by no test with the game's number |
+| `test_the_reference_is_never_the_game_in_any_placement` | book, `walk`, as above; `own.rs`, `the_game_s_window_is_never_the_other` |
 | `test_our_windows_are_in_place_only_directly_above_the_game_drawing_then_controls` | book, `moved` |
 | `test_in_place_also_needs_controls_topmost_or_not_as_the_placement_wants` | book, `moved` |
 
@@ -269,7 +269,7 @@ Of the 302 tests listed, 166 are covered, 22 only live, 45 partly, 38 are MISSIN
 | `test_dropping_closes_the_held_picture` | not needed: the type `Held` does it when dropped |
 | `test_a_picture_replaced_while_it_is_read_is_closed_only_when_the_read_ends` | not needed: the reader holds the picture (`Arc`) |
 | `test_a_picture_replaced_before_its_read_starts_says_so` | not needed: the same |
-| `test_a_copy_refused_by_windows_raises_an_error_access_denied_recognises` | **MISSING**: the same gap as `test_access_denied_is_recognised_in_every_form_windows_gives_it` |
+| `test_a_copy_refused_by_windows_raises_an_error_access_denied_recognises` | `capture.rs`, `only_a_refused_access_is_a_missing_permission` |
 | `test_the_bitmap_is_released_even_when_closing_the_copy_fails` | not needed: Rust copies in another way, and `Drop` gives back what it made |
 | `test_starting_a_session_that_fails_part_way_releases_what_it_made_and_raises_the_start_up_error` | **Partly**: giving back: `Drop`. That the start's error keeps whether Windows refused: not checked, as above |
 | `test_a_clean_up_that_fails_does_not_hide_the_start_up_error` | not needed: stopping gives no error |
@@ -365,7 +365,7 @@ The Rust tests are in `here.rs`, unless another file is named.
 | `test_a_failed_assignment_raises_its_own_error_and_still_closes_the_job` | **MISSING**: a program that cannot be put into its job is ended, and the error told (`start` in `processes.rs`) |
 | `test_a_job_windows_refuses_to_end_is_reported_and_still_closed` | **MISSING**: `end_all` gives false and the job is closed all the same (`processes.rs`); the host then says so in the log |
 | `test_a_second_stop_request_ends_the_program_at_once` | `a_program_is_asked_to_stop_and_a_second_request_ends_it` |
-| `test_a_detached_program_outlives_the_group_of_the_program_that_started_it` | **MISSING**: no test ends the group of the program that started a detached one (`start` in `processes.rs`) |
+| `test_a_detached_program_outlives_the_group_of_the_program_that_started_it` | `here.rs`, `a_detached_program_outlives_the_one_that_started_it` |
 | `test_leafpeek_never_ends_or_asks_to_stop_a_detached_program` | `what_cannot_be_started_or_asked` |
 | `test_a_detached_program_cannot_be_stoppable_on_either_system` | `what_cannot_be_started_or_asked` |
 | `test_a_command_as_one_string_is_refused_on_posix` | not Windows |
