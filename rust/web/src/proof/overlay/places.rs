@@ -114,6 +114,12 @@ pub fn layout(given: &Json) -> Result<Json, String> {
     Ok(Json::List(found))
 }
 
+/// Whether the mouse is in an area, at each of these points.
+pub fn holds(given: &Json) -> Result<Json, String> {
+    let area = numbers(given.get("area")).map(|[x, y, width, height]| Rect::new(x, y, width, height)).ok_or("no area")?;
+    Ok(list(given, "points").iter().map(|point| Json::from(area.holds(numbers(Some(point)).map(|[x, y]| (x, y))))).collect())
+}
+
 pub fn shared_place(given: &Json) -> Result<Json, String> {
     let window = given.get("window").ok_or("no window")?;
     let area = |name: &str| numbers(window.get(name)).map(|[x, y, width, height]| system::Rect { x, y, width, height });
