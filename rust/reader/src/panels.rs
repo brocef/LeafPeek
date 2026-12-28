@@ -4,7 +4,7 @@
 use std::cell::Cell;
 
 use picture::{LetterError, LetterSet, View};
-pub use types::rules::{GroupCheck, ValueDefinition};
+pub use types::rules::{GroupCheck, Reasons, ValueDefinition};
 use types::{Reading, Unread};
 
 use crate::kept::Kept;
@@ -104,6 +104,12 @@ pub trait Panel: Sync {
     /// What is special about some of its values. One that is not named here is announced with an event at each change.
     fn values(&self) -> &'static [ValueDefinition] {
         &[]
+    }
+
+    /// What its search and its readers may say of a part that they could not read. What is not named here is left out, and the log says so once
+    /// (`analysis::passed_on`): so a new reader cannot pass on what nobody looked at. Follows `Extension.reasons`.
+    fn reasons(&self) -> Reasons {
+        Reasons::default()
     }
 
     /// Where the panel can be in a picture that is black where nothing was sent, when `locate` found it at `found`. Only for a panel whose place
