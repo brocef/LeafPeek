@@ -107,6 +107,7 @@ def played(program, runs, folder, start=None):
               **{f"lib/{path.relative_to(BUILT).as_posix()}": path.read_bytes() for path in BUILT.rglob("*.js")}}
     # python.js and rust.js look beside the worker's own file
     files |= {f"reader/1-0/{name}": data for name, data in inside.items()}
+    folder.mkdir(exist_ok=True)
     with given_out(files) as page, page.visit(program, folder / "profile", gently=True):
         where, told = page.get(timeout=LIMIT)
     assert where == "/told"
@@ -267,7 +268,8 @@ def test_a_player_s_files_from_python_are_there_with_rust(tmp_path, monkeypatch)
     def updated(files):
         for name in [name for name in files if name.startswith(another) and not name.endswith("/refusing-worker.js")]:
             del files[name]
-        return given_out(files | {another + name: data for name, data in ours.items()})
+        files.update({another + name: data for name, data in ours.items()})  # the very same dictionary, which the test changes between the visits
+        return given_out(files)
 
     monkeypatch.setattr(kept_in_browser, "given_out", updated)
     kept_in_browser.test_settings_a_session_and_a_shop_are_there_after_the_browser_was_killed_and_with_another_version(tmp_path)
