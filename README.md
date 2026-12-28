@@ -252,7 +252,7 @@ LeafPeek 0.4 finds your settings, sessions and prices by itself. 0.3 was a Pytho
 
 - **Shut the old LeafPeek down first, and never run both at the same time:** they would write into the same files.
 - **Copy your data before you start,** to be safe: everything in `LeafPeekData` but `recordings`, `debug` and `item-icons`, which are large or can be made again.
-- **To go back,** shut the new one down and start the old one. Do not run `git pull` in the old folder: the old program is about to leave the repository, and goes from your folder with it. `git fetch --tags` and then `git checkout v0.3.0` there keep it, or bring it back.
+- **To go back,** shut the new one down and start the old one. If you chose more than 5 pictures a second, or no limit, 0.3 says that the number does not fit and uses 4. Do not run `git pull` in the old folder: the old program is about to leave the repository, and goes from your folder with it. `git fetch --tags` and then `git checkout v0.3.0` there keep it, or bring it back.
 
 ### Removing
 
@@ -270,8 +270,15 @@ leafpeek run        # reads the game and starts the plugins that are on, shown a
 
 `leafpeek run` shows the plugins on a web page on this computer and prints its address; nothing is drawn on the game. The
 page has a sidebar with each plugin and whether it is on, off or has a problem; an Overview; a page for each plugin; and Settings, where the core's and each plugin's settings can be changed. **Pictures per second** there
-says how many pictures of the game LeafPeek reads each second at most (1 to 5, usually 4; up to 8 only while you choose a channel): fewer leaves more of the computer to the game, but at 1 many short messages are missed.
-How many it reads now stands under the version at the top left, and beside the leaf on the overlay's toolbar, such as `4 FPS`.
+says how many pictures of the game LeafPeek reads each second at most: 1 to 20, or `-1` for no limit. Until you choose, it is 10.
+
+- **More** lets what is shown follow the game sooner: HP, MP, EXP and the map on the page, and the labels beside a shop's rows. It takes more of the processor and the battery.
+- **What is counted and recorded** goes by 5 pictures a second at most, so a higher number changes nothing there. At 1 many short messages are missed.
+- **On a Mac** the number may not be reached, since macOS can take long to hand over a picture.
+- **While you choose a channel** it is up to 8, whatever you chose.
+
+How many it reads now stands under the version at the top left, and beside the leaf on the overlay's toolbar, such as `10 FPS`.
+
 The Overview is for a look while you play. First come the cards of the Market Analyzer and the Progression Tracker, then your character's name, job, level, EXP, HP and MP
 and what LeafPeek is reading, then the other plugins, and last those you turned off. When something in the game does not read, a line beside the heading says so.
 Each plugin can be turned on and off there, and its buttons work.
@@ -416,8 +423,8 @@ show names alone.
 
 | Command | |
 |---|---|
-| `leafpeek read [NAME]` | Prints the status bar's values as they change, from the game (as many pictures a second as chosen in the settings) or a recording. |
-| `leafpeek events [NAME]` | Prints every change, from the game (as many pictures a second as chosen in the settings) or a recording. |
+| `leafpeek read [NAME]` | Prints the status bar's values as they change, from the game (as many pictures a second as chosen in the settings, but 5 at most, and 4 without a choice) or a recording. |
+| `leafpeek events [NAME]` | Prints every change, from the game (as many pictures a second as for `read`) or a recording. |
 | `leafpeek record NAME` | Records until Ctrl+C. Type a line and press Return to add a note. |
 | `leafpeek recording ...` | `info`, `list`, `moments`, `cut`, `describe` ([docs/recordings.md](docs/recordings.md)). |
 

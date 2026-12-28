@@ -906,7 +906,7 @@ impl FrameInput for Clips {
         self.source.set_rate(rate);
     }
 
-    /// The kept seconds then hold more pictures: at 8 a second twice the usual number.
+    /// The kept seconds then hold more pictures: 8 a second in place of the usual 5.
     fn hurry(&self, rate: Option<f64>) {
         self.source.hurry(rate);
     }

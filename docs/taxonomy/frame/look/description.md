@@ -1,0 +1,1 @@
+A [picture](tcw://leafpeek.taxonomy/frame) by which LeafPeek records, counts and decides. There are at most 5 a second, however many pictures the player chose, and up to 8 only while the game shows "Select a world/channel". The pictures between two looks are for [showing](tcw://leafpeek.taxonomy/game-state/now) alone.

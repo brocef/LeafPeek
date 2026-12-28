@@ -22,7 +22,7 @@ use crate::core::{Reporting, Reports, Signal, locked};
 use crate::given::{Clock, Level, Log, Pause, say};
 use crate::plugins::Collector;
 
-/// Seconds that one recording of a task may last: about 3 GB, at about 300 MB a minute.
+/// Seconds that one recording of a task may last: about 3.75 GB, at about 375 MB a minute.
 pub const LONGEST: f64 = 600.0;
 /// The most results that a task may ask for.
 pub const MOST_AMOUNT: i64 = 50;
