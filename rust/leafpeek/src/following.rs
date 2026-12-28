@@ -72,6 +72,7 @@ fn said(around: &Around, why: &str) -> i32 {
 }
 
 fn follow(source: &dyn FrameInput, around: &Around, duration: Option<f64>, font_set: &str, show: &mut dyn FnMut(&Observation, LetterSet)) -> i32 {
+    around.hear_stops(); // Ctrl+C ends the following, and is no error
     let started = (around.clock)();
     let stopped = Stopped::pausing(around.pause.clone());
     let code = source.open().and_then(|()| {

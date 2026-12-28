@@ -72,4 +72,30 @@ Nothing that stood in the market before was changed. A shop that both saw at the
 `rust/books/old-folders/0.3.0.json` is a small folder that 0.3 wrote (235 KB, made-up names, plain grey pictures). `rust/leafpeek/tests/old_folder.rs` starts 0.4 on it, plays on,
 and compares every file. The way back is in `tests/test_answers_way_back.py`, as long as Python is there.
 
-**Still open:** step B2 with a copy of a real folder, and all of this on Windows. New checks of equipment were not made by 0.4 in this trial; the 28 that 0.3 made stayed as they were.
+## A copy of the owner's real folder (step B2)
+
+Tried on the Mac on 27 December 2026, with the same stand-ins as above, and with counts alone as the result. The copy held all but `recordings/` (three small ones of 91 were taken), `debug/`,
+`browser-check/`, and two folders that LeafPeek itself does not write: 78 visits, 580 listings, 1 sale, 45 checks, 110 slots, 15 ended sessions, 102 learned names with 127 pictures, 5 settings files, and
+the folder of `browser-app` with 130 visits and 965 listings. The copy is deleted.
+
+| Tried | Result |
+|---|---|
+| Both open the copy | 1,185 values in their panels, pages, settings and overlay: all equal |
+| The Market Analyzer's page: 649 clicks, turned pages and searches, among them each recorded item's name | All answers equal (705,000 values, most of them compared many times) |
+| The folder of `browser-app`, with 824 such actions | All equal, and both left the same rows and settings behind |
+| `recording list`, `recording info`, `price` for the 45 checks | The same words. Every `price` answered that no price can be told from this folder, so none was compared |
+| `items` | The same but for the two known sentences |
+| 0.4 plays on, then 0.3, then 0.4 | After each turn no row, session, name, picture, recording or file was gone or changed, only settings that were chosen anew. Both then showed the same again (1,162 to 1,291 values) |
+| The market's page once more after that, 200 actions | All equal |
+
+Times in seconds, the middle one of five starts with the real rows. Other work ran on the Mac at the same time, for both alike.
+
+| | 0.3 | 0.4 |
+|---|---|---|
+| From the start until the page answers | 0.33 | 0.08 |
+| Until the Tracker's panel is there | 0.54 | 0.09 |
+| Until the Market Analyzer's panel and page are there | 0.61 | 0.10 |
+| A row of its page opens, or its table turns | 0.013 to 0.017 | 0.005 |
+| Ending | 0.59 | 0.13 |
+
+**Still open:** all of this on Windows. New checks of equipment were not made by 0.4 in either trial; those that 0.3 made stayed as they were.

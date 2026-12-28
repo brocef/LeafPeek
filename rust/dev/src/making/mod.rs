@@ -6,10 +6,13 @@ mod bold_learning;
 mod collect;
 pub mod collecting;
 mod description_font;
+mod game_frames;
 mod groups;
 mod label;
+mod learn_pictures;
 mod letter_files;
 mod minimap_font;
+mod pointer_hand;
 pub mod repository;
 mod shared_icons;
 mod sources;
@@ -54,6 +57,8 @@ fn run(given: &Given, around: &Around) -> Done {
         "minimap-font" => minimap_font::run(given, around),
         "description-font" => description_font::run(given, around),
         "build-templates" => templates::run(given, around),
+        "learn-pictures" => learn_pictures::run(given, around),
+        "cut-pointer-hand" => pointer_hand::run(given, around),
         other => Err(format!("leafpeek-dev {other}: no such command")),
     }
 }

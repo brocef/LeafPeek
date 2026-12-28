@@ -64,7 +64,7 @@
   "web/library/src/parts/chart-names.ts": "00ad5cfe0cc05760d8f97aab9bcd51c39627a9dfdf939bb190513987e4ebc4c6",
   "web/library/src/parts/context.tsx": "7472e1ee1c0911cd58892133fd0dc6d16b3c8fe4fe014456aad80b34755e3024",
   "web/library/src/parts/icons.tsx": "6847ca406ab85650a38f7b7060925905eec8cadc3f17e97d582a41b21db67cdc",
-  "web/library/src/parts/keys.ts": "504816432d36044f2b9c3b8323c147ad28c3e5ac2de5c70175628114780b84ea",
+  "web/library/src/parts/keys.ts": "b87c9e7caaacddf22da5a5b475747ebf7cb19a6c5d2a9322c41528f117da3add",
   "web/library/src/parts/table-order.ts": "f573e11f50dece74c7015383bd18ea3ed92ef80ca8bf4a93dda1136ee32fdff6",
   "web/library/src/parts/tone.ts": "a2177f138d9315c3db64ef4a79ef96350b572d7b05eddce7aaf007806afd8f0c",
   "web/library/src/read/basics.ts": "8cf46a824dbdca110e8164adf350d8b1acd5013b07154f2c72a64687173244e7",
@@ -119,7 +119,7 @@
   "web/library/test/pages/core-declarations.json": "1b296733e1480bf2a2c444613e612c16ebdc6a0c2c4f339ff9a1725519a90e32",
   "web/library/test/pages/every-part.json": "4ce750e7cdfed4cb84a77c5670ce38921767a1b49b531f05069a81dd6aa1d031",
   "web/library/test/pages/fake-connection.ts": "f548d9172d7b3dd8df2dd82fd33dddef85472c6062f9471e12c1cf1e791ecd75",
-  "web/library/test/pages/kept-parts.test.tsx": "b7c3db8787c3b76c0d55e0a7ed7761512fd235bf19f9475e672c6051f99991df",
+  "web/library/test/pages/kept-parts.test.tsx": "6627b9fb80865b51217faf36060d8ffee6c61d129f24051c90d93dea7498736f",
   "web/library/test/pages/keyboard.test.tsx": "c3dae0b1bfe7f0215861f67bd840d7a625ec1f5c54046b95950d9323a918aac1",
   "web/library/test/pages/kill-counter.json": "b37b16ccc32fb8329c07b456e2c455cb92699198278ca12547229ff6d36946ce",
   "web/library/test/pages/layout.test.ts": "f9af81810b0de0c27eb3c9ca604647a2c582d89399ab33e5ef40dcfdc66ec789",
@@ -193,9 +193,9 @@
   "web/local-app/vite.config.ts": "d815904651ea36889dc8f94241dd10065bf78a640d8697d6707db43f19e6958d"
  },
  "outputs": {
-  "assets/index-Chu8lWSK.js": "f8db9b6625b6eb778ccd017671c1bc098b7d28cd3b9f21c5904fe555f6b2f713",
+  "assets/index-DeZsjMqb.js": "2ccd5ae8da318beeaecf386d3de469409ac9776c820e49f4ab2a8f0e3688c598",
   "assets/index-jmpUmTyz.css": "ac83561425c32de6134f7db3427674e4067bc45b0b0d579013fd49e8d575c6d9",
   "assets/leafpeek-icon-256-qVTl9HQL.png": "36e73beaa44e0679c03b5fb4114f3222e78ef7f8a9175eecd39cfe924ccf23e5",
-  "index.html": "ef12efa09bbb8fb601f590e975becc07aa0e61d35439b3308e31bdb46f4d8201"
+  "index.html": "dd7ec60a4a3fc0c27b9258a2638d4a7a293872227ea5e48fe93ec489c6bcf43b"
  }
 }
