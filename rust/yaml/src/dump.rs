@@ -14,6 +14,7 @@ const BREAKS: &str = "\n\u{85}\u{2028}\u{2029}";
 
 /// The text of one item. `width`: letters after which a long text goes on in the next line.
 pub fn dump(data: &Data, item: Id, width: usize) -> String {
+    let width = if width > 4 { width } else { 80 }; // a width that leaves no room beside the indents is not taken
     let mut emitter = Emitter { data, anchors: anchors(data, item), width, out: String::new(), column: 0, indent: None, whitespace: true, indention: true, open_ended: false };
     emitter.node(item, Place::Root);
     emitter.write_indent();

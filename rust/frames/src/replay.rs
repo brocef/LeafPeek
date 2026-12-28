@@ -102,7 +102,7 @@ pub fn made_on(files: &dyn Files, path: &Path) -> Result<Option<System>, Problem
     let header = read_entries(files, path).next().transpose()?;
     let header = header.filter(|header| header.get("type").and_then(Json::text) == Some("header"));
     let named = header.as_ref().and_then(|header| header.get("platform")).and_then(Json::text);
-    Ok([System::Mac, System::Windows].into_iter().find(|system| system.word() == named && named.is_some()))
+    Ok([System::Mac, System::Windows].into_iter().find(|system| system.word() == named))
 }
 
 /// A recording as the input of an engine: as fast as it can be read, or paced as it was recorded, by this clock. The error says that there is no
