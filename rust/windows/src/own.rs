@@ -1,4 +1,4 @@
-//! The overlay's own windows. This is the only file in LeafPeek that makes or changes a window (`tests/own_only.rs` keeps it so), and it can do so with
+//! The overlay's own windows, and one that is never shown (`hear_the_end`). This is the only file in LeafPeek that makes or changes a window (`tests/own_only.rs` keeps it so), and it can do so with
 //! none but those that it made: `Own` holds the number of its window and gives it to nobody who could change another by it. The game's window is
 //! never named to a call here, not even as the window to go beneath: `Other` refuses it (docs/design.md, section 2).
 //!
@@ -8,14 +8,17 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
+use std::sync::OnceLock;
+use std::sync::mpsc::sync_channel;
 
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION, HDC};
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetMessagePos, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW, LoadCursorW, MA_NOACTIVATE, RegisterClassExW, SW_HIDE,
-    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SetWindowPos, ShowWindow, ULW_ALPHA, UPDATELAYEREDWINDOWINFO, UpdateLayeredWindowIndirect,
-    WINDOW_EX_STYLE, WM_DPICHANGED, WM_MOUSEACTIVATE, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessagePos, GetMessageW, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW, LoadCursorW, MA_NOACTIVATE, MSG,
+    RegisterClassExW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SetWindowPos, ShowWindow, ULW_ALPHA, UPDATELAYEREDWINDOWINFO,
+    UpdateLayeredWindowIndirect, WINDOW_EX_STYLE, WM_CLOSE, WM_DPICHANGED, WM_ENDSESSION, WM_MOUSEACTIVATE, WM_QUERYENDSESSION, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP,
 };
 use windows::core::{Error, PCWSTR, w};
 
@@ -178,9 +181,79 @@ impl Drop for Own {
     }
 }
 
+/// How Windows asks a program with a window to end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum End {
+    /// Politely, as `taskkill` without `/F` does.
+    Asked,
+    /// The player logs off or shuts Windows down. LeafPeek is ended when the answer to this returns, and a few seconds later at the latest.
+    Leaving,
+}
+
+static AT_THE_END: OnceLock<fn(End)> = OnceLock::new();
+
+/// Windows calls this for each message to the window that is never shown.
+unsafe extern "system" fn hears(window: HWND, message: u32, one: WPARAM, two: LPARAM) -> LRESULT {
+    let tell = |end| AT_THE_END.get().into_iter().for_each(|tell| tell(end));
+    match message {
+        WM_QUERYENDSESSION => return LRESULT(1), // LeafPeek holds nobody up: another program can still say no
+        WM_ENDSESSION if one.0 != 0 => tell(End::Leaving),
+        WM_ENDSESSION => {}
+        WM_CLOSE => tell(End::Asked), // and the window stays
+        // SAFETY: what Windows gave is handed on unchanged.
+        _ => return unsafe { DefWindowProcW(window, message, one, two) },
+    }
+    LRESULT(0)
+}
+
+/// Makes a window that is never shown, on a thread of its own that lasts as long as the program, and tells `tell` there when Windows asks LeafPeek to end. A program that
+/// has a window, as the overlay does, hears nothing on its console when the player logs off or shuts Windows down; it is told by a message to its windows, and only
+/// to those that lie in no other. From the second call on it does nothing.
+pub fn hear_the_end(tell: fn(End)) -> Result<(), String> {
+    if AT_THE_END.set(tell).is_err() {
+        return Ok(());
+    }
+    let (made, is_made) = sync_channel(1);
+    let waits = move || {
+        // SAFETY: the description lives until the call is over, and `hears` as long as the program. Both names are constants.
+        let window = unsafe {
+            let class = WNDCLASSEXW { cbSize: size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(hears), lpszClassName: w!("LeafPeekEnd"), ..WNDCLASSEXW::default() };
+            RegisterClassExW(&class); // without it the next call fails and says so
+            CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, class.lpszClassName, w!("LeafPeek"), WS_POPUP, 0, 0, 0, 0, None, None, None, None)
+        };
+        let failed = window.is_err();
+        let _ = made.send(window.map(|_| ()).map_err(|error| error.message()));
+        let mut message = MSG::default();
+        // SAFETY: Windows writes into the message, which is there. The loop ends only if Windows refuses, since nothing here says WM_QUIT.
+        while !failed && unsafe { GetMessageW(&mut message, None, 0, 0) }.0 > 0 {
+            // SAFETY: it hands the message to `hears`.
+            unsafe { DispatchMessageW(&message) };
+        }
+    };
+    let refused = |why: String| format!("Windows refused the window by which it says that the player logs off: {why}");
+    std::thread::Builder::new().name("leafpeek end of session".to_owned()).spawn(waits).map_err(|error| refused(error.to_string()))?;
+    is_made.recv().map_err(|error| refused(error.to_string()))?.map_err(refused)
+}
+
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+
     use super::*;
+
+    #[test]
+    fn a_window_that_is_never_shown_hears_how_leafpeek_is_to_end() {
+        static HEARD: Mutex<Vec<End>> = Mutex::new(Vec::new());
+        assert!(AT_THE_END.set(|end| HEARD.lock().unwrap().push(end)).is_ok());
+        let say = |message, one| {
+            // SAFETY: it names no window, and none of these messages is handed on to Windows.
+            unsafe { hears(HWND::default(), message, WPARAM(one), LPARAM(0)) }.0
+        };
+        assert_eq!((say(WM_QUERYENDSESSION, 0), say(WM_ENDSESSION, 0)), (1, 0)); // another program said no, and the player stays
+        assert!(HEARD.lock().unwrap().is_empty());
+        assert_eq!((say(WM_CLOSE, 0), say(WM_ENDSESSION, 1)), (0, 0));
+        assert_eq!(*HEARD.lock().unwrap(), [End::Asked, End::Leaving]);
+    }
 
     #[test]
     fn the_game_s_window_is_never_the_other() {
