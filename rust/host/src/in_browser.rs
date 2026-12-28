@@ -1,7 +1,7 @@
 //! LeafPeek's reader in a web page (docs/displays.md, "LeafPeek's reader in a page of your own"): what the worker in `web/library/src/reader/` calls.
 //! Follows `leafpeek/host/in_browser.py`. Everything goes in and out as plain values and JSON text.
 
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -17,7 +17,7 @@ use types::{Json, Object};
 
 use crate::core::{Options, Reads, Refused, Wanted, locked};
 use crate::driven::{Driven, InProgram, Makes, Steps};
-use crate::given::{Clock, Log};
+use crate::given::{Clock, Level, Log, say};
 use crate::held::Shelf;
 use crate::joining::{Console, CoreLogs, Places, Prints, Reader, Sentences, for_engine};
 use crate::plugins::Manifest;
@@ -35,23 +35,28 @@ pub struct Showable {
     pub cover: [u8; 3],
 }
 
-/// Tells of a picture what may be shown: `leafpeek.host.showable.showable`. None when it cannot be said.
-pub type Tells = Box<dyn Fn(&Pixels, LetterSet) -> Option<Showable> + Send + Sync>;
+/// Tells of a picture what may be shown: `leafpeek.host.showable.showable`. None when it cannot be said; an error where Python raises one, with why.
+pub type Tells = Box<dyn Fn(&Pixels, LetterSet) -> Result<Option<Showable>, String> + Send + Sync>;
 
-/// What of a picture may be shown to somebody else, for `Within::showable`. None, so that nobody gets the picture, also when a panel's pieces cannot be
-/// told, where Python raises an error.
-pub fn what_may_be_shown(pixels: &Pixels, letters: LetterSet) -> Option<Showable> {
-    let failed = Cell::new(false);
-    let pieces = |panel: &str, place: PanelPlace, context: &Context<'_>| match plain_view::pieces(context, panel, place) {
-        Some(Ok(found)) => found,
-        _ => {
-            failed.set(true);
-            Vec::new()
-        }
+/// What of a picture may be shown to somebody else, for `Within::showable`. The error is for a panel whose pieces cannot be told.
+pub fn what_may_be_shown(pixels: &Pixels, letters: LetterSet) -> Result<Option<Showable>, String> {
+    let failed = RefCell::new(None);
+    let pieces = |panel: &str, place: PanelPlace, context: &Context<'_>| {
+        let why = match plain_view::pieces(context, panel, place) {
+            Some(Ok(found)) => return found,
+            Some(Err(fault)) => fault.0.to_owned(),
+            None => "it has no pieces of its own".to_owned(),
+        };
+        failed.borrow_mut().get_or_insert(format!("the panel {panel}: {why}"));
+        Vec::new()
     };
-    let found = showable::showable(pixels, letters, &pieces).filter(|_| !failed.get())?;
+    let found = showable::showable(pixels, letters, &pieces);
+    if let Some(why) = failed.into_inner() {
+        return Err(why);
+    }
+    let Some(found) = found else { return Ok(None) };
     let places = |given: Vec<showable::Rect>| given.into_iter().map(|(x, y, width, height)| [x, y, width, height]).collect();
-    Some(Showable { shown: places(found.shown), hidden: places(found.hidden), cover: showable::COVER })
+    Ok(Some(Showable { shown: places(found.shown), hidden: places(found.hidden), cover: showable::COVER }))
 }
 
 /// What the page's program gives the reader.
@@ -240,7 +245,13 @@ impl BrowserReader {
             state.last.clone().filter(|_| state.read_well)
         };
         let letters = || self.reader.now().letters.unwrap_or_else(|| self.reader.engine.font_set());
-        let Some(found) = last.and_then(|last| (self.showable)(&last, letters())) else { return "null".to_owned() };
+        let found = last.map_or(Ok(None), |last| (self.showable)(&last, letters())).unwrap_or_else(|why| {
+            // Then nothing is known of the picture, and nobody gets it
+            let log: Log = self.logs.clone();
+            say(&log, Level::Error, "host.in_browser", format!("LeafPeek could not tell which parts of the picture may be shown: {why}"));
+            None
+        });
+        let Some(found) = found else { return "null".to_owned() };
         let places = |places: &[[i64; 4]]| -> Json { places.iter().map(|place| Json::from(place.to_vec())).collect() };
         let cover: Vec<i64> = found.cover.iter().map(|part| i64::from(*part)).collect();
         Json::from(Object::new().with("shown", places(&found.shown)).with("hidden", places(&found.hidden)).with("cover", cover)).written()
