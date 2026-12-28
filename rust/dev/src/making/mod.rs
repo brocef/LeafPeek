@@ -13,6 +13,7 @@ mod learn_pictures;
 mod letter_files;
 mod minimap_font;
 mod pointer_hand;
+mod readme;
 pub mod repository;
 mod shared_icons;
 mod sources;
@@ -59,6 +60,7 @@ fn run(given: &Given, around: &Around) -> Done {
         "build-templates" => templates::run(given, around),
         "learn-pictures" => learn_pictures::run(given, around),
         "cut-pointer-hand" => pointer_hand::run(given, around),
+        "readme-pictures" => readme::run(given, around),
         other => Err(format!("leafpeek-dev {other}: no such command")),
     }
 }

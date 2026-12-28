@@ -14,7 +14,7 @@ pub mod page;
 #[cfg(feature = "page")]
 mod page_exports;
 #[cfg(feature = "page")]
-mod plugins;
+pub mod plugins;
 #[cfg(feature = "proof")]
 pub mod proof;
 mod reading;
