@@ -31,6 +31,7 @@ The owner sees this list before the switch. Everything that is not here is a fau
 | The same with the name `<<` without quotes (one mapping taken into another) | It is read | It is a broken file, and the player is told the line | As above |
 | The same with a line that begins with `%TAG` | It is read | It is a broken file, and the player is told the line | As above. `%YAML 1.1` is read |
 | `!!int` before digits of another script, or before sixtieths with a sign or of ten digits (`"1:-5"`) | It is read | It is a broken file | Only Python's own `int` takes them for a number |
+| A settings file with a value that PyYAML itself stumbles over: `!!bool maybe`, `!!int ""`, or a fraction written in more than about 170 sixtieths (`1:59:59…:59.5`) | LeafPeek stops with an error of Python's own | It is a broken file | A fault in Python. Book `host-plugins` |
 | Half an emoji in a settings file (`"\ud83d"` without its other half) | It is kept, and written back in the same way | It becomes U+FFFD | No text in Rust holds half a letter. A whole pair becomes its emoji |
 | Half an emoji in a text setting that a display sets | It is written to the file and passed on to the plugin | The setting stays as it is, and an error is in the log | As above. No keyboard gives half an emoji |
 | Lists nested 481 to about 490 deep in a settings file | They are read | It is a broken file | Python's own limit hangs on how deep it stands in its work |
