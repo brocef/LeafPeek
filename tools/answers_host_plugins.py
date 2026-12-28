@@ -81,6 +81,8 @@ class Loader(yaml.SafeLoader):
             return read(node)
         except IndexError:
             raise ValueError(f"{self.construct_scalar(node)!r} is no number") from None
+        except OverflowError as error:  # a fraction in very many sixtieths
+            raise ValueError(str(error)) from None
 
     def construct_yaml_int(self, node: yaml.Node) -> Any:
         return self._number(node, super().construct_yaml_int)
