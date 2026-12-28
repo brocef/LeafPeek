@@ -901,6 +901,22 @@ ALSO: tuple[str, ...] = (
     "test_market_worlds.py::test_a_world_learned_or_lost_during_a_visit_or_just_after_it_goes_on_with_it[False-Windia-None-Windia] (1) visits",
 )  # runs of tests that notice a small fault planted in the Rust code, and that take no branch of their own
 
+# So for single questions: the function, and the test that asks it
+ALSO_ASKED: tuple[tuple[str, str], ...] = (
+    ("compare", "test_market_star_stacks.py::test_another_player_s_shop_visited_twice_shows_one_sale[1]"),
+    ("full", "test_market_page_groups.py::test_the_two_last_steps_say_how_to_see_the_item"),
+    ("taken_over", "test_market_number_of_pages.py::test_two_visits_that_showed_the_same_under_other_numbers_of_pages_are_not_the_same"),
+    ("unread_box", "test_market_under_mouse.py::test_a_box_of_which_nothing_reads[0.5-no_dot]"),
+)
+
+
+def _also(name: str, lines: list[str]) -> bool:
+    """Whether the book keeps this run or question whichever branches it takes."""
+    if name in ALSO:
+        return True
+    line = json.loads(lines[0])
+    return (line.get("function"), line.get("test")) in ALSO_ASKED
+
 
 def write(book: Path, recorded: Path | None = None) -> None:
     """The book, from a recording made by `all` with `--branches`, or from one that is made now."""
@@ -916,7 +932,7 @@ def write(book: Path, recorded: Path | None = None) -> None:
             yield from parts(lines)
 
     wanted = chosen((name, taken, sum(map(len, lines))) for name, taken, lines in told())
-    wanted |= set(ALSO)
+    wanted |= {name for name, _, lines in told() if _also(name, lines)}
     asked: Counter = Counter()  # of each function a few lines too, also where a run takes its branches
     for name, _, lines in told():
         function = json.loads(lines[0]).get("function")
@@ -936,9 +952,9 @@ def add_also(recorded: Path) -> None:
     """The book with the runs of `ALSO` too, from a recording made by `all`."""
     with recorded.open(encoding="utf-8") as lines:
         next(lines)
-        found = {name: its for name, _, its in parts(lines) if name in ALSO}
-    if missing := set(ALSO) - set(found):
-        raise SystemExit(f"Not in the recording: {sorted(missing)}")
+        found = {name: its for name, _, its in parts(lines) if _also(name, its)}
+    if missing := {*ALSO, *ALSO_ASKED} - {*found, *((line.get("function"), line.get("test")) for line in (json.loads(its[0]) for its in found.values()))}:
+        raise SystemExit(f"Not in the recording: {sorted(map(str, missing))}")
     if sum(strange(its) > 0 for its in found.values()):
         raise SystemExit("A run holds a name that is not among the made-up ones (MADE_UP in answers_market.py). Nothing was written")
     _put(read() | found)

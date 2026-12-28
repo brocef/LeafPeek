@@ -53,7 +53,7 @@ NEEDED: dict[str, tuple[int, ...]] = {
 }  # the numbers of each function's questions
 NEEDED_RUNS: dict[str, dict[int, int]] = {
     "checks": {
-        71: 35, 105: 11, 134: 20, 170: 45, 231: 22, 305: 6, 424: 9, 437: 6, 465: 53,
+        71: 35, 105: 11, 134: 20, 170: 45, 231: 22, 305: 6, 424: 9, 437: 6, 465: 53, 580: 50, 643: 26,
     },
     "listed": {
         1008: 3, 1199: 12, 1468: 4, 1628: 7, 1676: 4, 2149: 9, 2469: 3, 2529: 3,
@@ -64,7 +64,8 @@ NEEDED_RUNS: dict[str, dict[int, int]] = {
     },
 }  # of "listed" and "checks", and of "questions" (`answers_market_chance.questions`): the number of each run, and how many steps of it
 NEEDED_INSIDE: dict[tuple[int, int], int] = {
-    (14, 1): 6, (20, 1): 15, (45, 1): 6, (90, 1): 7, (105, 1): 153, (10042, 1): 2, (20044, 1): 64, (20052, 1): 139, (20055, 1): 9, (30002, 1): 24, (30010, 1): 50,
+    (14, 1): 6, (20, 1): 15, (45, 1): 6, (90, 1): 7, (105, 1): 153, (228, 1): 41, (233, 1): 19, (288, 1): 50, (309, 1): 13, (819, 1): 18,
+    (10042, 1): 2, (20044, 1): 64, (20052, 1): 139, (20055, 1): 9, (30002, 1): 24, (30010, 1): 50,
     (30039, 1): 346, (30045, 1): 49, (30059, 1): 266, (30062, 1): 68, (30105, 1): 71, (30147, 1): 168, (30198, 1): 224, (30201, 1): 154,
 }  # an evening by chance and which of the runs in it, and how many steps of that
 PAGE = 6

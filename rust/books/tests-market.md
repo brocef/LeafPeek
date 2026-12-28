@@ -31,6 +31,8 @@ After that run `tests/test_answers_market.py`, `test_answers_market_held.py` and
 
 ## Planted faults
 
+The later run with all five books, the cases made for it, and what is still open: [faults-market.md](faults-market.md). What follows is the first run.
+
 On 2026-12-27 `tools/rust_faults.py` planted 2,040 faults in the files of this part, and asked `market-held` and `market-visits` alone. 1,217 were noticed and 823 were not, of which 127
 stand where neither book comes. The book of whole evenings was not asked, so many of the 823 are noticed by it; the run on the Windows PC asks all five books, and its list takes the place of
 this one. Most of the unnoticed ones were not judged yet. These were read in the code, and change no answer:
