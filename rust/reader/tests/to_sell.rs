@@ -1,20 +1,25 @@
 //! The game's window "To sell": in windows put together from the template, and in the owner's recordings where this computer has them.
-#![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::single_range_in_vec_init)]
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing, clippy::single_range_in_vec_init)]
 
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use leafpeek_reader::analysis::{Asked, analyse_in_steps};
-use leafpeek_reader::panels::Panel;
+use leafpeek_reader::analysis::{Asked, Wanted, analyse_in_steps, analyse_wanted};
+use leafpeek_reader::panels::{Context, NotFound, Panel, PanelPlace, Reader};
+use leafpeek_reader::scale::decided_start;
+use leafpeek_reader::status_bar::StatusBar;
 use leafpeek_reader::tables::templates::TO_SELL;
 use leafpeek_reader::to_sell::ToSellWindow;
-use picture::{Area, LetterSet, Pixels, View};
+use picture::{Area, Finder, LetterSet, Pixels, ROUGH, View};
 use types::{Analysis, ToSell, Value};
 
 static ONLY: &[&dyn Panel] = &[&ToSellWindow];
+/// The status bar tells the size of the interface in a picture of the game.
+static WITH_THE_BAR: &[&dyn Panel] = &[&StatusBar, &ToSellWindow];
 /// The pieces of the file: the row where each begins, its height and width, and its row and column in the window.
 const TITLE: [usize; 5] = [0, 13, 42, 7, 7];
 const BESIDE_THE_BOX: [usize; 5] = [13, 14, 72, 93, 25];
@@ -22,12 +27,19 @@ const ITEMS: [[usize; 5]; 2] = [[27, 13, 82, 33, 10], [40, 13, 64, 53, 10]];
 const BUNDLES: [[usize; 5]; 2] = [[53, 13, 82, 33, 10], [66, 13, 64, 53, 10]];
 
 fn read(pixels: &Pixels, browser: bool) -> Analysis {
-    analyse_in_steps(pixels, &Asked { browser, letters: LetterSet::Crossover, kept: None, panels: ONLY }, &mut |_| ())
+    read_with(pixels, browser, ONLY)
+}
+
+fn read_with(pixels: &Pixels, browser: bool, panels: &[&dyn Panel]) -> Analysis {
+    analyse_in_steps(pixels, &Asked { browser, letters: LetterSet::Crossover, kept: None, panels }, &mut |_| ())
 }
 
 /// The window's corner and its value, or the reason why there is none.
 fn found(pixels: &Pixels) -> Result<((i64, i64), ToSell), &'static str> {
-    let analysis = read(pixels, false);
+    told(&read(pixels, false))
+}
+
+fn told(analysis: &Analysis) -> Result<((i64, i64), ToSell), &'static str> {
     let reading = &analysis.readings["to_sell"];
     let Some(Value::ToSell(value)) = &reading.value else { return Err(reading.reason) };
     let area = &analysis.areas["to_sell"];
@@ -107,17 +119,73 @@ fn at_the_edges() {
     assert!(!read(&ground, false).areas.contains_key("to_sell"));
 }
 
+/// As the game draws it at 2560 x 1440: the area is told in the picture's own pixels, and the room in those of the interface.
+#[test]
+fn at_double_size() {
+    let shown = window(&plain(720, 1280), AT, &whole(BUNDLES));
+    let doubled = Pixels::by_rows(1440, 2560, |row, values| {
+        values.iter_mut().zip(shown.view().row(row / 2).iter().flat_map(|pixel| [pixel; 2])).for_each(|(value, pixel)| *value = *pixel);
+    });
+    let analysis = read(&doubled, false);
+    let area = &analysis.areas["to_sell"];
+    assert_eq!((area.x, area.y, area.width, area.height, area.scale), (2 * AT.0, 2 * AT.1, 464, 284, 2));
+    assert_eq!(told(&analysis).unwrap().1, value(Some(true), (1280 - 300 - 232, 720 - 200 - 142)));
+}
+
 #[test]
 fn it_is_not_looked_for_in_a_browser_s_picture() {
     let shown = read(&window(&plain(600, 800), AT, &whole(ITEMS)), true);
     assert_eq!((&shown.readings["to_sell"].value, shown.readings["to_sell"].reason), (&None, "not_open"));
 }
 
+/// A panel that counts how often it is looked for.
+struct Counted(AtomicUsize, bool);
+
+impl Panel for Counted {
+    fn name(&self) -> &'static str {
+        "counted"
+    }
+
+    fn locate(&self, _: &Context) -> Result<PanelPlace, NotFound> {
+        self.0.fetch_add(1, Ordering::Relaxed);
+        Err(NotFound::because("not_open"))
+    }
+
+    fn only_when_needed(&self) -> bool {
+        self.1
+    }
+
+    fn readers(&self) -> &'static [&'static dyn Reader] {
+        &[]
+    }
+}
+
+#[test]
+fn it_is_not_even_looked_for_while_nobody_needs_it() {
+    let shown = window(&plain(600, 800), AT, &whole(ITEMS));
+    let read = |panels: &[&dyn Panel], needed: Option<&'static str>| {
+        let asked = Asked { browser: false, letters: LetterSet::Crossover, kept: None, panels };
+        analyse_wanted(&shown, &asked, Wanted { parts: None, needed: Some(&needed.into_iter().collect()) }, &mut |_| ()).analysis
+    };
+    for (only_when_needed, times) in [(true, 1), (false, 2)] {
+        let counted = Counted(AtomicUsize::new(0), only_when_needed);
+        read(&[&counted], None);
+        read(&[&counted], Some("counted"));
+        assert_eq!(counted.0.into_inner(), times);
+    }
+    let (without, with) = (read(ONLY, None), read(ONLY, Some("to_sell")));
+    assert_eq!((without.readings["to_sell"].reason, without.areas.len()), ("not_needed", 0));
+    assert!(with.readings["to_sell"].value.is_some());
+}
+
 // The recordings
 
+fn data_folder() -> PathBuf {
+    std::env::var_os("LEAFPEEK_DATA").map_or_else(|| std::env::home_dir().unwrap().join("LeafPeekData"), PathBuf::from)
+}
+
 fn recordings() -> Option<PathBuf> {
-    let data = std::env::var_os("LEAFPEEK_DATA").map(PathBuf::from).or_else(|| Some(std::env::home_dir()?.join("LeafPeekData")))?;
-    Some(data.join("recordings")).filter(|folder| folder.join("to-sell-items/frames").is_dir())
+    Some(data_folder().join("recordings")).filter(|folder| folder.join("to-sell-items/frames").is_dir())
 }
 
 fn opened(path: &Path) -> Pixels {
@@ -138,9 +206,11 @@ fn pictures(folder: &Path) -> Vec<(usize, PathBuf)> {
     found
 }
 
+/// `cargo test -p leafpeek-reader --test to_sell -- --ignored it_is_found`. What the window looks like is held by the made pictures above.
 #[test]
+#[ignore = "it needs the owner's recordings to-sell-items, to-sell-bundle and to-sell-equipment"]
 fn it_is_found_in_the_owner_s_recordings_and_nowhere_else() {
-    let Some(folder) = recordings() else { return eprintln!("skipped: this computer does not have the recordings of the window") };
+    let folder = recordings().unwrap();
     type Numbers = std::ops::RangeInclusive<usize>;
     let expected: [(&str, &[Numbers], Numbers); 3] =
         [("to-sell-items", &[13..=23, 47..=83, 132..=155], 47..=83), ("to-sell-bundle", &[16..=85], 16..=26), ("to-sell-equipment", &[45..=88, 141..=159], 0..=0)];
@@ -160,7 +230,45 @@ fn it_is_found_in_the_owner_s_recordings_and_nowhere_else() {
     }
 }
 
-/// `cargo test -p leafpeek-reader --test to_sell -- --ignored --nocapture`, since it takes some minutes.
+/// Counts for other recordings of the window, whose names stand in `LEAFPEEK_TO_SELL` with commas between:
+/// `cargo test -p leafpeek-reader --test to_sell -- --ignored --nocapture these_recordings`. It fails where the window's title or the words beside the box are there
+/// nearly and not exactly: the pictures of the template then do not fit this computer's game.
+#[test]
+#[ignore = "it needs recordings, named in LEAFPEEK_TO_SELL"]
+fn these_recordings_show_it() {
+    let names = std::env::var("LEAFPEEK_TO_SELL").unwrap_or_else(|_| panic!("LEAFPEEK_TO_SELL must name the recordings"));
+    let folder = data_folder().join("recordings");
+    let file = TO_SELL.colours();
+    let finder = |[from, height, width, ..]: [usize; 5]| Finder::new(file.view().cut(Area { top: from, left: 0, height, width }).copied(), None).unwrap();
+    let finders = [finder(TITLE), finder(BESIDE_THE_BOX)];
+    let mut only_nearly = 0;
+    for name in names.split(',') {
+        let (mut all, mut open, mut on, mut off, mut times, mut before) = (0, 0, 0, 0, 0, false);
+        for (_, path) in pictures(&folder.join(name.trim())) {
+            let pixels = opened(&path);
+            let now = told(&read_with(&pixels, false, WITH_THE_BAR));
+            all += 1;
+            open += usize::from(now.is_ok());
+            times += usize::from(now.is_ok() && !before);
+            before = now.is_ok();
+            match now {
+                Ok((_, value)) => {
+                    on += usize::from(value.bundle == Some(true));
+                    off += usize::from(value.bundle == Some(false));
+                }
+                Err(_) => {
+                    let normal = decided_start(&pixels, true).pixels;
+                    only_nearly += usize::from(finders.iter().any(|finder| finder.near(normal.view(), 100.0, ROUGH).is_some()));
+                }
+            }
+        }
+        println!("{all} pictures, {open} with the window, its box on {on}, off {off}, {times} openings");
+    }
+    println!("{only_nearly} pictures have its words nearly, but not exactly");
+    assert_eq!(only_nearly, 0);
+}
+
+/// `cargo test -p leafpeek-reader --test to_sell -- --ignored --nocapture no_other`, since it takes some minutes.
 #[test]
 #[ignore = "it reads every other recording"]
 fn no_other_recording_shows_it() {

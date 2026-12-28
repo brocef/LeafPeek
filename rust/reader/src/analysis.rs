@@ -61,7 +61,8 @@ pub struct Wanted<'a> {
     /// How the picture was made, when it was sent in parts: the interface's size is then not searched for, and only the panels it names are looked
     /// for, each in its place.
     pub parts: Option<&'a Parts>,
-    /// The names of the panels whose contents somebody needs, None for all. The others are looked for too, but no reader of theirs runs.
+    /// The names of the panels whose contents somebody needs, None for all. The others are looked for too, but for those that
+    /// are `Panel::only_when_needed`, and no reader of theirs runs.
     pub needed: Option<&'a BTreeSet<&'static str>>,
 }
 
@@ -80,7 +81,7 @@ pub struct Found {
     pub refused: Option<Refused>,
 }
 
-/// The reason of a panel that was found and not read, since nobody needs what stands in it.
+/// The reason of a panel that was found and not read, or not even looked for, since nobody needs what stands in it.
 pub const NOT_NEEDED: &str = "not_needed";
 /// The reason of a panel that a picture sent in parts does not name.
 pub const NOT_LOOKED_FOR: &str = "not_looked_for";
@@ -117,6 +118,9 @@ pub fn analyse_wanted(pixels: &Pixels, asked: &Asked, wanted: Wanted, done: &mut
         .map(|panel| {
             if unnamed(*panel) {
                 return (*panel, Err(NotFound::because(NOT_LOOKED_FOR)));
+            }
+            if panel.only_when_needed() && unneeded(*panel) {
+                return (*panel, Err(NotFound::because(NOT_NEEDED)));
             }
             let known = decided.bar.clone().filter(|_| panel.name() == status_bar::NAME);
             let mut place = known.unwrap_or_else(|| locate(*panel, &context));

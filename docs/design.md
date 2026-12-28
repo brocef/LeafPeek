@@ -1218,7 +1218,7 @@ plugin that is on, or the program that made the host, needs them (6.3 and 12.5):
   - **The box is told by the words** of the two lines above it: "# of items to sell" and "price per item", or "# of bundles to sell" and "price per bundle". One of the two lines is enough.
   - **Not looked for in a browser's pictures,** where no such window was seen yet.
   - It is found in all 205 pictures that show it in three of the owner's recordings, and in none of the other 231 there, nor in 7,764 pictures of other recordings.
-  - **The search** takes 0.4 ms with the title in sight, 0.9 ms with the title covered and 0.7 ms without the window, at 1366 × 768 on the owner's Mac. It runs for each picture, like every panel's.
+  - **The search** takes 0.4 ms with the title in sight, 0.9 ms with the title covered and 0.7 ms without the window, at 1366 × 768 on the owner's Mac. It runs for each picture while a plugin needs the window, and not at all otherwise (`Panel::only_when_needed`).
   - **The typed numbers are not read.** Nobody needs them, and the pointer often lies on them.
   - The answer books are Python's, so `to_sell` is taken out of Rust's answers before the two are compared (`rust/dev/src/newer.rs`), and the comparison says so.
 

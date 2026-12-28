@@ -67,6 +67,10 @@ impl Panel for ToSellWindow {
         Err(NotFound::because("not_open"))
     }
 
+    fn only_when_needed(&self) -> bool {
+        true
+    }
+
     fn readers(&self) -> &'static [&'static dyn Reader] {
         &[&ToSellReader]
     }
