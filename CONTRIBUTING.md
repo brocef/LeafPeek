@@ -165,13 +165,23 @@ library's exports or its packages change, also run `npm run check:next`, which b
 
 ### Live tests
 
-These need the running game and a person at the computer, and are left out of every other run. Run them only with the game open:
+These need a person at the computer, and are left out of every other run.
+
+**On a Mac** they need the running game:
 
 ```sh
-cargo test -p leafpeek-mac --test live -- --ignored --test-threads=1       # on a Mac
+cargo test -p leafpeek-mac --test live -- --ignored --test-threads=1
 ```
 
-On Windows: `$env:LEAFPEEK_LIVE = "1"; cargo test -p leafpeek-windows -- --test-threads=1`.
+**On Windows** they need no game, and it should be closed. They show windows of their own for a moment, so nobody should use the mouse meanwhile:
+
+```powershell
+$env:LEAFPEEK_LIVE = "1"
+cargo test -p leafpeek-windows -- --test-threads=1                 # taking pictures, and the overlay's windows
+cargo test -p leafpeek --test closing -- --ignored                 # LeafPeek whose console window is closed
+```
+
+As long as Python is here, its own live tests of the overlay run with the one in Rust too: the top of `tests/platform_contract/test_win_overlay_rust.py` says how.
 
 ### Test data
 

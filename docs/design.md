@@ -169,14 +169,13 @@ reviewed by a person like the platform layer. How the two know each other is in 
   these rules before it is merged. So is every change to the share kit (`web/library/src/share/`, section 12.5), the only code of
   the web library that touches a shared window: the owner reviews it (2026-12-23). A test finds in it the names of the browser's usual ways to
   send or keep something, and finds code outside it that takes pictures. It too is an early warning, not proof.
-- **The Windows overlay changes only its own windows.** The functions that make or change a window are declared only in
-  `rust/windows/src/own.rs`. Six are called only through one method,
-  `WinCanvas._act`: `CreateWindowExW`, `SetWindowPos`, `ShowWindow`, `UpdateLayeredWindowIndirect`, `DestroyWindow` and
-  `SetCapture`. It refuses any window the canvas did not make, the game's window (the last one a drawing was given, kept after
-  it) in any argument, a parent window for a new one, and any "insert after" other than one of its own windows, topmost, not
-  topmost, or the window found just above the game. The others act only on the calling thread's own capture and message queue:
-  `ReleaseCapture`, `PeekMessageW`, `TranslateMessage`, `DispatchMessageW` and `PostQuitMessage`. A test reads the code's syntax
-  trees and fails if any of the six, or `UpdateLayeredWindow`, is named outside `_act`. Another test, on Windows, runs the
+- **The Windows overlay changes only its own windows.** The functions that make or change a window, or give one the mouse, are called only in
+  `rust/windows/src/own.rs`: `CreateWindowExW`, `SetWindowPos`, `ShowWindow`, `UpdateLayeredWindowIndirect`, `DestroyWindow`,
+  `SetCapture` and `ReleaseCapture`. There the type `Own` holds the number of a window that it made itself, with no parent window, and can change no other.
+  A window can be placed only after one of LeafPeek's own, as topmost, as not topmost, or beneath the window found just above the game, and for that one
+  the game's window is refused. `PeekMessageW`, `TranslateMessage`, `DispatchMessageW` and `PostQuitMessage`, in `canvas.rs`, act only on the calling thread's
+  own messages. `rust/windows/tests/own_only.rs` fails if a function that makes or changes a window is named in any other file. (In version 0.3
+  the method `WinCanvas._act` does this, with a test of its own.) Another test, on Windows, runs the
   overlay beside a stand-in program of LeafPeek's own in another process. It fails if the stand-in receives any message with
   the overlay that it does not also receive without it, or any message about its position, stacking, activation, focus,
   capture, mouse, keys or painting (section 12.8).
@@ -333,8 +332,13 @@ pub trait StopRequests {                   // every way the system asks this pro
   with no console makes each console program it starts ask Windows for a new one, which can take many seconds.
 - A **console control event** (Windows) is Ctrl+C or Ctrl+Break, sent to every program sharing a console, or to one process
   group in it. A stoppable child is started in a new process group and `ask_to_stop` sends it Ctrl+Break; `StopRequests` is
-  Ctrl+C and Ctrl+Break. Only LeafPeek's own programs are ever sent one; a test sends one only through `Child.ask_to_stop`, to a
+  Ctrl+C, Ctrl+Break, a closed console window, and a player who logs off or shuts Windows down (below). Only LeafPeek's own programs are ever sent one; a test sends one only through `Child.ask_to_stop`, to a
   program it started with `stoppable=True` (section 14.4).
+- **Logging off and shutting down** (Windows, from version 0.4.0 on). Windows tells a program that has a window by a message to it, `WM_ENDSESSION`, and not on its
+  console. So every command that runs until it is stopped makes one window that is never shown (`hear_the_end` in `rust/windows/src/own.rs`), with the overlay and without it.
+  A closed console window is told on the console. Either way LeafPeek keeps Windows waiting while it stops in order, and Windows ends it after about 5 seconds (section 12.5).
+  If Windows refuses the window, LeafPeek says so on the console and goes on, and still hears Ctrl+C and a closed console window. **Not tried yet:** a real logging off, and whether Windows ends the
+  plugins' own programs before LeafPeek has asked them to save.
 - A **detached** program (`detached=True`) is one LeafPeek starts for the player, such as the editor or file browser the
   settings window opens, and never ends: closing LeafPeek must not close an editor with unsaved changes. It is in no group
   of LeafPeek's: on POSIX a session of its own, on Windows no job, a console process group of its own and its own windows,
@@ -437,7 +441,7 @@ assume the picture is clean.
 
 ### 5.3a Windows implementation
 
-`leafpeek/platform/win/` (work item leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-windows-platform-layer-...; the
+`rust/windows/`, and `leafpeek/platform/win/` in version 0.3 (work item leafpeek.work/2026-12-01-milestone-6-windows/2026-12-12-windows-platform-layer-...; the
 facts below were measured on Windows 11 build 26300 on 2026-12-12).
 
 - **Finding the window**: every top-level window (`EnumWindows`) whose class name is exactly `MapleStoryClass`, visible, not
@@ -3199,7 +3203,7 @@ is left alone.
   settings files, 10 for the recordings while the engine stops, and about 2 for the engine. A plugin that the system cannot end costs up to 7 more. A disk that hangs in the middle of a write, the log's too, holds up any of them for as long as it hangs.
 - **Then LeafPeek waits for the recordings** without a limit, and closes the log after them.
 - **Nothing is taken any more from the first step on:** the host refuses each message with "LeafPeek is shutting down.", and does what it took before.
-- **After a closed console window,** and when the player logs off or shuts Windows down, Windows itself ends LeafPeek within 5 seconds, so the waits are shorter, and nothing is said. This holds also when it comes while LeafPeek
+- **After a closed console window,** and when the player logs off or shuts Windows down, Windows itself ends LeafPeek after about 5 seconds, so the waits are shorter, and nothing is said. This holds also when it comes while LeafPeek
   stops already, and after Ctrl+C was given back.
 
 Each plugin has a small **manifest**, `plugin.yaml`: its `title` and `short_title`, the `command` that starts it, the `events`

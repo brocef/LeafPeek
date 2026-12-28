@@ -40,7 +40,7 @@ ROOT = TESTS.parent
 # every system. Add an entry, or raise a number, only with its reason; prefer an event, then `waiting.until`.
 EXCEPTIONS: list[tuple[str, str | None, int, str]] = [
     ("tests/waiting.py", None, 1, "the one polling helper (spec D4): every other poll goes through it"),
-    ("tests/platform_contract/", None, 18, "live tests with the game and the owner at the screen (kind G, a non-goal for now)"),
+    ("tests/platform_contract/", None, 19, "live tests with the game and the owner at the screen (kind G, a non-goal for now); the 19th is the wait of the canvas in Rust, in place of the one in Python's canvas"),
     # Kind D: time passing is the behaviour, and nothing signals that it did not happen.
     ("tests/test_host_process.py", "time.sleep(delay)", 1, "a sweep of moments at which a stop request meets a stop under way; nothing outside the program signals each stage"),
     # Kinds D and F. Programs that outlive their group on purpose keep a bounded life, and stop handlers may take no lock.
