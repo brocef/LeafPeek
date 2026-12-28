@@ -19,7 +19,7 @@ Today the plugin guesses that it is open: three or more rows are covered, or hav
 ## Goals
 
 1. A plugin is told that the window is open, where it stands, and whether the item is sold in bundles.
-2. The Market Analyzer draws nothing beside the rows of the own shop for as long as it is open.
+2. The Market Analyzer draws nothing beside the rows for as long as it is open.
 
 ## Non-goals
 
@@ -33,7 +33,7 @@ Today the plugin guesses that it is open: three or more rows are covered, or hav
 `to-sell-items`, `to-sell-bundle` and `to-sell-equipment`, 1366 × 768, on the Mac.
 
 - **Size:** 232 × 142 pixels. On Windows at 2560 × 1440 everything is exactly doubled, as the Windows session measured.
-- **Place:** it opens in the middle of the game's picture. The player can move it anywhere.
+- **Place:** it opens in the middle of the game's picture each time (six of six), wherever it stood before and wherever the shop is. The player can move it.
 - **What stays the same:** the title "TO SELL" and the words "SELL IN A BUNDLE" beside the box. The other words change with the box:
 
 | Box | First line | Second line |
@@ -51,9 +51,10 @@ For equipment and throwing stars the box is on and grey.
 
 A new panel, `to_sell`, with one reader and one value of the same name.
 
-- **Found** by the title, or, where that is covered, by the words "SELL IN A BUNDLE". The hand is 32 pixels high and the two are 86 apart, so it never covers both.
+- **Found** by the title. Where the title is nowhere, by the words "SELL IN A BUNDLE". The hand is 32 pixels high and the two are 86 apart, so it never covers both.
+- **Two places** of the title, or of the words, are never this window alone: the value is `not_open`. The game has one such window at a time.
 - **Its area** is the window. So the overlay's cards keep clear of it, as of everything that LeafPeek reads.
-- **`bundle`:** true when one of the two lines has the words for bundles, false when one has those for items, none when both are covered.
+- **`bundle`:** true when one of the two lines has the words for bundles, false when one has those for items, none when both are covered. None means that nothing is said about it.
 - **`room`:** how many pixels of the interface there are from the window's right and lower edge to the picture's. A plugin cannot know this otherwise.
 - **A window partly outside the picture** on the left or above has no value, with the reason `off_screen`, as other panels do. It still counts as open.
 - **`not_open`** otherwise.
@@ -62,7 +63,7 @@ It is read only while a plugin needs it: the Market Analyzer names it in `reads`
 
 ### The Market Analyzer
 
-While the window is open, only the shop's line stands on the card, as under today's guess. This holds in the own shop and in a shop whose seller is not read. The page goes on as it is.
+While the window is open, only the shop's line stands on the card, as under today's guess. This holds in every shop, also where the seller's or the player's own name does not read: the game opens the window only in the player's own. The page goes on as it is.
 
 **The guess stays** beside it, for other windows and for pictures from a browser.
 
@@ -71,11 +72,11 @@ While the window is open, only the shop's line stands on the card, as under toda
 1. In the three recordings `to_sell` is found in exactly these pictures: items 13-23, 47-83 and 132-155; bundle 16-85; equipment 45-88 and 141-159. Its place is right in each.
 2. In them `bundle` is false in items 47-83 and bundle 16-26 (48 pictures), and true in the other 157.
 3. In the eight cuts of the Windows recording it is found in every picture that shows the window and in no other. This is run on the Windows PC.
-4. A made picture with the hand over the title gives the same place as one without the hand.
+4. A made picture with the hand over the title gives the same place as one without the hand. One with two such windows gives `not_open`.
 5. A window whose lower half is outside the picture is found, with `room` 0 below. One whose title begins 3 pixels from the left edge gives `off_screen`.
-6. An own shop with three rows, each with a price below 10,000, and the window open: no label beside a row. One picture after the window is gone they are back.
+6. A shop with three rows, each with a price below 10,000, and the window open: no label beside a row. The same where the seller's name does not read, and where the player's own does not. One picture after the window is gone the labels are back.
 7. None of the other recordings with a player's shop, an NPC's shop or an inventory gives `to_sell`.
-8. The search takes at most 1 ms for a picture of 1366 × 768 on the owner's Mac, in the released program.
+8. The search takes at most 1 ms for a picture of 1366 × 768 on the owner's Mac, in the released program: with the title in sight, with the title covered, and with no such window. All three times are written in the implement round.
 9. All answer books are equal when the new value is taken out of Rust's answers, which the comparison prints once.
 
 ## Risks

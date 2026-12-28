@@ -4,7 +4,7 @@ Paths are in `rust/` unless they begin with `docs/`, `leafpeek/` or `tests/`. St
 
 ## 1. The pictures of the window's words
 
-- Create `leafpeek/builtin/templates/to-sell.png`, beside the other templates (or where they lie by then). It holds, one below the other, the pieces cut from the PNG pictures of the recordings: the title, "SELL IN A BUNDLE", and the four texts of the two lines. None holds a player's name.
+- `leafpeek/builtin/templates/to-sell.png`, beside the other templates, is there already (the trial of the other item uses it). It holds, one below the other, the pieces cut from the PNG pictures of the recordings: the title, "SELL IN A BUNDLE", and the four texts of the two lines. None holds a player's name.
 - `reader/src/tables/templates.rs`: its entry, `TO_SELL`.
 
 **Done when** the tests of `reader` pass.
@@ -12,7 +12,7 @@ Paths are in `rust/` unless they begin with `docs/`, `leafpeek/` or `tests/`. St
 ## 2. The reader
 
 - Create `types/src/to_sell.rs`: `ToSell { bundle: Option<bool>, room: (i64, i64) }`. `types/src/lib.rs` and `types/src/readings.rs`: `Value::ToSell`.
-- Create `reader/src/to_sell.rs`: the panel `ToSellWindow` and its reader, after the pattern of `change_channel.rs`. `locate` looks for the title, then for the words beside the box, and answers `not_open` in a browser's pictures. The area is 232 × 142 and may be cut at the right and lower edge.
+- Create `reader/src/to_sell.rs`: the panel `ToSellWindow` and its reader, after the pattern of `change_channel.rs`. `locate` looks for the title, only where it is nowhere for the words beside the box, and answers `not_open` for more than one place and in a browser's pictures. The area is 232 × 142 and may be cut at the right and lower edge.
 - `reader/src/lib.rs`, and `reader/src/analysis.rs`: at the end of `ALL`, so that the order of the others stays.
 - `dev/tests/repository/private.rs`: the value in the list of values, as one that holds no player's words.
 - Tests beside the code, with a window put together from the template on a plain ground: criteria 4 and 5, both states of the box, and two windows in one picture, which gives `not_open`.
@@ -29,15 +29,15 @@ Paths are in `rust/` unless they begin with `docs/`, `leafpeek/` or `tests/`. St
 
 - Create `reader/tests/to_sell.rs`: it plays the three recordings from the data folder and compares with the picture numbers of criteria 1 and 2. It is skipped, and says so, where the recordings are absent.
 - Run the reader once over the other recordings of category shop and inventory (criterion 7), and over the Windows cuts on the Windows PC (criterion 3). Write the counts in the implement round.
-- Measure the search in the released program (criterion 8).
+- Measure the search in the released program, with the title in sight, covered and absent (criterion 8).
 
 **Done when** the counts and the time are written down. If the Windows pictures differ from the template in any pixel, stop: they need a template of their own, and the spec says otherwise.
 
 ## 5. The Market Analyzer
 
 - `leafpeek/plugins/market_analyzer/plugin.yaml`: `to_sell` in `reads`.
-- `market/src/analyzer/shop.rs`: `under_window(state, value)`, true while `to_sell` was found in the newest picture, also with the reason `off_screen`, or else by `under_dialog`. `shop` and `unnamed` ask it.
-- Create `market/tests/to_sell.rs`: criterion 6, in the own shop and in one whose seller is not read.
+- `market/src/analyzer/shop.rs`: `under_window(state, value)`, true while `to_sell` was found in the newest picture, also with the reason `off_screen`, or else by `under_dialog`. `shop` asks it before it asks whose shop it is, and `unnamed` asks it too.
+- Create `market/tests/to_sell.rs`: criterion 6, with its three shops.
 
 **Done when** these tests pass and the market's books are equal.
 

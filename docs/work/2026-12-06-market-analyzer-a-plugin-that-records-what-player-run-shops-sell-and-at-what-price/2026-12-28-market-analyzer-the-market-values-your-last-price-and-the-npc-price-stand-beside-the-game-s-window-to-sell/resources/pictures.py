@@ -1,7 +1,11 @@
-"""What the three recordings of the window "To sell" show, picture by picture, written to facts.jsonl beside this file. It holds no player's name.
+"""What recordings of the window "To sell" show, picture by picture. It keeps item names alone, no player's name and no picture.
 
-Reads with LeafPeek 0.3 in Python, so it runs only on a tree that still has it (commit 6741c2d93 does), from that tree's folder:
-    PYTHONPATH=<tree> <Python with LeafPeek's packages> pictures.py <the folder with the recordings>
+It reads with LeafPeek 0.3 in Python, so it runs only on a tree that still has it, as this branch does. <tree> is that tree's top folder:
+
+    PYTHONPATH=<tree> <Python with LeafPeek's packages> pictures.py <the folder with the recordings> <a recording's name> ...
+        prints counts only, of any recordings, and writes nothing: rule.counts_only says what they mean
+    ... pictures.py --write <the folder with the recordings>
+        writes facts.jsonl beside this file, from the owner's three recordings
 """
 import json
 import sys
@@ -10,18 +14,31 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+import leafpeek
 from leafpeek import extend
-from leafpeek.builtin import pointer
-from leafpeek.engine.analysis import analyse
+from leafpeek.builtin import pointer, slots
+from leafpeek.builtin.descriptions import TIPS
+from leafpeek.engine.analysis import analyse, corner, interface
 from leafpeek.engine.loop import BUILT_IN_EXTENSIONS
 
-NAMES = ("to-sell-items", "to-sell-bundle", "to-sell-equipment")
+import rule
+
 EMPTY = np.array([213, 223, 225])  # an empty slot, as blue, green, red
 ITEM = (-4, -5)  # where the dragged item is drawn: rows and columns from the closed hand's picture
 LEAST = 30  # pixels to compare
 HAND = np.argwhere(pointer.solid("closed"))
-# Pieces of the window: place from its corner. The first two always look the same.
-PIECES = {"title": (7, 7, 42, 13), "box": (25, 93, 72, 14), "items": (10, 33, 82, 13), "price_item": (10, 53, 64, 13)}
+SHOWN = 20, (4, 5)  # where a description draws its item, doubled: rows, and columns, from the reader's corner
+WINDOW = (232, 142)
+# The template's pieces, one below the other: the height, the width, and the place in the window. The first two always look the same
+PIECES = {"title": (13, 42, 7, 7), "box": (14, 72, 25, 93), "items": (13, 82, 10, 33), "price_item": (13, 64, 10, 53), "bundles": (13, 82, 10, 33), "price_bundle": (13, 64, 10, 53)}
+
+
+def pieces():
+    file, top, found = cv2.imread(str(Path(leafpeek.__file__).parent / "builtin/templates/to-sell.png")), 0, {}
+    for name, (height, width, _, _) in PIECES.items():
+        found[name] = file[top:top + height, :width]
+        top += height
+    return found
 
 
 def own(slot):
@@ -34,8 +51,8 @@ def own(slot):
     return mask
 
 
-def share(picture, top, left, slot):
-    """The share of the item's pixels that can be half this item over something, with the closed hand at this place; None with too few pixels."""
+def fits(picture, top, left, slot):
+    """Whether every one of the item's pixels can be half this item over something, with the closed hand at this place; None with too few pixels."""
     y, x = top + ITEM[0], left + ITEM[1]
     if min(y, x) < 0 or y + 32 > picture.shape[0] or x + 32 > picture.shape[1]:
         return None
@@ -46,7 +63,13 @@ def share(picture, top, left, slot):
     if mask.sum() < LEAST:
         return None
     behind = 2 * picture[y:y + 32, x:x + 32].astype(int) - slot.astype(int)
-    return float((((behind >= -1) & (behind <= 256)).all(2) & mask).sum() / mask.sum())
+    return bool(((behind >= -1) & (behind <= 256)).all(2)[mask].all())
+
+
+def in_sight(picture, x, y):
+    """Whether nothing lies over the slot: half of the frame round it has the frame's colour. Some items reach over it, and leave 72% at least."""
+    sides = picture[y - 1, x:x + 32], picture[y + 32, x:x + 32], picture[y:y + 32, x - 1], picture[y:y + 32, x + 32]
+    return bool(np.mean([(side == slots.FRAME).all(-1).mean() for side in sides]) >= 0.5)
 
 
 def found(picture, piece):
@@ -54,44 +77,100 @@ def found(picture, piece):
     return [(int(x), int(y)) for y, x in zip(ys, xs) if (picture[y:y + piece.shape[0], x:x + piece.shape[1]] == piece).all()]
 
 
-def facts(picture, pieces):
-    areas = {}
-    values = analyse(picture, BUILT_IN_EXTENSIONS, areas)
-    with extend._reading_as(False, "crossover"):
+class Looks:
+    """The different pictures of items that were dragged, by number."""
+
+    def __init__(self):
+        self.all = []
+
+    def number(self, slot):
+        mask = own(slot)
+        look = np.where(mask[..., None], slot, 0)
+        for number, (_, other) in enumerate(self.all):
+            if (look == other).all():
+                return number
+        self.all.append((mask, look))
+        return len(self.all) - 1
+
+    def shown(self, icons):
+        return [number for number, (mask, look) in enumerate(self.all) if any((icon[mask] == look[mask]).all() for icon in icons)]
+
+
+def facts(given, pieces, looks, letters):
+    """The picture's facts, and the item's picture in its description, to be compared once all looks are known."""
+    areas, icons = {}, []
+    values = analyse(given, BUILT_IN_EXTENSIONS, areas, font_set=letters)
+    some = next(iter(areas.values()), None)
+    picture = given if some is None else interface(given, some)
+    at = {name: corner(area) for name, area in areas.items()}
+    with extend._reading_as(False, letters):
         hands = pointer.finds(picture)
-    fact = {"window": None, "bundle": None, "hand": hands[0] if hands else None, "description": None, "fits": None, "covered": []}
-    corners = {name: [(x - PIECES[name][0], y - PIECES[name][1]) for x, y in found(picture, piece)] for name, piece in pieces.items()}
+    hand = hands[0] if len(hands) == 1 else None
+    fact = {"window": None, "bundle": None, "hand": hand[0] if hand else None, "mouse": None, "tab": None, "part": None, "description": None, "slots": None, "rows": None}
+    corners = {name: [(x - PIECES[name][2], y - PIECES[name][3]) for x, y in found(picture, piece)] for name, piece in pieces.items()}
     window = corners["title"] or corners["box"]
-    if window:
-        fact["window"], fact["bundle"] = window[0], not (corners["items"] or corners["price_item"])
-    inventory, descriptions, numbers = (values[name].value for name in ("inventory", "descriptions", "equipment_numbers"))
-    if descriptions:
-        slot = None
-        if numbers and numbers[0].mouse and "inventory" in areas:
-            column = (areas["descriptions"].x + numbers[0].mouse[0] - areas["inventory"].x) // 36
-            row = (areas["descriptions"].y + numbers[0].mouse[1] - areas["inventory"].y - 44) // 34
-            slot = 5 * row + column if 0 <= row < 6 and 0 <= column < 5 else None
-        fact["description"] = {"name": descriptions[0].name, "improved": descriptions[0].improved, "slot": slot}
-    elif inventory and hands and hands[0][0] == "closed":
-        _, top, left = hands[0]
-        fact["fits"] = []
+    if len(window) == 1:
+        fact["window"] = window[0]
+        item, bundle = (window[0] in corners[one] or window[0] in corners[other] for one, other in (("items", "price_item"), ("bundles", "price_bundle")))
+        fact["bundle"] = bundle if item != bundle else None
+    inventory, shop = values["inventory"].value, values["player_shop"].value
+    if shop:
+        fact["rows"] = [row and row.name for row in shop.rows]
+    if inventory:
+        fact["tab"], fact["part"] = inventory.tab, values["inventory_part"].value
+
+    def slot_at(point):
+        if point is None or "inventory" not in at:
+            return None
+        column, row = (point[0] - at["inventory"][0]) // 36, (point[1] - at["inventory"][1] - 44) // 34
+        return 5 * row + column if 0 <= row < 6 and 0 <= column < 5 else None
+
+    if hand and hand[0] in TIPS:
+        fact["mouse"] = slot_at((hand[2] + TIPS[hand[0]][0], hand[1] + TIPS[hand[0]][1]))
+    if values["descriptions"].reason != "not_open":
+        numbers = values["equipment_numbers"].value
+        fact["description"] = {"name": None, "improved": 0, "boxed": None, "slot": None}
+        if values["descriptions"].value:
+            one, (left, top) = values["descriptions"].value[0], at["descriptions"]
+            mouse = numbers and numbers[0].mouse
+            boxed = inventory is not None and inventory.tab in ("equip", "deco") or one.id is not None and 2_070_000 <= one.id <= 2_079_999
+            fact["description"] = {"name": one.name, "improved": one.improved, "boxed": boxed, "slot": slot_at(mouse and (left + mouse[0], top + mouse[1]))}
+            icons = [picture[top + SHOWN[0]:top + SHOWN[0] + 64:2, left + column:left + column + 64:2] for column in SHOWN[1]]
+            icons = [icon for icon in icons if icon.shape == (32, 32, 3)]
+    elif inventory and hand and hand[0] == "closed":
+        # For each slot: the number of its look where it fits, "covered" where that is not known, or nothing where it does not fit
+        _, top, left = hand
+        fact["slots"] = {}
         for number in range(30):
-            x, y = areas["inventory"].x + number % 5 * 36, areas["inventory"].y + 44 + number // 5 * 34
-            if x + 34 >= left - 6 and x <= left + 34 and y + 34 >= top - 6 and y <= top + 34:
-                fact["covered"].append(number)
-            elif share(picture, top, left, picture[y:y + 32, x:x + 32]) == 1:
-                fact["fits"].append(number)
-    return fact
+            x, y = at["inventory"][0] + number % 5 * 36, at["inventory"][1] + 44 + number // 5 * 34
+            slot = picture[y:y + 32, x:x + 32]
+            under = x + 34 >= left - 6 and x <= left + 34 and y + 34 >= top - 6 and y <= top + 34
+            if not under and slot.shape == (32, 32, 3) and slots.is_empty(slot):
+                continue
+            fit = None if under or not in_sight(picture, x, y) else fits(picture, top, left, slot)
+            if fit is not False:
+                fact["slots"][number] = "covered" if fit is None else looks.number(slot)
+    return fact, icons
+
+
+def read(folder, names):
+    looks, found, parts = Looks(), [], pieces()
+    for name in names:
+        lines = [json.loads(line) for line in (folder / name / "recording.jsonl").read_text(encoding="utf-8").splitlines()]
+        letters = "windows" if lines[0].get("platform") == "windows" else "crossover"
+        for line in lines:
+            if line["type"] == "frame":
+                fact, icons = facts(cv2.imread(str(folder / name / line["file"])), parts, looks, letters)
+                found.append(({"recording": name, "picture": int(Path(line["file"]).stem), "time": line["t"], **fact}, icons))
+    for fact, icons in found:
+        if fact["description"]:
+            fact["description"]["shows"] = looks.shown(icons)
+    return [json.loads(json.dumps(fact)) for fact, _ in found]
 
 
 if __name__ == "__main__":
-    folder = Path(sys.argv[1])
-    sample = cv2.imread(str(folder / "to-sell-items/frames/000047.png"))  # the window stands at (567, 313) there, with the box off
-    pieces = {name: sample[313 + y:313 + y + height, 567 + x:567 + x + width] for name, (x, y, width, height) in PIECES.items()}
-    with open(Path(__file__).with_name("facts.jsonl"), "w") as out:
-        for name in NAMES:
-            for line in (folder / name / "recording.jsonl").read_text().splitlines():
-                frame = json.loads(line)
-                if frame["type"] == "frame":
-                    fact = facts(cv2.imread(str(folder / name / frame["file"])), pieces)
-                    out.write(json.dumps({"recording": name, "picture": int(Path(frame["file"]).stem), "time": frame["t"], **fact}) + "\n")
+    if sys.argv[1] == "--write":
+        with open(Path(__file__).with_name("facts.jsonl"), "w", encoding="utf-8") as out:
+            out.writelines(json.dumps(fact) + "\n" for fact in read(Path(sys.argv[2]), rule.OWNERS))
+    else:
+        rule.counts_only(read(Path(sys.argv[1]), sys.argv[2:]))

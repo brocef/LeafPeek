@@ -1,48 +1,65 @@
-"""Plays the rule of the spec on facts.jsonl and prints the counts of the spec. Needs Python alone: python3 rule.py"""
+"""The rule of the spec, played on facts.jsonl. Needs Python alone: python3 rule.py prints the counts of the spec, and fails if a sequence goes wrong."""
+import copy
 import json
 import random
 from pathlib import Path
 
-FACTS = [json.loads(line) for line in Path(__file__).with_name("facts.jsonl").read_text().splitlines()]
-SCROLLED = ("Bazlud", "Scimitar", "Forked Dagger")  # equipment of the recordings that can be scrolled
-NEAR = 8  # pixels
-SOON = 1.0  # seconds
+OWNERS = ("to-sell-items", "to-sell-bundle", "to-sell-equipment")
+APART = 0.6  # seconds: nobody puts one item down and brings another in this time
 
 
-def play(pictures):
+def play(pictures, apart=APART):
     """For each picture with the window: the picture, and the item as (name, improved) or None."""
-    pointed = hand = last = item = None
-    still, first, was_open, others, said = False, True, False, set(), []
+    note = item = before = view = None
+    was_open, said = False, []
     for one in pictures:
+        if before is not None and one["time"] - before > apart:
+            note = item = view = None
+            was_open = False
+        before = one["time"]
+        slots, description = one["slots"] and {int(slot): look for slot, look in one["slots"].items()}, one["description"]
         if one["window"]:
-            if one["fits"]:
-                item = None  # a new drag
-            elif not was_open:
-                item = None
-                if pointed and last is not None and one["time"] - last <= SOON and (not others or pointed["name"] not in SCROLLED or still):
-                    item = (pointed["name"], pointed["improved"])
-                pointed = None
+            if not was_open:
+                item = known(note, one)
+            elif one["hand"] == "closed" and any(look != "covered" for look in (slots or {}).values()):
+                item = None  # something is dragged, so this can be another window by the next picture
+            note = None
             said.append((one, item))
-        elif one["description"]:
-            pointed = one["description"] if one["description"]["slot"] is not None else None
-            hand, last, still, first, others = one["hand"], None, False, True, set()
-        elif pointed and one["hand"]:
-            if one["hand"][0] == "closed":
-                if pointed["slot"] in (one["fits"] or []):
-                    last = one["time"]
-                    others |= set(one["fits"]) - {pointed["slot"]}
-                elif pointed["slot"] in one["covered"]:
-                    still |= first and max(abs(one["hand"][1] - hand[1]), abs(one["hand"][2] - hand[2])) <= NEAR
-                else:
-                    pointed = None  # the clues disagree
-                first = False
-            elif last is None or one["time"] - last > SOON:
-                pointed = None
+        elif description:
+            view = (one["tab"], one["part"]) if one["part"] is not None else view
+            note = None
+            if description["name"] and description["slot"] is not None:
+                note = {**description, "tab": one["tab"], "view": view, "first": True, "seen": False, "confirmed": False, "others": set(range(30))}
+        elif note and one["hand"] == "closed" and one["slots"] is not None:
+            slot = note["slot"]
+            look = slots.get(slot)
+            moved = one["tab"] != note["tab"] or note["tab"] == "equip" and (one["tab"], one["part"]) != note["view"]
+            if look is None or moved or look != "covered" and look not in note["shows"]:
+                note = None
+            else:
+                note["seen"] |= note["first"] and look == "covered" and one["mouse"] == slot
+                note["confirmed"] |= look != "covered"
+                note["others"] &= slots.keys() - {slot}
+                note["first"] = False
+        else:
+            note = None
+        if not description and not one["window"] and one["part"] is not None:
+            view = (one["tab"], one["part"])
         was_open = bool(one["window"])
     return said
 
 
+def known(note, one):
+    """The item, when the window opens."""
+    if not note or not note["confirmed"] or not (note["seen"] or not note["others"]):
+        return None
+    if one["bundle"] is not None and one["bundle"] != note["boxed"]:
+        return None  # the game ticks the box for equipment and throwing stars, and for nothing else
+    return note["name"], note["improved"]
+
+
 def right(one):
+    """What was dragged in the owner's recordings."""
     name, number = one["recording"], one["picture"]
     if name == "to-sell-equipment":
         return ("Bazlud", 7 if number < 100 else 0)
@@ -69,22 +86,120 @@ def added(all_counts):
     return [[sum(column) for column in zip(*part)] for part in zip(*all_counts)]
 
 
+def sequences(items, pieces):
+    """Made from the recordings: what is played, and the item that the last window must have, or None."""
+    at = {(one["recording"], one["picture"]): one for one in items + pieces}
+
+    def of(name, first, last):
+        return [copy.deepcopy(at["to-sell-" + name, number]) for number in range(first, last + 1)]
+
+    def joined(*parts):
+        """One after the other, a quarter of a second apart."""
+        together = [one for part in parts for one in part]
+        for number, one in enumerate(together):
+            one["time"] = number / 4
+        return together
+
+    def changed(part, change):
+        for one in part:
+            change(one)
+        return part
+
+    def look_changed(one):
+        one["slots"] = one["slots"] and {slot: look if look == "covered" else 99 for slot, look in one["slots"].items()}
+
+    def also_fits(one):
+        one["slots"] = one["slots"] and {**one["slots"], "11": next((look for look in one["slots"].values() if look != "covered"), "covered")}
+
+    scimitar, plus, clean = ("Scimitar", 0), ("Bazlud", 7), ("Bazlud", 0)
+    unread = {"name": None, "improved": 0, "boxed": None, "slot": None, "shows": []}
+    return {
+        "a drag as it was": (joined(of("items", 126, 135)), scimitar),
+        "a cancelled one and the next": (joined(of("items", 6, 24), of("items", 126, 135)), scimitar),
+        "the tab changed before the drag": (joined(of("items", 126, 127), changed(of("items", 128, 135), lambda one: one.update(tab="use"))), None),
+        "scrolled before the drag, a piece": (joined(of("items", 126, 127), changed(of("items", 128, 135), lambda one: one.update(part=40))), None),
+        "sorted: another item in the slot": (joined(of("items", 126, 127), changed(of("items", 128, 135), look_changed)), None),
+        "the slot is empty": (joined(of("items", 126, 127), changed(of("items", 128, 135), lambda one: one.update(slots=one["slots"] and {}))), None),
+        "a description that does not read": (joined(of("items", 126, 127), changed(of("items", 127, 127), lambda one: one.update(description=unread)), of("items", 128, 135)), None),
+        "let go, and the window opens later": (joined(of("items", 126, 131), changed(of("items", 132, 132), lambda one: one.update(window=None, bundle=None)), of("items", 133, 135)), None),
+        "another item fits, the hand was seen on the slot": (joined(changed(of("items", 126, 135), also_fits)), scimitar),
+        "another item fits, the hand was not seen on the slot": (joined(of("items", 126, 127), changed(of("items", 129, 135), also_fits)), None),
+        "twins, the clean one pointed at, the other dragged": (joined(of("equipment", 12, 14), of("equipment", 25, 50)), None),
+        "twins, dragged as it was": (joined(of("equipment", 24, 50)), plus),
+        "the last piece": (joined(of("equipment", 133, 145)), clean),
+        "the box is off for a piece": (joined(changed(of("items", 126, 135), lambda one: one.update(bundle=one["window"] and False))), None),
+        "the window closes and opens without a drag": (joined(of("items", 126, 135), of("items", 24, 25), of("items", 132, 135)), None),
+        "the inventory was closed": (joined(of("items", 126, 129), changed(of("items", 130, 130), lambda one: one.update(tab=None, part=None, slots=None)), of("items", 131, 135)), None),
+    }
+
+
+def check(facts):
+    """Every made sequence names its item, or none."""
+    recordings = [[one for one in facts if one["recording"] == name] for name in OWNERS]
+    for name, (pictures, must) in sequences(recordings[0], recordings[2]).items():
+        last = play(pictures)[-1][1]
+        print(f"  {'as it must be' if last == must else 'WRONG: ' + str(last)}: {name}")
+        assert last == must, name
+
+
+def counts_only(facts):
+    """For recordings of which nobody wrote down what was dragged: counts alone. An item is compared with the row that the shop has more once the window is
+    gone, if exactly one was added at the list's end."""
+    count = dict.fromkeys(("pictures", "with the window", "its box on", "its box off", "openings", "item known", "row added", "of these known, the same name",
+                           "of these known, ANOTHER NAME", "of these not known", "pictures of a drag", "a slot fits", "the noted slot does not", "descriptions", "with their slot"), 0)
+    for name in dict.fromkeys(one["recording"] for one in facts):
+        pictures = [one for one in facts if one["recording"] == name]
+        said = {one["picture"]: item for one, item in play(pictures)}
+        noted = None
+        for number, one in enumerate(pictures):
+            count["pictures"] += 1
+            count["with the window"] += bool(one["window"])
+            count["its box on"] += one["bundle"] is True
+            count["its box off"] += one["bundle"] is False
+            if one["description"]:
+                count["descriptions"] += 1
+                count["with their slot"] += one["description"]["slot"] is not None
+                noted = one["description"]
+            elif one["hand"] != "closed":
+                noted = None
+            elif noted and one["slots"] is not None and not one["window"]:
+                count["pictures of a drag"] += 1
+                count["a slot fits"] += any(look != "covered" for look in one["slots"].values())
+                count["the noted slot does not"] += str(noted["slot"]) not in one["slots"]
+            if one["window"] and not (number and pictures[number - 1]["window"]):
+                count["openings"] += 1
+                end = next((k for k in range(number, len(pictures)) if not pictures[k]["window"]), len(pictures))
+                item = said[one["picture"]]
+                count["item known"] += item is not None
+                old = next((before["rows"] for before in reversed(pictures[:number]) if before["rows"] is not None), None)
+                new = next((after["rows"] for after in pictures[end:end + 8] if after["rows"] and old is not None and len(after["rows"]) == len(old) + 1), None)
+                if new and new[:-1] == old and new[-1]:
+                    count["row added"] += 1
+                    count["of these not known" if item is None else "of these known, the same name" if item[0] == new[-1] else "of these known, ANOTHER NAME"] += 1
+    for what, number in count.items():
+        print(f"{what}: {number}")
+
+
 if __name__ == "__main__":
-    recordings = [[one for one in FACTS if one["recording"] == name] for name in dict.fromkeys(one["recording"] for one in FACTS)]
-    print("pictures", len(FACTS), "with the window", sum(bool(one["window"]) for one in FACTS), "box off", sum(one["bundle"] is False for one in FACTS))
-    print("right, none, wrong")
-    for step in (1, 2, 3, 4):
-        openings, pictures = added([counts(play(one[start::step])) for one in recordings for start in range(step)])
-        print(f"every {step}: openings {openings}, pictures {pictures}")
-    whole = [counts(play(one))[0] for one in recordings]
-    less = [counts(play(one[:k] + one[k + 1:]))[0] == full for one, full in zip(recordings, whole) for k in range(len(one))]
-    print("one picture missed:", less.count(True), "of", len(less), "as before")
-    chance, wrong, runs = random.Random(1), 0, 0
-    for one in recordings:
-        for missed in (0.25, 0.5, 0.75):
-            for _ in range(3000):
-                wrong += counts(play([picture for picture in one if chance.random() > missed]))[1][2]
-                runs += 1
-    print("missed at random:", runs, "runs, wrong pictures", wrong)
-    pieces = recordings[2]
-    print("the clean Bazlud pointed at, (+7) dragged:", {item for start in (24, 25, 26, 27) for _, item in play(pieces[:14] + pieces[start:60])})
+    FACTS = [json.loads(line) for line in Path(__file__).with_name("facts.jsonl").read_text(encoding="utf-8").splitlines()]
+    recordings = [[one for one in FACTS if one["recording"] == name] for name in OWNERS]
+    print("made sequences")
+    check(FACTS)
+    for apart in (APART, 1.0):
+        print(f"pictures at most {apart} s apart: right, none, wrong")
+        for step in (1, 2, 3, 4):
+            openings, pictures = added([counts(play(one[start::step], apart)) for one in recordings for start in range(step)])
+            print(f"  every {step}: openings {openings}, pictures {pictures}")
+            assert not openings[2] and (step > 2 or openings[0] >= (6, 11)[step - 1]), "too few are known, or one is wrong"
+        whole = [counts(play(one, apart))[0] for one in recordings]
+        less = [counts(play(one[:k] + one[k + 1:], apart))[0] == full for one, full in zip(recordings, whole) for k in range(len(one))]
+        stretches = [counts(play(one[:first] + one[last:], apart))[1][2] > 0 for one in recordings for first in range(1, len(one)) for last in range(first + 1, len(one))]
+        print(f"  one picture missed: {less.count(True)} of {len(less)} as before; a stretch missed: {len(stretches)}, wrong {stretches.count(True)}")
+        chance, wrong, runs = random.Random(1), 0, 0
+        for one in recordings:
+            for missed in (0.25, 0.5, 0.75):
+                for _ in range(3000):
+                    wrong += counts(play([picture for picture in one if chance.random() > missed], apart))[1][2] > 0
+                    runs += 1
+        print(f"  missed at random: {runs} runs, wrong {wrong}")
+        assert not wrong and not any(stretches)
