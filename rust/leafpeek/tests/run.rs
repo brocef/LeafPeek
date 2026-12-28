@@ -1,7 +1,6 @@
 //! `leafpeek run` from its start to its end, with a made game, a folder of its own, and the plugins as programs. No window opens and nothing of the screen is
 //! read.
 
-#![cfg(unix)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 mod common;
@@ -11,7 +10,7 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
-use common::{Folder, PATIENCE, asked, run};
+use common::{Folder, PATIENCE, TAKEN, asked, run};
 use types::Json;
 
 fn port_of(line: &str) -> u16 {
@@ -146,9 +145,6 @@ fn a_port_in_use_stops_it_before_anything_is_written() {
     let run = run(&folder.0, &["run", "--port", &port.to_string()]);
     assert_eq!(run.ended.join().unwrap(), 1);
     let errors = run.errors.lock().unwrap();
-    assert!(
-        errors.starts_with(&format!("LeafPeek cannot show its page on port {port}: Address already in use. Another program, perhaps another LeafPeek, is using it;")),
-        "{errors}"
-    );
+    assert!(errors.starts_with(&format!("LeafPeek cannot show its page on port {port}: {TAKEN}. Another program, perhaps another LeafPeek, is using it;")), "{errors}");
     assert_eq!(std::fs::read_dir(&folder.0).unwrap().count(), 0);
 }

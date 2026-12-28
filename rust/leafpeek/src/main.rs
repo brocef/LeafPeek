@@ -7,13 +7,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use commands::around::{Around, Print};
+use commands::ports::Own;
 use commands::{program, zone};
 use files::Disk;
 use host::data_folder::from_home;
 use host::held::Shelf;
 use jiff::tz::TimeZone;
-use server::quiet_server::Shared;
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 use system::web::{Answer, Web};
 use telling::logs::Moment;
 
@@ -50,11 +50,11 @@ fn width() -> usize {
     std::env::var("COLUMNS").ok().and_then(|columns| columns.parse().ok()).filter(|columns| *columns > 0).unwrap_or(80)
 }
 
-/// Asks no web site: each question fails, and the displays show the items without icons. A Mac has its own https (`mac::web`).
-#[cfg(not(target_os = "macos"))]
+/// Asks no web site: each question fails, and the displays show the items without icons. A Mac and Windows have their own https.
+#[cfg(not(any(target_os = "macos", windows)))]
 struct NoWeb;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 impl Web for NoWeb {
     fn get(&self, _: &str) -> Result<Answer, String> {
         Err("this version of LeafPeek cannot fetch icons yet".to_owned())
@@ -94,10 +94,12 @@ fn main() {
         details: here::details(),
         processes: here::processes(),
         opener: here::opener(),
-        ports: Arc::new(Shared),
+        ports: Arc::new(Own),
         #[cfg(target_os = "macos")]
         web: Arc::new(mac::web::SystemWeb::new()),
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        web: Arc::new(leafpeek_windows::web::SystemWeb::new()),
+        #[cfg(not(any(target_os = "macos", windows)))]
         web: Arc::new(NoWeb),
         program: std::env::current_exe().unwrap_or_else(|_| PathBuf::from("leafpeek")),
         environment: std::env::vars_os().collect(),
@@ -149,5 +151,40 @@ mod here {
 
     pub fn shelf(shelf: Shelf) -> Shelf {
         Shelf { may_not_read: Arc::new(|path, _| mac::posix::may_not_read(path)), ..shelf }
+    }
+}
+
+/// The system's own part, on Windows.
+#[cfg(windows)]
+mod here {
+    use std::sync::Arc;
+
+    use host::held::{Shelf, may_not_read};
+    use leafpeek_windows::opener::WinOpener;
+    use leafpeek_windows::processes::{WinProcesses, WinStopRequests};
+    use system::{Clock, Opener, Platform, Processes, StopRequests};
+
+    pub fn platform(clock: Clock) -> Result<Platform, String> {
+        Ok(leafpeek_windows::platform(clock))
+    }
+
+    pub fn stops() -> Arc<dyn StopRequests> {
+        Arc::new(WinStopRequests)
+    }
+
+    pub fn details() -> String {
+        leafpeek_windows::details::system_details()
+    }
+
+    pub fn processes() -> Arc<dyn Processes> {
+        Arc::new(WinProcesses)
+    }
+
+    pub fn opener() -> Option<Arc<dyn Opener>> {
+        Some(Arc::new(WinOpener::default()))
+    }
+
+    pub fn shelf(shelf: Shelf) -> Shelf {
+        Shelf { may_not_read: Arc::new(may_not_read), ..shelf }
     }
 }

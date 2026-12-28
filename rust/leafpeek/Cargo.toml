@@ -37,5 +37,8 @@ yaml.workspace = true
 [target.'cfg(unix)'.dependencies]
 mac.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+leafpeek-windows.workspace = true
+
 [build-dependencies]
 python.workspace = true
