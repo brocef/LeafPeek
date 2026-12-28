@@ -1,9 +1,10 @@
 // What stands on each of the library's pages while nothing is drawn from the game: the way from the button to Start (sharing.ts).
+import { BROKE_AT_ITS_END } from "@leafpeek/web/reader";
 import type { ReactNode } from "react";
 import { Alert } from "../Problem.tsx";
 import { SaveLog } from "./SaveLog.tsx";
 import type { Sharing, SharingState } from "./sharing.ts";
-import { ANOTHER_WINDOW, BEFORE_TAKING_OVER, BEFORE_THE_PRESS, CANNOT, DELETED, elsewhereWords, GO_ON_WITHOUT, HANDS_OVER, KEEP_NOTHING, keepingWords, keptQuestion, LEAVE_UNSAVED, LET_GO_UNSAVED,
+import { ANOTHER_WINDOW, BEFORE_TAKING_OVER, BEFORE_THE_PRESS, CANNOT, DELETED, elsewhereWords, GO_ON, GO_ON_WITHOUT, HANDS_OVER, KEEP_NOTHING, keepingWords, keptQuestion, LEAVE_UNSAVED, LET_GO_UNSAVED,
   loadingWords, LOST_BY_IT, NO_ANSWER, NO_PICTURE_LEAVES, notSaved, RELOAD, SAVING, SEEN, seenWords, SHARE, silentWords, START, START_AGAIN, START_WITHOUT, STOP, troubleWords, TRY_AGAIN, USE_IT_HERE,
   WAITS_FOR_THE_SAVE, WHAT_IS_KEPT, WHAT_IT_SEES, windowWords } from "./sharing-words.ts";
 
@@ -40,13 +41,14 @@ export const Deleted = ({ sharing, state }: { sharing: Sharing; state: SharingSt
 /** In the strip's place on every page while the last save is made, before the page is left or another tab goes on. */
 export function LeaveCard({ sharing, leaving, handsOver }: { sharing: Sharing; leaving: NonNullable<SharingState["leaving"]>; handsOver: boolean }) {
   if (!leaving.asks) return <section className="site-strip" aria-label="Saving"><span role="status">{SAVING}</span></section>;
+  const broke = leaving.why === BROKE_AT_ITS_END; // nothing is left to save or to lose, and the player has only to read it
   return (
     <section className="site-strip" aria-label="Saving">
       {handsOver && <p>{HANDS_OVER}</p>}
       <Alert text={notSaved(leaving.why)} />
       <div className="site-buttons">
-        {leaving.why !== null && <button type="button" className="lp-button" onClick={() => sharing.save()}>{TRY_AGAIN}</button>}
-        <button type="button" className="lp-button" onClick={() => sharing.leaveNow()}>{handsOver ? LET_GO_UNSAVED : LEAVE_UNSAVED}</button>
+        {leaving.why !== null && !broke && <button type="button" className="lp-button" onClick={() => sharing.save()}>{TRY_AGAIN}</button>}
+        <button type="button" className="lp-button" onClick={() => sharing.leaveNow()}>{broke ? GO_ON : handsOver ? LET_GO_UNSAVED : LEAVE_UNSAVED}</button>
       </div>
     </section>
   );

@@ -887,11 +887,35 @@ PIECES = sorted((piece for name in sorted({item.name for item in items.table()})
 _NAMES = {item.name for item in items.table()}
 BEGUN = sorted((name[:at], name) for name in _NAMES for at in range(2, len(name)) if name[at] == " " and name[:at] in _NAMES)  # a name, and a longer one it begins
 
+TWICE = [piece for piece in PIECES if len({other.gender for other in equipment_table.of(piece.name)}) > 1 and len({other.kind for other in equipment_table.of(piece.name)}) > 1]
+OWN = sorted(name for name in _NAMES if name.endswith((" (M)", " (F)")))
+
+
+def owned(n: int) -> Case:
+    """The names that themselves end in a gender's mark, white and orange, in both kinds of letters."""
+    name, letters, improved = OWN[n % len(OWN)], ("crossover", "windows")[n // len(OWN) % 2], n >= 2 * len(OWN)
+    with extend._reading_as(False, letters):
+        ink = drawn(name + (" (+3)" if improved and n % 2 else ""), d.ORANGE if improved else d.WHITE, rows=20)
+    pixels = np.full((40, ink.shape[1] + 40, 3), 130, np.uint8)
+    put(pixels, ink, 6, 5)
+    return "described", f"owned {n}", {"pixels": pixels, "letters": letters, **way(None)}
+
+
+def over_name(n: int) -> Case:
+    """The hand over the name of a piece of equipment whose box is far from every edge, or at one."""
+    draw = random.Random(f"over name {n}")
+    ink = drawn(draw.choice(("Blue Moon", "Dark Avenger")), d.WHITE, replace(_kit(draw), line_at=112), 225)
+    far = draw.random() < 0.6
+    pixels = np.full((40 + ink.shape[0] + (60 if far else 4), 20 + ink.shape[1] + (60 if far else 3), 3), 130, np.uint8)
+    put(pixels, ink, 20, 40)
+    pixels = under_hand(pixels, 20 + draw.randint(12, 60), 40 + draw.randint(-14, 4), draw.choice(sorted(HANDS)))
+    return "described", f"over name {n}", {"pixels": pixels, "letters": "crossover", **way(None)}
+
 
 def labelled(n: int) -> Case:
     """What the value of each stat line can show, by the item's name and gender: the table's stats, and some that are not."""
     draw = random.Random(f"labelled {n}")
-    piece = draw.choice(PIECES)
+    piece = draw.choice(TWICE if n < 8 else PIECES)
     lines: list[list[Any]] = [["Type", False, None, None, None], ["Attack Speed", False, None, None, None]]
     for label, value in [*piece.stats.items(), (draw.choice(("Knockback Chance", "", "No Such Stat", "Remaining Enhancements", "STR", "Weapon ATT")), draw.randint(0, 9))]:
         change = draw.choice((None, 0, 2, -1, -value, -value - 1, 1 - value))
@@ -956,11 +980,11 @@ def cases() -> Iterator[Case]:
         yield "candidates", text, {"text": text}
     yield from many_boxes()
     for made, count in MADE:
-        yield from (made(n) for n in (*range(count), *SHARP.get(made, ())))
+        yield from (made(n) for n in sorted({*range(count), *SHARP.get(made, ())}))
 
 
-MADE = ((named, 460), (kitted, 130), (pointed, 60), (small, 40), (edged, 120), (dotted, 120), (inked, 39), (going_on, 40), (required, 40), (lined, 40),
-        (labelled, 60), (exacted, 20), (changed, 30), (two, 30), (glowing, 80), (unseen, 30), (far_hand, 30), (slotted, 5), (paired, 0))
+MADE = ((named, 410), (kitted, 130), (pointed, 60), (small, 40), (edged, 120), (dotted, 120), (inked, 39), (going_on, 40), (required, 40), (lined, 40),
+        (labelled, 60), (exacted, 20), (changed, 30), (two, 30), (glowing, 80), (unseen, 30), (far_hand, 30), (slotted, 5), (paired, 0), (owned, 32), (over_name, 10))
 # Further cases of these kinds, each the first of its kind to notice a fault planted in the reader (tools/rust_faults.py).
 SHARP: dict[Callable[[int], Case], tuple[int, ...]] = {
     paired: (1501, 1506),
@@ -978,7 +1002,7 @@ SHARP: dict[Callable[[int], Case], tuple[int, ...]] = {
     unseen: (35, 93,),
     far_hand: (64, 73, 83, 156, 183, 490,),
 }
-SHOWN = ("Blue Calaf", "Red Cloth Vest", "Piece of Ice", "Dark Force Horns (M)", "Zelya\u2019s Golden Statue", "Zelya's Golden Statue", "Leaf", "No Such Item", "", "Pink Bow")
+SHOWN = ("Blue Calaf", "Blue Moon", "Red Cloth Vest", "Piece of Ice", "Dark Force Horns (M)", "Zelya\u2019s Golden Statue", "Zelya's Golden Statue", "Leaf", "No Such Item", "", "Pink Bow")
 TEXTS = ("Blue Axe", "Earring Crit. Damage Scr...", "Leaf", "Zelya\u2019s Golden Statue", "Zelya's Go...", "No Such Item", "No Such I...", "Overall Armor...", "")
 
 

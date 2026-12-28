@@ -5,7 +5,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, BrowserContext, CDPSession, Page } from "@playwright/test";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
+import { READER } from "../../shared/which-reader.ts";
 import { Between } from "../between.ts";
 import { serverDatabase, type Database } from "../database.ts";
 import { newPlayer } from "../discord.ts";
@@ -59,7 +60,7 @@ let elsewhere: string[];
 beforeAll(async () => {
   if (skipped) return;
   folder = mkdtempSync(join(tmpdir(), "leafpeek-test-"));
-  version = makeRealReader(folder);
+  version = makeRealReader(folder, READER, inject("readerInRust"));
   await between.open();
   database = await serverDatabase();
   server = await Server.start(database.address, { LEAFPEEK_READER_VERSION: version, SUPABASE_URL: between.address });
