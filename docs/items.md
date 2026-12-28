@@ -49,7 +49,7 @@ learned on the same computer (below). It only reads that folder: nothing there i
 damaged or half written. An item that `leafpeek run` learns meanwhile is named in the next picture, with no restart.
 
 A name seen in gain messages, shops or descriptions that the tables lack is recorded there too (`seen.json`), each one once. A shortened name and the whole one count as one item.
-For a shortened name in a gain message it also saves a debug picture, which shows the monsters. `.venv/bin/leafpeek items` lists such names under "not in the tables": run `leafpeek tables
+For a shortened name in a gain message it also saves a debug picture, which shows the monsters. `leafpeek items` lists such names under "not in the tables": run `cargo dev tables
 update`, and if a name is still missing, the source lacks it.
 
 ## The pictures of items
@@ -59,7 +59,7 @@ the picture that the count and the frame of the chosen item never cover. Beside 
 item's picture (32 × 32, named by its fingerprint), which the owner chose on 2026-12-06 so that browsers' pictures can be read: their
 colours are near the game's, never exact, so no fingerprint matches them, and a slot is named by the kept picture it is clearly nearest
 to instead. The pictures are cropped slots and show no players. Many still show the count that was on screen (at the inventory's
-height, or two rows higher when cut from a shop); tests that draw a count over one clear it first with `tests/kept_pictures.py`.
+height, or two rows higher when cut from a shop); tests that draw a count over one clear it first.
 101 of the 106 known items have one; the other five (Meba, Bronze Aroa Boots, Bazlud, Black Sneak Pants, Steel Fingerless Gloves)
 are named in a browser's pictures only where `leafpeek run` has learned them on the same computer, until a recording shows them.
 
@@ -101,8 +101,8 @@ picture, shipped or learned, but looks that much like one that has would be name
 keeps this rare.
 
 1. Record an NPC shop, with the tabs of your own side, and the inventory.
-2. `.venv/bin/python tools/learn_pictures.py RECORDING` adds every item whose name a shop row shows, keeps the picture of every item in the table that has none yet, and lists the inventory's pictures that are still unknown. A picture with the pointer's hand over it is never kept; an item seen only that way is printed as left out, and needs another recording. In a Git worktree it refuses when started this way, and prints the command to run instead (CONTRIBUTING.md, "Commands that rewrite LeafPeek's own files").
-3. Name those by eye from their descriptions in the recording (`examples/descriptions.py RECORDING` prints the names), and add them by hand. `~/LeafPeekData/items/seen.json` already has the names that were learned while playing. Leave out what is not certain, and scrolls for equipment ("Dagger Attack Scroll: …"), whose picture every scroll of the same tier shares (below). Then run the tool again, so that the pictures of the items added by hand are kept too.
+2. `cargo dev learn-pictures RECORDING` adds every item whose name a shop row shows, keeps the picture of every item in the table that has none yet, and lists the inventory's pictures that are still unknown. A picture with the pointer's hand over it is never kept; an item seen only that way is printed as left out, and needs another recording.
+3. Name those by eye from their descriptions in the recording (`leafpeek events RECORDING` prints the names), and add them by hand. `~/LeafPeekData/items/seen.json` already has the names that were learned while playing. Leave out what is not certain, and scrolls for equipment ("Dagger Attack Scroll: …"), whose picture every scroll of the same tier shares (below). Then run the tool again, so that the pictures of the items added by hand are kept too.
 
 ## The pictures of the scroll tiers
 
@@ -129,13 +129,13 @@ count of 1). Other families shortened the same way ("Black Sack: …") are not n
 ## Pictures whose colours look like a digit's
 
 In a slot the count stands over the item's picture. The white cloud of the Moon and Sun Cape has, right of a "1", a colour of the digits, so its count was taken for a partly hidden one and left unread. What stands there with nothing over it is
-kept as a picture (`ART` in `leafpeek/builtin/slots.py`), and the count is read where all 88 pixels of the next digit's place are exactly those. It is asked only in the game's own pictures.
+kept as a picture (`rust/reader/src/slots.rs`), and the count is read where all 88 pixels of the next digit's place are exactly those. It is asked only in the game's own pictures.
 
 To add another item, only where a report shows that its count never reads:
 
 1. Take a lossless picture of the item for sale with a count of 1 and nothing over it, never one of the game's own JPEG screenshots.
 2. Cut the digits' 11 rows of its slot (rows 20 to 30), from column 5, right of the "1", to column 31, and save it as `leafpeek/builtin/templates/count-art-<item>.png`. No player's name can be in it.
-3. Add its name to `ART`, and the item to `tests/test_cape_count.py`, which lays every form of the hand and other covers over counts drawn on it: no count may read wrongly that did not without the picture.
+3. Add its name beside the cape's in `slots.rs`, and a test in Rust that lays every form of the hand and other covers over counts drawn on it: no count may read wrongly that did not without the picture.
 
 ## Other sites
 

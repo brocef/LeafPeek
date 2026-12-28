@@ -19,152 +19,119 @@ and where, and by taking pictures of the screen or the game's window. It never:
 
 ### Checking each change
 
-Before each commit, run these; both must exit 0:
+The tests of the package `leafpeek-dev` make this check over all of `rust/`. It also stands alone, for a quick look or for a plugin of your own:
 
 ```sh
-.venv/bin/leafpeek check-rules leafpeek/
-.venv/bin/leafpeek check-rules rust/
+cargo run -q -p leafpeek -- check-rules .
 ```
 
-It scans the Python and Rust files for forbidden system functions, packages and commands. In `rust/` it also fails on a package from outside that is not in `rust/approved.toml` (the owner approves each first), and on use of the network. It is an early warning, not proof, so a
-person also checks every change to the platform layer (`leafpeek/platform/`) or to the dependencies against the rules.
+It scans Rust and Python files for forbidden system functions, packages and commands. In `rust/` it also fails on a package from outside that is not in `rust/approved.toml` (the owner approves each
+first), and on use of the network in a file that is not named there. It is an early warning, not proof, so a person also checks every change to what speaks with the system (`rust/mac/`, `rust/windows/`,
+`rust/system/`) or to the packages against the rules.
 
-After editing LeafPeek's look (`leafpeek/look/look.json`), run `.venv/bin/python -m leafpeek.look.build`; never edit
-what it writes by hand ([docs/look.md](docs/look.md), "How to change the look"). The command runs only in a copy of the
-repository, and refuses in an installed copy. In a Git worktree, see
-[Commands that rewrite LeafPeek's own files](#commands-that-rewrite-leafpeeks-own-files).
+After editing LeafPeek's look (`leafpeek/look/look.json`), run `cargo dev look`; never edit what it writes by hand ([docs/look.md](docs/look.md), "How to change the look").
 
 ## Setting up
 
-Set up as the [README](README.md#install) says, adding the `dev` extra, which brings pytest and pytest-xdist:
+LeafPeek is written in Rust, and its web pages in TypeScript.
 
-- Mac: `.venv/bin/pip install -e '.[mac,dev]'`
-- Windows: `.venv\Scripts\python -m pip install -e ".[windows,dev]"`, after
-  [allowing long file paths](README.md#windows-allow-long-file-paths-first) for Windows and Git (some paths in `docs/work/`
-  are too long for Windows otherwise).
+1. Install Rust with [rustup](https://rustup.rs). The exact version stands in `rust/rust-toolchain.toml`, and rustup fetches it by itself at the first command.
+2. Get the repository with Git. On Windows, allow long file names first, for Windows and for Git: some paths in `docs/work/` are too long otherwise.
+3. **On Windows** install the "Desktop development with C++" part of Microsoft's Build Tools too, which Rust links with. A short build folder on a drive with room helps: set `CARGO_TARGET_DIR`.
 
-### Pythons
+Run every command of this page **in the folder `rust/`**, unless it says otherwise. Only there do cargo and rustup see which compiler and which options count.
 
-- Use a Python that includes Tk, which the label window (`leafpeek label`) needs. Pythons from uv and python.org include it.
-- Also install Python 3.13, the oldest LeafPeek supports, with `uv python install 3.13`. One test compiles every file with
-  it, and fails and says so when it is missing (it is skipped, with a warning, only where uv itself is missing).
+```sh
+cargo run --release -p leafpeek -- run --overlay     # LeafPeek from the source
+cargo dev                                            # lists the developers' commands
+```
+
+`cargo dev` stands for `cargo run --profile books -p leafpeek-dev --`. That build is nearly as fast as the one that is given out, and takes a fraction of its time.
+
+### Packages from outside
+
+A new package, or a new part of one, needs the owner's approval first. It then goes into `rust/Cargo.toml`, `rust/Cargo.lock` and `rust/approved.toml`, there with its reason. Its licence has to be
+one that may go out with LeafPeek.
+
+### Building the reader for web pages
+
+SQLite, which is written in C, is part of that file. The Mac's own Clang compiles it for the browser. A computer whose Clang cannot make WebAssembly builds and tests everything else.
 
 ### Node, for web work
 
-Only changing the web code (`web/`) needs Node; playing and the Python tests never do. Use Node 24 (`.nvmrc` says so, for
+Only changing the web code (`web/`) needs Node; playing, and the tests in Rust, never do. Use Node 24 (`.nvmrc` says so, for
 `nvm use`), then run `npm ci` at the repository's root. It fills one `node_modules/` there, which Git ignores. The library
 and how it is built are in [docs/design.md](docs/design.md), "The web library and the workspace".
 
 LeafPeek's own page, the local web app in `web/local-app/`, is built into `leafpeek/host/web/app/` and committed, so players
 need no Node. After changing anything under `web/library/` or `web/local-app/` (tests included: they are inputs too), or the
-root's `package.json` or `package-lock.json`, run `npm run build:app` and commit what it writes. `tests/test_built_app.py`
-fails, naming that command, when the build is older than its sources.
+root's `package.json` or `package-lock.json`, run `npm run build:app` and commit what it writes. A test of
+`leafpeek-dev` fails, naming that command, when the build is older than its sources.
 
 - The inputs are the files Git tracks, so a new file counts once it is added (`git add`). The build fails, naming the file,
   when it used one that Git does not track.
 - When a merge leaves the build in conflict, take either side and run `npm run build:app` again.
-- Changing the look needs only `python -m leafpeek.look.build`: the app reads the look each time it loads.
+- Changing the look needs only `cargo dev look`: the app reads the look each time it loads.
 
-The reader for a web page is built and committed too: `web/library/reader/worker.js` for the one in Python, and `web/library/reader-rust/worker.js` for the one in Rust ([docs/browser-reader.md](docs/browser-reader.md#the-reader-in-rust)). `npm run build:app` builds them first, so that one
-command is enough; `npm run build:reader` builds them alone. `tests/test_built_worker.py` fails when one is older than its sources or its build's configuration.
-
-`tests/test_reader_page_in_browser.py` tries the reader in a real browser without a window. It is skipped, and says why, without a Chromium, the reader's downloads (`python tools/build_reader.py --download-only`) or the
-built page (`npm run build:reader-page`). A canvas stands in for the game's window: no test takes a picture of a screen.
-
-`tests/test_overlay_page_in_browser.py` joins the overlay and a page in such a browser. It is skipped, and says why, without a Chromium, the built library (`npm run build`) or the package `websockets`.
+The worker in which a web page runs the reader is built and committed too, as `web/library/reader-rust/worker.js` ([docs/browser-reader.md](docs/browser-reader.md)). `npm run build:app` builds it
+first, so that one command is enough; `npm run build:reader` builds it alone. A test of `leafpeek-dev` fails when it is older than its sources.
 
 ### On Windows
 
-The commands below are the Mac's. On Windows, `.venv/bin/` is `.venv\Scripts\`, and in PowerShell an environment
-variable is set by putting `$env:NAME = "value";` before the command.
+The commands are the same. In PowerShell an environment variable is set by putting `$env:NAME = "value";` before the command.
 
 ## Running the tests
 
-Run the tests after every change:
+Run the tests after every change, in `rust/`:
 
 ```sh
-.venv/bin/python tools/test.py
+cargo dev test                    # everything
+cargo dev test overlay host       # the tests of these packages alone
+cargo dev test --books            # the answer books alone
 ```
 
-On Windows: `.venv\Scripts\python tools\test.py`. It runs the tests in two passes and exits with the first failing pass's
-code:
+It ends with an error when anything failed, and names it. It does three things:
 
-1. **The parallel pass**: every test but the timing tests, in several worker processes at once (pytest-xdist). It gets every
-   pytest argument you give (`tools/test.py tests/test_inventory.py -k slot`).
-2. **The timing pass**: the tests marked `timing`, which measure how long something takes, in one process
-   (`-m timing -n 0`), so that the other workers' load does not decide them. It gets only the arguments that choose tests:
-   paths, `-k`, `-m`, `--ignore`, `--ignore-glob` and `--deselect`.
+1. **The tests**, several test programs side by side (`--at-once 2` for fewer).
+2. **The answer books** (below), beside them.
+3. **The tests of times**, alone afterwards, so that nothing else decides them. Such a test has `timing_` in its name.
 
-With an option that only prints and runs no test (`--help`, `--version`, `--markers`, `--fixtures`, `--co`, ...), only the
-first pass runs: what it prints is already whole, and the timing tests are listed there too.
+`cargo test -p leafpeek-overlay some_name` runs single tests, as in any Rust project. Do not start more than two full runs at once.
 
-When your arguments match no test in either pass (a mistyped `-k`, say), the exit code is 5, pytest's "no tests collected".
+### Rules for tests
 
-Other ways to run them:
+- **No test waits for a fixed time.** It waits for a channel, a condition or a program's end, with a limit that makes it fail. A test in `rust/dev/tests/repository/waits.rs` looks for the usual forms of
+  such a wait; one that must stay is named there with its reason.
+- **Clock, time zone, disk and network are handed in.** Code that needs one of them takes it as an argument, so a test gives it a made-up one: `files::Memory` for the disk, a number for the time.
+- **Tests write only into folders of their own** below the system's temporary folder, and remove them. **Nothing guards this** as the Python tests' own check did: look for it in every review. A test never
+  opens LeafPeek's data folder.
+- **Tests do not reach the internet.** A test that needs a web site makes a small server on `127.0.0.1`, and its file is named in `rust/approved.toml`: `check-rules` fails on any other file that uses the network.
+- **`unwrap`, `expect`, `panic` and `[]`** are errors in LeafPeek's code. A test program may allow them for itself, at its top.
 
-- `.venv/bin/pytest` (Windows: `.venv\Scripts\pytest`) is the parallel pass alone: the quicker check. Its last line says how
-  many timing tests it left out and the command that runs them.
-- `.venv/bin/pytest -m timing -n 0` is the timing pass alone. `-m timing` needs `-n 0`: in a run with workers the timing
-  tests are always left out.
-- Add `-n 0` to run in one process, for one test, a debugger (`--pdb`, `breakpoint()`) or a narrow `-k` or `-m` filter:
-  `.venv/bin/pytest -n 0 tests/test_inventory.py -k slot`. A run with `-n 0` runs the timing tests it selects too.
-  Naming one or two single tests (`file.py::test`) already runs in one process.
+### Answer books
 
-A test in `tests/test_plugins.py` that starts plugins with the fixture `start` runs twice: as programs and in the host's own Python. One
-that cannot run the second way carries the mark `needs_a_program("why")`, and is added to the list that a test there checks.
+LeafPeek was written in Python up to version 0.3. The files in `rust/books/` hold what that version answered: to single functions, to pictures, and to whole evenings of play. Rust must give the same.
 
-The number of workers is chosen by `tests/conftest.py` (`worker_count`): at most half of the logical processors less 4, so
-that two runs at once still leave 4 free, and never more than 7, the count measured as best on the owner's Mac; none (one process) on a computer with 7 logical processors or fewer, and none for
-live tests; at most 4 for each file when the command names only files. Do not start more than two full runs at once.
+- **The books are closed.** The scripts that wrote them, and the Python that they asked, are under the tag `last-python`, the last commit that had both. Nobody needs them for daily work.
+- **A new case is a test in Rust,** beside the code it is about, with the answer that is right written into it. Add one at each limit, from both sides.
+- **When LeafPeek is to answer otherwise than 0.3,** the books show which answers change. Look at each. Then name those cases, with the reason, in the list of the comparison in `rust/dev/src/`, as `OTHERWISE` in
+  `evenings.rs` does, and write a test for the new answer. Do not change a line of a book: it says what Python answered.
+- **When a whole part changes so much** that most of its cases are on such a list, write what still matters as tests and delete that book, in a commit of its own.
 
-Tests never pause for a fixed time. They wait on what the code signals (an Event, a queue, a line from a program,
-`Thread.join`); where nothing can signal they poll through `tests/waiting.py`, the only file allowed to pause.
-`tests/test_no_fixed_sleeps.py` fails on a `sleep`, a `Timer` with a number, a `wait` or `join` whose result is thrown away, or
-`assert not x.wait(<number>)`, anywhere else in `tests/`. A wait that must stay is named there, with its reason and number.
-
-Tests cannot reach the internet. `tests/conftest.py` fails a test that connects to another computer or looks up its name, and in
-programs the tests start, http and https go to a closed port on this computer. A test that needs a web site makes a small server on
-`127.0.0.1`.
-
-The same command works in a Git worktree (for example one under `.claude/worktrees/`), with no other setup than giving the
-main tree's `.venv` by its path, since a worktree has none of its own: the root `conftest.py` makes the run, and every
-program its tests start, import that tree's `leafpeek`, not the copy the shared `.venv`'s editable install points at. If
-`leafpeek` still comes from elsewhere (something imported it before the tests started), the run stops at once with a message
-naming both folders and exit code 4, rather than test the wrong code.
-
-### Browser and desktop compared
-
-`tests/test_reader_in_browser.py` reads the same pictures with LeafPeek in a browser. It needs 20 MB of downloads, once for all working copies, and a Chromium, Chrome or Edge:
+### Before a commit
 
 ```sh
-.venv/bin/python tools/build_reader.py --download-only
+cargo fmt --all --check
+cargo clippy --workspace --all-targets
+cargo dev test
 ```
 
-Without them the comparison is skipped, and the skip's reason says what is missing (`-rs` shows it). It fails where `LEAFPEEK_READER_DOWNLOADS` names a folder without them. Merge a change to a reader, to the engine or to `tools/reader-packages.json` only after it ran. The files
-themselves, and how to take a new version of Python or OpenCV for the browser, are in [docs/browser-reader.md](docs/browser-reader.md).
+After changing the reader, the engine, the helpers, a plugin or `types`, also build for the browser: `cargo build -p leafpeek-web --target wasm32-unknown-unknown`.
 
 ### Commands that rewrite LeafPeek's own files
 
-`leafpeek tables update`, `tables icons`, `build-templates`, `minimap-font`, `description-font` and `python -m leafpeek.look.build` write into
-the copy of LeafPeek whose code is running. In a Git worktree, run the worktree's own code: from the worktree's top folder,
-give the main tree's Python by its path.
-
-```sh
-<main tree>/.venv/bin/python -m leafpeek tables update
-<main tree>/.venv/bin/python -m leafpeek.look.build
-```
-
-`tools/learn_pictures.py` and `tools/cut_pointer_hand.py` write into the tree they are in, but a script does not look for
-`leafpeek` in the folder it is started from. Name the worktree for them:
-
-```sh
-PYTHONPATH=<worktree> <main tree>/.venv/bin/python tools/learn_pictures.py RECORDING
-```
-
-The main tree's `leafpeek` program, and `python -m` from a folder below the worktree's top, run the main tree's code. Each of
-these commands then changes nothing, says which two folders differ, and prints the command to run instead (exit code 1). Run
-that one in the same folder: it keeps every word as typed, so paths still name the same places. On Windows it is for PowerShell.
-`leafpeek check-rules` only reads the folder it is given, so the main tree's program is right for it anywhere.
+`cargo dev tables update`, `tables icons`, `build-templates`, `minimap-font`, `description-font` and `look` write into the working copy whose `leafpeek-dev` runs. `cargo dev` always builds and runs that of the
+folder you are in, so in a Git worktree nothing else is needed. A `leafpeek-dev` started by its path in another working copy changes nothing, and says what to run instead.
 
 ### Web tests
 
@@ -174,36 +141,23 @@ After changing anything under `web/`, also run the web tests at the repository's
 npm test
 ```
 
-It builds the library, runs its tests (which read the shared cases in `tests/ui_parts/`) and checks its types. When the
+(at the top, not in `rust/`). It builds the library, runs its tests (which read the shared cases in `tests/ui_parts/`) and checks its types. When the
 library's exports or its packages change, also run `npm run check:next`, which builds a Next.js page that imports the library.
 
 ### Live tests
 
-These need the running game and a person at the computer, and are skipped unless `LEAFPEEK_LIVE=1` is set. Run them only
-with the game open (a live run always runs in one process):
+These need the running game and a person at the computer, and are left out of every other run. Run them only with the game open:
 
 ```sh
-LEAFPEEK_LIVE=1 .venv/bin/pytest tests/platform_contract
+cargo test -p leafpeek-mac --test live -- --ignored --test-threads=1       # on a Mac
 ```
 
-On Windows: `$env:LEAFPEEK_LIVE = "1"; .venv\Scripts\pytest tests\platform_contract`.
-
-### Where tests may write
-
-- **Never in your home folder outside the repository, nor in LeafPeek's data folder.** `tests/conftest.py` refuses such
-  writes and deletions. A refusal is a defect to fix, not a check to loosen. This holds in every worker.
-- Each worker keeps a temporary folder of its own, inside the run's.
-- A test whose threads still run 5 seconds after it ends fails.
-- On Windows, where the system's temporary folder is inside the home folder, the tests use `C:\Temp\leafpeek-tests`,
-  which they make and clear themselves: a run that passed at its end, any other after 6 hours, so that you can look into a failure.
+On Windows: `$env:LEAFPEEK_LIVE = "1"; cargo test -p leafpeek-windows -- --test-threads=1`.
 
 ### Test data
 
-- Each test reads and writes a temporary data folder of its own.
-- Most make their own small recordings from generated pictures, or use the cropped panel areas in
-  [tests/fixtures/](tests/fixtures/).
-- A test marked `owner_data` reads the project owner's recordings in the real data folder, for reading only, and is
-  skipped where they are missing.
+- Most tests make their own small pictures and recordings, or use the cropped panel areas in [tests/fixtures/](tests/fixtures/) and `rust/books/pictures/`.
+- The owner's recordings are never read by a test. They are compared by commands that print counts only, never a value, a name or a picture.
 
 ## Privacy: recordings and pictures
 
@@ -249,14 +203,14 @@ Write in plain language in code comments, commit messages and documents: normal 
 
 ## Development mode and collection tasks
 
-Starting LeafPeek with `LEAFPEEK_DEVELOPMENT=1` adds the **Development plugin** (`leafpeek/devtools/`, left out of a packaged
-release):
+Starting LeafPeek with `LEAFPEEK_DEVELOPMENT=1` adds the **Development plugin** (`rust/leafpeek/src/development/`). A
+program that lies in no working copy of the repository, as a player's, has no development mode:
 
 ```sh
-LEAFPEEK_DEVELOPMENT=1 .venv/bin/leafpeek run --overlay
+LEAFPEEK_DEVELOPMENT=1 cargo run --release -p leafpeek -- run --overlay
 ```
 
-On Windows: `$env:LEAFPEEK_DEVELOPMENT = "1"; .venv\Scripts\leafpeek run --overlay`.
+On Windows: `$env:LEAFPEEK_DEVELOPMENT = "1"; cargo run --release -p leafpeek -- run --overlay`.
 
 `--overlay` puts the Development panel on the game. Without it, the panel is on the web page at http://127.0.0.1:8770.
 
@@ -281,7 +235,7 @@ The owner decides when. Until then, `main` keeps the last version's number.
 
 ### Which number
 
-While the number starts with 0, the interfaces for plugins, displays and Python programs may change between versions
+While the number starts with 0, the interfaces for plugins and displays may change between versions
 ([design, section 1.3](docs/design.md#13-interface-stability)). The notes waiting in `docs/release-notes/upcoming/` say which
 part to raise:
 
@@ -291,20 +245,19 @@ part to raise:
 
 ### Steps
 
-1. **The number.** Change `__version__` in `leafpeek/__init__.py`. The program and the built package (`pyproject.toml`) both
-   take it from there. The web packages (`web/*/package.json`) stay at 0.0.0, as they are not shared on their own.
+1. **The number.** Change `version` under `[workspace.package]` in `rust/Cargo.toml`, and build once, which brings `rust/Cargo.lock` along. Between two versions it ends in `-dev`. The web packages (`web/*/package.json`) stay at 0.0.0, as they are not shared on their own.
 2. **The release notes.** Gather the waiting notes into `docs/release-notes/v<version>.md`, whose first line is
    `# LeafPeek <version>`, under the headings that [their README](docs/release-notes/upcoming/README.md) names. Then delete
    them; that README stays. The file is also the GitHub release's text, so keep each paragraph and list item on one line
    (GitHub shows every line break there), and write links in full (`https://github.com/brocef/LeafPeek/blob/main/...`).
-3. **The README.** Change the version and the link to its notes under "Status and limitations". `tests/test_version.py` fails
-   until steps 1 to 3 agree.
-4. **The checks.** All of these must pass: the full test suite on a Mac and on Windows,
-   `.venv/bin/leafpeek check-rules leafpeek/`, and `tcw validate`.
+3. **The README.** Change the version and the link to its notes under "Status and limitations". A test of `leafpeek-dev` fails
+   until steps 1 to 3 agree, once the number has no `-dev`.
+4. **The checks.** All of these must pass: `cargo dev test` on a Mac and on Windows, `npm test`, and `tcw validate`.
 5. **Merge** into `main` after the review, and push `main`: the release's links and the install steps use what is there. If anything else reaches `main` before the tag, add its waiting notes to the
    version's file, and run the checks again.
 6. **Ask the owner.** The tag and the release wait for their word on this version.
-7. **The tag and the GitHub release**, on the commit of `main` that was checked:
+7. **The programs** for both systems and the file for web pages, built from that commit on each computer, with their checksums.
+8. **The tag and the GitHub release**, with these files, on the commit of `main` that was checked:
 
    ```sh
    git tag -a v<version> -m "LeafPeek <version>" <commit>
