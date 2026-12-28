@@ -9,12 +9,12 @@ export const READER: Which = "python";
 
 /** What follows from the choice. */
 type Facts = {
-  /** What `tools/build_reader.py` is told besides the folder. */
-  options: string[];
+  /** The repository's own tool that makes its files, in `tools/`: that of the reader in Rust runs in Node, and that of the one in Python in Python. */
+  tool: string;
   /** What the page says of the first visit: megabytes that a player's browser then loads. How well a site compresses differs, so it is a little more than the best (docs/development.md, "What a player's browser loads"). */
   megabytes: number;
 };
 export const FACTS: Record<Which, Facts> = {
-  rust: { options: ["--rust"], megabytes: 3 },
-  python: { options: [], megabytes: 20 },
+  rust: { tool: "build-reader.mjs", megabytes: 3 },
+  python: { tool: "build_reader.py", megabytes: 20 },
 };

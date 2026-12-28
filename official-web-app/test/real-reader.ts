@@ -1,4 +1,4 @@
-// LeafPeek's real readers for the tests, made out of this clone by tools/build_reader.py: the one that the site gives players (shared/which-reader.ts), or the one that a test names. The one in Rust needs cargo, and the one in
+// LeafPeek's real readers for the tests, made out of this clone by its own tools: the one that the site gives players (shared/which-reader.ts), or the one that a test names. The one in Rust needs cargo, and the one in
 // Python 20 MB of downloads, which no test fetches.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";

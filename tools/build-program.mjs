@@ -172,7 +172,8 @@ function build(tree, to, workIn, jobs) {
   if (!system) throw new Stop(`LeafPeek is given out for ${Object.values(SYSTEMS).join(" and ")}, and this computer is ${process.platform} ${process.arch}.`);
   const commit = git(tree, ["rev-parse", "HEAD"]).toString().trim(), when = new Date(Number(git(tree, ["show", "-s", "--format=%ct", commit]).toString()) * 1000);
   if (git(tree, ["status", "--porcelain"]).length) process.stdout.write("There are changes here that are not committed. They are not in what is built.\n");
-  const work = mkdtempSync(join(workIn, "leafpeek-"));
+  // On a Mac the linker's mark in the program (LC_UUID) depends on how long this folder's name is. As long as Python's is, both forms make the same program, byte for byte
+  const work = mkdtempSync(join(workIn, "leafpeek-js"));
   try {
     const copy = copyOf(tree, commit, join(work, "copy")), compiler = asked(copy, "rustc", "-vV"), target = /^host: (\S+)/m.exec(compiler)[1], version = versionOf(copy);
     process.stdout.write(`LeafPeek ${version} for ${system}, from commit ${commit}, with ${compiler.split("\n")[0]}. This takes several minutes.\n`);
