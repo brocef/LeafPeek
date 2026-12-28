@@ -126,11 +126,6 @@ impl Shop {
     }
 }
 
-/// What an NPC shop pays: a price as the others of the page, or a text for the one with a plus.
-fn npc_cell(price: NpcPrice) -> Cell {
-    if price.stack { Cell::text(price.figure()) } else { Cell::price(f64::from(price.mesos)) }
-}
-
 /// Whose the open shop is, and so many letters of its title.
 fn whose(shop: &Shop, seller: &str, most: usize) -> String {
     let whose = if shop.own { "Your shop".to_owned() } else { format!("{}'s shop", words(seller, SELLER)) };
@@ -282,7 +277,7 @@ impl Page {
         }
         let deal: Value = if row.sold { sold().into() } else { deals.chip(percent(row.each(), one.sold.as_ref().map(|sold| sold.price)), plain) };
         let mut cells: Vec<Value> = vec![name.into(), deal, price.into()];
-        cells.extend(shop.npc_prices.then(|| one.npc.map_or_else(|| NONE.into(), |price| npc_cell(price).into())));
+        cells.extend(shop.npc_prices.then(|| one.npc.map_or_else(|| NONE.into(), |price| Cell::text(price.figure()).into())));
         cells.extend(values.into_iter().map(Value::from));
         let none = if shop.seller.is_none() { NONE_YET } else { NONE_CHECKED }; // a hover is not kept where the seller is not known
         self.row(format!("shop {shown} {}", words(&row.name, NAME)), &row.name, cells, Opened { deals, plain, place, none })

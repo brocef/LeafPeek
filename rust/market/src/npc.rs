@@ -23,7 +23,7 @@ impl NpcPrice {
         Some(Self { mesos, stack })
     }
 
-    /// "300", or "1,500+" for throwing stars.
+    /// "300", or "1,500+" for throwing stars. In full on the page too, where other prices are written with three figures: it is a bound to compare with.
     pub fn figure(self) -> String {
         format!("{}{}", prices::money(f64::from(self.mesos)), if self.stack { "+" } else { "" })
     }

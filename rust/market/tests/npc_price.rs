@@ -256,7 +256,7 @@ fn a_bundle_says_each_and_throwing_stars_a_plus() {
     }
     let (columns, rows) = drawn.table("Your shop");
     assert_eq!(columns, ["Item", "Deal", "Recorded", "NPC", "Market, sold", "Market, listed"]);
-    assert_eq!([&rows[0][3], &rows[1][3]], [r#"{"price": 8.0}"#, r#"{"text": "1,500+"}"#]);
+    assert_eq!([&rows[0][3], &rows[1][3]], [r#"{"text": "8"}"#, r#"{"text": "1,500+"}"#]);
     assert!(drawn.says("NPC: what an NPC shop pays you for one. “+”: more with each star in the stack."));
 }
 
@@ -295,7 +295,7 @@ fn a_sold_row_and_every_other_shop_show_none() {
     assert!(!drawn.beside(0).is_empty() && !drawn.beside(0).iter().any(|text| text.contains("NPC")));
     assert!(drawn.beside(1).contains(&"NPC 300".to_owned()));
     let (_, cells) = drawn.table("Your shop");
-    assert_eq!([&cells[0][3], &cells[1][3]], ["\"–\"", r#"{"price": 300.0}"#]);
+    assert_eq!([&cells[0][3], &cells[1][3]], ["\"–\"", r#"{"text": "300"}"#]);
     for (number, seller) in [Some(OTHER), None].into_iter().enumerate() {
         let mut evening = Evening::new(&format!("others-{number}"), &[], &[]);
         let drawn = evening.after_a_moment(&Shop { seller, open: None, ..shop(&rows) }, Mouse::On(CAP));
