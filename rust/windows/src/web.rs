@@ -70,6 +70,7 @@ impl Default for SystemWeb {
 impl Web for SystemWeb {
     fn get(&self, address: &str) -> Result<Answer, String> {
         let below = address.strip_prefix(&self.site).ok_or("the address is not one that LeafPeek may ask")?;
+        system::keep_out::ask(address)?;
         let (tell, told) = mpsc::channel();
         let (web, path) = (self.clone(), format!("/{below}"));
         let asks = move || {

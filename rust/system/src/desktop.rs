@@ -70,7 +70,7 @@ impl Desktop {
         let (path, shown) = (Path::new(&target.at), self.shown(target));
         if target.place != Place::Web {
             if target.place == Place::Folder && target.make {
-                std::fs::create_dir_all(path).map_err(|error| format!("{shown} could not be made: {}", reason(&error)))?;
+                crate::keep_out::write(path).and_then(|()| std::fs::create_dir_all(path)).map_err(|error| format!("{shown} could not be made: {}", reason(&error)))?;
             }
             if !(if target.place == Place::Folder { path.is_dir() } else { path.is_file() }) {
                 return Err(if target.missing.is_empty() { format!("{shown} does not exist") } else { target.missing.clone() });

@@ -28,6 +28,7 @@ impl Drop for Ends {
 fn program(words: &[&str], folder: &Folder) -> Program {
     let mut environment: Vec<_> = std::env::vars_os().filter(|(name, _)| name != "LEAFPEEK_DATA" && name != "LEAFPEEK_DEVELOPMENT").collect();
     environment.push(("LEAFPEEK_DATA".into(), folder.0.clone().into()));
+    environment.extend(system::keep_out::for_a_program().map(|(name, folders)| (name.into(), folders)));
     let command = CommandLine::words([env!("CARGO_BIN_EXE_leafpeek")].iter().chain(words));
     Program { environment: Some(environment), input: Input::Nothing, output: Output::Pipe, errors: Output::Pipe, stoppable: true, ..Program::new(command) }
 }
