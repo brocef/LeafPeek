@@ -15,7 +15,8 @@ A book is a list of runs. Each run is a plugin that has just started, and each l
   is from the last answer that is written out. `say <run> <step>` prints what Python answers there.
 - A number with at most 15 digits stands as it is, since every bit of it comes back from them; any other as `{"f64": ...}`, as in the other books. A checksum is of a text in which each number
   with a fraction stands in that second form.
-- In an answer, a number without a fraction is written as a whole number, since JSON makes no difference between 5 and 5.0; Python's plugins send now one and now the other.
+- In an answer, a number without a fraction is written as a whole number, since JSON makes no difference between 5 and 5.0; Python's plugins send now one and now the other. Its `data` alone
+  stays exactly as it was sent, also in the order of its keys, and goes into a checksum as its text (`json.dumps`): Party Quester's is passed on to other players.
 - Without an answer (null) the plugin sent nothing.
 
 The messages come from the tests, which are run here while every state and event that they give the plugins is written down, and from evenings that a simple generator of our own
@@ -213,6 +214,11 @@ def simple(what: Any) -> Any:
     return int(what) if isinstance(what, float) and what.is_integer() else what
 
 
+def drawn_of(answer: Message | None) -> Any:
+    """An answer as the book has it: only its `data` stays as it is, with 5.0 told from 5, since pages pass that on to other players."""
+    return answer and {key: one if key == "data" else simple(one) for key, one in answer.items()}
+
+
 def short(what: Any) -> Any:
     """What `answers.written` gave, with the numbers of at most 15 digits as they are."""
     if isinstance(what, list):
@@ -235,6 +241,8 @@ def long(what: Any) -> Any:
 
 
 def checksum(answer: Any) -> str:
+    """The data goes into it as the text that is sent, with its keys in their own order."""
+    answer = {**answer, "data": json.dumps(answers.read_back(answer["data"]))}
     return hashlib.sha256(json.dumps(answer, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:16]
 
 
@@ -284,7 +292,7 @@ def lines_of(which: str, runs: Iterable[Run], count: dict[str, int]) -> Iterator
             except ValueError as error:
                 count[f"Python fails: {error}"[:160]] = count.get(f"Python fails: {error}"[:160], 0) + 1
                 break  # what the plugin kept can be half done
-            given, answer = answers.written(message), answers.written(simple(answer))
+            given, answer = answers.written(message), answers.written(drawn_of(answer))
             told = given if message["type"] != "state" or state is None else change(state, given)
             assert message["type"] != "state" or same(changed(state, told), given)
             said = answer if answer is None or last is None else change(last, answer)
@@ -327,7 +335,7 @@ def replayed(which: str) -> Iterator[tuple[str, Message, Any, Any]]:
             given = state = changed(state, given)
         if said is not None and "sha256" not in said:
             said = last = changed(last, said)
-        yield run, given, said, answers.written(simple(player.answer(answers.read_back(given))))
+        yield run, given, said, answers.written(drawn_of(player.answer(answers.read_back(given))))
 
 
 def check(which: str) -> bool:
@@ -335,7 +343,7 @@ def check(which: str) -> bool:
     steps, wrong = 0, dict[str, None]()
     for run, _, said, now in replayed(which):
         steps += 1
-        if said != ({"sha256": checksum(now)} if said is not None and "sha256" in said else now):
+        if not same(said, {"sha256": checksum(now)} if said is not None and "sha256" in said else now):
             wrong[run] = None
     print(f"{which}: {steps} steps, {len(wrong)} runs differ", *[*wrong][:10], sep="\n  ")
     return not wrong
