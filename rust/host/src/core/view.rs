@@ -10,7 +10,7 @@ use engine::reading_status::ReadingStatus;
 use engine::view::{Looked, Shown};
 use types::{Json, Object, Snapshot, ToJson, Value};
 
-use super::{CORE, FONT_SETS, Host, Level, ODD_SURFACES, PART, RATE_SETTING, SURFACES, as_json, locked, say};
+use super::{CORE, FONT_SETS, Host, Level, ODD_SURFACES, PART, SURFACES, as_json, locked, say};
 use crate::plugins::{Drawing, Running};
 use crate::settings::{self, Setting, Type};
 
@@ -18,8 +18,6 @@ use crate::settings::{self, Setting, Type};
 const VALUES: [&str; 13] = ["level", "exp", "exp_percent", "hp", "hp_max", "mp", "mp_max", "character_name", "character_name_folded", "job", "map", "server", "channel"];
 /// Those of them that are decided from several pictures, and so go by looks alone.
 const OF_LOOKS: [&str; 2] = ["server", "channel"];
-/// The number of pictures a second that means no limit.
-const NO_LIMIT: i64 = -1;
 
 /// The HTML that shows a plugin.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,8 +47,8 @@ fn declaration(owner: &str, setting: &Setting) -> Json {
     if owner == CORE && setting.name == "font_set" {
         found.set("choices", FONT_SETS.to_vec());
     }
-    if owner == CORE && setting.name == RATE_SETTING && setting.fit(&settings::Value::Whole(NO_LIMIT.into())).is_some() {
-        found.set("no_limit", NO_LIMIT);
+    if let Some(none) = &setting.no_limit {
+        found.set("no_limit", as_json(none)); // a display offers it only where it is said
     }
     found.into()
 }

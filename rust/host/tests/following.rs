@@ -749,12 +749,13 @@ type Heard = (String, Json, Instant);
 struct Tells {
     name: String,
     heard: Sender<Heard>,
+    draws: Arc<Mutex<Option<Json>>>,
 }
 
 impl Speaks for Tells {
     fn receive(&mut self, message: &Json) -> Result<Vec<Json>, String> {
         _ = self.heard.send((self.name.clone(), message.clone(), Instant::now()));
-        Ok(Vec::new())
+        Ok(if ["state", "now"].contains(&kind(message)) { locked(&self.draws).iter().cloned().collect() } else { Vec::new() })
     }
 
     fn broke(&self) -> Vec<String> {
@@ -767,6 +768,8 @@ struct Made {
     files: Arc<Memory>,
     shows: Arc<Shows>,
     heard: Receiver<Heard>,
+    /// What both plugins draw, once there is something.
+    draws: Arc<Mutex<Option<Json>>>,
 }
 
 /// A host with two plugins: `records` says nothing of pictures, and `shows` asks for every one. `own`: `shows` comes with LeafPeek.
@@ -781,7 +784,8 @@ fn made(own: bool, clock: Clock) -> Result<Made, Box<dyn std::error::Error>> {
     let now = Arc::new(|| Moment { seconds: 1.8e9, offset: 0 });
     let places = Places { files: shared.clone(), now, clock: clock.clone(), home: None, version: "0".to_owned(), system: "a test".to_owned(), hiding: None };
     let logs = CoreLogs::new(places, Prints::OnError(Arc::new(|_| ())));
-    let ((hears, heard), shows) = (channel(), Shows::new());
+    let ((hears, heard), shows, draws) = (channel(), Shows::new(), Arc::<Mutex<Option<Json>>>::default());
+    let drawn = draws.clone();
     let (engine, plugin_logs, core) = (shows.clone(), logs.clone(), logs.clone() as Arc<dyn CoreLog>);
     let mut manifests = find(shared.as_ref(), &[PathBuf::from("/data/plugins")], Path::new("python"), &core);
     manifests.iter_mut().for_each(|manifest| manifest.own = own && manifest.name == "shows");
@@ -803,7 +807,7 @@ fn made(own: bool, clock: Clock) -> Result<Made, Box<dyn std::error::Error>> {
         collector: None,
         icons: None,
         starts: Arc::new(InProgram {
-            makes: Box::new(move |manifest, _| Some(Box::new(Tells { name: manifest.name.clone(), heard: hears.clone() }))),
+            makes: Box::new(move |manifest, _| Some(Box::new(Tells { name: manifest.name.clone(), heard: hears.clone(), draws: drawn.clone() }))),
             version: "0".to_owned(),
             files: shared.clone(),
             time: Arc::new(|| 1.8e9),
@@ -819,7 +823,7 @@ fn made(own: bool, clock: Clock) -> Result<Made, Box<dyn std::error::Error>> {
         opening_pause: Arc::new(|_| ()),
     };
     let host = Host::new(options).map_err(|why| format!("{why:?}"))?;
-    Ok(Made { host, files, shows, heard })
+    Ok(Made { host, files, shows, heard, draws })
 }
 
 fn real() -> Clock {
@@ -963,10 +967,38 @@ fn a_display_is_told_of_no_limit_only_where_the_setting_takes_it() -> Tried {
         let message = Object::new().with("type", "setting").with("owner", "core").with("name", "pictures_per_second").with("value", value);
         host.send(&message.into()).is_ok()
     };
+    assert!(takes(-1) && !takes(-2));
     for one in core {
         let rate = one.get("name").and_then(Json::text) == Some("pictures_per_second");
-        let expected = (rate && takes(-1)).then_some(Json::Whole(-1));
+        let expected = rate.then_some(Json::Whole(-1));
         assert_eq!(one.get("no_limit").cloned(), expected, "{one:?}");
     }
+    Ok(())
+}
+
+/// Both plugins draw a price beside the second row. The one that comes with LeafPeek has it taken, and moved with the window; the other is told why it is not.
+#[test]
+fn the_label_of_a_plugin_of_leafpeek_s_own_is_taken_and_moved_and_that_of_another_is_refused() -> Tried {
+    let Made { host, shows, draws, .. } = made(true, Arc::new(|| 1000.0))?;
+    let label = r#"{"type": "draw", "panel": [], "shapes": [{"shape": "label", "x": 5, "y": 200, "text": "+5%", "follows": {"panel": "player_shop", "row": 1, "read_at": 999.0}}]}"#;
+    *locked(&draws) = Some(Json::parse(label)?);
+    let look = Seen::shop("ABC", Some(0)).look(999.0);
+    shows.picture(look.clone(), Showing::of_look(&look));
+    host.one_step();
+    let drawn = || -> Result<(Json, Json), &'static str> {
+        let view = host.view();
+        let plugins = view.get("plugins").and_then(Json::list).ok_or("no plugins")?;
+        let of = |name: &str| plugins.iter().find(|one| one.get("name").and_then(Json::text) == Some(name)).cloned().ok_or("no such plugin");
+        Ok((of("shows")?, of("records")?))
+    };
+    let shape = |y: i64| Json::parse(&format!(r#"[{{"shape": "label", "x": 5, "y": {y}, "text": "+5%"}}]"#));
+    let (own, other) = drawn()?;
+    assert_eq!((own.get("shapes").cloned(), own.get("problem").and_then(Json::text)), (Some(shape(200)?), Some("")));
+    assert_eq!(other.get("shapes").and_then(Json::list).map(<[Json]>::len), Some(0));
+    let why = other.get("problem").and_then(Json::text).unwrap_or_default();
+    assert!(why.contains("follows, which only LeafPeek's own plugins can use in this version"), "{why}");
+    // The window went 30 pixels down in a picture between
+    shows.between(&Seen::of(shop("ABC", Some(0)), (0, 30)).look(999.05));
+    assert_eq!(drawn()?.0.get("shapes").cloned(), Some(shape(230)?));
     Ok(())
 }
