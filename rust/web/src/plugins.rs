@@ -98,6 +98,8 @@ pub struct Clocks {
     pub date: Arc<dyn Fn() -> String + Send + Sync>,
     /// Seconds since 1970.
     pub seconds: Arc<dyn Fn() -> f64 + Send + Sync>,
+    /// Whether LeafPeek runs in a web page, which some plugins say otherwise.
+    pub web_page: bool,
 }
 
 /// Starts the plugin of this name. None for one that is not in this program.
@@ -108,8 +110,8 @@ pub fn made(name: &str, around: Around, clocks: &Clocks) -> Option<Box<dyn Speak
             let clock = clocks.seconds.clone();
             kept(Box::new(Runner::new(market::analyzer::Analyzer::new(Rc::new(move || clock())), around)))
         }
-        "party_quester" => kept(Box::new(Runner::new(quester::PartyQuester::new(true), around))),
-        "progression_tracker" => kept(Box::new(Runner::new(tracker::Progression::new(tracker::Outside { date: clocks.date.clone(), web_page: true }), around))),
+        "party_quester" => kept(Box::new(Runner::new(quester::PartyQuester::new(clocks.web_page), around))),
+        "progression_tracker" => kept(Box::new(Runner::new(tracker::Progression::new(tracker::Outside { date: clocks.date.clone(), web_page: clocks.web_page }), around))),
         _ => return None,
     })
 }
@@ -120,7 +122,7 @@ mod tests {
 
     #[test]
     fn where_a_plugin_broke_reaches_the_host() {
-        let clocks = Clocks { date: Arc::new(String::new), seconds: Arc::new(|| 0.0) };
+        let clocks = Clocks { date: Arc::new(String::new), seconds: Arc::new(|| 0.0), web_page: true };
         let mut plugin = made("debugger", Around::for_tests(), &clocks);
         let plugin = plugin.as_mut().map(|plugin| (plugin.receive(&Json::Null).is_err(), plugin.broke()));
         assert!(matches!(&plugin, Some((true, places)) if matches!(places.as_slice(), [one] if one.starts_with("plugin/src/runner.rs:"))), "{plugin:?}");

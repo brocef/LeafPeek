@@ -137,7 +137,10 @@ impl<F: Files + Clone + 'static> Files for Watched<F> {
         self.ask("held", path)?; // afterwards, since another program can only then be in the way
         Ok(held)
     }
+    /// Asks the test's function too ("about"), without a line in `done`: a look changes nothing, but a disk that stands still holds it up.
     fn about(&self, path: &Path) -> io::Result<About> {
+        let hook = locked(&self.hook).clone();
+        hook.map_or(Ok(()), |hook| hook(&self.files, "about", path))?;
         self.files.about(path)
     }
     fn itself(&self, path: &Path) -> io::Result<Kind> {

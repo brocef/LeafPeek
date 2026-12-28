@@ -40,7 +40,7 @@ Not tried: Windows.
 | 4 | **Nothing keeps a Rust test away from the player's files,** as `tests/conftest.py` does in Python | **B.** Done on `rust-next-last-gaps`, not joined yet |
 | 5 | **`leafpeek-dev host-books` passes though none of its plugins starts** (above) | **B.** Done on `rust-next-last-gaps`, not joined yet |
 | 6 | **0.3 opening a folder that 0.4 used** is tested for the browser alone, not for a computer | **B.** Done on `rust-next-last-gaps`, not joined yet, with made-up data (`tests/test_answers_way_back.py`). A copy of a real folder: step B2 |
-| 7 | **`tools/learn_pictures.py` has no successor.** It is needed after a patch of the game that brings new items | C |
+| 7 | **`tools/learn_pictures.py` had no successor.** It is needed after a patch of the game that brings new items | **Done:** `cargo dev learn-pictures`, on `rust-next-last-tools`. Over all 91 recordings it writes the same files as Python's |
 
 ## Every group of Python files
 
@@ -138,15 +138,24 @@ Since Python stays through 0.4.0, its tools go on doing their work until part C.
 | `browser_reading/` | **Written:** `tools/browser.mjs` finds and starts a Chromium, and `tests/browser/page.mjs` waits for a page's answers. No package from outside. `reading.py`, `page.html` and `worker.js` there only served the comparison of two Pythons and go | C |
 | `check_share_page.py` | What it asks of a page goes to those browser tests. **Still open:** `tests/browser/share-page.test.mjs` has what `test_share_page_in_browser.py` asks, not more | C |
 | `compare_reader.py` | **Written:** `node tools/compare-reader.mjs`. It asks the program for web pages for every picture and case of the books, in Node, whose V8 is Chrome's. A browser is not needed for it: there are no two versions of OpenCV any more | C |
-| `readme_pictures.py`, `readme_game.py` | `npm run pictures`, a Node script that starts `leafpeek` with made-up pictures. The overlay's pictures need a command that draws a view into a PNG | C |
-| `learn_pictures.py` | `cargo dev learn-pictures` | C |
-| `cut_pointer_hand.py` | `cargo dev cut-pointer-hand` | When the game draws its pointer otherwise; until then the tag |
-| `rust_faults.py` | `cargo dev faults`, useful as long as books are the proof | When it is missed; until then the tag |
-| `count_hovers.py`, `count_remembered.py`, `read_equipment_numbers.py` | Nothing. `count_hovers.py` is missed first, for a player's report: then a command of `cargo dev` | |
-| `unicode_tables.py`, `build_letters.py`, `measure_*.py` (10), `investigate/` | Nothing. What they found is written down or drawn; new letters come from `cargo dev minimap-font` and `description-font` | |
+| `readme_pictures.py`, `readme_game.py` | **Written:** `cargo dev readme-pictures`. It is no Node script, since the overlay is drawn by the same program. The browser is started by `tools/browser.mjs`. It gives no picture of the game out unless every listed box lies in it and is full black. The five pictures of the overlay are pixel for pixel Python's; those of the web page differ in the version number, in times ("4 s ago"), and in the rates per hour, for which Python let the real clock run on after the hunt | C |
+| `learn_pictures.py` | **Written:** `cargo dev learn-pictures`, held to Python's answers by the book `cutting.jsonl.gz` | C |
+| `cut_pointer_hand.py` | **Written:** `cargo dev cut-pointer-hand`, held by the same book | C |
+| `rust_faults.py` | **Written:** `cargo dev faults`. It finds the same places in every package, about 25,000. New: `--tests <package>` asks a package's own tests in place of the books, for the time when a book has been deleted | C |
+| `count_hovers.py` | **Not needed for a single report,** which since 2026-12-26 says itself why there was no check. Nothing else counts the reasons over a whole folder of pictures, so of these tools it is missed first: then a command of `cargo dev`, and until then the tag. `docs/recordings.md` names it | C |
+| `count_remembered.py` | **Not needed any more.** It answered one question of a finished work item: how many covered rows the page still shows | C |
+| `read_equipment_numbers.py` | **Not needed any more.** It measured a reader before the reader was accepted; the books hold what it reads now | C |
+| `unicode_tables.py` | **Not needed any more.** It copied Python's knowledge of letters into `rust/python/src/unicode.rs`, which from then on is a source file like any other | C |
+| `build_letters.py` | **Not needed any more.** The letters are drawn and stored; new ones come from pictures of the game, by `cargo dev minimap-font` and `description-font` | C |
+| `measure_browser_descriptions.py`, `measure_browser_gains.py`, `measure_browser_player_shops.py`, `measure_tolerant_reading.py`, `measure_shop_bar.py`, `measure_cash_shop.py` | **Not needed any more.** Each measured how well one new reader reads, to choose its limits. The limits are chosen, and the books hold the answers | C |
+| `measure_picture_rate.py` | **Not needed any more.** What it found is in `docs/displays.md`, and the page now says how many pictures are read each second | C |
+| `measure_reasons.py` | **Not needed any more.** It compared Python's speed with an earlier commit of Python; `leafpeek-dev time` times the reader in Rust | C |
+| `measure_silences.py` | **Not needed any more.** It served to choose after how long a player counts as away, which is chosen | C |
+| `measure_breakaway.py` | **Not needed any more.** It looked into how Windows ends a plugin's programs; `docs/plugins.md` and the design say what came of it | C |
+| `investigate/` | **Not needed any more.** `docs/findings-m0.md` has the results | C |
 | `answers*.py`, `answer_*.py`, `answers_overlay_parts/` | Go, under the tag | |
 
-**A patch of the game between B and C** that brings new items: `tools/learn_pictures.py` still works, and both versions read the table that it writes.
+**A patch of the game between B and C** that brings new items: `tools/learn_pictures.py` and `cargo dev learn-pictures` both work, and both versions read the table that they write.
 
 **`cargo dev`**, in `rust/`, runs `leafpeek-dev`, built with the profile `books` in a build folder of its own, so that the tests' build never replaces a running program, which Windows refuses. `cargo dev test` runs the test programs side by side with the books, then alone the tests with `timing_` in
 their names. It was shown to fail for a failing test, a changed book, a book that is not listed and a failing timing test.
@@ -309,7 +318,7 @@ Both files are the owner's, and hold the same text. Everything that is not named
 - **First paragraph:** "LeafPeek is an open-source framework, written in Rust, for building read-only analysis tools for MapleStory Classic World."
 - **Pictures with names:** in place of "A test that uses one gets it through `untracked_picture` …": "A test that uses one says that it was left out where the picture is absent."
 - **The overlay's connection:** `rust/server/src/page_link.rs` and `rust/server/src/page_link/` in place of `leafpeek/host/page_link.py`.
-- **The README's pictures:** the name of the new tool in place of `tools/readme_pictures.py`.
+- **The README's pictures:** `cargo dev readme-pictures` in place of `tools/readme_pictures.py`, also in `docs/screenshots/README.md`, whose list `SCENES` is then in `rust/dev/src/making/readme/scenes.rs`.
 - **The look:** "After editing it, run `cargo dev look` in `rust/`."
 - **"Development" becomes:**
 

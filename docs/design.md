@@ -142,7 +142,7 @@ pictures; never a window handle or any path back to the game's computer.
 
 **The overlay joined to a page in the browser** (decided 2026-12-23, in the place of an overlay joined to a sign-in on a server). The overlay can be joined to one page that is open in a browser
 on the same computer (`leafpeek overlay --page`). It listens on 127.0.0.1 alone, receives only views to draw, and sends only display messages. It reads nothing of the game but its window's place, which is
-already allowed, and it sends no pictures and no values. Its network code, `leafpeek/host/page_link.py`, and the WebSocket package that it needs are
+already allowed, and it sends no pictures and no values. Its network code (`leafpeek/host/page_link.py`; in Rust `rust/server/src/page_link.rs` and `rust/server/src/page_link/`) and the WebSocket package that it needs are
 reviewed by a person like the platform layer. How the two know each other is in `docs/displays.md`, "The overlay for a page in your browser".
 
 **How the rules are checked:**
@@ -3182,12 +3182,22 @@ controls"). The page can capture, open the captures, logs and settings files, an
 it to stop: `SIGTERM` on a Mac, `CTRL_BREAK_EVENT` on Windows (`leafpeek.platform.stop_requests()`). The first request also
 puts back the system's default handling, so a second one ends it at once: a `leafpeek run` that hangs while stopping can still
 be ended from its console. After Shut down on the page or in the settings window, no request has been made yet: the first Ctrl+C is
-only noted, and the second ends it. `leafpeek browser-app` does the same. Once stopped, requests are ignored. For every `leafpeek` command except `leafpeek host-process`, NumPy's
+only noted, and the second ends it. `leafpeek browser-app` does the same. Once stopped, requests are ignored, unless the console has said by then that Ctrl+C ends LeafPeek (below). For every `leafpeek` command except `leafpeek host-process`, NumPy's
 OpenBLAS starts one thread unless `OPENBLAS_NUM_THREADS` is already set: on Windows that keeps about 480 MB less memory
 committed in each, and as much again in each plugin, which inherits the setting (a plugin can raise it for itself:
 docs/plugins.md, "NumPy's threads"). None of LeafPeek's commands uses NumPy's matrix arithmetic, so none loses anything; a
 developer who needs more threads sets the variable before starting the command. `leafpeek host-process` runs on a server and
 is left alone.
+
+**How long the end takes** (LeafPeek in Rust, decided 2026-12-27). It has no limit of its own: LeafPeek ends when all that it has taken is on the disk, since the program's end would cut a recording off.
+
+- **After 2 seconds the console says so,** counted from the first step of the end, and Ctrl+C then ends LeafPeek at once. This is the one limit that always holds. It is said on a thread of its own that needs neither
+  the log nor the disk, so it comes also when both hang. It names the recordings while any are written, since those would be cut off.
+- **Before the recordings** each step has a limit, so on a healthy computer all of them take about 25 seconds at the very most, and usually less than one: 5 for the host's own step, 5 for a task's report, 2 for all plugins, 1 for the
+  settings files, 10 for the recordings while the engine stops, and about 2 for the engine. A plugin that the system cannot end costs up to 7 more. A disk that hangs in the middle of a write, the log's too, holds up any of them for as long as it hangs.
+- **Then LeafPeek waits for the recordings** without a limit, and closes the log after them.
+- **Nothing is taken any more from the first step on:** the host refuses each message with "LeafPeek is shutting down.", and does what it took before.
+- **After a closed console window** Windows itself ends LeafPeek within 5 seconds, so the first waits are shorter, and nothing is said.
 
 Each plugin has a small **manifest**, `plugin.yaml`: its `title` and `short_title`, the `command` that starts it, the `events`
 it gets, whether it is `on` at first, and its `settings` (each with a name, type, default and description). Its name is its

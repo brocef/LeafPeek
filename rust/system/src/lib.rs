@@ -9,6 +9,7 @@ mod actions;
 mod canvas;
 pub mod desktop;
 mod drawing;
+pub mod home;
 pub mod keep_out;
 mod names;
 mod programs;

@@ -553,6 +553,7 @@ version = "0.4.0-dev"
 dependencies = [
  "leafpeek-files",
  "leafpeek-python",
+ "leafpeek-system",
  "leafpeek-types",
  "leafpeek-yaml",
 ]
