@@ -15,8 +15,9 @@ export function paceText({ state, per_second }: Reading): string | null {
 
 export function usePace(newest: string | null): string | null {
   const [shown, setShown] = useState(newest);
-  const since = useRef(0);
+  const since = useRef(0); // when the number that is shown came
   const atOnce = newest === null || shown === null;
+  useEffect(() => { since.current = performance.now(); }, []); // for a number that is there from the beginning
   useEffect(() => {
     if (newest === shown) return;
     const show = () => {

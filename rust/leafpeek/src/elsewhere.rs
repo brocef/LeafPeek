@@ -26,7 +26,7 @@ use server::page_link::{CODE_LASTS, Code, Keys, LIMITS, NOT_A_PAGE, PORT, PageLi
 use system::desktop::{Desktop, Target};
 use system::{Event, GameWindow, Place, Shape};
 use telling::logs::{Level, Record, SIZES, started_line};
-use types::Json;
+use types::{Json, Object};
 
 use crate::arguments::Given;
 use crate::around::{Around, Done, Ended};
@@ -137,6 +137,19 @@ struct Drawing<'a, V> {
     logged: bool,
 }
 
+/// The dock and the list of plugins, with nothing that a view said about the game or its host. Without `text_size`, which an old view can hold as unknown,
+/// so that it is not said again and again; and without `before_play`, since the game may have gone on. Nothing is read, as far as anybody knows.
+fn without_view(kept: Option<&Json>, window: &GameWindow, scale: Option<f64>) -> Json {
+    let mut found = bare(kept, window, scale).object().cloned().unwrap_or_default();
+    for old in ["text_size", "before_play"] {
+        found.remove(old);
+    }
+    let plugins = found.get("plugins").and_then(Json::list).unwrap_or_default().iter().filter_map(Json::object);
+    let plugins: Json = plugins.map(|plugin| Json::Object(plugin.clone().with("problem", ""))).collect();
+    let reading = Object::new().with("state", "waiting").with("reason", Json::Null).with("per_second", Json::Null);
+    found.with("reading", reading).with("notices", Json::List(Vec::new())).with("notice", "").with("plugins", plugins).into()
+}
+
 impl<V: Views> Drawing<'_, V> {
     /// Where a view's picture lies on the screen. Without a place it is drawn bare, with the reason as the notice.
     fn place_view(&mut self, view: Arc<Json>, window: &GameWindow, scale: Option<f64>) -> GameWindow {
@@ -168,18 +181,6 @@ impl<V: Views> Drawing<'_, V> {
         placed.window
     }
 
-    /// The dock and the list of plugins, with nothing that a view said about the game or its host. Without `text_size`, which an old view can hold as unknown,
-    /// so that it is not said again and again; and without `before_play`, since the game may have gone on.
-    fn without_view(&self, window: &GameWindow, scale: Option<f64>) -> Json {
-        let mut found = bare(self.kept.as_deref(), window, scale).object().cloned().unwrap_or_default();
-        for old in ["text_size", "before_play"] {
-            found.remove(old);
-        }
-        let plugins = found.get("plugins").and_then(Json::list).unwrap_or_default().iter().filter_map(Json::object);
-        let plugins: Json = plugins.map(|plugin| Json::Object(plugin.clone().with("problem", ""))).collect();
-        found.with("notices", Json::List(Vec::new())).with("notice", "").with("plugins", plugins).into()
-    }
-
     fn write(&self, level: Level, text: impl Into<String>) {
         self.logs.write(&Record::new(level, PART, text));
     }
@@ -209,7 +210,7 @@ impl<V: Views> Program for Drawing<'_, V> {
             Shows::Says(notice) => notice,
         };
         (self.settling, self.logged) = (None, false);
-        self.drawn = Some(Arc::new(self.without_view(window, scale)));
+        self.drawn = Some(Arc::new(without_view(self.kept.as_deref(), window, scale)));
         self.notice = Some(notice);
         window.clone()
     }
@@ -600,6 +601,57 @@ pub fn run(given: &Given, around: &Around) -> Done {
 mod tests {
     use super::*;
     use files::Memory;
+
+    struct Nobody;
+
+    impl host::given::CoreLog for Nobody {
+        fn take(&self, _: host::given::Line) {}
+    }
+
+    impl Opens for Nobody {
+        fn local(&self) -> bool {
+            false
+        }
+
+        fn page(&self) -> bool {
+            true
+        }
+
+        fn of(&self, _: &str, _: &str) -> Result<Answer, String> {
+            Err("nothing opens here".to_owned())
+        }
+
+        fn open(&self, _: Target, _: Tells) {}
+    }
+
+    /// What the dock's handle says when a screen draws these views one after the other.
+    fn handle_says(views: &[&Json]) -> Option<String> {
+        let around = screen::Around {
+            send: Box::new(|_| ()),
+            capture: None,
+            opens: Box::new(Nobody),
+            pixels: None,
+            log: Arc::new(Nobody),
+            clock: Arc::new(|| 0.0),
+            time: Arc::new(|| 0.0),
+            ahead: Box::new(|_| Some(0)),
+        };
+        let mut screen = Screen::new(around, OverlaySettings::unkept());
+        let ask = Ask { measure: &|text, size, _, _| text.len() as f64 * size, pointer: &|| None };
+        let shapes = views.iter().map(|view| screen.shapes(view, &[], &ask).unwrap()).last()?;
+        let handle = shapes.into_iter().find_map(|shape| if let Shape::Button(button) = shape { button.drag.is_some().then_some(button.drawn) } else { None })?;
+        handle.into_iter().find_map(|shape| if let Shape::Text(text) = shape { Some(text.text) } else { None })
+    }
+
+    #[test]
+    fn once_the_page_is_gone_the_handle_says_no_number() {
+        let place = system::Rect { x: 0.0, y: 0.0, width: 1366.0, height: 768.0 };
+        let window = GameWindow { id: 1, owner: String::new(), title: String::new(), screen: place, drawing: system::Size { width: 1366, height: 768 }, frame: None };
+        let kept = Json::parse(r#"{"picture": [1366, 768], "scale": 1, "plugins": [], "reading": {"state": "reading", "reason": null, "per_second": 4}}"#).unwrap();
+        assert_eq!(handle_says(&[&kept]).as_deref(), Some("4 FPS"));
+        assert_eq!(handle_says(&[&kept, &without_view(Some(&kept), &window, None)]).as_deref(), Some(overlay::NO_FPS));
+        assert_eq!(handle_says(&[&without_view(None, &window, None)]).as_deref(), Some(overlay::NO_FPS));
+    }
 
     fn heard() -> Heard {
         Heard { state: State::Waiting, view: None, last: 0.0, deaf: false }

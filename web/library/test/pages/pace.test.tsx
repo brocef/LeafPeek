@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../../src/pages/App.js";
 import type { Route } from "../../src/pages/routes.js";
+import type { Sentence } from "../../src/pages/sentence.js";
 import { Brand } from "../../src/pages/Sidebar.js";
 import { realLook, REPOSITORY } from "../helpers.js";
 import { FakeConnection } from "./fake-connection.js";
@@ -32,9 +33,17 @@ it("stands under the version, on the library's pages and on a page of the app's 
   }
 });
 
-it.each([[0, "<1 FPS"], [20, "20 FPS"], [null, null]])("writes %s as %s", (per_second, text) => {
+it.each([[0, "<1 FPS"], [20, "20 FPS"]])("writes %s as %s", (per_second, text) => {
   draw(new FakeConnection(reads(per_second)));
   expect(pace()).toBe(text);
+});
+
+it("goes at once when the game is read and nobody knows how fast", () => {
+  const connection = new FakeConnection(reads(4));
+  draw(connection);
+  expect(pace()).toBe("4 FPS");
+  connection.set(reads(null));
+  expect(pace()).toBeNull();
 });
 
 it("goes at once when reading or the connection stops, and comes back at once", () => {
@@ -56,8 +65,23 @@ it("goes at once when reading or the connection stops, and comes back at once", 
 
 it("is not there while the app says something else of reading, such as that sharing has ended", () => {
   const connection = new FakeConnection(reads(4));
-  render(<App connection={connection} look={realLook()} route={{ page: "overview" }} go={() => undefined} says={{ text: "Sharing has ended", tone: "warning", banner: false }} />);
+  const app = (says: Sentence | null) => <App connection={connection} look={realLook()} route={{ page: "overview" }} go={() => undefined} says={says} />;
+  const { rerender } = render(app(null));
+  expect(pace()).toBe("4 FPS");
+  rerender(app({ text: "Sharing has ended", tone: "warning", banner: false }));
   expect(pace()).toBeNull();
+});
+
+it("lets a number that is there from the beginning stand for its second", async () => {
+  await later(5000); // the page was opened long before
+  const connection = new FakeConnection(reads(4));
+  draw(connection);
+  await later(200);
+  connection.set(reads(5));
+  await later(700);
+  expect(pace()).toBe("4 FPS");
+  await later(200);
+  expect(pace()).toBe("5 FPS");
 });
 
 it("changes at most once a second while the game is read, and then says the newest number", async () => {
