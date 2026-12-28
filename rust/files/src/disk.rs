@@ -16,6 +16,15 @@ impl Files for Disk {
         fs::read(path)
     }
 
+    fn read_start(&self, path: &Path, most: usize) -> io::Result<Vec<u8>> {
+        if !fs::metadata(path)?.is_file() {
+            return Err(io::Error::other("it is not a file"));
+        }
+        let mut data = Vec::new();
+        fs::File::open(path)?.take(most as u64).read_to_end(&mut data)?;
+        Ok(data)
+    }
+
     fn write(&self, path: &Path, data: &[u8]) -> io::Result<()> {
         fs::write(path, data)
     }
@@ -127,6 +136,11 @@ impl Files for Disk {
     #[cfg(unix)]
     fn names(&self, path: &Path) -> io::Result<u64> {
         fs::metadata(path).map(|found| std::os::unix::fs::MetadataExt::nlink(&found))
+    }
+
+    #[cfg(windows)]
+    fn names(&self, path: &Path) -> io::Result<u64> {
+        leafpeek_windows::disk::names(path)
     }
 
     fn resolved(&self, path: &Path) -> PathBuf {

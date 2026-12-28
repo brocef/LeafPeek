@@ -273,8 +273,14 @@ def with_values(given: Iterator[Case]) -> Iterator[Case]:
 
 
 def lines(given: Iterator[Case]) -> Iterator[str]:
+    """The same question is asked once, under its first name."""
+    asked = set()
     yield line({"book": "ground", "format": FORMAT, "leafpeek": leafpeek.__version__})
     for function, name, arguments in with_values(given):
+        question = function, json.dumps(arguments)
+        if question in asked:
+            continue
+        asked.add(question)
         yield line({"function": function, "case": name, "arguments": arguments, "answer": ASKED[function](**copy.deepcopy(arguments))})
 
 

@@ -1,6 +1,5 @@
 //! `leafpeek overlay` and `leafpeek run --overlay` with a made canvas: no window opens, and what would be drawn is only noted.
 
-#![cfg(unix)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 mod common;

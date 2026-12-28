@@ -90,6 +90,35 @@ fn a_connection_that_stops_sending_is_closed_without_an_answer() {
     server.stop();
 }
 
+/// Answers with more than the system keeps for a reader, and says when nobody answers for it any more.
+struct Large(Sender<()>);
+
+impl Site for Large {
+    fn answer(&self, _: &Request, _: Place, _: &mut dyn FnMut(usize) -> io::Result<Vec<u8>>) -> io::Result<Option<Answer>> {
+        Ok(Some(Answer::new(200, vec![b'x'; 64 << 20], TEXT)))
+    }
+}
+
+impl Drop for Large {
+    fn drop(&mut self) {
+        let _ = self.0.send(());
+    }
+}
+
+#[test]
+fn who_does_not_read_the_answer_is_given_up() {
+    let (tell, ended) = channel();
+    let mut server = QuietServer::bound(&Here, 0, Vec::new()).unwrap();
+    server.idle = Duration::from_millis(500);
+    let server = server.start(Arc::new(Large(tell))).unwrap();
+    let mut stream = TcpStream::connect((HERE, server.port())).unwrap();
+    stream.write_all(b"GET / HTTP/1.1\r\n\r\n").unwrap();
+    stream.set_read_timeout(Some(LONG)).unwrap();
+    assert_eq!(stream.read(&mut [0]).unwrap(), 1); // the answer has begun
+    server.stop(); // from now on only the answer's own thread has the site
+    ended.recv_timeout(LONG).expect("the answer still waits for its reader");
+}
+
 #[test]
 fn a_port_that_another_program_serves_is_refused_for_every_address_too() {
     let other = TcpListener::bind((HERE, 0)).unwrap();

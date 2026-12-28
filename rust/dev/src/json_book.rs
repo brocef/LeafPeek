@@ -9,11 +9,12 @@ use types::Json;
 
 /// An answer as it is compared. The books were made on a Mac. On Windows both sides are compared with `/` for each `\` of a path, however often JSON within
 /// a text has doubled it, and without the system's own words for an error, `FileExistsError: [Errno 17] File exists`, of which only the bracket stays.
+/// Files of text end their lines with `\r\n` there, from Python and Rust alike, and are compared without the `\r`.
 pub fn told_here(answer: String) -> String {
     if !cfg!(windows) {
         return answer;
     }
-    let answer = [r"\\\\\\\\", r"\\\\", r"\\"].iter().fold(answer, |text, doubled| text.replace(doubled, "/"));
+    let answer = [r"\\\\\\\\", r"\\\\", r"\\"].iter().fold(answer.replace(r"\r\n", r"\n"), |text, doubled| text.replace(doubled, "/"));
     let mut pieces = answer.split("Error: [");
     let mut told = pieces.next().unwrap_or_default().to_owned();
     for piece in pieces {

@@ -1,6 +1,6 @@
 """Several LeafPeeks on one database: what each draws, and what stands in the file after every step.
 
-    python tools/answers_market_together.py write                 rust/books/market-together.jsonl.gz: of the tests below as few as take every branch
+    python tools/answers_market_together.py write                 rust/books/market-together.jsonl.gz: of the tests below as few as take every branch, without the long `every_order`
     python tools/answers_market_together.py check                 the Python in this folder still answers as the book says
     python tools/answers_market_together.py all <file> [<pytest's words>]     every one of these tests
     python tools/answers_market_together.py mixed <book> <leafpeek-dev>       the book once more, where every second LeafPeek of an evening is the one in Rust
@@ -409,7 +409,7 @@ def main() -> int:
         found = list(differences(them, words[1] if given.do == "mixed" else None))
         print(*found, f"{len(them)} evenings, {sum(len(steps) for _, steps in them)} steps, {len(found)} evenings differ", sep="\n")
         return bool(found)
-    them, path = recorded(words[1:]), Path(words[0]) if given.do == "all" else BOOK
+    them, path = (recorded(words[1:]), Path(words[0])) if given.do == "all" else (recorded(words or [*TESTS, "-k", "not every_order"]), BOOK)
     if given.do == "write":
         with ProcessPoolExecutor(max_workers=4) as pool:
             them = [them[number] for number in evenings.fewest(list(pool.map(branches, them, chunksize=4)))]

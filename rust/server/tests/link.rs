@@ -7,7 +7,7 @@ use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -17,6 +17,8 @@ use leafpeek_server::page_link::{Code, Given, Keys, LIMITS, Limits, PageLink, To
 use leafpeek_server::quiet_server::Ports;
 use tungstenite::client::IntoClientRequest;
 use tungstenite::protocol::CloseFrame;
+use tungstenite::protocol::frame::Frame;
+use tungstenite::protocol::frame::coding::{Data, OpCode};
 use tungstenite::{Message, WebSocket};
 use types::{Json, Object};
 
@@ -31,6 +33,13 @@ impl CoreLog for Kept {
     fn take(&self, line: Line) {
         self.0.lock().unwrap().push(line.text);
     }
+}
+
+/// A link with the code, and files in memory.
+fn given(port: u16, limits: Limits) -> Given {
+    let log = Arc::new(Kept::default());
+    let keys = Keys::new(Arc::new(Memory::new(|| 1.8e12)), Path::new("/data"), log.clone());
+    Given { address: PAGE.to_string(), keys, port, code: Some(Arc::new(Code::of(SECRET, 0.0))), clock: Arc::new(|| 0.0), limits, log }
 }
 
 struct Overlay {
@@ -66,7 +75,11 @@ impl Overlay {
     }
 
     fn with_code() -> Self {
-        Self::new(Arc::new(Memory::new(|| 1.8e12)), Path::new("/data"), Some(SECRET), LIMITS, 0).unwrap()
+        Self::within(LIMITS)
+    }
+
+    fn within(limits: Limits) -> Self {
+        Self::new(Arc::new(Memory::new(|| 1.8e12)), Path::new("/data"), Some(SECRET), limits, 0).unwrap()
     }
 
     fn told(&self) -> Told {
@@ -79,16 +92,11 @@ impl Overlay {
     }
 
     fn asks(&self, origin: &str) -> Option<Page> {
-        let mut request = format!("ws://127.0.0.1:{}/", self.link.port()).into_client_request().unwrap();
-        request.headers_mut().insert("Origin", origin.parse().unwrap());
-        let stream = self.stream();
-        Some(Page(tungstenite::client(request, stream).ok()?.0))
+        Page::at(self.link.port(), origin)
     }
 
     fn stream(&self) -> TcpStream {
-        let stream = TcpStream::connect((HERE, self.link.port())).unwrap();
-        stream.set_read_timeout(Some(LONG)).unwrap();
-        stream
+        stream(self.link.port())
     }
 
     fn joins(&self, by: &str, secret: &[u8; 32]) -> Page {
@@ -109,11 +117,34 @@ impl Overlay {
     }
 }
 
+fn stream(port: u16) -> TcpStream {
+    let stream = TcpStream::connect((HERE, port)).unwrap();
+    stream.set_read_timeout(Some(LONG)).unwrap();
+    stream
+}
+
 struct Page(WebSocket<TcpStream>);
 
 const N: [u8; 32] = [1; 32];
 
 impl Page {
+    fn at(port: u16, origin: &str) -> Option<Self> {
+        let mut request = format!("ws://127.0.0.1:{port}/").into_client_request().unwrap();
+        request.headers_mut().insert("Origin", origin.parse().unwrap());
+        Some(Self(tungstenite::client(request, stream(port)).ok()?.0))
+    }
+
+    /// The code with which the overlay ends the connection.
+    fn ends(&mut self) -> Option<u16> {
+        loop {
+            match self.0.read() {
+                Ok(Message::Close(frame)) => return frame.map(|frame| u16::from(frame.code)),
+                Ok(_) => {}
+                Err(error) => panic!("{error}"),
+            }
+        }
+    }
+
     fn says(&mut self, what: Object) {
         let _ = self.0.send(Message::text(Json::from(what).written())); // the overlay may have hung up
     }
@@ -211,7 +242,18 @@ fn a_wrong_proof_ends_the_connection_and_is_logged_once_without_it() {
     let overlay = Overlay::with_code();
     let port = overlay.link.port();
     // What the proof is made of, each wrong once: the secret, who made it, the page, the port, and either side's random bytes. And the overlay's own, sent back
-    let wrongs: [&dyn Fn(&str) -> String; 7] = [
+    let right = |m: &str| proof(&SECRET, "page", PAGE, port, &written(&N), m);
+    let but = |m: &str, place: usize| {
+        let mut letters = right(m).into_bytes();
+        letters[place] = if letters[place] == b'A' { b'B' } else { b'A' };
+        String::from_utf8(letters).unwrap()
+    };
+    let wrongs: [&dyn Fn(&str) -> String; 11] = [
+        // One letter alone
+        &|m| but(m, 0),
+        &|m| but(m, 8),
+        &|m| but(m, 21),
+        &|m| but(m, 42),
         &|m| proof(&[8; 32], "page", PAGE, port, &written(&N), m),
         &|m| proof(&SECRET, "overlay", PAGE, port, &written(&N), m),
         &|m| proof(&SECRET, "key", PAGE, port, &written(&N), m),
@@ -249,9 +291,55 @@ fn a_wrong_greeting_gets_no_answer_and_who_has_no_secret_learns_nothing() {
     let names = |hello: &Json| hello.object().unwrap().names().map(str::to_string).collect::<Vec<_>>();
     let (with, without) = (greeting(&overlay, "code"), greeting(&overlay, "key"));
     assert_eq!(names(&with), names(&without));
-    for hello in [with, without] {
-        assert!(["m", "proof"].iter().all(|name| read_back(hello.get(name).and_then(Json::text).unwrap()).is_some()));
+    let said = |hello: &Json, name: &str| hello.get(name).and_then(Json::text).unwrap().to_string();
+    for hello in [&with, &without] {
+        assert!(["m", "proof"].iter().all(|name| read_back(&said(hello, name)).is_some()));
     }
+    // In place of the secret that is missing stands none that anybody could guess
+    for guess in [[0; 32], [0xff; 32], SECRET] {
+        assert_ne!(said(&without, "proof"), proof(&guess, "overlay", PAGE, overlay.link.port(), &written(&N), &said(&without, "m")));
+    }
+}
+
+/// Else a proof that somebody recorded could be sent once more.
+#[test]
+fn the_overlay_s_random_bytes_are_new_each_time() {
+    let overlay = Overlay::with_code();
+    let mut first = overlay.page();
+    let m = |page: &mut Page| page.greets("code", 1).unwrap().get("m").and_then(Json::text).unwrap().to_string();
+    let recorded = Object::new().with("type", "proof").with("proof", proof(&SECRET, "page", PAGE, overlay.link.port(), &written(&N), &m(&mut first)));
+    let mut second = overlay.page();
+    m(&mut second);
+    second.says(recorded);
+    assert_eq!(second.hears(), None);
+    let mut all: Vec<_> = (0..20).map(|_| m(&mut overlay.page())).collect();
+    all.sort_unstable();
+    all.dedup();
+    assert_eq!(all.len(), 20);
+    let codes = [(); 2].map(|()| Code::new(0.0).unwrap().address(PAGE));
+    assert_ne!(codes[0], codes[1]);
+}
+
+#[test]
+fn a_request_may_come_letter_by_letter_but_not_in_a_line_without_end() {
+    let overlay = Overlay::within(Limits { within: 6 * LONG, ..LIMITS });
+    let request = format!(
+        "GET / HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nOrigin: {PAGE}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {}==\r\n\r\n",
+        overlay.link.port(),
+        "A".repeat(22)
+    );
+    let mut slow = overlay.stream();
+    slow.set_nodelay(true).unwrap();
+    for letter in request.as_bytes() {
+        slow.write_all(&[*letter]).unwrap();
+    }
+    let mut answer = [0; 12];
+    slow.read_exact(&mut answer).unwrap();
+    assert_eq!(&answer, b"HTTP/1.1 101");
+    let mut endless = overlay.stream();
+    endless.write_all(&[b'x'; 8193]).unwrap();
+    let ended = endless.read(&mut [0; 9]); // the time would be over much later
+    assert!(ended.as_ref().map_or_else(|error| error.kind() == ErrorKind::ConnectionReset, |count| *count == 0), "{ended:?}");
 }
 
 #[test]
@@ -269,7 +357,7 @@ fn only_the_page_itself_gets_a_connection() {
 #[test]
 fn who_proves_nothing_in_time_is_out_whatever_it_did() {
     let limits = Limits { within: Duration::from_millis(300), ..LIMITS };
-    let overlay = Overlay::new(Arc::new(Memory::new(|| 1.8e12)), Path::new("/data"), Some(SECRET), limits, 0).unwrap();
+    let overlay = Overlay::within(limits);
     let began = Instant::now();
     let mut silent = overlay.stream();
     let mut half = overlay.stream();
@@ -283,6 +371,15 @@ fn who_proves_nothing_in_time_is_out_whatever_it_did() {
     assert_eq!((quiet.hears(), greeted.hears()), (None, None));
     assert!(began.elapsed() >= limits.within && began.elapsed() < LONG);
     let _page = overlay.joins("code", &SECRET); // there is room again
+}
+
+#[test]
+fn who_has_joined_stays_beyond_the_time_for_proving() {
+    let overlay = Overlay::within(Limits { within: Duration::from_secs(2), ..LIMITS });
+    let mut page = overlay.joins("code", &SECRET);
+    assert_eq!(overlay.stream().read(&mut [0; 9]).unwrap_or(0), 0); // somebody who came later is out by now
+    page.views("a");
+    assert_eq!(overlay.told(), Told::View(view("a")));
 }
 
 #[test]
@@ -338,6 +435,74 @@ fn a_view_of_nearly_one_megabyte_arrives() {
     let name = "x".repeat(1_000_000);
     page.views(&name);
     assert_eq!(overlay.told(), Told::View(view(&name)));
+}
+
+#[test]
+fn a_message_may_have_one_megabyte_and_not_a_byte_more() {
+    let least = Json::from(Object::new().with("type", "view").with("view", view(""))).written().len();
+    let name = |length: usize| "x".repeat(length - least);
+    let overlay = Overlay::with_code();
+    let mut page = overlay.joins("code", &SECRET);
+    page.views(&name(1 << 20));
+    assert_eq!(overlay.told(), Told::View(view(&name(1 << 20))));
+    page.views(&name((1 << 20) + 1));
+    assert_eq!((page.ends(), overlay.told()), (Some(1009), Told::Gone));
+    // Nor in two parts, of which each would be small enough
+    let mut page = overlay.joins("key", &overlay.key().unwrap());
+    let text = Json::from(Object::new().with("type", "view").with("view", view(&name((1 << 20) + 1)))).written().into_bytes();
+    let (first, second) = text.split_at(text.len() / 2);
+    page.0.send(Message::Frame(Frame::message(first.to_vec(), OpCode::Data(Data::Text), false))).unwrap();
+    page.0.send(Message::Frame(Frame::message(second.to_vec(), OpCode::Data(Data::Continue), true))).unwrap();
+    assert_eq!((page.ends(), overlay.told()), (Some(1009), Told::Gone));
+}
+
+#[test]
+fn joining_by_the_key_writes_no_new_one_and_leaves_the_code() {
+    let overlay = Overlay::with_code();
+    Keys::new(Arc::clone(&overlay.files), &overlay.folder, overlay.log.clone()).put(PAGE, &written(&[4; 32])).unwrap();
+    let _page = overlay.joins("key", &[4; 32]);
+    assert!(overlay.key() == Some([4; 32]) && !overlay.code.as_ref().unwrap().over(0.0));
+}
+
+/// `tell` goes on only once `send` is back.
+#[test]
+fn sending_never_waits_for_what_is_being_told() {
+    let mut link = PageLink::new(&Plain, given(0, LIMITS)).unwrap();
+    let ((begins, begun), (goes_on, may_go_on), (ends, ended)) = (channel(), channel(), channel());
+    link.start(Box::new(move |what| {
+        if what == Told::Joined {
+            begins.send(()).unwrap();
+            ends.send(may_go_on.recv_timeout(LONG).is_ok()).unwrap();
+        }
+    }))
+    .unwrap();
+    let mut page = Page::at(link.port(), PAGE).unwrap();
+    page.proves(link.port(), "code", &SECRET, 1);
+    begun.recv_timeout(LONG).unwrap();
+    link.send(&Json::from("a"));
+    let _ = goes_on.send(());
+    assert!(ended.recv_timeout(2 * LONG).unwrap(), "`send` waited for `tell`");
+    assert_eq!([page.hears(), page.hears()], [Some("joined".to_string()), Some("send".to_string())]);
+}
+
+/// One message alone, so that not the number of those that wait ends the connection.
+#[test]
+fn a_page_that_does_not_take_a_message_in_time_is_cut_off() {
+    let overlay = Overlay::within(Limits { taking: Duration::from_millis(500), ..LIMITS });
+    let _page = overlay.joins("code", &SECRET);
+    overlay.link.send(&Json::from("x".repeat(64 << 20)));
+    assert_eq!(overlay.told(), Told::Gone);
+}
+
+#[test]
+fn after_closing_nothing_is_told_any_more() {
+    for _ in 0..20 {
+        let mut overlay = Overlay::within(Limits { closing: Duration::from_millis(20), ..LIMITS });
+        let _page = overlay.joins("code", &SECRET);
+        overlay.link.close();
+        assert_eq!(overlay.told.try_recv(), Ok(Told::Gone));
+        assert_eq!(overlay.told.try_recv(), Err(TryRecvError::Disconnected)); // `tell` is gone
+    }
 }
 
 #[test]
@@ -426,14 +591,7 @@ fn a_page_that_ends_well_gets_its_own_code_back() {
     let overlay = Overlay::with_code();
     let mut page = overlay.joins("code", &SECRET);
     page.0.close(Some(CloseFrame { code: 1000.into(), reason: "".into() })).unwrap();
-    let end = loop {
-        match page.0.read() {
-            Ok(Message::Close(frame)) => break frame.map(|frame| u16::from(frame.code)),
-            Ok(_) => {}
-            Err(error) => panic!("{error}"),
-        }
-    };
-    assert_eq!((end, overlay.told()), (Some(1000), Told::Gone));
+    assert_eq!((page.ends(), overlay.told()), (Some(1000), Told::Gone));
 }
 
 #[test]
@@ -510,12 +668,14 @@ fn a_file_of_keys_that_cannot_be_read_is_not_written_over_and_joins_nobody() {
     let folder = Folder::new();
     std::fs::create_dir(folder.0.join("overlay-page.json")).unwrap(); // reading it fails
     let overlay = Overlay::new(Arc::new(Disk), &folder.0, Some(SECRET), LIMITS, 0).unwrap();
-    let mut page = overlay.page();
-    page.proves(overlay.link.port(), "code", &SECRET, 1);
-    assert_eq!((page.hears(), overlay.told()), (None, Told::NotSaved));
+    for _ in 0..20 {
+        let mut page = overlay.page();
+        page.proves(overlay.link.port(), "code", &SECRET, 1);
+        assert_eq!((page.ends(), overlay.told()), (Some(1008), Told::NotSaved));
+    }
     assert!(!overlay.code.as_ref().unwrap().over(0.0));
     let why = if cfg!(windows) { "Access is denied" } else { "Is a directory" };
-    assert_eq!(overlay.logged(), [format!("the page has not joined: its key could not be saved ({why})")]);
+    assert_eq!(overlay.logged(), vec![format!("the page has not joined: its key could not be saved ({why})"); 20]);
 }
 
 #[test]
@@ -526,8 +686,34 @@ fn what_an_overlay_that_was_stopped_while_writing_left_is_deleted() {
     for name in others.iter().chain([&left]) {
         std::fs::write(folder.0.join(name), "x").unwrap();
     }
+    // The overlay that has the port may be writing it now
+    let other = Overlay::with_code();
+    assert!(Overlay::new(Arc::new(Disk), &folder.0, None, LIMITS, other.link.port()).is_err());
+    assert!(folder.0.join(left).exists());
     let _overlay = Overlay::new(Arc::new(Disk), &folder.0, None, LIMITS, 0).unwrap();
     assert!(!folder.0.join(left).exists() && others.iter().all(|name| folder.0.join(name).exists()));
+}
+
+/// Notes at which address the port is asked for, and takes it at this computer's own, whatever was asked.
+#[derive(Default)]
+struct Asked(Mutex<Vec<std::net::SocketAddrV4>>);
+
+impl Ports for Asked {
+    fn listen(&self, address: std::net::SocketAddrV4) -> std::io::Result<std::net::TcpListener> {
+        self.0.lock().unwrap().push(address);
+        std::net::TcpListener::bind((HERE, 0))
+    }
+
+    fn can_be_shared(&self) -> bool {
+        false
+    }
+}
+
+#[test]
+fn it_listens_on_this_computer_alone() {
+    let asked = Asked::default();
+    drop(PageLink::new(&asked, given(8773, LIMITS)).unwrap());
+    assert_eq!(*asked.0.lock().unwrap(), ["127.0.0.1:8773".parse().unwrap()]);
 }
 
 /// A port that fails at once: `accept` finds that nobody waits, which this listener takes for an error.
@@ -547,10 +733,8 @@ impl Ports for Fails {
 
 #[test]
 fn an_overlay_whose_port_fails_says_so() {
-    let (log, files): (_, Arc<dyn Files>) = (Arc::new(Kept::default()), Arc::new(Memory::new(|| 1.8e12)));
-    let keys = Keys::new(files, Path::new("/data"), log.clone());
-    let given = Given { address: PAGE.to_string(), keys, port: 0, code: None, clock: Arc::new(|| 0.0), limits: LIMITS, log: log.clone() };
-    let mut link = PageLink::new(&Fails, given).unwrap();
+    let log = Arc::new(Kept::default());
+    let mut link = PageLink::new(&Fails, Given { log: log.clone(), ..given(0, LIMITS) }).unwrap();
     let (tell, told) = channel();
     link.start(Box::new(move |what| drop(tell.send(what)))).unwrap();
     assert_eq!(told.recv_timeout(LONG), Ok(Told::Deaf));
@@ -562,7 +746,7 @@ fn an_overlay_whose_port_fails_says_so() {
 #[test]
 fn who_never_reads_the_answers_is_out_in_time() {
     let limits = Limits { within: Duration::from_millis(500), taking: 6 * LONG, ..LIMITS };
-    let overlay = Overlay::new(Arc::new(Memory::new(|| 1.8e12)), Path::new("/data"), Some(SECRET), limits, 0).unwrap();
+    let overlay = Overlay::within(limits);
     let ping = [&b"\x89\xfd\0\0\0\0"[..], &[b'x'; 125]].concat().repeat(500);
     let floods: Vec<_> = (0..4)
         .map(|_| {

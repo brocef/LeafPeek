@@ -3,7 +3,7 @@
 
 use std::ffi::OsString;
 use std::fmt::Display;
-use std::io::BufRead;
+use std::io::{BufRead, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,8 +12,8 @@ use host::data_folder::{chosen, from_home};
 use host::given::{Clock, Pause};
 use host::held::{Problem, Shelf};
 use host::settings::{self, Value};
-use server::item_icons::Web;
 use server::quiet_server::Ports;
+use system::web::Web;
 use system::{Opener, Platform, Processes, StopRequests, System};
 use telling::logs::Moment;
 
@@ -44,6 +44,8 @@ pub struct Around {
     pub ahead: Arc<dyn Fn(i64) -> Option<i64> + Send + Sync>,
     /// Standard input.
     pub input: Box<dyn Fn() -> Box<dyn BufRead + Send>>,
+    /// Standard output for `host-process`, whose messages are no text. Nothing else is printed there then.
+    pub messages: Box<dyn Fn() -> Box<dyn Write + Send>>,
     pub system: System,
     /// The game's window and its pictures on this computer; the error says why this system has none.
     pub platform: Box<dyn Fn() -> Result<Platform, String>>,
