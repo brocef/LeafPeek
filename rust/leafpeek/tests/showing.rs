@@ -5,12 +5,13 @@
 mod common;
 
 use std::collections::BTreeMap;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use common::{Folder, Given, run, run_on};
-use files::Disk;
+use files::{Disk, Files};
 use system::StopRequests;
 
 const LOGIN: (&str, u32, u32) = ("story-entering-000-own-mac", 1366, 768);
@@ -150,7 +151,7 @@ fn find_tells_what_shows_it_from_what_nobody_looked_for_and_what_was_not_read() 
     // Both are there, but never in one picture
     assert_eq!(find(&["inventory", "before-play"]), ["", "", waiting]);
     assert_eq!(find(&["inventory to-sell"]), ["", "bag: for to-sell", waiting]);
-    assert_eq!(find(&["inventory", "to-sell", "equipment"]), ["", "bag: for to-sell", waiting], "no description stands beside To sell");
+    assert_eq!(find(&["inventory", "to-sell", "equipment"]), ["", "bag: for equipment, to-sell", waiting], "no description stands beside To sell");
     assert_eq!(find(&["own-shop", "to-sell"]), ["", "", waiting], "the shop is surely not there");
     place.says(&["shows", "bag", "--not-seen", "to-sell"]);
     assert_eq!(find(&["inventory", "to-sell"]), ["", "", waiting]);
@@ -211,12 +212,24 @@ fn what_rests_on_a_recording_is_listed_and_found() {
     assert!(listed.starts_with("bags ") && listed.ends_with("One bag  (needed by leafpeek.work/x, tests/one.rs)\n"), "{listed}");
     let found = place.says(&["find", "inventory"]);
     assert_eq!(under(&found, "Shows it"), ["bag: picture 1 (1.0 s); 1280 x 720, mac; needed by leafpeek.work/x, tests/one.rs"]);
-    place.says(&["describe", "bag", "--needed-by", ""]);
+    assert_eq!(place.says(&["describe", "bag", "--not-needed"]), "bag: no longer needed by leafpeek.work/x, tests/one.rs\n");
+    assert_eq!(place.says(&["describe", "bag", "--not-needed"]), "bag: nothing rested on it\n");
     assert!(place.says(&["list"]).ends_with("  One bag\n"));
     // Without --needed-by the category stays required, as it always was
-    for words in [&["describe", "bag"][..], &["describe", "bag", "--notes", "x", "--needed-by", "y"]] {
-        assert_eq!(place.all(words), (2, String::new(), "error: --category is required, except with --needed-by alone\n".to_owned()));
+    let category = "--category is required, except with --needed-by or --not-needed alone";
+    let empty = "--needed-by must name a work item or a test; --not-needed says that nothing rests on the recording any more";
+    place.says(&["describe", "bag", "--needed-by", "y"]);
+    let before = place.everything();
+    for (words, why) in [
+        (&["describe", "bag"][..], category),
+        (&["describe", "bag", "--notes", "x", "--needed-by", "y"], category),
+        (&["describe", "bag", "--needed-by", ""], empty),
+        (&["describe", "bag", "--category", "x", "--needed-by", " "], empty),
+        (&["describe", "bag", "--needed-by", "z", "--not-needed"], "give either --needed-by or --not-needed"),
+    ] {
+        assert_eq!(place.all(words), (2, String::new(), format!("error: {why}\n")), "{words:?}");
     }
+    assert_eq!(place.everything(), before);
 }
 
 #[test]
@@ -245,16 +258,127 @@ fn what_is_asked_wrongly_is_told_and_changes_nothing() {
     assert_eq!(place.everything(), before);
 }
 
+#[test]
+fn a_damaged_about_json_is_named_and_nothing_is_taken_for_not_needed() {
+    let place = Place::new();
+    for name in ["bag", "broken", "good"] {
+        place.record(&format!("recordings/{name}"), "windows", &[INVENTORY]);
+        place.says(&["shows", name]);
+    }
+    let about = |name: &str| place.0.0.join(format!("recordings/{name}/about.json"));
+    let shows = std::fs::read_to_string(about("bag")).unwrap();
+    std::fs::write(about("broken"), "{").unwrap();
+    for needed in ["\"leafpeek.work/x\"", "null", "[3]", "{}"] {
+        std::fs::write(about("bag"), format!("{{\"needed_by\": {needed}, {}", &shows[1..])).unwrap();
+        let before = place.everything();
+        let damaged = "needed_by in its about.json is damaged; mend it by hand, and keep the recording until then";
+        let (code, said, errors) = place.all(&["list"]);
+        assert!(code == 1 && said.contains(&format!("({damaged})\n")) && said.contains(" good "), "{needed}: {said}");
+        assert_eq!(errors, "broken is left out, since it holds something that no LeafPeek writes: its about.json cannot be read; keep it until that is mended\n");
+        let (code, said, errors) = place.all(&["find", "inventory"]);
+        assert!(code == 1 && errors.starts_with("broken could not be read: "), "{errors}");
+        assert_eq!(under(&said, "Shows it")[0], format!("bag: picture 1 (1.0 s); 1280 x 720, mac; {damaged}"));
+        for words in [&["describe", "bag", "--needed-by", "y"][..], &["describe", "bag", "--not-needed"], &["describe", "bag", "--category", "x"]] {
+            assert_eq!(place.all(words), (1, format!("error: {damaged}\n"), String::new()), "{needed}: {words:?}");
+        }
+        assert_eq!(place.everything(), before, "{needed}");
+    }
+}
+
+#[test]
+fn equipment_is_not_looked_for_beside_the_window_to_sell_until_somebody_says_it() {
+    let place = Place::new();
+    place.record("recordings/shop", "shop", &[INVENTORY; 3]);
+    place.says(&["shows", "shop"]);
+    let said = place.says(&["shows", "shop", "--add", "own-shop to-sell", "--pictures", "2"]);
+    assert!(said.contains("  not looked for: equipment beside to-sell\n") && !said.contains("description, equipment"), "{said}");
+    let find = |words: &str| {
+        let said = place.says(&["find", words]);
+        ["Shows it", "Nobody has looked"].map(|title| under(&said, title).join("|"))
+    };
+    let nobody = "shop: for equipment".to_owned();
+    for words in ["equipment", "own-shop equipment", "own-shop to-sell equipment"] {
+        assert_eq!(find(words), [String::new(), nobody.clone()], "{words}");
+    }
+    assert_eq!(find("before-play equipment"), ["", ""], "no picture with that window shows it");
+    place.says(&["shows", "shop", "--not-seen", "equipment"]);
+    assert_eq!(find("own-shop to-sell equipment"), ["", ""]);
+    place.says(&["shows", "shop", "--add", "equipment", "--pictures", "2"]);
+    assert_eq!(find("own-shop to-sell equipment")[0], "shop: picture 2 (2.0 s); 1280 x 720, mac");
+}
+
+#[test]
+fn a_recording_kept_as_cut_outs_is_not_read() {
+    let place = Place::new();
+    place.record("recordings/cut", "crops", &[INVENTORY]);
+    let list = place.0.0.join("recordings/cut/recording.jsonl");
+    let crops = "\"crops\": [{\"x\": 0, \"y\": 0, \"file\": \"frames/000001.png\"}]";
+    std::fs::write(&list, std::fs::read_to_string(&list).unwrap().replace("\"file\": \"frames/000001.png\"", crops)).unwrap();
+    let before = place.everything();
+    let why = "it is kept as cut-outs of its pictures, and what lies outside them is not known, so that no words can be kept for it";
+    for words in [&["shows", "cut"][..], &["shows", "cut", "--not-seen", "to-sell"], &["shows", "cut", "--add", "to-sell", "--pictures", "1"]] {
+        assert_eq!(place.all(words), (1, format!("error: cut: {why}\n"), String::new()), "{words:?}");
+    }
+    assert_eq!(place.says(&["shows"]), format!("{:38} not read: {why}\n", "cut"));
+    assert_eq!(under(&place.says(&["find", "inventory"]), "Not read yet"), ["cut (kept as cut-outs, which are not read)"]);
+    assert_eq!(place.everything(), before);
+}
+
+/// While the second picture is read, somebody else adds a word to the same recording.
+#[derive(Debug)]
+struct AddedMeanwhile(PathBuf);
+
+impl Files for AddedMeanwhile {
+    fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
+        if path.ends_with("frames/000002.png") {
+            frames::shown::Shown::change(&Disk, &self.0, |shown| shown.add(&["to-sell".to_owned()].into(), &[1].into())).unwrap();
+        }
+        Disk.read(path)
+    }
+
+    common::as_the_disk! {
+        fn write(path: &Path, data: &[u8]) -> io::Result<()>;
+        fn write_new_private(path: &Path, data: &[u8]) -> io::Result<()>;
+        fn append(path: &Path, data: &[u8]) -> io::Result<()>;
+        fn open(path: &Path, anew: bool) -> io::Result<Box<dyn files::Open>>;
+        fn append_line(path: &Path, line: &[u8]) -> io::Result<()>;
+        fn replace(from: &Path, to: &Path) -> io::Result<()>;
+        fn move_new(from: &Path, to: &Path) -> io::Result<()>;
+        fn remove(path: &Path) -> io::Result<()>;
+        fn make_folders(path: &Path) -> io::Result<()>;
+        fn make_folder(path: &Path) -> io::Result<()>;
+        fn remove_folder(path: &Path) -> io::Result<()>;
+        fn remove_all(path: &Path) -> io::Result<()>;
+        fn list(path: &Path) -> io::Result<Vec<PathBuf>>;
+        fn sync(path: &Path) -> io::Result<()>;
+        fn hold(path: &Path, new: bool) -> io::Result<files::Hold>;
+        fn about(path: &Path) -> io::Result<files::About>;
+    }
+}
+
+#[test]
+fn a_word_that_is_added_while_the_recording_is_read_stays() {
+    let place = Place::new();
+    place.record("recordings/bag", "windows", &[INVENTORY, INVENTORY]);
+    let (files, path) = (place.0.0.join("files").display().to_string(), place.0.0.join("recordings/bag"));
+    let disk = Arc::new(AddedMeanwhile(path));
+    let run = run_on(&place.0.0, &["recording", "shows", "bag", "--task-files", &files], Given { files: disk, ..Given::default() });
+    assert_eq!(run.ended.join().unwrap(), 0);
+    let said: String = run.lines.iter().collect();
+    assert!(said.contains("  to-sell      picture 1 (1.0 s)\n") && said.contains("  inventory    pictures 1-2 "), "{said}");
+    assert_eq!(under(&place.says(&["find", "inventory to-sell"]), "Shows it").len(), 1);
+}
+
 /// Asks the command to stop as soon as it listens.
 struct AtOnce;
 
 impl StopRequests for AtOnce {
-    fn handle(&self, asked: &'static AtomicBool) -> std::io::Result<()> {
+    fn handle(&self, asked: &'static AtomicBool) -> io::Result<()> {
         asked.store(true, Ordering::SeqCst);
         Ok(())
     }
 
-    fn ignore(&self) -> std::io::Result<()> {
+    fn ignore(&self) -> io::Result<()> {
         Ok(())
     }
 }

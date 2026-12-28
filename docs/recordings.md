@@ -67,6 +67,9 @@ leafpeek recording shows                                                 # reads
 ```
 
 - **Do it after cutting and describing.** Only a recording in `recordings/` with a category keeps its words. For a task's result, and for a capture without a category, they are only printed.
+- **`--not-seen` counts for more** than what LeafPeek reads, until you add the word again.
+- **`equipment` beside the window To sell** is never read, only said by you. Until then it is "not looked for".
+- **A recording kept as cut-outs** is refused, since what lies outside them is not known.
 - **Reading again** replaces LeafPeek's own words and keeps the added ones. Do it after a change to a reader.
 - **A cut part** keeps the words of its pictures.
 - **A browser's pictures** are read as the game's own, so few words or none are found in them. Add what you see.
@@ -79,7 +82,8 @@ leafpeek recording shows                                                 # reads
 
 Each computer has its own recordings. Ask the session on the other one to search there, in a comment on the work item.
 
-**What rests on a recording:** when a work item or a test needs it to stay, say so with `leafpeek recording describe NAME --needed-by leafpeek.work/...`. Each call adds one, and `--needed-by ""` removes all. `list` and `find` show it.
+**What rests on a recording:** when a work item or a test needs it to stay, say so with `leafpeek recording describe NAME --needed-by leafpeek.work/...`. Each call adds one. `--not-needed` removes all and prints them. `list` and `find` show it.
+If they say that `needed_by` or the whole `about.json` is damaged, keep the recording and mend the file by hand.
 
 **A new word** names something on the game's screen that a task needs, never an item, a map or a person. Add it in `tasks/words.txt` with that task. A test allows at most 12.
 
@@ -104,7 +108,7 @@ refused while another recording is running (one that has ended can still be bein
 every 10 seconds while nothing is under way, so a new or deleted one is seen without a restart. The panel lists only the tasks that fit where the game's pictures come from (the computer LeafPeek captures
 the game on); a task for the other computer is not listed, and a row such as `Not shown: 1 task for Windows` counts them.
 The task whose result answers most of the others comes first. A task that another one's result answers says so, for example `A result of "Any item put up" answers this too`, with
-`, if it shows equipment` when one word more is needed; the other task then says `With equipment it answers "Price window with equipment" too`. Nothing is said of a task with `besides`.
+`, if equipment is in the same picture` when one word more is needed; the other task then says `With equipment in the same picture it answers "Price window with equipment" too`. With several lines in `shows`, it is said only where each line has what the other task asks for. Nothing is said of a task with `besides`.
 When LeafPeek cannot tell where the pictures come from, every task is listed, and if any of them is for one computer, a row
 says that where the pictures come from is not known.
 Beside Capture or Start Recording, **Discard Last** appears once the task has a result and nothing is under way (no countdown,

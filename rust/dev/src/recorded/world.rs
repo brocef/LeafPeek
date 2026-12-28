@@ -204,6 +204,9 @@ impl World {
             for path in Disk.list(&folder).map_err(said)? {
                 let parts = path.strip_prefix(&self.folder).map_err(|error| error.to_string())?;
                 let name = parts.iter().map(|part| part.to_string_lossy()).collect::<Vec<_>>().join("/");
+                if name.ends_with(".about.lock") {
+                    continue; // held while an about.json is changed; Python had no such file
+                }
                 if !path.is_dir() {
                     found.insert(name, Some(std::fs::read(&path).map_err(said)?));
                 } else if Disk.list(&path).map_err(said)?.is_empty() {

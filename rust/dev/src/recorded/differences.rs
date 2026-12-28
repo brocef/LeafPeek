@@ -22,6 +22,8 @@ const LINES: &str = "A label with U+2028 in it: lines end only at line ends, so 
 const LABEL: &str = r#"[["frames/000001.png", {"frame": "frames/000001.png", "display": {"ui_size": "default", "filter": null}, "values": {"level": 31, "exp_percent": 12.5, "character_name": "Hero A"}, "covered": ["job"], "uncertain": ["hp"], "blurred": ["character_name"], "drafted_by": "a\u2028b", "checked_by": null}]]"#;
 const KIND: &str = "Replaying a recording with a kind of entry that this version does not know: the entry is passed over";
 const ABOUT: &str = "A broken about.json is \"not a recording\", as for other broken ones";
+const NAMES: &str = "A recording whose about.json cannot be read is named in the list, since somebody may have said that it is needed";
+const NAMED: &str = r#"[{"cannot be read": "r"}]"#;
 const SECOND: &str = "Two moments of the same name in one second are both saved, the second under a name of its own";
 const WINDOW: &str = r#"{"id": 7, "screen": [10.5, 20, 8, 6], "drawing": [8, 6]}"#;
 const FRAME: &str = r#"{"time": 0.2, "window": {"id": 7, "screen": [10.5, 20, 8, 6], "drawing": [8, 6]}, "pixels": {"width": 8, "height": 6, "bgr": "1a650260550065448c87314ffdbf04918e5fcab48912d9eb174acd9a7eca25c51af29a3a1cc9437e06cc6a79e2792ce1459ad2660752f2a2bfe945bf015747e65792916b0097f6b96b3b5fff71af679755d4b53b7d441de6ef1c768b8a8b3979091cde89b7c3f70df2a9097862b72dcdf7e46bc9a43fd1cfddbb5798d1be739767687a2dfaa3bd91d5ef5f7d6debf899"}}"#;
@@ -51,24 +53,27 @@ const WANTED: &[Difference] = &[
     ("folder: labels: another end of a line inside a text", "0|said", Is(LABEL), LINES),
     ("folder: labels: one that LeafPeek writes and cannot read again", "1|said", Is(LABEL), LINES),
     ("folder: about.json: empty", "0|said", Is(NOT_READ), ABOUT),
+    ("folder: about.json: empty", "1|said", Is(NAMED), NAMES),
     ("folder: about.json: empty", "2|said", Is(NOT_DESCRIBED), ABOUT),
     ("folder: about.json: empty", "3|said", Is(NOT_READ), ABOUT),
     ("folder: about.json: broken", "0|said", Is(NOT_READ), ABOUT),
+    ("folder: about.json: broken", "1|said", Is(NAMED), NAMES),
     ("folder: about.json: broken", "2|said", Is(NOT_DESCRIBED), ABOUT),
     ("folder: about.json: broken", "3|said", Is(NOT_READ), ABOUT),
     ("folder: about.json: a list", "0|said", Is(NOT_READ), ABOUT),
-    ("folder: about.json: a list", "1|said", Is("[]"), ABOUT),
+    ("folder: about.json: a list", "1|said", Is(NAMED), NAMES),
     ("folder: about.json: a list", "2|said", Is(NOT_DESCRIBED), ABOUT),
     ("folder: about.json: a list", "3|said", Is(NOT_READ), ABOUT),
     ("folder: about.json: null", "0|said", Is(NOT_READ), ABOUT),
-    ("folder: about.json: null", "1|said", Is("[]"), ABOUT),
+    ("folder: about.json: null", "1|said", Is(NAMED), NAMES),
     ("folder: about.json: null", "2|said", Is(NOT_DESCRIBED), ABOUT),
     ("folder: about.json: null", "3|said", Is(NOT_READ), ABOUT),
     ("folder: about.json: a number", "0|said", Is(NOT_READ), ABOUT),
-    ("folder: about.json: a number", "1|said", Is("[]"), ABOUT),
+    ("folder: about.json: a number", "1|said", Is(NAMED), NAMES),
     ("folder: about.json: a number", "2|said", Is(NOT_DESCRIBED), ABOUT),
     ("folder: about.json: a number", "3|said", Is(NOT_READ), ABOUT),
     ("folder: about.json: with a BOM", "0|said", Is(NOT_READ), ABOUT),
+    ("folder: about.json: with a BOM", "1|said", Is(NAMED), NAMES),
     ("folder: about.json: with a BOM", "2|said", Is(NOT_DESCRIBED), ABOUT),
     ("folder: about.json: with a BOM", "3|said", Is(NOT_READ), ABOUT),
     ("folder: read: fields and types that nobody knows", "1|said|0", Is(WINDOW), KIND),

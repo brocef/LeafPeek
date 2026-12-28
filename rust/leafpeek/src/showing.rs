@@ -25,6 +25,11 @@ use crate::task_folders;
 /// The most stretches of pictures that are told of one word.
 const TOLD: usize = 6;
 
+const TO_SELL: &str = "to-sell";
+const EQUIPMENT: &str = "equipment";
+
+const CUT_OUTS: &str = "it is kept as cut-outs of its pictures, and what lies outside them is not known, so that no words can be kept for it";
+
 /// One recording, as far as this needs it.
 struct Recording {
     path: PathBuf,
@@ -42,6 +47,17 @@ impl Recording {
         let entries = read_entries(files, path).collect::<Result<Vec<_>, _>>()?;
         let (header, body) = entries.split_first().ok_or_else(|| Problem::Recording(format!("{} is empty", path.display())))?;
         Ok(Self { path: path.to_path_buf(), pictures: pictures(body)?, shown: Shown::of(header)?, entries })
+    }
+
+    /// Some of its pictures are kept as cut-outs with their places.
+    fn is_cut_outs(&self) -> bool {
+        self.entries.iter().any(|entry| entry.get("type").and_then(Json::text) == Some("frame") && entry.get("file").is_none())
+    }
+
+    /// `equipment` is read from an item's description, and none stands there while the window To sell is open. So beside that window nobody looked for it, until
+    /// somebody says it.
+    fn waits_beside_to_sell(&self) -> bool {
+        self.shown.as_ref().is_some_and(|shown| !shown.is_said(EQUIPMENT)) && !self.together(&BTreeSet::from([TO_SELL.to_owned()])).is_empty()
     }
 
     fn said(&self, name: &str) -> &str {
@@ -160,6 +176,10 @@ pub fn shows(given: &Given, around: &Around) -> Done {
         Ok(one) => one,
         Err(problem) => return wrong(problem, around),
     };
+    if one.is_cut_outs() {
+        around.out.line(format!("error: {name}: {CUT_OUTS}"));
+        return Ok(1);
+    }
     let kept = is_kept(&one, around)?;
     if added.or(not_seen).is_none() {
         if among.is_some() {
@@ -175,24 +195,25 @@ pub fn shows(given: &Given, around: &Around) -> Done {
         if !kept {
             return asked_wrongly(around, NOT_KEPT);
         }
-        let mut shown = one.shown.take().unwrap_or_default();
-        let change = || -> Result<(), String> {
-            if let Some(words) = added {
+        let given = || -> Result<_, String> {
+            let add = |words| -> Result<_, String> {
                 let among = among.ok_or("--add needs --pictures, such as --pictures 49-84")?;
-                shown.add(&line_of(words, &asked.words)?, &chosen(among, &one)?);
-            }
-            if let Some(words) = not_seen {
-                shown.not_seen(&line_of(words, &asked.words)?);
-            }
-            Ok(())
+                Ok((line_of(words, &asked.words)?, chosen(among, &one)?))
+            };
+            Ok((added.map(add).transpose()?, not_seen.map(|words| line_of(words, &asked.words)).transpose()?))
         };
-        if let Err(why) = { change }() {
-            return asked_wrongly(around, why);
+        let (add, not_seen) = match given() {
+            Ok(given) => given,
+            Err(why) => return asked_wrongly(around, why),
+        };
+        let changed = Shown::change(&*around.shelf.files, &one.path, |shown| {
+            add.iter().for_each(|(words, pictures)| shown.add(words, pictures));
+            not_seen.iter().for_each(|words| shown.not_seen(words));
+        });
+        match changed {
+            Ok(shown) => one.shown = Some(shown),
+            Err(problem) => return wrong(problem, around),
         }
-        if let Err(problem) = shown.keep(&*around.shelf.files, &one.path) {
-            return wrong(problem, around);
-        }
-        one.shown = Some(shown);
     }
     tell(&one, &asked, around);
     if !kept {
@@ -207,10 +228,10 @@ fn read_into(one: &mut Recording, keep: bool, around: &Around) -> Result<bool, P
         around.out.line("\nstopped.");
         return Ok(false);
     };
-    let shown = one.shown.get_or_insert_default();
-    shown.read_again(VERSION, &found);
     if keep {
-        shown.keep(&*around.shelf.files, &one.path)?;
+        one.shown = Some(Shown::change(&*around.shelf.files, &one.path, |shown| shown.read_again(VERSION, &found))?);
+    } else {
+        one.shown.get_or_insert_default().read_again(VERSION, &found);
     }
     Ok(true)
 }
@@ -223,8 +244,13 @@ fn tell(one: &Recording, asked: &Asked, around: &Around) {
     for word in &asked.words {
         let name = word.name.as_str();
         let with = one.together(&BTreeSet::from([name.to_owned()]));
+        let waits = name == EQUIPMENT && one.waits_beside_to_sell();
+        if waits {
+            unknown.push("equipment beside to-sell");
+        }
         if !with.is_empty() {
             say(format!("  {name:12} {}", one.told(&with)));
+        } else if waits {
         } else if one.shown.as_ref().is_some_and(|shown| shown.looked_for(name)) {
             absent.push(name);
         } else {
@@ -267,12 +293,17 @@ fn every(around: &Around) -> Done {
     for path in recordings(around)? {
         let read = Recording::open(&*around.shelf.files, &path).map(Some).and_then(|one| {
             let Some(mut one) = one.filter(|one| !one.said("category").is_empty()) else { return Ok(None) };
-            Ok(Some((read_into(&mut one, true, around)?, one)))
+            if one.is_cut_outs() {
+                around.out.line(format!("{:38} not read: {CUT_OUTS}", name_of(&path)));
+                return Ok(Some((true, None)));
+            }
+            Ok(Some((read_into(&mut one, true, around)?, Some(one))))
         });
         match read {
             Ok(None) => left += 1,
             Ok(Some((false, _))) => return Ok(0),
-            Ok(Some((true, one))) => {
+            Ok(Some((true, None))) => {}
+            Ok(Some((true, Some(one)))) => {
                 let seen: Vec<_> = FOUND.into_iter().filter(|word| !one.together(&BTreeSet::from([(*word).to_owned()])).is_empty()).collect();
                 around.out.line(format!("{:38} {}", name_of(&path), if seen.is_empty() { "none of the words".to_owned() } else { seen.join(", ") }));
             }
@@ -308,9 +339,12 @@ fn compared(one: &Recording, lines: &[Line]) -> Match {
     let Some((shown, version)) = one.shown.as_ref().and_then(|shown| Some((shown, shown.read_with.as_deref()?))) else { return Match::NotRead };
     let mut not_looked = BTreeSet::new();
     let perhaps = lines.iter().zip(&each).filter(|(_, found)| found.is_empty()).all(|(line, _)| {
-        let (unknown, mut known): (Line, Line) = line.iter().cloned().partition(|word| !shown.looked_for(word));
-        if unknown.contains("to-sell") {
-            known.remove("equipment"); // while that window is open no description stands there, so whoever looks for the one says the other too
+        let (mut unknown, mut known): (Line, Line) = line.iter().cloned().partition(|word| !shown.looked_for(word));
+        let beside = one.waits_beside_to_sell();
+        if known.contains(EQUIPMENT) && !shown.is_said(EQUIPMENT) && (beside || unknown.contains(TO_SELL)) {
+            known.remove(EQUIPMENT);
+            unknown.insert(EQUIPMENT.to_owned());
+            known.extend(beside.then(|| TO_SELL.to_owned())); // it can only be there
         }
         let is = !unknown.is_empty() && (known.is_empty() || !one.together(&known).is_empty());
         not_looked.extend(unknown);
@@ -356,6 +390,10 @@ pub fn find(given: &Given, around: &Around) -> Done {
                 continue;
             }
         };
+        if one.is_cut_outs() {
+            not_read.push(format!("{} (kept as cut-outs, which are not read{})", name_of(&path), needed(&one)));
+            continue;
+        }
         if one.pictures.is_empty() || task.is_some_and(|task| !one.fits(task)) {
             continue;
         }
@@ -388,8 +426,11 @@ pub fn find(given: &Given, around: &Around) -> Done {
 }
 
 fn needed(one: &Recording) -> String {
-    let by = one.entries.first().map(frames::cutting::needed_by).unwrap_or_default();
-    if by.is_empty() { String::new() } else { format!("; needed by {}", by.join(", ")) }
+    match one.entries.first().map(frames::cutting::needed_by) {
+        Some(Err(why)) => format!("; {why}"),
+        Some(Ok(by)) if !by.is_empty() => format!("; needed by {}", by.join(", ")),
+        _ => String::new(),
+    }
 }
 
 fn older(one: &Recording) -> String {

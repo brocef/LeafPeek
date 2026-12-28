@@ -133,12 +133,16 @@ fn list(around: &Around) -> Done {
     for one in &found.found {
         let category = if one.category.is_empty() { "-" } else { &one.category };
         let megabytes = one.bytes as f64 / 1e6;
-        let needed = if one.needed_by.is_empty() { String::new() } else { format!("  (needed by {})", one.needed_by.join(", ")) };
+        let needed = match &one.needed_by {
+            Ok(by) if by.is_empty() => String::new(),
+            Ok(by) => format!("  (needed by {})", by.join(", ")),
+            Err(why) => format!("  ({why})"),
+        };
         around.out.line(format!("{category:14} {:38} {:6.0} s {:5} frames {megabytes:6.0} MB  {}{needed}", one.name, one.seconds, one.frames, one.notes));
     }
     // Python stops at the first of these
     found.odd.iter().for_each(|(name, why)| around.errors.line(format!("{name} is left out, since it holds something that no LeafPeek writes: {why}")));
-    Ok(i32::from(!found.odd.is_empty()))
+    Ok(i32::from(!found.odd.is_empty() || found.found.iter().any(|one| one.needed_by.is_err())))
 }
 
 pub fn run(given: &Given, around: &Around) -> Done {
@@ -164,12 +168,28 @@ pub fn run(given: &Given, around: &Around) -> Done {
         }
         _ => {
             let needed_by = given.text("needed_by");
-            if given.text("category").is_none() && (needed_by.is_none() || notes.is_some()) {
-                around.errors.line("error: --category is required, except with --needed-by alone");
+            let not_needed = given.is("not_needed");
+            let wrongly = if given.text("category").is_none() && ((needed_by.is_none() && !not_needed) || notes.is_some()) {
+                Some("--category is required, except with --needed-by or --not-needed alone")
+            } else if needed_by.is_some_and(|by| by.trim().is_empty()) {
+                Some("--needed-by must name a work item or a test; --not-needed says that nothing rests on the recording any more")
+            } else if needed_by.is_some() && not_needed {
+                Some("give either --needed-by or --not-needed")
+            } else {
+                None
+            };
+            if let Some(why) = wrongly {
+                around.errors.line(format!("error: {why}"));
                 return Ok(2);
             }
             let described = given.text("category").map_or(Ok(()), |category| cutting::describe(files, &path, category, notes));
-            described.and_then(|()| needed_by.map_or(Ok(()), |by| cutting::needed(files, &path, by)))
+            let removed = || {
+                let removed = cutting::not_needed(files, &path)?;
+                let what = if removed.is_empty() { "nothing rested on it".to_owned() } else { format!("no longer needed by {}", removed.join(", ")) };
+                around.out.line(format!("{}: {what}", given.text("name").unwrap_or_default()));
+                Ok(())
+            };
+            described.and_then(|()| needed_by.map_or(Ok(()), |by| cutting::needed(files, &path, by))).and_then(|()| if not_needed { removed() } else { Ok(()) })
         }
     };
     done.map_or_else(|problem| wrong(problem, around), |()| Ok(0))

@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{BuildHasher, RandomState};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use files::{Files, Hold, as_text};
 use types::{Json, Object};
@@ -240,42 +241,94 @@ pub fn cut(files: &dyn Files, source: &Path, target: &Path, (start, end): (f64, 
 /// What rests on a recording, in its `about.json`: references of work items, and paths of tests.
 const NEEDED_BY: &str = "needed_by";
 
-/// What rests on the recording with this header.
-pub fn needed_by(header: &Json) -> Vec<String> {
-    header.get(NEEDED_BY).and_then(Json::list).unwrap_or_default().iter().filter_map(Json::text).map(str::to_owned).collect()
+/// What rests on the recording with this header. The error says that nobody can tell: such a recording is kept.
+pub fn needed_by(header: &Json) -> Result<Vec<String>, Problem> {
+    let Some(all) = header.get(NEEDED_BY) else { return Ok(Vec::new()) };
+    let all = all.list().and_then(|all| all.iter().map(|one| one.text().map(str::to_owned)).collect());
+    all.ok_or_else(|| Problem::Recording(format!("{NEEDED_BY} in its {ABOUT_FILE} is damaged; mend it by hand, and keep the recording until then")))
 }
 
-/// Notes that something rests on a recording, so that it is not deleted; with an empty text, that nothing does any more.
+/// Notes that something rests on a recording, so that it is not deleted.
 pub fn needed(files: &dyn Files, path: &Path, by: &str) -> Result<(), Problem> {
-    change_about(files, path, |about| {
-        let mut all = needed_by(&Json::from(about.clone()));
-        if by.is_empty() {
-            all.clear();
-        } else if !all.iter().any(|one| one == by) {
+    change_about(files, path, |header, about| {
+        let mut all = needed_by(header)?;
+        if !all.iter().any(|one| one == by) {
             all.push(by.to_owned());
         }
         about.set(NEEDED_BY, Json::List(all.into_iter().map(Json::from).collect()));
+        Ok(())
+    })
+}
+
+/// Notes that nothing rests on a recording any more, and gives what did.
+pub fn not_needed(files: &dyn Files, path: &Path) -> Result<Vec<String>, Problem> {
+    change_about(files, path, |header, about| {
+        let all = needed_by(header)?;
+        about.remove(NEEDED_BY);
+        Ok(all)
     })
 }
 
 /// Changes what a recording is for. The recording itself is not touched, since it may still be being written.
 pub fn describe(files: &dyn Files, path: &Path, category: &str, notes: Option<&str>) -> Result<(), Problem> {
-    change_about(files, path, |about| {
+    change_about(files, path, |header, about| {
+        needed_by(header)?; // else somebody would take the recording for sorted
         about.set("category", category);
         if let Some(notes) = notes {
             about.set("notes", notes);
         }
+        Ok(())
     })
 }
 
-/// Changes what was said about a recording later, and leaves the rest of it as it is.
-pub(crate) fn change_about(files: &dyn Files, path: &Path, change: impl FnOnce(&mut Object)) -> Result<(), Problem> {
-    read_entries(files, path).next().transpose()?.ok_or_else(|| Problem::Fault("the recording is empty".to_owned()))?;
-    let mut about = read_about(files, path)?;
-    change(&mut about);
-    let (new, old) = (path.join(format!("{ABOUT_FILE}.new")), path.join(ABOUT_FILE));
-    files.write(&new, Json::from(about).written_in_letters().as_bytes()).map_err(Problem::with(&new))?;
-    files.replace(&new, &old).map_err(Problem::with(&new))
+/// How long a program waits for another one that changes what is said about a recording, which takes a moment, and how often it looks.
+const WAITS: (Duration, Duration) = (Duration::from_secs(10), Duration::from_millis(10));
+
+/// Holds the file that whoever changes an `about.json` in this folder holds meanwhile. The file stays for ever: were it deleted, two programs could each hold one
+/// of that name. None on a disk that cannot hold files.
+fn hold_abouts(files: &dyn Files, folder: &Path) -> Result<Option<Hold>, Problem> {
+    let (lock, begun) = (folder.join(".about.lock"), Instant::now());
+    loop {
+        let mut held = files.hold(&lock, false);
+        if held.as_ref().is_err_and(|why| files::meant(why) == ErrorKind::NotFound) {
+            held = files.hold(&lock, true);
+        }
+        match held {
+            Ok(held) => return Ok(Some(held)),
+            Err(why) if files::knows_no_locks(&why) => return Ok(None),
+            // Another program holds it, or made it at this very moment
+            Err(why) if why.kind() == ErrorKind::WouldBlock || files::meant(&why) == ErrorKind::AlreadyExists => {
+                if begun.elapsed() >= WAITS.0 {
+                    return Err(Problem::Recording("another program has been changing what is said about the recordings for too long; nothing was changed".to_owned()));
+                }
+                std::thread::sleep(WAITS.1);
+            }
+            Err(why) => return Err(Problem::File(lock, why)),
+        }
+    }
+}
+
+/// Changes what was said about a recording later, and leaves the rest of it as it is. `change` gets the header with all that was said by then, and the
+/// contents of `about.json`; nothing is written when it fails. No other LeafPeek changes the file meanwhile.
+pub(crate) fn change_about<T>(files: &dyn Files, path: &Path, change: impl FnOnce(&Json, &mut Object) -> Result<T, Problem>) -> Result<T, Problem> {
+    let header = || read_entries(files, path).next().transpose()?.ok_or_else(|| Problem::Fault("the recording is empty".to_owned()));
+    header()?; // no file is made beside what is no recording
+    let held = hold_abouts(files, path.parent().unwrap_or(path))?;
+    let (header, mut about) = (header()?, read_about(files, path)?);
+    let changed = change(&header, &mut about)?;
+    // What a program left half written that broke off: nobody else is at work now
+    let is_left = |file: &PathBuf| name_of(file).strip_prefix(ABOUT_FILE).is_some_and(|rest| rest.ends_with(".new"));
+    for left in files.list(path).unwrap_or_default().iter().filter(|file| held.is_some() && is_left(file)) {
+        _ = files.remove(left);
+    }
+    let (new, old) = (path.join(format!("{ABOUT_FILE}-{:016x}.new", RandomState::new().hash_one(path))), path.join(ABOUT_FILE));
+    let written = files.write(&new, Json::from(about).written_in_letters().as_bytes()).and_then(|()| files.sync(&new)).and_then(|()| files.replace(&new, &old));
+    written.map_err(|why| {
+        _ = files.remove(&new);
+        Problem::File(new.clone(), why)
+    })?;
+    files.sync_folder(path).map_err(Problem::with(path))?;
+    Ok(changed)
 }
 
 /// One recording in a list of them. Python has a tuple.
@@ -288,8 +341,8 @@ pub struct Listed {
     /// The bytes that deleting it alone would free.
     pub bytes: u64,
     pub notes: String,
-    /// What rests on it.
-    pub needed_by: Vec<String>,
+    /// What rests on it, or why nobody can tell.
+    pub needed_by: Result<Vec<String>, String>,
 }
 
 /// The recordings of a folder.
@@ -311,6 +364,10 @@ pub fn listing(files: &dyn Files, recordings: &Path) -> Result<Listing, Problem>
         }
         match listed(files, &path, &name) {
             Ok(one) => all.found.extend(one),
+            // It is a recording, and somebody may have said that it is needed
+            Err(Problem::Recording(_)) if files.is_file(&path.join(ENTRIES_FILE)) && read_about(files, &path).is_err() => {
+                all.odd.push((name, format!("its {ABOUT_FILE} cannot be read; keep it until that is mended")));
+            }
             Err(Problem::Recording(_) | Problem::Value(_)) => {}
             Err(Problem::Fault(why)) => all.odd.push((name, why)),
             Err(why) => return Err(why),
@@ -330,7 +387,15 @@ fn listed(files: &dyn Files, path: &Path, name: &str) -> Result<Option<Listed>, 
         frames += usize::from(text(entry, "type")? == "frame");
     }
     let seconds = body.last().map_or(Ok(0.0), |last| number(last, "t"))?;
-    Ok(Some(Listed { category: said("category")?, name: name.to_owned(), seconds, frames, bytes: alone(files, path), notes: said("notes")?, needed_by: needed_by(header) }))
+    Ok(Some(Listed {
+        category: said("category")?,
+        name: name.to_owned(),
+        seconds,
+        frames,
+        bytes: alone(files, path),
+        notes: said("notes")?,
+        needed_by: needed_by(header).map_err(|why| why.to_string()),
+    }))
 }
 
 /// The bytes of the files at any depth in the folder that have no other name. What cannot be looked at counts nothing.

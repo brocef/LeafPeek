@@ -8,7 +8,7 @@ use types::{Json, Object};
 
 use crate::json_book::told_here;
 
-/// Words that Rust is to answer otherwise since Python's last version: `leafpeek recording` has gained `shows`, `find` and `describe --needed-by`, without which
+/// Words that Rust is to answer otherwise since Python's last version: `leafpeek recording` has gained `shows`, `find` `describe --needed-by` and `--not-needed`, without which
 /// `--category` is no longer required while the words are taken apart. `leafpeek/tests/showing.rs` tests what they do.
 const GROWN: [&[&str]; 8] = [
     &["-h"],

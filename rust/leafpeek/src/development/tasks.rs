@@ -72,7 +72,7 @@ pub type Line = BTreeSet<String>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Answers {
     Yes,
-    /// When it also shows this word.
+    /// When this word is in the same picture too.
     With(String),
     No,
 }
@@ -91,15 +91,18 @@ impl Task {
         if self.id == other.id || other.besides.is_some() || other.shows.is_empty() || !same_place || !is_enough {
             return Answers::No;
         }
-        let missing = other.shows.iter().filter(|line| !self.shows.iter().any(|own| own.is_superset(line)));
-        // For each line that is not there, the words of which any one would do. A line that shares nothing with this task is another matter
-        let mut would_do = missing.map(|line| {
-            let near = self.shows.iter().filter(|own| !own.is_disjoint(line));
-            near.map(|own| line.difference(own).collect::<Vec<_>>()).filter_map(|lacks| if let [word] = lacks[..] { Some(word.clone()) } else { None }).collect::<Line>()
-        });
-        let Some(first) = would_do.next() else { return Answers::Yes };
-        let one = would_do.fold(first, |found, line| &found & &line).pop_first();
-        one.map_or(Answers::No, Answers::With)
+        // It is promised only where it holds whichever of its lines a picture shows: each line of this task has all that each line of the other one asks for, but
+        // for one word at most, the same everywhere. A line that shares nothing with this task is another matter
+        let mut pairs = self.shows.iter().flat_map(|own| other.shows.iter().map(move |line| (own, line)));
+        if self.shows.is_empty() || pairs.clone().any(|(own, line)| own.is_disjoint(line)) {
+            return Answers::No;
+        }
+        let lacks: Line = pairs.by_ref().flat_map(|(own, line)| line.difference(own).cloned()).collect();
+        match lacks.len() {
+            0 => Answers::Yes,
+            1 => lacks.into_iter().next().map_or(Answers::No, Answers::With),
+            _ => Answers::No,
+        }
     }
 }
 
@@ -259,13 +262,40 @@ pub fn steps(text: &str) -> Vec<String> {
 mod tests {
     use super::*;
 
+    /// The tasks of a folder, each of which must load and say what it needs to see. A folder without one is told, since a test over it checks nothing.
+    fn sound(files: &dyn Files, folder: &Path) -> Result<Vec<Task>, String> {
+        words(files, folder)?; // it is the right folder
+        let (tasks, mut problems) = read_all(files, folder);
+        let says_nothing = tasks.iter().filter(|task| task.shows.is_empty() && task.besides.is_none());
+        problems.extend(says_nothing.map(|task| format!("{} needs shows, besides or both (docs/recordings.md)", task.id)));
+        if !problems.is_empty() {
+            return Err(problems.join("\n"));
+        }
+        if tasks.is_empty() {
+            println!("There is no open task in {}, so none was checked.", folder.display());
+        }
+        Ok(tasks)
+    }
+
     #[test]
-    fn each_task_of_the_repository_loads_and_names_a_work_item_that_exists() {
+    fn the_check_of_the_repository_s_tasks_fails_for_a_file_that_does_not_load() {
+        let (files, folder) = (files::Memory::new(|| 0.0), Path::new("/tasks"));
+        files.make_folders(folder).unwrap();
+        assert!(sound(&files, folder).unwrap_err().starts_with("words.txt cannot be read"), "a wrong folder");
+        files.write(&folder.join("words.txt"), WORDS_FILE).unwrap();
+        assert_eq!(sound(&files, folder), Ok(Vec::new()));
+        let text = "title: A\nwork: leafpeek.work/x\nkind: capture\ninstructions: Do it.\n";
+        files.write(&folder.join("a.yaml"), text.as_bytes()).unwrap();
+        assert_eq!(sound(&files, folder).unwrap_err(), "a needs shows, besides or both (docs/recordings.md)");
+        files.write(&folder.join("a.yaml"), format!("{text}shows: [moon]\n").as_bytes()).unwrap();
+        assert_eq!(sound(&files, folder).unwrap_err(), "tasks/a.yaml: moon in shows is not a word of words.txt");
+    }
+
+    #[test]
+    fn each_task_of_the_repository_is_sound_and_names_a_work_item_that_exists() {
         let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let files = files::Disk;
-        let (tasks, problems) = read_all(&files, &top.join("tasks"));
-        assert_eq!(problems, Vec::<String>::new());
-        for task in tasks {
+        for task in sound(&files, &top.join("tasks")).unwrap() {
             let text = String::from_utf8(files.read(&top.join("tasks").join(task.id + ".yaml")).unwrap()).unwrap();
             let work = text.lines().find_map(|line| line.strip_prefix("work: leafpeek.work/")).unwrap();
             assert!(top.join("docs/work").join(work.trim()).join("tcw-work-item.yaml").is_file(), "there is no work item {work}");
@@ -283,14 +313,6 @@ mod tests {
         files.write(&folder.join(format!("{id}.yaml")), text.as_bytes()).unwrap();
         let (mut tasks, mut problems) = read_all(&files, folder);
         tasks.pop().ok_or_else(|| problems.pop().unwrap())
-    }
-
-    #[test]
-    fn each_task_of_the_repository_says_what_it_needs_to_see() {
-        let (tasks, _) = read_all(&files::Disk, &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tasks"));
-        for task in tasks {
-            assert!(!task.shows.is_empty() || task.besides.is_some(), "{} needs shows, besides or both (docs/recordings.md)", task.id);
-        }
     }
 
     #[test]
@@ -318,6 +340,7 @@ mod tests {
             ("kind: capture\nshows: [own-shop to-sell equipment]", with("equipment")),
             ("kind: capture\nshows: [own-shop equipment, to-sell equipment]", with("equipment")),
             ("kind: capture\nshows: [own-shop equipment, to-sell inventory]", Answers::No),
+            ("kind: capture\nshows: [own-shop, inventory]", Answers::No),
             ("kind: capture\nshows: [own-shop equipment description]", Answers::No),
             ("kind: capture\nshows: [inventory]", Answers::No),
             ("kind: capture\nshows: [own-shop]\nbesides: a Pass in it", Answers::No),
@@ -328,6 +351,15 @@ mod tests {
             assert_eq!(any.answers(&task("other", other)), answer, "{other}");
         }
         assert_eq!(any.answers(&any), Answers::No);
+        // With several lines it is promised only where each of them has what the other task asks for
+        let two = |lines: &str| task("two", &format!("kind: recording\nshows: [{lines}]"));
+        for (lines, answer) in
+            [("own-shop to-sell, inventory", Answers::No), ("own-shop to-sell, own-shop bundles", Answers::Yes), ("own-shop to-sell, to-sell bundles", with("own-shop"))]
+        {
+            let other = task("other", "kind: capture\nshows: [own-shop]");
+            let other = if answer == with("own-shop") { task("other", "kind: capture\nshows: [own-shop to-sell]") } else { other };
+            assert_eq!(two(lines).answers(&other), answer, "{lines}");
+        }
         let capture = task("one", "kind: capture\nplatform: mac\nshows: [own-shop to-sell]\nbesides: more");
         assert_eq!(capture.answers(&any), Answers::No, "a capture for a recording");
         assert_eq!(capture.answers(&task("other", "kind: capture\nplatform: mac\nshows: [own-shop]")), Answers::Yes);

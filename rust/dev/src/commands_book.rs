@@ -199,6 +199,9 @@ type Below = BTreeMap<String, Option<Vec<u8>>>;
 fn state(folder: &Path, below: &Path, found: &mut Below) -> Result<(), String> {
     for entry in std::fs::read_dir(below).map_err(|error| said(&error))? {
         let path = entry.map_err(|error| said(&error))?.path();
+        if path.ends_with(".about.lock") {
+            continue; // held while an about.json is changed; Python had no such file
+        }
         let name = path.strip_prefix(folder).unwrap_or(&path).to_string_lossy().replace('\\', "/");
         if path.is_dir() {
             found.insert(name, None);

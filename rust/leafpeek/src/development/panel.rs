@@ -182,9 +182,17 @@ impl Panel {
 
     /// Reads the task files. The panel stays on its task while that is there, and else goes to the first that is not finished.
     fn read_tasks(&mut self) {
-        let shown = self.task().map(|task| task.id.clone());
+        let before = self.task().cloned();
+        let shown = before.as_ref().map(|task| task.id.clone());
         self.missing = !self.files.is_folder(&self.folder);
         let (every, problems) = if self.missing { Default::default() } else { read_all(&*self.files, &self.folder) };
+        let mut every = every;
+        // Its file may be half written, or the list of words away for a moment. A press must not collect for another task than the one that was shown
+        let kept = before.filter(|task| !every.iter().any(|one| one.id == task.id) && self.files.is_file(&self.folder.join(format!("{}.yaml", task.id))));
+        if let Some(task) = kept {
+            let at = every.partition_point(|one| one.id < task.id);
+            every.insert(at, task);
+        }
         let (mut tasks, others): (Vec<_>, Vec<_>) = every.into_iter().partition(|task| self.from.is_none() || task.platform.is_none() || task.platform == self.from);
         let hidden = Computer::BOTH.map(|computer| (computer, others.iter().filter(|task| task.platform == Some(computer)).count()));
         // The one that does for most of the others comes first; those that do for equally many stay in the order of their names
@@ -213,11 +221,11 @@ impl Panel {
         let by = |wanted: fn(&Answers) -> bool| self.tasks.iter().filter(|_| open(task)).map(|other| (other, other.answers(task))).find(|(_, answer)| wanted(answer));
         let first = by(|answer| *answer == Answers::Yes).or_else(|| by(|answer| matches!(answer, Answers::With(_))));
         let answered = first.map(|(other, answer)| {
-            let only = if let Answers::With(word) = answer { format!(", if it shows {}", words(&word)) } else { String::new() };
+            let only = if let Answers::With(word) = answer { format!(", if {} is in the same picture", words(&word)) } else { String::new() };
             format!("A result of \"{}\" answers this too{only}", other.title)
         });
         let more = self.tasks.iter().filter(|other| open(other)).filter_map(|other| match task.answers(other) {
-            Answers::With(word) => Some(format!("With {} it answers \"{}\" too", words(&word), other.title)),
+            Answers::With(word) => Some(format!("With {} in the same picture it answers \"{}\" too", words(&word), other.title)),
             _ => None,
         });
         answered.into_iter().chain(more).map(said).collect()
@@ -584,9 +592,9 @@ mod tests {
     fn the_task_that_answers_most_comes_first_and_each_says_what_one_result_does() {
         let mut seen = Seen::new(&EXAMPLE, None);
         assert_eq!(seen.titles(), ["Any item put up", "Price window with equipment", "Items in your shop"]); // the second answers the third too
-        assert_eq!(seen.about_others("z-any"), ["With equipment it answers \"Price window with equipment\" too"]);
+        assert_eq!(seen.about_others("z-any"), ["With equipment in the same picture it answers \"Price window with equipment\" too"]);
         assert_eq!(seen.about_others("b-items"), ["A result of \"Any item put up\" answers this too"]);
-        assert_eq!(seen.about_others("c-price"), ["A result of \"Any item put up\" answers this too, if it shows equipment"]);
+        assert_eq!(seen.about_others("c-price"), ["A result of \"Any item put up\" answers this too, if equipment is in the same picture"]);
     }
 
     #[test]
@@ -636,6 +644,46 @@ mod tests {
         seen.files.remove(Path::new("/tasks/a-new.yaml")).unwrap();
         seen.panel.tick(1.0);
         assert_eq!(seen.titles(), ["Any item put up"]);
+    }
+
+    #[test]
+    fn the_panel_stays_on_its_task_while_its_file_does_not_load() {
+        let mut seen = Seen::new(&EXAMPLE, None);
+        seen.panel.tick(100.0);
+        seen.panel.act(Action::Next);
+        let (id, words) = ("c-price", seen.files.read(Path::new("/tasks/words.txt")).unwrap());
+        let whole = seen.files.read(Path::new("/tasks/c-price.yaml")).unwrap();
+        // Half written
+        put(&seen.files, id, "title: Pri");
+        seen.panel.tick(110.0);
+        assert_eq!((seen.panel.task().unwrap().id.as_str(), seen.panel.tasks.len()), (id, 3));
+        assert!(seen.texts().iter().any(|text| text.starts_with("tasks/c-price.yaml: ")), "what is wrong is told");
+        seen.panel.act(Action::Capture);
+        assert!(seen.panel.asked().pop().unwrap().get("task").and_then(Json::text) == Some(id));
+        seen.panel.capturing.clear();
+        // Then the list of words is away: no other task loads, and this one stays
+        seen.files.write(Path::new("/tasks/c-price.yaml"), &whole).unwrap();
+        seen.files.remove(Path::new("/tasks/words.txt")).unwrap();
+        seen.panel.tick(120.0);
+        assert_eq!((seen.panel.task().unwrap().id.as_str(), seen.panel.tasks.len()), (id, 1));
+        seen.files.write(Path::new("/tasks/words.txt"), &words).unwrap();
+        seen.panel.tick(130.0);
+        assert_eq!((seen.panel.task().unwrap().id.as_str(), seen.panel.tasks.len()), (id, 3));
+    }
+
+    #[test]
+    fn nothing_changes_while_the_answer_to_a_capture_is_awaited() {
+        let mut seen = Seen::new(&EXAMPLE, None);
+        seen.panel.tick(100.0);
+        seen.panel.act(Action::Next);
+        seen.panel.act(Action::Capture);
+        assert_eq!(seen.panel.capturing.len(), 1);
+        seen.files.remove(Path::new("/tasks/b-items.yaml")).unwrap();
+        seen.panel.tick(115.0);
+        assert_eq!(seen.titles().len(), 3);
+        seen.panel.capturing.clear();
+        seen.panel.tick(116.0);
+        assert_eq!(seen.titles().len(), 2);
     }
 
     #[test]

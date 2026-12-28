@@ -3694,7 +3694,8 @@ besides its picture, and every other recording are never deleted (`rust/frames/s
 A recording's `about.json`, which holds what is said about it later, has two more fields (decided 2026-12-28). `shows` says which pictures show which of the things in `tasks/words.txt`: for each word
 that was looked for, ranges of the pictures' numbers, none when it was not seen. LeafPeek's own words and those of whoever looked stand apart, with the version of LeafPeek that read them. Several
 words count together only where one picture has them all. A cut part keeps the field, since its pictures keep their names. `needed_by` lists the work items and tests that rest on the recording, which
-is then not deleted; a cut part begins without it. A capture without a category gets neither from reading it, since a further file would take it out of the limit above.
+is then not deleted; a cut part begins without it. Whoever changes an `about.json` holds `.about.lock` in the folder of the recordings meanwhile, a file that stays there. A recording whose
+`about.json` or `needed_by` cannot be read is named in the lists, and counts as needed. A capture without a category gets neither from reading it, since a further file would take it out of the limit above.
 What the Development plugin collects for a collection task (12.5) is a recording in this format in `tasks/<task>/` in the
 data folder, named `<task>-<n>` (`n` one more than the larger of the highest already there and the highest ever given, which is kept in
 `tasks/<task>/.last` before each result is started, so a number is never used again), with the

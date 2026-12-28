@@ -200,7 +200,7 @@ impl Files for Disk {
         keep_out::write(path)?;
         let file = fs::OpenOptions::new().read(true).write(true).create_new(new).open(path)?;
         match file.try_lock() {
-            Ok(()) => Ok(Hold { _file: Some(file) }),
+            Ok(()) => Ok(Hold { _file: Some(file), _memory: None }),
             Err(fs::TryLockError::WouldBlock) => Err(io::ErrorKind::WouldBlock.into()),
             Err(fs::TryLockError::Error(why)) => Err(why),
         }

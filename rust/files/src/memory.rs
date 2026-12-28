@@ -1,13 +1,13 @@
 //! Files in memory, for a page in a browser and for tests.
 
-use std::collections::BTreeMap;
 use std::collections::btree_map::Entry as Place;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use crate::{About, Files, Open};
+use crate::{About, Files, Hold, Open};
 
 /// A file below a folder, as the page that keeps it asks for it.
 #[derive(Debug, Clone, PartialEq)]
@@ -32,6 +32,20 @@ type All = BTreeMap<PathBuf, Entry>;
 pub struct Memory {
     entries: Arc<Mutex<All>>,
     clock: Arc<dyn Fn() -> f64 + Send + Sync>,
+    /// The files that somebody held and let go of.
+    free: Free,
+}
+
+type Free = Arc<Mutex<BTreeSet<PathBuf>>>;
+
+/// Lets go of a file that was held in memory, when it is dropped.
+#[derive(Debug)]
+pub(crate) struct LetGo(Free, PathBuf);
+
+impl Drop for LetGo {
+    fn drop(&mut self) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).insert(self.1.clone());
+    }
 }
 
 impl fmt::Debug for Memory {
@@ -101,7 +115,7 @@ fn needs_memory(entries: usize) {
 impl Memory {
     /// The clock gives milliseconds since 1970.
     pub fn new(clock: impl Fn() -> f64 + Send + Sync + 'static) -> Self {
-        Self { entries: Arc::default(), clock: Arc::new(clock) }
+        Self { entries: Arc::default(), clock: Arc::new(clock), free: Arc::default() }
     }
 
     /// Every file below a folder, for `Folder.walk` of `keeping.ts`. Nothing where there is no such folder.
@@ -210,6 +224,19 @@ impl Open for InMemory {
 }
 
 impl Files for Memory {
+    fn hold(&self, path: &Path, new: bool) -> io::Result<Hold> {
+        let mut free = self.free.lock().unwrap_or_else(PoisonError::into_inner);
+        if new {
+            self.write_new_private(path, b"")?;
+        } else if !self.exists(path) {
+            return Err(ErrorKind::NotFound.into());
+        } else if !free.contains(&plain(path)) {
+            return Err(ErrorKind::WouldBlock.into());
+        }
+        free.remove(&plain(path));
+        Ok(Hold { _file: None, _memory: Some(LetGo(self.free.clone(), plain(path))) })
+    }
+
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
         self.look_at(path, |data| {
             let mut copy = Vec::new();

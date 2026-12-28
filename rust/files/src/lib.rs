@@ -59,8 +59,10 @@ pub trait Open: Debug + Send {
 /// A file that this alone holds (`Files::hold`), until this is dropped or the program ends, however it does.
 #[derive(Debug)]
 pub struct Hold {
-    /// The system's lock goes with the open file. None for the files in memory, which end with the program.
+    /// The system's lock goes with the open file. None for the files in memory.
     _file: Option<File>,
+    /// For those in memory: what lets go of it.
+    _memory: Option<memory::LetGo>,
 }
 
 /// Each method does what the call of Python beside it does, and fails as that one does. `said` and `reason` give Python's words for an error, and `meant` its
@@ -111,11 +113,11 @@ pub trait Files: Debug + Send + Sync {
     }
     /// Holds an empty file against everybody else, in this program and in others, so that they can see that its maker is still at work. `new`: makes it, and
     /// it must not be there yet; else it must be there. `WouldBlock` while somebody else holds it; on a disk that cannot do this an error for which
-    /// `knows_no_locks` is true, and a new file is there all the same. In memory whoever made such a file still holds it, since it ends with the program.
+    /// `knows_no_locks` is true, and a new file is there all the same. In memory a file that was made otherwise counts as held by whoever made it.
     fn hold(&self, path: &Path, new: bool) -> io::Result<Hold> {
         if new {
             self.write_new_private(path, b"")?;
-            return Ok(Hold { _file: None });
+            return Ok(Hold { _file: None, _memory: None });
         }
         Err(if self.exists(path) { io::ErrorKind::WouldBlock } else { io::ErrorKind::NotFound }.into())
     }

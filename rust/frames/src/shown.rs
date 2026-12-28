@@ -106,7 +106,16 @@ impl Shown {
 
     /// Whether this very picture shows the word.
     pub fn shows(&self, word: &str, picture: u64) -> bool {
-        [&self.read, &self.added].into_iter().filter_map(|words| words.get(word)).flatten().any(|&(from, to)| (from..=to).contains(&picture))
+        let added = self.added.get(word);
+        if added.is_some_and(Vec::is_empty) {
+            return false; // somebody looked and it is not there, whatever LeafPeek read
+        }
+        [self.read.get(word), added].into_iter().flatten().flatten().any(|&(from, to)| (from..=to).contains(&picture))
+    }
+
+    /// Somebody said of this word where it is, or that it is not there.
+    pub fn is_said(&self, word: &str) -> bool {
+        self.added.contains_key(word)
     }
 
     /// The pictures that each show all the words.
@@ -134,14 +143,23 @@ impl Shown {
         }
     }
 
-    /// Somebody looked, and the words are in no picture. It also takes back what was added before.
+    /// Somebody looked, and the words are in no picture. It takes back what was added before, and counts for more than what LeafPeek reads.
     pub fn not_seen(&mut self, words: &BTreeSet<String>) {
         self.added.extend(words.iter().map(|word| (word.clone(), Ranges::new())));
     }
 
-    pub fn keep(&self, files: &dyn Files, recording: &Path) -> Result<(), Problem> {
-        let with = self.read_with.as_deref().map_or(Json::Null, Json::from);
-        let shows = Object::new().with("read_with", with).with("read", written(&self.read)).with("added", written(&self.added));
-        change_about(files, recording, |about| about.set(SHOWS, shows))
+    /// Changes what is kept with the recording, as it is at this moment: somebody may have added words since the recording was opened. Gives what is kept now.
+    pub fn change(files: &dyn Files, recording: &Path, change: impl FnOnce(&mut Self)) -> Result<Self, Problem> {
+        change_about(files, recording, |header, about| {
+            let mut shown = Self::of(header)?.unwrap_or_default();
+            change(&mut shown);
+            // What a later LeafPeek keeps there too stays
+            let mut shows = header.get(SHOWS).and_then(Json::object).cloned().unwrap_or_default();
+            shows.set("read_with", shown.read_with.as_deref().map_or(Json::Null, Json::from));
+            shows.set("read", written(&shown.read));
+            shows.set("added", written(&shown.added));
+            about.set(SHOWS, shows);
+            Ok(shown)
+        })
     }
 }

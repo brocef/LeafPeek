@@ -111,10 +111,8 @@ fn recording() -> Vec<Argument> {
                 Argument::place("name", Count::One, ""),
                 what_for(false),
                 notes(Value::Missing),
-                Argument {
-                    metavar: Some("REFERENCE"),
-                    ..Argument::option("--needed-by", "needed_by", Kind::Text, "a work item or test that rests on it, one more each time; empty: nothing does")
-                },
+                Argument { metavar: Some("REFERENCE"), ..Argument::option("--needed-by", "needed_by", Kind::Text, "a work item or test that rests on it, one more each time") },
+                Argument::flag("--not-needed", "not_needed", "nothing rests on it any more; what did is printed"),
             ],
         ),
         action(
