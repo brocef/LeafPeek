@@ -4,7 +4,7 @@ Where each test function of this part is covered.
 
 - "Case" means a line of `inventory.jsonl`; `f:` names its function, and the words after it are in the case's name.
 - `functions.jsonl` is the trial's book.
-- "Asked" means that `tools/answers_inventory.py tests <file>` writes down everything the test asks of the inventory's reader, the counts, the bands, the hand's search, the scroll bar and the title, with Python's answers, and Rust gives the same. That file stays outside the repository.
+- "Asked" means that `tools/answers_inventory.py tests <file>` writes down everything the test asks of the inventory's reader, the counts, the bands, the hand's search, the scroll bar and the title, with Python's answers, and Rust gives the same. Of each test at most 200 questions to each function are written down. Where a test puts other tables in the place of LeafPeek's, Python is asked again with its own. That file stays outside the repository.
 - "Unit" means a test in Rust with the name that follows.
 
 ## tests/test_inventory.py
