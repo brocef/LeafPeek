@@ -44,6 +44,7 @@ All commands are for PowerShell.
 
 6. **The overlay.** It was written anew for Windows, so take your time here.
    - Drag a card, fold it, open Settings, move the settings window, hide and show. *You see:* everything stays where you put it, and the texts are sharp and whole.
+   - Drag a card, move the mouse out of the game's window and let go there. *You see:* back over the game, the card no longer follows the mouse.
    - Click beside the buttons, and type in the game while the overlay is there. *You see:* the clicks and the keys reach the game.
    - Put another window over the game, then click into the game again. *You see:* the other window covers the overlay too, and afterwards the overlay is back.
    - Minimize the game and bring it back. *You see:* the overlay goes and comes with it.
@@ -58,7 +59,7 @@ All commands are for PowerShell.
 
 11. **End it in two ways,** each time while the session runs. *You see* after each new start: the session is there, with its numbers.
     - Press Ctrl+C, and start it again with `.\leafpeek run --overlay`.
-    - Close the PowerShell window with its cross. Then open a new one as in step 5, with its first line.
+    - Close the PowerShell window with its cross. Wait 10 seconds, since the old LeafPeek's address can stay taken for a moment. Then open a new one as in step 5, with its first line.
 12. **Record.** With LeafPeek shut down, run `.\leafpeek record trial`. Play for a minute, then press Ctrl+C. *You see:* "stopped." and "saved". `.\leafpeek recording info trial` names about a minute of pictures. The recording shows other players' names: delete it after the trial.
 
 ## With the browser
