@@ -12,8 +12,9 @@
 //! Not compared: the shapes of the Debugger, which may lay over a look what a picture between read less than a second ago, and the line of the settings
 //! with the pace. What a display is shown is held against its rules instead (`wrongly_shown`).
 //!
-//! One thing is let through, since it is so today: a wrong value from between is let go after a second only when the next look is done. While looks find no
-//! window (one comes every 2 seconds) or wait for a picture that does not come (1 second each), it stays for a little more than 2 seconds.
+//! How long a value from between lasts is held here against the second since it was read. `engine/tests/glance.rs` shows that the second counts from the look
+//! before it. One rest is not looked at: while a look waits for a picture that does not come, for 1 second at most, nothing is let go. So a value whose time
+//! ends in that wait can stay for up to about a second more. Views are taken here only once a look has its answer.
 //!
 //! These rows of class C in `pace-rules.md` have no wrong picture of their own here:
 //!
@@ -138,8 +139,8 @@ fn wrongly_shown(alone: &Left, between: &Left) -> Vec<String> {
         assert!(one.iter().map(|(name, _)| name).eq(other.iter().map(|(name, _)| name)));
         let differs = |name: &str| if name == "plugins" { undrawn(one) != undrawn(other) } else { one.get(name) != other.get(name) };
         parts.extend(one.iter().map(|(name, _)| name).filter(|name| differs(name)).map(str::to_owned));
-        // LeafPeek knows of a second that passed once it asks for the next picture
-        let newest = between.answers.iter().filter(|(_, answered)| answered <= at).map(|(asked, _)| *asked).fold(0.0, f64::max);
+        // LeafPeek finds out that a second has passed when it has an answer of the capture. The looks that come late in the story are as after a computer's sleep
+        let newest = between.answers.iter().map(|(_, answered)| *answered).filter(|answered| answered <= at).fold(0.0, f64::max);
         let last_read = between.read.iter().filter(|when| *when <= at).copied().fold(0.0, f64::max);
         // A drawing can come to the view a step late, so only one that stays counts
         let late = newest - last_read >= 1.0 && shapes(one) != shapes(other);
@@ -147,8 +148,12 @@ fn wrongly_shown(alone: &Left, between: &Left) -> Vec<String> {
             found.push(format!("at {at} the shapes differ, {} seconds after the last picture between", at - last_read));
         }
         late_before = late;
+        let state = other.get("reading").and_then(|reading| reading.get("state")).and_then(Json::text);
         let values = |of: &Object| of.get("values").and_then(Json::object).unwrap().clone();
         let (one, shown) = (values(one), values(other));
+        if state == Some("no_picture") && one != shown {
+            found.push(format!("at {at} no picture comes, and the values are not those of the last look"));
+        }
         for (name, value) in shown.iter().filter(|(name, value)| one.get(name) != Some(value)) {
             let own = one.get(name).and_then(|own| own.get("value"));
             let (own, value) = (own.map(Json::written).unwrap_or_default(), value.get("value").unwrap().written());

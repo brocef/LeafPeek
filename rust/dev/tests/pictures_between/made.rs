@@ -6,7 +6,7 @@
 
 use std::backtrace::Backtrace;
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -218,18 +218,11 @@ impl Begins {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Phase {
-    /// The engine has a picture: its next question for the time tells how long taking it lasted, and the one after that how long reading it did.
-    Taken,
-    Read,
-    Next,
-}
-
 struct Inner {
     /// The next one to be asked for.
     next: usize,
-    phase: Phase,
+    /// What the engine's next questions for the time are answered with, in seconds after the last asking. Then it is the time of the next one.
+    clock: VecDeque<f64>,
     /// The time for everybody but the engine.
     now: f64,
     open: bool,
@@ -316,13 +309,8 @@ impl Director {
         }
         if on_thread("leafpeek engine") {
             let last = held.next.checked_sub(1).map_or(0.0, |last| self.asks[last].at);
-            let (time, phase) = match held.phase {
-                Phase::Taken => (last + self.pace.taking, Phase::Read),
-                Phase::Read => (last + self.pace.taking + self.pace.reading, Phase::Next),
-                Phase::Next => (self.asks.get(held.next).map_or(last + LOOKS, |ask| ask.at), Phase::Next),
-            };
-            held.phase = phase;
-            return time;
+            let coming = self.asks.get(held.next).map_or(last + LOOKS, |ask| ask.at);
+            return held.clock.pop_front().map_or(coming, |after| last + after);
         }
         if on_thread("leafpeek host") && !held.open {
             drop(held);
@@ -494,7 +482,16 @@ impl Director {
             return None;
         }
         held.next += 1;
-        held.phase = Phase::Next;
+        let (waited, read) = (ask.answered - ask.at, self.pace.taking + self.pace.reading);
+        held.clock = match (&ask.what, look) {
+            // When it was there, when it was read, and the same before the next one is waited for
+            (What::Shows(_), true) => vec![self.pace.taking, read, read],
+            (_, true) => vec![waited],
+            // One like the picture before is not read; `peek` adds the time that reading another takes
+            (What::Shows(_) | What::Same, false) => vec![self.pace.taking],
+            (_, false) => Vec::new(),
+        }
+        .into();
         if look {
             (held.looks, held.stepped) = (held.looks + 1, false);
         } else {
@@ -547,7 +544,7 @@ impl FrameSource for Game {
         match ask.as_ref().map(|ask| (&ask.what, ask.at)) {
             Some((What::Shows(scene), at)) => {
                 self.0.change(|inner| {
-                    (inner.phase, inner.given) = (Phase::Taken, Some(scene.clone()));
+                    inner.given = Some(scene.clone());
                     inner.left.pictures += 1;
                 });
                 Ok(frame(scene, at))
@@ -565,7 +562,8 @@ impl FrameSource for Game {
                 self.0.change(|inner| {
                     // One like the picture before is not read again
                     if inner.given.replace(scene.clone()).as_ref() != Some(scene) {
-                        (inner.phase, inner.showing) = (Phase::Taken, true);
+                        inner.showing = true;
+                        inner.clock.push_back(self.0.pace.taking + self.0.pace.reading);
                         inner.left.read.push(ask.at);
                     }
                 });
@@ -901,7 +899,7 @@ pub fn run(looks: &[Look], pace: Pace, words: &[&str]) -> Left {
     let asked: &'static AtomicBool = Box::leak(Box::new(AtomicBool::new(false)));
     let inner = Inner {
         next: 0,
-        phase: Phase::Next,
+        clock: VecDeque::new(),
         now: 999.0,
         open: false,
         host_waits: None,
