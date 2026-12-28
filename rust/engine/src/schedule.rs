@@ -6,8 +6,8 @@ use std::collections::VecDeque;
 pub const LOOKS: f64 = 5.0;
 /// Seconds from one asking to the next picture between, at least: a screen seldom shows more pictures.
 const APART: f64 = 1.0 / 60.0;
-/// Seconds that must be left before the next look when a picture between has been taken and read. The system is not waited for in them either, so that a
-/// picture which came at the last moment can still be copied.
+/// Seconds kept free before the next look, at least, beside those for reading. The system is not waited for in them, so that a picture which came at the
+/// last moment can still be copied. Where copying takes longer, as a large window's on a Mac, it is as long as that.
 const RESERVE: f64 = 0.01;
 /// One that has to come sooner than its place is asked for so many seconds sooner still, since a wait may last a little longer than it should.
 const WAKING: f64 = 0.002;
@@ -36,7 +36,10 @@ pub struct Schedule {
     gap: Option<Gap>,
     /// So many looks have to come before there are pictures between again.
     alone: usize,
-    taking: Slowest,
+    /// How long the system takes to answer.
+    answering: Slowest,
+    /// How long copying the picture, cutting it and comparing it take after that. A look tells it too, so it is known before the first picture between.
+    copying: Slowest,
     reading: Slowest,
     /// When a picture was last asked for.
     asked: f64,
@@ -86,9 +89,9 @@ impl Schedule {
         self.rate < 0.0 || self.rate > LOOKS
     }
 
-    /// A look was asked for at `asked` and its picture is there `now`, to be read. The next look is due at `due`.
-    pub fn looked(&mut self, asked: f64, now: f64, due: f64) {
-        self.taking.note(now - asked);
+    /// A look was asked for at `asked`, the system had its picture at `answered`, and it is there `now`, to be read. The next look is due at `due`.
+    pub fn looked(&mut self, asked: f64, answered: f64, now: f64, due: f64) {
+        self.took(asked, answered, now);
         (self.asked, self.handed, self.gap) = (asked, Some(now), None);
         self.alone = self.alone.saturating_sub(1);
         if !self.has_between() || self.alone > 0 {
@@ -121,13 +124,25 @@ impl Schedule {
         (self.gap, self.alone) = (None, LOOKS_ALONE);
     }
 
-    /// How long before a look a picture between must be asked for.
+    /// A picture that the system had before it was asked for, as Windows may, took nothing but copying.
+    fn took(&mut self, asked: f64, answered: f64, now: f64) {
+        let answered = answered.max(asked).min(now);
+        self.answering.note(answered - asked);
+        self.copying.note(now - answered);
+    }
+
+    /// How long before a look the system is waited for at most: what comes then can still be copied, and be read if it was copied in no time.
+    fn kept_free(&self) -> f64 {
+        self.reading.get() + self.copying.get().max(RESERVE)
+    }
+
+    /// How long before a look a picture between must be asked for, at the latest.
     fn needed(&self) -> f64 {
-        self.taking.get() + self.reading.get() + RESERVE
+        self.answering.get() + self.kept_free()
     }
 
     /// When to ask for the next picture between; None when none fits any more before the next look. They lie evenly between the looks, but one that would
-    /// not fit at its place comes sooner, and one whose place has passed comes at once.
+    /// hardly fit at its place comes sooner, and one whose place has passed comes at once.
     pub fn next(&self, now: f64) -> Option<f64> {
         let gap = self.gap?;
         let place = match gap.most {
@@ -136,14 +151,15 @@ impl Schedule {
             Some(_) => return None,
         };
         let needed = self.needed();
-        let at = place.min(gap.due - needed - WAKING).max(now).max(self.asked + APART).max(self.rested);
+        // Sooner by the copying too, where there is room: then one that the system gives a little later than the others is still in time
+        let at = place.min(gap.due - needed - self.copying.get() - WAKING).max(now).max(self.asked + APART).max(self.rested);
         (at + needed <= gap.due + SAME).then_some(at)
     }
 
     /// Asks for it now: the moment until which the system may be waited for, so that the picture can be copied and read before the look. None when the wait
     /// before it lasted too long.
     pub fn ask(&mut self, now: f64) -> Option<f64> {
-        let (needed, reading) = (self.needed(), self.reading.get());
+        let (needed, kept_free) = (self.needed(), self.kept_free());
         let gap = self.gap.as_mut()?;
         if now + needed > gap.due + SAME {
             self.gap = None;
@@ -151,13 +167,13 @@ impl Schedule {
         }
         gap.asked += 1;
         self.asked = now;
-        Some(gap.due - reading - RESERVE)
+        Some(gap.due - kept_free)
     }
 
-    /// The picture asked for last is there, a new one. Whether it can still be read before the look, for which it is then handed over; if not, there is none
-    /// until that look.
-    pub fn came(&mut self, now: f64) -> bool {
-        self.taking.note(now - self.asked);
+    /// The picture asked for last is there, a new one, which the system had at `answered`. Whether it can still be read before the look, for which it is then
+    /// handed over; if not, there is none until that look.
+    pub fn came(&mut self, answered: f64, now: f64) -> bool {
+        self.took(self.asked, answered, now);
         let Some(gap) = self.gap else { return false };
         if now > gap.due + SAME {
             self.too_late();
@@ -175,7 +191,19 @@ impl Schedule {
 
 #[cfg(test)]
 mod tests {
-    use super::between_looks;
+    use super::{RESERVE, Schedule, between_looks};
+
+    #[test]
+    fn a_picture_that_the_system_had_before_it_was_asked_for_took_only_its_copying() {
+        let mut schedule = Schedule::default();
+        schedule.set_rate(10.0);
+        schedule.looked(1.0, 0.2, 1.003, 1.2); // as on Windows, where nothing had changed for 0.8 seconds
+        schedule.back(1.007);
+        assert!(schedule.next(1.007).is_some_and(|at| (at - 1.1).abs() < 1e-9));
+        assert!(schedule.ask(1.1).is_some_and(|until| (until - (1.2 - 0.004 - RESERVE)).abs() < 1e-9));
+        assert!(schedule.came(0.9, 1.103));
+        assert!((schedule.copying.get() - 0.003).abs() < 1e-9 && schedule.answering.get() == 0.0);
+    }
 
     #[test]
     fn looks_are_never_closer_than_at_five_a_second() {

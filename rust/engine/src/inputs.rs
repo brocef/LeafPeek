@@ -211,7 +211,7 @@ impl FrameInput for LocalCapture {
             Ok(frame) => {
                 let mut pace = locked(&self.pace);
                 let due = pace.looked.map_or(started, |(looked, wait)| looked + wait);
-                pace.schedule.looked(started, self.now(), due);
+                pace.schedule.looked(started, frame.time(), self.now(), due);
                 pace.given = pace.schedule.has_between().then(|| frame.pixels().clone());
                 Look::Picture(Picture { window: frame.window().clone(), pixels: frame.pixels().clone(), again: false, parts: None, surface: None })
             }
@@ -254,7 +254,7 @@ impl FrameInput for LocalCapture {
             };
             let now = self.now();
             let mut pace = locked(&self.pace);
-            if !pace.schedule.came(now) {
+            if !pace.schedule.came(frame.time(), now) {
                 return None;
             }
             pace.given = Some(frame.pixels().clone());

@@ -57,7 +57,7 @@ What the others build against. Nothing uses it yet.
 
 ### 3. The schedule, and Windows
 
-- `rust/engine/src/schedule.rs`: when a look is due and when a picture between fits, on any clock. "Fits" counts taking and reading, with the reserve. After one that ran out of its time there is none for 5 looks.
+- `rust/engine/src/schedule.rs`: when a look is due and when a picture between fits, on any clock. "Fits" counts the system's answer and reading, with the reserve, which goes by how long copying took. After one that ran out of its time there is none for 5 looks.
 - `rust/engine/src/inputs.rs`, `LocalCapture`: uses it above 5.
 - `rust/windows/src/grab.rs`: `peek`, from the capture that runs.
 

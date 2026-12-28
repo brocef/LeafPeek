@@ -39,6 +39,9 @@ impl Hands {
 /// How long the picture of this number takes, in seconds.
 type Takes = fn(usize) -> f64;
 
+/// How long copying one takes that came so many seconds after the start.
+type Copies = fn(f64) -> f64;
+
 /// What the made system does when a picture between is asked for.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Gives {
@@ -55,6 +58,8 @@ struct Made {
     hands: Hands,
     look_takes: Takes,
     between_takes: Takes,
+    /// How long copying takes after the system has answered, so many seconds after the start. Looks and pictures between need it alike.
+    copies: Copies,
     /// A look has to wait for a picture between that came too late, as macOS may do it.
     in_line: bool,
     gives: Mutex<Gives>,
@@ -98,6 +103,15 @@ impl WindowFinder for Made {
     }
 }
 
+impl Made {
+    /// Copies a picture that the system has given now, and tells when that was.
+    fn copy(&self) -> f64 {
+        let answered = self.hands.now();
+        self.hands.pass((self.copies)(answered - START));
+        answered
+    }
+}
+
 impl FrameSource for Made {
     fn grab(&self, _: &GameWindow, _: Duration) -> Result<Frame, CaptureFailure> {
         let mut told = held(&self.told);
@@ -107,13 +121,14 @@ impl FrameSource for Made {
             self.hands.pass(told.busy - self.hands.now());
         }
         self.hands.pass((self.look_takes)(number));
+        let answered = self.copy();
         if *held(&self.fails) {
             return Err(CaptureFailure::new(CaptureReason::TimedOut, ""));
         }
         if !matches!(*held(&self.gives), Gives::Same | Gives::Equal) {
             told.shown += 1;
         }
-        frame(told.shown, SMALL, self.hands.now()).ok_or_else(|| CaptureFailure::new(CaptureReason::Failed, ""))
+        frame(told.shown, SMALL, answered).ok_or_else(|| CaptureFailure::new(CaptureReason::Failed, ""))
     }
 
     fn peek(&self, _: &GameWindow, until: Instant) -> Peeked {
@@ -131,6 +146,7 @@ impl FrameSource for Made {
             return Peeked::TooLate;
         }
         self.hands.pass(takes);
+        let answered = self.copy();
         let size = match *held(&self.gives) {
             Gives::Failure => return Peeked::Failed,
             Gives::Same => return Peeked::Same,
@@ -141,7 +157,7 @@ impl FrameSource for Made {
                 SMALL
             }
         };
-        frame(told.shown, size, self.hands.now()).map_or(Peeked::Failed, Peeked::Picture)
+        frame(told.shown, size, answered).map_or(Peeked::Failed, Peeked::Picture)
     }
 }
 
@@ -166,12 +182,17 @@ impl Run {
         Self::of(rate, look_takes, between_takes, [false; 2])
     }
 
-    fn of(rate: f64, look_takes: Takes, between_takes: Takes, [in_line, heedless]: [bool; 2]) -> Self {
+    fn of(rate: f64, look_takes: Takes, between_takes: Takes, slow: [bool; 2]) -> Self {
+        Self::copying(rate, look_takes, between_takes, slow, |_| 0.0)
+    }
+
+    fn copying(rate: f64, look_takes: Takes, between_takes: Takes, [in_line, heedless]: [bool; 2], copies: Copies) -> Self {
         let hands = Hands(AtomicU64::new(START.to_bits()));
         let made = Arc::new(Made {
             hands,
             look_takes,
             between_takes,
+            copies,
             in_line,
             gives: Mutex::new(Gives::New),
             gone: Mutex::default(),
@@ -606,5 +627,116 @@ fn a_stop_is_heard_in_the_wait_for_a_picture_between() -> Done {
     run.look(0.004)?; // the first one waits for nothing
     assert_eq!((run.betweens(0.004)?, run.asked_between().len()), (0, 0));
     assert!(run.stopped.is_set() && run.capture.next(&run.stopped)?.is_none());
+    Ok(())
+}
+
+/// From 60 to 90 ms, without an order: at 10 a second some come at the last moment, or just after it.
+fn up_to_the_last_moment(number: usize) -> f64 {
+    0.060 + (number * 7919 % 31) as f64 / 1000.0
+}
+
+/// How much later than 0.2 seconds after the one before each look came.
+fn late(looks: &[f64]) -> Vec<f64> {
+    looks.windows(2).filter_map(|two| Some(two.last()? - two.first()? - 0.2)).collect()
+}
+
+const ANSWERS: [Takes; 3] = [|_| 0.0, |_| 0.060, up_to_the_last_moment];
+
+#[test]
+fn copying_that_always_takes_as_long_delays_no_look() -> Done {
+    let copying: [Copies; 3] = [|_| 0.002, |_| 0.013, |_| 0.023];
+    for (case, copies) in copying.into_iter().enumerate() {
+        for (answer, takes) in ANSWERS.into_iter().enumerate() {
+            for rate in [10.0, 20.0, -1.0] {
+                let run = Run::copying(rate, takes, takes, [false; 2], copies).lasts(60.0, 0.004)?;
+                assert!(late(&run.looks()).iter().all(|late| late.abs() < SAME), "copying {case}, answers {answer}, rate {rate}");
+                assert!(run.looks().len() >= 300 && run.read.1 > 10, "copying {case}, answers {answer}, rate {rate}: {:?}", run.read);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_window_made_larger_delays_one_look_at_most() -> Done {
+    // It changes 0.1 seconds after a look, so that the first picture of the new size is one between
+    fn growing(after: f64) -> f64 {
+        match ((after - 0.1) / 3.0) as usize % 4 {
+            0 => 0.002,
+            1 => 0.013,
+            2 => 0.002,
+            _ => 0.023,
+        }
+    }
+    let mut latest: f64 = 0.0;
+    for (answer, takes) in ANSWERS.into_iter().enumerate() {
+        for rate in [10.0, 20.0, -1.0] {
+            let run = Run::copying(rate, takes, takes, [false; 2], growing).lasts(60.0, 0.004)?;
+            let late = late(&run.looks());
+            assert!(late.iter().all(|late| (-SAME..0.013).contains(late)), "answers {answer}, rate {rate}");
+            assert!(late.iter().filter(|late| **late > 0.001).count() <= 10, "answers {answer}, rate {rate}"); // it is made larger ten times
+            assert!(run.looks().len() >= 300 && run.read.1 > 10, "answers {answer}, rate {rate}: {:?}", run.read);
+            latest = late.into_iter().fold(latest, f64::max);
+        }
+    }
+    assert!(latest > 0.001, "{latest}"); // the first one did cost something, so these are the hard cases
+    Ok(())
+}
+
+#[test]
+fn a_look_tells_how_long_copying_takes_before_there_is_one_between() -> Done {
+    // It never answers, so it is waited for until 4 ms for reading and those for copying are left
+    let cases: [(Copies, f64); 3] = [(|_| 0.002, 0.186), (|_| 0.013, 0.183), (|_| 0.023, 0.173)];
+    for (copies, expected) in cases {
+        let mut run = Run::copying(10.0, |_| 0.020, |_| f64::INFINITY, [false; 2], copies);
+        run.look(0.004)?;
+        assert_eq!((run.betweens(0.004)?, run.asked_between().len()), (0, 1));
+        assert!(run.made.hands.now() - START <= expected + SAME, "{expected}");
+    }
+    Ok(())
+}
+
+#[test]
+fn one_slow_copying_ends_the_pictures_between_only_for_a_second() -> Done {
+    // The look at 0.6 seconds, or the picture between after it, is copied in 150 ms
+    let slow: [(Copies, [usize; 10]); 2] = [
+        (|after| if (0.6..0.7).contains(&after) { 0.150 } else { 0.002 }, [1, 1, 1, 0, 0, 0, 0, 0, 1, 1]),
+        (|after| if (0.7..0.8).contains(&after) { 0.150 } else { 0.002 }, [1, 1, 1, 0, 0, 0, 0, 0, 1, 1]),
+    ];
+    for (case, (copies, expected)) in slow.into_iter().enumerate() {
+        let mut run = Run::copying(10.0, |_| 0.020, |_| 0.020, [false; 2], copies);
+        let mut counts = Vec::new();
+        for _ in 0..10 {
+            run.look(0.004)?;
+            counts.push(run.betweens(0.004)?);
+        }
+        assert_eq!(counts, expected, "{case}");
+    }
+    Ok(())
+}
+
+#[test]
+fn windows_loses_nothing_by_it() -> Done {
+    // Copying is all that takes time there
+    for (rate, least) in [(10.0, 10.0), (15.0, 15.0), (20.0, 20.0), (-1.0, 55.0)] {
+        let run = Run::copying(rate, |_| 0.0, |_| 0.0, [false; 2], |_| 0.0032).lasts(60.0, 0.004)?;
+        let all = (run.read.0 + run.read.1) as f64 / 60.0;
+        assert!(all >= least, "{rate}: {all}");
+    }
+    Ok(())
+}
+
+#[test]
+fn copying_is_counted_once_and_one_that_hardly_fits_comes_sooner_by_it() -> Done {
+    // 87 ms are needed after 91 for the look and the rest; with copying counted twice they would not fit
+    let run = Run::copying(10.0, |_| 0.060, |_| 0.060, [false; 2], |_| 0.023).lasts(10.0, 0.004)?;
+    assert_eq!(run.read.0, run.read.1);
+    let mut run = Run::copying(10.0, |number| if number == 0 { 0.085 } else { 0.060 }, |_| 0.060, [false; 2], |_| 0.010);
+    run.look(0.004)?;
+    run.betweens(0.004)?;
+    run.look(0.004)?;
+    assert_eq!(run.betweens(0.004)?, 1);
+    let after = run.asked_between().last().zip(run.looks().last()).map(|(asked, look)| asked - look);
+    assert!(after.is_some_and(|after| (after - (0.2 - 0.085 - 0.004 - 0.010 - 0.010 - 0.002)).abs() < SAME), "{after:?}");
     Ok(())
 }
