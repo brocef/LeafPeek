@@ -197,7 +197,7 @@ These hold a rule that no Python test names. `link.rs`: `sending_never_waits_for
 | `test_a_folder_that_cannot_be_written_is_said_once_and_nothing_raises` | book: log line, log file |
 | `test_a_log_whose_folder_becomes_writable_is_written_again_a_minute_later` | book: log line, log file |
 | `test_when_a_new_file_cannot_be_begun_lines_go_on_up_to_twice_the_size_then_are_dropped` | book: log line, log file |
-| `test_a_disk_that_fails_while_writing_never_raises` | book: log line, log file |
+| `test_a_disk_that_fails_while_writing_never_raises` | book: log line, log file; `rust/telling/tests/logs.rs`: `a_log_that_failed_is_opened_again_a_minute_later` |
 | `test_the_sizes_are_the_declared_defaults_where_the_values_have_none` | Host |
 | `test_the_core_s_log_starts_with_what_runs_and_keeps_warnings_until_the_host_stops` | `rust/telling/tests/logs.rs`; book: started; the rest Host |
 | `test_a_line_logged_before_the_start_is_printed_at_once_and_follows_the_first_lines` | `rust/telling/tests/logs.rs`; book: started; the rest Host |
@@ -213,6 +213,8 @@ These hold a rule that no Python test names. `link.rs`: `sending_never_waits_for
 | `test_when_a_later_renaming_fails_the_full_file_is_put_back_and_no_line_is_lost` | book: log line, log file |
 | `test_a_half_moved_file_is_moved_first_and_never_written_over` | book: log line, log file |
 | `test_the_first_line_describes_the_system_as_the_platform_layer_does_and_reads_as_before_on_a_mac` | book: started, without Python's version, which Rust does not name |
+
+No test in Python: a log's file stays open between two lines, so another program that wants it for itself is refused and no line is lost. `rust/telling/tests/logs.rs`: `another_program_that_wants_a_log_for_itself_costs_no_line`, `a_full_log_moves_on_where_no_open_file_can_be_moved`, `a_log_whose_older_file_is_held_writes_on_in_the_full_one`; on Windows itself `on_windows_no_line_is_lost_to_another_program`, and in `rust/files/tests/held.rs` `a_file_that_is_open_here_is_kept_from_others`.
 
 ## tests/test_readings_file.py
 

@@ -1,6 +1,6 @@
 """Writes Python's answers for the settings, the plugins and their processes. The Rust host then has to give the same.
 
-    python tools/answers_host_plugins.py write           answers the cases of rust/books/host-plugins.jsonl anew
+    python tools/answers_host_plugins.py write           answers the cases of rust/books/host-plugins.jsonl.gz anew
     python tools/answers_host_plugins.py add <file>      puts the cases of a file into that book: of answers_host_harvest.py, or made up by `random`
     python tools/answers_host_plugins.py check           says whether Python still gives the answers of that book, and writes nothing
     python tools/answers_host_plugins.py random <count> [--seed 1] [--to <file>]   made-up cases in great number, for a book outside the repository
@@ -19,6 +19,7 @@ import argparse
 import contextlib
 import dataclasses
 import datetime
+import gzip
 import json
 import random
 import re
@@ -39,7 +40,7 @@ import leafpeek  # noqa: E402
 from leafpeek import platform  # noqa: E402
 from leafpeek.host import settings  # noqa: E402
 
-BOOK = ROOT / "rust" / "books" / "host-plugins.jsonl"
+BOOK = ROOT / "rust" / "books" / "host-plugins.jsonl.gz"
 FORMAT = 1
 Case = tuple[str, str, dict[str, Any]]  # the function, what the case is about, the arguments
 
@@ -80,6 +81,8 @@ class Loader(yaml.SafeLoader):
             return read(node)
         except IndexError:
             raise ValueError(f"{self.construct_scalar(node)!r} is no number") from None
+        except OverflowError as error:  # a fraction in very many sixtieths
+            raise ValueError(str(error)) from None
 
     def construct_yaml_int(self, node: yaml.Node) -> Any:
         return self._number(node, super().construct_yaml_int)
@@ -435,9 +438,14 @@ def random_cases(count: int, seed: int, kinds: list[str]) -> Iterator[Case]:
         yield ways[chance.choice(kinds)]()
 
 
+def read(file: Path) -> str:
+    data = file.read_bytes()
+    return (gzip.decompress(data) if file.suffix == ".gz" else data).decode("utf-8")
+
+
 def cases(file: Path) -> Iterator[Case]:
     """The cases of a book, or of a file that `answers_host_harvest.py` wrote: the book is its own list of what is asked."""
-    for line in filter(None, file.read_text("utf-8").split("\n")):  # not `splitlines`, which also ends a line at U+2028
+    for line in filter(None, read(file).split("\n")):  # not `splitlines`, which also ends a line at U+2028
         one = json.loads(line)
         if "function" in one:
             yield one["function"], one["case"], one["arguments"]
@@ -476,13 +484,13 @@ def main() -> int:
         with given.to.open("w", encoding="utf-8", newline="\n") as file:
             file.writelines(lines(random_cases(int(given.count), given.seed, given.kinds.split(","))))
         return 0
-    before = BOOK.read_text("utf-8") if BOOK.exists() else ""
+    before = read(BOOK) if BOOK.exists() else ""
     known = list(cases(BOOK)) if before else []
     if given.what == "add":
         known = list(each_once([*known, *cases(Path(given.count))]))
     now = "".join(lines(known))
     if given.what in ("write", "add"):
-        BOOK.write_text(now, "utf-8", newline="\n")
+        BOOK.write_bytes(gzip.compress(now.encode("utf-8"), 9, mtime=0))
         return 0
     same = before == now
     print("Python still answers so." if same else "Python answers otherwise now.")

@@ -24,7 +24,8 @@ jiff-tzdb = "Brought by jiff: the list of time zones, for Windows, which has non
 jiff-tzdb-platform = "Brought by jiff: chooses whether that list is needed"
 portable-atomic = "Brought by jiff: for processors without shared numbers of their own; none of LeafPeek's"
 portable-atomic-util = "Brought by jiff: for processors without shared numbers of their own; none of LeafPeek's"
-windows-link = "Brought by jiff: asks Windows for its time zone"
+windows-link = "Brought by jiff and windows: names the system's libraries to link with; jiff asks Windows for its time zone"
+windows = "On Windows alone: calls to Windows' own libraries, by Microsoft: the game's window, its picture, programs, ports and files. Its family follows"
 # Brought by png
 adler2 = "Brought by png: the checksum in a PNG's data"
 bitflags = "Brought by png: sets of flags"
@@ -86,8 +87,23 @@ thiserror = "Brought by tungstenite, and by rusqlite in a browser alone: writes 
 thiserror-impl = "Brought by thiserror: the part that writes the code"
 vcpkg = "Brought by rusqlite: finds an installed SQLite on Windows while building, which LeafPeek does not use"
 
+# Brought by windows, all by Microsoft
+windows-collections = "Brought by windows: lists as Windows hands them out"
+windows-core = "Brought by windows: how a call and its error are written"
+windows-future = "Brought by windows: work that Windows ends later"
+windows-implement = "Brought by windows: writes code while building"
+windows-interface = "Brought by windows: writes code while building"
+windows-numerics = "Brought by windows: places and matrices for drawing"
+windows-reference = "Brought by windows: a value that may be missing"
+windows-result = "Brought by windows: errors with Windows' numbers and words"
+windows-strings = "Brought by windows: texts as Windows takes them"
+windows-threading = "Brought by windows: work on Windows' own threads"
+windows-time = "Brought by windows: dates and lengths of time"
+
 [network]
 "dev/src/server.rs" = "The comparison with Python: names the kind of address in a case, and opens no connection"
+"leafpeek/src/ports.rs" = "On Windows: hands the port that windows/src/ports.rs took to the servers"
+"dev/src/making/tables.rs" = "A command for LeafPeek's developers: has curl fetch OSMS Data Explorer's tables over https, as Python's `leafpeek tables update` does. No part of the program leafpeek"
 "mac/Cargo.toml" = "Names the part of macOS that asks over https, for mac/src/web.rs"
 "mac/src/web.rs" = "Downloads the items' icons over https from the one site that docs/design.md, section 2, allows"
 "server/Cargo.toml" = "Names tungstenite for the overlay's connection with a page"
@@ -106,3 +122,6 @@ vcpkg = "Brought by rusqlite: finds an installed SQLite on Windows while buildin
 "server/src/web_page.rs" = "Names the kinds of address that a request can come from; its connections are quiet_server.rs's"
 "server/tests/link.rs" = "The tests of the overlay's connection: a page of their own at 127.0.0.1"
 "server/tests/pages.rs" = "The tests of the page's server: requests of their own at 127.0.0.1"
+"windows/src/ports.rs" = "Takes a port for LeafPeek alone, for the two servers above: Rust's own library cannot"
+"windows/src/web.rs" = "Downloads the items' icons over https from the one site that docs/design.md, section 2, allows; its tests ask servers of their own at 127.0.0.1"
+"windows/tests/here.rs" = "The test of that: ports of its own at 127.0.0.1"

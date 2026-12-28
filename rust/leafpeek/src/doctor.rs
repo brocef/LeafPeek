@@ -10,6 +10,7 @@ use system::{Platform, System};
 
 use crate::arguments::Given;
 use crate::around::{Around, Done, Ended};
+use crate::events::general;
 use crate::following;
 
 const TIMED_CAPTURES: u32 = 20;
@@ -30,14 +31,6 @@ pub fn run(given: &Given, around: &Around) -> Done {
     found
 }
 
-/// A number as Python's format `g` writes it: at most 6 digits, and no zeros at the end.
-fn short(number: f64) -> String {
-    let digits = if number == 0.0 { 0 } else { number.abs().log10().floor() as i32 };
-    let places = usize::try_from(5 - digits).unwrap_or_default();
-    let written = format!("{number:.places$}");
-    if written.contains('.') { written.trim_end_matches('0').trim_end_matches('.').to_owned() } else { written }
-}
-
 fn doctor(platform: &Platform, save: Option<&Path>, font_set: &str, around: &Around) -> Done {
     let out = &around.out;
     if let Some(missing) = platform.permissions.missing() {
@@ -51,9 +44,9 @@ fn doctor(platform: &Platform, save: Option<&Path>, font_set: &str, around: &Aro
     };
     let screen = window.screen;
     out.line(format!("game window: {}, title {}, identifier {}", repr_text(&window.owner), repr_text(&window.title), window.id));
-    out.line(format!("screen position: ({}, {}), size {} × {} (title bar left out)", short(screen.x), short(screen.y), short(screen.width), short(screen.height)));
+    out.line(format!("screen position: ({}, {}), size {} × {} (title bar left out)", general(screen.x), general(screen.y), general(screen.width), general(screen.height)));
     let scale = platform.windows.backing_scale(&window).filter(|scale| *scale != 0.0);
-    out.line(format!("screen backing scale: {}", scale.map_or_else(|| "unknown".to_owned(), short)));
+    out.line(format!("screen backing scale: {}", scale.map_or_else(|| "unknown".to_owned(), general)));
     out.line(format!("drawing size: {} × {}", window.drawing.width, window.drawing.height));
     let letters = match choose_set(font_set, Some(around.system).filter(|system| *system != System::Other)) {
         LetterSet::Crossover => "crossover",
@@ -90,17 +83,4 @@ fn doctor(platform: &Platform, save: Option<&Path>, font_set: &str, around: &Aro
         out.line(format!("saved {}", save.display()));
     }
     Ok(i32::from(!matches))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::short;
-
-    #[test]
-    fn a_number_is_written_as_short_as_python_does() {
-        let cases = [(100.0, "100"), (1366.0, "1366"), (0.5, "0.5"), (-12.25, "-12.25"), (0.0, "0"), (2.0, "2"), (1234.5678, "1234.57"), (1.0 / 3.0, "0.333333")];
-        for (number, written) in cases {
-            assert_eq!(short(number), written);
-        }
-    }
 }

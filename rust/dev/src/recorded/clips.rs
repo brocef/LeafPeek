@@ -43,7 +43,7 @@ pub fn answer(given: &Json) -> Result<Json, String> {
     let (source, told) = (Arc::new(Given::default()), Arc::new(Mutex::new(Vec::new())));
     let (recordings, kept): (PathBuf, usize) = (world.at("recordings"), whole(given, "kept")?);
     let keeper = Arc::new(Keeper::new(world.tools.files.clone(), world.tools.log.clone()));
-    let places = Places { recordings: Arc::new(move || recordings.clone()), kept: Arc::new(move || kept), keeper };
+    let places = Places { recordings: Arc::new(move || recordings.clone()), kept: Arc::new(move || kept), keeper, home: None };
     let clips = Clips::new(source.clone(), world.tools.clone(), places).lasting(number(given, "before")?, number(given, "after")?);
     if let Some(times) = get(given, "in_play").list() {
         let times: Vec<f64> = times.iter().filter_map(Json::number).collect();

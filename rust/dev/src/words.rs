@@ -6,6 +6,8 @@ use commands::arguments::Value;
 use commands::words;
 use types::{Json, Object};
 
+use crate::json_book::told_here;
+
 /// Prints how many rows of words are equal, and the numbers of those that differ. With `first` it stops at the first that does.
 pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
     let text = std::fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))?;
@@ -25,7 +27,7 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
             Ok(given) => Object::new().with("given", given.0.iter().fold(Object::new(), |all, (name, value)| all.with(*name, held(value)))).into(),
             Err(exit) => Object::new().with("code", i64::from(exit.code)).with("output", exit.output).with("errors", exit.errors).into(),
         };
-        if Some(&rust) == line.get("answer") {
+        if line.get("answer").is_some_and(|python| *python == rust || told_here(python.written()) == told_here(rust.written())) {
             equal += 1;
             continue;
         }

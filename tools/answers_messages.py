@@ -4,6 +4,7 @@
     python tools/answers_messages.py write            chooses some cases of every test, and adds those below: rust/books/messages.jsonl
     python tools/answers_messages.py all <file>       every case that the tests ask for, to compare once: a large book, not for the repository
     python tools/answers_messages.py odd <file> [n]   n odd pictures made from numbers, to compare once: likewise
+    python tools/answers_messages.py edges <file> [n] the same with pictures on both sides of a limit, found by trying n odd ones: likewise
     python tools/answers_messages.py kept             reads the pictures of the data folder: rust-books/messages-kept.jsonl there; only counts are printed
     python tools/answers_messages.py check            says whether Python still gives the answers of the book, and writes nothing
 
@@ -39,8 +40,8 @@ from leafpeek.tables import items  # noqa: E402
 BOOK = answers.BOOKS / "messages.jsonl"
 TESTS = ("test_gain_messages", "test_gain_checks", "test_gain_digits", "test_gain_lit_letters", "test_gain_second_try", "test_browser_gains", "test_gains", "test_gains_names",
          "test_minimap", "test_minimap_bottom", "test_minimap_browser", "test_names_font")
-OF_EACH = 3  # cases taken from one test with one kind of answer
-ROOM = 5000  # the most characters that the picture of a case taken from a test may need
+OF_EACH = 2  # cases taken from one test with one kind of answer
+ROOM = 12_000  # the most characters that the picture of a case taken from a test may need
 NEWEST = PITCH * (LINES - 1)  # the first row of the newest line
 Arguments = dict[str, Any]
 Case = tuple[str, str, Arguments]  # the case's name or its test, the function, and its arguments
@@ -52,14 +53,16 @@ def packed(pixels: np.ndarray) -> dict[str, Any]:
     """As a palette and runs when that is shorter. A run is its length and its colour's number: a byte each, or two for each with more than 256 colours."""
     if not pixels.size:
         return answers.written(pixels)
-    colours, which = np.unique(np.ascontiguousarray(pixels).reshape(-1, 3), axis=0, return_inverse=True)
-    which = which.reshape(-1)
-    starts = np.flatnonzero(np.r_[True, which[1:] != which[:-1]])
+    flat = np.ascontiguousarray(pixels).reshape(-1, 3).astype(np.uint32)
+    flat = flat[:, 0] << 16 | flat[:, 1] << 8 | flat[:, 2]
+    starts = np.flatnonzero(np.r_[True, flat[1:] != flat[:-1]])
+    colours, which = np.unique(flat[starts], return_inverse=True)
+    colours = np.stack([colours >> 16, colours >> 8 & 255, colours & 255], 1).astype(np.uint8)
     kind = "<u1" if len(colours) <= 256 else "<u2"
     most = np.iinfo(kind).max
     runs = []
-    for start, length in zip(starts.tolist(), np.diff(np.r_[starts, len(which)]).tolist()):
-        runs += [(min(length - least, most), which[start]) for least in range(0, length, most)]
+    for colour, length in zip(which.tolist(), np.diff(np.r_[starts, len(flat)]).tolist(), strict=True):
+        runs += [(min(length - least, most), colour) for least in range(0, length, most)]
     written = np.array(runs, kind).tobytes()
     if len(colours) > most or len(colours) * 3 + len(written) >= pixels.size:
         return answers.written(pixels)
@@ -74,8 +77,8 @@ def unpacked(what: dict[str, Any]) -> np.ndarray:
     return np.repeat(colours.reshape(-1, 3)[runs[1::2]], runs[::2], axis=0).reshape(what["shape"])
 
 
-# What each function of the book is in Python. The tests get others in the place of these four, which note what is asked.
-OWN_READ, OWN_ANALYSE, OWN_ALIKE, OWN_NAME = GainLines.read, analysis.analyse, gain_messages.alike, gain_messages.item_name
+# What each function of the book is in Python. The tests get others in the place of these five, which note what is asked.
+OWN_READ, OWN_ANALYSE, OWN_ALIKE, OWN_NAME, OWN_BY_SHADOW = GainLines.read, analysis.analyse, gain_messages.alike, gain_messages.item_name, gain_messages._item_by_shadow
 
 
 def gain_line(pixels: np.ndarray, browser: bool, letters: str) -> list[Any]:
@@ -142,12 +145,13 @@ class Notes:
 
     test: str = ""
     cases: dict[bytes, Case] = field(default_factory=dict)
+    noting: Any = None  # what stands in the place of `_item_by_shadow` and notes its lines
 
     def pytest_runtest_setup(self, item: Any) -> None:
         self.test = f"{item.module.__name__}.{item.originalname}"
 
     def note(self, function: str, **arguments: Any) -> None:
-        if any(getattr(owner, name) is not own for owner, name, own in PARTS):
+        if any(getattr(owner, name) not in (own, self.noting) for owner, name, own in PARTS):
             return
         known = hashlib.sha256(function.encode())
         for value in arguments.values():
@@ -183,15 +187,22 @@ def asked_by_tests() -> list[Case]:
         notes.note("item_name", text=text, category=category)
         return OWN_NAME(text, category)
 
-    def put(*functions: Any) -> None:
-        GainLines.read, analysis.analyse, gain_messages.alike, gain_messages.item_name = functions  # type: ignore[method-assign]
+    def by_shadow(line: np.ndarray) -> Any:
+        """The second try, which some tests ask alone. The whole reader is asked of the same line."""
+        if line.shape == (ROWS, WIDTH, 3) and (line == line.astype(np.uint8)).all():
+            notes.note("gain_line", pixels=line.astype(np.uint8), browser=extend.from_browser(), letters=extend.font_set())
+        return OWN_BY_SHADOW(line)
 
-    put(read, analyse, same, name)
+    def put(*functions: Any) -> None:
+        GainLines.read, analysis.analyse, gain_messages.alike, gain_messages.item_name, gain_messages._item_by_shadow = functions  # type: ignore[method-assign]
+
+    notes.noting = by_shadow
+    put(read, analyse, same, name, by_shadow)
     try:
         files = [str(ROOT / "tests" / f"{one}.py") for one in TESTS]
         done = pytest.main(["-q", "-n", "0", "-m", "not owner_data and not timing", *files], plugins=[notes])
     finally:
-        put(OWN_READ, OWN_ANALYSE, OWN_ALIKE, OWN_NAME)
+        put(OWN_READ, OWN_ANALYSE, OWN_ALIKE, OWN_NAME, OWN_BY_SHADOW)
     if done != 0:
         raise SystemExit("the tests did not pass, so their cases are not taken")
     return list(notes.cases.values())
@@ -199,21 +210,35 @@ def asked_by_tests() -> list[Case]:
 
 # The book.
 
-def line(case: str, function: str, arguments: Arguments) -> str:
+def answered(one: Case) -> tuple[Case, Any, str]:
+    """The case, Python's answer, and the line of the book."""
+    answer = ASKED[one[1]](**one[2])
+    return one, answer, line(*one, answer)
+
+
+def all_answered(cases: Iterable[Case]) -> Iterator[tuple[Case, Any, str]]:
+    """The same for each case, in their order, worked out side by side."""
+    from concurrent.futures import ProcessPoolExecutor
+
+    with ProcessPoolExecutor(3) as workers:
+        yield from workers.map(answered, cases, chunksize=32)
+
+
+def line(case: str, function: str, arguments: Arguments, answer: Any) -> str:
     shown = {name: packed(value) if isinstance(value, np.ndarray) else answers.written(value) for name, value in arguments.items()}
-    return answers.line({"function": function, "case": case, "arguments": shown, "answer": answers.written(ASKED[function](**arguments))})
+    return answers.line({"function": function, "case": case, "arguments": shown, "answer": answers.written(answer)})
 
 
-def chosen(cases: Iterable[Case]) -> Iterator[Case]:
+def chosen(cases: Iterable[Case]) -> Iterator[tuple[Case, Any, str]]:
     """OF_EACH cases of each test with each kind of answer, such as read and not read."""
     taken: Counter[tuple[Any, ...]] = Counter()
-    for test, function, arguments in cases:
-        answer = ASKED[function](**arguments)
+    for one, answer, written in all_answered(cases):
+        test, function, arguments = one
         kind = (answer[0] is None, answer[1]) if function == "gain_line" else answer["map"]["reason"] if function == "minimap" else answer in (None, False)
         place, pixels = (test, function, kind, arguments.get("browser")), arguments.get("pixels")
         if taken[place] < OF_EACH and (pixels is None or len(json.dumps(packed(pixels))) <= ROOM):
             taken[place] += 1
-            yield test, function, arguments
+            yield one, answer, written
 
 
 def more() -> Iterator[Case]:
@@ -221,11 +246,25 @@ def more() -> Iterator[Case]:
     for module, names in CONSTANTS.items():
         for name in names.split():
             yield f"{module} {name}", "constant", {"name": f"{module}:{name}"}
-    for height, width, left in ((90, 160, 0), (90, 160, 20), (90, 160, 8), (90, 160, 5), (100, 160, 12), (117, 180, 0), (80, 107, 0), (60, 200, 60), (60, 200, 47)):
+    for height, width, left, right in (
+        (90, 160, 0, 0), (90, 160, 20, 20), (90, 160, 8, 8), (90, 160, 5, 5), (100, 160, 12, 12), (117, 180, 0, 0), (80, 107, 0, 0), (60, 200, 60, 60), (60, 200, 47, 47),
+        (90, 160, 15, 15), (90, 160, 16, 16), (90, 160, 17, 17), (90, 160, 16, 0), (90, 160, 0, 16), (90, 135, 0, 0), (90, 136, 0, 0), (90, 137, 0, 0), (90, 138, 0, 0), (90, 139, 0, 0),
+    ):
         for value in (12, 13):
             pixels = np.full((height, width, 3), value, np.uint8)
-            pixels[:, left:width - left] = 90
-            yield f"{width} x {height}, bars of {left} columns, {value} bright", "gains_place", {"pixels": pixels, "x": 700, "y": 30}
+            pixels[:, left:width - right] = 90
+            yield f"{width} x {height}, bars of {left} and {right} columns, {value} bright", "gains_place", {"pixels": pixels, "x": 700, "y": 30}
+    # Capitals, and names with so many l that not every reading is tried.
+    for text in ("l", "ll", "lll", "llll", "All", "ALL", "All All", "AlA", "Al", "Vl", "VIl", "Vll", "lV", "llV", "Xl Vl", "SP l", "A", "AB", "Ab l", "lb", "l-A", "Part ll",
+                 "llllllll", "lllllllll", "Small Shell Hill", "Small Shell Hill l", "Blue Snail Shell", "Scroll for Shield for DEF l"):
+        yield f"the name {text}", "item_name", {"text": text, "category": None}
+        yield f"the name {text}, Etc", "item_name", {"text": text, "category": "Etc"}
+    for difference in (49, 50, 51):  # a phrase brighter than its shadow by just enough
+        for digits in ("7", "11", "2057"):
+            text = f"You received EXP (+{digits})"
+            pixels = np.full((ROWS, WIDTH, 3), 255 - difference, np.uint8)
+            pixels[gain_messages.font().draw(text, width=WIDTH, start=WIDTH - gain_messages.font().advance(text))] = (32, 255, 255)
+            yield f"{text}, {difference} brighter than behind it", "gain_line", {"pixels": pixels, "browser": False, "letters": "crossover"}
 
 
 # Odd pictures: made from a number, and changed in a few places so that something lies near a limit. A larger number of them was compared once, and those that
@@ -476,7 +515,89 @@ def odd(seed: int) -> Case:
     return f"odd {seed}", function, made(random)
 
 
-ODD: tuple[int, ...] = ()
+def _told(function: str, answer: Any) -> str:
+    """An answer without the strength, which changes with every pixel."""
+    return repr((answer[0] and (answer[0].kind, answer[0].amount, answer[0].item, answer[0].category), answer[1]) if function == "gain_line" else answer)
+
+
+def edges(seed: int) -> list[Case]:
+    """An odd picture in which some pixels get one value after the other. Where the answer changes from one value to the next, both pictures are cases: the
+    limit that decides lies between them. At most two such places."""
+    random = np.random.default_rng((seed, 1))
+    function, made = ("gain_line", odd_line) if seed % 5 < 3 else ("minimap", odd_minimap)
+    arguments = made(random)
+    pixels = arguments["pixels"]
+    height, width = pixels.shape[:2]
+    wide = pixels.astype(int)
+    letters = np.zeros((height, width), bool)  # where something begins or ends
+    letters[:, 1:] |= abs(np.diff(wide, axis=1)).max(-1) > 25
+    letters[1:] |= abs(np.diff(wide, axis=0)).max(-1) > 25
+    places = np.argwhere(letters)
+    if not len(places):
+        return []
+    row, column = places[int(random.integers(len(places)))]
+    chosen, how = np.zeros((height, width), bool), int(random.integers(0, 6))
+    if how == 0:
+        chosen[row, column] = True
+    elif how == 1:
+        chosen[row, column:column + int(random.integers(2, 30))] = True
+    elif how == 2:
+        chosen[:, column:column + int(random.integers(1, 4))] = True
+    elif how == 3:
+        chosen[row:row + 11, column:column + int(random.integers(3, 40))] = True
+        chosen &= letters
+    elif how == 4:
+        chosen = letters & (random.random((height, width)) < random.uniform(0.02, 0.6))
+    else:  # everything of one colour
+        chosen = (pixels == pixels[row, column]).all(-1)
+    channel, by = int(random.integers(-3, 3)), bool(random.random() < 0.4)
+
+    def at(value: int) -> np.ndarray:
+        changed, part = wide.copy(), slice(None) if channel < 0 else slice(channel, channel + 1)
+        changed[chosen, part] = changed[chosen, part] + value - 128 if by else value
+        return np.clip(changed, 0, 255).astype(np.uint8)
+
+    def asked(value: int) -> str:
+        return _told(function, ASKED[function](**{**arguments, "pixels": at(value)}))
+
+    steps = [*range(0, 256, 15)]
+    said, found = [asked(value) for value in steps], []
+    for low, high, one, other in zip(steps, steps[1:], said, said[1:]):
+        if one == other:
+            continue
+        while high - low > 1:
+            middle = (low + high) // 2
+            low, high = (middle, high) if asked(middle) == one else (low, middle)
+        found.append((low, high))
+    return [(f"edge {seed} {value}", function, {**arguments, "pixels": at(value)}) for pair in found[:2] for value in pair]
+
+
+ODD: tuple[int, ...] = (
+    6, 20, 41, 67, 118, 130, 156, 168, 173, 233, 307, 369, 408, 418, 419, 452, 473, 483, 506, 527, 546, 562, 644, 645, 699, 712, 737, 773, 840, 1053,
+    1193, 1452, 1467, 1526, 1536, 1725, 1728, 1836, 2006, 2087, 2110, 2148, 2258, 2318, 2341, 2343, 2421, 2528, 2614, 2808, 2825, 2898, 2938, 2986,
+    2997, 3024, 3113, 3213, 3343, 3507, 3641, 3692, 4078, 4190, 4294, 4297, 4303, 4440, 4467, 4505, 4622, 4664, 4786, 4816, 4991, 5319, 5345, 5404,
+    5441, 5553, 5841, 5941, 6447, 6836, 7203, 7545, 7698, 7725, 7821, 7998, 8064, 8416, 9138, 9853, 10115, 12165, 13802, 14666, 14747, 15263, 15344,
+    15470, 15500, 17380, 17731, 17907, 18132, 18843, 18847, 20194, 20285, 20734, 21368, 21381, 22240, 22518, 23273, 23778, 23863, 24033, 24074, 24272,
+    24364, 24582, 24789, 25014, 25153, 25434,
+)
+EDGES: tuple[tuple[int, int], ...] = (
+    (7, 251), (94, 30), (255, 144), (342, 200), (510, 234), (629, 4), (953, 112), (1369, 68), (1846, 146), (2228, 89), (3889, 89), (4155, 171), (4763,
+    24), (5624, 129), (5624, 130), (7551, 58), (7570, 217), (7981, 72), (8379, 89), (8590, 99), (9080, 239), (9826, 169), (11713, 90), (14191, 38),
+    (14527, 87), (14997, 136),
+)
+
+
+def chosen_edges() -> Iterator[Case]:
+    made = {seed: {name: (name, function, arguments) for name, function, arguments in edges(seed)} for seed in dict.fromkeys(seed for seed, _ in EDGES)}
+    yield from (made[seed][f"edge {seed} {value}"] for seed, value in EDGES)
+
+
+def many_edges(count: int) -> Iterator[Case]:
+    from concurrent.futures import ProcessPoolExecutor
+
+    with ProcessPoolExecutor(3) as workers:
+        for cases in workers.map(edges, range(count), chunksize=8):
+            yield from cases
 
 
 def whole_pictures() -> Iterator[Case]:
@@ -507,27 +628,13 @@ def whole_pictures() -> Iterator[Case]:
 
 def book() -> Iterator[str]:
     yield answers.head("functions")
-    yield from (line(*one) for one in more())
-    yield from (line(*one) for one in whole_pictures())
-    yield from (line(*one) for one in chosen(asked_by_tests()))
-    yield from (line(*odd(seed)) for seed in ODD)
+    for cases in (map(answered, more()), map(answered, whole_pictures()), chosen(asked_by_tests()), map(answered, map(odd, ODD)), map(answered, chosen_edges())):
+        yield from (written for *_, written in cases)
 
 
-def every() -> Iterator[str]:
+def every(cases: Iterable[Case]) -> Iterator[str]:
     yield answers.head("functions")
-    yield from (line(*one) for one in asked_by_tests())
-
-
-def _odd_line(seed: int) -> str:
-    return line(*odd(seed))
-
-
-def odd_ones(count: int) -> Iterator[str]:
-    from concurrent.futures import ProcessPoolExecutor
-
-    yield answers.head("functions")
-    with ProcessPoolExecutor(14) as workers:
-        yield from workers.map(_odd_line, range(count), chunksize=64)
+    yield from (written for *_, written in all_answered(cases))
 
 
 def check() -> bool:
@@ -560,7 +667,7 @@ def kept() -> None:
     folder = data.leafpeek_folder()
     jobs = dict.fromkeys((str(folder), path.relative_to(folder).as_posix(), one.browser, answers.LETTERS[computer]) for one in kept_pictures(folder) for path, computer in one.pictures)
     head = answers.line({**json.loads(answers.head("analyse")), "panels": [panel.name for one in EXTENSIONS for panel in one.panels]})
-    with ProcessPoolExecutor(answers.WORKERS) as workers:
+    with ProcessPoolExecutor(3) as workers:
         found = (one for one in workers.map(recorded, jobs, chunksize=8) if one is not None)
         count = answers.write(folder / "rust-books" / "messages-kept.jsonl", (part for lines in ([head], found) for part in lines))
     print(f"kept: {count} answers from {len(jobs)} pictures")
@@ -568,16 +675,17 @@ def kept() -> None:
 
 def main() -> int:
     asked = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    asked.add_argument("what", choices=("write", "all", "odd", "kept", "check"))
+    asked.add_argument("what", choices=("write", "all", "odd", "edges", "kept", "check"))
     asked.add_argument("file", nargs="?", type=Path)
     asked.add_argument("count", nargs="?", type=int, default=20_000)
     given, start, fine = asked.parse_args(), time.monotonic(), True
     if given.what == "write":
         print(f"messages: {answers.write(BOOK, book())} answers, {BOOK.stat().st_size / 1e6:.1f} MB")
-    elif given.what in ("all", "odd"):
+    elif given.what in ("all", "odd", "edges"):
         if given.file is None:
             asked.error(f"{given.what} needs a file to write to")
-        print(f"{given.what}: {answers.write(given.file, every() if given.what == 'all' else odd_ones(given.count))} answers")
+        cases = asked_by_tests() if given.what == "all" else map(odd, range(given.count)) if given.what == "odd" else many_edges(given.count)
+        print(f"{given.what}: {answers.write(given.file, every(cases))} answers")
     elif given.what == "kept":
         kept()
     else:

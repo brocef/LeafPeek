@@ -11,7 +11,7 @@ use server::web_page::{WebPage, address, started};
 
 use crate::around::{Around, Done, Ended};
 use crate::controls::Controls;
-use crate::making::{self, Running, Wants};
+use crate::making::{self, LogOpen, Running, Wants};
 use crate::shared_input::SharedInput;
 use crate::web_app;
 
@@ -23,19 +23,23 @@ pub fn run(share: &str, around: &Around, server: QuietServer) -> Done {
     let logs = making::logs(around);
     let folder = around.data_folder(true)?;
     let wants = Wants {
+        plugins: vec![around.leafpeek.join("plugins")],
         settings: None, // its own, as a server's player would have
         input: Arc::new(SharedInput::new(share, around.clock.clone(), around.out.clone())),
         browser: true,
         local: false,
         font_set: None,
         learned: Some(folder.join("items")),
-        icons: making::icons(around, &logs, folder.join("item-icons")), // the same for everyone, so `leafpeek run` uses them too
+        icons: Some(making::icons(around, &logs, folder.join("item-icons"))), // the same for everyone, so `leafpeek run` uses them too
         folder: folder.join("browser-app"),
+        development: None,
+        served: None,
     };
-    let host = making::host(around, &logs, wants)?;
-    let controls = Controls::new("leafpeek browser-app", page, &host, &logs, around);
+    let (host, _) = making::host(around, &logs, wants)?;
+    let controls = Controls::new("leafpeek browser-app", page, &host, None, &logs, around);
     around.hear_stops(); // before the plugins start: every way of being asked to stop lets them save
     host.start().map_err(Ended)?;
+    let _log = LogOpen(host.clone());
     let running = Running { around, host: host.clone(), controls: controls.clone() };
     let site = WebPage { host, controls: Some(controls.clone()), app: web_app::app(around.variable("LEAFPEEK_DEVELOPMENT") == "1") };
     let serving = server.start(Arc::new(site)).map_err(|error| Ended(files::reason(&error)))?;

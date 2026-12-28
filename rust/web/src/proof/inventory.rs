@@ -4,9 +4,10 @@
 use std::cell::Cell;
 
 use picture::{Area, LetterSet, Mask, Pixels};
+use reader::kept::Kept;
 use reader::panels::{Context, Fault, NotFound, Panel, Reader};
 use reader::tables::icons;
-use reader::tables::item_pictures::{Fingerprint, ItemPicture, Start};
+use reader::tables::item_pictures::{self, Fingerprint, ItemPicture, Start};
 use reader::tables::items::{self, Category, Item};
 use reader::{analysis, inventory, pointer, slots};
 use serde_json::{Value, json};
@@ -23,6 +24,8 @@ pub fn answer(function: &str, given: &Arguments) -> Option<Answer> {
         "inventory_tab" => tab(given),
         "inventory_mesos" => mesos(given),
         "inventory_slot" => slot(given),
+        "slot_in_turn" => slot_in_turn(given),
+        "cooled_alike" => cooled_alike(given),
         "located" => located(given),
         "panel" => Ok(panel()),
         "read_window" => read_window(given),
@@ -100,6 +103,24 @@ fn slot(given: &Arguments) -> Answer {
     let at = (given.whole("x")?, given.whole("y")?);
     let ask = |context: &Context| inventory::whole_slot(part.view(), at, tab, over.as_ref().map(Mask::view), context);
     Ok(json!(about(&part, given.truth("browser")?, letters(given)?, start(given)?, ask).map_err(told)?))
+}
+
+/// The same pixels asked about in several ways, one after the other with one memory.
+fn slot_in_turn(given: &Arguments) -> Answer {
+    let (part, kept) = (given.pixels::<3>("part")?, Kept::default());
+    let asked = given.get("asked", |value| value.as_array()?.iter().map(|one| one.as_object().cloned()).collect::<Option<Vec<_>>>())?;
+    let one = |given: &serde_json::Map<String, Value>| -> Answer {
+        let given = Arguments(given);
+        let (over, tab, at) = (mask(&given, "over")?, known_tab(&given)?, (given.whole("x")?, given.whole("y")?));
+        let ask = |context: &Context| inventory::whole_slot(part.view(), at, tab, over.as_ref().map(Mask::view), &Context { kept: Some(&kept), ..*context });
+        Ok(json!(about(&part, given.truth("browser")?, letters(&given)?, start(&given)?, ask).map_err(told)?))
+    };
+    asked.iter().map(one).collect()
+}
+
+fn cooled_alike(given: &Arguments) -> Answer {
+    let (slot, art) = (given.pixels::<3>("slot")?, given.pixels::<3>("art")?);
+    Ok(json!(item_pictures::cooled_alike(slot.view(), given.whole("top")?, art.view())))
 }
 
 fn located(given: &Arguments) -> Answer {

@@ -1,6 +1,6 @@
 # The Python tests of a player's shop and its scroll bar
 
-Where each test function is covered. A name before a text in quotes is a function of `player-shop.jsonl`, and the text is in the case's name. "Calls": the pictures that the test itself hands to the reader (up to 25 for each test and each function of the reader) were taken down while the Python tests ran, and Rust gave Python's answer to every one; they are too many for the repository. "Kept": the pictures of the data folder (`tools/answers_player_shop.py kept`).
+Where each test function is covered. A name before a text in quotes is a function of `player-shop.jsonl`, and the text is in the case's name. "Calls": the pictures that the test itself hands to the reader (up to 200 for each test and each function of the reader) were taken down while the Python tests ran, those of the owner's recordings too, and Rust gave Python's answer to every one, about 14,900; they are too many for the repository, and some show players' names. "Kept": the pictures of the data folder (`tools/answers_player_shop.py kept`).
 
 ## tests/test_shop_bar.py
 
@@ -32,15 +32,15 @@ Not needed: it checks the test's own pictures: `test_a_drawn_bar_under_its_own_b
 |---|---|
 | `test_rows_covered_beyond_their_text_read` | Calls |
 | `test_the_rows_of_the_owner_s_captures` | Calls |
-| `test_titles_are_read_where_the_font_has_their_letters` | Calls |
+| `test_titles_are_read_where_the_font_has_their_letters` | Calls (the same pictures as another test here) |
 | `test_the_market_analyzer_takes_the_reading_as_it_is` | The market analyzer's part |
 | `test_a_covered_row_is_not_read` | Calls |
 | `test_the_player_s_own_shop_is_read_like_any_other` | Calls |
 | `test_the_window_stays_found_with_the_button_to_buy_lit` | player_shop_place; Kept |
 | `test_the_window_stays_found_with_the_pointer_over_the_button_to_buy` | player_shop_place; Kept |
 | `test_no_window_is_found_where_there_is_none` | player_shop_place "none", "two", "the other shop's coin"; Kept |
-| `test_a_shown_name_is_looked_up_in_every_category` | Calls |
-| `test_the_scroll_bar_says_which_end_of_the_list_is_shown` | Calls |
+| `test_a_shown_name_is_looked_up_in_every_category` | The tables' part (`items.rs`) |
+| `test_the_scroll_bar_says_which_end_of_the_list_is_shown` | Calls (the same pictures as another test here) |
 | `test_the_scroll_bar_is_read_with_the_pointer_on_it` | Calls |
 | `test_a_thumb_between_the_ends_shows_neither_end` | Calls |
 | `test_a_bar_with_no_thumb_is_not_read` | Calls |
@@ -61,14 +61,14 @@ Not needed: it checks the test's own pictures: `test_a_drawn_bar_under_its_own_b
 | `test_a_thumb_between_the_ends_is_drawn_as_at_the_ends` | The market analyzer's part |
 | `test_an_empty_row_shows_the_end_and_the_scroll_bar_the_start` | Calls |
 | `test_an_empty_row_with_the_scroll_bar_s_thumb_covered_shows_only_the_end` | Calls |
-| `test_the_player_s_own_shop_scrolled_to_its_end_does_not_show_its_start` | Calls |
+| `test_the_player_s_own_shop_scrolled_to_its_end_does_not_show_its_start` | Calls (the same pictures as another test here); Kept |
 | `test_a_seller_with_anything_over_it_is_not_read` | Calls |
 | `test_a_title_with_anything_over_it_is_not_read` | Calls |
 | `test_covers_beside_the_seller_and_title_leave_them_read_the_same` | Calls |
 | `test_a_seller_is_read_only_where_the_game_centres_it` | Calls |
 | `test_a_seller_with_capital_i_cannot_decide_is_read_as_the_font_reads_it` | Calls |
-| `test_the_same_undecidable_seller_drawn_twice_reads_the_same` | Calls |
-| `test_a_title_or_row_name_with_capital_i_cannot_decide_stays_unread` | Calls |
+| `test_the_same_undecidable_seller_drawn_twice_reads_the_same` | player_shop_seller "Vl" |
+| `test_a_title_or_row_name_with_capital_i_cannot_decide_stays_unread` | player_shop_title "Vl" |
 | `test_a_seller_reaching_either_end_of_its_box_is_not_read` | Calls |
 | `test_a_seller_of_twelve_letters_that_fills_its_box_is_read` | Calls |
 | `test_a_seller_that_ends_in_its_box_s_last_column_is_read_with_any_first_and_last_letter` | Calls |
@@ -123,7 +123,22 @@ Not needed: it checks the test's own pictures: `test_a_drawn_bar_under_its_own_b
 
 ## tests/test_player_shop_dragged.py
 
-Calls; player_shop "an item dragged over the rows"; player_shop_row "an empty place": `test_a_count_under_a_dragged_item_is_never_read_short`, `test_the_counts_that_the_sweep_found_read_short`, `test_a_count_is_never_read_short_with_the_hand_at_the_list_s_edges`, `test_a_name_and_a_price_under_a_dragged_item_are_read_right_or_not`, `test_a_scroll_dragged_over_a_scroll_of_another_tier_never_changes_it`, `test_an_empty_slot_under_a_dragged_item_is_no_row`, `test_no_price_has_so_wide_a_gap_as_an_empty_slot_must_show`, `test_the_owner_s_pictures_of_an_item_dragged_over_the_list`, `test_an_inventory_s_empty_slots_under_a_dragged_item_are_none_of_the_shop_s`, `test_a_box_over_a_row_s_text_does_not_end_the_list`, `test_a_box_with_an_empty_slot_s_colour_and_nearly_its_line_does_not_end_the_list`, `test_a_window_over_rows_and_an_item_held_there_lose_no_row`, `test_an_empty_slot_in_sight_is_known_beside_a_hand_that_drags_nothing_and_under_a_description`, `test_the_hand_s_light_pixels_never_sell_a_row_nor_put_it_up_again`.
+| Test | Where |
+|---|---|
+| `test_a_count_under_a_dragged_item_is_never_read_short` | Calls; player_shop "an item dragged over the rows"; player_shop_row "an empty place" |
+| `test_the_counts_that_the_sweep_found_read_short` | Calls; player_shop "an item dragged over the rows"; player_shop_row "an empty place" |
+| `test_a_count_is_never_read_short_with_the_hand_at_the_list_s_edges` | Calls; player_shop "an item dragged over the rows"; player_shop_row "an empty place" |
+| `test_a_name_and_a_price_under_a_dragged_item_are_read_right_or_not` | Calls; player_shop "an item dragged over the rows"; player_shop_row "an empty place" |
+| `test_a_scroll_dragged_over_a_scroll_of_another_tier_never_changes_it` | Calls; player_shop "an item dragged over the rows"; player_shop_row "an empty place" |
+| `test_an_empty_slot_under_a_dragged_item_is_no_row` | Calls; player_shop "an item dragged over the rows"; player_shop_row "an empty place" |
+| `test_no_price_has_so_wide_a_gap_as_an_empty_slot_must_show` | Not needed: it asks the font, not the reader |
+| `test_the_owner_s_pictures_of_an_item_dragged_over_the_list` | Calls; player_shop "an item dragged over the rows"; player_shop_row "an empty place" |
+| `test_an_inventory_s_empty_slots_under_a_dragged_item_are_none_of_the_shop_s` | Calls; player_shop "an item dragged over the rows"; player_shop_row "an empty place" |
+| `test_a_box_over_a_row_s_text_does_not_end_the_list` | Calls; player_shop "an item dragged over the rows"; player_shop_row "an empty place" |
+| `test_a_box_with_an_empty_slot_s_colour_and_nearly_its_line_does_not_end_the_list` | Calls; player_shop "an item dragged over the rows"; player_shop_row "an empty place" |
+| `test_a_window_over_rows_and_an_item_held_there_lose_no_row` | Calls; player_shop "an item dragged over the rows"; player_shop_row "an empty place" |
+| `test_an_empty_slot_in_sight_is_known_beside_a_hand_that_drags_nothing_and_under_a_description` | Calls; player_shop "an item dragged over the rows"; player_shop_row "an empty place" |
+| `test_the_hand_s_light_pixels_never_sell_a_row_nor_put_it_up_again` | Calls; player_shop "an item dragged over the rows"; player_shop_row "an empty place" |
 
 ## tests/test_player_shop_capital_i.py
 
@@ -151,10 +166,10 @@ Calls; the last answer of player_shop_row: `test_a_row_without_its_count_has_its
 
 | Test | Where |
 |---|---|
-| `test_the_scroll_s_count_is_read` | Calls; player_shop_row "… under …" and "the hand" |
-| `test_the_scroll_s_count_is_read_in_a_browser_s_copy` | Calls; player_shop_row "… under …" and "the hand" |
+| `test_the_scroll_s_count_is_read` | The inventory's part (`slots.rs`) |
+| `test_the_scroll_s_count_is_read_in_a_browser_s_copy` | The inventory's part (`slots.rs`) |
 | `test_the_hand_hides_a_digit_s_place_wherever_it_could` | The inventory's part (`slots.rs`) |
-| `test_a_count_beside_a_scroll_is_never_read_short_under_the_hand` | Calls; player_shop_row "… under …" and "the hand" |
+| `test_a_count_beside_a_scroll_is_never_read_short_under_the_hand` | The inventory's part (`slots.rs`) |
 | `test_each_covered_row_reads` | Calls; player_shop_row "… under …" and "the hand" |
 | `test_each_covered_row_is_unread_with_the_mac_s_letters` | Calls; player_shop_row "… under …" and "the hand" |
 | `test_a_cover_that_could_hide_a_letter_is_refused` | Calls; player_shop_row "… under …" and "the hand" |
@@ -208,7 +223,15 @@ Calls; the last answer of player_shop_row: `test_a_row_without_its_count_has_its
 
 ## tests/test_shop_empty_slots.py
 
-Calls; player_shop_row "an empty place" and "a place with … pixels of something": `test_empty_slots_are_known_under_a_description`, `test_a_slot_with_a_picture_is_a_row_that_does_not_read`, `test_a_slot_with_a_letter_in_sight_is_not_empty`, `test_the_pointer_s_black_outline_is_no_letter`, `test_an_empty_slot_of_the_inventory_over_the_list_is_none_of_the_shop_s`, `test_a_slot_whose_picture_is_partly_hidden_is_not_said_to_be_empty`, `test_the_page_is_said_as_it_is_known`.
+| Test | Where |
+|---|---|
+| `test_empty_slots_are_known_under_a_description` | Calls; player_shop_row "an empty place" and "a place with … pixels of something" |
+| `test_a_slot_with_a_picture_is_a_row_that_does_not_read` | Calls; player_shop_row "an empty place" and "a place with … pixels of something" |
+| `test_a_slot_with_a_letter_in_sight_is_not_empty` | Calls; player_shop_row "an empty place" and "a place with … pixels of something" |
+| `test_the_pointer_s_black_outline_is_no_letter` | Calls; player_shop_row "an empty place" and "a place with … pixels of something" |
+| `test_an_empty_slot_of_the_inventory_over_the_list_is_none_of_the_shop_s` | Calls; player_shop_row "an empty place" and "a place with … pixels of something" |
+| `test_a_slot_whose_picture_is_partly_hidden_is_not_said_to_be_empty` | Calls; player_shop_row "an empty place" and "a place with … pixels of something" |
+| `test_the_page_is_said_as_it_is_known` | The helpers' part |
 
 ## tests/test_measure_shop_bar.py
 
@@ -217,3 +240,16 @@ Not needed: it is of a tool: `test_it_counts_what_each_rule_reads_and_names_what
 ## Of these files, only what reads a player's shop
 
 Calls, all of them: `test_shop_shortened.py`, `test_shop_slots.py`, `test_scroll_price_hover.py`, `test_tier_icons.py`, `test_curly_apostrophe.py`, `test_names_font.py`, `test_unread.py`, `test_plain_view.py`, `test_bold_edge.py`. Their other tests belong to the tables, the item descriptions, the helpers and the host.
+
+## Limits that have cases of their own
+
+Each stands at a limit on both sides, or as near as a picture comes. The fault was planted in Rust (`python tools/rust_faults.py player_shop shop_bar --book player-shop`, 635 faults), or for `BELOW` by hand, and noticed.
+
+| Limit | Cases |
+|---|---|
+| `NEAR_LIGHT` in `lines_covered` (4), too large | player_shop_row "the price line … off": 3.5 and 4.1 brighter. Too small changes nothing: the row's lines were put into the row's own colours with the same limit before, so nothing between is left |
+| `LEAST` (60) | shop_bar "60 pixels for the thumb", and 59 |
+| `AGAINST` (8) | shop_bar "8 pixels against the thumb and 64 for it", and 63 |
+| `BESIDE` (3) | shop_bar "20 pixels beside the thumb and 60 for it", and 61 |
+| `COLUMN` (0.5) | shop_bar "a column beside the thumb that fits in 12 of 24 rows", and in 13 |
+| `BELOW` (12) | player_shop "… its hand partly below the window": 7 is noticed by the count, 9 by the reason. 10, 11, and everything above 12 give the same answers in every picture that was tried, so that nothing holds them |

@@ -5,7 +5,7 @@ given from one window to the next, pictures learned in play, and the tables of i
     python tools/answers_inventory.py check          says whether Python still gives its answers, and writes nothing
     python tools/answers_inventory.py wide <file>    many more cases by chance (`--count`), into a file outside the repository: for `leafpeek-dev functions`
     python tools/answers_inventory.py odd <file>     so many cases near the limits, of which the book has some (`ODD`)
-    python tools/answers_inventory.py tests <file>   what Python's own tests ask of these functions, at most `--count` of each
+    python tools/answers_inventory.py tests <file>   what Python's own tests ask of these functions, at most `--count` of each function in each test
     python tools/answers_inventory.py kept           the slots, windows and scroll bars of the data folder's pictures, into rust-books/inventory.jsonl there
 
 The data folder's pictures show other players' names, so that book stays there and only counts are printed."""
@@ -14,9 +14,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
 import sys
 import time
+from collections import Counter
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -26,6 +28,8 @@ import numpy as np
 
 import answers  # it puts this tree first on the import path
 import answer_functions
+import answers_engine
+import answers_engine_learning
 import answers_packed
 
 ROOT = answers.ROOT
@@ -99,6 +103,12 @@ def mesos(area: np.ndarray, **given: Any) -> int | None:
 def slot(part: np.ndarray, x: int, y: int, tab: str | None, over: np.ndarray | None, **given: Any) -> inventory.Slot:
     start = _start(given["start"])
     return _reading(given, lambda: inventory._whole_slot(part, x, y, tab, over, start))
+
+
+def slot_in_turn(part: np.ndarray, asked: list[dict[str, Any]]) -> list[inventory.Slot]:
+    """The same pixels asked about in several ways one after the other. Python answers each with nothing remembered; Rust remembers its answers from one to the
+    next, so that it answers wrongly when something that the answer depends on is no part of what it remembers them by."""
+    return [slot(part, **one) for one in asked]
 
 
 def located(picture: np.ndarray, browser: bool) -> list[int] | str:
@@ -205,6 +215,9 @@ ASKED: dict[str, Callable[..., Any]] = {
     "inventory_tab": tab,
     "inventory_mesos": mesos,
     "inventory_slot": slot,
+    "slot_in_turn": slot_in_turn,
+    "cooled_alike": slots.cooled_alike,
+    "engine_learner": answers_engine_learning.engine_learner,
     "located": located,
     "panel": panel,
     "read_window": read_window,
@@ -318,16 +331,6 @@ def _plain() -> Iterator[Case]:
         art[12:18, 14:28] = (40, 90, 160)
         for browser in (False, True):
             yield slot_case(f"{columns} columns of the hand's colour beside a blue, {browser}", framed(art), (browser, None))
-    # A picture under a band of which just so many pixels of the item are compared
-    f0, f1 = items.FINGERPRINT[0].start, items.FINGERPRINT[0].stop
-    wanted = {39: 2, 40: 2, 41: 2}
-    for name, art in zip(*items._kept(), strict=True):
-        own = (art[items.FINGERPRINT] != EMPTY).any(-1).sum(1)
-        for top in range(f0, f1 + 2):
-            count = int(sum(own[y - f0] for y in range(f0, f1) if not top - slots.EDGE <= y < top))
-            if wanted.get(count, 0) and items.pictured(name):
-                wanted[count] -= 1
-                yield slot_case(f"{name} on cooldown from row {top}, {count} pixels compared", framed(banded(cleared(art), top)), (False, None))
 
 
 SHARED_PICTURE = next(name for f in sorted(items._kept()[0]) if (name := items.pictured(f)) and icons.name_in_tab(name, "etc") is None and icons.name_in_tab(name, "use") is not None)
@@ -395,12 +398,12 @@ def _counts() -> Iterator[Case]:
             slot = counted_art(cape, text)
             yield case(f"{text} over the cape, {browser}", slot, browser, cooldown=False)
             yield case(f"{text} over the cape, 30 wide, {browser}", slot[:, :30], browser, cooldown=False)
-    for row in (4, 8):  # two pixels of a digit's own colours, in the last column of the next digit's place and one further
+    for row in (4, 5, 7):  # two pixels of a digit's own colours, in the last column of the next digit's place and one further
         for column in (20, 21):
             slot = counted_art(np.full((32, 32, 3), EMPTY), "17")
             slot[top + 1 + row:top + 3 + row, column] = slots.FILL[row:row + 2]
             yield case(f"digits' colours at row {row}, column {column}", slot, False, cooldown=False)
-    for colour in ((0, 20, 0), (0, 21, 0), (0, 0, 42), (4, 0, 41), (0, 22, 0)):  # just darker and just brighter than anything under a band
+    for colour in ((0, 16, 0), (0, 17, 0), (0, 17, 2), (1, 17, 2), (0, 18, 0)):  # just darker and just brighter than anything under a band
         slot = dark("17")
         slot[after] = colour
         yield case(f"sent, one pixel of {colour} after the count", slot, True)
@@ -414,6 +417,70 @@ def _counts() -> Iterator[Case]:
                 yield case(f"{'sent' if browser else 'exact'}, the hand at {y}, {x}, {'on cooldown' if cooldown else 'plain'}", slot, browser, mask.copy(), cooldown)
     yield case("nothing", np.zeros((0, 0, 3), np.uint8), False)
     yield case("two columns further", np.roll(counted_art(np.full((32, 32, 3), EMPTY), "17"), 2, 1), False, cooldown=False, left=2)
+
+
+def _in_turn() -> Iterator[Case]:
+    """The same pixels with one thing after the other changed that is told beside them."""
+    def case(name: str, pixels: np.ndarray, ways: list[dict[str, Any]], differ: list[tuple[int, int]]) -> Case:
+        """`differ`: which of the ways must have different answers, or the case would show nothing."""
+        part = pixels[7:41, 7:41].copy()
+        usual = {"x": 1, "y": 1, "tab": "use", "over": None, "start": None, "browser": False, "letters": "crossover"}
+        asked = [usual | way for way in ways]
+        found = slot_in_turn(part, asked)
+        if any(found[one] == found[other] for one, other in differ):
+            raise ValueError(f"{name}: {found}")
+        return "slot_in_turn", name, {"part": part, "asked": asked + asked}  # the second time all of them are remembered
+
+    potion = framed(counted_art("Red Potion", "63"))
+    yield case("another tab", framed(counted_art(SHARED_PICTURE, "4")), [{"tab": tab} for tab in ("use", "etc", None)], [(0, 1), (1, 2)])
+    hands = [None]
+    for y, x in ((1 + slots.DIGITS_TOP + 4, 1 + 17), (4, 25)):  # where a further digit of the count would be, and far from it
+        hands.append(np.zeros((34, 34), bool))
+        hands[-1][y, x] = True
+    yield case("another hand's mask", potion, [{"over": hand} for hand in hands], [(0, 1), (1, 2)])
+    yield case("another hand's mask over an unknown item", framed(made(1)), [{"over": hand} for hand in hands[:2]], [(0, 1)])
+    yield case("another place", potion, [{"x": x, "y": y} for x, y in ((1, 1), (0, 1), (1, 0))], [(0, 1), (0, 2)])
+    for start in ((1, 0), (0, 1)):
+        # an item that a picture sent from this start no longer shows nearly enough in the game's own colours
+        for art, name in ((art, items.pictured(f)) for f, art in zip(*items._kept())):
+            sent = items.as_sent(art[None], *start)[0]
+            named = [_reading({"browser": True}, lambda: inventory._slot(sent, "use", None, its)).name for its in (start, (0, 0))]  # noqa: B023
+            if named == [name, None]:
+                break
+        else:
+            raise ValueError(f"every item is named without its start {start}")
+        yield case(f"another start than {start}", framed(sent), [{"start": list(its) if its else None, "browser": True} for its in (start, (0, 0), None, (1, 1))], [(0, 1), (0, 2)])
+    near = framed(np.clip(kept("Red Potion").astype(int) + 3, 0, 255).astype(np.uint8))
+    yield case("a browser's or the game's own", near, [{"browser": browser} for browser in (False, True)], [(0, 1)])
+
+
+def _few_compared() -> Iterator[Case]:
+    """Items with so few pixels of their own that one more or one less decides whether a slot under a cooldown's band shows them. No picture that comes with
+    LeafPeek is so small, but one that was learned in play can be."""
+    top = 9  # so the band's soft edge is rows 7 and 8, which are not compared
+    rows, columns = items.FINGERPRINT
+    least = slots.SOLID_COMPARED
+    for many in (least - 1, least):
+        art = np.full((32, 32, 3), EMPTY)
+        above = [(y, x) for y in range(rows.start, top - slots.EDGE) for x in range(columns.start, columns.stop)][:15]
+        below = [(y, x) for y in range(top, rows.stop) for x in range(columns.start, columns.stop - 4)][:many - len(above)]
+        edge = [(y, x) for y in range(top - slots.EDGE, top) for x in range(columns.start, columns.stop - 4)]
+        outside = [(y, x) for y in range(18, 22) for x in range(14, 24)]
+        for y, x in above + below + edge + outside:
+            art[y, x] = (40, 90 + 5 * (x % 7), 160)
+        slot = banded(art, top)
+        if slots.cooldown_top(slot) != top or slots.cooled_alike(slot, top, art) != (many == least):
+            raise ValueError(f"{many} pixels are not at the limit")
+        yield "cooled_alike", f"{many} of the item's own pixels compared", {"slot": slot, "top": top, "art": art}
+        # The same as it goes in play: the item was learned in plain view, and its slot has no name when it is under a band
+        window = framed(slot)
+        its = inventory.Inventory("etc", (inventory.Slot(place=(8, 8, 32, 32)),), None)
+        steps = [["picture", slots.fingerprint(art), 0, "Odd Leaf", False],
+                 ["complete", 1, {"inventory": answers_engine.reading_of(extend.Reading.of(its))}, {"inventory": answers.written(answers_engine_learning.ReadArea(0, 0, 48, 48, ""))}]]
+        learned = answers_engine_learning.engine_learner({}, [answers_packed.written(art), answers_packed.written(window)], steps)[1][0][0]["name"]
+        if learned != ("Odd Leaf" if many == least else None):
+            raise ValueError(f"with {many} pixels the learned item is {learned}")
+        yield "engine_learner", f"a learned item with {many} of its own pixels compared under a band", {"files": {}, "pictures": [answers_packed.written(art), answers_packed.written(window)], "steps": steps}
 
 
 def _bands() -> Iterator[Case]:
@@ -662,6 +729,13 @@ def _hands() -> Iterator[Case]:
         picture = fakes.pasted(ground, *fakes.hand(form), 30, 40)
         yield "hands_in_turn", f"{form}, cut off column by column", {"picture": picture, "windows": [[0, 0, 90, 120], *([0, n, 90, 120 - n] for n in range(56, 74))], "browser": False}
         yield "hands_in_turn", f"{form}, cut off row by row", {"picture": picture, "windows": [[0, 0, 90, 120], *([n, 0, 90 - n, 120] for n in range(48, 64)), [0, 0, 32, 120], [0, 0, 36, 120]], "browser": False}
+    # A hand of which one pixel too few of its own is in sight, while other pixels of the hand's colours are elsewhere in the window
+    for form, top, left in (("leaning", 62, 50), ("open", 30, 115)):
+        picture = fakes.pasted(ground, *fakes.hand(form), top + 20 * (form == "leaning"), left)
+        picture[10, 5:12] = slots.HAND[0]
+        if _reading({"browser": False}, lambda: pointer.search(picture)):  # noqa: B023
+            raise ValueError(f"{form} is found")
+        yield "hands_in_turn", f"{form} with too few of its own pixels in sight", {"picture": picture, "windows": [[0, 0, 90, 120]], "browser": False}
     # Two whole hands: neither is taken as the pointer. And a hand over black, where other forms fit too
     two = fakes.pasted(fakes.pasted(ground, *fakes.hand("open"), 4, 4), *fakes.hand("closed"), 50, 70)
     yield "hands_in_turn", "two hands", {"picture": two, "windows": [[0, 0, 90, 120], *windows], "browser": False}
@@ -702,7 +776,7 @@ def cases() -> Iterator[Case]:
     for module, names in CONSTANTS.items():
         for name in names.split():
             yield "constant", f"{module}:{name}", {"name": f"{module}:{name}"}
-    for part in (_tables, _tabs, _mesos, _bands, _counts, _nearest, _slots, _under_the_hand, _bars, _hands, _titles, _windows):
+    for part in (_tables, _tabs, _mesos, _bands, _counts, _few_compared, _nearest, _slots, _in_turn, _under_the_hand, _bars, _hands, _titles, _windows):
         yield from part()
     yield from map(odd, ODD)
 
@@ -835,31 +909,39 @@ TESTS = ("inventory", "browser_cooldown", "cooldown", "shared_pictures", "one_po
 
 
 class Notes:
-    """A plugin for pytest that writes down what the tests ask of the functions of this part, each question once, with Python's answer."""
+    """A plugin for pytest that writes down what the tests ask of the functions of this part, each question once. The answer is asked for again
+    afterwards, since some tests put other tables or other forms of the hand in the place of LeafPeek's own."""
 
     def __init__(self, most: int) -> None:
-        self.most, self.lines, self._seen = most, {}, set()  # type: ignore[var-annotated]
+        self.most, self.lines, self._seen, self._asked = most, {}, set(), Counter()  # type: ignore[var-annotated]
 
-    def note(self, function: str, answer: Any, **arguments: Any) -> None:
+    def note(self, function: str, **arguments: Any) -> None:
         its = self.lines.setdefault(function, [])
-        if len(its) >= self.most:
+        test = function, os.environ.get("PYTEST_CURRENT_TEST", "").split("[")[0].split(" ")[0]
+        if self._asked[test] >= self.most:
             return
         given = answers_packed.written(arguments)
         key = hash((function, json.dumps(given)))
         if key not in self._seen:
             self._seen.add(key)
-            its.append(answers.line({"function": function, "case": str(len(its)), "arguments": given, "answer": answers_packed.written(answer)}))
+            its.append(given)
+            self._asked[test] += 1
 
-    def follow(self, owner: Any, name: str, function: str, asked: Callable[..., dict[str, Any] | None], told: Callable[[Any], Any] = lambda found: found) -> None:
+    def written(self) -> Iterator[str]:
+        yield answers.head("functions")
+        for function, its in self.lines.items():
+            ask = ASKED.get(function) or answer_functions.ASKED[function]
+            for number, given in enumerate(its):
+                yield answers.line({"function": function, "case": str(number), "arguments": given, "answer": answers_packed.written(ask(**answers_packed.read_back(given)))})
+
+    def follow(self, owner: Any, name: str, function: str, asked: Callable[..., dict[str, Any] | None]) -> None:
         own = getattr(owner, name)
 
         def instead(*given: Any, **named: Any) -> Any:
             its = asked(*given, **named)
-            its = its and {name: one.copy() if isinstance(one, np.ndarray) else one for name, one in its.items()}
-            found = own(*given, **named)
             if its is not None:
-                self.note(function, told(found), **its)
-            return found
+                self.note(function, **its)
+            return own(*given, **named)
 
         instead.__dict__.update(getattr(own, "__dict__", {}))
         setattr(owner, name, instead)
@@ -873,12 +955,10 @@ class Notes:
         self.follow(inventory, "_mesos", "inventory_mesos", lambda window: {"area": window[y:y + height, x:x + width], **read()})
         self.follow(slots, "cooldown_top", "cooldown_top", lambda slot: {"slot": slot, "browser": extend.from_browser()} if slot.shape == (32, 32, 3) else None)
         self.follow(slots, "count", "counted", lambda slot, left=0, cooldown=False, hand=None: {"slot": slot, "left": left, "cooldown": cooldown, "hand": hand, **read()} if colours(slot) else None)
-        self.follow(pointer, "search", "hands", lambda area: {"pixels": area, "browser": extend.from_browser()} if colours(area) else None, lambda found: [list(one) for one in found])
+        self.follow(pointer, "search", "hands", lambda area: {"pixels": area, "browser": extend.from_browser()} if colours(area) else None)
         self.follow(inventory.InventoryPart, "read", "read_window",
-                    lambda its, area: {"reader": "inventory_part", "picture": area, "window": [0, 0, *area.shape[:2]], "start": None, **read()} if area.shape == (BAR.height, BAR.width, 3) else None,
-                    lambda found: {name: {"value": one.value, "reason": one.reason} for name, one in found.items()})
-        self.follow(inventory.InventoryWindow, "locate", "located", lambda its, pixels: {"picture": pixels, "browser": extend.from_browser()} if pixels.size < 1_500_000 else None,
-                    lambda found: found.reason if isinstance(found, extend.Reading) else [found.x, found.y])
+                    lambda its, area: {"reader": "inventory_part", "picture": area, "window": [0, 0, *area.shape[:2]], "start": None, **read()} if area.shape == (BAR.height, BAR.width, 3) else None)
+        self.follow(inventory.InventoryWindow, "locate", "located", lambda its, pixels: {"picture": pixels, "browser": extend.from_browser()} if pixels.size < 1_500_000 else None)
 
 
 def noted(most: int) -> tuple[int, Notes]:
@@ -957,7 +1037,7 @@ def main() -> int:
         if given.what == "tests":
             ended, notes = noted(given.count)
             print(f"the tests ended with {ended}; {({name: len(its) for name, its in notes.lines.items()})}")
-            print(f"{answers.write(given.file, iter([answers.head('functions'), *(one for its in notes.lines.values() for one in its)]))} answers")
+            print(f"{answers.write(given.file, notes.written())} answers")
             return int(ended)
         print(f"{answers.write(given.file, lines(by_chance(given.count, given.seed) if given.what == 'wide' else map(odd, range(given.count))))} answers")
     else:

@@ -49,6 +49,9 @@ impl Files for Refusing {
     fn append(&self, path: &Path, data: &[u8]) -> io::Result<()> {
         self.files.append(path, data)
     }
+    fn open(&self, path: &Path, anew: bool) -> io::Result<Box<dyn files::Open>> {
+        self.files.open(path, anew)
+    }
     fn append_line(&self, path: &Path, line: &[u8]) -> io::Result<()> {
         self.files.append_line(path, line)
     }

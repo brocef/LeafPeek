@@ -6,7 +6,7 @@ use std::path::Path;
 
 use types::{Json, Object};
 
-use super::{Answer, DISCARDED, Inner, Moving, TaskCollector, WAITS, alive, answered, cut, if_text, in_background, results, shown};
+use super::{Answer, DISCARDED, Inner, Moving, TaskCollector, WAITS, alive, answered, cut, if_text, in_background, results, shown, unless_it_breaks};
 use crate::core::locked;
 use crate::given::Level;
 
@@ -36,7 +36,7 @@ impl TaskCollector {
                 Err(("refused", "a discard is still being done".to_owned()))
             } else {
                 let (own, task, wanted, answer) = (inner.clone(), task.to_owned(), asked.cloned(), answer.clone());
-                let work = in_background("leafpeek discard", move || own.discard(&task, wanted.as_ref(), amount, &answer));
+                let work = in_background("leafpeek discard", move || own.discard_whatever_happens(&task, wanted.as_ref(), amount, &answer));
                 moving.discarding = work.as_ref().ok().cloned();
                 work.map(|_| ()).map_err(|error| {
                     inner.say(Level::Error, format!("the discard of {} could not be started: {error}", shown(asked)));
@@ -78,7 +78,18 @@ impl Inner {
         Ok(asked.to_owned())
     }
 
-    /// On its own thread: moves the task's newest result into `discarded/`, writes its line, then answers.
+    /// On its own thread. When something breaks down in it, the task can be collected for again, and the plugin is answered.
+    fn discard_whatever_happens(&self, task: &str, asked: Option<&Json>, amount: i64, answer: &Answer) {
+        let Err(why) = unless_it_breaks(|| self.discard(task, asked, amount, answer)) else { return };
+        locked(&self.moving).discarding_task = None; // this one's: there is one discard at a time
+        let name = shown(asked);
+        self.say(Level::Error, format!("the discard of {name} could not be done: {why}"));
+        let text = cut(&format!("{name} could not be moved: an error in LeafPeek")); // the log alone says which, since it could name a folder
+        self.discard_line(task, "failed", &if_text(asked), &text, Some(amount));
+        answer(answered(task, "discard", "failed", if_text(asked), &text));
+    }
+
+    /// Moves the task's newest result into `discarded/`, writes its line, then answers.
     fn discard(&self, task: &str, asked: Option<&Json>, amount: i64, answer: &Answer) {
         let say = |status: &str, text: &str| {
             self.discard_line(task, status, &if_text(asked), text, Some(amount));

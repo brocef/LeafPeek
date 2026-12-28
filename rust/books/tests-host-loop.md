@@ -1,6 +1,6 @@
 # The Python tests of the host, the overlay's screen, the collector and the reader in the browser
 
-Where each test function of this part is covered. "book" is `host-loop.jsonl` (`tools/answers_host_loop.py`), followed by the kind of case and the cases' names; an evening's step gives the whole view, what each plugin heard, the settings files and the logs. `threads.rs` is in `rust/host/tests/`. A test that names another book or package is covered there, by its own list. "Not asked for" means that no case or test in Rust would notice it.
+Where each test function of this part is covered. "book" is `host-loop.jsonl` (`tools/answers_host_loop.py`), followed by the kind of case and the cases' names; an evening's step gives the whole view, what each plugin heard, the settings files and the logs. `threads.rs` and `breaks.rs` are in `rust/host/tests/`. A test that names another book or package is covered there, by its own list. "Not asked for" means that no case or test in Rust would notice it.
 
 In other files: `tests/test_ui_parts_host.py` is in tests-ground.md; `tests/test_overlay_settings.py` and `tests/test_overlay_layout.py` belong to the overlay.
 
@@ -61,8 +61,8 @@ In other files: `tests/test_ui_parts_host.py` is in tests-ground.md; `tests/test
 | `test_a_report_never_lands_between_a_result_and_its_complete_line` | The two lines are written under one lock (`collecting/results.rs`); only asked for by `threads.rs`: `pictures_saved_at_the_same_moment_write_whole_lines_and_complete_once` |
 | `test_a_report_s_name_is_numbered_within_one_second` | book, collecting: reports |
 | `test_an_age_within_the_limit_says_there_is_no_picture` | book, collecting: reports refused |
-| `test_a_thread_that_cannot_start_fails_the_report_and_removes_its_folder` | Not asked for: nothing in the test can make Rust's thread fail to start. The way is there |
-| `test_a_thread_that_cannot_start_names_a_folder_it_could_not_remove` | Not asked for, as the one before |
+| `test_a_thread_that_cannot_start_fails_the_report_and_removes_its_folder` | `collecting/mod.rs`: the test of the same name; and one for a discard, `a_thread_that_cannot_start_fails_the_discard_and_the_next_one_is_done` |
+| `test_a_thread_that_cannot_start_names_a_folder_it_could_not_remove` | `collecting/mod.rs`: the test of the same name |
 | `test_removal_and_renaming_wait_longer_each_time` | book, collecting: reports that fail (the waits) |
 | `test_an_answer_that_fails_is_logged_and_the_report_is_kept` | Not needed: in Rust the answer is a function that cannot fail |
 | `test_the_plugin_s_end_does_not_wait_for_a_report` | `threads.rs`: `a_slow_report_holds_nobody_up_and_the_stop_waits_for_it` |
@@ -72,21 +72,23 @@ In other files: `tests/test_ui_parts_host.py` is in tests-ground.md; `tests/test
 | `test_a_discard_is_refused_and_moves_nothing` | book, collecting: discards refused |
 | `test_a_discard_with_a_bad_task_id_or_kind_writes_no_line` | book, collecting: discards refused |
 | `test_a_discard_asked_for_while_leafpeek_stops_is_refused` | book, collecting: discards refused |
-| `test_a_second_discard_while_one_runs_is_refused` | Not asked for: the guard is that of reports, in the same function |
+| `test_a_second_discard_while_one_runs_is_refused` | `threads.rs`: `while_a_discard_moves_its_result_only_other_tasks_go_on` |
 | `test_a_result_still_being_written_cannot_be_discarded` | book, collecting: a discard while one is written |
 | `test_a_move_refused_for_a_moment_is_tried_again` | book, collecting: discards that fail |
 | `test_a_move_that_keeps_failing_leaves_the_result_counted` | book, collecting: discards that fail |
 | `test_each_failure_is_worded_for_its_case` | book, collecting: discards that fail |
 | `test_reaching_the_amount_again_after_a_discard_writes_complete_again` | book, collecting: complete again |
-| `test_a_capture_of_a_task_being_discarded_is_refused` | Not asked for: it needs a discard held in the middle of its move |
+| `test_a_capture_of_a_task_being_discarded_is_refused` | `threads.rs`: `while_a_discard_moves_its_result_only_other_tasks_go_on` |
 | `test_a_capture_asked_for_as_soon_as_the_discard_answers_is_saved` | book, collecting: complete again |
 | `test_a_discard_is_refused_while_any_result_of_its_task_is_written` | book, collecting: a discard while one is written |
 | `test_a_result_leaves_writing_in_the_block_that_writes_its_line` | One lock around both, as in Python; book, collecting: a discard while one is written |
 | `test_a_failed_move_leaves_the_count_and_writes_no_complete` | book, collecting: discards that fail |
-| `test_a_slow_move_does_not_hold_the_lock` | Not asked for: the move is outside the lock (`collecting/discard.rs`) |
+| `test_a_slow_move_does_not_hold_the_lock` | `threads.rs`: `while_a_discard_moves_its_result_only_other_tasks_go_on` |
 | `test_join_waits_for_a_discard` | book, collecting: every case with a discard: the step ends with `join`, and then the answer is there |
 | `test_join_waits_for_a_report_being_saved` | `threads.rs`: `a_slow_report_holds_nobody_up_and_the_stop_waits_for_it` |
 | `test_a_held_file_stops_the_move_on_windows` | On Windows: `rust/files/tests/both.rs`; book, collecting: discards that fail (denied) |
+
+No test in Python: something breaks down in the middle of a discard or of a report, where Python catches every error. `threads.rs`: `a_discard_that_breaks_down_is_answered_and_its_task_goes_on`, `a_report_that_breaks_down_is_answered_and_leaves_no_folder`.
 
 ## tests/test_task_folders.py
 
@@ -156,7 +158,7 @@ In other files: `tests/test_ui_parts_host.py` is in tests-ground.md; `tests/test
 | `test_the_dock_stands_beside_the_minimap_during_an_announcement_too` | `overlay` (the shapes): `overlay.jsonl`; book, evening: a minimap without edges |
 | `test_the_view_holds_areas_the_minimap_s_right_edge_and_notices_with_tones` | book, evening: a plugin plays, notices |
 | `test_the_view_says_where_the_minimap_ends_below` | book, evening: a minimap without edges |
-| `test_the_view_says_how_reading_goes` | book, evening: a plugin plays |
+| `test_the_view_says_how_reading_goes` | book, evening: a plugin plays, what does not read now |
 | `test_the_view_says_what_kind_of_share_its_pictures_come_from` | book, evening: in a browser |
 | `test_the_view_says_whether_the_game_is_before_play` | book, evening: before play |
 | `test_the_view_has_the_world_and_the_channel_that_were_chosen` | book, evening: before play |
@@ -165,7 +167,7 @@ In other files: `tests/test_ui_parts_host.py` is in tests-ground.md; `tests/test
 | `test_a_picture_read_while_a_view_is_made_is_not_half_in_it` | Holds by its form: a view takes one `Shown`, made under one lock |
 | `test_only_a_few_unknown_kinds_of_share_are_logged_and_kept` | book, evening: in a browser |
 | `test_the_view_says_which_plugins_have_a_page_of_their_own` | book, evening: own pages |
-| `test_a_web_folder_that_cannot_be_opened_does_not_stop_the_views` | Not asked for: files in memory have no permissions |
+| `test_a_web_folder_that_cannot_be_opened_does_not_stop_the_views` | `threads.rs`: `a_web_folder_that_cannot_be_opened_does_not_stop_the_views_and_is_told_once` |
 | `test_a_web_folder_without_permissions_is_told_by_every_python` | Not needed: it is about versions of Python |
 | `test_the_view_holds_the_status_bar_s_values` | book, evening: a plugin plays |
 | `test_a_value_s_age_goes_by_when_it_was_accepted_not_by_whether_it_was_visible` | book, evening: ages |
@@ -239,7 +241,7 @@ In other files: `tests/test_ui_parts_host.py` is in tests-ground.md; `tests/test
 | `test_the_means_of_these_tests_catch_a_host_with_a_thread` | Not needed: it tests the test's own means |
 | `test_the_means_of_these_tests_catch_what_happens_inside_a_step` | Not needed: it tests the test's own means |
 | `test_the_calls_at_the_wrong_time` | book, evening: after the stop |
-| `test_what_needs_threads_or_waits_is_refused` | Not asked for: three lines of `Driven::new` |
+| `test_what_needs_threads_or_waits_is_refused` | `threads.rs`: `a_host_without_threads_refuses_what_would_start_one` |
 | `test_it_is_not_one_of_the_package_s_names_yet` | Not needed: it is about Python's package |
 | `test_a_step_goes_in_the_order_that_is_told` | book, evening: clicks, settings (what is heard and written in one step) |
 | `test_a_step_reads_one_picture_at_most_and_starts_reading_none` | book, page: a share |
@@ -251,7 +253,7 @@ In other files: `tests/test_ui_parts_host.py` is in tests-ground.md; `tests/test
 | `test_a_picture_that_cannot_be_read_does_not_stop_the_step` | Not needed: a reader's fault becomes the reason `failed`; `engine.jsonl` |
 | `test_a_message_that_fails_is_logged_and_the_others_are_handled` | Not needed: handling a message gives nothing that can fail |
 | `test_a_plugin_that_would_end_is_told_at_the_next_step` | book, evening: it crashes |
-| `test_the_log_names_the_places_in_leafpeek_where_a_plugin_broke_and_nothing_that_it_read` | Different: Rust has no list of the places (a known difference); that nothing read is told: book, evening: it crashes |
+| `test_the_log_names_the_places_in_leafpeek_where_a_plugin_broke_and_nothing_that_it_read` | `breaks.rs`: `the_core_s_log_names_the_place_where_a_plugin_broke_and_nothing_that_it_read`; `runner.rs` of the package `plugin`: which errors have a place. The files named are Rust's (a wanted difference), so the book leaves the line out |
 | `test_after_any_other_error_the_next_step_does_what_was_left` | Not needed: no part of a step gives an error to the others |
 | `test_what_is_no_exception_leaves_the_step_and_the_next_one_is_tried` | Not needed: Rust has nothing like it |
 | `test_ctrl_c_during_the_stop_is_raised_once_every_plugin_has_saved` | Not needed: Rust has nothing like it; Ctrl+C is `commands`' |
@@ -282,7 +284,7 @@ In other files: `tests/test_ui_parts_host.py` is in tests-ground.md; `tests/test
 | `test_what_may_be_shown_is_the_same_whether_a_plugin_needs_the_shop_or_not` | `ground`: tests-ground.md, test_showable |
 | `test_after_an_error_nothing_may_be_shown_until_a_picture_is_read_well` | book, page: it breaks |
 | `test_after_a_refused_picture_nothing_may_be_shown` | book, page: refused |
-| `test_when_a_search_fails_nothing_may_be_shown` | Not asked for: `what_may_be_shown` gives None then |
+| `test_when_a_search_fails_nothing_may_be_shown` | `breaks.rs`: `when_nobody_can_tell_what_may_be_shown_the_log_says_so` |
 | `test_no_plugin_leaves_a_transaction_open_between_two_steps` | The plugins' own packages (`market-store`) |
 
 ## tests/test_kept_in_browser.py
@@ -344,7 +346,7 @@ In other files: `tests/test_ui_parts_host.py` is in tests-ground.md; `tests/test
 | `test_what_a_card_does_not_show_is_not_asked_for` | book, screen: icons, many buttons |
 | `test_off_an_older_host_and_an_overlay_without_pixels_show_names_alone_and_ask_for_nothing` | book, screen: icons, icons that nobody has |
 | `test_an_icon_turned_off_between_the_view_and_the_drawing_leaves_its_place_empty` | `overlay` (the shapes): `overlay.jsonl` |
-| `test_more_items_than_one_message_may_hold_go_in_several` | Not asked for: a book of 500 rows would be large. `screen/icons.rs` |
+| `test_more_items_than_one_message_may_hold_go_in_several` | `rust/host/src/screen/icons.rs`: the same name |
 | `test_leafpeek_run_gives_the_overlay_its_icons` | `commands` |
 
 ## tests/test_settings_window.py
@@ -386,3 +388,17 @@ In other files: `tests/test_ui_parts_host.py` is in tests-ground.md; `tests/test
 | `test_the_opener_s_report_reaches_the_notice_through_the_queue` | book, screen: opened |
 | `test_open_web_ui_stands_on_a_line_that_was_free_and_moves_nothing` | `overlay` (the shapes): `overlay.jsonl` (the window's shapes) |
 | `test_open_web_ui_opens_the_page_once_and_is_not_there_without_an_address` | book, screen: opened |
+
+## A notice's 10 seconds
+
+`threads.rs`: `a_notice_ends_after_exactly_ten_seconds` asks a host for its view between two steps. The book's case "notices end" also looks at exactly 10 seconds, but right after a step, which has thrown the old notice out already, so it notices no wrong limit in `core/view.rs`. The limit at which the step throws it out (`report` in `core/mod.rs`) shows nowhere, since the view no longer shows such a notice either way.
+
+## Planted faults that no case notices
+
+`tools/rust_faults.py`, over `core/`, `collecting/`, `driven/`, `in_browser.rs` and `screen/` with this book. What is left is of these kinds:
+
+- **Threads and waiting:** the pause between two steps, how long the stop waits, how long files settle at the end, how often a held file is tried. The book's host has no thread and its files are free. `threads.rs` and `held.rs` ask for these.
+- **The same either way:** a second look at what an earlier line already made sure of, a comparison at a number that cannot come, a longer line that the log cuts again.
+- **Before the first view:** the scale and the dock's place with which the screen begins, which the first view replaces.
+- **Too large for a book:** a drawing of a million letters. More than 500 icons in one message are asked for in `screen/icons.rs`.
+- **What the stand-ins draw alike:** an icon in another version has the same pixels here.

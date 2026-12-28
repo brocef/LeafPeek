@@ -46,6 +46,17 @@ pub fn said(value: &Json) -> String {
     value.text().map_or_else(|| value.repr(), str::to_owned)
 }
 
+/// A number as Python's `%g` writes it: six digits, without zeros at the end.
+pub fn general(number: f64) -> String {
+    let written = format!("{number:.5e}");
+    let Some((digits, power)) = written.split_once('e').and_then(|(digits, power)| Some((digits, power.parse::<i32>().ok()?))) else { return written };
+    let bare = |text: &str| if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_owned() } else { text.to_owned() };
+    match usize::try_from(5 - power) {
+        Ok(places) if power >= -4 => bare(&format!("{number:.places$}")),
+        _ => format!("{}e{}{:02}", bare(digits), if power < 0 { '-' } else { '+' }, power.abs()),
+    }
+}
+
 /// The event in words. `world`: the one known before an event `whereabouts_changed`.
 fn describe(event: &Event, world: Option<&str>) -> String {
     let get = |name: &str| event.get(name).map_or(Json::Null, ToJson::to_json);
@@ -79,5 +90,19 @@ fn describe(event: &Event, world: Option<&str>) -> String {
         "problem" => format!("problem: {}", word("text")),
         "problem_ended" => format!("no longer: {}", word("text")),
         other => other.to_owned(), // Python knows no other either; it would end here
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_number_is_written_as_short_as_python_does() {
+        let cases = [(100.0, "100"), (1366.0, "1366"), (0.5, "0.5"), (-12.25, "-12.25"), (0.0, "0"), (1234.5678, "1234.57"), (1.0 / 3.0, "0.333333"), (0.0001, "0.0001")];
+        let powers = [(0.00001234, "1.234e-05"), (1e6, "1e+06"), (999_999.6, "1e+06"), (99_999.96, "100000"), (-1.5e120, "-1.5e+120")];
+        for (number, written) in cases.into_iter().chain(powers) {
+            assert_eq!(general(number), written);
+        }
     }
 }

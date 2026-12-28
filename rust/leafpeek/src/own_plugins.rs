@@ -10,6 +10,8 @@ use host::plugins::Manifest;
 use plugin::{Plugin, Runner};
 
 use crate::around::{Around, Ended};
+use crate::development::Development;
+use crate::task_folders;
 
 /// The first of the two words behind `leafpeek`.
 pub const WORD: &str = "plugin";
@@ -22,15 +24,20 @@ const OWN: [(&str, &str); 4] = [
     ("progression_tracker", include_str!("../../../leafpeek/plugins/progression_tracker/plugin.yaml")),
 ];
 
-/// The plugins that come with LeafPeek, then the others found, of which one with a name that is taken is left out.
-pub fn with(others: Vec<Manifest>, program: &Path, log: &Log) -> Result<Vec<Manifest>, Ended> {
+/// The plugin of development mode, which nobody else has.
+const DEVELOPMENT: (&str, &str) = ("development", include_str!("../../../leafpeek/devtools/development/plugin.yaml"));
+
+/// The plugins that come with LeafPeek, then the others found, of which one with a name that is taken is left out; last the Development plugin, when
+/// the folder is given that holds its own.
+pub fn with(others: Vec<Manifest>, program: &Path, development: Option<&Path>, log: &Log) -> Result<Vec<Manifest>, Ended> {
     let folder = program.parent().unwrap_or(program).join("plugins"); // no such folder has to be there: it only makes their paths differ
-    let own = OWN.iter().map(|(name, yaml)| {
+    let own = |(name, yaml): &(&str, &str), folder: &Path| {
         let manifest = Manifest::of(yaml.as_bytes(), &folder.join(name), Path::new("python"), log);
         manifest.map(|manifest| Manifest { own: true, ..manifest }).map_err(|(kind, why)| Ended(format!("the plugin {name} cannot be used: {kind}: {why}")))
-    });
-    let mut all: Vec<Manifest> = own.collect::<Result<_, _>>()?;
-    for other in others {
+    };
+    let mut all: Vec<Manifest> = OWN.iter().map(|one| own(one, &folder)).collect::<Result<_, _>>()?;
+    let development = development.map(|folder| own(&DEVELOPMENT, folder)).transpose()?;
+    for other in others.into_iter().chain(development) {
         if !all.iter().any(|one| one.name == other.name) {
             all.push(other);
         }
@@ -47,6 +54,10 @@ pub fn serve(name: &str, around: &Around) -> i32 {
         "market_analyzer" => speak(market::analyzer::Analyzer::new(Rc::new(time)), around),
         "party_quester" => speak(quester::PartyQuester::new(false), around),
         "progression_tracker" => speak(tracker::Progression::new(tracker::Outside { date: Arc::new(move || date().iso()), web_page: false }), around),
+        "development" => {
+            let tasks = task_folders::beside().unwrap_or_else(|| "tasks".into());
+            speak(Development::new(tasks, around.shelf.files.clone()), around)
+        }
         other => {
             around.errors.line(format!("LeafPeek has no plugin {other}"));
             2

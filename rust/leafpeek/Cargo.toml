@@ -15,6 +15,7 @@ workspace = true
 debugger.workspace = true
 engine.workspace = true
 files.workspace = true
+frames.workspace = true
 helpers.workspace = true
 host.workspace = true
 jiff.workspace = true
@@ -31,9 +32,13 @@ system.workspace = true
 telling.workspace = true
 tracker.workspace = true
 types.workspace = true
+yaml.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 mac.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+leafpeek-windows.workspace = true
 
 [build-dependencies]
 python.workspace = true

@@ -9,7 +9,7 @@ use engine::before_play::BeforePlay;
 use engine::observation::reason_named;
 use engine::reading_status::PictureRate;
 use engine::state::{Beside, GameState};
-use engine::whereabouts::{InPlay, Shows, Whereabouts};
+use engine::whereabouts::{InPlay, Shows, Whereabouts, bright};
 use engine::{Data, Event, GameWindow, Look, Observation, Picture, Snapshot, Values};
 use picture::Pixels;
 use reader::analysis::{ALL, Parts};
@@ -39,6 +39,7 @@ pub fn answer(function: &str, arguments: &Map<String, Value>) -> Result<Value, S
         "engine_asking" => steps().and_then(asking),
         "engine_rate" => steps().and_then(rate),
         "engine_display" => steps().and_then(display),
+        "engine_bright" => play_shows(arguments),
         "engine_learner" => learning::learner(arguments),
         "engine_learned" => learning::learned(arguments),
         "engine_pointing" => learning::pointing(arguments),
@@ -154,8 +155,9 @@ pub fn seen(told: &Value, pixels: &Arc<Pixels>) -> Option<Observation> {
     let window = maybe(told.get("window")?, window)?;
     let look = match maybe(told.get("reason")?, |reason| reason_named(reason.as_str()?))? {
         Some(reason) => Look::Nothing { reason, window },
-        // The tests have pictures without a window, which no input gives.
+        // The tests have pictures without a window, which no input gives. Python then goes on as with the window of before, so one window stands for all of them.
         None => {
+            let window = window.or_else(|| self::window(&json!([0, 1, 1])));
             let parts = maybe(told.get("parts")?, parts)?.map(Arc::new);
             Look::Picture(Picture { window: window?, pixels: pixels.clone(), again: told.get("again")?.as_bool()?, parts, surface: None })
         }
@@ -311,9 +313,24 @@ fn screen(told: &Value) -> Option<world_channel::Seen> {
     Some(world_channel::Seen { screen, scroll, world, connecting: truth("connecting")?, grid: truth("grid")?, ring: maybe(told.get("ring")?, Value::as_i64)? })
 }
 
+/// Whether a black picture with these spots shows the game as in play.
+fn play_shows(arguments: &Map<String, Value>) -> Option<Value> {
+    let [height, width] = wholes(arguments.get("size")?)?;
+    let spots: Vec<[i64; 5]> = arguments.get("spots")?.as_array()?.iter().map(wholes).collect::<Option<_>>()?;
+    let inside = |at: usize, from: i64, length: i64| (from..from + length).contains(&(at as i64));
+    let pixels = Pixels::by_rows(height as usize, width as usize, |row, into| {
+        for &[_, left, _, wide, grey] in spots.iter().filter(|[top, _, high, ..]| inside(row, *top, *high)) {
+            into.iter_mut().enumerate().filter(|(column, _)| inside(*column, left, wide)).for_each(|(_, pixel)| *pixel = [grey as u8; 3]);
+        }
+    });
+    let parts = maybe(arguments.get("parts")?, parts)?;
+    Some(json!(bright(&pixels, parts.as_ref())))
+}
+
 fn play(told: &Value) -> Option<InPlay> {
     let text = |told: &Value| told.as_str().map(str::to_owned);
-    let map = maybe(told.get(1)?, |map| Some((text(map.get(0)?)?, text(map.get(1)?)?)))?;
+    // Some tests give a map one name alone; only whether two are the same counts.
+    let map = maybe(told.get(1)?, |map| Some((text(map.get(0)?)?, map.get(1).map_or(Some(String::new()), text)?)))?;
     Some(InPlay { bright: told.get(0)?.as_bool()?, map, window: maybe(told.get(2)?, |window| channel_window(window.get(0)?, window.get(1)?))? })
 }
 

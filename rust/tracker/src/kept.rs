@@ -47,3 +47,19 @@ fn is_part(part: &Json) -> bool {
     let whole_or_none = |name| part.get(name).is_none_or(is_whole);
     part.get("tab").is_none_or(|tab| tab.text().is_some()) && whole_or_none("used") && whole_or_none("by_messages") && part.get("count").is_some_and(is_whole)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A limit that Python does not have, so no answer book can hold it.
+    #[test]
+    fn seconds_that_64_bits_cannot_hold_are_refused() -> Result<(), String> {
+        for (seconds, right) in [("9223372036854774784", true), ("-9.223372036854774e18", true), ("9223372036854775808", false), ("-1e19", false), ("1e300", false), ("NaN", false)]
+        {
+            let saved = Json::parse(&format!(r#"{{"started": "", "seconds": {seconds}, "exp": 0, "exp_lost": 0, "mesos": 0, "items": []}}"#))?;
+            assert_eq!(check(&saved).is_some(), right, "{seconds}");
+        }
+        Ok(())
+    }
+}
