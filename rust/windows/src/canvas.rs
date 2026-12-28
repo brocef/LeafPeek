@@ -102,8 +102,10 @@ pub struct WinCanvas {
     waiting: VecDeque<Event>,
     /// In pixels of the screen, by text, size in such pixels, face and weight, so that a width serves every scale with the same size of the font.
     widths: HashMap<(String, i32, Face, u16), i32>,
-    /// What went wrong in the last drawing. It is said on standard error.
+    /// What went wrong in the last drawing.
     trouble: String,
+    /// What is still to be said in the log.
+    troubles: Vec<String>,
     /// Whether it was said that the windows above the game could not all be read. Once is enough, since it can come and go.
     unread: bool,
 }
@@ -126,6 +128,7 @@ impl WinCanvas {
             waiting: VecDeque::new(),
             widths: HashMap::new(),
             trouble: String::new(),
+            troubles: Vec::new(),
             unread: false,
         })
     }
@@ -139,7 +142,7 @@ impl WinCanvas {
     fn told(&mut self, done: Result<(), String>) {
         let said = done.err().unwrap_or_default();
         if !said.is_empty() && said != self.trouble {
-            eprintln!("{said}");
+            self.troubles.push(said.clone());
         }
         self.trouble = said;
     }
@@ -196,7 +199,7 @@ impl WinCanvas {
         if let Err(unread) = stacked
             && !std::mem::replace(&mut self.unread, true)
         {
-            eprintln!("{unread}");
+            self.troubles.push(unread);
         }
         Ok(())
     }
@@ -385,6 +388,10 @@ impl Canvas for WinCanvas {
         }
     }
 
+    fn troubles(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.troubles)
+    }
+
     fn close(&mut self) {
         self.hide();
         self.windows = None;
@@ -468,5 +475,14 @@ mod tests {
         canvas.hears(WM_LBUTTONDOWN, 1, (20, 15));
         assert!(matches!(events(&mut canvas).as_slice(), [Event::Pressed(Action::Capture), Event::Dragged { done: true, .. }]));
         assert!(!canvas.held.is_held());
+    }
+
+    #[test]
+    fn what_went_wrong_is_said_once_for_as_long_as_it_stays_the_same() {
+        let mut canvas = WinCanvas::new().unwrap();
+        for wrong in ["one", "one", "two", "", "two"] {
+            canvas.told(if wrong.is_empty() { Ok(()) } else { Err(wrong.to_owned()) });
+        }
+        assert_eq!((canvas.troubles(), canvas.troubles()), (["one", "two", "two"].map(str::to_owned).to_vec(), vec![]));
     }
 }
