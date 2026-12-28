@@ -34,6 +34,10 @@ function plain({ answer, lines, files }) {
   return { answer: its, lines: lines.map(([how, line]) => [how, withoutTheVersion(line)]), files: Object.fromEntries(Object.entries(files).map(([path, { size }]) => [path, /\.(log|sqlite3)$/.test(path) ? 0 : size])) };
 }
 
+/** Words of the plugins' settings that are others since version 0.3. The Market Analyzer's group "values" hides what an NPC shop pays too (docs/bundled-plugins.md). */
+const SINCE = new Map([["Each row's price and what the item sold for; in your own shop also what shops ask for it.",
+  "Each row's price and what the item sold for; in your own shop also what shops ask for it, and what an NPC shop pays."]]);
+
 const isPlain = (what) => typeof what === "object" && what !== null && !Array.isArray(what);
 
 /** The places in which two answers differ, each with both values. */
@@ -44,7 +48,7 @@ function* different(python, rust, at = "") {
     for (const [number, one] of python.entries()) yield* different(one, rust[number], `${at}[${number}]`);
   } else if (typeof python === "number" && typeof rust === "number") {
     if (Math.abs(python - rust) > 1e-6) yield `${at}: Python ${python}, Rust ${rust}`; // Python for the browser gives a time of day with a wrong seventh decimal
-  } else if (typeof python === "object" && python !== null ? true : python !== rust) {
+  } else if (typeof python === "object" && python !== null ? true : python !== rust && !(SINCE.has(python) && SINCE.get(python) === rust)) {
     yield `${at}: Python ${JSON.stringify(python).slice(0, 300)}, Rust ${JSON.stringify(rust).slice(0, 300)}`;
   }
 }

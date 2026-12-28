@@ -28,12 +28,19 @@ const NOT_READ: &str = "LeafPeek does not read";
 /// The book sets a value that does not fit, for which Python then keeps None. The host refuses such a value before (`Host::set`), and Rust has no None there.
 const NOT_FITTING: &str = "the value does not fit";
 
+/// Words of the plugins' settings that are others since version 0.3: its own, those of now, and why.
+const SINCE: [(&str, &str, &str); 1] = [(
+    "Each row's price and what the item sold for; in your own shop also what shops ask for it.",
+    "Each row's price and what the item sold for; in your own shop also what shops ask for it, and what an NPC shop pays.",
+    "the Market Analyzer's group \"values\" hides what an NPC shop pays too",
+)];
+
 /// Whether the answers are the same: as text, with the order of the fields, and with any words where Python's own stand.
 fn same(python: &Json, rust: &Json) -> bool {
     match (python, rust) {
         (Json::Text(python), Json::Text(rust)) => match python.split_once(PYTHONS_WORDS) {
             Some((before, after)) => rust.strip_prefix(before).is_some_and(|rest| rest.ends_with(after)),
-            None => python == rust || same_here(python, rust),
+            None => python == rust || same_here(python, rust) || SINCE.iter().any(|(before, now, _)| (before, now) == (&python.as_str(), &rust.as_str())),
         },
         (Json::List(python), Json::List(rust)) => python.len() == rust.len() && python.iter().zip(rust).all(|(python, rust)| same(python, rust)),
         (Json::Object(python), Json::Object(rust)) => {
@@ -89,6 +96,9 @@ pub fn compare(file: &Path, show: bool, first: bool) -> Result<bool, String> {
                 break;
             }
         }
+    }
+    for (before, _, why) in SINCE.iter().filter(|(before, ..)| book.contains(before)) {
+        println!("words that are others since version 0.3, since {why}: {before}");
     }
     let none = counts.values().all(|[good, ..]| *good == 0);
     for (what, [good, wanted, wrong]) in counts {

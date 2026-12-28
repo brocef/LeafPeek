@@ -51,6 +51,16 @@ and `market -` means that too few were seen sold. What other shops ask is shown 
 On a line below stands the last price you listed that item for in your own shop, and how long ago.
 A sold row has its price and market value too, light on dark, with no percent and without your last price.
 Your own shop shows the percent and the price too, and below them both market values, `market sold 1,190, listed 1,300`. Where one is not known it says `-`, as in `market sold -, listed 450`. The percent compares with the sold one there too. It is in black there, since cheap is good for a buyer and not for you; the last price you listed is not repeated there.
+
+**What an NPC shop pays you** stands in your own shop too, so that you never ask for less by mistake:
+
+- **Beside each row for sale:** `NPC 300`, behind the price, while you stock the shop and once it is open. Beside a bundle it is for one item, `NPC 3 each`. Where the line is full it stands below, and where there is no room at all it is left out.
+- **For the item under the mouse,** also one still in your inventory: a line on the card on the game, `NPC 12, market sold 300, listed 350`, and the same behind the item's name on the web page. What is not known is left out. Equipment that takes scrolls has its NPC price alone here, since its market value depends on its stats.
+- **Throwing stars** have a plus, `NPC 1,500+`: that is for the stack, and the shop pays a little more for each star in it.
+- **On the web page,** "Shop open now" has a column "NPC".
+
+Stats and scrolls do not change it. Nothing is shown for a sold row, in other players' shops, and where the price is not known: for items without a price or not meant for sale, such as plain Arrows for Bows and quest items, and for a name whose items have different prices, such as Leaf. The prices come from OSMS Data Explorer ([game-data.md](game-data.md)), so one can be out of date after a patch. On the game it is hidden together with the other Values; the web page keeps it.
+
 While you stock your shop, the panel says "Your shop, not open yet" and nothing of it is recorded. The record begins when you press "Open Store", and putting up fewer of an item than your last shop had left counts as no sale. Stats that you check while you stock are lost if the shop's window is closed for more than a minute before you open.
 While something covers that button, nothing of your shop is recorded for up to a minute; then LeafPeek takes the shop to be open.
 Sales on the page in sight count from the opening on, and those on other pages once you look there again. If LeafPeek was started, or the shop's window was closed, while you stocked, look at every page once after the opening: until then a sale on a page you do not look at can be missed. A stack counts as sold from when LeafPeek saw it at the same place before and now. For the last row of the first page it must have seen the next page too.

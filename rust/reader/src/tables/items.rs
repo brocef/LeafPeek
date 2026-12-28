@@ -57,6 +57,8 @@ pub struct Item {
     pub sub_categories: &'static [&'static str],
     /// Whether the records of its several IDs agree in every field. Never for equipment.
     pub one_item: bool,
+    /// What an NPC shop pays the player for one; None where that is not known, or not the same for all of its IDs.
+    pub npc_price: Option<u32>,
 }
 
 impl Item {
@@ -149,6 +151,14 @@ pub fn several(name: &str) -> bool {
     ids.sort_unstable();
     ids.dedup();
     ids.len() > 1
+}
+
+/// What an NPC shop pays the player for one item of this full name (docs/game-data.md). None where it is not known, and where items of the name differ in it,
+/// in any category, since a name alone does not say which of them it is.
+pub fn npc_price(name: &str) -> Option<u32> {
+    let mut paid = all_named(name).map(|item| item.npc_price);
+    let first = paid.next()??;
+    paid.all(|other| other == Some(first)).then_some(first)
 }
 
 /// Every name of the category as the table writes it, sorted as readings have them. Follows `items.names`.
@@ -463,6 +473,16 @@ mod tests {
         assert_eq!(shown_anywhere("Shoes Speed Scroll: ...", || greater, None).map(|(name, _)| name), Some("Shoes Speed Scroll: Greater"));
         assert_eq!(shown_anywhere("Shoes...", || greater, None), None);
         assert!(known("Blue Snail Sh...", None) && !known("Blue Snail Sh", None));
+    }
+
+    #[test]
+    fn a_name_has_an_npc_price_only_where_all_its_items_have_the_same() {
+        assert_eq!(["Brown Skullcap", "Pink Jester", "Kumbi Throwing Stars"].map(npc_price), [Some(300), Some(1800), Some(1500)]);
+        // Two items that agree
+        assert!(several("Red Potion") && npc_price("Red Potion").is_some());
+        // None at OSMS; one shared with the Cash Shop; two that differ; marked as not for sale; none of this name
+        assert_eq!(["Arrows for Bows", "Leaf", "Blue Moon", "Snail Package", "No Such Item"].map(npc_price), [None; 5]);
+        assert_eq!(npc_price("Zelya's Golden Statue"), npc_price("Zelya\u{2019}s Golden Statue"));
     }
 
     #[test]

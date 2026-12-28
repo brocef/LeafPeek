@@ -24,6 +24,7 @@ mod making;
 mod making_book;
 mod market_store;
 mod newer;
+mod npc_prices;
 #[cfg(test)]
 mod on_and_off;
 mod overlay;

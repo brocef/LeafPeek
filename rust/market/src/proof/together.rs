@@ -106,7 +106,7 @@ impl Together {
             self.stores.get(&store).ok_or("no such store")?.close();
         } else if let (Some(store), Some(game)) = (store, game) {
             let clock = Rc::clone(&self.clock);
-            let mut runner = Runner::new(Analyzer::new(Rc::new(move || clock.get())), Around::for_tests());
+            let mut runner = Runner::new(Analyzer::new(Rc::new(move || clock.get())).without_npc_prices(), Around::for_tests());
             let store = Rc::clone(self.stores.get(&store).ok_or("no such store")?);
             let opened = runner.plugin().open(store, step.get("notice").and_then(Json::text).unwrap_or_default().to_owned());
             self.games.insert(game, runner);
