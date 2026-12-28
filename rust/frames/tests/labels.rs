@@ -43,9 +43,9 @@ fn a_label_that_nobody_checked_is_not_counted_and_nothing_is_written_for_nothing
     let mut writer = Writer::new(&world.tools, path, "", Some(0.0), Folder::New)?;
     writer.frame(&pixels(1), 0.0, &window(), None)?;
     writer.close()?;
-    let mut label = labels::new("frames/000001.png", &Object::new(), "a program");
-    label.set("checked_by", "");
+    let label = labels::new("frames/000001.png", &Object::new(), "a program");
     labels::save(&*world.files, path, &label)?;
+    labels::mark_checked(&*world.files, path, "frames/000001.png", "")?; // to Python an empty name is none
     assert_eq!(Labelling::new(world.files.clone(), path, "a person")?.counts()?, (1, 0));
     common::locked(&world.files.done).clear();
     assert_eq!(labels::prefill(&*world.files, path, &["frames/000001.png"], &Object::new(), "a program")?, 0);
