@@ -2,7 +2,9 @@
 //! is said at `system::web::Web`.
 //!
 //! Each download has a session of its own, as Python makes an opener for each, so that a changed proxy is seen and nothing stays behind. It runs on a thread
-//! of its own that tells of each step, since Windows keeps to its limits only roughly: when they are over, nobody waits for it any more, and it ends by itself.
+//! of its own that tells of each step, since Windows keeps to its limits only roughly: when they are over, nobody waits for it any more. The thread
+//! then ends with the call that it is in, and starts no other. A site that sends the head of its answer byte by byte can hold it for as long as it does so, up
+//! to the size that Windows allows a head: no call of WinHTTP's may be broken off from another thread.
 
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
@@ -12,18 +14,23 @@ use std::time::{Duration, Instant};
 
 use system::web::{ANSWER, Answer, HEADERS, MOST, SITE, WHOLE, Web};
 use windows::Win32::Networking::WinHttp::{
-    ERROR_WINHTTP_CONNECTION_ERROR, ERROR_WINHTTP_SECURE_FAILURE, ERROR_WINHTTP_TIMEOUT, INTERNET_DEFAULT_HTTP_PORT, INTERNET_DEFAULT_HTTPS_PORT,
-    WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH, WINHTTP_CALLBACK_FLAG_SECURE_FAILURE, WINHTTP_CALLBACK_STATUS_FLAG_CERT_CN_INVALID,
+    ERROR_WINHTTP_CONNECTION_ERROR, ERROR_WINHTTP_HEADER_NOT_FOUND, ERROR_WINHTTP_SECURE_FAILURE, ERROR_WINHTTP_TIMEOUT, INTERNET_DEFAULT_HTTP_PORT, INTERNET_DEFAULT_HTTPS_PORT,
+    WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_ACCESS_TYPE_NAMED_PROXY, WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH, WINHTTP_CALLBACK_FLAG_SECURE_FAILURE,
+    WINHTTP_CALLBACK_STATUS_CONNECTED_TO_SERVER, WINHTTP_CALLBACK_STATUS_CONNECTING_TO_SERVER, WINHTTP_CALLBACK_STATUS_FLAG_CERT_CN_INVALID,
     WINHTTP_CALLBACK_STATUS_FLAG_CERT_DATE_INVALID, WINHTTP_CALLBACK_STATUS_FLAG_CERT_REVOKED, WINHTTP_CALLBACK_STATUS_FLAG_INVALID_CA, WINHTTP_CALLBACK_STATUS_FLAG_INVALID_CERT,
-    WINHTTP_DISABLE_AUTHENTICATION, WINHTTP_DISABLE_COOKIES, WINHTTP_DISABLE_KEEP_ALIVE, WINHTTP_DISABLE_REDIRECTS, WINHTTP_FLAG_SECURE, WINHTTP_OPEN_REQUEST_FLAGS,
-    WINHTTP_OPTION_AUTOLOGON_POLICY, WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_OPTION_RECEIVE_RESPONSE_TIMEOUT, WINHTTP_OPTION_RECEIVE_TIMEOUT, WINHTTP_QUERY_CONTENT_LENGTH,
-    WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_FLAG_NUMBER64, WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders,
-    WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetOption, WinHttpSetStatusCallback, WinHttpSetTimeouts,
+    WINHTTP_CALLBACK_STATUS_RESOLVING_NAME, WINHTTP_CALLBACK_STATUS_SECURE_FAILURE, WINHTTP_CALLBACK_STATUS_SENDING_REQUEST, WINHTTP_DISABLE_AUTHENTICATION,
+    WINHTTP_DISABLE_COOKIES, WINHTTP_DISABLE_KEEP_ALIVE, WINHTTP_DISABLE_REDIRECTS, WINHTTP_FLAG_SECURE, WINHTTP_OPEN_REQUEST_FLAGS, WINHTTP_OPTION_AUTOLOGON_POLICY,
+    WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_OPTION_RECEIVE_RESPONSE_TIMEOUT, WINHTTP_OPTION_RECEIVE_TIMEOUT, WINHTTP_OPTION_SECURITY_KEY_BITNESS, WINHTTP_QUERY_CONTENT_ENCODING,
+    WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_FLAG_NUMBER64, WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle, WinHttpConnect, WinHttpOpen,
+    WinHttpOpenRequest, WinHttpQueryDataAvailable, WinHttpQueryHeaders, WinHttpQueryOption, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetOption,
+    WinHttpSetStatusCallback, WinHttpSetTimeouts,
 };
 use windows::core::{Error, HSTRING, PCWSTR, w};
 
 const TOO_LONG: &str = "no answer in time";
 const EARLY: &str = "the connection ended early";
+const NO_WAY: &str = "the proxy made no connection to the site";
+const ENCODED: &str = "the answer is packed, which was not asked for";
 
 /// The site's icons, by Windows.
 #[derive(Clone)]
@@ -32,11 +39,23 @@ pub struct SystemWeb {
     site: String,
     answer: f64,
     whole: f64,
+    /// A proxy in place of the one that Windows names; only a test has one.
+    proxy: Option<String>,
+    /// Whether a certificate that nobody vouches for will do. The program itself has no such thing: it is in no build but the tests'.
+    #[cfg(test)]
+    any_certificate: bool,
 }
 
 impl SystemWeb {
     pub fn new() -> Self {
-        Self { site: SITE.to_owned(), answer: ANSWER, whole: WHOLE }
+        Self {
+            site: SITE.to_owned(),
+            answer: ANSWER,
+            whole: WHOLE,
+            proxy: None,
+            #[cfg(test)]
+            any_certificate: false,
+        }
     }
 }
 
@@ -93,12 +112,28 @@ impl Drop for Handle {
 /// Where each step of a download is told, and at last what came of it.
 type Tell = mpsc::Sender<Option<Result<Answer, String>>>;
 
-/// Windows calls it when it does not accept the site's certificate, during a call of the same request, and says why.
-unsafe extern "system" fn refused(_: *mut c_void, context: usize, _: u32, why: *mut c_void, size: u32) {
-    // SAFETY: `context` is the address of the `AtomicU32` in `ask`, which lives longer than the request; `why` points to `size` bytes or is null.
-    unsafe {
-        if let (Some(reasons), Some(why), 4) = ((context as *const AtomicU32).as_ref(), why.cast::<u32>().as_ref(), size) {
-            reasons.store(*why, Ordering::SeqCst);
+/// What Windows' calls to `happened` write to.
+struct Steps {
+    tell: Tell,
+    /// Why the site's certificate is not accepted.
+    reasons: AtomicU32,
+}
+
+/// The steps inside the call that sends the request. Each has its own time, as in Python: looking up the name, connecting to an address, agreeing on a secure
+/// connection, sending.
+const STEPS: u32 =
+    WINHTTP_CALLBACK_STATUS_RESOLVING_NAME | WINHTTP_CALLBACK_STATUS_CONNECTING_TO_SERVER | WINHTTP_CALLBACK_STATUS_CONNECTED_TO_SERVER | WINHTTP_CALLBACK_STATUS_SENDING_REQUEST;
+
+/// Windows calls it during a call of the same request: at each of `STEPS`, and when it does not accept the site's certificate, with the reasons.
+unsafe extern "system" fn happened(_: *mut c_void, context: usize, what: u32, why: *mut c_void, size: u32) {
+    // SAFETY: `context` is the address of the `Steps` in `ask`, which live longer than the request, or 0 before the request is sent.
+    let Some(steps) = (unsafe { (context as *const Steps).as_ref() }) else { return };
+    if what != WINHTTP_CALLBACK_STATUS_SECURE_FAILURE {
+        let _ = steps.tell.send(None); // nobody waits any more: the thread notices it at the end of its call
+    } else if size == 4 {
+        // SAFETY: Windows gives the reasons as a number of these 4 bytes, or null.
+        if let Some(why) = unsafe { why.cast::<u32>().as_ref() } {
+            steps.reasons.store(*why, Ordering::SeqCst);
         }
     }
 }
@@ -118,9 +153,9 @@ fn against(reasons: u32) -> &'static str {
 impl SystemWeb {
     fn ask(&self, path: &str, tell: &Tell) -> Result<Answer, String> {
         let end = Instant::now() + Duration::from_secs_f64(self.whole);
+        let steps = Steps { tell: tell.clone(), reasons: AtomicU32::new(0) }; // before the handles, so that it goes after them
         let further = || tell.send(None).map_err(|_| TOO_LONG.to_owned());
-        let reasons = AtomicU32::new(0); // before the handles, so that it goes after them
-        let words = |error: &Error| words(error, reasons.load(Ordering::SeqCst));
+        let words = |error: &Error| words(error, steps.reasons.load(Ordering::SeqCst));
         let secure = self.site.starts_with("https://");
         let place = self.site.split("://").nth(1).unwrap_or_default().trim_end_matches('/');
         let (host, port) = match place.split_once(':') {
@@ -131,8 +166,13 @@ impl SystemWeb {
         let others = HEADERS.iter().filter(|(name, _)| *name != "User-Agent").chain(&[("Accept-Encoding", "identity")]); // the last as Python's own library says
         let headers: Vec<u16> = others.map(|(name, value)| format!("{name}: {value}\r\n")).collect::<String>().encode_utf16().collect();
         let (host, path, agent) = (HSTRING::from(host), HSTRING::from(path), HSTRING::from(agent));
+        let named = self.proxy.as_ref().map(HSTRING::from);
+        let (how, proxy) = match &named {
+            Some(proxy) => (WINHTTP_ACCESS_TYPE_NAMED_PROXY, PCWSTR(proxy.as_ptr())),
+            None => (WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null()),
+        };
         // SAFETY: the texts end in 0 and live until the call is over; the session is open until `session` goes, after all that was opened from it.
-        let session = Handle::new(unsafe { WinHttpOpen(&agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0) })?;
+        let session = Handle::new(unsafe { WinHttpOpen(&agent, how, proxy, PCWSTR::null(), 0) })?;
         let step = milliseconds(Duration::from_secs_f64(self.answer.min(self.whole)));
         // SAFETY: the session is open; the limits are numbers, for looking up the name, connecting, sending and receiving.
         unsafe { WinHttpSetTimeouts(session.0, step, step, step, step) }.map_err(|error| words(&error))?;
@@ -141,17 +181,28 @@ impl SystemWeb {
         let flags = if secure { WINHTTP_FLAG_SECURE } else { WINHTTP_OPEN_REQUEST_FLAGS(0) };
         // SAFETY: as above; there is no list of kinds that are accepted, as the headers name them.
         let request = Handle::new(unsafe { WinHttpOpenRequest(connection.0, w!("GET"), &path, PCWSTR::null(), PCWSTR::null(), null(), flags) })?;
-        // SAFETY: the request is open, and `refused` has the type that Windows asks for and is there as long as the program.
-        unsafe { WinHttpSetStatusCallback(request.0, Some(refused), WINHTTP_CALLBACK_FLAG_SECURE_FAILURE, 0) };
+        // SAFETY: the request is open, and `happened` has the type that Windows asks for and is there as long as the program.
+        unsafe { WinHttpSetStatusCallback(request.0, Some(happened), STEPS | WINHTTP_CALLBACK_FLAG_SECURE_FAILURE, 0) };
         request.set(WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_AUTHENTICATION | WINHTTP_DISABLE_KEEP_ALIVE)?;
         request.set(WINHTTP_OPTION_AUTOLOGON_POLICY, WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH)?; // nobody gets the player's name at this computer
         request.set(WINHTTP_OPTION_RECEIVE_RESPONSE_TIMEOUT, step.unsigned_abs())?;
-        // SAFETY: the request is open, and the headers live until the call is over; nothing is sent behind them. `reasons` lives longer than the request.
-        unsafe { WinHttpSendRequest(request.0, Some(&headers), None, 0, 0, (&raw const reasons) as usize) }.map_err(|error| words(&error))?;
+        #[cfg(test)]
+        if self.any_certificate {
+            use windows::Win32::Networking::WinHttp::{SECURITY_FLAG_IGNORE_UNKNOWN_CA, WINHTTP_OPTION_SECURITY_FLAGS};
+            request.set(WINHTTP_OPTION_SECURITY_FLAGS, SECURITY_FLAG_IGNORE_UNKNOWN_CA)?;
+        }
+        // SAFETY: the request is open, and the headers live until the call is over; nothing is sent behind them. `steps` lives longer than the request.
+        unsafe { WinHttpSendRequest(request.0, Some(&headers), None, 0, 0, (&raw const steps) as usize) }.map_err(|error| words(&error))?;
         further()?;
         // SAFETY: the request is open and was sent.
         unsafe { WinHttpReceiveResponse(request.0, null_mut()) }.map_err(|error| words(&error))?;
         further()?;
+        if secure && !is_secure(&request) {
+            return Err(NO_WAY.to_owned());
+        }
+        if encoded(&request) {
+            return Err(ENCODED.to_owned());
+        }
 
         // 0 for one that is no number of an answer, which counts as a failure
         let status = number(&request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER).and_then(|status| status.try_into().ok()).unwrap_or_default();
@@ -166,8 +217,13 @@ impl SystemWeb {
                 return Err(TOO_LONG.to_owned());
             }
             request.set(WINHTTP_OPTION_RECEIVE_TIMEOUT, step.min(milliseconds(left)).unsigned_abs())?;
-            let wanted = part.len().min(MOST + 1 - answer.data.len());
-            let mut came = 0;
+            let (mut there, mut came) = (0, 0);
+            // SAFETY: the request is open, and `there` lives until the call is over. It waits until something has come, where the reading waits for all.
+            unsafe { WinHttpQueryDataAvailable(request.0, &mut there) }.map_err(|error| words(&error))?;
+            if there == 0 {
+                break;
+            }
+            let wanted = part.len().min(MOST + 1 - answer.data.len()).min(there as usize);
             // SAFETY: the request is open, `part` has room for `wanted` bytes, and both places live until the call is over.
             unsafe { WinHttpReadData(request.0, part.as_mut_ptr().cast(), wanted as u32, &mut came) }.map_err(|error| words(&error))?;
             if came == 0 {
@@ -192,10 +248,32 @@ fn number(request: &Handle, which: u32) -> Option<u64> {
     unsafe { WinHttpQueryHeaders(request.0, which, PCWSTR::null(), Some((&raw mut value).cast()), &mut size, null_mut()) }.ok().map(|()| value)
 }
 
+/// Whether the answer came over a secure connection, and so from the site. Windows gives the refusal of a proxy as if the site had answered.
+fn is_secure(request: &Handle) -> bool {
+    let (mut bits, mut size) = (0_u32, 4);
+    // SAFETY: the request is open and answered, and `bits` has room for the 4 bytes that `size` names.
+    unsafe { WinHttpQueryOption(request.0, WINHTTP_OPTION_SECURITY_KEY_BITNESS, Some((&raw mut bits).cast()), &mut size) }.is_ok() && bits != 0
+}
+
+/// Whether the answer says that it is packed, or says something of that kind that cannot be read. "identity" means that it is not.
+fn encoded(request: &Handle) -> bool {
+    let (mut text, mut size) = ([0_u16; 16], 32);
+    // SAFETY: the request is open and answered, and `text` has room for the 32 bytes that `size` names.
+    let read = unsafe { WinHttpQueryHeaders(request.0, WINHTTP_QUERY_CONTENT_ENCODING, PCWSTR::null(), Some(text.as_mut_ptr().cast()), &mut size, null_mut()) };
+    match read {
+        Ok(()) => !String::from_utf16_lossy(text.get(..size as usize / 2).unwrap_or_default()).trim().eq_ignore_ascii_case("identity"),
+        Err(error) => number_of(&error) != ERROR_WINHTTP_HEADER_NOT_FOUND,
+    }
+}
+
+/// Windows' own number, which every error of WinHTTP's holds.
+fn number_of(error: &Error) -> u32 {
+    error.code().0 as u32 & 0xFFFF
+}
+
 /// An error in words that hold nothing of what the site or a proxy sent.
 fn words(error: &Error, reasons: u32) -> String {
-    let number = error.code().0 as u32 & 0xFFFF; // Windows' own number, which every error of WinHTTP's holds
-    match number {
+    match number_of(error) {
         ERROR_WINHTTP_TIMEOUT => TOO_LONG.to_owned(),
         ERROR_WINHTTP_CONNECTION_ERROR => EARLY.to_owned(),
         ERROR_WINHTTP_SECURE_FAILURE => format!("the site's certificate is not accepted: {}", against(reasons)),
@@ -224,7 +302,7 @@ mod tests {
     /// A server that takes one connection, says `parts`, and then listens until LeafPeek hangs up, or hangs up itself. It gives what it was asked.
     fn server(parts: Vec<Vec<u8>>, hangs_up: bool) -> (SystemWeb, JoinHandle<String>) {
         let listening = TcpListener::bind("127.0.0.1:0").unwrap();
-        let web = SystemWeb { site: format!("http://{}/", listening.local_addr().unwrap()), answer: 5.0, whole: 10.0 };
+        let web = SystemWeb { site: format!("http://{}/", listening.local_addr().unwrap()), answer: 5.0, whole: 10.0, proxy: None, any_certificate: false };
         let run = move || {
             let (mut connection, _) = listening.accept().unwrap();
             let asked = head_of(&mut connection);
@@ -248,6 +326,73 @@ mod tests {
 
     fn answer(status: u16, length: Option<u64>, data: &[u8]) -> Result<Answer, String> {
         Ok(Answer { status, length, data: data.to_vec() })
+    }
+
+    #[test]
+    fn the_limits_are_those_that_are_written() {
+        let web = SystemWeb::new();
+        assert_eq!((web.site.as_str(), web.answer, web.whole, web.proxy, MOST), ("https://osmsdataexplorer.com/", 5.0, 10.0, None, 65_536));
+    }
+
+    #[test]
+    fn a_proxy_that_refuses_is_not_the_site_s_answer() {
+        for status in [403, 404, 407, 502] {
+            let (mut web, server) = server(vec![format!("HTTP/1.1 {status} x\r\nContent-Length: 6\r\n\r\nMARKER").into_bytes()], true);
+            web.proxy = Some(web.site.trim_start_matches("http://").trim_end_matches('/').to_owned());
+            web.site = "https://site.invalid/".to_owned();
+            assert_eq!(web.get("https://site.invalid/a.png"), Err(NO_WAY.to_owned()));
+            assert!(server.join().unwrap().starts_with("CONNECT site.invalid:443 ")); // the proxy is not told which icon
+        }
+        for status in [200, 301] {
+            let (mut web, server) = server(vec![format!("HTTP/1.1 {status} x\r\nLocation: https://site.invalid/\r\nContent-Length: 6\r\n\r\nMARKER").into_bytes()], true);
+            web.proxy = Some(web.site.trim_start_matches("http://").trim_end_matches('/').to_owned());
+            web.site = "https://site.invalid/".to_owned();
+            assert!(web.get("https://site.invalid/a.png").is_err());
+            server.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_slow_answer_counts_as_long_as_something_arrives() {
+        let listening = TcpListener::bind("127.0.0.1:0").unwrap();
+        let web = SystemWeb { site: format!("http://{}/", listening.local_addr().unwrap()), answer: 1.0, whole: 10.0, proxy: None, any_certificate: false };
+        let site = thread::spawn(move || {
+            let (mut connection, _) = listening.accept().unwrap();
+            head_of(&mut connection);
+            connection.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 15\r\n\r\n").unwrap();
+            // Between two bytes it listens for a while whether LeafPeek has hung up
+            connection.set_read_timeout(Some(Duration::from_millis(100))).unwrap();
+            for byte in b"abcdefghijklmno" {
+                assert!(connection.read(&mut [0]).is_err());
+                connection.write_all(&[*byte]).unwrap();
+            }
+        });
+        let began = Instant::now();
+        assert_eq!(web.get(&web.site), answer(200, Some(15), b"abcdefghijklmno"));
+        assert!(began.elapsed() > Duration::from_secs(1)); // longer than `answer`
+        site.join().unwrap();
+    }
+
+    #[test]
+    fn a_packed_answer_is_refused_before_it_is_read() {
+        for how in ["gzip", "GZIP", "br", "gzip, identity", "a-very-long-name-of-a-way-to-pack"] {
+            let head = format!("HTTP/1.1 200 OK\r\nContent-Encoding: {how}\r\nContent-Length: 3\r\n\r\n");
+            assert_eq!(asked(&[head.as_bytes()], false).0, Err(ENCODED.to_owned())); // the site never sends the rest
+        }
+        for how in ["identity", "Identity"] {
+            let head = format!("HTTP/1.1 200 OK\r\nContent-Encoding: {how}\r\nContent-Length: 3\r\n\r\nabc");
+            assert_eq!(asked(&[head.as_bytes()], false).0, answer(200, Some(3), b"abc"));
+        }
+    }
+
+    /// Heads that only announce another one are passed over; behind the answer's own head everything is its body.
+    #[test]
+    fn one_head_is_taken_for_an_answer() {
+        for first in ["100 Continue", "102 x", "103 Early Hints"] {
+            let sent = format!("HTTP/1.1 {first}\r\nContent-Length: 9\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc");
+            assert_eq!(asked(&[sent.as_bytes()], false).0, answer(200, Some(3), b"abc"));
+        }
+        assert_eq!(asked(&[b"HTTP/1.1 200 OK\r\n\r\nHTTP/1.1 404 x\r\n\r\n"], true).0, answer(200, None, b"HTTP/1.1 404 x\r\n\r\n"));
     }
 
     #[test]
@@ -327,7 +472,7 @@ mod tests {
             assert!(!format!("{got:?}").contains("MARKER") || got.is_ok(), "{got:?}");
         }
         let nobody = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap(); // closed again at once
-        let web = SystemWeb { site: format!("http://{nobody}/"), answer: 5.0, whole: 10.0 };
+        let web = SystemWeb { site: format!("http://{nobody}/"), answer: 5.0, whole: 10.0, proxy: None, any_certificate: false };
         assert_eq!(web.get(&web.site), Err("WinHTTP 12029".to_owned()));
     }
 
@@ -365,7 +510,11 @@ mod tests {
         let mut site = Site(openssl(&format!("s_server -accept {port} -key key.pem -cert site.pem -www")).stdout(Stdio::piped()).spawn().unwrap(), folder.clone());
         let output = BufReader::new(site.0.stdout.take().unwrap());
         assert!(output.lines().map_while(Result::ok).any(|line| line == "ACCEPT")); // it listens now
-        let web = SystemWeb { site: format!("https://127.0.0.1:{port}/"), answer: 5.0, whole: 10.0 };
+        let mut web = SystemWeb { site: format!("https://127.0.0.1:{port}/"), answer: 5.0, whole: 10.0, proxy: None, any_certificate: false };
         assert_eq!(web.get(&web.site), Err("the site's certificate is not accepted: nobody whom Windows trusts vouches for it".to_owned()));
+        // With a certificate that will do, the answer over the secure connection is the site's
+        web.any_certificate = true;
+        let got = web.get(&web.site).unwrap();
+        assert!(got.status == 200 && String::from_utf8_lossy(&got.data).contains("s_server"), "{got:?}");
     }
 }
