@@ -32,18 +32,26 @@ function python(name: string, isNewEnough: boolean, made?: string): string[] {
     const [first, ...more] = process.argv.slice(2);
     appendFileSync(${JSON.stringify(join(home, "calls"))}, JSON.stringify([${JSON.stringify(name)}, first, ...(first === "-c" ? [] : more)]) + "\\n");
     if (first === "-c") process.exit(${isNewEnough ? 0 : 1});
-    ${made ? `mkdirSync(more[1] + "/${made}", { recursive: true });` : "process.exit(1);"}`);
+    ${made ? `mkdirSync(more.at(-1) + "/${made}", { recursive: true });` : "process.exit(1);"}`);
   return [process.execPath, path];
 }
 const calls = () => (existsSync(join(home, "calls")) ? readFileSync(join(home, "calls"), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
 const NOT_THERE = ["leafpeek-no-such-program"];
 
 it("the first Python that is there and new enough runs the repository's own tool, and nothing is said", () => {
-  makeReader(folder, [NOT_THERE, python("old", false), python("good", true, "v1"), python("later", true, "v2")]);
+  makeReader(folder, [NOT_THERE, python("old", false), python("good", true, "v1"), python("later", true, "v2")], "python");
   expect(calls()).toEqual([["old", "-c"], ["good", "-c"], ["good", TOOL, "--to", folder]]);
   expect(existsSync(TOOL)).toBe(true);
   expect(latestIn(folder)).toBe("v1");
   expect(said).toBe("");
+});
+
+it("the tool is asked for the reader in Rust, and it is said that this takes long at first", () => {
+  const told = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+  makeReader(folder, [python("good", true, "v1")], "rust");
+  expect(calls()).toEqual([["good", "-c"], ["good", TOOL, "--rust", "--to", folder]]);
+  expect(told).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("The first time this takes some minutes."));
+  expect(latestIn(folder)).toBe("v1");
 });
 
 it("without a Python that is new enough it says what is missing, and that the app has no reader", () => {

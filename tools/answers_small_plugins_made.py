@@ -309,6 +309,17 @@ def edges() -> Iterator[Run]:
         for seconds in (0.0, -0.5, -1.5, -4.0, -30.0):
             world.state(seconds)
     yield "made: a clock that goes back", False, world.sent
+    world = dust_known(quester_world())
+    world.message({"type": "input", "id": f"typed {DUST}", "text": "7"})
+    for after in (0.95, 0.99, 1.02, 1.04, 1.06):  # typed at 0.05
+        world.state(after)
+    world = dust_known(world)
+    world.later(0.25).hide("inventory", "inventory_part")
+    for after in (0.70, 0.72, 0.74, 0.76):  # last seen 0.25 before
+        world.state(after)
+    tab(world.later(), {4: looks("Glowing Dust", 40)}).give("inventory_part", "whole", visible=False).state()  # its bar does not read
+    world.message(handed(member("\ud800" * 78 + "abcd", [count(DUST, 1)]), member("\ud83c" + "x" * 90)))
+    yield "made: just below a second, and half letters", False, world.sent
 
 
 def quester_runs() -> Iterator[Run]:
@@ -574,7 +585,22 @@ def odd_parts() -> Iterator[Run]:
         world.later()
         for world.scale, world.text_size in ((1, 1.0), (2, 1.0), (1, 2.0), (1, 0.6)):
             world.state()
+    long = "a_reader_with_a_very_long_name_" * 5
+    more = {
+        "a row of another reader": [part("somebodys_shop", "row", "covered", (900, 200, 199, 36), row=1), row(2)],
+        "one text and two codes": [row(1, "newer"), row(2, "newest"), row(3, "newer")],
+        "a long row": [row(1, "newer", **{f"fact_{k}": "word " * 7 for k in range(12)})], "a long name": [part(long, "step", "torn", None, **{f"fact_{k}": "word " * 7 for k in range(12)})],
+        "at the edges": [part(place=place) for place in ((5, -5, 5, 5), (5, -5.02, 5, 5), (5, -4.98, 5, 5), (-5.02, 5, 5, 5), (-4.98, 5, 5, 5), (1280, 5, 5, 5), (1279.98, 5, 5, 5), (5, 720, 5, 5), (5, 719.98, 5, 5))],
+        "equipment in the other box": [part("descriptions", "name", "covered", (408, 200, 60, 14), box=1), stat(3, box=2)],
+        "a row at the very bottom": [row(1, place=(0, 714, 1280, 6), name="read"), row(2, place=(0, 0, 1280, 3), name="read")],
+    }
+    for world.unread in more.values():
+        world.later()
+        for world.scale, world.text_size in ((1, 1.0), (2, 1.0)):
+            world.state()
     world.areas = {}
+    world.unread = [part(place=place) for place in ((19500, 5, 5, 5), (19999, 19500, 0.5, 5), (5, 19999, 5, 0.5), (19990, 300, 5, 5))]
+    world.later().state()
     for name in ("rows", "needs", "7 lines"):
         world.unread = states[name]
         world.later().state()
@@ -602,6 +628,12 @@ def debugger_runs() -> Iterator[Run]:
     yield from events()
     yield from odd_parts()
     yield from limits()
+    for period in (5, 10, 15, 20):  # rows that repeat: the picture agrees in place, and as well some rows further, so nobody knows whether it scrolled
+        world, names = World(scale=1).area("inventory", 600, 0, 174, 276), [name for name, _ in GOODS] + [f"Item {n}" for n in range(20)]
+        bag = [plain(Slot(names[n % period], 1, None)) | {"place": [10 + 36 * (n % 5), 50 + 34 * (n // 5), 32, 32]} for n in range(30)]
+        for gone in (None, 7):
+            world.later().give("inventory", {"tab": "etc", "mesos": 5, "slots": [one | {"name": None, "count": None, "covered": True} if n == gone else one for n, one in enumerate(bag)]}).give("inventory_part", "whole").state()
+        yield f"made: an inventory that repeats after {period}", False, world.sent
     for seed in range(1, 21):
         yield windows_evening(seed, 24)
     for seed in range(1, 13):

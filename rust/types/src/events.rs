@@ -80,7 +80,7 @@ macro_rules! from {
     )*};
 }
 
-from!(bool => Truth i64 => Whole f64 => Fraction &str => Text String => Text Vec<i64> => Numbers Values => Values Value => Value);
+from!(bool => Truth i64 => Whole f64 => Fraction &str => Text String => Text crate::Word => Text Vec<i64> => Numbers Values => Values Value => Value);
 
 /// None is `Nothing`.
 impl<T: Into<Data>> From<Option<T>> for Data {

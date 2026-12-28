@@ -2,10 +2,13 @@
 
 use server::web_page::App;
 
+use crate::task_folders;
+
 include!(concat!(env!("OUT_DIR"), "/web_app.rs"));
 
 /// The page that is shown. While LeafPeek is worked on (`LEAFPEEK_DEVELOPMENT=1`), the folder of the repository, so that a rebuild shows with the next load.
 pub fn app(development: bool) -> App {
-    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../leafpeek/host/web/app");
-    if development && folder.is_dir() { App::Folder(folder) } else { App::Inside(FILES) }
+    // Found from where this program lies: a folder written into it would tell everybody who built it
+    let folder = task_folders::beside().filter(|_| development).map(|tasks| tasks.with_file_name("leafpeek").join("host/web/app"));
+    folder.filter(|folder| folder.is_dir()).map_or(App::Inside(FILES), App::Folder)
 }

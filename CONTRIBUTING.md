@@ -269,6 +269,12 @@ settings window, and it stays on.
 - **Reports.** Its Report menu saves the game's picture with what LeafPeek read from it, for something it failed to
   recognise ([docs/recordings.md, "Reports"](docs/recordings.md#reports)).
 
+## Building LeafPeek in Rust as it is given out
+
+`python tools/build_program.py` builds the program for the computer it runs on, from the commit that is checked out, into `build/release/`: a zip with the
+program and `LICENCES.txt`, and `SHA256SUMS.txt`. It takes several minutes, and stops when a built file would tell of this computer's folders or user. So no
+code that players get may hold a folder of whoever built it, such as `env!("CARGO_MANIFEST_DIR")`. Nothing is published by it.
+
 ## Making a version
 
 The owner decides when. Until then, `main` keeps the last version's number.
